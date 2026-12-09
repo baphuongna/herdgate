@@ -1,6 +1,6 @@
 // @ts-nocheck
 "use client";
-// Reconstructed from the public affectUI demo bundle for decision-table.
+// Reconstructed from the public upstream demo bundle for decision-table.
 import * as React from "react";
 import * as JSXRuntime from "react/jsx-runtime";
 import "./index.css";

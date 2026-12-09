@@ -1,4 +1,4 @@
-/* Adapted from Affect UI (components/checkbox-clean.tsx), MIT. See /catalog/AFFECTUI-LICENSE.txt. */
+/* Adapted source; see /catalog/AFFECTUI-LICENSE.txt (MIT). */
 "use client";
 
 import { useEffect, useId, useRef, type ComponentPropsWithRef, type ReactNode } from "react";

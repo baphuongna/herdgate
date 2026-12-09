@@ -3,7 +3,7 @@
 import { useId, useSyncExternalStore, type ReactNode } from "react";
 import AgentFindings, { type Finding, type FindingAgent } from "./index";
 
-/* The live demo from affectUI: four agents work a security review and their findings
+/* The live demo from upstream: four agents work a security review and their findings
  * stream into the feed. The whole run takes 26 seconds, then starts over. */
 
 const LOOP = 26;

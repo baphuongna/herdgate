@@ -1,4 +1,4 @@
-/* Adapted from Affect UI (blocks/metrics-dashboard-clean.tsx demo), MIT. See /catalog/AFFECTUI-LICENSE.txt. */
+/* Adapted source; see /catalog/AFFECTUI-LICENSE.txt (MIT). */
 "use client";
 
 import "./demo.css";
@@ -38,8 +38,8 @@ export default function MetricsDashboardDemo({ thumbnail }: { thumbnail?: boolea
     : undefined;
 
   return (
-    <div ref={root} className="mdc-demo" data-fit={fit ? (fit.card ? "card" : "stage") : undefined}>
-      <div className="mdc-demo__frame" style={frameStyle}>
+    <div ref={root} className="metrics-demo" data-fit={fit ? (fit.card ? "card" : "stage") : undefined}>
+      <div className="metrics-demo__frame" style={frameStyle}>
         <MetricsDashboard />
       </div>
     </div>

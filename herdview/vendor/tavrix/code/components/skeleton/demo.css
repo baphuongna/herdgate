@@ -1,4 +1,4 @@
-/* Adapted from Affect UI, MIT. See /catalog/AFFECTUI-LICENSE.txt. */
+/* Adapted source; see /catalog/AFFECTUI-LICENSE.txt (MIT). */
 .skd-demo { --skd-ink: #000000e0; --skd-muted: #00000073; --skd-faint: #00000059; --skd-line: #0000000f; --skd-focus: #0060e2b3; display: grid; width: 100%; grid-template-columns: minmax(0, 420px); place-content: center; font-family: Inter, InterVariable, ui-sans-serif, system-ui, sans-serif; font-size: 13px; -webkit-font-smoothing: antialiased; }
 .skd-democ { display: grid; min-width: 0; box-sizing: border-box; border-radius: 10px; background: #fff; box-shadow: 0 0 0 .5px #0000000f, 0 1px 1px -1px #0000001a, 0 1px 2px #0000000d; }
 .skd-democ__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 48px; padding: 0 10px 0 16px; box-shadow: inset 0 -.5px 0 var(--skd-line); }

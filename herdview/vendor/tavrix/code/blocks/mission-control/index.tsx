@@ -1,4 +1,4 @@
-/* Affect UI block styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
+/* upstream block styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
 "use client";
 
 import { useState, type KeyboardEvent, type ReactNode } from "react";

@@ -10,6 +10,13 @@ See `docs/specs/2026-11-30-herdview-frontend.md` for the protocol, UX and verifi
 - **Catalog inventories are read-only.** Keep vendor files, notices and checksums. Use app wrappers
   or `--aui-*` tokens in `src/styles.css`. TavrixUI supports live previews where available;
   extra catalogs are source-only. See `vendor/tavrix/UPSTREAM.md` for licensing and source availability.
+  **Re-pinning TavrixUI (10/12/2026, owner: "lấy lại toàn bộ từ git này, ghi chú lại thông tin"):** change
+  `PIN_SHA` in `vendor/tools/fetch-tavrix.mjs`, run it, delete the leftovers it names, run it again until
+  "Leftover code files: none", then fix what the suites measure (catalog counts, states, the hoisted-style
+  list). The image at `main` `7a8b511`: 269 items, every one with source, `docs.json` per item; the 51
+  whole-page screens import Next.js, so `BROKEN.json` lists them (source only, no live preview). A hoisted
+  `<style>` whose text is a plain string literal is moved to a CSS chunk like a template literal; one
+  interpolated at runtime stays and must be Catalog-only, named in `test/catalog-imports.test.ts`.
 - **UI system.** The whole-app UX assessment, the 12-recipe kit, the shell grid (28/40/36/22,
   composer 32, one keybar row), the glossary and the slice order S0–S6 live in
 - **The terminal frame is the signed-off build.** Since the redesign was re-applied (02/12/2026,

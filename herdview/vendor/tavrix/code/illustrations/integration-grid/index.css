@@ -1,4 +1,4 @@
-/* Affect UI styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
+/* upstream styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
 .ui-ig {
   /* 1 unit of the layout grid – 1520 × 560 with 9 columns, narrower with fewer */
   @apply [--u:calc(100cqw_/_var(--ui-ig-w,_1520))];

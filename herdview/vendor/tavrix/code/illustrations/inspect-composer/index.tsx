@@ -1,4 +1,4 @@
-/* Adapted from Affect UI (illustrations/inspect-composer.tsx), MIT. See /catalog/AFFECTUI-LICENSE.txt. */
+/* Adapted source; see /catalog/AFFECTUI-LICENSE.txt (MIT). */
 "use client";
 
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";

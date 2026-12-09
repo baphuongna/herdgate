@@ -1,4 +1,4 @@
-/* Affect UI styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
+/* upstream styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
 .ui-shm,
 .ui-shm-text {
   @apply [--ui-shm-base:#ececec];

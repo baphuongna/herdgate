@@ -1,4 +1,4 @@
-/* Demo of Affect UI's Reaction Bar preview: a post with like, comment, repost and share counts. */
+/* Demo of upstream's Reaction Bar preview: a post with like, comment, repost and share counts. */
 "use client";
 
 import { ReactionBar } from "./index";

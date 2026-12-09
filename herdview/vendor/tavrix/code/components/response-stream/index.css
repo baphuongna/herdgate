@@ -1,4 +1,4 @@
-/* Affect UI styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
+/* upstream styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
 .ui-rstrc {
   --ui-rstrc-ink: var(--aui-ink, rgba(0, 0, 0, 0.88));
   --ui-rstrc-text: var(--aui-muted, rgba(0, 0, 0, 0.61));

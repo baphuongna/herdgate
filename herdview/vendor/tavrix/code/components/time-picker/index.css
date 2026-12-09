@@ -1,4 +1,4 @@
-/* Affect UI styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
+/* upstream styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
 .ui-tpkc {
   @apply [--ui-tpkc-title:var(--aui-ink,_rgba(0,_0,_0,_0.88))];
   @apply [--ui-tpkc-ink:var(--aui-ink,_rgba(0,_0,_0,_0.88))];

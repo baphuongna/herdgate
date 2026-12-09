@@ -1,4 +1,4 @@
-/* Affect UI styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
+/* upstream styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
 .ui-gc {
   @apply [--ui-gc-bubble:#FFFFFF];
   @apply [--ui-gc-bubble-border:#EDEDED];

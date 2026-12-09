@@ -1,6 +1,6 @@
 // @ts-nocheck
 "use client";
-// Reconstructed from the public affectUI demo bundle for agent-lanes.
+// Reconstructed from the public upstream demo bundle for agent-lanes.
 import * as React from "react";
 import * as JSXRuntime from "react/jsx-runtime";
 import { AgentLanes as n } from "./index";

@@ -1,4 +1,4 @@
-/* Adapted from Affect UI (components/skeleton-clean.tsx), MIT. See /catalog/AFFECTUI-LICENSE.txt. */
+/* Adapted source; see /catalog/AFFECTUI-LICENSE.txt (MIT). */
 "use client";
 
 import type { ComponentPropsWithRef, CSSProperties } from "react";

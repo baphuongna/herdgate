@@ -1,0 +1,294 @@
+/* upstream styling, MIT. See /catalog/AFFECTUI-LICENSE.txt. */
+/* Settings Models – upstream injects this as <style href="ui-settings-models"> */
+.ui-sm .ui-sg-card + .ui-sg-card {
+  margin-top: 8px;
+}
+.ui-sm-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 15px;
+  height: 15px;
+}
+.ui-sm-mark svg {
+  width: 100%;
+  height: 100%;
+}
+.ui-sm-pick {
+  width: 200px;
+}
+.ui-sm-auto {
+  display: flex;
+  align-items: center;
+  gap: 32px;
+  margin: 0 12px 12px 16px;
+  padding: 18px 20px;
+  border-radius: var(--aui-radius-lg, 10px);
+  background: var(--frame);
+}
+.ui-sm-auto__text {
+  flex: 1;
+  min-width: 0;
+}
+.ui-sm-auto__text b {
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--strong);
+}
+.ui-sm-auto__text p {
+  max-width: 400px;
+  margin: 2px 0 10px;
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--muted);
+}
+.ui-sm-auto__text ul {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ui-sm-auto__text li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--text, var(--ink));
+}
+.ui-sm-auto__text li svg {
+  flex: none;
+  color: var(--muted);
+}
+.ui-sm-wheel {
+  flex: none;
+  width: 240px;
+  margin: -14px 0;
+}
+.ui-sm-wheel .ui-mw {
+  height: 196px;
+  --ui-mw-fill: var(--card);
+  --ui-mw-ink: var(--strong);
+  --ui-mw-mark: var(--strong);
+  --ui-mw-muted: var(--faint);
+}
+.ui-sm-wheel .ui-mw-fill {
+  box-shadow: var(--card-shadow);
+}
+.ui-sm-wheel .ui-mw-row {
+  font-size: 14px;
+}
+.ui-sm-wheel .ui-mw-row svg {
+  width: 16px;
+  height: 16px;
+}
+.ui-sm-auto + .ui-sg-row {
+  box-shadow: inset 0 0.5px 0 var(--line);
+}
+.ui-sm-skel-wheel {
+  display: grid;
+  place-content: center stretch;
+  justify-items: center;
+  gap: 22px;
+  height: 196px;
+}
+.ui-sm-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 36px;
+}
+.ui-sm-bar > :first-child {
+  margin-right: auto;
+}
+.ui-sm .ui-sm-bar + .ui-as-empty {
+  margin-top: 20px;
+}
+.ui-sm-search {
+  flex: none;
+  width: 220px;
+}
+.ui-sm-form {
+  display: grid;
+  gap: 2px;
+  margin-top: 12px;
+  padding: 14px 12px 12px 16px;
+}
+.ui-sm-form > b {
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--strong);
+}
+.ui-sm-form > span {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--muted);
+}
+.ui-sm-form__fields {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+.ui-sm-form__fields .ui-sg-field {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+}
+.ui-sm-region {
+  margin-top: 28px;
+}
+.ui-sm-region__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 10px;
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--strong);
+}
+.ui-sm-region__head > svg {
+  flex: none;
+  color: var(--muted);
+}
+.ui-sm-region__head small {
+  margin-left: 2px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--faint);
+}
+.ui-sm-flag {
+  flex: none;
+  width: 18px;
+  height: 13px;
+  border-radius: 3px;
+  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.1);
+}
+.ui-sm-provider__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 56px;
+  padding: 0 14px 0 14px;
+  border-radius: calc(var(--aui-radius-lg, 10px) + 2px);
+  text-align: left;
+}
+.ui-sm-provider__head b {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--strong);
+}
+.ui-sm-provider__head > svg {
+  flex: none;
+  color: var(--faint);
+  transition: rotate 260ms var(--ease);
+}
+.ui-sm-provider[data-open] .ui-sm-provider__head > svg {
+  rotate: 180deg;
+}
+.ui-sm-provider__head:focus-visible {
+  outline: 2px solid var(--ui-as-focus);
+  outline-offset: 2px;
+}
+.ui-sm-logo svg {
+  width: 15px;
+  height: 15px;
+}
+.ui-sm-models {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 320ms var(--ease);
+}
+.ui-sm-models > div {
+  min-height: 0;
+  overflow: hidden;
+}
+.ui-sm-provider[data-open] .ui-sm-models {
+  grid-template-rows: 1fr;
+}
+.ui-sm-model {
+  min-height: 56px;
+  box-shadow: inset 0 0.5px 0 var(--line);
+}
+.ui-sm-model .ui-sg-label b {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.ui-sm-model .ui-ss-badge {
+  font-size: 11px;
+  line-height: 16px;
+}
+.ui-sm-model[data-off] .ui-sg-label {
+  opacity: 0.5;
+  transition: opacity 200ms ease;
+}
+.ui-sm-access {
+  width: 150px;
+}
+.ui-sm-added {
+  flex: none;
+  font-size: 12px;
+  color: var(--faint);
+  white-space: nowrap;
+}
+.ui-tfc__input.ui-sm-keyfield {
+  font-family: var(
+    --aui-font-mono,
+    var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace)
+  );
+}
+@container ui-as-main (max-width: 600px) {
+  .ui-sm-auto {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 16px;
+    margin: 0 14px 12px;
+  }
+  .ui-sm-wheel {
+    width: auto;
+    margin: 0;
+  }
+  .ui-sm-pick {
+    width: 100%;
+  }
+  .ui-sm-bar {
+    flex-wrap: wrap;
+  }
+  .ui-sm-bar > :first-child {
+    margin-right: 0;
+    width: 100%;
+  }
+  .ui-sm-search {
+    flex: 1;
+    width: auto;
+  }
+  .ui-sm-form__fields {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .ui-sm-model .ui-sg-control {
+    justify-content: space-between;
+  }
+  .ui-sm-region__head small {
+    display: none;
+  }
+  .ui-sm-added {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ui-sm-models {
+    transition: none;
+  }
+}

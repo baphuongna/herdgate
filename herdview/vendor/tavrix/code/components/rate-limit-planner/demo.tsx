@@ -1,6 +1,6 @@
 // @ts-nocheck
 "use client";
-// Reconstructed verbatim from the public affectUI Clean demo bundle for rate-limit-planner.
+// Reconstructed verbatim from the public upstream Clean demo bundle for rate-limit-planner.
 import * as React from "react";
 import * as JSXRuntime from "react/jsx-runtime";
 import { h, RateLimitPlanner as _ } from "./index";

@@ -1,6 +1,6 @@
 // @ts-nocheck
 "use client";
-// Ported verbatim from the affectUI public preview bundle (https://www.affectui.com/components/agent-handoff).
+// Ported verbatim from the upstream public preview bundle.
 import "./index.css";
 import * as React from "react";
 import * as JSX from "react/jsx-runtime";

@@ -1,11 +1,11 @@
-/* Adapted from Affect UI (blocks/metrics-dashboard-clean.tsx), MIT. See /catalog/AFFECTUI-LICENSE.txt. */
+/* Adapted source; see /catalog/AFFECTUI-LICENSE.txt (MIT). */
 "use client";
 
 import "./index.css";
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { StatCard } from "./stat-card";
-import { TrendChart } from "./trend-chart";
+import { TrendChart } from "../../components/trend-chart";
 
 /*
  * Metrics Dashboard – a sales overview in one card row and one chart. The KPI cards pick the

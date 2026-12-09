@@ -1,5 +1,5 @@
-// @ts-nocheck -- faithful port of Affect UI's minified JSX-runtime source.
-/* Adapted from Affect UI (blocks/client-context-clean.tsx), MIT. See /catalog/AFFECTUI-LICENSE.txt. */
+// @ts-nocheck -- faithful port of upstream's minified JSX-runtime source.
+/* Adapted source; see /catalog/AFFECTUI-LICENSE.txt (MIT). */
 "use client";
 
 import React from "react";

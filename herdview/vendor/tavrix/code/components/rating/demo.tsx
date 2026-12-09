@@ -1,4 +1,4 @@
-/* Demo of Affect UI's Rating preview: an answer card with thumbs, a 5-star run rating and a read-only average. */
+/* Demo of upstream's Rating preview: an answer card with thumbs, a 5-star run rating and a read-only average. */
 "use client";
 
 import { Rating } from "./index";

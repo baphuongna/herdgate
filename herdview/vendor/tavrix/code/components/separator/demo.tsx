@@ -1,4 +1,4 @@
-/* Preview based on Affect UI's Separator Clean example. */
+/* Preview based on upstream's Separator Clean example. */
 import { Separator } from "./index";
 import "./demo.css";
 

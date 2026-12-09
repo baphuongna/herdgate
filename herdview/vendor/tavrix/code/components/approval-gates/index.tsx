@@ -1,6 +1,6 @@
 // @ts-nocheck
 "use client";
-// Reconstructed from the public affectUI demo bundle for approval-gates.
+// Reconstructed from the public upstream demo bundle for approval-gates.
 import * as React from "react";
 import * as JSXRuntime from "react/jsx-runtime";
 import "./index.css";

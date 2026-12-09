@@ -84,8 +84,8 @@ silently disappears: it says so while the bridge connects or while the Herdr TUI
 and space; selecting one opens its detail — model and thinking profile, state, phase, the attention
 flags. Read-only here; control stays with the `herdgate agents` CLI.
 
-**Catalog.** The vendored [TavrixUI](vendor/tavrix/UPSTREAM.md) catalog (268 items, 191 with a live
-preview built from source) plus the source-only registries — shadcn/ui, 21st.dev, Aceternity UI, Magic UI,
+**Catalog.** The vendored [TavrixUI](vendor/tavrix/UPSTREAM.md) catalog (269 items, 216 with a live
+preview built from source; its 51 whole-page screens and 2 captured-demo blocks are shown as source) plus the source-only registries — shadcn/ui, 21st.dev, Aceternity UI, Magic UI,
 Cult UI, Animate UI, Motion Primitives, React Bits and a Libraries.dev link list — with search, filter by
 "used in the app", and the source of every item. TavrixUI's `access: free | pro` flag is provenance only: the
 catalog shows no access mark and does not filter by it (TavrixUI's own site badges every item "Free").
@@ -206,9 +206,10 @@ key bar sits above the keyboard.
   whoever signs in can use the remembered pairings — `act` on those rooms — without pairing: the same
   trust as the share itself. `HERDVIEW_DEVICE_STORE=0` keeps pairings per browser instead (static
   hosting always does).
-- **Vendor code.** `vendor/tavrix` is a byte-for-byte image of cavaldos/TavrixUI `76878b70`; the 75 Free
-  items are MIT (notice shipped with them); the other 193 — flagged `access: "pro"` in its manifest, though
-  its site badges them "Free" — are TavrixUI's local demos and reconstructions with no licence stated — see `vendor/tavrix/UPSTREAM.md`.
+- **Vendor code.** `vendor/tavrix` is a byte-for-byte image of cavaldos/TavrixUI `main` at `7a8b511` (re-pinned
+  2026-12-10 with `node vendor/tools/fetch-tavrix.mjs`). TavrixUI calls itself "free for everyone": the 75 items
+  its manifest flags `free` are packaged for shadcn with the MIT notice; the other 194 are local demos whose
+  file headers carry the same notice. It ships no root licence — see `vendor/tavrix/UPSTREAM.md`.
 
 ## Layout
 

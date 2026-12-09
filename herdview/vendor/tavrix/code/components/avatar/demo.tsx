@@ -1,4 +1,4 @@
-/* Adapted from Affect UI (components/avatar-clean.tsx), MIT. See /catalog/AFFECTUI-LICENSE.txt. */
+/* Adapted source; see /catalog/AFFECTUI-LICENSE.txt (MIT). */
 "use client";
 
 import { Avatar, AvatarGroup } from "./index";

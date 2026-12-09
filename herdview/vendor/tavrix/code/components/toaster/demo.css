@@ -1,4 +1,4 @@
-/* Adapted from Affect UI, MIT. See /catalog/AFFECTUI-LICENSE.txt. */
+/* Adapted source; see /catalog/AFFECTUI-LICENSE.txt (MIT). */
 .toaster-demo { --td-card: #fff; --td-ink: #000; --td-muted: #00000073; --td-shadow: 0 0 0 .5px #0000000f, 0 1px 2px #0000000d; display: grid; justify-items: center; width: 100%; min-height: 380px; font: 400 13px/20px var(--aui-font, Inter, ui-sans-serif, system-ui, sans-serif); }
 .toaster-demo *, .toaster-demo *::before, .toaster-demo *::after { box-sizing: border-box; }
 .toaster-demo__col { width: min(356px, 100%); }

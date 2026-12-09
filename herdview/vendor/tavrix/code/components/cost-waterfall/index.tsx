@@ -1,6 +1,6 @@
 // @ts-nocheck
 "use client";
-// Reconstructed from the public affectUI demo bundle for cost-waterfall.
+// Reconstructed from the public upstream demo bundle for cost-waterfall.
 import * as React from "react";
 import * as JSXRuntime from "react/jsx-runtime";
 import "./index.css";

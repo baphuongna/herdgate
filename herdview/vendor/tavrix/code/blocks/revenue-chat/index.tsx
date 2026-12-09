@@ -1,4 +1,4 @@
-/* Adapted from Affect UI (blocks/revenue-chat), MIT. See /catalog/AFFECTUI-LICENSE.txt. */
+/* Adapted source; see /catalog/AFFECTUI-LICENSE.txt (MIT). */
 "use client";
 
 import "./index.css";
@@ -18,7 +18,7 @@ import {
 import { ChatComposer } from "../../components/chat-composer";
 import { EmptyState, type HugeIcon } from "../../components/empty-state";
 import { Loading, Skeleton } from "../../components/skeleton";
-import { ModelUsage, type UsageCompany, type UsageMetric } from "../../components/model-usage";
+import { ModelUsage, type UsageCompany } from "../../components/model-usage";
 import { TrendChart, type TrendSeries } from "../../components/trend-chart";
 
 /*
@@ -150,23 +150,6 @@ const SAMPLE_ANSWERS: Record<string, Answer> = { "Split it by region": REGION_AN
 
 const money = (value: number) => (value === 0 ? "$0" : value >= 1e6 ? `$${+(value / 1e6).toFixed(2)}B` : value >= 1e3 ? `$${+(value / 1e3).toFixed(2)}M` : `$${Math.round(value)}K`);
 const changeText = (value: number) => `${value > 0 ? "+" : value < 0 ? "−" : ""}${Math.abs(value).toFixed(1)}%`;
-/** Compact labels for the regional bars, as the source uses: $613k, $1.24M */
-const compactRevenue = (value: number) => {
-  const abs = Math.abs(value);
-  if (abs >= 1e12) return `${+(value / 1e12).toFixed(abs >= 1e13 ? 0 : 1)}T`;
-  if (abs >= 1e9) return `${+(value / 1e9).toFixed(abs >= 1e10 ? 0 : 1)}B`;
-  if (abs >= 1e6) return `${+(value / 1e6).toFixed(abs >= 1e7 ? 1 : 2)}M`;
-  if (abs >= 1e3) return `${+(value / 1e3).toFixed(abs >= 1e4 ? 0 : 1)}k`;
-  return String(value < 10 ? +value.toFixed(1) : Math.round(value));
-};
-const revenueFormat = (value: number, metric: UsageMetric) => (metric === "cost" ? `$${compactRevenue(value)}` : String(Math.round(value)));
-/** The split chart's axis uses finer steps than the generic Model Usage chart */
-const revenueAxis = (value: number) => {
-  if (value <= 0) return 1;
-  const base = 10 ** Math.floor(Math.log10(value));
-  for (const step of [1, 1.2, 1.6, 2, 2.4, 3, 4, 5, 6, 8, 10]) if (step * base >= value) return step * base;
-  return 10 * base;
-};
 const reduced = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** The assistant's pixel mark – the nine dots twinkle while it works */
@@ -510,11 +493,9 @@ function ChartBlock({ chart, caption, onAsk }: { chart: ChartData; caption?: str
             className="ui-rcb-usage"
             title={chart.title}
             previous={chart.previous === undefined ? undefined : { cost: chart.previous }}
-            since={chart.since ? `since ${chart.since}` : undefined}
+            since={chart.since}
             metrics={["cost"]}
             defaultMetric="cost"
-            format={revenueFormat}
-            axisMax={revenueAxis(Math.max(0, ...companies.map((company) => sum(company.models.map((model) => model.usage.cost ?? 0)))))}
             companies={companies}
           />
         </Askable>
@@ -783,7 +764,7 @@ export function RevenueChat({ turns = SAMPLE_TURNS, onAsk, loading, empty, class
         </div>
       </div>
       <div className="ui-rcb-composer">
-        <ChatComposer placeholder="Ask about revenue, customers or plans…" onSend={(message) => void ask(message)} />
+        <ChatComposer placeholder="Ask about revenue, customers or plans…" tray={false} onSend={(message) => void ask(message)} />
       </div>
       <span className="ui-rcb-sr" aria-live="polite">
         {copied ? "Copied" : pending ? "Working on it" : ""}

@@ -1,4 +1,4 @@
-/* Affect UI styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
+/* upstream styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
 .ui-tac {
   @apply [--ui-tac-title:var(--aui-ink,_rgba(0,_0,_0,_0.88))];
   @apply [--ui-tac-ink:var(--aui-ink,_rgba(0,_0,_0,_0.88))];

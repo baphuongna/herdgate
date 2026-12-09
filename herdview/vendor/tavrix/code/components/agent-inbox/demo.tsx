@@ -3,7 +3,7 @@
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import AgentInbox, { type AgentTask } from "./index";
 
-/* The live demo from affectUI: five background tasks sit on the board. After 0.7s the
+/* The live demo from upstream: five background tasks sit on the board. After 0.7s the
  * waiting card opens, at 3.3s it is approved, at 4.7s it closes, and the approved task
  * finishes at 7.5s. The whole run restarts after 11.7s. Moving the pointer or focusing
  * anything stops the script so a person can play with the board themselves. */

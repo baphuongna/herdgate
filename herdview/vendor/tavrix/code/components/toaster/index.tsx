@@ -1,4 +1,4 @@
-/* Adapted from Affect UI (components/toaster-clean.tsx), MIT. See /catalog/AFFECTUI-LICENSE.txt. */
+/* Adapted source; see /catalog/AFFECTUI-LICENSE.txt (MIT). */
 "use client";
 
 import { useEffect, useRef, useSyncExternalStore, useState, type CSSProperties, type ReactNode } from "react";

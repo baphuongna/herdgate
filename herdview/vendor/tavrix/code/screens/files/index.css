@@ -1,0 +1,133 @@
+/* upstream styling, MIT. See /catalog/AFFECTUI-LICENSE.txt. */
+/* Files screen – upstream's ui-screen-files stylesheet, verbatim */
+
+.ui-as-folders {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 11px;
+  margin-top: 16px;
+}
+.ui-as-folder-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 56px;
+  padding: 0 14px 0 12px;
+  border-radius: var(--aui-radius-lg, 10px);
+  background: var(--card);
+  box-shadow: var(--card-shadow);
+  text-align: left;
+  text-decoration: none;
+  transition: box-shadow 160ms ease;
+}
+.ui-as-folder-card:hover {
+  box-shadow: var(--card-shadow-hover);
+}
+.ui-as-folder-card__mark {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  transition: transform 320ms var(--ease);
+}
+.ui-as-folder-card:hover .ui-as-folder-card__mark {
+  transform: translateY(-1px) scale(1.04);
+}
+.ui-as-folder-card__text {
+  display: grid;
+  min-width: 0;
+}
+.ui-as-folder-card__text b {
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--strong);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.ui-as-templates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 16px;
+}
+.ui-as-templates .ui-as-template__name {
+  overflow: clip;
+  overflow-clip-margin: 2px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.ui-as-templates .ui-as-template {
+  grid-template-columns: minmax(0, 1fr);
+}
+.ui-as-templates .ui-as-meta {
+  max-width: 100%;
+  white-space: nowrap;
+}
+.ui-as-main .ui-as-templates.ui-as-file-grid .ui-as-meta {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  min-width: 0;
+}
+.ui-as-files-meta {
+  overflow: hidden;
+  min-width: 0;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.ui-as-files-access {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+.ui-as-files-access::before {
+  content: "·";
+  margin: 0 4px;
+}
+.ui-as-files-empty {
+  margin-top: 16px;
+}
+.ui-as-folder-card[data-skel],
+.ui-as-template[data-skel] {
+  pointer-events: none;
+}
+.ui-as-folder-card__lines {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.ui-as-files-skel-name {
+  margin: 13px 0 5px;
+}
+.ui-as-files-skel-meta {
+  margin: 4px 0;
+}
+.ui-as-folders[data-view="list"] {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+.ui-as-folders[data-view="list"] .ui-as-folder-card {
+  height: 48px;
+}
+@container ui-as-main (max-width: 760px) {
+  .ui-as-folders {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container ui-as-main (max-width: 760px) {
+  .ui-as-folder-card {
+    text-align: left;
+  }
+  .ui-as-folder-card__text {
+    flex: 1;
+  }
+}
+@container ui-as-main (max-width: 480px) {
+  .ui-as-folders {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+}

@@ -1,5 +1,5 @@
 "use client";
-/* Rebuilt from the affectUI Parallel Attempts preview DOM, CSS and motion code. */
+/* Rebuilt from the upstream Parallel Attempts preview DOM, CSS and motion code. */
 
 import { useId, useState, type CSSProperties, type ReactNode } from "react";
 import "./index.css";

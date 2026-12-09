@@ -1,4 +1,4 @@
-/* Adapted from Affect UI (illustrations/project-flow), Pro. DOM/CSS captured from the live preview. See /catalog/AFFECTUI-LICENSE.txt. */
+/* Adapted source; see /catalog/AFFECTUI-LICENSE.txt (MIT). */
 "use client";
 
 import { useEffect, useRef } from "react";

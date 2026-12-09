@@ -1,4 +1,4 @@
-/* Adapted from Affect UI (blocks/kpi-board-clean.tsx), MIT. See /catalog/AFFECTUI-LICENSE.txt. */
+/* Adapted source; see /catalog/AFFECTUI-LICENSE.txt (MIT). */
 "use client";
 
 import "./index.css";
@@ -6,7 +6,7 @@ import "./demo.css";
 
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { StatCard } from "./stat-card";
-import { TrendChart } from "./trend-chart";
+import { TrendChart } from "../../components/trend-chart";
 
 /*
  * KPI Board – three small stat cards, a wide sales overview and a product focus card.
@@ -491,19 +491,19 @@ function walk(count: number, base: number, trend: number, jitter: number, seed: 
     const roll = random();
     if (roll > 0.22) drift = drift * 0.45 + (random() - 0.5) * jitter * 0.5;
     const spike = roll > 0.92 ? jitter * 0.22 : roll < 0.06 ? -jitter * 0.18 : 0;
-    return Math.max(0, Math.round(base * (1 + trend * (index / count) + drift + spike)));
+    return Math.max(0, Math.round(base * (1 + (trend * index) / count + drift + spike)));
   });
 }
 
-function periodFor(count: number, step: number, seed: number, mult = 1): KpiPeriod {
+function periodFor(count: number, step: number, mult: number, seed: number): KpiPeriod {
   const labels = labelsFor(count, step);
   const revenue = walk(count, 156 * step * mult, 0.5, 0.5, seed);
   const licenses = walk(count, 24 * step * mult, 0.45, 0.5, seed + 4);
   return {
     stats: [
       { id: "revenue", label: "Total revenue", kind: "money", labels, values: revenue, previous: Math.round(sum(revenue) * 0.83) },
-      { id: "emails", label: "Emails sent", kind: "count", labels, values: walk(count, 1620 * step * mult, 0.1, 0.7, seed + 2), previous: Math.round(1540 * step * count) },
-      { id: "refunds", label: "Refunds", kind: "count", labels, values: walk(count, Math.max(3, 4 * step) * mult, -0.3, 1.5, seed + 3), previous: Math.round(Math.max(3, 4 * step) * 1.2 * count), lowerIsBetter: true },
+      { id: "emails", label: "Emails sent", kind: "count", labels, values: walk(count, 1620 * step * mult, 0.1, 0.7, seed + 2), previous: Math.round(1540 * step * count * mult) },
+      { id: "refunds", label: "Refunds", kind: "count", labels, values: walk(count, Math.max(3, 4 * step) * mult, -0.3, 1.5, seed + 3), previous: Math.round(Math.max(3, 4 * step) * 1.2 * count * mult), lowerIsBetter: true },
     ],
     overview: {
       title: "Sales overview",
@@ -524,7 +524,7 @@ function periodFor(count: number, step: number, seed: number, mult = 1): KpiPeri
 }
 
 function segmented(count: number, step: number, seed: number): KpiPeriod {
-  const base = periodFor(count, step, seed);
+  const base = periodFor(count, step, 1, seed);
   const pro = periodFor(count, step, 0.64, seed + 1).overview;
   const team = periodFor(count, step, 0.36, seed + 2).overview;
   return {

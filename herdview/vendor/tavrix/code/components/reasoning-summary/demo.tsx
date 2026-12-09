@@ -1,6 +1,6 @@
 // @ts-nocheck
 "use client";
-// Reconstructed verbatim from the public affectUI Clean demo bundle for reasoning-summary.
+// Reconstructed verbatim from the public upstream Clean demo bundle for reasoning-summary.
 import * as React from "react";
 import * as JSXRuntime from "react/jsx-runtime";
 import { ReasoningSummary as f } from "./index";

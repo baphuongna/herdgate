@@ -1,0 +1,42 @@
+/* Stage framing for the upstream Model Usage preview. */
+.mu-demo {
+  display: grid;
+  grid-template-columns: minmax(0, 560px);
+  justify-content: center;
+  width: 100%;
+  transition: opacity 0.4s;
+}
+.mu-demo[data-fading] {
+  opacity: 0;
+}
+.stage:has(.mu-demo) {
+  height: auto;
+  min-height: 640px;
+}
+@media (width <= 700px) {
+  .stage:has(.mu-demo) {
+    min-height: 600px;
+  }
+}
+.card__preview:has(.mu-demo) {
+  container-type: inline-size;
+}
+.card__preview .mu-demo {
+  grid-template-columns: auto;
+  align-content: start;
+  padding-top: 50px;
+  position: absolute;
+  inset: 0;
+  mask: linear-gradient(rgb(0, 0, 0) 84%, rgba(0, 0, 0, 0) 99%);
+}
+.card__preview .mu-demo .ui-muc {
+  zoom: 0.62;
+  width: 560px;
+}
+@container (width <= 330px) { .card__preview .mu-demo .ui-muc { zoom: 0.58; } }
+@container (width <= 300px) { .card__preview .mu-demo .ui-muc { zoom: 0.52; } }
+@container (width <= 260px) { .card__preview .mu-demo .ui-muc { zoom: 0.46; } }
+@container (width <= 220px) { .card__preview .mu-demo .ui-muc { zoom: 0.4; } }
+@container (width <= 200px) { .card__preview .mu-demo .ui-muc { zoom: 0.37; } }
+@container (width <= 180px) { .card__preview .mu-demo .ui-muc { zoom: 0.33; } }
+@container (width <= 150px) { .card__preview .mu-demo .ui-muc { zoom: 0.3; } }

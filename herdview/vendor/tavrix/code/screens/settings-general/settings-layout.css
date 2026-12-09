@@ -1,0 +1,28 @@
+/* upstream styling, MIT. See /catalog/AFFECTUI-LICENSE.txt. */
+/* Loading: the same cards and rows, gray shapes in place of the data – nothing moves when it lands */
+/* scoped: an unscoped .ui-as [data-skel] reached other screens' loading states */
+.ui-as :is(.ui-sp-skel-ghost, .ui-sp-skel-area, [class$="-row"], [class*="-row "])[data-skel] { pointer-events: none; }
+.ui-sp-skel-line { display: flex; align-items: center; min-width: 0; max-width: 100%; }
+.ui-sp-skel-line--inline { display: inline-flex; vertical-align: top; }
+.ui-sp-skel-control { display: flex; flex: none; height: 32px; max-width: 100%; }
+.ui-sp-skel-control--button { height: 24px; }
+.ui-sp-skel-switch { display: flex; flex: none; width: 32px; height: 20px; }
+@media (pointer: coarse) {
+  .ui-sp-skel-control { height: 38px; }
+  .ui-sp-skel-control--button { height: 32px; }
+  .ui-sp-skel-switch { width: 40px; height: 24px; }
+}
+.ui-sp-skel-ghost { position: relative; display: inline-flex; flex: none; vertical-align: top; }
+/* In running text: the control stays inline, so the line keeps its height */
+.ui-sp-skel-ghost--inline { display: inline-block; vertical-align: baseline; }
+.ui-sp-skel-ghost > :not(.ui-as-skel, style) { visibility: hidden; }
+.ui-sp-skel-ghost__fill { position: absolute; inset: 0; }
+/* A text area: the empty field keeps its size, the lines sit where its text starts */
+.ui-sp-skel-area { position: relative; }
+.ui-sp-skel-area__lines { position: absolute; top: 7px; right: 40px; left: 10px; display: grid; }
+.ui-sp-skel-area[data-labelled] .ui-sp-skel-area__lines { top: 33px; }
+.ui-sp-skel-area .ui-tac__count, .ui-sp-skel-area .ui-tac__expand { visibility: hidden; }
+/* Narrow: a switch stays next to its label, like the real one */
+@container ui-as-main (max-width: 600px) {
+  .ui-sg-row:has(> .ui-sp-skel-switch) { flex-direction: row; align-items: center; }
+}

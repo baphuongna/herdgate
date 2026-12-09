@@ -714,7 +714,7 @@
 :where(.dark, [data-theme="dark"]) .ui-alc__tip-list li::before {
   background: rgba(0, 0, 0, 0.4);
 }
-/* Demo wrapper sizing (loaded separately by the affectUI catalog). */
+/* Demo wrapper sizing (loaded separately by the upstream catalog). */
 .lanes-demo {
   display: grid;
   grid-template-columns: minmax(0, 760px);

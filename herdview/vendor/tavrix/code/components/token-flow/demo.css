@@ -1,0 +1,11 @@
+/* upstream demo wrapper, MIT. See /catalog/AFFECTUI-LICENSE.txt. */
+.tfl-demo {
+  display: grid;
+  grid-template-columns: minmax(0px, 840px);
+  justify-content: center;
+  width: 100%;
+  transition: opacity 0.4s;
+}
+.tfl-demo[data-fading] {
+  opacity: 0;
+}

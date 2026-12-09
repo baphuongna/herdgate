@@ -1,4 +1,4 @@
-/* Adapted from Affect UI (components/tips-panel-clean.tsx), MIT. See /catalog/AFFECTUI-LICENSE.txt. */
+/* Adapted source; see /catalog/AFFECTUI-LICENSE.txt (MIT). */
 "use client";
 
 import { useState, type ReactNode } from "react";

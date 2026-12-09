@@ -1,4 +1,4 @@
-/* Affect UI block styling, MIT. See /catalog/AFFECTUI-LICENSE.txt. */
+/* upstream block styling, MIT. See /catalog/AFFECTUI-LICENSE.txt. */
 "use client";
 
 import { useState, type ReactNode } from "react";

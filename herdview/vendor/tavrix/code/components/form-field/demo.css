@@ -1,4 +1,4 @@
-/* Affect UI demo styling, MIT. The form tray around the field. See /catalog/AFFECTUI-LICENSE.txt. */
+/* upstream demo styling, MIT. The form tray around the field. See /catalog/AFFECTUI-LICENSE.txt. */
 
 .fld-demo {
   grid-template-columns: minmax(0, 360px);

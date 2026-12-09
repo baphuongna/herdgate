@@ -1,4 +1,4 @@
-/* Demo layout reconstructed verbatim from the public affectUI demo bundle. */
+/* Demo layout reconstructed verbatim from the public upstream demo bundle. */
 .pli-demo {
   grid-template-columns: min(620px, 100%);
   place-content: start center;

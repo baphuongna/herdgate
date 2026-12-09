@@ -1,4 +1,4 @@
-/* Affect UI styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
+/* upstream styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
 .ui-codec {
   @apply [--ui-codec-bg:#fafafa];
   @apply [--ui-codec-line:var(--aui-border,_rgba(0,_0,_0,_0.06))];

@@ -1,4 +1,4 @@
-/* Affect UI styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
+/* upstream styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
 .ui-rszc {
   @apply [--ui-rszc-line:var(--aui-border,_rgba(0,_0,_0,_0.06))];
   @apply [--ui-rszc-line-active:rgba(0,_0,_0,_0.22)];

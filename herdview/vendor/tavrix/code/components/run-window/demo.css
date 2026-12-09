@@ -1,3 +1,3 @@
-/* Copied from Affect UI, MIT. See /catalog/AFFECTUI-LICENSE.txt. */
+/* Copied from upstream, MIT. See /catalog/AFFECTUI-LICENSE.txt. */
 .rwn-demo{grid-template-columns:minmax(0,500px);justify-content:center;width:100%;display:grid;align-self:center;padding-inline:24px}
 @media (width<=760px){.rwn-demo{padding-inline:0}}

@@ -1,4 +1,4 @@
-/* Affect UI styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
+/* upstream styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
 .ui-pmc {
   @apply [--ui-pmc-card:var(--aui-overlay,_#ffffff)];
   @apply [--ui-pmc-strong:var(--aui-ink,_#000000)];

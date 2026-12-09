@@ -1,4 +1,4 @@
-/* Rebuilt from the affectUI Plan vs Actual preview DOM, CSS and motion code. */
+/* Rebuilt from the upstream Plan vs Actual preview DOM, CSS and motion code. */
 "use client";
 
 import {

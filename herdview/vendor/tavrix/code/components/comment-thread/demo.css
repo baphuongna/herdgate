@@ -1,4 +1,4 @@
-/* Affect UI demo styling, MIT. The stage around Comment Thread. See /catalog/AFFECTUI-LICENSE.txt. */
+/* upstream demo styling, MIT. The stage around Comment Thread. See /catalog/AFFECTUI-LICENSE.txt. */
 
 .thread-demo {
   grid-template-columns: minmax(0, 420px);

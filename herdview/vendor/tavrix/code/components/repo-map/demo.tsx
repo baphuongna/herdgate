@@ -1,6 +1,6 @@
 // @ts-nocheck
 "use client";
-// Reconstructed verbatim from the public affectUI Clean demo bundle for repo-map.
+// Reconstructed verbatim from the public upstream Clean demo bundle for repo-map.
 import * as React from "react";
 import * as JSXRuntime from "react/jsx-runtime";
 import { RepoMap as g } from "./index";

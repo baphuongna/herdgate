@@ -1,6 +1,6 @@
 // @ts-nocheck
 "use client";
-// Reconstructed verbatim from the public affectUI Clean demo bundle for project-card.
+// Reconstructed verbatim from the public upstream Clean demo bundle for project-card.
 import * as React from "react";
 import * as JSXRuntime from "react/jsx-runtime";
 import { ProjectCard as g } from "./index";

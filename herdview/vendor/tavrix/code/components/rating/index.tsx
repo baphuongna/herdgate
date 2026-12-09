@@ -1,4 +1,4 @@
-/* Copied from Affect UI (components/rating-clean.tsx), MIT. See /catalog/AFFECTUI-LICENSE.txt. */
+/* Copied from upstream (components/rating-clean.tsx), MIT. See /catalog/AFFECTUI-LICENSE.txt. */
 "use client";
 
 import { useState, type ComponentPropsWithRef, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from "react";

@@ -1,4 +1,4 @@
-/* Adapted from Affect UI (components/message-actions demo), MIT. See /catalog/AFFECTUI-LICENSE.txt. */
+/* Adapted source; see /catalog/AFFECTUI-LICENSE.txt (MIT). */
 "use client";
 
 import { useEffect, useRef, useState } from "react";

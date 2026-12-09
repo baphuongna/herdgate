@@ -1,4 +1,4 @@
-/* Affect UI styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
+/* upstream styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
 .ui-tsc {
   --ui-tsc-card: var(--aui-overlay, #ffffff);
   --ui-tsc-ink: var(--aui-ink, rgba(0, 0, 0, 0.88));

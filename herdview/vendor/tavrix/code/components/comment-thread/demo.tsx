@@ -1,4 +1,4 @@
-/* Adapted from Affect UI (components/comment-thread-clean demo), MIT. See /catalog/AFFECTUI-LICENSE.txt. */
+/* Adapted source; see /catalog/AFFECTUI-LICENSE.txt (MIT). */
 "use client";
 
 import { useId } from "react";

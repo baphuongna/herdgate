@@ -1,10 +1,10 @@
-/* Adapted from Affect UI (illustrations/logo-cluster.tsx), MIT. See /catalog/AFFECTUI-LICENSE.txt. */
+/* Adapted source; see /catalog/AFFECTUI-LICENSE.txt (MIT). */
 "use client";
 
 import { useEffect, useState, type CSSProperties } from "react";
 
 /*
- * Logo Cluster – the affectUI mark in the middle, company logos gathered around it, in a single self-contained file.
+ * Logo Cluster – company logos gathered around a central disc, in a single self-contained file.
  * When it comes into view, the middle circle appears first, then the logos bounce out of it one after another
  * to their spots around it. Once they have landed, the ring turns slowly clockwise; the logos stay upright.
  * The middle is a plain white disc that the bubbles tuck under slightly.
@@ -65,15 +65,12 @@ const SLOTS: Slot[] = [
   ["Figma", -93, -1, 72],
 ];
 
-const MARK =
-  "M249.658 595.345C249.658 611.89 263.072 625.303 279.617 625.303H499.315V844.996C499.315 861.541 485.901 874.954 469.356 874.954H29.9588C13.413 874.954 0 861.541 0 844.996V405.609C0 389.064 13.413 375.651 29.9588 375.651H249.658V595.345ZM998.63 844.996C998.63 861.541 985.216 874.954 968.671 874.954H778.93C762.385 874.954 748.971 861.541 748.971 844.996V625.303H968.671C985.216 625.303 998.63 638.717 998.63 655.261V844.996ZM748.971 625.303H499.315V405.609C499.315 389.064 485.901 375.651 469.356 375.651H249.658V155.958C249.658 139.413 263.072 126 279.617 126H719.012C735.557 126 748.971 139.413 748.971 155.958V625.303Z";
-
 /** Length in the 320 × 320 frame, scaled to the container */
 const u = (n: number) => `calc(${n} * var(--ui-lc-u))`;
 
 export function LogoCluster({
   className,
-  label = "The affectUI mark with company logos bouncing out around it",
+  label = "Company logos orbiting a central disc",
 }: LogoClusterProps) {
   const [shown, setShown] = useState(false);
   const [root, setRoot] = useState<HTMLDivElement | null>(null);
@@ -120,11 +117,7 @@ export function LogoCluster({
           );
         })}
         </div>
-        <span className="ui-lc-mid">
-          <svg viewBox="0 126 1000 749">
-            <path d={MARK} fill="currentColor" />
-          </svg>
-        </span>
+        <span className="ui-lc-mid" />
       </div>
     </div>
   );

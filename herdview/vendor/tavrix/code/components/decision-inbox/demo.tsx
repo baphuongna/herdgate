@@ -1,4 +1,4 @@
-/* Adapted from Affect UI (components/decision-inbox-clean demo), MIT. See /catalog/AFFECTUI-LICENSE.txt. */
+/* Adapted source; see /catalog/AFFECTUI-LICENSE.txt (MIT). */
 "use client";
 
 import { DecisionInbox } from "./index";

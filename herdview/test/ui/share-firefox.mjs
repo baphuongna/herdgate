@@ -66,7 +66,7 @@ try {
   assert.deepEqual(await nav(remote), await nav(desktop), "same screens and order after login");
   for (const page of [desktop, remote]) {
     await page.textClick("Catalog", '[role="tab"], [role="radio"]');
-    await page.until(() => document.querySelector('section[aria-label="Catalog"] [role=status]')?.textContent.includes("268 of 268 items"), "TavrixUI catalog");
+    await page.until(() => document.querySelector('section[aria-label="Catalog"] [role=status]')?.textContent.includes("269 of 269 items"), "TavrixUI catalog");
     await page.eval(() => {
       const search = document.querySelector('section[aria-label="Catalog"] input[type=search]');
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(search, "ai-answer");
@@ -113,7 +113,7 @@ try {
   const phone = await browser.page(origin, { width: 390, height: 740 });
   await phone.click('button[aria-label="Herdview menu"]');
   await phone.textClick("Catalog", '[role="menuitem"]');
-  await phone.until(() => document.querySelector('section[aria-label="Catalog"] [role=status]')?.textContent.includes("268 of 268 items"), "authenticated phone Catalog");
+  await phone.until(() => document.querySelector('section[aria-label="Catalog"] [role=status]')?.textContent.includes("269 of 269 items"), "authenticated phone Catalog");
   const localInstalled = await desktop.until(() => caches.keys().then(names => names.some(name => name.startsWith("herdview-shell-"))), "local shell is cached");
   assert.equal(localInstalled, true);
   await remote.until(async () => Boolean((await navigator.serviceWorker.getRegistration())?.active), "the same service worker is installed on HTTPS");

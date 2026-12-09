@@ -1,4 +1,4 @@
-/* Adapted from Affect UI (illustrations/agent-mode.tsx), MIT. See /catalog/AFFECTUI-LICENSE.txt. */
+/* Adapted source; see /catalog/AFFECTUI-LICENSE.txt (MIT). */
 "use client";
 
 export type AgentModeProps = {

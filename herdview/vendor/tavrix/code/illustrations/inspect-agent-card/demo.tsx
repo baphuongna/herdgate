@@ -1,4 +1,4 @@
-/* Adapted from Affect UI (illustrations/inspect-agent-card demo), MIT. See /catalog/AFFECTUI-LICENSE.txt. */
+/* Adapted source; see /catalog/AFFECTUI-LICENSE.txt (MIT). */
 "use client";
 
 import { InspectAgentCard } from "./index";

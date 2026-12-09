@@ -1,4 +1,4 @@
-/* Affect UI styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
+/* upstream styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
 .ui-sf {
   @apply [--ui-sf-ease:cubic-bezier(0.2,_0.85,_0.25,_1)];
   @apply [position:relative];

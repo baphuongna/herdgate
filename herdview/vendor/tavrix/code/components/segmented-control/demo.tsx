@@ -1,4 +1,4 @@
-/* Preview based on Affect UI's Segmented Control Clean example. */
+/* Preview based on upstream's Segmented Control Clean example. */
 "use client";
 
 import { useId } from "react";

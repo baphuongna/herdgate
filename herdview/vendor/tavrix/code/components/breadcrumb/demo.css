@@ -1,4 +1,4 @@
-/* Affect UI demo styling, MIT. The runs card around Breadcrumb. See /catalog/AFFECTUI-LICENSE.txt. */
+/* upstream demo styling, MIT. The runs card around Breadcrumb. See /catalog/AFFECTUI-LICENSE.txt. */
 
 .bcr-demo {
   --bcr-demo-focus: #0060e2b3;
@@ -16,6 +16,7 @@
   box-sizing: border-box;
   min-width: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   border-radius: 10px;
   background: #fff;
   box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.06), 0 1px 1px -1px rgba(0, 0, 0, 0.1), 0 1px 2px rgba(0, 0, 0, 0.05);
@@ -43,6 +44,7 @@
 
 .bcr-democ__rows {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 2px;
   margin: 0;
   padding: 0;

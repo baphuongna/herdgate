@@ -1,4 +1,4 @@
-/* Adapted from Affect UI (illustrations/model-orbit.tsx), MIT. See /catalog/AFFECTUI-LICENSE.txt. */
+/* Adapted source; see /catalog/AFFECTUI-LICENSE.txt (MIT). */
 "use client";
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
@@ -147,7 +147,7 @@ const along = (b: Beam, t: number) => {
   const u = 1 - t;
   return { x: u * u * b.x0 + 2 * u * t * b.cx + t * t * b.x1, y: u * u * b.y0 + 2 * u * t * b.cy + t * t * b.y1 };
 };
-/** Spark color: affectUI's blue */
+/** Spark color: upstream's blue */
 const SPARK = "#0090fe";
 
 /** Sparks: short colored streaks that run along random beams toward the hub, fading from the head to the tail */

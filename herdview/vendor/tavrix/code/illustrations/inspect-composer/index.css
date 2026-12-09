@@ -1,4 +1,4 @@
-/* Adapted from Affect UI (illustrations/inspect-composer), MIT. See /catalog/AFFECTUI-LICENSE.txt. */
+/* Adapted source; see /catalog/AFFECTUI-LICENSE.txt (MIT). */
 .ui-icp { --ui-icp-blue: #4f8ff7; --ui-icp-red: #ff3b30; --ui-icp-hatch: rgba(79, 143, 247, 0.3); --ui-icp-dash: rgba(79, 143, 247, 0.85); --ui-icp-handle: #ffffff; position: relative; box-sizing: border-box; display: inline-block; padding: 168px 0px 56px 64px; font-family: Inter, InterVariable, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 13px; line-height: 20px; text-align: left; -webkit-font-smoothing: antialiased; mask-image: linear-gradient(90deg, rgb(0, 0, 0) 74%, transparent 100%), linear-gradient(rgb(0, 0, 0) 40%, transparent 82%); mask-composite: intersect; }
 .ui-icp[data-mirror] { padding: 168px 64px 56px 0px; }
 .ui-icp *, .ui-icp ::before, .ui-icp ::after { box-sizing: border-box; }

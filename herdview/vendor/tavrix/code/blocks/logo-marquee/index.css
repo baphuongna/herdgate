@@ -1,4 +1,4 @@
-/* Affect UI styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
+/* upstream styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
 .logo-marquee-demo { display: grid; gap: 24px; }
 .logo-marquee-demo > p { margin: 0; padding: 0 16px; color: var(--aui-muted, rgba(0, 0, 0, .45)); text-align: center; text-transform: uppercase; font-size: 10px; font-weight: 500; letter-spacing: .05em; }
 .ui-lmc {

@@ -4,7 +4,8 @@
   border-color: #0a0a0a1a;
   background: #fafafa;
 }
-:where(body.dark) [data-crew-stage]:not([data-crew-stage="light"]),
+:where(.dark, [data-theme="dark"]) [data-crew-stage]:not([data-crew-stage="light"]),
+:where(.dark, [data-theme="dark"])[data-crew-stage=""],
 [data-crew-stage="dark"] { border-color: #ffffff12; background: #1f1f21; }
 
 .crew {
@@ -37,7 +38,7 @@
   text-align: left;
   -webkit-font-smoothing: antialiased;
 }
-:where(body.dark) .crew:not([data-theme="light"], [data-crew-stage="light"] .crew),
+:where(.dark, [data-theme="dark"]) .crew:not([data-theme="light"], [data-crew-stage="light"] .crew),
 [data-crew-stage="dark"] .crew, .crew[data-theme="dark"] {
   --crew-surface: #19191b;
   --crew-card-base: #19191b;

@@ -1,0 +1,276 @@
+/* upstream styling, MIT. See /catalog/AFFECTUI-LICENSE.txt. */
+.ui-as-rev {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+.ui-as-rev__head {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: var(--as-head-h, 48px);
+  padding: 0 12px 0 20px;
+  background: var(--panel);
+}
+.ui-as-rev__path {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.ui-as-rev__path i {
+  font-style: normal;
+  color: var(--faint);
+}
+.ui-as-rev__path b {
+  font-weight: 500;
+  color: var(--ink);
+}
+.ui-as-rev__actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.ui-as-rev__period {
+  border-radius: calc(var(--aui-radius, 7px) + 2px);
+}
+.ui-as-rev__content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  padding: 0 16px 16px;
+}
+.ui-as-rev__card {
+  padding: 14px 16px;
+  border-radius: calc(var(--aui-radius-lg, 10px) + 2px);
+  background: var(--card);
+  box-shadow: var(--card-shadow);
+}
+.ui-as-rev__cap {
+  align-self: flex-start;
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--muted);
+}
+.ui-as-rev__stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+.ui-as-rev .ui-statc {
+  --ui-statc-shadow: var(--card-shadow);
+  border-radius: calc(var(--aui-radius-lg, 10px) + 2px);
+}
+.ui-as-rev__stat {
+  --ui-statc-skel-h: 22px;
+}
+.ui-as-rev__chart {
+  --ui-statc-skel-h: 176px;
+}
+.ui-as-rev__chart--tall .ui-statc__body {
+  flex: 1;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.ui-as-rev__chart--tall .ui-statc__chart {
+  display: flex;
+  flex-direction: column;
+}
+.ui-as-rev__chart--tall .ui-trc {
+  flex: 1;
+  --ui-trc-h: minmax(180px, 1fr);
+}
+.ui-as-rev__chart--tall .ui-statc__skel--chart {
+  flex: 1;
+  min-height: 204px;
+}
+.ui-as-rev__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 12px;
+  align-items: stretch;
+}
+.ui-as-rev__row--3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.ui-as-rev__breakdown {
+  display: flex;
+  flex-direction: column;
+}
+.ui-as-rev__breakdown ul {
+  display: flex;
+  flex-direction: column;
+  margin: 12px -6px 0;
+  padding: 0;
+  list-style: none;
+}
+.ui-as-rev__breakdown li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 40px;
+  align-items: center;
+  gap: 12px;
+  height: 38px;
+  padding: 0 8px;
+  border-radius: calc(var(--aui-radius-sm, 5px) + 3px);
+  font-size: 13px;
+}
+.ui-as-rev__breakdown li:nth-child(even) {
+  background: var(--hover);
+}
+.ui-as-rev__breakdown li span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--muted);
+}
+.ui-as-rev__breakdown li b {
+  font-weight: 500;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.ui-as-rev__spark {
+  width: 40px;
+  height: 14px;
+  overflow: visible;
+}
+.ui-as-rev__spark polyline {
+  fill: none;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.ui-as-rev__spark[data-tone="up"] polyline {
+  stroke: var(--aui-success, #1e8a4f);
+}
+.ui-as-rev__spark[data-tone="down"] polyline {
+  stroke: var(--aui-red, #f04438);
+}
+.ui-as-rev__spark[data-tone="flat"] polyline {
+  stroke: var(--faint);
+}
+.ui-as-rev__products {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.ui-as-rev__product {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.ui-as-rev__product > span {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.ui-as-rev__product-name {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.ui-as-rev__product b {
+  flex: none;
+  font-weight: 500;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.ui-as-rev__product i {
+  display: block;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--aui-blue, #4fb0fe);
+}
+.ui-as-rev__content > .ui-as-empty {
+  flex: 1;
+  justify-content: center;
+  margin-top: 0;
+}
+.ui-as-rev__card > .ui-as-empty[data-bare] {
+  flex: 1;
+  justify-content: center;
+  padding: 20px 0;
+}
+.ui-as-rev [data-skel] {
+  pointer-events: none;
+}
+.ui-as-rev__skel-line {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: 1lh;
+}
+/* Upstream's stylesheet also has `@media (pointer: coarse) { .ui-as-rev__period { min-height: 32px } }`, but a stray
+   `}` before it makes browsers drop that rule, so it never applies there; left out to match. */
+.ui-as-rev__head {
+  transition: padding-left 420ms var(--ease);
+}
+@container ui-as-main (max-width: 900px) {
+  .ui-as-rev__row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ui-as-rev__row--3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ui-as-rev__row--3 > .ui-as-rev__products {
+    grid-column: 1 / -1;
+  }
+}
+@container ui-as-main (max-width: 820px) {
+  .ui-as-rev__stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container ui-as-main (max-width: 560px) {
+  .ui-as-rev__row--3 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ui-as-rev__stats {
+    gap: 8px;
+  }
+}
+@container ui-as (max-width: 900px) {
+  .ui-as-rev__head {
+    padding-left: 52px;
+  }
+}
+@container ui-as (max-width: 600px) {
+  .ui-as-rev__head {
+    flex-wrap: wrap;
+    row-gap: 10px;
+    height: auto;
+    padding: calc((var(--as-head-h, 48px) - 20px) / 2) 8px 12px 52px;
+  }
+  .ui-as-rev__path {
+    line-height: 20px;
+  }
+  .ui-as-rev__actions {
+    flex-wrap: wrap;
+    gap: 6px 4px;
+    width: calc(100% + 44px);
+    margin-left: -44px;
+  }
+  .ui-as-rev__actions > :last-child {
+    margin-left: auto;
+  }
+  .ui-as-rev__actions button {
+    white-space: nowrap;
+  }
+  .ui-as-rev__content {
+    gap: 8px;
+    padding: 0 8px 8px;
+  }
+}

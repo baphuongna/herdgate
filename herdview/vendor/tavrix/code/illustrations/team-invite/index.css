@@ -1,4 +1,4 @@
-/* Adapted from Affect UI (illustrations/team-invite), MIT. See /catalog/AFFECTUI-LICENSE.txt. */
+/* Adapted source; see /catalog/AFFECTUI-LICENSE.txt (MIT). */
 .ui-ti { --u: calc(100cqw / 600); --ui-ti-bubble: #ffffff; --ui-ti-bubble-ring: rgba(10, 10, 10, 0.06); --ui-ti-face: #eef0f4; --ui-ti-line-a: #e4e7ec; --ui-ti-line-b: #e4e7ec; --ui-ti-dash: #e4e7ec; --ui-ti-plus: #c4c4c4; --ui-ti-online: #34c46a; --ui-ti-dot-ring: #e2f6e9; --ui-ti-dot-edge: rgba(52, 196, 106, 0.1); --ui-ti-cursor: #141b34; --ui-ti-shadow: 0 calc(10 * var(--u)) calc(24 * var(--u)) rgba(0, 0, 0, 0.07), 0 calc(2 * var(--u)) calc(5 * var(--u)) rgba(0, 0, 0, 0.05); --ui-ti-lift: 0 calc(18 * var(--u)) calc(34 * var(--u)) rgba(0, 0, 0, 0.12), 0 calc(3 * var(--u)) calc(8 * var(--u)) rgba(0, 0, 0, 0.06); --ui-ti-loop: 4.4s; --ui-ti-ease: cubic-bezier(0.7, 0, 0.25, 1); position: relative; width: 100%; aspect-ratio: 3 / 2; overflow: hidden; container-type: inline-size; }
 .ui-ti *, .ui-ti ::before, .ui-ti ::after { box-sizing: border-box; }
 .ui-ti-lines { position: absolute; inset: 0px; width: 100%; height: 100%; overflow: visible; }

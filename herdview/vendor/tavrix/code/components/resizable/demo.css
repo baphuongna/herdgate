@@ -1,4 +1,4 @@
-/* Adapted from Affect UI, MIT. See /catalog/AFFECTUI-LICENSE.txt. */
+/* Adapted source; see /catalog/AFFECTUI-LICENSE.txt (MIT). */
 .rsz-demo { width: 100%; font-family: var(--aui-font,"Inter", "InterVariable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif); color: rgba(0, 0, 0, 0.88); -webkit-font-smoothing: antialiased; grid-template-columns: minmax(0px, 580px); place-content: center; font-size: 13px; line-height: 20px; display: grid; }
 :where(.dark, [data-theme="dark"]) .rsz-demo { color: rgba(255, 255, 255, 0.9); }
 .rsz-demo__frame { box-sizing: border-box; background: rgb(255, 255, 255); border-radius: 10px; min-width: 0px; height: 340px; overflow: hidden; box-shadow: rgba(0, 0, 0, 0.06) 0px 0px 0px 0.5px, rgba(0, 0, 0, 0.1) 0px 1px 1px -1px, rgba(0, 0, 0, 0.05) 0px 1px 2px; }

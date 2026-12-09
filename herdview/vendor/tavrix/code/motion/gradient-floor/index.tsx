@@ -1,4 +1,4 @@
-/* Adapted from Affect UI (motion/gradient-floor.tsx), MIT. See /catalog/AFFECTUI-LICENSE.txt. */
+/* Adapted source; see /catalog/AFFECTUI-LICENSE.txt (MIT). */
 "use client";
 
 import { useEffect, useId, useRef, type ReactNode } from "react";

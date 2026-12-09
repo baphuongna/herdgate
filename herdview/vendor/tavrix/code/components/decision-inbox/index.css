@@ -1,4 +1,4 @@
-/* Affect UI styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
+/* upstream styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
 .ui-dic {
   @apply [--ui-dic-card:var(--aui-surface,_#ffffff)];
   @apply [--ui-dic-strong:var(--aui-ink,_#000000)];

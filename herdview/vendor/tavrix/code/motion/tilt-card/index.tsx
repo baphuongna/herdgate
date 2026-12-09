@@ -1,4 +1,4 @@
-/* Adapted from Affect UI (motion/tilt-card.tsx), MIT. See /catalog/AFFECTUI-LICENSE.txt. */
+/* Adapted source; see /catalog/AFFECTUI-LICENSE.txt (MIT). */
 "use client";
 
 import { useEffect, useRef, type CSSProperties, type PointerEvent, type ReactNode } from "react";

@@ -1,4 +1,4 @@
-/* Adapted from Affect UI's Switch preview, MIT. See /catalog/AFFECTUI-LICENSE.txt. */
+/* Adapted source; see /catalog/AFFECTUI-LICENSE.txt (MIT). */
 .sw-demo { grid-template-columns: minmax(0px, 400px); place-content: center; width: 100%; display: grid; }
 .sw-demo--classic .sw-democ__rows { border-radius: 14px; box-shadow: rgb(236, 236, 236) 0px 0px 0px 1px, rgba(0, 0, 0, 0.04) 0px 1px 2px; }
 .sw-demo--classic .sw-democ__rows > * + * { box-shadow: rgb(240, 240, 240) 0px 1px inset; }

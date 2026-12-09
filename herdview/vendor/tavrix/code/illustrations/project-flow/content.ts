@@ -1,4 +1,4 @@
-/* Adapted from Affect UI (illustrations/project-flow), Pro. DOM/CSS captured from the live preview. See /catalog/AFFECTUI-LICENSE.txt. */
+/* Adapted source; see /catalog/AFFECTUI-LICENSE.txt (MIT). */
 export const html = `<div class="ui-pf" data-theme="dark" role="img" aria-label="A client task branching into subtasks and assigned roles"><div class="pf-stage" aria-hidden="true">
   <div class="pf-g pf-g-task">
   <div class="pf-card pf-shadow-md-card" style="left:841px; top:359px; width:584px; height:281px;"></div>

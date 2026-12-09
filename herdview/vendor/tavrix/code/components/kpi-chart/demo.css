@@ -1,0 +1,3 @@
+/* upstream preview stage for KPI Chart, MIT. See /catalog/AFFECTUI-LICENSE.txt. */
+.kpi-demo { display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; width: 100%; }
+.kpi-demo .ui-kpic { width: 440px; max-width: 100%; }

@@ -1,4 +1,4 @@
-/* Affect UI demo styling, MIT. The preview grid around Notification Stack. See /catalog/AFFECTUI-LICENSE.txt. */
+/* upstream demo styling, MIT. The preview grid around Notification Stack. See /catalog/AFFECTUI-LICENSE.txt. */
 
 .notice-demo {
   grid-template-columns: minmax(0, 380px);

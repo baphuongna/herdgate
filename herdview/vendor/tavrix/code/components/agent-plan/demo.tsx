@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from "react";
 import AgentPlan, { type PlanStatus, type PlanStep } from "./index";
 
-/* The live demo from affectUI: a five-step plan is reviewed, run, fails at "Build the KPI
+/* The live demo from upstream: a five-step plan is reviewed, run, fails at "Build the KPI
  * slides", retries from there, finishes — then the whole choreography starts over until
  * someone touches it. The clock and the timeline live at module scope; the component just
  * subscribes to them and wires its handlers to the store's actions. */
@@ -237,5 +237,5 @@ export default function AgentPlanDemo() {
   );
 }
 
-/* Only the centering rule from affectUI's demo wrapper (the rest is site-specific). */
+/* Only the centering rule from upstream's demo wrapper (the rest is site-specific). */
 const demoCss = `.pl-demo{grid-template-columns:minmax(0,440px);justify-content:center;width:100%;display:grid}`;

@@ -1,4 +1,4 @@
-/* Preview based on Affect UI's Tips Panel Clean example. */
+/* Preview based on upstream's Tips Panel Clean example. */
 "use client";
 
 import { useEffect, useRef, useState } from "react";

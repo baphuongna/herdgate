@@ -1,4 +1,4 @@
-/* Adapted from Affect UI (illustrations/empty-calendar.tsx), MIT. See /catalog/AFFECTUI-LICENSE.txt. */
+/* Adapted source; see /catalog/AFFECTUI-LICENSE.txt (MIT). */
 "use client";
 
 import { useId } from "react";

@@ -1,4 +1,4 @@
-/* Adapted from Affect UI's Text Field preview, MIT. See /catalog/AFFECTUI-LICENSE.txt. */
+/* Adapted source; see /catalog/AFFECTUI-LICENSE.txt (MIT). */
 "use client";
 
 import { useState } from "react";

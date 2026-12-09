@@ -1,2 +1,2 @@
-/* Adapted from Affect UI's Token Budget preview, MIT. See /catalog/AFFECTUI-LICENSE.txt. */
+/* Adapted source; see /catalog/AFFECTUI-LICENSE.txt (MIT). */
 .tbg-demo { display: grid; grid-template-columns: minmax(0, 500px); justify-content: center; width: 100%; }

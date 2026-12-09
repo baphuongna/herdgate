@@ -1,0 +1,113 @@
+/* upstream styling, MIT. See /catalog/AFFECTUI-LICENSE.txt. */
+/* Settings Privacy – upstream injects this as <style href="ui-settings-privacy">, after the Settings General (ui-sg-*)
+   and Settings Security (ui-ss-*) styles it shares */
+.ui-spv-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 2px;
+}
+.ui-spv-link:hover {
+  text-decoration-color: currentColor;
+}
+.ui-spv-cookies {
+  display: grid;
+  margin: 0 12px 12px 16px;
+  padding: 4px 14px;
+  border-radius: var(--aui-radius-lg, 10px);
+  background: var(--frame);
+}
+.ui-spv-cookie {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 52px;
+}
+.ui-spv-cookie + .ui-spv-cookie {
+  box-shadow: inset 0 0.5px 0 var(--line);
+}
+.ui-spv-always {
+  flex: none;
+  font-size: 12px;
+  color: var(--faint);
+}
+.ui-spv-session,
+.ui-spv-chat {
+  min-height: 60px;
+}
+.ui-spv-session .ui-sg-label b,
+.ui-spv-chat .ui-sg-label b {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 8px;
+  min-width: 0;
+}
+.ui-spv-session .ui-ss-domain__name,
+.ui-spv-chat .ui-ss-domain__name {
+  flex: 1;
+}
+.ui-spv-session .ui-sg-label b {
+  overflow: visible;
+  white-space: normal;
+}
+.ui-spv-chat .ui-sg-label b {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.ui-spv-session .ui-ss-badge {
+  font-size: 11px;
+  line-height: 16px;
+}
+.ui-spv-tile {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+}
+.ui-spv-chat small {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 4px;
+}
+.ui-spv-views {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.ui-spv-chat small svg {
+  color: var(--faint);
+}
+.ui-spv-tabs {
+  margin-top: 12px;
+}
+.ui-spv-tabs + .ui-sg-card,
+.ui-spv .ui-spv-tabs + .ui-as-empty {
+  margin-top: 8px;
+}
+@container ui-as-main (max-width: 600px) {
+  .ui-spv-cookies {
+    margin: 0 14px 12px;
+  }
+  .ui-spv-session,
+  .ui-spv-chat {
+    flex-direction: row;
+    align-items: center;
+  }
+  .ui-spv .ui-sg-control > .ui-spv-copy {
+    width: 30px;
+    padding: 0;
+    justify-content: center;
+  }
+  .ui-spv-copy .ui-buttonc__label {
+    display: none;
+  }
+}

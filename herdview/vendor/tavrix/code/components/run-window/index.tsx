@@ -1,4 +1,4 @@
-/* Copied from Affect UI (components/run-window-clean.tsx), MIT. See /catalog/AFFECTUI-LICENSE.txt. */
+/* Copied from upstream (components/run-window-clean.tsx), MIT. See /catalog/AFFECTUI-LICENSE.txt. */
 "use client";
 
 import { useRef, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";

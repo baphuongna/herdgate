@@ -1,4 +1,4 @@
-/* Adapted from Affect UI (components/color-picker-clean demo), MIT. See /catalog/AFFECTUI-LICENSE.txt. */
+/* Adapted source; see /catalog/AFFECTUI-LICENSE.txt (MIT). */
 "use client";
 
 import { useState, type CSSProperties } from "react";
@@ -24,7 +24,7 @@ const Mark = () => (
 );
 
 /** The preview from the upstream page: an agent card whose color is picked above the button. */
-export function ColorPickerDemo() {
+export function ColorPickerDemo({ thumbnail = false }: { thumbnail?: boolean }) {
   const [color, setColor] = useState("#a651f0");
 
   return (
@@ -42,7 +42,7 @@ export function ColorPickerDemo() {
             onValueChange={setColor}
             align="end"
             side="top"
-            defaultOpen
+            defaultOpen={!thumbnail}
             presets={PRESETS}
           />
         </div>

@@ -1,4 +1,4 @@
-/* Adapted from Affect UI (components/permission-request-clean), MIT. See /catalog/AFFECTUI-LICENSE.txt. */
+/* Adapted source; see /catalog/AFFECTUI-LICENSE.txt (MIT). */
 "use client";
 
 // Icons drawn below are Hugeicons Free (MIT, © Hugeicons, hugeicons.com).

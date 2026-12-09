@@ -1,4 +1,4 @@
-/* Affect UI styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
+/* upstream styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
 @property --ui-sac-y-start { syntax: "<length>"; inherits: true; initial-value: 0px; }
 @property --ui-sac-y-end { syntax: "<length>"; inherits: true; initial-value: 0px; }
 @property --ui-sac-x-start { syntax: "<length>"; inherits: true; initial-value: 0px; }

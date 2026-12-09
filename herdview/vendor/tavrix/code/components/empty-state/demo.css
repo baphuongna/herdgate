@@ -1,4 +1,4 @@
-/* Affect UI demo styling, MIT. The preview columns from the upstream page. See /catalog/AFFECTUI-LICENSE.txt. */
+/* upstream demo styling, MIT. The preview columns from the upstream page. See /catalog/AFFECTUI-LICENSE.txt. */
 
 .est-demo {
   grid-template-columns: minmax(0, 440px);

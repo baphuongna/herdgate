@@ -1,4 +1,4 @@
-/* Adapted from Affect UI (illustrations/cover-flow.tsx), MIT. See /catalog/AFFECTUI-LICENSE.txt. */
+/* Adapted source; see /catalog/AFFECTUI-LICENSE.txt (MIT). */
 "use client";
 
 import {

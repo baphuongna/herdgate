@@ -1,0 +1,103 @@
+/* Adapted from upstream (screens/onboarding-ready), MIT. See /catalog/AFFECTUI-LICENSE.txt.
+ * The Ready step's own rules (`ui-obr-*`); the page, steps and preview come from ../onboarding-website/onboarding-flow.css. */
+
+.ui-obr {
+  display: grid;
+  gap: 22px;
+  text-align: left;
+}
+.ui-obr-list {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+}
+.ui-obr-row {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 36px;
+}
+.ui-obr-row dt {
+  color: var(--obw-faint);
+}
+.ui-obr-row dd {
+  display: flex;
+  min-width: 0;
+  margin: 0;
+  color: var(--obw-ink);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.ui-obr-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.ui-obr-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ui-obr-more {
+  flex: none;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 5px;
+  background: var(--obw-line);
+  color: var(--obw-muted);
+  font-size: 11px;
+  line-height: 18px;
+}
+.ui-obr-edit {
+  height: 26px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--obw-faint);
+  font-weight: 500;
+  transition: background-color 160ms ease, color 160ms ease;
+}
+.ui-obr-edit:hover {
+  background: var(--obw-line);
+  color: var(--obw-ink);
+}
+.ui-obr-go {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--obw-dark);
+  color: var(--obw-on-dark);
+  font-weight: 500;
+  transition: opacity 160ms ease, transform 160ms var(--obw-out);
+}
+.ui-obr-go:hover {
+  opacity: 0.88;
+}
+.ui-obr-go:active {
+  transform: scale(0.98);
+}
+@media (pointer: coarse) {
+  .ui-obr-row {
+    min-height: 44px;
+  }
+  .ui-obr-edit {
+    height: 36px;
+    padding: 0 10px;
+  }
+  .ui-obr-go {
+    height: 44px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ui-obr * {
+    transition: none !important;
+  }
+}

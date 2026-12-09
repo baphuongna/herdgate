@@ -1,4 +1,4 @@
-/* Demo of Affect UI's Run Window preview: a nightly reindex window with a moving "now". */
+/* Demo of upstream's Run Window preview: a nightly reindex window with a moving "now". */
 "use client";
 
 import { useEffect, useState } from "react";

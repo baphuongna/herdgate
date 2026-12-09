@@ -1,4 +1,4 @@
-/* Copied from Affect UI (components/reaction-bar-clean.tsx), MIT. See /catalog/AFFECTUI-LICENSE.txt. */
+/* Copied from upstream (components/reaction-bar-clean.tsx), MIT. See /catalog/AFFECTUI-LICENSE.txt. */
 .ui-rbc {
   --ui-rbc-ink: var(--aui-ink, rgba(0, 0, 0, 0.88));
   --ui-rbc-text: var(--aui-muted, rgba(0, 0, 0, 0.61));

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import AgentIssueStack, { type AgentIssue, type AgentIssueStackVariant } from "./index";
 
-/* The live demo from affectUI: six issues found by agents, shown one at a time. The switch
+/* The live demo from upstream: six issues found by agents, shown one at a time. The switch
  * flips between the stack and the cycle; each card then goes on by itself every 3.2 seconds. */
 
 function KeyIcon() {

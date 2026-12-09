@@ -1,4 +1,4 @@
-/* Copied from Affect UI (components/rating-clean.tsx), MIT. See /catalog/AFFECTUI-LICENSE.txt. */
+/* Copied from upstream (components/rating-clean.tsx), MIT. See /catalog/AFFECTUI-LICENSE.txt. */
 /* Colors and motion as variables – override them on .ui-rtgc (see Theming in the docs) */
 .ui-rtgc {
   --ui-rtgc-star: #e8b000;

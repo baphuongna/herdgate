@@ -1,159 +1,158 @@
-/* Affect UI styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
+/* upstream styling (thinking-loader, clean style), MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
+
 .ui-tlc {
-  @apply [--ui-tlc-ink:var(--aui-ink,_rgba(0,_0,_0,_0.88))];
-  @apply [--ui-tlc-text:var(--aui-muted,_rgba(0,_0,_0,_0.61))];
-  @apply [--ui-tlc-accent:rgba(0,_96,_226,_0.765)];
-  @apply [--ui-tlc-bg:var(--aui-surface,_#ffffff)];
-  @apply [--ui-tlc-shadow:var(--aui-shadow-card,_0_0_0_0.5px_rgba(0,_0,_0,_0.06),_0_1px_1px_-1px_rgba(0,_0,_0,_0.1),_0_1px_2px_0_rgba(0,_0,_0,_0.05))];
-  @apply [--ui-tlc-shine:rgba(255,_255,_255,_0.82)];
-  @apply [--ui-tlc-ease:var(--aui-ease,_cubic-bezier(0.22,_1,_0.36,_1))];
-  @apply [--ui-tlc-h:32px];
-  @apply [--ui-tlc-font:13px];
-  @apply [--ui-tlc-lh:20px];
-  @apply [--ui-tlc-icon:16px];
-  @apply [display:inline-flex];
-  @apply [align-items:center];
-  @apply [gap:6px];
-  @apply [box-sizing:border-box];
-  @apply [height:var(--ui-tlc-h)];
-  @apply [padding:0_10px_0_8px];
-  @apply [border-radius:calc(var(--aui-radius,_7px)_+_1px)];
-  @apply [background:var(--ui-tlc-bg)];
-  @apply [box-shadow:var(--ui-tlc-shadow)];
-  @apply [color:var(--ui-tlc-text)];
-  @apply [font-family:var(--aui-font,_"Inter",_"InterVariable",_ui-sans-serif,_system-ui,_-apple-system,_"Segoe_UI",_Roboto,_sans-serif)];
-  @apply [font-size:var(--ui-tlc-font)];
-  @apply [font-weight:500];
-  @apply [line-height:var(--ui-tlc-lh)];
-  @apply [letter-spacing:-0.003em];
-  @apply [max-width:100%];
-  @apply [vertical-align:middle];
-  @apply [-webkit-font-smoothing:antialiased];
+  --ui-tlc-ink: var(--aui-ink, rgba(0, 0, 0, 0.88));
+  --ui-tlc-text: var(--aui-muted, rgba(0, 0, 0, 0.61));
+  --ui-tlc-accent: rgba(0, 96, 226, 0.765);
+  --ui-tlc-bg: var(--aui-surface, #ffffff);
+  --ui-tlc-shadow: var(--aui-shadow-card, 0 0 0 0.5px rgba(0, 0, 0, 0.06), 0 1px 1px -1px rgba(0, 0, 0, 0.1), 0 1px 2px 0 rgba(0, 0, 0, 0.05));
+  --ui-tlc-shine: rgba(255, 255, 255, 0.82);
+  --ui-tlc-ease: var(--aui-ease, cubic-bezier(0.22, 1, 0.36, 1));
+  --ui-tlc-h: 32px;
+  --ui-tlc-font: 13px;
+  --ui-tlc-lh: 20px;
+  --ui-tlc-icon: 16px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  box-sizing: border-box;
+  height: var(--ui-tlc-h);
+  padding: 0 10px 0 8px;
+  border-radius: calc(var(--aui-radius, 7px) + 1px);
+  background: var(--ui-tlc-bg);
+  box-shadow: var(--ui-tlc-shadow);
+  color: var(--ui-tlc-text);
+  font-family: var(--aui-font, "Inter", "InterVariable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif);
+  font-size: var(--ui-tlc-font);
+  font-weight: 500;
+  line-height: var(--ui-tlc-lh);
+  letter-spacing: -0.003em;
+  max-width: 100%;
+  vertical-align: middle;
+  -webkit-font-smoothing: antialiased;
 }
 .ui-tlc[data-size="sm"] {
-  @apply [--ui-tlc-h:26px];
-  @apply [--ui-tlc-font:12px];
-  @apply [--ui-tlc-lh:16px];
-  @apply [--ui-tlc-icon:14px];
-  @apply [gap:5px];
-  @apply [padding:0_8px_0_6px];
-  @apply [border-radius:calc(var(--aui-radius,_7px)_-_1px)];
+  --ui-tlc-h: 26px;
+  --ui-tlc-font: 12px;
+  --ui-tlc-lh: 16px;
+  --ui-tlc-icon: 14px;
+  gap: 5px;
+  padding: 0 8px 0 6px;
+  border-radius: calc(var(--aui-radius, 7px) - 1px);
 }
 .ui-tlc[data-variant="plain"] {
-  @apply [height:auto];
-  @apply [padding:0];
-  @apply [background:none];
-  @apply [box-shadow:none];
-}
-.ui-tlc__icon {
-  @apply [position:relative];
-  @apply [flex:none];
-  @apply [width:var(--ui-tlc-icon)];
-  @apply [height:var(--ui-tlc-icon)];
-}
-.ui-tlc__icon svg {
-  @apply [position:absolute];
-  @apply [inset:0];
-  @apply [width:100%];
-  @apply [height:100%];
-  @apply [overflow:visible];
-  @apply [transition:opacity_240ms_ease,_transform_420ms_var(--ui-tlc-ease)];
-}
-.ui-tlc__spinner line {
-  @apply [stroke:var(--ui-tlc-accent)];
-  @apply [stroke-width:1.1];
-  @apply [stroke-linecap:round];
-  @apply [opacity:0.2];
-  @apply [animation:ui-tlc-ray_800ms_linear_infinite];
-}
-.ui-tlc__check {
-  @apply [opacity:0];
-  @apply [transform:scale(0.6)];
-  @apply [fill:none];
-  @apply [stroke:var(--ui-tlc-accent)];
-  @apply [stroke-width:1.2];
-  @apply [stroke-linecap:round];
-  @apply [stroke-linejoin:round];
-}
-.ui-tlc__check path {
-  @apply [stroke-dasharray:1];
-  @apply [stroke-dashoffset:1];
-}
-.ui-tlc[data-done] .ui-tlc__spinner {
-  @apply [opacity:0];
-  @apply [transform:scale(0.6)_rotate(-45deg)];
-}
-.ui-tlc[data-done] .ui-tlc__check {
-  @apply [opacity:1];
-  @apply [transform:none];
-}
-.ui-tlc[data-done] .ui-tlc__check path {
-  @apply [animation:ui-tlc-draw_360ms_var(--ui-tlc-ease)_120ms_forwards];
-}
-.ui-tlc__text {
-  @apply [position:relative];
-  @apply [display:block];
-  @apply [min-width:0];
-  @apply [height:var(--ui-tlc-lh)];
-  @apply [overflow:hidden];
-  @apply [transition:width_460ms_var(--ui-tlc-ease)];
-}
-.ui-tlc__label {
-  @apply [position:absolute];
-  @apply [top:0];
-  @apply [left:0];
-  @apply [line-height:var(--ui-tlc-lh)];
-  @apply [white-space:nowrap];
-}
-.ui-tlc[data-cut] .ui-tlc__label {
-  @apply [max-width:100%];
-  @apply [overflow:hidden];
-  @apply [text-overflow:ellipsis];
-}
-.ui-tlc[data-done] .ui-tlc__label {
-  @apply [color:var(--ui-tlc-ink)];
-}
-.ui-tlc__label--in {
-  @apply [animation:ui-tlc-in_460ms_var(--ui-tlc-ease)_both];
-}
-.ui-tlc__label--out {
-  @apply [animation:ui-tlc-out_320ms_var(--ui-tlc-ease)_both];
-}
-.ui-tlc__shine::after {
-  @apply [content:attr(data-text)];
-  @apply [content:attr(data-text)_/_""];
-  @apply [position:absolute];
-  @apply [inset:0];
-  @apply [white-space:nowrap];
-  @apply [color:transparent];
-  @apply [background:linear-gradient(90deg,_transparent_38%,_var(--ui-tlc-shine)_50%,_transparent_62%)_100%_0_/_300%_100%_no-repeat];
-  @apply [-webkit-background-clip:text];
-  @apply [background-clip:text];
-  @apply [animation:ui-tlc-sweep_1.6s_linear_infinite];
-  @apply [pointer-events:none];
+  height: auto;
+  padding: 0;
+  background: none;
+  box-shadow: none;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .ui-tlc *,
-  .ui-tlc *::after {
-    @apply [animation-duration:1ms]!;
-    @apply [animation-delay:0ms]!;
-    @apply [animation-iteration-count:1]!;
-    @apply [transition-duration:1ms]!;
-  }
-  .ui-tlc__spinner line { @apply [opacity:0.6]; }
-  .ui-tlc__shine::after { @apply [display:none]; }
-  .ui-tlc__check path { @apply [stroke-dashoffset:0]; }
+/* Spinner and check share one square and swap with a little scale */
+.ui-tlc__icon {
+  position: relative;
+  flex: none;
+  width: var(--ui-tlc-icon);
+  height: var(--ui-tlc-icon);
 }
-:where(.dark, [data-theme="dark"]) .ui-tlc {
-  @apply [--ui-tlc-ink:var(--aui-ink,_rgba(255,_255,_255,_0.9))];
-  @apply [--ui-tlc-text:var(--aui-muted,_rgba(255,_255,_255,_0.62))];
-  @apply [--ui-tlc-accent:var(--aui-blue,_#4fb0fe)];
-  @apply [--ui-tlc-bg:var(--aui-surface,_#1c1c1e)];
-  @apply [--ui-tlc-shadow:var(--aui-shadow-card,_0_0_0_0.5px_rgba(255,_255,_255,_0.1),_0_1px_2px_rgba(0,_0,_0,_0.4))];
-  @apply [--ui-tlc-shine:#ffffff];
+.ui-tlc__icon svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  transition: opacity 240ms ease, transform 420ms var(--ui-tlc-ease);
 }
-@theme static {
+/* Thin rays in the accent blue – they fade one after another, so the spinner turns without rotating */
+.ui-tlc__spinner line {
+  stroke: var(--ui-tlc-accent);
+  stroke-width: 1.1;
+  stroke-linecap: round;
+  opacity: 0.2;
+  animation: ui-tlc-ray 800ms linear infinite;
+}
+.ui-tlc__check {
+  opacity: 0;
+  transform: scale(0.6);
+  fill: none;
+  stroke: var(--ui-tlc-accent);
+  stroke-width: 1.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.ui-tlc__check path {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+}
+.ui-tlc[data-done] .ui-tlc__spinner {
+  opacity: 0;
+  transform: scale(0.6) rotate(-45deg);
+}
+.ui-tlc[data-done] .ui-tlc__check {
+  opacity: 1;
+  transform: none;
+}
+.ui-tlc[data-done] .ui-tlc__check path {
+  animation: ui-tlc-draw 360ms var(--ui-tlc-ease) 120ms forwards;
+}
+
+/* The text box glides to the width of the incoming label; labels roll through it */
+/* min-width 0: in a narrow container the box gives way and the label ends in "…" */
+.ui-tlc__text {
+  position: relative;
+  display: block;
+  min-width: 0;
+  height: var(--ui-tlc-lh);
+  overflow: hidden;
+  transition: width 460ms var(--ui-tlc-ease);
+}
+.ui-tlc__label {
+  position: absolute;
+  top: 0;
+  left: 0;
+  line-height: var(--ui-tlc-lh);
+  white-space: nowrap;
+}
+/* Finished from the start: the label sits in the flow and CSS cuts it with "…" – no measuring */
+.ui-tlc[data-still] .ui-tlc__text {
+  width: auto;
+  transition: none;
+}
+.ui-tlc[data-still] .ui-tlc__label {
+  position: static;
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ui-tlc[data-cut] .ui-tlc__label {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ui-tlc[data-done] .ui-tlc__label {
+  color: var(--ui-tlc-ink);
+}
+.ui-tlc__label--in {
+  animation: ui-tlc-in 460ms var(--ui-tlc-ease) both;
+}
+.ui-tlc__label--out {
+  animation: ui-tlc-out 320ms var(--ui-tlc-ease) both;
+}
+
+/* A darker band sweeping through the gray label while it works */
+.ui-tlc__shine::after {
+  content: attr(data-text);
+  content: attr(data-text) / "";
+  position: absolute;
+  inset: 0;
+  white-space: nowrap;
+  color: transparent;
+  background: linear-gradient(90deg, transparent 38%, var(--ui-tlc-shine) 50%, transparent 62%) 100% 0 / 300% 100% no-repeat;
+  -webkit-background-clip: text;
+  background-clip: text;
+  animation: ui-tlc-sweep 1.6s linear infinite;
+  pointer-events: none;
+}
 
 @keyframes ui-tlc-ray {
   0% { opacity: 1; }
@@ -174,14 +173,68 @@
   from { background-position: 100% 0; }
   to { background-position: 0% 0; }
 }
-}
-[style*="--aui-tw-animation-delay:"] {
-  @apply [animation-delay:var(--aui-tw-animation-delay)]!;
-}
-[style*="--aui-tw-transition:"] {
-  @apply [transition:var(--aui-tw-transition)]!;
-}
-[style*="--aui-tw-width:"] {
-  @apply [width:var(--aui-tw-width)]!;
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-tlc *,
+  .ui-tlc *::after {
+    animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+  }
+  .ui-tlc__spinner line { opacity: 0.6; }
+  .ui-tlc__shine::after { display: none; }
+  .ui-tlc__check path { stroke-dashoffset: 0; }
 }
 
+/* Dark mode: follows a .dark class or data-theme="dark" on any ancestor, e.g. <html> */
+:where(.dark, [data-theme="dark"]) .ui-tlc {
+  --ui-tlc-ink: var(--aui-ink, rgba(255, 255, 255, 0.9));
+  --ui-tlc-text: var(--aui-muted, rgba(255, 255, 255, 0.62));
+  --ui-tlc-accent: var(--aui-blue, #4fb0fe);
+  --ui-tlc-bg: var(--aui-surface, #1c1c1e);
+  --ui-tlc-shadow: var(--aui-shadow-card, 0 0 0 0.5px rgba(255, 255, 255, 0.1), 0 1px 2px rgba(0, 0, 0, 0.4));
+  --ui-tlc-shine: #ffffff;
+}
+
+/* Demo scene: a chat bubble asking a question, the loader replying below it */
+.tl-demo {
+  display: grid;
+  grid-template-columns: minmax(0, 420px);
+  place-content: center;
+  width: 100%;
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+.tl-demo__chat {
+  display: grid;
+  justify-items: start;
+  gap: 18px;
+  min-width: 0;
+}
+.tl-demo__you {
+  color: #171717;
+  background: #f0f0f0;
+  border-radius: 18px 18px 6px;
+  justify-self: end;
+  max-width: 88%;
+  margin: 0;
+  padding: 10px 14px;
+  font-size: 14px;
+  line-height: 1.45;
+}
+:where(.dark, [data-theme="dark"]) .tl-demo__you {
+  color: #ededed;
+  background: #262628;
+}
+.tl-demo--clean .tl-demo__you {
+  color: rgba(0, 0, 0, 0.88);
+  background: rgba(0, 0, 0, 0.04);
+  border-radius: 10px 10px 4px;
+  padding: 8px 12px;
+  font-size: 13px;
+  line-height: 20px;
+}
+:where(.dark, [data-theme="dark"]) .tl-demo--clean .tl-demo__you {
+  color: rgba(255, 255, 255, 0.9);
+  background: rgba(255, 255, 255, 0.08);
+}

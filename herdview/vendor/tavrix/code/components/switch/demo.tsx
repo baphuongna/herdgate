@@ -1,4 +1,4 @@
-/* Adapted from Affect UI's Switch preview, MIT. See /catalog/AFFECTUI-LICENSE.txt. */
+/* Adapted source; see /catalog/AFFECTUI-LICENSE.txt (MIT). */
 import { Switch } from "./index";
 
 export function SwitchDemo() {

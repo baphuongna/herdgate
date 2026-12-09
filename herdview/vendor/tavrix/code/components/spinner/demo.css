@@ -1,4 +1,4 @@
-/* Adapted from Affect UI, MIT. See /catalog/AFFECTUI-LICENSE.txt. */
+/* Adapted source; see /catalog/AFFECTUI-LICENSE.txt (MIT). */
 .spd-demo { --spd-ink: #000000e0; --spd-muted: #00000073; --spd-faint: #00000059; --spd-line: #0000000f; --spd-icon: #00000073; --spd-focus: #0060e2b3; -webkit-font-smoothing: antialiased; grid-template-columns: minmax(0px, 360px); place-content: center; gap: 20px; width: 100%; font-family: Inter, InterVariable, ui-sans-serif, system-ui, sans-serif; display: grid; }
 :where(.dark, [data-theme="dark"]) .spd-demo { --spd-ink: #ffffffe6; --spd-muted: #ffffff75; --spd-faint: #ffffff57; --spd-line: #ffffff14; --spd-icon: #ffffff80; --spd-focus: #4d8dffcc; }
 .spd-democ { box-sizing: border-box; background: rgb(255, 255, 255); border-radius: 10px; min-width: 0px; display: grid; box-shadow: rgba(0, 0, 0, 0.06) 0px 0px 0px 0.5px, rgba(0, 0, 0, 0.1) 0px 1px 1px -1px, rgba(0, 0, 0, 0.05) 0px 1px 2px; }

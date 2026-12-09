@@ -1,4 +1,4 @@
-/* Copied from Affect UI (components/run-transit-clean.tsx), MIT. See /catalog/AFFECTUI-LICENSE.txt. */
+/* Copied from upstream (components/run-transit-clean.tsx), MIT. See /catalog/AFFECTUI-LICENSE.txt. */
 "use client";
 
 import type { CSSProperties, ReactNode } from "react";

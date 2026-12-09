@@ -1,4 +1,4 @@
-/* Adapted from Affect UI (components/notification-stack demo), MIT. See /catalog/AFFECTUI-LICENSE.txt. */
+/* Adapted source; see /catalog/AFFECTUI-LICENSE.txt (MIT). */
 "use client";
 
 import { NotificationStack, type Notice } from "./index";

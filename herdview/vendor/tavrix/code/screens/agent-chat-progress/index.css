@@ -1,0 +1,627 @@
+/* upstream styling, MIT. See /catalog/AFFECTUI-LICENSE.txt. */
+/* Agent Chat Progress – the chat with a Progress / Outputs / Used panel beside it (rules verbatim from upstream). */
+
+.ui-prg {
+  --ui-prg-focus: var(--aui-focus, rgba(0, 96, 226, 0.7));
+  --ui-prg-side: 300px;
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--ui-prg-side);
+  height: 100%;
+  min-height: 0;
+  overflow: clip;
+  transition: grid-template-columns 360ms cubic-bezier(0.32, 0.72, 0.24, 1);
+}
+.ui-prg[data-panel="closed"] {
+  grid-template-columns: minmax(0, 1fr) 0px;
+}
+:where(.dark, [data-theme="dark"]) .ui-prg {
+  --ui-prg-focus: var(--aui-focus, rgba(77, 141, 255, 0.8));
+}
+.ui-prg :is(button):focus-visible {
+  outline: 2px solid var(--ui-prg-focus);
+  outline-offset: 2px;
+}
+.ui-prg-fold :is(button):focus-visible {
+  outline-offset: -2px;
+}
+.ui-prg-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.ui-prg-chat {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.ui-prg-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  height: 48px;
+  padding: 0 12px 0 20px;
+}
+.ui-prg-toggle {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: calc(var(--aui-radius-sm, 5px) + 3px);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  transition: background-color 120ms ease;
+}
+.ui-prg-toggle:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.ui-prg-thread {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 8px 24px 24px;
+}
+.ui-prg-col {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  max-width: 680px;
+  margin: 0 auto;
+}
+.ui-prg-user {
+  align-self: flex-end;
+  max-width: 80%;
+  margin: 0;
+  padding: 9px 14px;
+  border-radius: calc(var(--aui-radius-lg, 10px) + 6px);
+  background: var(--chip);
+  font-size: 14px;
+  line-height: 21px;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.ui-prg-answer {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.ui-prg-text {
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.ui-prg-text b {
+  font-weight: 600;
+}
+.ui-prg-text ul {
+  margin: 6px 0 0;
+  padding-left: 20px;
+}
+.ui-prg-text li + li {
+  margin-top: 3px;
+}
+.ui-prg-logo {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+}
+.ui-prg-logo > svg {
+  width: 15px;
+  height: 15px;
+}
+.ui-prg-answer > .ui-tclc {
+  margin: 2px 0;
+}
+.ui-prg-composer {
+  flex: none;
+  width: min(680px, calc(100% - 48px));
+  margin: 0 auto 20px;
+}
+.ui-prg-composer > .ui-ccc {
+  max-width: none;
+}
+.ui-prg-fold {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 260ms cubic-bezier(0.32, 0.72, 0.24, 1);
+}
+.ui-prg-fold[data-open] {
+  grid-template-rows: 1fr;
+}
+.ui-prg-fold__in {
+  min-height: 0;
+  margin-inline: -4px;
+  padding-inline: 4px;
+  overflow: hidden;
+  opacity: 0;
+  transition: opacity 200ms ease;
+}
+.ui-prg-fold[data-open] > .ui-prg-fold__in {
+  opacity: 1;
+}
+.ui-prg-chev {
+  display: grid;
+  flex: none;
+  color: var(--muted);
+  transition: transform 220ms ease;
+}
+.ui-prg-chev[data-open] {
+  transform: rotate(90deg);
+}
+.ui-prg-spin {
+  width: 12px;
+  height: 12px;
+  border: 1.5px solid var(--line-strong, var(--line));
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: ui-prg-spin 800ms linear infinite;
+}
+.ui-prg-side {
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+  border-left: 1px solid var(--line);
+}
+.ui-prg[data-panel="closed"] .ui-prg-side {
+  border-left-color: transparent;
+}
+.ui-prg-side__in {
+  width: var(--ui-prg-side);
+  height: 100%;
+  overflow-y: auto;
+  padding: 0 16px 20px;
+  scrollbar-width: thin;
+}
+.ui-prg-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: calc(var(--aui-radius-sm, 5px) + 2px);
+  color: var(--muted);
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
+}
+.ui-prg-close:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.ui-prg-section {
+  padding: 12px 0;
+}
+.ui-prg-section + .ui-prg-section {
+  border-top: 1px solid var(--line);
+}
+.ui-prg-section__head {
+  margin: 0;
+  transition: margin-bottom 260ms cubic-bezier(0.32, 0.72, 0.24, 1);
+}
+.ui-prg-section[data-open] .ui-prg-section__head {
+  margin-bottom: 6px;
+}
+.ui-prg-section__head button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  margin-left: -6px;
+  padding: 0 6px;
+  border-radius: calc(var(--aui-radius-sm, 5px) + 2px);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink);
+  transition: background-color 120ms ease;
+}
+.ui-prg-section__head button:hover {
+  background: var(--hover);
+}
+.ui-prg-trail {
+  --ui-prg-rail: var(--line-strong, var(--line));
+}
+.ui-prg-steps {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ui-prg-trail__earlier,
+.ui-prg-steps > li {
+  position: relative;
+  padding: 0 0 9px 26px;
+}
+.ui-prg-steps > li:last-child {
+  padding-bottom: 0;
+}
+.ui-prg-trail__earlier::before,
+.ui-prg-steps > li::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 7px;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--ui-prg-rail);
+}
+.ui-prg-trail__earlier::before {
+  top: 3px;
+  background: repeating-linear-gradient(
+    to bottom,
+    var(--ui-prg-rail) 0 3px,
+    transparent 3px 6px
+  );
+}
+.ui-prg-trail__earlier[data-open]::before {
+  background: var(--ui-prg-rail);
+}
+.ui-prg-steps:first-child > li:first-child::before {
+  top: 3px;
+}
+.ui-prg-steps > li:last-child::before {
+  display: none;
+}
+.ui-prg-steps > li:nth-last-child(2)::before {
+  bottom: 5px;
+}
+.ui-prg-steps:first-child > li:only-child::before {
+  display: none;
+}
+.ui-prg-earlier {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: -2px 0 0 -6px;
+  padding: 2px 6px;
+  border-radius: calc(var(--aui-radius-sm, 5px) + 1px);
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--muted);
+}
+.ui-prg-earlier:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.ui-prg-steps > li {
+  min-width: 0;
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--muted);
+}
+.ui-prg-steps > li[data-state="running"] {
+  color: var(--ink);
+}
+.ui-prg-step__mark {
+  position: absolute;
+  top: 1px;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--panel);
+  box-shadow: inset 0 0 0 1.5px var(--line-strong, var(--line));
+  color: var(--panel);
+}
+.ui-prg-steps > li[data-state="done"] .ui-prg-step__mark {
+  background: var(--muted);
+  box-shadow: none;
+}
+.ui-prg-steps > li[data-state="running"] .ui-prg-step__mark {
+  box-shadow: none;
+}
+.ui-prg-step__label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ui-prg-preview {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  padding-top: 2px;
+  text-align: left;
+}
+.ui-prg-preview__meta {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+.ui-prg-preview__text {
+  display: grid;
+  min-width: 0;
+}
+.ui-prg-page {
+  display: grid;
+  gap: 6px;
+  height: 132px;
+  overflow: hidden;
+  margin-bottom: 6px;
+  padding: 16px 18px;
+  border-radius: 10px;
+  background: var(--panel);
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 1px 3px rgba(0, 0, 0, 0.05);
+  transition: box-shadow 160ms ease;
+}
+.ui-prg-preview:hover .ui-prg-page {
+  box-shadow:
+    0 0 0 1px var(--line-strong, var(--line)),
+    0 3px 10px -4px rgba(0, 0, 0, 0.14);
+}
+.ui-prg-page b {
+  font-family: ui-serif, Georgia, "Times New Roman", serif;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 20px;
+  color: var(--ink);
+}
+.ui-prg-page i {
+  font-size: 10.5px;
+  font-style: normal;
+  line-height: 15px;
+  color: var(--text);
+}
+.ui-prg-page__lines {
+  display: grid;
+  gap: 6px;
+  padding-top: 4px;
+}
+.ui-prg-page__lines span {
+  height: 5px;
+  border-radius: 3px;
+  background: var(--chip);
+}
+.ui-prg-page__lines span:nth-child(2) {
+  width: 82%;
+}
+.ui-prg-page__lines span:nth-child(3) {
+  width: 64%;
+}
+.ui-prg-preview__name {
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--ink);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.ui-prg-preview__source {
+  font-size: 11.5px;
+  line-height: 16px;
+  color: var(--muted);
+}
+.ui-prg-files {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1px;
+  margin: 8px -4px 0;
+  padding: 0;
+  list-style: none;
+}
+.ui-prg-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-width: 0;
+  height: 32px;
+  padding: 0 4px;
+  border-radius: calc(var(--aui-radius-sm, 5px) + 2px);
+  text-align: left;
+  transition: background-color 120ms ease;
+}
+button.ui-prg-row:hover {
+  background: var(--hover);
+}
+.ui-prg-row__mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+}
+.ui-prg-row__mark > svg {
+  width: 18px;
+  height: 18px;
+}
+.ui-prg-row__mark--icon {
+  color: var(--muted);
+}
+.ui-prg-row__mark--icon > svg {
+  width: 16px;
+  height: 16px;
+}
+.ui-prg-row__name {
+  flex: 1;
+  min-width: 0;
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--text);
+}
+.ui-prg-name {
+  display: flex;
+  min-width: 0;
+  white-space: nowrap;
+}
+.ui-prg-name__head {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ui-prg-name__tail {
+  flex: none;
+}
+.ui-prg-blank {
+  padding: 12px 0 8px;
+}
+.ui-prg-row__meta {
+  flex: none;
+  max-width: 50%;
+  overflow: hidden;
+  font-size: 11.5px;
+  line-height: 16px;
+  color: var(--muted);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.ui-prg-logos {
+  display: inline-flex;
+  flex: none;
+  gap: 6px;
+}
+.ui-prg-logos > svg {
+  width: 15px;
+  height: 15px;
+}
+.ui-prg [data-skel] {
+  pointer-events: none;
+}
+.ui-prg-skel-line {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.ui-prg-skel-user {
+  align-self: flex-end;
+}
+.ui-prg-skel-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 44px;
+  margin: 2px 0;
+  padding: 0 14px;
+  border-radius: var(--aui-radius-lg, 10px);
+  background: var(--panel);
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 1px 3px rgba(0, 0, 0, 0.05);
+}
+.ui-prg-skel-card > .ui-as-skel:nth-child(3) {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.ui-prg-skel-card__end {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+.ui-prg-skel-copy {
+  position: relative;
+}
+.ui-prg-skel-copy > i {
+  font-style: normal;
+  visibility: hidden;
+}
+.ui-prg-skel-copy > .ui-as-skel {
+  position: absolute;
+  top: 50%;
+  left: 6px;
+  translate: 0 -50%;
+}
+/* Upstream's Skeleton stylesheet loads after this one there and its position: relative wins the tie, so the mark
+   sits in the flow, nudged 1px down. Locally the Skeleton CSS loads first; :where() keeps the upstream result. */
+:where(.ui-prg-skel-mark) {
+  position: absolute;
+  top: 1px;
+  left: 0;
+}
+.ui-prg-skel-page {
+  margin-bottom: 6px;
+}
+@container ui-as-main (max-width: 720px) {
+  .ui-prg,
+  .ui-prg[data-panel="closed"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ui-prg-side {
+    position: absolute;
+    z-index: 5;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: min(var(--ui-prg-side), calc(100% - 40px));
+    background: var(--panel);
+    box-shadow: -12px 0 32px -16px rgba(0, 0, 0, 0.25);
+    transition:
+      translate 320ms cubic-bezier(0.32, 0.72, 0.24, 1),
+      visibility 0s;
+  }
+  .ui-prg[data-panel="closed"] .ui-prg-side {
+    visibility: hidden;
+    translate: 100% 0;
+    transition:
+      translate 280ms ease,
+      visibility 0s 280ms;
+  }
+  .ui-prg-side__in {
+    width: 100%;
+  }
+  .ui-prg-bar {
+    padding-left: 52px;
+  }
+  .ui-prg-thread {
+    padding: 8px 16px 16px;
+  }
+  .ui-prg-composer {
+    width: calc(100% - 16px);
+    margin-bottom: 8px;
+  }
+}
+@media (pointer: coarse) {
+  .ui-prg-row {
+    min-height: 36px;
+  }
+}
+@keyframes ui-prg-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ui-prg,
+  .ui-prg *,
+  .ui-prg *::before {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+/* ---- Local additions (not upstream rules) ---- */
+
+/* Upstream's page has no CSS reset: the screen's headings keep the browser's defaults (h1 2em, h2 1.5em, bold) and the
+   section head's line box is sized by that strut. Tailwind's preflight zeroes them here, so restore them at zero
+   specificity. */
+:where(.ui-prg) h1 {
+  font-size: 2em;
+  font-weight: bold;
+}
+:where(.ui-prg) h2 {
+  font-size: 1.5em;
+  font-weight: bold;
+}
+/* …and the answer's bullet list keeps its discs (preflight sets list-style: none) */
+:where(.ui-prg-text) ul {
+  list-style: disc;
+}

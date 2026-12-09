@@ -1,4 +1,4 @@
-/* Demo layout reconstructed verbatim from the public affectUI demo bundle. */
+/* Demo layout reconstructed verbatim from the public upstream demo bundle. */
 .pc-demo {
   grid-template-columns: min(320px, 100%);
   place-content: start center;

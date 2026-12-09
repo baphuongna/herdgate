@@ -1,4 +1,4 @@
-/* Affect UI styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
+/* upstream styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
 .ui-fc {
   @apply [--ui-fc-sky-top:#2475ea];
   @apply [--ui-fc-sky-bottom:#4ac8f5];

@@ -1,4 +1,4 @@
-/* Adapted from Affect UI (illustrations/integration-flow demo), MIT. See /catalog/AFFECTUI-LICENSE.txt. */
+/* Adapted source; see /catalog/AFFECTUI-LICENSE.txt (MIT). */
 "use client";
 
 import { IntegrationFlow } from "./index";

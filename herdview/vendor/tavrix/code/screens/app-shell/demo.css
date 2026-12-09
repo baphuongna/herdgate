@@ -1,0 +1,19 @@
+/* ScreenStage – the upstream site's screen preview stage */
+.screen-stage {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  border-radius: inherit;
+  /* the upstream site's page text the screens inherit (body: 13px / 18.571px) */
+  font-size: 13px;
+  line-height: 18.571px;
+}
+.screen-stage__canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+}
+.screen-stage__canvas > * {
+  height: 100%;
+}

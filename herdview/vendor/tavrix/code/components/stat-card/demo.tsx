@@ -1,4 +1,4 @@
-/* Preview based on Affect UI's Stat Card Clean example. */
+/* Preview based on upstream's Stat Card Clean example. */
 "use client";
 
 import { useState, type KeyboardEvent } from "react";

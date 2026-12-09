@@ -1,4 +1,4 @@
-/* Affect UI demo styling, MIT. The stage around Filter Menu. See /catalog/AFFECTUI-LICENSE.txt. */
+/* upstream demo styling, MIT. The stage around Filter Menu. See /catalog/AFFECTUI-LICENSE.txt. */
 
 .filter-menu-demo {
   grid-template-columns: minmax(0, 1fr);

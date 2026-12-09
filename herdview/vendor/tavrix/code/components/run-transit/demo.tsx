@@ -1,4 +1,4 @@
-/* Demo of Affect UI's Run Transit preview: a migration flying from Postgres to Supabase. */
+/* Demo of upstream's Run Transit preview: a migration flying from Postgres to Supabase. */
 "use client";
 
 import { useEffect, useState } from "react";

@@ -1,4 +1,4 @@
-/* Affect UI styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
+/* upstream styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
 .ui-sklc {
   @apply [--ui-sklc-fill:rgba(0,_0,_0,_0.06)];
   @apply [--ui-sklc-sheen:rgba(255,_255,_255,_0.7)];

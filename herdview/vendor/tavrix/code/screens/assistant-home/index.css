@@ -1,0 +1,351 @@
+/* Adapted source; see /catalog/AFFECTUI-LICENSE.txt (MIT). */
+
+/* Start page: greeting, composer and suggestion chips; after the first message it turns into a chat */
+.ui-as-start {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: min(672px, calc(100% - 48px));
+  min-height: 100%;
+  margin: 0 auto;
+  padding: 64px 0;
+}
+.ui-as-start__title {
+  margin: 0;
+  font-size: 28px;
+  line-height: 34px;
+  font-weight: 500;
+  letter-spacing: -0.025em;
+  color: var(--ink);
+  text-align: center;
+  text-wrap: balance;
+}
+.ui-as-start__composer {
+  width: 100%;
+  margin-top: 30px;
+}
+.ui-as-start__composer > .ui-ccc {
+  max-width: none;
+}
+.ui-as-start__title,
+.ui-as-chips,
+.ui-as-start__below {
+  transition:
+    opacity 180ms ease,
+    transform 180ms ease;
+}
+.ui-as-start[data-phase="leaving"] .ui-as-start__below {
+  opacity: 0;
+  transform: translateY(8px);
+}
+.ui-as-start[data-wide] {
+  width: min(880px, calc(100% - 48px));
+}
+.ui-as-start[data-wide]:not([data-phase="chat"]) .ui-as-start__composer {
+  max-width: 672px;
+}
+.ui-as-start > .ui-as-start__composer:first-child {
+  margin-top: 0;
+}
+.ui-as-start__below {
+  width: 100%;
+  margin-top: 28px;
+}
+.ui-as-start[data-phase="leaving"] .ui-as-start__title {
+  opacity: 0;
+  transform: translateY(-8px);
+}
+.ui-as-start[data-phase="leaving"] .ui-as-chips {
+  opacity: 0;
+  transform: translateY(8px);
+}
+.ui-as-start[data-phase="chat"] {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  padding: 0;
+  justify-content: flex-end;
+  overflow: hidden;
+}
+.ui-as-start__thread {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 64px 32px 24px;
+}
+.ui-as-start__column {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  max-width: 672px;
+  margin: 0 auto;
+}
+.ui-as-start[data-phase="chat"] .ui-as-start__composer {
+  flex: none;
+  width: min(672px, calc(100% - 64px));
+  margin: 0 0 24px;
+}
+.ui-as-start {
+  container: ui-start / inline-size;
+}
+.ui-as-chips {
+  display: grid;
+  gap: 7px;
+  margin-top: 18px;
+}
+.ui-as-chips__row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+@container ui-start (max-width: 650px) {
+  .ui-as-chips {
+    grid-template-columns: repeat(3, auto);
+    justify-content: center;
+    justify-items: center;
+    gap: 7px 8px;
+  }
+  .ui-as-chips__row {
+    display: contents;
+  }
+  .ui-as-chip[data-n="6"] {
+    display: none;
+  }
+}
+@container ui-start (max-width: 460px) {
+  .ui-as-chips {
+    grid-template-columns: repeat(2, auto);
+  }
+  .ui-as-chip:is([data-n="4"], [data-n="5"]) {
+    display: none;
+  }
+}
+.ui-as-chip {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 100%;
+  height: 32px;
+  padding: 0 12px 0 11px;
+  border-radius: 16px;
+  font-size: 12px;
+  color: var(--text);
+  transition:
+    background-color 140ms ease,
+    color 140ms ease;
+}
+.ui-as-chip svg {
+  flex: none;
+  color: var(--text);
+}
+.ui-as-chip span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.ui-as-chip:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.ui-as-start [data-skel] {
+  pointer-events: none;
+}
+@container ui-as (max-width: 600px) {
+  .ui-as-start {
+    width: calc(100% - 24px);
+    padding: 56px 0 40px;
+  }
+  .ui-as-start__title {
+    font-size: 23px;
+    line-height: 29px;
+  }
+  .ui-as-start__composer {
+    margin-top: 22px;
+  }
+  .ui-as-chips {
+    margin-top: 14px;
+  }
+  .ui-as-chips__row {
+    gap: 6px;
+  }
+  .ui-as-start__thread {
+    padding: 56px 16px 16px;
+  }
+  .ui-as-start[data-phase="chat"] .ui-as-start__composer {
+    width: calc(100% - 16px);
+    margin-bottom: 8px;
+  }
+}
+
+
+/* Chat thread shared by AI Chat / Start and AI Chat / Agents */
+.ui-as-msg-user {
+  align-self: flex-end;
+  max-width: 80%;
+  margin: 0;
+  padding: 9px 14px;
+  border-radius: calc(var(--aui-radius-lg, 10px) + 6px);
+  background: var(--chip);
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ink);
+  /* Keeps line breaks; long links break instead of running out of the bubble */
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  animation: ui-as-msg-in 480ms var(--ease) both;
+}
+.ui-as-msg {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--ink);
+  min-width: 0;
+  overflow-wrap: anywhere;
+  animation: ui-as-msg-in 480ms var(--ease) 160ms both;
+}
+.ui-as-msg__who { display: flex; align-items: center; gap: 8px; font-weight: 500; }
+.ui-as-msg__avatar { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--chip); color: var(--ink); }
+/* No card around it: pulled left by its own padding, so its mark lines up with the answer's text */
+.ui-as-msg__thinking.ui-thinkc { zoom: 0.92; width: calc(100% + 8px); max-width: 448px; margin-left: -8px; }
+.ui-as-msg__p { max-width: 100%; margin: 0; animation: ui-as-msg-fade 360ms ease both; }
+@keyframes ui-as-msg-in { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+@keyframes ui-as-msg-fade { from { opacity: 0; } to { opacity: 1; } }
+
+/* Composer: white card in the gray tray, folder and apps in the tray below */
+.ui-as-composer {
+  width: 100%;
+  padding: 4px;
+  border-radius: calc(var(--aui-radius-lg, 10px) + 8px);
+  background: var(--tray);
+}
+.ui-as-composer__card {
+  padding: 14px 10px 8px 14px;
+  border-radius: calc(var(--aui-radius-lg, 10px) + 2px);
+  background: var(--card);
+  box-shadow: var(--card-shadow);
+}
+.ui-as-composer__field {
+  display: block;
+  width: 100%;
+  min-height: 20px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  resize: none;
+  background: transparent;
+  font: inherit;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--ink);
+}
+.ui-as-composer__field::placeholder { color: var(--placeholder); }
+.ui-as-composer__bar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin: 19px 0 0 -6px;
+}
+.ui-as-composer__end { display: flex; align-items: center; gap: 4px; min-width: 0; margin-left: auto; }
+.ui-as-composer__bar > :not(.ui-as-composer__end), .ui-as-composer__end > :not(.ui-as-anchor) { flex: none; }
+/* A long model name gets cut, the mic and send buttons keep their place */
+.ui-as-composer__end > .ui-as-anchor { min-width: 0; }
+.ui-as-ghost--model { min-width: 0; max-width: 100%; }
+.ui-as-ghost--model svg { flex: none; }
+.ui-as-ghost--model span { min-width: 0; max-width: 180px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ui-as-ghost[data-active] { color: var(--ink); }
+.ui-as-ghost[data-active] svg { color: var(--accent); }
+.ui-as-ghost--model > svg:last-child { margin-left: -2px; color: var(--faint); }
+.ui-as-composer .ui-as-menu, .ui-as-composer__tray .ui-as-menu { min-width: 248px; }
+.ui-as-composer__tray .ui-as-anchor { display: flex; }
+/* Dictation: the mic turns red and pulses while it listens */
+.ui-as-mic[aria-pressed="true"] { background: color-mix(in srgb, var(--aui-red, #f04438) 10%, transparent); color: var(--aui-red, #f04438); animation: ui-as-listen 1s ease-in-out infinite; }
+@keyframes ui-as-listen { 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--aui-red, #f04438) 12%, transparent); } }
+.ui-as-attachments { display: flex; flex-wrap: wrap; gap: 6px; margin: -4px 0 10px; }
+.ui-as-attachment { max-width: 100%; min-width: 0; }
+.ui-as-attachment > svg, .ui-as-attachment button { flex: none; }
+.ui-as-attachment__name { display: flex; min-width: 0; white-space: pre; }
+.ui-as-attachment__name span { overflow: hidden; text-overflow: ellipsis; }
+.ui-as-attachment {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 4px 0 9px;
+  border-radius: calc(var(--aui-radius-sm, 5px) + 3px);
+  background: var(--chip);
+  font-size: 12.5px;
+  color: var(--ink);
+  animation: ui-as-pop 240ms var(--ease);
+}
+.ui-as-attachment > svg { color: var(--muted); }
+.ui-as-attachment button { display: grid; place-items: center; width: 20px; height: 20px; border-radius: calc(var(--aui-radius-sm, 5px) + 1px); color: var(--muted); }
+.ui-as-attachment button:hover { background: var(--hover); color: var(--ink); }
+.ui-as-ghost {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: calc(var(--aui-radius-sm, 5px) + 3px);
+  font-size: 12.5px;
+  color: var(--text);
+  transition: background-color 140ms ease;
+}
+.ui-as-ghost svg { color: var(--muted); }
+.ui-as-ghost:hover { background: var(--hover); }
+.ui-as-ghost--model { font-weight: 500; color: var(--ink); }
+.ui-as-send {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  margin-left: 2px;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--on-ink);
+  transition: background-color 160ms ease, transform 160ms var(--ease);
+}
+.ui-as-send:disabled { background: var(--disabled); cursor: default; }
+.ui-as-send:not(:disabled):active { transform: scale(0.94); }
+
+.ui-as-composer__tray {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 37px;
+  padding: 0 8px 0 6px;
+}
+.ui-as-tray-link {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 26px;
+  padding: 0 9px 0 7px;
+  border-radius: 999px;
+  /* Like the composer's own controls: regular weight in a quiet gray */
+  font-size: 12px;
+  color: var(--muted);
+}
+.ui-as-tray-link:hover { background: var(--hover); color: var(--ink); }
+.ui-as-composer__tray { gap: 8px; }
+.ui-as-composer__tray > .ui-as-anchor:first-child { min-width: 0; }
+.ui-as-tray-link { min-width: 0; max-width: 100%; }
+.ui-as-tray-link > span:not([class]) { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ui-as-tray-link__folder { flex: none; width: 16px; height: 16px; }
+.ui-as-tray-link--apps { flex: none; gap: 10px; }
+.ui-as-composer__tray > .ui-as-anchor:last-child { flex: none; margin-left: auto; }
+.ui-as-apps { display: flex; align-items: center; gap: 6px; }
+.ui-as-apps svg { width: 13px; height: 13px; }
+/* Loading: the apps link holds its place at the tray's right end, its logos gray */
+.ui-as-composer__tray [data-skel] { pointer-events: none; }
+.ui-ahs-apps { flex: none; margin-left: auto; }
+/* Touch: the tray's links at a finger's height (the tray keeps its own) */
+@media (pointer: coarse) {
+  .ui-as-tray-link { height: 32px; }
+}

@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import AgentOrgChart, { type OrgEscalation, type OrgNode, type OrgStatus } from "./index";
 
-/* The live demo from affectUI: an operations lead and a support lead own three
+/* The live demo from upstream: an operations lead and a support lead own three
  * agents, one agent owns two sub-agents, and escalations arrive, get answered,
  * then the whole 18-second sequence starts over. */
 

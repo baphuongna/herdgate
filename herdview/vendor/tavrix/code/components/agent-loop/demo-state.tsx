@@ -1,6 +1,6 @@
 // @ts-nocheck
 "use client";
-// Ported verbatim from affectUI's public preview bundle: https://www.affectui.com
+// Ported verbatim from upstream's public preview bundle
 import * as React from "react";
 import * as JSX from "react/jsx-runtime";
 const e: any = () => React;

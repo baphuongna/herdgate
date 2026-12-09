@@ -1,4 +1,4 @@
-/* Reconstructed from the public Affect UI (blocks/agent-overview-clean) demo bundle, MIT. */
+/* Reconstructed from the public upstream (blocks/agent-overview-clean) demo bundle, MIT. */
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
@@ -46,7 +46,7 @@ export function AgentOverview({ title, subtitle, activity, timeSplit, budget, la
   );
 }
 
-/* ---------- demo: the same live data and fit logic as the Affect UI preview ---------- */
+/* ---------- demo: the same live data and fit logic as the upstream preview ---------- */
 
 const FRAME = 1012;
 const MIN = 6e4;

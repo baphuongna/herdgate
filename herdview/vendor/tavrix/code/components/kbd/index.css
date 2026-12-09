@@ -1,4 +1,4 @@
-/* Affect UI styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
+/* upstream styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
 .ui-kbdc {
   @apply [--ui-kbdc-bg:color-mix(in_srgb,_currentColor_7%,_transparent)];
   @apply [--ui-kbdc-edge:color-mix(in_srgb,_currentColor_6%,_transparent)];

@@ -1,4 +1,4 @@
-/* Adapted from Affect UI, MIT. See /catalog/AFFECTUI-LICENSE.txt. */
+/* Adapted source; see /catalog/AFFECTUI-LICENSE.txt (MIT). */
 .ui-stpc { --ui-stpc-card: var(--aui-surface, #fff); --ui-stpc-ink: var(--aui-ink, #000000e0); --ui-stpc-text: var(--aui-muted, #0000009c); --ui-stpc-muted: var(--aui-muted, #00000073); --ui-stpc-line: #0000000f; --ui-stpc-fill: #0000000f; --ui-stpc-accent: #0060e2c3; --ui-stpc-red: var(--aui-red, #f04438); --ui-stpc-shadow: 0 0 0 .5px #0000000f, 0 1px 1px -1px #0000001a, 0 1px 2px #0000000d; --ui-stpc-focus: var(--aui-focus, #0060e2b3); --ui-stpc-ease: cubic-bezier(.22, 1, .36, 1); position: relative; container-type: inline-size; width: 100%; max-width: 520px; border-radius: 10px; background: var(--ui-stpc-card); box-shadow: var(--ui-stpc-shadow); font: 400 13px/20px var(--aui-font, Inter, InterVariable, ui-sans-serif, system-ui, sans-serif); color: var(--ui-stpc-ink); -webkit-font-smoothing: antialiased; }
 .ui-stpc *, .ui-stpc *::before, .ui-stpc *::after { box-sizing: border-box; }
 .ui-stpc :is(h2, p, ol) { margin: 0; }

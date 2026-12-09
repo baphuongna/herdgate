@@ -4,7 +4,7 @@ import { useId } from "react";
 import type { OverlapConflict, OverlapHarness, OverlapPerson } from "./index";
 import AgentOverlapMap from "./index";
 
-/* The live demo from affectUI: nine people, eight overlaps between their agents, and the map
+/* The live demo from upstream: nine people, eight overlaps between their agents, and the map
  * opens a card for whichever agent or conflict you pick. The entrance motion is the component's
  * own — curves draw in and badges settle one after another when it first mounts. */
 

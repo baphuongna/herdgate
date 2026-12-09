@@ -1,4 +1,4 @@
-/* Adapted from Affect UI (illustrations/voice-capture.tsx), MIT. See /catalog/AFFECTUI-LICENSE.txt. */
+/* Adapted source; see /catalog/AFFECTUI-LICENSE.txt (MIT). */
 "use client";
 
 import { useEffect, useRef, useState, type RefObject } from "react";

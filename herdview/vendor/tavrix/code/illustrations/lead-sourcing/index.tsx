@@ -1,4 +1,4 @@
-/* Adapted from Affect UI (illustrations/lead-sourcing.tsx), MIT. See /catalog/AFFECTUI-LICENSE.txt. */
+/* Adapted source; see /catalog/AFFECTUI-LICENSE.txt (MIT). */
 "use client";
 
 import { useId, useSyncExternalStore } from "react";

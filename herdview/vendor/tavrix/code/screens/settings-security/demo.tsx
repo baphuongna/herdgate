@@ -1,0 +1,32 @@
+"use client";
+
+import { Suspense } from "react";
+import { useSearchParams } from "next/navigation";
+import { ScreenStage, useScreenNavigate } from "../app-shell/demo";
+import { SettingsSecurityScreen } from "./index";
+
+/*
+ * Upstream's preview: the screen on the 1440 × 900 canvas with its sample settings (acme.com verified, acme.io
+ * pending, SSO on); nothing plays by itself. the upstream site's stage toolbar switches between sample data, the loading
+ * state and the empty state; the local catalog has no such toolbar, so they open with ?state=loading / ?state=empty.
+ * Sidebar items open the catalog page of the screen they stand for ("Settings" back row → Assistant Home).
+ * The query is read with useSearchParams (inside Suspense, which the statically rendered catalog page needs), so
+ * router.push and history.pushState/replaceState switch the state in place without a remount.
+ */
+export default function SettingsSecurityScreenDemo() {
+  return (
+    <Suspense fallback={null}>
+      <SettingsSecurityPreview />
+    </Suspense>
+  );
+}
+
+function SettingsSecurityPreview() {
+  const navigate = useScreenNavigate();
+  const state = useSearchParams().get("state");
+  return (
+    <ScreenStage>
+      <SettingsSecurityScreen loading={state === "loading"} empty={state === "empty"} onNavigate={navigate} />
+    </ScreenStage>
+  );
+}

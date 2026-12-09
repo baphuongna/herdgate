@@ -1,0 +1,4 @@
+/* upstream styling, MIT. See /catalog/AFFECTUI-LICENSE.txt. */
+
+/* App Shell Flat has no rules of its own: upstream ships the flat layout inside the shared App Shell stylesheet
+   (`.ui-as-app:is([data-layout="flat"], …)`), which ../app-shell/index.css carries and ../app-shell imports. */

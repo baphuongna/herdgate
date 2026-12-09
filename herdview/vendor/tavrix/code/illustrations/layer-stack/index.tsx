@@ -1,4 +1,4 @@
-/* Adapted from Affect UI (illustrations/layer-stack.tsx), MIT. See /catalog/AFFECTUI-LICENSE.txt. */
+/* Adapted source; see /catalog/AFFECTUI-LICENSE.txt (MIT). */
 "use client";
 
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";

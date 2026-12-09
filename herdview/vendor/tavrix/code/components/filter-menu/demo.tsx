@@ -1,4 +1,4 @@
-/* Adapted from Affect UI (components/filter-menu-clean demo), MIT. See /catalog/AFFECTUI-LICENSE.txt. */
+/* Adapted source; see /catalog/AFFECTUI-LICENSE.txt (MIT). */
 "use client";
 
 import { FilterMenu, type FilterGroup } from "./index";

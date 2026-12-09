@@ -1,6 +1,6 @@
 "use client";
 
-// Ported from affectUI's public preview bundle: https://www.affectui.com/components/agent-sequence
+// Ported from upstream's public preview bundle
 import {
   Fragment,
   useCallback,

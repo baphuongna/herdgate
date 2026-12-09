@@ -1,4 +1,4 @@
-/* Affect UI demo styling, MIT. The chat message around Message Actions. See /catalog/AFFECTUI-LICENSE.txt. */
+/* upstream demo styling, MIT. The chat message around Message Actions. See /catalog/AFFECTUI-LICENSE.txt. */
 
 .ma-demo {
   grid-template-columns: min(400px, 100%);

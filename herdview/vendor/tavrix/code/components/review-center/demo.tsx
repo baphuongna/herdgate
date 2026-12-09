@@ -1,4 +1,4 @@
-/* Demo of Affect UI's Review Center preview: a risk-sorted approval queue with a code change open. */
+/* Demo of upstream's Review Center preview: a risk-sorted approval queue with a code change open. */
 "use client";
 
 import { ReviewCenter, type ReviewItem } from "./index";

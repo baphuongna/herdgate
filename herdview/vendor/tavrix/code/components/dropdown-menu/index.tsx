@@ -1,4 +1,4 @@
-/* Adapted from Affect UI (components/dropdown-menu-clean.tsx), MIT. See /catalog/AFFECTUI-LICENSE.txt. */
+/* Adapted source; see /catalog/AFFECTUI-LICENSE.txt (MIT). */
 "use client";
 
 import {
@@ -216,7 +216,7 @@ export function DropdownMenu({
     <span ref={anchor} className={["ui-dmc", className].filter(Boolean).join(" ")} onKeyDown={onKeyDown} onBlur={onBlur}>
       {trigger({ open, toggle, triggerProps })}
       {open && (
-        <div ref={panel} className={["ui-dmc__panel", menuClassName].filter(Boolean).join(" ")} popover="manual" data-side={side} data-align={align} style={tailwindStyle(width != null ? { width, maxWidth: "calc(100vw - 16px)" } : undefined)}>
+        <div ref={panel} className={["ui-dmc__panel", menuClassName].filter(Boolean).join(" ")} popover="manual" data-side={side} data-align={align} style={width != null ? { width, maxWidth: "calc(100vw - 16px)" } : undefined}>
           {header}
           {title && (
             <span className="ui-dmc__title" id={titleId}>
@@ -408,7 +408,7 @@ function MenuLevel({ id, items, empty, labelledBy, label, onPick, onClose, onBac
           if (list.current?.contains(document.activeElement) && document.activeElement !== list.current) list.current?.focus({ preventScroll: true });
         }}
       >
-        {glow && <span className="ui-dmc__glow" aria-hidden="true" data-danger={glow.danger || undefined} style={tailwindStyle({ transform: `translateY(${glow.top}px)`, height: glow.height })} />}
+        {glow && <span className="ui-dmc__glow" aria-hidden="true" data-danger={glow.danger || undefined} style={{ transform: `translateY(${glow.top}px)`, height: glow.height }} />}
         {items.length === 0 && <span className="ui-dmc__empty">{empty}</span>}
         {items.map((item, i) => {
           const choice = item.checked !== undefined && !item.submenu;
@@ -594,7 +594,7 @@ function place(el: HTMLElement, r: DOMRect, side: "top" | "bottom" | "left" | "r
   el.style.setProperty("--ui-dmc-trigger-w", `${Math.round(r.width)}px`);
   const vw = document.documentElement.clientWidth || window.innerWidth;
   const vh = window.innerHeight;
-  el.style.setProperty("--aui-tw-max-height", "");
+  el.style.maxHeight = "";
   const w = el.offsetWidth;
   const h = el.offsetHeight;
   const room = { bottom: vh - r.bottom - gap - pad, top: r.top - gap - pad, right: vw - r.right - gap - pad, left: r.left - gap - pad };
@@ -610,7 +610,7 @@ function place(el: HTMLElement, r: DOMRect, side: "top" | "bottom" | "left" | "r
     s = "bottom";
     top = r.bottom - 2;
     left = Math.min(Math.max(pad, r.left + 16), vw - pad - w);
-    el.style.setProperty("--aui-tw-max-height", `${Math.max(120, vh - top - pad)}px`);
+    el.style.maxHeight = `${Math.max(120, vh - top - pad)}px`;
   } else if (s === "top" || s === "bottom") {
     const fit = Math.min(h, Math.max(120, room[s]));
     top = s === "bottom" ? r.bottom + gap : r.top - gap - fit;
@@ -618,16 +618,16 @@ function place(el: HTMLElement, r: DOMRect, side: "top" | "bottom" | "left" | "r
     if (a === "start" && left + w > vw - pad && r.right - w >= pad) (a = "end"), (left = r.right - w);
     else if (a === "end" && left < pad && r.left + w <= vw - pad) (a = "start"), (left = r.left);
     left = Math.min(Math.max(pad, left), vw - pad - w);
-    if (h > fit) el.style.setProperty("--aui-tw-max-height", `${fit}px`);
+    if (h > fit) el.style.maxHeight = `${fit}px`;
   } else {
     left = s === "right" ? r.right + gap : r.left - gap - w;
     top = a === "start" ? r.top : r.bottom - h;
     if (top + h > vh - pad) top = Math.max(pad, vh - pad - h);
     if (top < pad) top = pad;
-    if (h > vh - 2 * pad) el.style.setProperty("--aui-tw-max-height", `${vh - 2 * pad}px`);
+    if (h > vh - 2 * pad) el.style.maxHeight = `${vh - 2 * pad}px`;
   }
-  el.style.setProperty("--aui-tw-top", `${Math.round(top)}px`);
-  el.style.setProperty("--aui-tw-left", `${Math.round(left)}px`);
+  el.style.top = `${Math.round(top)}px`;
+  el.style.left = `${Math.round(left)}px`;
   el.dataset.side = s;
   el.dataset.align = a;
 }
@@ -659,21 +659,4 @@ function CheckIcon() {
       <path className="ui-dmc__tick" d="M5 14 8.5 17.5 19 6.5" pathLength={1} />
     </svg>
   );
-}
-
-// Only runtime values are set inline; Tailwind owns the declarations.
-function tailwindStyle(style: import("react").CSSProperties | undefined): import("react").CSSProperties | undefined {
-  if (!style) return style;
-  const bindings: Record<string, string | number> = {};
-  for (const [key, value] of Object.entries(style)) {
-    if (value == null) continue;
-    switch (key) {
-      case "height": bindings["--aui-tw-height"] = typeof value === "number" ? `${value}px` : value; break;
-      case "maxWidth": bindings["--aui-tw-max-width"] = typeof value === "number" ? `${value}px` : value; break;
-      case "transform": bindings["--aui-tw-transform"] = value; break;
-      case "width": bindings["--aui-tw-width"] = typeof value === "number" ? `${value}px` : value; break;
-      default: bindings[key] = value;
-    }
-  }
-  return bindings as import("react").CSSProperties;
 }

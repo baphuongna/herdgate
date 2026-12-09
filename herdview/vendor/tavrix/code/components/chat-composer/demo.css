@@ -1,0 +1,14 @@
+/* upstream demo styling, MIT. The preview stage rules from the upstream page. See /catalog/AFFECTUI-LICENSE.txt. */
+
+.chat-composer-demo {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  place-items: center;
+  width: 100%;
+}
+
+.chat-composer-demo .ui-ccc {
+  zoom: 1.2143;
+  width: 560px;
+  max-width: 100%;
+}

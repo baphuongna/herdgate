@@ -1,4 +1,4 @@
-/* Affect UI styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
+/* upstream styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
 .ui-nt {
   @apply [--ui-nt-lh:1.15em];
   @apply [--ui-nt-ease:cubic-bezier(0.22,_1,_0.36,_1)];

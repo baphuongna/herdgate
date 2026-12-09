@@ -181,12 +181,14 @@ export function vendorHoistedStyles(source: string, key: string): { css: string;
   let css = "";
   let code = source;
   for (const match of [...source.matchAll(HOISTED_STYLE)]) {
-    const declaration = new RegExp(`const ${match[1]}\\s*=\\s*(?:/\\*\\s*css\\s*\\*/\\s*)?\`([^\`]*)\`;?`);
+    // The text is a template literal or, since TavrixUI 7a8b511 (integration-picker), a plain string literal.
+    const declaration = new RegExp(`const ${match[1]}\\s*=\\s*(?:/\\*\\s*css\\s*\\*/\\s*)?(?:\`([^\`]*)\`|'([^']*)'|"([^"]*)");?`);
     const found = declaration.exec(code);
+    const text = found?.[1] ?? found?.[2] ?? found?.[3];
     // A style the file does not carry as plain text (built elsewhere, or interpolated at runtime)
-    // is left alone: the three such files are Catalog-only items, never on the app's path.
-    if (!found?.[1]?.trim() || /\$\{/.test(found[1])) return null;
-    css += `${found[1].trim()}\n`;
+    // is left alone: the files that do so are Catalog-only items, never on the app's path.
+    if (!text?.trim() || /\$\{/.test(text)) return null;
+    css += `${text.trim()}\n`;
     // A fragment stands in for the element: valid both as a JSX child and as a component's only return value.
     code = code.replace(declaration, "").replace(match[0], "<></>");
   }

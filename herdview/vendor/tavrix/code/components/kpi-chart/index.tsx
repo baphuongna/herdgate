@@ -1,21 +1,24 @@
-/* Adapted from Affect UI (components/kpi-chart-clean.tsx), MIT. See /catalog/AFFECTUI-LICENSE.txt. */
+/* Adapted source; see /catalog/AFFECTUI-LICENSE.txt (MIT). */
 "use client";
 
 import "./index.css";
 
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
 
 /*
  * KPI Chart – a headline number with a few lines underneath and a tooltip that follows the pointer.
  * Lines draw in on mount, the guide and the dots glide between points, and the chart is one focusable
- * stop that can be read with the arrow keys.
+ * stop that can be read with the arrow keys. Nothing is highlighted at rest unless defaultIndex is given.
+ * The y axis tops out at twice the first nice step ([1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10] × 10ⁿ) that reaches half
+ * the largest value; percent formats cap at 100%, negative values get their own floor, and the tooltip is nudged to
+ * stay 8px inside the card. This is the build both the component page and the screens load upstream.
  */
 
 export type KpiSeries = {
   /** Name of the line */
   label: string;
-  /** One value per label */
-  values: number[];
+  /** One value per label; null or a non-finite value leaves a gap */
+  values: (number | null)[];
   /** Line color; a palette color is used when left out */
   color?: string;
 };
@@ -27,233 +30,255 @@ export type KpiChartProps = {
   value?: string;
   /** Change against the previous period – green when positive, red when negative */
   delta?: number;
-  /** Formats axis, tooltip and delta values */
-  format?: (n: number) => string;
   /** One label per point; first, middle and last are shown on the axis */
   labels?: string[];
   /** Longer labels for the tooltip header, falls back to labels */
   tooltipLabels?: string[];
   /** Lines with a label, a color and one value per label */
   series?: KpiSeries[];
+  /** Formats axis, tooltip and delta values (default: compact, e.g. 1.2k) */
+  format?: (n: number) => string;
   /** Line under the chart */
   footer?: string;
   /** Point that stays highlighted while nobody hovers */
   defaultIndex?: number;
-  /** Quiet text in the plot when there are no values, or only zeros */
+  /** Quiet text in the plot when there are no values, or only zeros (0% on a percent axis still draws) */
   emptyText?: string;
+  /** Extra class on the card */
   className?: string;
 };
 
 const PALETTE = ["#4fb0fe", "#ee3e9e", "#a651f0", "#13b3a0", "#a3a3a3", "#e8b000"];
 
-/** Money-style compact numbers: $600, $6k, $7.9k. */
-const compact = (n: number) =>
-  Math.abs(n) < 1000
-    ? `$${Number.isInteger(n) ? n : Number(n.toFixed(1))}`
-    : `$${(n / 1000).toFixed(1).replace(/\.0$/, "")}k`;
+const isNum = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n);
 
-const DEFAULT_LABELS = ["Mar 3", "Mar 4", "Mar 5", "Mar 6", "Mar 7", "Mar 8", "Mar 9"];
-const DEFAULT_TOOLTIP_LABELS = [
-  "Mon, Mar 3",
-  "Tue, Mar 4",
-  "Wed, Mar 5",
-  "Thu, Mar 6",
-  "Fri, Mar 7",
-  "Sat, Mar 8",
-  "Sun, Mar 9",
-];
-const DEFAULT_SERIES: KpiSeries[] = [
-  { label: "Organic", color: "#4fb0fe", values: [4200, 4700, 3900, 4600, 5400, 5100, 5900] },
-  { label: "Paid ads", color: "#ee3e9e", values: [3600, 3300, 4400, 4800, 4000, 4500, 4200] },
-  { label: "Referral", color: "#a651f0", values: [1800, 2300, 2000, 1500, 2400, 2200, 2700] },
-  { label: "Email", color: "#13b3a0", values: [1200, 1100, 1700, 2100, 1600, 1300, 1500] },
-  { label: "Direct", color: "#a3a3a3", values: [600, 900, 700, 800, 1000, 1400, 1100] },
-];
+/* 1 or 100 when format prints percents (of 1 or of 100), else 0 */
+const percentScale = (format: (n: number) => string) => {
+  try {
+    const one = String(format(1));
+    return !/%\s*$/.test(one) || !/%\s*$/.test(String(format(50)))
+      ? 0
+      : Math.abs(parseFloat(one.replace(/[^\d.]/g, "")) - 100) < 1e-6
+        ? 1
+        : 100;
+  } catch {
+    return 0;
+  }
+};
+
+/** Compact numbers: 600, 1.2k, 12k, 3.4M. */
+const compact = (n: number) => {
+  const abs = Math.abs(n);
+  return abs >= 1e9
+    ? `${+(n / 1e9).toFixed(abs >= 1e10 ? 0 : 1)}B`
+    : abs >= 1e6
+      ? `${+(n / 1e6).toFixed(abs >= 1e7 ? 0 : 1)}M`
+      : abs >= 1e3
+        ? `${+(n / 1e3).toFixed(abs >= 1e4 ? 0 : 1)}k`
+        : abs > 0 && abs < 1
+          ? `${+n.toPrecision(2)}`
+          : `${Math.round(n)}`;
+};
+
+/* The axis top: twice the first nice step that reaches half the value */
+const niceTop = (value: number) => {
+  const v = !isNum(value) || value < 0 ? 0 : value;
+  const half = v / 2 || 1;
+  const unit = 10 ** Math.floor(Math.log10(half));
+  return ([1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].find((s) => s * unit >= half) ?? 10) * unit * 2;
+};
 
 export function KpiChart({
-  title = "Revenue",
-  value = "$96.4k",
-  delta = 7900,
-  format = compact,
-  labels = DEFAULT_LABELS,
+  title,
+  value,
+  delta,
+  labels = [],
   tooltipLabels,
-  series = DEFAULT_SERIES,
-  footer = "Top 5 channels",
-  defaultIndex = 0,
+  series = [],
+  format = compact,
+  footer,
+  defaultIndex,
   emptyText = "No data yet",
   className,
 }: KpiChartProps) {
+  const count = labels.length;
+  const clampIndex = (i: number | null | undefined) =>
+    i == null || !isNum(i) || count === 0 ? null : Math.min(count - 1, Math.max(0, Math.round(i)));
   const [hover, setHover] = useState<number | null>(null);
-  const [focus, setFocus] = useState<number | null>(null);
-  const [closed, setClosed] = useState(false);
-  const [plotWidth, setPlotWidth] = useState(0);
-  const plot = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const element = plot.current;
-    if (!element) return;
-    const measure = () => setPlotWidth(element.clientWidth);
-    measure();
-    if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(measure);
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, []);
-
-  const lines = useMemo(
-    () => (Array.isArray(series) ? series.filter((s) => s && Array.isArray(s.values)) : []),
-    [series],
+  const values = useMemo(
+    () => series.map((s) => (s.values ?? []).slice(0, count).map((v) => (isNum(v) ? v : null))),
+    [series, count],
   );
-  const count = Math.max(0, ...lines.map((s) => s.values.length));
-  const hasData = count > 1 && lines.some((s) => s.values.some((v) => Number.isFinite(v) && v !== 0));
-  const max = hasData ? Math.max(...lines.flatMap((s) => s.values.filter((v) => Number.isFinite(v)))) : 0;
-  const top = niceTop(max);
-  const heads = Array.isArray(tooltipLabels) && tooltipLabels.length === count ? tooltipLabels : DEFAULT_TOOLTIP_LABELS.length === count ? DEFAULT_TOOLTIP_LABELS : labels;
-
-  const x = (i: number) => (count <= 1 ? 50 : (i / (count - 1)) * 100);
-  const y = (v: number) => {
-    const value = Number.isFinite(v) ? Math.min(Math.max(v, 0), top) : 0;
-    return ((top - value) / top) * 100;
+  const colorOf = (i: number) => series[i]?.color ?? PALETTE[i % PALETTE.length];
+  const all = values.flat().filter(isNum);
+  const pct = percentScale(format);
+  const empty = all.length === 0 || (!pct && all.every((v) => v === 0));
+  const active = empty ? null : (hover ?? clampIndex(defaultIndex));
+  /* The marker stays where it was while it fades out */
+  const [shown, setShown] = useState(active ?? 0);
+  if (active !== null && active !== shown) setShown(active);
+  const at = Math.min(shown, Math.max(0, count - 1));
+  const max = Math.max(0, ...all);
+  const top = pct ? (max === 0 ? pct : niceTop(Math.max(max, pct / 10))) : niceTop(max);
+  const min = Math.min(0, ...all);
+  const bottom = min < 0 ? -niceTop(-min) : 0;
+  const x = (i: number) => (count > 1 ? (i / (count - 1)) * 100 : 50);
+  const y = (v: number) => ((top - v) / (top - bottom)) * 100;
+  const paths = useMemo(
+    () =>
+      values.map((line) => {
+        let d = "";
+        line.forEach((v, i) => {
+          if (v !== null) d += `${d && line[i - 1] !== null ? "L" : "M"}${x(i)},${y(v)}`;
+        });
+        return d;
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- x and y follow from these, like upstream's memo
+    [values, top, bottom, count],
+  );
+  /* Lone values (no neighbours) get a dot, since a path of one point draws nothing */
+  const points = values.flatMap((line, k) =>
+    line.flatMap((v, i) => (v !== null && (line[i - 1] ?? null) === null && (line[i + 1] ?? null) === null ? [{ k, i, v }] : [])),
+  );
+  const indexAt = (e: PointerEvent<HTMLDivElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    if (!r.width) return null;
+    const ratio = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
+    return clampIndex(ratio * (count - 1));
   };
-
-  const resting = typeof defaultIndex === "number" && count > 0 ? Math.min(Math.max(defaultIndex, 0), count - 1) : null;
-  const active = closed ? null : focus ?? hover ?? resting;
-  const xPct = active !== null ? x(active) : 0;
-  const side = xPct > 50 ? "left" : "right";
-  const width = plotWidth || 400;
-  const px = (xPct / 100) * width;
-  const nudge = side === "right" ? Math.min(0, width - px - 14 - 160) : Math.max(0, 14 + 160 - px);
-
-  const move = (event: PointerEvent<HTMLDivElement>) => {
-    if (!hasData) return;
-    const rect = event.currentTarget.getBoundingClientRect();
-    if (!rect.width) return;
-    const ratio = (event.clientX - rect.left) / rect.width;
-    const index = Math.round(Math.min(Math.max(ratio, 0), 1) * (count - 1));
-    setClosed(false);
-    setHover(Math.min(Math.max(index, 0), count - 1));
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (count === 0 || empty) return;
+    const from = active ?? (e.key === "ArrowLeft" ? count : -1);
+    if (e.key === "ArrowRight") setHover(Math.min(count - 1, from + 1));
+    else if (e.key === "ArrowLeft") setHover(Math.max(0, from - 1));
+    else if (e.key === "Escape") setHover(null);
+    else return;
+    e.preventDefault();
   };
-
-  const onKey = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (!hasData) return;
-    if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
-      event.preventDefault();
-      const step = event.key === "ArrowRight" ? 1 : -1;
-      setClosed(false);
-      setFocus((i) => Math.min(Math.max((i ?? active ?? (step > 0 ? -1 : count)) + step, 0), count - 1));
-    } else if (event.key === "Home") {
-      event.preventDefault();
-      setClosed(false);
-      setFocus(0);
-    } else if (event.key === "End") {
-      event.preventDefault();
-      setClosed(false);
-      setFocus(count - 1);
-    } else if (event.key === "Escape") {
-      event.preventDefault();
-      setClosed(true);
-      setFocus(null);
-      setHover(null);
-    }
-  };
-
-  const axisIndexes = [...new Set([0, Math.floor((count - 1) / 2), count - 1])].filter((i) => i >= 0);
+  const rows = series
+    .map((s, key) => ({ label: s.label, color: colorOf(key), key, value: values[key][at] ?? null }))
+    .sort((a, b) => (b.value ?? -Infinity) - (a.value ?? -Infinity));
+  const left = x(at) > 50;
+  const cardRef = useRef<HTMLElement>(null);
+  const plotRef = useRef<HTMLDivElement>(null);
+  const tipRef = useRef<HTMLDivElement>(null);
+  const [nudge, setNudge] = useState(0);
+  /* Keep the tooltip 8px inside the card – after every render, like upstream; setNudge bails out when unchanged */
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- runs after every render on purpose (card, plot and tooltip sizes)
+  useLayoutEffect(() => {
+    const card = cardRef.current;
+    const plot = plotRef.current;
+    const tip = tipRef.current;
+    if (!card || !plot || !tip) return;
+    const c = card.getBoundingClientRect();
+    const p = plot.getBoundingClientRect();
+    const w = tip.offsetWidth;
+    const anchor = p.left + (x(at) / 100) * p.width;
+    const start = left ? anchor - 14 - w : anchor + 14;
+    const lo = c.left + 8;
+    const hi = c.right - 8 - w;
+    setNudge(Math.round(start < lo ? lo - start : start > hi ? Math.max(lo, hi) - start : 0));
+  });
+  const ticks = [0, Math.round(count / 2 - 0.5), count - 1].filter((v, i, a) => a.indexOf(v) === i);
 
   return (
-    <section className={["ui-kpic", className].filter(Boolean).join(" ")}>
+    <section className={["ui-kpic", className].filter(Boolean).join(" ")} ref={cardRef}>
       <div className="ui-kpic__body">
         <h3 className="ui-kpic__title" title={title} dir="auto">
           {title}
         </h3>
         <p className="ui-kpic__value">
           <span className="ui-kpic__amount">{value}</span>
-          {typeof delta === "number" && Number.isFinite(delta) && (
-            <span className="ui-kpic__delta" data-trend={delta >= 0 ? "up" : "down"}>
-              {delta >= 0 ? "+" : "−"}
+          {isNum(delta) && delta !== 0 && (
+            <span className="ui-kpic__delta" data-trend={delta > 0 ? "up" : "down"}>
+              {delta > 0 ? "+" : "−"}
               {format(Math.abs(delta))}
             </span>
           )}
         </p>
         <div className="ui-kpic__chart">
           <div className="ui-kpic__yaxis" aria-hidden="true">
-            <span>{format(top)}</span>
-            <span>{format(top / 2)}</span>
-            <span>{format(0)}</span>
+            {!empty && (
+              <>
+                <span>{format(top)}</span>
+                <span>{format((top + bottom) / 2)}</span>
+                <span>{format(bottom)}</span>
+              </>
+            )}
           </div>
           <div
             className="ui-kpic__plot"
-            ref={plot}
+            tabIndex={empty ? undefined : 0}
             role="group"
-            tabIndex={0}
-            aria-label={`${title} chart – use the arrow keys to read the values per day`}
-            data-empty={hasData ? undefined : ""}
-            onPointerMove={move}
+            aria-label={empty ? `${title} chart – ${emptyText}` : `${title} chart – use the arrow keys to read the values per day`}
+            data-empty={empty || undefined}
+            ref={plotRef}
+            onPointerMove={(e) => setHover(indexAt(e))}
+            onPointerDown={(e) => setHover(indexAt(e))}
             onPointerLeave={() => setHover(null)}
-            onBlur={() => setFocus(null)}
-            onKeyDown={onKey}
+            onBlur={() => setHover(null)}
+            onKeyDown={onKeyDown}
           >
             <span className="ui-kpic__grid" style={{ top: "0%" }} />
             <span className="ui-kpic__grid" style={{ top: "50%" }} />
             <span className="ui-kpic__grid" style={{ top: "100%" }} />
-            {hasData && (
-              <>
-                <svg className="ui-kpic__lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-                  {lines.map((line, i) => {
-                    const color = line.color ?? PALETTE[i % PALETTE.length];
-                    const path = line.values
-                      .map((v, j) => `${j === 0 ? "M" : "L"}${x(j)},${y(v)}`)
-                      .join("");
-                    return <path key={`${line.label}-${i}`} d={path} stroke={color} vectorEffect="non-scaling-stroke" />;
-                  })}
-                </svg>
-                <div className="ui-kpic__marker" data-open={active !== null ? "" : undefined} aria-hidden="true">
-                  <span className="ui-kpic__guide" style={{ left: `${xPct}%` }} />
-                  {active !== null &&
-                    lines.map((line, i) => (
-                      <span
-                        key={`${line.label}-${i}`}
-                        className="ui-kpic__dot"
-                        style={{ left: `${xPct}%`, top: `${y(line.values[active] ?? 0)}%`, background: line.color ?? PALETTE[i % PALETTE.length] }}
-                      />
-                    ))}
-                </div>
-                <div
-                  className="ui-kpic__tooltip"
-                  data-open={active !== null ? "" : undefined}
-                  data-side={side}
-                  role="status"
-                  aria-live="polite"
-                  style={{ left: `${xPct}%`, "--ui-kpic-nudge": `${nudge}px` } as CSSProperties}
-                >
-                  {active !== null && (
-                    <>
-                      <p className="ui-kpic__date">{heads[active] ?? labels[active] ?? ""}</p>
-                      <ul>
-                        {lines.map((line, i) => (
-                          <li key={`${line.label}-${i}`}>
-                            <span className="ui-kpic__swatch" style={{ background: line.color ?? PALETTE[i % PALETTE.length] }} />
-                            <span className="ui-kpic__label" dir="auto">
-                              {line.label}
-                            </span>
-                            <span className="ui-kpic__num">{format(line.values[active] ?? 0)}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    </>
-                  )}
-                </div>
-              </>
+            {empty && (
+              <p className="ui-kpic__empty" title={emptyText}>
+                {emptyText}
+              </p>
             )}
-            {!hasData && <p className="ui-kpic__empty">{emptyText}</p>}
+            <svg className="ui-kpic__lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+              {series.map((_, i) => (
+                <path key={i} d={paths[i]} stroke={colorOf(i)} vectorEffect="non-scaling-stroke" />
+              ))}
+            </svg>
+            {points.map((p) => (
+              <span
+                key={`${p.k}-${p.i}`}
+                className="ui-kpic__point"
+                style={{ left: `${x(p.i)}%`, top: `${y(p.v)}%`, background: colorOf(p.k) }}
+                aria-hidden="true"
+              />
+            ))}
+            <div className="ui-kpic__marker" data-open={active !== null || undefined} aria-hidden="true">
+              <span className="ui-kpic__guide" style={{ left: `${x(at)}%` }} />
+              {series.map((_, i) =>
+                values[i][at] === null ? null : (
+                  <span
+                    key={i}
+                    className="ui-kpic__dot"
+                    style={{ left: `${x(at)}%`, top: `${y(values[i][at] ?? 0)}%`, background: colorOf(i) }}
+                  />
+                ),
+              )}
+            </div>
+            <div
+              className="ui-kpic__tooltip"
+              data-open={active !== null || undefined}
+              data-side={left ? "left" : "right"}
+              ref={tipRef}
+              style={{ left: `${x(at)}%`, "--ui-kpic-nudge": `${nudge}px` } as CSSProperties}
+              role="status"
+              aria-live="polite"
+            >
+              <p className="ui-kpic__date">{(tooltipLabels ?? labels)[at]}</p>
+              <ul>
+                {rows.map((r) => (
+                  <li key={r.key}>
+                    <span className="ui-kpic__swatch" style={{ background: r.color }} />
+                    <span className="ui-kpic__label" dir="auto">
+                      {r.label}
+                    </span>
+                    <span className="ui-kpic__num">{r.value === null ? "—" : format(r.value)}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
           </div>
           <div className="ui-kpic__xaxis" aria-hidden="true">
-            {axisIndexes.map((i, k) => (
-              <span
-                key={i}
-                data-edge={k === 0 ? "start" : k === axisIndexes.length - 1 ? "end" : undefined}
-                style={{ left: `${x(i)}%` }}
-              >
-                {labels[i] ?? heads[i] ?? ""}
+            {ticks.map((i) => (
+              <span key={i} style={{ left: `${x(i)}%` }} data-edge={i === 0 ? "start" : i === count - 1 ? "end" : undefined}>
+                {labels[i]}
               </span>
             ))}
           </div>
@@ -266,12 +291,4 @@ export function KpiChart({
       )}
     </section>
   );
-}
-
-/** Round an axis maximum up to a friendly half-step so 5900 becomes 6000. */
-function niceTop(n: number) {
-  if (!Number.isFinite(n) || n <= 0) return 1;
-  const magnitude = Math.pow(10, Math.floor(Math.log10(n)));
-  const step = magnitude / 2;
-  return Math.ceil(n / step) * step;
 }

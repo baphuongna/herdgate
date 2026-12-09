@@ -1,0 +1,73 @@
+/* upstream styling, MIT. See /catalog/AFFECTUI-LICENSE.txt. */
+/* Settings Profile – upstream injects this as <style href="ui-settings-profile">; the shared rows are in settings-rows.css */
+.ui-sp {
+  max-width: 760px;
+  margin: 0 auto;
+}
+.ui-sp-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 24px 0 0;
+  padding: 10px 12px;
+  border-radius: var(--aui-radius-lg, 10px);
+  background: var(--frame);
+  box-shadow: inset 0 0 0 0.5px var(--line);
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--text);
+}
+.ui-sp-note svg {
+  flex: none;
+  color: var(--muted);
+}
+.ui-sp-note + .ui-sp-card {
+  margin-top: 16px;
+}
+.ui-sp-avatar {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--accent);
+}
+.ui-sp-avatar img {
+  width: 100%;
+  height: 100%;
+  max-width: none; /* Tailwind's preflight caps img at 100%; upstream has no cap */
+  object-fit: cover;
+  border-radius: inherit;
+}
+.ui-sp-avatar__remove {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--card);
+  box-shadow: var(--card-shadow);
+  color: var(--muted);
+}
+.ui-sp-avatar__remove:hover {
+  color: var(--ink);
+}
+.ui-sp-avatar__remove::before {
+  content: "";
+  position: absolute;
+  inset: -7px;
+}
+.ui-sp-avatar__remove:focus-visible {
+  outline: 2px solid var(--ui-as-focus);
+  outline-offset: 2px;
+  box-shadow: var(--card-shadow);
+  color: var(--ink);
+}

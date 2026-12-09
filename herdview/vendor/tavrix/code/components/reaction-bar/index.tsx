@@ -1,4 +1,4 @@
-/* Copied from Affect UI (components/reaction-bar-clean.tsx), MIT. See /catalog/AFFECTUI-LICENSE.txt. */
+/* Copied from upstream (components/reaction-bar-clean.tsx), MIT. See /catalog/AFFECTUI-LICENSE.txt. */
 "use client";
 
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";

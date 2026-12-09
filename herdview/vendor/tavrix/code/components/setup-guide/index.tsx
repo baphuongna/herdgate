@@ -1,4 +1,4 @@
-/* Adapted from Affect UI (components/setup-guide-clean.tsx), MIT. See /catalog/AFFECTUI-LICENSE.txt. */
+/* Adapted source; see /catalog/AFFECTUI-LICENSE.txt (MIT). */
 "use client";
 
 import { useId, useState } from "react";

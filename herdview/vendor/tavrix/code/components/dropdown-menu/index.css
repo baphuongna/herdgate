@@ -1,4 +1,4 @@
-/* Affect UI styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
+/* upstream styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
 .ui-dmc {
   @apply [--ui-dmc-surface:var(--aui-overlay,_var(--aui-surface,_#ffffff))];
   @apply [--ui-dmc-ink:var(--aui-ink,_rgba(0,_0,_0,_0.88))];
@@ -159,32 +159,7 @@
   @apply [--ui-dmc-focus:var(--aui-focus,_rgba(77,_141,_255,_0.8))];
   @apply [color-scheme:dark];
 }
-@theme static {
-
 @keyframes ui-dmc-in { from { opacity: 0; transform: scale(0.96) translateY(-4px); } }
 @keyframes ui-dmc-in-up { from { opacity: 0; transform: scale(0.96) translateY(4px); } }
 @keyframes ui-dmc-in-side { from { opacity: 0; transform: scale(0.98); } }
 @keyframes ui-dmc-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
-}
-[style*="--aui-tw-height:"] {
-  @apply [height:var(--aui-tw-height)]!;
-}
-[style*="--aui-tw-left:"] {
-  @apply [left:var(--aui-tw-left)]!;
-}
-[style*="--aui-tw-max-height:"] {
-  @apply [max-height:var(--aui-tw-max-height)]!;
-}
-[style*="--aui-tw-max-width:"] {
-  @apply [max-width:var(--aui-tw-max-width)]!;
-}
-[style*="--aui-tw-top:"] {
-  @apply [top:var(--aui-tw-top)]!;
-}
-[style*="--aui-tw-transform:"] {
-  @apply [transform:var(--aui-tw-transform)]!;
-}
-[style*="--aui-tw-width:"] {
-  @apply [width:var(--aui-tw-width)]!;
-}
-

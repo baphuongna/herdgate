@@ -1,4 +1,4 @@
-/* Adapted from Affect UI (motion/grid-background demo), MIT. See /catalog/AFFECTUI-LICENSE.txt. */
+/* Adapted source; see /catalog/AFFECTUI-LICENSE.txt (MIT). */
 "use client";
 
 import { GridBackground } from "./index";

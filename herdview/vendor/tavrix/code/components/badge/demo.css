@@ -1,4 +1,4 @@
-/* Affect UI demo styling, MIT. The preview card around Badge. See /catalog/AFFECTUI-LICENSE.txt. */
+/* upstream demo styling, MIT. The preview card around Badge. See /catalog/AFFECTUI-LICENSE.txt. */
 
 .bdg-demo {
   grid-template-columns: minmax(0, 400px);

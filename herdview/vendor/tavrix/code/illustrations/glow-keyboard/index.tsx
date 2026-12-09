@@ -1,4 +1,4 @@
-/* Adapted from Affect UI (illustrations/glow-keyboard.tsx), MIT. See /catalog/AFFECTUI-LICENSE.txt. */
+/* Adapted source; see /catalog/AFFECTUI-LICENSE.txt (MIT). */
 "use client";
 
 import { useEffect, useId, useRef, type CSSProperties } from "react";

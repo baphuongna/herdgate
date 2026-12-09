@@ -1,4 +1,4 @@
-/* Affect UI styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
+/* upstream styling, MIT. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
 .ui-ctxc {
   @apply [--ui-ctxc-surface:var(--aui-overlay,_var(--aui-surface,_#ffffff))];
   @apply [--ui-ctxc-ink:var(--aui-ink,_rgba(0,_0,_0,_0.88))];

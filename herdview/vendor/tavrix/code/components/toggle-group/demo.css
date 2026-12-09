@@ -1,4 +1,4 @@
-/* Adapted from Affect UI, MIT. See /catalog/AFFECTUI-LICENSE.txt. */
+/* Adapted source; see /catalog/AFFECTUI-LICENSE.txt (MIT). */
 .tgl-demo { display: grid; grid-template-columns: minmax(0, 440px); place-content: center; width: 100%; }
 .tgl-demo__card { display: grid; min-width: 0; padding: 4px 20px; border-radius: 10px; background: #fff; box-shadow: 0 0 0 .5px #0000000f, 0 1px 1px -1px #0000001a, 0 1px 2px #0000000d; font-family: var(--aui-font, Inter, InterVariable, ui-sans-serif, system-ui, sans-serif); }
 .tgl-demo__row { display: grid; justify-items: start; gap: 8px; min-width: 0; padding: 16px 0; }

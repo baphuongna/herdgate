@@ -1,4 +1,4 @@
-/* Affect UI styling, Pro. Captured from the live preview. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
+/* upstream styling, Pro. Captured from the live preview. Import after Tailwind CSS v4. See /catalog/AFFECTUI-LICENSE.txt. */
 :where(.project-flow-demo) { --preview: #fafafa; --text: #0a0a0a; }
 :where(.dark, [data-theme="dark"]) .project-flow-demo { --preview: #1f1f21; --text: #ededed; }
 .project-flow-demo { width: min(100%, 600px); }

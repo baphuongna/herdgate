@@ -1,2 +1,2 @@
-/* Adapted from Affect UI (blocks/revenue-chat demo), MIT. See /catalog/AFFECTUI-LICENSE.txt. */
+/* Adapted source; see /catalog/AFFECTUI-LICENSE.txt (MIT). */
 .rcb-demo{width:100%;min-width:0;padding:24px}.rcb-demo__frame{width:100%;position:relative;overflow:hidden}.rcb-demo__canvas{transform-origin:0 0;position:absolute;top:0;left:0}.card__preview .rcb-demo{padding:52px 16px 0;position:absolute;inset:0;overflow:hidden;-webkit-mask:linear-gradient(#000 78%,#0000 99%);mask:linear-gradient(#000 78%,#0000 99%)}@media (width<=560px){.rcb-demo{padding:12px 0}}

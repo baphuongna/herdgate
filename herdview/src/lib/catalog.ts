@@ -7,10 +7,11 @@ import tavrixCatalogJson from "../../vendor/tavrix/catalog.json";
 import { usedKeys, previews } from "virtual:herdview-catalog-index";
 
 /**
- * No access marks. TavrixUI's `components.json` flags each item `access: "free" | "pro"`, but that is
- * an internal flag: its public pages badge every item "Free" and say "Sponsor" for the rest on the home
- * page, never "Pro", and its Code tab opens for anything with source. So `access` stays in the vendored
- * `catalog.json` as provenance and is neither shown nor filtered on here (owner, 2026-12-04).
+ * No access marks. TavrixUI's `components.json` flags each item `access: "free" | "pro"`: since its
+ * 2026-12-04 refresh the flag is registry membership — exactly the `free` items are packaged for
+ * `npx shadcn add` with the MIT notice — and its README says the library is "free for everyone, with no
+ * paid tier"; the rest are local demos with source. So `access` stays in the vendored `catalog.json` as
+ * provenance and is neither shown nor filtered on here (owner, 2026-12-04).
  */
 export type ScopeFilter = "all" | "used";
 
@@ -46,10 +47,11 @@ export const TAVRIX_LIBRARY: CatalogLibrary = {
   id: "tavrix",
   name: "TavrixUI",
   homepage: "https://github.com/cavaldos/TavrixUI",
-  license: "MIT (75 items) · 193 items with no license stated",
+  license: "MIT notice in every file (75 in the shadcn registry) · no root license",
   dir: "vendor/tavrix",
   items: tavrixCatalogJson.length,
-  obtained: 219,
+  /** Items with source in the image: every item since the 2026-12-10 re-pin (vendor/tavrix/NOT-OBTAINED.md is empty). */
+  obtained: tavrixCatalogJson.filter((item) => item.sourceFiles?.length).length,
   livePreview: true,
 };
 

@@ -1,4 +1,4 @@
-/* Adapted from Affect UI (motion/tilt-card demo), MIT. See /catalog/AFFECTUI-LICENSE.txt. */
+/* Adapted source; see /catalog/AFFECTUI-LICENSE.txt (MIT). */
 "use client";
 
 import { TiltCard } from "./index";
@@ -11,7 +11,7 @@ export function TiltCardDemo() {
       <TiltCard>
         <div className="tilt-card-demo__card">
           <div className="tilt-card-demo__top">
-            <span className="tilt-card-demo__brand">affectUI <b>Pro</b></span>
+            <span className="tilt-card-demo__brand">Membership <b>Pro</b></span>
             <svg className="tilt-card-demo__wave" viewBox="0 0 24 24" aria-hidden="true">
               <path d="M8.5 7.5a7 7 0 0 1 0 9M12 5a10.5 10.5 0 0 1 0 14M15.5 2.5a14 14 0 0 1 0 19" />
             </svg>

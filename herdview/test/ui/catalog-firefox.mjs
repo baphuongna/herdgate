@@ -44,7 +44,7 @@ try {
   await desktop.until(() => !!document.querySelector("main"), "offline workbench");
   assert.equal(await desktop.eval(() => performance.getEntriesByType("resource").some((r) => /\/(?:CatalogView-|catalog-)/.test(r.name))), false);
   await desktop.textClick("Catalog", '[role="tab"], [role="radio"]');
-  await status(desktop, "268 of 268 items");
+  await status(desktop, "269 of 269 items");
   // No access marks (owner, 2026-12-04): TavrixUI's `access` flag is provenance only — its own site
   // badges every item "Free" and never says "Pro" — so no card, inspector or filter option does.
   assert.deepEqual(await desktop.eval(() => [...document.querySelectorAll('section[aria-label="Catalog"] label')]
@@ -57,7 +57,7 @@ try {
   assert.deepEqual(await desktop.eval(() => [...document.querySelectorAll('section[aria-label="Catalog"] select option')]
     .filter((o) => ["illustrations", "motion"].includes(o.value)).map((o) => o.textContent)), ["Illustrations (31)", "Motion (8)"]);
   await choose(desktop, "Section", "motion");
-  await status(desktop, "8 of 268 items");
+  await status(desktop, "8 of 269 items");
   await choose(desktop, "Section", "all");
   assert.ok(await desktop.eval((list) => {
     const [first, second] = document.querySelectorAll(`${list} button`);
@@ -72,14 +72,14 @@ try {
     keys.forEach((key) => all.add(key));
     if (page < 9) await desktop.click('[aria-label="Next page"]');
   }
-  assert.equal(all.size, 268);
+  assert.equal(all.size, 269);
   console.log("TavrixUI traversed", all.size);
 
   await search(desktop, "drópdown-menu");
-  await status(desktop, "1 of 268 items");
+  await status(desktop, "1 of 269 items");
   assert.equal(await desktop.eval(() => performance.getEntriesByType("resource").some((r) => /\/(?:catalog-.*\.css|src\/catalog\.css)/.test(r.name))), false);
   await choose(desktop, "Usage", "used");
-  await status(desktop, "1 of 268 items");
+  await status(desktop, "1 of 269 items");
   await pick(desktop, "dropdown-menu");
   await state(desktop, "ok");
   await desktop.textClick("Choose a view");
@@ -90,11 +90,11 @@ try {
   await choose(desktop, "Usage", "all");
   await search(desktop, "context-menu");
   await pick(desktop, "context-menu");
-  // TavrixUI ships a live context-menu demo. thinking-loader covers source without a standalone demo.
   await state(desktop, "ok");
+  // thinking-loader had no standalone demo before TavrixUI 7a8b511; its demo ships now, so it runs like the rest.
   await search(desktop, "thinking-loader");
   await pick(desktop, "thinking-loader");
-  await state(desktop, "unavailable");
+  await state(desktop, "ok");
   await search(desktop, "billing-schedule");
   await pick(desktop, "billing-schedule");
   // Firefox 152 preview: billing-schedule now has source but its demo is unbuildable;
@@ -103,10 +103,12 @@ try {
   assert.match(await desktop.eval(() => document.querySelector('[data-hv-preview="unavailable"]').innerText), /reassign a constant/);
   await choose(desktop, "Section", "screens");
   await search(desktop, "");
-  await status(desktop, "51 of 268 items");
-  // app-shell-flat is an explicit no-source entry, not an assumption about the items TavrixUI flags `pro`.
+  await status(desktop, "51 of 269 items");
+  // app-shell-flat had no source before TavrixUI 7a8b511; it ships now as a whole-page Next.js screen, so
+  // the inspector says why it is not run (vendor/tavrix/BROKEN.json), rather than "no source".
   await pick(desktop, "app-shell-flat");
-  await state(desktop, "nosource");
+  await state(desktop, "unavailable");
+  assert.match(await desktop.eval(() => document.querySelector('[data-hv-preview="unavailable"]').innerText), /next\/navigation|react-dom|blocked catalog item screens\/app-shell/);
   await choose(desktop, "Section", "all");
   // Use the MIT-licensed button to verify that catalog tokens reach the live preview.
   await search(desktop, "button");
@@ -133,7 +135,7 @@ try {
   const phone = await browser.page(url, { width: 390, height: 640 });
   await phone.click('button[aria-label="Herdview menu"]');
   await phone.textClick("Catalog", '[role^="menuitem"]');
-  await status(phone, "268 of 268 items");
+  await status(phone, "269 of 269 items");
   assert.ok(await phone.eval((catalog) => [...document.querySelectorAll(`${catalog} select, ${catalog} input`)].every((el) => {
     const r = el.getBoundingClientRect();
     return r.height >= 44 && r.left >= 0 && r.right <= innerWidth;

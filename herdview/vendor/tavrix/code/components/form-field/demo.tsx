@@ -1,4 +1,4 @@
-/* Copied from Affect UI (components/form-field demo), MIT. See /catalog/AFFECTUI-LICENSE.txt. */
+/* Copied from upstream (components/form-field demo), MIT. See /catalog/AFFECTUI-LICENSE.txt. */
 "use client";
 
 import { useState } from "react";

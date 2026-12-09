@@ -1,0 +1,95 @@
+/* upstream styling, MIT. See /catalog/AFFECTUI-LICENSE.txt. */
+/* The settings rows and sections – part of upstream's <style href="ui-settings-profile">, shared by settings screens */
+.ui-sp-head {
+  margin-top: 36px;
+}
+.ui-sp-head h2 {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--strong);
+}
+.ui-sp-head p {
+  margin: 2px 0 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--muted);
+}
+.ui-sp-card {
+  position: relative;
+  margin-top: 12px;
+  border-radius: calc(var(--aui-radius-lg, 10px) + 2px);
+  background: var(--card);
+  box-shadow: var(--card-shadow);
+}
+.ui-sp-card--alone {
+  margin-top: 24px;
+}
+.ui-sp-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  min-height: 60px;
+  padding: 10px 12px 10px 16px;
+}
+.ui-sp-row + .ui-sp-row {
+  box-shadow: inset 0 0.5px 0 var(--line);
+}
+.ui-sp-label {
+  display: grid;
+  min-width: 0;
+}
+.ui-sp-label b {
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--strong);
+}
+.ui-sp-label b, .ui-sp-label small {
+  overflow-wrap: anywhere;
+}
+.ui-sp-label small {
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--muted);
+  text-overflow: ellipsis;
+}
+.ui-sp-control {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.ui-sp-row > :is(.ui-buttonc, .ui-as-anchor), .ui-sp-control > .ui-buttonc {
+  flex: none;
+}
+.ui-sp-field {
+  flex: none;
+  width: 240px;
+}
+.ui-sp-field--quiet {
+  width: 200px;
+}
+@container ui-as-main (max-width: 600px) {
+  .ui-sp-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    padding: 12px 14px;
+  }
+  .ui-sp-field {
+    width: 100%;
+  }
+  .ui-sp-control {
+    flex: 1;
+  }
+  .ui-sp-control .ui-sp-field {
+    flex: 1;
+    width: auto;
+    min-width: 0;
+  }
+}

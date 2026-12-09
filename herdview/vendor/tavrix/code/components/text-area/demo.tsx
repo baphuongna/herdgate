@@ -1,4 +1,4 @@
-/* Preview based on Affect UI's Text Area Clean example. */
+/* Preview based on upstream's Text Area Clean example. */
 "use client";
 
 import { useState } from "react";

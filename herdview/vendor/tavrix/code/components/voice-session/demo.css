@@ -1,5 +1,2 @@
-/* Adapted from Affect UI, MIT. */
+/* Adapted source; see /catalog/AFFECTUI-LICENSE.txt (MIT). */
 .vsn-demo { display: grid; grid-template-columns: minmax(0, 480px); justify-content: center; width: 100%; }
-.ui-vsnc__wave-row i { transition: height 240ms ease-out; }
-.ui-vsnc__initial { display: inline-grid; place-items: center; background: var(--ui-vsnc-fill); color: var(--ui-vsnc-text); font-size: 10px; }
-@media (prefers-reduced-motion: reduce) { .ui-vsnc__wave-row i { height: 3px !important; transition: none; } }

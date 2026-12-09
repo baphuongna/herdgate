@@ -23,6 +23,8 @@
     "stylePath": "/catalog/code/components/chat-composer/index.css",
     "description": "Prompt composer with model picker, voice input, app connections and approval request",
     "sourceFiles": [
+      "/catalog/code/components/chat-composer/demo.css",
+      "/catalog/code/components/chat-composer/demo.tsx",
       "/catalog/code/components/chat-composer/index.css",
       "/catalog/code/components/chat-composer/index.tsx"
     ]
@@ -66,6 +68,7 @@
     "stylePath": "/catalog/code/components/thinking-loader/index.css",
     "description": "A small working pill for AI replies",
     "sourceFiles": [
+      "/catalog/code/components/thinking-loader/demo.tsx",
       "/catalog/code/components/thinking-loader/index.css",
       "/catalog/code/components/thinking-loader/index.tsx"
     ]
@@ -502,6 +505,20 @@
     "sourceFiles": [
       "/catalog/code/components/usage-meter/index.css",
       "/catalog/code/components/usage-meter/index.tsx"
+    ]
+  },
+  {
+    "id": "agent-branches",
+    "name": "Agent Branches",
+    "section": "components",
+    "codePath": "/catalog/code/components/agent-branches/index.tsx",
+    "access": "pro",
+    "status": "pending",
+    "stylePath": null,
+    "description": "One agent run that forks into sub-agents and joins back, drawn like a git graph – lanes curve out in their own colour, work runs in parallel, the lead waits at the join",
+    "sourceFiles": [
+      "/catalog/code/components/agent-branches/demo.tsx",
+      "/catalog/code/components/agent-branches/index.tsx"
     ]
   },
   {
@@ -1362,6 +1379,8 @@
     "stylePath": "/catalog/code/components/kpi-chart/index.css",
     "description": "Metric card with a multi-line chart and a tooltip that follows the pointer",
     "sourceFiles": [
+      "/catalog/code/components/kpi-chart/demo.css",
+      "/catalog/code/components/kpi-chart/demo.tsx",
       "/catalog/code/components/kpi-chart/index.css",
       "/catalog/code/components/kpi-chart/index.tsx"
     ]
@@ -1488,8 +1507,11 @@
     "stylePath": "/catalog/code/components/model-usage/index.css",
     "description": "How much each AI company's models were used – one stacked bar per company with a segment per model, switch between tokens, cost and requests, and see what it all went into",
     "sourceFiles": [
+      "/catalog/code/components/model-usage/demo.css",
+      "/catalog/code/components/model-usage/demo.tsx",
       "/catalog/code/components/model-usage/index.css",
-      "/catalog/code/components/model-usage/index.tsx"
+      "/catalog/code/components/model-usage/index.tsx",
+      "/catalog/code/components/model-usage/sample.tsx"
     ]
   },
   {
@@ -1800,6 +1822,7 @@
     "stylePath": "/catalog/code/components/token-flow/index.css",
     "description": "Where an agent's tokens and cost go, as a Sankey diagram of cards – system prompt, tool results and memory flow into the models and on into answered, retried or cancelled",
     "sourceFiles": [
+      "/catalog/code/components/token-flow/demo.css",
       "/catalog/code/components/token-flow/demo.tsx",
       "/catalog/code/components/token-flow/index.css",
       "/catalog/code/components/token-flow/index.tsx"
@@ -1862,6 +1885,7 @@
     "stylePath": "/catalog/code/components/tool-calls-network/index.css",
     "description": "Every LLM and tool call of an agent run as rows, like the Network tab of DevTools – a waterfall per call, filters, sorting, and each call's request, response and retries as JSON",
     "sourceFiles": [
+      "/catalog/code/components/tool-calls-network/demo.tsx",
       "/catalog/code/components/tool-calls-network/index.css",
       "/catalog/code/components/tool-calls-network/index.tsx"
     ]
@@ -1892,6 +1916,8 @@
     "stylePath": "/catalog/code/components/trace-waterfall/index.css",
     "description": "Where the time and money of an agent run go – every LLM call, tool call and sub-agent as a bar on a live timeline, with cost per step and the slowest call marked",
     "sourceFiles": [
+      "/catalog/code/components/trace-waterfall/demo.css",
+      "/catalog/code/components/trace-waterfall/demo.tsx",
       "/catalog/code/components/trace-waterfall/index.css",
       "/catalog/code/components/trace-waterfall/index.tsx"
     ]
@@ -2455,9 +2481,11 @@
     "codePath": "/catalog/code/screens/app-shell-flat/index.tsx",
     "access": "pro",
     "status": "waiting",
-    "stylePath": null,
+    "stylePath": "/catalog/code/screens/app-shell-flat/index.css",
     "description": "",
     "sourceFiles": [
+      "/catalog/code/screens/app-shell-flat/demo.tsx",
+      "/catalog/code/screens/app-shell-flat/index.css",
       "/catalog/code/screens/app-shell-flat/index.tsx"
     ]
   },
@@ -2468,10 +2496,16 @@
     "codePath": "/catalog/code/screens/app-shell/index.tsx",
     "access": "pro",
     "status": "waiting",
-    "stylePath": null,
+    "stylePath": "/catalog/code/screens/app-shell/index.css",
     "description": "",
     "sourceFiles": [
-      "/catalog/code/screens/app-shell/index.tsx"
+      "/catalog/code/screens/app-shell/demo.css",
+      "/catalog/code/screens/app-shell/demo.tsx",
+      "/catalog/code/screens/app-shell/hugeicons.tsx",
+      "/catalog/code/screens/app-shell/icons.ts",
+      "/catalog/code/screens/app-shell/index.css",
+      "/catalog/code/screens/app-shell/index.tsx",
+      "/catalog/code/screens/app-shell/shell.tsx"
     ]
   },
   {
@@ -2481,10 +2515,15 @@
     "codePath": "/catalog/code/screens/assistant-home/index.tsx",
     "access": "pro",
     "status": "waiting",
-    "stylePath": null,
+    "stylePath": "/catalog/code/screens/assistant-home/index.css",
     "description": "",
     "sourceFiles": [
-      "/catalog/code/screens/assistant-home/index.tsx"
+      "/catalog/code/screens/assistant-home/demo.tsx",
+      "/catalog/code/screens/assistant-home/icons.ts",
+      "/catalog/code/screens/assistant-home/index.css",
+      "/catalog/code/screens/assistant-home/index.tsx",
+      "/catalog/code/screens/assistant-home/logos.tsx",
+      "/catalog/code/screens/assistant-home/tray.tsx"
     ]
   },
   {
@@ -2494,9 +2533,12 @@
     "codePath": "/catalog/code/screens/assistant-overview/index.tsx",
     "access": "pro",
     "status": "waiting",
-    "stylePath": null,
+    "stylePath": "/catalog/code/screens/assistant-overview/index.css",
     "description": "",
     "sourceFiles": [
+      "/catalog/code/screens/assistant-overview/demo.tsx",
+      "/catalog/code/screens/assistant-overview/icons.ts",
+      "/catalog/code/screens/assistant-overview/index.css",
       "/catalog/code/screens/assistant-overview/index.tsx"
     ]
   },
@@ -2507,9 +2549,13 @@
     "codePath": "/catalog/code/screens/agent-chat/index.tsx",
     "access": "pro",
     "status": "waiting",
-    "stylePath": null,
+    "stylePath": "/catalog/code/screens/agent-chat/index.css",
     "description": "",
     "sourceFiles": [
+      "/catalog/code/screens/agent-chat/chat.tsx",
+      "/catalog/code/screens/agent-chat/demo.tsx",
+      "/catalog/code/screens/agent-chat/icons.ts",
+      "/catalog/code/screens/agent-chat/index.css",
       "/catalog/code/screens/agent-chat/index.tsx"
     ]
   },
@@ -2520,10 +2566,15 @@
     "codePath": "/catalog/code/screens/agent-chat-rail/index.tsx",
     "access": "pro",
     "status": "waiting",
-    "stylePath": null,
+    "stylePath": "/catalog/code/screens/agent-chat-rail/index.css",
     "description": "",
     "sourceFiles": [
-      "/catalog/code/screens/agent-chat-rail/index.tsx"
+      "/catalog/code/screens/agent-chat-rail/demo.tsx",
+      "/catalog/code/screens/agent-chat-rail/icons.ts",
+      "/catalog/code/screens/agent-chat-rail/index.css",
+      "/catalog/code/screens/agent-chat-rail/index.tsx",
+      "/catalog/code/screens/agent-chat-rail/logos.tsx",
+      "/catalog/code/screens/agent-chat-rail/thread.tsx"
     ]
   },
   {
@@ -2533,9 +2584,11 @@
     "codePath": "/catalog/code/screens/agent-chat-progress/index.tsx",
     "access": "pro",
     "status": "waiting",
-    "stylePath": null,
+    "stylePath": "/catalog/code/screens/agent-chat-progress/index.css",
     "description": "",
     "sourceFiles": [
+      "/catalog/code/screens/agent-chat-progress/demo.tsx",
+      "/catalog/code/screens/agent-chat-progress/index.css",
       "/catalog/code/screens/agent-chat-progress/index.tsx"
     ]
   },
@@ -2546,9 +2599,12 @@
     "codePath": "/catalog/code/screens/agent-run/index.tsx",
     "access": "pro",
     "status": "waiting",
-    "stylePath": null,
+    "stylePath": "/catalog/code/screens/agent-run/index.css",
     "description": "",
     "sourceFiles": [
+      "/catalog/code/screens/agent-run/demo.tsx",
+      "/catalog/code/screens/agent-run/icons.ts",
+      "/catalog/code/screens/agent-run/index.css",
       "/catalog/code/screens/agent-run/index.tsx"
     ]
   },
@@ -2559,9 +2615,12 @@
     "codePath": "/catalog/code/screens/files/index.tsx",
     "access": "pro",
     "status": "waiting",
-    "stylePath": null,
+    "stylePath": "/catalog/code/screens/files/index.css",
     "description": "",
     "sourceFiles": [
+      "/catalog/code/screens/files/demo.tsx",
+      "/catalog/code/screens/files/folders.tsx",
+      "/catalog/code/screens/files/index.css",
       "/catalog/code/screens/files/index.tsx"
     ]
   },
@@ -2572,9 +2631,12 @@
     "codePath": "/catalog/code/screens/folder/index.tsx",
     "access": "pro",
     "status": "waiting",
-    "stylePath": null,
+    "stylePath": "/catalog/code/screens/folder/index.css",
     "description": "",
     "sourceFiles": [
+      "/catalog/code/screens/folder/demo.tsx",
+      "/catalog/code/screens/folder/icons.ts",
+      "/catalog/code/screens/folder/index.css",
       "/catalog/code/screens/folder/index.tsx"
     ]
   },
@@ -2585,9 +2647,13 @@
     "codePath": "/catalog/code/screens/integrations/index.tsx",
     "access": "pro",
     "status": "waiting",
-    "stylePath": null,
+    "stylePath": "/catalog/code/screens/integrations/index.css",
     "description": "",
     "sourceFiles": [
+      "/catalog/code/screens/integrations/apps.tsx",
+      "/catalog/code/screens/integrations/demo.tsx",
+      "/catalog/code/screens/integrations/icons.ts",
+      "/catalog/code/screens/integrations/index.css",
       "/catalog/code/screens/integrations/index.tsx"
     ]
   },
@@ -2598,9 +2664,13 @@
     "codePath": "/catalog/code/screens/ai-chat-revenue/index.tsx",
     "access": "pro",
     "status": "waiting",
-    "stylePath": null,
+    "stylePath": "/catalog/code/screens/ai-chat-revenue/index.css",
     "description": "",
     "sourceFiles": [
+      "/catalog/code/screens/ai-chat-revenue/ai-chat.tsx",
+      "/catalog/code/screens/ai-chat-revenue/demo.tsx",
+      "/catalog/code/screens/ai-chat-revenue/icons.ts",
+      "/catalog/code/screens/ai-chat-revenue/index.css",
       "/catalog/code/screens/ai-chat-revenue/index.tsx"
     ]
   },
@@ -2611,9 +2681,11 @@
     "codePath": "/catalog/code/screens/ai-chat-spend/index.tsx",
     "access": "pro",
     "status": "waiting",
-    "stylePath": null,
+    "stylePath": "/catalog/code/screens/ai-chat-spend/index.css",
     "description": "",
     "sourceFiles": [
+      "/catalog/code/screens/ai-chat-spend/demo.tsx",
+      "/catalog/code/screens/ai-chat-spend/index.css",
       "/catalog/code/screens/ai-chat-spend/index.tsx"
     ]
   },
@@ -2624,9 +2696,12 @@
     "codePath": "/catalog/code/screens/ai-chat-agents/index.tsx",
     "access": "pro",
     "status": "waiting",
-    "stylePath": null,
+    "stylePath": "/catalog/code/screens/ai-chat-agents/index.css",
     "description": "",
     "sourceFiles": [
+      "/catalog/code/screens/ai-chat-agents/demo.tsx",
+      "/catalog/code/screens/ai-chat-agents/icons.ts",
+      "/catalog/code/screens/ai-chat-agents/index.css",
       "/catalog/code/screens/ai-chat-agents/index.tsx"
     ]
   },
@@ -2637,9 +2712,12 @@
     "codePath": "/catalog/code/screens/crm/index.tsx",
     "access": "pro",
     "status": "waiting",
-    "stylePath": null,
+    "stylePath": "/catalog/code/screens/crm/index.css",
     "description": "",
     "sourceFiles": [
+      "/catalog/code/screens/crm/demo.tsx",
+      "/catalog/code/screens/crm/icons.ts",
+      "/catalog/code/screens/crm/index.css",
       "/catalog/code/screens/crm/index.tsx"
     ]
   },
@@ -2650,9 +2728,12 @@
     "codePath": "/catalog/code/screens/kanban/index.tsx",
     "access": "pro",
     "status": "waiting",
-    "stylePath": null,
+    "stylePath": "/catalog/code/screens/kanban/index.css",
     "description": "",
     "sourceFiles": [
+      "/catalog/code/screens/kanban/demo.tsx",
+      "/catalog/code/screens/kanban/icons.ts",
+      "/catalog/code/screens/kanban/index.css",
       "/catalog/code/screens/kanban/index.tsx"
     ]
   },
@@ -2663,10 +2744,14 @@
     "codePath": "/catalog/code/screens/workflow-builder/index.tsx",
     "access": "pro",
     "status": "waiting",
-    "stylePath": null,
+    "stylePath": "/catalog/code/screens/workflow-builder/index.css",
     "description": "",
     "sourceFiles": [
-      "/catalog/code/screens/workflow-builder/index.tsx"
+      "/catalog/code/screens/workflow-builder/demo.tsx",
+      "/catalog/code/screens/workflow-builder/icons.ts",
+      "/catalog/code/screens/workflow-builder/index.css",
+      "/catalog/code/screens/workflow-builder/index.tsx",
+      "/catalog/code/screens/workflow-builder/workflow.tsx"
     ]
   },
   {
@@ -2676,10 +2761,14 @@
     "codePath": "/catalog/code/screens/agent-orchestration/index.tsx",
     "access": "pro",
     "status": "waiting",
-    "stylePath": null,
+    "stylePath": "/catalog/code/screens/agent-orchestration/index.css",
     "description": "",
     "sourceFiles": [
-      "/catalog/code/screens/agent-orchestration/index.tsx"
+      "/catalog/code/screens/agent-orchestration/demo.tsx",
+      "/catalog/code/screens/agent-orchestration/icons.ts",
+      "/catalog/code/screens/agent-orchestration/index.css",
+      "/catalog/code/screens/agent-orchestration/index.tsx",
+      "/catalog/code/screens/agent-orchestration/orchestration.tsx"
     ]
   },
   {
@@ -2689,9 +2778,11 @@
     "codePath": "/catalog/code/screens/agent-thread/index.tsx",
     "access": "pro",
     "status": "waiting",
-    "stylePath": null,
+    "stylePath": "/catalog/code/screens/agent-thread/index.css",
     "description": "",
     "sourceFiles": [
+      "/catalog/code/screens/agent-thread/demo.tsx",
+      "/catalog/code/screens/agent-thread/index.css",
       "/catalog/code/screens/agent-thread/index.tsx"
     ]
   },
@@ -2702,10 +2793,13 @@
     "codePath": "/catalog/code/screens/agent-tool-calls/index.tsx",
     "access": "pro",
     "status": "waiting",
-    "stylePath": null,
+    "stylePath": "/catalog/code/screens/agent-tool-calls/index.css",
     "description": "",
     "sourceFiles": [
-      "/catalog/code/screens/agent-tool-calls/index.tsx"
+      "/catalog/code/screens/agent-tool-calls/demo.tsx",
+      "/catalog/code/screens/agent-tool-calls/index.css",
+      "/catalog/code/screens/agent-tool-calls/index.tsx",
+      "/catalog/code/screens/agent-tool-calls/tool-calls.tsx"
     ]
   },
   {
@@ -2714,10 +2808,14 @@
     "section": "screens",
     "codePath": "/catalog/code/screens/inbox/index.tsx",
     "access": "pro",
-    "status": "waiting",
-    "stylePath": null,
+    "status": "pending",
+    "stylePath": "/catalog/code/screens/inbox/index.css",
     "description": "",
     "sourceFiles": [
+      "/catalog/code/screens/inbox/data.ts",
+      "/catalog/code/screens/inbox/demo.tsx",
+      "/catalog/code/screens/inbox/icons.ts",
+      "/catalog/code/screens/inbox/index.css",
       "/catalog/code/screens/inbox/index.tsx"
     ]
   },
@@ -2728,9 +2826,13 @@
     "codePath": "/catalog/code/screens/prompt-explorer/index.tsx",
     "access": "pro",
     "status": "waiting",
-    "stylePath": null,
+    "stylePath": "/catalog/code/screens/prompt-explorer/index.css",
     "description": "",
     "sourceFiles": [
+      "/catalog/code/screens/prompt-explorer/ai-search.ts",
+      "/catalog/code/screens/prompt-explorer/demo.tsx",
+      "/catalog/code/screens/prompt-explorer/icons.ts",
+      "/catalog/code/screens/prompt-explorer/index.css",
       "/catalog/code/screens/prompt-explorer/index.tsx"
     ]
   },
@@ -2741,9 +2843,12 @@
     "codePath": "/catalog/code/screens/agent-inbox-board/index.tsx",
     "access": "pro",
     "status": "waiting",
-    "stylePath": null,
+    "stylePath": "/catalog/code/screens/agent-inbox-board/index.css",
     "description": "",
     "sourceFiles": [
+      "/catalog/code/screens/agent-inbox-board/demo.tsx",
+      "/catalog/code/screens/agent-inbox-board/icons.ts",
+      "/catalog/code/screens/agent-inbox-board/index.css",
       "/catalog/code/screens/agent-inbox-board/index.tsx"
     ]
   },
@@ -2754,10 +2859,15 @@
     "codePath": "/catalog/code/screens/brand-regions/index.tsx",
     "access": "pro",
     "status": "waiting",
-    "stylePath": null,
+    "stylePath": "/catalog/code/screens/brand-regions/index.css",
     "description": "",
     "sourceFiles": [
-      "/catalog/code/screens/brand-regions/index.tsx"
+      "/catalog/code/screens/brand-regions/demo.tsx",
+      "/catalog/code/screens/brand-regions/flag.tsx",
+      "/catalog/code/screens/brand-regions/icons.ts",
+      "/catalog/code/screens/brand-regions/index.css",
+      "/catalog/code/screens/brand-regions/index.tsx",
+      "/catalog/code/screens/brand-regions/map.ts"
     ]
   },
   {
@@ -2766,10 +2876,13 @@
     "section": "screens",
     "codePath": "/catalog/code/screens/agent-analytics/index.tsx",
     "access": "pro",
-    "status": "waiting",
-    "stylePath": null,
+    "status": "ready",
+    "stylePath": "/catalog/code/screens/agent-analytics/index.css",
     "description": "",
     "sourceFiles": [
+      "/catalog/code/screens/agent-analytics/demo.tsx",
+      "/catalog/code/screens/agent-analytics/icons.ts",
+      "/catalog/code/screens/agent-analytics/index.css",
       "/catalog/code/screens/agent-analytics/index.tsx"
     ]
   },
@@ -2780,9 +2893,12 @@
     "codePath": "/catalog/code/screens/agent-handoffs/index.tsx",
     "access": "pro",
     "status": "waiting",
-    "stylePath": null,
+    "stylePath": "/catalog/code/screens/agent-handoffs/index.css",
     "description": "",
     "sourceFiles": [
+      "/catalog/code/screens/agent-handoffs/demo.tsx",
+      "/catalog/code/screens/agent-handoffs/icons.ts",
+      "/catalog/code/screens/agent-handoffs/index.css",
       "/catalog/code/screens/agent-handoffs/index.tsx"
     ]
   },
@@ -2796,6 +2912,8 @@
     "stylePath": "/catalog/code/screens/agents/index.css",
     "description": "",
     "sourceFiles": [
+      "/catalog/code/screens/agents/demo.tsx",
+      "/catalog/code/screens/agents/icons.ts",
       "/catalog/code/screens/agents/index.css",
       "/catalog/code/screens/agents/index.tsx"
     ]
@@ -2807,9 +2925,12 @@
     "codePath": "/catalog/code/screens/agent-run-detail/index.tsx",
     "access": "pro",
     "status": "waiting",
-    "stylePath": null,
+    "stylePath": "/catalog/code/screens/agent-run-detail/index.css",
     "description": "",
     "sourceFiles": [
+      "/catalog/code/screens/agent-run-detail/demo.tsx",
+      "/catalog/code/screens/agent-run-detail/icons.ts",
+      "/catalog/code/screens/agent-run-detail/index.css",
       "/catalog/code/screens/agent-run-detail/index.tsx"
     ]
   },
@@ -2820,9 +2941,11 @@
     "codePath": "/catalog/code/screens/agent-tasks/index.tsx",
     "access": "pro",
     "status": "waiting",
-    "stylePath": null,
+    "stylePath": "/catalog/code/screens/agent-tasks/index.css",
     "description": "",
     "sourceFiles": [
+      "/catalog/code/screens/agent-tasks/demo.tsx",
+      "/catalog/code/screens/agent-tasks/index.css",
       "/catalog/code/screens/agent-tasks/index.tsx"
     ]
   },
@@ -2832,10 +2955,13 @@
     "section": "screens",
     "codePath": "/catalog/code/screens/agent-memory/index.tsx",
     "access": "pro",
-    "status": "waiting",
-    "stylePath": null,
+    "status": "pending",
+    "stylePath": "/catalog/code/screens/agent-memory/index.css",
     "description": "",
     "sourceFiles": [
+      "/catalog/code/screens/agent-memory/demo.tsx",
+      "/catalog/code/screens/agent-memory/icons.ts",
+      "/catalog/code/screens/agent-memory/index.css",
       "/catalog/code/screens/agent-memory/index.tsx"
     ]
   },
@@ -2846,9 +2972,12 @@
     "codePath": "/catalog/code/screens/agent-permissions/index.tsx",
     "access": "pro",
     "status": "waiting",
-    "stylePath": null,
+    "stylePath": "/catalog/code/screens/agent-permissions/index.css",
     "description": "",
     "sourceFiles": [
+      "/catalog/code/screens/agent-permissions/demo.tsx",
+      "/catalog/code/screens/agent-permissions/icons.ts",
+      "/catalog/code/screens/agent-permissions/index.css",
       "/catalog/code/screens/agent-permissions/index.tsx"
     ]
   },
@@ -2859,9 +2988,12 @@
     "codePath": "/catalog/code/screens/agent-usage/index.tsx",
     "access": "pro",
     "status": "waiting",
-    "stylePath": null,
+    "stylePath": "/catalog/code/screens/agent-usage/index.css",
     "description": "",
     "sourceFiles": [
+      "/catalog/code/screens/agent-usage/demo.tsx",
+      "/catalog/code/screens/agent-usage/icons.ts",
+      "/catalog/code/screens/agent-usage/index.css",
       "/catalog/code/screens/agent-usage/index.tsx"
     ]
   },
@@ -2875,6 +3007,9 @@
     "stylePath": "/catalog/code/screens/agent-activity/index.css",
     "description": "",
     "sourceFiles": [
+      "/catalog/code/screens/agent-activity/agent-layout.tsx",
+      "/catalog/code/screens/agent-activity/demo.tsx",
+      "/catalog/code/screens/agent-activity/icons.ts",
       "/catalog/code/screens/agent-activity/index.css",
       "/catalog/code/screens/agent-activity/index.tsx"
     ]
@@ -2886,9 +3021,11 @@
     "codePath": "/catalog/code/screens/agent-schedules/index.tsx",
     "access": "pro",
     "status": "waiting",
-    "stylePath": null,
+    "stylePath": "/catalog/code/screens/agent-schedules/index.css",
     "description": "",
     "sourceFiles": [
+      "/catalog/code/screens/agent-schedules/demo.tsx",
+      "/catalog/code/screens/agent-schedules/index.css",
       "/catalog/code/screens/agent-schedules/index.tsx"
     ]
   },
@@ -2899,9 +3036,12 @@
     "codePath": "/catalog/code/screens/agent-skills/index.tsx",
     "access": "pro",
     "status": "waiting",
-    "stylePath": null,
+    "stylePath": "/catalog/code/screens/agent-skills/index.css",
     "description": "",
     "sourceFiles": [
+      "/catalog/code/screens/agent-skills/demo.tsx",
+      "/catalog/code/screens/agent-skills/icons.ts",
+      "/catalog/code/screens/agent-skills/index.css",
       "/catalog/code/screens/agent-skills/index.tsx"
     ]
   },
@@ -2912,9 +3052,12 @@
     "codePath": "/catalog/code/screens/analytics/index.tsx",
     "access": "pro",
     "status": "waiting",
-    "stylePath": null,
+    "stylePath": "/catalog/code/screens/analytics/index.css",
     "description": "",
     "sourceFiles": [
+      "/catalog/code/screens/analytics/demo.tsx",
+      "/catalog/code/screens/analytics/icons.ts",
+      "/catalog/code/screens/analytics/index.css",
       "/catalog/code/screens/analytics/index.tsx"
     ]
   },
@@ -2925,9 +3068,12 @@
     "codePath": "/catalog/code/screens/onboarding/index.tsx",
     "access": "pro",
     "status": "waiting",
-    "stylePath": null,
+    "stylePath": "/catalog/code/screens/onboarding/index.css",
     "description": "",
     "sourceFiles": [
+      "/catalog/code/screens/onboarding/demo.tsx",
+      "/catalog/code/screens/onboarding/icons.tsx",
+      "/catalog/code/screens/onboarding/index.css",
       "/catalog/code/screens/onboarding/index.tsx"
     ]
   },
@@ -2938,10 +3084,15 @@
     "codePath": "/catalog/code/screens/onboarding-website/index.tsx",
     "access": "pro",
     "status": "waiting",
-    "stylePath": null,
+    "stylePath": "/catalog/code/screens/onboarding-website/index.css",
     "description": "",
     "sourceFiles": [
-      "/catalog/code/screens/onboarding-website/index.tsx"
+      "/catalog/code/screens/onboarding-website/demo.tsx",
+      "/catalog/code/screens/onboarding-website/icons.ts",
+      "/catalog/code/screens/onboarding-website/index.css",
+      "/catalog/code/screens/onboarding-website/index.tsx",
+      "/catalog/code/screens/onboarding-website/onboarding-flow.css",
+      "/catalog/code/screens/onboarding-website/onboarding-flow.tsx"
     ]
   },
   {
@@ -2951,9 +3102,11 @@
     "codePath": "/catalog/code/screens/onboarding-brand/index.tsx",
     "access": "pro",
     "status": "waiting",
-    "stylePath": null,
+    "stylePath": "/catalog/code/screens/onboarding-brand/index.css",
     "description": "",
     "sourceFiles": [
+      "/catalog/code/screens/onboarding-brand/demo.tsx",
+      "/catalog/code/screens/onboarding-brand/index.css",
       "/catalog/code/screens/onboarding-brand/index.tsx"
     ]
   },
@@ -2964,9 +3117,11 @@
     "codePath": "/catalog/code/screens/onboarding-tone/index.tsx",
     "access": "pro",
     "status": "waiting",
-    "stylePath": null,
+    "stylePath": "/catalog/code/screens/onboarding-tone/index.css",
     "description": "",
     "sourceFiles": [
+      "/catalog/code/screens/onboarding-tone/demo.tsx",
+      "/catalog/code/screens/onboarding-tone/index.css",
       "/catalog/code/screens/onboarding-tone/index.tsx"
     ]
   },
@@ -2977,9 +3132,11 @@
     "codePath": "/catalog/code/screens/onboarding-ready/index.tsx",
     "access": "pro",
     "status": "waiting",
-    "stylePath": null,
+    "stylePath": "/catalog/code/screens/onboarding-ready/index.css",
     "description": "",
     "sourceFiles": [
+      "/catalog/code/screens/onboarding-ready/demo.tsx",
+      "/catalog/code/screens/onboarding-ready/index.css",
       "/catalog/code/screens/onboarding-ready/index.tsx"
     ]
   },
@@ -2990,9 +3147,12 @@
     "codePath": "/catalog/code/screens/evals/index.tsx",
     "access": "pro",
     "status": "waiting",
-    "stylePath": null,
+    "stylePath": "/catalog/code/screens/evals/index.css",
     "description": "",
     "sourceFiles": [
+      "/catalog/code/screens/evals/demo.tsx",
+      "/catalog/code/screens/evals/icons.ts",
+      "/catalog/code/screens/evals/index.css",
       "/catalog/code/screens/evals/index.tsx"
     ]
   },
@@ -3003,9 +3163,12 @@
     "codePath": "/catalog/code/screens/settings-preferences/index.tsx",
     "access": "pro",
     "status": "waiting",
-    "stylePath": null,
+    "stylePath": "/catalog/code/screens/settings-preferences/index.css",
     "description": "",
     "sourceFiles": [
+      "/catalog/code/screens/settings-preferences/demo.tsx",
+      "/catalog/code/screens/settings-preferences/icons.ts",
+      "/catalog/code/screens/settings-preferences/index.css",
       "/catalog/code/screens/settings-preferences/index.tsx"
     ]
   },
@@ -3016,9 +3179,12 @@
     "codePath": "/catalog/code/screens/settings-notifications/index.tsx",
     "access": "pro",
     "status": "waiting",
-    "stylePath": null,
+    "stylePath": "/catalog/code/screens/settings-notifications/index.css",
     "description": "",
     "sourceFiles": [
+      "/catalog/code/screens/settings-notifications/demo.tsx",
+      "/catalog/code/screens/settings-notifications/icons.ts",
+      "/catalog/code/screens/settings-notifications/index.css",
       "/catalog/code/screens/settings-notifications/index.tsx"
     ]
   },
@@ -3029,9 +3195,12 @@
     "codePath": "/catalog/code/screens/settings-privacy/index.tsx",
     "access": "pro",
     "status": "waiting",
-    "stylePath": null,
+    "stylePath": "/catalog/code/screens/settings-privacy/index.css",
     "description": "",
     "sourceFiles": [
+      "/catalog/code/screens/settings-privacy/demo.tsx",
+      "/catalog/code/screens/settings-privacy/icons.ts",
+      "/catalog/code/screens/settings-privacy/index.css",
       "/catalog/code/screens/settings-privacy/index.tsx"
     ]
   },
@@ -3042,9 +3211,12 @@
     "codePath": "/catalog/code/screens/settings-subscription/index.tsx",
     "access": "pro",
     "status": "waiting",
-    "stylePath": null,
+    "stylePath": "/catalog/code/screens/settings-subscription/index.css",
     "description": "",
     "sourceFiles": [
+      "/catalog/code/screens/settings-subscription/demo.tsx",
+      "/catalog/code/screens/settings-subscription/icons.ts",
+      "/catalog/code/screens/settings-subscription/index.css",
       "/catalog/code/screens/settings-subscription/index.tsx"
     ]
   },
@@ -3055,10 +3227,15 @@
     "codePath": "/catalog/code/screens/settings-general/index.tsx",
     "access": "pro",
     "status": "waiting",
-    "stylePath": null,
+    "stylePath": "/catalog/code/screens/settings-general/index.css",
     "description": "",
     "sourceFiles": [
-      "/catalog/code/screens/settings-general/index.tsx"
+      "/catalog/code/screens/settings-general/demo.tsx",
+      "/catalog/code/screens/settings-general/index.css",
+      "/catalog/code/screens/settings-general/index.tsx",
+      "/catalog/code/screens/settings-general/settings-icons.ts",
+      "/catalog/code/screens/settings-general/settings-layout.css",
+      "/catalog/code/screens/settings-general/settings-layout.tsx"
     ]
   },
   {
@@ -3068,10 +3245,15 @@
     "codePath": "/catalog/code/screens/settings-profile/index.tsx",
     "access": "pro",
     "status": "waiting",
-    "stylePath": null,
+    "stylePath": "/catalog/code/screens/settings-profile/index.css",
     "description": "",
     "sourceFiles": [
-      "/catalog/code/screens/settings-profile/index.tsx"
+      "/catalog/code/screens/settings-profile/demo.tsx",
+      "/catalog/code/screens/settings-profile/icons.ts",
+      "/catalog/code/screens/settings-profile/index.css",
+      "/catalog/code/screens/settings-profile/index.tsx",
+      "/catalog/code/screens/settings-profile/settings-rows.css",
+      "/catalog/code/screens/settings-profile/settings-rows.tsx"
     ]
   },
   {
@@ -3081,9 +3263,11 @@
     "codePath": "/catalog/code/screens/settings-members/index.tsx",
     "access": "pro",
     "status": "waiting",
-    "stylePath": null,
+    "stylePath": "/catalog/code/screens/settings-members/index.css",
     "description": "",
     "sourceFiles": [
+      "/catalog/code/screens/settings-members/demo.tsx",
+      "/catalog/code/screens/settings-members/index.css",
       "/catalog/code/screens/settings-members/index.tsx"
     ]
   },
@@ -3094,10 +3278,13 @@
     "codePath": "/catalog/code/screens/settings-models/index.tsx",
     "access": "pro",
     "status": "waiting",
-    "stylePath": null,
+    "stylePath": "/catalog/code/screens/settings-models/index.css",
     "description": "",
     "sourceFiles": [
-      "/catalog/code/screens/settings-models/index.tsx"
+      "/catalog/code/screens/settings-models/demo.tsx",
+      "/catalog/code/screens/settings-models/index.css",
+      "/catalog/code/screens/settings-models/index.tsx",
+      "/catalog/code/screens/settings-models/logos.tsx"
     ]
   },
   {
@@ -3107,9 +3294,13 @@
     "codePath": "/catalog/code/screens/settings-security/index.tsx",
     "access": "pro",
     "status": "waiting",
-    "stylePath": null,
+    "stylePath": "/catalog/code/screens/settings-security/index.css",
     "description": "",
     "sourceFiles": [
+      "/catalog/code/screens/settings-security/demo.tsx",
+      "/catalog/code/screens/settings-security/focus.ts",
+      "/catalog/code/screens/settings-security/icons.ts",
+      "/catalog/code/screens/settings-security/index.css",
       "/catalog/code/screens/settings-security/index.tsx"
     ]
   },
@@ -3172,9 +3363,7 @@
       "/catalog/code/blocks/metrics-dashboard/index.css",
       "/catalog/code/blocks/metrics-dashboard/index.tsx",
       "/catalog/code/blocks/metrics-dashboard/stat-card.css",
-      "/catalog/code/blocks/metrics-dashboard/stat-card.tsx",
-      "/catalog/code/blocks/metrics-dashboard/trend-chart.css",
-      "/catalog/code/blocks/metrics-dashboard/trend-chart.tsx"
+      "/catalog/code/blocks/metrics-dashboard/stat-card.tsx"
     ]
   },
   {
@@ -3278,9 +3467,7 @@
       "/catalog/code/blocks/kpi-board/index.css",
       "/catalog/code/blocks/kpi-board/index.tsx",
       "/catalog/code/blocks/kpi-board/stat-card.css",
-      "/catalog/code/blocks/kpi-board/stat-card.tsx",
-      "/catalog/code/blocks/kpi-board/trend-chart.css",
-      "/catalog/code/blocks/kpi-board/trend-chart.tsx"
+      "/catalog/code/blocks/kpi-board/stat-card.tsx"
     ]
   },
   {
@@ -3308,22 +3495,10 @@
     "stylePath": "/catalog/code/blocks/revenue-chat/index.css",
     "description": "A chat that answers with charts, on its own – KPI cards, a trend against last year, a split by region or a forecast; drag across a line or click a bar to ask about just that part",
     "sourceFiles": [
-      "/catalog/code/blocks/revenue-chat/ArrowUpRight01Icon-C9pA22LI.js",
-      "/catalog/code/blocks/revenue-chat/ChartLineData02Icon-CL55iCL7.js",
-      "/catalog/code/blocks/revenue-chat/Copy01Icon-DrPxamgF.js",
-      "/catalog/code/blocks/revenue-chat/Download04Icon-C2-aGxK5.js",
-      "/catalog/code/blocks/revenue-chat/HugeiconsIcon-C2cDExRS.js",
-      "/catalog/code/blocks/revenue-chat/RefreshIcon-C_kyWUfS.js",
-      "/catalog/code/blocks/revenue-chat/ThumbsUpIcon-B82gm2BX.js",
-      "/catalog/code/blocks/revenue-chat/component.clean-BfuQo_-y.js",
-      "/catalog/code/blocks/revenue-chat/component.clean-CjA7w2hF.js",
       "/catalog/code/blocks/revenue-chat/demo.css",
       "/catalog/code/blocks/revenue-chat/demo.tsx",
-      "/catalog/code/blocks/revenue-chat/index-B5uIhTLw.js",
       "/catalog/code/blocks/revenue-chat/index.css",
-      "/catalog/code/blocks/revenue-chat/index.tsx",
-      "/catalog/code/blocks/revenue-chat/jsx-runtime-CTsRTJUX.js",
-      "/catalog/code/blocks/revenue-chat/react-BkAXpnfr.js"
+      "/catalog/code/blocks/revenue-chat/index.tsx"
     ]
   },
   {

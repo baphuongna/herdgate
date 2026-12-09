@@ -1,4 +1,4 @@
-/* Rebuilt from the affectUI Model Router preview DOM, CSS and animation code. */
+/* Rebuilt from the upstream Model Router preview DOM, CSS and animation code. */
 "use client";
 
 import {

@@ -1816,7 +1816,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* Demo wrapper sizing (loaded separately by the affectUI catalog). */
+/* Demo wrapper sizing (loaded separately by the upstream catalog). */
 .agc-demo {
   display: grid;
   grid-template-columns: minmax(0, 700px);

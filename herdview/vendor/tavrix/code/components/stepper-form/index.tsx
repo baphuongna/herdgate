@@ -1,4 +1,4 @@
-/* Adapted from Affect UI (components/stepper-form-clean.tsx), MIT. See /catalog/AFFECTUI-LICENSE.txt. */
+/* Adapted source; see /catalog/AFFECTUI-LICENSE.txt (MIT). */
 "use client";
 
 import { useState, type CSSProperties, type InputHTMLAttributes, type ReactNode } from "react";
