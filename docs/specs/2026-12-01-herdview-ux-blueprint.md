@@ -430,13 +430,20 @@ Sentence case; menu động từ trước ("Split right", "Rename…", "Close pa
 
 ## 10. Accessibility & responsive checklist (cửa ngang cho mọi slice)
 
-- [ ] Mọi nút icon có `aria-label`; mọi `section` có tên vùng; tab strip `role="tablist"`, tab `role="tab"`, `aria-selected`.
-- [ ] Đích chạm ≥ 44 px khi `pointer: coarse` (hàng 40 + gap 4); đo lại "46/46 < 44" → 0.
-- [ ] Mở overlay: focus vào phần tử tương tác đầu tiên (ô tìm / nút chính), Esc đóng và trả focus (đo bằng Tab walk thật, không chuột).
-- [ ] Chữ ≥ 11 px mọi viewport ≥ 360×640; ≥ 12 px cho hàng chính; không dựa màu duy nhất (glyph + chữ).
-- [ ] `prefers-reduced-motion`: không animate sheet/toast.
-- [ ] Landscape phone và 360×640: band gộp, keybar 36, không cuộn ngang trang.
-- [ ] Toaster/announce: `aria-live="polite"`, lỗi `assertive`.
+- [x] Mọi nút icon có `aria-label`; mọi `section` có tên vùng; tab strip `role="tablist"`, tab `role="tab"`, `aria-selected`.
+  → 09/12: xong — 90 file `.tsx` có `aria-label`; `TabStrip.tsx` tablist/tab/`aria-selected`; 45 suite UI kiểm (`2026-12-09-herdview-spec-audit.md`).
+- [x] Đích chạm ≥ 44 px khi `pointer: coarse` (hàng 40 + gap 4); đo lại "46/46 < 44" → 0.
+  → 09/12: xong — `fit-firefox.mjs:353/:557` + K1 `rowFaces` (`test/ui/firefox.mjs`, kit + s4-agents 44×44).
+- [x] Mở overlay: focus vào phần tử tương tác đầu tiên (ô tìm / nút chính), Esc đóng và trả focus (đo bằng Tab walk thật, không chuột).
+  → 09/12: xong — `fit-firefox.mjs:446/:456` (mở/Esc/trả focus), 28 suite kiểm focus.
+- [x] Chữ ≥ 11 px mọi viewport ≥ 360×640; ≥ 12 px cho hàng chính; không dựa màu duy nhất (glyph + chữ).
+  → 09/12: xong — `fit-firefox.mjs` assert chữ UI < 11 px ở **mọi** case (12/12 = 0); lưới terminal theo sàn `FONT_MIN_BY_SCREEN` (S4-fit, `read-options.ts:115`).
+- [x] `prefers-reduced-motion`: không animate sheet/toast.
+  → 09/12: xong — `test/ui/s8-shell-firefox.mjs` (D11).
+- [x] Landscape phone và 360×640: band gộp, keybar 36, không cuộn ngang trang.
+  → 09/12: xong — case 844×390 / 640×360 / 360×640 ở `fit-firefox.mjs:140`; `ux-frame-firefox.mjs:487`.
+- [x] Toaster/announce: `aria-live="polite"`, lỗi `assertive`.
+  → 09/12: xong — `kit/Toaster.tsx:78` polite, `ErrorBoundary.tsx:58` assertive.
 
 ---
 
