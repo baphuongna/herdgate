@@ -136,6 +136,10 @@
   padding: 0 var(--hv-space-xs);
   border-bottom: 1px solid var(--aui-border);
 }
+/* The Changes tree follows the kit's density too (§7.2: 26 fine / 40 coarse), not the vendor's 28/36. */
+.hv-git .ui-tvc { --ui-tvc-h: var(--hv-row); }
+@media (pointer: coarse) { .hv-git .ui-tvc { --ui-tvc-h: var(--hv-row-touch); } }
+:root[data-touch="1"] .hv-git .ui-tvc { --ui-tvc-h: var(--hv-row-touch); }
 /* Branch rows: the kit Row owns height and hit area; the list only gives the first and last row the 2 px
    the row's own hit extension needs, so a scroller never clips it (kit.css on `.hv-row__pick`). */
 .hv-git-rows {
@@ -147,7 +151,11 @@
   list-style: none;
 }
 .hv-git-label { font-size: 0.75rem; font-weight: 600; }
+/* The box stays the platform's 14 px; the label row is the target, so on a coarse frame it grows to the 44 px
+   the shell gives every other touch control (measured before: 20 px tall on a phone). */
 .hv-git-check { display: inline-flex; align-items: center; gap: var(--hv-space-xs); font-size: 0.8125rem; }
+@media (pointer: coarse) { .hv-git-check { min-height: var(--hv-frame); } }
+:root[data-touch="1"] .hv-git-check { min-height: var(--hv-frame); }
 .hv-git-input {
   min-height: 1.75rem;
   padding: var(--hv-space-3xs) var(--hv-space-xs);
