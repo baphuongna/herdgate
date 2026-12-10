@@ -267,6 +267,52 @@ try {
     await cards(page, 7, "All shows every card again");
     assert.equal(await text(page, ".hv-a4-count"), "", "no count while nothing is filtered");
 
+    step("sub-nav (grouped, counted)");
+    // Learn agent-activity/agent-layout: the nav groups its items and puts a number on the one that has a
+    // source to count. The three ways to read this screen are one labelled group — Board · List · Subagents —
+    // and only Subagents carries a number, because only Subagents has a list nothing else counts.
+    const nav = () => page.eval(() => {
+      const root = document.querySelector('[data-testid="agents4-subnav"]');
+      const group = root?.querySelector(".ui-segc__track");
+      const opts = [...(root?.querySelectorAll(".ui-segc__opt") ?? [])];
+      return {
+        label: root?.querySelector(".hv-a4-subnav__label")?.textContent ?? null,
+        role: group?.getAttribute("role") ?? null,
+        name: group?.getAttribute("aria-label") ?? null,
+        words: opts.map((el) => el.querySelector(".ui-segc__label")?.textContent ?? ""),
+        counts: opts.map((el) => el.querySelector(".ui-segc__count")?.textContent ?? null),
+        picked: opts.filter((el) => el.getAttribute("aria-selected") === "true").map((el) => el.querySelector(".ui-segc__label")?.textContent),
+        tabStops: opts.filter((el) => el.tabIndex === 0).length,
+      };
+    });
+    const onBoard = await nav();
+    assert.equal(onBoard.label, "View", "the group names itself in words, not by position");
+    assert.equal(onBoard.role, "tablist", "one tablist, so exactly one tab is picked");
+    assert.deepEqual(onBoard.words, ["Board", "List", "Subagents"], `the three ways, in that order: ${JSON.stringify(onBoard.words)}`);
+    // Not yet read: no number on Subagents. A board/list pair counts nothing (the board counts itself), and a
+    // tree nobody has opened has not answered. Unknown is not 0.
+    assert.deepEqual(onBoard.counts, [null, null, null], `no number before a source answers: ${JSON.stringify(onBoard.counts)}`);
+    assert.deepEqual(onBoard.picked, ["Board"]);
+    assert.equal(onBoard.tabStops, 1, "one Tab stop for the three ways, not three");
+    // The count appears only with the tree, and it is the tree's own list length.
+    await page.textClick("Subagents", '[data-testid="agents4-subnav"] .ui-segc__opt');
+    await page.until((sel) => document.querySelector(sel)?.querySelectorAll(".ui-segc__opt").length === 3 && !![...document.querySelectorAll(sel + " .ui-segc__opt")].find((el) => el.getAttribute("aria-selected") === "true" && el.querySelector(".ui-segc__label")?.textContent === "Subagents"), "the sub-nav follows the pick", 6000, '[data-testid="agents4-subnav"]');
+    // The host answers no agents in this fixture: the count is a REAL 0 (a list that was read), not "unknown".
+    await page.until((sel) => document.querySelector(sel)?.querySelector(".ui-segc__option-count, .ui-segc__count") !== null, "Subagents carries the number its list answered", 10_000, '[data-testid="agents4-subnav"]');
+    const inTree = await nav();
+    assert.deepEqual(inTree.counts, [null, null, "0"], `a read, empty list is 0 — and only on the tree: ${JSON.stringify(inTree.counts)}`);
+    assert.deepEqual(inTree.picked, ["Subagents"], "the group says which of the three is open");
+    // Back to the board: the number leaves with the tree. Nothing keeps a stale count.
+    await page.textClick("Board", '[data-testid="agents4-subnav"] .ui-segc__opt');
+    await page.until(() => !!document.querySelector('[data-testid="agents4-board"]'), "the board is back", 8000);
+    assert.deepEqual((await nav()).counts, [null, null, null], "the tree's number does not outlive the tree");
+    // List is the same board read as rows: the third way is a real way, not a label.
+    await page.textClick("List", '[data-testid="agents4-subnav"] .ui-segc__opt');
+    await page.until(() => document.querySelector('[data-testid="agents4-board"]')?.getAttribute("data-view") === "list", "List reads the same board as rows", 6000);
+    await cards(page, 7, "List keeps every card");
+    await page.textClick("Board", '[data-testid="agents4-subnav"] .ui-segc__opt');
+    await page.until(() => document.querySelector('[data-testid="agents4-board"]')?.getAttribute("data-view") === "board", "Board reads it as lanes again", 6000);
+
     step("facet filter keyboard");
     // The facet card (machine · space) opens from its trigger at the vendor card's own width (it used to
     // collapse to 0 px inline, 285 px tall: unreachable, and it pushed the board down — blueprint §14 C2).

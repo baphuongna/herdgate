@@ -225,6 +225,9 @@ export function AgentsView({ roster, hosts, fleet, onOpenTerminal, onOpenWorkben
   const selected = picked && picked.host === session.id ? picked.key : null;
   const setSelected = (key: string | null): void => setPicked(key === null ? null : { host: session.id, key });
   const [tick, setTick] = useState(0);
+  // Số worker của lần đọc `agents.list` đang giữ, do chính cây báo lên (`SubagentsView.onCount`); `null` =
+  // chưa biết, và thanh điều hướng con vẽ nhãn không có số. Không giữ số của một lần đọc cũ.
+  const [workers, setWorkers] = useState<number | null>(null);
   const [replies] = useQuickReplies();
 
   const chosen = parseAlertKinds(kinds);
@@ -492,10 +495,10 @@ export function AgentsView({ roster, hosts, fleet, onOpenTerminal, onOpenWorkben
     <section className="hv-s4 hv-a4" aria-label={t("agents.title")}>
       <div className="hv-s4-inner hv-a4-inner" data-tick={tick}>
         <AgentsToolbar groups={filterMenuGroups} filter={filter} onFilter={setFilter} lane={lanePick} counts={counts} onLane={pickLane}
-          query={query} onQuery={setQuery} view={mode} onView={setStoredView} shown={items.length} total={allRows.length} options={optionsMenu} hosts={hosts} />
+          query={query} onQuery={setQuery} view={mode} onView={setStoredView} workers={workers} shown={items.length} total={allRows.length} options={optionsMenu} hosts={hosts} />
 
         {mode === "subagents" ? (
-          <SubagentsView onOpenTerminal={onOpenTerminal} />
+          <SubagentsView onOpenTerminal={onOpenTerminal} onCount={setWorkers} />
         ) : (
           <>
             {/* The chips and the note are one host's (the one this view is bound to): the fleet's board has none.

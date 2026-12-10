@@ -2,9 +2,10 @@ import type { ReactNode } from "react";
 import { Search } from "lucide-react";
 import { useT } from "@/lib/i18n";
 import type { LaneId } from "@/lib/client/agents-board";
-import { FilterMenu, Segmented, TextField, type AgentBoardView, type FilterGroup, type FilterValue, type SegmentOption } from "@/components/kit";
+import { FilterMenu, Segmented, TextField, type AgentBoardView, type FilterGroup, type FilterValue } from "@/components/kit";
 import type { AgentsHosts } from "@/components/AgentsView";
 import { LaneFilter, type LanePick } from "./LaneFilter";
+import { AgentsSubnav } from "./AgentsSubnav";
 
 /** Bảng/danh sách của vendor, hoặc màn Subagents (Herdgate Agents, đợt 5). */
 export type AgentsMode = AgentBoardView | "subagents";
@@ -19,7 +20,7 @@ export type AgentsMode = AgentBoardView | "subagents";
  * machine and in one space, but a person may watch two machines). Both write the same preference, so no two
  * controls can disagree about what the board is showing.
  */
-export function AgentsToolbar({ groups, filter, onFilter, lane, counts, onLane, query, onQuery, view, onView, shown, total, options, hosts }: {
+export function AgentsToolbar({ groups, filter, onFilter, lane, counts, onLane, query, onQuery, view, onView, workers, shown, total, options, hosts }: {
   /** The facet groups (machine · space) — the lane group is the LaneFilter's, not the menu's. */
   groups: FilterGroup[];
   filter: FilterValue;
@@ -31,6 +32,8 @@ export function AgentsToolbar({ groups, filter, onFilter, lane, counts, onLane, 
   onQuery: (next: string) => void;
   view: AgentsMode;
   onView: (next: AgentsMode) => void;
+  /** Số worker của lần đọc `agents.list` đang giữ, hoặc `null` khi chưa biết — nhãn Subagents. */
+  workers: number | null;
   shown: number;
   total: number;
   /** The options menu (alerts, chime) — owned by the view. */
@@ -39,11 +42,6 @@ export function AgentsToolbar({ groups, filter, onFilter, lane, counts, onLane, 
   hosts?: AgentsHosts;
 }) {
   const { t } = useT();
-  const views: SegmentOption<AgentsMode>[] = [
-    { value: "board", label: t("agents4.view.board") },
-    { value: "list", label: t("agents4.view.list") },
-    { value: "subagents", label: t("agents5.view.subagents") },
-  ];
   // Bộ lọc và ô tìm áp cho các pane agent; cây subagent không dùng chúng.
   const filters = view !== "subagents";
   // Đợt 5: the subagents tree is one host's — "all hosts" is no answer there, so the switch offers the
@@ -72,7 +70,7 @@ export function AgentsToolbar({ groups, filter, onFilter, lane, counts, onLane, 
       </div>}
       <span className="hv-a4-count" aria-live="polite">{filters && shown !== total ? t("agents4.shown", { shown, total }) : null}</span>
       <span className="hv-a4-view">
-        <Segmented label={t("agents4.view")} options={views} value={view} onChange={onView} testId="agents4-view" />
+        <AgentsSubnav view={view} onChange={onView} workers={workers} />
       </span>
       {filters && <span className="hv-a4-options">{options}</span>}
     </div>

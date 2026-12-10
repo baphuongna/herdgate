@@ -1510,6 +1510,8 @@ const EN = {
   "agents4.filter.rechecking": "Re-checking",
   "agents4.search": "Search agents",
   "agents4.searchPlaceholder": "Search name, question, machine",
+  "agents4.subnav": "How to read the agents",
+  "agents4.subnav.label": "View",
   "agents4.view": "Layout",
   "agents4.view.board": "Board",
   "agents4.view.list": "List",

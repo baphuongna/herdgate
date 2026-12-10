@@ -1478,6 +1478,8 @@ export const VI = {
   "agents4.filter.rechecking": "Đang kiểm lại",
   "agents4.search": "Tìm agent",
   "agents4.searchPlaceholder": "Tìm tên, câu hỏi, máy",
+  "agents4.subnav": "Cách xem agent",
+  "agents4.subnav.label": "Cách xem",
   "agents4.view": "Bố cục",
   "agents4.view.board": "Bảng",
   "agents4.view.list": "Danh sách",
