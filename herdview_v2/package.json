@@ -20,13 +20,15 @@
   "dependencies": {
     "next": "16.5.1",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "ws": "^8.23.2"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.5",
     "@types/node": "26.6.12",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
+    "@types/ws": "^8.18.2",
     "tailwindcss": "4.3.5",
     "typescript": "7.0.2"
   }
