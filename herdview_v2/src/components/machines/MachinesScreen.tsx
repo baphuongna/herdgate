@@ -26,6 +26,7 @@ import type { HostSession } from "@/lib/client/hosts";
 import { lastSeenLine, machineShortLabel, STATE_WORD } from "@/ui/explorer/labels";
 import { connectSaved, disconnectHost, forgetSaved, retryHost, useMachineSources } from "@/ui/explorer/useMachineSources";
 import { FleetSection } from "./FleetSection.tsx";
+import { HerdrSection } from "./HerdrSection.tsx";
 import { useGateRoster } from "@/ui/machines/useGateRoster";
 
 const HEALTH_WORD: Record<HostHealth, MessageKey> = {
@@ -151,6 +152,7 @@ export function MachinesScreen({ onPair }: { onPair?: () => void }) {
       )}
 
       <FleetSection />
+      <HerdrSection />
 
       <ConfirmGate
         open={forgetting !== null}

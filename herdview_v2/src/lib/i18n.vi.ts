@@ -1035,6 +1035,7 @@ export const VI = {
   "machines.renameTitle": "Đổi tên {name}",
   "machines.removeTitle": "Xóa {name}",
   "machines.rowMenu": "Thao tác cho {name}",
+  "herdr.machines.refresh": "Đọc lại danh sách máy của Herdr",
   "machines.removeDesc": "Terminal của nó vẫn chạy ở đó; chỉ riêng core này ngừng biết nó.",
   "machines.confirmIdentity": "Xác nhận",
   "machines.addMachine": "Thêm máy",

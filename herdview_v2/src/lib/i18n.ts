@@ -1058,6 +1058,7 @@ const EN = {
   "machines.renameTitle": "Rename {name}",
   "machines.removeTitle": "Remove {name}",
   "machines.rowMenu": "Actions for {name}",
+  "herdr.machines.refresh": "Refresh Herdr machines",
   "machines.removeDesc": "Its terminals keep running there; only this core stops knowing it.",
   "machines.confirmIdentity": "Confirm",
   "machines.addMachine": "Add machine",

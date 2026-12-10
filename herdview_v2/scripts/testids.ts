@@ -81,6 +81,15 @@ export const TESTID = {
     fleetRow: "machines-fleet-row",
     fleetName: "machines-fleet-name",
     fleetMenu: "machines-fleet-menu",
+    herdr: "machines-herdr",
+    herdrCount: "machines-herdr-count",
+    herdrRefresh: "machines-herdr-refresh",
+    herdrError: "machines-herdr-error",
+    herdrSearch: "machines-herdr-search",
+    herdrEmpty: "machines-herdr-empty",
+    herdrList: "machines-herdr-list",
+    herdrRow: "machines-herdr-row",
+    herdrCopy: "machines-herdr-copy",
   },
 } as const;
 
