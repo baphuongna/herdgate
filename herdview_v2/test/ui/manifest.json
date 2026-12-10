@@ -1,0 +1,19 @@
+{
+  "v": 1,
+  "comment": "herdview_v2 browser suites (D28): what each one needs, what may run beside it, and what it proves. Read by scripts/verify.mjs (npm run verify). Paths are relative to the repository root. Starts with ZERO suites: each screen ticket adds its own rows (D24: bind to scripts/testids.ts). A suite runs when --changed names a file under its `inputs` (or its own file, or the shared helper); without --changed every suite runs, minus knownFail unless --include-known-fail. `kit` is ticket 04's page, not a build.",
+  "inputs": {
+    "default": [
+      "herdview_v2/src/**", "herdview_v2/server/**", "herdview_v2/adapter/**", "herdview_v2/test/helpers.ts", "herdview_v2/test/fixtures/**",
+      "herdview_v2/vendor/**", "herdview_v2/public/**", "herdview_v2/next.config.ts", "herdview_v2/tsconfig.json",
+      "herdview_v2/package.json", "package.json", "package-lock.json", "src/protocol/**"
+    ]
+  },
+  "builds": {
+    "web": {
+      "cwd": "herdview_v2",
+      "command": ["next", "build"]
+    }
+  },
+  "defaults": { "timeoutSec": 900, "concurrency": 3 },
+  "suites": []
+}

@@ -5,13 +5,17 @@
   "type": "module",
   "description": "herdview_v2: Next.js inside herdview's custom Node server, TavrixUI as the base UI",
   "scripts": {
+    "predev": "node scripts/lang-boot-placeholder.mjs",
     "dev": "node server/main.ts --dev",
+    "prebuild": "node scripts/lang-boot-placeholder.mjs",
     "build": "next build",
     "postbuild": "node scripts/postbuild.ts",
     "build:export": "node scripts/build-export.ts",
     "start": "node server/main.ts",
     "typecheck": "tsc -p tsconfig.json",
-    "test": "node --test \"test/*.test.ts\""
+    "typecheck:test": "tsc -p tsconfig.test.json",
+    "test": "node --test \"test/*.test.ts\"",
+    "verify": "node scripts/verify.mjs"
   },
   "dependencies": {
     "next": "16.5.1",
