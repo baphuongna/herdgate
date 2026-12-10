@@ -4,9 +4,10 @@
  * notices). The events are the session's in-memory list: a reload starts it again.
  */
 import { useMemo, useState } from "react";
-import { DayField, EventCalls, EventLedger, FindingsPanel, Pager } from "@/components/kit/insights";
-import { Empty, SectionHeader } from "@/components/kit";
-import { pageOf, toFindings, toLedgerRows, toToolCalls } from "@/lib/client/insights-map";
+import { DayField, EventCalls, EventLedger, Pager } from "@/components/kit/insights";
+import { Empty, SectionHeader, WorthALook } from "@/components/kit";
+import { pageOf, toLedgerRows, toToolCalls } from "@/lib/client/insights-map";
+import { worthRows } from "@/lib/client/insights-worth";
 import { useLoopStatus } from "@/lib/client/loop-status";
 import { useT } from "@/lib/i18n";
 import type { InsightsData, InsightsSource } from "./useInsights";
@@ -33,7 +34,19 @@ export function ActivityTab({ data, actions }: { data: InsightsData; actions: In
     return day ? newestFirst.filter((event) => sameDay(new Date(event.at), day)) : newestFirst;
   }, [state.events, day]);
   const paged = pageOf(filtered, page, size);
-  const findings = toFindings({ terminals: state.terminals, metaByKey: state.metaByKey, notices: state.notices, restoreErrors: state.restoreErrors, now });
+  // D05: herdr-core machines are judged only by a current inventory; an unconfirmed count proves nothing.
+  const machinesKnown = state.inventory.hc === "current" || state.inventory.hc === "unavailable";
+  const worth = worthRows({
+    terminals: state.terminals,
+    metaByKey: state.metaByKey,
+    restoreErrors: state.restoreErrors,
+    notices: state.notices,
+    machines: state.machines,
+    machinesKnown,
+    where: data.where,
+    now,
+    tr: (key) => t(key),
+  });
 
   return (
     <div className="hv-ins-grid">
@@ -69,12 +82,21 @@ export function ActivityTab({ data, actions }: { data: InsightsData; actions: In
             {data.sources.map((source) => <LoopCard key={source.host.id} source={source} />)}
           </section>
         )}
-        <section className="hv-ins-section" aria-label="Findings">
-          <SectionHeader as="h3" label="Worth a look" count={findings.length} />
-          {findings.length === 0
-            ? <Empty message="Nothing to look at" text="No restore errors, no pane waiting and no notice." />
-            : <FindingsPanel rows={findings} now={now} onOpen={actions.openPane} />}
-        </section>
+        {/* One line per thing that needs a person, the catalog's own pattern for it
+            (`screens/agent-usage/index.tsx:917`): a mark for the kind, the line, where, a badge and one
+            action. A row about a pane opens it; a row about a machine or a notice opens nothing and so
+            draws no button. */}
+        <WorthALook
+          rows={worth.map((row) => (row.paneKey === undefined ? row : {
+            ...row,
+            onOpen: () => actions.openPane(row.paneKey!),
+            openLabel: t("kit.worth.openPane", { name: row.detail ?? row.line }),
+          }))}
+          title={t("kit.worth.title")}
+          emptyMessage={t("kit.worth.empty")}
+          emptyText={t("kit.worth.emptyWhy")}
+          testId="ins-worth-activity"
+        />
       </div>
     </div>
   );

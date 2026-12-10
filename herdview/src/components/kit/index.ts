@@ -34,3 +34,4 @@ export { AgentBoard, boardLane, boardWords, groupOf, toAgentTask, recheckingStat
 export { SelectableAgentBoard, type SelectableAgentBoardProps } from "./AgentBoardSelect.tsx";
 export { SubagentTree, treeWords, type SubagentTreeProps } from "./SubagentTree.tsx";
 export { HostMenu, type HostMenuProps, type HostMenuItem, type HostMenuTone } from "./HostMenu.tsx";
+export { WorthALook, type WorthRow, type WorthKind } from "./WorthALook.tsx";

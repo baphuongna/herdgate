@@ -10,11 +10,12 @@
  */
 import { useMemo, useState } from "react";
 import { Copy } from "lucide-react";
-import { Empty, ErrorState, Loading, Row, RowAction, SectionHeader, Segmented, Sheet, toast } from "@/components/kit";
+import { Empty, ErrorState, Loading, Row, RowAction, SectionHeader, Segmented, Sheet, toast, WorthALook } from "@/components/kit";
 import { useT } from "@/lib/i18n";
 import {
   MILESTONE_GROUPS, sheetTargetOf, type MilestoneGroup, type MilestoneLine,
 } from "@/lib/client/insights-milestones";
+import { compareWorth, milestoneFinding } from "@/lib/client/insights-worth";
 import { ReleaseChecklist } from "@/components/release/ReleaseChecklist";
 import { ReviewRequestSheet } from "@/components/agents/review/ReviewRequestSheet";
 import { reviewSummaryOf } from "@/components/agents/review/review-summary";
@@ -121,6 +122,26 @@ export function MilestonesTab({ online }: { online: boolean }) {
   // Nút "Tải thêm" chỉ có khi trang cuối đọc được và còn con trỏ, và không khi dây đang lỗi (`invalid`):
   // `canLoadMore` là nguồn duy nhất của câu "còn trang sau", không phải một `nextCursor` còn sót.
   const more = milestones.more && stream !== null && stream.error === null;
+  // The findings of the wire that has been READ — the same rows under it, so the block never claims a row the
+  // list is not showing. A milestone's own status word decides its kind (`milestoneFinding`), and a row that
+  // did not end badly is not listed: a page that lists everything is not a filter.
+  const worth = useMemo(() => (stream?.lines ?? []).flatMap((line) => {
+    const kind = milestoneFinding(line.status ?? line.label);
+    if (kind === null) return [];
+    return [{
+      id: `ms-${line.hostId}-${line.id}`,
+      kind,
+      // The line says what the milestone ended as; the second line says which milestone and where it is.
+      line: line.status ?? line.label ?? "",
+      detail: [tr(KIND_KEY[line.kind]), line.environment, manyHosts ? line.hostId : null, line.shortId]
+        .filter((part): part is string => typeof part === "string" && part !== "").join(" · "),
+      onOpen: () => setPicked(line),
+      openLabel: t("kit.worth.openMilestone", { id: line.copyId }),
+      // The wire is newest-first; this block ranks by what costs most to ignore, inside a kind by time —
+      // the same rule Overview and Activity use, from the same function.
+      at: line.atMs,
+    }];
+  }).sort(compareWorth).map(({ at: _at, ...row }) => row), [stream, manyHosts, tr, t]);
   const skipped = stream === null ? 0 : stream.skipped;
   const observed = milestones.observedAt;
   return (
@@ -168,6 +189,17 @@ export function MilestonesTab({ online }: { online: boolean }) {
       )}
       {stream !== null && stream.lines.length > 0 && milestones.lines.length === 0 && (
         <p className="hv-ins-note" data-testid="ins-milestones-filtered">{tr("insights.milestones.filtered", { n: milestones.loaded })}</p>
+      )}
+      {/* Only when something actually ended badly: this tab's body is the stream itself, and an empty block
+          above it would be a second heading saying nothing. */}
+      {worth.length > 0 && (
+        <WorthALook
+          rows={worth}
+          title={t("kit.worth.title")}
+          emptyMessage={t("kit.worth.empty")}
+          emptyText={t("kit.worth.emptyWhy")}
+          testId="ins-worth-milestones"
+        />
       )}
       {stream !== null && milestones.lines.length > 0 && (
         <section className="hv-ins-section" aria-label={tr("insights.milestones.tab")}>

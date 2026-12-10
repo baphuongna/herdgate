@@ -317,3 +317,92 @@
 @media (prefers-reduced-motion: reduce) {
   .hv-ins-milestones, .hv-ins-milestones * { animation: none !important; transition: none !important; }
 }
+
+/* "Worth a look" (learned from `screens/agent-usage/index.tsx`): one line per thing that needs a person,
+ * with a mark for its kind, a quieter second line for where, a count badge and one action. The vendor's
+ * notes sit on a card inside a 12 px inset; here the list is the section's own body, one hairline between
+ * rows and none at the ends (§7.3: a list opens with the section header's rule, it does not stack rules). */
+.hv-worth {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hv-worth__row {
+  display: flex;
+  align-items: center;
+  gap: var(--hv-space-xs);
+  min-height: var(--hv-space-lg);
+  padding-block: var(--hv-space-3xs);
+}
+
+.hv-worth__row + .hv-worth__row {
+  box-shadow: inset 0 0.5px 0 var(--aui-border);
+}
+
+/* The mark is decoration: its kind is also a word in the badge, so colour is never the only signal. */
+.hv-worth__mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--hv-space-lg);
+  height: var(--hv-space-lg);
+  border-radius: var(--aui-radius-sm);
+  background: var(--aui-subtle);
+  color: var(--aui-muted, #6b6b74);
+}
+
+.hv-worth__row[data-kind="critical"] .hv-worth__mark { background: color-mix(in srgb, var(--aui-danger) 12%, transparent); color: var(--aui-danger); }
+.hv-worth__row[data-kind="warning"] .hv-worth__mark { background: color-mix(in srgb, var(--aui-warning) 16%, transparent); color: var(--aui-warning-ink, var(--aui-ink, #1c1c1e)); }
+.hv-worth__row[data-kind="good"] .hv-worth__mark { background: color-mix(in srgb, var(--aui-success) 12%, transparent); color: var(--aui-success); }
+
+.hv-worth__text { display: grid; flex: 1; min-width: 0; }
+.hv-worth__line,
+.hv-worth__detail {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.hv-worth__line { font-size: var(--hv-text-sm); color: var(--aui-ink); }
+.hv-worth__detail { font-size: var(--hv-text-micro); color: var(--aui-muted, #6b6b74); }
+
+.hv-worth__badge {
+  flex: none;
+  padding-inline: var(--hv-space-2xs);
+  border-radius: var(--aui-radius-sm);
+  background: var(--aui-subtle);
+  font-size: var(--hv-text-micro);
+  font-weight: 500;
+  line-height: 1.125rem;
+  color: var(--aui-muted, #6b6b74);
+  white-space: nowrap;
+}
+
+.hv-worth__row[data-kind="critical"] .hv-worth__badge { background: color-mix(in srgb, var(--aui-danger) 12%, transparent); color: var(--aui-danger); }
+.hv-worth__row[data-kind="warning"] .hv-worth__badge { background: color-mix(in srgb, var(--aui-warning) 16%, transparent); color: var(--aui-warning-ink, var(--aui-ink, #1c1c1e)); }
+.hv-worth__row[data-kind="good"] .hv-worth__badge { background: color-mix(in srgb, var(--aui-success) 12%, transparent); color: var(--aui-success); }
+
+.hv-worth__open {
+  flex: none;
+  min-height: var(--hv-kit-touch, 1.75rem);
+  min-width: var(--hv-kit-touch, 1.75rem);
+  padding-inline: var(--hv-space-sm);
+  border: 1px solid var(--aui-border);
+  border-radius: var(--aui-radius-sm);
+  background: transparent;
+  color: inherit;
+  font-size: var(--hv-text-sm);
+  cursor: pointer;
+}
+.hv-worth__open:hover { background: var(--aui-subtle); }
+.hv-worth__open:focus-visible { outline: 2px solid var(--aui-focus); outline-offset: 2px; }
+
+@media (max-width: 480px) {
+  /* 390 px: the note keeps its mark and line, and the badge and action drop to their own line rather than
+   * squeezing the sentence to nothing — the vendor screen wraps its notes the same way. */
+  .hv-worth__row { flex-wrap: wrap; row-gap: var(--hv-space-3xs); }
+  .hv-worth__text { flex-basis: calc(100% - var(--hv-space-lg) - var(--hv-space-xs)); }
+  .hv-worth__badge { margin-inline-start: calc(var(--hv-space-lg) + var(--hv-space-xs)); }
+  .hv-worth__open { margin-inline-start: auto; min-height: 44px; min-width: 44px; }
+}

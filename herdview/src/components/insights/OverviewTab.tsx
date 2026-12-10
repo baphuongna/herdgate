@@ -8,7 +8,8 @@ import {
   Counter, DecisionPanel, FleetPanel, MachineAvatars, MetricChanges, NextSteps, PaneMonitor, RecapPanel, RevealHeading,
   SetupChecklist, ShortcutTips, TimeSplitPanel, type MonitorState, type MonitorStep, type ShortcutTip,
 } from "@/components/kit/insights";
-import { SectionHeader } from "@/components/kit";
+import { SectionHeader, WorthALook } from "@/components/kit";
+import { worthRows } from "@/lib/client/insights-worth";
 import { usePrefState } from "@/components/settings/shared";
 import { useT } from "@/lib/i18n";
 import { LANE_WORD_KEY } from "@/lib/client/pane-lane";
@@ -82,6 +83,19 @@ export function OverviewTab({ data, actions }: { data: InsightsData; actions: In
     manifestErrors: state.agentManifests.rows.filter((row) => row.warning || row.remoteUpdateError).length + (state.agentManifests.error ? 1 : 0),
   });
   const decisions = toDecisions(state.terminals, state.metaByKey, where).filter((row) => !snoozed.has(row.id));
+  // The rows Activity lists, minus the waiting panes: the Decisions panel on this very page already names each
+  // of those with its own action, and the same fact twice on one page is noise, not emphasis.
+  const worth = worthRows({
+    terminals: state.terminals,
+    metaByKey: state.metaByKey,
+    restoreErrors: state.restoreErrors,
+    notices: state.notices,
+    machines: state.machines,
+    machinesKnown: hcMachines !== null,
+    where,
+    now,
+    tr: (key) => t(key),
+  }).filter((row) => row.source !== "waiting");
   const tips: ShortcutTip[] = [
     { id: "palette", title: "Find any pane", description: "Ctrl+K opens the command palette from any view.", action: "Open Workbench", onAction: () => actions.switchView("workspaces") },
     { id: "agents", title: "Answer from one list", description: "Agents gathers every pane that needs you.", action: "Open Agents", onAction: () => actions.switchView("agents") },
@@ -125,6 +139,19 @@ export function OverviewTab({ data, actions }: { data: InsightsData; actions: In
             <DecisionPanel rows={decisions} onOpen={actions.openPane} onLater={(key) => setSnoozed((prev) => new Set(prev).add(key))} />
           </section>
         )}
+        {/* Machines and notices that need a look. The waiting panes are the Decisions panel above — the same
+            fact twice on one page is noise. A row about a pane opens it; the others carry no action. */}
+        <WorthALook
+          rows={worth.map((row) => (row.paneKey === undefined ? row : {
+            ...row,
+            onOpen: () => actions.openPane(row.paneKey!),
+            openLabel: t("kit.worth.openPane", { name: row.detail ?? row.line }),
+          }))}
+          title={t("kit.worth.title")}
+          emptyMessage={t("kit.worth.empty")}
+          emptyText={t("kit.worth.emptyWhy")}
+          testId="ins-worth-overview"
+        />
         <section className="hv-ins-section" aria-label="Every pane">
           <FleetPanel rows={shownFleet} now={now} onOpen={actions.openPane}
             title={shownFleet.length < fleet.length ? `Panes · first ${shownFleet.length} of ${fleet.length}` : "Panes"} />
