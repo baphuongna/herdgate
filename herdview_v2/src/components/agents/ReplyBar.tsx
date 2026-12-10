@@ -45,7 +45,7 @@ export function ReplyBar({ entry, canAct }: { entry: BoardEntry; canAct: boolean
     try {
       await deliverReply(entry, plan);
       setDraft("");
-      toast({ tone: "success", message: t("agents6.replyDone") });
+      toast({ tone: "ok", message: t("agents6.replyDone") });
     } catch (failure) {
       setError(`${t("agents.replyFailed")}: ${messageOf(failure)}`);
     } finally {

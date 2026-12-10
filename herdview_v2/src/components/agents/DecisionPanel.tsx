@@ -1,12 +1,18 @@
 "use client";
 
 /*
- * Decision card (job 11): the questions of the panes that wait for you, one card at a time.
- * Carried by the base `decision-card` (T2) — it is the one base item here whose words are a prop (`labels`), so every
- * word is `t()`. Its `onDecide` sends the chosen answer to that pane as a shell line, through the same path as the row.
+ * Decision card (job 11): the questions of the panes that wait for you, one card at a time, with previous/next.
+ * Hand-built, and why: the base `decision-card` module exports only its demo (`DecisionCardDemo`; the real card is a
+ * private function of the vendored file), and `decision-inbox` hard-codes English ("needs your input"). The card's
+ * layout follows the base one (T3): task line, question, options (recommended first), "something else" text, later.
+ * Built from T2: base badge, button, text-field. Every word is `t()`. The chosen answer goes to that pane as a shell
+ * line, through the same send path as the row's reply bar (`deliverReply`).
  * Data: `decisionOf` (agents-model.ts) turns a waiting pane's own status line into the card's question.
  */
-import { DecisionCard } from "@tavrix/components/decision-card";
+import { Badge } from "@tavrix/components/badge";
+import { Button } from "@tavrix/components/button";
+import { TextField } from "@tavrix/components/text-field";
+import { useState } from "react";
 import { TESTID } from "../../../scripts/testids.ts";
 import { toast } from "@/components/kit";
 import { readQuickReplies } from "@/lib/client/s7-prefs";
@@ -15,50 +21,54 @@ import { decisionOf, planReply } from "./agents-model.ts";
 import { deliverReply } from "./ReplyBar.tsx";
 import type { BoardEntry } from "./useBoardRows.ts";
 
-interface Answer { option?: string; text?: string }
-
 export function DecisionPanel({ entries }: { entries: readonly BoardEntry[] }) {
   const { t } = useT();
-  const waiting = entries.filter((entry) => entry.waiting && entry.openable && entry.host.getState().hello?.scope === "act");
+  const [index, setIndex] = useState(0);
+  const [own, setOwn] = useState("");
+  const [later, setLater] = useState<readonly string[]>([]);
+  const waiting = entries.filter((entry) => entry.waiting && entry.openable && entry.host.getState().hello?.scope === "act" && !later.includes(entry.row.key));
   if (waiting.length === 0) return null;
-  const replies = readQuickReplies();
-  const decisions = waiting.map((entry) => decisionOf(entry.row, replies, t("agents6.noQuestion")));
+  const at = Math.min(index, waiting.length - 1);
+  const entry = waiting[at];
+  const decision = decisionOf(entry.row, readQuickReplies(), t("agents6.noQuestion"));
 
-  const decide = async (decision: { id: string }, answer: Answer | string): Promise<void> => {
-    const entry = waiting.find((candidate) => candidate.row.key === decision.id);
-    const text = typeof answer === "string" ? answer : answer.option ?? answer.text ?? "";
+  const decide = async (text: string): Promise<void> => {
     const plan = planReply("shell", text);
-    if (!entry || plan === null) return;
+    if (plan === null) return;
     try {
       await deliverReply(entry, plan);
-      toast({ tone: "success", message: t("agents6.replyDone") });
+      toast({ tone: "ok", message: t("agents6.replyDone") });
+      setOwn("");
     } catch (failure) {
       toast({ tone: "danger", message: `${t("agents.replyFailed")}: ${failure instanceof Error ? failure.message : String(failure)}` });
     }
   };
 
   return (
-    <section aria-label={t("agents6.decisions")} data-testid={TESTID.agents.decision}>
-      <DecisionCard
-        decisions={decisions}
-        onDecide={(decision: { id: string }, answer: Answer | string) => void decide(decision, answer)}
-        labels={{
-          needsYou: t("pane.lane.waiting"),
-          later: t("agents6.later"),
-          show: t("agents6.show"),
-          recommended: t("agents6.recommended"),
-          approve: t("composer.allow"),
-          decline: t("composer.deny"),
-          own: t("agents6.own"),
-          send: t("composer.send"),
-          answered: t("agents4.detail.sent"),
-          previous: t("agents6.previous"),
-          next: t("agents6.next"),
-          allDone: t("agents6.allDone"),
-          waiting: (n: number) => (n === 1 ? t("agents6.waitingOne") : t("agents6.waiting", { n })),
-          of: (a: number, b: number) => t("agents6.of", { a, b }),
-        }}
-      />
+    <section aria-label={t("agents6.decisions")} data-testid={TESTID.agents.decision} data-key={decision.id} className="flex flex-col gap-2 rounded-lg border border-(--aui-border) bg-(--aui-surface) p-3">
+      <header className="flex flex-wrap items-center gap-2 text-xs">
+        <Badge tone="warning" dot>{t("pane.lane.waiting")}</Badge>
+        <span className="text-(--aui-muted)">{waiting.length === 1 ? t("agents6.waitingOne") : t("agents6.waiting", { n: waiting.length })}</span>
+        <span className="ml-auto flex items-center gap-1">
+          <Button size="sm" variant="ghost" disabled={at === 0} aria-label={t("agents6.previous")} onClick={() => setIndex(at - 1)}>{"<"}</Button>
+          <span className="tabular-nums text-(--aui-muted)">{t("agents6.of", { a: at + 1, b: waiting.length })}</span>
+          <Button size="sm" variant="ghost" disabled={at >= waiting.length - 1} aria-label={t("agents6.next")} onClick={() => setIndex(at + 1)}>{">"}</Button>
+        </span>
+      </header>
+      <p className="m-0 text-xs text-(--aui-muted)">{decision.task}</p>
+      <p className="m-0 text-sm font-medium text-(--aui-ink)">{decision.question}</p>
+      <div className="flex flex-wrap gap-2">
+        {decision.options.map((option) => (
+          <Button key={option.id} size="sm" variant="secondary" onClick={() => void decide(option.title)}>
+            {option.title}
+          </Button>
+        ))}
+      </div>
+      <form className="flex items-center gap-2" onSubmit={(event) => { event.preventDefault(); void decide(own); }}>
+        <TextField aria-label={t("agents6.own")} placeholder={t("agents6.own")} value={own} onChange={(event) => setOwn(event.target.value)} className="min-w-0 flex-1" />
+        <Button type="submit" size="sm" disabled={own.trim() === ""}>{t("composer.send")}</Button>
+        <Button size="sm" variant="ghost" onClick={() => setLater((list) => [...list, entry.row.key])}>{t("agents6.later")}</Button>
+      </form>
     </section>
   );
 }

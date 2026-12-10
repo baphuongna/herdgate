@@ -2271,6 +2271,20 @@ const EN = {
   "agents6.replyDone": "Reply sent",
   "agents6.hosts": "Hosts",
   "agents6.noQuestion": "This agent is waiting for an answer.",
+  "agents6.noMatch": "Nothing matches",
+  "agents6.observedAt": "Observed at {time}; not live",
+  "agents6.more": "Load more",
+  "agents6.inbox": "Inbox",
+  "agents6.subagents": "Subagents",
+  "agents6.search": "Search agents",
+  "agents6.lanes": "Lane",
+  "agents6.laneAll": "All",
+  "agents6.hostAll": "All hosts",
+  "agents6.offline": "No host is connected. Agents shows panes the moment one is.",
+  "agents6.nothing": "No pane matches this filter.",
+  "agents6.statTotal": "Agents",
+  "agents6.statWaiting": "Need you",
+  "agents6.statRunning": "Running",
 } as const;
 
 export type MessageKey = keyof typeof EN;

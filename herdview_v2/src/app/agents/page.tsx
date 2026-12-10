@@ -1,11 +1,11 @@
 import { ViewMount } from "../../ui/route/ViewMount.tsx";
-import { ViewPlaceholder } from "../../ui/route/ViewPlaceholder.tsx";
+import { AgentsScreen } from "../../components/agents/AgentsScreen.tsx";
 
-// Replaced by the agents screen's ticket; the route itself is final (D7).
+// Screen 4: a static server file; the screen is a client component with no function props (D7).
 export default function Page() {
   return (
     <ViewMount view="agents">
-      <ViewPlaceholder view="agents" />
+      <AgentsScreen />
     </ViewMount>
   );
 }

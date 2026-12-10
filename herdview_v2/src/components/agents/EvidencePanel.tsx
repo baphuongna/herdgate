@@ -33,7 +33,7 @@ export function EvidencePanel({ worker, requestId, current }: { worker: Subagent
   const verification = state.verification;
 
   const copyHash = async (hash: string): Promise<void> => {
-    try { await navigator.clipboard.writeText(hash); toast({ tone: "success", message: t("ux.evidence.copied") }); }
+    try { await navigator.clipboard.writeText(hash); toast({ tone: "ok", message: t("ux.evidence.copied") }); }
     catch { toast({ tone: "danger", message: t("ux.evidence.copyFailed") }); }
   };
 
