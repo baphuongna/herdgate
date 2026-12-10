@@ -32,8 +32,8 @@
   /* ink */
   --aui-ink: rgba(255, 255, 255, 0.9);
   --aui-text: rgba(255, 255, 255, 0.74);
-  --aui-muted: rgba(255, 255, 255, 0.62);
-  --aui-placeholder: rgba(255, 255, 255, 0.46);
+  --aui-muted: rgba(255, 255, 255, 0.68);
+  --aui-placeholder: rgba(255, 255, 255, 0.58);
 
   /* monochrome primary, blue focus ring */
   --aui-primary: rgba(255, 255, 255, 0.9);
@@ -93,7 +93,7 @@
   --aui-ink: rgba(0, 0, 0, 0.88);
   --aui-text: rgba(0, 0, 0, 0.7);
   --aui-muted: rgba(0, 0, 0, 0.61);
-  --aui-placeholder: rgba(0, 0, 0, 0.45);
+  --aui-placeholder: rgba(0, 0, 0, 0.58);
 
   --aui-primary: rgba(0, 0, 0, 0.88);
   --aui-on-primary: #fcfcfc;
@@ -111,17 +111,20 @@
   --aui-danger-soft: color-mix(in srgb, #b52f0a 12%, transparent);
   --aui-signal-on: rgba(0, 0, 0, 0.88);
 
-  --aui-blue: #0190fe;
-  --aui-green: #5fc88a;
-  --aui-amber: #e8b000;
-  --aui-orange: #f28a2e;
-  --aui-red: #f04438;
-  --aui-purple: #a651f0;
-  --aui-cyan: #14b3f0;
-  --aui-teal: #13b3a0;
-  --aui-indigo: #5b5bd6;
-  --aui-violet: #7c4dff;
-  --aui-pink: #ee3e9e;
+  /* The hue family is also used as text colour by the vendor (labels, deltas, status words). The vendor's light
+     values measured 1.9 to 4.2:1 on white, so each is stepped to >= 4.9:1 on white, the page and its own 12 %
+     tint. Charts in light mode therefore read darker than the vendor's own light theme. */
+  --aui-blue: #0058b0;
+  --aui-green: #17703f;
+  --aui-amber: #855400;
+  --aui-orange: #9e4700;
+  --aui-red: #bc2a1c;
+  --aui-purple: #7a2dc8;
+  --aui-cyan: #006d8c;
+  --aui-teal: #00705f;
+  --aui-indigo: #4343bd;
+  --aui-violet: #6538d8;
+  --aui-pink: #b81e72;
 
   --aui-shadow-card: 0 0 0 0.5px rgba(0, 0, 0, 0.06), 0 1px 1px -1px rgba(0, 0, 0, 0.1), 0 1px 2px 0 rgba(0, 0, 0, 0.05);
   --aui-shadow-popover: 0 0 0 0.5px rgba(0, 0, 0, 0.08), 0 12px 28px -10px rgba(0, 0, 0, 0.16), 0 1px 2px 0 rgba(0, 0, 0, 0.05);
