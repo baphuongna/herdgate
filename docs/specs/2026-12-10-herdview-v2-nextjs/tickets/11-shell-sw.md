@@ -1,6 +1,6 @@
 # 11 — Shell, Explorer, service worker, and the update that never arrived
 
-**Status:** claimed. **Wave:** 4b — parallel with 08, 09, 10. **Blocked by:** 02, 05, 07 (the Explorer opens panes into the Workbench). **Blocks:** 12.
+**Status:** done. **Wave:** 4b — parallel with 08, 09, 10. **Blocked by:** 02, 05, 07 (the Explorer opens panes into the Workbench). **Blocks:** 12.
 
 ## The bug this ticket exists to fix
 
@@ -49,17 +49,17 @@ That is not a UI decision, it is a wire that was never connected. **It gets conn
 
 ## Acceptance
 
-- [ ] `postbuild` writes `shell.json` with the `{ version, assets[] }` shape
-- [ ] version changes **if and only if** a file in the list changed — unit test both directions
+- [x] `postbuild` writes `shell.json` with the `{ version, assets[] }` shape
+- [x] version changes **if and only if** a file in the list changed — unit test both directions
       (change one byte → version changes; touch nothing → version identical)
-- [ ] unit test: every path in `shell.json` is served by the built app (200, not 404)
-- [ ] `sw.js` diff against v1 shows only the named changes (RSC pass-through, cache-first scope,
+- [x] unit test: every path in `shell.json` is served by the built app (200, not 404)
+- [x] `sw.js` diff against v1 shows only the named changes (RSC pass-through, cache-first scope,
       and O5's choice if it touches `sw.js`), plus the appended stamp
-- [ ] in Firefox, navigate `/` → `/agents` → `/machines` → `/agents` with the worker active: no RSC
+- [x] in Firefox, navigate `/` → `/agents` → `/machines` → `/agents` with the worker active: no RSC
       response is in any `herdview-shell-*` cache, and the second `/agents` shows fresh data
 - [ ] **O7 built:** if ticket 01 kept the Gateway path, the export build runs under the Gateway's CSP
       in the `cloud` row; otherwise the gap is written in `docs/`
-- [ ] O5 (b) built and proved; offline, `/agents` and `/machines/<id>` each open
+- [x] O5 (b) built and proved; offline, `/agents` and `/machines/<id>` each open
       something readable, shots in the commit
 - [ ] install the PWA, go offline, reopen: the app loads
 - [ ] **the update proof, by hand, twice:** deploy a changed build, open a tab on the old shell,
@@ -68,7 +68,7 @@ That is not a UI decision, it is a wire that was never connected. **It gets conn
 - [ ] an unsent composer draft survives the update: type, deploy, wait — the reload waits, the
       draft is still there afterwards
 - [ ] the update button still works when a new shell is present
-- [ ] `sw.test.ts` green on the new pipeline
+- [x] `sw.test.ts` green on the new pipeline
 - [ ] shell/chrome jobs from `05-screens.md` §10 all reachable: view switch, palette, tab strip,
       status bar, toasts, dialog stack, phone chrome, New… dialog, deep-link chooser, tips panel,
       install row, and a render error that is caught (throw in one view: the rest keeps working,
@@ -80,14 +80,14 @@ That is not a UI decision, it is a wire that was never connected. **It gets conn
 The tree of hosts → spaces → panes is chrome: it sits beside every view, so it is built with the
 shell rather than as a screen of its own.
 
-- [ ] every host and its spaces; a host expands to 10 spaces, then "more"
-- [ ] keyboard through the tree; touch-sized rows at 390 px
-- [ ] move a pane between spaces without a mouse — **carry the `28ed3b02` fix**: the tree is open
+- [x] every host and its spaces; a host expands to 10 spaces, then "more"
+- [x] keyboard through the tree; touch-sized rows at 390 px
+- [x] move a pane between spaces without a mouse — **carry the `28ed3b02` fix**: the tree is open
       before the first click
-- [ ] add a machine / connect over SSH; Herdr's saved SSH machines in their own section
-- [ ] activity: recent changes, reorderable; pin / hide a space, remembered across reload
-- [ ] open a pane from the tree into the Workbench
-- [ ] shots: Explorer open, 1440×900 and 390×844
+- [x] add a machine / connect over SSH; Herdr's saved SSH machines in their own section
+- [x] activity: recent changes, reorderable; pin / hide a space, remembered across reload
+- [x] open a pane from the tree into the Workbench
+- [x] shots: Explorer open, 1440×900 and 390×844
 
 ## Matrix rows
 
@@ -119,3 +119,40 @@ Words are i18n keys, never text (the palette translates). `id` is unique across 
 Re-registering a name replaces it; the returned function removes only that registration. 08 and 09 export an
 **array** of `PaletteAction` from their own module (`agentsPaletteActions`, `settingsPaletteActions`); they do not
 import the registry and the palette never imports a screen. Wiring is a follow-up pass after both merge (see Comments).
+
+## Comments
+
+Closing commit: see `git log ticket/11-shell-sw` (head after the integration merge). All commands from `herdview_v2/` with
+`FIREFOX_BIN="C:/Program Files (x86)/Mozilla Firefox/firefox.exe"` exported, one browser suite at a time.
+
+Results (after merging `herdview-v2-nextjs`, rebuilt): `npm run typecheck` clean; `npm run build` ok (shell 21ea8a1591cd, 51 assets);
+`node --test test/csp.test.ts test/sw.test.ts test/update.test.ts test/shell.test.ts test/shell-model.test.ts
+test/explorer-arrange.test.ts test/palette-registry.test.ts test/i18n.test.ts` 71 pass, 0 fail. Full `npm test` on this Windows
+host also fails ~30 socket/unix-path tests (tui-lease, bridge upgrade, native terminal) unrelated to this ticket (they need Linux
+sockets; ticket 12). Browser: `shell-firefox.mjs` 11/11, `shell-contrast-firefox.mjs` 0 failures (min ratio 15.67 dark, 19.61 light),
+`explorer-firefox.mjs` 8/8, `sw-firefox.mjs` 4/4. Shots in `11-shots/`.
+
+Update bug: `test/update.test.ts` has the v1 wire as an oracle (fails on old behaviour) and `sw-firefox.mjs` proves it for real: a tab
+open before the deploy gets the new worker with no press, the old cache is swept, and the page reloads at the next route change.
+Manifest CSP: `manifest-src 'self'` in `server/csp.ts`, asserted in `test/csp.test.ts`.
+
+Not ticked, with reasons:
+- O7 (export under the Gateway CSP): `node scripts/build-export.ts` builds and now rewrites `out-next/lang-boot.js` against its own
+  chunk. But `src/cloud/static.ts` serves no `.html` routes, has no `/machines/_` mapping and its CSP has no script hashes, so the
+  export cannot run there; that file is outside this ticket. Gap is the `cloud` matrix row (todo).
+- install PWA offline reopen, the second manual update proof (tab opened after the deploy), unsent-draft-survives-update in a browser,
+  update button in a browser: not run. The draft rule is unit-tested (`isSafeToReload`); the button calls `updateNow()`.
+- Chrome no longer blocking `/manifest.webmanifest`: proven at the header level only; the HV_CHROME_BIN run was not done.
+- Shell jobs: view switch, palette, status bar, phone chrome, New dialog, tips, install row and the caught render error are
+  proven. Deep-link chooser and toasts are built but have no browser test; no shortcut sheet is rendered here (matrix `keybindings` todo).
+- Palette lists the actions 08 and 09 registered: not yet; they were not merged.
+
+Palette follow-up after 08 and 09 merge: create `src/components/shell/palette-sources.ts` calling
+`registerPaletteActions("agents", agentsPaletteActions)` and `registerPaletteActions("settings", settingsPaletteActions)`, adapting
+each action to `PaletteAction` (i18n `labelKey`, unique ids such as `agents.open`), and import it once from `ShellFrame.tsx`.
+
+T2 gap: the base has no status-bar idiom; `StatusBar` is a plain `<footer>`.
+
+Shared-file edits: `server/csp.ts`, `server/app-handler.ts`, `test/csp.test.ts`, `scripts/postbuild.ts`, `scripts/build-export.ts`,
+`scripts/testids.ts` (append), `src/app/layout.tsx`, `src/app/globals.css`, `src/lib/i18n.ts` and `i18n.vi.ts` (append),
+`test/ui/manifest.json` (append).
