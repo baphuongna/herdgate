@@ -116,44 +116,60 @@ export function PaneToolTabs({ workspaceId, paneKey }: { workspaceId: string; pa
   const shown = paneTabShown(state, workspaceId, paneKey);
   const open = openPaneTools(state, workspaceId);
   if (open.length === 0) return null;
-  const onKey = (tool: PaneTool) => (event: KeyboardEvent<HTMLDivElement>): void => {
-    if (event.key !== "Enter" && event.key !== " ") return;
+  // screens/app-shell (:128–132, :171) draws a work-area tab as a wrapper holding the tab button and its ✕ as
+  // siblings — a button inside a `role="tab"` is a nested interactive control, which a screen reader reads as
+  // two widgets in one. The panel it controls is named too, so the tablist and the panel it swaps are one pair.
+  const onKey = (index: number) => (event: KeyboardEvent<HTMLButtonElement>): void => {
+    if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+    const step = event.key === "ArrowLeft" ? -1 : event.key === "ArrowRight" ? 1 : 0;
+    if (step === 0) return;
     event.preventDefault();
-    paneTools.show(host, workspaceId, tool, paneKey);
+    const next = open[(index + step + open.length) % open.length];
+    if (!next) return;
+    paneTools.show(host, workspaceId, next.tool, paneKey);
+    // Focus follows selection inside the tool group; the Herdr tabs before it keep their own roving.
+    const group = event.currentTarget.closest(".hv-pane-tool-group");
+    group?.querySelectorAll<HTMLElement>('[role="tab"]')[(index + step + open.length) % open.length]?.focus({ preventScroll: true });
   };
   return (
     <>
-      {open.map(({ tool, target }) => {
-        const selected = shown?.tool === tool;
-        const name = t(`${tool}.title`);
-        return (
-          <div
-            key={tool}
-            role="tab"
-            tabIndex={selected ? 0 : -1}
-            aria-selected={selected}
-            aria-label={t(`${tool}.tabLabel`, { cwd: target.cwd })}
-            className="hv-s5-tabstrip-tab hv-pane-tool-tab"
-            title={target.cwd}
-            data-testid={`${tool}-tab`}
-            onClick={() => paneTools.show(host, workspaceId, tool, paneKey)}
-            onKeyDown={onKey(tool)}
-          >
-            {ICONS[tool](12)}
-            <span className="hv-s5-tabstrip-name truncate">{name}</span>
-            <button
-              type="button"
-              className="hv-pane-tool-close"
-              aria-label={t(`${tool}.closeTab`)}
-              title={t(`${tool}.closeTab`)}
-              onClick={(event) => { event.stopPropagation(); ask(tool); }}
-              data-testid={`${tool}-tab-close`}
-            >
-              <X size={12} aria-hidden="true" />
-            </button>
-          </div>
-        );
-      })}
+      <span className="hv-pane-tool-group" role="presentation">
+        {open.map(({ tool, target }, index) => {
+          const selected = shown?.tool === tool;
+          const name = t(`${tool}.title`);
+          return (
+            <span key={tool} className="hv-pane-tool-tab" data-selected={selected || undefined}>
+              <button
+                type="button"
+                role="tab"
+                tabIndex={selected ? 0 : -1}
+                aria-selected={selected}
+                // Only the shown tool has a panel on screen; pointing the other tab at an id that does not
+                // exist yet would name a region the page cannot resolve.
+                aria-controls={selected ? (tool === "git" ? "hv-pane-git-body" : "hv-pane-files-body") : undefined}
+                aria-label={t(`${tool}.tabLabel`, { cwd: target.cwd })}
+                title={target.cwd}
+                data-testid={`${tool}-tab`}
+                onClick={() => paneTools.show(host, workspaceId, tool, paneKey)}
+                onKeyDown={onKey(index)}
+              >
+                {ICONS[tool](12)}
+                <span className="hv-s5-tabstrip-name truncate">{name}</span>
+              </button>
+              <button
+                type="button"
+                className="hv-pane-tool-close"
+                aria-label={t(`${tool}.closeTab`)}
+                title={t(`${tool}.closeTab`)}
+                onClick={() => ask(tool)}
+                data-testid={`${tool}-tab-close`}
+              >
+                <X size={12} aria-hidden="true" />
+              </button>
+            </span>
+          );
+        })}
+      </span>
       {dialog}
     </>
   );
@@ -168,7 +184,7 @@ export function PaneToolBody({ tool, target, workspaceId }: { tool: PaneTool; ta
   const host = useHost().id;
   const { ask, dialog } = useCloseTool(workspaceId);
   return (
-    <div className="hv-pane-tool" data-testid={`${tool}-tab-body`}>
+    <div className="hv-pane-tool" data-testid={`${tool}-tab-body`} id={tool === "git" ? "hv-pane-git-body" : "hv-pane-files-body"} role="tabpanel" aria-label={t(`${tool}.title`)}>
       <div className="hv-pane-tool__phonebar">
         <button type="button" className="hv-git-btn" onClick={() => paneTools.hide(host, workspaceId)} data-testid={`${tool}-tab-back`}>
           <ArrowLeft size={14} aria-hidden="true" />

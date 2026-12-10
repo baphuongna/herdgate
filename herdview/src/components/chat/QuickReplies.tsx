@@ -10,6 +10,7 @@ import { useEffect, useId, useState } from "react";
 import { Pencil, Trash2 } from "lucide-react";
 import { Button } from "@tavrix/components/button/index";
 import { TextArea } from "@tavrix/components/text-area/index";
+import { useT } from "@/lib/i18n";
 import {
   DEFAULT_QUICK_REPLIES,
   QUICK_REPLY_LIMIT,
@@ -45,6 +46,7 @@ export function QuickReplies({ onInsert, disabled, note, labelId }: {
   /** The heading that names this group where it is mounted (the sheet's section header). */
   labelId?: string;
 }) {
+  const { t } = useT();
   const [replies, setReplies] = useQuickReplies();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
@@ -60,7 +62,7 @@ export function QuickReplies({ onInsert, disabled, note, labelId }: {
     const next = cleanQuickReplies(draft.split("\n"));
     // A list that cleans down to nothing is a list the person emptied on purpose.
     if (next.length === 0 && draft.trim() !== "") {
-      setError(`Use at most ${QUICK_REPLY_LIMIT} replies of ${QUICK_REPLY_MAX} characters; one per line.`);
+      setError(t("replies.editorError", { limit: QUICK_REPLY_LIMIT, max: QUICK_REPLY_MAX }));
       return;
     }
     writeQuickReplies(next);
@@ -71,11 +73,21 @@ export function QuickReplies({ onInsert, disabled, note, labelId }: {
 
   return (
     <div className="hv-s7-row" data-testid="s7-quick-replies">
+      {/* Tentative `screens/assistant-home` (:24–29): a surface with nothing in it yet says what will
+       * show up and offers the first step — the default list is that step, and it is one press. */}
       {replies.length === 0 && !editing ? (
-        <span className="hv-s7-note">No quick replies on this device.</span>
+        <div className="hv-s7-first-step" data-testid="s7-quick-replies-empty">
+          <p className="hv-s7-first-step__title">{t("replies.emptyTitle")}</p>
+          <p className="hv-s7-first-step__body">{t("replies.emptyBody")}</p>
+          <div className="hv-s7-row">
+            <Button size="sm" variant="secondary" onClick={() => { writeQuickReplies(DEFAULT_QUICK_REPLIES); setReplies(readQuickReplies()); }} data-testid="s7-quick-replies-defaults">
+              {t("replies.useDefaults")}
+            </Button>
+          </div>
+        </div>
       ) : null}
       {replies.length > 0 && (
-        <span className="hv-s7-row" role="group" aria-labelledby={labelId ?? `${id}-label`}>
+        <span className="hv-s7-row" role="group" aria-labelledby={labelId ?? `${id}-label`} data-testid="s7-quick-replies-chips">
           {replies.map((reply) => (
             <button
               key={reply}
@@ -92,40 +104,40 @@ export function QuickReplies({ onInsert, disabled, note, labelId }: {
         </span>
       )}
       <Button size="sm" variant="ghost" icon={<Pencil className="size-3" aria-hidden="true" />} onClick={() => (editing ? setEditing(false) : open())}>
-        {editing ? "Close editor" : "Edit replies"}
+        {t(editing ? "replies.closeEditor" : "replies.edit")}
       </Button>
       {replies.length > 0 && !editing && (
         <Button
           size="sm"
           variant="ghost"
-          aria-label="Reset quick replies to the default set"
+          aria-label={t("replies.reset")}
           icon={<Trash2 className="size-3" aria-hidden="true" />}
           onClick={() => {
             writeQuickReplies(DEFAULT_QUICK_REPLIES);
             setReplies(readQuickReplies());
           }}
         >
-          Defaults
+          {t("replies.defaults")}
         </Button>
       )}
       {note && <p className="hv-s7-note">{note}</p>}
       {editing && (
         <div className="flex w-full flex-col gap-1.5">
           <TextArea
-            aria-label="Quick replies, one per line"
+            aria-label={t("replies.editorLabel")}
             minRows={3}
             maxRows={8}
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
-            hint={`One per line, at most ${QUICK_REPLY_LIMIT} replies of ${QUICK_REPLY_MAX} characters.`}
+            hint={t("replies.editorHint", { limit: QUICK_REPLY_LIMIT, max: QUICK_REPLY_MAX })}
             error={error ?? undefined}
           />
           <div className="hv-s7-row">
             <Button size="sm" variant="primary" onClick={save}>
-              Save replies
+              {t("replies.save")}
             </Button>
             <Button size="sm" variant="ghost" onClick={() => { setEditing(false); setError(null); }}>
-              Cancel
+              {t("common.cancel")}
             </Button>
           </div>
         </div>

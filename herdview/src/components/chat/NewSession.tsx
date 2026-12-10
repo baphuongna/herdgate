@@ -136,10 +136,13 @@ export function NewSessionDialog({ open, onOpenChange, onCreated }: NewSessionPr
         )}
         {targets.length === 1 && chosenTarget && <p className="font-medium">{TARGET_LABEL[chosenTarget]}</p>}
         {targets.length === 0 && (
-          <p className="text-xs text-(--aui-muted)" role="status">
-            No backend here can start a session: herdr-core is offline, and <code>agent.start</code> needs an
-            open Herdr pane to start into.
-          </p>
+          <div className="hv-s7-first-step" role="status" data-testid="s7b-new-session-no-target">
+            <p className="hv-s7-first-step__title">{t("session.noTargetTitle")}</p>
+            <p className="hv-s7-first-step__body">{t("session.noTargetBody")}</p>
+            <p className="hv-s7-note">
+              <code>agent.start</code>
+            </p>
+          </div>
         )}
 
         <label className="font-medium">

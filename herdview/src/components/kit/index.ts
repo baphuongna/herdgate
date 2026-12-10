@@ -42,3 +42,4 @@ export { focusAfterRemove, focusRowAt, useReturnFocus } from "./Focus.ts";
 export { SettingsSkeleton, type SettingsSkeletonProps } from "./SettingsSkeleton.tsx";
 export { Keys, type KeysProps } from "./Keys.tsx";
 export { ItemDocs, DocSection, PropsTable, splitKeys, keyCombos, type ItemDocsProps, type ItemDocsData, type DocLine, type DocProp, type DocRef } from "./ItemDocs.tsx";
+export { ChangeStat, type ChangeStatProps } from "./ChangeStat.tsx";

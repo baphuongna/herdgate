@@ -11,8 +11,8 @@
  * lại tab vẫn thấy y nguyên. Mọi việc làm mất chỗ sửa dở (mở file khác, tải lại) đều hỏi trước.
  * Điện thoại: một cột — cây, hoặc editor có nút quay về cây.
  */
-import { useEffect, useState } from "react";
-import { ArrowLeft, FilePlus, RefreshCw, RotateCcw, Save } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { ArrowLeft, ArrowUpDown, FilePlus, RefreshCw, RotateCcw, Save, Search, X } from "lucide-react";
 import "@/styles/git.css";
 import "@/styles/files.css";
 import { ConfirmDialog, Crumbs, Empty, ErrorState, Loading } from "@/components/kit";
@@ -21,7 +21,8 @@ import { useHost } from "@/lib/client/hosts";
 import { ancestorsOf, isDirty, lineCount, parentOf } from "@/lib/client/files";
 import { Btn } from "@/components/git/shared";
 import { filesMemory } from "./filesMemory";
-import { FileTree, dirId, fileId } from "./FileTree";
+import { FileTree, dirId, fileId, type TreeSort } from "./FileTree";
+import { matchCount } from "./tree-model";
 import { CodeEditor } from "./CodeEditor";
 import { NewFileForm } from "./NewFileForm";
 import { useOpenFile } from "./useOpenFile";
@@ -47,6 +48,10 @@ export function FilesView({ root, startDir, workspaceId, cwd }: FilesViewProps) 
   const [folder, setFolder] = useState(remembered?.folder ?? startDir);
   const [version, setVersion] = useState(0);
   const [creating, setCreating] = useState(false);
+  // The head row's own two controls (screens/files :29–33: sort + search over the listing). Neither asks the
+  // host anything: `shownEntries` reorders and filters what a folder already answered with.
+  const [sort, setSort] = useState<TreeSort>("name");
+  const [filter, setFilter] = useState("");
   const [pending, setPending] = useState<Pending | null>(null);
   const listings = useListings(root, expanded, version);
   const editor = useOpenFile(root, remembered ?? { file: null, opened: null, text: "" });
@@ -83,18 +88,70 @@ export function FilesView({ root, startDir, workspaceId, cwd }: FilesViewProps) 
   };
   const namesOf = (rel: string): string[] => rel.split("/").filter(Boolean);
   const openFileName = editor.file === null ? null : (namesOf(editor.file).pop() ?? editor.file);
+  // The head row names the tree's root, because that is what the tree below it draws: `folder` only decides
+  // where a new file lands and which row reads as selected. The count is the root listing after the filter —
+  // a folder that has not been opened yet still counts, since `matchesDeep` cannot rule out what it has not read.
+  const rootListing = listings[""];
+  const total = rootListing?.phase === "ready" ? rootListing.data.entries.length : null;
+  const shown = useMemo(() => rootListing?.phase === "ready"
+    ? matchCount(rootListing.data.entries, "", listings, filter)
+    : null, [rootListing, listings, filter]);
 
   return (
     <section className="hv-files" data-open={editor.file !== null || undefined} aria-label={t("files.title")} data-testid="files-view">
       <aside className="hv-files__side">
-        <header className="hv-files__sidebar">
-          <Crumbs root={rootName} rootTitle={root} folder={namesOf(folder)} onOpen={openFolder} ariaLabel={t("files.folderPath")} testId="files-crumbs" />
-          <Btn aria-label={t("files.newFile")} title={t("files.newFile")} onClick={() => setCreating(true)} data-testid="files-new">
-            <FilePlus size={14} aria-hidden="true" />
-          </Btn>
-          <Btn aria-label={t("files.refresh")} title={t("files.refresh")} onClick={() => setVersion((n) => n + 1)} data-testid="files-refresh">
-            <RefreshCw size={14} aria-hidden="true" />
-          </Btn>
+        {/* Kit 24 (crumbs) on the first line — where you are; every crumb before the last opens that folder. Under it,
+         * screens/folder (TavrixUI :25–29): the root's name, what it holds, and the controls that shape the listing —
+         * never a bare tree. */}
+        <header className="hv-files__head">
+          <div className="hv-files__crumbs-row">
+            <Crumbs root={rootName} rootTitle={root} folder={namesOf(folder)} onOpen={openFolder} ariaLabel={t("files.folderPath")} testId="files-crumbs" />
+          </div>
+          <div className="hv-files__title-row">
+            <h2 className="hv-files__title" title={root} data-testid="files-folder-name">{rootName}</h2>
+            {total !== null && (
+              <span className="hv-files__count" data-testid="files-folder-count">
+                {filter.trim() === "" ? t("files.count", { n: total }) : t("files.countOf", { shown: shown ?? 0, n: total })}
+              </span>
+            )}
+            <Btn aria-label={t("files.newFile")} title={t("files.newFile")} onClick={() => setCreating(true)} data-testid="files-new">
+              <FilePlus size={14} aria-hidden="true" />
+            </Btn>
+            <Btn aria-label={t("files.refresh")} title={t("files.refresh")} onClick={() => setVersion((n) => n + 1)} data-testid="files-refresh">
+              <RefreshCw size={14} aria-hidden="true" />
+            </Btn>
+          </div>
+          <div className="hv-files__tools">
+            <label className="hv-files__search">
+              <Search size={13} aria-hidden="true" />
+              <span className="hv-sr-only">{t("files.filter")}</span>
+              <input
+                type="search"
+                className="hv-files__search-input"
+                value={filter}
+                placeholder={t("files.filterHint")}
+                onChange={(event) => setFilter(event.target.value)}
+                data-testid="files-filter"
+              />
+              {filter !== "" && (
+                <button type="button" className="hv-files__search-clear" aria-label={t("files.filterClear")} onClick={() => setFilter("")} data-testid="files-filter-clear">
+                  <X size={12} aria-hidden="true" />
+                </button>
+              )}
+            </label>
+            <button
+              type="button"
+              className="hv-git-btn hv-files__sort"
+              aria-label={t("files.sort")}
+              title={t("files.sort")}
+              data-sort={sort}
+              onClick={() => setSort((current) => (current === "name" ? "name-desc" : "name"))}
+              data-testid="files-sort"
+            >
+              <ArrowUpDown size={13} aria-hidden="true" />
+              {t(sort === "name" ? "files.sortName" : "files.sortNameDesc")}
+            </button>
+          </div>
         </header>
         {creating && (
           <NewFileForm
@@ -117,6 +174,8 @@ export function FilesView({ root, startDir, workspaceId, cwd }: FilesViewProps) 
             onExpandedChange={setExpanded}
             selected={editor.file !== null ? fileId(editor.file) : folder !== "" ? dirId(folder) : null}
             onPick={(kind, rel) => (kind === "dir" ? setFolder(rel) : rel !== editor.file && request({ kind: "open", file: rel }))}
+            sort={sort}
+            filter={filter}
           />
         </div>
       </aside>

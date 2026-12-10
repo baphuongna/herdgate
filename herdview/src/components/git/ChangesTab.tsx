@@ -10,9 +10,9 @@ import { TreeView, type TreeNode } from "@tavrix/components/tree-view/index";
 import "@tavrix/components/tree-view/index.css";
 import { CodeBlock } from "@tavrix/components/code-block/index";
 import "@tavrix/components/code-block/index.css";
-import { ConfirmDialog, Empty } from "@/components/kit";
+import { ChangeStat, ConfirmDialog, Empty } from "@/components/kit";
 import { useT } from "@/lib/i18n";
-import { addedLines, changeGroups, commitProblem, parseChangeId, splitPath, type ChangeRow } from "@/lib/client/git";
+import { addedLines, changeGroups, commitProblem, diffStat, parseChangeId, splitPath, type ChangeRow } from "@/lib/client/git";
 import { readGitText, type GitStatus } from "@/lib/protocol/git";
 import { gitCall, useGitQuery } from "./useGit";
 import { Btn, Loaded, ReadOnlyNote, useReport } from "./shared";
@@ -122,12 +122,29 @@ function Diff({ path, row, version }: { path: string; row: ChangeRow; version: n
   const load = useGitQuery(path, "git.diff", { file: row.file, staged: row.side === "staged" }, readGitText, version);
   return (
     <Loaded load={load} testId="git-diff">
-      {(diff) => diff.text === "" ? <Empty message={t("git.changes.noDiff")} /> : (
-        <>
-          <CodeBlock code={diff.text} language="diff" filename={row.file} highlightLines={addedLines(diff.text)} maxHeight="62vh" copyable />
-          {diff.truncated && <p className="hv-git-note">{t("git.diffTruncated")}</p>}
-        </>
-      )}
+      {(diff) => {
+        if (diff.text === "") return <Empty message={t("git.changes.noDiff")} />;
+        // screens/crm (:42–47) reads a view as one head line over its table; here the head line is what the
+        // viewed file moved. The numbers come from the diff already in hand — no extra call to the host.
+        const stat = diffStat(diff.text);
+        return (
+          <>
+            <div className="hv-git-diffhead">
+              <ChangeStat
+                title={t("git.changes.stat")}
+                period={t(row.side === "staged" ? "git.changes.statStaged" : "git.changes.statWork")}
+                added={stat.added}
+                removed={stat.removed}
+                addedLabel={t("git.changes.added")}
+                removedLabel={t("git.changes.removed")}
+                testId="git-diff-stat"
+              />
+            </div>
+            <CodeBlock code={diff.text} language="diff" filename={row.file} highlightLines={addedLines(diff.text)} maxHeight="62vh" copyable />
+            {diff.truncated && <p className="hv-git-note">{t("git.diffTruncated")}</p>}
+          </>
+        );
+      }}
     </Loaded>
   );
 }

@@ -1446,3 +1446,43 @@
 .hv-docs {
   position: relative;
 }
+/* ---- recipe ChangeStat: `change-summary` (T1) re-rhythmed to one kit row. The vendor surface is a
+   480 px card with a 44 px head and 48 px rows, made to stand alone on a page; above a diff it would take
+   a third of the scroll box. Structure stays (trend mark, label/value pair, reversed under 400 px), the
+   card does not: transparent, no shadow, one row tall, and the head's own spacing pulled to the kit's. */
+.hv-changestat { min-width: 0; }
+.hv-changestat .hv-changestat__card.ui-csc {
+  width: 100%;
+  max-width: none;
+  background: transparent;
+  box-shadow: none;
+  border-radius: 0;
+  font-family: inherit;
+  font-size: round(var(--hv-text-label), 1px);
+  line-height: var(--hv-kit-row);
+  color: inherit;
+}
+.hv-changestat .ui-csc__head {
+  display: none;
+}
+.hv-changestat .ui-csc__list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--hv-space-3xs) var(--hv-space-md);
+}
+.hv-changestat .ui-csc__row {
+  grid-template-columns: auto auto;
+  gap: var(--hv-space-2xs);
+  min-height: var(--hv-kit-row);
+  padding: 0;
+  border-top: 0;
+  animation: none;
+}
+.hv-changestat .ui-csc__label { font-weight: 400; color: var(--aui-muted); }
+.hv-changestat .ui-csc__change { gap: var(--hv-space-3xs); font-variant-numeric: tabular-nums; }
+.hv-changestat .ui-csc__trend { width: 1rem; height: 1rem; border-radius: var(--hv-space-2xs); }
+.hv-changestat .ui-csc__trend svg { width: 10px; height: 10px; }
+/* The title the caller passes names the line for assistive tech; it is not a second heading on screen —
+   the panel above already says which file this is. */
+@media (prefers-reduced-motion: reduce) { .hv-changestat .ui-csc__row { animation: none; } }

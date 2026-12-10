@@ -26,7 +26,7 @@ import { IconButton } from "@tavrix/components/icon-button/index";
 import { Kbd } from "@tavrix/components/kbd/index";
 import { useT } from "@/lib/i18n";
 import { getPref, setPref } from "@/lib/client/prefs.ts";
-import { useSession } from "@/lib/client/hosts.ts";
+import { hostLabelOf, useHost, useSession } from "@/lib/client/hosts.ts";
 import { speechRecognitionConstructor } from "@/lib/client/speech.ts";
 import { caretAfterInsert, insertIntoDraft, knownState, outcomeWordKeyOf } from "@/lib/client/s7-prefs.ts";
 import type { Drafts } from "@/components/terminal/shared";
@@ -384,6 +384,35 @@ interface SheetSectionsProps {
 }
 
 /**
+ * The sheet's host line, following `screens/agent-chat-rail` (`:11–19`): a rail says plainly when it is
+ * offline or reconnecting, so a person reading a stale sheet is never left to guess. Nothing is drawn
+ * while the host is online with a current inventory — the ordinary case costs no row. Both facts come
+ * from `useSession()`, which draws `HostSession.state`; nothing here re-derives a state.
+ */
+function DockHostBanner(): ReactNode {
+  const { t } = useT();
+  const host = useHost();
+  const { status, syncStatus } = useSession();
+  const down = status !== "online";
+  if (!down && syncStatus === "ready") return null;
+  const name = hostLabelOf(host, t("explorer4.localHost"));
+  // `stale` is syncStatus's own word for "the last answer is behind"; `syncing` is its own too. A
+  // sync state the status bar already names reads through the same keys, never a new vocabulary.
+  const syncWord = syncStatus === "syncing" ? t("status.syncing") : t("status.stale");
+  return (
+    <div className="hv-s7-banner" role="status" data-state={down ? status : "stale"} data-testid="s7-host-banner">
+      {down
+        ? <>
+            <strong>{t("dock.banner")}</strong>
+            <span>{t("dock.hostBanner", { host: name, state: t(`status.${status}`) })}</span>
+            {(status === "reconnecting" || status === "connecting") && <span>{t("dock.reconnecting")}</span>}
+          </>
+        : <span>{t("dock.hostBanner.stale", { sync: syncWord })}</span>}
+    </div>
+  );
+}
+
+/**
  * The sheet's body: the S7/S7a/S7b groups as `<section aria-labelledby>` with plain 32 px headers
  * (40 px on a phone). The groups are the old dock's rows, so nothing the slices shipped is lost —
  * only the column they were stacked in.
@@ -403,7 +432,6 @@ function SheetSections({ terminal, meta, drafts, dock, insert, setDraft, preview
   const rolesHead = useId();
   const dictationHead = useId();
   const peekHead = useId();
-
   // The caret a mention is read from is the docked pane's own field, never another pane's: the
   // listener sits on the document because the composer's bar can open after this sheet mounts, and
   // `paneField` keeps the read to this pane's field. The read no longer requires the field
@@ -440,16 +468,19 @@ function SheetSections({ terminal, meta, drafts, dock, insert, setDraft, preview
 
   return (
     <>
+      <DockHostBanner />
       <section className="hv-s7-sheet__section" aria-labelledby={outcomeHead}>
         <h3 className="hv-s7-sheet__section-head" id={outcomeHead}>{t("outcome")}</h3>
         <div className="hv-s7-row">
           <CommandOutcome terminal={terminal} />
           <span className="hv-s7-note" data-testid="s7-outcome-source">
-            From the pane's reported status{inventory[terminal.backend] === "current" ? "" : ` — the ${terminal.backend} inventory is ${inventory[terminal.backend]}, so nothing is claimed`}.
+            {inventory[terminal.backend] === "current"
+              ? t("dock.note.status")
+              : `${t("dock.note.status")} ${t("dock.note.inventory", { backend: terminal.backend, state: inventory[terminal.backend] })}`}
           </span>
         </div>
         <span className="hv-s7-note" data-testid="s7-state">
-          pane reports {t(outcomeWordKeyOf(terminal.status?.state))}
+          {t("dock.paneReports", { state: t(outcomeWordKeyOf(terminal.status?.state)) })}
         </span>
       </section>
 
@@ -458,7 +489,7 @@ function SheetSections({ terminal, meta, drafts, dock, insert, setDraft, preview
         <QuickReplies
           onInsert={insert}
           labelId={repliesHead}
-          note={scope === "read" ? "Read-only connection: a chip fills the draft, and Send stays blocked." : "A chip fills the draft; it never sends."}
+          note={scope === "read" ? t("replies.noteRead") : t("replies.note")}
         />
       </section>
 
