@@ -20,7 +20,7 @@ export const machine = (name, extra = {}) => ({ name, target: `can@${name}.lan:2
  * The app on a fake hc that keeps a machine list: `machine.add|rename|rm|connect` change it and are recorded with
  * their exact params in `calls`. `terminal.list` answers one terminal so the host's inventory is confirmed (Online).
  */
-export async function fakeHcApp({ machines = [machine("rohan")], scope = "act", fail = {}, herdr = null } = {}) {
+export async function fakeHcApp({ machines = [machine("rohan")], scope = "act", fail = {}, herdr = null, credentials = undefined } = {}) {
   // `fail` is live: a suite sets `app.fail["machine.rm"] = "why"` to make the next such call refuse. (One app per process:
   // a second Next instance in the same process trips an internal invariant.)
   let backend;
@@ -28,6 +28,7 @@ export async function fakeHcApp({ machines = [machine("rohan")], scope = "act", 
   const app = process.env.HERDVIEW_V2_URL ? null : await startApp({
     fixture: "fake",
     scope,
+    credentials,
     seedTui: herdr ? (tui) => { tui.rpcHandler = (method) => { if (method === "server.machines") { if (herdr.fail) { herdr.fail = false; throw new Error("herdr down"); } return { machines: herdr.machines }; } return null; }; } : undefined,
     seed: (hc) => {
       backend = hc;
@@ -55,6 +56,7 @@ export async function fakeHcApp({ machines = [machine("rohan")], scope = "act", 
     state,
     fail,
     herdr,
+    hc: () => backend,
     calls: (method) => backend.rpcCalls.filter((call) => call.method === method),
     close: () => app?.close(),
   };

@@ -15,6 +15,7 @@ import { EmptyState } from "@tavrix/components/empty-state";
 import { Loading, Skeleton } from "@tavrix/components/skeleton";
 import { StatCard } from "@tavrix/components/stat-card";
 import { TextField } from "@tavrix/components/text-field";
+import Link from "next/link";
 import { useMemo, useState } from "react";
 import { TESTID } from "../../../scripts/testids.ts";
 import { ConfirmGate, MACHINE_LOOK, toast } from "@/components/kit";
@@ -22,10 +23,13 @@ import { hostsConnected } from "@/lib/client/fleet-counts";
 import { type HostHealth, hostKey } from "@/lib/client/machines";
 import { type MachineTableRow, machineTableRows, rowHealth } from "@/lib/client/machines-table";
 import { type MessageKey, useT } from "@/lib/i18n";
-import type { HostSession } from "@/lib/client/hosts";
+import { type HostSession, useHost } from "@/lib/client/hosts";
 import { lastSeenLine, machineShortLabel, STATE_WORD } from "@/ui/explorer/labels";
 import { connectSaved, disconnectHost, forgetSaved, retryHost, useMachineSources } from "@/ui/explorer/useMachineSources";
+import { ConnectionDialog } from "./ConnectionDialog.tsx";
 import { FleetSection } from "./FleetSection.tsx";
+import { HealthSection } from "./HealthSection.tsx";
+import { PairingsSection } from "./PairingsSection.tsx";
 import { HerdrSection } from "./HerdrSection.tsx";
 import { useGateRoster } from "@/ui/machines/useGateRoster";
 
@@ -48,12 +52,16 @@ function rowName(row: MachineTableRow, t: ReturnType<typeof useT>["t"]): string 
   return row.kind === "gate" ? row.host.label : machineShortLabel(row.node, t);
 }
 
-export function MachinesScreen({ onPair }: { onPair?: () => void }) {
+export function MachinesScreen() {
   const { t } = useT();
   const sources = useMachineSources();
+  const activeHost = useHost();
   const roster = useGateRoster(sources.saved);
   const [query, setQuery] = useState("");
   const [forgetting, setForgetting] = useState<MachineTableRow | null>(null);
+  // The dialog is opened here, in the client screen: a server page cannot hand this screen a function.
+  const [pairing, setPairing] = useState(false);
+  const onPair = (): void => setPairing(true);
 
   const rows = useMemo(() => machineTableRows(sources.nodes, sources.rows), [sources.nodes, sources.rows]);
   const needle = query.trim().toLowerCase();
@@ -88,7 +96,7 @@ export function MachinesScreen({ onPair }: { onPair?: () => void }) {
           <h1 className="text-2xl font-semibold">{t("view.machines")}</h1>
           <p className="text-sm opacity-70">{t("machines.desc")}</p>
         </div>
-        <Button data-testid={TESTID.machines.pair} variant="primary" onClick={onPair} disabled={!onPair}>{t("machines.pairHost")}</Button>
+        <Button data-testid={TESTID.machines.pair} variant="primary" onClick={onPair}>{t("machines.pairHost")}</Button>
       </header>
 
       <section data-testid={TESTID.machines.stats} aria-label={t("machines.status")} className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -113,7 +121,7 @@ export function MachinesScreen({ onPair }: { onPair?: () => void }) {
         </Loading>
       ) : shown.length === 0 ? (
         <div data-testid={TESTID.machines.empty}>
-          <EmptyState title={t("machines.empty")} action={onPair && <Button variant="secondary" onClick={onPair}>{t("machines.pairHost")}</Button>} />
+          <EmptyState title={t("machines.empty")} action={<Button variant="secondary" onClick={onPair}>{t("machines.pairHost")}</Button>} />
         </div>
       ) : (
         <ul data-testid={TESTID.machines.table} aria-label={t("machines.tableAria")} className="flex flex-col gap-2">
@@ -133,7 +141,9 @@ export function MachinesScreen({ onPair }: { onPair?: () => void }) {
                 className={`flex flex-wrap items-center gap-3 rounded-lg border border-[var(--aui-border)] p-3 ${cachedOnly ? "opacity-70" : ""}`}
               >
                 <div className="min-w-0 flex-1">
-                  <h2 data-testid={TESTID.machines.rowName} className="truncate text-base font-medium">{rowName(row, t)}</h2>
+                  <h2 data-testid={TESTID.machines.rowName} className="truncate text-base font-medium">
+                    {node ? <Link href={`/machines/${encodeURIComponent(node.id)}`} className="underline-offset-2 hover:underline" aria-label={t("explorer4.detail.openDetail", { name: rowName(row, t) })}>{rowName(row, t)}</Link> : rowName(row, t)}
+                  </h2>
                   <p data-testid={TESTID.machines.rowLine} className="truncate text-sm opacity-70">
                     {node ? (cachedOnly ? `${t("machines.cached")} · ${lastSeenLine(node, t)}` : node.address ?? t(STATE_WORD[node.state])) : t("machines.gate.notPaired")}
                   </p>
@@ -151,9 +161,12 @@ export function MachinesScreen({ onPair }: { onPair?: () => void }) {
         </ul>
       )}
 
+      <PairingsSection />
+      <HealthSection host={activeHost} hostName={activeHost.name || sources.active.where} />
       <FleetSection />
       <HerdrSection />
 
+      <ConnectionDialog open={pairing} onOpenChange={setPairing} />
       <ConfirmGate
         open={forgetting !== null}
         onOpenChange={(open) => { if (!open) setForgetting(null); }}
