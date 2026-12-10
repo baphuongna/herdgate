@@ -21,7 +21,6 @@ import { DialogHostProvider, useDialogHost } from "@/components/DialogHost";
 import { SetupGuideDialog, guidePending } from "@/components/SetupGuide";
 import { TerminalPane } from "@/components/TerminalPane";
 import { TipsPanel } from "@/components/TipsPanel";
-import { ViewSkeleton } from "@/components/ViewSkeleton";
 import { MachineExplorer } from "@/components/explorer/MachineExplorer";
 import { useFleetStates } from "@/components/explorer/useMachineSources";
 import { StatusBar, statusBarPref, toggleStatusBar } from "@/components/workbench-ops/StatusBar";
@@ -31,7 +30,7 @@ import { displayTitle } from "@/lib/model";
 import { HostProvider, hosts, useHost, useHosts, useHostState, useSession, type HostId, hostLabelOf } from "@/lib/client/hosts";
 import { bootFleet, syncFleet } from "@/lib/client/fleet-boot";
 import { adoptMachineCredentials } from "@/lib/client/credential-sync";
-import { HostMenu, Notices, Sheet, toast, Toaster, type HostMenuItem } from "@/components/kit";
+import { HostMenu, Notices, Sheet, toast, Toaster, ViewSkeleton, type HostMenuItem } from "@/components/kit";
 import { formatRoute, parseRoute, sameRoute } from "@/lib/client/route";
 import { AwaySummary } from "@/components/feedback/AwaySummary";
 import { ExpiryBanner } from "@/components/feedback/ExpiryBanner";
@@ -697,7 +696,8 @@ export function App() {
       </header>
 
       <main ref={workbench} tabIndex={-1} className="flex min-h-0 min-w-0 flex-col overflow-hidden outline-none">
-        <Suspense fallback={<ViewSkeleton />}>
+        {/* 10/12 W1: the fallback carries the shape of the view that is loading, named for screen readers. */}
+        <Suspense fallback={<ViewSkeleton view={view} label={viewItems.find((item) => item.value === view)?.label ?? "Herdview"} />}>
           {view === "workspaces" ? (
             <ResizablePanelGroup direction="horizontal" className="min-h-0 flex-1" data-explorer-hidden={compact || !sidebarOpen || undefined}>
               <ResizablePanel id="hv-explorer" defaultSize={explorerSize()} minSize={19} maxSize={42} className="flex min-h-0 flex-col">

@@ -299,11 +299,14 @@ export function MachinesTable(props: MachinesTableProps) {
                     {primary && (
                       <Button variant={row.kind === "node" && row.node.kind === "saved" ? "primary" : "secondary"} size="sm" onClick={primary.onSelect}>{primary.label}</Button>
                     )}
-                    {moreMenu(row, label)}
-                    <Button variant="ghost" size="sm" aria-label={t("machines.moveUpAria", { label })} icon={<ArrowUp size={13} aria-hidden="true" />}
-                      disabled={index === 0} onClick={() => props.onSetOrder(moveRow(drawn, props.order, row.key, -1))} />
-                    <Button variant="ghost" size="sm" aria-label={t("machines.moveDownAria", { label })} icon={<ArrowDown size={13} aria-hidden="true" />}
-                      disabled={index === drawn.length - 1} onClick={() => props.onSetOrder(moveRow(drawn, props.order, row.key, 1))} />
+                    {/* W4 2026-12-10: ⋯ ↑ ↓ là một cụm — khi hàng chật, nút chính xuống dòng riêng, cụm không bị xé. */}
+                    <span className="hv-s6-row-icons">
+                      {moreMenu(row, label)}
+                      <Button variant="ghost" size="sm" aria-label={t("machines.moveUpAria", { label })} icon={<ArrowUp size={13} aria-hidden="true" />}
+                        disabled={index === 0} onClick={() => props.onSetOrder(moveRow(drawn, props.order, row.key, -1))} />
+                      <Button variant="ghost" size="sm" aria-label={t("machines.moveDownAria", { label })} icon={<ArrowDown size={13} aria-hidden="true" />}
+                        disabled={index === drawn.length - 1} onClick={() => props.onSetOrder(moveRow(drawn, props.order, row.key, 1))} />
+                    </span>
                   </span>
                 </div></td>
                 <td className="hv-s6-td-panes">{panesCell(row)}</td>

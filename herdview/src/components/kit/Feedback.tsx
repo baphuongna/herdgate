@@ -35,11 +35,12 @@ function EmptyIllustration({ art }: { art: EmptyArt }) {
   }
 }
 
-export function Empty({ message, text, action, art, testId }: { message: string; text?: string; action?: ReactNode; art?: EmptyArt; testId?: string }) {
+export function Empty({ message, text, action, art, compact, testId }: { message: string; text?: string; action?: ReactNode; art?: EmptyArt; compact?: boolean; testId?: string }) {
   return (
     <EmptyState
       className="hv-empty"
       data-art={art}
+      data-compact={compact ? "" : undefined}
       bare={art == null}
       tall={art != null}
       icon={art == null ? null : <span className="hv-empty__art" aria-hidden="true"><EmptyIllustration art={art} /></span>}

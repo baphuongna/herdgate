@@ -3,6 +3,10 @@
  * của pane, cây mở sẵn tới thư mục của pane. Đọc/ghi qua adapter herdview (adapter/fs.ts), chỉ trong
  * worktree Herdr liệt kê; cả đọc cũng cần scope act (xem protocol/fs.ts).
  *
+ * Đường dẫn mở ra thành mảnh bánh mì (`Crumbs` của kit — recipe 24, `breadcrumb` của Tavrix; W2 2026-12-10):
+ * đầu sidebar nói thư mục đang đứng (nơi file mới sẽ vào), thanh editor nói đường dẫn của file; bấm một mẩu
+ * mở thư mục đó trong cây.
+ *
  * Trạng thái (thư mục đang mở, file, chỗ sửa dở) sống trong filesMemory, nên về terminal rồi quay
  * lại tab vẫn thấy y nguyên. Mọi việc làm mất chỗ sửa dở (mở file khác, tải lại) đều hỏi trước.
  * Điện thoại: một cột — cây, hoặc editor có nút quay về cây.
@@ -11,7 +15,7 @@ import { useEffect, useState } from "react";
 import { ArrowLeft, FilePlus, RefreshCw, RotateCcw, Save } from "lucide-react";
 import "@/styles/git.css";
 import "@/styles/files.css";
-import { ConfirmDialog, Empty, ErrorState, Loading } from "@/components/kit";
+import { ConfirmDialog, Crumbs, Empty, ErrorState, Loading } from "@/components/kit";
 import { useT } from "@/lib/i18n";
 import { useHost } from "@/lib/client/hosts";
 import { ancestorsOf, isDirty, lineCount, parentOf } from "@/lib/client/files";
@@ -72,12 +76,19 @@ export function FilesView({ root, startDir, workspaceId, cwd }: FilesViewProps) 
   const folderListing = listings[folder];
   const taken = folderListing?.phase === "ready" ? folderListing.data.entries.map((entry) => entry.name) : [];
   const rootName = root.replaceAll("\\", "/").split("/").filter(Boolean).pop() ?? root;
+  /** Mở một thư mục từ mảnh bánh mì: cây mở sẵn tới đó, như khi bấm ngay trong cây. */
+  const openFolder = (rel: string): void => {
+    setFolder(rel);
+    setExpanded((prev) => [...new Set([...prev, ...ancestorsOf(rel)])]);
+  };
+  const namesOf = (rel: string): string[] => rel.split("/").filter(Boolean);
+  const openFileName = editor.file === null ? null : (namesOf(editor.file).pop() ?? editor.file);
 
   return (
     <section className="hv-files" data-open={editor.file !== null || undefined} aria-label={t("files.title")} data-testid="files-view">
       <aside className="hv-files__side">
         <header className="hv-files__sidebar">
-          <span className="hv-files__root" title={root}>{rootName}</span>
+          <Crumbs root={rootName} rootTitle={root} folder={namesOf(folder)} onOpen={openFolder} ariaLabel={t("files.folderPath")} testId="files-crumbs" />
           <Btn aria-label={t("files.newFile")} title={t("files.newFile")} onClick={() => setCreating(true)} data-testid="files-new">
             <FilePlus size={14} aria-hidden="true" />
           </Btn>
@@ -119,7 +130,16 @@ export function FilesView({ root, startDir, workspaceId, cwd }: FilesViewProps) 
                 <ArrowLeft size={14} aria-hidden="true" />
                 {t("files.backToTree")}
               </Btn>
-              <span className="hv-files__path" title={editor.file} data-testid="files-path">{editor.file}</span>
+              <Crumbs
+                root={rootName}
+                rootTitle={root}
+                folder={namesOf(parentOf(editor.file))}
+                file={openFileName}
+                onOpen={openFolder}
+                ariaLabel={t("files.filePath")}
+                maxItems={8}
+                testId="files-path"
+              />
               {dirty && <span className="hv-files__badge" data-testid="files-unsaved">{t("files.unsaved")}</span>}
               {editor.opened && <span className="hv-git-dir">{t("files.lines", { n: lineCount(editor.text) })} · {editor.opened.eol === "\r\n" ? "CRLF" : "LF"}</span>}
               <Btn aria-label={t("files.revert")} title={t("files.revert")} disabled={editor.loading} onClick={() => request({ kind: "reload" })} data-testid="files-reload">

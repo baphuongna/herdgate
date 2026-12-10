@@ -77,8 +77,10 @@ function Body({ load, online, selected, onOpen }: { load: ReleaseLoad; online: b
   if (load.phase === "error") return <ErrorState what={t("ux.release.historyError")} why={load.message} testId="release-history-error" />;
   const { page } = load;
   // §4 `empty`: không có nguồn ở host này — nói đúng thế, không gợi ý tạo tag và không giả lập tổng.
+  // Một dòng gọn (kit `Empty compact`, W2 2026-12-10): khối này nằm trên danh sách commit, một thẻ cao sẽ đẩy
+  // cả lịch sử xuống một màn hình — nhất là trên phone.
   if (page.source === "missing" || page.records.length === 0) {
-    return <Empty message={t("ux.release.empty")} text={t("ux.release.emptyHint")} testId="release-history-empty" />;
+    return <Empty compact message={t("ux.release.empty")} text={t("ux.release.emptyHint")} testId="release-history-empty" />;
   }
   return (
     <>

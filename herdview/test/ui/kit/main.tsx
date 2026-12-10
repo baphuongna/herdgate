@@ -28,7 +28,7 @@ import "../../../src/styles/kit.css";
 import { applyLang, setLang, useT } from "../../../src/lib/i18n.ts";
 import {
   Composer, ContextMenu, DecisionCard, Dialog, Empty, ErrorState, FilterMenu, Loading, Menu, Peek, Row, RowAction,
-  SectionHeader, Segmented, Sheet, Spinner, StatusPill, Toaster, useToast,
+  CommitList, Crumbs, SectionHeader, Segmented, Sheet, Spinner, StatusPill, Toaster, useToast, ViewSkeleton,
 } from "../../../src/components/kit/index.ts";
 
 function KitPage() {
@@ -205,6 +205,7 @@ function KitPage() {
       {/* 12 — Feedback */}
       <Empty message="No panes match the filter." action={<button type="button" data-testid="kit-empty-action">New space</button>} testId="kit-empty" />
       <Empty art="quiet" message="No agent is running." text="Start one from the Workbench; it shows up here on its own." testId="kit-empty-art" />
+      <Empty compact message="No release evidence on this host." text="The proof store has no record yet. Nothing here creates a tag or starts a release." testId="kit-empty-compact" />
       <ErrorState
         testId="kit-error"
         what="The bridge is offline."
@@ -214,6 +215,22 @@ function KitPage() {
       <span data-testid="kit-error-retry">{errorRetry}</span>
       <Loading rows={3} testId="kit-loading" />
       <Spinner testId="kit-spinner" />
+
+      {/* 22 — ViewSkeleton */}
+      <ViewSkeleton view="agents" label="Agents" testId="kit-view-skeleton" />
+
+      {/* 23 — CommitList */}
+      <CommitList
+        items={[
+          { hash: "a1b2c3d4e5f6", subject: "feat(agents): a lane for waiting", author: "Bom", at: 0, refs: ["HEAD -> main", "tag: v1.0.0"] },
+          { hash: "0f0e0d0c0b0a", subject: "herdview: W2 — the commit list on the kit's row, with the kind pill, the author's colour and the refs as chips", author: "hv-s7a worker", at: 0, refs: ["origin/main"] },
+          { hash: "1111111222222", subject: "docs: a page", author: "agent", agent: true, at: 0, refs: [] },
+        ]}
+        selected="0f0e0d0c0b0a" onPick={() => {}} age={() => "3 hours ago"} ariaLabel="Commits" testId="kit-commit-list"
+      />
+
+      {/* 24 — Crumbs */}
+      <Crumbs root="herdgate" folder={["src", "components", "kit"]} file="Row.tsx" onOpen={() => {}} ariaLabel="Path" testId="kit-crumbs" />
     </main>
   );
 }

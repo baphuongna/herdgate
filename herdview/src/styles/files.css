@@ -22,14 +22,6 @@
   padding: var(--hv-space-xs) var(--hv-space-sm);
   border-bottom: 1px solid var(--aui-border);
 }
-.hv-files__root {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-weight: 600;
-}
 .hv-files__tree { flex: 1; min-height: 0; overflow: auto; padding: var(--hv-space-3xs) 0; }
 .hv-files__new {
   display: grid;
@@ -46,17 +38,6 @@
   gap: var(--hv-space-xs);
   padding: var(--hv-space-xs) var(--hv-space-sm);
   border-bottom: 1px solid var(--aui-border);
-}
-.hv-files__path {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  direction: rtl; /* đường dẫn dài: cắt phần đầu, luôn thấy tên file */
-  text-align: left;
-  font-family: var(--aui-font-mono, ui-monospace, monospace);
-  font-size: 0.8125rem;
 }
 .hv-files__badge {
   padding: 0 var(--hv-space-3xs);

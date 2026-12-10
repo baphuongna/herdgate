@@ -683,6 +683,34 @@
   max-width: 100%;
   max-height: 100%;
 }
+/* `compact` (2026-12-10, W2): one quiet line for a block that is only one part of a page — Git › History before
+   the host has a release store. The sentence and its gloss sit side by side, start-aligned, and the commit list
+   below keeps its place instead of starting a screen lower. */
+.hv-empty[data-compact] {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: flex-start;
+  gap: 0 var(--hv-space-xs);
+  padding: var(--hv-space-xs) 0;
+  font-size: 0.8125rem;
+  line-height: 20px;
+  text-align: start;
+}
+.hv-empty[data-compact] .ui-estc__title {
+  font-weight: 600;
+}
+.hv-empty[data-compact] .ui-estc__text {
+  max-width: none;
+  margin: 0;
+  font-size: 0.75rem;
+  line-height: 20px;
+  text-wrap: pretty;
+}
+.hv-empty[data-compact] .ui-estc__action {
+  justify-content: flex-start;
+  margin: 0;
+}
 
 /* ---- recipe 19: Notices sit above content, never over the terminal */
 .hv-notices {
@@ -797,3 +825,288 @@
 .hv-subagent-tree .ui-agtc__top .ui-agtc__status[data-status="failed"]::after { content: var(--hv-agt-failed); }
 .hv-subagent-tree .ui-agtc__top .ui-agtc__status[data-status="stopped"]::after { content: var(--hv-agt-stopped); }
 .hv-subagent-tree .ui-agtc__cost:empty, .hv-subagent-tree .ui-agtc__amount:empty { display: none; }
+
+/* ---- recipe 22: ViewSkeleton — a lazy view's shape while its chunk loads (ViewSkeleton.tsx).
+   Each shape repeats the view's own frame: Agents' 80 rem column with a bar, chips and three lanes; Machines'
+   60 rem column with the head, three cards and the roster; Insights' tab bar, numbers and two columns; Catalog's
+   list column and detail. Padding follows the views (agents s4.css, machines s6.css, insights insights.css). The
+   vendor Loading fades the shapes in 150 ms late, so nothing shows for a chunk that lands at once. */
+.hv-vsk {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--hv-space-sm);
+  min-height: 0;
+  overflow: hidden;
+}
+.hv-vsk[data-view="agents"] { width: 100%; max-width: 80rem; margin: 0 auto; padding: var(--hv-space-sm); }
+.hv-vsk[data-view="insights"] { padding: 0; }
+.hv-vsk[data-view="catalog"] { padding: 0; }
+.hv-vsk__bar,
+.hv-vsk__head,
+.hv-vsk__tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--hv-space-xs);
+}
+.hv-vsk__chips { display: flex; flex-wrap: wrap; gap: var(--hv-space-2xs); }
+.hv-vsk__lanes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: start;
+  gap: var(--hv-space-sm);
+}
+.hv-vsk__lane,
+.hv-vsk__panel,
+.hv-vsk__card,
+.hv-vsk__detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--hv-space-xs);
+  padding: var(--hv-space-sm);
+  border: 1px solid var(--aui-border);
+  border-radius: var(--aui-radius, 10px);
+}
+.hv-vsk__lane > .ui-sklc { margin-bottom: var(--hv-space-3xs); }
+.hv-vsk__agent {
+  display: flex;
+  flex-direction: column;
+  gap: var(--hv-space-3xs);
+  padding: var(--hv-space-sm);
+  border: 1px solid var(--aui-border);
+  border-radius: var(--aui-radius-sm, 8px);
+}
+.hv-vsk__narrow {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--hv-space-sm);
+  width: 100%;
+  max-width: 60rem;
+  margin: 0 auto;
+  padding: var(--hv-space-md);
+}
+.hv-vsk__head { justify-content: space-between; }
+.hv-vsk__stack { display: flex; flex-direction: column; gap: var(--hv-space-3xs); }
+.hv-vsk__cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--hv-space-xs);
+}
+.hv-vsk__card { gap: var(--hv-space-2xs); }
+.hv-vsk__table { display: flex; flex-direction: column; gap: var(--hv-space-xs); margin-top: var(--hv-space-2xs); }
+.hv-vsk__tr {
+  display: grid;
+  grid-template-columns: minmax(10rem, 2fr) minmax(6rem, 1fr) minmax(12rem, 3fr);
+  align-items: center;
+  gap: var(--hv-space-md);
+  padding: var(--hv-space-xs) var(--hv-space-2xs);
+  border-bottom: 1px solid var(--aui-border);
+}
+.hv-vsk__tr--head { border-bottom-width: 2px; }
+.hv-vsk[data-view="insights"] > .hv-vsk__tabs {
+  flex: none;
+  min-height: 44px;
+  padding: var(--hv-space-xs) var(--hv-space-md);
+  border-bottom: 1px solid var(--aui-border);
+}
+.hv-vsk__kpis {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--hv-space-md) var(--hv-space-lg);
+  padding: var(--hv-space-md) var(--hv-space-md) 0;
+}
+.hv-vsk__kpi { display: flex; flex-direction: column; align-items: flex-start; gap: var(--hv-space-3xs); }
+.hv-vsk__two {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2.4fr);
+  gap: var(--hv-space-md);
+  padding: var(--hv-space-md);
+}
+.hv-vsk__panel { min-height: 9rem; }
+.hv-vsk__catalog {
+  display: grid;
+  flex: 1;
+  grid-template-columns: clamp(16rem, 30%, 24rem) minmax(0, 1fr);
+  min-height: 0;
+}
+.hv-vsk__list { display: flex; flex-direction: column; gap: var(--hv-space-xs); padding: var(--hv-space-md); }
+.hv-vsk__item { display: flex; flex-direction: column; gap: var(--hv-space-3xs); padding: var(--hv-space-sm) 0; }
+.hv-vsk__detail { justify-content: flex-start; margin: var(--hv-space-md); border: 0; padding: 0; }
+.hv-vsk[data-view="workspaces"] { flex-direction: row; padding: var(--hv-space-sm); }
+.hv-vsk__workbench { display: grid; flex: 1; grid-template-columns: minmax(12rem, 24%) minmax(0, 1fr); gap: var(--hv-space-sm); min-height: 0; }
+.hv-vsk__explorer,
+.hv-vsk__pane { display: flex; flex-direction: column; gap: var(--hv-space-2xs); padding: var(--hv-space-sm); border: 1px solid var(--aui-border); border-radius: var(--aui-radius, 10px); }
+
+@media (max-width: 559.98px) {
+  .hv-vsk[data-view="agents"],
+  .hv-vsk__narrow { padding: var(--hv-space-xs); }
+  .hv-vsk__lanes,
+  .hv-vsk__cards,
+  .hv-vsk__two { grid-template-columns: minmax(0, 1fr); }
+  .hv-vsk__cards { max-height: 11rem; overflow: hidden; }
+  .hv-vsk__catalog { grid-template-columns: minmax(0, 1fr); }
+  .hv-vsk__detail { display: none; }
+  .hv-vsk__kpis { justify-content: flex-start; gap: var(--hv-space-md); }
+  .hv-vsk__tr { grid-template-columns: minmax(8rem, 2fr) minmax(4rem, 1fr); }
+  .hv-vsk__tr > .ui-sklc:last-child { display: none; }
+  .hv-vsk[data-view="workspaces"] { flex-direction: column; padding: var(--hv-space-xs); }
+  .hv-vsk__workbench { grid-template-columns: minmax(0, 1fr); }
+  .hv-vsk__explorer { display: none; }
+}
+
+/* ---- recipe 23: CommitList — two-line commit rows on the kit's row line (CommitList.tsx).
+   Line 1 (16 px): the author mark (16 px, hue hashed from the name; the bot mark for an agent) and the subject in
+   one uncut line. Line 2 (18 px, the chips' height), indented under the subject: author · age · short hash, the
+   ref chips, the kind pill. 2 px above and below: a row is 40 px fine — the kit's own coarse line, spent on the
+   second reading — and 48 px coarse. The hairline behind the marks is the trail; a hovered or open row's own
+   fill covers it. The row carries the kit row's face itself (it does not sit inside `.hv-row`): start-aligned,
+   the 2 px focus ring inside, the hit area extended into the gutter on coarse frames. */
+:root { --hv-kit-cmt: 40px; }
+@media (pointer: coarse) {
+  :root { --hv-kit-cmt: 48px; }
+}
+:root[data-touch="1"] { --hv-kit-cmt: 48px; }
+.hv-cmt {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--hv-space-3xs);
+  min-width: 0;
+}
+.hv-cmt::before {
+  content: "";
+  position: absolute;
+  top: 20px;
+  bottom: 20px;
+  left: 15.5px;
+  width: 1px;
+  background: var(--aui-border);
+  pointer-events: none;
+}
+.hv-cmt__row {
+  position: relative;
+  display: block;
+  flex: none;
+  width: 100%;
+  height: auto;
+  min-height: var(--hv-kit-cmt);
+  padding-inline: var(--hv-space-xs);
+  padding-block: calc((var(--hv-kit-cmt) - 36px) / 2);
+  border-radius: var(--aui-radius-sm);
+  text-align: start;
+  white-space: normal;
+  cursor: pointer;
+  overflow: visible;
+}
+.hv-cmt__row:hover,
+.hv-cmt__row[aria-selected="true"] {
+  background: var(--aui-subtle);
+}
+.hv-cmt__row:focus-visible {
+  outline: 2px solid var(--aui-focus);
+  outline-offset: -2px;
+}
+.hv-cmt__row::before {
+  content: "";
+  position: absolute;
+  inset: var(--hv-kit-row-hit, 0) 0;
+}
+.hv-cmt__row .ui-buttonc__label {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--hv-space-3xs);
+  width: 100%;
+  min-width: 0;
+}
+.hv-cmt__line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.hv-cmt__line--meta {
+  flex-wrap: wrap;
+  gap: var(--hv-space-2xs);
+  min-height: 18px;
+  padding-left: 22px;
+  font-size: var(--hv-text-micro);
+  color: var(--aui-muted);
+}
+.hv-cmt__line:not(.hv-cmt__line--meta) { min-height: 16px; }
+.hv-cmt__mark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1;
+  color: hsl(var(--hv-cmt-hue) 80% 88%);
+  background: hsl(var(--hv-cmt-hue) 38% 34%);
+}
+.hv-cmt__mark[data-agent] {
+  color: var(--aui-ink);
+  background: var(--aui-surface);
+  box-shadow: inset 0 0 0 1px var(--aui-border-strong);
+}
+.hv-cmt__subject {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: round(var(--hv-text-label), 1px);
+  font-weight: 500;
+}
+.hv-cmt__kind { flex: none; }
+.hv-cmt__author {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  max-width: 14rem;
+  color: var(--aui-ink);
+}
+.hv-cmt__hash,
+.hv-cmt__ref {
+  font-family: var(--aui-font-mono, ui-monospace, monospace);
+}
+.hv-cmt__ref { flex: none; }
+
+/* ---- recipe 24: Crumbs — the vendor trail at the kit's reading size, filling the bar it sits in (Crumbs.tsx).
+   The "…" and its menu keep the vendor's face; the current crumb may shorten like the others on a narrow bar, so
+   the trail never pushes the bar's buttons out. In the Files editor bar the open file reads in mono, like the
+   path it replaces. */
+.hv-crumbs {
+  flex: 1;
+  font-size: round(var(--hv-text-label), 1px);
+  line-height: 20px;
+}
+.hv-crumbs .ui-bcrc__current .ui-bcrc__label {
+  max-width: 100%;
+}
+.hv-files__bar .hv-crumbs .ui-bcrc__current .ui-bcrc__label {
+  font-family: var(--aui-font-mono, ui-monospace, monospace);
+}
+/* A phone's editor bar has room for the file's name and little else: the line/EOL reading steps aside, and a
+   trail that is already folded down to "… › name" drops its root's text (the folder icon stays, still named for
+   assistive tech) and the "…" — the "All files" button beside it is the way back on this frame. */
+@media (max-width: 559.98px) {
+  .hv-files__bar > .hv-git-dir { display: none; }
+  .hv-files__bar .hv-crumbs[data-tight] .ui-bcrc__item:has(> .ui-bcrc__more),
+  .hv-files__bar .hv-crumbs[data-tight] .ui-bcrc__item:has(> .ui-bcrc__more) + .ui-bcrc__sep { display: none; }
+  .hv-files__bar .hv-crumbs[data-tight] .ui-bcrc__item:first-child .ui-bcrc__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}

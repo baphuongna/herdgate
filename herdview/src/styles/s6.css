@@ -156,9 +156,11 @@
   color: var(--aui-muted);
 }
 
-.hv-s6-table th:nth-child(1) { width: 32%; }
-.hv-s6-table th:nth-child(2) { width: 22%; }
-.hv-s6-table th:nth-child(3) { width: 46%; }
+/* W4 (2026-12-10): cột Trạng thái đủ cho "Open Workbench" + ⋯ ↑ ↓ trên một dòng ở 60 rem — trước đây 22% xé
+   cụm dấu mũi tên, ↓ rơi xuống dòng thứ hai của hàng "Local host". */
+.hv-s6-table th:nth-child(1) { width: 30%; }
+.hv-s6-table th:nth-child(2) { width: 26%; }
+.hv-s6-table th:nth-child(3) { width: 44%; }
 
 .hv-s6-tr > td {
   padding: var(--hv-space-2xs) var(--hv-space-xs);
@@ -222,6 +224,14 @@
 .hv-s6-row-actions {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
+  gap: var(--hv-space-3xs);
+}
+/* ⋯ ↑ ↓ đi cùng nhau: một cụm không xuống dòng giữa chừng (khung hẹp: nút chính một dòng, cụm một dòng). */
+.hv-s6-row-icons {
+  display: inline-flex;
+  flex: none;
+  flex-wrap: nowrap;
   align-items: center;
   gap: var(--hv-space-3xs);
 }

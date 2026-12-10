@@ -34,3 +34,6 @@ export { AgentBoard, boardLane, boardWords, groupOf, toAgentTask, recheckingStat
 export { SelectableAgentBoard, type SelectableAgentBoardProps } from "./AgentBoardSelect.tsx";
 export { SubagentTree, treeWords, type SubagentTreeProps } from "./SubagentTree.tsx";
 export { HostMenu, type HostMenuProps, type HostMenuItem, type HostMenuTone } from "./HostMenu.tsx";
+export { ViewSkeleton, type ViewSkeletonProps, type SkeletonView } from "./ViewSkeleton.tsx";
+export { CommitList, commitKind, commitScope, authorHue, authorInitials, splitRefs, type CommitListProps, type CommitItem, type CommitKind, type CommitRefs } from "./CommitList.tsx";
+export { Crumbs, pathOf, type CrumbsProps } from "./Crumbs.tsx";

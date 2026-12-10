@@ -404,10 +404,49 @@ const feedback = (frame) => frame.eval(() => ({
     errorParts: document.querySelector('[data-testid="kit-error"]').children.length,
     skeletons: [...document.querySelector('[data-testid="kit-loading"]').children].map((el) => el.offsetHeight),
     spinner: document.querySelector('[data-testid="kit-spinner"]').getAttribute("role"),
+    // 22 — ViewSkeleton: one status for the whole view, every shape silent, the Agents shape's three lanes.
+    viewSkeleton: (() => {
+      const el = document.querySelector('[data-testid="kit-view-skeleton"]');
+      return { role: el.getAttribute("role"), busy: el.getAttribute("aria-busy"), view: el.getAttribute("data-view"), named: el.getAttribute("aria-label"),
+        shapes: el.querySelectorAll(".ui-sklc").length, lanes: el.querySelectorAll(".hv-vsk__lane").length, loud: [...el.querySelectorAll("[role], button, a, input")].length };
+    })(),
+    // 23 — CommitList: a listbox of button rows, one open commit, the long subject cut by its own ellipsis.
+    commitList: (() => {
+      const list = document.querySelector('[data-testid="kit-commit-list"]');
+      const rows = [...list.querySelectorAll('[role="option"]')];
+      return { role: list.getAttribute("role"), rows: rows.length, selected: rows.filter((row) => row.getAttribute("aria-selected") === "true").length,
+        tabStops: rows.filter((row) => row.tabIndex === 0).length, kinds: list.querySelectorAll(".hv-cmt__kind").length, chips: list.querySelectorAll(".hv-cmt__ref").length,
+        agent: list.querySelectorAll(".hv-cmt__mark[data-agent]").length, fits: rows.every((row) => row.scrollWidth <= row.clientWidth + 1),
+        heights: rows.map((row) => Math.round(row.getBoundingClientRect().height)) };
+    })(),
+    // 12 — Empty compact: start-aligned, two text lines tall on this column (16 px padding + 2 × 20 px).
+    emptyCompact: (() => {
+      const root = document.querySelector('[data-testid="kit-empty-compact"]');
+      const box = root.getBoundingClientRect();
+      const title = root.querySelector(".ui-estc__title").getBoundingClientRect();
+      const text = root.querySelector(".ui-estc__text").getBoundingClientRect();
+      // Start-aligned, the gloss beside the sentence when the column allows and under it otherwise, and no taller
+      // than its own text lines plus 16 px of padding: never the tall centred card of the regular empty state.
+      return { start: Math.round(title.left - box.left), after: title.left < text.left || text.top >= title.bottom - 2, height: Math.round(box.height), textLines: Math.round((text.bottom - title.top) / 20) };
+    })(),
+    // 24 — Crumbs: a named nav; every crumb but the last is a button; the last is the current page, whole on screen.
+    // Five crumbs on maxItems 4: one (src) sits behind the …; the other four fit this column at both sizes.
+    crumbs: (() => {
+      const nav = document.querySelector('[data-testid="kit-crumbs"]');
+      const current = nav.querySelector('[aria-current="page"]');
+      const label = current.querySelector(".ui-bcrc__label");
+      return { tag: nav.tagName.toLowerCase(), label: nav.getAttribute("aria-label"), crumbs: nav.querySelectorAll("button.ui-bcrc__link, .ui-bcrc__current").length,
+        buttons: nav.querySelectorAll("button.ui-bcrc__link").length, more: nav.querySelectorAll(".ui-bcrc__more").length, current: current.textContent, tight: nav.hasAttribute("data-tight"),
+        whole: label.scrollWidth <= label.clientWidth + 1, overflow: nav.scrollWidth - nav.clientWidth };
+    })(),
     pageOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
     nestedButtons: document.querySelectorAll("button button").length,
   }));
-  assert.deepEqual(await feedback(page), { emptyActions: 1, errorParts: 3, skeletons: [26, 26, 26], spinner: "status", pageOverflow: 0, nestedButtons: 0 });
+  assert.deepEqual(await feedback(page), { emptyActions: 1, errorParts: 3, skeletons: [26, 26, 26], spinner: "status",
+    commitList: { role: "listbox", rows: 3, selected: 1, tabStops: 1, kinds: 3, chips: 3, agent: 1, fits: true, heights: [40, 40, 40] },
+    emptyCompact: { start: 0, after: true, height: 56, textLines: 2 },
+    crumbs: { tag: "nav", label: "Path", crumbs: 4, buttons: 3, more: 1, current: "Row.tsx", tight: false, whole: true, overflow: 0 },
+    viewSkeleton: { role: "status", busy: "true", view: "agents", named: "Agents", shapes: 21, lanes: 3, loud: 0 }, pageOverflow: 0, nestedButtons: 0 });
   assert.deepEqual(await emptyArt(page), EMPTY_ART, "the illustration fills the icon cell and the sentence follows it");
   {
     const seen = await filterProbe(page);
@@ -510,7 +549,13 @@ const feedback = (frame) => frame.eval(() => ({
   const phoneIcons = await iconAudit(phone);
   assert.ok(phoneIcons.iconOnly > 0, "the phone audit saw icon-only buttons");
   assert.deepEqual(phoneIcons.unnamed, [], `every phone icon-only button names itself: ${JSON.stringify(phoneIcons.unnamed)}`);
-  assert.deepEqual(await feedback(phone), { emptyActions: 1, errorParts: 3, skeletons: [40, 40, 40], spinner: "status", pageOverflow: 0, nestedButtons: 0 });
+  assert.deepEqual(await feedback(phone), { emptyActions: 1, errorParts: 3, skeletons: [40, 40, 40], spinner: "status",
+    viewSkeleton: { role: "status", busy: "true", view: "agents", named: "Agents", shapes: 21, lanes: 3, loud: 0 },
+    // On 390 the long row's chips wrap below its meta instead of squeezing the subject: that row is 70, the others 48.
+    commitList: { role: "listbox", rows: 3, selected: 1, tabStops: 1, kinds: 3, chips: 3, agent: 1, fits: true, heights: [48, 70, 48] },
+    // On 390 the gloss wraps under the sentence and runs to two lines of its own: three text lines, still start-aligned.
+    emptyCompact: { start: 0, after: true, height: 76, textLines: 3 },
+    crumbs: { tag: "nav", label: "Path", crumbs: 4, buttons: 3, more: 1, current: "Row.tsx", tight: false, whole: true, overflow: 0 }, pageOverflow: 0, nestedButtons: 0 });
   assert.deepEqual(await emptyArt(phone), EMPTY_ART, "phone: the illustration fills the icon cell and the sentence follows it");
   {
     const seen = await filterProbe(phone);
