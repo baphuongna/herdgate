@@ -231,6 +231,12 @@ try {
   await page.textClick("Diagnostics…", '[role="menuitem"]');
   await page.until((sel) => !!document.querySelector(sel), "the diagnostics dialog", 4000, DIAG);
   await delay(300); // the version and expiry fetches answer while it opens
+  // 10/12: the report dialog says which key closes it, like every other dialog (§5.4's hint row).
+  const hint = await page.eval((sel) => [...document.querySelectorAll(`${sel} .hv-dialog__hint`)].map((node) => [
+    node.querySelector("kbd .ui-kbdc__keys")?.textContent?.trim(),
+    node.querySelector(":scope > span:not(.ui-kbdc__sr)")?.textContent?.trim(),
+  ]), DIAG);
+  assert.deepEqual(hint, [["Esc", "Closes"]], "the footer carries the Esc hint");
   await page.textClick("Copy report", `${DIAG} button`);
   await page.until(() => (window.__reportWrites ?? []).length === 1, "one clipboard write", 4000);
   const report = await page.eval(() => window.__reportWrites[0]);

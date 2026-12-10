@@ -156,6 +156,7 @@ export function DiagnosticsDialog({ open, onOpenChange }: { open: boolean; onOpe
       sheet={sheet}
       testId="s3e-diagnostics"
       closeOnBackdrop
+      hints={[{ keys: "esc", label: t("kit.dialog.hint.close") }]}
       footerSecondary={
         <Button
           variant="ghost"

@@ -109,11 +109,16 @@ const hash = (p) => p.eval(() => location.hash);
 const chooser = (p) => p.eval(() => {
   const dialog = document.querySelector('[data-testid="deeplink-chooser"][open]');
   if (!dialog) return { open: false, rows: [], reason: "", sheet: false };
+  const reason = dialog.querySelector("p");
   return {
     open: true,
     sheet: dialog.classList.contains("hv-sheet"),
     title: dialog.querySelector("h2, h1")?.textContent?.trim() ?? "",
-    reason: dialog.querySelector("p")?.textContent?.trim() ?? "",
+    reason: reason?.textContent?.trim() ?? "",
+    // The reason is a sentence that says why the chooser is asking; a one-line clamp cut it at both
+    // frames (measured: 547 px of text in a 492 px head on a desk, 322 px on a phone).
+    reasonCut: reason ? reason.scrollWidth > reason.clientWidth + 1 || reason.scrollHeight > reason.clientHeight + 1 : null,
+    hints: [...dialog.querySelectorAll(".hv-dialog__hint")].map((node) => node.textContent.trim()).length,
     rows: [...dialog.querySelectorAll('[data-testid="deeplink-candidate"]')].map((row) => ({
       host: row.getAttribute("data-host") ?? "", pane: row.getAttribute("data-pane") ?? "", text: row.textContent.replace(/\s+/g, " ").trim(),
     })),
@@ -225,6 +230,8 @@ try {
     assert.equal(state.sheet, preset === "phone", preset === "phone" ? "the compact frame asks with the kit Sheet" : "a wide frame asks with the Dialog");
     assert.equal(state.title, "Open this pane on which host?");
     assert.equal(state.reason, "The link does not name its host, and another host could hold a pane with the same name.");
+    assert.equal(state.reasonCut, false, "the reason is readable, not ellipsised away");
+    assert.equal(state.hints, 1, "the chooser says which key closes it");
     assert.deepEqual(state.rows.map((row) => row.host).sort(), [A, B].sort(), "both hosts that hold the pane are candidates");
     assert.deepEqual(state.rows.map((row) => row.pane), [KEY, KEY]);
     // `textContent` joins the row's label and meta with no separator; the accessible name has the comma.

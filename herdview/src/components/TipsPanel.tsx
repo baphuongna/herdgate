@@ -9,8 +9,7 @@
  * an Agents row (AgentsView.tsx), and Viewport/History is the reading mode (terminal/PaneToolbar.tsx).
  */
 import { useEffect, useState } from "react";
-import { DialogSurface } from "@/components/kit";
-import { Kbd } from "@tavrix/components/kbd/index";
+import { DialogSurface, Keys } from "@/components/kit";
 import "@/styles/kit.css";
 import { TIPS_KEY, settingsLink, type LegacySettingsSection, type SettingsSection } from "@/lib/client/back-layers";
 import { setPref } from "@/lib/client/prefs";
@@ -27,7 +26,7 @@ type TipAction =
 
 interface Tip {
   text: MessageKey;
-  /** The chord a `{keys}` slot in the text names, drawn by the catalog's Kbd (Ctrl or ⌘ per platform). */
+  /** The chord a `{keys}` slot in the text names, drawn by the kit `Keys` chip (Ctrl or ⌘ per platform). */
   keys?: readonly string[];
   action: { label: MessageKey } & TipAction;
 }
@@ -110,5 +109,6 @@ export function TipsPanel({ open, onOpenChange, onOpenPalette, onView, onOpenSet
 function TipText({ text, keys }: { text: string; keys?: readonly string[] }) {
   const [before, after] = text.split("{keys}");
   if (!keys || after === undefined) return <>{text}</>;
-  return <>{before}<Kbd keys={[...keys]} />{after}</>;
+  // The chord sits inside a sentence that already names the action, so it is decoration here.
+  return <>{before}<Keys keys={[...keys]} />{after}</>;
 }

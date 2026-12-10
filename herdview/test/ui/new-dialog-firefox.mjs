@@ -247,6 +247,30 @@ try {
   const foot = await phone.eval(() => [...document.querySelectorAll('dialog[open] .ui-dlgc__foot button')].filter((b) => b.getClientRects().length > 0)
     .map((b) => ({ text: b.innerText.trim(), primary: b.getAttribute("data-variant") === "primary" })));
   assert.deepEqual(foot.filter((b) => b.primary).map((b) => b.text), ["Create Pane"], `exactly one primary button: ${JSON.stringify(foot)}`);
+  // 10/12 (W-settings, §5.4): the sheet's buttons stand on the panel, not on the screen edge, and a coarse
+  // pointer gets a 44 px target. Measured before: the kit's `padding: 0 16px` shorthand wiped the vendor's
+  // 16 px below the buttons, so they sat 4 px off the bottom — and 24 px tall — on the frame's very edge.
+  const footFit = await phone.eval(() => {
+    const b = (el) => { const r = el.getBoundingClientRect(); return { y: Math.round(r.y), h: Math.round(r.height), bottom: Math.round(r.bottom) }; };
+    const foot = document.querySelector("dialog[open] .ui-dlgc__foot");
+    const panel = document.querySelector("dialog[open] .ui-dlgc__panel");
+    const buttons = [...foot.querySelectorAll("button")].filter((el) => el.getClientRects().length > 0);
+    return { panel: b(panel), foot: b(foot), buttons: buttons.map((el) => ({ text: el.innerText.trim(), ...b(el) })), pad: getComputedStyle(foot).paddingBottom, coarse: matchMedia("(pointer: coarse)").matches };
+  });
+  for (const button of footFit.buttons) {
+    assert.ok(footFit.panel.bottom - button.bottom >= 8, `${button.text} stands off the panel's bottom edge (${footFit.panel.bottom - button.bottom} px)`);
+    // The chip's height is the vendor's (24 px at the `sm` step, 32 px under a coarse pointer): what this
+    // check owns is the edge, above. Only a coarse frame is held to the 44 px touch floor.
+    if (footFit.coarse) assert.ok(button.h >= 44, `${button.text} is a 44 px touch target (got ${button.h})`);
+  }
+  assert.notEqual(footFit.pad, "0px", `the foot keeps block padding: ${JSON.stringify(footFit)}`);
+  // The hint row: one chip per chord the dialog honours, under the buttons.
+  const hints = await phone.eval(() => [...document.querySelectorAll("dialog[open] .hv-dialog__hint")].map((el) => ({
+    // The chip carries its glyphs and a screen-reader name; the verb is the plain span after it.
+    keys: el.querySelector("kbd .ui-kbdc__keys")?.textContent?.trim() ?? null,
+    verb: el.querySelector(":scope > span:not(.ui-kbdc__sr)")?.textContent?.trim() ?? el.textContent.trim(),
+  })));
+  assert.deepEqual(hints.map((h) => h.verb), ["Creates", "Cancels"], `the footer says what Enter and Esc do: ${JSON.stringify(hints)}`);
   const lifted = await phone.eval(() => {
     const b = (el) => { const r = el.getBoundingClientRect(); return [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)]; };
     const shown = (el) => el.getClientRects().length > 0;

@@ -243,11 +243,23 @@
   padding-block: 0;
   padding-inline: var(--hv-space-md) var(--hv-space-sm);
 }
-:is(.hv-dialog, .hv-sheet) :is(.ui-dlgc__title, .ui-dlgc__desc) {
+/* The title is a name and stays one line. The description is a sentence, and a sentence cut to an
+ * ellipsis says nothing: the link chooser's reason ("The link does not name its host, and another host
+ * could hold a pane with the same name.") measured 547 px in a 492 px head on a desk and a 322 px head
+ * on a phone — cut at both. It wraps to two lines and only then ellipsises. */
+:is(.hv-dialog, .hv-sheet) .ui-dlgc__title {
   line-height: 1.2;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+:is(.hv-dialog, .hv-sheet) .ui-dlgc__desc {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  line-height: 1.2;
+  overflow: hidden;
 }
 :is(.hv-dialog, .hv-sheet) .ui-dlgc__body {
   padding: var(--hv-space-md);
@@ -255,7 +267,11 @@
 :is(.hv-dialog, .hv-sheet) .ui-dlgc__body + .ui-dlgc__foot,
 :is(.hv-dialog, .hv-sheet) .ui-dlgc__foot {
   min-height: 52px;
-  padding: 0 var(--hv-space-md);
+  /* The 52 px is the *band*, and the vendor's own 16 px below the buttons is what holds them off the
+     panel's edge. Written as `padding: 0 16px` the shorthand wiped that block padding: measured, every
+     dialog's actions landed 4 px from the bottom edge, and on a 390 px Sheet 4 px from the *screen* edge
+     under a home indicator (Diagnostics' four buttons, two rows, at y 820–844 of an 844 frame). */
+  padding: 0 var(--hv-space-md) var(--hv-space-md);
 }
 :is(.hv-dialog, .hv-sheet) .ui-dlgc__close {
   width: var(--hv-kit-touch);
@@ -282,6 +298,30 @@
   }
   :is(.hv-dialog, .hv-sheet) [data-testid="s3e-guide-done"]::before { background: var(--aui-primary); }
   :is(.hv-dialog, .hv-sheet) [data-testid="s3e-guide-skip"]:hover::before { background: var(--ui-btnc-wash); }
+}
+/* A bottom sheet's actions sit above the home bar, not on it: the sheet is the one dialog whose foot
+ * touches the frame's bottom edge, so it keeps the vendor's safe-area room (the vendor wrote
+ * `max(16px, env(safe-area-inset-bottom))` in its container query; the kit rule above outranks it). */
+/* Five classes' worth of specificity: the foot rules above are three and would otherwise win. */
+:is(.hv-dialog, .hv-sheet).hv-sheet .ui-dlgc__foot,
+:is(.hv-dialog, .hv-sheet).hv-sheet .ui-dlgc__body + .ui-dlgc__foot {
+  padding-block-end: max(var(--hv-space-md), env(safe-area-inset-bottom));
+}
+/* The hint row: its own line under the buttons, quiet, left-aligned (the buttons keep the right). */
+.hv-dialog__hints {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--hv-space-2xs) var(--hv-space-sm);
+  padding-block-start: var(--hv-space-2xs);
+}
+.hv-dialog__hint {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--hv-space-2xs);
+  font-size: 0.6875rem;
+  color: var(--aui-muted);
 }
 .hv-dialog__side {
   display: flex;
