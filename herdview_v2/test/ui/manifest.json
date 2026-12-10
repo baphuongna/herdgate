@@ -11,7 +11,9 @@
   "builds": {
     "web": {
       "cwd": "herdview_v2",
-      "command": ["next", "build"]
+      "pre": [["scripts/lang-boot-placeholder.mjs"], ["scripts/codegen-tavrix.mjs"]],
+      "command": ["next", "build"],
+      "post": [["scripts/postbuild.ts"]]
     }
   },
   "defaults": { "timeoutSec": 900, "concurrency": 3 },

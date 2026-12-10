@@ -126,19 +126,30 @@ export function renderReport(report) {
   return [...head, ...rows, ""].join("\n");
 }
 
-const run = (command, args, { cwd, env = process.env, timeout = 60_000, check = false } = {}) => {
-  const r = spawnSync(command, args, { cwd, env, encoding: "utf8", timeout, maxBuffer: 64 * 1024 * 1024 });
+const run = (command, args, { cwd, env = process.env, timeout = 60_000, check = false, tool = false } = {}) => {
+  const target = tool ? shellFor(command) : { command, shell: false };
+  const r = spawnSync(target.command, args, { cwd, env, encoding: "utf8", timeout, maxBuffer: 64 * 1024 * 1024, shell: target.shell });
   if (r.error) throw r.error;
   if (check && r.status !== 0) throw new Error(`${command} ${args.join(" ")}: ${(r.stderr || r.stdout || "").trim()}`);
   return { code: r.status, stdout: r.stdout ?? "", stderr: r.stderr ?? "" };
 };
 // A build tool as the app sees it: the app's own node_modules, the repository's, then PATH.
 export function toolFor(root, name) {
+  // Windows installs `<name>.cmd` shims, not the extensionless script, and a .cmd runs only through a shell.
+  const candidates = process.platform === "win32" ? [`${name}.cmd`, name] : [name];
   for (const dir of ["herdview_v2/node_modules/.bin", "node_modules/.bin"]) {
-    const path = join(root, dir, name);
-    if (existsSync(path)) return path;
+    for (const file of candidates) {
+      const path = join(root, dir, file);
+      if (existsSync(path)) return path;
+    }
   }
   return name;
+}
+/** Spawn options for a tool resolved by `toolFor`: a Windows .cmd shim needs `shell: true` (and a quoted path). */
+export function shellFor(command) {
+  const isShim = /\.(cmd|bat)$/i.test(command) || !/[\\/]/.test(command); // a bare name on Windows resolves to a .cmd via PATH too
+  const needsShell = process.platform === "win32" && isShim;
+  return needsShell ? { command: `"${command}"`, shell: true } : { command, shell: false };
 }
 // Git facts the report rests on: a failure here is the run's error, not an empty field.
 const git = (args, cwd) => run("git", args, { cwd, check: true }).stdout.trim();
@@ -353,7 +364,20 @@ function viteCache(out, build) {
       const command = spec.command.map(arg => arg.replace("{out}", dir));
       log(`build ${build}: ${command.join(" ")}`);
       const started = Date.now();
-      const result = run(toolFor(cwd, command[0]), command.slice(1), { cwd: join(cwd, spec.cwd), env: { ...env, ...(spec.env ?? {}), ...viteCache(out, build) }, timeout: 600_000 });
+      // `pre`: generated inputs a fresh checkout lacks (.tavrix is gitignored); what `npm run build`'s prebuild does.
+      for (const pre of spec.pre ?? []) {
+        const step = run(process.execPath, pre, { cwd: join(cwd, spec.cwd), env, timeout: 120_000 });
+        if (step.code !== 0) throw new Error(`build ${build}: ${pre.join(" ")} failed: ${(step.stderr || step.stdout).trim()}`);
+      }
+      const result = run(toolFor(cwd, command[0]), command.slice(1), { cwd: join(cwd, spec.cwd), env: { ...env, ...(spec.env ?? {}), ...viteCache(out, build) }, timeout: 600_000, tool: true });
+      // `post`: what `npm run build`'s postbuild does (writes .next/csp-hashes.json the server refuses to start without).
+      if (result.code === 0) {
+        for (const post of spec.post ?? []) {
+          const step = run(process.execPath, post, { cwd: join(cwd, spec.cwd), env, timeout: 120_000 });
+          result.stdout += `\n$ node ${post.join(" ")}\n${step.stdout}`; result.stderr += step.stderr;
+          if (step.code !== 0) result.code = step.code;
+        }
+      }
       mkdirSync(join(out, "logs"), { recursive: true });
       writeFileSync(join(out, "logs", `build-${build}.log`), result.stdout + result.stderr);
       report.builds.push({ build, exit: result.code, durationMs: Date.now() - started, dir });
@@ -364,7 +388,8 @@ function viteCache(out, build) {
       const port = await freePort();
       const dir = join(out, "build", spec.build);
       const command = spec.command.map(arg => arg.replace("{port}", String(port)).replace("{build}", dir));
-      preview = spawn(toolFor(cwd, command[0]), command.slice(1), { cwd: app, env: { ...env, ...viteCache(out, spec.build) }, stdio: ["ignore", "pipe", "pipe"] });
+      const target = shellFor(toolFor(cwd, command[0]));
+      preview = spawn(target.command, command.slice(1), { cwd: app, env: { ...env, ...viteCache(out, spec.build) }, stdio: ["ignore", "pipe", "pipe"], shell: target.shell });
       await waitFor(async () => { try { return (await fetch(`http://127.0.0.1:${port}/`)).ok; } catch { return false; } }, { timeoutMs: 30_000 });
       report.preview = { url: `http://127.0.0.1:${port}` };
     }
