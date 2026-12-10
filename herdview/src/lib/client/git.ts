@@ -120,6 +120,27 @@ export function addedLines(diff: string): number[] {
   return lines.flatMap((line, index) => (line.startsWith("+") && !line.startsWith("+++") ? [index + 1] : []));
 }
 
+export interface DiffStat {
+  added: number;
+  removed: number;
+}
+
+/**
+ * "+N −M" của một text diff: đếm dòng thân, không đếm tiêu đề file (`+++`/`---`) hay dòng `diff --git`.
+ * `\ No newline at end of file` không phải dòng thân nên cũng không đếm.
+ */
+export function diffStat(diff: string): DiffStat {
+  const lines = diff.replace(/\r\n?/g, "\n").replace(/\n$/, "").split("\n");
+  let added = 0;
+  let removed = 0;
+  for (const line of lines) {
+    if (line.startsWith("+++") || line.startsWith("---") || line.startsWith("\\")) continue;
+    if (line.startsWith("+")) added += 1;
+    else if (line.startsWith("-")) removed += 1;
+  }
+  return { added, removed };
+}
+
 export type CommitProblem = "empty" | "tooLong" | null;
 export const COMMIT_MAX = 16 * 1024;
 

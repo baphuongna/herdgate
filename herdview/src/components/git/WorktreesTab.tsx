@@ -4,7 +4,8 @@
  * (`git.worktreeRemove` — adapter chỉ cho xoá worktree phụ cùng repo, không bao giờ checkout chính).
  */
 import { useState } from "react";
-import { ConfirmDialog } from "@/components/kit";
+import { ArrowRight, Ellipsis, Trash2 } from "lucide-react";
+import { ConfirmDialog, Menu, Row, RowAction, type MenuGroup } from "@/components/kit";
 import { useT } from "@/lib/i18n";
 import { useHost } from "@/lib/client/hosts";
 import { isBranchName } from "@/lib/protocol/git";
@@ -34,20 +35,45 @@ export function WorktreesTab({ path, trees, canAct, busy, run, onChanged, onPick
   const [branch, setBranch] = useState("");
   const branchOk = branch.trim() === "" || isBranchName(branch.trim());
   const main = siblings.find((tree) => !tree.isLinked) ?? current;
+
+  // A worktree listed on this machine is a row (kit Row) with its two verbs beside it, and a ⋯ menu that
+  // carries the same verbs for a thumb — the shape Explorer's machine rows already use.
+  const actionsOf = (tree: RepoRef): MenuGroup[] => [
+    { entries: [{ label: t("git.worktrees.open"), icon: <ArrowRight size={13} aria-hidden="true" />, disabled: tree.path === path, onSelect: () => onPick(tree.path) }] },
+    { entries: canAct && tree.isLinked && main ? [{ label: t("git.worktrees.remove"), icon: <Trash2 size={13} aria-hidden="true" />, danger: true, disabled: busy !== null, onSelect: () => { setForce(false); setRemove(tree); } }] : [] },
+  ];
+
   return (
     <div className="hv-git-split" data-testid="git-worktrees">
       <div className="hv-git-side">
-        <ul className="hv-git-list">
+        <ul className="hv-git-rows" aria-label={t("git.worktrees.aria")} data-testid="git-worktree-list">
           {siblings.map((tree) => (
-            <li key={tree.path} className="hv-git-item" data-current={tree.path === path || undefined}>
-              <span className="hv-git-item__main">
-                <button type="button" className="hv-git-link" onClick={() => onPick(tree.path)}>{tree.label}</button>
-                {!tree.isLinked && <span className="hv-git-ref">{t("git.worktrees.main")}</span>}
-              </span>
-              <span className="hv-git-dir">{[tree.branch ?? t("git.worktrees.detached"), tree.path].join(" · ")}</span>
-              {canAct && tree.isLinked && main && (
-                <Btn tone="danger" disabled={busy !== null} onClick={() => { setForce(false); setRemove(tree); }}>{t("git.worktrees.remove")}</Btn>
-              )}
+            <li key={tree.path}>
+              <Row
+                label={tree.label}
+                selected={tree.path === path}
+                state={tree.isLinked ? undefined : "done"}
+                meta={[tree.isLinked ? "" : t("git.worktrees.main"), tree.branch ?? t("git.worktrees.detached"), tree.path].filter(Boolean).join(" · ")}
+                onPick={() => onPick(tree.path)}
+                testId="git-worktree-row"
+                actions={(
+                  <>
+                    {tree.path !== path && (
+                      <RowAction label={t("git.worktrees.open")} icon={<ArrowRight size={14} aria-hidden="true" />}
+                        onSelect={() => onPick(tree.path)} testId="git-worktree-open" />
+                    )}
+                    <Menu
+                      label={t("git.worktrees.actionsFor", { name: tree.label })}
+                      groups={actionsOf(tree)}
+                      trigger={({ triggerProps }) => (
+                        <button {...triggerProps} type="button" className="hv-row__action" aria-label={t("git.worktrees.actionsFor", { name: tree.label })} data-testid="git-worktree-menu">
+                          <Ellipsis size={14} aria-hidden="true" />
+                        </button>
+                      )}
+                    />
+                  </>
+                )}
+              />
             </li>
           ))}
         </ul>
