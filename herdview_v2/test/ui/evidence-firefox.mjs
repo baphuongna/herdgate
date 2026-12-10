@@ -20,6 +20,8 @@ const open = async (page) => {
 try {
   const page = await browser.page(`${stack.url}/agents`, DESKTOP, { firstRun: true });
   await open(page);
+  // Wait on the real condition (the report has been read), never on time.
+  await page.until((sel) => /Verified/i.test(document.querySelector(sel)?.textContent ?? ""), "report read and verified", 30000, id(A.evidenceState));
   // The state word, the request's own reply, the verification facts.
   assert.match(await text(page, id(A.evidenceState)), /Verified/i, "state word");
   assert.ok((await text(page, id(A.evidenceReport))).includes(REPLY), "this request's own reply");
@@ -31,6 +33,7 @@ try {
   assert.equal(stack.calls.filter((call) => call.method === "git.diffRange").length, 0, "no diff read before the click");
   await page.click(id(A.diffOpen));
   await waitFor(page, id(A.diff));
+  await page.until((sel) => /\+new line/.test(document.querySelector(sel)?.textContent ?? ""), "patch drawn", 30000, id(A.diff));
   const diff = await text(page, id(A.diff));
   assert.ok(diff.includes("+new line") && diff.includes("-old line"), "the patch is drawn");
   const ranges = stack.calls.filter((call) => call.method === "git.diffRange");

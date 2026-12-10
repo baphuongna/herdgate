@@ -158,4 +158,14 @@ export const contrastOf = (page, selector) => page.eval((sel) => {
   return Math.round(((a + 0.05) / (b + 0.05)) * 100) / 100;
 }, selector);
 
-export const theme = (page, value) => page.eval((v) => { document.documentElement.dataset.theme = v; }, value);
+// Sets the theme with transitions switched off: the kit eases `background-color` over 140 ms and a headless tab that
+// is not painting never finishes the ease, so a shot taken right after showed a half-dark input in light mode.
+export const theme = (page, value) => page.eval((v) => {
+  if (!document.getElementById("hv-no-transition")) {
+    const style = document.createElement("style");
+    style.id = "hv-no-transition";
+    style.textContent = "*, *::before, *::after { transition: none !important; animation-duration: 0s !important; }";
+    document.head.appendChild(style);
+  }
+  document.documentElement.dataset.theme = v;
+}, value);
