@@ -116,7 +116,12 @@ const cards = (p) => p.eval((sel) => {
     const card = document.querySelector(`${sel} [data-testid="${id}"]`);
     if (!card) return null;
     const buttons = [...card.querySelectorAll("button")];
-    return { value: card.querySelector(".hv-statcard__value")?.textContent ?? "", label: card.querySelector(".hv-statcard__label")?.textContent ?? "",
+    // 10/12: the card is the catalog's own Stat Card (`components/stat-card`) now, so its parts carry that
+    // item's class names; the number under test is still the one drawn, read from its rolling face.
+    // The rolling face and the announced final value are two spans of the same number; the announced one
+    // is the settled count, so it is the value this suite is about.
+    return { value: card.querySelector(".ui-statc__value .ui-statc__sr")?.textContent ?? "",
+      label: card.querySelector(".ui-statc__label")?.textContent ?? "",
       buttons: buttons.length, action: buttons.map((b) => b.innerText.trim()).join("|") };
   };
   // Read cards and rows in the same browser task: Gate presence can update between RPCs.

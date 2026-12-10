@@ -4,7 +4,7 @@ import { Button } from "@tavrix/components/button/index";
 import "@tavrix/components/button/index.css";
 import "@/styles/kit.css";
 import "@/styles/s6.css";
-import { Empty, Loading, StatCard } from "@/components/kit";
+import { Empty, ErrorState, Loading, StatCard } from "@/components/kit";
 import { type HostId } from "@/lib/client/hosts";
 import { notifyError } from "@/lib/client/notify";
 import { useDialogs } from "@/components/DialogHost";
@@ -184,19 +184,24 @@ function MachinesList({ view, onSwitchView, onOpenPane, onOpenPaneAt, onOpenMach
           </div>
         </header>
 
-        {/* §8.5: three cards, one action each — the card is never the button (a11y §10). */}
+        {/* §8.5: three cards, one action each — the card is never the button (a11y §10).
+            These three opt into the kit's `catalog` tier (`components/stat-card`): the number rolls to its
+            new count while assistive tech hears only the final one, and `loading` holds the card at its
+            exact size while a Gate is still being asked and the denominator is unknown — the label says
+            "unconfirmed" in words rather than drawing a total nobody measured. */}
         <div className="hv-s6-cards">
-          <StatCard testId="s6-stat-connected" value={hostsKnown.known === null ? hostsKnown.online : `${hostsKnown.online}/${hostsKnown.known}`}
+          <StatCard variant="catalog" testId="s6-stat-connected" value={hostsKnown.known === null ? hostsKnown.online : `${hostsKnown.online}/${hostsKnown.known}`}
             label={hostsKnown.known === null ? t("fleet.hostsConnectedOpen", { n: hostsKnown.online }) : t("machines.stat.connected")}
+            loading={gateRoster.checking && hostRows.length === 0}
             action={{ label: t("openWorkbench"), onSelect: () => onSwitchView("workspaces") }} />
-          <StatCard testId="s6-stat-saved" value={savedCount} label={t("machines.stat.saved")}
+          <StatCard variant="catalog" testId="s6-stat-saved" value={savedCount} label={t("machines.stat.saved")}
             action={savedCount === 0
               ? { label: t("machines.pairHost"), onSelect: pairHere }
               : { label: t("machines.stat.openFirst"), disabled: !firstSaved, onSelect: () => {
                   const host = firstSaved?.kind === "node" ? firstSaved.node.saved : null;
                   if (host) openSaved(host.gate, host.deviceId);
                 } }} />
-          <StatCard testId="s6-stat-unreachable" value={unreachableCount} label={t("machines.stat.unreachable")}
+          <StatCard variant="catalog" testId="s6-stat-unreachable" value={unreachableCount} label={t("machines.stat.unreachable")}
             action={{ label: t("machines.checkAgain"), disabled: online.length === 0 || busy, onSelect: () => void checkAgain() }} />
         </div>
 
@@ -233,10 +238,15 @@ function MachinesList({ view, onSwitchView, onOpenPane, onOpenPaneAt, onOpenMach
           </p>
         )}
         {gateRoster.checking && gateRoster.probes.length === 0 && <p role="status" className="hv-s6-note">{t("machines.gate.checking")}</p>}
+        {/* A Gate that could not answer is an error, said the way the rest of the app says one — and the way
+            the Herdr machine list already says its own. The re-read is the page's own. */}
         {failedProbes.map((probe) => (
-          <p key={probe.gate} role="status" className="hv-s6-note" data-testid="s6-gate-failed">
-            {t("machines.gate.probeFailed", { gate: gateHostOf(probe.gate), error: probe.ok ? "" : probe.error })}
-          </p>
+          <ErrorState
+            key={probe.gate}
+            what={t("machines.gate.probeFailedWhat", { gate: gateHostOf(probe.gate) })}
+            why={probe.ok ? undefined : probe.error}
+            testId="s6-gate-failed"
+          />
         ))}
 
         {/* §3.8: loading is three 56 px rows, empty is one line plus one action, error is a danger line. */}

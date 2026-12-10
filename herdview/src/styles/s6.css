@@ -351,34 +351,61 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--hv-space-xs);
+  align-items: stretch;
 }
 
-.hv-s6 .hv-statcard__body {
-  display: grid;
+/* The catalog tier of the StatCard recipe (`components/stat-card`, opted into above). The slot is the
+ * grid's cell and the card's own box; the item brings its own type scale and rhythm, tightened here to
+ * the Machines surface: 8 px of body padding, the number on the heading step, the label on the micro
+ * step, and the footer's one action on the kit's touch switch (28 fine, 44 coarse). Every rule is scoped to
+ * `.hv-s6`, so the plain tier that Insights › Trends draws (pinned, O9-6b) is not reached by any of these. */
+.hv-statcard-slot { display: flex; min-width: 0; }
+.hv-statcard-slot > .hv-statcard { flex: 1; }
+
+.hv-s6 .hv-statcard .ui-statc__body {
   gap: var(--hv-space-3xs);
   padding: var(--hv-space-xs);
 }
 
-/* The number is the 15 px heading step; the label is the 11 px micro step (§7.2). */
-.hv-s6 .hv-statcard__value {
+.hv-s6 .hv-statcard .ui-statc__label {
+  font-size: var(--hv-text-micro);
+  line-height: 1.35;
+  /* The item cuts a label to one line with an ellipsis. A count's label is not a caption here: "Hosts
+   * connected 0, total unconfirmed" IS the fact, and cutting it leaves "total un…" — a claim nobody can
+   * read. Two lines are allowed instead; the card grows and its grid row stays level. */
+  align-items: start;
+}
+
+.hv-s6 .hv-statcard .ui-statc__label > span:last-child {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  white-space: normal;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+}
+
+.hv-s6 .hv-statcard .ui-statc__value {
   margin: 0;
   font-size: var(--hv-text-lg);
   font-weight: 600;
   line-height: 1.2;
-  font-variant-numeric: tabular-nums;
 }
 
-.hv-s6 .hv-statcard__label {
-  margin: 0;
-  font-size: var(--hv-text-micro);
-  color: var(--aui-muted);
+.hv-s6 .hv-statcard .ui-statc__footer {
+  padding: var(--hv-space-2xs) var(--hv-space-xs);
 }
 
-/* The card's one action rides the kit's touch switch: 28 fine, 44 on coarse frames. */
-.hv-s6 .hv-statcard__action {
-  justify-self: start;
+.hv-s6 .hv-statcard__act {
   min-height: var(--hv-kit-touch);
 }
+
+/* These counts have no series behind them, so the chart slot is not drawn at all: the recipe's empty node
+ * stands in for the item's sample series, and an empty row of pixels under every number would read as a
+ * measured flat line. */
+.hv-s6 .hv-statcard .ui-statc__chart:has(> .hv-statcard__chart-empty) { display: none; }
 
 /* The phone roster: kit Rows in a 4 px gutter so the 40 px row's extended hit area never
  * collides (kit README). The table above stays in the DOM and is hidden by this media only. */
@@ -400,12 +427,14 @@
   .hv-s6-cards > * {
     scroll-snap-align: start;
   }
-  .hv-s6-cards .hv-statcard__action {
+  .hv-s6 .hv-statcard__act {
     white-space: normal;
     height: auto;
     min-height: var(--hv-kit-touch);
     text-align: left;
   }
+  /* The card is a snap cell now: its number and label keep their own line, and the action is below. */
+  .hv-s6 .hv-statcard .ui-statc__footer { padding-block: var(--hv-space-2xs); }
   .hv-s6 .hv-s6-table {
     display: none;
   }
@@ -495,3 +524,149 @@
 .hv-s6-toolbar:has(> .hv-s6-seg) { justify-content: space-between; row-gap: var(--hv-space-xs); }
 .hv-s6-seg { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--hv-space-3xs); }
 .hv-s6-seg > .hv-s6-toolbar-label { margin-right: var(--hv-space-2xs); }
+
+/* ---------- Saved pairings of one Gate (rebuilt on the integrations directory) ---------- */
+
+/* `screens/integrations/index.tsx:29–36`: a title over a hairline, the tabs and the search on one bar,
+ * then two columns of rows. Here the two columns become one list on a narrow frame and stay two on a
+ * wide dialog, because a pairing's second reading (device · scope) needs the room. */
+.hv-pairs {
+  display: grid;
+  gap: var(--hv-space-2xs);
+  min-width: 0;
+}
+
+.hv-pairs__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--hv-space-2xs);
+}
+
+.hv-pairs__search {
+  flex: 1 1 12rem;
+  min-width: 0;
+  min-height: var(--hv-kit-touch);
+  padding: 0 var(--hv-space-xs);
+  border: 1px solid var(--aui-border-strong);
+  border-radius: var(--aui-radius-sm);
+  background: var(--aui-surface);
+  color: var(--aui-ink);
+  font: inherit;
+  font-size: var(--hv-text-label);
+}
+
+.hv-pairs__search::placeholder { color: var(--aui-muted); }
+.hv-pairs__search:focus-visible { outline: 2px solid var(--aui-focus); outline-offset: 1px; }
+
+.hv-pairs__count {
+  margin: 0;
+  font-size: var(--hv-text-micro);
+  color: var(--aui-muted);
+}
+
+/* One column of kit Rows with a 4 px gutter: the 40 px phone row's extended hit area needs it (kit
+ * README). A wide dialog puts two columns side by side, the directory's own shape. */
+.hv-pairs__list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--hv-space-3xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+@media (min-width: 30rem) {
+  .hv-pairs__list { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--hv-space-3xs) var(--hv-space-sm); }
+}
+
+.hv-pairs__item {
+  display: block;
+  min-width: 0;
+}
+
+/* The pairing in use carries the running glyph and the primary edge: the same signal the roster uses. */
+.hv-pairs__item[data-connected] .hv-row__label { color: var(--aui-primary); }
+
+/* The Gate line: its host, then the endpoint underneath in the muted step — never a claim, just where. */
+.hv-pairs__gate {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--hv-space-3xs) var(--hv-space-2xs);
+  margin: 0;
+  font-size: var(--hv-text-micro);
+  color: var(--aui-muted);
+}
+
+.hv-pairs__gate > svg { flex: none; align-self: center; }
+.hv-pairs__gate-host { font-weight: 500; color: var(--aui-ink); }
+
+/* The endpoint is long and machine-shaped: it truncates in the middle and keeps the whole value as a
+ * title, the kit's rule for a path (`Row.tsx` `truncateMiddle`). */
+.hv-pairs__gate-url {
+  min-width: 0;
+  overflow: hidden;
+  direction: ltr;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- The Herdr TUI's own SSH machines (a directory: title, tabs, search, rows) ---------- */
+
+/* The section keeps its place in the roster's note rhythm (`.hv-s6-note`): the title line first, then
+ * the filter bar, then rows. Two columns on a wide frame like the pairings list, one on a phone. */
+.hv-herdrm {
+  display: grid;
+  gap: var(--hv-space-2xs);
+}
+
+.hv-herdrm__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--hv-space-2xs);
+}
+
+.hv-herdrm__bar .hv-pairs__search { flex: 1 1 12rem; }
+
+.hv-herdrm__list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--hv-space-xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+@media (min-width: 48rem) {
+  .hv-herdrm__list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+.hv-herdrm__item {
+  display: grid;
+  gap: var(--hv-space-3xs);
+  min-width: 0;
+}
+
+/* Herdr's word, the command, and Herdr's own reason for a failed check: three facts on one line that
+ * wraps — a row of the list rather than a table, because none of the three is a column here. */
+.hv-herdrm__facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--hv-space-3xs) var(--hv-space-2xs);
+  margin: 0;
+  padding-inline-start: var(--hv-space-xs);
+  font-size: var(--hv-text-micro);
+  color: var(--aui-muted);
+}
+
+.hv-herdrm__cmd {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-family: var(--aui-font-mono, ui-monospace, monospace);
+  color: var(--aui-ink);
+}
+
+.hv-herdrm__why { min-width: 0; overflow-wrap: anywhere; }
