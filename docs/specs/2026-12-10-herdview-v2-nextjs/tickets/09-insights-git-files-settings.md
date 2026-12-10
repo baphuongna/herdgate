@@ -1,6 +1,6 @@
 # 09 — Insights, Git, Files, Settings
 
-**Status:** ready-for-agent. **Wave:** 4b — parallel with 08, 10, 11. **Blocked by:** 06, 07 (Git and Files fill 07's tool-tab slot). **Blocks:** 12.
+**Status:** claimed. **Wave:** 4b — parallel with 08, 10, 11. **Blocked by:** 06, 07 (Git and Files fill 07's tool-tab slot). **Blocks:** 12.
 
 One screen, two pane tools and a layer, one ticket, because they share shape (a list and a detail)
 and none of them is alone worth a wave. **Only Insights is a route.** Git and Files are tools inside

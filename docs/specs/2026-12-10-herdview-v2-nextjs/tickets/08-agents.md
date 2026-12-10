@@ -1,6 +1,6 @@
 # 08 — Agents
 
-**Status:** ready-for-agent. **Wave:** 4b — parallel with 09, 10, 11. **Blocked by:** 06, 07 (a card opens a pane). **Blocks:** 12.
+**Status:** claimed. **Wave:** 4b — parallel with 09, 10, 11. **Blocked by:** 06, 07 (a card opens a pane). **Blocks:** 12.
 
 ## What to build
 
