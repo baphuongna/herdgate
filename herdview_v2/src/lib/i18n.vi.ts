@@ -2188,4 +2188,11 @@ export const VI = {
   "dock.hostBanner": "{host} đang {state} — đọc từ câu trả lời cuối, không phải phiên trực tiếp.",
   "dock.hostBanner.stale": "Danh sách terminal đang {sync}, nên trạng thái pane và số đếm ở đây có thể chậm hơn.",
   "dock.reconnecting": "Vẫn đang thử: host tự trả lời khi nó trở lại.",
+
+  /* herdview_v2 (ticket 05): chữ của lớp route. Khóa mới, tiếng Anh và tiếng Việt cùng một commit (06-copy.md §3). */
+  "view.workspaces": "Workspaces",
+  "route.loading": "Đang tải {view}…",
+  "notFound.title": "Không tìm thấy trang",
+  "notFound.desc": "Không có gì ở địa chỉ này. Terminal và kết nối host của bạn không bị ảnh hưởng.",
+  "notFound.back": "Về Workspaces",
 } satisfies Record<MessageKey, string>;

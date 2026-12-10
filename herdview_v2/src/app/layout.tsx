@@ -1,16 +1,60 @@
+import type { Metadata, Viewport } from "next";
+import localFont from "next/font/local";
 import type { ReactNode } from "react";
+import { LangStart } from "../ui/route/LangStart.tsx";
+import { LegacyHashRedirect } from "../ui/route/LegacyHashRedirect.tsx";
 import "./globals.css";
 
-export const metadata = { title: "herdview_v2" };
+// Self-hosted, as in v1 (the CSP forbids a font CDN); next/font/local preloads the files and emits no inline script.
+const inter = localFont({
+  src: "./fonts/inter-latin-vietnamese.woff2",
+  weight: "100 900",
+  variable: "--font-inter",
+  display: "swap",
+});
+const jetbrainsMono = localFont({
+  src: "./fonts/jetbrains-mono-latin-vietnamese.woff2",
+  weight: "100 800",
+  variable: "--font-jetbrains-mono",
+  display: "swap",
+});
+
+// The same values as herdview/index.html:4-19.
+export const metadata: Metadata = {
+  title: "Herdview",
+  description: "Herdview: herdr-core terminals and agents, through herdgate.",
+  manifest: "/manifest.webmanifest",
+  icons: {
+    icon: [{ url: "/icon-192.png", sizes: "192x192", type: "image/png" }],
+    apple: [{ url: "/apple-touch-icon.png", sizes: "180x180" }],
+  },
+  appleWebApp: { capable: true, title: "Herdview", statusBarStyle: "black-translucent" },
+};
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  colorScheme: "dark light",
+  themeColor: [
+    { color: "#12100e" },
+    { media: "(prefers-color-scheme: light)", color: "#f7f4ef" },
+  ],
+};
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en">
+    // `data-theme="dark"` is the stylesheet's default; /lang-boot.js (a 'self' script, D19) sets the stored theme before first paint.
+    <html lang="en" data-theme="dark" className={`${inter.variable} ${jetbrainsMono.variable}`} suppressHydrationWarning>
       <head>
         {/* O6: a plain blocking <script src>, not next/script; it emits nothing inline. */}
         <script src="/lang-boot.js" />
       </head>
-      <body>{children}</body>
+      <body>
+        <LangStart />
+        <LegacyHashRedirect />
+        {children}
+      </body>
     </html>
   );
 }

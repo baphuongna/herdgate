@@ -2231,6 +2231,13 @@ const EN = {
   "dock.hostBanner": "{host} is {state} — read from the last answer, not a live session.",
   "dock.hostBanner.stale": "The terminal inventory is {sync}, so pane state and counts here may be behind.",
   "dock.reconnecting": "Still trying: the host answers by itself when it comes back.",
+
+  /* herdview_v2 (ticket 05): the route shell's own words. New keys, English and Vietnamese in the same commit (06-copy.md §3). */
+  "view.workspaces": "Workspaces",
+  "route.loading": "Loading {view}…",
+  "notFound.title": "Page not found",
+  "notFound.desc": "There is nothing at this address. Your terminals and host connection are unaffected.",
+  "notFound.back": "Back to Workspaces",
 } as const;
 
 export type MessageKey = keyof typeof EN;
