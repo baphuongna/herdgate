@@ -20,7 +20,9 @@ Nothing else.
 
 ## Acceptance
 
-- [ ] `herdview_v2/package.json` pins `next 16.4.6`, `react 19.3.0`, `react-dom 19.3.0`;
+- [ ] `npm view next dist-tags` and `npm view react dist-tags` run the day this ticket starts; the
+      output goes into the commit. `herdview_v2/package.json` pins the `latest` of each exactly (16.5.1
+      and 19.3.1 on 10/12 — D12), never `canary`/`rc`/`preview`;
       build-only `tailwindcss`, `@tailwindcss/turbopack`, `typescript`, `@types/node`,
       `@types/react`, `@types/react-dom`. **Nothing else** — the skeleton needs no more (D26).
 - [ ] `herdview_v2/server/main.ts` starts an HTTP server on a port that is **not** 7474 and **not**

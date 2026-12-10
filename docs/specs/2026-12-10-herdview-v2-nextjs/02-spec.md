@@ -24,7 +24,7 @@ The owner's direction, 10/12, is not "make it look like TavrixUI". It is:
 
 ## Solution
 
-A new Next.js 16.4.6 app, `herdview_v2/`, **running inside the existing custom Node server**, with its
+A new Next.js app on the latest stable release (16.5.1 on 10/12, D12), `herdview_v2/`, **running inside the existing custom Node server**, with its
 UI written from scratch on TavrixUI.
 
 - **Carried verbatim:** `src/lib/**` (101 files, 24 468 lines — the protocol, the session state
@@ -102,8 +102,8 @@ generated from it. Legacy hash links redirect client-side, query preserved.
 `handler`, called where `serveStatic` is today; **`access.http` and `access.upgrade` change zero lines**. WebSocket stays on
 `ws`.
 
-**D12** Pin `next 16.4.6` + `react 19.3.0` — exactly what the vendored base is read with. Do not bump
-React in the same wave.
+**D12** The latest stable `next` (16.5.1 on 10/12) + `react` 19.3.1, pinned exactly; ticket 01
+re-checks npm the day it starts and proves the vendor still renders on it.
 
 **D13** Tailwind 4 via `@tailwindcss/turbopack`, as the vendor does it.
 

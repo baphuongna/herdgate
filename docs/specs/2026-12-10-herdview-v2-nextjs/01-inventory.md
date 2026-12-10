@@ -225,7 +225,7 @@ Vietnamese.
 | TypeScript | ^7.0.2 | — |
 | Bundler | vite ^8.4.0 | next 16.4.6 (Turbopack) |
 | Tailwind | ^4.3.5 | 4.x via `@tailwindcss/turbopack` |
-| `next` | **absent** | 16.4.6 |
+| `next` | **absent** | 16.4.6 (v2 takes the latest stable, 16.5.1 on 10/12 — D12) |
 
 Node v22.23.5, root package `@bom0792/herdgate 0.16.11`, `engines.node >= 22.20.0`.
 
