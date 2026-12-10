@@ -11,8 +11,8 @@ Everything below was run on `5c9e97897a31`. Rerun any line to check it. No estim
 | ├ `src/components/**` | **187** | **28 027** | views, kit — **dies**; 32 logic files (3 533) **survive** (§3b) |
 | └ `App.tsx` + `main.tsx` | 2 | 890 | shell + entry — **dies** |
 | `src/**/*.css` | **32** | **9 734** | hand-written styles — **dies** |
-| `server/` | 7 | 926 | HTTP, WS, auth, static — **survives** |
-| `adapter/` | 22 | 4 707 | process spawn, protocol — **survives** |
+| `server/` | 7 | 924 | HTTP, WS, auth, static — **survives** |
+| `adapter/` | 22 | 4 709 | process spawn, protocol — **survives** |
 | `vendor/tavrix/` | **537** | **208 663** + 64 495 CSS | the base UI — **is the base** |
 | TS unit tests | 141 | — | `node --test`; 27 import `src/components` (§8) |
 | Browser suites | 46 | — | `test/ui/manifest.json` |
@@ -99,7 +99,7 @@ Two jobs in `05-screens.md` named a module that does not exist; their real sourc
 | Components already `"use client"` | **163 / 163** | under Next they need zero edits |
 | Blocks already `"use client"` | 16 / 16 | same |
 | Motion already `"use client"` | 8 / 8 | same |
-| Blocked today by `BROKEN.json` | **53** | 51 screens import `next/navigation`; 2 blocks are captured shims |
+| Blocked today by `BROKEN.json` | **53** | 51 screens — 40 import `next/navigation`, 10 depend on `screens/app-shell`, 1 (`agent-skills`) imports `react-dom` — and 2 captured demo shims |
 | Vendored today | 216 / 269 | the block is the framework, nothing else |
 | Tokens | **11**, plus a `.light` block with the same 11 | one table, no second palette |
 | Catalog/screens that import a screen from `app-shell` | 11 | of the 51 blocked; the other 40 import `next/navigation` directly |
@@ -133,10 +133,13 @@ value; the react alias disappears because there is one `node_modules`.
 ## 6. Entry, CSP, and the language boot
 
 **[R]** `index.html:26-31` — *"Nothing runs inline here: the Gateway and the operator build both serve
-this document under `script-src 'self'`, which blocks inline script."* **[M] Half of that comment is
-stale:** the Gateway (`src/cloud/gateway.ts:2138`) serves its own PWA from `src/web/`, never
-herdview, and its CSP (`src/cloud/static.ts:36-39`) covers that PWA. The one policy herdview is served
-under is the operator's, `server/operator.ts:111`; the plain bridge sends none.
+this document under `script-src 'self'`, which blocks inline script."* **[M] The comment is right:**
+the Gateway serves a static herdview build when `HERDGATE_WEB_ROOT` points at one
+(`src/cloud/main.ts:66`, `gateway.ts:2138-2139`), and the `cloud` suite does exactly that
+(`test/ui/cloud-firefox.mjs:8` → `test/fixtures/cloud-local.ts:54` `webRoot`). Its policy
+(`src/cloud/static.ts:37`) is stricter than the operator's: `style-src 'self'` with **no**
+`'unsafe-inline'`. So herdview is served under two CSPs, and v2 must pass both (O7). *An earlier
+revision of this spec called the Gateway half stale; that was wrong (review, 10/12).*
 
 Two module scripts, in document order: `/lang-boot.ts` first, `/src/main.tsx` second. The boot exists
 so a device asking for Vietnamese starts fetching the dictionary chunk **in parallel** with the

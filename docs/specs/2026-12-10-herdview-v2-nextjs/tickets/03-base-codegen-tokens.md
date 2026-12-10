@@ -17,7 +17,7 @@ description }`. Sections: components 163, screens 51, illustrations 31, blocks 1
 
 ```
 .tavrix/components/button.tsx
-  export * from "../../vendor/tavrix/code/components/button/index.tsx";
+  export * from "../../../herdview/vendor/tavrix/code/components/button/index.tsx";
 ```
 
 - one file per catalog id, skipping ids in `BROKEN.json` (53 today)
@@ -35,12 +35,20 @@ Acceptance:
 
 ## 2. Tokens (D17)
 
-- [ ] `app/globals.css` imports Tailwind and the base's token blocks; it defines **no colour of its
-      own**
-- [ ] `@theme inline` exposes the eleven as Tailwind names (`bg-surface`, `text-muted`,
-      `border-line`, …)
-- [ ] lint test: no `#rrggbb`, `rgb(`, `hsl(` in any app CSS outside the base's token blocks
-- [ ] lint test: no `--aui-` anywhere under `herdview_v2/`
+- [ ] `app/tokens.css` defines the 67 `--aui-*` names the vendor reads (D17), dark and
+      `html[data-theme="light"]`, values from v1's "tavrix" style; a unit test lists the names read by
+      `vendor/tavrix/code` and fails on any that `tokens.css` does not define
+- [ ] `app/globals.css` imports Tailwind and `tokens.css`; it defines **no colour of its own**
+- [ ] `@theme inline` exposes the tokens screens need as Tailwind names (`bg-surface`, `text-muted`,
+      `border-line`, …), and the commit lists which
+- [ ] lint test: no file under `herdview_v2/` imports from `herdview/src/components` or
+      `herdview/src/styles` — a diff that reaches for the old UI fails (user story 28)
+- [ ] `/base` and the design-system pages reachable from it (user story 23)
+- [ ] codegen writes `export { default }` for every item whose source has a default export (81 of
+      163 components); unit test on `agent-branches`, which has only a default
+- [ ] lint test: no `#rrggbb`, `rgb(`, `hsl(` in any app CSS outside `app/tokens.css`
+- [ ] lint test: no `--aui-*` *definition* (`--aui-x:`) outside `app/tokens.css`, and no other
+      custom-property namespace for colour; `vendor/` is excluded from both lints
 - [ ] `/base/tokens` renders every token as a swatch with its computed value, dark and light side by
       side
 - [ ] **`.light` measured:** render `/base` under `.light`, count how many of the 216 items keep
@@ -66,6 +74,7 @@ Acceptance:
 
 - Under 216/269 rendered: **stop and report** which items fail and why. Do not patch vendor.
 - The design-system's 10 pages are not in the vendored image (vendor has `code/`, `catalog.json`,
-  `docs.json`). Extend `herdview/vendor/tools/fetch-tavrix.mjs` to bring them in — they are the ratchet every later
+  `docs.json`). `herdview/` is frozen (D1), so do not extend its `vendor/tools/fetch-tavrix.mjs`:
+  write `herdview_v2/scripts/fetch-design-system.mjs`, pinned to the same `PIN_SHA`, to bring them in — they are the ratchet every later
   ticket cites (D18). If the fetch cannot be reproduced at the pinned SHA, say so in the commit rather
   than hand-copying files.

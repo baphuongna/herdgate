@@ -56,7 +56,7 @@ input counted once, paste does not append Enter, `test/ui/terminal-input`, `term
 Regression to carry: `28ed3b02` — the move flow needs the tree open before the first click. That
 was a real bug in the old UI; the new one must not reintroduce it.
 
-## 3. Machines and fleet (jobs: 12)
+## 3. Machines and fleet (jobs: 13)
 
 | Job | Source | Testid |
 |---|---|---|
@@ -70,6 +70,7 @@ was a real bug in the old UI; the new one must not reintroduce it.
 | Roster: read-only view, stale marking, recovery | `client/roster.ts`, `gateRoster.ts` | yes |
 | Host health over the Gate | `protocol/health.ts`, `adapter/health.ts` | yes |
 | Search hosts | `client/hosts.ts` | yes |
+| Connection dialog: bridge URL, cloud sign-in, pair, retry | `client/{bridge-url,cloudCredentials,cloudHosts,cloudPairing,cloudTransport,fleet-boot}.ts` | yes |
 | Offline: what is known stays readable, marked stale | `client/hosts.ts`, `machines.ts` | yes |
 | A failed backend says so, and says which | `adapter/hc-backend.ts` error paths | yes |
 
@@ -108,7 +109,7 @@ old hand-built UI here should simply not be hand-built again.**
 | Notes: stored on the device, a default-on switch | `client/notes-store.ts` | yes |
 | Loop status: what is still running | `client/loop-status.ts` (117), `protocol/loop.ts` | yes |
 
-## 6. Git, Files — tools inside a pane, not routes (jobs: 9)
+## 6. Git, Files — tools inside a pane, not routes (jobs: 12)
 
 | Job | Source | Testid |
 |---|---|---|
@@ -117,12 +118,15 @@ old hand-built UI here should simply not be hand-built again.**
 | Branches and worktrees, switch branch | `client/git.ts`, `adapter/git.ts` (265) | yes |
 | History: commits, ages, authors | `adapter/git-parse.ts` (179) | yes |
 | Diff view: inline, per file | `protocol/git.ts` | yes |
+| Remote: fetch, pull, push; force-with-lease asks twice; open a pull request | `protocol/git.ts` (`git.fetch`/`pull`/`push`), `adapter/git.ts` | yes |
 | Browse the tree; filter; sort | `client/s7-files.ts` (285), `ui/files/{useFiles,tree-model}.ts`, `protocol/fs.ts` | yes |
 | Open a file, read source | `adapter/fs.ts` (173) | yes |
+| Edit and save a file (Ctrl+S); unsaved marker; a write that lost a race says so | `client/files.ts` (`fs.write`), `adapter/fs.ts` | yes |
+| New file: the name is checked before create | `client/files.ts` `newFileProblem` (:74) | yes |
 | Breadcrumb + back | `client/files.ts` | yes |
 | Copy a path | `client/files.ts` | yes |
 
-## 7. Chat and composer (jobs: 6)
+## 7. Chat and composer (jobs: 11)
 
 | Job | Source | Testid |
 |---|---|---|
@@ -132,6 +136,11 @@ old hand-built UI here should simply not be hand-built again.**
 | Read scope: attach without send | `client/read-options.ts` | yes |
 | Drag a file in to attach; the note row | `client/attach.ts` | yes |
 | Dictation where the platform has it | `client/ime-*` | yes |
+| New session: start an agent in a space | `client/s7-agents.ts`, `hosts.ts` | yes |
+| Agent manifests: what each agent is and runs | `model.ts`, `protocol/hv.ts` | yes |
+| Terminal peek: the pane's last lines inside the sheet | `client/workbench-reads.ts`, `s7-prefs.ts` | yes |
+| Quick replies: one tap sends a stored answer | `client/s7-prefs.ts` | yes |
+| Command menu and its outcome row | `client/s7-files.ts`, `hosts.ts` | yes |
 
 ## 8. Settings (jobs: 10)
 
@@ -148,7 +157,7 @@ old hand-built UI here should simply not be hand-built again.**
 | Data: export, import, reset, clear caches | `client/settings-data.ts` (175) | yes |
 | About: version, build, diagnostics, setup guide | `client/diagnostics-report.ts` | yes |
 
-## 9. Catalog (jobs: 4) — and it is a tool, not a shop window
+## 9. Catalog (jobs: 5) — and it is a tool, not a shop window
 
 | Job | Source | Testid |
 |---|---|---|
@@ -156,11 +165,12 @@ old hand-built UI here should simply not be hand-built again.**
 | Preview an item live | codegen (D15) | yes |
 | Read its source | `vendorSourcePlugin` → route handler | yes |
 | Read its docs | `docs.json` split (1 489 901 B) | yes |
+| Companion libraries beside TavrixUI (aceternity, magicui, shadcn, …) | `catalog.ts:64`, `vendor/catalogs.json` | yes |
 
 This is the screen that proves the base is the base, and it is the team's own reference. It must
 reach **269/269**, up from 216 — the 51 screens are the reason the batch exists.
 
-## 10. Shell and chrome (jobs: 8)
+## 10. Shell and chrome (jobs: 13)
 
 | Job | Source | Testid |
 |---|---|---|
@@ -172,6 +182,17 @@ reach **269/269**, up from 216 — the 51 screens are the reason the batch exist
 | Dialog host: one stack, Esc closes the top | `client/back-layers.ts` | yes |
 | Phone chrome: the ⋯ menu, the sheet | `back-layers.ts` | yes |
 | Update available: new shell lands without a button press | `public/sw.js` contract | yes |
+| New… dialog: terminal, space, agent | `client/hosts.ts`, `back-layers.ts` | yes |
+| Deep link chooser: a link names a pane on more than one host | `client/back-layers.ts`, `hosts.ts` | yes |
+| Tips panel | `client/prefs.ts`, `back-layers.ts` | yes |
+| Install as an app (PWA prompt row) | `client/back-layers.ts` | yes |
+| A render error is caught, the rest of the app keeps working, a report is offered | new — React error boundary; v1 `ErrorBoundary.tsx` read for the job only | yes |
+
+## 11. Operator login (jobs: 1)
+
+| Job | Source | Testid |
+|---|---|---|
+| Sign in to an operator build: English by default (Q5), Vietnamese when stored, token colours (D17) | `server/operator.ts:31` (`HTML`, today Vietnamese, `lang="vi"`, hex colours) | yes |
 
 ## Job count
 
@@ -179,18 +200,20 @@ reach **269/269**, up from 216 — the 51 screens are the reason the batch exist
 |---|---|---|
 | Workbench | 13 | 07 |
 | Explorer | 9 | 11 |
-| Machines / fleet | 12 | 06 |
+| Machines / fleet | 13 | 06 |
 | Agents | 11 | 08 |
 | Insights | 7 | 09 |
-| Git / Files | 9 | 09 |
-| Chat / composer | 6 | 07 |
+| Git / Files | 12 | 09 |
+| Chat / composer | 11 | 07 |
 | Settings | 10 | 09 |
-| Catalog | 4 | 10 |
-| Shell | 8 | 11 |
-| **Total** | **89** | |
+| Catalog | 5 | 10 |
+| Shell | 13 | 11 |
+| Operator login | 1 | 02 |
+| **Total** | **105** | |
 
-Eighty-nine jobs, each with a named logic source that already exists. That is the asset the batch is
-protecting: **not one line of the 24 468 is a guess.** The new part is 89 presentations of them.
+One hundred and five jobs — 89 in the first draft, 16 added on review (10/12) from components the draft
+had missed — each with a named logic source that already exists, except the error boundary. That is the asset the batch is
+protecting: **not one line of the 24 468 is a guess.** The new part is 105 presentations of them.
 
 A row is one job, and the count is the rows. An earlier draft gave the Workbench 24 by counting
 sub-steps inside its rows (split H / split V / drag, create / switch / close a tab); the matrix

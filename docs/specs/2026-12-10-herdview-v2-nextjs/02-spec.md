@@ -13,8 +13,8 @@ measured limits on it:
    (`src/lib/client/route.ts`). No prefetch, no server rendering, back button only by accident.
 3. **The UI was built beside the base, not on it.** The kit's 43 files already wrap the vendor — but
    beside them sit **187 hand-written component files / 28 027 lines** and **32 stylesheets / 9 734
-   lines**, plus a 179-line second token namespace (`--aui-*`) running parallel to TavrixUI's own
-   palette. Two palettes, two radius scales, two spacing idioms.
+   lines**, plus two colour styles (the vendor's neutral one and a warm amber one) defined over the
+   `--aui-*` names the vendor reads. Two palettes, two radius scales, two spacing idioms.
 
 The owner's direction, 10/12, is not "make it look like TavrixUI". It is:
 
@@ -28,15 +28,17 @@ A new Next.js 16.4.6 app, `herdview_v2/`, **running inside the existing custom N
 UI written from scratch on TavrixUI.
 
 - **Carried verbatim:** `src/lib/**` (101 files, 24 468 lines — the protocol, the session state
-  machine, Telex, input queue, the models; 2 named type-import edits, D6), the **32 logic files under
+  machine, Telex, input queue, the models; named edits only — two type imports, and `catalog.ts`
+  rewritten for Next, D6), the **32 logic files under
   `src/components/`** (3 533 lines — the workbench split model, health and evidence models, the git,
   files, insights and fleet hooks; import paths only, D2), `server/` + `adapter/` (29 files, 5 633 lines — HTTP, auth,
   WebSocket, process spawning), `vendor/tavrix/` (537 files, 208 663 lines — the base).
 - **Thrown away:** the rest of `src/components/**` (155 files, 24 494 lines), `src/**/*.css` (32
-  files, 9 734 lines), `App.tsx`, `main.tsx`, `index.html`, and the 179 lines of `--aui-*` tokens.
+  files, 9 734 lines), `App.tsx`, `main.tsx`, `index.html`, and the amber colour style. The `--aui-*` definitions of the
+  vendor's own neutral style cross as the one token block (D17).
 - **Rewritten:** 45 browser suites, each proving the same job the old one proved.
 
-What a user sees: the same herdview, the same URLs, the same eighty-nine jobs — but with real routes,
+What a user sees: the same herdview, the same URLs, the same hundred and five jobs — but with real routes,
 a UI drawn from one token table and one component library, and a catalog that reaches 269/269.
 
 ## User Stories
@@ -96,8 +98,8 @@ named in its commit; target zero.
 **D7/D8** `src/lib/client/route.ts` stays the single source of routes; the App Router tree is
 generated from it. Legacy hash links redirect client-side, query preserved.
 
-**D9/D10/D11** The custom Node server stays; Next runs inside it. `createBridge()` unchanged,
-`access.http` becomes the Next handler, **`access.upgrade` changes zero lines**. WebSocket stays on
+**D9/D10/D11** The custom Node server stays; Next runs inside it. `createBridge()` gains one option,
+`handler`, called where `serveStatic` is today; **`access.http` and `access.upgrade` change zero lines**. WebSocket stays on
 `ws`.
 
 **D12** Pin `next 16.4.6` + `react 19.3.0` — exactly what the vendored base is read with. Do not bump
@@ -113,7 +115,8 @@ browser's cache. Catalog keeps RSC only if it measurably arrives sooner.
 Turbopack read real files.
 
 **D16/D17/D18** TavrixUI in three tiers — token read-only, component never edited, screen layout
-borrowed but never imported. One token table, eleven properties, no hex literal in app CSS, the
+borrowed but never imported. One token table — the 67 `--aui-*` names the vendor reads — no hex
+literal in app CSS outside it, the
 design-system pages as the ratchet.
 
 **D19–D22** English is the source and default; `lang-boot` stays a separate `'self'` script, generated
@@ -146,13 +149,13 @@ because the UI is new — Q4 makes the old assertions unusable by construction, 
 
 | What | How | Prior art |
 |---|---|---|
-| 89 user jobs | 45 rebuilt suites, per `07-behaviour-matrix.md` | `test/ui/*-firefox.mjs` |
+| 105 user jobs | 45 rebuilt suites, per `07-behaviour-matrix.md` | `test/ui/*-firefox.mjs` |
 | Codegen `@tavrix` | unit: id set equals catalog minus deny-list, idempotent | `test/catalog-imports.test.ts` |
 | Route table | unit: every `RouteView` has a route and vice versa; round-trip | `route.ts`'s existing test |
 | `shell.json` | unit: version changes iff a listed file changed, both directions | `test/sw.test.ts` |
 | Copied logic | **117** existing TS tests on the copy: 103 unchanged, 14 with the import path rewritten | `test/*.test.ts` |
 | Server, WS, auth | the existing tests, unchanged | `test/operator.test.ts`, `test/bridge-server.test.ts` |
-| Tokens | lint: no `#rrggbb`, no `--aui-`, no `!important` in app CSS | new, ticket 03 |
+| Tokens | lint: no `#rrggbb` outside the token block, no `--aui-*` *defined* outside it, no `!important` in app CSS | new, ticket 03 |
 
 **Unit tests are added only for what is new in this batch** — the codegen, the postbuild shell, the
 route adapter, the token lint, the lang-boot postbuild. The copied logic gets no new tests: its code
@@ -197,7 +200,7 @@ cheap; skipping it is expensive.
 mechanism that catches it. It is accepted deliberately (Q1) and repaid at parity by extracting a
 package.
 
-**The fourth risk is the light theme.** The base ships eleven `.light` tokens. Nobody has checked what
+**The fourth risk is the light theme.** The light block (`html[data-theme="light"]`) exists. Nobody has checked what
 163 components do under them. Ticket 03 measures and reports; it does not quietly drop light mode.
 
 **What is genuinely gained, measured:** 269/269 catalog items instead of 216, real routes, one token

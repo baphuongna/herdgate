@@ -129,7 +129,7 @@ rejects anything Next injects, `lang-boot` is where the difference shows up firs
 
 | | Now | After |
 |---|---|---|
-| Keys declared | 2 112 | 2 112 at the copy (D5); after ticket 12's sweep, the 135 plus the keys the 89 jobs read |
+| Keys declared | 2 112 | 2 112 at the copy (D5); after ticket 12's sweep, the 135 plus the keys the 105 jobs read |
 | Vietnamese keys | 2 112 | equal to English, enforced by type |
 | Keys read by `src/lib` | 135 | **135, verbatim, unchanged** |
 | Keys that exist for nothing | 168 | **0**, enforced by a script |

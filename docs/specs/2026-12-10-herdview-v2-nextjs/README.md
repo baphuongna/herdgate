@@ -15,11 +15,11 @@ already answered here.
 
 | # | File | What it settles |
 |---|---|---|
-| 1 | [`00-decisions.md`](00-decisions.md) | **D1–D28 + Q1–Q5.** The five owner answers, every decision, and the six open measurements. If you read one file, read this. |
+| 1 | [`00-decisions.md`](00-decisions.md) | **D1–D28 + Q1–Q6.** The owner's answers (Q6 a default awaiting confirmation), every decision, and the eight open measurements. If you read one file, read this. |
 | 2 | [`01-inventory.md`](01-inventory.md) | What exists, measured on `5c9e97897a31`. Sizes, the three `lib` tiers, the Vite plugins and their fates, copy reachability, versions. |
 | 3 | [`03-architecture.md`](03-architecture.md) | How Next sits inside the existing custom server, routing, codegen, tokens, CSP, the shell, the one live data path. |
 | 4 | [`04-base-ui.md`](04-base-ui.md) | TavrixUI in three tiers, what it has (269 items), what it lacks, the kit charter, the forbidden list. |
-| 5 | [`05-screens.md`](05-screens.md) | The **89 jobs**, per screen, each with the surviving logic module that already does it. |
+| 5 | [`05-screens.md`](05-screens.md) | The **105 jobs**, per screen, each with the surviving logic module that already does it. |
 | 6 | [`06-copy.md`](06-copy.md) | English default, the 135 keys that survive verbatim, what dies, and how new copy is written. |
 | 7 | [`07-behaviour-matrix.md`](07-behaviour-matrix.md) | **The acceptance list.** 46 old suites → 45 rebuilt + 1 dropped. |
 | 8 | [`08-plan.md`](08-plan.md) | Waves, what blocks what, concurrency ceiling, what goes wrong. |
@@ -47,7 +47,7 @@ is not cheaper than a port; it buys a UI that is *of* the base instead of beside
 | **Q1** | Copy `src/lib` | Two copies diverge from commit one; repaid by extracting a package at parity |
 | **Q2** | Follow the proposal | Server draws the frame for three read-only screens; one live data path; dropped if not measurably faster |
 | **Q3** | Follow the proposal | Ticket 01 answers whether CSP blocks Next — before anything else is built |
-| **Q4** | **Rebuild the UI completely** | the old UI is deleted, not kept beside the new (D4); the 46 suites die as evidence, `--aui-*` dies, the amber theme dies; the matrix replaces them |
+| **Q4** | **Rebuild the UI completely** | the old UI is deleted, not kept beside the new (D4); the 46 suites die as evidence, the amber theme dies; the matrix replaces them. *`--aui-*` stays as the one token table, because the vendor's components read it (D17, corrected on review)* |
 | **Q5** | **English default** | English is the source; Vietnamese is a translation with a type-level guarantee it cannot lag |
 
 ## What is not negotiable

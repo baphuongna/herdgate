@@ -11,8 +11,9 @@ a wave to itself because its suites are load-sensitive and because it is where t
 Workbench, thirteen: attach, ordered input, local echo, Telex, OS IME, find, split H+V with
 dividers, tabs, pane menu, key bar, reading tools, read-only scope, reconnect.
 
-Chat and composer, six: chat sheet over the pane, composer send, input modes (shell / text / key),
-read scope, drag a file in, dictation. They live here because the composer writes into the pane
+Chat and composer, eleven: chat sheet over the pane, composer send, input modes (shell / text / key),
+read scope, drag a file in, dictation, new session, agent manifests, terminal peek, quick replies,
+command menu with its outcome row. They live here because the composer writes into the pane
 through the same `client/input-queue.ts` path the terminal does — splitting them would split one
 input path across two tickets.
 
@@ -46,21 +47,29 @@ the acceptance is behavioural, not visual:
 - [ ] chat sheet opens over the pane and closes back to it; the composer sends in all three input
       modes; text sent from the composer arrives once, in order, without an appended Enter
 - [ ] shots: chat sheet and composer, 1440×900 and 390×844
+- [ ] new session, agent manifests, terminal peek, quick replies, command menu + outcome: each
+      reachable from the sheet, by keyboard and at 390 px, with a shot
+- [ ] **reload mid-attach lands on the same pane** (user story 3; ticket 02 proved the socket half)
+- [ ] legacy `#pane=<key>` (handed on by ticket 05) opens that pane
+- [ ] **the frozen frame (Q6):** shots of the terminal frame and the phone input chrome, v1 and v2
+      side by side at 390×844 and 1440×900 — same key row, same one-row phone header, same per-screen
+      font, same direct input
 
 ## Matrix rows
 
-`terminal-real`, `terminal-native`, `terminal-pi`, `terminal-input`, `terminal-find`, `ime`,
-`s5-workbench`, `s3-input`, `workbench`, `s7-chat`, `s7b-composer`, `ux-chat-sheet` — twelve rows,
-all to `ok` or `dropped` with a reason.
+`terminal-real`, `terminal-native`, `terminal-pi`, `terminal-input`, `terminal-find`,
+`s5-workbench`, `s3-input`, `workbench`, `s7-chat`, `s7b-composer`, `ux-chat-sheet`, `s2-reading` —
+twelve rows, all to `ok` or `dropped` with a reason. `ime` moved to 09 (it ends on Diagnostics ›
+Keyboard), but its input half must already pass here.
 
-`terminal-real`, `terminal-native`, `terminal-pi` and `ime` need a **real** herdr / hc / Chrome IME.
+`terminal-real`, `terminal-native` and `terminal-pi` need a **real** herdr / hc; `ime` needs Chrome.
 They run on the real machine with real fixtures, not a fake bridge. `s5-workbench` runs alone.
 
 ## Notes
 
 - `@xterm/xterm` 6.0.0 stays. The new UI wraps it; it does not replace it.
 - The old terminal CSS (`s5.css` 1 258 lines) dies with the old UI. xterm's own theming goes through
-  its `theme` option fed from the eleven tokens — write that mapping down, because xterm's colour
+  its `theme` option fed from the `--aui-*` tokens — write that mapping down, because xterm's colour
   slots (`background`, `foreground`, `cursor`, `selectionBackground`, `ansi*`) do not map 1:1 onto
   tokens and someone will need to know which is which.
 - If a matrix row cannot be met because the real fixture is unavailable at the time, mark it `todo`

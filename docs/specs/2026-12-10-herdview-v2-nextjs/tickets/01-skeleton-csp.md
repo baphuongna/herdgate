@@ -6,8 +6,8 @@
 
 Next injects an inline bootstrap payload into every document it renders. The operator build serves
 herdview under `script-src 'self'` (`herdview/server/operator.ts:111`), which forbids inline script.
-(`herdview/index.html:26-31` also names the Gateway; that half is stale — see `01-inventory.md`
-§6.) If that policy blocks Next, the whole plan changes shape, and a day of parallel work built on
+The Gateway serves a static herdview build under a stricter policy still — `style-src 'self'`, no
+`'unsafe-inline'` (`src/cloud/static.ts:37`; `01-inventory.md` §6) — open question O7. If that policy blocks Next, the whole plan changes shape, and a day of parallel work built on
 a wrong assumption is a day wasted.
 
 This ticket answers one question: **does Next run under this policy?**
@@ -27,9 +27,16 @@ Nothing else.
       7847, and delegates every request to the Next handler.
 - [ ] The response carries the CSP the operator build serves today, copied — never retyped — from
       `herdview/server/operator.ts:111`. **[M]** that line is the only CSP herdview's server sets:
-      the plain bridge (`server/main.ts`, `server/static.ts`) sends none, and the Gateway's policy
-      (`src/cloud/static.ts:36-39`) covers the Gateway's own PWA in `src/web/`, not herdview — the
-      comment in `herdview/index.html:26-31` saying "the Gateway … serve[s] this document" is stale.
+      the plain bridge (`server/main.ts`, `server/static.ts`) sends none. The Gateway's policy
+      (`src/cloud/static.ts:37`) also applies to herdview when `HERDGATE_WEB_ROOT` points at a build.
+- [ ] **O7 measured:** an `output: "export"` build of the skeleton served by the Gateway
+      (`test/fixtures/cloud-local.ts` `localCloud(webRoot)`) under its own CSP — zero violations, or
+      the violations listed with their cause (`style=` attributes, inline `<style>`, inline script)
+- [ ] **D12/D13 read, not assumed:** upstream TavrixUI's `package.json` and `next.config.ts` at
+      `PIN_SHA` (`vendor/tavrix/UPSTREAM.md:3`) — the versions and CSS pipeline written into the
+      commit, and the pins follow them
+- [ ] `turbopack.root` set to the repo root, and a module under `src/lib/protocol/` that imports
+      `../../../../src/protocol/envelope.ts` compiles (D6)
 - [ ] Firefox opens `/`, the DOM contains `herdview_v2`, and **the console has zero CSP violations
       and zero errors**.
 - [ ] `shots/1440.png` and `shots/390.png`.
@@ -64,7 +71,8 @@ Nothing else.
   thing.
 - The port matters: `herdview` keeps serving on 7474 and 7847 untouched. Pick something like 7475 and
   write it in the ticket's commit message so later tickets use the same one.
-- `next.config.ts`: Turbopack CSS rules as `vendor/tavrix/next.config.ts:22-28` does it. Leave
+- `next.config.ts`: Turbopack CSS rules as upstream's `next.config.ts` at `PIN_SHA` does it (not
+  vendored — read it upstream). Leave
   `cacheComponents` off — ticket 10 turns it on only if it has numbers justifying it.
 - If the build emits warnings about `output: standalone` or about running a custom server, quote them
   in the commit rather than suppressing them.

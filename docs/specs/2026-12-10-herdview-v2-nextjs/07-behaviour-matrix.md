@@ -83,7 +83,7 @@ A row that cannot meet that becomes `dropped: <reason>`. `dropped: not needed` i
 |---|---|---|---|
 | `catalog` | the vendored catalog on a real preview server | **stronger in v2: 269/269 instead of 216** | todo |
 | `kit` | the kit's static fixture page (its own build) | replaced by `/base` + `/kit` galleries (tickets 03, 04) | todo |
-| `share` | byte-identical app; Catalog/Source; Lab; pairing; PWA at loopback and HTTPS-with-auth; no cache | rebuilt; this one guards the "share a pane" feature | todo |
+| `share` | byte-identical app; Catalog/Source; Lab; pairing; PWA at loopback and HTTPS-with-auth; no cache | rebuilt; it proves the same app served at loopback and behind authenticated HTTPS without caching private assets — it touches Catalog, Lab (09), pairing (06) and the PWA (11), so ticket 12 turns it | todo |
 
 ## Insights (3)
 
@@ -121,17 +121,26 @@ Every row has exactly one owner. The counts add to 45 + 1 dropped = 46, the suit
 
 | Ticket | Rows | Count |
 |---|---|---|
-| 06 Machines | `s6-machines`, `s6c-machines`, `herdr-machines`, `fleet`, `fleet-health`, `roster` | 6 |
-| 07 Workbench + composer | `terminal-real`, `terminal-native`, `terminal-pi`, `terminal-input`, `terminal-find`, `ime`, `s5-workbench`, `s3-input`, `workbench`, `s7-chat`, `s7b-composer`, `ux-chat-sheet` | 12 |
-| 08 Agents | `s4-agents`, `evidence`, `review-queue`, `release`, `decision-card` | 5 |
-| 09 Insights, Git, Files, Settings | `insights-trends`, `insights-milestones`, `insights-notes` | 3 |
-| 10 Catalog | `catalog`, `kit`, `share` | 3 |
-| 11 Shell + Explorer | `fit`, `ux-frame`, `ux-overlay`, `ux-views`, `s8-shell`, `palette`, `keybindings`, `new-dialog`, `guide`, `feedback`, `deeplink`, `cloud`, `credentials`, `explorer-activity`, `s2-reading`, `s6-explorer-move` | 16 |
+| 04 Kit | `kit` | 1 |
+| 06 Machines | `s6-machines`, `s6c-machines`, `herdr-machines`, `fleet-health`, `roster`, `credentials` | 6 |
+| 07 Workbench + composer | `terminal-real`, `terminal-native`, `terminal-pi`, `terminal-input`, `terminal-find`, `s5-workbench`, `s3-input`, `workbench`, `s7-chat`, `s7b-composer`, `ux-chat-sheet`, `s2-reading` | 12 |
+| 08 Agents | `s4-agents`, `evidence`, `review-queue`, `release`, `decision-card`, `fleet` | 6 |
+| 09 Insights, Git, Files, Settings | `insights-trends`, `insights-milestones`, `insights-notes`, `guide`, `ime` | 5 |
+| 10 Catalog | `catalog` | 1 |
+| 11 Shell + Explorer | `fit`, `ux-frame`, `ux-overlay`, `ux-views`, `s8-shell`, `palette`, `keybindings`, `new-dialog`, `feedback`, `deeplink`, `cloud`, `explorer-activity`, `s6-explorer-move` | 13 |
+| 12 Parity | `share` | 1 |
 | — | `s0-quick-wins` | dropped |
 | **Total** | | **45 + 1** |
 
 `s6-explorer-move` sits in the Machines group above because the old suite ran against the Machines
 fixture, but it proves an Explorer job, so the Explorer's owner (11) turns it.
+
+*Re-assigned on review, 10/12,* so that a row's owner can run it when it is turned: a row goes to the
+ticket that owns its **last** dependency. `fleet` opens another host's pane and follows on the Agents
+board (07, 08) → 08. `ime` ends on Diagnostics › Keyboard (09) → 09; 07 must already pass its input
+half. `share` needs pairing, Lab and the PWA → 12. `kit` is the kit gallery → 04. `credentials` is
+the Machines screen's own job → 06. `guide` is the setup-guide job → 09. `s2-reading` is the reading
+tools job → 07.
 
 ## The rules
 

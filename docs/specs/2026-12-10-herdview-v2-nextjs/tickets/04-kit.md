@@ -1,6 +1,6 @@
 # 04 — The kit, written on the base
 
-**Wave:** 2 — alone, behind 03. **Blocked by:** 03. **Blocks:** 06.
+**Wave:** 2 — alone, behind 03. **Blocked by:** 03, 05. **Blocks:** 06, 10.
 
 ## What to build
 
@@ -57,6 +57,10 @@ Known answers to start from (measure, do not trust this list):
       `scripts/testids.ts`, never typing a string twice
 - [ ] shots: `/kit` at 1440×900 and 390×844, dark and light
 - [ ] kit file count and line count recorded — the number that keeps it from becoming a second tier
+- [ ] the 3 logic files that use the old kit's `toast`/`RowState` (`explorer/labels`,
+      `files/useOpenFile`, `settings/shared`; `01-inventory.md` §3b) copied into `src/ui/` here, with
+      those imports pointed at this kit — the only lines that differ from their sources (D6)
+- [ ] matrix row `kit` turned: the old static fixture page's assertions, against `/kit`
 
 ## Notes
 

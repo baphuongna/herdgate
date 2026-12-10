@@ -13,7 +13,7 @@ mechanically, and where the boundary sits.
 | Section | Count | State today |
 |---|---|---|
 | components | **163** | all usable |
-| screens | **51** | 40 blocked by a direct `next/navigation` import, 11 via `screens/app-shell` |
+| screens | **51** | 40 blocked by a direct `next/navigation` import, 10 via `screens/app-shell`, 1 (`agent-skills`) by `react-dom` |
 | illustrations | 31 | all usable |
 | blocks | **16** | 14 usable, 2 are captured shims (`agent-overview`, `app-directory`) |
 | motion | 8 | all usable |
@@ -41,16 +41,17 @@ viewport, workspace tree, host picker. Those are kit territory (§4).
 
 ### T1 — token
 
-**Read. Never write.** Sources of truth: the 11 custom properties in the base's `:root` and `.light`
-blocks (`--shell`, `--canvas`, `--surface`, `--raised`, `--stage`, `--line`, `--ink`, `--muted`,
-`--accent`, `--accent-ink`, `--primary`), plus what `@theme inline` exposes as Tailwind names.
+**Defined once, read everywhere.** Source of truth: the 67 `--aui-*` custom properties the vendor's
+components read (D17), defined in one file, `app/tokens.css` (dark `:root`, light
+`html[data-theme="light"]`), plus what `@theme inline` exposes as Tailwind names.
 
 Rule: app CSS contains no colour literal. Every surface, border, text tone, and accent is one of
-these eleven, reached through a utility class or `var(--token)`.
+those tokens, reached through a utility class or `var(--aui-…)`.
 
 Consequence to state out loud: **there is no amber.** The old app had a second palette
 ("Herdview amber", 179 lines in `styles.css` + `themes.css`) selectable beside the Tavrix look. Q4
-removes it. If an amber identity is wanted later it is a token override, not a parallel table.
+removes it. If an amber identity is wanted later it is a second value set for the same `--aui-*` names,
+not a parallel table.
 
 ### T2 — component
 
@@ -130,7 +131,8 @@ A kit file must not:
 
 - **Editing `vendor/tavrix/**`.** It is fetched by PIN_SHA; a hand edit loses the ability to update.
 - **Importing a vendor screen into a route.** Borrow the layout, rebuild with T2.
-- **A second palette.** No `--aui-*`, no hex literal outside the base's token blocks.
+- **A second palette.** No custom property namespace beside `--aui-*`, no hex literal outside
+  `app/tokens.css`.
 - **A kit that grows into a second tier.** If the kit starts looking like a component library,
   the base is being ignored.
 - **`"use client"` on everything by reflex.** Client is for the socket and for interaction. What

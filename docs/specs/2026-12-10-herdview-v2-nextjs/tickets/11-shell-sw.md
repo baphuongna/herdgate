@@ -27,8 +27,11 @@ That is not a UI decision, it is a wire that was never connected. **It gets conn
    write it where the server serves it, and append `/* shell <version> */` to the served copy of
    `sw.js`.
 
-2. **`sw.js` unchanged unless O5 says otherwise.** Its asset path is correct: precache
-   `shell.json`'s list at install, respect `no-store` on an authenticated origin.
+2. **`sw.js`: one required change, one possible.** Required: `isLive()` passes through any request
+   with an `RSC` header or `_rsc` query, and cache-first applies only to `/_next/static/` and the
+   files `shell.json` lists — otherwise App Router navigations are cached by pathname and served
+   stale forever (`sw.js:125-150`, `03-architecture.md` §7). Possible: O5's navigation fallback.
+   Precaching `shell.json` at install and respecting `no-store` stay as they are.
 
 3. **The page-side wire** — listen for `updatefound` on the registration; when the new worker
    reaches `installed` while one is active, post `hv-skip-waiting`. A check made once at boot misses
@@ -49,8 +52,12 @@ That is not a UI decision, it is a wire that was never connected. **It gets conn
 - [ ] version changes **if and only if** a file in the list changed — unit test both directions
       (change one byte → version changes; touch nothing → version identical)
 - [ ] unit test: every path in `shell.json` is served by the built app (200, not 404)
-- [ ] `sw.js` byte-identical apart from the appended stamp — prove with `sha256sum` after stripping
-      the last line — **or**, if O5 chose (b), the change shown as a diff and named in the commit
+- [ ] `sw.js` diff against v1 shows only the named changes (RSC pass-through, cache-first scope,
+      and O5's choice if it touches `sw.js`), plus the appended stamp
+- [ ] in Firefox, navigate `/` → `/agents` → `/machines` → `/agents` with the worker active: no RSC
+      response is in any `herdview-shell-*` cache, and the second `/agents` shows fresh data
+- [ ] **O7 built:** if ticket 01 kept the Gateway path, the export build runs under the Gateway's CSP
+      in the `cloud` row; otherwise the gap is written in `docs/`
 - [ ] O5 decided with both candidates measured; offline, `/agents` and `/machines/<id>` each open
       something readable, shots in the commit
 - [ ] install the PWA, go offline, reopen: the app loads
@@ -62,7 +69,10 @@ That is not a UI decision, it is a wire that was never connected. **It gets conn
 - [ ] the update button still works when a new shell is present
 - [ ] `sw.test.ts` green on the new pipeline
 - [ ] shell/chrome jobs from `05-screens.md` §10 all reachable: view switch, palette, tab strip,
-      status bar, toasts, dialog stack, phone chrome
+      status bar, toasts, dialog stack, phone chrome, New… dialog, deep-link chooser, tips panel,
+      install row, and a render error that is caught (throw in one view: the rest keeps working,
+      a report is offered)
+- [ ] the palette lists the actions 08 and 09 registered — it is turned after both merge
 
 ## The Explorer (`05-screens.md` §2, nine jobs)
 
@@ -81,8 +91,9 @@ shell rather than as a screen of its own.
 ## Matrix rows
 
 `s8-shell`, `fit`, `ux-frame`, `ux-overlay`, `ux-views`, `palette`, `keybindings`, `new-dialog`,
-`guide`, `feedback`, `deeplink`, `cloud`, `credentials`, `s2-reading` — the shell group — plus
-`explorer-activity` and `s6-explorer-move` for the Explorer. Sixteen rows.
+`feedback`, `deeplink`, `cloud` — the shell group — plus `explorer-activity` and `s6-explorer-move`
+for the Explorer. Thirteen rows. (`guide` → 09, `credentials` → 06, `s2-reading` → 07: each now sits
+with the ticket that owns its job.)
 
 ## Notes
 

@@ -1,6 +1,6 @@
 # 08 — Agents
 
-**Wave:** 4b — parallel with 09, 10, 11. **Blocked by:** 06. **Blocks:** 12.
+**Wave:** 4b — parallel with 09, 10, 11. **Blocked by:** 06, 07 (a card opens a pane). **Blocks:** 12.
 
 ## What to build
 
@@ -28,7 +28,7 @@ should not be hand-built again.** On the shelf: `agent-inbox`, `decision-card`, 
 ## Matrix rows
 
 `s4-agents` (run alone), `evidence`, `review-queue` (run alone), `release`, `decision-card` (run
-alone) — five rows.
+alone), `fleet` (from 06: another host's pane opens and the board follows) — six rows.
 
 ## Notes
 

@@ -51,16 +51,29 @@ thrown away on a bad assumption is the failure mode this wave prevents.
 
 ### Wave 1 — three tickets, disjoint trees
 
-**02, 03, 05** run in parallel. They touch different files:
+**03 and 05** run in parallel; **02** starts once 05's first commit (the verbatim `src/lib` copy) lands,
+because `server/bridge.ts:6` and `adapter/core.ts:16-19` import `../src/lib/protocol/`. They touch
+different files:
 
 | Ticket | Owns | Never touches |
 |---|---|---|
 | 02 | `server/`, `app/providers/`, WS wiring | `.tavrix/`, `lib/`, `components/` |
 | 03 | `scripts/codegen-tavrix.mjs`, `app/globals.css`, `app/base/` | `server/`, `lib/`, real screens |
-| 05 | `lib/` (the copy, `lib/ui/` included), `app/(routes)`, route adapter, `scripts/postbuild-lang-boot.mjs`, `scripts/testids.ts`, the harness (`test/`, `scripts/verify.mjs`) | `server/`, `.tavrix/`, screens |
+| 05 | `src/lib/` (the copy), `src/ui/` (29 of 32 files), `app/(routes)`, route adapter, `scripts/postbuild-lang-boot.mjs`, `scripts/testids.ts`, the harness (`test/`, `scripts/verify.mjs`) | `server/`, `.tavrix/`, screens |
 
-Shared surface is `app/layout.tsx`. One owner (05) commits it first; 02 and 03 add to it after
-rebasing. Written down because it is the only file two waves want at once.
+Shared surfaces, each with one owner who commits it first; the others add to it after rebasing:
+
+| File | Owner | Also edited by |
+|---|---|---|
+| `app/layout.tsx` | 05 | 02, 03 |
+| `tsconfig.json` (`@/*`, `@tavrix/*` paths) | 01 | 03, 05 |
+| `package.json` scripts, `next.config.ts` | 01 | 02, 03, 05 |
+| `test/ui/manifest.json`, `scripts/testids.ts` | 05 | every screen ticket (append-only rows) |
+| `src/lib/i18n.ts`, `i18n.vi.ts` | 05 | every screen ticket (new keys appended; never reorder) |
+| `07-behaviour-matrix.md` | — | each ticket edits only its own rows |
+| the palette's action registry | 11 | 08, 09 register actions; 11 turns `palette` last |
+
+In wave 4b the append-only files conflict textually but never semantically: rebase, keep both.
 
 ### Wave 2 — 04, behind 03
 

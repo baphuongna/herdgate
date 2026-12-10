@@ -1,11 +1,11 @@
 # 06 — Machines: the first screen, and the pattern
 
-**Wave:** 3 — alone. **Blocked by:** 05 (and 04 for the kit). **Blocks:** 07–11.
+**Wave:** 3 — alone. **Blocked by:** 02 (rows arrive over `/ws`), 04 (the kit), 05. **Blocks:** 07–11.
 
 ## Why this screen first
 
 Smallest screen with a real data type and no terminal: `client/machines.ts` (573),
-`client/machines-table.ts`, `protocol/health.ts`, `adapter/herdr-machines.ts`, and from `lib/ui/`
+`client/machines-table.ts`, `protocol/health.ts`, `adapter/herdr-machines.ts`, and from `src/ui/`
 `useHostHealth`, `health-model`, `useGateRoster`. It is **live**, not static: a row is a connected
 host's own session (over `/ws`, some through the Cloud Gate), a saved host's cached last-known
 state, or a Gate roster entry (`machines.ts:1-14`). If the "screen built on
@@ -25,9 +25,9 @@ this screen as the example:
 
 ## Jobs (from `05-screens.md` §3)
 
-Twelve: list with health, machine detail, add/rename/remove (removal asks twice), fleet board, host
+Thirteen: list with health, machine detail, add/rename/remove (removal asks twice), fleet board, host
 picker, pairing, remembered pairings, roster, host health, host search, offline staleness, backend
-failure naming its cause.
+failure naming its cause, and the connection dialog (bridge URL, cloud sign-in, pair, retry).
 
 ## Acceptance
 
@@ -38,13 +38,15 @@ failure naming its cause.
 - [ ] `s6-machines` suite green (**run alone**, load-sensitive)
 - [ ] `s6c-machines` green, and it **includes the `2f471ce5` regression**: the removal dialog must
       not close before its menu does
-- [ ] `herdr-machines`, `roster`, `fleet`, `fleet-health` green (`fleet-health` run alone)
+- [ ] `herdr-machines`, `roster`, `fleet-health`, `credentials` green (`fleet-health` run alone)
+- [ ] the connection dialog: each step reachable by keyboard and at 390 px; a failed pair says why
 - [ ] shots 1440×900 and 390×844, dark and light
 - [ ] `09-screen-pattern.md` written and committed
 
 ## Matrix rows this ticket turns
 
-`s6-machines`, `s6c-machines`, `herdr-machines`, `roster`, `fleet`, `fleet-health`. Each to `ok` with
+`s6-machines`, `s6c-machines`, `herdr-machines`, `roster`, `fleet-health`, `credentials`. (`fleet` moved
+to 08: it needs the Workbench and the Agents board.) Each to `ok` with
 command + shots, or `dropped` with a specific reason.
 
 ## Notes
