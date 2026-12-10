@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { get, type OutgoingHttpHeaders } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -14,11 +14,11 @@ import { createBridge } from "../server/bridge.ts";
 import { TuiBackend } from "../adapter/tui-backend.ts";
 import { decode, encode, MAX_FRAME_BYTES, RATE_BURST } from "../src/lib/protocol/envelope.ts";
 import { LIMITS } from "../src/lib/protocol/hv.ts";
-import { FakeBackend, until } from "./helpers.ts";
+import { FakeBackend, stubHandler, until } from "./helpers.ts";
 
 async function fixture(t: TestContext, overrides: Partial<Parameters<typeof createBridge>[0]> = {}) {
   const root = mkdtempSync(join(tmpdir(), "hv-bridge-"));
-  const bridge = createBridge({ core: new HerdviewCore({ backends: [] }), dist: join(root, "dist"), vendor: join(root, "vendor"), scope: "act", token: null, loopback: true, ...overrides });
+  const bridge = createBridge({ core: new HerdviewCore({ backends: [] }), handler: stubHandler, scope: "act", token: null, loopback: true, ...overrides });
   const clients: WebSocket[] = [];
   t.after(async () => {
     try {
@@ -203,10 +203,10 @@ test("the local bridge forwards server.agent_manifests as a read and refuses a m
   assert.equal(tui.rpcCalls.length, seen, "the refused method never reached Herdr");
 });
 
-test("the Node entry point supports HERDVIEW_BACKENDS='' on a private ephemeral listener", { timeout: 5000, skip: process.platform === "win32" }, async (t) => {
+test("the Node entry point supports HERDVIEW_BACKENDS='' on a private ephemeral listener", { timeout: 30_000, skip: process.platform === "win32" || !existsSync(fileURLToPath(new URL("../.next/BUILD_ID", import.meta.url))) && "no production build" }, async (t) => {
   const root = mkdtempSync(join(tmpdir(), "hv-entry-"));
   const child = spawn(process.execPath, [fileURLToPath(new URL("../server/main.ts", import.meta.url))], {
-    env: { HOME: root, TMPDIR: root, HERDVIEW_PORT: "0", HERDVIEW_BACKENDS: "" },
+    env: { ...process.env, HOME: root, TMPDIR: root, HERDVIEW_V2_PORT: "0", HERDVIEW_BACKENDS: "" },
     stdio: ["ignore", "pipe", "pipe"],
   });
   const exited = once(child, "close");

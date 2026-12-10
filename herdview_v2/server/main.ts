@@ -1,56 +1,66 @@
 /*
- * herdview_v2's server: Next inside a plain Node HTTP server (D9 later grows this into the bridge).
+ * herdview_v2's local bridge: the adapter core behind a WebSocket at /ws, and Next (D9) beside it.
  *
- *   HERDVIEW_V2_HOST  bind address (default 127.0.0.1)
- *   HERDVIEW_V2_PORT  port (default 7475; herdview keeps 7474 and 7847)
- *   --dev             next dev (Turbopack, HMR); the CSP is not sent (dev scripts are not hashable)
+ *   HERDVIEW_V2_HOST    bind address (default 127.0.0.1)
+ *   HERDVIEW_V2_PORT    port (default 7475; herdview keeps 7474 and 7847)
+ *   HERDVIEW_SCOPE      read | act (default act: this is the user's own machine)
+ *   HERDVIEW_TOKEN      if set, the device's hello must carry it
+ *   HERDVIEW_BACKENDS   comma list: hc,tui (default both; empty means neither)
+ *   HERDVIEW_DEV_ORIGIN single trusted HTTP(S) origin for a dev client that bypasses the bridge's own origin
+ *   --dev               next dev (Turbopack, HMR); no CSP (dev scripts are not hashable). Plain bridge only.
+ *
+ * Browser policy and the bind rule are v1's, unchanged: same-origin HTTP only; native clients still need
+ * hello and any token; a non-loopback bind needs HERDVIEW_TOKEN and HERDVIEW_SCOPE=read.
  */
-import { existsSync, readFileSync } from "node:fs";
-import { createServer } from "node:http";
-import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import next from "next";
-import { cspFor } from "./csp.ts";
+import { buildCore } from "../adapter/index.ts";
+import { createApp } from "./app-handler.ts";
+import { createBridge } from "./bridge.ts";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
+const env = process.env;
 const dev = process.argv.includes("--dev");
-const host = process.env["HERDVIEW_V2_HOST"] ?? "127.0.0.1";
-const port = Number(process.env["HERDVIEW_V2_PORT"] ?? 7475);
+const host = env["HERDVIEW_V2_HOST"] ?? "127.0.0.1";
+const port = Number(env["HERDVIEW_V2_PORT"] ?? 7475);
+const scope = env["HERDVIEW_SCOPE"] === "read" ? "read" : "act";
+const token = env["HERDVIEW_TOKEN"] || null;
+const backends = (env["HERDVIEW_BACKENDS"] ?? "hc,tui").split(",").filter((b): b is "hc" | "tui" => b === "hc" || b === "tui");
 const log = (line: string): void => console.log(`herdview_v2-server: ${line}`);
 
-function loadHashes(): Record<string, string[]> {
-  const file = join(root, ".next", "csp-hashes.json");
-  if (!existsSync(file)) {
-    if (!dev) throw new Error("no .next/csp-hashes.json: run `npm run build` (its postbuild writes it)");
-    return {};
-  }
-  return JSON.parse(readFileSync(file, "utf8")) as Record<string, string[]>;
+const loopback = host === "127.0.0.1" || host === "localhost" || host === "::1";
+if (!loopback && (token === null || scope !== "read")) {
+  console.error("herdview_v2-server: binding outside loopback needs HERDVIEW_TOKEN and HERDVIEW_SCOPE=read");
+  process.exit(1);
 }
 
-const hashes = loadHashes();
-const app = next({ dev, dir: root, hostname: host, port, turbopack: true });
-const handle = app.getRequestHandler();
-await app.prepare();
-
-const server = createServer((req, res) => {
-  const pathname = (req.url ?? "/").split("?")[0] ?? "/";
-  const route = pathname.length > 1 ? pathname.replace(/\/$/, "") : pathname;
-  if (!dev) res.setHeader("content-security-policy", cspFor(hashes[route] ?? []));
-  handle(req, res).catch((error: unknown) => {
-    log(`request failed: ${error instanceof Error ? error.message : String(error)}`);
-    if (!res.headersSent) res.writeHead(500);
-    res.end();
+const app = await createApp({ dir: root, dev, hostname: host, port });
+const bridge = createBridge({
+  core: buildCore({ backends, log }),
+  handler: app.handler,
+  scope,
+  token,
+  loopback,
+  devOrigin: env["HERDVIEW_DEV_ORIGIN"],
+  passUpgrades: dev,
+  log,
+});
+bridge.server.listen(port, host, () => {
+  const address = bridge.server.address();
+  const boundPort = address && typeof address === "object" ? address.port : port;
+  log(`listening on http://${host === "::1" ? "[::1]" : host}:${boundPort}${dev ? " (dev)" : ""}`);
+  void bridge.status().then((hello) => {
+    for (const b of hello.backends) log(`${b.backend}: ${b.online ? "online" : "offline"}${b.detail ? ` (${b.detail})` : ""}`);
   });
 });
-
-server.listen(port, host, () => log(`listening on http://${host}:${port}${dev ? " (dev)" : ""}`));
 
 let closing = false;
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.on(signal, () => {
     if (closing) return;
     closing = true;
-    server.close(() => process.exit(0));
+    bridge.server.once("close", () => process.exit(0));
     setTimeout(() => process.exit(0), 500).unref();
+    bridge.close();
+    void app.close();
   });
 }

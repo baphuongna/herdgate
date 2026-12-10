@@ -5,6 +5,7 @@
  */
 
 import { once } from "node:events";
+import type { IncomingMessage, ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
@@ -177,6 +178,17 @@ export class FakeDevice {
 /** Pacing that never throttles in a test: one token per microsecond, a million in the burst. */
 export const FAST_PACE = { msgPerS: 1_000_000, burst: 1_000_000 };
 
+/**
+ * A stand-in for Next's request handler (D9): answers 200 and sets its own long `cache-control`
+ * (twice: `setHeader` and `writeHead`), so a test sees whether the bridge's `cacheOverride` wins.
+ */
+export function stubHandler(req: IncomingMessage, res: ServerResponse): void {
+  res.setHeader("cache-control", "public, max-age=31536000, immutable");
+  res.setHeader("content-type", "text/html; charset=utf-8");
+  res.writeHead(200, { "Cache-Control": "public, max-age=999" });
+  res.end(req.method === "HEAD" ? undefined : `stub ${req.url ?? ""}`);
+}
+
 /** What `startApp` hands back: where the app is, and how to stop it. */
 export interface StartedApp {
   readonly url: string;
@@ -196,16 +208,15 @@ export interface StartedApp {
 export async function startApp({ fixture = "fake", dir }: { fixture?: "fake"; dir?: string } = {}): Promise<StartedApp> {
   if (fixture !== "fake") throw new Error(`startApp: fixture "${fixture}" is not wired yet (real fixtures come with ticket 07)`);
   const root = dir ?? fileURLToPath(new URL("../", import.meta.url));
-  const [{ default: next }, { HerdviewCore }, { createBridge }] = await Promise.all([
-    import("next"),
+  const [{ createApp }, { HerdviewCore }, { createBridge }] = await Promise.all([
+    import("../server/app-handler.ts"),
     import("../adapter/core.ts"),
     import("../server/bridge.ts"),
   ]);
-  const app = next({ dev: false, dir: root });
-  await app.prepare();
+  const app = await createApp({ dir: root, dev: false });
   const bridge = createBridge({
     core: new HerdviewCore({ backends: [new FakeBackend("hc")] }),
-    handler: app.getRequestHandler(),
+    handler: app.handler,
     scope: "act",
     token: null,
     loopback: true,

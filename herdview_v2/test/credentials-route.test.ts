@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { HerdviewCore } from "../adapter/core.ts";
 import { CREDENTIALS_PATH, createBridge } from "../server/bridge.ts";
+import { stubHandler } from "./helpers.ts";
 import { deviceStoreFile, fileDeviceStore } from "../server/device-store.ts";
 
 const GATE = "wss://gate.example.test/v1/device/ws";
@@ -20,7 +21,7 @@ const VALUE_B = JSON.stringify({ gate: GATE, id: "d_bbbbbbbb", roomId: "r_room00
 async function fixture(t: TestContext, withStore: boolean) {
   const root = mkdtempSync(join(tmpdir(), "hv-credentials-"));
   const store = withStore ? fileDeviceStore(deviceStoreFile(join(root, "state"))) : undefined;
-  const bridge = createBridge({ core: new HerdviewCore({ backends: [] }), dist: join(root, "dist"), vendor: join(root, "vendor"), scope: "act", token: null, loopback: true, credentials: store });
+  const bridge = createBridge({ core: new HerdviewCore({ backends: [] }), handler: stubHandler, scope: "act", token: null, loopback: true, credentials: store });
   t.after(async () => {
     const closed = once(bridge.server, "close");
     bridge.close();
