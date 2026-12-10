@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:f
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { LOCAL_DENY, SECTIONS, hasDefaultExport, planCodegen, writeCodegen } from "../scripts/codegen-tavrix.mjs";
+import { LOCAL_DENY, SECTIONS, hasDefaultExport, importsOwnCss, planCodegen, writeCodegen } from "../scripts/codegen-tavrix.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const vendorDir = resolve(here, "../../herdview/vendor/tavrix");
@@ -120,4 +120,25 @@ test("previews: a demo wins over index; the item-named export is used; one odd n
   assert.equal(byKey.get("components/button")?.kind, "demo");
   assert.deepEqual(byKey.get("illustrations/world-map"), { key: "illustrations/world-map", kind: "index", exportName: "WorldMapContinental" });
   assert.ok([...byKey.values()].every((p) => p.kind !== "none"), "every emitted item has a preview candidate");
+});
+
+test("a component that does not import its own index.css gets the import in its re-export, one that does is left alone (ticket 04)", () => {
+  const files = planCodegen({ vendorDir }).files;
+  // dialog ships index.css but its index.tsx never imports it: without this line it renders unstyled.
+  assert.match(files.get("components/dialog.tsx") ?? "", /^import "[^"]+dialog\/index\.css";$/m);
+  // badge imports "./index.css" itself: a second import from the re-export would only double it.
+  assert.doesNotMatch(files.get("components/badge.tsx") ?? "", /\.css/);
+  for (const [path, text] of files) {
+    if (!SECTIONS.includes(path.split("/")[0] ?? "") || path.endsWith("previews.ts")) continue;
+    const css = [...text.matchAll(/^import "([^"]+\.css)";$/gm)];
+    assert.ok(css.length <= 1, `${path} imports css ${css.length} times`);
+    for (const [, specifier] of css) assert.ok(existsSync(resolve(dirname(join(here, "..", ".tavrix", path)), specifier as string)), `${path}: ${specifier}`);
+  }
+});
+
+test("importsOwnCss reads the import, not a mention", () => {
+  assert.equal(importsOwnCss('import "./index.css";\nexport const a = 1;'), true);
+  assert.equal(importsOwnCss("import './index.css'"), true);
+  assert.equal(importsOwnCss('// import "./index.css"\nexport const a = 1;'), false);
+  assert.equal(importsOwnCss('const css = "./index.css";'), false);
 });

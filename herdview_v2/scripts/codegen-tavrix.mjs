@@ -1,6 +1,7 @@
 // Codegen for `@tavrix/*` (D15): one re-export file per catalog id, read in place from herdview/vendor/tavrix.
 //
 //   .tavrix/components/button.tsx        export * from "../../../herdview/vendor/tavrix/code/components/button/index.tsx";
+//   (+ `import ".../index.css";` first, for the items whose index.tsx does not import its own stylesheet: ticket 04)
 //   .tavrix/demo/components/button.tsx   the item's demo.tsx, same shape (only where the item ships one)
 //   .tavrix/previews.ts                  key -> { load, exportName } for the /base gallery
 //
@@ -59,12 +60,26 @@ function standaloneExportName(id, source) {
 
 const toPosix = (path) => path.split(sep).join("/");
 
-function reexport(fromFile, targetFile, withDefault) {
+function specifierOf(fromFile, targetFile) {
   const raw = relative(dirname(fromFile), targetFile);
   if (isAbsolute(raw)) throw new Error(`codegen-tavrix: ${targetFile} is on another drive than ${fromFile}; no relative specifier exists`);
-  let specifier = toPosix(raw);
-  if (!specifier.startsWith(".")) specifier = `./${specifier}`;
-  const lines = [`export * from "${specifier}";`];
+  const specifier = toPosix(raw);
+  return specifier.startsWith(".") ? specifier : `./${specifier}`;
+}
+
+/**
+ * True when index.tsx pulls its own stylesheet in (`import "./index.css"`: 108 of the 163 components do). The rest ship
+ * an `index.css` next to the code and rely on the consumer to import it, so without that import they render unstyled.
+ */
+export function importsOwnCss(source) {
+  return /^\s*import\s+["']\.\/index\.css["']/m.test(source);
+}
+
+function reexport(fromFile, targetFile, withDefault, cssFile) {
+  const specifier = specifierOf(fromFile, targetFile);
+  const lines = [];
+  if (cssFile) lines.push(`import "${specifierOf(fromFile, cssFile)}";`);
+  lines.push(`export * from "${specifier}";`);
   if (withDefault) lines.push(`export { default } from "${specifier}";`);
   return `${lines.join("\n")}\n`;
 }
@@ -103,7 +118,10 @@ export function planCodegen(options = {}) {
     if (!existsSync(indexFile)) throw new Error(`codegen-tavrix: ${itemKey} has no index.tsx under ${dir}`);
     const indexSource = readFileSync(indexFile, "utf8");
     const target = `${itemKey}.tsx`;
-    files.set(target, reexport(join(outDir, target), indexFile, hasDefaultExport(indexSource)));
+    // A component that does not import its own stylesheet gets the import here, once, for every consumer (kit, screens).
+    const cssFile = join(dir, "index.css");
+    const needsCss = existsSync(cssFile) && !importsOwnCss(indexSource);
+    files.set(target, reexport(join(outDir, target), indexFile, hasDefaultExport(indexSource), needsCss ? cssFile : undefined));
 
     const demoFile = join(dir, "demo.tsx");
     let preview = { key: itemKey, kind: "none" };
