@@ -56,14 +56,26 @@ Comments as not done. The rules below hold for what was built and were checked a
 
 ## 5. Decision: the fleet board
 
-**Two routes, not one screen.** The old Machines page stacked the table, Gate roster, herdr-core fleet and Herdr SSH
-machines in one scroll. In v2 the host list stays at `/machines` and a machine's detail is `/machines/<id>` (already a
-static route, `hashes["/machines/_"]`). The herdr-core fleet board and the Herdr-machines section go to the detail
-route / their own section rather than back into the list, so the list stays one screen of one thing. This was decided,
-not built: the board is **not implemented** in ticket 06.
+**Built as sections of one screen.** `/machines` stacks, in order: list with stat cards, remembered pairings, host
+health, the herdr-core fleet board (`FleetSection`: add, rename, remove asking twice), and the Herdr SSH machines
+(`HerdrSection`, read-only). A machine's detail is its own static route, `/machines/<node id>` (the id is read in the
+browser with `usePathname()`; `generateStaticParams` returns `_`). The connection dialog is opened by the client
+`MachinesScreen` itself, because a server `page.tsx` cannot pass function props to a client screen.
 
 ## Traps found
 
 - A dynamic route breaks the CSP (postbuild hashes per static route). Keep routes static.
 - `FakeBackend` answers `null` to every rpc, so a host is never Online until `seed` gives `rpcResult = { terminals: [{ address }] }`.
 - `toast()` takes one object (`{ tone, message }`), not (message, options).
+- Run one Next app per test process (`fakeHcApp`); a second instance in the same process trips an invariant. Inject
+  failures through the live `app.fail` map, not a second app.
+- `FakeBackend.rpcHandler(method, params)` answers hc calls (`machine.add`, `machine.rm`, ...); `seedTui` adds a second
+  backend for Herdr's own `server.machines`; `startApp({credentials})` takes a `DeviceStore` for remembered pairings.
+- Base `StatCard` carries demo defaults (change, chart): wrap it (`Stat`) and blank them. Avoid base `icon-button` and
+  `combobox`; the base `Select` is a custom listbox, not a native `<select>`.
+- The `2f471ce5` rule: a row menu closes (and returns focus) before the dialog it opens; the dialog owns the single
+  `request` state, so closing the menu cannot close the dialog. Guarded by `s6c-machines`.
+- Secrets (owner token, device secret) are never drawn back: cleared on success, kept in state only on error for Try
+  again, and checked absent from `innerText`/HTML by `s6d-connection` and `credentials`.
+- Dialogs become a bottom sheet under 560 px through classes on the base `Dialog` (no `!important`, no hex in app CSS).
+- Tab inside a native `<dialog>` leaves it after the last control; assert the controls, not an endless cycle.
