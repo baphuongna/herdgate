@@ -7,7 +7,7 @@ import "@tavrix/components/dialog/index.css";
 import { Empty, type DocRef } from "@/components/kit";
 import {
   TAVRIX_LIBRARY, SOURCE_NOT_PACKAGED, tavrixCatalog, errorMessage, filterCatalog, hasCss, hasDemo,
-  isUsed, itemKey, libraries, loadLibraryItems, loadUpstreamMarkdown, usedTavrixCount,
+  isUsed, itemKey, libraries, loadLibraryItems, loadUpstreamMarkdown, preloadItemDocIndex, usedTavrixCount,
   type CatalogItem, type ScopeFilter,
 } from "@/lib/catalog";
 import { useT } from "@/lib/i18n";
@@ -55,6 +55,14 @@ export function CatalogView() {
   const listScroll = useRef(0);
   const pendingFocus = useRef<"detail" | "list" | "jump" | null>(null);
   const listId = useId();
+
+  // The docs index (5 KB gz) once the view is up and the main thread is idle: the first item opened then costs one
+  // round trip, not two. Only when nothing is running; a busy page opens it on demand, as before.
+  useEffect(() => {
+    if (typeof window.requestIdleCallback !== "function") return;
+    const handle = window.requestIdleCallback(() => preloadItemDocIndex());
+    return () => window.cancelIdleCallback(handle);
+  }, []);
 
   useEffect(() => {
     if (libraryId === TAVRIX_LIBRARY.id) return;

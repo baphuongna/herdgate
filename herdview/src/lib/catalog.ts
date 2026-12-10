@@ -102,7 +102,8 @@ export function docFileUrl(location: string, entry: string, base: string): strin
  * The index (5 KB gz; 269 keys), imported once and kept. `tavrixDocsPlugin` says where it is (scripts/catalog-vite.ts):
  * a URL in the browser, so a failed import is asked for again under a new query (a browser does not re-fetch a
  * module whose import failed — measured 10/12/2026, Firefox 152 and Chrome 150 alike), or a loader under Vite's SSR
- * runner. A failed load is not kept, and the next try — from the pane or from "Read again" — is a new URL.
+ * runner. A failed load is not kept, and the next try — from the pane or from "Read again" — is a new URL, so one
+ * failed prefetch never costs the first open its try.
  */
 let docsIndexFailures = 0;
 function docsIndex(): Promise<typeof import("virtual:tavrix-docs-index")> {
@@ -116,6 +117,15 @@ function docsIndex(): Promise<typeof import("virtual:tavrix-docs-index")> {
   });
   docsIndexPromise = pending;
   return pending;
+}
+
+/**
+ * The index as soon as the Catalog view is up, off the critical path: the first item opened then costs one round
+ * trip, not two (measured 11/12/2026 — see 03-catalog-docs-report.md). Never throws; a failure here is only the
+ * first try, the next one is a new URL (see `docsIndex`).
+ */
+export function preloadItemDocIndex(): void {
+  void docsIndex().catch(() => undefined);
 }
 
 /**

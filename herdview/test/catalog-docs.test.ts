@@ -49,6 +49,9 @@ test("loadItemDoc answers one item's documentation — the same object twice —
   assert.deepEqual(await lib.loadItemDoc({ section: "components", id: "badge" }), docs["components/badge"]);
   assert.equal(await lib.loadItemDoc({ section: "components", id: "not-in-the-image" }), null);
   assert.equal(await lib.loadItemDoc({ section: "nope", id: "button" }), null, "the key is section and id together");
+  // The view asks for the index as soon as it is idle: never throws, and the next read is still the one object.
+  lib.preloadItemDocIndex();
+  assert.equal(await lib.loadItemDoc({ section: "components", id: "button" }), button, "one index, one read per item");
 });
 
 test("an item's file is asked for where the index says, relative to the page — a build names the index by a path, not a URL", () => {
