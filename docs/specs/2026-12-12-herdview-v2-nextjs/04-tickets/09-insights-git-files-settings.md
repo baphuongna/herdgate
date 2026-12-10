@@ -15,5 +15,12 @@
 - [ ] Đo: Insights có RSC khung vs không RSC — thời điểm thấy chữ đầu tiên, ghi số vào commit
 - [ ] 1440×900 + 390×844 cho cả bốn màn
 
+## Ma trận hành vi
+
+Q4 đã bỏ UI cũ, nên mỗi hành vi phải được **đo lại** chứ không phải chép lại. Các dòng của ticket này trong `07-behaviour-matrix.md`: `insights-trends`, `insights-milestones`, `insights-notes`.
+
+- [ ] Mỗi suite đó chuyển `ok`, kèm ảnh chụp + lệnh chạy lại được ghi trong commit
+- [ ] Suite nào không làm được thì đổi thành `bỏ: <lý do cụ thể>` — không im lặng bỏ qua
+
 **Ghi chú:** nếu RSC khung không nhanh hơn đo được, ghi lại và **bỏ RSC** — đừng giữ kiến trúc chỉ
 vì nó có trong spec. Q2b là đề xuất, không phải giáo điều.

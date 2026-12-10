@@ -1,7 +1,7 @@
 # 06: Mượn bố cục từ 51 screen TavrixUI — màn Machines dựng lại
 
 **What to build:** Màn Machines của herdview_v2 dựng lại theo bố cục của screen TavrixUI tương ứng,
-dùng kit đã port ở ticket 04, dữ liệu thật từ adapter. Kèm một bản ghi đối chiếu: screen nào được
+dùng kit **mới** dựng trên base ở ticket 04 (kit cũ đã bị bỏ theo Q4), dữ liệu thật từ adapter. Kèm một bản ghi đối chiếu: screen nào được
 mượn, mượn khối nào, bỏ khối nào và vì sao. Đây là nhát cắt chứng minh "TavrixUI là base UI" đi
 được tới một màn thật, không chỉ tới trang demo.
 
