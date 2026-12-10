@@ -7,3 +7,4 @@ csp-hashes.json
 tsconfig.tsbuildinfo
 .tavrix/
 .tmp/
+public/lang-boot.js

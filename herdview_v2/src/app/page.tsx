@@ -1,9 +1,11 @@
-import { PROTOCOL_VERSION } from "@/lib/protocol/envelope.ts";
+import { ViewMount } from "../ui/route/ViewMount.tsx";
+import { ViewPlaceholder } from "../ui/route/ViewPlaceholder.tsx";
 
+// Replaced by the workspaces screen's ticket; the route itself is final (D7).
 export default function Page() {
   return (
-    <main className="p-8 text-2xl">
-      herdview_v2 <small className="text-sm opacity-60">protocol v{PROTOCOL_VERSION}</small>
-    </main>
+    <ViewMount view="workspaces">
+      <ViewPlaceholder view="workspaces" />
+    </ViewMount>
   );
 }
