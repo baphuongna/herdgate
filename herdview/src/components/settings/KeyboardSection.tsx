@@ -10,16 +10,21 @@ import { DEFAULT_KEY_BAR, KEY_BAR_PREF, KEY_SPECS, keyAriaName, readKeyBar, togg
 import { moveItem } from "@/lib/client/settings-data";
 import { useT } from "@/lib/i18n";
 import { KeyBindingsSection } from "./KeyBindingsSection";
-import { usePrefState } from "./shared";
+import { usePrefState, useSaved } from "./shared";
 
 export function KeyboardSection() {
   const { t } = useT();
+  const saved = useSaved();
   const [stored, setStored] = usePrefState<string[]>(KEY_BAR_PREF, [...DEFAULT_KEY_BAR]);
   const keys = readKeyBar(stored);
   const spare = Object.keys(KEY_SPECS).filter((label) => !keys.includes(label));
 
   const list = useRef<HTMLOListElement>(null);
-  const save = (next: string[]) => setStored(readKeyBar(next));
+  // One write path: every change to the row stores it and says so once (§13.5).
+  const save = (next: string[]) => {
+    setStored(readKeyBar(next));
+    saved("set4.keys.row");
+  };
   const remove = (label: string, control: HTMLElement | null) => {
     // The row is never empty: removing the last key would fall back to the default anyway, so say so.
     if (keys.length <= 1) {
@@ -44,7 +49,10 @@ export function KeyboardSection() {
         description={t("set4.keys.rowHint")}
         action={(
           <button type="button" className="hv-set4-link" data-testid="set4-keys-reset"
-            onClick={() => { save([...DEFAULT_KEY_BAR]); toast({ tone: "ok", message: t("set4.keys.resetDone") }); }}>
+            onClick={() => {
+              setStored([...DEFAULT_KEY_BAR]);
+              toast({ tone: "ok", message: t("set4.keys.resetDone") });
+            }}>
             {t("data.reset")}
           </button>
         )}

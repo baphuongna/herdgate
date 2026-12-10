@@ -6,10 +6,11 @@
 import { SettingsSection, TagField, toast } from "@/components/kit";
 import { DEFAULT_QUICK_REPLIES, QUICK_REPLIES_PREF, QUICK_REPLY_LIMIT, cleanQuickReplies, writeQuickReplies } from "@/lib/client/s7-prefs";
 import { useT } from "@/lib/i18n";
-import { usePrefState } from "./shared";
+import { usePrefState, useSaved } from "./shared";
 
 export function QuickRepliesSection() {
   const { t } = useT();
+  const saved = useSaved();
   const [stored] = usePrefState<string[]>(QUICK_REPLIES_PREF, [...DEFAULT_QUICK_REPLIES]);
   const replies = cleanQuickReplies(stored);
 
@@ -17,6 +18,7 @@ export function QuickRepliesSection() {
     const clean = cleanQuickReplies(next);
     if (clean.length < next.length) toast({ tone: "warning", message: t("set4.replies.trimmed") });
     writeQuickReplies(clean);
+    saved("set4.section.replies");
   };
 
   return (

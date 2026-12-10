@@ -3,6 +3,9 @@
 // Slice S8's browser check: Settings (search + Back layers), theme/density/language taking effect,
 // the `#pane=` deep link waiting for a `current` inventory, the error page with Retry, the app-shell
 // worker in the web build, and the read-scope promise (no write/resize/focus on either backend).
+// W-settings (10/12/2026): a save is announced — one toast naming the setting, a repeated save of the
+// same setting replacing that toast instead of stacking under it — and the one irreversible Data
+// action (reset every preference) asks for the word RESET before its button unlocks.
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { resolve } from "node:path";
@@ -101,6 +104,38 @@ try {
   }));
   await page.click('[data-testid="s8-theme-light"]');
   await page.until(() => document.documentElement.dataset.theme === "light", "light theme applies");
+
+  // §13.5 (10/12/2026): every save says so, once. Measured before: 0 Save buttons and 0 toasts for a
+  // theme change — the switch wrote the pref and said nothing, so a keyboard or screen-reader user had
+  // no word that anything had been stored.
+  const savedToast = await page.eval(async () => {
+    const read = () => [...document.querySelectorAll(".hv-toast")].map((el) => el.textContent.trim());
+    await new Promise((done) => setTimeout(done, 60));
+    return { text: read(), region: !!document.querySelector(".hv-toaster[aria-live='polite']") };
+  });
+  assert.equal(savedToast.text.length, 1, `one toast for one save (got ${JSON.stringify(savedToast.text)})`);
+  assert.match(savedToast.text[0] ?? "", /^Saved: Theme$/, "…and it names what was saved");
+  assert.equal(savedToast.region, true, "the words are in the polite live region");
+  // A second save of the same setting replaces that toast instead of stacking under it.
+  await page.click('[data-testid="s8-theme-dark"]');
+  await page.until(() => document.documentElement.dataset.theme === "dark", "dark theme applies");
+  const again = await page.eval(async () => {
+    await new Promise((done) => setTimeout(done, 60));
+    return [...document.querySelectorAll(".hv-toast")].map((el) => el.textContent.trim());
+  });
+  assert.equal(again.length, 1, `a repeated save of the same setting keeps one toast (got ${JSON.stringify(again)})`);
+  // Two different settings are two saves, so the second one is its own toast.
+  await page.click('[data-testid="s8-theme-light"]');
+  await page.until(() => document.documentElement.dataset.theme === "light", "light theme again");
+  await page.click('[data-testid="s8-density-compact"]');
+  await page.until(() => document.documentElement.dataset.density === "compact", "compact density applies");
+  const twoSaves = await page.eval(async () => {
+    await new Promise((done) => setTimeout(done, 60));
+    return [...document.querySelectorAll(".hv-toast")].map((el) => el.textContent.trim());
+  });
+  assert.deepEqual(twoSaves.sort(), ["Saved: Density", "Saved: Theme"], `each setting's save is its own word (got ${JSON.stringify(twoSaves)})`);
+  await page.eval(() => document.querySelectorAll(".hv-toast button").forEach((b) => b.click()));
+  await page.until(() => !document.querySelector(".hv-toast"), "the toasts cleared", 4000);
   const lightTheme = await page.eval(() => ({
     page: getComputedStyle(document.body).backgroundColor,
     ink: getComputedStyle(document.body).color,
@@ -236,6 +271,54 @@ try {
   }));
   assert.ok(install.hint.length > 10, "the platform's manual steps are always shown");
   assert.equal(install.button, false, "no install button without a real prompt event");
+  /* ---------- Data: the one irreversible action asks for the word ---------- */
+
+  await pickSection("data");
+  await page.until(() => !!document.querySelector('[data-testid="set4-data-clean"]'), "the Data section opened", 4000);
+  await page.click('[data-testid="s8-prefs-reset"]');
+  await page.until(() => !!document.querySelector('[data-testid="set4-data-reset-confirm"]'), "the reset confirm opened", 4000);
+  const gate = await page.eval(() => {
+    const dialog = document.querySelector('[data-testid="set4-data-reset-confirm"]');
+    const confirm = dialog.querySelector('[data-testid="set4-data-reset-confirm-confirm"]');
+    // The kit TextField puts the caller's testid on the `<input>` itself.
+    const field = dialog.querySelector('input[data-testid="kit-confirm-type"]');
+    return {
+      field: !!field,
+      label: dialog.querySelector(".hv-confirm-gate__label")?.textContent ?? "",
+      state: dialog.querySelector('[data-testid="kit-confirm-gate"]')?.textContent ?? "",
+      confirmDisabled: confirm?.disabled ?? false,
+      // AlertDialog focuses the safe button, and this gate must not steal that.
+      focusTag: document.activeElement?.tagName.toLowerCase() ?? null,
+      focusTestId: document.activeElement?.dataset?.testid ?? null,
+      focusLabel: document.activeElement?.getAttribute?.("aria-label") ?? null,
+    };
+  });
+  assert.equal(gate.field, true, "reset-all asks for a word as well as a press");
+  assert.match(gate.label, /Type RESET/, "the field says which word");
+  assert.match(gate.state, /stays locked/, "and the state line says the button is locked");
+  assert.equal(gate.confirmDisabled, true, "the confirm button starts disabled under the gate");
+  assert.equal(gate.focusTag, "input", `the field takes the focus: typing is the task, and a stray Enter presses nothing (got ${JSON.stringify(gate)}, ${JSON.stringify(gate.focusTestId)})`);
+  // A near miss leaves it locked; the exact word unlocks it; and nothing was reset while it was locked.
+  const keysBefore = await page.eval(() => Object.keys(localStorage).filter((key) => key.startsWith("herdview.pref.")).length);
+  await page.eval(() => {
+    const input = document.querySelector('input[data-testid="kit-confirm-type"]');
+    input.focus();
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "reset");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  const nearMiss = await page.eval(() => document.querySelector('[data-testid="set4-data-reset-confirm-confirm"]')?.disabled ?? null);
+  assert.equal(nearMiss, true, "a near miss keeps the button locked");
+  await page.eval(() => {
+    const input = document.querySelector('input[data-testid="kit-confirm-type"]');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "RESET");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await page.until(() => document.querySelector('[data-testid="set4-data-reset-confirm-confirm"]')?.disabled === false, "the exact word unlocks the button", 4000);
+  assert.equal(await page.eval(() => Object.keys(localStorage).filter((key) => key.startsWith("herdview.pref.")).length), keysBefore, "nothing was reset while the gate was locked");
+  // Cancel leaves the preferences alone; the cache confirm has no gate (a cache rebuilds itself).
+  await page.textClick("Cancel", '[data-testid="set4-data-reset-confirm"] button');
+  await page.until(() => !document.querySelector('[data-testid="set4-data-reset-confirm"]')?.open, "the reset confirm closed on Cancel");
+  assert.equal(await page.eval(() => Object.keys(localStorage).filter((key) => key.startsWith("herdview.pref.")).length), keysBefore, "Cancel resets nothing");
   await page.click('[data-testid="s8-settings-layer"] .ui-dlgc__close');
   await page.until(() => !document.querySelector('[data-testid="s8-settings"]'), "settings closed again");
 
