@@ -74,3 +74,6 @@
 @media (pointer: coarse), (max-width: 560px) {
   [data-testid="explorer-tree"] .ui-tvc { --ui-tvc-h: 44px; }
 }
+
+/* The palette's group labels are 10px in the base; the app's floor is 11px (ticket 11, measured by shell-contrast). */
+.ui-cmc__label { font-size: 11px; }

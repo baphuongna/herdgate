@@ -60,12 +60,15 @@ export function ShellFrame({ children }: { children: ReactNode }) {
 
   // Cạnh Explorer đọc sau khi mount (HTML tĩnh không biết pref của thiết bị): rộng thì mở sẵn, điện thoại thì đóng.
   useEffect(() => {
-    setExplorerOpen(getPref(EXPLORER_OPEN_KEY, true));
     setExplorerWidth(explorerWidthOf(getPref(EXPLORER_WIDTH_KEY, EXPLORER_DEFAULT)));
   }, []);
+  // Điện thoại: Explorer là tấm trượt, luôn đóng khi vào và khi qua ngưỡng; pref chỉ của khung rộng.
+  useEffect(() => {
+    setExplorerOpen(phone ? false : getPref(EXPLORER_OPEN_KEY, true));
+  }, [phone]);
   const toggleExplorer = useCallback(() => {
-    setExplorerOpen((open) => { setPref(EXPLORER_OPEN_KEY, !open); return !open; });
-  }, []);
+    setExplorerOpen((open) => { if (!phone) setPref(EXPLORER_OPEN_KEY, !open); return !open; });
+  }, [phone]);
 
   // Nhóm "go" và "app" của palette; 08 và 09 đăng ký nhóm của họ riêng (palette-registry.ts).
   useEffect(() => registerPaletteActions("shell", () => shellPaletteActions({

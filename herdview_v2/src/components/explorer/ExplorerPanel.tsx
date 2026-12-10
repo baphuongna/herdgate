@@ -12,6 +12,7 @@
  * Pure arrangement lives in explorer-arrange.ts (unit tested); this file is the wiring.
  */
 import { Button } from "@tavrix/components/button";
+import { afterLayerClosed } from "@/components/shell/after-layer";
 import { useRouter } from "next/navigation";
 import { useCallback, useMemo, useState, type FocusEvent, type KeyboardEvent } from "react";
 import { TESTID } from "../../../scripts/testids.ts";
@@ -74,8 +75,9 @@ export function ExplorerPanel({ onNavigate }: { onNavigate?: () => void }) {
     const hostId = nodeOf(machineId)?.hostId ?? null;
     if (hostId === null) { toast({ tone: "warning", message: t("explorer4.disconnected") }); return; }
     hosts.setActive(hostId);
-    router.push(`/w${paneLink({ host: hostId, key: paneKey })}`);
+    // Tấm trượt đóng trước (nó trả mục history của nó), rồi mới điều hướng: xem after-layer.ts.
     onNavigate?.();
+    afterLayerClosed(() => router.push(`/w${paneLink({ host: hostId, key: paneKey })}`));
   };
 
   const onPick = (picked: ParsedTreeId): void => {

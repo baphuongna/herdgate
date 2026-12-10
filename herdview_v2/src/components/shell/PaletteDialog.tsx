@@ -11,6 +11,7 @@ import { Dialog } from "@tavrix/components/dialog";
 import { useEffect, useMemo, useState } from "react";
 import { TESTID } from "../../../scripts/testids.ts";
 import { useBackLayer } from "@/lib/client/back-layers";
+import { afterLayerClosed } from "./after-layer";
 import { listPaletteActions, subscribePalette, type PaletteAction, type PaletteGroup } from "@/lib/client/palette-registry";
 import { useT, type MessageKey } from "@/lib/i18n";
 
@@ -51,7 +52,7 @@ export function PaletteDialog({ open, onClose }: { open: boolean; onClose: () =>
     const action = byId.get(commandId);
     onClose();
     // Đóng trước: một hành động mở hộp thoại khác không được tranh focus với hộp thoại này.
-    if (action) queueMicrotask(() => action.run());
+    if (action) afterLayerClosed(action.run);
   };
 
   return (

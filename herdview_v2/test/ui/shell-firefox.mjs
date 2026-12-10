@@ -66,7 +66,8 @@ try {
   await step("palette runs a go action", async () => {
     await page.eval(() => document.querySelector('[data-testid="shell-palette-open"]').click());
     await page.until(() => !!document.querySelector('[data-testid="shell-palette"]'), "palette", 5000);
-    await page.eval(() => [...document.querySelectorAll('[data-testid="shell-palette"] [role=option]')].find((el) => /machines/i.test(el.textContent))?.click());
+    await page.until(() => [...document.querySelectorAll('[data-testid="shell-palette"] [role=option]')].some((el) => /machines/i.test(el.textContent)), "options listed", 5000);
+    await page.eval(() => [...document.querySelectorAll('[data-testid="shell-palette"] [role=option]')].find((el) => /machines/i.test(el.textContent)).click());
     await page.until(() => location.pathname.startsWith("/machines"), "went to machines", 8000);
   });
 
@@ -140,6 +141,7 @@ try {
     await p.eval(() => document.querySelector('[data-testid="shell-menu-open"]').click());
     await p.until(() => !!document.querySelector('[data-testid="shell-menu"]'), "menu", 5000);
     assert.ok((await p.eval(() => document.querySelectorAll('[data-testid="shell-menu"] [data-testid="shell-nav-link"]').length)) >= 5);
+    await delay(700);
     await shot(p, "menu-phone.png");
     await fit(p, "phone menu");
     await p.close();
