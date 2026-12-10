@@ -121,6 +121,15 @@ try {
   await page.until(() => !document.querySelector('[data-testid="workbench-secret-mask"]') && document.querySelector('[data-testid="workbench-composer-draft"]').value === "", "mask and draft cleared");
   assert.equal(await page.eval(() => document.querySelector('[data-testid="workbench-secret"]').getAttribute("aria-pressed")), "false", "the mask switched itself off");
 
+  // key mode: the composer sends named keys through terminal.keys, once; the draft clears
+  await page.click(`${id(W.composerMode)}[data-mode="key"]`);
+  await setField(page, "Enter");
+  const keysBefore = hc.hc.rpcCalls.filter((call) => call.method === "terminal.keys").length;
+  await page.click(id(W.composerSend));
+  await until(() => hc.hc.rpcCalls.filter((call) => call.method === "terminal.keys").length === keysBefore + 1, "one terminal.keys from key mode");
+  assert.deepEqual(hc.hc.rpcCalls.filter((call) => call.method === "terminal.keys").at(-1).params.keys, ["Enter"], "key mode sent the named key");
+  await page.click(`${id(W.composerMode)}[data-mode="shell"]`);
+
   // light-mode contrast of the sheet, in numbers (every text node, WCAG ratio against its effective background)
   const contrastRun = async (label, selector, shot) => { for (const theme of ["dark", "light"]) {
     await page.eval((value) => { document.documentElement.dataset.theme = value; }, theme);
@@ -189,6 +198,15 @@ try {
   await phone.until(() => !!document.querySelector("dialog[open]"), "sheet at 390");
   await delay(900);
   assert.equal(await phone.eval(() => document.documentElement.scrollWidth <= window.innerWidth), true, "no sideways scroll at 390");
+  await phone.key("");
+  await phone.until(() => !document.querySelector("dialog[open]"), "sheet closed at 390");
+  const reach = await phone.eval(() => ["workbench-pane-menu", "workbench-chat-row"].map((testid) => { const el = document.querySelector(`[data-testid="${testid}"]`); const r = (el.querySelector("button") ?? el).getBoundingClientRect(); return [testid, Math.round(r.width), Math.round(r.height)]; }));
+  console.log("390 touch targets (w x h):", JSON.stringify(reach));
+  for (const [testid, w, h] of reach) assert.ok(w >= 24 && h >= 24, `${testid} is reachable at 390 (${w}x${h})`);
+  await delay(600);
+  await phone.click(`${id(W.chatRow)} button`);
+  await phone.until(() => !!document.querySelector("dialog[open]"), "sheet reopened at 390");
+  await delay(900);
   for (const theme of ["dark", "light"]) {
     await phone.eval((value) => { document.documentElement.dataset.theme = value; }, theme);
     await delay(500);
@@ -219,6 +237,21 @@ try {
   });
   await until(async () => (await hp.eval(() => document.querySelector('[data-testid="workbench-pane"][data-selected]')?.getAttribute("data-key"))) === "tui:w1:p4", "Ctrl+B N moved to the next pane");
   assert.equal(herdr.tui.inputs.length, typedBefore, "the prefix presses were not typed into the pane");
+  // agent mode (Herdr only): the prompt goes through agent.prompt once, to the selected pane
+  await hp.click(`${id(W.chatRow)} button`);
+  await hp.until(() => !!document.querySelector("dialog[open]"), "the Herdr sheet opened");
+  await delay(700);
+  await hp.click(`${id(W.composerMode)}[data-mode="agent"]`);
+  await hp.eval(() => {
+    const field = document.querySelector('[data-testid="workbench-composer-draft"]');
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(field, "summarise the diff");
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await hp.click(id(W.composerSend));
+  await until(() => herdr.tui.rpcCalls.filter((call) => call.method === "agent.prompt").length === 1, "one agent.prompt");
+  assert.equal(herdr.tui.rpcCalls.find((call) => call.method === "agent.prompt").params.text, "summarise the diff", "the prompt arrived as typed");
+  await hp.key("");
+  await hp.until(() => !document.querySelector("dialog[open]"), "the Herdr sheet closed");
   writeFileSync(new URL("workbench-herdr-1440-light.png", SHOTS), await (async () => { await hp.eval(() => { document.documentElement.dataset.theme = "light"; }); await delay(300); return hp.screenshot(); })());
   console.log("workbench-chat ok");
 } finally {
