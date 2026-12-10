@@ -1034,6 +1034,7 @@ export const VI = {
   "machines.unverifiedNote": "{word} là chữ bắt buộc cho inventory mà trình duyệt này chưa xác nhận; câu trả lời của hc ở trên là của chính nó.",
   "machines.renameTitle": "Đổi tên {name}",
   "machines.removeTitle": "Xóa {name}",
+  "machines.rowMenu": "Thao tác cho {name}",
   "machines.removeDesc": "Terminal của nó vẫn chạy ở đó; chỉ riêng core này ngừng biết nó.",
   "machines.confirmIdentity": "Xác nhận",
   "machines.addMachine": "Thêm máy",

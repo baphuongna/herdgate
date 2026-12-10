@@ -1057,6 +1057,7 @@ const EN = {
   "machines.unverifiedNote": "{word} is what an inventory this browser has not confirmed must say; hc's answers above are its own.",
   "machines.renameTitle": "Rename {name}",
   "machines.removeTitle": "Remove {name}",
+  "machines.rowMenu": "Actions for {name}",
   "machines.removeDesc": "Its terminals keep running there; only this core stops knowing it.",
   "machines.confirmIdentity": "Confirm",
   "machines.addMachine": "Add machine",

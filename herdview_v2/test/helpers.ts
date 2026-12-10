@@ -67,6 +67,8 @@ export class FakeBackend implements BackendHandler {
   hangStatus = false;
   rpcResult: unknown = null;
   rpcError: Error | null = null;
+  /** Answers per method when set (a stateful fake hc); `rpcResult` stays the answer for every other call. */
+  rpcHandler: ((method: string, params: Record<string, unknown> | undefined) => unknown) | null = null;
   openAttachError: Error | null = null;
   subscribeError: Error | null = null;
 
@@ -98,6 +100,7 @@ export class FakeBackend implements BackendHandler {
   async rpc(method: string, params: Record<string, unknown> | undefined, scope: Scope): Promise<unknown> {
     this.rpcCalls.push({ method, params, scope });
     if (this.rpcError) throw this.rpcError;
+    if (this.rpcHandler) return this.rpcHandler(method, params);
     return this.rpcResult;
   }
 
@@ -205,7 +208,7 @@ export interface StartedApp {
  * `createBridge`'s `handler` option and `server/` + `adapter/` arrive with ticket 02; the imports are
  * dynamic so the fakes above load without them.
  */
-export async function startApp({ fixture = "fake", dir, seed }: { fixture?: "fake"; dir?: string; seed?: (backend: FakeBackend) => void } = {}): Promise<StartedApp> {
+export async function startApp({ fixture = "fake", dir, seed, scope = "act" }: { fixture?: "fake"; dir?: string; seed?: (backend: FakeBackend) => void; scope?: "act" | "read" } = {}): Promise<StartedApp> {
   if (fixture !== "fake") throw new Error(`startApp: fixture "${fixture}" is not wired yet (real fixtures come with ticket 07)`);
   const root = dir ?? fileURLToPath(new URL("../", import.meta.url));
   const [{ createApp }, { HerdviewCore }, { createBridge }] = await Promise.all([
@@ -219,7 +222,7 @@ export async function startApp({ fixture = "fake", dir, seed }: { fixture?: "fak
   const bridge = createBridge({
     core: new HerdviewCore({ backends: [hc] }),
     handler: app.handler,
-    scope: "act",
+    scope,
     token: null,
     loopback: true,
   });
