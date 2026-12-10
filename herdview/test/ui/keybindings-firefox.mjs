@@ -5,6 +5,9 @@
 // Change… refusing a browser chord and recording a free one, Reset, "hotkey"/"phím tắt" finding
 // the section, the #settings/shortcuts deep link) and the phone Settings surface (the kit Sheet:
 // 70dvh, grab handle, modal, one column, the section list first, open ≤ 700 ms, Escape returning focus).
+// W-settings (10/12/2026): the touch key row above it keeps the keyboard in the list when a row is
+// removed (the focus moves to the row that took its place, kit recipe 25) and when a spare key comes
+// back (it lands on the new row).
 // Settings v4: the bindings live inside the Keyboard section (id `shortcuts`), under the touch key row.
 // --measure-only skips the new-section assertions so the same script measures the base build.
 import assert from "node:assert/strict";
@@ -122,6 +125,48 @@ try {
     assert.ok(recorded.includes("alt") && recorded.includes("j"), `the row shows the new chord (got ${recorded})`);
     await page.click('[data-testid="s8-kb-reset-pane.next"]');
     await page.until(() => JSON.parse(localStorage.getItem("herdview.pref.s3.bindings") ?? "[]").includes("pane.next=ctrl b n"), "Reset restores the shipped chord", 4000);
+
+    /* The touch key row above the bindings takes and gives rows back with the keyboard in place
+       (kit recipe 25, measured 10/12/2026: before this the focus fell to <body> and the next Tab
+       started over at the top of the dialog). */
+    const rowFocus = () => page.eval(() => {
+      const el = document.activeElement;
+      const row = el?.closest(".hv-set4-keys > li");
+      return {
+        inRow: Boolean(row),
+        index: row ? [...row.parentElement.children].indexOf(row) : null,
+        indexAttr: row ? [...document.querySelectorAll(".hv-set4-keys > li")].indexOf(row) : null,
+        name: el?.getAttribute("aria-label") ?? null,
+        rows: document.querySelectorAll(".hv-set4-keys > li").length,
+      };
+    });
+    const dropSecondKey = () => page.eval(() => {
+      const row = document.querySelectorAll(".hv-set4-keys > li")[1];
+      const remove = row?.querySelector('button[aria-label^="Remove"]');
+      remove.focus();
+      remove.click();
+    });
+    const startRows = (await rowFocus()).rows;
+    await dropSecondKey();
+    await page.until((count) => document.querySelectorAll(".hv-set4-keys > li").length === count, "the key row lost one row", 4000, startRows - 1);
+    const afterDrop = await rowFocus();
+    assert.equal(afterDrop.inRow, true, "removing a key leaves the focus in the key row, not on <body>");
+    assert.equal(afterDrop.index, 1, "it lands on the row that moved up into the removed row's place");
+    assert.match(afterDrop.name ?? "", /^Remove /, "and on that row's own remove button, so the next press takes the next key");
+    // Adding a key back from the spare chips moves the focus to the row that appeared.
+    await page.eval(() => {
+      const add = document.querySelector('[data-testid^="set4-key-add-"]');
+      add.focus();
+      add.click();
+    });
+    await page.until((count) => document.querySelectorAll(".hv-set4-keys > li").length === count, "the key came back", 4000, startRows);
+    const afterAdd = await rowFocus();
+    assert.equal(afterAdd.inRow, true, "an added key is where the focus goes");
+    assert.equal(afterAdd.indexAttr, startRows - 1, "the focus follows the new row to the end of the row");
+    // Put the row back the way it shipped, so the counts below stay the suite's.
+    await page.click('[data-testid="set4-keys-reset"]');
+    await page.until((count) => document.querySelectorAll(".hv-set4-keys > li").length === count, "Reset restores the shipped row", 4000, startRows);
+    measure.keyRowFocus = { rows: startRows, afterDrop, afterAdd: { inRow: afterAdd.inRow, index: afterAdd.indexAttr } };
 
     /* The section is findable from the Settings search, in both languages' words. */
     for (const word of ["hotkey", "phím tắt"]) {
