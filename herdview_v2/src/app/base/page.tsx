@@ -36,7 +36,7 @@ export default function BaseIndexPage() {
                   >
                     <span className="block text-sm font-medium">{entry.name}</span>
                     <span className="block font-mono text-xs text-muted">{entry.id}</span>
-                    {reason ? <span className="mt-1 block text-xs text-warning">vendor-blocked (BROKEN.json)</span> : null}
+                    {reason ? <span className="mt-1 block text-xs text-warning">not emitted (deny-list)</span> : null}
                   </Link>
                 </li>
               );

@@ -102,7 +102,7 @@ export default async function BaseItemPage({ params }: { params: Promise<Params>
 
       {blocked ? (
         <p role="note" data-preview="blocked" className="mt-6 rounded-md border border-line bg-surface p-3 text-sm text-warning">
-          Not importable (vendor BROKEN.json): {blocked}
+          Not importable (local deny-list): {blocked}
         </p>
       ) : (
         <div className="mt-6"><Preview itemKey={key} /></div>
