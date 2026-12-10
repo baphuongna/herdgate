@@ -463,6 +463,10 @@ for (const preset of ["desktop", "phone"]) {
         const tree = [...document.querySelectorAll('[data-testid="s5-tree"]')].find((node) => node.getClientRects().length > 0);
         tree?.querySelector('[role="treeitem"][data-id="tui:p1"] > .ui-tvc__row')?.click();
       });
+      // The p1 pick is the thumb's own pick: at 390 the drawer animates shut with it, so the wait below
+      // only ever saw it again after the drawer was opened again (the base build failed here 3/3 on
+      // 2026-12-10 while this branch changed nothing on this path).
+      await showTree(page);
       await page.until(() => [...document.querySelectorAll('[data-testid="s5-tree"]')].find((node) => node.getClientRects().length > 0)?.querySelector('[role="treeitem"][aria-selected="true"]')?.dataset.id === "tui:p1", "p1 is selected again", 6000);
       // The success path closes the sheet on a phone (a selection is the pick), exactly as a thumb
       // expects, so the drawer is opened again before the dialog is asked for.
