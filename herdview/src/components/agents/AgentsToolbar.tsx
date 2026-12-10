@@ -1,20 +1,32 @@
 import type { ReactNode } from "react";
 import { Search } from "lucide-react";
 import { useT } from "@/lib/i18n";
+import type { LaneId } from "@/lib/client/agents-board";
 import { FilterMenu, Segmented, TextField, type AgentBoardView, type FilterGroup, type FilterValue, type SegmentOption } from "@/components/kit";
 import type { AgentsHosts } from "@/components/AgentsView";
+import { LaneFilter, type LanePick } from "./LaneFilter";
 
 /** Bảng/danh sách của vendor, hoặc màn Subagents (Herdgate Agents, đợt 5). */
 export type AgentsMode = AgentBoardView | "subagents";
 
 /**
- * The board's one toolbar (§13.6): the filter menu (state · machine · space), a search field, the
- * board/list switch, how many rows the filter leaves, and the options menu at the end.
+ * The board's one toolbar (§13.6, and the model `blocks/mission-control` teaches): the lane filter with its
+ * numbers (the board's primary control — it governs the board, its summary line and the alert chips at once),
+ * the facet menu (machine · space), a search field, the board/list switch, how many rows are shown, and the
+ * options menu at the end.
+ *
+ * The lane filter owns the lanes; the menu keeps the two facets that are genuinely multi-pick (a pane is on one
+ * machine and in one space, but a person may watch two machines). Both write the same preference, so no two
+ * controls can disagree about what the board is showing.
  */
-export function AgentsToolbar({ groups, filter, onFilter, query, onQuery, view, onView, shown, total, options, hosts }: {
+export function AgentsToolbar({ groups, filter, onFilter, lane, counts, onLane, query, onQuery, view, onView, shown, total, options, hosts }: {
+  /** The facet groups (machine · space) — the lane group is the LaneFilter's, not the menu's. */
   groups: FilterGroup[];
   filter: FilterValue;
   onFilter: (next: FilterValue) => void;
+  lane: LanePick;
+  counts: Record<LaneId, number> & { total: number };
+  onLane: (next: LanePick) => void;
   query: string;
   onQuery: (next: string) => void;
   view: AgentsMode;
@@ -43,6 +55,7 @@ export function AgentsToolbar({ groups, filter, onFilter, query, onQuery, view, 
     <div className="hv-a4-toolbar" role="toolbar" aria-label={t("agents4.filter")}>
       {/* Its own box: on a phone it takes the whole first row, and the vendor's control scrolls sideways inside it. */}
       {switch_ && <div className="hv-a4-hosts"><Segmented label={t("agents4.host")} options={switch_.options} value={switch_.value} onChange={switch_.onChange} kind="tabs" testId="agents4-host" /></div>}
+      {filters && <div className="hv-a4-lane-filter"><LaneFilter value={lane} counts={counts} onChange={onLane} /></div>}
       {filters && <FilterMenu title={t("agents4.filter")} groups={groups} value={filter} onChange={onFilter} testId="agents4-filter" />}
       {filters && <div className="hv-a4-search">
         <TextField

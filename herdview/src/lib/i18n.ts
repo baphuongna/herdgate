@@ -1513,6 +1513,9 @@ const EN = {
   "agents4.view": "Layout",
   "agents4.view.board": "Board",
   "agents4.view.list": "List",
+  // The lane filter's words: it governs the board, the summary line and the chips (blocks/mission-control).
+  "agents4.lanes": "Show agents in this lane",
+  "agents4.lanes.all": "All",
   "agents5.view.subagents": "Subagents",
   "agents5.title": "Subagents",
   "agents5.lead": "Workers that Herdgate Agents opened for a Pi pane. A worker only answers its parent; you can follow up, hold or close it here.",

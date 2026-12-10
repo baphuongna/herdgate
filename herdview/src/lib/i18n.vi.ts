@@ -1481,6 +1481,8 @@ export const VI = {
   "agents4.view": "Bố cục",
   "agents4.view.board": "Bảng",
   "agents4.view.list": "Danh sách",
+  "agents4.lanes": "Xem agent ở làn này",
+  "agents4.lanes.all": "Tất cả",
   "agents5.view.subagents": "Subagent",
   "agents5.title": "Subagent",
   "agents5.lead": "Các worker do Herdgate Agents mở cho một pane Pi. Worker chỉ trả lời pane cha; ở đây bạn có thể giao thêm, tạm giữ hoặc đóng nó.",

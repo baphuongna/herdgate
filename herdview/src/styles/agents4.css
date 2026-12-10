@@ -32,6 +32,25 @@
 
 .hv-a4-count:empty { display: none; }
 
+/* The lane filter with its numbers: the board's primary control, ahead of the facets. The box may shrink
+   (a flex item keeps its content's width otherwise), so the vendor's control is bounded by the row and
+   scrolls sideways with soft edges, every lane reachable; the box's padding gives the vendor's 4 px
+   negative-margin ring a home. */
+.hv-a4-lane-filter { min-width: 0; max-width: 100%; padding-inline: 4px; }
+
+/* UX1/G75 pins an 11 px floor for every text leaf; the vendor's count pill is 10 px, so the lane numbers —
+   the one place this view draws a count inside a segment — grow to the floor and the pill grows with them. */
+.hv-a4-lane-filter .ui-segc[data-size] .ui-segc__count {
+  min-width: 1rem;
+  height: 1rem;
+  font-size: 0.6875rem;
+  line-height: 1rem;
+}
+
+@media (width < 768px) {
+  .hv-a4-lane-filter { flex-basis: 100%; order: 1; }
+}
+
 .hv-a4-view { margin-inline-start: auto; }
 
 /* Đợt 5: the fleet's switch. The box may shrink (a flex item keeps its content's width otherwise), so
@@ -42,10 +61,15 @@
 
 @media (width < 768px) {
   .hv-a4-hosts { flex-basis: 100%; order: 0; }
+  /* The lane filter takes the row under the host switch on a phone (its six words plus numbers never fit
+     390 px); the facet menu and search follow, the options menu keeps the row's end. */
+  .hv-a4-lane-filter { flex-basis: 100%; order: 1; }
+  .hv-a4-toolbar > .hv-filter-menu { order: 2; }
   .hv-a4-search { flex-basis: 100%; max-width: none; order: 3; }
   .hv-a4-view { display: none; }
-  /* The view switch that carried the options to the row's end is gone: the options go there themselves. */
-  .hv-a4-options { margin-inline-start: auto; }
+  /* The view switch that carried the options to the row's end is gone: the options join the facet on its own
+     row (search takes the row under them). */
+  .hv-a4-options { margin-inline-start: auto; order: 2; }
 }
 
 /* ---------- body: board + side panel ---------- */
