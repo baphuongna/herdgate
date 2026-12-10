@@ -148,7 +148,7 @@ export function ExplorerPanel({ onNavigate }: { onNavigate?: () => void }) {
   return (
     <aside data-testid={TESTID.explorer.panel} aria-label={t("shell5.explorerTitle")} className="flex h-full min-h-0 flex-col overflow-y-auto">
       <div className="flex items-center justify-between gap-2 px-3 py-2">
-        <h2 className="text-sm font-semibold">{t("shell5.explorerTitle")}</h2>
+        <h2 className={onNavigate ? "sr-only" : "text-sm font-semibold"}>{t("shell5.explorerTitle")}</h2>
         <div className="flex items-center gap-1">
           <Button variant="ghost" size="sm" className="pointer-coarse:min-h-11" data-testid={TESTID.explorer.actionsOpen} disabled={!focusedId && !selected} onClick={() => setActionsFor(focusedId ?? selected)}>
             {t("shell.explorer.actions")}
