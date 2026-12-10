@@ -794,6 +794,8 @@ const EN = {
   "session.willRun": "Will run",
   "session.start": "Start",
   "session.starting": "Starting…",
+  "session.noTargetTitle": "No backend here can start a session",
+  "session.noTargetBody": "herdr-core is offline, and agent.start needs an open Herdr pane to start into.",
   "session.offlineNote": "Connect to a host before starting a session.",
 
   "create.title": "New…",
@@ -2031,6 +2033,30 @@ const EN = {
   "create.preview.hcRoot": "herdr-core",
   "create.backendOffline.tui": "The Herdr TUI session is not connected.",
   "create.backendOffline.hc": "herdr-core is not connected.",
+
+  // UI rebuild 10/12/2026, workbench region (chat): the sheet's host banner and the replies' first step.
+  "dock.note.status": "From the pane's own reported status.",
+  "dock.note.inventory": "The {backend} inventory is {state}, so nothing here is claimed.",
+  "dock.banner": "This sheet needs the host",
+  "replies.emptyTitle": "No replies on this device",
+  "replies.emptyBody": "A chip fills the draft; it never sends. These are the app's defaults.",
+  "replies.suggest": "Suggested replies",
+  "replies.useDefaults": "Use the default replies",
+  "replies.note": "A chip fills the draft; it never sends.",
+  "replies.noteRead": "Read-only connection: a chip fills the draft, and Send stays blocked.",
+  "replies.edit": "Edit replies",
+  "replies.closeEditor": "Close editor",
+  "replies.reset": "Reset quick replies to the default set",
+  "replies.defaults": "Defaults",
+  "replies.save": "Save replies",
+  "replies.editorLabel": "Quick replies, one per line",
+  "replies.editorHint": "One per line, at most {limit} replies of {max} characters.",
+  "replies.editorError": "Use at most {limit} replies of {max} characters; one per line.",
+  "replies.problemLabel": "Quick replies",
+  "dock.paneReports": "Pane reports {state}",
+  "dock.hostBanner": "{host} is {state} — read from the last answer, not a live session.",
+  "dock.hostBanner.stale": "The terminal inventory is {sync}, so pane state and counts here may be behind.",
+  "dock.reconnecting": "Still trying: the host answers by itself when it comes back.",
 } as const;
 
 export type MessageKey = keyof typeof EN;

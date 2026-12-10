@@ -253,6 +253,58 @@
   min-height: 32px;
 }
 
+/* ---- The sheet's host line (screens/agent-chat-rail :11–19: a rail says when it is not live) ---- */
+
+.hv-s7-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.5rem;
+  margin: 0;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid color-mix(in srgb, var(--aui-warning) 40%, transparent);
+  border-radius: var(--aui-radius);
+  background: color-mix(in srgb, var(--aui-warning) 10%, transparent);
+  font-size: 11.5px;
+  color: var(--aui-ink);
+}
+
+.hv-s7-banner strong {
+  font-weight: 600;
+  color: var(--aui-warning);
+}
+
+.hv-s7-banner[data-state="stale"] {
+  border-color: var(--aui-border);
+  background: var(--aui-subtle);
+  color: var(--aui-muted);
+}
+
+/* ---- The first step: what an empty list or a blocked form says instead of a bare paragraph
+ * (empty-state's rule: say what will show up and offer the first move) ---- */
+
+.hv-s7-first-step {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 0.5rem;
+  border: 1px dashed var(--aui-border-strong);
+  border-radius: var(--aui-radius);
+}
+
+.hv-s7-first-step__title {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--aui-ink);
+}
+
+.hv-s7-first-step__body {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--aui-muted);
+}
+
 /* ---- UX3: the fold for the dock's long vi+en note pairs ---- */
 
 .hv-s7-fold {
