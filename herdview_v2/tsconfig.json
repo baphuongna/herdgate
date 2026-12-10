@@ -28,6 +28,12 @@
       "@tavrix/*": [
         "./.tavrix/*"
       ],
+      "next": [
+        "./node_modules/next"
+      ],
+      "next/*": [
+        "./node_modules/next/*"
+      ],
       "react": [
         "./node_modules/@types/react"
       ],

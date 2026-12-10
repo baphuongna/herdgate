@@ -4,21 +4,28 @@
 //   (+ `import ".../index.css";` first, for the items whose index.tsx does not import its own stylesheet: ticket 04)
 //   .tavrix/demo/components/button.tsx   the item's demo.tsx, same shape (only where the item ships one)
 //   .tavrix/previews.ts                  key -> { load, exportName } for the /base gallery
+//   .tavrix/catalog-index.ts             `usedKeys` + `previews` in the shape src/lib/catalog.ts reads (ticket 10, D6)
+//   .tavrix/docs-url.ts, docs-index.ts   where the per-item docs index is served, and its type (scripts/catalog-docs.mjs)
 //
 // The directory is gitignored and rebuilt by `prebuild`/`predev`. BROKEN.json is vendor data and is never
-// edited: LOCAL_DENY is this app's own list, and it starts empty.
+// edited. It records what the old Vite host could not import (53 items: 51 screens import `next/navigation`);
+// under Next those are importable, so it is NOT consulted by default (ticket 10). LOCAL_DENY is this app's own
+// list, `<section>/<id>` -> the measured reason, and it is empty: all 269 items emit and render.
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { planDocs, writeDocsFiles } from "./catalog-docs.mjs";
 import { dirname, isAbsolute, join, posix, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const SECTIONS = ["components", "screens", "blocks", "illustrations", "motion"];
-/** Ids this app refuses on top of BROKEN.json, as `<section>/<id>`. Ticket 10 fills it from measurement. */
-export const LOCAL_DENY = [];
+/** Ids this app refuses, as `<section>/<id>` -> why. Ticket 10 measured all 269 and none needs it (see the ticket). */
+export const LOCAL_DENY = {};
 
 const here = dirname(fileURLToPath(import.meta.url));
 const appRoot = resolve(here, "..");
 export const DEFAULT_VENDOR_DIR = resolve(appRoot, "../herdview/vendor/tavrix");
 export const DEFAULT_OUT_DIR = resolve(appRoot, ".tavrix");
+export const DEFAULT_SRC_DIR = resolve(appRoot, "src");
+export const DEFAULT_PUBLIC_DIR = resolve(appRoot, "public");
 
 /** Blank out comments and string literals so a mention of `export default` in text is not an export. */
 function stripNoise(source) {
@@ -75,10 +82,38 @@ export function importsOwnCss(source) {
   return /^\s*import\s+["']\.\/index\.css["']/m.test(source);
 }
 
-function reexport(fromFile, targetFile, withDefault, cssFile) {
+/**
+ * React 19 hoists a vendored file's `<style href precedence>` into <head> as an inline <style> element, which a strict
+ * `style-src 'self'` (the Gateway's, O7) refuses. v1 moved that text into a CSS chunk at build; here the same text is
+ * written once as a plain file and imported by the item's re-export, so the rules arrive as a stylesheet either way
+ * (the inline element stays, redundant, and is blocked under the strict policy). Recognition as in v1's
+ * vendorHoistedStyles: a text the file carries as a plain literal; anything built at runtime is left alone.
+ */
+const HOISTED_STYLE = /<style href="[^"]+" precedence="default">\s*\{(\w+)\}\s*<\/style>/g;
+export function hoistedCssOf(source) {
+  let css = "";
+  for (const match of source.matchAll(HOISTED_STYLE)) {
+    const declaration = new RegExp(`const ${match[1]}\\s*=\\s*(?:/\\*\\s*css\\s*\\*/\\s*)?(?:\`([^\`]*)\`|'([^']*)'|"([^"]*)");?`);
+    const found = declaration.exec(source);
+    const text = found?.[1] ?? found?.[2] ?? found?.[3];
+    if (!text?.trim() || /\$\{/.test(text)) continue;
+    css += `${text.trim()}\n`;
+  }
+  return css;
+}
+
+function tsxFilesUnder(dir) {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) return tsxFilesUnder(path);
+    return entry.isFile() && entry.name.endsWith(".tsx") ? [path] : [];
+  });
+}
+
+function reexport(fromFile, targetFile, withDefault, cssFiles) {
   const specifier = specifierOf(fromFile, targetFile);
   const lines = [];
-  if (cssFile) lines.push(`import "${specifierOf(fromFile, cssFile)}";`);
+  for (const cssFile of cssFiles) lines.push(`import "${specifierOf(fromFile, cssFile)}";`);
   lines.push(`export * from "${specifier}";`);
   if (withDefault) lines.push(`export { default } from "${specifier}";`);
   return `${lines.join("\n")}\n`;
@@ -94,14 +129,16 @@ function readJson(path) {
 
 /**
  * Pure plan: the files to write, keyed by path relative to the output dir, sorted for byte-stable output.
- * @param {{ vendorDir?: string, outDir?: string, localDeny?: readonly string[] }} [options]
+ * @param {{ vendorDir?: string, outDir?: string, srcDir?: string, localDeny?: Readonly<Record<string, string>> | readonly string[], honourBroken?: boolean }} [options]
  */
 export function planCodegen(options = {}) {
   const vendorDir = resolve(options.vendorDir ?? DEFAULT_VENDOR_DIR);
   const outDir = resolve(options.outDir ?? DEFAULT_OUT_DIR);
-  const localDeny = new Set(options.localDeny ?? LOCAL_DENY);
+  const deny = options.localDeny ?? LOCAL_DENY;
+  const localDeny = new Set(Array.isArray(deny) ? deny : Object.keys(deny));
   const catalog = readJson(join(vendorDir, "catalog.json"));
-  const broken = readJson(join(vendorDir, "BROKEN.json"));
+  // Vendor data about the old host; only read when a caller asks for the old behaviour (tests do).
+  const broken = options.honourBroken ? readJson(join(vendorDir, "BROKEN.json")) : {};
   const files = new Map();
   const previews = [];
   const skipped = [];
@@ -121,14 +158,22 @@ export function planCodegen(options = {}) {
     // A component that does not import its own stylesheet gets the import here, once, for every consumer (kit, screens).
     const cssFile = join(dir, "index.css");
     const needsCss = existsSync(cssFile) && !importsOwnCss(indexSource);
-    files.set(target, reexport(join(outDir, target), indexFile, hasDefaultExport(indexSource), needsCss ? cssFile : undefined));
+    const cssFiles = needsCss ? [cssFile] : [];
+    const hoisted = tsxFilesUnder(dir).map((file) => hoistedCssOf(readFileSync(file, "utf8"))).join("");
+    const hoistedFiles = [];
+    if (hoisted) {
+      const hoistedTarget = `hoisted/${itemKey}.css`;
+      files.set(hoistedTarget, hoisted);
+      hoistedFiles.push(join(outDir, hoistedTarget));
+    }
+    files.set(target, reexport(join(outDir, target), indexFile, hasDefaultExport(indexSource), [...cssFiles, ...hoistedFiles]));
 
     const demoFile = join(dir, "demo.tsx");
     let preview = { key: itemKey, kind: "none" };
     if (existsSync(demoFile)) {
       const demoSource = readFileSync(demoFile, "utf8");
       const demoTarget = `demo/${itemKey}.tsx`;
-      files.set(demoTarget, reexport(join(outDir, demoTarget), demoFile, hasDefaultExport(demoSource)));
+      files.set(demoTarget, reexport(join(outDir, demoTarget), demoFile, hasDefaultExport(demoSource), hoistedFiles));
       const exportName = hasDefaultExport(demoSource) ? "default" : demoExportNames(demoSource)[0];
       if (exportName) preview = { key: itemKey, kind: "demo", exportName };
     }
@@ -139,7 +184,94 @@ export function planCodegen(options = {}) {
     previews.push(preview);
   }
   files.set("previews.ts", previewsModule(previews));
-  return { files: new Map([...files].sort(([a], [b]) => (a < b ? -1 : 1))), skipped, previews };
+  const usedKeys = usedTavrixKeys(resolve(options.srcDir ?? DEFAULT_SRC_DIR));
+  files.set("catalog-index.ts", catalogIndexModule());
+  files.set("used-keys.ts", usedKeysModule(usedKeys));
+  files.set("denied.ts", deniedModule(Array.isArray(deny) ? Object.fromEntries(deny.map((key) => [key, "denied locally"])) : deny));
+  const docs = planDocs({ vendorDir });
+  for (const [path, text] of docs.tsFiles) files.set(path, text);
+  return { files: new Map([...files].sort(([a], [b]) => (a < b ? -1 : 1))), skipped, previews, docs, usedKeys };
+}
+
+const TAVRIX_SPEC = "@tavrix\\/(components|screens|blocks|illustrations|motion)\\/([a-z0-9-]+)(?=\\/|[\"'])";
+const withoutComments = (source) => source.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/(^|[^:\\])\/\/[^\n]*/g, "$1");
+
+/**
+ * The catalog items one file imports at run time as `@tavrix/<section>/<id>`: static imports, side-effect imports,
+ * re-exports and literal `import()`. Not comments, not a string that merely contains an import, not a type-only import
+ * (`import type`, or every binding `type X`). v1 asked Vite's parser; the TypeScript package of this app (7.x) has no
+ * JS API, so this is a statement-anchored pattern, kept honest by test/codegen-tavrix.test.ts.
+ */
+export function tavrixImportsOf(source) {
+  const code = withoutComments(source);
+  const found = new Set();
+  const add = (section, id) => found.add(`${section}/${id}`);
+  const statement = new RegExp(`^[ \\t]*(?:import|export)\\s+(type\\s+)?([^;'"]*?)\\bfrom\\s*["']${TAVRIX_SPEC}`, "gm");
+  for (const m of code.matchAll(statement)) {
+    const [, typeOnly, bindings, section, id] = m;
+    if (typeOnly) continue;
+    const named = /^\s*(?:[\w$]+\s*,\s*)?\{([^}]*)\}\s*$/.exec(bindings ?? "")?.[1];
+    if (named !== undefined && named.split(",").map((part) => part.trim()).filter(Boolean).every((part) => /^type\s/.test(part))) continue;
+    add(section, id);
+  }
+  for (const m of code.matchAll(new RegExp(`^[ \\t]*import\\s*["']${TAVRIX_SPEC}`, "gm"))) add(m[1], m[2]);
+  for (const m of code.matchAll(new RegExp(`\\bimport\\(\\s*["']${TAVRIX_SPEC}`, "g"))) add(m[1], m[2]);
+  return [...found].sort();
+}
+
+/** The items the app under `srcDir` imports, sorted: byte-stable generated output. */
+export function usedTavrixKeys(srcDir) {
+  const found = new Set();
+  const walk = (dir) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) walk(path);
+      else if (/\.[cm]?[jt]sx?$/.test(entry.name)) for (const key of tavrixImportsOf(readFileSync(path, "utf8"))) found.add(key);
+    }
+  };
+  if (existsSync(srcDir)) walk(srcDir);
+  return [...found].sort();
+}
+
+function deniedModule(deny) {
+  return [
+    "// GENERATED by scripts/codegen-tavrix.mjs. Do not edit.",
+    "/** Items this app refuses to emit (LOCAL_DENY), with why. Empty: all 269 emit. */",
+    `export const denied: Readonly<Record<string, string>> = ${JSON.stringify(deny)};`,
+    "",
+  ].join("\n");
+}
+
+function usedKeysModule(usedKeys) {
+  return [
+    "// GENERATED by scripts/codegen-tavrix.mjs. Do not edit.",
+    "/** Catalog items this app imports itself (v1's `virtual:herdview-catalog-index` `usedKeys`). */",
+    `export const usedKeys: readonly string[] = ${JSON.stringify(usedKeys)};`,
+    "",
+  ].join("\n");
+}
+
+/** `virtual:herdview-catalog-index` as a module: `usedKeys` and `previews` in the shape src/lib/catalog.ts reads. */
+function catalogIndexModule() {
+  return [
+    "// GENERATED by scripts/codegen-tavrix.mjs. Do not edit.",
+    'import { previews as generated } from "./previews.ts";',
+    'export { usedKeys } from "./used-keys.ts";',
+    "",
+    "export interface PreviewEntry {",
+    "  load?: () => Promise<Record<string, unknown>>;",
+    "  exportName?: string;",
+    "  demo?: boolean;",
+    "  css?: () => Promise<unknown>;",
+    "  reason?: string;",
+    "}",
+    "",
+    "/** Every item has a row: `{}` means source without a zero-argument preview (the Catalog says so). */",
+    "export const previews: Readonly<Record<string, PreviewEntry>> = Object.fromEntries(",
+    '  Object.entries(generated).map(([key, entry]) => [key, entry === null ? {} : { load: entry.load, exportName: entry.exportName, demo: entry.kind === "demo" }]),',
+    ");",
+    "",
+  ].join("\n");
 }
 
 function previewsModule(previews) {
@@ -177,8 +309,9 @@ function listFiles(dir, base = dir) {
  */
 export function writeCodegen(options = {}) {
   const outDir = resolve(options.outDir ?? DEFAULT_OUT_DIR);
-  const { files } = planCodegen({ ...options, outDir });
+  const { files, docs } = planCodegen({ ...options, outDir });
   mkdirSync(outDir, { recursive: true });
+  writeDocsFiles(docs.publicFiles, resolve(options.publicDir ?? DEFAULT_PUBLIC_DIR));
   for (const stale of listFiles(outDir)) {
     if (!files.has(stale)) rmSync(join(outDir, stale), { force: true });
   }

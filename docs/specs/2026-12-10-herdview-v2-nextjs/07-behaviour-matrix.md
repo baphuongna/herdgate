@@ -62,7 +62,7 @@ A row that cannot meet that becomes `dropped: <reason>`. `dropped: not needed` i
 | `s6-machines` | Machines and host search against an isolated Gateway + host | same fixture; ticket 06 builds this screen first | ok. `cd herdview_v2 && FIREFOX_BIN=... node test/ui/s6-machines-firefox.mjs` (run alone); shots `tickets/06-shots/machines-{1440,390}-{dark,light}.png`; contrast by number: `s6-contrast-firefox.mjs` |
 | `s6c-machines` | herdr-core fleet: add, rename, remove with a second ask | rebuilt — **carry the `2f471ce5` fix**: dialog must not close before its menu | ok. `cd herdview_v2 && FIREFOX_BIN=... node test/ui/s6c-machines-firefox.mjs` includes the regression; shots `machines-fleet-*`, `machines-add-1440-dark`, `machines-remove-1440-dark` |
 | `herdr-machines` | the Herdr TUI's own saved SSH machines, in their own section | `client/herdr-machines-state.ts` unchanged | ok. `cd herdview_v2 && FIREFOX_BIN=... node test/ui/herdr-machines-firefox.mjs`; shots `machines-herdr-{1440,390}-{dark,light}.png` |
-| `fleet` | local bridge plus every paired host at once, card switches host | same | todo |
+| `fleet` | local bridge plus every paired host at once, card switches host | same | todo (needs a second paired host fixture): the Agents board follows every connected host via `useBoardRows`, covered by single-host `s4-agents`; the cross-host pane deep link `#host=<fp>&pane=<key>` is the Workbench's (ticket 07) |
 | `fleet-health` | health samples read once on mount and on Check again | rebuilt; **run alone** | todo |
 | `roster` | read-only roster: stale, recovery, exact pane | `client/roster.ts` unchanged | ok for the Machines side: `cd herdview_v2 && FIREFOX_BIN=... node test/ui/roster-firefox.mjs` (read scope, states, failed read kept and recovered, no writes, detail page); shots `machines-detail-*`. The Agents-board exact-pane assertions of the old suite belong to the Agents screen (`s4-agents`) |
 | `s6-explorer-move` | moving a pane without a mouse beside a sibling | rebuilt — **carry the `28ed3b02` fix**: open the tree before clicking | ok. cd herdview_v2 && FIREFOX_BIN=... node test/ui/explorer-firefox.mjs: tree open before the first click, a pane moves to another tab with Shift+F10 and the keyboard only, exactly one pane.move; shot `11-shots/explorer-move-1440.png` |
@@ -71,17 +71,17 @@ A row that cannot meet that becomes `dropped: <reason>`. `dropped: not needed` i
 
 | Suite | What it proved | How v2 proves it | |
 |---|---|---|---|
-| `s4-agents` | inbox: filters, rows, reply chips, handled/retry | rebuilt; **run alone** | todo |
-| `evidence` | per-request report, verification, metrics (the old UI's densest screen) | rebuilt; the base has `tool-call-card`, `diff-timeline`, `inline-diff`, `critical-path` — use them | todo |
-| `review-queue` | one row per request, pending first | rebuilt; **run alone** | todo |
-| `release` | the host's proof store beside the commit list | `protocol/release.ts` unchanged | todo |
-| `decision-card` | the native decision card | base `decision-card` component exists; wire it | todo |
+| `s4-agents` | inbox: filters, rows, reply chips, handled/retry | rebuilt; **run alone** | ok. `cd herdview_v2 && FIREFOX_BIN=... node test/ui/s4-agents-firefox.mjs` (run alone); shots `inbox-*`, `request-detail-*`, `handoffs-*` in tickets/08-shots; contrast 9.6:1 dark, 6.29:1 light |
+| `evidence` | per-request report, verification, metrics (the old UI's densest screen) | rebuilt; the base has `tool-call-card`, `diff-timeline`, `inline-diff`, `critical-path` — use them | ok. `cd herdview_v2 && FIREFOX_BIN=... node test/ui/evidence-firefox.mjs`; shots `evidence-1440|390-dark|light`; base `diff-timeline`/`inline-diff` not used: the diff proof is hand-built over the real `git.diffRange` patch |
+| `review-queue` | one row per request, pending first | rebuilt; **run alone** | ok. `cd herdview_v2 && FIREFOX_BIN=... node test/ui/review-queue-firefox.mjs` (run alone); shots `review-queue-*` |
+| `release` | the host's proof store beside the commit list | `protocol/release.ts` unchanged | ok. `cd herdview_v2 && FIREFOX_BIN=... node test/ui/release-firefox.mjs`; shots `release-*`; the panel sits in the Agents screen Release mode, not beside the commit list (that list is ticket 09) |
+| `decision-card` | the native decision card | base `decision-card` component exists; wire it | ok. `cd herdview_v2 && FIREFOX_BIN=... node test/ui/decision-card-firefox.mjs` (run alone) and `... decision-card-firefox.mjs read` for read-only; shots `decision-*`; base `decision-card` exports only a demo, so the card is hand-built |
 
 ## Catalog / base (3)
 
 | Suite | What it proved | How v2 proves it | |
 |---|---|---|---|
-| `catalog` | the vendored catalog on a real preview server | **stronger in v2: 269/269 instead of 216** | todo |
+| `catalog` | the vendored catalog on a real preview server | **stronger in v2: 269/269 instead of 216** | ok: `HERDVIEW_V2_URL=http://127.0.0.1:PORT node test/ui/catalog-firefox.mjs` (herdview_v2, production build); 266/269 render (3 throw with no props); shots tickets/10-shots/catalog-*-{1440,390}-{dark,light}.png |
 | `kit` | the kit's static fixture page (its own build) | replaced by `/base` + `/kit` galleries (tickets 03, 04) | todo |
 | `share` | byte-identical app; Catalog/Source; Lab; pairing; PWA at loopback and HTTPS-with-auth; no cache | rebuilt; it proves the same app served at loopback and behind authenticated HTTPS without caching private assets — it touches Catalog, Lab (09), pairing (06) and the PWA (11), so ticket 12 turns it | todo |
 
