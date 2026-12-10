@@ -1,0 +1,32 @@
+/*
+ * Catalog inspector (2026-12-10 TavrixUI rebuild, the Docs pane): the pane — live preview, source or stylesheet — and,
+ * while "Docs" is on, the item's documentation. The frame is the query container: from 960 px the two sit side by side
+ * (the pane keeps a little more than the documentation); below that — every phone, every tablet, a laptop window with
+ * the list open — the documentation follows the pane in one column. The reading order is the same either way.
+ * This sheet travels with the Catalog view's chunk (ItemPreview.tsx imports it), not with the entry stylesheet.
+ */
+.hv-inspector-frame {
+  container: hv-inspector / inline-size;
+  min-width: 0;
+}
+/* The documentation keeps a reading measure: in one column it would otherwise run as wide as the inspector. */
+.hv-inspector > aside {
+  max-width: 40rem;
+}
+.hv-inspector {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  align-items: start;
+}
+/* "Docs" is a switch, not a mode: on reads as a quiet fill, set apart from the focus-coloured edge of the chosen pane. */
+.hv-docs-toggle[aria-pressed="true"] {
+  border-color: var(--aui-border-strong);
+  background: var(--aui-subtle);
+  font-weight: 500;
+}
+@container hv-inspector (min-width: 960px) {
+  .hv-inspector[data-docs="on"] {
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  }
+}

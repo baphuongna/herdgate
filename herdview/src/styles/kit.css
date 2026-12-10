@@ -1240,3 +1240,209 @@
 .hv-agt-fact__key { color: var(--ui-agtc-faint); }
 /* Một dòng không đủ chỗ trên phone: nhánh cắt bằng ellipsis thay vì đẩy thẻ rộng ra. */
 .hv-agt-facts > .hv-agt-fact:first-child { max-width: 100%; }
+
+/* ---- recipe 25: ItemDocs (2026-12-10, Catalog docs) — a reading column of sections: the kit heading above its
+   hairline, an action at the end of that line, then bullets, key chips, a code block or a props table. The column is
+   a size container, so the table and the key lines stack by the column's own width — a phone, or the Catalog's narrow
+   docs column — whatever the viewport is. */
+.hv-docs {
+  container: hv-docs / inline-size;
+  display: grid;
+  gap: var(--hv-space-sm);
+  min-width: 0;
+  font-size: var(--hv-text-md);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  text-wrap: pretty; /* prose: no orphaned last word (where the browser knows how) */
+}
+.hv-docs__section {
+  display: grid;
+  gap: var(--hv-space-xs);
+  min-width: 0;
+}
+.hv-docs__head {
+  display: flex;
+  /* Centered: the action (Copy, 28 fine / 44 coarse) is often taller than the heading with its hairline. */
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--hv-space-xs);
+}
+.hv-docs__head .hv-sechead {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+.hv-docs code {
+  font-family: var(--aui-font-mono, ui-monospace, monospace);
+  font-size: 0.92em;
+}
+.hv-docs__list {
+  display: grid;
+  gap: var(--hv-space-2xs);
+  margin: 0;
+  padding-left: 1.15em;
+}
+.hv-docs__list > li::marker {
+  color: var(--aui-muted);
+}
+.hv-docs__list .hv-docs__ref {
+  margin-left: var(--hv-space-2xs);
+  vertical-align: middle;
+}
+.hv-docs__list--keys {
+  list-style: none;
+  padding-left: 0;
+}
+.hv-docs__list--keys > li {
+  display: grid;
+  grid-template-columns: minmax(7rem, auto) minmax(0, 1fr);
+  gap: var(--hv-space-xs);
+  align-items: baseline;
+}
+.hv-docs__keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--hv-space-3xs) var(--hv-space-2xs);
+}
+.hv-docs__combo {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--hv-space-2xs);
+}
+.hv-docs__slash {
+  color: var(--aui-muted);
+}
+.hv-docs__linetext {
+  min-width: 0;
+}
+.hv-docs__code {
+  max-height: 26rem;
+  margin: 0;
+  padding: var(--hv-space-sm);
+  overflow: auto;
+  border: 1px solid var(--aui-border);
+  border-radius: var(--aui-radius);
+  background: var(--aui-subtle);
+  font-family: var(--aui-font-mono, ui-monospace, monospace);
+  font-size: var(--hv-text-sm);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  tab-size: 2;
+}
+.hv-docs__note {
+  margin: 0;
+  font-size: var(--hv-text-sm);
+  color: var(--aui-muted);
+}
+.hv-docs__refs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--hv-space-2xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.hv-docs__ref,
+.hv-docs__copy {
+  border: 1px solid var(--aui-border-strong);
+  background: transparent;
+  color: var(--aui-ink);
+  font: inherit;
+  font-size: var(--hv-text-sm);
+  cursor: pointer;
+}
+.hv-docs__ref:hover,
+.hv-docs__copy:hover {
+  background: var(--aui-subtle);
+}
+.hv-docs__ref:focus-visible,
+.hv-docs__copy:focus-visible,
+.hv-docs__code:focus-visible {
+  outline: 2px solid var(--aui-focus);
+  outline-offset: 2px;
+}
+.hv-docs__ref {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--hv-space-3xs);
+  min-height: var(--hv-kit-chip);
+  padding: 0 var(--hv-space-sm) 0 var(--hv-space-2xs);
+  border-radius: 999px;
+}
+.hv-docs__copy {
+  min-height: var(--hv-kit-touch);
+  padding: 0 var(--hv-space-xs);
+  border-radius: var(--aui-radius-sm);
+}
+.hv-docs__props {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--hv-text-sm);
+}
+.hv-docs__props th,
+.hv-docs__props td {
+  padding: var(--hv-space-2xs) var(--hv-space-sm) var(--hv-space-2xs) 0;
+  border-bottom: 1px solid var(--aui-border);
+  text-align: left;
+  vertical-align: top;
+}
+.hv-docs__props th {
+  font-size: var(--hv-text-micro);
+  font-weight: 600;
+  color: var(--aui-muted);
+  white-space: nowrap;
+}
+/* Every column named and sized; the description takes what is left (O7: a text table says its columns). */
+.hv-docs__props th:nth-child(1) { width: 21%; }
+.hv-docs__props th:nth-child(2) { width: 27%; }
+.hv-docs__props th:nth-child(3) { width: 18%; }
+.hv-docs__none {
+  color: var(--aui-muted);
+}
+@container hv-docs (max-width: 519px) {
+  .hv-docs__list--keys > li {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--hv-space-3xs);
+  }
+  /* One block per prop: its name leads, every other cell names itself. */
+  .hv-docs__props thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .hv-docs__props tr {
+    display: grid;
+    /* A label sits 6 px under the value before it and 1 px over its own: each cell reads as one pair. */
+    gap: 6px;
+    padding-block: var(--hv-space-xs);
+    border-bottom: 1px solid var(--aui-border);
+  }
+  .hv-docs__props td {
+    display: block;
+    padding: 0;
+    border: 0;
+  }
+  .hv-docs__props td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 1px;
+    font-size: var(--hv-text-micro);
+    font-weight: 600;
+    color: var(--aui-muted);
+  }
+  .hv-docs__props td:first-child::before {
+    display: none;
+  }
+}
+/* The recipe's visually hidden text (`.ui-kbdc__sr`: the spoken "or" between two key chips, the table's caption) is
+   `position: absolute` with nothing positioned above it inside the Catalog's scroll area: its containing block was the
+   page, so it escaped the scroller's clip and, placed where it would have been in flow — deep in the documentation —
+   made the whole document scrollable past the shell (measured 11/12/2026: scrollHeight 900 → 1 989 at 1440×900, and
+   a document scrollbar that narrowed the columns by 6 px the moment the documentation landed). */
+.hv-docs {
+  position: relative;
+}

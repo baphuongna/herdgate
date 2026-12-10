@@ -4,9 +4,10 @@ import { Badge } from "@tavrix/components/badge/index";
 import "@tavrix/components/badge/index.css";
 import { Dialog } from "@tavrix/components/dialog/index";
 import "@tavrix/components/dialog/index.css";
+import { Empty, type DocRef } from "@/components/kit";
 import {
   TAVRIX_LIBRARY, SOURCE_NOT_PACKAGED, tavrixCatalog, errorMessage, filterCatalog, hasCss, hasDemo,
-  isUsed, itemKey, libraries, loadLibraryItems, loadUpstreamMarkdown, usedTavrixCount,
+  isUsed, itemKey, libraries, loadLibraryItems, loadUpstreamMarkdown, preloadItemDocIndex, usedTavrixCount,
   type CatalogItem, type ScopeFilter,
 } from "@/lib/catalog";
 import { useT } from "@/lib/i18n";
@@ -52,8 +53,16 @@ export function CatalogView() {
   const search = useRef<HTMLInputElement>(null);
   const opener = useRef<HTMLButtonElement | null>(null);
   const listScroll = useRef(0);
-  const pendingFocus = useRef<"detail" | "list" | null>(null);
+  const pendingFocus = useRef<"detail" | "list" | "jump" | null>(null);
   const listId = useId();
+
+  // The docs index (5 KB gz) once the view is up and the main thread is idle: the first item opened then costs one
+  // round trip, not two. Only when nothing is running; a busy page opens it on demand, as before.
+  useEffect(() => {
+    if (typeof window.requestIdleCallback !== "function") return;
+    const handle = window.requestIdleCallback(() => preloadItemDocIndex());
+    return () => window.cancelIdleCallback(handle);
+  }, []);
 
   useEffect(() => {
     if (libraryId === TAVRIX_LIBRARY.id) return;
@@ -110,14 +119,36 @@ export function CatalogView() {
     pendingFocus.current = "list";
     setDetail(false);
   };
+  // A link inside the open item's documentation (an alternative, a related item) opens that item, and the list shows
+  // it: on its page when it is among the filtered items, otherwise the filters are cleared for it to be there.
+  const openDocRef = ({ key }: DocRef) => {
+    // The key is the documentation's own `section/id` (the same as the chunk's), not the list's library-prefixed one.
+    const [part, slug] = key.split("/");
+    const target = rawItems.find((item) => item.section === part && item.id === slug);
+    if (!target) return;
+    const among = items.includes(target);
+    if (!among) { setQuery(""); setSection("all"); setScope("all"); }
+    setPage(Math.floor((among ? items : rawItems).indexOf(target) / PAGE_SIZE));
+    if (list.current) listScroll.current = list.current.scrollTop;
+    if (inspector.current) inspector.current.scrollTop = 0;
+    opener.current = null;
+    pendingFocus.current = wide ? "jump" : "detail";
+    setSelection(target);
+    setDetail(true);
+  };
   useLayoutEffect(() => {
     if (pendingFocus.current === "detail" && showDetail) heading.current?.focus({ preventScroll: true });
     if (pendingFocus.current === "list" && !showDetail) {
       if (list.current) list.current.scrollTop = listScroll.current;
       (opener.current?.isConnected ? opener.current : search.current)?.focus({ preventScroll: true });
     }
+    if (pendingFocus.current === "jump") {
+      // The inspector reads from the new item's name; the list brings its row into view (a new page, most likely).
+      heading.current?.focus({ preventScroll: true });
+      list.current?.querySelector('[aria-current="true"]')?.scrollIntoView({ block: "nearest" });
+    }
     pendingFocus.current = null;
-  }, [showDetail]);
+  }, [showDetail, selection, page]);
 
   // Standard list of native buttons: Tab/Shift+Tab and Enter/Space work without a synthetic
   // listbox. Arrow/Home/End are a convenience within the current page and move actual focus.
@@ -228,14 +259,15 @@ export function CatalogView() {
       </div>
 
       {(wide || showDetail) && (
-        <div ref={inspector} className="flex min-h-0 min-w-0 flex-col overflow-auto">
+        <div ref={inspector} className="flex min-h-0 min-w-0 flex-col overflow-auto [scrollbar-gutter:stable]">
           {selection ? (
             <ItemPreview key={itemKey(libraryId, selection)} library={library} item={selection} headingRef={heading} onOpenUpstream={openUpstream}
+              onOpenDoc={openDocRef}
               backAction={showDetail && <button type="button" className={`${action} justify-self-start`} onClick={back}><ArrowLeft size={16} aria-hidden="true" /> Back to catalog</button>} />
           ) : (
-            <div className="grid gap-2 p-5" data-hv-preview="empty">
-              <h2 className="text-base font-semibold">Browse {library.name}</h2>
-              <p className="text-sm text-(--aui-muted)">Select an item to inspect its source{library.livePreview ? " or try an available live demo" : " and dependencies"}.</p>
+            <div className="grid min-h-full content-center p-5" data-hv-preview="empty">
+              <Empty art="nothing" message={t("catalog.browse", { name: library.name })} testId="catalog-empty"
+                text={t(library.livePreview ? "catalog.browseHintLive" : "catalog.browseHintSource")} />
             </div>
           )}
         </div>

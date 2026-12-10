@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
-import { catalogIndexPlugin, vendorHoistedStylePlugin } from "./scripts/catalog-vite.ts";
+import { catalogIndexPlugin, tavrixDocsPlugin, vendorHoistedStylePlugin } from "./scripts/catalog-vite.ts";
 
 /** herdview/ (the repository root's child, beside frontend/ and src/) */
 const here = fileURLToPath(new URL(".", import.meta.url));
@@ -152,7 +152,7 @@ const cacheDir = process.env["HV_VITE_CACHE_DIR"] || undefined;
 
 export default defineConfig({
   ...(cacheDir ? { cacheDir } : {}),
-  plugins: [react(), tailwindcss(), catalogIndexPlugin(here.replace(/\/$/, "")), vendorHoistedStylePlugin(here.replace(/\/$/, "")), vendorSourcePlugin, langBootPlugin(), shellPlugin()],
+  plugins: [react(), tailwindcss(), catalogIndexPlugin(here.replace(/\/$/, "")), tavrixDocsPlugin(here.replace(/\/$/, "")), vendorHoistedStylePlugin(here.replace(/\/$/, "")), vendorSourcePlugin, langBootPlugin(), shellPlugin()],
   resolve: {
     alias: [
       { find: /^react(\/.*)?$/, replacement: `${reactPath}$1` },
