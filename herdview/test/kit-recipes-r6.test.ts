@@ -204,4 +204,19 @@ describe("recipe 25 — ItemDocs render", () => {
     assert.equal(i18n.translate("en", "kit.docs.pathNoteLead", {}), "The paths in this snippet are TavrixUI's own. In Herdview a kit recipe imports");
     assert.equal(i18n.translate("vi", "kit.docs.pathNoteLead", {}), "Đường dẫn trong đoạn mã là của TavrixUI. Trong Herdview, recipe trong kit import");
   });
+
+  test("the recipe's visually hidden text has a containing block of its own, and the inspector's scroll area keeps its gutter", () => {
+    // The recipe reuses the vendor's `.ui-kbdc__sr` outside a `.ui-kbdc` (which is `position: relative` through `:has()`): absolutely
+    // positioned with nothing positioned above it, its containing block was the page, and deep in a long document it made the page
+    // scroll past the shell (measured 11/12/2026: scrollHeight 900 → 1 989 at 1440×900).
+    const html = render(element(full));
+    assert.match(html, /^<div class="hv-docs" data-testid="docs">/);
+    assert.match(html, /<span class="ui-kbdc__sr">[^<]*<\/span>/, "the spoken word between two key chips");
+    assert.match(html, /<caption class="ui-kbdc__sr">Props<\/caption>/, "the table's caption");
+    const css = readFileSync(new URL("../src/styles/kit.css", import.meta.url), "utf8");
+    assert.match(css, /\n\.hv-docs \{\n  position: relative;\n\}/, "a positioned root: the hidden text is contained, and clipped by the inspector's scroll area");
+    // …which reserves its scrollbar's gutter, so nothing narrows when the documentation lands and the column starts to scroll.
+    const view = readFileSync(new URL("../src/components/catalog/CatalogView.tsx", import.meta.url), "utf8");
+    assert.match(view, /ref=\{inspector\} className="[^"]*\[scrollbar-gutter:stable\]/);
+  });
 });

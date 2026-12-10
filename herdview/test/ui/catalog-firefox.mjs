@@ -102,6 +102,10 @@ try {
   assert.deepEqual(await docSections(desktop), ["When to use", "When not to use", "Usage", "Props", "Accessibility", "Keyboard", "Responsive", "Motion", "Requirements", "Related"]);
   assert.equal(await docRequests(desktop), 1, "dropdown-menu's own file");
   assert.equal(await desktop.eval(() => document.querySelector('[data-hv-docs="ready"]').getBoundingClientRect().left >= document.querySelector("[data-hv-pane]").getBoundingClientRect().right), true, "beside the pane at 1440");
+  // A long document is scrolled by the inspector's own column, never by the page: the shell stays where it is (the
+  // recipe's visually hidden text used to make the document scrollable past it — 900 → 1 989 px).
+  assert.deepEqual(await desktop.eval(() => ({ page: document.documentElement.scrollHeight, viewport: innerHeight,
+    column: document.querySelector('[data-hv-docs="ready"]').closest(".overflow-auto").scrollHeight > document.querySelector('[data-hv-docs="ready"]').closest(".overflow-auto").clientHeight })), { page: 900, viewport: 900, column: true }, "the inspector column scrolls, the page does not");
   // "Docs" is a switch, not a mode: off, the pane has the whole width and the file is not asked for again.
   await desktop.textClick("Docs", 'section[aria-label="Catalog"] article button[aria-pressed]');
   assert.equal(await desktop.eval(() => !!document.querySelector("[data-hv-docs]")), false, "Docs off: no documentation column");
@@ -175,6 +179,24 @@ try {
     const r = el.getBoundingClientRect();
     return r.height >= 44 && r.left >= 0 && r.right <= innerWidth;
   }), catalog));
+  // The documentation follows the pane in one column on a phone, nothing runs past the viewport, and the page itself
+  // does not scroll (the inspector column does).
+  await search(phone, "button");
+  await pick(phone, "button");
+  await docsReady(phone);
+  await state(phone, "ok");
+  assert.deepEqual(await phone.eval(() => {
+    const pane = document.querySelector("[data-hv-pane]").getBoundingClientRect();
+    const docs = document.querySelector('[data-hv-docs="ready"]').getBoundingClientRect();
+    return { stacked: docs.top >= pane.bottom - 1, belowTheFold: docs.top >= innerHeight, fits: document.documentElement.scrollWidth <= innerWidth, page: document.documentElement.scrollHeight, viewport: innerHeight };
+  }), { stacked: true, belowTheFold: true, fits: true, page: 640, viewport: 640 }, "button's documentation under its pane at 390, inside 390; the page does not scroll");
+  await phone.eval(() => document.querySelector('[data-testid="item-docs-pane"]').scrollIntoView({ block: "start" }));
+  await phone.until(() => document.querySelector('[data-testid="item-docs-pane"]').getBoundingClientRect().top < 120, "documentation scrolled into view", 5000);
+  assert.deepEqual(await docSections(phone), ["When to use", "When not to use", "Usage", "Props", "Accessibility", "Keyboard", "Responsive", "Motion", "Requirements", "Related"]);
+  // Back to the whole list for the library switch below.
+  await search(phone, "");
+  await phone.textClick("Back to catalog", 'section[aria-label="Catalog"] button');
+  await phone.until((list) => !!document.querySelector(list)?.getClientRects().length, "list back", 5000, list);
   await phone.eval(() => {
     const original = window.fetch;
     let fail = true;

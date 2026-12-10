@@ -251,7 +251,7 @@ export function CatalogView() {
       </div>
 
       {(wide || showDetail) && (
-        <div ref={inspector} className="flex min-h-0 min-w-0 flex-col overflow-auto">
+        <div ref={inspector} className="flex min-h-0 min-w-0 flex-col overflow-auto [scrollbar-gutter:stable]">
           {selection ? (
             <ItemPreview key={itemKey(libraryId, selection)} library={library} item={selection} headingRef={heading} onOpenUpstream={openUpstream}
               onOpenDoc={openDocRef}

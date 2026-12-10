@@ -1308,3 +1308,11 @@
     display: none;
   }
 }
+/* The recipe's visually hidden text (`.ui-kbdc__sr`: the spoken "or" between two key chips, the table's caption) is
+   `position: absolute` with nothing positioned above it inside the Catalog's scroll area: its containing block was the
+   page, so it escaped the scroller's clip and, placed where it would have been in flow — deep in the documentation —
+   made the whole document scrollable past the shell (measured 11/12/2026: scrollHeight 900 → 1 989 at 1440×900, and
+   a document scrollbar that narrowed the columns by 6 px the moment the documentation landed). */
+.hv-docs {
+  position: relative;
+}
