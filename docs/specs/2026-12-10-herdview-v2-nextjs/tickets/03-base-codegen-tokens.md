@@ -66,6 +66,6 @@ Acceptance:
 
 - Under 216/269 rendered: **stop and report** which items fail and why. Do not patch vendor.
 - The design-system's 10 pages are not in the vendored image (vendor has `code/`, `catalog.json`,
-  `docs.json`). Extend `scripts/fetch-tavrix.mjs` to bring them in — they are the ratchet every later
+  `docs.json`). Extend `herdview/vendor/tools/fetch-tavrix.mjs` to bring them in — they are the ratchet every later
   ticket cites (D18). If the fetch cannot be reproduced at the pinned SHA, say so in the commit rather
   than hand-copying files.

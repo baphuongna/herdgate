@@ -1,6 +1,6 @@
 # herdview_v2 — rebuilt on Next.js, TavrixUI as the base UI
 
-Owner's direction, 12/12/2026:
+Owner's direction, 10/12/2026:
 
 > *"I don't want it to look alike — I want to use Next.js itself. Rebuild into a new `herdview_v2`…
 > TavrixUI as the main base UI to build herdview v2."*
@@ -15,11 +15,11 @@ already answered here.
 
 | # | File | What it settles |
 |---|---|---|
-| 1 | [`00-decisions.md`](00-decisions.md) | **D1–D26 + Q1–Q5.** The five owner answers, every decision, and the four open measurements. If you read one file, read this. |
+| 1 | [`00-decisions.md`](00-decisions.md) | **D1–D28 + Q1–Q5.** The five owner answers, every decision, and the six open measurements. If you read one file, read this. |
 | 2 | [`01-inventory.md`](01-inventory.md) | What exists, measured on `5c9e97897a31`. Sizes, the three `lib` tiers, the Vite plugins and their fates, copy reachability, versions. |
 | 3 | [`03-architecture.md`](03-architecture.md) | How Next sits inside the existing custom server, routing, codegen, tokens, CSP, the shell, the one live data path. |
 | 4 | [`04-base-ui.md`](04-base-ui.md) | TavrixUI in three tiers, what it has (269 items), what it lacks, the kit charter, the forbidden list. |
-| 5 | [`05-screens.md`](05-screens.md) | The **100 jobs**, per screen, each with the surviving logic module that already does it. |
+| 5 | [`05-screens.md`](05-screens.md) | The **89 jobs**, per screen, each with the surviving logic module that already does it. |
 | 6 | [`06-copy.md`](06-copy.md) | English default, the 135 keys that survive verbatim, what dies, and how new copy is written. |
 | 7 | [`07-behaviour-matrix.md`](07-behaviour-matrix.md) | **The acceptance list.** 46 old suites → 45 rebuilt + 1 dropped. |
 | 8 | [`08-plan.md`](08-plan.md) | Waves, what blocks what, concurrency ceiling, what goes wrong. |
@@ -47,7 +47,7 @@ is not cheaper than a port; it buys a UI that is *of* the base instead of beside
 | **Q1** | Copy `src/lib` | Two copies diverge from commit one; repaid by extracting a package at parity |
 | **Q2** | Follow the proposal | Server draws the frame for three read-only screens; one live data path; dropped if not measurably faster |
 | **Q3** | Follow the proposal | Ticket 01 answers whether CSP blocks Next — before anything else is built |
-| **Q4** | **Rebuild the UI completely** | D11 dies, the 46 suites die as evidence, `--aui-*` dies, the amber theme dies; the matrix replaces them |
+| **Q4** | **Rebuild the UI completely** | the old UI is deleted, not kept beside the new (D4); the 46 suites die as evidence, `--aui-*` dies, the amber theme dies; the matrix replaces them |
 | **Q5** | **English default** | English is the source; Vietnamese is a translation with a type-level guarantee it cannot lag |
 
 ## What is not negotiable
@@ -58,7 +58,7 @@ is not cheaper than a port; it buys a UI that is *of* the base instead of beside
 - **The 135 keys `src/lib` reads cross verbatim**, with their Vietnamese. They are the logic's words.
 - **The matrix is the proof.** A screen is done when its rows are `ok` with a command and shots — not
   when it renders.
-- **No new dependency beyond `next`.** No state library, no CSS-in-JS, no second router.
+- **No new dependency beyond `next` and `@tailwindcss/turbopack`** (D26). No state library, no CSS-in-JS, no second router.
 
 ## Position
 

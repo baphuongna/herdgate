@@ -1,4 +1,4 @@
-# 06 — Behaviour matrix: the only definition of "nothing was lost"
+# 07 — Behaviour matrix: the only definition of "nothing was lost"
 
 The old UI is gone. There is no old suite that can stay green to prove the rebuild worked. So "the
 rebuild is complete" has exactly one meaning:
@@ -108,11 +108,30 @@ A row that cannot meet that becomes `dropped: <reason>`. `dropped: not needed` i
 | Rebuilt | **45** |
 | Dropped with a reason | **1** (`s0-quick-wins`) |
 | Must run **alone** (load-sensitive) | **7** — `s5-workbench`, `fleet-health`, `s4-agents`, `review-queue`, `decision-card`, `insights-trends`, `insights-milestones` |
-| Needs a **real** fixture (herdr / hc / Chrome IME) | **5** — `terminal-real`, `terminal-native`, `terminal-pi`, `ime`, `s6c-machines` |
+| Needs a **real** fixture (herdr / hc) | **3** — `terminal-real`, `terminal-native`, `terminal-pi`. Plus `ime`, which needs Chrome rather than Firefox |
 
 **[M]** Load-sensitivity is not superstition: the manifest sets `concurrency 3` and
 `timeoutSec 900`, and those seven suites are the ones that have failed under load and passed alone.
 v2's runner keeps the same rule.
+
+## Which ticket turns which row
+
+Every row has exactly one owner. The counts add to 45 + 1 dropped = 46, the suites in
+`test/ui/manifest.json`.
+
+| Ticket | Rows | Count |
+|---|---|---|
+| 06 Machines | `s6-machines`, `s6c-machines`, `herdr-machines`, `fleet`, `fleet-health`, `roster` | 6 |
+| 07 Workbench + composer | `terminal-real`, `terminal-native`, `terminal-pi`, `terminal-input`, `terminal-find`, `ime`, `s5-workbench`, `s3-input`, `workbench`, `s7-chat`, `s7b-composer`, `ux-chat-sheet` | 12 |
+| 08 Agents | `s4-agents`, `evidence`, `review-queue`, `release`, `decision-card` | 5 |
+| 09 Insights, Git, Files, Settings | `insights-trends`, `insights-milestones`, `insights-notes` | 3 |
+| 10 Catalog | `catalog`, `kit`, `share` | 3 |
+| 11 Shell + Explorer | `fit`, `ux-frame`, `ux-overlay`, `ux-views`, `s8-shell`, `palette`, `keybindings`, `new-dialog`, `guide`, `feedback`, `deeplink`, `cloud`, `credentials`, `explorer-activity`, `s2-reading`, `s6-explorer-move` | 16 |
+| — | `s0-quick-wins` | dropped |
+| **Total** | | **45 + 1** |
+
+`s6-explorer-move` sits in the Machines group above because the old suite ran against the Machines
+fixture, but it proves an Explorer job, so the Explorer's owner (11) turns it.
 
 ## The rules
 

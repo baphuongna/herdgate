@@ -28,6 +28,9 @@ Two reasons it matters more than a gallery:
 - [ ] any item still failing is listed with its **real** reason (not "unsupported")
 - [ ] shots: catalog index, an item's preview, an item's source — 1440×900 and 390×844
 - [ ] INP of the catalog page recorded and compared to the old baseline (89 ms p50 / 138 ms p95)
+- [ ] **D14 measured:** time-to-first-text of `/catalog` server-rendered versus client-rendered,
+      both numbers in the commit. **If server rendering is not measurably sooner, drop it** and say
+      so — then no route in v2 is RSC, and that is a fine answer
 
 ## Matrix rows
 

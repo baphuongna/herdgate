@@ -1,4 +1,4 @@
-# 05 — Copy, language, and the 135 words that survive
+# 06 — Copy, language, and the 135 words that survive
 
 English is the source language and stays the default (Q5, D19). Vietnamese is a translation of it.
 
@@ -69,7 +69,7 @@ error.timeout                        The host did not answer in time
 ```
 
 The full list is derivable — the derivation is the point, so it is a script, not a file
-(`08-plan.md` §5, ticket 05).
+(`scripts/alive-keys.mjs`, ticket 05 §3).
 
 ## 3. The other ~1 800
 
@@ -81,7 +81,7 @@ They go with the UI (D22). Three honesty notes:
 2. **Reuse is allowed where meaning survives.** A new screen that means "Connection" reuses
    `connection` if that key exists and says the same thing. What is forbidden (D20) is designing a
    screen by walking the old dictionary — that is how a rebuilt UI ends up sounding like the old one.
-3. **The deletion is measured, not assumed.** Ticket 05 re-runs the reachability script after the
+3. **The deletion is measured, not assumed.** Ticket 12 re-runs the reachability script after the
    last screen lands and requires the dead set to be empty. Leftovers are keys added for a screen
    that later changed.
 
@@ -91,8 +91,9 @@ Per screen, ticket by ticket:
 
 1. list the jobs from `05-screens.md`
 2. write the words for those jobs, in English, from the job — not from the old screen
-3. for each string, check: does a surviving key already say this? (only the 135 can, plus any key
-   already carried by an earlier screen)
+3. for each string, check: does a key already say this? The 135 first, then any key an earlier
+   screen already uses. An old key outside those is reused only if its meaning survives unchanged
+   (D20), and the screen's commit names it — the copy carries all 2 112 until ticket 12's sweep
 4. anything else is a new key, added to `i18n.ts` **and** `i18n.vi.ts` **in the same commit** —
    `Record<MessageKey, string>` will not compile otherwise, which is the rule enforcing itself
 5. nothing ships with an English string typed inline in a `.tsx`
@@ -115,19 +116,20 @@ would be editing a surviving module for cosmetics.
 
 ## 6. `lang-boot`
 
-40 lines, unchanged in behaviour, shipped as `public/lang-boot.js` (D19). It reads the stored
-language preference and the browser tag, and if Vietnamese is wanted it starts the `i18n.vi` chunk
-fetch before the entry runs. English asks for nothing and costs nothing.
+40 lines, unchanged in its decision, generated as `public/lang-boot.js` after the build (D19). It
+reads the stored language preference and the browser tag, and if Vietnamese is wanted it preloads the
+hashed `i18n.vi` chunk — whose URL `postbuild-lang-boot.mjs` wrote into it — before the entry runs.
+English asks for nothing and costs nothing.
 
-Under Next it is loaded with `<Script strategy="beforeInteractive">` from the root layout, still
-`'self'`, still not inline. The CSP measurement in ticket 01 covers this file too: if the policy
+It is loaded from the root layout's `<head>`, still `'self'`, still not inline (O6 decides whether
+through `next/script` or a plain tag). The CSP measurement in ticket 01 covers this file too: if the policy
 rejects anything Next injects, `lang-boot` is where the difference shows up first.
 
 ## 7. Numbers to hold
 
 | | Now | After |
 |---|---|---|
-| Keys declared | 2 112 | started from 135, grown by 100 jobs |
+| Keys declared | 2 112 | 2 112 at the copy (D5); after ticket 12's sweep, the 135 plus the keys the 89 jobs read |
 | Vietnamese keys | 2 112 | equal to English, enforced by type |
 | Keys read by `src/lib` | 135 | **135, verbatim, unchanged** |
 | Keys that exist for nothing | 168 | **0**, enforced by a script |

@@ -4,8 +4,11 @@
 
 ## Why this screen first
 
-Smallest screen with a real data type and no WebSocket: `client/machines.ts` (573),
-`client/machines-table.ts`, `protocol/health.ts`, `adapter/herdr-machines.ts`. If the "screen built on
+Smallest screen with a real data type and no terminal: `client/machines.ts` (573),
+`client/machines-table.ts`, `protocol/health.ts`, `adapter/herdr-machines.ts`, and from `lib/ui/`
+`useHostHealth`, `health-model`, `useGateRoster`. It is **live**, not static: a row is a connected
+host's own session (over `/ws`, some through the Cloud Gate), a saved host's cached last-known
+state, or a Gate roster entry (`machines.ts:1-14`). If the "screen built on
 the base" pattern is wrong, finding out here costs one screen, not ten.
 
 ## What it also produces
@@ -14,10 +17,11 @@ the base" pattern is wrong, finding out here costs one screen, not ten.
 this screen as the example:
 
 1. how a screen declares which tokens and which kit components it uses (D18)
-2. how it binds testids from `scripts/testids.mjs` (D24)
+2. how it binds testids from `scripts/testids.ts` (D24)
 3. how its suite is shaped, and where its shots live
 4. what was borrowed from which T3 screen, and what was deliberately different
-5. the shape of a server-rendered frame + client live data (D14), if this screen uses it
+5. what the screen shows before live data: a skeleton, then cached last-known rows marked stale —
+   never "Online" from a cache (D14; `machines.ts` trust rule)
 
 ## Jobs (from `05-screens.md` §3)
 

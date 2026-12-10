@@ -8,17 +8,17 @@ Everything below was run on `5c9e97897a31`. Rerun any line to check it. No estim
 |---|---|---|---|
 | `src/**` TS+TSX | **290** | **53 385** | the whole frontend |
 | ├ `src/lib/**/*.ts` | **101** | **24 468** | client core, protocol, state — **survives** |
-| ├ `src/components/**` | **187** | **28 027** | views, kit, hooks — **dies** |
+| ├ `src/components/**` | **187** | **28 027** | views, kit — **dies**; 32 logic files (3 533) **survive** (§3b) |
 | └ `App.tsx` + `main.tsx` | 2 | 890 | shell + entry — **dies** |
 | `src/**/*.css` | **32** | **9 734** | hand-written styles — **dies** |
 | `server/` | 7 | 926 | HTTP, WS, auth, static — **survives** |
 | `adapter/` | 22 | 4 707 | process spawn, protocol — **survives** |
 | `vendor/tavrix/` | **537** | **208 663** + 64 495 CSS | the base UI — **is the base** |
-| TS unit tests | 141 | — | `node --test`, covers `src/lib` + server |
+| TS unit tests | 141 | — | `node --test`; 27 import `src/components` (§8) |
 | Browser suites | 46 | — | `test/ui/manifest.json` |
 
-**The split that decides the whole batch:** 24 468 + 5 633 lines of logic survive; 37 761 lines of
-UI and CSS are thrown away. The discard is 1.5× the keep.
+**The split that decides the whole batch:** 24 468 + 3 533 + 5 633 lines of logic survive; 34 228
+lines of UI and CSS are thrown away. The discard is 1.2× the keep.
 
 ## 2. `src/lib` — the three tiers
 
@@ -28,7 +28,7 @@ Classified by two greps: `from "react"`, and `\b(document|window|localStorage|in
 |---|---|---|---|
 | Pure (0 React, 0 DOM) | **69** | **12 757** | `cp`, zero edits |
 | DOM, no React | **21** | 6 857 | `cp`; the `typeof window` guards already in them stay |
-| React hooks | **11** | 4 854 | `cp` + `"use client"` |
+| React hooks | **11** | 4 854 | `cp`; the `"use client"` boundary sits in the component that calls them (D6) |
 
 The pure third is the expensive third: `session.ts` (1 360), `client/attach.ts` is DOM, but
 `protocol/**` is all pure — `subagents.ts` 986, `milestones.ts` 572, `series.ts` 405, `hv.ts` 473,
@@ -70,6 +70,26 @@ around it are what this batch replaces.
 CSS, top files: `kit.css` 1 488, `s5.css` 1 258, `s6.css` 672, `s7.css` 622, `s8.css` 551,
 `insights.css` 408, `explorer4.css` 405, `styles.css` 359, `agents4.css` 357, `s3.css` 330.
 
+## 3b. The logic that lives under `src/components/` today (D2)
+
+**[M]** 39 `.ts` files, 4 081 lines. A file crosses when it imports no `.tsx`, no stylesheet, and is not
+the kit. Classified by `from "react"` and by `@/components/` imports, 10/12.
+
+| Group | Files | Lines | Files |
+|---|---|---|---|
+| Pure models — cross, `cp` | 15 | 1 737 | `agents/evidence/{diff-proof,evidence-model,timeline-model}`, `agents/handoffs/handoffs-model`, `agents/review/{review-model,review-summary}`, `files/{filesMemory,tree-model}`, `machines/health-model`, `settings/lang-switch`, `workbench/{availability,s5,s5Prefs,treeMarks,worktreeCache}` |
+| Hooks — cross, `cp` + import paths | 14 | 1 554 | `agents/evidence/use-diff-proof`, `agents/review/use-review-queue`, `agents/{useSeenReceipts,useSubagents}`, `explorer/useMachineSources`, `files/useFiles`, `git/useGit`, `insights/{use-metric-series,use-milestones,useInsights}`, `machines/{useGateRoster,useHostHealth}`, `release/use-releases`, `useNotifier` |
+| Touch the old kit — cross, one import re-pointed | 3 | 242 | `explorer/labels` (`RowState` type), `files/useOpenFile` (`toast`), `settings/shared` (`toast`, `dismissToast`) |
+| The kit's own — die | 7 | 548 | `kit/{index,Focus,menu-items}`, `kit/insights/{index,shelf}` (55 CSS imports), `catalog/{catalog-index,tavrix-docs}.d.ts` |
+
+Inside the crossing set the hooks import each other (`useGit` ← `useFiles`, `use-diff-proof`;
+`settings/shared` ← `use-metric-series`, `use-milestones`; `useMachineSources` ← `useInsights`,
+`useNotifier`), which is why they cross as a set: leaving one behind breaks the others.
+
+Two jobs in `05-screens.md` named a module that does not exist; their real sources are
+`model.ts` (`spaceActivityOf`, :361) + `workbench/s5.ts` + `treeMarks.ts` for Explorer activity, and
+`insights-map.ts` + `insights-worth.ts` + `loop-status.ts` for Insights activity.
+
 ## 4. The base: TavrixUI as vendored
 
 **269 catalog items, 5 sections:** components 163, screens 51, illustrations 31, blocks 16, motion 8.
@@ -103,7 +123,7 @@ Next-shaped, and only the host app is not.
 | `tavrixDocsPlugin` | splits `docs.json` (1 489 901 B) into per-item assets | static emitter, ticket 10 |
 | `vendorHoistedStylePlugin` | maps `/vendor/...` URLs so vendor CSS resolves | drop — Turbopack resolves |
 | `vendorSourcePlugin` | serves `/herdview/vendor/*` as text for the Catalog's Source tab | route handler, ticket 10 |
-| `langBootPlugin()` | re-points `index.html`'s `lang-boot` tag at its hashed chunk | drop — D19 ships it from `public/` |
+| `langBootPlugin()` | re-points `index.html`'s `lang-boot` tag at its hashed chunk | drop — and with it the bundling that let `lang-boot`'s `import()` find the hashed `i18n.vi` chunk; **`postbuild-lang-boot.mjs`, ticket 05**, writes that chunk's URL into `public/lang-boot.js` instead (D19) |
 | `shellPlugin()` | hashes asset names into `shell.json`, stamps `sw.js` | **`postbuild`, ticket 11** |
 
 Non-plugin coupling: the `resolve.alias` force-maps `react` into `vendor/` (`vite.config.ts:158`)
@@ -113,8 +133,10 @@ value; the react alias disappears because there is one `node_modules`.
 ## 6. Entry, CSP, and the language boot
 
 **[R]** `index.html:26-31` — *"Nothing runs inline here: the Gateway and the operator build both serve
-this document under `script-src 'self'`, which blocks inline script."* Not a preference; a Gateway
-policy.
+this document under `script-src 'self'`, which blocks inline script."* **[M] Half of that comment is
+stale:** the Gateway (`src/cloud/gateway.ts:2138`) serves its own PWA from `src/web/`, never
+herdview, and its CSP (`src/cloud/static.ts:36-39`) covers that PWA. The one policy herdview is served
+under is the operator's, `server/operator.ts:111`; the plain bridge sends none.
 
 Two module scripts, in document order: `/lang-boot.ts` first, `/src/main.tsx` second. The boot exists
 so a device asking for Vietnamese starts fetching the dictionary chunk **in parallel** with the
@@ -131,7 +153,9 @@ acceptable, it weakens the thing protecting the listener.
 `/* shell <version> */` to a copy of `public/sw.js`. The worker precaches that list at install.
 
 Next emits `.next/` + `public/`, not a flat `dist/`. The idea ports: a `postbuild` reads Next's
-manifests, writes the same shape, stamps the worker. `sw.js` itself does not change.
+build output, writes the same shape, stamps the worker. **One thing does not port:** a failed
+navigation is answered with the cached `/index.html` (`public/sw.js:161-185`), and Next has no
+`index.html` — open question O5, ticket 11.
 
 **And one measured bug gets fixed here.** On 10/12 a deploy at 17:47 was reported as "no change".
 Root cause **[M]**: the new worker stays in `waiting` until the page posts `hv-skip-waiting`
@@ -139,6 +163,17 @@ Root cause **[M]**: the new worker stays in `waiting` until the page posts `hv-s
 never presses it keeps the old shell indefinitely. That is ticket 11's real deliverable.
 
 ## 8. The test surface
+
+**Unit tests (D28).** 141 files. **[M]** by import:
+
+| Fate | Count | Files |
+|---|---|---|
+| cross unchanged | 103 | everything not below |
+| cross, import path rewritten (D2) | 14 | `diff-proof`, `evidence-model`, `files-model`, `handoffs-model`, `health-rows`, `host-pane-tools`, `i18n-lazy`, `insights-milestones`, `review-model`, `s5-workbench`, `s6-machines`, `space-activity`, `timeline-model`, `workbench-ux` |
+| die with what they test | 13 | `dialog-host`, `explorer-order`, `explorer-ui`, `kit-conventions`, `kit-focus`, `kit-keys`, `kit-menu`, `kit-picker`, `kit-recipes`, `kit-recipes-r4`, `kit-recipes-r5`, `kit-recipes-r6`, `kit-settings-skeleton` |
+| read a build artefact, `index.html` or a stylesheet — re-pointed or retired by the owning ticket | 11 | `colour-style`, `deploy`, `lang-boot`, `operator`, `operator-credentials`, `operator-resident`, `s7b-files`, `s8-shell`, `server`, `sw`, `verify-runner` |
+
+**Browser suites.**
 
 46 suites in `test/ui/manifest.json` (`v:1`). Each declares `serves`, `fixture`, `inputs`, `devices`,
 `proves`.
@@ -196,7 +231,7 @@ Node v22.23.5, root package `@bom0792/herdgate 0.16.11`, `engines.node >= 22.20.
 | Thing | How |
 |---|---|
 | Turbopack build time for 187 components | `time npm run build` both sides — ticket 01 |
-| `next start` RSS/PSS under systemd vs static Node | `test/perf/heap.mjs` — ticket 01 |
+| RSS/PSS of the custom server with Next inside, under systemd, vs static Node | `test/perf/heap.mjs` — ticket 01 |
 | Whether CSP blocks Next's inline payload | ticket 01, and it may stop the batch |
 | Whether `.light` holds across 163 components | ticket 03, by eye on shots |
 | Whether the 51 unblocked screens actually render | ticket 10, by eye on 10 of them |

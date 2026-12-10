@@ -1,4 +1,4 @@
-# 03 — The base: TavrixUI, in three tiers
+# 04 — The base: TavrixUI, in three tiers
 
 TavrixUI is not a reference library here. It **is** the UI. This file says what that means
 mechanically, and where the boundary sits.
@@ -6,7 +6,7 @@ mechanically, and where the boundary sits.
 ## 1. What is vendored
 
 `vendor/tavrix/` — 537 TS/TSX files, **208 663 lines**, plus **64 495 lines** of CSS. Fetched by
-`scripts/fetch-tavrix.mjs` at PIN_SHA `7a8b51195f37babeda61cd55e07f9706f8a549fd`. Read-only.
+`herdview/vendor/tools/fetch-tavrix.mjs` at PIN_SHA `7a8b51195f37babeda61cd55e07f9706f8a549fd`. Read-only.
 
 **269 catalog items, five sections:**
 
@@ -82,7 +82,7 @@ Two corollaries:
 The base ships **10 design-system pages**: colors, typography, spacing, radius, shadows, focus,
 iconography, layers, motion, design-system. They live at `src/app/(catalog)/design-system/` in the
 base repo and are **not** in today's vendor image (vendor carries `code/`, `catalog.json`,
-`docs.json` only). Ticket 03 extends `fetch-tavrix.mjs` to bring them in.
+`docs.json` only). Ticket 03 extends `vendor/tools/fetch-tavrix.mjs` to bring them in.
 
 They are the only authority for "what does the system say about this". Before a screen is called
 done, it answers: which tokens, which components, which spacing scale, which focus ring. If the
@@ -133,8 +133,8 @@ A kit file must not:
 - **A second palette.** No `--aui-*`, no hex literal outside the base's token blocks.
 - **A kit that grows into a second tier.** If the kit starts looking like a component library,
   the base is being ignored.
-- **`"use client"` on everything by reflex.** Client is for the socket and for interaction. Frames
-  that only read the adapter stay server (D14).
+- **`"use client"` on everything by reflex.** Client is for the socket and for interaction. What
+  is static on disk — Catalog — stays server (D14).
 - **Importing `vendor/tavrix/**` by path.** Always `@tavrix/<section>/<id>` through the codegen
   (D15), so blocked ids are blocked in one place.
 

@@ -54,7 +54,7 @@ Known answers to start from (measure, do not trust this list):
 - [ ] no colour, radius, shadow, or spacing literal in any kit file (lint from ticket 03 extended to
       cover this)
 - [ ] one kit testid vocabulary module (D24): kit components read their testids from
-      `scripts/testids.mjs`, never typing a string twice
+      `scripts/testids.ts`, never typing a string twice
 - [ ] shots: `/kit` at 1440×900 and 390×844, dark and light
 - [ ] kit file count and line count recorded — the number that keeps it from becoming a second tier
 

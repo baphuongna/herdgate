@@ -1,4 +1,4 @@
-# 04 — The screens, and what each one has to do
+# 05 — The screens, and what each one has to do
 
 The old UI is gone (D3). So "the screen is done" cannot mean "it looks like the old one". It means:
 the jobs are covered, the data is real, and the base was used.
@@ -15,7 +15,7 @@ behaviour matrix measures.
 - **Testid** — whether the job needs a stable hook for its suite (D24). Names are invented in v2,
   not inherited.
 
-## 1. Workbench — the terminal (jobs: 24)
+## 1. Workbench — the terminal (jobs: 13)
 
 The screen herdview exists for. The old UI was 8 files / 2 262 lines plus `s5.css` 1 258.
 
@@ -49,7 +49,7 @@ input counted once, paste does not append Enter, `test/ui/terminal-input`, `term
 | Move a pane between spaces without a mouse | `explorer-model.ts`, `client/s6-*` | yes |
 | Add a machine; connect over SSH | `client/hosts.ts`, `cloudPairing.ts` | yes |
 | Herdr's own saved SSH machines, in their own section | `adapter/herdr-machines.ts`, `client/herdr-machines-state.ts` | yes |
-| Activity: what changed recently, reorderable | `client/explorer-activity` (kit recipe today) | yes |
+| Activity: what changed recently, reorderable | `model.ts` (`spaceActivityOf`), `ui/workbench/s5.ts`, `ui/workbench/treeMarks.ts` | yes |
 | Pin/hide a space; remember the state | `client/prefs.ts` | yes |
 | Open a pane from the tree into the workbench | `client/attach.ts` | yes |
 
@@ -61,7 +61,7 @@ was a real bug in the old UI; the new one must not reintroduce it.
 | Job | Source | Testid |
 |---|---|---|
 | List machines with health | `client/machines.ts` (573), `client/machines-table.ts` | yes |
-| Machine detail: panes, health samples by source, check again | `client/useHostHealth`, `protocol/health.ts` | yes |
+| Machine detail: panes, health samples by source, check again | `ui/machines/useHostHealth.ts`, `ui/machines/health-model.ts`, `protocol/health.ts` | yes |
 | Add / rename / remove a machine; removal asks twice | `client/machines.ts`, `adapter/herdr-machines.ts` | yes |
 | The fleet board: every host's agents at once | `client/agents-board.ts` (304) | yes |
 | Pick a host on the board; a card opens its pane | `agents-board.ts` | yes |
@@ -83,13 +83,13 @@ Regression to carry: `2f471ce5` — the removal dialog must not close before its
 | Filter by lane and by host | `client/agents-nav.ts`, `request-words.ts` | yes |
 | Reply from the row: shell, text, or a key | `client/s7-agents.ts` (255) | yes |
 | Request detail: phase, outcome, verdict | `request-outcome.ts`, `agents-board.ts` | yes |
-| Evidence per request: report, verification, metrics | `protocol/subagents.ts`, `client/evidence-*` | yes |
+| Evidence per request: report, verification, metrics | `protocol/subagents.ts`, `ui/agents/evidence/{evidence-model,timeline-model}.ts` | yes |
 | Diff proof: head / full / dirty / changed | `protocol/git.ts` (488) | yes |
-| Review queue: one row per request, pending first | `protocol/release.ts` (517) | yes |
+| Review queue: one row per request, pending first | `protocol/release.ts` (517), `ui/agents/review/*` | yes |
 | Release evidence: the host's proof store on the commit list | `protocol/release.ts`, `adapter/release-records.ts` | yes |
-| Handoffs: lanes, edges, unlinked | `client/handoffs-model` (642 today) | yes |
+| Handoffs: lanes, edges, unlinked | `ui/agents/handoffs/handoffs-model.ts` (110) | yes |
 | Subagent tree: parent → children → phases | `agents5.*` keys, `protocol/subagents.ts` | yes |
-| Decision card: a native prompt with choices | `client/decision.ts` | yes |
+| Decision card: a native prompt with choices | `client/s7-prefs.ts` (`knownState`, `outcomeWordKeyOf`), `request-outcome.ts` | yes |
 
 Note: this is the densest area of the base. `agent-inbox`, `decision-card`, `decision-inbox`,
 `tool-call-card`, `agent-tree`, `agent-sequence`, `agent-fleet`, `running-now`, `run-controls`,
@@ -103,21 +103,21 @@ old hand-built UI here should simply not be hand-built again.**
 | Overview: what the fleet is doing now | `client/insights-map.ts` (479) | yes |
 | Trends: a metric series, read once on mount, re-read on period change | `client/insights-trends.ts` (184), `protocol/series.ts` (405) | yes |
 | Milestones: one read on mount, cursor for the next page, dedupe overlap | `client/insights-milestones.ts` (178), `protocol/milestones.ts` (572) | yes |
-| Activity: what changed, by pane | `client/insights-activity` | yes |
-| Lab: the experiment surface | `client/lab.ts` | yes |
+| Activity: what changed, by pane | `client/insights-map.ts`, `insights-worth.ts`, `loop-status.ts` | yes |
+| Lab: the experiment surface | `client/insights-map.ts`, `insights-milestones.ts` (today drawn by `LabTab.tsx`; no module of its own) | yes |
 | Notes: stored on the device, a default-on switch | `client/notes-store.ts` | yes |
 | Loop status: what is still running | `client/loop-status.ts` (117), `protocol/loop.ts` | yes |
 
-## 6. Git, Files (jobs: 9)
+## 6. Git, Files — tools inside a pane, not routes (jobs: 9)
 
 | Job | Source | Testid |
 |---|---|---|
-| Changed files, per-file stat, staged/unstaged | `client/git.ts` (195), `protocol/git.ts` | yes |
+| Changed files, per-file stat, staged/unstaged | `client/git.ts` (195), `ui/git/useGit.ts`, `protocol/git.ts` | yes |
 | Commit list with the release proof beside it | `protocol/release.ts` | yes |
 | Branches and worktrees, switch branch | `client/git.ts`, `adapter/git.ts` (265) | yes |
 | History: commits, ages, authors | `adapter/git-parse.ts` (179) | yes |
 | Diff view: inline, per file | `protocol/git.ts` | yes |
-| Browse the tree; filter; sort | `client/s7-files.ts` (285), `protocol/fs.ts` | yes |
+| Browse the tree; filter; sort | `client/s7-files.ts` (285), `ui/files/{useFiles,tree-model}.ts`, `protocol/fs.ts` | yes |
 | Open a file, read source | `adapter/fs.ts` (173) | yes |
 | Breadcrumb + back | `client/files.ts` | yes |
 | Copy a path | `client/files.ts` | yes |
@@ -126,7 +126,7 @@ old hand-built UI here should simply not be hand-built again.**
 
 | Job | Source | Testid |
 |---|---|---|
-| Chat sheet over the pane | `client/s7-chat.ts`, `decision.ts` | yes |
+| Chat sheet over the pane | `client/s7-prefs.ts`, `hosts.ts`, `roster.ts` | yes |
 | Composer: send text to the pane | `client/input-queue.ts`, `s7-attach.ts` (224) | yes |
 | Input modes: shell vs text vs key | `client/input-mode.ts` | yes |
 | Read scope: attach without send | `client/read-options.ts` | yes |
@@ -175,19 +175,23 @@ reach **269/269**, up from 216 — the 51 screens are the reason the batch exist
 
 ## Job count
 
-| Screen | Jobs |
-|---|---|
-| Workbench | 24 |
-| Explorer | 9 |
-| Machines / fleet | 12 |
-| Agents | 11 |
-| Insights | 7 |
-| Git / Files | 9 |
-| Chat / composer | 6 |
-| Settings | 10 |
-| Catalog | 4 |
-| Shell | 8 |
-| **Total** | **100** |
+| Screen | Jobs | Ticket |
+|---|---|---|
+| Workbench | 13 | 07 |
+| Explorer | 9 | 11 |
+| Machines / fleet | 12 | 06 |
+| Agents | 11 | 08 |
+| Insights | 7 | 09 |
+| Git / Files | 9 | 09 |
+| Chat / composer | 6 | 07 |
+| Settings | 10 | 09 |
+| Catalog | 4 | 10 |
+| Shell | 8 | 11 |
+| **Total** | **89** | |
 
-One hundred jobs, each with a named logic source that already exists. That is the asset the batch is
-protecting: **not one line of the 24 468 is a guess.** The new part is 100 presentations of them.
+Eighty-nine jobs, each with a named logic source that already exists. That is the asset the batch is
+protecting: **not one line of the 24 468 is a guess.** The new part is 89 presentations of them.
+
+A row is one job, and the count is the rows. An earlier draft gave the Workbench 24 by counting
+sub-steps inside its rows (split H / split V / drag, create / switch / close a tab); the matrix
+tests rows, so rows are the unit. Every screen has exactly one owning ticket — the column above.

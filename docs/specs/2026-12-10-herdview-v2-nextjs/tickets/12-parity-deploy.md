@@ -9,9 +9,10 @@ conditions, and nothing else counts:
 
 1. **`07-behaviour-matrix.md` is 45/45** — every row `ok` with a command and shots, or `dropped` with
    a reason specific enough to argue with. No row left `todo`.
-2. **A verify run at or better than the baseline.** Baseline is **43/0/0/0/3** at `2f471ce5`, 540 s on
-   a quiet machine. Load-sensitive suites run alone first, and their solo results are the ones
-   reported.
+2. **v2's own verify run all green** (D25) — every suite in `herdview_v2/test/ui/manifest.json`, the
+   real-fixture ones with `--real`. The old **43/0/0/0/3** at `2f471ce5` (540 s, quiet machine) is
+   reported beside it as a reference, not as a comparison. Load-sensitive suites run alone first,
+   and their solo results are the ones reported.
 
 ## Acceptance
 
@@ -20,7 +21,7 @@ conditions, and nothing else counts:
 - [ ] 45/45 rows decided; count of `ok` and `dropped` stated with the dropped list
 - [ ] every `ok` row has a rerunnable command in its commit
 - [ ] the seven load-sensitive suites were each run **alone**, and those results are what is reported
-- [ ] the five real-fixture suites ran against real herdr / hc / Chrome IME
+- [ ] the three real-fixture suites ran against real herdr / hc, and `ime` ran in Chrome
 - [ ] `verify` result printed with its duration; if any suite is red, it is named and explained, not
       averaged away
 
@@ -33,21 +34,26 @@ conditions, and nothing else counts:
       either used by a screen or deleted)
 - [ ] no `--aui-`, no `#rrggbb` outside the base's token blocks, no `legacy/`, no commented-out old
       code anywhere under `herdview_v2/`
-- [ ] dependency list is `next`, `react`, `react-dom`, `@tailwindcss/turbopack`, `ws`,
-      `@xterm/*`, `lucide-react` — and nothing else (D26). Justify any addition.
+- [ ] dependency list matches D26 — and nothing else. Justify any addition.
 
 ### Performance, as a floor not a goal
 
 - [ ] INP gate (`test/perf/fleet-inp.mjs`) run; numbers beside the v1 baseline
-- [ ] heap/PSS gate (`test/perf/heap.mjs`) run; `next start`-equivalent memory written down [O2]
+- [ ] heap/PSS gate (`test/perf/heap.mjs`) run; memory of the custom server with Next inside written down [O2]
 - [ ] initial JS transferred, ours vs theirs; a >15 % regression is a finding, not a rounding error
 - [ ] build wall-clock, both bundlers, both numbers in the commit
 
 ### Deploy
 
 - [ ] v2 deployed to **its own port and its own systemd unit** — not 7847, not the operator's port
-- [ ] deployed with the same script the project already uses (`scripts/deploy.mjs --resident`), dry-run
-      first, checkout by sha, never under `env -i`
+- [ ] deployed with `herdview_v2/scripts/deploy.mjs --resident` — the copy of today's script that
+      stages `.next/` + `public/` where today's stages `dist/` (D27) — dry-run first, checkout by sha,
+      never under `env -i`
+- [ ] **the switch costed, not done (D27):** for each of the six consumers of `herdview/dist`
+      (root `package.json` `build:view` and `files`, `tsconfig.view.json` + `src/host/view.mjs`,
+      `windows/install-cli.mjs`, `scripts/build-release.sh`, `herdview/scripts/deploy.mjs`), what
+      changes at the switch; and the measured size of what v2 needs at run time (`.next/` plus `next`
+      and its dependencies in `node_modules`) against today's `herdview/dist`
 - [ ] the old app still serves 7847 untouched, so the owner can flip back by changing one port
 - [ ] a written rollback line: exact command, exact file
 - [ ] `docs/` note: what changed, what to look at, how to go back

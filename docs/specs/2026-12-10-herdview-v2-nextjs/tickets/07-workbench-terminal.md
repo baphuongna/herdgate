@@ -1,4 +1,4 @@
-# 07 — Workbench and terminal
+# 07 — Workbench, terminal, and the composer
 
 **Wave:** 4a — alone. **Blocked by:** 02, 05, 06. **Blocks:** 12.
 
@@ -6,10 +6,15 @@ The screen herdview exists for, and the one where a rebuild can quietly destroy 
 a wave to itself because its suites are load-sensitive and because it is where the WebSocket work from
 02 meets a real UI.
 
-## Jobs (from `05-screens.md` §1)
+## Jobs (from `05-screens.md` §1 and §7)
 
-Twenty-four, including: attach, ordered input, local echo, Telex, OS IME, find, split H+V, dividers,
-tabs, pane menu, key bar, reading tools, read-only scope, reconnect.
+Workbench, thirteen: attach, ordered input, local echo, Telex, OS IME, find, split H+V with
+dividers, tabs, pane menu, key bar, reading tools, read-only scope, reconnect.
+
+Chat and composer, six: chat sheet over the pane, composer send, input modes (shell / text / key),
+read scope, drag a file in, dictation. They live here because the composer writes into the pane
+through the same `client/input-queue.ts` path the terminal does — splitting them would split one
+input path across two tickets.
 
 ## The line that cannot move
 
@@ -28,7 +33,8 @@ the acceptance is behavioural, not visual:
 - [ ] split horizontal and vertical; drag a divider; the size floor from `client/read-options.ts`
       holds
 - [ ] tabs: create, switch, close, per-tab live status; state survives reload
-- [ ] pane menu, tool tabs, close — reachable by touch at 390 px
+- [ ] pane menu, tool tabs, close — reachable by touch at 390 px. The tool-tab **slot** is built here,
+      with the terminal as its only tool; ticket 09 fills it with Git and Files (`host-pane-tabs.ts`)
 - [ ] key bar and every shortcut from `client/key-bindings.ts` behave as before
 - [ ] Telex input correct (`test/telex.test.ts` green on the copy)
 - [ ] IME on a real Chrome soft keyboard: one composing key, one arrival
@@ -37,11 +43,15 @@ the acceptance is behavioural, not visual:
 - [ ] the terminal does **not** remount on theme change, tab switch, or a sibling pane's update —
       assert the DOM node is the same object
 - [ ] shots: 1440×900 and 390×844, before and after a split, key bar visible
+- [ ] chat sheet opens over the pane and closes back to it; the composer sends in all three input
+      modes; text sent from the composer arrives once, in order, without an appended Enter
+- [ ] shots: chat sheet and composer, 1440×900 and 390×844
 
 ## Matrix rows
 
 `terminal-real`, `terminal-native`, `terminal-pi`, `terminal-input`, `terminal-find`, `ime`,
-`s5-workbench`, `s3-input`, `workbench` — nine rows, all to `ok` or `dropped` with a reason.
+`s5-workbench`, `s3-input`, `workbench`, `s7-chat`, `s7b-composer`, `ux-chat-sheet` — twelve rows,
+all to `ok` or `dropped` with a reason.
 
 `terminal-real`, `terminal-native`, `terminal-pi` and `ime` need a **real** herdr / hc / Chrome IME.
 They run on the real machine with real fixtures, not a fake bridge. `s5-workbench` runs alone.

@@ -1,4 +1,4 @@
-# 07 — Plan: order, parallelism, and what gates what
+# 08 — Plan: order, parallelism, and what gates what
 
 Twelve tickets. The order is not aesthetic — it is what blocks what.
 
@@ -57,7 +57,7 @@ thrown away on a bad assumption is the failure mode this wave prevents.
 |---|---|---|
 | 02 | `server/`, `app/providers/`, WS wiring | `.tavrix/`, `lib/`, `components/` |
 | 03 | `scripts/codegen-tavrix.mjs`, `app/globals.css`, `app/base/` | `server/`, `lib/`, real screens |
-| 05 | `lib/` (the copy), `app/(routes)`, route adapter | `server/`, `.tavrix/`, screens |
+| 05 | `lib/` (the copy, `lib/ui/` included), `app/(routes)`, route adapter, `scripts/postbuild-lang-boot.mjs`, `scripts/testids.ts`, the harness (`test/`, `scripts/verify.mjs`) | `server/`, `.tavrix/`, screens |
 
 Shared surface is `app/layout.tsx`. One owner (05) commits it first; 02 and 03 add to it after
 rebasing. Written down because it is the only file two waves want at once.
@@ -70,7 +70,8 @@ nothing else. Runs alone in this wave; it is the vocabulary the screens then spe
 ### Wave 3 — 06, the first real screen
 
 Alone, and deliberately. Machines is chosen because it is the smallest screen with a real data type
-(`client/machines.ts`, `protocol/health.ts`) and no WebSocket. It is where the "screen built on base"
+(`client/machines.ts`, `protocol/health.ts`) and no terminal: its live data is per-host session state
+and the Gate roster, not a PTY stream. It is where the "screen built on base"
 pattern gets decided, and that pattern is copied nine more times. Getting it right once is cheaper
 than getting ten variations.
 
@@ -88,9 +89,9 @@ terminal suites are load-sensitive) and undivided attention. It is also where th
 | Ticket | Owns |
 |---|---|
 | 08 | `app/agents/**`, `components/agents/**` |
-| 09 | `app/insights/**`, `app/git/**`, `app/files/**`, `app/settings/**` |
+| 09 | `app/insights/**`, `components/insights/**`, `components/pane-tools/**` (Git, Files — into the tab slot 07 leaves), `components/settings/**` (the layer) |
 | 10 | `app/catalog/**`, the docs splitter, the vendor-source route |
-| 11 | `scripts/postbuild-shell.mjs`, `public/sw.js` integration, `app/providers/update.ts` |
+| 11 | `scripts/postbuild-shell.mjs`, `public/sw.js` integration, `app/providers/update.ts`, the shell chrome and the Explorer (`components/shell/**`, `components/explorer/**`) |
 
 Concurrency limit: this machine has 4 cores and 15 GB. Four parallel workers plus the parent is the
 ceiling; five has been measured to make the load-sensitive suites lie.
@@ -109,7 +110,7 @@ beside it because it is the only ticket that measures the whole.
 | 2 | `/kit` renders every kit file; `/base` renders 216; no colour literal in app CSS |
 | 3 | Machines works on real adapter data at 1440 and 390, with its suite green |
 | 4 | all 45 matrix rows `ok` or `dropped` with reasons |
-| 5 | matrix 45/45, gates at or better than baseline, v2 live on its own port, owner has used it |
+| 5 | matrix 45/45, v2's verify all green, perf gates at or better than v1, v2 live on its own port, owner has used it |
 
 ## 4. The honest cost
 
