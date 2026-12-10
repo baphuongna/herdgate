@@ -76,6 +76,16 @@ const worker = {
     retirement: null, retiredBy: null, autoRetireAt: null, autoRetireHeld: null, retry: null, verdict: null, tree: { branch: "main", headAtStart: BASE, headAtEnd: HEAD, dirtyAtEnd: false },
     verification: { status: "verified", source: "attach", headSha: HEAD, headMatch: true, reportHash: HASH_R3, exit: 0, summary: summary(2, 0), findings: [] } },
 };
+// A second worker in the same pane, in another workflow, waiting for a permission: the tree's one
+// "Needs you" badge, and a node with no evidence (no ring). It answers no report, so the desktop steps
+// that read R3 are unaffected.
+const WAITER = "7c1d0000-0000-4000-8000-000000000009";
+const waiter = {
+  ...worker, id: WAITER, workflowId: "wf2", mode: "handoff", role: "handoff", status: "blocked", createdAt: T0 + 1000,
+  evidence: null, branch: null,
+  request: { id: "dddddddd-0000-4000-8000-000000000004", phase: "working", startedAt: T0 + 1000, outcome: null, errorClass: null, resetAt: null,
+    model: null, delivery: null, waiting: null, retirement: null, retiredBy: null, autoRetireAt: null, autoRetireHeld: null, retry: null, verdict: null, tree: null, verification: null },
+};
 const history = { events: [
   { at: T0, kind: "spawn", mode: "advisor", role: "advisor", profile: null },
   { at: T0 + 500, kind: "request", requestId: R0, current: false, endedAt: T0 + 900, phase: "settled", outcome: "reply" },
@@ -196,7 +206,7 @@ function fakeTui() {
       if (ask === 3) return { baseSha: MOVED, candidateSha: HEAD, text: "+DP-FOREIGN-PAIR-NEVER-DRAWN\n", truncated: false };
       return answer;
     }
-    if (method === "agents.list") return { online: true, workers: [worker] };
+    if (method === "agents.list") return { online: true, workers: [worker, waiter] };
     if (method === "agents.history") return history;
     if (method === "agents.report") {
       // R1's report is slow: it lands after a later, faster read of R3.
@@ -373,6 +383,51 @@ try {
   step("desktop: open Subagents and the worker");
   const { hc, tui, bridge, page } = await open(browser, "read", { width: 1440, height: 900 });
   await openSubagentsDesktop(page);
+  step("desktop: the tree draws only what agents.list carries — one check ring, 'Needs you' only where it waits, the branch and commit the source named, and one Tab stop for the whole tree");
+  // The fixture's one worker settled at R3 with `verification.summary {pass: 2, skipped: 0}` and a request
+  // tree: the ring counts 2 of 2, and the branch/commit come from `request.tree`, never from `worker.evidence`.
+  const tree = await page.eval(() => {
+    const root = document.querySelector('[data-testid="subagents-tree"]');
+    const worker = root.querySelector('.ui-agtc__node[data-clickable][data-depth="1"]');
+    return {
+      rings: [...root.querySelectorAll('.ui-agtc__node .hv-agt-check')].map((ring) => ({ label: ring.getAttribute("aria-label"), bad: ring.hasAttribute("data-bad") })),
+      counts: [...root.querySelectorAll('.hv-agt-check-row__text')].map((el) => el.textContent),
+      needs: [...root.querySelectorAll('.hv-agt-needs')].map((el) => el.textContent),
+      facts: [...worker.querySelectorAll('.hv-agt-fact')].map((el) => ({ kind: el.dataset.kind, text: el.textContent.trim(), title: el.getAttribute("title") })),
+      // No step list and no per-step time bars: `Subagent` has only `createdAt`, and the timeline is read on its own.
+      steps: root.querySelectorAll("ol, li, .hv-tl__bar, .hv-tl__list").length,
+      tabStops: [...root.querySelectorAll('.ui-agtc__node[data-clickable]')].map((node) => node.tabIndex).filter((value) => value === 0).length,
+      nodes: root.querySelectorAll('.ui-agtc__node[data-clickable]').length,
+    };
+  });
+  assert.deepEqual(tree.rings.map((ring) => ring.label), ["2/2", "2/2"], "the pane answers with its workers' evidence, and the worker with its own");
+  assert.deepEqual(tree.counts, ["2/2", "2/2"], "the number is the summary's pass over its total");
+  assert.deepEqual(tree.rings.filter((ring) => ring.bad), [], "nothing failed in the fixture: no red ring");
+  assert.deepEqual(tree.needs, ["Needs you"], "only the worker that waits carries the badge — its status word, not a second sentence");
+  assert.deepEqual(tree.facts.map((fact) => fact.kind), ["branch", "head", "report"], `only the facts the source named: ${JSON.stringify(tree.facts)}`);
+  assert.equal(tree.facts[0].text, "Branch main");
+  // The report hash here is the REQUEST's (R3's), cut for the row and whole in the title — not worker.evidence's.
+  assert.equal(tree.facts[2].title, HASH_R3);
+  assert.ok(!tree.facts.some((fact) => fact.title === HASH_OTHER), "worker.evidence's hash never reaches the row");
+  assert.equal(tree.facts[1].text, `Commit ${HEAD.slice(0, 7)}`, "the request's own headAtEnd, not worker.evidence's");
+  assert.equal(tree.facts[1].title, HEAD, "the whole sha in the title");
+  assert.equal(tree.steps, 0, "no steps and no time bars: agents.list carries neither");
+  assert.equal(tree.tabStops, 1, `one Tab stop for the whole tree, not one per node: ${tree.nodes} nodes, ${tree.tabStops} stops`);
+  assert.equal(tree.nodes, 3, "the pane, the settled advisor and the waiting handoff are all drawn");
+  // ↑ ↓ walk the nodes and move the one Tab stop with the focus; Home and End go to the ends.
+  await page.eval(() => document.querySelector('[data-testid="subagents-tree"] .ui-agtc__node[data-clickable]')?.focus());
+  const walk = async (key) => page.eval((k) => {
+    const root = document.querySelector('[data-testid="subagents-tree"]');
+    const at = document.activeElement;
+    at.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true }));
+    return { focus: document.activeElement === at ? "same" : (document.activeElement?.querySelector?.(".ui-agtc__name")?.textContent ?? null), stops: [...root.querySelectorAll('.ui-agtc__node[data-clickable]')].filter((node) => node.tabIndex === 0).length };
+  }, key);
+  const down = await walk("ArrowDown");
+  assert.equal(down.focus, "Advisor · 3f2a", `↓ moves the focus to the next node: ${JSON.stringify(down)}`);
+  assert.equal(down.stops, 1, "still exactly one Tab stop after moving");
+  assert.equal((await walk("Home")).focus, "Start pane · start", "Home goes to the first node (the pane, named by its terminal)");
+  await walk("End");
+  assert.equal(await page.eval(() => document.activeElement?.querySelector?.(".ui-agtc__name")?.textContent), "Handoff · 7c1d", "End goes to the last");
   await openDetail(page);
   await page.until(() => !!document.querySelector('aside[data-testid="subagents-panel"]'), "the detail is the side panel", 4000);
   await waitKind(page, "verified");
@@ -617,6 +672,35 @@ try {
     await page.until(() => !!document.querySelector('[role="menu"] [role="menuitem"]'), "the app ⋯ opens", 4000);
     await page.textClick("Subagents", '[role="menuitem"]');
     await page.until(() => !!document.querySelector('[data-testid="subagents-tree"] .ui-agtc__node[data-clickable][data-depth="1"]'), "the subagents tree", 8000);
+    // The tree on a 390 px pane: the vendor's narrow layout, the drawn rows inside the card, both themes.
+    await page.until(() => [...document.querySelectorAll('[data-testid="subagents-tree"] .ui-agtc__node')].every((n) => getComputedStyle(n).animationName === "none" || n.getAnimations().every((a) => a.playState === "finished")), "the tree settled", 6000);
+    const treeFit = await page.eval(() => {
+      const root = document.querySelector("[data-testid=\"subagents-tree\"]");
+      const right = root.getBoundingClientRect().right;
+      return {
+        width: root.scrollWidth - root.clientWidth,
+        page: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        main: (document.querySelector("main")?.scrollWidth ?? 0) - (document.querySelector("main")?.clientWidth ?? 0),
+        wide: root.querySelector(".ui-agtc")?.hasAttribute("data-wide") ?? null,
+        ring: root.querySelector(".hv-agt-check")?.getAttribute("aria-label") ?? null,
+        needs: [...root.querySelectorAll(".hv-agt-needs")].map((el) => el.getBoundingClientRect().width > 0),
+        // A fact row is one line per fact and never drawn past the card's right edge.
+        facts: [...root.querySelectorAll(".hv-agt-fact")].map((el) => el.getBoundingClientRect().right <= right + 0.5),
+        past: [...root.querySelectorAll(".ui-agtc__node, .ui-agtc__top, .hv-agt-fact")].filter((el) => el.getBoundingClientRect().right > right + 0.5).length,
+        stops: [...root.querySelectorAll(".ui-agtc__node[data-clickable]")].filter((node) => node.tabIndex === 0).length,
+      };
+    });
+    assert.ok(treeFit.width <= 0 && treeFit.page <= 0 && treeFit.main <= 0, `nothing scrolls sideways in the tree: ${JSON.stringify(treeFit)}`);
+    assert.equal(treeFit.wide, false, "390 px: the vendor's narrow layout (cards down the pane, no side-by-side level)");
+    assert.equal(treeFit.ring, "2/2", "the ring's number is its accessible name on the phone too");
+    assert.deepEqual(treeFit.needs, [true], "one visible 'Needs you', on the worker that waits");
+    assert.deepEqual(treeFit.facts.filter((fits) => !fits), [], "no fact is drawn past the card's edge");
+    assert.equal(treeFit.past, 0, "no card or fact leaves the tree's box");
+    assert.equal(treeFit.stops, 1, "one Tab stop for the tree on the phone too");
+    for (const theme of ["light", "dark"]) {
+      const fails = await contrast(page, '[data-testid="subagents-tree"]', theme);
+      assert.deepEqual(fails, [], `${theme}: the tree's words clear 4.5:1`);
+    }
     await openDetail(page);
     await page.until(() => !!document.querySelector('[data-testid="subagents-detail-sheet"]') && !document.querySelector('aside[data-testid="subagents-panel"]'), "the phone detail is a sheet", 4000);
     await page.until(() => !!document.querySelector('[data-testid="evidence-tabs"] [role="tab"], [data-testid="evidence-tabs"] [role="radio"], [data-testid="evidence-tabs"] .ui-segc__opt'), "the Report | Evidence switch", 4000);

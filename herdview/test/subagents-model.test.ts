@@ -7,9 +7,11 @@ import assert from "node:assert/strict";
 import type { Subagent } from "../src/lib/protocol/subagents.ts";
 import {
   buildSubagentTrees,
+  checksOf,
   groupStatus,
   subagentAbilities,
   subagentCounts,
+  sumChecks,
   treeStatus,
   workerOfNode,
   type SubagentWords,
@@ -138,4 +140,79 @@ test("subagentCounts counts the states the summary line names", () => {
     worker({ status: "done" }),
   ]);
   assert.deepEqual(counts, { total: 4, running: 1, waiting: 1, failed: 1 });
+});
+
+/** A request with only what these tests read; `SubagentRequest`'s other fields stay null. */
+function request(overrides: Partial<NonNullable<Subagent["request"]>> = {}): NonNullable<Subagent["request"]> {
+  return {
+    id: "req00001", phase: "settled", startedAt: null, outcome: null, errorClass: null, resetAt: null, model: null,
+    delivery: null, waiting: null, retirement: null, retiredBy: null, autoRetireAt: null, autoRetireHeld: null,
+    retry: null, verdict: null, ...overrides,
+  };
+}
+const proof = (status: string, summary: { pass: number; fail: number; timeout: number; refused: number; skipped: number; total: number } | null) =>
+  ({ status, source: "run", headSha: null, headMatch: null, reportHash: null, exit: null, summary, findings: [] }) as NonNullable<NonNullable<Subagent["request"]>["verification"]>;
+
+test("checksOf draws only a verification the request actually ran", () => {
+  const ran = proof("verified", { pass: 42, fail: 0, timeout: 0, refused: 0, skipped: 6, total: 48 });
+  assert.deepEqual(checksOf(worker({ request: request({ verification: ran }) })), { pass: 42, fail: 0, timeout: 0, refused: 0, skipped: 6, total: 48 });
+  // `unbound` has no suites to count: no ring, rather than an empty or a 0/0 one.
+  assert.equal(checksOf(worker({ request: request({ verification: proof("unbound", null) }) })), undefined);
+  // A summary the plugin did not send is not a zero.
+  assert.equal(checksOf(worker({ request: request({ verification: proof("verified", null) }) })), undefined);
+  assert.equal(checksOf(worker({ request: request() })), undefined, "no request, no evidence");
+  assert.equal(checksOf(worker()), undefined, "a worker without a request has nothing to check");
+});
+
+test("a node carries the check ring, the scheduled attempt, and only the facts the source named", () => {
+  const ran = proof("partial", { pass: 30, fail: 0, timeout: 0, refused: 0, skipped: 2, total: 32 });
+  const node = buildSubagentTrees([worker({
+    status: "blocked",
+    branch: "feat/x",
+    request: request({
+      phase: "settled", verification: ran,
+      retry: { phase: "scheduled", n: 2, of: 3 },
+      tree: { branch: "feat/x", headAtStart: "a".repeat(40), headAtEnd: "b".repeat(40), dirtyAtEnd: false },
+    }),
+  })], words, label)[0]!.root.children[0]!;
+  assert.deepEqual(node.checks, { pass: 30, fail: 0, timeout: 0, refused: 0, skipped: 2, total: 32 });
+  assert.deepEqual(node.attempt, { n: 2, of: 3 });
+  assert.deepEqual(node.facts, [
+    { kind: "branch", value: "feat/x", title: "feat/x" },
+    { kind: "head", value: "bbbbbbb", title: "b".repeat(40) },
+  ], "the commit of this request's own tree, cut for the row but whole in the title");
+  assert.equal(node.status, "waiting");
+});
+
+test("a settled worker gets no attempt number; a retry that is not scheduled is not 'attempt n of m'", () => {
+  const node = (retry: NonNullable<Subagent["request"]>["retry"]) =>
+    buildSubagentTrees([worker({ request: request({ retry }) })], words, label)[0]!.root.children[0]!;
+  assert.equal(node(null).attempt, undefined);
+  assert.equal(node({ phase: "attempt", n: 2, of: 3 }).attempt, undefined, "a number nobody promised is not drawn");
+  assert.equal(node({ phase: "scheduled", n: null, of: 3 }).attempt, undefined);
+  assert.deepEqual(node({ phase: "scheduled", n: 1, of: null }).attempt, { n: 1, of: null });
+});
+
+test("a group node and the root add up the evidence of the workers under them", () => {
+  const summary = (pass: number, total: number, skipped = 0) => proof("verified", { pass, fail: 0, timeout: 0, refused: 0, skipped, total });
+  const trees = buildSubagentTrees([
+    worker({ id: "rca00001", workflowId: "wf-c", mode: "committee", role: "rca", request: request({ verification: summary(3, 4, 1) }) }),
+    worker({ id: "crit0002", workflowId: "wf-c", mode: "committee", role: "critic", request: request({ verification: summary(5, 6, 1) }) }),
+    worker({ id: "advi0003", workflowId: "wf-a", role: "advisor" }),
+  ], words, label)[0]!;
+  const flow = trees.root.children.find((child) => child.id === "flow:wf-c")!;
+  assert.deepEqual(flow.checks, { pass: 8, fail: 0, timeout: 0, refused: 0, skipped: 2, total: 10 }, "the group answers for its members");
+  assert.deepEqual(trees.root.checks, flow.checks, "the root answers for the tree");
+  // The advisor has no evidence: it must not drag the sum toward 0.
+  assert.equal(trees.root.children.find((child) => child.id === "advi0003")!.checks, undefined);
+  const empty = buildSubagentTrees([worker({ id: "advi0003" })], words, label)[0]!;
+  assert.equal(empty.root.checks, undefined, "no worker has evidence: no ring anywhere");
+});
+
+test("sumChecks adds every field and gives up when there is nothing to add", () => {
+  assert.equal(sumChecks([]), undefined);
+  assert.deepEqual(sumChecks([
+    { pass: 1, fail: 1, timeout: 0, refused: 0, skipped: 2, total: 4 },
+    { pass: 3, fail: 0, timeout: 1, refused: 1, skipped: 0, total: 5 },
+  ]), { pass: 4, fail: 1, timeout: 1, refused: 1, skipped: 2, total: 9 });
 });

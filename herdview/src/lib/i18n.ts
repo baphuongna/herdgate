@@ -1520,6 +1520,13 @@ const EN = {
   "agents5.title": "Subagents",
   "agents5.lead": "Workers that Herdgate Agents opened for a Pi pane. A worker only answers its parent; you can follow up, hold or close it here.",
   "agents5.summary": "{total} subagents · {running} working · {waiting} need a look · {failed} failed",
+  // The tree draws only what agents.list carries: a check ring when the request has a verification
+  // summary, and the branch/commit/report the source named. No steps and no per-step time — a worker
+  // records only createdAt (client/subagents.ts), and the event feed has no text to show.
+  "agents5.tree.attempt": "Retry {n} of {of}",
+  "agents5.tree.branch": "Branch",
+  "agents5.tree.head": "Commit",
+  "agents5.tree.report": "Report",
   "agents5.parent": "Pane {pane}",
   "agents5.parentGone": "Parent pane closed",
   "agents5.role.advisor": "Advisor",

@@ -1487,6 +1487,13 @@ export const VI = {
   "agents5.title": "Subagent",
   "agents5.lead": "Các worker do Herdgate Agents mở cho một pane Pi. Worker chỉ trả lời pane cha; ở đây bạn có thể giao thêm, tạm giữ hoặc đóng nó.",
   "agents5.summary": "{total} subagent · {running} đang làm · {waiting} cần xem · {failed} lỗi",
+  // Cây chỉ vẽ thứ `agents.list` có: vòng kiểm khi request có bản tóm tắt kiểm chuẩn, và nhánh/commit/
+  // báo cáo khi nguồn đã nói. Không bước, không thời gian từng bước — worker chỉ có `createdAt`
+  // (client/subagents.ts) và dòng sự kiện không mang chữ.
+  "agents5.tree.attempt": "Lần thử {n}/{of}",
+  "agents5.tree.branch": "Nhánh",
+  "agents5.tree.head": "Commit",
+  "agents5.tree.report": "Báo cáo",
   "agents5.parent": "Pane {pane}",
   "agents5.parentGone": "Pane cha đã đóng",
   "agents5.role.advisor": "Cố vấn",
