@@ -16,7 +16,7 @@ import { Badge } from "@tavrix/components/badge/index";
 import "@tavrix/components/badge/index.css";
 import { Button } from "@tavrix/components/button/index";
 import "@tavrix/components/button/index.css";
-import { Empty, Row, RowAction, Segmented, toast, type RowState } from "@/components/kit";
+import { Empty, ErrorState, Row, RowAction, Segmented, toast, type RowState } from "@/components/kit";
 import { herdrMachineState, herdrMachinesShown, HERDR_MACHINE_FILTERS, type HerdrMachineFilter, type HerdrMachineState } from "@/lib/client/machine-directories";
 import { readHerdrMachines, HERDR_MACHINE_METHOD, type HerdrMachine } from "@/lib/protocol/herdr-machines";
 import { useHost, useSession } from "@/lib/client/hosts";
@@ -122,10 +122,15 @@ export function HerdrMachinesSection() {
         <span className={note === "ready" ? "whitespace-nowrap" : undefined} data-testid="s6-herdr-machines-count">{countText}</span>
         <Button variant="ghost" size="sm" icon={<RefreshCw size={12} aria-hidden="true" />} aria-label="Refresh Herdr machines" onClick={reload} disabled={!tuiOnline} />
       </p>
+      {/* A failed read is an error, not a status line: the kit's own `ErrorState` says what failed, why, and
+          offers the same re-read the refresh button does. The words move into the dictionary with it. */}
       {error && (
-        <p className="m-0 flex items-center gap-1.5 text-xs" role="status" data-testid="s6-herdr-machines-error">
-          <Unplug size={12} aria-hidden="true" className="shrink-0" /> <span>Could not read Herdr's machines: {error}</span>
-        </p>
+        <ErrorState
+          what={t("herdr.machines.readFailed")}
+          why={error}
+          next={{ label: t("herdr.machines.reread"), onSelect: reload }}
+          testId="s6-herdr-machines-error"
+        />
       )}
       {machines.length > 0 && (
         <>

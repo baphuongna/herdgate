@@ -4,7 +4,7 @@ import { Button } from "@tavrix/components/button/index";
 import "@tavrix/components/button/index.css";
 import "@/styles/kit.css";
 import "@/styles/s6.css";
-import { Empty, Loading, StatCard } from "@/components/kit";
+import { Empty, ErrorState, Loading, StatCard } from "@/components/kit";
 import { type HostId } from "@/lib/client/hosts";
 import { notifyError } from "@/lib/client/notify";
 import { useDialogs } from "@/components/DialogHost";
@@ -238,10 +238,15 @@ function MachinesList({ view, onSwitchView, onOpenPane, onOpenPaneAt, onOpenMach
           </p>
         )}
         {gateRoster.checking && gateRoster.probes.length === 0 && <p role="status" className="hv-s6-note">{t("machines.gate.checking")}</p>}
+        {/* A Gate that could not answer is an error, said the way the rest of the app says one — and the way
+            the Herdr machine list already says its own. The re-read is the page's own. */}
         {failedProbes.map((probe) => (
-          <p key={probe.gate} role="status" className="hv-s6-note" data-testid="s6-gate-failed">
-            {t("machines.gate.probeFailed", { gate: gateHostOf(probe.gate), error: probe.ok ? "" : probe.error })}
-          </p>
+          <ErrorState
+            key={probe.gate}
+            what={t("machines.gate.probeFailedWhat", { gate: gateHostOf(probe.gate) })}
+            why={probe.ok ? undefined : probe.error}
+            testId="s6-gate-failed"
+          />
         ))}
 
         {/* §3.8: loading is three 56 px rows, empty is one line plus one action, error is a danger line. */}

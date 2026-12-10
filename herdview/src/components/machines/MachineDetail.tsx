@@ -6,6 +6,7 @@ import { Button } from "@tavrix/components/button/index";
 import "@tavrix/components/button/index.css";
 import { Dialog } from "@tavrix/components/dialog/index";
 import "@tavrix/components/dialog/index.css";
+import { Empty, ErrorState } from "@/components/kit";
 import { opAvailable } from "@/components/workbench/availability";
 import { MachineDialog, type MachineDialogRequest } from "@/components/machines/MachineDialog";
 import { Parts } from "@/components/machines/ConnectionLine";
@@ -175,9 +176,23 @@ export function MachineDetail() {
             {t("machines.noCpuNote")}
             {!writable && writeGate.reason ? ` ${t("machines.gateUnavailable", { reason: writeGate.reason })}` : ""}
           </p>
-          {error && <p role="alert" className="hv-s6c-note">{t("machines.listError", { error })}</p>}
+          {/* The same error shape the rest of the app draws (kit `ErrorState`): one sentence for what
+              failed, one for why, and the list's own re-read as the next step. */}
+          {error && (
+            <ErrorState
+              what={t("machines.listUnavailable")}
+              why={t("machines.listError", { error })}
+              next={{ label: t("machines.refreshMachines"), onSelect: () => reload() }}
+              testId="s6c-fleet-error"
+            />
+          )}
+          {/* The kit's own empty state, not a bare paragraph: it carries the role and the words the rest of
+              the app's empty states carry. `.hv-s6c-empty` stays on the wrapper because `s6c-machines` waits
+              on that class to know the dialog finished reading. */}
           {machines.length === 0 && !error && (
-            <p className="hv-s6c-empty">{t("machines.fleetEmpty")}</p>
+            <div className="hv-s6c-empty">
+              <Empty message={t("machines.fleetEmpty")} testId="s6c-fleet-empty" />
+            </div>
           )}
           <ul className="hv-s6c-rows">
             {machines.map((machine) => (

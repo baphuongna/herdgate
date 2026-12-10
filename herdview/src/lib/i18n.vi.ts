@@ -950,6 +950,7 @@ export const VI = {
   "machines.gate.thisDevice": "trình duyệt này: {scope}",
   "machines.gate.pairToSee": "Ghép trình duyệt này với host để xem pane của nó.",
   "machines.gate.probeFailed": "Không đọc được danh sách host từ {gate}: {error}",
+  "machines.gate.probeFailedWhat": "Không đọc được danh sách host từ {gate}",
   "machines.gate.none": "Danh sách máy lấy từ herdgate. Ghép trình duyệt này với một host để thấy mọi host trong tài khoản.",
   "machines.gate.checking": "Đang đọc danh sách host từ herdgate…",
   "machines.filterNote": "Chỉ là bộ lọc hiển thị: cả hai runtime vẫn nối.",
@@ -999,6 +1000,7 @@ export const VI = {
   "machines.noCpuNote": "hc 0.1.21 không báo CPU/RAM/disk của máy nên không hiện gì.",
   "machines.listError": "hc không trả lời machine.list: {error}",
   "machines.fleetEmpty": "Chưa có máy nào. “Thêm máy SSH” nối một máy qua ssh và giữ nó dưới một tên.",
+  "machines.listUnavailable": "Không đọc được danh sách máy",
   "machines.temporary": "Tạm thời",
   "machines.connectNow": "Kết nối ngay",
   "machines.connectNowHint": "Nối ngay thay vì đợi lần thử lại tới",
@@ -1372,6 +1374,8 @@ export const VI = {
   // Máy SSH do Herdr TUI tự lưu, vẽ như một danh mục (integrations): tiêu đề, ô tìm theo nhãn và
   // đích, mỗi máy một dòng với lời của Herdr và lệnh để mở trong TUI.
   "herdr.machines.unit": "máy SSH Herdr này đã lưu (herdr machine list)",
+  "herdr.machines.readFailed": "Không đọc được máy của Herdr",
+  "herdr.machines.reread": "Đọc lại",
   "herdr.machines.search": "Tìm theo tên hoặc đích",
   "herdr.machines.filterAll": "Tất cả",
   "herdr.machines.filterReachable": "Tới được",

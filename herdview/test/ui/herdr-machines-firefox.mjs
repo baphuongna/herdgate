@@ -117,10 +117,17 @@ try {
   // Refresh re-reads; a failing read shows Herdr's reason and keeps the list it had.
   failNext = true;
   await p.click(`${section} button[aria-label="Refresh Herdr machines"]`);
-  await p.until((sel) => !!document.querySelector(`${sel} [role="status"][data-testid="s6-herdr-machines-error"]`), "the failed read is said", 6000, section);
+  // 10/12 (Job 4 sync): the failed read is drawn by the kit's `ErrorState`, which announces an error with
+  // `role="alert"` rather than `status` — a read that failed is not a status line, and every other failed read
+  // in the app already says so this way. The words and the meaning are unchanged; only the role moved.
+  await p.until((sel) => !!document.querySelector(`${sel} [role="alert"][data-testid="s6-herdr-machines-error"]`), "the failed read is said", 6000, section);
   const error = await p.eval((sel) => document.querySelector(`${sel} [data-testid="s6-herdr-machines-error"]`)?.textContent ?? "", section);
   // The bridge hides a backend's raw detail (it may name host paths); the page says what the bridge says.
-  assert.match(error, /Could not read Herdr's machines: .+/);
+  // 10/12: the kit's `ErrorState` draws "what failed" and "why" as two sentences rather than one colon-joined
+  // line, so the assertion follows the meaning it always had — the page names the failed read AND gives the
+  // bridge's own reason — instead of the punctuation that carried it before.
+  assert.match(error, /Could not read Herdr's machines/);
+  assert.match(error, /the backend failed; the detail is in the herdview log/, "the bridge's reason is on the page");
   assert.doesNotMatch(error, /\/home\/|\/tmp\//, "no host path reaches the page");
   assert.equal(calls >= 2, true, "refresh asked the adapter again");
   const pageErrors = p.err();

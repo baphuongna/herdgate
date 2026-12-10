@@ -973,6 +973,7 @@ const EN = {
   "machines.gate.thisDevice": "this browser: {scope}",
   "machines.gate.pairToSee": "Pair this browser with the host to see its panes.",
   "machines.gate.probeFailed": "Could not read the host list from {gate}: {error}",
+  "machines.gate.probeFailedWhat": "Could not read the host list from {gate}",
   "machines.gate.none": "Machines come from herdgate. Pair this browser with a host to see every host on your account.",
   "machines.gate.checking": "Reading the host list from herdgate…",
   "machines.filterNote": "A view filter only: both runtimes stay connected.",
@@ -1022,6 +1023,7 @@ const EN = {
   "machines.noCpuNote": "hc 0.1.21 reports no CPU/RAM/disk for machines, so none is shown.",
   "machines.listError": "hc did not answer machine.list: {error}",
   "machines.fleetEmpty": "No machines yet. “Add SSH machine” dials one over ssh and keeps it under a name.",
+  "machines.listUnavailable": "The machine list could not be read",
   "machines.temporary": "Temporary",
   "machines.connectNow": "Connect now",
   "machines.connectNowHint": "Dial it now instead of at its next retry",
@@ -1398,6 +1400,8 @@ const EN = {
   // The Herdr TUI's own SSH machines, drawn as a directory (integrations): a title, a search over the
   // label and the target, one row each with Herdr's word and the command to open it in the TUI.
   "herdr.machines.unit": "saved SSH machines of this Herdr (herdr machine list)",
+  "herdr.machines.readFailed": "Could not read Herdr's machines",
+  "herdr.machines.reread": "Read again",
   "herdr.machines.search": "Search by name or target",
   "herdr.machines.filterAll": "All",
   "herdr.machines.filterReachable": "Reachable",
