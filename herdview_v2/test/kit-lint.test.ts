@@ -66,8 +66,10 @@ test("D24: no testid string is typed in the kit or the gallery; all come from sc
     assert.doesNotMatch(text, /["'`]kit-[a-z]/, `${relative(appRoot, file)} types a kit- testid string`);
   }
   const ids = allTestIds();
-  assert.equal(new Set(ids).size, ids.length, "two testids share a value");
-  assert.ok(ids.every((id) => id.startsWith("kit-")) && ids.length === Object.keys(TESTID.kit).length);
+  assert.equal(new Set(ids).size, ids.length, "two testids share a value (across every screen's group)");
+  const kitIds = Object.values(TESTID.kit);
+  assert.ok(kitIds.every((id) => id.startsWith("kit-")), "a kit testid lost its kit- prefix");
+  assert.ok(ids.filter((id) => id.startsWith("kit-")).length === kitIds.length, "a non-kit group uses the kit- prefix");
 });
 
 test("the concept audit matches the folder: every adapter/new names a file that exists, every kit file is audited", () => {

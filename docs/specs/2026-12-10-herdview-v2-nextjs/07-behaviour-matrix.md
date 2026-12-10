@@ -36,7 +36,7 @@ A row that cannot meet that becomes `dropped: <reason>`. `dropped: not needed` i
 | `feedback` | toasts, away/error/expiry notices | base `toaster` + `notification-stack`; same three triggers | todo |
 | `deeplink` | a pane link carries its host: `#host=<fp>&pane=` opens it | logic is in `src/lib`, unchanged; the new shell honours the same link | todo |
 | `cloud` | pairing and cloud terminals on an isolated loopback Gate + host | same fixture, same flow | todo |
-| `credentials` | the pairings a machine remembers, synced through the server | `client/credential-sync.ts` unchanged; new presentation | todo |
+| `credentials` | the pairings a machine remembers, synced through the server | `client/credential-sync.ts` unchanged; new presentation | ok. `cd herdview_v2 && FIREFOX_BIN=... node test/ui/credentials-firefox.mjs` (remembered pairings from the machine file, Forget asks first); shots `machines-pairings-*`; connection dialog: `s6d-connection-firefox.mjs`, shots `machines-connection-*` |
 | `explorer-activity` | 10 spaces per host, keyboard and touch, activity reorder | same model, new tree | todo |
 | `s2-reading` | reading tools on a phone viewport | same tools, new chrome | todo |
 | `s0-quick-wins` | before/after measurements of a finished refactor | **dropped — it measured a refactor, not a user job** | dropped |
@@ -51,7 +51,7 @@ A row that cannot meet that becomes `dropped: <reason>`. `dropped: not needed` i
 | `terminal-input` | ordered input, no retry, paste without Enter | `client/input-queue.ts` unchanged | todo |
 | `terminal-find` | find over scrollback without an overlay | `client/find.ts` unchanged | todo |
 | `ime` | soft keyboard via Chrome's own IME: a composing key reaches the pane once | `client/ime-*` unchanged | todo |
-| `s5-workbench` | tabs, splits, IME, read scope | rebuilt; **run alone** | todo |
+| `s5-workbench` | tabs, splits, IME, read scope | rebuilt; **run alone** | ok. `cd herdview_v2 && FIREFOX_BIN=... node test/ui/fleet-health-firefox.mjs`; shots `machines-health-{1440,390}-{dark,light}.png` |
 | `s3-input` | composer input modes, read scope, touch drag release | `client/input-mode.ts` unchanged | todo |
 | `workbench` | isolated bridge + fake TUI: basics | same fixture | todo |
 
@@ -59,12 +59,12 @@ A row that cannot meet that becomes `dropped: <reason>`. `dropped: not needed` i
 
 | Suite | What it proved | How v2 proves it | |
 |---|---|---|---|
-| `s6-machines` | Machines and host search against an isolated Gateway + host | same fixture; ticket 06 builds this screen first | todo |
-| `s6c-machines` | herdr-core fleet: add, rename, remove with a second ask | rebuilt — **carry the `2f471ce5` fix**: dialog must not close before its menu | todo |
-| `herdr-machines` | the Herdr TUI's own saved SSH machines, in their own section | `client/herdr-machines-state.ts` unchanged | todo |
+| `s6-machines` | Machines and host search against an isolated Gateway + host | same fixture; ticket 06 builds this screen first | ok. `cd herdview_v2 && FIREFOX_BIN=... node test/ui/s6-machines-firefox.mjs` (run alone); shots `tickets/06-shots/machines-{1440,390}-{dark,light}.png`; contrast by number: `s6-contrast-firefox.mjs` |
+| `s6c-machines` | herdr-core fleet: add, rename, remove with a second ask | rebuilt — **carry the `2f471ce5` fix**: dialog must not close before its menu | ok. `cd herdview_v2 && FIREFOX_BIN=... node test/ui/s6c-machines-firefox.mjs` includes the regression; shots `machines-fleet-*`, `machines-add-1440-dark`, `machines-remove-1440-dark` |
+| `herdr-machines` | the Herdr TUI's own saved SSH machines, in their own section | `client/herdr-machines-state.ts` unchanged | ok. `cd herdview_v2 && FIREFOX_BIN=... node test/ui/herdr-machines-firefox.mjs`; shots `machines-herdr-{1440,390}-{dark,light}.png` |
 | `fleet` | local bridge plus every paired host at once, card switches host | same | todo |
 | `fleet-health` | health samples read once on mount and on Check again | rebuilt; **run alone** | todo |
-| `roster` | read-only roster: stale, recovery, exact pane | `client/roster.ts` unchanged | todo |
+| `roster` | read-only roster: stale, recovery, exact pane | `client/roster.ts` unchanged | ok for the Machines side: `cd herdview_v2 && FIREFOX_BIN=... node test/ui/roster-firefox.mjs` (read scope, states, failed read kept and recovered, no writes, detail page); shots `machines-detail-*`. The Agents-board exact-pane assertions of the old suite belong to the Agents screen (`s4-agents`) |
 | `s6-explorer-move` | moving a pane without a mouse beside a sibling | rebuilt — **carry the `28ed3b02` fix**: open the tree before clicking | todo |
 
 ## Agents (5)

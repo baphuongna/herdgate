@@ -13,8 +13,8 @@ const appDir = fileURLToPath(new URL("../src/app", import.meta.url));
 /** Exhaustive by construction: adding a member to `RouteView` makes this object a type error until the test names it. */
 const VIEWS: Record<RouteView, true> = { workspaces: true, agents: true, machines: true, insights: true, catalog: true };
 
-/** The reference gallery (ticket 03), not product routes: it has no RouteView and no hash alias. */
-const GALLERY_DIRS = new Set(["base", "design-system"]);
+/** The reference gallery (tickets 03 and 04), not product routes: no RouteView and no hash alias. */
+const GALLERY_DIRS = new Set(["base", "design-system", "kit"]);
 
 function pages(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {

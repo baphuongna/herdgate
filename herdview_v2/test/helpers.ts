@@ -67,6 +67,8 @@ export class FakeBackend implements BackendHandler {
   hangStatus = false;
   rpcResult: unknown = null;
   rpcError: Error | null = null;
+  /** Answers per method when set (a stateful fake hc); `rpcResult` stays the answer for every other call. */
+  rpcHandler: ((method: string, params: Record<string, unknown> | undefined) => unknown) | null = null;
   openAttachError: Error | null = null;
   subscribeError: Error | null = null;
 
@@ -98,6 +100,7 @@ export class FakeBackend implements BackendHandler {
   async rpc(method: string, params: Record<string, unknown> | undefined, scope: Scope): Promise<unknown> {
     this.rpcCalls.push({ method, params, scope });
     if (this.rpcError) throw this.rpcError;
+    if (this.rpcHandler) return this.rpcHandler(method, params);
     return this.rpcResult;
   }
 
@@ -205,7 +208,7 @@ export interface StartedApp {
  * `createBridge`'s `handler` option and `server/` + `adapter/` arrive with ticket 02; the imports are
  * dynamic so the fakes above load without them.
  */
-export async function startApp({ fixture = "fake", dir }: { fixture?: "fake"; dir?: string } = {}): Promise<StartedApp> {
+export async function startApp({ fixture = "fake", dir, seed, seedTui, scope = "act", credentials }: { fixture?: "fake"; dir?: string; credentials?: import("../server/device-store.ts").DeviceStore; seed?: (backend: FakeBackend) => void; seedTui?: (backend: FakeBackend) => void; scope?: "act" | "read" } = {}): Promise<StartedApp> {
   if (fixture !== "fake") throw new Error(`startApp: fixture "${fixture}" is not wired yet (real fixtures come with ticket 07)`);
   const root = dir ?? fileURLToPath(new URL("../", import.meta.url));
   const [{ createApp }, { HerdviewCore }, { createBridge }] = await Promise.all([
@@ -214,12 +217,18 @@ export async function startApp({ fixture = "fake", dir }: { fixture?: "fake"; di
     import("../server/bridge.ts"),
   ]);
   const app = await createApp({ dir: root, dev: false });
+  const hc = new FakeBackend("hc");
+  seed?.(hc);
+  // A Herdr TUI backend joins only when a suite seeds one: the Machines screen reads its own SSH machines from it.
+  const backends: FakeBackend[] = [hc];
+  if (seedTui) { const tui = new FakeBackend("tui"); seedTui(tui); backends.push(tui); }
   const bridge = createBridge({
-    core: new HerdviewCore({ backends: [new FakeBackend("hc")] }),
+    core: new HerdviewCore({ backends }),
     handler: app.handler,
-    scope: "act",
+    scope,
     token: null,
     loopback: true,
+    ...(credentials ? { credentials } : {}),
   });
   bridge.server.listen(0, "127.0.0.1");
   await once(bridge.server, "listening");

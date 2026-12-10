@@ -1,0 +1,29 @@
+"use client";
+
+/*
+ * App-shell pieces every screen shares and none owns (ticket 06): the fleet boots once in the browser, and the base
+ * Toaster is mounted once so the kit's `toast()` has somewhere to draw. Base: toaster. Nothing here has copy.
+ */
+import { Toaster } from "@tavrix/components/toaster";
+import { useEffect } from "react";
+import { adoptMachineCredentials } from "@/lib/client/credential-sync";
+import { bootFleet, syncFleet } from "@/lib/client/fleet-boot";
+import { subscribePrefs } from "@/lib/client/prefs";
+
+/** `?offline` keeps the page from dialling the local bridge and saved hosts (a shot of the cached state). */
+const OFFLINE_QUERY = "offline";
+
+export function AppShell() {
+  useEffect(() => {
+    const offline = new URLSearchParams(globalThis.location?.search ?? "").has(OFFLINE_QUERY);
+    bootFleet({ offline });
+    if (!offline) void adoptMachineCredentials().catch(() => { /* machine mode off or unreachable: the browser's own copy stays */ });
+    const stopPrefs = subscribePrefs(syncFleet);
+    globalThis.addEventListener("storage", syncFleet);
+    return () => {
+      stopPrefs();
+      globalThis.removeEventListener("storage", syncFleet);
+    };
+  }, []);
+  return <Toaster />;
+}
