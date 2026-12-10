@@ -2,7 +2,36 @@
  * Tab công cụ của pane trong Workbench (đợt 6 Git, đợt 7 Files): phần phải có ngay trong bundle chính — nút ✕ trên hàng tab và
  * lớp phủ thân pane. Kiểu của chính từng công cụ (git.css, files.css) tải lười cùng phần thân.
  */
-.hv-pane-tool-tab { gap: 4px; }
+/* A tool tab is the app shell's work-area tab (screens/app-shell :128–132, :171): one wrapper holding the
+   tab and its ✕ as siblings, so no interactive control sits inside a `role="tab"`. The wrapper carries the
+   strip's own tab face; the two buttons inside it are transparent and inherit. */
+.hv-pane-tool-group { display: inline-flex; align-items: stretch; flex: 0 0 auto; }
+.hv-pane-tool-tab {
+  display: inline-flex;
+  align-items: stretch;
+  flex: 0 0 auto;
+  max-width: 12rem;
+  border-bottom: 2px solid transparent;
+  color: var(--aui-muted);
+}
+.hv-pane-tool-tab[data-selected] { border-bottom-color: var(--aui-primary); color: var(--aui-ink); }
+.hv-pane-tool-tab > [role="tab"] {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 4px 0 10px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: var(--hv-text-label);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.hv-pane-tool-tab > [role="tab"]:focus-visible { outline: 2px solid var(--aui-focus); outline-offset: -2px; }
+/* The ✕ fills the strip's height and widens to 20 px, so the 28 px row has a real target rather than a
+   16 px glyph in a 27 px band (the phone bar lets it keep the coarse 28 px size). */
+.hv-pane-tool-tab .hv-pane-tool-close { width: 20px; align-self: stretch; height: auto; margin-right: 4px; border-radius: 0 0 var(--aui-radius) 0; }
 .hv-pane-tool-close {
   display: inline-grid;
   place-items: center;
