@@ -13,6 +13,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { listClouds, manageCloud, resolveCloud } from "./cloud-config.mjs";
 import { syncPiSkills, trySyncPiSkills } from "./pi-skills.mjs";
+import { printAgentSkillsStatus, removeAgentSkills, syncAgentSkills, trySyncAgentSkills } from "./skills.mjs";
 import { pkgVersion, readConfig } from "../plugin/server/common.mjs";
 import { withLatest } from "../windows/npm-update.mjs";
 import { windowsNode } from "../windows/node-runtime.mjs";
@@ -50,6 +51,10 @@ const help = `herdgate — every machine, one herd
       Adopt an existing publisher without changing its cloud or pairing.
   herdgate start | stop | status | update
       Manage the publisher. Update fetches the latest npm release.
+  herdgate skills [status | remove]
+      Install or refresh the third-party agent skills listed in skills.manifest.json
+      for the agents found on this machine: Pi and OpenCode through skills.sh,
+      Claude Code through its official plugin. Automatic setup runs the same sync.
 
   Compatibility commands:
   herdgate setup-host [--cloud <url>] [--name <machine-name>] [--app-home <dir>]
@@ -589,7 +594,18 @@ try {
   if (cmd === "setup-host") {
     setupHost();
     trySyncPiSkills();
+    await trySyncAgentSkills();
   } else if (cmd === "pi-skills" && !args.length) syncPiSkills();
+  else if (cmd === "skills") {
+    // An explicit command reports every failure; automatic setup stays best-effort.
+    if (!args.length) {
+      const result = await syncAgentSkills();
+      if (result.skipped) console.log(`Herdgate: agent skills not synced (${result.skipped}).`);
+      else await printAgentSkillsStatus();
+    } else if (args.length === 1 && args[0] === "status") await printAgentSkillsStatus();
+    else if (args.length === 1 && args[0] === "remove") await removeAgentSkills();
+    else throw new Error("usage: herdgate skills [status | remove]");
+  }
   // `agents install --shim` writes a launcher that names this entry, so the child learns it.
   else if (cmd === "agents") await runNodeAttached(join(ROOT, "plugin", "agents", "server", "index.mjs"), args, { ...process.env, HERDGATE_ENTRY: fileURLToPath(import.meta.url) }, ["--disable-warning=ExperimentalWarning"]);
   else if (cmd === "cloud" && args.length === 1 && args[0] === "serve") {

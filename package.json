@@ -4,7 +4,7 @@
   "description": "Cloud relay hub for herdr-core: every machine dials out, phones and browsers follow (PWA + SSH leg, E2E payloads).",
   "type": "module",
   "engines": {
-    "node": ">=22"
+    "node": ">=22.20.0"
   },
   "scripts": {
     "start": "node src/cloud/main.ts",
@@ -23,6 +23,7 @@
   },
   "dependencies": {
     "qrcode-terminal": "^0.12.0",
+    "skills": "^1.10.1",
     "ssh2": "^1.17.0",
     "ws": "^8.18.0"
   },
@@ -37,6 +38,7 @@
   },
   "files": [
     "bin/*.mjs",
+    "skills.manifest.json",
     ".agents/skills/herdr*/SKILL.md",
     ".agents/skills/herdr/herdr_pi.py",
     ".agents/skills/herdr/profiles.example.toml",

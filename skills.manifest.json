@@ -1,0 +1,43 @@
+{
+  "$comment": "Pinned release of mattpocock/skills. Herdgate installs the listed skills through the skills.sh library (npm `skills`) for the agents found on the machine; Claude Code gets the official plugin instead. Bump ref and version together after reading the changelog: renames in the source are breaking for skills that call each other by name.",
+  "source": "mattpocock/skills",
+  "ref": "d1478fcb140db0b93c0c8df17bcfd311844749d0",
+  "version": "1.3.2",
+  "skills": [
+    "ask-matt",
+    "code-review",
+    "codebase-design",
+    "diagnosing-bugs",
+    "domain-modeling",
+    "grill-me",
+    "grill-with-docs",
+    "grilling",
+    "handoff",
+    "implement",
+    "implement-spec",
+    "improve-codebase-architecture",
+    "pr",
+    "prototype",
+    "research",
+    "retro",
+    "setup-matt-pocock-skills",
+    "tdd",
+    "teach",
+    "to-questionnaire",
+    "to-spec",
+    "to-tickets",
+    "triage",
+    "wait-what",
+    "wayfinder",
+    "wizard",
+    "writing-for-agents"
+  ],
+  "collisionRenames": {
+    "tdd": "tdd-basic"
+  },
+  "claudePlugin": {
+    "plugin": "mattpocock-skills",
+    "marketplace": "claude-plugins-official",
+    "marketplaceSource": "anthropics/claude-plugins-official"
+  }
+}

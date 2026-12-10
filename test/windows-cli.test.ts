@@ -12,7 +12,7 @@ test("per-user CLI keeps immutable releases, switches the junction and preserves
   const source = join(tmp, "bundle");
   const base = join(tmp, "Herdgate", "cli");
   const appHome = join(tmp, "app");
-  const env = { ...process.env, HERDR_APP_HOME: appHome, LOCALAPPDATA: tmp };
+  const env = { ...process.env, HERDR_APP_HOME: appHome, LOCALAPPDATA: tmp, HERDGATE_NO_SKILLS: '1' };
   const entry = join(source, "bin", "herdgate.mjs");
   const npmCli = (...args: string[]) => execFileSync(process.execPath, [entry, ...args], { env, encoding: "utf8" });
   const invoke = () => npmCli("install-tui", "--root", base);
@@ -64,7 +64,7 @@ test("the npm installer leaves a standalone herdgate command after its source is
   const tmp = mkdtempSync(join(tmpdir(), "hg npm cache "));
   const source = join(tmp, "npm-extract");
   const base = join(tmp, "user", "Herdgate", "cli");
-  const env = { ...process.env, LOCALAPPDATA: join(tmp, "not-the-install-root"), XDG_CONFIG_HOME: join(tmp, "config") };
+  const env = { ...process.env, LOCALAPPDATA: join(tmp, "not-the-install-root"), XDG_CONFIG_HOME: join(tmp, "config"), HERDGATE_NO_SKILLS: '1' };
   try {
     for (const dir of ["bin", "plugin", "windows", "templates", "app-mod"]) {
       cpSync(join(repo, dir), join(source, dir), { recursive: true });
@@ -152,7 +152,7 @@ test("npm CLI stages, updates and rolls back the publisher while retaining the e
   const state = join(tmp, "running");
   const pi = join(tmp, "pi");
   const piSkill = join(pi, "skills", "herdgate", "herdr", "SKILL.md");
-  const env = { ...process.env, LOCALAPPDATA: tmp, PI_CODING_AGENT_DIR: pi, HERDGATE_NO_PI_SKILLS: undefined, HERDR_APP_HOME: join(tmp, "app"), TEST_TUI_LOG: log, TEST_TUI_STATE: state };
+  const env = { ...process.env, LOCALAPPDATA: tmp, PI_CODING_AGENT_DIR: pi, HERDGATE_NO_PI_SKILLS: undefined, HERDGATE_NO_SKILLS: '1', HERDR_APP_HOME: join(tmp, "app"), TEST_TUI_LOG: log, TEST_TUI_STATE: state };
   const cli = (...args: string[]) => execFileSync(process.execPath, [entry, "tui", ...args], { env, encoding: "utf8" });
   const pair = join(env.HERDR_APP_HOME, "herdgate", "config", "herdgate.env");
   const worker = join(source, "plugin", "server", "publish-tui.mjs");

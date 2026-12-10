@@ -6,7 +6,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const piSkillFiles = [
-  ...['herdr', 'herdr-advisor', 'herdr-committee', 'herdr-handoff', 'herdr-help', 'herdr-plugin'].map(name => `${name}/SKILL.md`),
+  ...['herdr', 'herdr-advisor', 'herdr-committee', 'herdr-handoff', 'herdr-help', 'herdr-plugin', 'herdr-workflow'].map(name => `${name}/SKILL.md`),
   'herdr/herdr_pi.py', 'herdr/profiles.example.toml',
 ].sort();
 const source = fileURLToPath(new URL('../.agents/skills/', import.meta.url));

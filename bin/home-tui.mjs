@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { readConfig } from '../plugin/server/common.mjs';
 import { trySyncPiSkills } from './pi-skills.mjs';
+import { trySyncAgentSkills } from './skills.mjs';
 
 const unit = 'herdgate-home-tui.service';
 const marker = '# Managed by Herdgate CLI\n';
@@ -138,6 +139,7 @@ async function setup(args) {
       throw error;
     }
     trySyncPiSkills();
+    await trySyncAgentSkills();
     console.log('Herdgate publisher connected to Gate; no Herdr process was restarted.');
   } finally { rmSync(lock, { recursive: true, force: true }); }
 }

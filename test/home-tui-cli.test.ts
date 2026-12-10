@@ -13,7 +13,7 @@ test('home TUI setup installs a durable publisher without changing the pairing o
   const unit = join(home, '.config', 'systemd', 'user', 'herdgate-home-tui.service');
   const pi = join(home, 'pi');
   const piSkill = join(pi, 'skills', 'herdgate', 'herdr', 'SKILL.md');
-  const env = { ...process.env, HOME: home, PI_CODING_AGENT_DIR: pi, HERDGATE_NO_PI_SKILLS: undefined, XDG_CONFIG_HOME: join(home, '.config'), XDG_DATA_HOME: join(home, '.local', 'share'), PATH: `${systemBin}:${process.env.PATH}` };
+  const env = { ...process.env, HOME: home, PI_CODING_AGENT_DIR: pi, HERDGATE_NO_PI_SKILLS: undefined, HERDGATE_NO_SKILLS: '1', XDG_CONFIG_HOME: join(home, '.config'), XDG_DATA_HOME: join(home, '.local', 'share'), PATH: `${systemBin}:${process.env.PATH}` };
   try {
     mkdirSync(systemBin, { recursive: true });
     mkdirSync(config, { recursive: true });

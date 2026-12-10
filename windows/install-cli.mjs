@@ -235,6 +235,7 @@ if (process.argv[1] && samePath(realpathSync(process.argv[1]), realpathSync(file
     if (!stage && (command || !use) && stat(join(source, "bin", "pi-skills.mjs"))?.isFile()) {
       const { trySyncPiSkills } = await import("../bin/pi-skills.mjs");
       trySyncPiSkills();
+      await (await import("../bin/skills.mjs")).trySyncAgentSkills();
     }
   } finally {
     rmSync(lock, { force: true, recursive: true });
