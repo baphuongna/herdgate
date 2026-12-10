@@ -1,6 +1,6 @@
 # 05 — Core, routes, and the copy origination
 
-**Status:** ready-for-agent. **Wave:** 1 — parallel with 03; its **first commit** (the verbatim `src/lib` copy) unblocks 02. **Blocked by:** 01. **Blocks:** 02, 04, 06, 08–11.
+**Status:** claimed. **Wave:** 1 — parallel with 03; its **first commit** (the verbatim `src/lib` copy) unblocks 02. **Blocked by:** 01. **Blocks:** 02, 04, 06, 08–11.
 
 ## What to build
 

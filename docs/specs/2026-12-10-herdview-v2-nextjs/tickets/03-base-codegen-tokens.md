@@ -1,6 +1,6 @@
 # 03 — The base: codegen, tokens, and the gallery that proves it
 
-**Status:** ready-for-agent. **Wave:** 1 — parallel with 02, 05. **Blocked by:** 01. **Blocks:** 04, 10.
+**Status:** claimed. **Wave:** 1 — parallel with 02, 05. **Blocked by:** 01. **Blocks:** 04, 10.
 
 ## What to build
 
