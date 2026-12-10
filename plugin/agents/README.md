@@ -146,6 +146,10 @@ thừa. Không cần mở panel lần đầu, không dựa vào pane đang focus
 riêng. Lệnh chuyển yêu cầu đến bản plugin đang bật trong Herdr. Agent tự viết
 brief vào file local, đường dẫn tuyệt đối, tối đa 12 KiB, không chứa bí mật.
 Brief nên có ước lượng (số lượt/file/thời gian) và điều kiện mở lại quyết định.
+Brief cần một skill (tdd, code-review, bộ mattpocock do `herdgate skills` cài) thì ghi
+**đường dẫn tuyệt đối** tới `SKILL.md` và bảo worker đọc rồi làm theo: worker là Pi nên
+không có Skill tool, câu "call skill X" không có tác dụng; kiểm tra file tồn tại trước
+khi giao (`herdgate skills status`).
 
 Worker được yêu cầu trả lời bằng một dòng đầu phân loại: `FINDINGS`, `CANDIDATE`
 (commit/snapshot), `REOPEN_REQUEST`, `DEPENDENCY_REQUEST`, `BLOCKED` hoặc `QUESTION`;

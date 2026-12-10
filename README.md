@@ -637,8 +637,8 @@ Since 0.15.0 the gate says why it refuses: one `refused <leg> <address> <reason>
 Spec: [docs/specs/2026-11-25-uplift.md](docs/specs/2026-11-25-uplift.md).
 
 
-The npm package bundles six skills: `herdr`, `herdr-advisor`, `herdr-committee`,
-`herdr-handoff`, `herdr-help` and `herdr-plugin` (sources: [`.agents/skills/`](.agents/skills)).
+The npm package bundles seven skills: `herdr`, `herdr-advisor`, `herdr-committee`,
+`herdr-handoff`, `herdr-help`, `herdr-plugin` and `herdr-workflow` (sources: [`.agents/skills/`](.agents/skills)).
 Starting with `0.9.31`, a global npm install with scripts enabled, the Windows
 `herdgate install` bootstrap, and successful npm publisher `setup`, `migrate` or
 `update` sync them for the current user. A local npm dependency install, a bare
@@ -660,6 +660,28 @@ copies exist; in a trusted Herdgate checkout the project copy takes precedence.
 To remove only the managed copy, back up or remove the `skills/herdgate` folder
 in your Pi profile; skip sync on later installs if you want it to stay removed.
 The source checkout still provides project skills under the normal Pi trust rules.
+
+### Third-party agent skills (`herdgate skills`)
+
+`herdgate skills` installs or refreshes the skills of [mattpocock/skills](https://github.com/mattpocock/skills)
+pinned in [`skills.manifest.json`](skills.manifest.json) for the agents found on the machine.
+Pi and OpenCode share one copy in `~/.agents/skills/`, written through the skills.sh library
+(npm `skills`, Node 22.20+); Claude Code gets the official plugin
+`mattpocock-skills@claude-plugins-official` instead — installed when missing, updated with
+`claude plugin update` when present — so nothing lands in `~/.claude/skills`. Pi has no Skill
+tool, so the bundled `herdr-workflow` skill translates "Call the Skill tool" into reading the
+file and wires "spawn a sub-agent" steps to `herdgate agents`. The same sync runs from the
+triggers above (global npm install with scripts, Windows `herdgate install`, successful publisher
+`setup`, `migrate` or `update`) and touches the network only when something changed.
+`HERDGATE_NO_SKILLS=1` turns it off, and so does `HERDGATE_NO_PI_SKILLS=1`, because Pi reads
+these skills too. Inside a `node --test` child the automatic sync never runs.
+
+Herdgate never overwrites a skill it did not install. A same-named folder that skills.sh does
+not track for this source (`~/.agents/.skill-lock.json`) is moved aside — `tdd` becomes
+`tdd-basic`, anything else `<name>-local` — with the `name:` line of its frontmatter updated;
+`herdgate skills status` shows the result and `herdgate skills remove` restores it. A copy
+Herdgate installed and the user later edited is left untouched when the pinned version moves.
+An explicit `herdgate skills` exits nonzero if any part fails; automatic setup only warns.
 
 For users working in this checkout: [skill guide](docs/herdr-skills/HERDR_SKILLS_GUIDE.md)
 and [Herdgate research notes](docs/herdr-skills/HERDGATE_PI_OBSERVATION.md).

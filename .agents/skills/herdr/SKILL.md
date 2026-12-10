@@ -8,6 +8,7 @@ description: 'Vận hành Herdr TUI qua CLI: kiểm tra phiên, pane, tab, works
 - Hỏi cách dùng hoặc chẩn đoán: đọc và giải thích, không tạo pane; xem [`herdr-help`](../herdr-help/SKILL.md).
 - Giao việc trên Herdr: xem [`herdr-advisor`](../herdr-advisor/SKILL.md), [`herdr-committee`](../herdr-committee/SKILL.md) hoặc [`herdr-handoff`](../herdr-handoff/SKILL.md); dùng plugin đã bật, không chạy song song luồng cũ.
 - Viết plugin TUI: xem [`herdr-plugin`](../herdr-plugin/SKILL.md).
+- Quy trình grill → spec → tickets → implement → review → retro, hoặc người dùng nhắc một skill mattpocock (`grill-with-docs`, `tdd`, `code-review`…): xem [`herdr-workflow`](../herdr-workflow/SKILL.md); kiểm tra skill đã cài trước khi dùng.
 
 ## Giao việc qua Agents 0.11.0
 
