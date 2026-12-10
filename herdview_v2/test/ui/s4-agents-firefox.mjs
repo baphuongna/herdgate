@@ -63,6 +63,7 @@ try {
     await delay(200);
     writeFileSync(new URL(`inbox-1440-${mode}.png`, SHOTS), await page.screenshot());
     writeFileSync(new URL(`request-detail-390-${mode}.png`, SHOTS), await phone.screenshot());
+    writeFileSync(new URL(`request-detail-1440-${mode}.png`, SHOTS), await page.screenshot());
     writeFileSync(new URL(`inbox-390-${mode}.png`, SHOTS), await (async () => { await phone.eval(() => window.scrollTo(0, 0)); return phone.screenshot(); })());
     const ratio = await contrastOf(page, `${id(A.row)} h2, ${id(A.row)} span`);
     console.log(`contrast ${mode}: row text ${ratio}:1`);
@@ -88,6 +89,19 @@ try {
   await delay(200);
   writeFileSync(new URL("handoffs-1440-light.png", SHOTS), await page.screenshot());
 
+  // Handoffs at 390 (shots only: the lanes stack under the detail).
+  await clickText(phone, "Subagents", id(A.modes));
+  await waitFor(phone, id(A.subRow));
+  await phone.click(id(A.subRow));
+  await waitFor(phone, id(A.subDetail));
+  await clickText(phone, "Handoffs", id(A.subDetail));
+  await waitFor(phone, id(A.handoffs));
+  assert.equal(await phone.eval(() => document.documentElement.scrollWidth <= window.innerWidth), true, "no sideways scroll on the phone handoffs");
+  for (const mode of ["dark", "light"]) {
+    await theme(phone, mode);
+    await delay(200);
+    writeFileSync(new URL(`handoffs-390-${mode}.png`, SHOTS), await phone.screenshot());
+  }
   // 6. read-only scope: facts are shown, no reply bar and no controls.
   const consoleErrors = await page.eval(() => window.__errors ?? []);
   assert.equal(consoleErrors.length, 0, "no page error");
