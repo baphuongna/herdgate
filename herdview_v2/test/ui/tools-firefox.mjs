@@ -146,6 +146,41 @@ const openPaneTool = async (page, label) => {
   await page.textClick(label, '[role="menuitem"]');
 };
 const openTab = async (page, label) => { await page.textClick(label, '[role="tab"]'); };
+/**
+ * WCAG contrast of every visible text node under `root`: its colour against the first opaque background up the tree
+ * (colours normalised through a canvas, so oklch and alpha read as plain rgb). Returns the lowest ratio and who has it.
+ */
+const contrastOf = (page, root) => page.eval((sel) => {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 1;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  const rgba = (css) => { ctx.clearRect(0, 0, 1, 1); ctx.fillStyle = "#000"; ctx.fillStyle = css; ctx.fillRect(0, 0, 1, 1); const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data; return [r, g, b, a / 255]; };
+  const over = (top, under) => top.slice(0, 3).map((c, i) => c * top[3] + under[i] * (1 - top[3]));
+  const backdrop = (el) => {
+    let color = [255, 255, 255];
+    const chain = [];
+    for (let node = el; node; node = node.parentElement) chain.push(node);
+    for (const node of chain.reverse()) { const bg = rgba(getComputedStyle(node).backgroundColor); if (bg[3] > 0) color = over(bg, color); }
+    return color;
+  };
+  const lum = ([r, g, b]) => { const f = (v) => { const s = v / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+  const ratio = (a, b) => { const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x); return (hi + 0.05) / (lo + 0.05); };
+  let min = Infinity, worst = "", n = 0;
+  const rootEl = document.querySelector(sel);
+  const walker = document.createTreeWalker(rootEl, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const el = node.parentElement;
+    if (!el || !node.textContent.trim() || el.getClientRects().length === 0 || el.closest("[aria-hidden='true'], .hv-sr-only")) continue;
+    const style = getComputedStyle(el);
+    if (style.visibility === "hidden" || Number(style.opacity) === 0 || el.closest("[disabled]")) continue;
+    const bg = backdrop(el);
+    const fg = rgba(style.color);
+    const value = ratio(over(fg, bg), bg);
+    n += 1;
+    if (value < min) { min = value; worst = `${el.tagName.toLowerCase()} "${node.textContent.trim().slice(0, 24)}"`; }
+  }
+  return { min, worst, n };
+}, root);
 const prefOf = (page, key) => page.eval((k) => localStorage.getItem(`herdview.pref.${k}`), key);
 const checks = [];
 let page;
@@ -493,6 +528,22 @@ try {
       writeFileSync(new URL(`settings-${tag}-${scheme}.png`, SHOTS), await p.screenshot());
       const overflow = await p.eval(() => document.documentElement.scrollWidth > window.innerWidth + 1);
       assert.equal(overflow, false, `no horizontal overflow in Settings at ${tag} ${scheme}`);
+      const settingsContrast = await contrastOf(p, id(S.layer));
+      console.log(`contrast settings ${tag} ${scheme}: min ${settingsContrast.min.toFixed(2)} over ${settingsContrast.n} texts (${settingsContrast.worst})`);
+      assert.ok(settingsContrast.min >= 4.5, `Settings text contrast ${tag} ${scheme}: ${settingsContrast.min.toFixed(2)} ${settingsContrast.worst}`);
+      // The two pane tools in the Workbench's tool slot, in this scheme.
+      for (const [label, name, root] of [["Git…", "git", id(G.tool)], ["Files…", "files", id(F.tool)]]) {
+        await p.navigate(`${app.url}/`);
+        await p.until(() => !!document.querySelector('[data-testid="workbench-pane"]'), "pane", 15000);
+        await openPaneTool(p, label);
+        await p.until((sel) => !!document.querySelector(sel), `${name} tool`, 8000, root);
+        await delay(600);
+        writeFileSync(new URL(`${name}-${tag}-${scheme}.png`, SHOTS), await p.screenshot());
+        assert.equal(await p.eval(() => document.documentElement.scrollWidth > window.innerWidth + 1), false, `no horizontal overflow in ${name} at ${tag} ${scheme}`);
+        const ratio = await contrastOf(p, root);
+        console.log(`contrast ${name} ${tag} ${scheme}: min ${ratio.min.toFixed(2)} over ${ratio.n} texts (${ratio.worst})`);
+        assert.ok(ratio.min >= 4.5, `${name} text contrast ${tag} ${scheme}: ${ratio.min.toFixed(2)} ${ratio.worst}`);
+      }
     }
     await p.close();
   };

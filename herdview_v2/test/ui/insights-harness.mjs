@@ -57,3 +57,39 @@ export const waitFor = async (check, label, ms = 8000) => {
   for (let waited = 0; waited < ms; waited += 50) { if (await check()) return; await delay(50); }
   throw new Error(`timed out: ${label}`);
 };
+
+/**
+ * WCAG contrast of every visible text node under `root`: its colour against the first opaque background up the tree
+ * (colours normalised through a canvas, so oklch and alpha read as plain rgb). Returns the lowest ratio and who has it.
+ */
+export const contrastOf = (page, root) => page.eval((sel) => {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 1;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  const rgba = (css) => { ctx.clearRect(0, 0, 1, 1); ctx.fillStyle = "#000"; ctx.fillStyle = css; ctx.fillRect(0, 0, 1, 1); const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data; return [r, g, b, a / 255]; };
+  const over = (top, under) => top.slice(0, 3).map((c, i) => c * top[3] + under[i] * (1 - top[3]));
+  const backdrop = (el) => {
+    let color = [255, 255, 255];
+    const chain = [];
+    for (let node = el; node; node = node.parentElement) chain.push(node);
+    for (const node of chain.reverse()) { const bg = rgba(getComputedStyle(node).backgroundColor); if (bg[3] > 0) color = over(bg, color); }
+    return color;
+  };
+  const lum = ([r, g, b]) => { const f = (v) => { const s = v / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+  const ratio = (a, b) => { const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x); return (hi + 0.05) / (lo + 0.05); };
+  let min = Infinity, worst = "", n = 0;
+  const rootEl = document.querySelector(sel);
+  const walker = document.createTreeWalker(rootEl, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const el = node.parentElement;
+    if (!el || !node.textContent.trim() || el.getClientRects().length === 0 || el.closest("[aria-hidden='true'], .hv-sr-only")) continue;
+    const style = getComputedStyle(el);
+    if (style.visibility === "hidden" || Number(style.opacity) === 0 || el.closest("[disabled]")) continue;
+    const bg = backdrop(el);
+    const fg = rgba(style.color);
+    const value = ratio(over(fg, bg), bg);
+    n += 1;
+    if (value < min) { min = value; worst = `${el.tagName.toLowerCase()} "${node.textContent.trim().slice(0, 24)}"`; }
+  }
+  return { min, worst, n };
+}, root);

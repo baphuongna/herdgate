@@ -36,6 +36,7 @@
     { "name": "insights-milestones", "builds": ["web"], "fixture": "fake", "devices": ["desktop", "phone"], "proves": "ticket 09 Insights Milestones: one read with no cursor, next page by cursor, overlapping pages deduped, group filter local (RUN ALONE: it counts calls)" },
     { "name": "insights-notes", "builds": ["web"], "fixture": "fake", "devices": ["desktop", "phone"], "proves": "ticket 09 Insights Notes: save switch on by default, stored on the device, turning off asks first and deletes, drafts carried back on" },
     { "name": "guide", "builds": ["web"], "fixture": "fake", "devices": ["desktop", "phone"], "proves": "ticket 09 setup guide and tips: opens once on a first run, Escape is not finishing, Skip and Done write their prefs, tips once with six, phone fits" },
-    { "name": "ime", "browser": "chrome", "builds": ["web"], "fixture": "fake", "devices": ["phone"], "proves": "ticket 09 Settings > About > Diagnostics > Keyboard after a Chrome soft-keyboard session: device line, events without the typed text, Copy report, Clear feed" }
+    { "name": "ime", "browser": "chrome", "builds": ["web"], "fixture": "fake", "devices": ["phone"], "proves": "ticket 09 Settings > About > Diagnostics > Keyboard after a Chrome soft-keyboard session: device line, events without the typed text, Copy report, Clear feed" },
+    { "name": "insights-screen", "builds": ["web"], "fixture": "fake", "devices": ["desktop", "phone"], "proves": "ticket 09 Insights: the six tabs draw, no sideways scroll at 1440 and 390, text contrast >= 4.5 in dark and light (numbers printed), shots per tab" }
   ]
 }
