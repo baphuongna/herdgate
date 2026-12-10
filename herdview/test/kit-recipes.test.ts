@@ -50,6 +50,33 @@ test("StatCard renders one number, one label and exactly one action button", asy
   assert.equal((bare.match(/<button/g) ?? []).length, 0, "an actionless card has no button");
 });
 
+// 10/12: the `catalog` tier is the catalog's own Stat Card (`components/stat-card`). Two things are under
+// test here, and only these two: the item's sample data never reaches a Herdview count, and the number
+// stays plain text that assistive tech hears once, as its final value.
+test("the catalog StatCard tier draws no sample data and announces the settled number", async () => {
+  const { StatCard } = await load("/src/components/kit/StatCard.tsx");
+  const html = renderToStaticMarkup(createElement(StatCard, {
+    variant: "catalog",
+    value: 3,
+    label: "Saved",
+    action: { label: "Pair a device", onSelect: () => {} },
+    testId: "stat",
+  }));
+  assert.match(html, /data-testid="stat"/, "the test id lands on the wrapper the item forces");
+  // The item paints the rolling face and the final value as two spans of one number: the visible one is
+  // hidden from assistive tech, the settled one is what it reads.
+  assert.match(html, /<p class="[^"]*__value"><span aria-hidden="true">[\d.,]+<\/span><span class="[^"]*__sr">3<\/span><\/p>/,
+    "the number is plain text that reads as its final value");
+  assert.match(html, /Saved/, "the label is drawn");
+  assert.equal((html.match(/<button/g) ?? []).length, 1, "the card carries exactly one action");
+  // The item's own defaults are sample data: a +16.5% "vs last week" badge and a 7-day sample series
+  // (435, 412, … labelled Mar 3–Mar 9). Neither may ever be drawn about a count nobody measured.
+  assert.doesNotMatch(html, /16\.5|vs last week|Mar [3-9]|435/, "no sample change and no sample chart");
+  const bare = renderToStaticMarkup(createElement(StatCard, { variant: "catalog", value: 0, label: "Saved" }));
+  assert.doesNotMatch(bare, /16\.5|vs last week|Mar [3-9]|435/, "still none without an action");
+  assert.equal((bare.match(/<button/g) ?? []).length, 0, "an actionless card has no button");
+});
+
 test("Stepper marks one active step and fills the progress bar to it", async () => {
   const { Stepper } = await load("/src/components/kit/Stepper.tsx");
   const html = renderToStaticMarkup(createElement(Stepper, {

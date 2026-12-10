@@ -341,34 +341,61 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--hv-space-xs);
+  align-items: stretch;
 }
 
-.hv-s6 .hv-statcard__body {
-  display: grid;
+/* The catalog tier of the StatCard recipe (`components/stat-card`, opted into above). The slot is the
+ * grid's cell and the card's own box; the item brings its own type scale and rhythm, tightened here to
+ * the Machines surface: 8 px of body padding, the number on the heading step, the label on the micro
+ * step, and the footer's one action on the kit's touch switch (28 fine, 44 coarse). Every rule is scoped to
+ * `.hv-s6`, so the plain tier that Insights › Trends draws (pinned, O9-6b) is not reached by any of these. */
+.hv-statcard-slot { display: flex; min-width: 0; }
+.hv-statcard-slot > .hv-statcard { flex: 1; }
+
+.hv-s6 .hv-statcard .ui-statc__body {
   gap: var(--hv-space-3xs);
   padding: var(--hv-space-xs);
 }
 
-/* The number is the 15 px heading step; the label is the 11 px micro step (§7.2). */
-.hv-s6 .hv-statcard__value {
+.hv-s6 .hv-statcard .ui-statc__label {
+  font-size: var(--hv-text-micro);
+  line-height: 1.35;
+  /* The item cuts a label to one line with an ellipsis. A count's label is not a caption here: "Hosts
+   * connected 0, total unconfirmed" IS the fact, and cutting it leaves "total un…" — a claim nobody can
+   * read. Two lines are allowed instead; the card grows and its grid row stays level. */
+  align-items: start;
+}
+
+.hv-s6 .hv-statcard .ui-statc__label > span:last-child {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  white-space: normal;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+}
+
+.hv-s6 .hv-statcard .ui-statc__value {
   margin: 0;
   font-size: var(--hv-text-lg);
   font-weight: 600;
   line-height: 1.2;
-  font-variant-numeric: tabular-nums;
 }
 
-.hv-s6 .hv-statcard__label {
-  margin: 0;
-  font-size: var(--hv-text-micro);
-  color: var(--aui-muted);
+.hv-s6 .hv-statcard .ui-statc__footer {
+  padding: var(--hv-space-2xs) var(--hv-space-xs);
 }
 
-/* The card's one action rides the kit's touch switch: 28 fine, 44 on coarse frames. */
-.hv-s6 .hv-statcard__action {
-  justify-self: start;
+.hv-s6 .hv-statcard__act {
   min-height: var(--hv-kit-touch);
 }
+
+/* These counts have no series behind them, so the chart slot is not drawn at all: the recipe's empty node
+ * stands in for the item's sample series, and an empty row of pixels under every number would read as a
+ * measured flat line. */
+.hv-s6 .hv-statcard .ui-statc__chart:has(> .hv-statcard__chart-empty) { display: none; }
 
 /* The phone roster: kit Rows in a 4 px gutter so the 40 px row's extended hit area never
  * collides (kit README). The table above stays in the DOM and is hidden by this media only. */
@@ -390,12 +417,14 @@
   .hv-s6-cards > * {
     scroll-snap-align: start;
   }
-  .hv-s6-cards .hv-statcard__action {
+  .hv-s6 .hv-statcard__act {
     white-space: normal;
     height: auto;
     min-height: var(--hv-kit-touch);
     text-align: left;
   }
+  /* The card is a snap cell now: its number and label keep their own line, and the action is below. */
+  .hv-s6 .hv-statcard .ui-statc__footer { padding-block: var(--hv-space-2xs); }
   .hv-s6 .hv-s6-table {
     display: none;
   }
