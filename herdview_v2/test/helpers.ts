@@ -201,6 +201,8 @@ export interface StartedApp {
   /** The fake backends behind the app, so a suite can push stream bytes and read what arrived (ticket 07). */
   readonly hc: FakeBackend;
   readonly tui: FakeBackend | null;
+  /** Cut every socket and keep serving: the client reconnects (ticket 07). */
+  dropConnections(): void;
   close(): Promise<void>;
 }
 
@@ -244,6 +246,7 @@ export async function startApp({ fixture = "fake", dir, seed, seedTui, scope = "
     port,
     hc,
     tui,
+    dropConnections: () => bridge.dropConnections(),
     async close() {
       const closed = once(bridge.server, "close");
       bridge.close();

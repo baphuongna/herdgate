@@ -353,6 +353,10 @@ export function createBridge({ core, handler, scope, token, loopback, devOrigin,
     server,
     status,
     revoke,
+    /** Test seam (ticket 07): cut every open socket, keep the server, so a suite can watch the client reconnect. */
+    dropConnections(): void {
+      for (const ws of sockets.clients) ws.terminate();
+    },
     close(): void {
       clearInterval(heartbeat);
       for (const ws of sockets.clients) ws.terminate();

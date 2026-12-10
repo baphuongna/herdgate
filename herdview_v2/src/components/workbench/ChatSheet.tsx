@@ -190,9 +190,9 @@ export function ChatSheet({ terminal, meta, live }: ChatSheetProps) {
                 minRows={2}
                 maxRows={8}
                 maxLength={32 * 1024}
+                style={secret ? { color: "transparent", caretColor: "var(--aui-ink)" } : undefined}
                 autoComplete={secret ? "off" : undefined}
                 spellCheck={mode === "agent" && !secret}
-                className={secret ? "text-transparent caret-(--aui-ink)" : undefined}
                 data-testid={TESTID.workbench.composerDraft}
                 onChange={(event) => setDraft(event.target.value)}
                 onKeyDown={(event) => {

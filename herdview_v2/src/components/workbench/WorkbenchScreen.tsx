@@ -28,6 +28,7 @@ import { followDeepLink, parseDeepLink } from "@/lib/client/back-layers";
 import { useHost, useSession } from "@/lib/client/hosts";
 import { DEFAULT_KEY_BAR, KEY_BAR_PREF, readKeyBar } from "@/lib/client/keys";
 import { getPref } from "@/lib/client/prefs";
+import { loadBindings, stepPrefix, terminalHasFocus } from "@/lib/client/key-bindings";
 import { setTelex, useTelex } from "@/lib/client/telex";
 import { useT } from "@/lib/i18n";
 import type { TabLayoutView, Terminal } from "@/lib/model";
@@ -127,6 +128,32 @@ export function WorkbenchScreen() {
   const canAct = session.canAct;
   const keyBar = readKeyBar(getPref<string[]>(KEY_BAR_PREF, [...DEFAULT_KEY_BAR]));
 
+  // B16/B17: Herdr's two-press prefix (Ctrl+B, then N/P) moves between panes, only while a terminal has the focus; a
+  // field or a dialog keeps its own keys. The press the prefix owns never also reaches the terminal as typing.
+  const [armed, setArmed] = useState(false);
+  useEffect(() => {
+    if (!canAct) return;
+    const bindings = loadBindings();
+    let prefix = { armed: false };
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.defaultPrevented || event.repeat || !terminalHasFocus(document.activeElement)) return;
+      const step = stepPrefix(prefix, event, bindings);
+      prefix = { armed: step.armed };
+      setArmed(step.armed);
+      if (!step.consumed) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (step.action === "input.settings") { setReadingOpen(true); return; }
+      if (step.action !== "pane.next" && step.action !== "pane.previous") return;
+      const order = state.terminals;
+      const index = order.findIndex((item) => item.key === state.selected);
+      if (index < 0 || order.length < 2) return;
+      session.select(order[(index + (step.action === "pane.next" ? 1 : order.length - 1)) % order.length]!.key);
+    };
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => document.removeEventListener("keydown", onKeyDown, true);
+  }, [canAct, state.terminals, state.selected, session]);
+
   // A legacy pane link opens its pane once the inventory confirms it (D01 trust rules live in `followDeepLink`).
   useEffect(() => {
     const follow = (): (() => void) => {
@@ -215,7 +242,7 @@ export function WorkbenchScreen() {
     : [];
 
   return (
-    <main data-testid={TESTID.workbench.screen} data-view="workbench" className="flex h-dvh min-h-0 flex-col bg-(--aui-page) text-(--aui-text)">
+    <main data-testid={TESTID.workbench.screen} data-view="workbench" data-prefix-armed={armed || undefined} className="flex h-dvh min-h-0 flex-col bg-(--aui-page) text-(--aui-text)">
       <div className="flex items-center gap-1 border-b border-(--aui-border) px-2" data-testid={TESTID.workbench.tabs}>
         <div className="min-w-0 flex-1 overflow-x-auto">
           {tabItems.length > 0 && (
