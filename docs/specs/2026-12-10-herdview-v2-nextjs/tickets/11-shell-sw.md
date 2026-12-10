@@ -104,3 +104,18 @@ with the ticket that owns its job.)
 - The shell group is where the base's chrome components get exercised hardest. If the base has no
   status-bar idiom, say so in the commit rather than inventing one quietly — that is a T2 gap worth
   recording.
+
+## Palette registry (first commit; read by 08 and 09)
+
+`herdview_v2/src/lib/client/palette-registry.ts`, tested by `test/palette-registry.test.ts`.
+
+```ts
+registerPaletteActions(name: string, source: PaletteAction[] | (() => PaletteAction[]), opts?): () => void
+interface PaletteAction { id: string; group: "go"|"pane"|"agents"|"machines"|"settings"|"app";
+  labelKey: MessageKey; keywords?: string[]; hint?: string; when?: () => boolean; run: () => void }
+```
+
+Words are i18n keys, never text (the palette translates). `id` is unique across sources (`agents.open`).
+Re-registering a name replaces it; the returned function removes only that registration. 08 and 09 export an
+**array** of `PaletteAction` from their own module (`agentsPaletteActions`, `settingsPaletteActions`); they do not
+import the registry and the palette never imports a screen. Wiring is a follow-up pass after both merge (see Comments).
