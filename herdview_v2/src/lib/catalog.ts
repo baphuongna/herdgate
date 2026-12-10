@@ -191,7 +191,11 @@ export function normalizeItemDoc(raw: unknown): ItemDocsData {
 
 const vendorUrl = (libraryId: string, rel: string) => `/herdview/vendor/${encodeURIComponent(libraryId)}/${rel}`;
 
-const notPackaged = (response: Response) => response.status === 410 && response.headers.get("x-herdview-source") === "not-packaged";
+// The Gateway's static server answers an unknown path with the SPA's html (200) instead of this route's 410: an html
+// answer to a vendor file is the same fact, the source is not in this package.
+const notPackaged = (response: Response) =>
+  (response.status === 410 && response.headers.get("x-herdview-source") === "not-packaged")
+  || (response.ok && (response.headers.get("content-type") ?? "").startsWith("text/html"));
 
 export function loadLibraryItems(libraryId: string): Promise<readonly CatalogItem[] | typeof SOURCE_NOT_PACKAGED> {
   if (libraryId === "tavrix") return Promise.resolve(tavrixCatalog);

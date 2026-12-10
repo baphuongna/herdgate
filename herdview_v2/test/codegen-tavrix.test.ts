@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:f
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { LOCAL_DENY, SECTIONS, hasDefaultExport, importsOwnCss, planCodegen, tavrixImportsOf, usedTavrixKeys, writeCodegen } from "../scripts/codegen-tavrix.mjs";
+import { LOCAL_DENY, SECTIONS, hasDefaultExport, hoistedCssOf, importsOwnCss, planCodegen, tavrixImportsOf, usedTavrixKeys, writeCodegen } from "../scripts/codegen-tavrix.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const vendorDir = resolve(here, "../../herdview/vendor/tavrix");
@@ -133,7 +133,7 @@ test("a component that does not import its own index.css gets the import in its 
   assert.doesNotMatch(files.get("components/badge.tsx") ?? "", /\.css/);
   for (const [path, text] of files) {
     if (!SECTIONS.includes(path.split("/")[0] ?? "")) continue;
-    const css = [...text.matchAll(/^import "([^"]+\.css)";$/gm)];
+    const css = [...text.matchAll(/^import "([^"]+\/index\.css)";$/gm)];
     assert.ok(css.length <= 1, `${path} imports css ${css.length} times`);
     for (const [, specifier] of css) assert.ok(existsSync(resolve(dirname(join(here, "..", ".tavrix", path)), specifier as string)), `${path}: ${specifier}`);
   }
@@ -170,4 +170,19 @@ test("tavrixImportsOf counts runtime imports, not comments, strings, or type-onl
     "const lazy = () => import('@tavrix/screens/agents');",
   ].join("\n");
   assert.deepEqual(tavrixImportsOf(source), ["blocks/kpi-board", "components/button", "components/select", "screens/agents"]);
+});
+
+test("a hoisted <style> text becomes a stylesheet the item's re-export imports (strict style-src, O7)", () => {
+  const popover = "export const P = () => <div><style href=\"ui-popover-clean\" precedence=\"default\">{css}</style></div>;\nconst css = /* css */ `\n.ui-popc { color: red }\n`;\n";
+  assert.equal(hoistedCssOf(popover), ".ui-popc { color: red }\n");
+  assert.equal(hoistedCssOf("<style href=\"x\" precedence=\"default\">{CSS}</style>\nconst CSS =\n  '.ui-pc { color: blue }';"), ".ui-pc { color: blue }\n", "a plain string literal");
+  assert.equal(hoistedCssOf("<style href=\"x\" precedence=\"default\">{css}</style>\nconst css = `a ${b}`;"), "", "a text built at runtime is not guessed at");
+  assert.equal(hoistedCssOf("export const A = () => null;"), "", "a file without one");
+  const plan = planCodegen();
+  const hoisted = [...plan.files.keys()].filter((name) => name.startsWith("hoisted/"));
+  assert.ok(hoisted.length >= 20, `${hoisted.length} items carry a hoisted style as text`);
+  for (const name of hoisted) {
+    const item = name.replace(/^hoisted\//, "").replace(/\.css$/, "");
+    assert.match(plan.files.get(`${item}.tsx`) ?? "", new RegExp(`import "[./]*hoisted/${item}\\.css";`), `${item}: its re-export imports the stylesheet`);
+  }
 });

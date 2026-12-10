@@ -82,10 +82,38 @@ export function importsOwnCss(source) {
   return /^\s*import\s+["']\.\/index\.css["']/m.test(source);
 }
 
-function reexport(fromFile, targetFile, withDefault, cssFile) {
+/**
+ * React 19 hoists a vendored file's `<style href precedence>` into <head> as an inline <style> element, which a strict
+ * `style-src 'self'` (the Gateway's, O7) refuses. v1 moved that text into a CSS chunk at build; here the same text is
+ * written once as a plain file and imported by the item's re-export, so the rules arrive as a stylesheet either way
+ * (the inline element stays, redundant, and is blocked under the strict policy). Recognition as in v1's
+ * vendorHoistedStyles: a text the file carries as a plain literal; anything built at runtime is left alone.
+ */
+const HOISTED_STYLE = /<style href="[^"]+" precedence="default">\s*\{(\w+)\}\s*<\/style>/g;
+export function hoistedCssOf(source) {
+  let css = "";
+  for (const match of source.matchAll(HOISTED_STYLE)) {
+    const declaration = new RegExp(`const ${match[1]}\\s*=\\s*(?:/\\*\\s*css\\s*\\*/\\s*)?(?:\`([^\`]*)\`|'([^']*)'|"([^"]*)");?`);
+    const found = declaration.exec(source);
+    const text = found?.[1] ?? found?.[2] ?? found?.[3];
+    if (!text?.trim() || /\$\{/.test(text)) continue;
+    css += `${text.trim()}\n`;
+  }
+  return css;
+}
+
+function tsxFilesUnder(dir) {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) return tsxFilesUnder(path);
+    return entry.isFile() && entry.name.endsWith(".tsx") ? [path] : [];
+  });
+}
+
+function reexport(fromFile, targetFile, withDefault, cssFiles) {
   const specifier = specifierOf(fromFile, targetFile);
   const lines = [];
-  if (cssFile) lines.push(`import "${specifierOf(fromFile, cssFile)}";`);
+  for (const cssFile of cssFiles) lines.push(`import "${specifierOf(fromFile, cssFile)}";`);
   lines.push(`export * from "${specifier}";`);
   if (withDefault) lines.push(`export { default } from "${specifier}";`);
   return `${lines.join("\n")}\n`;
@@ -130,14 +158,22 @@ export function planCodegen(options = {}) {
     // A component that does not import its own stylesheet gets the import here, once, for every consumer (kit, screens).
     const cssFile = join(dir, "index.css");
     const needsCss = existsSync(cssFile) && !importsOwnCss(indexSource);
-    files.set(target, reexport(join(outDir, target), indexFile, hasDefaultExport(indexSource), needsCss ? cssFile : undefined));
+    const cssFiles = needsCss ? [cssFile] : [];
+    const hoisted = tsxFilesUnder(dir).map((file) => hoistedCssOf(readFileSync(file, "utf8"))).join("");
+    const hoistedFiles = [];
+    if (hoisted) {
+      const hoistedTarget = `hoisted/${itemKey}.css`;
+      files.set(hoistedTarget, hoisted);
+      hoistedFiles.push(join(outDir, hoistedTarget));
+    }
+    files.set(target, reexport(join(outDir, target), indexFile, hasDefaultExport(indexSource), [...cssFiles, ...hoistedFiles]));
 
     const demoFile = join(dir, "demo.tsx");
     let preview = { key: itemKey, kind: "none" };
     if (existsSync(demoFile)) {
       const demoSource = readFileSync(demoFile, "utf8");
       const demoTarget = `demo/${itemKey}.tsx`;
-      files.set(demoTarget, reexport(join(outDir, demoTarget), demoFile, hasDefaultExport(demoSource)));
+      files.set(demoTarget, reexport(join(outDir, demoTarget), demoFile, hasDefaultExport(demoSource), hoistedFiles));
       const exportName = hasDefaultExport(demoSource) ? "default" : demoExportNames(demoSource)[0];
       if (exportName) preview = { key: itemKey, kind: "demo", exportName };
     }

@@ -3,7 +3,13 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { parseSync, type ESTree } from "vite";
+import { createRequire } from "node:module";
+
+// vite's oxc parser is not in v2 (D26). The parser Next itself ships (Babel, pinned with next 16.5.1) reads TSX; no new dependency.
+interface Node { type: string; start: number; loc: { start: { line: number } }; [field: string]: unknown }
+const { parse } = createRequire(import.meta.url)("next/dist/compiled/babel/parser") as {
+  parse(source: string, options: object): { program: Node; errors: unknown[] };
+};
 import { messageKeys } from "../src/lib/i18n.ts";
 
 const srcRoot = fileURLToPath(new URL("../src/", import.meta.url));
@@ -23,39 +29,38 @@ function tsxFiles(dir: string): string[] {
   });
 }
 
-function* childNodes(value: unknown): Generator<ESTree.Node> {
+function* childNodes(value: unknown): Generator<Node> {
   if (Array.isArray(value)) {
     for (const item of value) yield* childNodes(item);
   } else if (value && typeof value === "object" && "type" in value && "start" in value) {
-    yield value as ESTree.Node;
+    yield value as Node;
   }
 }
 
 function scan(file: string, source: string) {
-  const parsed = parseSync(file, source);
+  const parsed = parse(source, { sourceType: "module", plugins: ["jsx", "typescript"], errorRecovery: true });
   assert.deepEqual(parsed.errors, [], `${file}: cannot scan invalid TSX`);
   const leaks: { text: string; at: string; attr: string | undefined }[] = [];
   const missing: string[] = [];
   let hardcoded = 0;
-  const at = (pos: number) => `${file}:${source.slice(0, pos).split("\n").length}`;
-  function visit(node: ESTree.Node, attr?: string, asCopy = false) {
-    if (node.type === "JSXAttribute" && node.name.type === "JSXIdentifier" && COPY_ATTR.has(node.name.name)) {
-      if (node.value) visit(node.value, node.name.name, true);
+  const at = (node: Node) => `${file}:${node.loc.start.line}`;
+  function visit(node: Node, attr?: string, asCopy = false) {
+    if (node.type === "JSXAttribute" && (node.name as Node).type === "JSXIdentifier" && COPY_ATTR.has((node.name as { name: string }).name)) {
+      if (node.value) visit(node.value as Node, (node.name as { name: string }).name, true);
       return;
     }
-    if (node.type === "CallExpression" && node.callee.type === "Identifier" && node.callee.name === "t") {
-      const keyNode = node.arguments[0];
-      const key = keyNode?.type === "Literal" && typeof keyNode.value === "string" ? keyNode.value
-        : keyNode?.type === "TemplateLiteral" && keyNode.expressions.length === 0 ? keyNode.quasis[0]?.value.cooked : null;
-      if (key != null && !legalKeys.has(key)) missing.push(`${at(keyNode.start)}: ${key}`);
+    if (node.type === "CallExpression" && (node.callee as Node).type === "Identifier" && (node.callee as { name: string }).name === "t") {
+      const keyNode = (node.arguments as Node[])[0];
+      const key = keyNode?.type === "StringLiteral" ? keyNode.value as string
+        : keyNode?.type === "TemplateLiteral" && (keyNode.expressions as unknown[]).length === 0 ? ((keyNode.quasis as Node[])[0]?.value as { cooked?: string }).cooked : null;
+      if (key != null && !legalKeys.has(key)) missing.push(`${at(keyNode)}: ${key}`);
       asCopy = false; // The key and vars are not English labels.
     }
-    const value = node.type === "Literal" && typeof node.value === "string" ? node.value
-      : node.type === "JSXText" ? node.value
-      : node.type === "TemplateElement" ? node.value.cooked ?? node.value.raw : null;
+    const value = node.type === "StringLiteral" || node.type === "JSXText" ? node.value as string
+      : node.type === "TemplateElement" ? ((node.value as { cooked?: string; raw: string }).cooked ?? (node.value as { raw: string }).raw) : null;
     if (value !== null) {
       const text = value.trim().normalize("NFC");
-      if (VI.test(text)) leaks.push({ text, at: at(node.start), attr });
+      if (VI.test(text)) leaks.push({ text, at: at(node), attr });
       else if ((asCopy || node.type === "JSXText") && /[A-Za-z]{2}/.test(text)) hardcoded += 1;
     }
     for (const [field, value] of Object.entries(node)) {
@@ -71,7 +76,7 @@ function scan(file: string, source: string) {
       }
     }
   }
-  visit(parsed.program);
+  visit(parsed.program as Node);
   return { leaks, missing, hardcoded };
 }
 
