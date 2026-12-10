@@ -1,6 +1,6 @@
 # 04 — The kit, written on the base
 
-**Status:** ready-for-agent. **Wave:** 2 — alone, behind 03. **Blocked by:** 03, 05. **Blocks:** 06, 10.
+**Status:** claimed. **Wave:** 2 — alone, behind 03. **Blocked by:** 03, 05. **Blocks:** 06, 10.
 
 ## What to build
 
