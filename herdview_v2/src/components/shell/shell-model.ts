@@ -57,10 +57,12 @@ export interface GoHandlers {
   go(path: string): void;
   toggleExplorer(): void;
   openSettings(): void;
+  /** Chẩn đoán: ném lỗi trong view để thấy ranh giới lỗi bắt được (matrix `feedback`). */
+  throwTest(): void;
 }
 
 /** Nhóm "go" và "app" của palette; 08 và 09 thêm nhóm của họ qua `registerPaletteActions`. */
-export function shellPaletteActions({ go, toggleExplorer, openSettings }: GoHandlers): PaletteAction[] {
+export function shellPaletteActions({ go, toggleExplorer, openSettings, throwTest }: GoHandlers): PaletteAction[] {
   const views: PaletteAction[] = VIEW_ITEMS.map((item) => ({
     id: `go.${item.path.slice(1)}`,
     group: "go",
@@ -72,5 +74,6 @@ export function shellPaletteActions({ go, toggleExplorer, openSettings }: GoHand
     ...views,
     { id: "app.explorer", group: "app", labelKey: "palette.openExplorer", run: toggleExplorer },
     { id: "app.settings", group: "app", labelKey: "palette.openSettings", run: openSettings },
+    { id: "app.testError", group: "app", labelKey: "about.testError", keywords: ["error", "boundary"], run: throwTest },
   ];
 }

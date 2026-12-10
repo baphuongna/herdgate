@@ -32,6 +32,11 @@ import { ViewErrorBoundary } from "./ViewErrorBoundary";
 
 export const EXPLORER_OPEN_KEY = "s11.explorerOpen";
 
+/** Chỉ vẽ khi palette gọi "Test the error page": ném trong lúc render để ranh giới lỗi có việc để làm. */
+function Bomb(): never {
+  throw new Error("Test error thrown by the palette");
+}
+
 /** Phím của terminal (Ctrl+K, tiền tố Ctrl+B) thuộc về terminal: shell không nuốt chúng khi focus đang ở đó. */
 const inTerminal = (target: EventTarget | null): boolean =>
   target instanceof Element && target.closest(`.xterm, [data-testid="workbench-pane-terminal"]`) !== null;
@@ -50,6 +55,7 @@ export function ShellFrame({ children }: { children: ReactNode }) {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [newOpen, setNewOpen] = useState(false);
+  const [boom, setBoom] = useState(false);
   const current = viewPathOf(pathname);
 
   // Cạnh Explorer đọc sau khi mount (HTML tĩnh không biết pref của thiết bị): rộng thì mở sẵn, điện thoại thì đóng.
@@ -66,6 +72,7 @@ export function ShellFrame({ children }: { children: ReactNode }) {
     go: (path) => router.push(path),
     toggleExplorer,
     openSettings: () => { window.location.hash = settingsLink(); },
+    throwTest: () => setBoom(true),
   })), [router, toggleExplorer]);
 
   useEffect(() => {
@@ -127,7 +134,7 @@ export function ShellFrame({ children }: { children: ReactNode }) {
           </div>
         ) : null}
         <div data-testid={TESTID.shell.content} className="shell-content min-h-0 min-w-0 flex-1 overflow-y-auto">
-          <ViewErrorBoundary view={current}>{children}</ViewErrorBoundary>
+          <ViewErrorBoundary view={current} onReset={() => setBoom(false)}>{boom ? <Bomb /> : children}</ViewErrorBoundary>
         </div>
       </div>
 

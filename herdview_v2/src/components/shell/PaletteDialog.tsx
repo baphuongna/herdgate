@@ -47,8 +47,8 @@ export function PaletteDialog({ open, onClose }: { open: boolean; onClose: () =>
     };
   }, [open, version, t]);
 
-  const run = (command: { id: string }): void => {
-    const action = byId.get(command.id);
+  const run = (commandId: string): void => {
+    const action = byId.get(commandId);
     onClose();
     // Đóng trước: một hành động mở hộp thoại khác không được tranh focus với hộp thoại này.
     if (action) queueMicrotask(() => action.run());

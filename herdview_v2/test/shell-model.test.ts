@@ -25,7 +25,7 @@ test("mod+k, mod+b and mod+1..4 are the shell's keys; Shift, Alt and a bare key 
 
 test("the go group has one action per view with unique ids, and running one navigates", () => {
   const went: string[] = [];
-  const actions = shellPaletteActions({ go: (path) => went.push(path), toggleExplorer: () => went.push("explorer"), openSettings: () => went.push("settings") });
+  const actions = shellPaletteActions({ go: (path) => went.push(path), toggleExplorer: () => went.push("explorer"), openSettings: () => went.push("settings"), throwTest: () => went.push("throw") });
   const ids = actions.map((action) => action.id);
   assert.equal(new Set(ids).size, ids.length);
   const go = actions.filter((action) => action.group === "go");

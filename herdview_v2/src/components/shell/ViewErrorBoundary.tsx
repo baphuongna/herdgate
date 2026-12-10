@@ -20,7 +20,7 @@ export function errorReport(error: Error, view: string, userAgent: string): stri
   return ["Herdview render error", `view: ${view}`, `error: ${error.name}: ${error.message}`, stack, `agent: ${userAgent}`].filter(Boolean).join("\n");
 }
 
-interface Props { view: string; children: ReactNode }
+interface Props { view: string; children: ReactNode; onReset?: () => void }
 interface State { error: Error | null }
 
 export class ViewErrorBoundary extends Component<Props, State> {
@@ -32,12 +32,12 @@ export class ViewErrorBoundary extends Component<Props, State> {
 
   override componentDidUpdate(previous: Props): void {
     // Đổi view thì thử vẽ lại: lỗi của view này không được dính sang view khác.
-    if (previous.view !== this.props.view && this.state.error) this.setState({ error: null });
+    if (previous.view !== this.props.view && this.state.error) { this.props.onReset?.(); this.setState({ error: null }); }
   }
 
   override render(): ReactNode {
     if (!this.state.error) return this.props.children;
-    return <ErrorNotice error={this.state.error} view={this.props.view} onRetry={() => this.setState({ error: null })} />;
+    return <ErrorNotice error={this.state.error} view={this.props.view} onRetry={() => { this.props.onReset?.(); this.setState({ error: null }); }} />;
   }
 }
 
