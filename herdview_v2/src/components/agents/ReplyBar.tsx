@@ -1,0 +1,92 @@
+"use client";
+
+/*
+ * Reply from the row (job 3): one reply in one of three kinds, sent straight to the pane of the row's own host.
+ *   shell = a line plus Enter, text = pasted as typed (no Enter), key = named keys (`Enter y`, `Ctrl+C`...).
+ * Layout borrowed from the base `agent-inbox` card footer (T3, read not imported): quick-reply chips, then one input.
+ * Built from T2: base segmented-control, text-field, button. Hand-built part: the send path, which is the lib's own
+ * (`session.sendPromptOrText` / `sendPaste` / `sendKeys`) — the base inbox only fires an onApprove callback.
+ */
+import { Button } from "@tavrix/components/button";
+import { SegmentedControl } from "@tavrix/components/segmented-control";
+import { TextField } from "@tavrix/components/text-field";
+import { useState } from "react";
+import { TESTID } from "../../../scripts/testids.ts";
+import { toast } from "@/components/kit";
+import { readQuickReplies } from "@/lib/client/s7-prefs";
+import { useT, type MessageKey } from "@/lib/i18n";
+import type { BoardEntry } from "./useBoardRows.ts";
+import { planReply, REPLY_KINDS, type ReplyKind, type ReplyPlan } from "./agents-model.ts";
+
+const KIND_WORD: Record<ReplyKind, MessageKey> = { shell: "composer.shellText", text: "composer.pasteOnly", key: "composer.keyboard" };
+
+/** Deliver a plan through the row's own host session. */
+export async function deliverReply(entry: BoardEntry, plan: ReplyPlan): Promise<void> {
+  const { host, terminal } = entry;
+  if (plan.via === "keys") return host.sendKeys(terminal, plan.keys);
+  if (plan.via === "paste") return host.sendPaste(terminal, plan.text);
+  return host.sendPromptOrText(terminal, plan.text, { asAgentPrompt: false, submit: true });
+}
+
+const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+
+export function ReplyBar({ entry, canAct }: { entry: BoardEntry; canAct: boolean }) {
+  const { t } = useT();
+  const [kind, setKind] = useState<ReplyKind>("shell");
+  const [draft, setDraft] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const replies = readQuickReplies();
+
+  const send = async (plan: ReplyPlan | null): Promise<void> => {
+    if (plan === null || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await deliverReply(entry, plan);
+      setDraft("");
+      toast({ tone: "success", message: t("agents6.replyDone") });
+    } catch (failure) {
+      setError(`${t("agents.replyFailed")}: ${messageOf(failure)}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (!canAct) return <p className="text-xs text-(--aui-muted)">{t("agents4.detail.readOnly")}</p>;
+  return (
+    <div className="flex flex-col gap-2" data-reply-for={entry.row.key}>
+      <div className="flex flex-wrap gap-1.5" aria-label={t("agents4.detail.answer")}>
+        {replies.map((reply) => (
+          <Button key={reply} size="sm" variant="secondary" disabled={busy} data-testid={TESTID.agents.replyChip} onClick={() => void send(planReply("shell", reply))}>
+            {reply}
+          </Button>
+        ))}
+      </div>
+      <div data-testid={TESTID.agents.replyKinds} className="flex items-center gap-2">
+        <span className="text-xs text-(--aui-muted)">{t("agents6.replyAs")}</span>
+        <SegmentedControl<ReplyKind>
+          size="sm"
+          aria-label={t("agents6.replyAs")}
+          value={kind}
+          onChange={setKind}
+          options={REPLY_KINDS.map((value) => ({ value, label: t(KIND_WORD[value]) }))}
+        />
+      </div>
+      <form className="flex items-center gap-2" onSubmit={(event) => { event.preventDefault(); void send(planReply(kind, draft)); }}>
+        <TextField
+          aria-label={t("composer.terminalInput")}
+          placeholder={kind === "key" ? "Enter y Ctrl+C" : t("composer.replyPlaceholder")}
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
+          data-testid={TESTID.agents.replyInput}
+          className="min-w-0 flex-1"
+        />
+        <Button type="submit" size="sm" loading={busy} disabled={busy || draft.trim() === ""} data-testid={TESTID.agents.replySend}>
+          {t("composer.send")}
+        </Button>
+      </form>
+      {error !== null && <p role="alert" className="text-xs text-(--aui-danger)" data-testid={TESTID.agents.replyError}>{error}</p>}
+    </div>
+  );
+}
