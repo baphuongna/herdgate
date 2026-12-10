@@ -9,7 +9,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 import { firefox } from "./firefox.mjs";
 import { cursorOf, toMilestonePage } from "../../src/lib/protocol/milestones.ts";
-import { callsOf, HOST, I, id, openInsights, startInsights, waitFor } from "./insights-harness.mjs";
+import { callsOf, HOST, I, id, openInsights, startInsights, waitFor, clickTab } from "./insights-harness.mjs";
 
 const SHOTS = new URL("../../../docs/specs/2026-12-10-herdview-v2-nextjs/tickets/09-shots/", import.meta.url);
 mkdirSync(SHOTS, { recursive: true });
@@ -38,7 +38,7 @@ try {
   await delay(800);
   assert.equal(lists().length, 0, "the Overview tab reads no milestones");
 
-  await page.textClick("Milestones", '[role="tab"]');
+  await clickTab(page, "Milestones");
   await page.until((sel) => document.querySelectorAll(sel).length === 12, "twelve rows", 10000, id(I.milestonesRow));
   assert.equal(lists().length, 1, "opening the tab is one read");
   assert.equal(lists()[0].cursor, undefined, "the first read has no cursor");
@@ -63,18 +63,18 @@ try {
   await page.eval(() => localStorage.setItem("herdview.pref.s8.theme", JSON.stringify("light")));
   await page.navigate(`${app.url}/insights`);
   await page.until((sel) => !!document.querySelector(sel), "screen", 10000, id(I.screen));
-  await page.textClick("Milestones", '[role="tab"]');
+  await clickTab(page, "Milestones");
   await page.until((sel) => document.querySelectorAll(sel).length >= 1, "rows", 10000, id(I.milestonesRow));
   await shot(page, "insights-milestones-1440-light.png");
   const phone = await browser.page(`${app.url}/insights`, { width: 390, height: 844 });
   await phone.until((sel) => !!document.querySelector(sel), "screen", 10000, id(I.screen));
-  await phone.textClick("Milestones", '[role="tab"]');
+  await clickTab(phone, "Milestones");
   await phone.until((sel) => document.querySelectorAll(sel).length >= 1, "rows", 10000, id(I.milestonesRow));
   assert.equal(await phone.eval(() => document.documentElement.scrollWidth <= window.innerWidth + 1), true, "no page-level horizontal overflow at 390");
   await shot(phone, "insights-milestones-390-light.png");
   await phone.eval(() => localStorage.setItem("herdview.pref.s8.theme", JSON.stringify("dark")));
   await phone.navigate(`${app.url}/insights`);
-  await phone.textClick("Milestones", '[role="tab"]');
+  await clickTab(phone, "Milestones");
   await phone.until((sel) => document.querySelectorAll(sel).length >= 1, "rows", 10000, id(I.milestonesRow));
   await shot(phone, "insights-milestones-390-dark.png");
   assert.deepEqual(page.err(), [], "no page errors");

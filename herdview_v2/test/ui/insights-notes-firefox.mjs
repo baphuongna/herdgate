@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 import { firefox } from "./firefox.mjs";
-import { I, id, openInsights, startInsights, waitFor } from "./insights-harness.mjs";
+import { I, id, openInsights, startInsights, waitFor, clickTab } from "./insights-harness.mjs";
 
 const SHOTS = new URL("../../../docs/specs/2026-12-10-herdview-v2-nextjs/tickets/09-shots/", import.meta.url);
 mkdirSync(SHOTS, { recursive: true });
@@ -40,7 +40,7 @@ try {
   await shot(page, "insights-notes-1440-dark.png");
 
   await page.navigate(`${app.url}/insights`);
-  await page.textClick("Notes", '[role="tab"]');
+  await clickTab(page, "Notes");
   await page.until((sel) => document.querySelectorAll(sel).length === 1, "the note after a reload", 8000, id(I.notesRow));
 
   // off asks first
@@ -58,7 +58,7 @@ try {
   assert.equal(await page.eval((sel) => document.querySelectorAll(sel).length, id(I.notesRow)), 1, "the note stays on screen as a draft");
 
   await page.navigate(`${app.url}/insights`);
-  await page.textClick("Notes", '[role="tab"]');
+  await clickTab(page, "Notes");
   await page.until((sel) => !!document.querySelector(sel), "the switch", 8000, id(I.notesSave));
   assert.equal(await page.eval((sel) => document.querySelectorAll(sel).length, id(I.notesRow)), 0, "after a reload nothing was kept");
 
@@ -71,18 +71,18 @@ try {
 
   await page.eval(() => localStorage.setItem("herdview.pref.s8.theme", JSON.stringify("light")));
   await page.navigate(`${app.url}/insights`);
-  await page.textClick("Notes", '[role="tab"]');
+  await clickTab(page, "Notes");
   await page.until((sel) => !!document.querySelector(sel), "the switch", 8000, id(I.notesSave));
   await shot(page, "insights-notes-1440-light.png");
   const phone = await browser.page(`${app.url}/insights`, { width: 390, height: 844 });
   await phone.until((sel) => !!document.querySelector(sel), "screen", 10000, id(I.screen));
-  await phone.textClick("Notes", '[role="tab"]');
+  await clickTab(phone, "Notes");
   await phone.until((sel) => !!document.querySelector(sel), "the switch", 8000, id(I.notesSave));
   assert.equal(await phone.eval(() => document.documentElement.scrollWidth <= window.innerWidth + 1), true, "no horizontal overflow at 390");
   await shot(phone, "insights-notes-390-light.png");
   await phone.eval(() => localStorage.setItem("herdview.pref.s8.theme", JSON.stringify("dark")));
   await phone.navigate(`${app.url}/insights`);
-  await phone.textClick("Notes", '[role="tab"]');
+  await clickTab(phone, "Notes");
   await shot(phone, "insights-notes-390-dark.png");
   assert.deepEqual(page.err(), [], "no page errors");
   console.log("insights-notes: ok (default on, device storage, off asks, carries drafts)");

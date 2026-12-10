@@ -37,12 +37,19 @@ export async function openInsights(browser, app, label, size = { width: 1440, he
   const page = await browser.page(`${app.url}/insights`, size);
   if (prepare) { await page.eval(prepare); await page.navigate(`${app.url}/insights`); }
   await page.until((sel) => !!document.querySelector(sel), "the insights screen", 15000, id(I.screen));
+  await page.until(() => document.querySelectorAll('[role="tab"]').length >= 6, "the six tabs", 10000);
   if (label) {
     await page.until((txt) => [...document.querySelectorAll('[role="tab"]')].some((el) => el.innerText.trim() === txt), `the ${label} tab`, 8000, label);
     await page.textClick(label, '[role="tab"]');
     await page.until((txt) => document.querySelector('[data-testid="insights-panel"]')?.dataset.tab === txt.toLowerCase(), `the ${label} panel`, 8000, label);
   }
   return page;
+}
+
+/** Clicks a tab once the strip has drawn (after a reload the strip is not there yet). */
+export async function clickTab(page, label) {
+  await page.until((txt) => [...document.querySelectorAll('[role="tab"]')].some((el) => el.innerText.trim() === txt && el.getClientRects().length > 0), `the ${label} tab`, 12000, label);
+  await page.textClick(label, '[role="tab"]');
 }
 
 /** Waits for a predicate on the node's side, with the node's own error text if it never holds. */

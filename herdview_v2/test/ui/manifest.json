@@ -34,6 +34,8 @@
     { "name": "tools", "builds": ["web"], "fixture": "fake", "devices": ["desktop", "phone"], "proves": "ticket 09 Git, Files and Settings: 22 jobs over real /ws against the fake fixture (stage/diff/history/branches/remote with the double-gated force-with-lease, Files browse/edit/conflict, Settings 8 sections, search, language, theme, Diagnostics)" },
     { "name": "insights-trends", "builds": ["web"], "fixture": "fake", "devices": ["desktop", "phone"], "proves": "ticket 09 Insights Trends: ONE metric.series read on open, none per segment, one per period change, one on Read again (RUN ALONE: it counts calls)" },
     { "name": "insights-milestones", "builds": ["web"], "fixture": "fake", "devices": ["desktop", "phone"], "proves": "ticket 09 Insights Milestones: one read with no cursor, next page by cursor, overlapping pages deduped, group filter local (RUN ALONE: it counts calls)" },
-    { "name": "insights-notes", "builds": ["web"], "fixture": "fake", "devices": ["desktop", "phone"], "proves": "ticket 09 Insights Notes: save switch on by default, stored on the device, turning off asks first and deletes, drafts carried back on" }
+    { "name": "insights-notes", "builds": ["web"], "fixture": "fake", "devices": ["desktop", "phone"], "proves": "ticket 09 Insights Notes: save switch on by default, stored on the device, turning off asks first and deletes, drafts carried back on" },
+    { "name": "guide", "builds": ["web"], "fixture": "fake", "devices": ["desktop", "phone"], "proves": "ticket 09 setup guide and tips: opens once on a first run, Escape is not finishing, Skip and Done write their prefs, tips once with six, phone fits" },
+    { "name": "ime", "browser": "chrome", "builds": ["web"], "fixture": "fake", "devices": ["phone"], "proves": "ticket 09 Settings > About > Diagnostics > Keyboard after a Chrome soft-keyboard session: device line, events without the typed text, Copy report, Clear feed" }
   ]
 }
