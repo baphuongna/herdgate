@@ -38,22 +38,22 @@ A row that cannot meet that becomes `dropped: <reason>`. `dropped: not needed` i
 | `cloud` | pairing and cloud terminals on an isolated loopback Gate + host | same fixture, same flow | todo |
 | `credentials` | the pairings a machine remembers, synced through the server | `client/credential-sync.ts` unchanged; new presentation | ok. `cd herdview_v2 && FIREFOX_BIN=... node test/ui/credentials-firefox.mjs` (remembered pairings from the machine file, Forget asks first); shots `machines-pairings-*`; connection dialog: `s6d-connection-firefox.mjs`, shots `machines-connection-*` |
 | `explorer-activity` | 10 spaces per host, keyboard and touch, activity reorder | same model, new tree | todo |
-| `s2-reading` | reading tools on a phone viewport | same tools, new chrome | todo |
+| `s2-reading` | reading tools on a phone viewport | same tools, new chrome | todo. reading tools beyond the per-screen font size (pinch, applyReading) not rebuilt |
 | `s0-quick-wins` | before/after measurements of a finished refactor | **dropped — it measured a refactor, not a user job** | dropped |
 
 ## Workbench / terminal (9) — the group that is not allowed to be red
 
 | Suite | What it proved | How v2 proves it | |
 |---|---|---|---|
-| `terminal-real` | real Herdr + hc: grid, readline history, bracketed paste, Shift+PageDown | same real fixture, same keys | todo |
-| `terminal-native` | browser input against a PTY with a real Herdr TUI | same fixture | todo |
-| `terminal-pi` | Pi's real fullscreen renderer in a disposable Herdr session | same fixture | todo |
-| `terminal-input` | ordered input, no retry, paste without Enter | `client/input-queue.ts` unchanged | todo |
-| `terminal-find` | find over scrollback without an overlay | `client/find.ts` unchanged | todo |
+| `terminal-real` | real Herdr + hc: grid, readline history, bracketed paste, Shift+PageDown | same real fixture, same keys | todo. needs a real Herdr fixture; verify --real needs Linux /proc, unavailable on this Windows host. Never marked ok from the fake bridge |
+| `terminal-native` | browser input against a PTY with a real Herdr TUI | same fixture | todo. needs a real Herdr fixture; verify --real needs Linux /proc, unavailable on this Windows host. Never marked ok from the fake bridge |
+| `terminal-pi` | Pi's real fullscreen renderer in a disposable Herdr session | same fixture | todo. needs a real Herdr fixture; verify --real needs Linux /proc, unavailable on this Windows host. Never marked ok from the fake bridge |
+| `terminal-input` | ordered input, no retry, paste without Enter | `client/input-queue.ts` unchanged | todo (partial). typed bytes arrive once and in order and paste adds no Enter (workbench suite, fake backend); "no retry" and the reconnect-mid-typing case not run |
+| `terminal-find` | find over scrollback without an overlay | `client/find.ts` unchanged | todo (partial). Mod+F opens the find bar over the live pane (workbench suite); scrollback match counts and next/previous not asserted |
 | `ime` | soft keyboard via Chrome's own IME: a composing key reaches the pane once | `client/ime-*` unchanged | todo |
-| `s5-workbench` | tabs, splits, IME, read scope | rebuilt; **run alone** | ok. `cd herdview_v2 && FIREFOX_BIN=... node test/ui/fleet-health-firefox.mjs`; shots `machines-health-{1440,390}-{dark,light}.png` |
-| `s3-input` | composer input modes, read scope, touch drag release | `client/input-mode.ts` unchanged | todo |
-| `workbench` | isolated bridge + fake TUI: basics | same fixture | todo |
+| `s5-workbench` | tabs, splits, IME, read scope | rebuilt; **run alone** | todo (partial). Herdr tabs, split drawn from rectangles, divider drag and arrow keys clamped to the 0.8 floor, read scope disables input: workbench suite (fake TUI). IME, tab create/close and reconnect not run. (The earlier ok pointed at fleet-health, which is not this row.) |
+| `s3-input` | composer input modes, read scope, touch drag release | `client/input-mode.ts` unchanged | todo (partial). composer shell/agent/key modes and read-scope block built; send once and paste-no-Enter proven (workbench suite). Touch drag release not run |
+| `workbench` | isolated bridge + fake TUI: basics | same fixture | ok. `cd herdview_v2 && FIREFOX_BIN=... node test/ui/workbench-firefox.mjs` (fake backends over real /ws), shots `tickets/07-shots/workbench-{1440,390}-{dark,light}.png`, `workbench-split-1440-dark.png` |
 
 ## Machines / fleet (7)
 
@@ -97,9 +97,9 @@ A row that cannot meet that becomes `dropped: <reason>`. `dropped: not needed` i
 
 | Suite | What it proved | How v2 proves it | |
 |---|---|---|---|
-| `s7-chat` | the chat sheet | base `dialog`/sheet + `chat-composer` | todo |
-| `s7b-composer` | the composer's advanced rows | rebuilt | todo |
-| `ux-chat-sheet` | the sheet's layout | rebuilt | todo |
+| `s7-chat` | the chat sheet | base `dialog`/sheet + `chat-composer` | todo (partial). sheet opens over the pane, sends once, closes, 390 shots dark and light (`chat-sheet-390-{dark,light}.png`). Not built: dictation, attach upload, command menu and outcome cards |
+| `s7b-composer` | the composer's advanced rows | rebuilt | todo. advanced rows (dictation, attach upload, input queue badge, secret mask) not built in ticket 07 |
+| `ux-chat-sheet` | the sheet's layout | rebuilt | todo (partial). 390 layout shot exists and shows every control labelled; the 1440 sheet layout and keyboard reach not shot |
 
 ## Totals
 
