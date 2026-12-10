@@ -21,9 +21,10 @@ import { RefreshCw, Settings as SettingsIcon } from "lucide-react";
 import { Dialog } from "@tavrix/components/dialog/index";
 import "@tavrix/components/dialog/index.css";
 import { Sheet } from "@/components/kit/Sheet";
+import { SettingsSkeleton } from "@/components/kit";
 import "@/styles/kit.css";
 import {
-  EXPLORER_DEFAULT, EXPLORER_WIDTH_KEY, currentWorkspace, documentTitleFor, explorerWidthOf, faviconHref, followDeepLink, paneLink,
+  EXPLORER_DEFAULT, EXPLORER_WIDTH_KEY, SECTION_META, currentWorkspace, documentTitleFor, explorerWidthOf, faviconHref, followDeepLink, paneLink,
   LEGACY_SECTIONS, parseDeepLink, settingsLink, useBackLayer, type DeepLink, type DeepLinkAsk, type LegacySettingsSection, type SettingsSection,
 } from "@/lib/client/back-layers";
 import { getPref } from "@/lib/client/prefs";
@@ -355,8 +356,11 @@ export function BackLayers({ onRoute }: { onRoute?: (api: SettingsRouteApi) => v
        * `display: contents`, so the sheet's dialog body still parents the page's grid.
        */}
       {(() => {
+        // While the page's chunk is on the wire the dialog shows the shape of the page: the section list
+        // and the open section's own title and note come out of SECTION_META in the entry (kit recipe 26).
+        const pending = SECTION_META.find((item) => item.id === (route.section ?? "appearance")) ?? SECTION_META[0];
         const body = (
-          <Suspense fallback={null}>
+          <Suspense fallback={pending && <SettingsSkeleton sections={SECTION_META} title={pending.label} description={pending.desc} label={t("settings.title")} />}>
             {route.open && (
               <SettingsView
                 open={route.open}

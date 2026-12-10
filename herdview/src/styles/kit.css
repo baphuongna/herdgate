@@ -1110,3 +1110,56 @@
     white-space: nowrap;
   }
 }
+
+/* ---- recipe 26: SettingsSkeleton — the Settings page's own shape while its chunk is on the wire.
+ * The page asks for the same 80dvh the settled panel is capped at (s8.css: `max-height: min(80dvh, 100%)`),
+ * so the dialog does not grow from a 64 px bar into 700 px when the chunk lands. Measured at 1440×900,
+ * before → after: panel 64 → 720 px, its top edge 424 → 90 px against the settled 90–97 px. */
+/* Two classes: `settings4.css` sets `min-height: 0` on `.hv-set4` and is loaded after this file. */
+.hv-set4.hv-setsk {
+  min-block-size: 80dvh;
+  block-size: 80dvh;
+  inline-size: 900px;
+  max-inline-size: 100%;
+}
+/* A phone's Settings is the 70dvh sheet: the page fills the body it is given, never the desktop cap. */
+@media (max-width: 767px) {
+  .hv-set4.hv-setsk {
+    inline-size: auto;
+    min-block-size: 100%;
+    block-size: 100%;
+  }
+}
+.hv-setsk .hv-set4-nav__item { pointer-events: none; }
+.hv-setsk__head {
+  display: block;
+  width: 22%;
+  height: 11px;
+  border-radius: var(--aui-radius-sm);
+  background: var(--aui-subtle);
+}
+.hv-setsk__line {
+  display: block;
+  width: 60%;
+  height: 11px;
+  border-radius: var(--aui-radius-sm);
+  background: var(--aui-subtle);
+}
+.hv-setsk__line[data-width="34%"] { width: 34%; }
+.hv-setsk__line[data-width="38%"] { width: 38%; }
+.hv-setsk__line[data-width="44%"] { width: 44%; }
+.hv-setsk__line[data-width="48%"] { width: 48%; }
+.hv-setsk__line[data-width="52%"] { width: 52%; }
+.hv-setsk__line[data-width="56%"] { width: 56%; }
+/* The grey control keeps the real control's box, so nothing moves when it is replaced. */
+.hv-setsk__ghost {
+  display: block;
+  border-radius: var(--aui-radius-sm);
+  background: var(--aui-subtle);
+  block-size: 24px;
+  inline-size: 150px;
+}
+.hv-setsk__ghost[data-shape="actions"] { block-size: 38px; inline-size: 170px; }
+.hv-setsk__ghost[data-shape="number"] { block-size: 28px; inline-size: 105px; }
+.hv-setsk__ghost[data-shape="switch"] { block-size: 24px; inline-size: 44px; }
+.hv-setsk__ghost[data-shape="segmented"][data-long] { inline-size: 177px; }
