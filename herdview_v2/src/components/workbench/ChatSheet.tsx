@@ -25,6 +25,7 @@ import { keyForLabel, KEY_SPECS } from "@/lib/client/keys";
 import { insertIntoDraft, knownState, outcomeWordKeyOf, peekReadParams, readQuickReplies } from "@/lib/client/s7-prefs";
 import { useT } from "@/lib/i18n";
 import type { Terminal, TerminalMeta } from "@/lib/model";
+import { AttachButton, DictationButton, OutcomeRow, RolesSection, useQueuedCount } from "./ComposerExtras";
 
 type Mode = "shell" | "agent" | "key";
 
@@ -49,6 +50,8 @@ export function ChatSheet({ terminal, meta, live }: ChatSheetProps) {
   const [error, setError] = useState<string | null>(null);
   const [peek, setPeek] = useState<string | null>(null);
   const [sent, setSent] = useState(0);
+  const [secret, setSecret] = useState(false);
+  const queued = useQueuedCount();
   const field = useRef<HTMLTextAreaElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const key = terminal.key;
@@ -103,6 +106,7 @@ export function ChatSheet({ terminal, meta, live }: ChatSheetProps) {
     if (!text) return;
     await session.sendPromptOrText(terminal, text, { asAgentPrompt: mode === "agent", submit });
     setDraft("");
+    setSecret(false); // B15: a secret is not kept as a draft once it left, and the mask does not outlive it
   });
 
   const readPeek = (): Promise<void> => run(async () => {
@@ -152,10 +156,8 @@ export function ChatSheet({ terminal, meta, live }: ChatSheetProps) {
         <div className="grid gap-3">
           <section className={sectionClass} data-testid="workbench-outcome" aria-label={t("status.workbench")}>
             <h3 className={headingClass}>{t("status.workbench")}</h3>
-            <div className="flex items-center gap-2 text-sm">
-              <Badge tone={paneState === "blocked" ? "warning" : paneState === "working" ? "info" : "neutral"}>
-                {paneState === null ? t("pane.lane.unknown") : t(outcomeWordKeyOf(terminal.status?.state))}
-              </Badge>
+            <div className="flex flex-wrap items-center gap-2 text-sm">
+              <OutcomeRow terminal={terminal} />
               <span className="text-(--aui-muted)">{live ? t("pane.liveHerdr") : t("pane.opening")}</span>
             </div>
           </section>
@@ -179,21 +181,42 @@ export function ChatSheet({ terminal, meta, live }: ChatSheetProps) {
                 </Button>
               ))}
             </div>
-            <TextArea
-              ref={field}
-              aria-label={t("composer.terminalInput")}
-              placeholder={mode === "key" ? Object.keys(KEY_SPECS).slice(0, 4).join(" ") : t("composer.write", { pane: paneName })}
-              value={draft}
-              minRows={2}
-              maxRows={8}
-              data-testid={TESTID.workbench.composerDraft}
-              onChange={(event) => setDraft(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing || event.keyCode === 229) return;
-                event.preventDefault();
-                void send(true);
-              }}
-            />
+            <div className="relative" data-on={secret || undefined}>
+              <TextArea
+                ref={field}
+                aria-label={t("composer.terminalInput")}
+                placeholder={secret ? t("composer.secretPlaceholder") : mode === "key" ? Object.keys(KEY_SPECS).slice(0, 4).join(" ") : t("composer.write", { pane: paneName })}
+                value={draft}
+                minRows={2}
+                maxRows={8}
+                maxLength={32 * 1024}
+                autoComplete={secret ? "off" : undefined}
+                spellCheck={mode === "agent" && !secret}
+                className={secret ? "text-transparent caret-(--aui-ink)" : undefined}
+                data-testid={TESTID.workbench.composerDraft}
+                onChange={(event) => setDraft(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing || event.keyCode === 229) return;
+                  event.preventDefault();
+                  void send(true);
+                }}
+              />
+              {secret && draft && (
+                <span aria-hidden="true" data-testid={TESTID.workbench.secretMask} className="pointer-events-none absolute inset-0 flex items-start overflow-hidden whitespace-nowrap px-3 py-2 font-mono text-sm text-(--aui-ink)">
+                  {"•".repeat(Math.min(draft.length, 120))}
+                </span>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button type="button" size="sm" variant="secondary" aria-pressed={secret} disabled={blockedReason !== null}
+                title={secret ? t("composer.unmaskTip") : t("composer.maskTip")} data-testid={TESTID.workbench.secretToggle}
+                onClick={() => setSecret((on) => !on)}>
+                {secret ? t("composer.secretOn") : t("composer.secretOff")}
+              </Button>
+              <DictationButton scope={state.hello?.scope ?? null} disabled={blockedReason !== null} onInsert={(text) => setDraft(insertIntoDraft(draft, text))} />
+              <AttachButton terminal={terminal} onInsert={(text) => setDraft(insertIntoDraft(draft, text))} />
+              {queued > 0 && <span role="status" data-testid={TESTID.workbench.queued} className="text-xs text-(--aui-muted)">{t("composer.queued", { n: queued })}</span>}
+            </div>
             <div className="flex flex-wrap items-center gap-2">
               <Button type="button" size="sm" disabled={busy || blockedReason !== null || !draft.trim()} data-testid={TESTID.workbench.composerSend} onClick={() => void send(true)}>
                 {mode === "agent" ? t("composer.sendPrompt") : t("composer.send")}
@@ -217,6 +240,11 @@ export function ChatSheet({ terminal, meta, live }: ChatSheetProps) {
                 </Button>
               ))}
             </div>
+          </section>
+
+          <section className={sectionClass} data-testid="workbench-roles-section" aria-label="Roles and commands">
+            <h3 className={headingClass}>Roles and commands</h3>
+            <RolesSection onInsert={(text) => { setDraft(insertIntoDraft(draft, text)); field.current?.focus(); }} />
           </section>
 
           <section className={sectionClass} data-testid="workbench-peek" aria-label={t("explorer.peekAt", { id: paneName })}>

@@ -68,6 +68,10 @@ export const TESTID = {
     composerPaste: "workbench-composer-paste",
     composerMode: "workbench-composer-mode",
     toolSlot: "workbench-tool-slot",
+    outcome: "workbench-outcome-badge",
+    queued: "workbench-queued",
+    secretToggle: "workbench-secret",
+    secretMask: "workbench-secret-mask",
   },
   /** Ticket 06: the Machines screen. Rows carry `data-kind`, `data-health` and `data-key` beside the testid. */
   machines: {

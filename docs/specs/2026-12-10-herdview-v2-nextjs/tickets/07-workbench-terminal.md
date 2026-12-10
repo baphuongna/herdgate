@@ -1,6 +1,6 @@
 # 07 — Workbench, terminal, and the composer
 
-**Status:** done. **Wave:** 4a — alone. **Blocked by:** 02, 05, 06. **Blocks:** 12.
+**Status:** claimed. **Wave:** 4a — alone. **Blocked by:** 02, 05, 06. **Blocks:** 12.
 
 The screen herdview exists for, and the one where a rebuild can quietly destroy the product. It gets
 a wave to itself because its suites are load-sensitive and because it is where the WebSocket work from

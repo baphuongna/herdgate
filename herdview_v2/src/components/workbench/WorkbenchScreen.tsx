@@ -28,10 +28,12 @@ import { followDeepLink, parseDeepLink } from "@/lib/client/back-layers";
 import { useHost, useSession } from "@/lib/client/hosts";
 import { DEFAULT_KEY_BAR, KEY_BAR_PREF, readKeyBar } from "@/lib/client/keys";
 import { getPref } from "@/lib/client/prefs";
+import { setTelex, useTelex } from "@/lib/client/telex";
 import { useT } from "@/lib/i18n";
 import type { TabLayoutView, Terminal } from "@/lib/model";
 import { dragRatio, layoutDividers, previewSplitRect, type LayoutDivider, type SplitPreview } from "@/ui/workbench/s5";
 import { ChatSheet } from "./ChatSheet.tsx";
+import { ReadingTools } from "./ReadingTools.tsx";
 import { FrameKeyRow } from "./FrameKeyRow.tsx";
 import { TerminalView } from "./TerminalView.tsx";
 import { DIVIDER_STEP, DIVIDER_STEP_LARGE, clampRatio, firstAttachable, layoutOfTab, paneBox, splitBounds, workbenchTabs } from "./workbench-model.ts";
@@ -113,6 +115,8 @@ export function WorkbenchScreen() {
   const [handles, setHandles] = useState<Record<string, { focus: () => void }>>({});
   const [closing, setClosing] = useState<Terminal | null>(null);
   const [toolOpen] = useState<string | null>(null);
+  const [readingOpen, setReadingOpen] = useState(false);
+  const telexOn = useTelex();
 
   const selected = state.terminals.find((terminal) => terminal.key === state.selected) ?? null;
   const workspaceId = selected?.workspaceId ?? state.workspaces.find((workspace) => workspace.focused)?.id ?? state.workspaces[0]?.id ?? null;
@@ -164,6 +168,8 @@ export function WorkbenchScreen() {
       { label: t("pane.splitRight"), disabled: !tui || !canAct, onSelect: () => void guard(() => session.splitTuiPane(terminal, "right")) },
       { label: t("pane.splitDown"), disabled: !tui || !canAct, onSelect: () => void guard(() => session.splitTuiPane(terminal, "down")) },
       { label: layout?.zoomed ? t("pane.unzoom") : t("pane.zoom"), disabled: !tui || !canAct, onSelect: () => void guard(() => session.zoomTuiPane(terminal.id)) },
+      { label: "Reading tools", onSelect: () => setReadingOpen(true) },
+      { label: telexOn ? t("pane.telex.on") : t("pane.telex.off"), onSelect: () => setTelex(!telexOn) },
       { label: t("pane.copyId"), onSelect: () => void guard(() => navigator.clipboard.writeText(terminal.id)) },
       { label: t("pane.close"), danger: true, divider: true, disabled: !canAct, onSelect: () => setClosing(terminal) },
     ];
@@ -295,6 +301,8 @@ export function WorkbenchScreen() {
           <ChatSheet terminal={selected} meta={state.metaByKey[selected.key]} live={live[selected.key] === true} />
         </>
       )}
+
+      <ReadingTools open={readingOpen} onOpenChange={setReadingOpen} />
 
       <ConfirmGate
         open={closing !== null}
