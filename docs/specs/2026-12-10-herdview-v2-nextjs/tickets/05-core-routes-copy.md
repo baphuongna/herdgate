@@ -43,7 +43,7 @@ React hooks (4 854).
       `scripts/verify.mjs`; and `test/ui/manifest.json` with **zero** suites. `share-firefox.mjs`'s
       import of `src/dev/edge-sim.ts` (repo root) keeps its path at the same depth. `verify` runs
       green on the empty manifest
-- [ ] the two changes, and only these: the manifest's `builds` become `next build` (one `web`
+- [x] the two changes, and only these: the manifest's `builds` become `next build` (one `web`
       build; `kit` is ticket 04's page, not a build), and `test/helpers.ts` gains `startApp({ fixture })`
       — prepare `next({ dev: false, dir })`, hand its handler to `createBridge` (D9), return the URL
       and a `close()`. A one-line suite proves it serves `/` and accepts `/ws`
@@ -152,3 +152,5 @@ React hooks (4 854).
 - The build version is `process.env.NEXT_PUBLIC_HV_VERSION` (from `HV_BUILD_VERSION`, default `0.0.1`).
 - `public/lang-boot.js` is generated: `prebuild`/`predev` write a no-chunk version, `postbuild` the real one. A `output: export` build copies `public/` at build time: ticket 11 reruns `writeLangBoot` against `out-next`.
 - D24: `scripts/testids.ts` exports `TESTID` (empty), `byTestId`, `allTestIds`.
+
+**Update (ticket 02, branch `ticket/02-bridge-ws`):** the `startApp` proof now runs and passes: `npm run build && node --test test/start-app.test.ts` -> 1 test, 1 pass, 0 skipped (`startApp` now builds its handler with `createApp` from `server/app-handler.ts`, so the CSP and cache tiers are the ones `server/main.ts` serves). `server/`, `adapter/` and `createBridge({ handler })` exist; the 1b box is ticked. Of the 27 files that waited on `adapter/` and `server/`, all load now; their remaining failures are Windows-host (see ticket 02 Comments).

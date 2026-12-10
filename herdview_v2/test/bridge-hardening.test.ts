@@ -14,13 +14,13 @@ import WebSocket from "ws";
 import { HerdviewCore } from "../adapter/core.ts";
 import { createBridge } from "../server/bridge.ts";
 import { encode } from "../src/lib/protocol/envelope.ts";
-import { FakeBackend } from "./helpers.ts";
+import { FakeBackend, stubHandler } from "./helpers.ts";
 
 const TOKEN = "fixture-token-" + "b".repeat(32);
 
 async function fixture(t: TestContext, overrides: Partial<Parameters<typeof createBridge>[0]> = {}) {
   const root = mkdtempSync(join(tmpdir(), "hv-hardening-"));
-  const bridge = createBridge({ core: new HerdviewCore({ backends: [] }), dist: join(root, "dist"), vendor: join(root, "vendor"), scope: "act", token: TOKEN, loopback: true, ...overrides });
+  const bridge = createBridge({ core: new HerdviewCore({ backends: [] }), handler: stubHandler, scope: "act", token: TOKEN, loopback: true, ...overrides });
   const clients: WebSocket[] = [];
   t.after(async () => {
     try {
