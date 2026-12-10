@@ -10,6 +10,18 @@
 
 /* ---------- toolbar ---------- */
 
+/* Một vòng focus cho cả vùng Agents (§5.3 "một vòng focus"): 2 px --aui-focus, offset 2. Các nút của
+   vùng này trước đây có ba kiểu (offset 1 px, offset 2 px, màu primary thay vì focus) vì mỗi màn tự vẽ
+   lấy; gom về một chỗ, và chỉ nút của vùng này — kit Row giữ vòng inset của chính nó vì nó là cả một hàng. */
+.hv-a4 button:not(.hv-row__pick):focus-visible,
+.hv-a4 summary:focus-visible,
+.hv-a4 [tabindex="0"]:focus-visible,
+.hv-a4 a[href]:focus-visible,
+.hv-a4 input:focus-visible {
+  outline: 2px solid var(--aui-focus);
+  outline-offset: 2px;
+}
+
 .hv-a4-toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -25,7 +37,7 @@
 
 .hv-a4-count {
   color: var(--aui-muted);
-  font-size: 0.75rem;
+  font-size: var(--hv-text-sm);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -36,14 +48,14 @@
    (a flex item keeps its content's width otherwise), so the vendor's control is bounded by the row and
    scrolls sideways with soft edges, every lane reachable; the box's padding gives the vendor's 4 px
    negative-margin ring a home. */
-.hv-a4-lane-filter { min-width: 0; max-width: 100%; padding-inline: 4px; }
+.hv-a4-lane-filter { min-width: 0; max-width: 100%; padding-inline: var(--hv-space-2xs); }
 
 /* UX1/G75 pins an 11 px floor for every text leaf; the vendor's count pill is 10 px, so the lane numbers —
    the one place this view draws a count inside a segment — grow to the floor and the pill grows with them. */
 .hv-a4-lane-filter .ui-segc[data-size] .ui-segc__count {
   min-width: 1rem;
   height: 1rem;
-  font-size: 0.6875rem;
+  font-size: var(--hv-text-label);
   line-height: 1rem;
 }
 
@@ -66,7 +78,7 @@
 
 .hv-a4-subnav__label {
   color: var(--aui-muted);
-  font-size: 0.6875rem;
+  font-size: var(--hv-text-label);
   line-height: 1;
   white-space: nowrap;
 }
@@ -76,7 +88,7 @@
 .hv-a4-subnav .ui-segc[data-size] .ui-segc__count {
   min-width: 1rem;
   height: 1rem;
-  font-size: 0.6875rem;
+  font-size: var(--hv-text-label);
   line-height: 1rem;
 }
 
@@ -84,7 +96,7 @@
    the vendor's control is bounded by the row and scrolls sideways with soft edges, the picked host in
    view. The vendor's control wears a 4px ring of negative margin (its --ui-segc-ring): the box's
    padding gives that ring a home, so nothing bleeds past the row. */
-.hv-a4-hosts { min-width: 0; max-width: 100%; padding-inline: 4px; }
+.hv-a4-hosts { min-width: 0; max-width: 100%; padding-inline: var(--hv-space-2xs); }
 
 @media (width < 768px) {
   .hv-a4-hosts { flex-basis: 100%; order: 0; }
@@ -145,7 +157,7 @@
   margin: 0;
   overflow: hidden;
   color: var(--aui-ink);
-  font-size: 0.9375rem;
+  font-size: var(--hv-text-lg);
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -165,7 +177,6 @@
 }
 
 .hv-a4-icon:hover { background: var(--aui-subtle); color: var(--aui-ink); }
-.hv-a4-icon:focus-visible { outline: 2px solid var(--aui-focus); outline-offset: 2px; }
 
 .hv-a4-detail {
   display: flex;
@@ -186,7 +197,7 @@
 .hv-a4-label {
   margin: 0;
   color: var(--aui-muted);
-  font-size: 0.6875rem;
+  font-size: var(--hv-text-label);
   font-weight: 500;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -195,7 +206,7 @@
 .hv-a4-message {
   margin: 0;
   color: var(--aui-ink);
-  font-size: 0.8125rem;
+  font-size: var(--hv-text-md);
   overflow-wrap: anywhere;
   white-space: pre-line;
 }
@@ -204,7 +215,7 @@
 .hv-a4-note {
   margin: 0;
   color: var(--aui-muted);
-  font-size: 0.75rem;
+  font-size: var(--hv-text-sm);
 }
 
 .hv-a4-later { font-style: italic; }
@@ -216,7 +227,7 @@
   min-height: 1rem;
   margin: 0;
   color: var(--aui-success);
-  font-size: 0.75rem;
+  font-size: var(--hv-text-sm);
 }
 
 .hv-a4-delivery:empty { min-height: 0; }
@@ -226,7 +237,7 @@
   grid-template-columns: auto minmax(0, 1fr);
   gap: var(--hv-space-3xs) var(--hv-space-sm);
   margin: 0;
-  font-size: 0.8125rem;
+  font-size: var(--hv-text-md);
 }
 
 .hv-a4-where dt { color: var(--aui-muted); }
@@ -239,7 +250,7 @@
   padding: 0 0 0 var(--hv-space-sm);
   border-inline-start: 1px solid var(--aui-border);
   list-style: none;
-  font-size: 0.75rem;
+  font-size: var(--hv-text-sm);
 }
 
 .hv-a4-history li {
@@ -270,7 +281,7 @@
   border-radius: var(--aui-radius);
   background: var(--aui-surface);
   color: var(--aui-ink);
-  font-size: 0.8125rem;
+  font-size: var(--hv-text-md);
   font-weight: 500;
   cursor: pointer;
   transition: background-color 140ms ease, border-color 140ms ease;
@@ -278,7 +289,6 @@
 
 .hv-a4-btn:hover:not(:disabled) { background: var(--aui-subtle); border-color: var(--aui-border-strong); }
 .hv-a4-btn:active:not(:disabled) { transform: translateY(1px); }
-.hv-a4-btn:focus-visible { outline: 2px solid var(--aui-focus); outline-offset: 2px; }
 .hv-a4-btn:disabled { opacity: 0.5; cursor: default; }
 
 .hv-a4-btn--primary {
@@ -314,14 +324,14 @@
 /* Cột chính xếp các cây theo chiều dọc, cách đều; mỗi pane Pi là một cây. */
 .hv-sa-main { display: flex; flex-direction: column; gap: var(--hv-space-md); min-width: 0; }
 .hv-sa-lead { margin: 0; max-width: 60ch; }
-.hv-sa-summary { margin: 0; font-size: 0.8125rem; font-weight: 600; color: var(--aui-ink); }
+.hv-sa-summary { margin: 0; font-size: var(--hv-text-md); font-weight: 600; color: var(--aui-ink); }
 
 /* Trả lời của worker: giữ xuống dòng, cắt từ dài để không tràn panel. */
 .hv-sa-reply {
   margin: 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  font-size: 0.8125rem;
+  font-size: var(--hv-text-md);
   line-height: 1.5;
 }
 
@@ -335,13 +345,13 @@
   border-radius: var(--aui-radius);
   background: var(--aui-subtle);
   font-family: var(--aui-font-mono);
-  font-size: 0.75rem;
+  font-size: var(--hv-text-sm);
   line-height: 1.4;
   white-space: pre;
 }
 
 /* Lịch sử: mỗi dòng là mã sự kiện + giờ, giờ mờ và căn phải. */
-.hv-sa-history { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--hv-space-3xs); font-size: 0.75rem; }
+.hv-sa-history { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--hv-space-3xs); font-size: var(--hv-text-sm); }
 .hv-sa-history li { display: flex; justify-content: space-between; gap: var(--hv-space-sm); min-width: 0; }
 .hv-sa-history code { font-family: var(--aui-font-mono); overflow-wrap: anywhere; }
 .hv-sa-history time { color: var(--aui-muted); flex: none; }

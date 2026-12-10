@@ -750,7 +750,9 @@ try {
     await openDetail(page);
     await page.until(() => !!document.querySelector('[data-testid="subagents-detail-sheet"]') && !document.querySelector('aside[data-testid="subagents-panel"]'), "the phone detail is a sheet", 4000);
     await page.until(() => !!document.querySelector('[data-testid="evidence-tabs"] [role="tab"], [data-testid="evidence-tabs"] [role="radio"], [data-testid="evidence-tabs"] .ui-segc__opt'), "the Report | Evidence switch", 4000);
-    // Status + request id first: the picker sits above the switch and is a 44 px control.
+    // Status + request id first: the picker sits above the switch and is a 44 px control. The reply lands with
+    // the report, so the four boxes are compared only once all four exist (a loaded machine lands it later).
+    await page.until(() => !!document.querySelector('[data-testid="subagents-detail"] .hv-sa-reply'), "the anchored request's reply", 6000);
     const order = await page.eval(() => {
       const detail = document.querySelector('[data-testid="subagents-detail"]');
       const y = (sel) => detail.querySelector(sel)?.getBoundingClientRect().top ?? Infinity;
