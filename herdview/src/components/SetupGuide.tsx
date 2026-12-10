@@ -159,6 +159,7 @@ export function SetupGuideDialog({ open, onOpenChange, onPairDevice, onView, onF
   const done = steps.filter((step) => step.state === "done").length;
   const firstOpen = steps.findIndex((step) => step.state !== "done");
   const byId = new Map(steps.map((step) => [step.id, step]));
+  const firstPendingId = steps.find((step) => step.state !== "done")?.id ?? null;
 
   // The Stepper is the §8.10 progress: the bar tracks how many steps the session already proves.
   const stepperSteps: StepperStep[] = steps.map((step, index) => ({
@@ -206,7 +207,11 @@ export function SetupGuideDialog({ open, onOpenChange, onPairDevice, onView, onF
       }
     >
       <div className="flex flex-col gap-3 text-sm">
-        <span className="hv-s8-hint" data-testid="s3e-guide-progress">{done}/{steps.length}</span>
+        {/* "3/4" is for the eye; a screen reader hears the same fact as a sentence (learned from
+            `screens/onboarding-website/onboarding-flow.tsx:161`, whose bars are `role="img"` + "Step n of m"). */}
+        <p className="hv-s8-hint" data-testid="s3e-guide-progress" role="img" aria-label={t("setup.stepOf", { done, n: steps.length })}>
+          <span aria-hidden="true">{done}/{steps.length}</span>
+        </p>
         <div className="hv-s6-pair">
           <Stepper testId="s3e-guide-stepper" label={t("setup.progressLabel")} steps={stepperSteps} progressBy="completion" />
         </div>
@@ -226,7 +231,11 @@ export function SetupGuideDialog({ open, onOpenChange, onPairDevice, onView, onF
                       <span className="hv-s8-item-desc">{detail(step)}</span>
                     </span>
                     {act && (
-                      <button type="button" className="hv-s8-button shrink-0" data-testid="s3e-guide-action" onClick={act.onSelect}>
+                      // The one thing to do opens with the focus on it (`[data-autofocus]`, the vendor
+                      // Dialog's own hook; learned from `onboarding-flow.tsx:118`). The footer's Skip
+                      // and Done are in DOM order ahead of the body, so this is stated, not inherited.
+                      <button type="button" className="hv-s8-button shrink-0" data-testid="s3e-guide-action"
+                        {...(step.id === firstPendingId ? { "data-autofocus": true } : {})} onClick={act.onSelect}>
                         {act.label}
                       </button>
                     )}

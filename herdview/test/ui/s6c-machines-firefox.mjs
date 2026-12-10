@@ -90,6 +90,14 @@ const settled = async (ready, label, ms = 8000) => {
   }
   throw new Error(`Timeout: ${label}`);
 };
+/** The rename flow's own end, as the user sees it: its dialog — the one carrying the "New name" field, since the
+ *  fleet detail dialog shares the ask dialog's class — is closed and its exit is over. `settled("renamed …")`
+ *  fires on the answer plus the redrawn table, which is not the same moment: `MachineDialog.submitRename` runs
+ *  `await session.renameMachine(); onDone(); onClose()`, and that `onClose` clears whatever ask replaced it
+ *  (`setDialog(null)`). A `.click()` from a suite can land inside that window; a thumb cannot (the dialog is a
+ *  modal top layer), so the wait belongs in the suite. */
+const renameDialogGone = (p, label) => p.until(() => ![...document.querySelectorAll("dialog")].some((node) =>
+  (node.open || node.hasAttribute("data-leaving") || node.getClientRects().length > 0) && (node.textContent ?? "").includes("New name")), label, 8000);
 const showsMachine = (p, name) => p.eval((name) => [...document.querySelectorAll('[data-testid="s6c-machine"]')]
   .some((item) => item.querySelector(".hv-s6c-name")?.textContent === name), name);
 
@@ -205,6 +213,7 @@ try {
   await tableMenu("10.0.0.8", "Rename");
   await set(p, "New name", "table-vault");
   await press(p, "Rename machine");
+  await renameDialogGone(p, "the rename dialog closed");
   await settled(async () => writeCalls(hc).at(-1)?.method === "machine.rename" && await tableHas("table-vault"), "table rename");
   assert.deepEqual(writeCalls(hc).at(-1).params, { machine: "10.0.0.8", new_name: "table-vault" });
   await tableMenu("table-vault", "Remove");

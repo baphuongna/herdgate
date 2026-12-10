@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
-  addedLines, ageOf, branchProblem, changeGroups, commitProblem, isGitUnavailable, knownGitError, parseChangeId, pickRepo, repoForCwd, repoGroups,
+  addedLines, ageOf, branchProblem, changeGroups, commitProblem, diffStat, isGitUnavailable, knownGitError, parseChangeId, pickRepo, repoForCwd, repoGroups,
   splitBranches, splitPath, type RepoRef,
 } from "../src/lib/client/git.ts";
 import { isBranchName, type GitBranch, type GitStatus } from "../src/lib/protocol/git.ts";
@@ -108,5 +108,33 @@ describe("branches and errors", () => {
     assert.deepEqual(ageOf(1_000_000 - 7200, now), { unit: "h", n: 2 });
     assert.deepEqual(ageOf(1_000_000 - 3 * 86_400, now), { unit: "d", n: 3 });
     assert.deepEqual(ageOf(0, now), { unit: "now", n: 0 });
+  });
+});
+
+describe("diff stat (10/12/2026 rebuild: Git › Changes head line)", () => {
+  const patch = (lines: string[]) => lines.join("\n");
+
+  test("counts body lines only: file headers, hunk headers and the no-newline note are not lines", () => {
+    const diff = patch([
+      "diff --git a/x.ts b/x.ts", "index 111..222 100644", "--- a/x.ts", "+++ b/x.ts", "@@ -1,4 +1,6 @@",
+      " context", "+added one", "+added two", "-removed one", "+added three", "\\ No newline at end of file", " context two",
+    ]);
+    assert.deepEqual(diffStat(diff), { added: 3, removed: 1 });
+  });
+
+  test("a deleted file's own header is not a removal", () => {
+    const diff = patch(["diff --git a/gone b/gone", "deleted file mode 100644", "--- a/gone", "+++ /dev/null", "@@ -1,2 +0,0 @@", "-a", "-b"]);
+    assert.deepEqual(diffStat(diff), { added: 0, removed: 2 });
+  });
+
+  test("empty, CRLF and trailing newline all read the same", () => {
+    assert.deepEqual(diffStat(""), { added: 0, removed: 0 });
+    assert.deepEqual(diffStat(patch(["+++ b/x", "+a", "-b", ""])), { added: 1, removed: 1 });
+    assert.deepEqual(diffStat(["+++ b/x", "+a", "-b"].join("\r\n")), { added: 1, removed: 1 });
+  });
+
+  test("the counted lines agree with the lines CodeBlock is told to highlight", () => {
+    const diff = patch(["diff --git a/x b/x", "--- a/x", "+++ b/x", "@@ -1,2 +1,2 @@", " keep", "+new", "-old"]);
+    assert.equal(addedLines(diff).length, diffStat(diff).added);
   });
 });

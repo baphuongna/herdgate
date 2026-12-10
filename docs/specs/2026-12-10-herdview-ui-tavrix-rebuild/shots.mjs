@@ -9,7 +9,8 @@
 // for <ms> before the bridge answers, so the Suspense fallback is on screen long enough to be shot
 // (`skeleton-<view>-…`); HV_SHOTS_ONLY=a,b limits the shots to those view names.
 // Frame sizes: desktop 1440×900 (preset `desktop`), phone 390×844 coarse (preset `phone`, size overridden
-// as the brief asks for 390×844), landscape 844×390 coarse for the shell.
+// as the brief asks for 390×844), landscape 844×390 coarse for the shell. `catalog-docs-…` is the Catalog with
+// `button` open (03-catalog-docs-report.md); `catalog-docs-read-…` (phone) the same, scrolled to the documentation.
 import { once } from "node:events";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -213,6 +214,33 @@ const route = async (page, hash, ready, label, skeleton) => {
   await sleep(700);
 };
 const sizes = new WeakMap();
+/** Catalog with `button` open: its documentation beside the pane (desktop) or under it (phone, second shot). On a
+ * build without the pane (before) the shot is the same state — an item open — without the documentation. */
+const openCatalogItem = async (page, size) => {
+  try {
+    await page.eval(() => {
+      const input = document.querySelector('section[aria-label="Catalog"] input[type=search]');
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "button");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await page.until((id) => [...document.querySelectorAll('ul[aria-label="Catalog items"] button')].some((btn) => btn.querySelector("code")?.textContent === id), "button row", 8000, "button");
+    await page.eval((id) => [...document.querySelectorAll('ul[aria-label="Catalog items"] button')].find((btn) => btn.querySelector("code")?.textContent === id).click(), "button");
+    await page.until(() => !!document.querySelector('[data-hv-preview="ok"]'), "button demo", 8000);
+    if (await page.eval(() => !!document.querySelector("[data-testid=item-docs-pane]"))) await page.until(() => !!document.querySelector('[data-hv-docs="ready"] [data-testid="item-docs"]'), "item documentation", 8000);
+    await sleep(600);
+    await shot(page, "catalog-docs", size);
+    if (size.width < 960) {
+      // Under the sticky "Back to catalog" bar (88 px), the documentation's own top, not the bar's underside.
+      await page.eval(() => {
+        const docs = document.querySelector("[data-testid=item-docs-pane]");
+        const scroller = docs?.closest(".overflow-auto");
+        if (docs && scroller) scroller.scrollTop += docs.getBoundingClientRect().top - 104;
+      });
+      await sleep(400);
+      await shot(page, "catalog-docs-read", size);
+    }
+  } catch (error) { console.log("  (catalog item skipped)", error.message); }
+};
 const skeletonSize = (page) => sizes.get(page) ?? { width: 1440, height: 900 };
 const openDialogs = (page) => page.eval(() => [...document.querySelectorAll("dialog[open]")].map((d) => d.getAttribute("aria-label") ?? d.querySelector("h1, h2, h3")?.innerText ?? d.dataset.testid ?? "?"));
 const openPaneTool = async (page, name, ready) => {
@@ -286,6 +314,7 @@ async function desktop(browser, origin) {
   try { await clickText(page, "Milestones", '[role="tab"], button'); await shot(page, "insights-milestones", { width: 1440, height: 900 }); } catch (error) { console.log("  (milestones skipped)", error.message); }
   await route(page, "#/catalog", "main section", "Catalog view", "catalog");
   await shot(page, "catalog", { width: 1440, height: 900 });
+  await openCatalogItem(page, { width: 1440, height: 900 });
   // Palette.
   await route(page, "#/w", "main", "Workbench");
   try {
@@ -353,6 +382,7 @@ async function phone(browser, origin) {
   for (const [view, hash, ready] of [["agents", "#/agents", 'section[aria-label="Agents"]'], ["machines", "#/machines", 'section[aria-label="Machines"]'], ["insights-overview", "#/insights", "main section"], ["catalog", "#/catalog", "main section"]]) {
     try { await route(page, hash, ready, `${view} view`, view.replace("-overview", "")); await shot(page, view, size); } catch (error) { console.log(`  (${view} skipped)`, error.message); }
   }
+  try { await route(page, "#/catalog", "main section", "Catalog view"); await openCatalogItem(page, size); } catch (error) { console.log("  (catalog item skipped)", error.message); }
   try {
     await route(page, "#/insights", "main section", "Insights view");
     await clickText(page, "Trends", '[role="tab"], button');

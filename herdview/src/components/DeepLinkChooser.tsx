@@ -71,6 +71,7 @@ export function DeepLinkChooser({ ask, onClose, onPick, compact, testId = "deepl
     description,
     size: "sm" as const,
     closeOnBackdrop: true,
+    hints: [{ keys: "esc", label: t("kit.dialog.hint.cancel") }],
     testId,
   };
   return compact ? <Sheet {...shared}>{body}</Sheet> : <Dialog {...shared}>{body}</Dialog>;

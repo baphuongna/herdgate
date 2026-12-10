@@ -34,6 +34,11 @@ const pick = async (p, id) => {
   assert.ok(found, `missing ${id}`);
 };
 const state = (p, kind) => p.until((kind) => !!document.querySelector(`[data-hv-preview=${kind}]`), kind, 6000, kind);
+const docsReady = (p) => p.until(() => !!document.querySelector('[data-hv-docs="ready"] [data-testid="item-docs"]'), "item documentation drawn", 6000);
+const docSections = (p) => p.eval(() => [...document.querySelectorAll('[data-testid="item-docs"] > section h3')].map((h) => h.firstChild.textContent));
+// The files of the items' own documentation (`assets/tavrix-doc-<section>-<id>-<hash>.js`); the index (`tavrix-docs-index`) is
+// fetched when the view is idle, so it is not counted.
+const docRequests = (p) => p.eval(() => performance.getEntriesByType("resource").filter((r) => /tavrix-doc-(?:components|screens|blocks|illustrations|motion)[-/]/.test(r.name)).length);
 const stats = (p) => p.eval((list) => {
   const ul = document.querySelector(list);
   return { lists: document.querySelectorAll(list).length, rows: ul.children.length, descendants: ul.querySelectorAll("*").length };
@@ -45,6 +50,12 @@ try {
   assert.equal(await desktop.eval(() => performance.getEntriesByType("resource").some((r) => /\/(?:CatalogView-|catalog-)/.test(r.name))), false);
   await desktop.textClick("Catalog", '[role="tab"], [role="radio"]');
   await status(desktop, "269 of 269 items");
+  // Before any pick: the kit's Empty says what the column is for, and no item's documentation has been fetched (one
+  // item is one file, opened when the item is; only the 5 KB index may have arrived — 2026-12-10 TavrixUI rebuild).
+  assert.deepEqual(await desktop.eval(() => ({
+    empty: document.querySelector('[data-hv-preview="empty"] [data-testid="catalog-empty"] .ui-estc__title')?.textContent,
+    docs: performance.getEntriesByType("resource").filter((r) => /tavrix-doc-(?:components|screens|blocks|illustrations|motion)[-/]/.test(r.name)).length,
+  })), { empty: "Browse TavrixUI", docs: 0 });
   // No access marks (owner, 2026-12-04): TavrixUI's `access` flag is provenance only — its own site
   // badges every item "Free" and never says "Pro" — so no card, inspector or filter option does.
   assert.deepEqual(await desktop.eval(() => [...document.querySelectorAll('section[aria-label="Catalog"] label')]
@@ -86,7 +97,21 @@ try {
   await desktop.textClick("Activity", '[role^="menuitem"]');
   await status(desktop, "Selected view: Activity");
   await desktop.textClick("Source");
-  await desktop.until(() => !!document.querySelector("main pre"), "dropdown source");
+  await desktop.until(() => !!document.querySelector('[data-hv-pane="source"] pre'), "dropdown source");
+  // The item's documentation sits beside the pane (the kit's ItemDocs): one file per item, the sections in one order.
+  assert.deepEqual(await docSections(desktop), ["When to use", "When not to use", "Usage", "Props", "Accessibility", "Keyboard", "Responsive", "Motion", "Requirements", "Related"]);
+  assert.equal(await docRequests(desktop), 1, "dropdown-menu's own file");
+  assert.equal(await desktop.eval(() => document.querySelector('[data-hv-docs="ready"]').getBoundingClientRect().left >= document.querySelector("[data-hv-pane]").getBoundingClientRect().right), true, "beside the pane at 1440");
+  // A long document is scrolled by the inspector's own column, never by the page: the shell stays where it is (the
+  // recipe's visually hidden text used to make the document scrollable past it — 900 → 1 989 px).
+  assert.deepEqual(await desktop.eval(() => ({ page: document.documentElement.scrollHeight, viewport: innerHeight,
+    column: document.querySelector('[data-hv-docs="ready"]').closest(".overflow-auto").scrollHeight > document.querySelector('[data-hv-docs="ready"]').closest(".overflow-auto").clientHeight })), { page: 900, viewport: 900, column: true }, "the inspector column scrolls, the page does not");
+  // "Docs" is a switch, not a mode: off, the pane has the whole width and the file is not asked for again.
+  await desktop.textClick("Docs", 'section[aria-label="Catalog"] article button[aria-pressed]');
+  assert.equal(await desktop.eval(() => !!document.querySelector("[data-hv-docs]")), false, "Docs off: no documentation column");
+  await desktop.textClick("Docs", 'section[aria-label="Catalog"] article button[aria-pressed]');
+  await docsReady(desktop);
+  assert.equal(await docRequests(desktop), 1, "shown again from the first read, not fetched twice");
   await choose(desktop, "Usage", "all");
   await search(desktop, "context-menu");
   await pick(desktop, "context-menu");
@@ -114,6 +139,20 @@ try {
   await search(desktop, "button");
   await pick(desktop, "button");
   await state(desktop, "ok");
+  await docsReady(desktop);
+  // A related item opens from its documentation: the inspector changes, and the list follows — the search that hid
+  // the related item is cleared, its page is shown and its row marked current, the heading takes the focus.
+  const files = await docRequests(desktop);
+  await desktop.textClick("Chat Composer", '[data-testid="docs-related"] button');
+  await desktop.until(() => document.querySelector('section[aria-label="Catalog"] article h2')?.textContent === "Chat Composer", "a related item opens");
+  await docsReady(desktop);
+  assert.equal(await docRequests(desktop), files + 1, "one more file, for chat-composer");
+  assert.deepEqual(await desktop.eval((catalog) => ({
+    focused: document.activeElement?.tagName,
+    row: document.querySelector('[aria-current="true"] code')?.textContent,
+    // The list's own status (the first one in the section): the count, then the page; the <br> between them leaves no space.
+    status: document.querySelector(`${catalog} [role=status]`)?.textContent.replace(/\s+/g, ""),
+  }), catalog), { focused: "H2", row: "chat-composer", status: "269of269itemsPage1of9" }, "the list follows: filters cleared, the item's page, its row current");
   const inspectorBadges = await desktop.eval(() => [...document.querySelector('section[aria-label="Catalog"] article h2').nextElementSibling.children]
     .map((node) => node.textContent));
   assert.ok(inspectorBadges.length >= 3, `the inspector badges were read (${inspectorBadges.join(", ")})`);
@@ -140,6 +179,24 @@ try {
     const r = el.getBoundingClientRect();
     return r.height >= 44 && r.left >= 0 && r.right <= innerWidth;
   }), catalog));
+  // The documentation follows the pane in one column on a phone, nothing runs past the viewport, and the page itself
+  // does not scroll (the inspector column does).
+  await search(phone, "button");
+  await pick(phone, "button");
+  await docsReady(phone);
+  await state(phone, "ok");
+  assert.deepEqual(await phone.eval(() => {
+    const pane = document.querySelector("[data-hv-pane]").getBoundingClientRect();
+    const docs = document.querySelector('[data-hv-docs="ready"]').getBoundingClientRect();
+    return { stacked: docs.top >= pane.bottom - 1, belowTheFold: docs.top >= innerHeight, fits: document.documentElement.scrollWidth <= innerWidth, page: document.documentElement.scrollHeight, viewport: innerHeight };
+  }), { stacked: true, belowTheFold: true, fits: true, page: 640, viewport: 640 }, "button's documentation under its pane at 390, inside 390; the page does not scroll");
+  await phone.eval(() => document.querySelector('[data-testid="item-docs-pane"]').scrollIntoView({ block: "start" }));
+  await phone.until(() => document.querySelector('[data-testid="item-docs-pane"]').getBoundingClientRect().top < 120, "documentation scrolled into view", 5000);
+  assert.deepEqual(await docSections(phone), ["When to use", "When not to use", "Usage", "Props", "Accessibility", "Keyboard", "Responsive", "Motion", "Requirements", "Related"]);
+  // Back to the whole list for the library switch below.
+  await search(phone, "");
+  await phone.textClick("Back to catalog", 'section[aria-label="Catalog"] button');
+  await phone.until((list) => !!document.querySelector(list)?.getClientRects().length, "list back", 5000, list);
   await phone.eval(() => {
     const original = window.fetch;
     let fail = true;

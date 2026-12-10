@@ -279,6 +279,10 @@ what was read at what time, and asks nothing. Nothing here writes. Suite:
 npm install
 npm run typecheck
 npm test                                            # node --test "test/*.test.ts"
+# Never a bare `node --test`: with no path it also runs every script under test/ that is not a *.test.* file
+# (67 on 2026-12-10: test/perf servers, test/ui browser suites, fixtures), and those never exit — a worker
+# waited three hours on one. The same applies to backticks inside double quotes in a shell command: bash runs
+# them, so `grep -rn "so `node --test` can strip"` started the whole tree. Quote with single quotes.
 # The browser gates in one command (manifest: test/ui/manifest.json): builds what the
 # selected suites need into <dir>/build, runs each suite on its own lane with a timeout,
 # reruns once on a known quirk, refuses a real suite beside leftover tabs, writes

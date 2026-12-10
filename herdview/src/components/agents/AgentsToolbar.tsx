@@ -1,24 +1,39 @@
 import type { ReactNode } from "react";
 import { Search } from "lucide-react";
 import { useT } from "@/lib/i18n";
-import { FilterMenu, Segmented, TextField, type AgentBoardView, type FilterGroup, type FilterValue, type SegmentOption } from "@/components/kit";
+import type { LaneId } from "@/lib/client/agents-board";
+import { FilterMenu, Segmented, TextField, type AgentBoardView, type FilterGroup, type FilterValue } from "@/components/kit";
 import type { AgentsHosts } from "@/components/AgentsView";
+import { LaneFilter, type LanePick } from "./LaneFilter";
+import { AgentsSubnav } from "./AgentsSubnav";
 
 /** Bảng/danh sách của vendor, hoặc màn Subagents (Herdgate Agents, đợt 5). */
 export type AgentsMode = AgentBoardView | "subagents";
 
 /**
- * The board's one toolbar (§13.6): the filter menu (state · machine · space), a search field, the
- * board/list switch, how many rows the filter leaves, and the options menu at the end.
+ * The board's one toolbar (§13.6, and the model `blocks/mission-control` teaches): the lane filter with its
+ * numbers (the board's primary control — it governs the board, its summary line and the alert chips at once),
+ * the facet menu (machine · space), a search field, the board/list switch, how many rows are shown, and the
+ * options menu at the end.
+ *
+ * The lane filter owns the lanes; the menu keeps the two facets that are genuinely multi-pick (a pane is on one
+ * machine and in one space, but a person may watch two machines). Both write the same preference, so no two
+ * controls can disagree about what the board is showing.
  */
-export function AgentsToolbar({ groups, filter, onFilter, query, onQuery, view, onView, shown, total, options, hosts }: {
+export function AgentsToolbar({ groups, filter, onFilter, lane, counts, onLane, query, onQuery, view, onView, workers, shown, total, options, hosts }: {
+  /** The facet groups (machine · space) — the lane group is the LaneFilter's, not the menu's. */
   groups: FilterGroup[];
   filter: FilterValue;
   onFilter: (next: FilterValue) => void;
+  lane: LanePick;
+  counts: Record<LaneId, number> & { total: number };
+  onLane: (next: LanePick) => void;
   query: string;
   onQuery: (next: string) => void;
   view: AgentsMode;
   onView: (next: AgentsMode) => void;
+  /** Số worker của lần đọc `agents.list` đang giữ, hoặc `null` khi chưa biết — nhãn Subagents. */
+  workers: number | null;
   shown: number;
   total: number;
   /** The options menu (alerts, chime) — owned by the view. */
@@ -27,11 +42,6 @@ export function AgentsToolbar({ groups, filter, onFilter, query, onQuery, view, 
   hosts?: AgentsHosts;
 }) {
   const { t } = useT();
-  const views: SegmentOption<AgentsMode>[] = [
-    { value: "board", label: t("agents4.view.board") },
-    { value: "list", label: t("agents4.view.list") },
-    { value: "subagents", label: t("agents5.view.subagents") },
-  ];
   // Bộ lọc và ô tìm áp cho các pane agent; cây subagent không dùng chúng.
   const filters = view !== "subagents";
   // Đợt 5: the subagents tree is one host's — "all hosts" is no answer there, so the switch offers the
@@ -43,6 +53,7 @@ export function AgentsToolbar({ groups, filter, onFilter, query, onQuery, view, 
     <div className="hv-a4-toolbar" role="toolbar" aria-label={t("agents4.filter")}>
       {/* Its own box: on a phone it takes the whole first row, and the vendor's control scrolls sideways inside it. */}
       {switch_ && <div className="hv-a4-hosts"><Segmented label={t("agents4.host")} options={switch_.options} value={switch_.value} onChange={switch_.onChange} kind="tabs" testId="agents4-host" /></div>}
+      {filters && <div className="hv-a4-lane-filter"><LaneFilter value={lane} counts={counts} onChange={onLane} /></div>}
       {filters && <FilterMenu title={t("agents4.filter")} groups={groups} value={filter} onChange={onFilter} testId="agents4-filter" />}
       {filters && <div className="hv-a4-search">
         <TextField
@@ -59,7 +70,7 @@ export function AgentsToolbar({ groups, filter, onFilter, query, onQuery, view, 
       </div>}
       <span className="hv-a4-count" aria-live="polite">{filters && shown !== total ? t("agents4.shown", { shown, total }) : null}</span>
       <span className="hv-a4-view">
-        <Segmented label={t("agents4.view")} options={views} value={view} onChange={onView} testId="agents4-view" />
+        <AgentsSubnav view={view} onChange={onView} workers={workers} />
       </span>
       {filters && <span className="hv-a4-options">{options}</span>}
     </div>

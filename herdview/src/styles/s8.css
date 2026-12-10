@@ -231,6 +231,13 @@ html[data-density="cozy"] .hv-s8-item {
   background: var(--aui-subtle);
 }
 
+/* §2.8's ring, as a stand-alone control (it sits in a list, not in a row): the guide's step actions and
+ * the tips' were the only controls in the zone still falling back to the browser's `3px auto`. */
+.hv-s8-button:focus-visible {
+  outline: 2px solid var(--aui-focus);
+  outline-offset: 2px;
+}
+
 .hv-s8-button:disabled {
   opacity: 0.55;
   cursor: not-allowed;

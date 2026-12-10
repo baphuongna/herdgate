@@ -1,9 +1,11 @@
 /* Tavrix has lazy live demos. The companion registries are source-only and
  * fetch their manifests and files from the local vendor endpoint on demand. */
 import type { ComponentType } from "react";
+import type { DocLine, DocProp, DocRef, ItemDocsData } from "@/components/kit";
 import { normalizeText } from "@/lib/text";
 import catalogsManifest from "../../vendor/catalogs.json";
 import tavrixCatalogJson from "../../vendor/tavrix/catalog.json";
+import docsIndexLocation from "virtual:tavrix-docs-url";
 import { usedKeys, previews } from "virtual:herdview-catalog-index";
 
 /**
@@ -24,6 +26,8 @@ export interface CatalogLibrary {
   items: number;
   obtained: number;
   livePreview: boolean;
+  /** The image documents every item (when to use, props, accessibility…): the Catalog shows a Docs pane beside the item. */
+  docs: boolean;
 }
 
 export interface CatalogItem {
@@ -53,11 +57,13 @@ export const TAVRIX_LIBRARY: CatalogLibrary = {
   /** Items with source in the image: every item since the 2026-12-10 re-pin (vendor/tavrix/NOT-OBTAINED.md is empty). */
   obtained: tavrixCatalogJson.filter((item) => item.sourceFiles?.length).length,
   livePreview: true,
+  // vendor/tavrix/docs.json at 7a8b511 holds all 269 entries (test/catalog-imports.test.ts keeps it equal to catalog.json).
+  docs: true,
 };
 
 export const libraries: readonly CatalogLibrary[] = [TAVRIX_LIBRARY, ...catalogsManifest.catalogs
   .filter((entry) => entry.obtained > 0)
-  .map((entry) => ({ ...entry, name: entry.name.replace(/\s*\(free\)/i, ""), livePreview: false }))];
+  .map((entry) => ({ ...entry, name: entry.name.replace(/\s*\(free\)/i, ""), livePreview: false, docs: false }))];
 export const tavrixCatalog: readonly CatalogItem[] = tavrixCatalogJson as CatalogItem[];
 
 export const SOURCE_NOT_PACKAGED = Symbol("catalog source not packaged");
@@ -75,6 +81,115 @@ function cached<T>(cache: Map<string, Promise<T>>, key: string, load: () => Prom
   });
   cache.set(key, pending);
   return pending;
+}
+
+const docCache = new Map<string, Promise<unknown>>();
+let docsIndexPromise: Promise<typeof import("virtual:tavrix-docs-index")> | null = null;
+/** `?retry=n` on a URL, whatever it already carries. */
+const retried = (url: string, retry: number): string => (retry ? `${url}${url.includes("?") ? "&" : "?"}retry=${retry}` : url);
+
+/**
+ * An item's file as the browser should ask for it: the index names it relative to itself, and a build names the
+ * index by a path with the deployment's base in it (`/herdview/assets/tavrix-docs-index-….js`) — not a URL `new
+ * URL` accepts as a base, which is why the document's own URL is given too. Measured 11/12/2026: without it, every
+ * item's import threw before any request, and only a build showed it (the dev server's location is a full URL).
+ */
+export function docFileUrl(location: string, entry: string, base: string): string {
+  return new URL(entry, new URL(location, base)).href;
+}
+
+/**
+ * The index (5 KB gz; 269 keys), imported once and kept. `tavrixDocsPlugin` says where it is (scripts/catalog-vite.ts):
+ * a URL in the browser, so a failed import is asked for again under a new query (a browser does not re-fetch a
+ * module whose import failed — measured 10/12/2026, Firefox 152 and Chrome 150 alike), or a loader under Vite's SSR
+ * runner. A failed load is not kept, and the next try — from the pane or from "Read again" — is a new URL, so one
+ * failed prefetch never costs the first open its try.
+ */
+let docsIndexFailures = 0;
+function docsIndex(): Promise<typeof import("virtual:tavrix-docs-index")> {
+  if (docsIndexPromise) return docsIndexPromise;
+  const pending = (typeof docsIndexLocation === "string"
+    ? import(/* @vite-ignore */ retried(docsIndexLocation, docsIndexFailures))
+    : docsIndexLocation()).catch((error: unknown) => {
+    docsIndexPromise = null;
+    docsIndexFailures += 1;
+    throw error;
+  });
+  docsIndexPromise = pending;
+  return pending;
+}
+
+/**
+ * The index as soon as the Catalog view is up, off the critical path: the first item opened then costs one round
+ * trip, not two (measured 11/12/2026 — see 03-catalog-docs-report.md). Never throws; a failure here is only the
+ * first try, the next one is a new URL (see `docsIndex`).
+ */
+export function preloadItemDocIndex(): void {
+  void docsIndex().catch(() => undefined);
+}
+
+/**
+ * An item's documentation: vendor/tavrix/docs.json as `tavrixDocsPlugin` splits it (scripts/catalog-vite.ts) — the
+ * index (the map from `section/id` to file) is imported when the view opens or the first item is opened, whichever
+ * comes first; then one small file per item. Neither is in the entry or in this view's own chunk. `CatalogLibrary.docs`
+ * says which library has them (the image at 7a8b511 documents all 269 Tavrix items; test/catalog-imports.test.ts
+ * keeps the two files in step). `retry` (0 = the first try) goes into the item's URL on a build: "Read again" has
+ * to ask for a new URL (see `docsIndex`). A failed load is not cached (the shared `cached` above drops it); a good
+ * one is, per retry number. Resolves `null` for an item the image does not document.
+ */
+export function loadItemDoc(item: Pick<CatalogItem, "section" | "id">, retry = 0): Promise<unknown> {
+  const key = pathKey(item);
+  return cached(docCache, `${key}?retry=${retry}`, async () => {
+    const entry = (await docsIndex()).docs[key];
+    if (!entry) return null;
+    // A build names the file, relative to the index; the dev server and the SSR runner hand the loader itself.
+    const module = typeof entry !== "string" || typeof docsIndexLocation !== "string"
+      ? await (entry as () => Promise<{ default: unknown }>)()
+      : await import(/* @vite-ignore */ retried(docFileUrl(docsIndexLocation, entry, document.baseURI), retry));
+    return module.default ?? null;
+  });
+}
+
+/** `thinking-state`, `/components/thinking-state` or `components/thinking-state` — by id (unique across the image) or by key. */
+const docRefItems = new Map<string, CatalogItem>(tavrixCatalog.flatMap((item) => [[item.id, item], [`${item.section}/${item.id}`, item]] as const));
+function docRef(raw: unknown): DocRef | null {
+  if (typeof raw !== "string") return null;
+  const item = docRefItems.get(raw.replace(/^\/+/, ""));
+  return item ? { key: `${item.section}/${item.id}`, label: item.name } : null;
+}
+const docLines = (value: unknown): string[] => Array.isArray(value)
+  ? value.filter((line): line is string => typeof line === "string" && line.trim() !== "") : [];
+
+/**
+ * The vendor's documentation of one item as the kit's `ItemDocs` reads it: only what it has, no blank line, every
+ * link resolved to a catalog item (an unresolved one is dropped, its sentence kept). `requirements` loses the two
+ * separators upstream writes into it (`---`, and `Related: …`, which the `related` field already says).
+ */
+export function normalizeItemDoc(raw: unknown): ItemDocsData {
+  const doc = raw && typeof raw === "object" ? raw as Record<string, unknown> : {};
+  const text = (value: unknown): string => typeof value === "string" ? value : "";
+  return {
+    whenToUse: docLines(doc.whenToUse),
+    whenNotToUse: (Array.isArray(doc.whenNotToUse) ? doc.whenNotToUse : []).flatMap((line: unknown): DocLine[] => {
+      const entry = line && typeof line === "object" ? line as Record<string, unknown> : {};
+      const sentence = text(entry.text);
+      if (!sentence.trim()) return [];
+      const link = docRef((entry.link as { href?: unknown } | undefined)?.href);
+      return [link ? { text: sentence, link } : { text: sentence }];
+    }),
+    usage: text(doc.usage),
+    props: (Array.isArray(doc.props) ? doc.props : []).flatMap((prop: unknown): DocProp[] => {
+      const { name, type, default: fallback, description } = (prop && typeof prop === "object" ? prop : {}) as Record<string, unknown>;
+      return typeof name === "string" ? [{ name, type: text(type) || null, default: text(fallback) || null, description: text(description) }] : [];
+    }),
+    accessibility: docLines(doc.accessibility),
+    keyboard: docLines(doc.keyboard),
+    responsive: docLines(doc.responsive),
+    motion: docLines(doc.motion),
+    requirements: docLines(doc.requirements).filter((line) => line !== "---" && !line.startsWith("Related:")),
+    notesForAi: docLines(doc.notesForAi),
+    related: (Array.isArray(doc.related) ? doc.related : []).map(docRef).filter((ref): ref is DocRef => ref !== null),
+  };
 }
 
 const vendorUrl = (libraryId: string, rel: string) => `/herdview/vendor/${encodeURIComponent(libraryId)}/${rel}`;

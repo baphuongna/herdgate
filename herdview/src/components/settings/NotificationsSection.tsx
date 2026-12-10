@@ -9,7 +9,7 @@ import { SettingRow, SettingsSection, StatusPill, Switch, TextField, toast } fro
 import { chime, unlockSound } from "@/lib/client/alerts";
 import { NOTIFY_DEFAULTS, NOTIFY_KEYS, isQuietNow, parseClock, permissionWord, type PermissionWord } from "@/lib/client/settings-data";
 import { useT, type MessageKey } from "@/lib/i18n";
-import { errorText, usePrefState } from "./shared";
+import { errorText, usePrefState, useSaved } from "./shared";
 
 /** Shared with the Agents view (it plays the chime when this is on). */
 const SOUND_KEY = "s4.sound";
@@ -23,6 +23,7 @@ const PERMISSION: Record<PermissionWord, { label: MessageKey; tone: "success" | 
 
 export function NotificationsSection() {
   const { t } = useT();
+  const saved = useSaved();
   const [permission, setPermission] = useState<PermissionWord>(() => permissionWord());
   const [os, setOs] = usePrefState<boolean>(NOTIFY_KEYS.os, NOTIFY_DEFAULTS.os);
   const [sound, setSound] = usePrefState<boolean>(SOUND_KEY, false);
@@ -56,6 +57,7 @@ export function NotificationsSection() {
 
   const toggleOs = (next: boolean) => {
     setOs(next);
+    saved("set4.notify.os");
     if (next && permission === "default") void requestPermission();
   };
 
@@ -68,9 +70,12 @@ export function NotificationsSection() {
     }
   };
 
-  const setClock = (write: (value: string) => void) => (value: string) => {
+  const setClock = (write: (value: string) => void, what: MessageKey) => (value: string) => {
     // A half-typed time is not stored; the field keeps showing what was typed.
-    if (parseClock(value) !== null) write(value);
+    if (parseClock(value) !== null) {
+      write(value);
+      saved(what);
+    }
   };
 
   const quietNow = quiet && isQuietNow(quietStart, quietEnd, new Date());
@@ -97,7 +102,7 @@ export function NotificationsSection() {
             <Switch
               label={t("alerts.sound")}
               checked={sound}
-              onChange={(next) => { if (next) void unlockSound(); setSound(next); }}
+              onChange={(next) => { if (next) void unlockSound(); setSound(next); saved("alerts.sound"); }}
               testId="s8-alert-sound"
             />
           </span>
@@ -106,27 +111,27 @@ export function NotificationsSection() {
 
       <SettingsSection title={t("set4.notify.events")} description={t("set4.notify.eventsHint")} testId="set4-notify-events">
         <SettingRow label={t("set4.notify.waiting")}>
-          <Switch label={t("set4.notify.waiting")} checked={waiting} onChange={setWaiting} testId="set4-notify-waiting" />
+          <Switch label={t("set4.notify.waiting")} checked={waiting} onChange={(next) => { setWaiting(next); saved("set4.notify.waiting"); }} testId="set4-notify-waiting" />
         </SettingRow>
         <SettingRow label={t("set4.notify.error")} hint={t("set4.notify.errorPending")}>
-          <Switch label={t("set4.notify.error")} checked={failed} onChange={setFailed} testId="set4-notify-error" />
+          <Switch label={t("set4.notify.error")} checked={failed} onChange={(next) => { setFailed(next); saved("set4.notify.error"); }} testId="set4-notify-error" />
         </SettingRow>
         <SettingRow label={t("set4.notify.disconnected")}>
-          <Switch label={t("set4.notify.disconnected")} checked={dropped} onChange={setDropped} testId="set4-notify-disconnected" />
+          <Switch label={t("set4.notify.disconnected")} checked={dropped} onChange={(next) => { setDropped(next); saved("set4.notify.disconnected"); }} testId="set4-notify-disconnected" />
         </SettingRow>
       </SettingsSection>
 
       <SettingsSection title={t("set4.notify.quiet")} description={t("set4.notify.quietHint")} testId="set4-notify-quiet">
         <SettingRow label={t("set4.notify.quietOn")} hint={quietNow ? t("set4.notify.quietNow") : undefined}>
-          <Switch label={t("set4.notify.quietOn")} checked={quiet} onChange={setQuiet} testId="set4-notify-quiet-on" />
+          <Switch label={t("set4.notify.quietOn")} checked={quiet} onChange={(next) => { setQuiet(next); saved("set4.notify.quietOn"); }} testId="set4-notify-quiet-on" />
         </SettingRow>
         <SettingRow label={t("set4.notify.quietFrom")} htmlFor={startId}>
           <TextField id={startId} type="time" className="hv-set4-time" defaultValue={quietStart} disabled={!quiet}
-            onChange={(event) => setClock(setQuietStart)(event.currentTarget.value)} testId="set4-notify-quiet-start" />
+            onChange={(event) => setClock(setQuietStart, "set4.notify.quietFrom")(event.currentTarget.value)} testId="set4-notify-quiet-start" />
         </SettingRow>
         <SettingRow label={t("set4.notify.quietTo")} htmlFor={endId}>
           <TextField id={endId} type="time" className="hv-set4-time" defaultValue={quietEnd} disabled={!quiet}
-            onChange={(event) => setClock(setQuietEnd)(event.currentTarget.value)} testId="set4-notify-quiet-end" />
+            onChange={(event) => setClock(setQuietEnd, "set4.notify.quietTo")(event.currentTarget.value)} testId="set4-notify-quiet-end" />
         </SettingRow>
       </SettingsSection>
     </>

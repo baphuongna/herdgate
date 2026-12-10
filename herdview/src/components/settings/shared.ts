@@ -3,8 +3,10 @@
  * store (`prefs.ts`), the chrome repaint, and a media-query hook for the narrow layout.
  */
 import { useCallback, useEffect, useState } from "react";
+import { dismissToast, toast } from "@/components/kit";
 import { getPref, setPref, subscribePrefs, type PrefValue } from "@/lib/client/prefs";
 import { applyChrome, readChrome } from "@/lib/client/back-layers";
+import { useT, type MessageKey } from "@/lib/i18n";
 
 /** A preference as `[value, set]`; follows writes made anywhere else (another section, another view). */
 export function usePrefState<T extends PrefValue>(key: string, fallback: T): [T, (value: T) => void] {
@@ -54,4 +56,29 @@ export function useMediaQuery(query: string): boolean {
 export function errorText(error: unknown): string {
   if (error instanceof Error && error.message) return error.message;
   return typeof error === "string" && error ? error : "unknown error";
+}
+
+/**
+ * "Saved: {what}" — one toast per save (§13.5; learned from `screens/settings-general/index.tsx:23–27`
+ * at TavrixUI `main` 7a8b511: *every save shows a toast*, on blur there and on change here).
+ *
+ * Pressing a stepper twice writes twice; a second toast for the same setting inside `SAVED_WINDOW_MS`
+ * replaces the first rather than stacking under it, so a held + does not bury the page. Two different
+ * settings each get their own word, because those are two saves.
+ */
+const SAVED_WINDOW_MS = 1_600;
+let lastSaved: { message: string; at: number; id: number } | null = null;
+
+export function announceSaved(message: string): void {
+  const now = Date.now();
+  if (lastSaved && lastSaved.message === message && now - lastSaved.at < SAVED_WINDOW_MS) {
+    dismissToast(lastSaved.id);
+  }
+  lastSaved = { message, at: now, id: toast({ tone: "ok", message }) };
+}
+
+/** The same, bound to a section's own words: `saved("theme.label")` says "Saved: Theme". */
+export function useSaved(): (what: MessageKey) => void {
+  const { t } = useT();
+  return useCallback((what: MessageKey) => announceSaved(t("settings.saved", { what: t(what) })), [t]);
 }

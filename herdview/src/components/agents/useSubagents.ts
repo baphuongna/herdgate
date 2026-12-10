@@ -23,8 +23,13 @@ export type SubagentsLoad =
 const codeOf = (error: unknown): string | undefined => (error as { code?: unknown } | null)?.code as string | undefined;
 export const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-export function useSubagents(online: boolean): {
- load: SubagentsLoad; refresh: () => Promise<void>; act: (method: SubagentMethod, params: Record<string, unknown>) => Promise<unknown> } {
+export interface SubagentsApi {
+ load: SubagentsLoad;
+ refresh: () => Promise<void>;
+ act: (method: SubagentMethod, params: Record<string, unknown>) => Promise<unknown>;
+}
+
+export function useSubagents(online: boolean): SubagentsApi {
   const session = useHost();
   const [load, setLoad] = useState<SubagentsLoad>({ phase: "loading" });
   const busy = useRef(false);

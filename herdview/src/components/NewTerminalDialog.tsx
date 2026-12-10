@@ -252,6 +252,10 @@ export function NewTerminalDialog({ open, onOpenChange, onCreated, kind, spaceId
       className="hv-workbench-dialog"
       testId="hv-new-dialog"
       closeOnBackdrop={!busy}
+      hints={[
+        { keys: "enter", label: t("kit.dialog.hint.create") },
+        { keys: "esc", label: t("kit.dialog.hint.cancel") },
+      ]}
       footerSecondary={
         <>
           <Button variant="ghost" size="sm" disabled={busy} onClick={dismiss}>{t("common.cancel")}</Button>

@@ -98,6 +98,25 @@ test("report: primitive imports outside the kit (does not fail on legacy consume
   t.diagnostic(`kit-conventions: ${total} primitive imports outside src/components/kit/ (${detail || "none"})`);
 });
 
+// 2026-12-10 (W-settings, §5.4): a keyboard hint is drawn by one recipe, so a dialog, a footer and a
+// help list cannot each invent their own chip — and the `kbd` primitive is reached only through it.
+// Files that already imported `kbd` before the recipe existed are listed, and the list only shrinks.
+const KBD_RECIPE = "components/kit/Keys.tsx";
+const KBD_LEGACY = new Set([
+  "App.tsx", // the palette chord in the header button
+  "components/chat/ChatDock.tsx",
+  "components/settings/KeyBindingsSection.tsx",
+  "components/TerminalPane.tsx",
+  "components/terminal/TerminalComposer.tsx",
+]);
+test("R6: a new `kbd` consumer goes through the kit Keys recipe", () => {
+  const consumers = [...new Set(sources.filter(({ key }) => key === "components/kbd").map(({ file }) => file))].sort();
+  const outside = consumers.filter((file) => !file.startsWith(join("components", "kit") + sep) && !KBD_LEGACY.has(file));
+  assert.deepEqual(outside, [], "a new chord chip is the kit recipe, not a direct `kbd` import");
+  // The legacy set is a record of what was already there: a file that stops importing `kbd` leaves it.
+  assert.deepEqual([...KBD_LEGACY].filter((file) => file !== KBD_RECIPE && !consumers.includes(file)), [], "the legacy list only shrinks");
+});
+
 test("every kit recipe's exports are re-exported by the kit barrel", () => {
   const kitDir = join(srcRoot, "components", "kit");
   const barrel = readFileSync(join(kitDir, "index.ts"), "utf8");

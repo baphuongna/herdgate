@@ -4,7 +4,7 @@
 // trước các con; thiếu giờ không vẽ 0; trang của request khác bị bỏ; con trỏ chỉ đi tới; trần 500 nói ra.
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { durationText, MAX_TIMELINE_EVENTS, moreAvailable, spanOf, timelineOf, windowOf } from "../src/components/agents/evidence/timeline-model.ts";
+import { durationText, MAX_TIMELINE_EVENTS, moreAvailable, spanOf, storyOf, storyText, timelineOf, windowOf } from "../src/components/agents/evidence/timeline-model.ts";
 import type { RunEventKind, SubagentRunEvent, SubagentRunTrace, SubagentRunUsage } from "../src/lib/protocol/subagents.ts";
 
 const W = "643e15f3-0000-4000-8000-000000000001";
@@ -131,5 +131,44 @@ describe("thời lượng: thiếu không vẽ 0", () => {
     assert.equal(spanOf(state.nodes[1]!, window), null);
     assert.deepEqual(spanOf(state.nodes[2]!, window), { offset: 45, width: 55 });
     assert.equal(windowOf(timelineOf([trace([ev("b", "tool", { endAt: null })])], R3, W).nodes), null);
+  });
+});
+
+describe("storyOf / storyText — chi tiết của MỘT mốc", () => {
+  test("a tool event's story is exactly the fields the source sent, in one fixed order", () => {
+    const tool = ev("ev-tool", "tool", { role: "toolResult", toolName: "bash", status: "error", parentEventId: "ev-turn" });
+    assert.deepEqual(storyOf(tool).map((line) => line.field), [
+      "eventId", "kind", "role", "toolName", "status", "startAt", "endAt", "durationMs", "parentEventId", "detailRef",
+    ]);
+    assert.equal(storyOf(tool).find((line) => line.field === "toolName")!.value, "bash");
+  });
+
+  test("a missing field is absent from the story, not drawn as one", () => {
+    // A running call has no end and no duration: neither is invented, and neither shows as 0.
+    const won = ev("ev-long", "tool", { toolName: "write", status: "running", endAt: null, durationMs: null, parentEventId: null });
+    const fields = storyOf(won).map((line) => line.field);
+    assert.ok(!fields.includes("endAt") && !fields.includes("durationMs") && !fields.includes("parentEventId"), `absent fields stay absent: ${fields}`);
+    // An unnamed place is absent too: the panel says the source named none, rather than printing an empty field.
+    const bare = ev("ev-bare", "message", { role: "assistant", detailRef: "" });
+    assert.equal(storyOf(bare).some((line) => line.field === "detailRef"), false, "an unnamed place is not a field with no value");
+  });
+
+  test("each kind carries only its own extra field", () => {
+    const compaction = ev("ev-c", "compaction", { tokensBefore: 180000 });
+    assert.deepEqual(storyOf(compaction).filter((line) => ["tokensBefore", "model", "thinking"].includes(line.field)).map((line) => [line.field, line.value]), [["tokensBefore", 180000]]);
+    const model = ev("ev-m", "model_change", { model: "zai/glm-5.3" });
+    assert.deepEqual(storyOf(model).filter((line) => ["tokensBefore", "model", "thinking"].includes(line.field)).map((line) => [line.field, line.value]), [["model", "zai/glm-5.3"]]);
+    const thinking = ev("ev-t", "thinking_change", { thinking: "high" });
+    assert.deepEqual(storyOf(thinking).filter((line) => ["tokensBefore", "model", "thinking"].includes(line.field)).map((line) => [line.field, line.value]), [["thinking", "high"]]);
+    // A value on the wrong kind never leaks in: the protocol only sets it for its own kind.
+    assert.equal(storyOf(ev("ev-x", "message", { tokensBefore: 5 })).some((line) => line.field === "tokensBefore"), false);
+  });
+
+  test("storyText is one `field: value` line per field, with no copy of its own", () => {
+    const text = storyText(ev("ev-1", "tool", { toolName: "read" }));
+    const lines = text.split("\n");
+    assert.deepEqual(lines.map((line) => line.split(":")[0]), storyOf(ev("ev-1", "tool", { toolName: "read" })).map((line) => line.field));
+    assert.ok(lines.includes("toolName: read"));
+    assert.ok(!/^(Copy|Step|Started at)/.test(lines[0]!), "the copy carries no interface words");
   });
 });

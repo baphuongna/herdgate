@@ -243,11 +243,23 @@
   padding-block: 0;
   padding-inline: var(--hv-space-md) var(--hv-space-sm);
 }
-:is(.hv-dialog, .hv-sheet) :is(.ui-dlgc__title, .ui-dlgc__desc) {
+/* The title is a name and stays one line. The description is a sentence, and a sentence cut to an
+ * ellipsis says nothing: the link chooser's reason ("The link does not name its host, and another host
+ * could hold a pane with the same name.") measured 547 px in a 492 px head on a desk and a 322 px head
+ * on a phone — cut at both. It wraps to two lines and only then ellipsises. */
+:is(.hv-dialog, .hv-sheet) .ui-dlgc__title {
   line-height: 1.2;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+:is(.hv-dialog, .hv-sheet) .ui-dlgc__desc {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  line-height: 1.2;
+  overflow: hidden;
 }
 :is(.hv-dialog, .hv-sheet) .ui-dlgc__body {
   padding: var(--hv-space-md);
@@ -255,7 +267,11 @@
 :is(.hv-dialog, .hv-sheet) .ui-dlgc__body + .ui-dlgc__foot,
 :is(.hv-dialog, .hv-sheet) .ui-dlgc__foot {
   min-height: 52px;
-  padding: 0 var(--hv-space-md);
+  /* The 52 px is the *band*, and the vendor's own 16 px below the buttons is what holds them off the
+     panel's edge. Written as `padding: 0 16px` the shorthand wiped that block padding: measured, every
+     dialog's actions landed 4 px from the bottom edge, and on a 390 px Sheet 4 px from the *screen* edge
+     under a home indicator (Diagnostics' four buttons, two rows, at y 820–844 of an 844 frame). */
+  padding: 0 var(--hv-space-md) var(--hv-space-md);
 }
 :is(.hv-dialog, .hv-sheet) .ui-dlgc__close {
   width: var(--hv-kit-touch);
@@ -282,6 +298,30 @@
   }
   :is(.hv-dialog, .hv-sheet) [data-testid="s3e-guide-done"]::before { background: var(--aui-primary); }
   :is(.hv-dialog, .hv-sheet) [data-testid="s3e-guide-skip"]:hover::before { background: var(--ui-btnc-wash); }
+}
+/* A bottom sheet's actions sit above the home bar, not on it: the sheet is the one dialog whose foot
+ * touches the frame's bottom edge, so it keeps the vendor's safe-area room (the vendor wrote
+ * `max(16px, env(safe-area-inset-bottom))` in its container query; the kit rule above outranks it). */
+/* Five classes' worth of specificity: the foot rules above are three and would otherwise win. */
+:is(.hv-dialog, .hv-sheet).hv-sheet .ui-dlgc__foot,
+:is(.hv-dialog, .hv-sheet).hv-sheet .ui-dlgc__body + .ui-dlgc__foot {
+  padding-block-end: max(var(--hv-space-md), env(safe-area-inset-bottom));
+}
+/* The hint row: its own line under the buttons, quiet, left-aligned (the buttons keep the right). */
+.hv-dialog__hints {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--hv-space-2xs) var(--hv-space-sm);
+  padding-block-start: var(--hv-space-2xs);
+}
+.hv-dialog__hint {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--hv-space-2xs);
+  font-size: 0.6875rem;
+  color: var(--aui-muted);
 }
 .hv-dialog__side {
   display: flex;
@@ -559,8 +599,11 @@
   display: grid;
   gap: var(--hv-space-xs);
 }
+/* No margin of its own between siblings: the container that lays sections out owns the rhythm, and the
+ * additive version measured 48 px between Settings blocks (24 from the body's gap + 24 from here) while
+ * the scale's largest step is 24. A section still spaces itself from anything nested inside it. */
 .hv-settings-section + .hv-settings-section {
-  margin-block-start: var(--hv-space-lg);
+  margin-block-start: 0;
 }
 .hv-settings-section__head {
   display: flex;
@@ -1110,3 +1153,336 @@
     white-space: nowrap;
   }
 }
+
+/* ---- recipe 26: SettingsSkeleton — the Settings page's own shape while its chunk is on the wire.
+ * The page asks for the same 80dvh the settled panel is capped at (s8.css: `max-height: min(80dvh, 100%)`),
+ * so the dialog does not grow from a 64 px bar into 700 px when the chunk lands. Measured at 1440×900,
+ * before → after: panel 64 → 720 px, its top edge 424 → 90 px against the settled 90–97 px. */
+/* Two classes: `settings4.css` sets `min-height: 0` on `.hv-set4` and is loaded after this file. */
+.hv-set4.hv-setsk {
+  min-block-size: 80dvh;
+  block-size: 80dvh;
+  inline-size: 900px;
+  max-inline-size: 100%;
+}
+/* A phone's Settings is the 70dvh sheet: the page fills the body it is given, never the desktop cap. */
+@media (max-width: 767px) {
+  .hv-set4.hv-setsk {
+    inline-size: auto;
+    min-block-size: 100%;
+    block-size: 100%;
+  }
+}
+.hv-setsk .hv-set4-nav__item { pointer-events: none; }
+.hv-setsk__head {
+  display: block;
+  width: 22%;
+  height: 11px;
+  border-radius: var(--aui-radius-sm);
+  background: var(--aui-subtle);
+}
+.hv-setsk__line {
+  display: block;
+  width: 60%;
+  height: 11px;
+  border-radius: var(--aui-radius-sm);
+  background: var(--aui-subtle);
+}
+.hv-setsk__line[data-width="34%"] { width: 34%; }
+.hv-setsk__line[data-width="38%"] { width: 38%; }
+.hv-setsk__line[data-width="44%"] { width: 44%; }
+.hv-setsk__line[data-width="48%"] { width: 48%; }
+.hv-setsk__line[data-width="52%"] { width: 52%; }
+.hv-setsk__line[data-width="56%"] { width: 56%; }
+/* The grey control keeps the real control's box, so nothing moves when it is replaced. */
+.hv-setsk__ghost {
+  display: block;
+  border-radius: var(--aui-radius-sm);
+  background: var(--aui-subtle);
+  block-size: 24px;
+  inline-size: 150px;
+}
+.hv-setsk__ghost[data-shape="actions"] { block-size: 38px; inline-size: 170px; }
+.hv-setsk__ghost[data-shape="number"] { block-size: 28px; inline-size: 105px; }
+.hv-setsk__ghost[data-shape="switch"] { block-size: 24px; inline-size: 44px; }
+.hv-setsk__ghost[data-shape="segmented"][data-long] { inline-size: 177px; }
+
+/* ---- recipe 17 (danger gate): the confirm dialog asks for the word before its button unlocks.
+ * Measured against the same dialog without the gate: the body grows by the field's 28 px + 4 px
+ * gap + the state line's 16 px, and the safe button keeps the focus (AlertDialog's own rule). */
+.hv-confirm-gate {
+  display: grid;
+  gap: var(--hv-space-2xs);
+}
+.hv-confirm-gate__label {
+  font-size: 0.8125rem;
+  color: var(--aui-ink);
+}
+.hv-confirm-gate__state {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--aui-muted);
+}
+.hv-confirm-gate__state[data-open] { color: var(--aui-primary); }
+
+/* Hàng dữ liệu của recipe dưới một nút (agent-tasks' hình): vòng kiểm, "cần bạn", nhánh/commit/báo cáo.
+   Chỉ những gì `SubagentNode` mang theo — không bước, không thanh thời gian (xem SubagentTree.tsx). */
+/* Mác chữ cái của vendor là 10 px; UX1/G75 giữ sàn 11 px cho mọi text leaf, và ô 22 px vẫn đủ chỗ cho
+   hai chữ ở 11 px. Chỉ đụng biến của chính thành phần này, không sửa vendor/. */
+.hv-subagent-tree .ui-agtc__avatar { font-size: var(--hv-text-label); }
+.hv-agt-check-row { display: flex; align-items: center; gap: var(--hv-space-2xs); min-width: 0; font-size: var(--hv-text-label); line-height: 1rem; color: var(--ui-agtc-text); font-variant-numeric: tabular-nums; }
+.hv-agt-check { flex: none; color: var(--aui-success, #2f9e6a); }
+.hv-agt-check[data-bad] { color: var(--aui-danger); }
+.hv-agt-check-row__text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hv-agt-needs { flex: none; padding: 0 var(--hv-space-2xs); border-radius: calc(var(--aui-radius-sm, 5px) - 2px); background: var(--ui-agtc-warn-bg); font-weight: 500; color: var(--ui-agtc-warn-fg); }
+.hv-agt-facts { display: flex; flex-wrap: wrap; gap: var(--hv-space-3xs) var(--hv-space-xs); margin: 0; min-width: 0; font-size: var(--hv-text-label); line-height: 1rem; color: var(--ui-agtc-muted); }
+.hv-agt-fact { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.hv-agt-fact__key { color: var(--ui-agtc-faint); }
+/* Một dòng không đủ chỗ trên phone: nhánh cắt bằng ellipsis thay vì đẩy thẻ rộng ra. */
+.hv-agt-facts > .hv-agt-fact:first-child { max-width: 100%; }
+
+/* ---- recipe 25: ItemDocs (2026-12-10, Catalog docs) — a reading column of sections: the kit heading above its
+   hairline, an action at the end of that line, then bullets, key chips, a code block or a props table. The column is
+   a size container, so the table and the key lines stack by the column's own width — a phone, or the Catalog's narrow
+   docs column — whatever the viewport is. */
+.hv-docs {
+  container: hv-docs / inline-size;
+  display: grid;
+  gap: var(--hv-space-sm);
+  min-width: 0;
+  font-size: var(--hv-text-md);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  text-wrap: pretty; /* prose: no orphaned last word (where the browser knows how) */
+}
+.hv-docs__section {
+  display: grid;
+  gap: var(--hv-space-xs);
+  min-width: 0;
+}
+.hv-docs__head {
+  display: flex;
+  /* Centered: the action (Copy, 28 fine / 44 coarse) is often taller than the heading with its hairline. */
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--hv-space-xs);
+}
+.hv-docs__head .hv-sechead {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+.hv-docs code {
+  font-family: var(--aui-font-mono, ui-monospace, monospace);
+  font-size: 0.92em;
+}
+.hv-docs__list {
+  display: grid;
+  gap: var(--hv-space-2xs);
+  margin: 0;
+  padding-left: 1.15em;
+}
+.hv-docs__list > li::marker {
+  color: var(--aui-muted);
+}
+.hv-docs__list .hv-docs__ref {
+  margin-left: var(--hv-space-2xs);
+  vertical-align: middle;
+}
+.hv-docs__list--keys {
+  list-style: none;
+  padding-left: 0;
+}
+.hv-docs__list--keys > li {
+  display: grid;
+  grid-template-columns: minmax(7rem, auto) minmax(0, 1fr);
+  gap: var(--hv-space-xs);
+  align-items: baseline;
+}
+.hv-docs__keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--hv-space-3xs) var(--hv-space-2xs);
+}
+.hv-docs__combo {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--hv-space-2xs);
+}
+.hv-docs__slash {
+  color: var(--aui-muted);
+}
+.hv-docs__linetext {
+  min-width: 0;
+}
+.hv-docs__code {
+  max-height: 26rem;
+  margin: 0;
+  padding: var(--hv-space-sm);
+  overflow: auto;
+  border: 1px solid var(--aui-border);
+  border-radius: var(--aui-radius);
+  background: var(--aui-subtle);
+  font-family: var(--aui-font-mono, ui-monospace, monospace);
+  font-size: var(--hv-text-sm);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  tab-size: 2;
+}
+.hv-docs__note {
+  margin: 0;
+  font-size: var(--hv-text-sm);
+  color: var(--aui-muted);
+}
+.hv-docs__refs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--hv-space-2xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.hv-docs__ref,
+.hv-docs__copy {
+  border: 1px solid var(--aui-border-strong);
+  background: transparent;
+  color: var(--aui-ink);
+  font: inherit;
+  font-size: var(--hv-text-sm);
+  cursor: pointer;
+}
+.hv-docs__ref:hover,
+.hv-docs__copy:hover {
+  background: var(--aui-subtle);
+}
+.hv-docs__ref:focus-visible,
+.hv-docs__copy:focus-visible,
+.hv-docs__code:focus-visible {
+  outline: 2px solid var(--aui-focus);
+  outline-offset: 2px;
+}
+.hv-docs__ref {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--hv-space-3xs);
+  min-height: var(--hv-kit-chip);
+  padding: 0 var(--hv-space-sm) 0 var(--hv-space-2xs);
+  border-radius: 999px;
+}
+.hv-docs__copy {
+  min-height: var(--hv-kit-touch);
+  padding: 0 var(--hv-space-xs);
+  border-radius: var(--aui-radius-sm);
+}
+.hv-docs__props {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--hv-text-sm);
+}
+.hv-docs__props th,
+.hv-docs__props td {
+  padding: var(--hv-space-2xs) var(--hv-space-sm) var(--hv-space-2xs) 0;
+  border-bottom: 1px solid var(--aui-border);
+  text-align: left;
+  vertical-align: top;
+}
+.hv-docs__props th {
+  font-size: var(--hv-text-micro);
+  font-weight: 600;
+  color: var(--aui-muted);
+  white-space: nowrap;
+}
+/* Every column named and sized; the description takes what is left (O7: a text table says its columns). */
+.hv-docs__props th:nth-child(1) { width: 21%; }
+.hv-docs__props th:nth-child(2) { width: 27%; }
+.hv-docs__props th:nth-child(3) { width: 18%; }
+.hv-docs__none {
+  color: var(--aui-muted);
+}
+@container hv-docs (max-width: 519px) {
+  .hv-docs__list--keys > li {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--hv-space-3xs);
+  }
+  /* One block per prop: its name leads, every other cell names itself. */
+  .hv-docs__props thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .hv-docs__props tr {
+    display: grid;
+    /* A label sits 6 px under the value before it and 1 px over its own: each cell reads as one pair. */
+    gap: 6px;
+    padding-block: var(--hv-space-xs);
+    border-bottom: 1px solid var(--aui-border);
+  }
+  .hv-docs__props td {
+    display: block;
+    padding: 0;
+    border: 0;
+  }
+  .hv-docs__props td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 1px;
+    font-size: var(--hv-text-micro);
+    font-weight: 600;
+    color: var(--aui-muted);
+  }
+  .hv-docs__props td:first-child::before {
+    display: none;
+  }
+}
+/* The recipe's visually hidden text (`.ui-kbdc__sr`: the spoken "or" between two key chips, the table's caption) is
+   `position: absolute` with nothing positioned above it inside the Catalog's scroll area: its containing block was the
+   page, so it escaped the scroller's clip and, placed where it would have been in flow — deep in the documentation —
+   made the whole document scrollable past the shell (measured 11/12/2026: scrollHeight 900 → 1 989 at 1440×900, and
+   a document scrollbar that narrowed the columns by 6 px the moment the documentation landed). */
+.hv-docs {
+  position: relative;
+}
+/* ---- recipe ChangeStat: `change-summary` (T1) re-rhythmed to one kit row. The vendor surface is a
+   480 px card with a 44 px head and 48 px rows, made to stand alone on a page; above a diff it would take
+   a third of the scroll box. Structure stays (trend mark, label/value pair, reversed under 400 px), the
+   card does not: transparent, no shadow, one row tall, and the head's own spacing pulled to the kit's. */
+.hv-changestat { min-width: 0; }
+.hv-changestat .hv-changestat__card.ui-csc {
+  width: 100%;
+  max-width: none;
+  background: transparent;
+  box-shadow: none;
+  border-radius: 0;
+  font-family: inherit;
+  font-size: round(var(--hv-text-label), 1px);
+  line-height: var(--hv-kit-row);
+  color: inherit;
+}
+.hv-changestat .ui-csc__head {
+  display: none;
+}
+.hv-changestat .ui-csc__list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--hv-space-3xs) var(--hv-space-md);
+}
+.hv-changestat .ui-csc__row {
+  grid-template-columns: auto auto;
+  gap: var(--hv-space-2xs);
+  min-height: var(--hv-kit-row);
+  padding: 0;
+  border-top: 0;
+  animation: none;
+}
+.hv-changestat .ui-csc__label { font-weight: 400; color: var(--aui-muted); }
+.hv-changestat .ui-csc__change { gap: var(--hv-space-3xs); font-variant-numeric: tabular-nums; }
+.hv-changestat .ui-csc__trend { width: 1rem; height: 1rem; border-radius: var(--hv-space-2xs); }
+.hv-changestat .ui-csc__trend svg { width: 10px; height: 10px; }
+/* The title the caller passes names the line for assistive tech; it is not a second heading on screen —
+   the panel above already says which file this is. */
+@media (prefers-reduced-motion: reduce) { .hv-changestat .ui-csc__row { animation: none; } }

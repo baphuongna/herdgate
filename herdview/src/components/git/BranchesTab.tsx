@@ -6,9 +6,8 @@
  *   hiện trong toast và tab Changes thấy nhóm Xung đột + nút Huỷ merge.
  */
 import { useState } from "react";
-import { TreeView, type TreeNode } from "@tavrix/components/tree-view/index";
-import "@tavrix/components/tree-view/index.css";
-import { ConfirmDialog, Empty } from "@/components/kit";
+import { Check, Ellipsis, GitMerge, Trash2 } from "lucide-react";
+import { ConfirmDialog, Empty, Menu, Row, RowAction, SectionHeader, type MenuGroup } from "@/components/kit";
 import { useT } from "@/lib/i18n";
 import { branchProblem, splitBranches } from "@/lib/client/git";
 import { isBranchName, readGitBranches, readGitStashes, type GitBranch } from "@/lib/protocol/git";
@@ -52,32 +51,68 @@ function Branches({ path, canAct, busy, run, branches }: Props & { branches: Git
   const [allowMergeCommit, setAllowMergeCommit] = useState(false);
   const current = branches.find((branch) => branch.current) ?? null;
   const selected = branches.find((branch) => branch.name === picked) ?? null;
-  const node = (branch: GitBranch): TreeNode => ({
-    id: branch.name,
-    label: branch.name,
-    icon: branch.current ? <span className="hv-git-current" aria-label={t("git.branches.current")}>●</span> : undefined,
-    meta: <span className="hv-git-dir">{[
-      branch.ahead || branch.behind ? t("git.aheadBehind", { ahead: branch.ahead, behind: branch.behind }) : "",
-      age(branch.at),
-    ].filter(Boolean).join(" · ")}</span>,
-  });
-  const items: TreeNode[] = [
-    { id: "group:local", label: t("git.branches.local"), meta: <span className="hv-git-count">{local.length}</span>, children: local.map(node) },
-    ...(remote.length > 0 ? [{ id: "group:remote", label: t("git.branches.remote"), meta: <span className="hv-git-count">{remote.length}</span>, children: remote.map(node) }] : []),
-  ];
   const doIt = (label: string, method: "git.checkout" | "git.merge", params: Record<string, unknown>) =>
     void run(label, () => gitCall(session, method, path, params)).then((raw) => report.ok(raw, label), report.fail);
+
+  // A branch is a row (kit Row: 26 px fine / 40 px coarse, one button); its actions are siblings of that
+  // button, never nested inside it (RowAction), and a ⋯ menu carries the rest for a thumb (§14 A4).
+  const actionsOf = (branch: GitBranch): MenuGroup[] => {
+    const switchable = !branch.current && branch.remote === null;
+    return [
+      {
+        entries: [
+          switchable ? { label: t("git.branches.checkout"), icon: <Check size={13} aria-hidden="true" />, disabled: busy !== null, onSelect: () => doIt(t("git.branches.checkout"), "git.checkout", { branch: branch.name }) } : null,
+          !branch.current && current ? { label: t("git.branches.merge"), icon: <GitMerge size={13} aria-hidden="true" />, disabled: busy !== null, onSelect: () => { setAllowMergeCommit(false); setMerge({ source: branch, target: current }); } } : null,
+        ],
+      },
+      {
+        entries: switchable ? [{ label: t("git.branches.delete"), icon: <Trash2 size={13} aria-hidden="true" />, danger: true, disabled: busy !== null, onSelect: () => { setForce(false); setRemove(branch); } }] : [],
+      },
+    ];
+  };
+
+  const rowOf = (branch: GitBranch) => (
+    <li key={branch.name}>
+      <Row
+        label={branch.name}
+        selected={picked === branch.name}
+        // The word goes into the row's own second reading: Row's glyph words are the pane lanes, and "done"
+        // for the branch you are on would be a different sentence than "current".
+        meta={[branch.current ? t("git.branches.current") : "", branch.ahead || branch.behind ? t("git.aheadBehind", { ahead: branch.ahead, behind: branch.behind }) : "", age(branch.at)].filter(Boolean).join(" \u00b7 ")}
+        onPick={() => setPicked(branch.name)}
+        testId="git-branch-row"
+        actions={canAct && !branch.current && branch.remote === null ? (
+          <>
+            <RowAction label={t("git.branches.checkout")} icon={<Check size={14} aria-hidden="true" />}
+              onSelect={() => doIt(t("git.branches.checkout"), "git.checkout", { branch: branch.name })} testId="git-branch-checkout" />
+            <Menu
+              label={t("git.branches.actionsFor", { name: branch.name })}
+              groups={actionsOf(branch)}
+              trigger={({ triggerProps }) => (
+                <button {...triggerProps} type="button" className="hv-row__action" aria-label={t("git.branches.actionsFor", { name: branch.name })} data-testid="git-branch-menu">
+                  <Ellipsis size={14} aria-hidden="true" />
+                </button>
+              )}
+            />
+          </>
+        ) : undefined}
+      />
+    </li>
+  );
+
   return (
     <div className="hv-git-side">
       {branches.length === 0 ? <Empty message={t("git.branches.empty")} /> : (
-        <TreeView items={items} defaultExpanded={["group:local"]} selected={picked} onSelect={(id) => { if (!id.startsWith("group:")) setPicked(id); }} aria-label={t("git.branches.aria")} />
-      )}
-      {selected && canAct && (
-        <div className="hv-git-row" data-testid="git-branch-actions">
-          {!selected.current && selected.remote === null && <Btn tone="primary" disabled={busy !== null} onClick={() => doIt(t("git.branches.checkout"), "git.checkout", { branch: selected.name })}>{t("git.branches.checkout")}</Btn>}
-          {!selected.current && <Btn disabled={busy !== null || !current} onClick={() => { if (current) { setAllowMergeCommit(false); setMerge({ source: selected, target: current }); } }}>{t("git.branches.merge")}</Btn>}
-          {!selected.current && selected.remote === null && <Btn tone="danger" disabled={busy !== null} onClick={() => { setForce(false); setRemove(selected); }}>{t("git.branches.delete")}</Btn>}
-        </div>
+        <>
+          <SectionHeader label={t("git.branches.local")} count={local.length} testId="git-branches-local" />
+          <ul className="hv-git-rows" role="list" aria-label={t("git.branches.local")} data-testid="git-branch-list">{local.map(rowOf)}</ul>
+          {remote.length > 0 && (
+            <>
+              <SectionHeader label={t("git.branches.remote")} count={remote.length} testId="git-branches-remote" />
+              <ul className="hv-git-rows" role="list" aria-label={t("git.branches.remote")}>{remote.map(rowOf)}</ul>
+            </>
+          )}
+        </>
       )}
       {selected?.subject && <p className="hv-git-note">{selected.subject}</p>}
       {canAct ? <NewBranch path={path} branches={branches} busy={busy} run={run} /> : <ReadOnlyNote />}

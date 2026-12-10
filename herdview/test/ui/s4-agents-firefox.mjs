@@ -138,7 +138,8 @@ const contrast = (page, theme) => page.eval(async (theme) => {
   return fails;
 }, theme);
 const FILTER = '[data-testid="agents4-filter"]';
-/** Opens the filter card from its trigger the way a person does: the card is a popover in the top layer. */
+const LANES = '[data-testid="agents4-lanes"]';
+/** Opens the facet card from its trigger the way a person does: the card is a popover in the top layer. */
 const openFilter = async (page) => {
   await page.click(`${FILTER} .hv-filter-menu__trigger`);
   await page.until((sel) => {
@@ -153,13 +154,16 @@ const closeFilter = async (page) => {
   await page.key("\uE00C");
   await page.until((sel) => !document.querySelector(`${sel} .ui-fmc`) && document.activeElement?.matches(`${sel} .hv-filter-menu__trigger`), "Escape closed the filter card and returned the focus to its trigger", 4000, FILTER);
 };
-/** Toggles one option of the filter menu ("Needs you", "Running", "Done" in the State group). */
-const toggleFilter = (page, label) => page.eval((word) => {
-  const option = [...document.querySelectorAll('[data-testid="agents4-filter"] .ui-fmc__option')]
-    .find((el) => el.querySelector(".ui-fmc__option-label")?.textContent.trim() === word);
-  if (!option) throw new Error(`No filter option ${word}`);
+/** Picks one lane on the board's lane filter (the radiogroup with its numbers, mission-control's model). */
+const pickLane = (page, label) => page.eval((word) => {
+  const option = [...document.querySelectorAll('[data-testid="agents4-lanes"] .ui-segc__opt')]
+    .find((el) => el.querySelector(".ui-segc__label")?.textContent.trim() === word);
+  if (!option) throw new Error(`No lane ${word}`);
   option.click();
 }, label);
+/** Every lane of the filter as drawn: its word and the number beside it. */
+const laneChips = (page) => page.eval(() => [...document.querySelectorAll('[data-testid="agents4-lanes"] .ui-segc__opt')]
+  .map((el) => ({ label: el.querySelector(".ui-segc__label")?.textContent.trim() ?? "", count: el.querySelector(".ui-segc__count")?.textContent.trim() ?? "", checked: el.getAttribute("aria-checked") === "true" })));
 /** Drops every filter through the menu's own "Clear all" (disabled when nothing is picked). */
 const clearFilter = (page) => page.eval(() => {
   const clear = document.querySelector('[data-testid="agents4-filter"] .ui-fmc__clear');
@@ -243,21 +247,88 @@ try {
     assert.equal(cardShape.actionsShown, 0, "no Approve/Reject on a waiting card");
     // Dropped: the 26 px row height — cards are the vendor board's, not kit rows (the Machines row keeps it, below).
 
-    step("filter keyboard");
-    // The card opens from the toolbar's trigger at the vendor card's own width (it used to collapse to
-    // 0 px inline, 285 px tall: unreachable, and it pushed the board down — blueprint §14 C2).
+    step("lane filter");
+    // The board's primary control is a radiogroup of lanes with their numbers (blocks/mission-control): one
+    // filter state governs the board, the summary line and the chips. Every lane is offered, empty ones too —
+    // "Finished 0" is a fact about the board, not a missing row.
+    const chips = await laneChips(page);
+    assert.deepEqual(chips.map(({ label }) => label), ["All", "Needs you", "Running", "Finished", "Idle", "Unknown"], `the lane filter's words: ${JSON.stringify(chips)}`);
+    const laneTotal = chips.slice(1).reduce((n, chip) => n + Number(chip.count), 0);
+    assert.equal(Number(chips[0].count), 7, `"All" counts every card: ${JSON.stringify(chips)}`);
+    assert.equal(laneTotal, 7, `each card is counted in exactly one lane: ${JSON.stringify(chips)}`);
+    assert.equal(chips[0].checked, true, "every lane is shown at first");
+    // One lane at a time, and the toolbar's count follows it: the board hides what the lane does not hold.
+    await pickLane(page, "Needs you");
+    await cards(page, 2, "the lane keeps the two waits");
+    assert.equal(await page.eval(() => window.localStorage.getItem("herdview.pref.s9.agents.filter")), JSON.stringify(["state\u0000waiting"]), "the lane filter is the same per-device preference, in the lane's id (D05)");
+    assert.equal(await text(page, ".hv-a4-count"), "2 of 7", "the toolbar says how many the lane keeps");
+    assert.deepEqual((await laneChips(page)).find(({ checked }) => checked), { label: "Needs you", count: "2", checked: true }, "the picked lane reads as picked, with its number");
+    await pickLane(page, "All");
+    await cards(page, 7, "All shows every card again");
+    assert.equal(await text(page, ".hv-a4-count"), "", "no count while nothing is filtered");
+
+    step("sub-nav (grouped, counted)");
+    // Learn agent-activity/agent-layout: the nav groups its items and puts a number on the one that has a
+    // source to count. The three ways to read this screen are one labelled group — Board · List · Subagents —
+    // and only Subagents carries a number, because only Subagents has a list nothing else counts.
+    const nav = () => page.eval(() => {
+      const root = document.querySelector('[data-testid="agents4-subnav"]');
+      const group = root?.querySelector(".ui-segc__track");
+      const opts = [...(root?.querySelectorAll(".ui-segc__opt") ?? [])];
+      return {
+        label: root?.querySelector(".hv-a4-subnav__label")?.textContent ?? null,
+        role: group?.getAttribute("role") ?? null,
+        name: group?.getAttribute("aria-label") ?? null,
+        words: opts.map((el) => el.querySelector(".ui-segc__label")?.textContent ?? ""),
+        counts: opts.map((el) => el.querySelector(".ui-segc__count")?.textContent ?? null),
+        picked: opts.filter((el) => el.getAttribute("aria-selected") === "true").map((el) => el.querySelector(".ui-segc__label")?.textContent),
+        tabStops: opts.filter((el) => el.tabIndex === 0).length,
+      };
+    });
+    const onBoard = await nav();
+    assert.equal(onBoard.label, "View", "the group names itself in words, not by position");
+    assert.equal(onBoard.role, "tablist", "one tablist, so exactly one tab is picked");
+    assert.deepEqual(onBoard.words, ["Board", "List", "Subagents"], `the three ways, in that order: ${JSON.stringify(onBoard.words)}`);
+    // Not yet read: no number on Subagents. A board/list pair counts nothing (the board counts itself), and a
+    // tree nobody has opened has not answered. Unknown is not 0.
+    assert.deepEqual(onBoard.counts, [null, null, null], `no number before a source answers: ${JSON.stringify(onBoard.counts)}`);
+    assert.deepEqual(onBoard.picked, ["Board"]);
+    assert.equal(onBoard.tabStops, 1, "one Tab stop for the three ways, not three");
+    // The count appears only with the tree, and it is the tree's own list length.
+    await page.textClick("Subagents", '[data-testid="agents4-subnav"] .ui-segc__opt');
+    await page.until((sel) => document.querySelector(sel)?.querySelectorAll(".ui-segc__opt").length === 3 && !![...document.querySelectorAll(sel + " .ui-segc__opt")].find((el) => el.getAttribute("aria-selected") === "true" && el.querySelector(".ui-segc__label")?.textContent === "Subagents"), "the sub-nav follows the pick", 6000, '[data-testid="agents4-subnav"]');
+    // The host answers no agents in this fixture: the count is a REAL 0 (a list that was read), not "unknown".
+    await page.until((sel) => document.querySelector(sel)?.querySelector(".ui-segc__option-count, .ui-segc__count") !== null, "Subagents carries the number its list answered", 10_000, '[data-testid="agents4-subnav"]');
+    const inTree = await nav();
+    assert.deepEqual(inTree.counts, [null, null, "0"], `a read, empty list is 0 — and only on the tree: ${JSON.stringify(inTree.counts)}`);
+    assert.deepEqual(inTree.picked, ["Subagents"], "the group says which of the three is open");
+    // Back to the board: the number leaves with the tree. Nothing keeps a stale count.
+    await page.textClick("Board", '[data-testid="agents4-subnav"] .ui-segc__opt');
+    await page.until(() => !!document.querySelector('[data-testid="agents4-board"]'), "the board is back", 8000);
+    assert.deepEqual((await nav()).counts, [null, null, null], "the tree's number does not outlive the tree");
+    // List is the same board read as rows: the third way is a real way, not a label.
+    await page.textClick("List", '[data-testid="agents4-subnav"] .ui-segc__opt');
+    await page.until(() => document.querySelector('[data-testid="agents4-board"]')?.getAttribute("data-view") === "list", "List reads the same board as rows", 6000);
+    await cards(page, 7, "List keeps every card");
+    await page.textClick("Board", '[data-testid="agents4-subnav"] .ui-segc__opt');
+    await page.until(() => document.querySelector('[data-testid="agents4-board"]')?.getAttribute("data-view") === "board", "Board reads it as lanes again", 6000);
+
+    step("facet filter keyboard");
+    // The facet card (machine · space) opens from its trigger at the vendor card's own width (it used to
+    // collapse to 0 px inline, 285 px tall: unreachable, and it pushed the board down — blueprint §14 C2).
     assert.equal(await page.eval(() => !!document.querySelector('[data-testid="agents4-filter"] .ui-fmc')), false, "the card is not in the DOM until it is opened");
     assert.ok((await page.eval(() => document.querySelector('[data-testid="agents4-filter"] .hv-filter-menu__trigger').getBoundingClientRect().height)) >= 28, "the trigger is a real target");
     await openFilter(page);
-    // The filter menu is a keyboard list: ↓ from the State group's head reaches "Needs you", Enter picks it.
+    // The lanes are the LaneFilter's; the card carries the two facets that are genuinely multi-pick.
+    const heads = await page.eval(() => [...document.querySelectorAll('[data-testid="agents4-filter"] .ui-fmc__group-label')].map((el) => el.textContent.trim()));
+    assert.deepEqual(heads, ["Machine", "Space"], `the card's groups: ${JSON.stringify(heads)}`);
+    // The facet menu is a keyboard list: ↓ from the first group's head reaches its first option.
     await page.eval(() => document.querySelector('[data-testid="agents4-filter"] .ui-fmc__group-head')?.focus());
+    const firstFacet = await page.eval(() => [...document.querySelectorAll('[data-testid="agents4-filter"] .ui-fmc__option .ui-fmc__option-label')][0]?.textContent.trim() ?? null);
     await page.eval(() => document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true })));
-    await page.until(() => document.activeElement?.matches('.ui-fmc__option') && document.activeElement.textContent.trim() === "Needs you", "ArrowDown moved to the Needs you option", 4000);
+    await page.until((word) => document.activeElement?.matches('.ui-fmc__option') && document.activeElement.textContent.trim() === word, "ArrowDown moved to the first facet option", 4000, firstFacet);
     await page.eval(() => document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
     await page.until(() => document.activeElement?.getAttribute("aria-checked") === "true", "Enter picked the option", 4000);
-    await cards(page, 2, "the Needs you filter keeps the two waits");
-    assert.equal(await page.eval(() => window.localStorage.getItem("herdview.pref.s9.agents.filter")), JSON.stringify(["state\u0000waiting"]), "the filter is a per-device preference, in the lane's id (D05)");
-    assert.equal(await text(page, ".hv-a4-count"), "2 of 7", "the toolbar says how many are shown");
     await clearFilter(page);
     await cards(page, 7, "Clear all shows every card again");
     await closeFilter(page);
@@ -330,13 +401,11 @@ try {
     await page.textClick("Close details");
 
     step("filters and empties");
-    await openFilter(page);
-    await toggleFilter(page, "Running");
+    await pickLane(page, "Running");
     await cards(page, 1, "the running card");
-    assert.match(await text(page, BOARD), /hc busy/, "the Running filter holds the working card");
-    assert.equal(await text(page, ".hv-a4-count"), "1 of 7", "the toolbar counts what the filter keeps");
-    await clearFilter(page);
-    await closeFilter(page);
+    assert.match(await text(page, BOARD), /hc busy/, "the Running lane holds the working card");
+    assert.equal(await text(page, ".hv-a4-count"), "1 of 7", "the toolbar counts what the lane keeps");
+    await pickLane(page, "All");
     await cards(page, 7, "every card again");
     // Dropped: the Done tab's own empty state — Done is a lane now (idle is its own lane too since D05); a search that
     // matches nothing is this board's empty state, one sentence and one action.
@@ -384,8 +453,7 @@ try {
     await page.until(() => !document.querySelector(".ui-dmc__panel"), "Escape closed the menu", 4000);
 
     step("handled");
-    await openFilter(page);
-    await toggleFilter(page, "Needs you");
+    await pickLane(page, "Needs you");
     await cards(page, 3, "three waiting cards");
     await pickCard(page, "pi · hc same");
     await detailOpen(page);
@@ -403,8 +471,7 @@ try {
     hcState.get("same").status = "blocked";
     statusEvent("blocked");
     await page.until((sel) => /hc same/.test(document.querySelector(sel)?.innerText ?? ""), "a new wait is shown again", 8000, BOARD);
-    await clearFilter(page);
-    await closeFilter(page);
+    await pickLane(page, "All");
 
     step("machines row");
     // The machine inventory left this view: one row, one action, no host:port anywhere.

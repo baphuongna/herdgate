@@ -116,12 +116,16 @@ export function DataSection() {
         </SettingRow>
       </SettingsSection>
 
+      {/* Reset-all is the one action here with no way back (a cleared cache rebuilds itself), so it asks
+          for the word as well as a press — measured 10/12/2026: before this the dialog was two buttons. */}
       <ConfirmDialog
         open={confirm === "reset"}
         onOpenChange={(open) => { if (!open) setConfirm(null); }}
         title={t("set4.data.resetTitle")}
         description={t("set4.data.resetConfirm", { n: keys.length })}
         confirmLabel={t("set4.data.resetAll")}
+        typedIntent={t("set4.data.resetWord")}
+        typedIntentLabel={t("set4.data.resetType")}
         danger
         onConfirm={() => { resetAll(); setConfirm(null); }}
         testId="set4-data-reset-confirm"

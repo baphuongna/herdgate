@@ -15,12 +15,92 @@
   min-height: 0;
   border-right: 1px solid var(--aui-border);
 }
-.hv-files__sidebar {
+/* The head (screens/folder :25–29): where you are (the kit's crumbs), what the listing holds, and the two
+   controls that shape it — a trail line over a tool line, not a bare tree under one word. */
+.hv-files__head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--hv-space-xs);
+  padding: var(--hv-space-xs) var(--hv-space-sm);
+  border-bottom: 1px solid var(--aui-border);
+}
+.hv-files__title-row {
   display: flex;
   align-items: center;
   gap: var(--hv-space-3xs);
-  padding: var(--hv-space-xs) var(--hv-space-sm);
-  border-bottom: 1px solid var(--aui-border);
+  min-width: 0;
+}
+.hv-files__count {
+  flex: none;
+  font-size: var(--hv-text-micro);
+  color: var(--aui-muted);
+  font-variant-numeric: tabular-nums;
+}
+.hv-files__tools {
+  display: flex;
+  align-items: center;
+  gap: var(--hv-space-3xs);
+  min-width: 0;
+}
+.hv-files__search {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: var(--hv-space-3xs);
+  min-width: 0;
+  padding: 0 var(--hv-space-2xs);
+  border: 1px solid var(--aui-border);
+  border-radius: var(--aui-radius);
+  background: var(--aui-surface);
+  color: var(--aui-muted);
+}
+.hv-files__search:focus-within {
+  border-color: var(--aui-focus);
+  outline: 2px solid var(--aui-focus);
+  outline-offset: -1px;
+}
+.hv-files__search-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 1.5rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.8125rem;
+  outline: none;
+}
+.hv-files__search-input::-webkit-search-cancel-button { display: none; }
+.hv-files__search-clear {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 1.125rem;
+  height: 1.125rem;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--aui-muted);
+  cursor: pointer;
+}
+.hv-files__search-clear:hover { background: var(--aui-subtle); color: var(--aui-ink); }
+.hv-files__search-clear:focus-visible { outline: 2px solid var(--aui-focus); outline-offset: 0; }
+/* Coarse pointers get a 24 px clear target; the sort and the two glyph buttons already reach 44 px through
+   the shared `.hv-git-btn` coarse rule. */
+@media (pointer: coarse) {
+  /* A text field a thumb types into is a control, not a line of text: it takes the shell's 44 px like the
+     buttons beside it (measured before: 26 px tall next to two 44 px buttons). */
+  .hv-files__search { padding: 0 var(--hv-space-xs); min-height: var(--hv-frame); }
+  .hv-files__search-input { min-height: calc(var(--hv-frame) - 2px); }
+  .hv-files__search-clear { width: 1.5rem; height: 1.5rem; }
+}
+.hv-files__sort {
+  flex: none;
+  gap: var(--hv-space-3xs);
+  padding: 0 var(--hv-space-2xs);
+  font-size: var(--hv-text-micro);
 }
 .hv-files__tree { flex: 1; min-height: 0; overflow: auto; padding: var(--hv-space-3xs) 0; }
 .hv-files__new {
@@ -87,6 +167,13 @@
   outline: none;
 }
 .hv-code__input:focus-visible { box-shadow: inset 0 0 0 2px var(--aui-focus); }
+
+/* The tree's rows follow the kit's density (§7.2: 26 fine / 40 coarse), not the vendor's 28/36: the tree sits
+   inside a panel whose other rows are kit Rows, and a 36 px row on a phone is below the 44 px the shell gives
+   every other touch target there. Measured after: 26 px fine, 40 px coarse. */
+.hv-files .ui-tvc { --ui-tvc-h: var(--hv-row); }
+@media (pointer: coarse) { .hv-files .ui-tvc { --ui-tvc-h: var(--hv-row-touch); } }
+:root[data-touch="1"] .hv-files .ui-tvc { --ui-tvc-h: var(--hv-row-touch); }
 
 /* Màn hẹp: một cột — cây khi chưa mở file, editor (có nút về cây) khi đã mở. */
 @media (max-width: 720px) {

@@ -13,7 +13,7 @@ export { Segmented, type SegmentedProps, type SegmentOption } from "./Segmented.
 export { Picker, type PickerProps, type PickerItem, type PickerGroup, type PickerPrefix } from "./Picker.tsx";
 export { Menu, ContextMenu, type MenuProps, type ContextMenuProps } from "./Menu.tsx";
 export { orderMenuItems, type MenuItem, type MenuSeparator, type MenuEntry, type MenuGroup } from "./menu-items.ts";
-export { Dialog, DialogSurface, type DialogProps, type DialogSize } from "./Dialog.tsx";
+export { Dialog, DialogSurface, type DialogProps, type DialogSize, type DialogHint } from "./Dialog.tsx";
 export { Sheet, type SheetProps } from "./Sheet.tsx";
 export { Field, TextField, Select, Checkbox, type SelectOption, type FormFieldControlProps, type KitTextFieldProps, type KitSelectProps, type KitCheckboxProps } from "./Field.tsx";
 export { Composer, type ComposerProps } from "./Composer.tsx";
@@ -38,3 +38,8 @@ export { ViewSkeleton, type ViewSkeletonProps, type SkeletonView } from "./ViewS
 export { CommitList, commitKind, commitScope, authorHue, authorInitials, splitRefs, type CommitListProps, type CommitItem, type CommitKind, type CommitRefs } from "./CommitList.tsx";
 export { Crumbs, pathOf, type CrumbsProps } from "./Crumbs.tsx";
 export { WorthALook, type WorthRow, type WorthKind } from "./WorthALook.tsx";
+export { focusAfterRemove, focusRowAt, useReturnFocus } from "./Focus.ts";
+export { SettingsSkeleton, type SettingsSkeletonProps } from "./SettingsSkeleton.tsx";
+export { Keys, type KeysProps } from "./Keys.tsx";
+export { ItemDocs, DocSection, PropsTable, splitKeys, keyCombos, type ItemDocsProps, type ItemDocsData, type DocLine, type DocProp, type DocRef } from "./ItemDocs.tsx";
+export { ChangeStat, type ChangeStatProps } from "./ChangeStat.tsx";

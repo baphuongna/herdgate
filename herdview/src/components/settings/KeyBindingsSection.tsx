@@ -15,9 +15,11 @@ import { loadBindings, saveBindings, type Binding } from "@/lib/client/key-bindi
 import { subscribePrefs } from "@/lib/client/prefs";
 import { SHORTCUTS, SHORTCUT_GROUPS, type ShortcutInfo } from "@/lib/client/shortcuts";
 import { BindingRecorder } from "./BindingRecorder";
+import { useSaved } from "./shared";
 
 export function KeyBindingsSection() {
   const { t } = useT();
+  const saved = useSaved();
   // The live table: the parent store is `s3.bindings`, shared with the composer's own editor.
   const [bindings, setBindings] = useState<Binding[]>(loadBindings);
   const [note, setNote] = useState<string | null>(null);
@@ -26,7 +28,8 @@ export function KeyBindingsSection() {
   const update = useCallback((next: Binding[]) => {
     setBindings(next);
     saveBindings(next);
-  }, []);
+    saved("kb.heading");
+  }, [saved]);
 
   return (
     <div className="hv-s8-card" data-testid="s8-kb-section">

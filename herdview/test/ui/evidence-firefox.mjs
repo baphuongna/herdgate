@@ -76,6 +76,16 @@ const worker = {
     retirement: null, retiredBy: null, autoRetireAt: null, autoRetireHeld: null, retry: null, verdict: null, tree: { branch: "main", headAtStart: BASE, headAtEnd: HEAD, dirtyAtEnd: false },
     verification: { status: "verified", source: "attach", headSha: HEAD, headMatch: true, reportHash: HASH_R3, exit: 0, summary: summary(2, 0), findings: [] } },
 };
+// A second worker in the same pane, in another workflow, waiting for a permission: the tree's one
+// "Needs you" badge, and a node with no evidence (no ring). It answers no report, so the desktop steps
+// that read R3 are unaffected.
+const WAITER = "7c1d0000-0000-4000-8000-000000000009";
+const waiter = {
+  ...worker, id: WAITER, workflowId: "wf2", mode: "handoff", role: "handoff", status: "blocked", createdAt: T0 + 1000,
+  evidence: null, branch: null,
+  request: { id: "dddddddd-0000-4000-8000-000000000004", phase: "working", startedAt: T0 + 1000, outcome: null, errorClass: null, resetAt: null,
+    model: null, delivery: null, waiting: null, retirement: null, retiredBy: null, autoRetireAt: null, autoRetireHeld: null, retry: null, verdict: null, tree: null, verification: null },
+};
 const history = { events: [
   { at: T0, kind: "spawn", mode: "advisor", role: "advisor", profile: null },
   { at: T0 + 500, kind: "request", requestId: R0, current: false, endedAt: T0 + 900, phase: "settled", outcome: "reply" },
@@ -196,7 +206,7 @@ function fakeTui() {
       if (ask === 3) return { baseSha: MOVED, candidateSha: HEAD, text: "+DP-FOREIGN-PAIR-NEVER-DRAWN\n", truncated: false };
       return answer;
     }
-    if (method === "agents.list") return { online: true, workers: [worker] };
+    if (method === "agents.list") return { online: true, workers: [worker, waiter] };
     if (method === "agents.history") return history;
     if (method === "agents.report") {
       // R1's report is slow: it lands after a later, faster read of R3.
@@ -373,6 +383,51 @@ try {
   step("desktop: open Subagents and the worker");
   const { hc, tui, bridge, page } = await open(browser, "read", { width: 1440, height: 900 });
   await openSubagentsDesktop(page);
+  step("desktop: the tree draws only what agents.list carries — one check ring, 'Needs you' only where it waits, the branch and commit the source named, and one Tab stop for the whole tree");
+  // The fixture's one worker settled at R3 with `verification.summary {pass: 2, skipped: 0}` and a request
+  // tree: the ring counts 2 of 2, and the branch/commit come from `request.tree`, never from `worker.evidence`.
+  const tree = await page.eval(() => {
+    const root = document.querySelector('[data-testid="subagents-tree"]');
+    const worker = root.querySelector('.ui-agtc__node[data-clickable][data-depth="1"]');
+    return {
+      rings: [...root.querySelectorAll('.ui-agtc__node .hv-agt-check')].map((ring) => ({ label: ring.getAttribute("aria-label"), bad: ring.hasAttribute("data-bad") })),
+      counts: [...root.querySelectorAll('.hv-agt-check-row__text')].map((el) => el.textContent),
+      needs: [...root.querySelectorAll('.hv-agt-needs')].map((el) => el.textContent),
+      facts: [...worker.querySelectorAll('.hv-agt-fact')].map((el) => ({ kind: el.dataset.kind, text: el.textContent.trim(), title: el.getAttribute("title") })),
+      // No step list and no per-step time bars: `Subagent` has only `createdAt`, and the timeline is read on its own.
+      steps: root.querySelectorAll("ol, li, .hv-tl__bar, .hv-tl__list").length,
+      tabStops: [...root.querySelectorAll('.ui-agtc__node[data-clickable]')].map((node) => node.tabIndex).filter((value) => value === 0).length,
+      nodes: root.querySelectorAll('.ui-agtc__node[data-clickable]').length,
+    };
+  });
+  assert.deepEqual(tree.rings.map((ring) => ring.label), ["2/2", "2/2"], "the pane answers with its workers' evidence, and the worker with its own");
+  assert.deepEqual(tree.counts, ["2/2", "2/2"], "the number is the summary's pass over its total");
+  assert.deepEqual(tree.rings.filter((ring) => ring.bad), [], "nothing failed in the fixture: no red ring");
+  assert.deepEqual(tree.needs, ["Needs you"], "only the worker that waits carries the badge — its status word, not a second sentence");
+  assert.deepEqual(tree.facts.map((fact) => fact.kind), ["branch", "head", "report"], `only the facts the source named: ${JSON.stringify(tree.facts)}`);
+  assert.equal(tree.facts[0].text, "Branch main");
+  // The report hash here is the REQUEST's (R3's), cut for the row and whole in the title — not worker.evidence's.
+  assert.equal(tree.facts[2].title, HASH_R3);
+  assert.ok(!tree.facts.some((fact) => fact.title === HASH_OTHER), "worker.evidence's hash never reaches the row");
+  assert.equal(tree.facts[1].text, `Commit ${HEAD.slice(0, 7)}`, "the request's own headAtEnd, not worker.evidence's");
+  assert.equal(tree.facts[1].title, HEAD, "the whole sha in the title");
+  assert.equal(tree.steps, 0, "no steps and no time bars: agents.list carries neither");
+  assert.equal(tree.tabStops, 1, `one Tab stop for the whole tree, not one per node: ${tree.nodes} nodes, ${tree.tabStops} stops`);
+  assert.equal(tree.nodes, 3, "the pane, the settled advisor and the waiting handoff are all drawn");
+  // ↑ ↓ walk the nodes and move the one Tab stop with the focus; Home and End go to the ends.
+  await page.eval(() => document.querySelector('[data-testid="subagents-tree"] .ui-agtc__node[data-clickable]')?.focus());
+  const walk = async (key) => page.eval((k) => {
+    const root = document.querySelector('[data-testid="subagents-tree"]');
+    const at = document.activeElement;
+    at.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true }));
+    return { focus: document.activeElement === at ? "same" : (document.activeElement?.querySelector?.(".ui-agtc__name")?.textContent ?? null), stops: [...root.querySelectorAll('.ui-agtc__node[data-clickable]')].filter((node) => node.tabIndex === 0).length };
+  }, key);
+  const down = await walk("ArrowDown");
+  assert.equal(down.focus, "Advisor · 3f2a", `↓ moves the focus to the next node: ${JSON.stringify(down)}`);
+  assert.equal(down.stops, 1, "still exactly one Tab stop after moving");
+  assert.equal((await walk("Home")).focus, "Start pane · start", "Home goes to the first node (the pane, named by its terminal)");
+  await walk("End");
+  assert.equal(await page.eval(() => document.activeElement?.querySelector?.(".ui-agtc__name")?.textContent), "Handoff · 7c1d", "End goes to the last");
   await openDetail(page);
   await page.until(() => !!document.querySelector('aside[data-testid="subagents-panel"]'), "the detail is the side panel", 4000);
   await waitKind(page, "verified");
@@ -448,6 +503,52 @@ try {
   assert.deepEqual(lanes.lanes, [{ kind: "parent", edges: 6, unknown: 0 }, { kind: "worker", edges: 8, unknown: 0 }], "R3's three edges + three resumed on both lanes, the two taken_over on the worker's alone; no invented lane for the stranger");
   assert.ok(/handoffs by current holder/i.test(lanes.text) && lanes.text.includes("Parent received the message; not a verdict") && lanes.text.includes("Handoff link not confirmed") && lanes.text.includes("taken over to deadbeef") && lanes.text.includes("taken over from deadbeef"), `each unconfirmed takeover is said in its own direction: ${lanes.text.slice(0, 400)}`);
   assert.ok(!lanes.text.includes("retire") && !lanes.text.includes("parent pane is gone"), "nothing of R2's or R0's edges under R3");
+
+  step("desktop: a timeline step opens its own detail — every field the event carries, the place to read it again, Copy, and no invented input/output");
+  // The contract carries no message text (`src/lib/protocol/subagents.ts`): the panel shows the event's own
+  // fields and `detailRef`, and never parses the ref into words.
+  assert.equal(await page.eval(() => document.querySelector('[data-testid="timeline-step-panel"], [data-testid="timeline-step-sheet"]')), null, "no step is open until one is picked");
+  await page.click('[data-testid="timeline-events"] [data-event-id="ev-tool-bash"] .hv-tl__open');
+  await page.until(() => !!document.querySelector('[data-testid="timeline-step-panel"]'), "the step opens in a panel on a wide frame", 6000);
+  const stepState = await page.eval(() => {
+    const panel = document.querySelector('[data-testid="timeline-step-panel"]');
+    const story = [...panel.querySelectorAll('[data-testid="timeline-step-story"] > div')].map((row) => ({ field: row.dataset.field, label: row.querySelector("dt")?.textContent, value: row.querySelector("dd")?.textContent }));
+    return {
+      kind: panel.querySelector('[data-testid="timeline-step"]')?.dataset.kind,
+      status: panel.querySelector('[data-testid="timeline-step"]')?.dataset.status,
+      story,
+      ref: panel.querySelector('[data-testid="timeline-step-ref"]')?.textContent ?? null,
+      expanded: document.querySelector('[data-event-id="ev-tool-bash"] .hv-tl__open')?.getAttribute("aria-expanded"),
+      sheet: !!document.querySelector('[data-testid="timeline-step-sheet"]'),
+    };
+  });
+  assert.equal(stepState.kind, "tool");
+  assert.equal(stepState.status, "error", "the panel is the event's own: a failed call stays failed here");
+  assert.deepEqual(stepState.story.map((line) => line.field), ["eventId", "kind", "role", "toolName", "status", "startAt", "endAt", "durationMs", "parentEventId", "detailRef"], `every field the source sent, in one fixed order: ${JSON.stringify(stepState.story)}`);
+  const fieldValue = (name) => stepState.story.find((line) => line.field === name)?.value;
+  assert.equal(fieldValue("toolName"), "bash", "the tool's name as the source spelled it");
+  assert.equal(fieldValue("durationMs"), "500 ms", "a measured duration reads as a duration, not as raw ms");
+  assert.equal(fieldValue("detailRef"), "transcript.jsonl#ev-tool-bash", "the place to read it again, whole and unparsed");
+  assert.equal(stepState.ref, "transcript.jsonl#ev-tool-bash");
+  assert.equal(stepState.expanded, "true", "the row says it is the step that is open");
+  assert.equal(stepState.sheet, false, "no sheet on a wide frame");
+  // Copy takes the visible fields and nothing of the interface's own.
+  await page.eval(() => { globalThis.__copied = null; Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (text) => { globalThis.__copied = text; } } }); });
+  await page.click('[data-testid="timeline-step-panel"] section[aria-label="What this event carries"] .hv-step__copy');
+  const copied = await page.until(() => globalThis.__copied, "the copy lands", 4000);
+  assert.equal(copied.split("\n")[0], "eventId: ev-tool-bash", `the copy is the field list, not an interface sentence: ${copied.slice(0, 80)}`);
+  assert.ok(copied.includes("toolName: bash") && copied.includes("detailRef: transcript.jsonl#ev-tool-bash"));
+  // Moving to another step keeps one panel, and it is the new step's.
+  await page.click('[data-testid="timeline-events"] [data-event-id="ev-tool-long"] .hv-tl__open');
+  await page.until(() => document.querySelector('[data-testid="timeline-step"]')?.dataset.status === "running", "the panel follows the step that was picked", 4000);
+  const missing = await page.eval(() => [...document.querySelectorAll('[data-testid="timeline-step-story"] > div')].map((row) => row.dataset.field));
+  assert.deepEqual(missing.filter((field) => ["endAt", "durationMs"].includes(field)), [], "a running call has no end and no duration: neither field is drawn, not as 0 either");
+  assert.equal(await page.eval(() => document.querySelector('[data-event-id="ev-tool-bash"] .hv-tl__open')?.getAttribute("aria-expanded")), "false", "the earlier row says it is no longer the open step");
+  // Picking another request closes it: no event of R3 under R2's name.
+  await pick(page, R2);
+  await page.until(() => !document.querySelector('[data-testid="timeline-step-panel"]'), "the step closes with its request", 6000);
+  await pick(page, R3);
+  await waitStatus(page, TL, "ready");
   for (const theme of ["light", "dark"]) assert.deepEqual(await contrast(page, ".hv-ev--tl, .hv-ev--lanes", theme), [], `${theme}: timeline and lanes text ≥ 4.5:1`);
   if (shots) {
     // Shots are taken by scrolling the section into view here in the test only; the product never scrolls on its own.
@@ -617,10 +718,41 @@ try {
     await page.until(() => !!document.querySelector('[role="menu"] [role="menuitem"]'), "the app ⋯ opens", 4000);
     await page.textClick("Subagents", '[role="menuitem"]');
     await page.until(() => !!document.querySelector('[data-testid="subagents-tree"] .ui-agtc__node[data-clickable][data-depth="1"]'), "the subagents tree", 8000);
+    // The tree on a 390 px pane: the vendor's narrow layout, the drawn rows inside the card, both themes.
+    await page.until(() => [...document.querySelectorAll('[data-testid="subagents-tree"] .ui-agtc__node')].every((n) => getComputedStyle(n).animationName === "none" || n.getAnimations().every((a) => a.playState === "finished")), "the tree settled", 6000);
+    const treeFit = await page.eval(() => {
+      const root = document.querySelector("[data-testid=\"subagents-tree\"]");
+      const right = root.getBoundingClientRect().right;
+      return {
+        width: root.scrollWidth - root.clientWidth,
+        page: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        main: (document.querySelector("main")?.scrollWidth ?? 0) - (document.querySelector("main")?.clientWidth ?? 0),
+        wide: root.querySelector(".ui-agtc")?.hasAttribute("data-wide") ?? null,
+        ring: root.querySelector(".hv-agt-check")?.getAttribute("aria-label") ?? null,
+        needs: [...root.querySelectorAll(".hv-agt-needs")].map((el) => el.getBoundingClientRect().width > 0),
+        // A fact row is one line per fact and never drawn past the card's right edge.
+        facts: [...root.querySelectorAll(".hv-agt-fact")].map((el) => el.getBoundingClientRect().right <= right + 0.5),
+        past: [...root.querySelectorAll(".ui-agtc__node, .ui-agtc__top, .hv-agt-fact")].filter((el) => el.getBoundingClientRect().right > right + 0.5).length,
+        stops: [...root.querySelectorAll(".ui-agtc__node[data-clickable]")].filter((node) => node.tabIndex === 0).length,
+      };
+    });
+    assert.ok(treeFit.width <= 0 && treeFit.page <= 0 && treeFit.main <= 0, `nothing scrolls sideways in the tree: ${JSON.stringify(treeFit)}`);
+    assert.equal(treeFit.wide, false, "390 px: the vendor's narrow layout (cards down the pane, no side-by-side level)");
+    assert.equal(treeFit.ring, "2/2", "the ring's number is its accessible name on the phone too");
+    assert.deepEqual(treeFit.needs, [true], "one visible 'Needs you', on the worker that waits");
+    assert.deepEqual(treeFit.facts.filter((fits) => !fits), [], "no fact is drawn past the card's edge");
+    assert.equal(treeFit.past, 0, "no card or fact leaves the tree's box");
+    assert.equal(treeFit.stops, 1, "one Tab stop for the tree on the phone too");
+    for (const theme of ["light", "dark"]) {
+      const fails = await contrast(page, '[data-testid="subagents-tree"]', theme);
+      assert.deepEqual(fails, [], `${theme}: the tree's words clear 4.5:1`);
+    }
     await openDetail(page);
     await page.until(() => !!document.querySelector('[data-testid="subagents-detail-sheet"]') && !document.querySelector('aside[data-testid="subagents-panel"]'), "the phone detail is a sheet", 4000);
     await page.until(() => !!document.querySelector('[data-testid="evidence-tabs"] [role="tab"], [data-testid="evidence-tabs"] [role="radio"], [data-testid="evidence-tabs"] .ui-segc__opt'), "the Report | Evidence switch", 4000);
-    // Status + request id first: the picker sits above the switch and is a 44 px control.
+    // Status + request id first: the picker sits above the switch and is a 44 px control. The reply lands with
+    // the report, so the four boxes are compared only once all four exist (a loaded machine lands it later).
+    await page.until(() => !!document.querySelector('[data-testid="subagents-detail"] .hv-sa-reply'), "the anchored request's reply", 6000);
     const order = await page.eval(() => {
       const detail = document.querySelector('[data-testid="subagents-detail"]');
       const y = (sel) => detail.querySelector(sel)?.getBoundingClientRect().top ?? Infinity;
@@ -678,11 +810,41 @@ try {
     assert.ok(Object.values(overflowTimeline).every((n) => n <= 0), `nothing scrolls sideways on the Timeline tab: ${JSON.stringify(overflowTimeline)}`);
     assert.deepEqual(await smallControls(page, DETAIL), [], "every control on the Timeline tab is ≥ 44×44");
     for (const theme of ["light", "dark"]) assert.deepEqual(await contrast(page, ".hv-ev--tl, .hv-ev--lanes", theme), [], `${theme}: phone timeline and lanes text ≥ 4.5:1`);
-    if (shots) {
-      await writeFile(join(shots, "phone-390x740-timeline.png"), await page.screenshot());
-      await page.eval((sel) => document.querySelector(sel)?.scrollIntoView({ block: "start" }), LANES);
-      await writeFile(join(shots, "phone-390x740-lanes.png"), await page.screenshot());
-    }
+    step("phone: a step opens its detail in place under the timeline — fields, the transcript ref, Copy at 44×44, nothing sideways, no second modal to close");
+    assert.equal(await page.eval(() => document.querySelector('[data-testid="timeline-step-panel"]')), null, "no step is open until one is picked");
+    await page.click('[data-testid="timeline-events"] [data-event-id="ev-tool-read"] .hv-tl__open');
+    await page.until(() => !!document.querySelector('[data-testid="timeline-step-panel"]'), "the step opens under the row it belongs to", 6000);
+    const stepPanel = await page.eval(() => {
+      const panel = document.querySelector('[data-testid="timeline-step-panel"]');
+      const rows = document.querySelector('[data-testid="timeline-events"]');
+      const sheet = document.querySelector('[data-testid="subagents-detail-sheet"]');
+      const box = sheet?.querySelector(".ui-dlgc__content, .ui-dlgc__body, [class*='content']") ?? sheet;
+      const controls = [...panel.querySelectorAll("button")].filter((el) => el.getClientRects().length > 0).map((el) => { const r = el.getBoundingClientRect(); return { text: (el.innerText || el.getAttribute("aria-label") || "").trim().slice(0, 20), w: Math.round(r.width), h: Math.round(r.height) }; });
+      return {
+        kind: panel.querySelector('[data-testid="timeline-step"]')?.dataset.kind,
+        ref: panel.querySelector('[data-testid="timeline-step-ref"]')?.textContent ?? null,
+        fields: [...panel.querySelectorAll('[data-testid="timeline-step-story"] > div')].map((row) => row.dataset.field),
+        underTimeline: panel.getBoundingClientRect().top >= rows.getBoundingClientRect().bottom - 1,
+        // One dialog, not two: the step is a panel inside the detail sheet, so Esc closes the detail once.
+        dialogs: document.querySelectorAll("dialog").length,
+        sheet: (sheet?.scrollWidth ?? 0) - (sheet?.clientWidth ?? 0),
+        box: (box?.scrollWidth ?? 0) - (box?.clientWidth ?? 0),
+        doc: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        small: controls.filter((c) => c.w < 44 || c.h < 44),
+      };
+    });
+    assert.equal(stepPanel.kind, "tool");
+    assert.equal(stepPanel.ref, "transcript.jsonl#ev-tool-read", "the place to read it again, whole");
+    assert.ok(stepPanel.fields.includes("toolName") && stepPanel.fields.includes("durationMs"), `the panel carries every field the event has: ${stepPanel.fields}`);
+    assert.equal(stepPanel.underTimeline, true, "the step opens under the timeline it was picked from");
+    assert.equal(stepPanel.dialogs, 1, "no second modal is opened inside the detail sheet");
+    assert.ok(stepPanel.sheet <= 0 && stepPanel.box <= 0 && stepPanel.doc <= 0, `nothing scrolls sideways with a step open: ${JSON.stringify(stepPanel)}`);
+    assert.deepEqual(stepPanel.small, [], `every control of the step is ≥ 44×44 on the phone: ${JSON.stringify(stepPanel.small)}`);
+    for (const theme of ["light", "dark"]) assert.deepEqual(await contrast(page, '[data-testid="timeline-step"]', theme), [], `${theme}: the step's text ≥ 4.5:1`);
+    if (shots) await writeFile(join(shots, "phone-390x740-step.png"), await page.screenshot());
+    await page.textClick("Close step", '[data-testid="timeline-step-panel"] button');
+    await page.until(() => !document.querySelector('[data-testid="timeline-step-panel"]'), "Close step closes it", 4000);
+    assert.ok(await page.eval(() => !!document.querySelector('[data-testid="subagents-detail-sheet"]')), "the detail sheet is untouched underneath");
     step("phone: O9-1 DiffProof — the diff sheet over the detail sheet, 44×44, two SHAs not truncated, nothing sideways, Esc closes");
     // Back on Evidence with R3 in view (lateR1NeverShows left R3 selected).
     await page.textClick("Evidence", '[data-testid="evidence-tabs"] .ui-segc__opt');

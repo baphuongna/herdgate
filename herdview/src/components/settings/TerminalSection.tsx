@@ -13,7 +13,7 @@ import {
 import { SETTINGS_KEYS } from "@/lib/client/settings-data";
 import { LOCAL_ECHO_PREF } from "@/lib/client/local-echo";
 import { useT, type MessageKey } from "@/lib/i18n";
-import { usePrefState, usePrefsVersion } from "./shared";
+import { usePrefState, usePrefsVersion, useSaved } from "./shared";
 
 const SCREENS: readonly { id: ScreenClass; label: MessageKey }[] = [
   { id: "phone", label: "set4.term.phone" },
@@ -24,6 +24,7 @@ const SCREENS: readonly { id: ScreenClass; label: MessageKey }[] = [
 export function TerminalSection() {
   const { t } = useT();
   usePrefsVersion();
+  const saved = useSaved();
   const current = screenClass();
   // UI-only (core later): the terminal frame does not read this yet; the key row is always shown on touch.
   const [touchKeys, setTouchKeys] = usePrefState<boolean>(SETTINGS_KEYS.touchKeys, true);
@@ -60,14 +61,14 @@ export function TerminalSection() {
               max={FONT_MAX}
               step={FONT_STEP}
               unit="px"
-              onChange={(next) => writeFontSize(next, screen.id)}
+              onChange={(next) => { writeFontSize(next, screen.id); saved("set4.term.font"); }}
               testId={screen.id === current ? "s8-terminal-size" : `set4-term-size-${screen.id}`}
             />
           </SettingRow>
         ))}
         <SettingRow label={t("terminal.lineHeight")}>
           <NumberField label={t("terminal.lineHeight")} value={readLineHeight()} min={LINE_HEIGHT_MIN} max={LINE_HEIGHT_MAX} step={0.1}
-            onChange={writeLineHeight} testId="s8-terminal-line" />
+            onChange={(next) => { writeLineHeight(next); saved("terminal.lineHeight"); }} testId="s8-terminal-line" />
         </SettingRow>
       </SettingsSection>
 
@@ -76,7 +77,7 @@ export function TerminalSection() {
           <ToggleGroup<string>
             label={t("set4.term.scrollback")}
             value={String(readHistoryLines())}
-            onChange={(next) => writeHistoryLines(Number(next))}
+            onChange={(next) => { writeHistoryLines(Number(next)); saved("set4.term.scrollback"); }}
             options={HISTORY_LINES.map((lines) => ({ value: String(lines), label: t("set4.term.lines", { n: lines }) }))}
             testId="set4-term-scrollback"
           />
@@ -85,7 +86,7 @@ export function TerminalSection() {
           <ToggleGroup<CursorStyle>
             label={t("set4.term.cursor")}
             value={readCursor()}
-            onChange={writeCursor}
+            onChange={(next) => { writeCursor(next); saved("set4.term.cursor"); }}
             options={[
               { value: "block", label: t("set4.term.cursorBlock") },
               { value: "bar", label: t("set4.term.cursorBar") },
@@ -95,13 +96,13 @@ export function TerminalSection() {
           />
         </SettingRow>
         <SettingRow label={t("set4.term.blink")}>
-          <Switch label={t("set4.term.blink")} checked={readCursorBlink()} onChange={writeCursorBlink} testId="set4-term-blink" />
+          <Switch label={t("set4.term.blink")} checked={readCursorBlink()} onChange={(next) => { writeCursorBlink(next); saved("set4.term.blink"); }} testId="set4-term-blink" />
         </SettingRow>
         <SettingRow label={t("set4.term.localEcho")} hint={t("set4.term.localEchoHint")}>
-          <Switch label={t("set4.term.localEcho")} checked={localEcho} onChange={setLocalEcho} testId="set4-term-local-echo" />
+          <Switch label={t("set4.term.localEcho")} checked={localEcho} onChange={(next) => { setLocalEcho(next); saved("set4.term.localEcho"); }} testId="set4-term-local-echo" />
         </SettingRow>
         <SettingRow label={t("set4.term.touchKeys")} hint={t("set4.term.touchKeysHint")}>
-          <Switch label={t("set4.term.touchKeys")} checked={touchKeys} onChange={setTouchKeys} testId="set4-term-touchkeys" />
+          <Switch label={t("set4.term.touchKeys")} checked={touchKeys} onChange={(next) => { setTouchKeys(next); saved("set4.term.touchKeys"); }} testId="set4-term-touchkeys" />
         </SettingRow>
       </SettingsSection>
     </>

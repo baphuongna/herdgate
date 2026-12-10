@@ -11,8 +11,8 @@ import {
 } from "@/lib/client/back-layers";
 import { setPref } from "@/lib/client/prefs";
 import { switchLang } from "./lang-switch";
-import { LANG_KEY, useT, type LangPref } from "@/lib/i18n";
-import { errorText, paintChrome, usePrefState, usePrefsVersion } from "./shared";
+import { LANG_KEY, useT, type LangPref, type MessageKey } from "@/lib/i18n";
+import { errorText, paintChrome, usePrefState, usePrefsVersion, useSaved } from "./shared";
 
 function langOf(value: string): LangPref {
   return value === "en" || value === "vi" ? value : "system";
@@ -21,18 +21,20 @@ function langOf(value: string): LangPref {
 export function GeneralSection() {
   const { t } = useT();
   usePrefsVersion();
+  const saved = useSaved();
   const chrome = readChrome();
   const [langPref] = usePrefState<string>(LANG_KEY, "system");
   const [explorer, setExplorer] = usePrefState<number>(EXPLORER_WIDTH_KEY, EXPLORER_DEFAULT);
   const file = useRef<HTMLInputElement>(null);
 
-  const write = (key: string, value: string | number) => {
-    // Each value passes its own validator before it is stored and painted.
+  /** Each value passes its own validator before it is stored and painted, then says it was saved (§13.5). */
+  const write = (key: string, value: string | number, what: MessageKey) => {
     if (key === THEME_KEY) setPref(key, themeOf(value));
     else if (key === STYLE_KEY) setPref(key, styleOf(value));
     else if (key === DENSITY_KEY) setPref(key, densityOf(value));
     else setPref(key, uiScaleOf(value));
     paintChrome();
+    saved(what);
   };
 
   const importPalette = async (chosen: File) => {
@@ -69,7 +71,7 @@ export function GeneralSection() {
           <ToggleGroup<ThemePref>
             label={t("theme.label")}
             value={chrome.theme}
-            onChange={(next) => write(THEME_KEY, next)}
+            onChange={(next) => write(THEME_KEY, next, "theme.label")}
             testId="s8-theme"
             options={[
               { value: "system", label: t("theme.system"), testId: "s8-theme-system" },
@@ -82,7 +84,7 @@ export function GeneralSection() {
           <ToggleGroup<ColourStyle>
             label={t("set4.style.label")}
             value={chrome.style}
-            onChange={(next) => write(STYLE_KEY, next)}
+            onChange={(next) => write(STYLE_KEY, next, "set4.style.label")}
             testId="s9-style"
             options={[
               { value: "tavrix", label: t("set4.style.tavrix"), testId: "s9-style-tavrix" },
@@ -119,7 +121,7 @@ export function GeneralSection() {
           <ToggleGroup<Density>
             label={t("density.label")}
             value={chrome.density}
-            onChange={(next) => write(DENSITY_KEY, next)}
+            onChange={(next) => write(DENSITY_KEY, next, "density.label")}
             options={[
               { value: "compact", label: t("density.compact"), testId: "s8-density-compact" },
               { value: "cozy", label: t("density.cozy"), testId: "s8-density-cozy" },
@@ -128,11 +130,11 @@ export function GeneralSection() {
         </SettingRow>
         <SettingRow label={t("uiScale.label")} hint={t("uiScale.hint")}>
           <NumberField label={t("uiScale.label")} value={chrome.uiScale} min={UI_SCALE_MIN} max={UI_SCALE_MAX} step={5} unit="%"
-            onChange={(next) => write(UI_SCALE_KEY, next)} testId="s8-ui-scale" />
+            onChange={(next) => write(UI_SCALE_KEY, next, "uiScale.label")} testId="s8-ui-scale" />
         </SettingRow>
         <SettingRow label={t("explorerWidth.label")} hint={t("explorerWidth.hint")}>
           <NumberField label={t("explorerWidth.label")} value={explorerWidthOf(explorer)} min={EXPLORER_MIN} max={EXPLORER_MAX} unit="%"
-            onChange={(next) => setExplorer(explorerWidthOf(next))} testId="s8-explorer-width" />
+            onChange={(next) => { setExplorer(explorerWidthOf(next)); saved("explorerWidth.label"); }} testId="s8-explorer-width" />
         </SettingRow>
       </SettingsSection>
     </>

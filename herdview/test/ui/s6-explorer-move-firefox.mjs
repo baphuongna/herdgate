@@ -459,10 +459,21 @@ for (const preset of ["desktop", "phone"]) {
       const after = await selectedIn();
       assert.deepEqual(after, ["tui:p2"], "a plain row click still selects the row it landed on");
       // …and back, so the rest of the run keeps p1 as the pane it opened the dialog for.
-      await page.eval(() => {
+      // …and back. On a phone the p2 pick shut the drawer, and its tree copy is unmounted ~250 ms after the pick:
+      // under load the click below landed 400 ms later, on nothing, and the selection stayed p2 (reproduced on
+      // 2026-12-10 by delaying just this click: `hadTree: false`, then the wait's timeout). So the drawer is opened
+      // again first, and the click has to land on a drawn row.
+      await showTree(page);
+      const landed = await page.eval(() => {
         const tree = [...document.querySelectorAll('[data-testid="s5-tree"]')].find((node) => node.getClientRects().length > 0);
-        tree?.querySelector('[role="treeitem"][data-id="tui:p1"] > .ui-tvc__row')?.click();
+        const row = tree?.querySelector('[role="treeitem"][data-id="tui:p1"] > .ui-tvc__row');
+        row?.click();
+        return row != null;
       });
+      assert.ok(landed, "the p1 row was drawn to click");
+      // The p1 pick is the thumb's own pick: at 390 the drawer animates shut with it, so the wait below
+      // reads the tree again after the drawer was opened again (d585fb34).
+      await showTree(page);
       await page.until(() => [...document.querySelectorAll('[data-testid="s5-tree"]')].find((node) => node.getClientRects().length > 0)?.querySelector('[role="treeitem"][aria-selected="true"]')?.dataset.id === "tui:p1", "p1 is selected again", 6000);
       // The success path closes the sheet on a phone (a selection is the pick), exactly as a thumb
       // expects, so the drawer is opened again before the dialog is asked for.
