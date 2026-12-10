@@ -28,9 +28,9 @@ Two reasons it matters more than a gallery:
 - [ ] read its docs (`docs.json` is 1 489 901 B — split into per-item assets, as the old
       `tavrixDocsPlugin` did, rather than shipping one file)
 - [ ] **count the items that render**: expect 269, up from 216. Record the number and the method.
-- [ ] for the 51 previously-blocked screens: open **10 of them by hand**, screenshot each, and confirm
-      real content is drawn — not a blank frame, not a permanent spinner. `tsc` green proves nothing
-      here [O4].
+- [ ] for the 51 previously-blocked screens: a scripted render check opens **all 51** — non-empty
+      content, no console error — and 10 are screenshotted by hand. `tsc` green proves nothing here
+      [O4]. One that fails is not shown, and listed with its reason beside `BROKEN.json`
 - [ ] any item still failing is listed with its **real** reason (not "unsupported")
 - [ ] shots: catalog index, an item's preview, an item's source — 1440×900 and 390×844
 - [ ] INP of the catalog page recorded and compared to the old baseline (89 ms p50 / 138 ms p95)

@@ -45,8 +45,8 @@ Twelve tickets. The order is not aesthetic — it is what blocks what.
 ### Wave 0 — one ticket, alone
 
 **01.** Nothing runs beside it. It answers whether the batch is possible at all: does
-`script-src 'self'` block Next's inline hydrate payload? If it does and a nonce cannot be threaded
-through `access.http`, the plan changes shape before any screen work starts. A day of parallel work
+`script-src 'self'` block Next's inline hydrate payload? If it does, per-route hashes (O9) must be
+proved here; if neither hashes nor a nonce work, the plan changes shape before any screen work starts. A day of parallel work
 thrown away on a bad assumption is the failure mode this wave prevents.
 
 ### Wave 1 — three tickets, disjoint trees
@@ -143,7 +143,7 @@ honest.
 
 | Likely | Response |
 |---|---|
-| CSP blocks Next in wave 0 | nonce through `access.http`; if that fails, stop and report — do not loosen the policy |
+| CSP blocks Next in wave 0 | per-route sha256 hashes from `postbuild` (O9); a nonce for a route that cannot be static; if both fail, stop and report — do not loosen the policy |
 | 51 screens compile but render blank | count honestly; `BROKEN`-by-another-name is still broken (O4) |
 | `.light` breaks components | report the count; do not silently ship dark-only |
 | Turbopack much slower than Vite | record it; if dev HMR degrades badly, say so and let the owner decide |

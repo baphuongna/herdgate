@@ -44,28 +44,30 @@ Nothing else.
       .next`) in the commit message.
 - [ ] `npm run dev` starts; edit the page text, HMR lands, record the observed latency.
 - [ ] Measure process memory after 60 s idle: `ps -o rss=` for the server. Record the number.
-- [ ] **O6:** put a `<Script strategy="beforeInteractive" src="/lang-boot.js">` (an empty file is
-      enough) in the root layout and read the served HTML: does it add inline script? Record the
-      answer; ticket 05 follows it.
-- [ ] `tickets/01-csp-verdict.md` written: **blocked / not blocked / blocked but a nonce works**, with
-      the console output and the header that produced it.
-- [ ] if a nonce is the answer: record what it costs. A per-response nonce makes every page render
-      per request; say what that does to Catalog's server-rendered page (D14), because ticket 10
-      measures it.
+- [ ] the root layout loads `/lang-boot.js` (empty is enough) by a plain `<script src>` in `<head>` —
+      not `next/script` (O6, decided)
+- [ ] **O9 proved:** the page is prerendered; `postbuild` writes the sha256 of each inline script per
+      route; the server sends `script-src 'self' 'sha256-…'` for that document; Firefox shows zero CSP
+      violations. Change one byte of an inline script by hand → the violation appears (the hash is real)
+- [ ] **O2 baseline:** v1's per-route first-load JS (gzip), LCP, INP and heap measured and written
+      into `tickets/01-budget.md` — the numbers every later ticket must not exceed
+- [ ] `tickets/01-csp-verdict.md` written: **not blocked / blocked, hashes work / a route needs a
+      nonce**, with the console output and the header that produced it.
 
 ## The three outcomes, and what each means
 
 | Verdict | Consequence |
 |---|---|
-| **Not blocked** | Wave 1 starts as planned. |
-| **Blocked, nonce works** | Ticket 02 threads a per-response nonce through `access.http`. Add that to 02's acceptance before it starts. |
-| **Blocked, nonce insufficient** | **Stop.** Report with evidence. The options are a hash regenerated at `postbuild` or a loosened policy, and loosening is a decision the owner makes, not this ticket. |
+| **Not blocked** | Wave 1 starts as planned; the hash step is kept anyway for the Gateway export (O7). |
+| **Blocked, hashes work** (expected) | Wave 1 starts. Ticket 02's handler sends the per-route header; ticket 05 runs the `postbuild` hash step. |
+| **A route cannot be static** | That route alone gets a per-request nonce, set in the request header (ticket 02). Name the route and why. |
+| **Neither works** | **Stop.** Report with evidence. A looser policy is not an option this spec allows. |
 
 ## Notes
 
 - Expect **blocked** on the first try: the App Router writes its RSC payload into the document as
-  inline `<script>` tags, which `script-src 'self'` forbids. Go straight on to the nonce path rather
-  than stopping at the first red console.
+  inline `<script>` tags, which `script-src 'self'` forbids. Go straight on to the hash path (O9)
+  rather than stopping at the first red console.
 
 - Do not add a state library, a router, a CSS-in-JS, or a test framework. This ticket measures one
   thing.

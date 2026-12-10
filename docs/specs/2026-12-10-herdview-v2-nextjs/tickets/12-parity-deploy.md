@@ -44,6 +44,8 @@ conditions, and nothing else counts:
 - [ ] INP gate (`test/perf/fleet-inp.mjs`) run; numbers beside the v1 baseline
 - [ ] heap/PSS gate run — `test/perf/chrome.mjs` `page.heap()` for the page (there is no
       `heap.mjs`), `PSS` from `/proc/<pid>/smaps_rollup` for the server; memory of the custom server with Next inside written down [O2]
+- [ ] **O2 budget held:** per-route first-load JS, LCP, INP and page heap each no worse than v1's
+      numbers in `tickets/01-budget.md`; server `PSS` under 2× v1
 - [ ] initial JS transferred, ours vs theirs; a >15 % regression is a finding, not a rounding error
 - [ ] build wall-clock, both bundlers, both numbers in the commit
 

@@ -96,6 +96,11 @@ React hooks (4 854).
 - [ ] confirm those 135 keys and their Vietnamese arrived **verbatim** — they did by construction:
       `i18n.ts` and `i18n.vi.ts` cross byte-identical, all 2 112 keys included. The dead ones leave in ticket 12's sweep
       (D22), not here
+- [ ] `scripts/postbuild-csp-hashes.mjs` (O9): for each prerendered document, the sha256 of every
+      inline script, written to one JSON file the bridge handler (02) and the Gateway export (O7,
+      ticket 11) both read; a unit test hashes a fixture document
+- [ ] every view but Catalog mounts under a client-only boundary (O8): the server HTML holds a
+      skeleton and no copy
 - [ ] `scripts/postbuild-lang-boot.mjs` (D19): finds the one emitted chunk holding `i18n.vi` — zero or
       two matches fail the build — and writes the gitignored `public/lang-boot.js` with that URL;
       `bootLang()`'s decision is unchanged. Unit test: the written URL is a file the build emitted

@@ -52,7 +52,8 @@ Acceptance:
 - [ ] `/base/tokens` renders every token as a swatch with its computed value, dark and light side by
       side
 - [ ] **`.light` measured:** render `/base` under `.light`, count how many of the 216 items keep
-      legible contrast, and write the number down (O1). If many break, say so — do not drop light
+      legible contrast, and write the number down (O1). Fix each breakage in `app/tokens.css`; a component
+      that only a vendor patch would fix is listed and kept off v2's screens — do not drop light
       mode quietly.
 
 ## 3. The gallery

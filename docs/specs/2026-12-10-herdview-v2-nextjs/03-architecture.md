@@ -187,14 +187,15 @@ only because Vite bundles it as an entry and rewrites that import to the hashed 
    `as` and CORS mode the chunk is later loaded with, so `loadLang()`'s request is served by the
    preload, not fetched a second time
 
-It is loaded from the root layout's `<head>` as a `'self'` script. Whether `next/script`
-`beforeInteractive` adds inline script of its own is open question O6; if it does, a plain
-`<script src="/lang-boot.js">` is used.
+It is loaded from the root layout's `<head>` as a plain `<script src="/lang-boot.js">` (O6): no
+`next/script`, nothing inline. For Vietnamese it also preloads the `vi` dictionary (O8).
 
 Next injects an inline bootstrap payload into every SSR document. Whether the operator's
 `script-src 'self'` (`server/operator.ts:111`, the only CSP herdview is served under) blocks it is
-**the first measurement of the batch** (ticket 01). If it does, the fix is a per-response
-nonce minted in `access.http`, not a weakened policy.
+**the first measurement of the batch** (ticket 01). The fix is decided (O9): every route is
+prerendered, `postbuild` hashes each document's inline scripts, and the bridge's handler sends
+each document with its own `script-src 'self' 'sha256-…'`. A nonce only for a route that cannot be
+static. Never a weakened policy.
 
 ## 7. Shell and service worker
 
@@ -217,7 +218,7 @@ nonce minted in `access.http`, not a weakened policy.
    variant colliding. `isLive()` must pass through any request with an `RSC` header or `_rsc` query,
    and the cache-first path must be limited to `/_next/static/` and the files `shell.json` lists.
 2. **Navigation offline** answers with the cached `/index.html`, which Next does not produce — open
-   question O5, decided in ticket 11 with a measurement.
+   question O5 — decided: each route's document is cached on visit and served offline (ticket 11).
 
 The **bug** is fixed in the page. Today the replacement worker waits for `hv-skip-waiting`, posted
 only by `reloadForUpdate()` (`BackLayers.tsx:92`) — a button press. In v2 the page listens for

@@ -146,9 +146,9 @@ so a device asking for Vietnamese starts fetching the dictionary chunk **in para
 entry, instead of after the first render.
 
 Next injects an inline hydrate payload into every page it serves. **Whether the current policy blocks
-it is the first thing that gets measured** (ticket 01). Three ways out if it does: a nonce minted in
-`access.http`, a hash regenerated at `postbuild`, or a loosened policy — the last one is not
-acceptable, it weakens the thing protecting the listener.
+it is the first thing that gets measured** (ticket 01). The way out is decided (O9): a
+sha256 per inline script regenerated at `postbuild`, sent per route — a nonce only for a route that
+cannot be static, and a loosened policy never: it weakens the thing protecting the listener.
 
 ## 7. App shell and service worker
 

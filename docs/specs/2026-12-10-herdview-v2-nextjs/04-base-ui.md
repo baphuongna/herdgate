@@ -147,6 +147,6 @@ A kit file must not:
 | All 269 reachable, and how many render | `/base` gallery, count + shots | 03 |
 | `.light` across 163 components | render `/base` under `.light`, read the shots | 03 |
 | Vendor `@apply` compiles the same under Turbopack | sha the emitted CSS, compare to a Vite build | 03 |
-| The 51 previously-blocked screens render | open 10 of them, shots | 10 |
+| The 51 previously-blocked screens render | scripted render check of all 51, shots of 10 (O4) | 10 |
 | Which tokens a screen uses | each screen's done-criteria names them | 04–09 |
 | Kit has no re-implementations | review pass, kit charter §4 | 04 |

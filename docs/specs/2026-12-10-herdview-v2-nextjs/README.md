@@ -15,7 +15,7 @@ already answered here.
 
 | # | File | What it settles |
 |---|---|---|
-| 1 | [`00-decisions.md`](00-decisions.md) | **D1–D28 + Q1–Q6.** The owner's answers (Q6: the terminal frame is kept), every decision, and the eight open measurements. If you read one file, read this. |
+| 1 | [`00-decisions.md`](00-decisions.md) | **D1–D28 + Q1–Q6, O1–O9.** The owner's answers (Q6: the terminal frame is kept), every decision, and the nine measured questions — each now decided, its measurement proving the path or triggering its fallback. If you read one file, read this. |
 | 2 | [`01-inventory.md`](01-inventory.md) | What exists, measured on `5c9e97897a31`. Sizes, the three `lib` tiers, the Vite plugins and their fates, copy reachability, versions. |
 | 3 | [`03-architecture.md`](03-architecture.md) | How Next sits inside the existing custom server, routing, codegen, tokens, CSP, the shell, the one live data path. |
 | 4 | [`04-base-ui.md`](04-base-ui.md) | TavrixUI in three tiers, what it has (269 items), what it lacks, the kit charter, the forbidden list. |
@@ -66,5 +66,5 @@ Nothing has been executed. No branch, no `herdview_v2/` directory, no ticket ope
 
 The first action is ticket 01, and it is the only one that can stop the batch: whether
 `script-src 'self'` blocks the inline bootstrap payload Next injects into every document. If it does
-and a nonce does not save it, the plan needs the owner's decision before a line of screen work is
-written.
+and neither per-route hashes (O9) nor a nonce save it, the plan needs the owner's decision before a
+line of screen work is written.

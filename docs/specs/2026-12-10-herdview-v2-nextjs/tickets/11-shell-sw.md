@@ -42,7 +42,8 @@ That is not a UI decision, it is a wire that was never connected. **It gets conn
    a user who wants it now.
 
 4. **Offline navigation (O5).** Today a failed navigation gets the cached `/index.html`; Next has
-   none. Measure both candidates in `00-decisions.md` O5 and pick one in the commit: (a) serve the
+   none. Decided (O5): candidate (b) — each route's document is cached on visit. Measure (a) only as the
+   fallback if (b) cannot keep a cached document and its CSP header together: (a) serve the
    `/` document at `/index.html` and list it in `shell.json` — `sw.js` stays byte-identical, offline
    every URL opens on Workspaces; (b) cache the document per route — a named change to `sw.js`.
 
@@ -58,7 +59,7 @@ That is not a UI decision, it is a wire that was never connected. **It gets conn
       response is in any `herdview-shell-*` cache, and the second `/agents` shows fresh data
 - [ ] **O7 built:** if ticket 01 kept the Gateway path, the export build runs under the Gateway's CSP
       in the `cloud` row; otherwise the gap is written in `docs/`
-- [ ] O5 decided with both candidates measured; offline, `/agents` and `/machines/<id>` each open
+- [ ] O5 (b) built and proved; offline, `/agents` and `/machines/<id>` each open
       something readable, shots in the commit
 - [ ] install the PWA, go offline, reopen: the app loads
 - [ ] **the update proof, by hand, twice:** deploy a changed build, open a tab on the old shell,

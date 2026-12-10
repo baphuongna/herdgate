@@ -42,7 +42,10 @@ either is a defect in this ticket.
 - [ ] `next build` output is served **without** the Next dev server in production mode
 - [ ] A reload mid-attach: the socket closes cleanly and a new one attaches (this ticket); the page
       returning to the same pane is 07's acceptance (user story 3)
-- [ ] If ticket 01 said a CSP nonce is needed: minted per request, written into the **request's**
+- [ ] the handler sends each prerendered document with its own `script-src 'self' 'sha256-…'`, read
+      from the hash file ticket 05's `postbuild` writes (O9); a test changes one hash → the page
+      reports a violation
+- [ ] Only if ticket 01 named a route that cannot be static, for that route: minted per request, written into the **request's**
       `content-security-policy` header before the handler runs (Next reads the nonce from the request,
       not the response) and into the response header; it appears in the document
 
