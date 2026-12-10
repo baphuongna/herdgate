@@ -1,6 +1,6 @@
 # 01 — Skeleton: Next inside the custom server, under the real CSP
 
-**Wave:** 0 — alone. **Blocked by:** nothing. **Blocks:** everything.
+**Status:** ready-for-agent. **Wave:** 0 — alone. **Blocked by:** nothing. **Blocks:** everything.
 
 ## Why this is first and alone
 

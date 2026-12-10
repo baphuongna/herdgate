@@ -1,6 +1,6 @@
 # 06 — Machines: the first screen, and the pattern
 
-**Wave:** 3 — alone. **Blocked by:** 02 (rows arrive over `/ws`), 04 (the kit), 05. **Blocks:** 07–11.
+**Status:** ready-for-agent. **Wave:** 3 — alone. **Blocked by:** 02 (rows arrive over `/ws`), 04 (the kit), 05. **Blocks:** 07–11.
 
 ## Why this screen first
 

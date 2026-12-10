@@ -1,6 +1,6 @@
 # 10 — Catalog: 269/269, and the workspace the whole batch is built in
 
-**Wave:** 4b — parallel with 08, 09, 11. **Blocked by:** 03, 04, 05 (harness, `/catalog` route). **Blocks:** 12.
+**Status:** ready-for-agent. **Wave:** 4b — parallel with 08, 09, 11. **Blocked by:** 03, 04, 05 (harness, `/catalog` route). **Blocks:** 12.
 
 ## Why this is not a shop window
 

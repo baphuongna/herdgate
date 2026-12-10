@@ -1,6 +1,6 @@
 # 11 — Shell, Explorer, service worker, and the update that never arrived
 
-**Wave:** 4b — parallel with 08, 09, 10. **Blocked by:** 02, 05, 07 (the Explorer opens panes into the Workbench). **Blocks:** 12.
+**Status:** ready-for-agent. **Wave:** 4b — parallel with 08, 09, 10. **Blocked by:** 02, 05, 07 (the Explorer opens panes into the Workbench). **Blocks:** 12.
 
 ## The bug this ticket exists to fix
 

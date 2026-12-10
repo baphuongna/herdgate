@@ -1,6 +1,6 @@
 # 02 — The bridge and the socket, through Next
 
-**Wave:** 1 — parallel with 03, starts after 05's first commit (the verbatim `src/lib` copy: `server/bridge.ts:6` and `adapter/core.ts:16-19` import `../src/lib/protocol/`). **Blocked by:** 01, 05 (first commit). **Blocks:** 06, 07.
+**Status:** ready-for-agent. **Wave:** 1 — parallel with 03, starts after 05's first commit (the verbatim `src/lib` copy: `server/bridge.ts:6` and `adapter/core.ts:16-19` import `../src/lib/protocol/`). **Blocked by:** 01, 05 (first commit). **Blocks:** 06, 07.
 
 ## What to build
 
