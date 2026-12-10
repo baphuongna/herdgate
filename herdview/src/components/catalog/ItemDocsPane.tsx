@@ -12,8 +12,10 @@ import { useT } from "@/lib/i18n";
 
 type DocState = { status: "loading" } | { status: "error"; message: string } | { status: "ready"; doc: ItemDocsData | null };
 
-export function ItemDocsPane({ item, onOpen }: {
+export function ItemDocsPane({ item, importPath, onOpen }: {
   item: CatalogItem;
+  /** What a Herdview recipe imports (`@tavrix/<section>/<id>`): the note under the usage snippet names it. */
+  importPath: string;
   /** Opens another item — an alternative under "when not to use", or a related one. */
   onOpen: (ref: DocRef) => void;
 }) {
@@ -41,7 +43,7 @@ export function ItemDocsPane({ item, onOpen }: {
         />
       )}
       {state.status === "ready" && state.doc === null && <Empty message={t("catalog.docs.none")} testId="item-docs-none" />}
-      {state.status === "ready" && state.doc !== null && <ItemDocs doc={state.doc} onOpen={onOpen} testId="item-docs" />}
+      {state.status === "ready" && state.doc !== null && <ItemDocs doc={state.doc} importPath={importPath} onOpen={onOpen} testId="item-docs" />}
     </div>
   );
 }

@@ -64,7 +64,7 @@ const bare = {
   requirements: [], notesForAi: [], related: [],
 };
 const element = (doc: typeof full, extra: Record<string, unknown> = {}) =>
-  createElement(kit.ItemDocs, { doc, onOpen: () => {}, testId: "docs", ...extra });
+  createElement(kit.ItemDocs, { doc, importPath: "@tavrix/components/button", onOpen: () => {}, testId: "docs", ...extra });
 
 describe("recipe 25 — ItemDocs helpers", () => {
   test("splitKeys reads the vendor's key lines — keys, a colon, what they do — and leaves prose alone", () => {
@@ -135,7 +135,7 @@ describe("recipe 25 — ItemDocs render", () => {
     assert.equal(bareHtml, '<div class="hv-docs" data-testid="docs"></div>', "nothing to say: nothing drawn, no empty headings");
   });
 
-  test("usage: the snippet in one focusable block and a Copy button", async () => {
+  test("usage: the snippet in one focusable block, a Copy button, and the note that names this app's import path", async () => {
     await i18n.setLang("en");
     const html = render(element(full));
     const block = /<pre[^>]*aria-label="Usage"[^>]*><code>([\s\S]*?)<\/code><\/pre>/.exec(html);
@@ -143,8 +143,9 @@ describe("recipe 25 — ItemDocs render", () => {
     assert.equal(block[1], full.usage.replaceAll('"', "&quot;"), "the snippet is escaped and shown whole");
     assert.match(html, /<pre[^>]*tabindex="0"[^>]*dir="ltr"/);
     assert.equal(count(html, /<button type="button" class="hv-docs__copy"[^>]*><span role="status">Copy<\/span><\/button>/g), 1);
+    assert.match(html, /<p class="hv-docs__note">The paths in this snippet are TavrixUI&#x27;s own\. In Herdview a kit recipe imports <code>@tavrix\/components\/button<\/code> and a screen takes the recipe\.<\/p>/);
     const withoutUsage = render(element({ ...full, usage: "" }));
-    assert.doesNotMatch(withoutUsage, /hv-docs__copy|hv-docs__code/, "no snippet: no copy button");
+    assert.doesNotMatch(withoutUsage, /hv-docs__copy|hv-docs__code|hv-docs__note/, "no snippet: no copy button, no note");
   });
 
   test("props: a text table with named columns, the count in the heading, a missing type or default said in words", async () => {
@@ -188,7 +189,7 @@ describe("recipe 25 — ItemDocs render", () => {
     const keys = [...new Set([...source.matchAll(/"(kit\.docs\.[A-Za-z]+)"/g)].map((match) => match[1]!))].sort();
     // "Props" is the word Vietnamese UI writing uses too.
     const SAME_IN_BOTH = new Set(["kit.docs.props"]);
-    assert.equal(keys.length, 20, `the keys the recipe names (${keys.join(", ")})`);
+    assert.equal(keys.length, 22, `the keys the recipe names (${keys.join(", ")})`);
     for (const key of keys) {
       const en = i18n.translate("en", key, {});
       const vi = i18n.translate("vi", key, {});
@@ -200,5 +201,7 @@ describe("recipe 25 — ItemDocs render", () => {
     assert.equal(i18n.translate("vi", "kit.docs.keyboard", {}), "Bàn phím");
     assert.equal(i18n.translate("vi", "kit.docs.propDefault", {}), "Mặc định");
     assert.equal(i18n.translate("vi", "kit.docs.readAgain", {}), "Đọc lại");
+    assert.equal(i18n.translate("en", "kit.docs.pathNoteLead", {}), "The paths in this snippet are TavrixUI's own. In Herdview a kit recipe imports");
+    assert.equal(i18n.translate("vi", "kit.docs.pathNoteLead", {}), "Đường dẫn trong đoạn mã là của TavrixUI. Trong Herdview, recipe trong kit import");
   });
 });

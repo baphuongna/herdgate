@@ -1123,6 +1123,7 @@
   font-size: var(--hv-text-md);
   line-height: 1.5;
   overflow-wrap: anywhere;
+  text-wrap: pretty; /* prose: no orphaned last word (where the browser knows how) */
 }
 .hv-docs__section {
   display: grid;
@@ -1198,6 +1199,11 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   tab-size: 2;
+}
+.hv-docs__note {
+  margin: 0;
+  font-size: var(--hv-text-sm);
+  color: var(--aui-muted);
 }
 .hv-docs__refs {
   display: flex;

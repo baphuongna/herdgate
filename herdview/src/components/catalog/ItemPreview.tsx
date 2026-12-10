@@ -189,7 +189,7 @@ export function ItemPreview({ library, item, headingRef, backAction, onOpenUpstr
           </div>
           {library.docs && docs && (
             <aside id={docsId} className="min-w-0" aria-label={t("catalog.docs.title")}>
-              <ItemDocsPane item={item} onOpen={onOpenDoc} />
+              <ItemDocsPane item={item} importPath={importPath(library.id, item)} onOpen={onOpenDoc} />
             </aside>
           )}
         </div>

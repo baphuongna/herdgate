@@ -2067,6 +2067,8 @@ const EN = {
   "kit.docs.copyFailed": "Could not copy",
   "kit.docs.keyOr": "or",
   "kit.docs.readAgain": "Read again",
+  "kit.docs.pathNoteLead": "The paths in this snippet are TavrixUI's own. In Herdview a kit recipe imports",
+  "kit.docs.pathNoteTail": "and a screen takes the recipe.",
   "catalog.browse": "Browse {name}",
   "catalog.browseHintLive": "Select an item to inspect its source, read its documentation or try an available live demo.",
   "catalog.browseHintSource": "Select an item to inspect its source and its dependencies.",

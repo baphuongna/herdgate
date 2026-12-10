@@ -2025,6 +2025,8 @@ export const VI = {
   "kit.docs.copyFailed": "Chép không được",
   "kit.docs.keyOr": "hoặc",
   "kit.docs.readAgain": "Đọc lại",
+  "kit.docs.pathNoteLead": "Đường dẫn trong đoạn mã là của TavrixUI. Trong Herdview, recipe trong kit import",
+  "kit.docs.pathNoteTail": "còn màn hình lấy recipe đó.",
   "catalog.browse": "Xem {name}",
   "catalog.browseHintLive": "Chọn một item để xem mã nguồn, đọc tài liệu hoặc thử bản demo trực tiếp.",
   "catalog.browseHintSource": "Chọn một item để xem mã nguồn và các phụ thuộc của nó.",

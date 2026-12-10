@@ -9,6 +9,10 @@
   container: hv-inspector / inline-size;
   min-width: 0;
 }
+/* The documentation keeps a reading measure: in one column it would otherwise run as wide as the inspector. */
+.hv-inspector > aside {
+  max-width: 40rem;
+}
 .hv-inspector {
   display: grid;
   gap: 12px;

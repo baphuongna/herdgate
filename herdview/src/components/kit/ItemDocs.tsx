@@ -4,7 +4,8 @@
  * accessibility, keyboard, responsive, motion, requirements, notes for agents, related — and an empty one is not drawn.
  * Free bases: `separator` (through SectionHeader, the one heading above every list) and `kbd` (the key chips: the line
  * "Enter / Space: Activate the button" reads as [Enter] [Space] Activate the button). The recipe does not know where
- * documentation comes from and loads nothing: the caller hands it plain data and `onOpen` for a link to another item.
+ * documentation comes from and loads nothing: the caller hands it plain data, the import path this app uses, and
+ * `onOpen` for a link to another item.
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowRight } from "lucide-react";
@@ -37,6 +38,8 @@ export interface ItemDocsData {
 
 export interface ItemDocsProps {
   doc: ItemDocsData;
+  /** What this app imports (a kit recipe's `@tavrix/…` path): the note under the snippet names it, so the snippet's own paths are not read as ours. */
+  importPath: string;
   /** Follows a link to another documented item — an alternative under "when not to use", or a related one. */
   onOpen: (ref: DocRef) => void;
   testId?: string;
@@ -70,7 +73,7 @@ const SPELLINGS: Readonly<Record<string, string>> = {
   arrowup: "up", arrowdown: "down", arrowleft: "left", arrowright: "right", pgup: "pageup", pgdn: "pagedown",
 };
 // A regex, not a `new Set` at the top level: a constructor call there reads as a side effect to the bundler, which
-// then keeps this whole module in the entry chunk for every screen (measured: +6.3 KB raw in the entry).
+// then keeps the module it lives in for every screen.
 const MODIFIERS = /^(?:mod|cmd|ctrl|alt|shift)$/;
 const isKey = (token: string): boolean => /^(?:mod|cmd|ctrl|alt|shift|enter|esc|tab|space|backspace|delete|up|down|left|right|pageup|pagedown|home|end|f\d{1,2}|[a-z0-9]|[^a-z0-9\s])$/.test(token);
 
@@ -214,7 +217,7 @@ function CopyButton({ text }: { text: string }) {
 
 /* ---------- the recipe ---------- */
 
-export function ItemDocs({ doc, onOpen, testId }: ItemDocsProps) {
+export function ItemDocs({ doc, importPath, onOpen, testId }: ItemDocsProps) {
   const { t } = useT();
   const bullets = (lines: readonly string[]) => <ul className="hv-docs__list">{lines.map((line, index) => <li key={index}>{line}</li>)}</ul>;
   /** A section of plain lines; not drawn when there is nothing to say. */
@@ -240,6 +243,7 @@ export function ItemDocs({ doc, onOpen, testId }: ItemDocsProps) {
       {doc.usage && (
         <DocSection title={t("kit.docs.usage")} action={<CopyButton text={doc.usage} />} testId="docs-usage">
           <pre className="hv-docs__code" tabIndex={0} dir="ltr" aria-label={t("kit.docs.usage")}><code>{doc.usage}</code></pre>
+          <p className="hv-docs__note">{t("kit.docs.pathNoteLead")} <code>{importPath}</code> {t("kit.docs.pathNoteTail")}</p>
         </DocSection>
       )}
       {doc.props.length > 0 && <DocSection title={t("kit.docs.props")} count={doc.props.length} testId="docs-props"><PropsTable rows={doc.props} /></DocSection>}
