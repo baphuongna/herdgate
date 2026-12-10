@@ -3,7 +3,11 @@ import { test } from "node:test";
 import fs from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { tavrixImports, vendorHoistedStyles } from "../scripts/catalog-vite.ts";
+import { gzipSync } from "node:zlib";
+import { parseSync, Visitor } from "vite";
+import {
+  docChunkName, docModuleSource, docsIndexSource, gzBytes, readTavrixDocs, tavrixDocsPlugin, tavrixImports, vendorHoistedStyles,
+} from "../scripts/catalog-vite.ts";
 
 test("usage badges track runtime imports, not comments, strings, or type-only imports", () => {
   assert.deepEqual(tavrixImports("Example.tsx", `
@@ -72,4 +76,99 @@ test("every hoisted style in the vendored image moves to a CSS chunk, and no fil
     // An element, with a body — not the header comment that mentions it (integration-picker's does).
     assert.doesNotMatch(moved.code, /<style href="[^"]+" precedence="default">\s*\{\w+\}\s*<\/style>/, `${name}: no <style> element remains in the module`);
   }
+});
+
+/*
+ * Catalog docs (10/12/2026): vendor/tavrix/docs.json documents every item — when to use, props, accessibility — and
+ * is one 1.49 MB file (347 206 B gz, as large as the app entry). These keep it out of every bundle as a whole: nothing
+ * under src/ imports it, the build splits it per item, and each piece stays a small file.
+ */
+const appRoot = fileURLToPath(new URL("..", import.meta.url));
+const walkSources = (dir: string): string[] => fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+  const path = join(dir, entry.name);
+  return entry.isDirectory() ? walkSources(path) : /\.[cm]?[jt]sx?$/.test(entry.name) ? [path] : [];
+});
+
+/** Every module specifier a file asks for: static imports, re-exports and literal dynamic imports (not comments, not strings). */
+function importSpecifiers(path: string, source: string): string[] {
+  const { program, module } = parseSync(path, source);
+  const ids = module.staticImports.map((entry) => entry.moduleRequest.value);
+  for (const statement of module.staticExports) for (const entry of statement.entries) if (entry.moduleRequest) ids.push(entry.moduleRequest.value);
+  new Visitor({ ImportExpression(node) { if (node.source.type === "Literal") ids.push(String(node.source.value)); } }).visit(program);
+  return ids;
+}
+
+test("nothing under src/ imports docs.json — the Catalog reads it one item per file", () => {
+  const src = join(appRoot, "src");
+  const offenders = walkSources(src).flatMap((path) => importSpecifiers(path, fs.readFileSync(path, "utf8"))
+    .filter((specifier) => /(?:^|\/)docs\.json(?:$|\?)/.test(specifier)).map((specifier) => `${path.slice(src.length + 1)} → ${specifier}`));
+  assert.deepEqual(offenders, [], "a static import, a re-export or a whole-file import() of docs.json puts all 269 items in one chunk");
+});
+
+test("docs.json is split per item: every catalog key once, one plain-data module each, each a few KB gz", () => {
+  const catalog = JSON.parse(fs.readFileSync(join(appRoot, "vendor/tavrix/catalog.json"), "utf8")) as { section: string; id: string }[];
+  const { keys, docs } = readTavrixDocs(appRoot);
+  assert.deepEqual([...keys].sort(), catalog.map(({ section, id }) => `${section}/${id}`).sort(), "docs.json and catalog.json list the same items");
+  assert.ok(keys.length >= 269, `the image at 7a8b511 documents ${keys.length} items`);
+  const whole = gzipSync(fs.readFileSync(join(appRoot, "vendor/tavrix/docs.json")), { level: 9 }).length;
+  const sizes: number[] = [];
+  for (const key of keys) {
+    const source = docModuleSource(docs[key]);
+    // The module text is JavaScript (an object literal), and carries exactly the vendor's item.
+    const roundTrip = new Function(`return ${source.slice("export default ".length, -2)}`)();
+    assert.deepEqual(roundTrip, docs[key], key);
+    assert.deepEqual(JSON.parse(JSON.stringify(roundTrip)), docs[key], `${key}: plain JSON data`);
+    sizes.push(gzBytes(source));
+  }
+  const largest = Math.max(...sizes);
+  assert.equal(docModuleSource({ a: 1 }), 'export default {"a":1};\n');
+  assert.ok(largest <= 6000, `the largest item's module is ${largest} B gz (whole file: ${whole} B gz)`);
+  assert.ok(largest * 40 < whole, `one item is a fraction of the file: ${largest} B of ${whole} B gz`);
+  console.log(`docs.json → ${keys.length} modules: gz min ${Math.min(...sizes)} / median ${sizes.toSorted((a, b) => a - b)[sizes.length >> 1]} / max ${largest} B, total ${sizes.reduce((n, size) => n + size, 0)} B; the whole file is ${whole} B gz`);
+});
+
+test("the index names each item's file after it and maps every key once", () => {
+  assert.equal(docChunkName("components/button"), "tavrix-doc-components-button");
+  assert.equal(docChunkName("motion/tilt-card"), "tavrix-doc-motion-tilt-card");
+  const source = docsIndexSource(["components/button", "screens/app-shell"], (key) => `URL(${key})`);
+  assert.equal(source, 'export const docs = {\n"components/button": URL(components/button),\n"screens/app-shell": URL(screens/app-shell),\n};\n');
+});
+
+test("the plugin hands the dev server a loader per item, and a build one asset per item with its URL in the index", () => {
+  const { keys, docs } = readTavrixDocs(appRoot);
+  type Ctx = { addWatchFile(): void; emitFile?(file: { type: string; name?: string; source?: string }): string };
+  type Hook = (this: Ctx, ...args: unknown[]) => unknown;
+  const ctx = (overrides: Partial<Ctx> = {}): Ctx => ({ addWatchFile() {}, ...overrides });
+  const call = (hook: unknown, self: Ctx, ...args: unknown[]) => (hook as Hook).call(self, ...args);
+  const INDEX = "\0virtual:tavrix-docs-index";
+  const BUTTON = "\0virtual:tavrix-doc/components/button";
+
+  // Dev: the index holds `() => import("virtual:tavrix-doc/<key>")`; each module loads on demand; an unknown key stays unresolved.
+  const dev = tavrixDocsPlugin(appRoot);
+  call(dev.configResolved, ctx({}), { command: "serve" });
+  assert.equal(call(dev.resolveId, ctx({}), "virtual:tavrix-docs-index"), INDEX);
+  assert.equal(call(dev.resolveId, ctx({}), "virtual:tavrix-doc/components/button"), BUTTON);
+  assert.equal(call(dev.resolveId, ctx({}), "virtual:tavrix-doc/components/no-such-item"), null);
+  assert.equal(call(dev.resolveId, ctx({}), "virtual:tavrix-doc/../../etc/passwd"), null, "the key has to be a catalog section/id");
+  assert.equal(call(dev.load, ctx({}), BUTTON), docModuleSource(docs["components/button"]));
+  assert.equal(call(dev.load, ctx({}), "\0virtual:tavrix-doc/components/no-such-item"), null);
+  const devIndex = call(dev.load, ctx({}), INDEX) as string;
+  assert.equal((devIndex.match(/: \(\) => import\(/g) ?? []).length, keys.length, "one loader per item");
+  assert.ok(devIndex.includes('"components/button": () => import("virtual:tavrix-doc/components/button")'));
+  assert.doesNotMatch(devIndex, /ROLLUP_FILE_URL|\/assets\//, "no chunk URL exists on the dev server");
+
+  // Build: one asset per item, named after it, and the index refers to each by the file reference its emission returned.
+  const build = tavrixDocsPlugin(appRoot);
+  call(build.configResolved, ctx({}), { command: "build" });
+  const emitted: { type: string; name?: string; source?: string }[] = [];
+  call(build.buildStart, ctx({ emitFile: (file) => { emitted.push(file as never); return `ref${emitted.length}`; } }));
+  assert.equal(emitted.length, keys.length);
+  assert.ok(emitted.every((file) => file.type === "asset"), "an asset, never a chunk: a chunk would be an entry of the precache list (shell.json)");
+  assert.deepEqual(emitted.slice(0, 2).map((file) => file.name), ["tavrix-doc-components-ai-answer.js", "tavrix-doc-components-chat-composer.js"], "the first two, in the file's order");
+  const button = keys.indexOf("components/button");
+  assert.equal(emitted[button].source, docModuleSource(docs["components/button"]));
+  const buildIndex = call(build.load, ctx({}), INDEX) as string;
+  assert.equal((buildIndex.match(/import\.meta\.ROLLUP_FILE_URL_ref\d+/g) ?? []).length, keys.length, "one file reference per item");
+  assert.ok(buildIndex.includes(`"components/button": import.meta.ROLLUP_FILE_URL_ref${button + 1}`), "the reference returned for that key, in that place");
+  assert.equal(call(build.load, ctx({}), BUTTON), docModuleSource(docs["components/button"]), "the same module text in both modes");
 });

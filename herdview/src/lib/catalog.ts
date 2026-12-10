@@ -24,6 +24,8 @@ export interface CatalogLibrary {
   items: number;
   obtained: number;
   livePreview: boolean;
+  /** The image documents every item (when to use, props, accessibility…): the Catalog shows a Docs pane beside the item. */
+  docs: boolean;
 }
 
 export interface CatalogItem {
@@ -53,11 +55,13 @@ export const TAVRIX_LIBRARY: CatalogLibrary = {
   /** Items with source in the image: every item since the 2026-12-10 re-pin (vendor/tavrix/NOT-OBTAINED.md is empty). */
   obtained: tavrixCatalogJson.filter((item) => item.sourceFiles?.length).length,
   livePreview: true,
+  // vendor/tavrix/docs.json at 7a8b511 holds all 269 entries (test/catalog-imports.test.ts keeps it equal to catalog.json).
+  docs: true,
 };
 
 export const libraries: readonly CatalogLibrary[] = [TAVRIX_LIBRARY, ...catalogsManifest.catalogs
   .filter((entry) => entry.obtained > 0)
-  .map((entry) => ({ ...entry, name: entry.name.replace(/\s*\(free\)/i, ""), livePreview: false }))];
+  .map((entry) => ({ ...entry, name: entry.name.replace(/\s*\(free\)/i, ""), livePreview: false, docs: false }))];
 export const tavrixCatalog: readonly CatalogItem[] = tavrixCatalogJson as CatalogItem[];
 
 export const SOURCE_NOT_PACKAGED = Symbol("catalog source not packaged");
@@ -75,6 +79,30 @@ function cached<T>(cache: Map<string, Promise<T>>, key: string, load: () => Prom
   });
   cache.set(key, pending);
   return pending;
+}
+
+const docCache = new Map<string, Promise<unknown>>();
+/**
+ * An item's documentation: vendor/tavrix/docs.json as `tavrixDocsPlugin` splits it (scripts/catalog-vite.ts) — the
+ * index (the map from `section/id` to chunk) is imported when the first item is opened, then one small chunk per
+ * item; neither is in the entry or in this view's own chunk. `CatalogLibrary.docs` says which library has them (the
+ * image at 7a8b511 documents all 269 Tavrix items; test/catalog-imports.test.ts keeps the two files in step).
+ * `retry` (0 = the first try) is appended to the chunk's URL on a build: a browser does not re-fetch a module whose
+ * import failed (measured 10/12/2026 — Firefox 152 and Chrome 150 both answer the second `import()` of the same URL
+ * from the failed module map, without a request), so "Read again" has to ask for a new URL. A failed load is not
+ * cached (the shared `cached` above drops it); a good one is, per retry number. Resolves `null` for an item the
+ * image does not document.
+ */
+export function loadItemDoc(item: Pick<CatalogItem, "section" | "id">, retry = 0): Promise<unknown> {
+  const key = pathKey(item);
+  return cached(docCache, `${key}?retry=${retry}`, async () => {
+    const entry = (await import("virtual:tavrix-docs-index")).docs[key];
+    if (!entry) return null;
+    // The dev server hands the loader itself; a build hands the chunk's URL.
+    if (typeof entry !== "string") return (await entry()).default ?? null;
+    const url = retry ? `${entry}${entry.includes("?") ? "&" : "?"}retry=${retry}` : entry;
+    return (await import(/* @vite-ignore */ url)).default ?? null;
+  });
 }
 
 const vendorUrl = (libraryId: string, rel: string) => `/herdview/vendor/${encodeURIComponent(libraryId)}/${rel}`;
