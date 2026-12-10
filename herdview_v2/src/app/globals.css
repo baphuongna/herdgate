@@ -66,3 +66,11 @@
     font-family: var(--aui-font);
   }
 }
+
+/* Ticket 11: the shell frame. The Workbench keeps its own h-dvh main; inside the frame it fills the space the bar leaves. */
+.shell-content > main { height: 100%; min-height: 0; }
+
+/* Explorer rows are touch-sized (44 px) on a coarse pointer or a phone-wide screen; the base's own 28 px otherwise. */
+@media (pointer: coarse), (max-width: 560px) {
+  [data-testid="explorer-tree"] .ui-tvc { --ui-tvc-h: 44px; }
+}

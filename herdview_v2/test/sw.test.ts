@@ -205,7 +205,7 @@ function createEnv(options: EnvOptions = {}) {
           : new FakeResponse(JSON.stringify(manifest), { headers: { ...headers, "content-type": "application/json" } });
       }
       // A path without a dot is a document: the server answers it as HTML (a 404 for the one the test names).
-      const type = pathname.includes(".") ? {} : { "content-type": "text/html; charset=utf-8" };
+      const type: Record<string, string> = pathname.includes(".") ? {} : { "content-type": "text/html; charset=utf-8" };
       return new FakeResponse(bodies.get(pathname) ?? `net:${pathname}`, { headers: { ...headers, ...type }, status: pathname === "/nope" ? 404 : 200 });
     },
   };
