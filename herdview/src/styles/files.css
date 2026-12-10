@@ -15,8 +15,8 @@
   min-height: 0;
   border-right: 1px solid var(--aui-border);
 }
-/* The head row (screens/folder :25–29): where you are, what it holds, and the two controls that shape the
-   listing — a title line over a tool line, not a bare tree under one word. */
+/* The head (screens/folder :25–29): where you are (the kit's crumbs), what the listing holds, and the two
+   controls that shape it — a trail line over a tool line, not a bare tree under one word. */
 .hv-files__head {
   display: flex;
   flex-direction: column;
@@ -27,18 +27,8 @@
 .hv-files__title-row {
   display: flex;
   align-items: center;
-  gap: var(--hv-space-xs);
+  gap: var(--hv-space-3xs);
   min-width: 0;
-}
-.hv-files__title {
-  flex: 0 1 auto;
-  min-width: 0;
-  margin: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 0.8125rem;
-  font-weight: 600;
 }
 .hv-files__count {
   flex: none;

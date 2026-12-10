@@ -100,15 +100,14 @@ export function FilesView({ root, startDir, workspaceId, cwd }: FilesViewProps) 
   return (
     <section className="hv-files" data-open={editor.file !== null || undefined} aria-label={t("files.title")} data-testid="files-view">
       <aside className="hv-files__side">
-        {/* Kit 24 (crumbs) on the first line — where you are; every crumb before the last opens that folder. Under it,
-         * screens/folder (TavrixUI :25–29): the root's name, what it holds, and the controls that shape the listing —
-         * never a bare tree. */}
+        {/* Kit 24 (crumbs) opens the head: where you are, and every crumb before the last opens that folder. The
+         * count beside it is the root listing after the filter — the tree below is always drawn from the root, and a
+         * folder that has not been opened yet still counts (`matchesDeep` cannot rule out what it has not read). Then
+         * the two glyph buttons, and under them the controls that shape the listing (screens/folder, TavrixUI
+         * :25–29) — never a bare tree. One row says the root's name once; a title under the trail said it twice. */}
         <header className="hv-files__head">
-          <div className="hv-files__crumbs-row">
-            <Crumbs root={rootName} rootTitle={root} folder={namesOf(folder)} onOpen={openFolder} ariaLabel={t("files.folderPath")} testId="files-crumbs" />
-          </div>
           <div className="hv-files__title-row">
-            <h2 className="hv-files__title" title={root} data-testid="files-folder-name">{rootName}</h2>
+            <Crumbs root={rootName} rootTitle={root} folder={namesOf(folder)} onOpen={openFolder} ariaLabel={t("files.folderPath")} testId="files-crumbs" />
             {total !== null && (
               <span className="hv-files__count" data-testid="files-folder-count">
                 {filter.trim() === "" ? t("files.count", { n: total }) : t("files.countOf", { shown: shown ?? 0, n: total })}
