@@ -118,6 +118,39 @@ const laneOfRow = (row: Pick<AgentRowInput, "state" | "rechecking" | "knownState
 const stateIdsOf = (row: Pick<AgentRowInput, "state" | "rechecking" | "knownState">): string[] =>
   [laneOfRow(row), ...(row.rechecking ? ["rechecking"] : [])];
 
+/**
+ * How many rows each lane holds, plus the rows whose source is being re-checked — the numbers the lane
+ * filter carries beside its words (blocks/mission-control): a count is read from the same rows the board
+ * draws, so the two can never disagree. A row counts once in its lane and, while re-checked, once more in
+ * `rechecking` (it is a second question, not a sixth lane).
+ */
+export function laneCounts(rows: readonly AgentRowInput[]): Record<LaneId, number> & { rechecking: number; total: number } {
+  const counts = Object.fromEntries([...LANES, "rechecking"].map((lane) => [lane, 0])) as Record<LaneId, number> & { rechecking: number };
+  for (const row of rows) {
+    counts[laneOfRow(row)] += 1;
+    if (row.rechecking) counts.rechecking += 1;
+  }
+  return { ...counts, total: rows.length };
+}
+
+/**
+ * The one lane a filter names, or null for "every lane". The lane filter is a radiogroup — one lane at a
+ * time (mission-control's model) — so a preference stored by an older build with several lanes keeps its
+ * first; the view writes that back, and the control never claims "all" while the board hides rows.
+ */
+export function singleLane(filter: AgentsFilter): LaneId | null {
+  const picked = filter.state ?? [];
+  const first = picked.find((id) => (LANES as readonly string[]).includes(id));
+  return first === undefined ? null : (first as LaneId);
+}
+
+/** The filter with at most one lane picked. Same object when it already is (no needless write). */
+export function oneLane(filter: AgentsFilter): AgentsFilter {
+  const lane = singleLane(filter);
+  const picked = filter.state ?? [];
+  return lane === null || (picked.length === 1 && picked[0] === lane) ? filter : { ...filter, state: [lane] };
+}
+
 /** States only an agent reports; a plain shell sits at `idle`/`unknown` or reports nothing. */
 const AGENT_STATES: ReadonlySet<string> = new Set(["blocked", "working", "done"]);
 

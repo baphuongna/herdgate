@@ -1224,3 +1224,19 @@
   color: var(--aui-muted);
 }
 .hv-confirm-gate__state[data-open] { color: var(--aui-primary); }
+
+/* Hàng dữ liệu của recipe dưới một nút (agent-tasks' hình): vòng kiểm, "cần bạn", nhánh/commit/báo cáo.
+   Chỉ những gì `SubagentNode` mang theo — không bước, không thanh thời gian (xem SubagentTree.tsx). */
+/* Mác chữ cái của vendor là 10 px; UX1/G75 giữ sàn 11 px cho mọi text leaf, và ô 22 px vẫn đủ chỗ cho
+   hai chữ ở 11 px. Chỉ đụng biến của chính thành phần này, không sửa vendor/. */
+.hv-subagent-tree .ui-agtc__avatar { font-size: var(--hv-text-label); }
+.hv-agt-check-row { display: flex; align-items: center; gap: var(--hv-space-2xs); min-width: 0; font-size: var(--hv-text-label); line-height: 1rem; color: var(--ui-agtc-text); font-variant-numeric: tabular-nums; }
+.hv-agt-check { flex: none; color: var(--aui-success, #2f9e6a); }
+.hv-agt-check[data-bad] { color: var(--aui-danger); }
+.hv-agt-check-row__text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hv-agt-needs { flex: none; padding: 0 var(--hv-space-2xs); border-radius: calc(var(--aui-radius-sm, 5px) - 2px); background: var(--ui-agtc-warn-bg); font-weight: 500; color: var(--ui-agtc-warn-fg); }
+.hv-agt-facts { display: flex; flex-wrap: wrap; gap: var(--hv-space-3xs) var(--hv-space-xs); margin: 0; min-width: 0; font-size: var(--hv-text-label); line-height: 1rem; color: var(--ui-agtc-muted); }
+.hv-agt-fact { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.hv-agt-fact__key { color: var(--ui-agtc-faint); }
+/* Một dòng không đủ chỗ trên phone: nhánh cắt bằng ellipsis thay vì đẩy thẻ rộng ra. */
+.hv-agt-facts > .hv-agt-fact:first-child { max-width: 100%; }

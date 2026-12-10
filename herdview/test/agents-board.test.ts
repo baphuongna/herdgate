@@ -4,7 +4,8 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
   applyFilter, boardStateOf, boardStateOfConfirmed, decodeFilter, detailOf, encodeFilter, filterGroups, historyOf, isFilterActive,
-  cardLineOf, isAgentRow, laneOf, LANES, placeOf, sortRows, STATE_OPTIONS, toBoardItem, whereOf, type AgentRowInput, type FilterLabels,
+  cardLineOf, isAgentRow, laneCounts, laneOf, LANES, oneLane, placeOf, singleLane, sortRows, STATE_OPTIONS, toBoardItem, whereOf,
+  type AgentRowInput, type FilterLabels,
 } from "../src/lib/client/agents-board.ts";
 import { LANE_WORD_KEY, PANE_LANES } from "../src/lib/client/pane-lane.ts";
 
@@ -234,6 +235,46 @@ describe("filter preference", () => {
     assert.deepEqual(decodeFilter(["state\u0000needs"]), { state: ["waiting"] });
     assert.deepEqual(decodeFilter(["state\u0000needs", "state\u0000waiting"]), { state: ["waiting"] }, "one lane, once");
     assert.deepEqual(decodeFilter(["state\u0000unknown"]), { state: ["unknown"] });
+  });
+});
+
+describe("laneCounts", () => {
+  test("counts each row once in its lane, and a re-checking row once more in rechecking", () => {
+    // The numbers beside the lane words are read from the rows the board draws, so they cannot disagree.
+    const counts = laneCounts(ROWS);
+    assert.equal(counts.total, ROWS.length);
+    assert.equal(counts.waiting, 2, "hc:b waits, and tui:d keeps the lane of the wait it was last confirmed in");
+    assert.equal(counts.running, 1);
+    assert.equal(counts.done, 1);
+    assert.equal(counts.idle, 0);
+    assert.equal(counts.rechecking, 1, "a second question, not a sixth lane");
+    assert.equal(counts.total, PANE_LANES.reduce((n, lane) => n + counts[lane], 0), "the lanes add up to the whole board");
+    assert.deepEqual(laneCounts([]), { waiting: 0, running: 0, done: 0, idle: 0, unknown: 0, rechecking: 0, total: 0 });
+  });
+
+  test("a lane's count is the number of rows the same lane filter keeps", () => {
+    const counts = laneCounts(ROWS);
+    for (const lane of PANE_LANES) assert.equal(applyFilter(ROWS, { state: [lane] }).length, counts[lane], lane);
+  });
+});
+
+describe("one lane at a time", () => {
+  test("singleLane names the lane a filter picks, or null for every lane", () => {
+    assert.equal(singleLane({}), null);
+    assert.equal(singleLane({ state: [] }), null);
+    assert.equal(singleLane({ state: ["waiting"] }), "waiting");
+    assert.equal(singleLane({ state: ["rechecking"] }), null, "re-checking is not a lane");
+    assert.equal(singleLane({ machine: ["m1"] }), null, "a facet is not a lane");
+  });
+
+  test("a stored multi-lane filter collapses to its first lane; a single-lane one is left as it is", () => {
+    // An older build could pick several lanes. The radiogroup keeps the first in LANES order and the view
+    // writes that back, so the control never says "all" while the board hides rows.
+    assert.deepEqual(oneLane({ state: ["running", "waiting"] }), { state: ["running"] });
+    const single = { state: ["waiting"], machine: ["m1"] };
+    assert.equal(oneLane(single), single, "already one lane: the same object, no needless write");
+    const none = { machine: ["m1"] };
+    assert.equal(oneLane(none), none, "no lane picked: nothing to write");
   });
 });
 

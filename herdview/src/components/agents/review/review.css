@@ -17,7 +17,7 @@
 .hv-rq__filter { display: flex; min-width: 0; }
 
 .hv-rq__group { display: grid; gap: var(--hv-space-3xs); min-width: 0; }
-.hv-rq__label { margin: 0; color: var(--aui-muted); font-size: 0.75rem; font-weight: 500; }
+.hv-rq__label { margin: 0; color: var(--aui-muted); font-size: var(--hv-text-sm); font-weight: 500; }
 
 .hv-rq__rows { display: grid; gap: var(--hv-space-3xs); margin: 0; padding: 0; list-style: none; min-width: 0; }
 
@@ -50,7 +50,7 @@
 .hv-rq__fact { color: var(--aui-muted); }
 .hv-rq__fact[data-fact="verdict"] { color: var(--aui-ink); }
 .hv-rq__fact[data-fact="dirty"] { color: var(--aui-warning, var(--aui-muted)); }
-.hv-rq__time { margin-inline-start: auto; color: var(--aui-muted); font-size: 0.75rem; }
+.hv-rq__time { margin-inline-start: auto; color: var(--aui-muted); font-size: var(--hv-text-sm); }
 
 .hv-rq__partial { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hv-space-2xs); margin: 0; color: var(--aui-muted); }
 .hv-rq__skipped { margin: 0; }
@@ -75,7 +75,7 @@
   gap: var(--hv-space-2xs);
   margin: 0;
   color: var(--aui-muted);
-  font-size: 0.75rem;
+  font-size: var(--hv-text-sm);
 }
 
 .hv-rqs__full .hv-ev__hash { color: var(--aui-ink); }

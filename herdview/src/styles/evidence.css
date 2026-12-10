@@ -38,7 +38,7 @@
   gap: var(--hv-space-2xs);
   margin: 0;
   color: var(--aui-ink);
-  font-size: 0.8125rem;
+  font-size: var(--hv-text-md);
   line-height: 1.45;
 }
 
@@ -48,7 +48,7 @@
   border: 1px solid var(--aui-border-strong);
   border-radius: var(--aui-radius-sm);
   color: var(--aui-ink);
-  font-size: 0.6875rem;
+  font-size: var(--hv-text-label);
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -64,7 +64,7 @@
   margin: 0;
   padding: 0 0 0 var(--hv-space-sm);
   color: var(--aui-ink);
-  font-size: 0.8125rem;
+  font-size: var(--hv-text-md);
   list-style: disc;
 }
 
@@ -74,10 +74,10 @@
   padding: var(--hv-space-2xs) var(--hv-space-xs);
   border-inline-start: 2px solid var(--aui-warning);
   color: var(--aui-ink);
-  font-size: 0.75rem;
+  font-size: var(--hv-text-sm);
 }
 
-.hv-ev__model { margin: 0; color: var(--aui-ink); font-size: 0.8125rem; }
+.hv-ev__model { margin: 0; color: var(--aui-ink); font-size: var(--hv-text-md); }
 .hv-ev__model code { font-family: var(--aui-font-mono); overflow-wrap: anywhere; }
 
 /* ---- facts: source, times, HEAD, reportHash, exit ---- */
@@ -87,7 +87,7 @@
   grid-template-columns: auto minmax(0, 1fr);
   gap: var(--hv-space-3xs) var(--hv-space-sm);
   margin: 0;
-  font-size: 0.8125rem;
+  font-size: var(--hv-text-md);
 }
 
 .hv-ev__facts dt { color: var(--aui-muted); white-space: nowrap; }
@@ -95,7 +95,7 @@
 
 .hv-ev__hash {
   font-family: var(--aui-font-mono);
-  font-size: 0.75rem;
+  font-size: var(--hv-text-sm);
   word-break: break-all;
   user-select: all;
 }
@@ -111,7 +111,7 @@
   min-width: 0;
   table-layout: fixed;
   border-collapse: collapse;
-  font-size: 0.75rem;
+  font-size: var(--hv-text-sm);
   font-variant-numeric: tabular-nums;
 }
 
@@ -119,7 +119,7 @@
 .hv-ev__numbers caption {
   padding-block: var(--hv-space-2xs);
   color: var(--aui-muted);
-  font-size: 0.6875rem;
+  font-size: var(--hv-text-label);
   font-weight: 500;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -163,7 +163,7 @@
   margin: 0;
   padding: 0;
   list-style: none;
-  font-size: 0.75rem;
+  font-size: var(--hv-text-sm);
 }
 
 .hv-ev__findings summary { color: var(--aui-ink); cursor: pointer; overflow-wrap: anywhere; }
@@ -171,7 +171,7 @@
 .hv-ev__findings details { padding-block: var(--hv-space-3xs); border-bottom: 1px solid var(--aui-border); }
 .hv-ev__reason { margin: var(--hv-space-2xs) 0; color: var(--aui-ink); }
 
-.hv-ev__line { margin: 0; color: var(--aui-ink); font-size: 0.8125rem; }
+.hv-ev__line { margin: 0; color: var(--aui-ink); font-size: var(--hv-text-md); }
 
 /* The context bar only backs the text; the numbers are readable without it. */
 .hv-ev__context { display: grid; gap: var(--hv-space-3xs); }
@@ -199,7 +199,7 @@
   background: var(--aui-surface);
   color: var(--aui-ink);
   font: inherit;
-  font-size: 0.8125rem;
+  font-size: var(--hv-text-md);
 }
 
 .hv-ev-select:focus-visible { outline: 2px solid var(--aui-focus); outline-offset: 2px; }

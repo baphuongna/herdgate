@@ -13,7 +13,8 @@ import { LANE_WORD_KEY, laneWords, type PaneLane } from "@/lib/client/pane-lane"
 import { hcMachineCount, hostsConnected } from "@/lib/client/fleet-counts";
 import { isUnread } from "@/lib/client/seen";
 import {
-  applyFilter, boardStateOf, decodeFilter, encodeFilter, filterGroups, historyOf, isAgentRow, isFilterActive, laneOf, sortRows, toBoardItem,
+  applyFilter, boardStateOf, decodeFilter, encodeFilter, filterGroups, historyOf, isAgentRow, isFilterActive, laneCounts, laneOf, oneLane, singleLane,
+  sortRows, toBoardItem,
   type AgentRowInput, type AgentsFilter,
 } from "@/lib/client/agents-board";
 import { getPref, setPref, subscribePrefs } from "@/lib/client/prefs";
@@ -29,6 +30,7 @@ import {
 } from "@/components/kit";
 import { AlertChips } from "@/components/agents/s4-bits";
 import { AgentsToolbar, type AgentsMode } from "@/components/agents/AgentsToolbar";
+import type { LanePick } from "@/components/agents/LaneFilter";
 import { SubagentsView } from "@/components/agents/SubagentsView";
 import { ReviewQueueSection } from "@/components/agents/review/ReviewQueueSection";
 import { AgentDetailPanel, type AgentDetailActions, type AgentDetailModel } from "@/components/agents/AgentDetail";
@@ -223,6 +225,9 @@ export function AgentsView({ roster, hosts, fleet, onOpenTerminal, onOpenWorkben
   const selected = picked && picked.host === session.id ? picked.key : null;
   const setSelected = (key: string | null): void => setPicked(key === null ? null : { host: session.id, key });
   const [tick, setTick] = useState(0);
+  // Số worker của lần đọc `agents.list` đang giữ, do chính cây báo lên (`SubagentsView.onCount`); `null` =
+  // chưa biết, và thanh điều hướng con vẽ nhãn không có số. Không giữ số của một lần đọc cũ.
+  const [workers, setWorkers] = useState<number | null>(null);
   const [replies] = useQuickReplies();
 
   const chosen = parseAlertKinds(kinds);
@@ -298,6 +303,17 @@ export function AgentsView({ roster, hosts, fleet, onOpenTerminal, onOpenWorkben
   const fleetOrigin = useMemo(() => new Map(fleetRows.map((entry) => [entry.row.key, entry])), [fleetRows]);
   const allRows = overview ? fleetRows.map((entry) => entry.row) : hostRows;
   const rows = sortRows(applyFilter(allRows, filter, query));
+  // Một bộ lọc cho cả board, dòng tóm tắt và các chip (mission-control): bộ lọc làn đọc/ghi cùng ô `state`
+  // của menu, nên hai điều khiển không thể nói khác nhau. Số của nó đọc từ ĐÚNG những hàng bảng vẽ.
+  const lanePick: LanePick = singleLane(filter) ?? "all";
+  const counts = laneCounts(allRows);
+  const pickLane = (next: LanePick): void => setFilter({ ...filter, state: next === "all" ? [] : [next] });
+  // Một lựa chọn nhiều làn của bản cũ thu về làn đầu (một radiogroup một làn) — ghi lại, để điều khiển
+  // không nói "tất cả" trong khi bảng vẫn giấu hàng.
+  useEffect(() => {
+    const kept = oneLane(filter);
+    if (kept !== filter) setStoredFilter(encodeFilter(kept));
+  }, [filter, setStoredFilter]);
   const now = Date.now();
   const historyFor = (key: string): { label: string; time: string }[] =>
     historyOf(key, alerts.alerts).map((event) => ({
@@ -306,12 +322,19 @@ export function AgentsView({ roster, hosts, fleet, onOpenTerminal, onOpenWorkben
     }));
   // The changes this page saw are the host's own log: the fleet's board has none for another host's rows.
   const items = rows.map((row) => toBoardItem(row, { waitingFallback: t("agents4.detail.waitingFallback"), history: overview ? undefined : historyFor(row.key) }));
+  // The recap is the board's, not the fleet's: a chip for a pane the picked lane hides would contradict the
+  // board next to it. Its lane is the row's own lane — a chip whose pane is not on this board is only shown
+  // when every lane is.
+  const laneOfKey = useMemo(() => new Map(allRows.map((row) => [row.key, laneOf(boardStateOf(row.state, row.rechecking), row.knownState)] as const)), [allRows]);
+  const recap = lanePick === "all" ? visibleAlerts : visibleAlerts.filter((alert) => laneOfKey.get(alert.terminalKey) === lanePick);
   const filterMenuGroups = filterGroups(allRows, {
     groups: { state: t("agents4.filter.state"), machine: t("agents4.filter.machine"), space: t("agents4.filter.space") },
     // D05: the five lanes in the lane table's words — the same words the board's lanes and cards carry.
     lanes: laneWords(t),
     rechecking: t("agents4.filter.rechecking"),
-  });
+    // The lane group belongs to the LaneFilter (numbers, one lane at a time); the menu keeps the two facets
+    // that are genuinely multi-pick. One preference, one control per question.
+  }).filter((group) => group.id !== "state");
   const filtering = isFilterActive(filter) || query.trim() !== "";
   const clearFilters = (): void => { setFilter({}); setQuery(""); };
 
@@ -391,7 +414,7 @@ export function AgentsView({ roster, hosts, fleet, onOpenTerminal, onOpenWorkben
     onMarkUnread: () => void seen.markUnread(selectedTerminal),
   };
 
-  const summary = summaryKey(state, roster, visibleAlerts.length > 0);
+  const summary = summaryKey(state, roster, recap.length > 0);
   // D05: the row below the board counts hosts with a denominator ("Hosts connected 1/3"), never machines
   // and hosts added together. The fleet's board counts every host; a host's own board is that host alone.
   const hostsKnown = overview && fleet
@@ -471,15 +494,17 @@ export function AgentsView({ roster, hosts, fleet, onOpenTerminal, onOpenWorkben
   return (
     <section className="hv-s4 hv-a4" aria-label={t("agents.title")}>
       <div className="hv-s4-inner hv-a4-inner" data-tick={tick}>
-        <AgentsToolbar groups={filterMenuGroups} filter={filter} onFilter={setFilter} query={query} onQuery={setQuery}
-          view={mode} onView={setStoredView} shown={items.length} total={allRows.length} options={optionsMenu} hosts={hosts} />
+        <AgentsToolbar groups={filterMenuGroups} filter={filter} onFilter={setFilter} lane={lanePick} counts={counts} onLane={pickLane}
+          query={query} onQuery={setQuery} view={mode} onView={setStoredView} workers={workers} shown={items.length} total={allRows.length} options={optionsMenu} hosts={hosts} />
 
         {mode === "subagents" ? (
-          <SubagentsView onOpenTerminal={onOpenTerminal} />
+          <SubagentsView onOpenTerminal={onOpenTerminal} onCount={setWorkers} />
         ) : (
           <>
-            {/* The chips and the note are one host's (the one this view is bound to): the fleet's board has none. */}
-            {!overview && visibleAlerts.length > 0 && <AlertChips alerts={visibleAlerts} onDismiss={dismiss} />}
+            {/* The chips and the note are one host's (the one this view is bound to): the fleet's board has none.
+                They follow the lane filter in the toolbar: a chip for a pane the picked lane hides would
+                contradict the board next to it. */}
+            {!overview && recap.length > 0 && <AlertChips alerts={recap} onDismiss={dismiss} />}
             {!overview && summary != null && <p role="status" className="hv-s4-note">{t(summary)}</p>}
 
             <div className="hv-a4-body" data-has-detail={detail !== null || undefined}>

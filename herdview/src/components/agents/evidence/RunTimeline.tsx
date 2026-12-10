@@ -17,6 +17,7 @@ import { useHost } from "@/lib/client/hosts";
 import { realHost } from "@/lib/client/host-identity";
 import { messageOf } from "../useSubagents";
 import { durationText, MAX_TIMELINE_EVENTS, moreAvailable, spanOf, timelineOf, windowOf, type TimelineNode } from "./timeline-model";
+import { StepDetail, type StepSelection } from "./StepDetail";
 import "@/styles/timeline.css";
 
 export interface RunTimelineProps {
@@ -39,6 +40,14 @@ const STATUS: Record<RunEventStatus, MessageKey> = {
 const clock = (iso: string | null): string => (iso == null ? "—" : new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }));
 const short = (sha: string | null): string => (sha == null ? "—" : sha.slice(0, 8));
 const PAGE = 50;
+
+/** Nhãn của một mốc, cùng một chỗ cho dòng và cho panel bước (một bước một tên). */
+function nodeLabel(t: ReturnType<typeof useT>["t"], node: TimelineNode): string {
+  const { event } = node;
+  return event.kind === "message"
+    ? t("ux.timeline.kind.messageRole", { role: event.role === "assistant" ? t("ux.timeline.role.assistant") : event.role === "user" ? t("ux.timeline.role.user") : "—" })
+    : event.kind === "tool" && event.toolName ? t("ux.timeline.kind.toolName", { tool: event.toolName }) : t(KIND[event.kind]);
+}
 
 type Load = {
   key: string; traces: SubagentRunTrace[]; error: string | null; foreign: boolean; loading: boolean;
@@ -89,14 +98,12 @@ function useTimeline(workerId: string, requestId: string, active: boolean): Load
   return state.key === key ? { ...state, more, reload } : { key, traces: [], error: null, foreign: false, loading: active, cursor: undefined, more, reload };
 }
 
-function Row({ node, window }: { node: TimelineNode; window: { start: number; end: number } | null }) {
+function Row({ node, window, selected, onPick }: { node: TimelineNode; window: { start: number; end: number } | null; selected: boolean; onPick: () => void }) {
   const { t } = useT();
   const { event } = node;
   const span = spanOf(node, window);
   const duration = durationText(event.durationMs, event.startAt, event.endAt);
-  const label = event.kind === "message"
-    ? t("ux.timeline.kind.messageRole", { role: event.role === "assistant" ? t("ux.timeline.role.assistant") : event.role === "user" ? t("ux.timeline.role.user") : "—" })
-    : event.kind === "tool" && event.toolName ? t("ux.timeline.kind.toolName", { tool: event.toolName }) : t(KIND[event.kind]);
+  const label = nodeLabel(t, node);
   const details = [
     event.kind === "compaction" && event.tokensBefore != null ? t("ux.timeline.detail.tokensBefore", { n: event.tokensBefore.toLocaleString([]) }) : null,
     event.kind === "model_change" && event.model ? event.model : null,
@@ -105,11 +112,15 @@ function Row({ node, window }: { node: TimelineNode; window: { start: number; en
     duration ?? t("ux.evidence.unknown"),
   ].filter((part): part is string => part != null);
   return (
-    <li className="hv-tl__row" data-kind={event.kind} data-depth={Math.min(node.depth, 1)} data-status={event.status} data-unbound={node.unbound ? "" : undefined} data-event-id={event.eventId}>
-      <time className="hv-tl__time" dateTime={event.startAt ?? undefined}>{clock(event.startAt)}</time>
-      <span className="hv-tl__label">{label}</span>
+    <li className="hv-tl__row" data-kind={event.kind} data-depth={Math.min(node.depth, 1)} data-status={event.status} data-unbound={node.unbound ? "" : undefined} data-event-id={event.eventId} data-selected={selected ? "" : undefined}>
+      {/* The row's own button is the step's opener (agent-run-detail opens a step in the work area); the
+          time and the label sit inside it, the bar and the flag stay outside as drawing, not as a name. */}
+      <button type="button" className="hv-tl__open" aria-expanded={selected} aria-label={t("ux.timeline.step.open", { label })} onClick={onPick}>
+        <time className="hv-tl__time" dateTime={event.startAt ?? undefined}>{clock(event.startAt)}</time>
+        <span className="hv-tl__label">{label}</span>
       {event.status !== "ok" && <span className="hv-tl__status" data-testid="timeline-status">{t(STATUS[event.status])}</span>}
       {details.length > 0 && <span className="hv-tl__detail hv-a4-muted">{details.join(" · ")}</span>}
+      </button>
       {span && <span className="hv-tl__track" aria-hidden="true"><span className="hv-tl__bar" style={{ marginInlineStart: `${span.offset}%`, inlineSize: `${Math.max(span.width, 0.5)}%` }} /></span>}
       {node.unbound && <span className="hv-ev__flag">{t("ux.evidence.unbound")}</span>}
     </li>
@@ -119,6 +130,10 @@ function Row({ node, window }: { node: TimelineNode; window: { start: number; en
 export function RunTimeline({ workerId, requestId, tree, active }: RunTimelineProps) {
   const { t } = useT();
   const load = useTimeline(workerId, requestId, active);
+  // Bước đang mở: một mốc của ĐÚNG request này. Đổi request là đóng — panel không bao giờ mang mốc của
+  // request trước dưới tên request mới (cùng luật với report và DiffProof).
+  const [step, setStep] = useState<StepSelection | null>(null);
+  useEffect(() => { setStep(null); }, [requestId]);
   const model = timelineOf(load.traces, requestId, workerId);
   const window = windowOf(model.nodes);
   const headingId = `hv-ev-tl-${requestId.slice(0, 8)}`;
@@ -146,9 +161,17 @@ export function RunTimeline({ workerId, requestId, tree, active }: RunTimelinePr
       {model.status === "empty" && <p className="hv-a4-muted">{t("ux.evidence.noEvents")}</p>}
       {model.nodes.length > 0 && (
         <ol className="hv-tl__list" data-testid="timeline-events">
-          {model.nodes.map((node) => <Row key={node.event.eventId} node={node} window={window} />)}
+          {model.nodes.map((node) => {
+            const label = nodeLabel(t, node);
+            const open = step?.event.eventId === node.event.eventId;
+            return (
+              <Row key={node.event.eventId} node={node} window={window} selected={open}
+                onPick={() => setStep(open ? null : { event: node.event, label, depth: node.depth })} />
+            );
+          })}
         </ol>
       )}
+      <StepDetail step={step} onClose={() => setStep(null)} />
       {/* Trang sau mà nguồn không đọc được (no_file, busy, …): nói kèm mã, mốc đã có vẫn ở trên. */}
       {model.nodes.length > 0 && model.reason != null && <p className="hv-a4-muted" data-testid="timeline-stopped">{t("ux.timeline.stopped", { reason: model.reason })}</p>}
       {model.nodes.length > 0 && model.inFlight && <p className="hv-a4-muted">{t("ux.timeline.inFlight")}</p>}

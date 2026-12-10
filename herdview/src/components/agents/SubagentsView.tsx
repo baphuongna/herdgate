@@ -5,7 +5,7 @@
  * Luồng dữ liệu: useSubagents → `agents.list` (5 s/lần) → buildSubagentTrees → SubagentTree.
  * Mọi thao tác đi qua `agents.*` (scope act); plugin là nơi giữ luật, màn này chỉ hỏi và hiển thị.
  */
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useT, type MessageKey } from "@/lib/i18n";
 import { useHost, useSession } from "@/lib/client/hosts";
 import { requestLine } from "@/lib/client/request-words";
@@ -30,7 +30,11 @@ export function subagentWords(t: Translate): SubagentWords {
   };
 }
 
-export function SubagentsView({ onOpenTerminal }: { onOpenTerminal: (key: string) => void }) {
+/**
+ * `onCount` báo lên màn cha số worker của lần đọc đang giữ (thanh điều hướng con vẽ số của mục Subagents).
+ * Chỉ báo khi con số ĐỔI; "chưa biết" là `null`, không phải 0 — cùng luật với `navCount`.
+ */
+export function SubagentsView({ onOpenTerminal, onCount }: { onOpenTerminal: (key: string) => void; onCount: (workers: number | null) => void }) {
   const session = useHost();
   const { t } = useT();
   const state = useSession();
@@ -46,6 +50,14 @@ export function SubagentsView({ onOpenTerminal }: { onOpenTerminal: (key: string
     return terminal && terminal.label !== paneId ? `${terminal.label} · ${paneId}` : t("agents5.parent", { pane: paneId });
   };
   const workers = load.phase === "ready" ? load.list.workers : [];
+  // Số của lần đọc đang giữ: `ready` mới có (kể cả 0 của một danh sách rỗng thật); đang đọc/lỗi/không có
+  // plugin là chưa biết. Báo lên cha để nhãn Subagents không giữ một con số cũ.
+  const ready = load.phase === "ready" ? load.list.workers.length : null;
+  useEffect(() => {
+    onCount(ready);
+  }, [onCount, ready]);
+  // Rời màn thì nhãn không còn số: số của cây thuộc về cây đang mở.
+  useEffect(() => () => onCount(null), [onCount]);
   const trees = buildSubagentTrees(workers, words, paneLabel);
   const worker = selected === null ? null : workerOfNode(selected, workers) ?? null;
   const openable = (paneId: string | null): boolean => paneId != null && state.terminals.some((item) => item.key === `tui:${paneId}`);
