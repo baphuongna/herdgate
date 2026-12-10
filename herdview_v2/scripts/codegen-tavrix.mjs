@@ -1,0 +1,185 @@
+// Codegen for `@tavrix/*` (D15): one re-export file per catalog id, read in place from herdview/vendor/tavrix.
+//
+//   .tavrix/components/button.tsx        export * from "../../../herdview/vendor/tavrix/code/components/button/index.tsx";
+//   .tavrix/demo/components/button.tsx   the item's demo.tsx, same shape (only where the item ships one)
+//   .tavrix/previews.ts                  key -> { load, exportName } for the /base gallery
+//
+// The directory is gitignored and rebuilt by `prebuild`/`predev`. BROKEN.json is vendor data and is never
+// edited: LOCAL_DENY is this app's own list, and it starts empty.
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, isAbsolute, join, posix, relative, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+
+export const SECTIONS = ["components", "screens", "blocks", "illustrations", "motion"];
+/** Ids this app refuses on top of BROKEN.json, as `<section>/<id>`. Ticket 10 fills it from measurement. */
+export const LOCAL_DENY = [];
+
+const here = dirname(fileURLToPath(import.meta.url));
+const appRoot = resolve(here, "..");
+export const DEFAULT_VENDOR_DIR = resolve(appRoot, "../herdview/vendor/tavrix");
+export const DEFAULT_OUT_DIR = resolve(appRoot, ".tavrix");
+
+/** Blank out comments and string literals so a mention of `export default` in text is not an export. */
+function stripNoise(source) {
+  return source
+    .replace(/\/\*[\s\S]*?\*\//g, " ")
+    .replace(/(^|[^:\\])\/\/[^\n]*/g, "$1")
+    .replace(/`(?:\\[\s\S]|[^`\\])*`/g, '""')
+    .replace(/"(?:\\.|[^"\\\n])*"/g, '""')
+    .replace(/'(?:\\.|[^'\\\n])*'/g, '""');
+}
+
+/** True when the module has a default export: `export default …` or `export { x as default }`. */
+export function hasDefaultExport(source) {
+  const code = stripNoise(source);
+  return /^\s*export\s+default\b/m.test(code) || /^\s*export\s*\{[^}]*\bas\s+default\b[^}]*\}/m.test(code);
+}
+
+/** Named exports whose name ends in `Demo`, in source order. */
+function demoExportNames(source) {
+  const code = stripNoise(source);
+  return [...code.matchAll(/^\s*export\s+(?:async\s+)?(?:function|const|class)\s+(\w*Demo)\b/gm)].map((m) => m[1]);
+}
+
+/**
+ * The component named after the item (`empty-calendar` -> `EmptyCalendar`), exported as a declaration or in an
+ * `export { x as EmptyCalendar }` list. It is rendered with no props: one that needs props throws, and the
+ * gallery reports that as an error rather than hiding it.
+ */
+function standaloneExportName(id, source) {
+  const code = stripNoise(source);
+  const pascal = id.split("-").map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join("");
+  const declared = new RegExp(`^\\s*export\\s+(?:async\\s+)?(?:function|const|class)\\s+${pascal}\\b`, "m");
+  const listed = new RegExp(`^\\s*export\\s*\\{[^}]*\\bas\\s+${pascal}\\b[^}]*\\}`, "m");
+  if (declared.test(code) || listed.test(code)) return pascal;
+  // One exported component under another name (`world-map` exports WorldMapContinental): that one.
+  const components = [...code.matchAll(/^\s*export\s+(?:function|const|class)\s+([A-Z]\w*)\b/gm)].map((m) => m[1]);
+  return components.length === 1 ? components[0] : undefined;
+}
+
+const toPosix = (path) => path.split(sep).join("/");
+
+function reexport(fromFile, targetFile, withDefault) {
+  const raw = relative(dirname(fromFile), targetFile);
+  if (isAbsolute(raw)) throw new Error(`codegen-tavrix: ${targetFile} is on another drive than ${fromFile}; no relative specifier exists`);
+  let specifier = toPosix(raw);
+  if (!specifier.startsWith(".")) specifier = `./${specifier}`;
+  const lines = [`export * from "${specifier}";`];
+  if (withDefault) lines.push(`export { default } from "${specifier}";`);
+  return `${lines.join("\n")}\n`;
+}
+
+function readJson(path) {
+  try {
+    return JSON.parse(readFileSync(path, "utf8"));
+  } catch (error) {
+    throw new Error(`codegen-tavrix: cannot read ${path}: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
+/**
+ * Pure plan: the files to write, keyed by path relative to the output dir, sorted for byte-stable output.
+ * @param {{ vendorDir?: string, outDir?: string, localDeny?: readonly string[] }} [options]
+ */
+export function planCodegen(options = {}) {
+  const vendorDir = resolve(options.vendorDir ?? DEFAULT_VENDOR_DIR);
+  const outDir = resolve(options.outDir ?? DEFAULT_OUT_DIR);
+  const localDeny = new Set(options.localDeny ?? LOCAL_DENY);
+  const catalog = readJson(join(vendorDir, "catalog.json"));
+  const broken = readJson(join(vendorDir, "BROKEN.json"));
+  const files = new Map();
+  const previews = [];
+  const skipped = [];
+  const ids = catalog.map((item) => `${item.section}/${item.id}`).sort();
+  for (const itemKey of ids) {
+    const [section] = itemKey.split("/");
+    if (!SECTIONS.includes(section)) throw new Error(`codegen-tavrix: unknown section in ${itemKey}`);
+    if (itemKey in broken || localDeny.has(itemKey)) {
+      skipped.push(itemKey);
+      continue;
+    }
+    const dir = join(vendorDir, "code", itemKey);
+    const indexFile = join(dir, "index.tsx");
+    if (!existsSync(indexFile)) throw new Error(`codegen-tavrix: ${itemKey} has no index.tsx under ${dir}`);
+    const indexSource = readFileSync(indexFile, "utf8");
+    const target = `${itemKey}.tsx`;
+    files.set(target, reexport(join(outDir, target), indexFile, hasDefaultExport(indexSource)));
+
+    const demoFile = join(dir, "demo.tsx");
+    let preview = { key: itemKey, kind: "none" };
+    if (existsSync(demoFile)) {
+      const demoSource = readFileSync(demoFile, "utf8");
+      const demoTarget = `demo/${itemKey}.tsx`;
+      files.set(demoTarget, reexport(join(outDir, demoTarget), demoFile, hasDefaultExport(demoSource)));
+      const exportName = hasDefaultExport(demoSource) ? "default" : demoExportNames(demoSource)[0];
+      if (exportName) preview = { key: itemKey, kind: "demo", exportName };
+    }
+    if (preview.kind === "none") {
+      const exportName = hasDefaultExport(indexSource) ? "default" : standaloneExportName(itemKey.split("/")[1], indexSource);
+      if (exportName) preview = { key: itemKey, kind: "index", exportName };
+    }
+    previews.push(preview);
+  }
+  files.set("previews.ts", previewsModule(previews));
+  return { files: new Map([...files].sort(([a], [b]) => (a < b ? -1 : 1))), skipped, previews };
+}
+
+function previewsModule(previews) {
+  const rows = previews.map((p) => {
+    if (p.kind === "none") return `  ${JSON.stringify(p.key)}: null,`;
+    const module = p.kind === "demo" ? `./demo/${p.key}.tsx` : `./${p.key}.tsx`;
+    return `  ${JSON.stringify(p.key)}: { load: () => import(${JSON.stringify(module)}), exportName: ${JSON.stringify(p.exportName)}, kind: ${JSON.stringify(p.kind)} },`;
+  });
+  return [
+    "// GENERATED by scripts/codegen-tavrix.mjs. Do not edit.",
+    "export interface Preview {",
+    "  load: () => Promise<Record<string, unknown>>;",
+    "  exportName: string;",
+    "  kind: \"demo\" | \"index\";",
+    "}",
+    "",
+    "/** `null` = the item ships no zero-argument preview: the gallery shows its source and docs only. */",
+    "export const previews: Readonly<Record<string, Preview | null>> = {",
+    ...rows,
+    "};",
+    "",
+  ].join("\n");
+}
+
+function listFiles(dir, base = dir) {
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
+    entry.isDirectory() ? listFiles(join(dir, entry.name), base) : [toPosix(relative(base, join(dir, entry.name)))],
+  );
+}
+
+/**
+ * Writes the plan, removes generated files the plan no longer has, and returns the written paths (sorted).
+ * A file whose content is already right is not rewritten, so watchers stay quiet.
+ */
+export function writeCodegen(options = {}) {
+  const outDir = resolve(options.outDir ?? DEFAULT_OUT_DIR);
+  const { files } = planCodegen({ ...options, outDir });
+  mkdirSync(outDir, { recursive: true });
+  for (const stale of listFiles(outDir)) {
+    if (!files.has(stale)) rmSync(join(outDir, stale), { force: true });
+  }
+  for (const [path, content] of files) {
+    const file = join(outDir, path);
+    if (existsSync(file) && readFileSync(file, "utf8") === content) continue;
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, content);
+  }
+  return [...files.keys()];
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  try {
+    const written = writeCodegen();
+    const emitted = written.filter((p) => SECTIONS.includes(p.split("/")[0] ?? "")).length;
+    console.log(`codegen-tavrix: ${emitted} items, ${written.length} files -> ${posix.relative(process.cwd().split(sep).join("/"), toPosix(DEFAULT_OUT_DIR)) || "."}`);
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exitCode = 1;
+  }
+}

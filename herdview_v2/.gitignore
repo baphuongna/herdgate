@@ -5,3 +5,5 @@ out-next/
 next-env.d.ts
 csp-hashes.json
 tsconfig.tsbuildinfo
+.tavrix/
+.tmp/

@@ -5,11 +5,15 @@
   "type": "module",
   "description": "herdview_v2: Next.js inside herdview's custom Node server, TavrixUI as the base UI",
   "scripts": {
+    "codegen": "node scripts/codegen-tavrix.mjs",
+    "predev": "node scripts/codegen-tavrix.mjs",
     "dev": "node server/main.ts --dev",
+    "prebuild": "node scripts/codegen-tavrix.mjs",
     "build": "next build",
     "postbuild": "node scripts/postbuild.ts",
     "build:export": "node scripts/build-export.ts",
     "start": "node server/main.ts",
+    "pretypecheck": "node scripts/codegen-tavrix.mjs",
     "typecheck": "tsc -p tsconfig.json",
     "test": "node --test \"test/*.test.ts\""
   },

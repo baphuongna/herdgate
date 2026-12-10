@@ -1,0 +1,128 @@
+/*
+ * app/tokens.css: the ONLY place a colour literal or an `--aui-*` definition may appear (D17).
+ *
+ * TavrixUI's components style themselves through `--aui-*` custom properties and define none of them
+ * (every `var(--aui-x, fallback)` carries its own fallback). This file is that namespace's one definition,
+ * dark by default and `[data-theme="light"]` for light. `[data-theme="light"]` is deliberately not anchored
+ * to `html`: the /base/tokens page puts one on a <div> to show both themes side by side. `html` still works.
+ *
+ * Values: v1's "tavrix" colour style (herdview/src/styles.css `:root`, src/styles/themes.css "tavrix · light").
+ * The amber "herdview" style is not carried (Q4). Names the vendor reads and v1 never defined (cyan, indigo,
+ * pink, teal, violet, text, mono, ease, radius-md) take the vendor's own most common fallback, so their
+ * rendering does not change.
+ *
+ * Not defined here, on purpose: the 26 `--aui-tw-*` names. Vendor components write those per element through
+ * `style` / setProperty at runtime (`[style*="--aui-tw-opacity:"] { opacity: var(--aui-tw-opacity) }`), so
+ * they are the component's own binding, not theme input. test/tokens.test.ts holds the line.
+ */
+:root,
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* surfaces and hairlines */
+  --aui-page: #111113;
+  --aui-surface: #1c1c1e;
+  --aui-subtle: rgba(255, 255, 255, 0.06);
+  /* An elevated surface (dropdown, popover, hover-card, dialog panel): opaque. The modal tint is --aui-scrim. */
+  --aui-overlay: #232326;
+  --aui-border: rgba(255, 255, 255, 0.08);
+  --aui-border-strong: rgba(255, 255, 255, 0.16);
+  --aui-scrim: oklch(10% 0.01 250 / 0.6);
+
+  /* ink */
+  --aui-ink: rgba(255, 255, 255, 0.9);
+  --aui-text: rgba(255, 255, 255, 0.74);
+  --aui-muted: rgba(255, 255, 255, 0.62);
+  --aui-placeholder: rgba(255, 255, 255, 0.46);
+
+  /* monochrome primary, blue focus ring */
+  --aui-primary: rgba(255, 255, 255, 0.9);
+  --aui-on-primary: #161618;
+  --aui-focus: rgba(77, 141, 255, 0.8);
+
+  /* signals: each has a -soft tint, and --aui-signal-on is the text colour to put on that tint */
+  --aui-info: #4fb0fe;
+  --aui-info-soft: color-mix(in srgb, #4fb0fe 14%, transparent);
+  --aui-success: #7dcf9f;
+  --aui-success-soft: color-mix(in srgb, #7dcf9f 14%, transparent);
+  --aui-warning: #ffb35c;
+  --aui-warning-soft: color-mix(in srgb, #ffb35c 14%, transparent);
+  --aui-danger: #ff8a7a;
+  --aui-danger-soft: color-mix(in srgb, #ff8a7a 14%, transparent);
+  --aui-signal-on: rgba(255, 255, 255, 0.9);
+
+  /* the hue family */
+  --aui-blue: #4fb0fe;
+  --aui-green: #7dcf9f;
+  --aui-amber: #e6c24d;
+  --aui-orange: #f2a15c;
+  --aui-red: #ff6b5f;
+  --aui-purple: #b98af0;
+  --aui-cyan: #5cc6ee;
+  --aui-teal: #4fc3b4;
+  --aui-indigo: #9b9bff;
+  --aui-violet: #a78bfa;
+  --aui-pink: #f06db5;
+
+  /* shape, depth, motion */
+  --aui-radius-sm: 5px;
+  --aui-radius: 7px;
+  --aui-radius-md: 8px;
+  --aui-radius-lg: 10px;
+  --aui-shadow-card: 0 0 0 0.5px rgba(255, 255, 255, 0.1), 0 1px 2px 0 rgba(0, 0, 0, 0.4);
+  --aui-shadow-popover: 0 0 0 0.5px rgba(255, 255, 255, 0.12), 0 12px 28px -10px rgba(0, 0, 0, 0.6);
+  --aui-ease: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* type */
+  --aui-font: "Inter", "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --aui-font-mono: "JetBrains Mono Web", "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --aui-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+
+  --aui-page: #f7f7f8;
+  --aui-surface: #ffffff;
+  --aui-subtle: rgba(0, 0, 0, 0.04);
+  --aui-overlay: #ffffff;
+  --aui-border: rgba(0, 0, 0, 0.06);
+  --aui-border-strong: rgba(0, 0, 0, 0.1);
+  --aui-scrim: oklch(45% 0.02 250 / 0.35);
+
+  --aui-ink: rgba(0, 0, 0, 0.88);
+  --aui-text: rgba(0, 0, 0, 0.7);
+  --aui-muted: rgba(0, 0, 0, 0.61);
+  --aui-placeholder: rgba(0, 0, 0, 0.45);
+
+  --aui-primary: rgba(0, 0, 0, 0.88);
+  --aui-on-primary: #fcfcfc;
+  --aui-focus: rgba(0, 96, 226, 0.7);
+
+  /* The four signal colours are a step darker than the vendor's so 11 px text clears 4.5:1 on the page, on a
+     card and on the colour's own 12 % tint (v1 measured 4.08 / 4.36 / 4.22:1 before the step). */
+  --aui-info: #005fb8;
+  --aui-info-soft: color-mix(in srgb, #005fb8 12%, transparent);
+  --aui-success: #166f41;
+  --aui-success-soft: color-mix(in srgb, #166f41 12%, transparent);
+  --aui-warning: #954d00;
+  --aui-warning-soft: color-mix(in srgb, #954d00 12%, transparent);
+  --aui-danger: #b52f0a;
+  --aui-danger-soft: color-mix(in srgb, #b52f0a 12%, transparent);
+  --aui-signal-on: rgba(0, 0, 0, 0.88);
+
+  --aui-blue: #0190fe;
+  --aui-green: #5fc88a;
+  --aui-amber: #e8b000;
+  --aui-orange: #f28a2e;
+  --aui-red: #f04438;
+  --aui-purple: #a651f0;
+  --aui-cyan: #14b3f0;
+  --aui-teal: #13b3a0;
+  --aui-indigo: #5b5bd6;
+  --aui-violet: #7c4dff;
+  --aui-pink: #ee3e9e;
+
+  --aui-shadow-card: 0 0 0 0.5px rgba(0, 0, 0, 0.06), 0 1px 1px -1px rgba(0, 0, 0, 0.1), 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+  --aui-shadow-popover: 0 0 0 0.5px rgba(0, 0, 0, 0.08), 0 12px 28px -10px rgba(0, 0, 0, 0.16), 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+}
