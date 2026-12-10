@@ -2,6 +2,7 @@
 // is prerendered), never in the browser; the vendor tree is read in place and never written.
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { denied } from "@tavrix/denied";
 
 export const SECTION_ORDER = ["components", "blocks", "screens", "illustrations", "motion"] as const;
 export type Section = (typeof SECTION_ORDER)[number];
@@ -41,7 +42,6 @@ function readJson<T>(name: string): T {
 }
 
 let catalogCache: CatalogEntry[] | undefined;
-let brokenCache: Record<string, string> | undefined;
 let docsCache: Record<string, ItemDocs> | undefined;
 
 export function loadCatalog(): readonly CatalogEntry[] {
@@ -49,10 +49,12 @@ export function loadCatalog(): readonly CatalogEntry[] {
   return catalogCache;
 }
 
-/** `BROKEN.json` is vendor data: why an item has no `@tavrix/*` file. */
+/**
+ * Why an item has no `@tavrix/*` file: this app's own deny-list (scripts/codegen-tavrix.mjs LOCAL_DENY), empty since ticket 10.
+ * `BROKEN.json` is vendor data about the old Vite host and no longer decides anything.
+ */
 export function loadBroken(): Readonly<Record<string, string>> {
-  brokenCache ??= readJson<Record<string, string>>("BROKEN.json");
-  return brokenCache;
+  return denied;
 }
 
 export function loadDocs(key: string): ItemDocs | undefined {

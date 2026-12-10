@@ -1,64 +1,40 @@
-// The Catalog's Docs pane reads vendor/tavrix/docs.json through loadItemDoc and normalizeItemDoc (src/lib/catalog.ts),
-// one item per chunk (scripts/catalog-vite.ts). Both run here through Vite's SSR transform with the build plugin's dev
-// hooks in place (the catalog index plugin too, which the module imports) — the index and each item are virtual
-// modules on the dev server as well — and then over the whole image.
-// The build's own split (one asset per item, the index mapping) is test/catalog-imports.test.ts.
+// The Catalog docs pane reads the image's docs.json through normalizeItemDoc (src/lib/catalog.ts), one item per file
+// (scripts/catalog-docs.mjs splits it). The pure functions run here through test/loader (Node hooks, no bundler: vite is
+// not in v2, D26) and then over the whole image; the split itself is proven by importing every file it wrote.
+//   node --import ./test/loader/register.mjs --test test/catalog-docs.test.ts   (npm test passes the flag)
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { after, before, test } from "node:test";
-import { createServer, type ViteDevServer } from "vite";
-import react from "@vitejs/plugin-react";
-import { catalogIndexPlugin, tavrixDocsPlugin } from "../scripts/catalog-vite.ts";
+import { test } from "node:test";
+import { planDocs } from "../scripts/catalog-docs.mjs";
 
 type RawDoc = Record<string, unknown>;
-const appRoot = fileURLToPath(new URL("..", import.meta.url));
-const docs = JSON.parse(readFileSync(new URL("../vendor/tavrix/docs.json", import.meta.url), "utf8")) as Record<string, RawDoc>;
-const catalog = JSON.parse(readFileSync(new URL("../vendor/tavrix/catalog.json", import.meta.url), "utf8")) as { id: string; name: string; section: string }[];
+const vendor = new URL("../../herdview/vendor/tavrix/", import.meta.url);
+const docs = JSON.parse(readFileSync(new URL("docs.json", vendor), "utf8")) as Record<string, RawDoc>;
+const catalog = JSON.parse(readFileSync(new URL("catalog.json", vendor), "utf8")) as { id: string; name: string; section: string }[];
 const lines = (value: unknown): string[] => Array.isArray(value) ? value.filter((line): line is string => typeof line === "string") : [];
 
-let vite: ViteDevServer;
-// eslint-disable-next-line @typescript-eslint/no-explicit-any -- modules loaded through Vite SSR are untyped here
-let lib: Record<string, any>;
-before(async () => {
-  vite = await createServer({
-    root: appRoot,
-    configFile: false,
-    plugins: [catalogIndexPlugin(appRoot.replace(/\/$/, "")), tavrixDocsPlugin(appRoot.replace(/\/$/, "")), react()],
-    logLevel: "error",
-    server: { middlewareMode: true, hmr: false },
-    optimizeDeps: { noDiscovery: true },
-    resolve: {
-      alias: [
-        { find: /^@tavrix\//, replacement: `${appRoot}vendor/tavrix/code/` },
-        { find: /^@\//, replacement: `${appRoot}src/` },
-      ],
-    },
-  });
-  lib = await vite.ssrLoadModule("/src/lib/catalog.ts");
-});
-after(async () => {
-  await vite?.close();
-});
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- the module is loaded through the test loader, untyped here
+const lib: Record<string, any> = await import("../src/lib/catalog.ts");
 
-test("loadItemDoc answers one item's documentation — the same object twice — and null for an item the image does not document", async () => {
-  const button = await lib.loadItemDoc({ section: "components", id: "button" });
-  assert.deepEqual(button, docs["components/button"], "the item's own entry, whole");
-  assert.equal(await lib.loadItemDoc({ section: "components", id: "button" }), button, "one read per item: the first result is kept");
-  assert.notDeepEqual(button, docs["components/badge"], "another item is another file");
-  assert.deepEqual(await lib.loadItemDoc({ section: "components", id: "badge" }), docs["components/badge"]);
-  assert.equal(await lib.loadItemDoc({ section: "components", id: "not-in-the-image" }), null);
-  assert.equal(await lib.loadItemDoc({ section: "nope", id: "button" }), null, "the key is section and id together");
-  // The view asks for the index as soon as it is idle: never throws, and the next read is still the one object.
-  lib.preloadItemDocIndex();
-  assert.equal(await lib.loadItemDoc({ section: "components", id: "button" }), button, "one index, one read per item");
+test("the split holds every item's entry whole, one file per item, and the index names each file", async () => {
+  const plan = planDocs({ vendorDir: fileURLToPath(vendor) });
+  const index = plan.publicFiles.get(plan.indexFile);
+  assert.ok(index, "an index file is planned");
+  const named = [...index.matchAll(/"([a-z]+\/[a-z0-9-]+)": "([^"]+)"/g)].map((m) => [m[1], m[2]] as const);
+  assert.equal(named.length, catalog.length, "the index names every catalog item");
+  for (const [key, file] of named) {
+    const source = plan.publicFiles.get(file);
+    assert.ok(source, `${key}: its file is planned`);
+    assert.deepEqual(JSON.parse(source.replace(/^export default /, "").replace(/;\s*$/, "")), docs[key], `${key}: the item's own entry, whole`);
+  }
+  assert.equal(new Set(named.map(([, file]) => file)).size, named.length, "one file per item");
 });
 
 test("an item's file is asked for where the index says, relative to the page — a build names the index by a path, not a URL", () => {
   // A build under a base path names the index with it (`/herdview/assets/…`); the item's name is relative to that.
   assert.equal(lib.docFileUrl("/herdview/assets/tavrix-docs-index-6iKhsIbo.js", "tavrix-doc-components-button-B-fSdt9Z.js", "https://gate.example/herdview/?offline"), "https://gate.example/herdview/assets/tavrix-doc-components-button-B-fSdt9Z.js");
   assert.equal(lib.docFileUrl("/assets/tavrix-docs-index-6iKhsIbo.js", "tavrix-doc-components-button-B-fSdt9Z.js", "http://127.0.0.1:4734/?offline"), "http://127.0.0.1:4734/assets/tavrix-doc-components-button-B-fSdt9Z.js");
-  assert.equal(lib.docFileUrl("http://127.0.0.1:5999/@id/__x00__virtual:tavrix-docs-index", "__x00__virtual:tavrix-doc/components/button", "http://127.0.0.1:5999/"), "http://127.0.0.1:5999/@id/__x00__virtual:tavrix-doc/components/button", "the dev server's URL");
   assert.throws(() => new URL("tavrix-doc-components-button.js", "/assets/tavrix-docs-index.js"), TypeError, "the reason the document's URL is given: a path is not a base");
 });
 

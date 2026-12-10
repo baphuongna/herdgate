@@ -159,6 +159,23 @@ export const TESTID = {
     herdrRow: "machines-herdr-row",
     herdrCopy: "machines-herdr-copy",
   },
+  catalog: {
+    screen: "catalog-screen",
+    search: "catalog-search",
+    library: "catalog-library",
+    section: "catalog-section",
+    scope: "catalog-scope",
+    count: "catalog-count",
+    list: "catalog-list",
+    row: "catalog-row",
+    empty: "catalog-empty",
+    detail: "catalog-detail",
+    tab: "catalog-tab",
+    preview: "catalog-preview",
+    source: "catalog-source",
+    docs: "catalog-docs",
+    importPath: "catalog-import-path",
+  },
   /** Ticket 08: the Agents view. */
   agents: {
     screen: "agents-screen",
