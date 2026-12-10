@@ -14,7 +14,7 @@ import { forgetDevice } from "@/lib/client/fleet-boot";
 import { useMachineSources } from "@/components/explorer/useMachineSources";
 import { SETTINGS_KEYS } from "@/lib/client/settings-data";
 import { useT } from "@/lib/i18n";
-import { errorText, usePrefState } from "./shared";
+import { errorText, usePrefState, useSaved } from "./shared";
 
 const HEALTH_STATE: Record<HostHealth, RowState> = { online: "running", checking: "idle", offline: "off", unknown: "idle" };
 
@@ -23,6 +23,7 @@ interface Forgettable { key: string; label: string; gate: string; deviceId: stri
 
 export function MachinesSection() {
   const { t } = useT();
+  const saved = useSaved();
   const [forgetting, setForgetting] = useState<Forgettable | null>(null);
   const [clearing, setClearing] = useState(false);
   // UI-only (core later): the connection layer does not pick a default host or reconnect on its own yet.
@@ -96,7 +97,7 @@ export function MachinesSection() {
           <Select
             aria-label={t("set4.machines.default")}
             value={paired.some((row) => row.key === defaultMachine) ? defaultMachine : ""}
-            onChange={(value) => setDefaultMachine(value)}
+            onChange={(value) => { setDefaultMachine(value); saved("set4.machines.default"); }}
             options={[
               { value: "", label: t("set4.machines.lastUsed") },
               ...paired.map((row) => ({ value: row.key, label: row.label, description: row.where })),
@@ -105,7 +106,7 @@ export function MachinesSection() {
           />
         </SettingRow>
         <SettingRow label={t("set4.machines.reconnect")} hint={t("set4.machines.reconnectHint")}>
-          <Switch label={t("set4.machines.reconnect")} checked={autoReconnect} onChange={setAutoReconnect} testId="set4-machines-reconnect" />
+          <Switch label={t("set4.machines.reconnect")} checked={autoReconnect} onChange={(next) => { setAutoReconnect(next); saved("set4.machines.reconnect"); }} testId="set4-machines-reconnect" />
         </SettingRow>
         <SettingRow label={t("set4.machines.cache")} hint={t("set4.machines.cacheHint", { n: cached.length })}>
           <button type="button" className="hv-set4-btn" data-tone="danger" disabled={cached.length === 0}

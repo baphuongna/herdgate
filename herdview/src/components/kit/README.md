@@ -43,6 +43,14 @@ one, a screen may not (the `kit-conventions` gate). Items that are 0-byte placeh
 | 21 | `HostMenu.tsx` | Free `profile-menu` in `popover` | header: connection card (connection, Machines, Settings, Diagnostics, guide) |
 | 12+ | `Feedback.tsx` `Empty art=` | Free illustrations `frost-cloud`, `ghosted-chat`, `side-folder`, `tab-overload` | big empty states |
 
+**Round 6 (2026-12-10 TavrixUI `main` 7a8b511)** — the recipes the rebuild added. `Dialog`/`Sheet` also take
+`hints` now (the footer's chord row), so every dialog says what Enter and Esc do the same way.
+
+| # | Recipe (file) | Base | Used by |
+|---|---|---|---|
+| 26 | `SettingsSkeleton.tsx` | — (labels from the entry chunk, ghost rows) | the Settings page while its chunk is on the wire |
+| 27 | `Keys.tsx` | Free `kbd` | the `Dialog` hint row, the Tips panel; a chord beside a label is `aria-hidden`, a chord that is the whole hint is not |
+
 Round 5 — `kit/insights/` (its own barrel, imported only by the lazy Insights view, so the vendor CSS
 stays out of the main chunk). Mappers are pure in `lib/client/insights-map.ts` (`test/insights-map.test.ts`).
 
@@ -67,7 +75,8 @@ makes `label` a required prop); overlays focus their first control and Escape re
 density comes from `--hv-row`/`--hv-row-touch` through `--hv-kit-*` switches in `kit.css`
 (`(pointer: coarse)` and the `data-touch="1"` hook the harness/app can force).
 
-Tests: `test/kit-menu.test.ts` (orderMenuItems), `test/kit-picker.test.ts` (Picker markup), `test/picker-search.test.ts`
+Tests: `test/kit-menu.test.ts` (orderMenuItems), `test/kit-picker.test.ts` (Picker markup), `test/picker-search.test.ts`,
+`test/kit-keys.test.ts` (Keys + the Dialog hint row), `test/kit-focus.test.ts` (`focusAfterRemove`)
 (fuzzy ranking), `test/kit-conventions.test.ts` (`pro`-flag gate +
 primitive-import report), `test/ui/kit-firefox.mjs` (measured checks in Firefox at 1440×900 and
 390×740 against the static page in `test/ui/kit/`).

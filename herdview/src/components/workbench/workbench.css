@@ -144,10 +144,14 @@ html, body { overflow-x: clip; }
 /* §2.8 recipe — `outline: 2px solid var(--aui-focus)`, inset −2 for a control in a row, no
  * animation, immediate under `:focus-visible`. Every control inside the frame gets it: the picker,
  * needs-you, the bell, settings and ⋮ here, and the ⌘K button plus the view chips through the same
- * recipe in their vendored styles (`.ui-buttonc`, `.ui-segc__opt` both read `--aui-focus`). */
-.hv-workbench-header :is(button, [role="button"]):focus-visible,
-.hv-header-action:focus-visible,
-.hv-pane-picker:focus-visible {
+ * recipe in their vendored styles (`.ui-buttonc`, `.ui-segc__opt` both read `--aui-focus`).
+ *
+ * `:not(dialog, dialog *)` is load-bearing: `BackLayers` — which mounts Settings and every dialog —
+ * is a child of this header, so without it this two-class rule (inset −2) outranked each surface's own
+ * one-class rule and every control in every modal drew the header's inset ring instead of its own. */
+.hv-workbench-header :is(button, [role="button"]):not(dialog, dialog *):focus-visible,
+.hv-header-action:not(dialog, dialog *):focus-visible,
+.hv-pane-picker:not(dialog, dialog *):focus-visible {
   outline: 2px solid var(--aui-focus);
   outline-offset: -2px;
 }

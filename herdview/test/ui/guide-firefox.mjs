@@ -4,13 +4,15 @@
 // Firefox against a fake backend at 1440×900 and 390×740:
 //  A. the guide opens itself exactly once after the session's first hello (empty pref): the kit
 //     Stepper carries aria-current="step", the two work groups hold the four detected steps, each
-//     step row shows a ✓/○ glyph and its label; Skip and Done both write `s8.guideDone`, so a
-//     reload with the pref stays quiet; closing any other way (Escape) does not write it and the
-//     guide returns on the next load;
+//     step row shows a ✓/○ glyph and its label; the "3/4" count is one `role="img"` whose name is a
+//     sentence, and the pending step's action holds the focus on open ([data-autofocus]); Skip and
+//     Done both write `s8.guideDone`, so a reload with the pref stays quiet; closing any other way
+//     (Escape) does not write it and the guide returns on the next load;
 //  B. the header ⋯ offers "Setup guide" and "Tips" (before Diagnostics…); a step's action leaves
 //     the guide and lands somewhere real (Open Settings → the settings layer);
-//  C. Done hands over to the Tips panel once: six tips, each exactly one button; closing the panel
-//     anywhere writes `s8.tipsDone`, which only ever stops that hand-over;
+//  C. Done hands over to the Tips panel once: six tips, each exactly one button, the first one's
+//     action holding the focus on open; closing the panel anywhere writes `s8.tipsDone`, which only
+//     ever stops that hand-over;
 //  D. Diagnostics' "Copy report" puts a Markdown blob on the clipboard (faked) with version,
 //     backend and expiry, without password/cookie/secret, and toasts "Copied report";
 //  E. on a 390 px frame all three surfaces are the Sheet recipe: the panel is 70dvh ± 2.
@@ -78,6 +80,11 @@ const guideStructure = (page) => page.eval((guide) => {
     activeStep: !!dialog.querySelector('[aria-current="step"]'),
     progress: dialog.querySelector('[data-testid="s3e-guide-progress"]')?.textContent,
     progressPercent: Number(dialog.querySelector('[role="progressbar"]')?.getAttribute("aria-valuenow")),
+    // "3/4" is for the eye; the same fact is a sentence for a screen reader (learned from
+    // onboarding-flow.tsx:161, whose bars are role="img" + "Step n of m").
+    progressWord: dialog.querySelector('[data-testid="s3e-guide-progress"]')?.getAttribute("aria-label") ?? null,
+    progressRole: dialog.querySelector('[data-testid="s3e-guide-progress"]')?.getAttribute("role") ?? null,
+    autofocusCount: dialog.querySelectorAll("[data-autofocus]").length,
     groups: [...dialog.querySelectorAll('[data-testid="s3e-guide-group"]')].map((group) => group.querySelector(".hv-sechead__text")?.textContent),
     steps: [...dialog.querySelectorAll('[data-testid="s3e-guide-step"]')].map((row) => ({
       state: row.dataset.state,
@@ -109,6 +116,22 @@ try {
   assert.equal(structure.activeStep, true, "the Stepper's active step says aria-current=step");
   assert.equal(structure.progress, "3/4", `the detected progress is 3/4 (got ${structure.progress})`);
   assert.equal(structure.progressPercent, 75, "the bar reflects completed checks, not the active step's position");
+  assert.equal(structure.progressRole, "img", "the count is one image with a name, not two numbers to puzzle over");
+  assert.equal(structure.progressWord, "Step 3 of 4 done", `the count reads as a sentence (got ${JSON.stringify(structure.progressWord)})`);
+  // The one thing to do holds the focus on open (`[data-autofocus]`, onboarding-flow.tsx:118): Skip and
+  // Done are in DOM order ahead of the body, so the focus is stated rather than inherited from the first control.
+  assert.equal(structure.autofocusCount, 1, "exactly one control is marked as the place to start");
+  // The step's action draws the §2.8 ring like every other control in the zone; it was the last one
+  // falling back to the browser's `3px auto`.
+  const actionRing = await page.eval((guide) => {
+    const button = document.querySelector(`${guide} [data-testid="s3e-guide-action"]`);
+    button.focus();
+    const cs = getComputedStyle(button);
+    return { width: cs.outlineWidth, style: cs.outlineStyle, color: cs.outlineColor };
+  }, GUIDE);
+  assert.deepEqual([actionRing.width, actionRing.style], ["2px", "solid"], `the step action draws the recipe's ring: ${JSON.stringify(actionRing)}`);
+  assert.match(actionRing.color, /77, 141, 255/, "…in the app's focus colour, not the browser default");
+  assert.equal(await page.eval(() => document.activeElement?.dataset?.testid ?? null), "s3e-guide-action", "…and it has the focus on open");
   assert.deepEqual(structure.groups, ["Connect", "Work"], "the two work groups");
   assert.equal(structure.steps.length, 4, "the four detected steps, two per group");
   for (const step of structure.steps) {
@@ -169,6 +192,10 @@ try {
   assert.equal(tips.length, 6, "six tips");
   assert.ok(tips.every((tip) => tip.buttons === 1), "each tip has exactly one button");
   assert.ok(tips.every((tip) => tip.text.split(/\s+/).length <= 14), "each tip is one line of at most 14 words");
+  // The panel is a list of things to do, so its first action holds the focus on open — the ✕ is in DOM
+  // order ahead of the body (`[data-autofocus]`, learned from onboarding-flow.tsx:118).
+  assert.equal(await page.eval((sel) => document.querySelectorAll(`${sel} [data-autofocus]`).length, TIPS), 1, "one tip action is marked as the place to start");
+  assert.equal(await page.eval(() => document.activeElement?.dataset?.testid ?? null), "s3e-tip-action", "…and it has the focus on open, not the close button");
   await capture(page, "after-desktop-tips.png");
   await page.click(`${TIPS} .ui-dlgc__close`);
   await page.until((sel) => !document.querySelector(sel), "the Tips panel closed", 4000, TIPS);
@@ -214,6 +241,12 @@ try {
   await page.textClick("Diagnostics…", '[role="menuitem"]');
   await page.until((sel) => !!document.querySelector(sel), "the diagnostics dialog", 4000, DIAG);
   await delay(300); // the version and expiry fetches answer while it opens
+  // 10/12: the report dialog says which key closes it, like every other dialog (§5.4's hint row).
+  const hint = await page.eval((sel) => [...document.querySelectorAll(`${sel} .hv-dialog__hint`)].map((node) => [
+    node.querySelector("kbd .ui-kbdc__keys")?.textContent?.trim(),
+    node.querySelector(":scope > span:not(.ui-kbdc__sr)")?.textContent?.trim(),
+  ]), DIAG);
+  assert.deepEqual(hint, [["Esc", "Closes"]], "the footer carries the Esc hint");
   await page.textClick("Copy report", `${DIAG} button`);
   await page.until(() => (window.__reportWrites ?? []).length === 1, "one clipboard write", 4000);
   const report = await page.eval(() => window.__reportWrites[0]);

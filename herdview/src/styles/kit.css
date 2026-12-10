@@ -243,11 +243,23 @@
   padding-block: 0;
   padding-inline: var(--hv-space-md) var(--hv-space-sm);
 }
-:is(.hv-dialog, .hv-sheet) :is(.ui-dlgc__title, .ui-dlgc__desc) {
+/* The title is a name and stays one line. The description is a sentence, and a sentence cut to an
+ * ellipsis says nothing: the link chooser's reason ("The link does not name its host, and another host
+ * could hold a pane with the same name.") measured 547 px in a 492 px head on a desk and a 322 px head
+ * on a phone — cut at both. It wraps to two lines and only then ellipsises. */
+:is(.hv-dialog, .hv-sheet) .ui-dlgc__title {
   line-height: 1.2;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+:is(.hv-dialog, .hv-sheet) .ui-dlgc__desc {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  line-height: 1.2;
+  overflow: hidden;
 }
 :is(.hv-dialog, .hv-sheet) .ui-dlgc__body {
   padding: var(--hv-space-md);
@@ -255,7 +267,11 @@
 :is(.hv-dialog, .hv-sheet) .ui-dlgc__body + .ui-dlgc__foot,
 :is(.hv-dialog, .hv-sheet) .ui-dlgc__foot {
   min-height: 52px;
-  padding: 0 var(--hv-space-md);
+  /* The 52 px is the *band*, and the vendor's own 16 px below the buttons is what holds them off the
+     panel's edge. Written as `padding: 0 16px` the shorthand wiped that block padding: measured, every
+     dialog's actions landed 4 px from the bottom edge, and on a 390 px Sheet 4 px from the *screen* edge
+     under a home indicator (Diagnostics' four buttons, two rows, at y 820–844 of an 844 frame). */
+  padding: 0 var(--hv-space-md) var(--hv-space-md);
 }
 :is(.hv-dialog, .hv-sheet) .ui-dlgc__close {
   width: var(--hv-kit-touch);
@@ -282,6 +298,30 @@
   }
   :is(.hv-dialog, .hv-sheet) [data-testid="s3e-guide-done"]::before { background: var(--aui-primary); }
   :is(.hv-dialog, .hv-sheet) [data-testid="s3e-guide-skip"]:hover::before { background: var(--ui-btnc-wash); }
+}
+/* A bottom sheet's actions sit above the home bar, not on it: the sheet is the one dialog whose foot
+ * touches the frame's bottom edge, so it keeps the vendor's safe-area room (the vendor wrote
+ * `max(16px, env(safe-area-inset-bottom))` in its container query; the kit rule above outranks it). */
+/* Five classes' worth of specificity: the foot rules above are three and would otherwise win. */
+:is(.hv-dialog, .hv-sheet).hv-sheet .ui-dlgc__foot,
+:is(.hv-dialog, .hv-sheet).hv-sheet .ui-dlgc__body + .ui-dlgc__foot {
+  padding-block-end: max(var(--hv-space-md), env(safe-area-inset-bottom));
+}
+/* The hint row: its own line under the buttons, quiet, left-aligned (the buttons keep the right). */
+.hv-dialog__hints {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--hv-space-2xs) var(--hv-space-sm);
+  padding-block-start: var(--hv-space-2xs);
+}
+.hv-dialog__hint {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--hv-space-2xs);
+  font-size: 0.6875rem;
+  color: var(--aui-muted);
 }
 .hv-dialog__side {
   display: flex;
@@ -559,8 +599,11 @@
   display: grid;
   gap: var(--hv-space-xs);
 }
+/* No margin of its own between siblings: the container that lays sections out owns the rhythm, and the
+ * additive version measured 48 px between Settings blocks (24 from the body's gap + 24 from here) while
+ * the scale's largest step is 24. A section still spaces itself from anything nested inside it. */
 .hv-settings-section + .hv-settings-section {
-  margin-block-start: var(--hv-space-lg);
+  margin-block-start: 0;
 }
 .hv-settings-section__head {
   display: flex;
@@ -1110,3 +1153,74 @@
     white-space: nowrap;
   }
 }
+
+/* ---- recipe 26: SettingsSkeleton — the Settings page's own shape while its chunk is on the wire.
+ * The page asks for the same 80dvh the settled panel is capped at (s8.css: `max-height: min(80dvh, 100%)`),
+ * so the dialog does not grow from a 64 px bar into 700 px when the chunk lands. Measured at 1440×900,
+ * before → after: panel 64 → 720 px, its top edge 424 → 90 px against the settled 90–97 px. */
+/* Two classes: `settings4.css` sets `min-height: 0` on `.hv-set4` and is loaded after this file. */
+.hv-set4.hv-setsk {
+  min-block-size: 80dvh;
+  block-size: 80dvh;
+  inline-size: 900px;
+  max-inline-size: 100%;
+}
+/* A phone's Settings is the 70dvh sheet: the page fills the body it is given, never the desktop cap. */
+@media (max-width: 767px) {
+  .hv-set4.hv-setsk {
+    inline-size: auto;
+    min-block-size: 100%;
+    block-size: 100%;
+  }
+}
+.hv-setsk .hv-set4-nav__item { pointer-events: none; }
+.hv-setsk__head {
+  display: block;
+  width: 22%;
+  height: 11px;
+  border-radius: var(--aui-radius-sm);
+  background: var(--aui-subtle);
+}
+.hv-setsk__line {
+  display: block;
+  width: 60%;
+  height: 11px;
+  border-radius: var(--aui-radius-sm);
+  background: var(--aui-subtle);
+}
+.hv-setsk__line[data-width="34%"] { width: 34%; }
+.hv-setsk__line[data-width="38%"] { width: 38%; }
+.hv-setsk__line[data-width="44%"] { width: 44%; }
+.hv-setsk__line[data-width="48%"] { width: 48%; }
+.hv-setsk__line[data-width="52%"] { width: 52%; }
+.hv-setsk__line[data-width="56%"] { width: 56%; }
+/* The grey control keeps the real control's box, so nothing moves when it is replaced. */
+.hv-setsk__ghost {
+  display: block;
+  border-radius: var(--aui-radius-sm);
+  background: var(--aui-subtle);
+  block-size: 24px;
+  inline-size: 150px;
+}
+.hv-setsk__ghost[data-shape="actions"] { block-size: 38px; inline-size: 170px; }
+.hv-setsk__ghost[data-shape="number"] { block-size: 28px; inline-size: 105px; }
+.hv-setsk__ghost[data-shape="switch"] { block-size: 24px; inline-size: 44px; }
+.hv-setsk__ghost[data-shape="segmented"][data-long] { inline-size: 177px; }
+
+/* ---- recipe 17 (danger gate): the confirm dialog asks for the word before its button unlocks.
+ * Measured against the same dialog without the gate: the body grows by the field's 28 px + 4 px
+ * gap + the state line's 16 px, and the safe button keeps the focus (AlertDialog's own rule). */
+.hv-confirm-gate {
+  display: grid;
+  gap: var(--hv-space-2xs);
+}
+.hv-confirm-gate__label {
+  font-size: 0.8125rem;
+  color: var(--aui-ink);
+}
+.hv-confirm-gate__state {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--aui-muted);
+}
+.hv-confirm-gate__state[data-open] { color: var(--aui-primary); }

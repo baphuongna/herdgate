@@ -9,8 +9,7 @@
  * an Agents row (AgentsView.tsx), and Viewport/History is the reading mode (terminal/PaneToolbar.tsx).
  */
 import { useEffect, useState } from "react";
-import { DialogSurface } from "@/components/kit";
-import { Kbd } from "@tavrix/components/kbd/index";
+import { DialogSurface, Keys } from "@/components/kit";
 import "@/styles/kit.css";
 import { TIPS_KEY, settingsLink, type LegacySettingsSection, type SettingsSection } from "@/lib/client/back-layers";
 import { setPref } from "@/lib/client/prefs";
@@ -27,7 +26,7 @@ type TipAction =
 
 interface Tip {
   text: MessageKey;
-  /** The chord a `{keys}` slot in the text names, drawn by the catalog's Kbd (Ctrl or ⌘ per platform). */
+  /** The chord a `{keys}` slot in the text names, drawn by the kit `Keys` chip (Ctrl or ⌘ per platform). */
   keys?: readonly string[];
   action: { label: MessageKey } & TipAction;
 }
@@ -89,10 +88,14 @@ export function TipsPanel({ open, onOpenChange, onOpenPalette, onView, onOpenSet
       closeOnBackdrop
     >
       <ul className="m-0 flex list-none flex-col gap-1 p-0" data-testid="s3e-tips-list">
-        {TIPS.map((tip) => (
+        {TIPS.map((tip, index) => (
           <li key={tip.text} className="hv-s8-item" data-testid="s3e-tip" style={{ cursor: "default" }}>
             <span className="min-w-0 flex-1"><TipText text={t(tip.text)} keys={tip.keys} /></span>
-            <button type="button" className="hv-s8-button shrink-0" data-testid="s3e-tip-action" onClick={() => run(tip.action)}>
+            {/* The first tip's action takes the focus on open (`[data-autofocus]`, the vendor Dialog's
+                hook — `onboarding-flow.tsx:118`): the panel exists to be acted on, and the ✕ is in DOM
+                order ahead of the body. */}
+            <button type="button" className="hv-s8-button shrink-0" data-testid="s3e-tip-action"
+              {...(index === 0 ? { "data-autofocus": true } : {})} onClick={() => run(tip.action)}>
               {t(tip.action.label)}
             </button>
           </li>
@@ -106,5 +109,6 @@ export function TipsPanel({ open, onOpenChange, onOpenPalette, onView, onOpenSet
 function TipText({ text, keys }: { text: string; keys?: readonly string[] }) {
   const [before, after] = text.split("{keys}");
   if (!keys || after === undefined) return <>{text}</>;
-  return <>{before}<Kbd keys={[...keys]} />{after}</>;
+  // The chord sits inside a sentence that already names the action, so it is decoration here.
+  return <>{before}<Keys keys={[...keys]} />{after}</>;
 }

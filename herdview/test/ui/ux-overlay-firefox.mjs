@@ -10,6 +10,10 @@
 //     `s5.statusBar`, and defaults to hidden on every frame;
 //  C. Settings is a `dialog` (modal, Esc/backdrop/Back close it) capped at ~900×80vh — never a page —
 //     and closing it returns to the same pane.
+//  C0 (10/12/2026, kit recipe 26): while the page's own chunk is held on the wire the modal already has
+//     the page's shape — the eight section labels and the open section's title (both in the entry chunk)
+//     plus a row of ghost controls at the real controls' size — so the panel does not grow from a 64 px
+//     bar into 700 px when the chunk lands.
 // FIX-U2, the three follow-ups, measured the same way: (A) the modal carries exactly one header and
 // one close × — the page's own rail repeats neither, and its Back exists only inside a section; (B)
 // the modal's panel/body/rail/content are opaque at both frames (the surface token was the
@@ -294,6 +298,73 @@ try {
   await page.until(() => !!document.querySelector('[data-testid="s5-statusbar"]'), "one press restores the line");
   assert.equal(await page.eval(() => JSON.parse(localStorage.getItem("herdview.pref.s5.statusBar") ?? "null")), "show");
 
+  /* ---------- C0: while the page's chunk is on the wire, the modal is already page-shaped ---------- */
+
+  // Kit recipe 26: the section list and the open section's title are in the entry chunk, so the pending
+  // modal draws them and a row of ghost controls (learned from settings-layout.tsx :108, :198). Measured
+  // at 1440×900 before → after: panel 64 → 720 px, its top edge 424 → 90 px against a settled 90–97 px.
+  {
+    const emit = bridge.server.emit.bind(bridge.server);
+    const holdFor = 1800;
+    bridge.server.emit = (event, ...args) => {
+      const [req] = args;
+      if (event === "request" && /\/assets\/SettingsView-[^/]+\.js/.test(req?.url ?? "")) {
+        setTimeout(() => emit(event, ...args), holdFor);
+        return true;
+      }
+      return emit(event, ...args);
+    };
+    try {
+      const pending = await page.eval(async () => {
+        document.querySelector('[data-testid="s8-settings-open"]').click();
+        const skeleton = await new Promise((done) => {
+          const check = () => {
+            const el = document.querySelector('[data-testid="s8-settings-skeleton"]');
+            if (el) done(el);
+            else requestAnimationFrame(check);
+          };
+          check();
+        });
+        await new Promise((done) => setTimeout(done, 120));
+        const layer = document.querySelector('[data-testid="s8-settings-layer"]');
+        const panel = layer?.querySelector(".ui-dlgc__panel");
+        const labels = [...skeleton.querySelectorAll(".hv-set4-nav__item")].map((el) => el.textContent.trim());
+        return {
+          panelH: Math.round(panel?.getBoundingClientRect().height ?? 0),
+          panelTop: Math.round(panel?.getBoundingClientRect().top ?? 0),
+          role: skeleton.getAttribute("role"),
+          busy: skeleton.getAttribute("aria-busy"),
+          labels,
+          heading: skeleton.querySelector(".hv-set4-main__title")?.textContent?.trim() ?? null,
+          ghosts: skeleton.querySelectorAll('[data-skel][aria-hidden="true"]').length,
+          ghostBox: (() => { const g = skeleton.querySelector(".hv-setsk__ghost"); const r = g?.getBoundingClientRect(); return r ? [Math.round(r.width), Math.round(r.height)] : null; })(),
+          realControls: skeleton.querySelectorAll("button, input, select").length,
+        };
+      });
+      assert.equal(pending.role, "status", "the pending page is one status region");
+      assert.equal(pending.busy, "true", "…which is busy");
+      assert.equal(pending.labels.length, 8, `all eight sections' labels are drawn, not faked (got ${pending.labels.length})`);
+      assert.equal(pending.labels[0], "General", "with their real words");
+      assert.equal(pending.heading, "General", "and the open section's own title");
+      assert.equal(pending.ghosts, 7, "seven rows of ghosts, each aria-hidden");
+      assert.equal(pending.realControls, 0, "the pending page holds no control to tab into");
+      assert.ok(pending.panelH >= 660, `the pending panel is already page-sized (got ${pending.panelH} px, was 64)`);
+      assert.ok(pending.ghostBox && pending.ghostBox[0] > 40 && pending.ghostBox[1] >= 24, `a ghost keeps a control's box (got ${JSON.stringify(pending.ghostBox)})`);
+      await page.until(() => !!document.querySelector('[data-testid="s8-settings"]'), "the page's chunk landed", 8000);
+      const settled = await page.eval(() => {
+        const panel = document.querySelector('[data-testid="s8-settings-layer"] .ui-dlgc__panel');
+        return { panelH: Math.round(panel?.getBoundingClientRect().height ?? 0), panelTop: Math.round(panel?.getBoundingClientRect().top ?? 0), skeletons: document.querySelectorAll('[data-testid="s8-settings-skeleton"]').length };
+      });
+      assert.equal(settled.skeletons, 0, "the pending shape is gone once the page is there");
+      assert.ok(Math.abs(settled.panelH - pending.panelH) <= 60, `the panel does not jump when the page lands (${pending.panelH} → ${settled.panelH} px)`);
+      assert.ok(Math.abs(settled.panelTop - pending.panelTop) <= 40, `nor does its top edge (${pending.panelTop} → ${settled.panelTop} px)`);
+      await page.eval(() => document.querySelector('[data-testid="s8-settings-layer"] .ui-dlgc__close')?.click());
+      await page.until(() => !document.querySelector('[data-testid="s8-settings"]'), "the pending-open modal closed");
+    } finally {
+      bridge.server.emit = emit;
+    }
+  }
+
   /* ---------- C: Settings is a modal, not a page ---------- */
 
   await page.click('[data-testid="s8-settings-open"]');
@@ -371,6 +442,60 @@ try {
   assert.deepEqual(indexChrome.titles, ["Settings", "General"], "the dialog's title and the first section's heading are the only two");
   assert.deepEqual(await surfaceAlpha(page), { panel: 1, body: 1, nav: 1, main: 1 },
     "panel, body, nav and content are all opaque on a wide frame");
+
+  // 10/12 (W-settings, zone pass): the type ladder runs one way — the section's own name (15 px, weight 650)
+  // outranks the H3 groups inside it (14 px), which outrank the row labels (13). Measured before: the
+  // heading was 13 px under 14 px groups, so a child was heavier than its parent.
+  const ladder = await page.eval(() => {
+    const size = (sel) => {
+      const el = document.querySelector(sel);
+      if (!el) return null;
+      const cs = getComputedStyle(el);
+      return { px: parseFloat(cs.fontSize), weight: Number(cs.fontWeight), text: el.textContent.trim() };
+    };
+    return {
+      heading: size('[data-testid="s8-settings-heading"]'),
+      group: size('[data-testid="s8-settings"] .hv-settings-section__title'),
+      label: size('[data-testid="s8-settings"] .hv-setting-row__label'),
+      hint: size('[data-testid="s8-settings"] .hv-setting-row__hint'),
+      // The rhythm between top-level blocks is one step, not two added together.
+      gaps: (() => {
+        const body = document.querySelector(".hv-set4-main__body");
+        const kids = [...body.children].filter((el) => el.getClientRects().length);
+        const seen = new Set();
+        for (let i = 1; i < kids.length; i += 1) {
+          seen.add(Math.round(kids[i].getBoundingClientRect().top - kids[i - 1].getBoundingClientRect().bottom));
+        }
+        return [...seen];
+      })(),
+    };
+  });
+  assert.ok(ladder.heading.px > ladder.group.px, `the heading (${ladder.heading.px}) outranks its group titles (${ladder.group.px})`);
+  assert.ok(ladder.group.px > ladder.label.px, `group titles (${ladder.group.px}) outrank row labels (${ladder.label.px})`);
+  assert.ok(ladder.label.px >= ladder.hint.px, `row labels (${ladder.label.px}) are not lighter than their hints (${ladder.hint.px})`);
+  assert.ok(ladder.heading.weight >= ladder.group.weight, `and the heading is not lighter: ${JSON.stringify([ladder.heading.weight, ladder.group.weight])}`);
+  // 24 (the scale's largest step) + 24 (a section's own margin) made 48 between blocks; only 24 should land.
+  // 24 is the gap; sub-pixel rounding of the two boxes can report 23 or 24, but never 48.
+  for (const gap of ladder.gaps) assert.ok(Math.abs(gap - 24) <= 1, `one rhythm between Settings blocks, not two added together: ${JSON.stringify(ladder.gaps)}`);
+
+  // Every focus ring in the zone is the §2.8 recipe: 2 px, the app's focus colour, never the browser's
+  // `auto`. Measured before: the header's inset recipe (two classes) outranked each surface's own (one)
+  // because BackLayers mounts every dialog inside <header>, and the guide's step actions had no ring at all.
+  const rings = await page.eval(() => {
+    const out = [];
+    for (const el of document.querySelectorAll('[data-testid="s8-settings"] button, [data-testid="s8-settings"] input')) {
+      if (!el.getClientRects().length) continue;
+      // The number field's own <input> takes no ring: the vendor draws focus on the wrapper's edge
+      // (`.ui-nmic__box:has(.ui-nmic__input:focus)`), which is its documented look.
+      if (el.closest(".ui-nmic__box")) continue;
+      el.focus({ preventScroll: true });
+      const cs = getComputedStyle(el);
+      out.push({ cls: el.className.split(" ")[0], width: cs.outlineWidth, style: cs.outlineStyle, color: cs.outlineColor, offset: cs.outlineOffset });
+    }
+    return out;
+  });
+  const wrong = rings.filter((ring) => ring.style === "auto" || ring.width !== "2px" || !/77, 141, 255/.test(ring.color));
+  assert.deepEqual(wrong, [], `every control draws the recipe's ring, not the browser's: ${JSON.stringify(wrong.slice(0, 4))}`);
 
   // The section list is one nav of rows on every frame (v4 dropped the compact dropdown).
   const pickSection = (id) => page.eval((section) => {
