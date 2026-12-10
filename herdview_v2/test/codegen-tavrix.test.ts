@@ -3,12 +3,13 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:f
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { LOCAL_DENY, SECTIONS, hasDefaultExport, importsOwnCss, planCodegen, writeCodegen } from "../scripts/codegen-tavrix.mjs";
+import { LOCAL_DENY, SECTIONS, hasDefaultExport, importsOwnCss, planCodegen, tavrixImportsOf, usedTavrixKeys, writeCodegen } from "../scripts/codegen-tavrix.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const vendorDir = resolve(here, "../../herdview/vendor/tavrix");
 const catalog = JSON.parse(readFileSync(join(vendorDir, "catalog.json"), "utf8")) as { id: string; section: string }[];
 const broken = JSON.parse(readFileSync(join(vendorDir, "BROKEN.json"), "utf8")) as Record<string, string>;
+const srcDir = resolve(here, "../src");
 /** Under the repo, not the OS temp dir: a relative specifier cannot cross drives on Windows. */
 const scratchDir = (): string => {
   const base = join(here, "../.tmp");
@@ -21,25 +22,27 @@ const key = (item: { id: string; section: string }): string => `${item.section}/
 const emittedKeys = (files: ReadonlyMap<string, string>): string[] =>
   [...files.keys()].filter((path) => SECTIONS.includes(path.split("/")[0] ?? "")).map((path) => path.replace(/\.tsx$/, "")).sort();
 
-test("files emitted = catalog.json ids minus the deny-list, exact set both ways", () => {
+test("files emitted = catalog.json ids minus the local deny-list, exact set both ways: all 269 (ticket 10)", () => {
   const plan = planCodegen({ vendorDir });
-  const expected = catalog.map(key).filter((id) => !(id in broken) && !LOCAL_DENY.includes(id)).sort();
+  const expected = catalog.map(key).filter((id) => !(id in LOCAL_DENY)).sort();
   const emitted = emittedKeys(plan.files);
-  assert.equal(emitted.length, 216);
+  assert.equal(emitted.length, 269);
   assert.deepEqual(emitted.filter((id) => !expected.includes(id)), [], "emitted but not in catalog minus deny-list");
   assert.deepEqual(expected.filter((id) => !emitted.includes(id)), [], "in catalog minus deny-list but not emitted");
+  for (const id of Object.keys(broken).filter((id) => id.startsWith("screens/"))) assert.ok(emitted.includes(id), `${id} is in BROKEN.json (the old host) and is emitted under Next`);
 });
 
-test("no file is emitted for a denied id (BROKEN.json and the local list)", () => {
-  const plan = planCodegen({ vendorDir, localDeny: ["components/button"] });
-  const emitted = emittedKeys(plan.files);
+test("no file is emitted for a denied id; BROKEN.json is only honoured when asked (the old 216)", () => {
+  const emitted = emittedKeys(planCodegen({ vendorDir, localDeny: { "components/button": "test" } }).files);
   assert.ok(!emitted.includes("components/button"), "a local deny-list entry is skipped");
-  for (const id of Object.keys(broken)) assert.ok(!emitted.includes(id), `${id} is in BROKEN.json`);
-  assert.equal(emitted.length, 215);
+  assert.equal(emitted.length, 268);
+  const old = emittedKeys(planCodegen({ vendorDir, honourBroken: true }).files);
+  assert.equal(old.length, 216);
+  for (const id of Object.keys(broken)) assert.ok(!old.includes(id), `${id} is in BROKEN.json`);
 });
 
-test("the local deny-list starts empty: BROKEN.json is vendor data and the only list today", () => {
-  assert.deepEqual(LOCAL_DENY, []);
+test("the local deny-list is empty: every one of the 269 items imports and renders under Next (measured, ticket 10)", () => {
+  assert.deepEqual(LOCAL_DENY, {});
 });
 
 test("codegen is idempotent: two runs write byte-identical files", () => {
@@ -51,7 +54,7 @@ test("codegen is idempotent: two runs write byte-identical files", () => {
     };
     const first = read();
     const second = read();
-    assert.ok(first.size > 216);
+    assert.ok(first.size > 269);
     assert.deepEqual([...second.keys()], [...first.keys()]);
     for (const [path, content] of first) assert.equal(second.get(path), content, path);
   } finally {
@@ -76,7 +79,7 @@ test("every emitted path points at a file that exists under vendor/", () => {
   try {
     const written = writeCodegen({ vendorDir, outDir: out });
     let checked = 0;
-    for (const path of written) {
+    for (const path of written.filter((path) => SECTIONS.includes(path.split("/")[0] ?? "") || path.startsWith("demo/"))) {
       const source = readFileSync(join(out, path), "utf8");
       for (const [, specifier] of source.matchAll(/from "([^"]+)"/g)) {
         const target = resolve(dirname(join(out, path)), specifier as string);
@@ -85,7 +88,7 @@ test("every emitted path points at a file that exists under vendor/", () => {
         checked += 1;
       }
     }
-    assert.ok(checked >= 216, `only ${checked} specifiers checked`);
+    assert.ok(checked >= 269, `only ${checked} specifiers checked`);
   } finally {
     rmSync(out, { recursive: true, force: true });
   }
@@ -129,7 +132,7 @@ test("a component that does not import its own index.css gets the import in its 
   // badge imports "./index.css" itself: a second import from the re-export would only double it.
   assert.doesNotMatch(files.get("components/badge.tsx") ?? "", /\.css/);
   for (const [path, text] of files) {
-    if (!SECTIONS.includes(path.split("/")[0] ?? "") || path.endsWith("previews.ts")) continue;
+    if (!SECTIONS.includes(path.split("/")[0] ?? "")) continue;
     const css = [...text.matchAll(/^import "([^"]+\.css)";$/gm)];
     assert.ok(css.length <= 1, `${path} imports css ${css.length} times`);
     for (const [, specifier] of css) assert.ok(existsSync(resolve(dirname(join(here, "..", ".tavrix", path)), specifier as string)), `${path}: ${specifier}`);
@@ -141,4 +144,30 @@ test("importsOwnCss reads the import, not a mention", () => {
   assert.equal(importsOwnCss("import './index.css'"), true);
   assert.equal(importsOwnCss('// import "./index.css"\nexport const a = 1;'), false);
   assert.equal(importsOwnCss('const css = "./index.css";'), false);
+});
+
+test("catalog-index (virtual:herdview-catalog-index, D6): usedKeys is what src/ imports, previews has a row for every emitted item", () => {
+  const plan = planCodegen({ vendorDir, srcDir });
+  assert.deepEqual(plan.usedKeys, usedTavrixKeys(srcDir));
+  assert.ok(plan.usedKeys.includes("components/button") && plan.usedKeys.includes("components/dialog"), "the kit's own imports are used");
+  const text = plan.files.get("catalog-index.ts") ?? "";
+  assert.match(text, /export \{ usedKeys \} from "\.\/used-keys\.ts"/);
+  assert.match(plan.files.get("used-keys.ts") ?? "", /"components\/button"/);
+  assert.equal(plan.previews.length, 269);
+});
+
+test("tavrixImportsOf counts runtime imports, not comments, strings, or type-only imports (v1's catalog-imports test, without a parser)", () => {
+  const source = [
+    "// import { TreeView } from '@tavrix/components/tree-view/index';",
+    "const example = \"import '@tavrix/components/tooltip/index.css'\";",
+    "import { type BadgeTone } from '@tavrix/components/badge/index';",
+    "import type { ReactNode } from 'react';",
+    "import type { X } from '@tavrix/components/dialog';",
+    "import '@tavrix/components/button/index.css';",
+    "import { Button, type ButtonProps } from '@tavrix/components/button/index';",
+    "import {\n  Select,\n  type SelectProps,\n} from '@tavrix/components/select';",
+    "export { Thing } from '@tavrix/blocks/kpi-board';",
+    "const lazy = () => import('@tavrix/screens/agents');",
+  ].join("\n");
+  assert.deepEqual(tavrixImportsOf(source), ["blocks/kpi-board", "components/button", "components/select", "screens/agents"]);
 });

@@ -8,3 +8,5 @@ tsconfig.tsbuildinfo
 .tavrix/
 .tmp/
 public/lang-boot.js
+
+public/catalog-docs/
