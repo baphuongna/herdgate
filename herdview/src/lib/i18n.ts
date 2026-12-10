@@ -413,6 +413,7 @@ const EN = {
   "setup.group.connect": "Connect",
   "setup.group.work": "Work",
   "setup.progressLabel": "Setup progress",
+  "setup.stepOf": "Step {done} of {n} done",
   "setup.step.connect": "Connect to a host",
   "setup.step.scope": "Know your scope",
   "setup.step.backend": "Find a backend",

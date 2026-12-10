@@ -89,10 +89,14 @@ export function TipsPanel({ open, onOpenChange, onOpenPalette, onView, onOpenSet
       closeOnBackdrop
     >
       <ul className="m-0 flex list-none flex-col gap-1 p-0" data-testid="s3e-tips-list">
-        {TIPS.map((tip) => (
+        {TIPS.map((tip, index) => (
           <li key={tip.text} className="hv-s8-item" data-testid="s3e-tip" style={{ cursor: "default" }}>
             <span className="min-w-0 flex-1"><TipText text={t(tip.text)} keys={tip.keys} /></span>
-            <button type="button" className="hv-s8-button shrink-0" data-testid="s3e-tip-action" onClick={() => run(tip.action)}>
+            {/* The first tip's action takes the focus on open (`[data-autofocus]`, the vendor Dialog's
+                hook — `onboarding-flow.tsx:118`): the panel exists to be acted on, and the ✕ is in DOM
+                order ahead of the body. */}
+            <button type="button" className="hv-s8-button shrink-0" data-testid="s3e-tip-action"
+              {...(index === 0 ? { "data-autofocus": true } : {})} onClick={() => run(tip.action)}>
               {t(tip.action.label)}
             </button>
           </li>

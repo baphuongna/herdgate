@@ -404,6 +404,7 @@ export const VI = {
   "setup.group.connect": "Kết nối",
   "setup.group.work": "Làm việc",
   "setup.progressLabel": "Tiến độ thiết lập",
+  "setup.stepOf": "Xong {done}/{n} bước",
   "setup.step.connect": "Kết nối tới một host",
   "setup.step.scope": "Biết quyền của bạn",
   "setup.step.backend": "Tìm backend",
