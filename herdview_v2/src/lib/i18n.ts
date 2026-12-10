@@ -2305,6 +2305,11 @@ const EN = {
   "ins9.milestones.at": "When",
   "ins9.milestones.kind": "Kind",
   "ins9.milestones.subject": "Subject",
+
+  /* ticket 09 settings buttons */
+  "set9.add": "Add",
+  "set9.export": "Export",
+  "set9.import": "Import",
 } as const;
 
 export type MessageKey = keyof typeof EN;

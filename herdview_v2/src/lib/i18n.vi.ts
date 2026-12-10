@@ -2262,4 +2262,9 @@ export const VI = {
   "ins9.milestones.at": "Lúc",
   "ins9.milestones.kind": "Loại",
   "ins9.milestones.subject": "Chủ thể",
+
+  /* ticket 09 settings buttons */
+  "set9.add": "Thêm",
+  "set9.export": "Xuất",
+  "set9.import": "Nhập",
 } satisfies Record<MessageKey, string>;
