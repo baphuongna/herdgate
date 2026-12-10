@@ -16,6 +16,7 @@
   },
   "defaults": { "timeoutSec": 900, "concurrency": 3 },
   "suites": [
-    { "name": "kit", "builds": ["web"], "fixture": "fake", "devices": ["desktop"], "proves": "the /kit gallery (ticket 04): every kit section renders, icon-only controls are named, kit text clears 11px and AA contrast in dark and light, toast 3 s / 8 s, tab arrows, typed-intent gate locks and unlocks, sticky Ctrl; the old static fixture page's assertions against /kit" }
+    { "name": "kit", "builds": ["web"], "fixture": "fake", "devices": ["desktop"], "proves": "the /kit gallery (ticket 04): every kit section renders, icon-only controls are named, kit text clears 11px and AA contrast in dark and light, toast 3 s / 8 s, tab arrows, typed-intent gate locks and unlocks, sticky Ctrl; the old static fixture page's assertions against /kit" },
+    { "name": "s6-machines", "builds": ["web"], "fixture": "fake", "devices": ["desktop", "phone"], "proves": "the Machines list (ticket 06) over a real /ws to the real adapter: Online only after an inventory is confirmed, three stat cards, search and its empty state, no token on any surface, ?offline never says Online, no sideways scroll at 390 px; shots in tickets/06-shots/" }
   ]
 }

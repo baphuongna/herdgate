@@ -59,7 +59,7 @@ A row that cannot meet that becomes `dropped: <reason>`. `dropped: not needed` i
 
 | Suite | What it proved | How v2 proves it | |
 |---|---|---|---|
-| `s6-machines` | Machines and host search against an isolated Gateway + host | same fixture; ticket 06 builds this screen first | todo |
+| `s6-machines` | Machines and host search against an isolated Gateway + host | same fixture; ticket 06 builds this screen first | partial: list only. `cd herdview_v2 && node test/ui/s6-machines-firefox.mjs`; shots `tickets/06-shots/`. Detail, add/rename/remove, pairing still todo (ticket 06 Comments) |
 | `s6c-machines` | herdr-core fleet: add, rename, remove with a second ask | rebuilt — **carry the `2f471ce5` fix**: dialog must not close before its menu | todo |
 | `herdr-machines` | the Herdr TUI's own saved SSH machines, in their own section | `client/herdr-machines-state.ts` unchanged | todo |
 | `fleet` | local bridge plus every paired host at once, card switches host | same | todo |

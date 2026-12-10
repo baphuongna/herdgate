@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import type { ReactNode } from "react";
+import { AppShell } from "../ui/fleet/AppShell.tsx";
 import { LangStart } from "../ui/route/LangStart.tsx";
 import { LegacyHashRedirect } from "../ui/route/LegacyHashRedirect.tsx";
 import "./globals.css";
@@ -53,6 +54,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       <body>
         <LangStart />
         <LegacyHashRedirect />
+        <AppShell />
         {children}
       </body>
     </html>

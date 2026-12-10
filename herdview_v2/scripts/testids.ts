@@ -41,6 +41,29 @@ export const TESTID = {
     openConfirmTyped: "kit-open-confirm-typed",
     lastEvent: "kit-last-event",
   },
+  /** Ticket 06: the Machines screen. Rows carry `data-kind`, `data-health` and `data-key` beside the testid. */
+  machines: {
+    screen: "machines-screen",
+    stats: "machines-stats",
+    statConnected: "machines-stat-connected",
+    statSaved: "machines-stat-saved",
+    statUnreachable: "machines-stat-unreachable",
+    search: "machines-search",
+    table: "machines-table",
+    row: "machines-row",
+    rowName: "machines-row-name",
+    rowHealth: "machines-row-health",
+    rowLine: "machines-row-line",
+    rowConnect: "machines-row-connect",
+    rowDisconnect: "machines-row-disconnect",
+    rowRetry: "machines-row-retry",
+    rowForget: "machines-row-forget",
+    forgetGate: "machines-forget-gate",
+    empty: "machines-empty",
+    pair: "machines-pair",
+    gateError: "machines-gate-error",
+    cachedNote: "machines-cached-note",
+  },
 } as const;
 
 /** Every testid string, flattened (for a test that proves no two screens share one). */

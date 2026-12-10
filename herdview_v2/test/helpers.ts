@@ -205,7 +205,7 @@ export interface StartedApp {
  * `createBridge`'s `handler` option and `server/` + `adapter/` arrive with ticket 02; the imports are
  * dynamic so the fakes above load without them.
  */
-export async function startApp({ fixture = "fake", dir }: { fixture?: "fake"; dir?: string } = {}): Promise<StartedApp> {
+export async function startApp({ fixture = "fake", dir, seed }: { fixture?: "fake"; dir?: string; seed?: (backend: FakeBackend) => void } = {}): Promise<StartedApp> {
   if (fixture !== "fake") throw new Error(`startApp: fixture "${fixture}" is not wired yet (real fixtures come with ticket 07)`);
   const root = dir ?? fileURLToPath(new URL("../", import.meta.url));
   const [{ createApp }, { HerdviewCore }, { createBridge }] = await Promise.all([
@@ -214,8 +214,10 @@ export async function startApp({ fixture = "fake", dir }: { fixture?: "fake"; di
     import("../server/bridge.ts"),
   ]);
   const app = await createApp({ dir: root, dev: false });
+  const hc = new FakeBackend("hc");
+  seed?.(hc);
   const bridge = createBridge({
-    core: new HerdviewCore({ backends: [new FakeBackend("hc")] }),
+    core: new HerdviewCore({ backends: [hc] }),
     handler: app.handler,
     scope: "act",
     token: null,
