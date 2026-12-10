@@ -99,8 +99,11 @@
 
 /* Buttons: the shell reset min-width/min-height to 0 (base and height < 500px) and var(--hv-keybar)
    (coarse). The frame's vendors say auto — except the tavrix Button (min-width 0) and the compact
-   quick keys (36px), which are re-stated below. Textareas: the shell capped them at one band. */
-#hv-terminal :not(.hv-s7-dock, .hv-s7-dock *):is(button, input) {
+   quick keys (36px), which are re-stated below. Textareas: the shell capped them at one band.
+   The pane's tool tabs (Files, Git) are not the frame either — they are the shell's own surface drawn over
+   it — so the neutraliser leaves them out; otherwise their 28 px controls measured 16 px inside the pane
+   (measured 10/12/2026 with test/ui/frame-diff-firefox.mjs's fixture). */
+#hv-terminal :not(.hv-s7-dock, .hv-s7-dock *, .hv-pane-tool, .hv-pane-tool *):is(button, input) {
   min-width: auto; min-height: auto; max-height: none;
 }
 #hv-terminal .hv-terminal-composer textarea { min-height: auto; max-height: none; }
