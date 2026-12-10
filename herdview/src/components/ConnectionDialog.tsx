@@ -9,6 +9,8 @@ import "@tavrix/components/card/index.css";
 import { TextField } from "@tavrix/components/text-field/index";
 import "@tavrix/components/text-field/index.css";
 import { ConfirmDialog, Dialog, ErrorState, Segmented, Sheet, Stepper, type SegmentOption, type StepperStep } from "@/components/kit";
+// The saved pairings of the Gate in the field, drawn as the integrations directory draws its apps.
+import { GateLine, SavedPairings, type LivePairing, type PairingFilter, type SavedPairing } from "@/components/machines/SavedPairings";
 import "@/styles/kit.css";
 import "@/styles/s6.css";
 import { hosts, useHost, useSession, type HostId } from "@/lib/client/hosts";
@@ -16,6 +18,7 @@ import { forgetDevice, rememberDevice } from "@/lib/client/fleet-boot";
 import { CloudDevice } from "@/lib/client/cloudCredentials";
 import { credentialMode, credentialStorage, subscribeCredentials } from "@/lib/client/credential-sync";
 import { savedGates } from "@/lib/client/cloudHosts";
+import { gateHostOf } from "@/lib/client/cloudHosts";
 import { createCloudPairing, type PairState } from "@/lib/client/cloudPairing";
 import { gateEndpoint } from "@/lib/client/cloudProtocol";
 import { cloudOpener } from "@/lib/client/cloudTransport";
@@ -87,6 +90,12 @@ export function ConnectionDialog({ open, onOpenChange, onOpenMachines, pairFirst
   const [confirmRemember, setConfirmRemember] = useState(false);
   const [confirmForget, setConfirmForget] = useState(false);
   const [savedId, setSavedId] = useState("");
+  // The saved-pairings list's own controls: a tab narrows by state, the search matches the words a
+  // person remembers. Both are view state; neither reaches a credential or a backend.
+  const [pairingFilter, setPairingFilter] = useState<PairingFilter>("all");
+  const [pairingQuery, setPairingQuery] = useState("");
+  /** The pairing a Forget is about: the confirmation reads this, not "whatever is picked now". */
+  const [forgetTarget, setForgetTarget] = useState<string | null>(null);
   const ownerInput = useRef<HTMLInputElement>(null);
   const bridgeInput = useRef<HTMLInputElement>(null);
   const pairing = useRef<ReturnType<typeof createCloudPairing> | null>(null);
@@ -142,11 +151,16 @@ export function ConnectionDialog({ open, onOpenChange, onOpenMachines, pairFirst
   }
   // Only metadata from storage is rendered. Load the selected credential by exact Gate + ID on connect.
   const saved = open && preset === "gate" && endpoint ? CloudDevice.saved(endpoint, storage).map((device) => {
-    const { id, name, roomId } = device;
+    const { id, name, roomId, roomName, scope } = device;
     device.discard();
-    return { id, name, roomId };
+    return { id, name, roomId, roomName, scope };
   }) : [];
+  // The list reads a plain shape, so no `CloudDevice` (and no secret it holds) outlives this render.
+  const pairings: SavedPairing[] = saved.map(({ id, name, roomName, roomId, scope }) => ({ id, name, roomName, roomId, scope }));
   const selected = saved.find((device) => device.id === savedId) ?? saved[0];
+  const livePairing: LivePairing | null = activeDevice.current && activeDevice.current.gate === endpoint
+    ? { deviceId: activeDevice.current.id, gate: activeDevice.current.gate }
+    : null;
   const rooms = pairState && "rooms" in pairState ? pairState.rooms : [];
   const room = rooms.find((entry) => entry.roomId === roomId);
   const pairingBusy = pairState?.stage === "connecting" || pairState?.stage === "waiting" || pairState?.stage === "choose";
@@ -275,12 +289,14 @@ export function ConnectionDialog({ open, onOpenChange, onOpenMachines, pairFirst
   // A saved device's row opens it as a saved host (a Forget takes it out again); a fresh pairing is
   // the user's own, remembered or not.
   const openSavedDevice = (device: CloudDevice) => openDevice(device, true);
-  const savedAction = (action: "connect" | "forget") => {
-    if (!endpoint || !selected) return;
+  /** `only` names the row the click came from, so a row acts on itself and never on the previous pick. */
+  const savedAction = (action: "connect" | "forget", only?: string) => {
+    const wanted = only ?? selected?.id;
+    if (!endpoint || !wanted) return;
     setError(null);
     setNotice(null);
     const devices = CloudDevice.saved(endpoint, storage);
-    const device = devices.find((entry) => entry.id === selected.id);
+    const device = devices.find((entry) => entry.id === wanted);
     for (const entry of devices) if (entry !== device) entry.discard();
     if (!device) return setError("This saved device is no longer available.");
     if (action === "connect") return openSavedDevice(device);
@@ -363,17 +379,48 @@ export function ConnectionDialog({ open, onOpenChange, onOpenMachines, pairFirst
             cancelPair();
           }} autoComplete="off" spellCheck={false} placeholder="gate.example.com"
             hint="Uses wss:// by default (explicit ws:// for loopback only). Enter the same Gate to find your saved devices." />
-          {!pairingBusy && pairedName == null && selected && <div className="flex flex-col gap-2">
-            <label className="flex flex-col gap-1 text-xs">
-              Saved device for this Gate
-              <select className="rounded border bg-(--aui-panel) p-1.5" value={selected.id} onChange={(e) => setSavedId(e.target.value)}>
-                {saved.map((device) => <option key={device.id} value={device.id}>{device.name} ({device.roomId}, {device.id})</option>)}
-              </select>
-            </label>
-            <div className="flex gap-2">
+          {!pairingBusy && pairedName == null && saved.length > 0 && <div className="flex flex-col gap-2">
+            {/* The saved pairings, as a directory: tabs, a search over device/host/Gate, one row each.
+                The button label stays “Connect saved device” (the suites and the credentials rules read
+                it); it acts on the row picked below, and the row's own control does the same thing. */}
+            <div className="flex flex-wrap items-center gap-2">
               <Button variant="primary" size="sm" onClick={() => savedAction("connect")}>Connect saved device</Button>
-              <Button variant="secondary" size="sm" onClick={() => setConfirmForget(true)}>Forget</Button>
+              <Button variant="secondary" size="sm" onClick={() => { setForgetTarget(selected?.id ?? null); setConfirmForget(true); }}>Forget</Button>
             </div>
+            {endpoint && <GateLine gate={endpoint} gateHost={gateHostOf(endpoint)} />}
+            <SavedPairings
+              pairings={pairings}
+              live={livePairing}
+              gateHost={endpoint ? gateHostOf(endpoint) : ""}
+              filter={pairingFilter}
+              onFilterChange={setPairingFilter}
+              query={pairingQuery}
+              onQueryChange={setPairingQuery}
+              onConnect={(pairing) => { setSavedId(pairing.id); savedAction("connect", pairing.id); }}
+              onForget={(pairing) => { setSavedId(pairing.id); setForgetTarget(pairing.id); setConfirmForget(true); }}
+              labels={{
+                title: t("machines.pairs.title"),
+                all: t("machines.pairs.all"),
+                connected: t("machines.pairs.connected"),
+                available: t("machines.pairs.available"),
+                search: t("machines.pairs.search"),
+                shown: t("machines.pairs.shown"),
+                empty: t("machines.pairs.empty"),
+                emptyText: t("machines.pairs.emptyText"),
+                noneConnected: t("machines.pairs.noneConnected"),
+                noneConnectedText: t("machines.pairs.noneConnectedText"),
+                noneAvailable: t("machines.pairs.noneAvailable"),
+                noneAvailableText: t("machines.pairs.noneAvailableText"),
+                noMatch: t("machines.pairs.noMatch"),
+                noMatchText: t("machines.pairs.noMatchText"),
+                clearSearch: t("machines.pairs.clearSearch"),
+                connect: t("machines.pairs.connect"),
+                disconnect: t("machines.pairs.disconnect"),
+                forget: t("machines.pairs.forget"),
+                hostUnknown: t("machines.pairs.hostUnknown"),
+              }}
+              testId="s6-pairings"
+            />
             <p className="m-0 text-xs text-(--aui-muted)">Disconnect keeps saved devices. After reload, connect again here. Use a separate pairing for each concurrent tab.</p>
           </div>}
           {/* The code field stays mounted while pairing runs (disabled), so an error's
@@ -456,7 +503,7 @@ export function ConnectionDialog({ open, onOpenChange, onOpenMachines, pairFirst
         confirmLabel={t("machines.remember.confirm")} onConfirm={() => { setRemember(true); setConfirmRemember(false); }} testId="remember-confirm" />
       <ConfirmDialog open={confirmForget} onOpenChange={setConfirmForget}
         title={t("machines.forget.confirmTitle")} description={t(memory === "machine" ? "machines.forget.machine" : "machines.forget.browser")}
-        confirmLabel={t("machines.forget.confirm")} danger onConfirm={() => { setConfirmForget(false); savedAction("forget"); }} testId="forget-confirm" />
+        confirmLabel={t("machines.forget.confirm")} danger onConfirm={() => { setConfirmForget(false); savedAction("forget", forgetTarget ?? undefined); }} testId="forget-confirm" />
     </DialogShell>
   );
 }

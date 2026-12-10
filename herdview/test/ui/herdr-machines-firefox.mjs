@@ -100,8 +100,13 @@ try {
   const rosterKinds = await p.eval(() => [...document.querySelectorAll('section[aria-label="Machines"] tr[data-kind]')].map(r => r.dataset.kind + ":" + (r.querySelector("h2")?.textContent ?? "")));
   assert.ok(rosterKinds.every(k => !/laptop|old-pc|retired/.test(k)), `roster must not contain the Herdr machines: ${JSON.stringify(rosterKinds)}`);
   // Copy: the clipboard is not granted to a headless page by default — assert the command text itself.
-  const cmd = await p.eval(() => document.querySelector('[data-testid="s6-herdr-machine"] button')?.getAttribute("title") ?? "");
+  // 10/12 (UI rebuild): the row is a kit `Row` now, so its first button is the row's own pick target and
+  // the copy control is the named action beside it; the command also rides the row itself (`data-command`)
+  // and the copy control's title, so the value under test is unchanged — where it is read from is.
+  const cmd = await p.eval(() => document.querySelector('[data-testid="s6-herdr-machine"] [data-testid="s6-herdr-copy"]')?.getAttribute("title") ?? "");
   assert.equal(cmd, "herdr --machine laptop", "the title is the command to paste in a terminal");
+  assert.equal(await p.eval(() => document.querySelector('[data-testid="s6-herdr-machine"] .hv-row')?.getAttribute("data-command") ?? ""),
+    "herdr --machine laptop", "and the row carries the same command it copies");
   const iconsInline = await p.eval((sel) => [...document.querySelectorAll(`${sel} p, ${sel} li`)].every((line) => {
     const icon = line.querySelector("svg"); if (!icon) return true;
     const a = icon.getBoundingClientRect(), b = line.getBoundingClientRect();

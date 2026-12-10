@@ -126,17 +126,19 @@ export type RowActionProps = {
   icon: ReactNode;
   onSelect: () => void;
   danger?: boolean;
+  /** A hover title when the action works on a value worth reading in full (a command, a path) */
+  title?: string;
   testId?: string;
 };
 
 /** An icon-only sibling of the row button, never nested inside it. */
-export function RowAction({ label, icon, onSelect, danger, testId }: RowActionProps) {
+export function RowAction({ label, icon, onSelect, danger, title, testId }: RowActionProps) {
   return (
     <button
       type="button"
       className="hv-row__action"
       aria-label={label}
-      title={label}
+      title={title ?? label}
       data-danger={danger ? "true" : undefined}
       data-testid={testId}
       onClick={(event) => {
