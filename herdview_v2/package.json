@@ -1,0 +1,29 @@
+{
+  "name": "herdview_v2",
+  "private": true,
+  "version": "0.0.1",
+  "type": "module",
+  "description": "herdview_v2: Next.js inside herdview's custom Node server, TavrixUI as the base UI",
+  "scripts": {
+    "dev": "node server/main.ts --dev",
+    "build": "next build",
+    "postbuild": "node scripts/postbuild.ts",
+    "build:export": "node scripts/build-export.ts",
+    "start": "node server/main.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "node --test \"test/*.test.ts\""
+  },
+  "dependencies": {
+    "next": "16.5.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/turbopack": "4.3.5",
+    "@types/node": "26.6.12",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "tailwindcss": "4.3.5",
+    "typescript": "7.0.2"
+  }
+}

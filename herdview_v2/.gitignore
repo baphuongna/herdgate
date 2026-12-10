@@ -1,0 +1,7 @@
+node_modules/
+.next/
+out/
+out-next/
+next-env.d.ts
+csp-hashes.json
+tsconfig.tsbuildinfo
