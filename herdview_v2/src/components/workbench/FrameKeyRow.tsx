@@ -23,11 +23,12 @@ export interface FrameKeyRowProps {
   label: string;
 }
 
+// The signed-off phone key row (v1 phone-compact.css): a 44 px cell whose drawn face is an 18 px pill, 0.7rem text.
 const KEY_CLASS = [
-  "h-[1.9rem] min-w-9 shrink-0 select-none rounded-(--aui-radius-sm) border border-(--aui-border) bg-(--aui-surface)",
-  "px-2 text-[0.78rem] leading-none text-(--aui-ink) touch-none active:bg-(--aui-subtle)",
-  "data-latched:border-(--aui-focus) data-latched:font-semibold disabled:opacity-45",
-  "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-(--aui-focus)",
+  "relative isolate box-border h-11 min-w-11 shrink-0 select-none border-0 bg-transparent px-1.5 text-[0.7rem] leading-none text-(--aui-ink) touch-none",
+  "before:absolute before:inset-x-0 before:inset-y-[0.8125rem] before:-z-10 before:rounded-(--aui-radius-sm) before:border before:border-(--aui-border) before:bg-(--aui-surface) before:content-['']",
+  "active:before:bg-(--aui-subtle) data-latched:font-semibold data-latched:before:border-(--aui-focus) disabled:opacity-45",
+  "focus-visible:rounded-(--aui-radius-sm) focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-(--aui-focus)",
 ].join(" ");
 
 interface KeyProps {
@@ -98,7 +99,7 @@ export function FrameKeyRow({ keys, onKeys, disabled, label }: FrameKeyRowProps)
       role="toolbar"
       aria-label={label}
       data-testid={TESTID.workbench.keyRow}
-      className="flex items-stretch gap-1 overflow-x-auto overscroll-x-contain px-1 pb-0.5"
+      className="flex items-center gap-1 overflow-x-auto overscroll-x-contain py-px [scrollbar-width:none]"
       onWheel={(event) => { if (row.current && event.deltaY !== 0) row.current.scrollLeft += event.deltaY; }}
       onPointerDown={(event) => { drag.current = { x: event.clientX, left: row.current?.scrollLeft ?? 0 }; }}
       onPointerMove={(event) => {
