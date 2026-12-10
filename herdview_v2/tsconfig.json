@@ -61,8 +61,6 @@
     "test",
     "src/lib/client/attach.ts",
     "src/lib/client/find.ts",
-    "src/lib/client/ime-watch.ts",
-    "src/ui/insights/use-metric-series.ts",
-    "src/ui/insights/use-milestones.ts"
+    "src/lib/client/ime-watch.ts"
   ]
 }

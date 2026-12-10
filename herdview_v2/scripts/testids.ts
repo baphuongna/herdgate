@@ -8,8 +8,40 @@
  * Plain values and no Node import, so a client component and a Node suite (type stripping) load it alike.
  */
 
-/** Empty on purpose: the screens do not exist yet. Add `screen: { name: "screen-name" }` groups, `as const`. */
-export const TESTID = {} as const;
+/** Add `screen: { name: "screen-name" }` groups, `as const`. `kit` is ticket 04: the kit's own parts and the /kit gallery. */
+export const TESTID = {
+  kit: {
+    page: "kit-page",
+    theme: "kit-theme",
+    concepts: "kit-concepts",
+    sectionPill: "kit-section-pill",
+    sectionToast: "kit-section-toast",
+    sectionTabs: "kit-section-tabs",
+    sectionSplit: "kit-section-split",
+    sectionTree: "kit-section-tree",
+    sectionHost: "kit-section-host",
+    sectionConfirm: "kit-section-confirm",
+    sectionKeys: "kit-section-keys",
+    pill: "kit-pill",
+    tab: "kit-tab",
+    tabClose: "kit-tab-close",
+    tabLane: "kit-tab-lane",
+    tabCount: "kit-tab-count",
+    split: "kit-split",
+    tree: "kit-tree",
+    hostPicker: "kit-host-picker",
+    confirm: "kit-confirm",
+    confirmType: "kit-confirm-type",
+    confirmAction: "kit-confirm-action",
+    keyBar: "kit-key-bar",
+    key: "kit-key",
+    toastOk: "kit-toast-ok",
+    toastDanger: "kit-toast-danger",
+    openConfirm: "kit-open-confirm",
+    openConfirmTyped: "kit-open-confirm-typed",
+    lastEvent: "kit-last-event",
+  },
+} as const;
 
 /** Every testid string, flattened (for a test that proves no two screens share one). */
 export type TestId = string;

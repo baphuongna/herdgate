@@ -15,5 +15,7 @@
     }
   },
   "defaults": { "timeoutSec": 900, "concurrency": 3 },
-  "suites": []
+  "suites": [
+    { "name": "kit", "builds": ["web"], "fixture": "fake", "devices": ["desktop"], "proves": "the /kit gallery (ticket 04): every kit section renders, icon-only controls are named, kit text clears 11px and AA contrast in dark and light, toast 3 s / 8 s, tab arrows, typed-intent gate locks and unlocks, sticky Ctrl; the old static fixture page's assertions against /kit" }
+  ]
 }
