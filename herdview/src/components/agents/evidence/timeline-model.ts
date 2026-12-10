@@ -150,3 +150,41 @@ export function durationText(durationMs: number | null, startAt: string | null, 
   if (ms === null) return null;
   return ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(ms < 10_000 ? 1 : 0)} s`;
 }
+
+/**
+ * Sự kiện của MỘT mốc thành các dòng "nhãn: giá trị" để panel chi tiết in ra — đúng những trường
+ * `agents.timeline` mang (id, loại, vai, tên tool, trạng thái, giờ, thời lượng, cha, tokens, model,
+ * thinking, `detailRef`), không suy thêm gì. `detailRef` là `<file>#<entry id>`: chỗ đọc lại mục này,
+ * không phải nội dung của nó — nên nó hiện như một chỗ để mở, không bao giờ được parse thành chữ.
+ * Thứ tự cố định để hai lần đọc cùng dữ liệu ra cùng bảng.
+ */
+export const STORY_FIELDS = ["eventId", "kind", "role", "toolName", "status", "startAt", "endAt", "durationMs", "tokensBefore", "model", "thinking", "parentEventId", "detailRef"] as const;
+export type StoryField = (typeof STORY_FIELDS)[number];
+
+/** Những trường mốc này thật sự có; `compaction`/`model_change`/`thinking_change` chỉ có trường riêng của chúng. */
+export function storyOf(event: SubagentRunEvent): { field: StoryField; value: string | number }[] {
+  const out: { field: StoryField; value: string | number }[] = [];
+  const put = (field: StoryField, value: string | number | null | undefined): void => {
+    if (value == null || value === "") return;
+    out.push({ field, value });
+  };
+  put("eventId", event.eventId);
+  put("kind", event.kind);
+  put("role", event.role);
+  put("toolName", event.toolName);
+  put("status", event.status);
+  put("startAt", event.startAt);
+  put("endAt", event.endAt);
+  put("durationMs", event.durationMs);
+  if (event.kind === "compaction") put("tokensBefore", event.tokensBefore);
+  if (event.kind === "model_change") put("model", event.model);
+  if (event.kind === "thinking_change") put("thinking", event.thinking);
+  put("parentEventId", event.parentEventId);
+  put("detailRef", event.detailRef);
+  return out;
+}
+
+/** Bản chép của một mốc, để dán ra ngoài: mỗi trường một dòng `field: value`, không thêm chữ của giao diện. */
+export function storyText(event: SubagentRunEvent): string {
+  return storyOf(event).map((line) => `${line.field}: ${line.value}`).join("\n");
+}

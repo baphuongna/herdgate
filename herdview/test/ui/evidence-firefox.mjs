@@ -503,6 +503,52 @@ try {
   assert.deepEqual(lanes.lanes, [{ kind: "parent", edges: 6, unknown: 0 }, { kind: "worker", edges: 8, unknown: 0 }], "R3's three edges + three resumed on both lanes, the two taken_over on the worker's alone; no invented lane for the stranger");
   assert.ok(/handoffs by current holder/i.test(lanes.text) && lanes.text.includes("Parent received the message; not a verdict") && lanes.text.includes("Handoff link not confirmed") && lanes.text.includes("taken over to deadbeef") && lanes.text.includes("taken over from deadbeef"), `each unconfirmed takeover is said in its own direction: ${lanes.text.slice(0, 400)}`);
   assert.ok(!lanes.text.includes("retire") && !lanes.text.includes("parent pane is gone"), "nothing of R2's or R0's edges under R3");
+
+  step("desktop: a timeline step opens its own detail — every field the event carries, the place to read it again, Copy, and no invented input/output");
+  // The contract carries no message text (`src/lib/protocol/subagents.ts`): the panel shows the event's own
+  // fields and `detailRef`, and never parses the ref into words.
+  assert.equal(await page.eval(() => document.querySelector('[data-testid="timeline-step-panel"], [data-testid="timeline-step-sheet"]')), null, "no step is open until one is picked");
+  await page.click('[data-testid="timeline-events"] [data-event-id="ev-tool-bash"] .hv-tl__open');
+  await page.until(() => !!document.querySelector('[data-testid="timeline-step-panel"]'), "the step opens in a panel on a wide frame", 6000);
+  const stepState = await page.eval(() => {
+    const panel = document.querySelector('[data-testid="timeline-step-panel"]');
+    const story = [...panel.querySelectorAll('[data-testid="timeline-step-story"] > div')].map((row) => ({ field: row.dataset.field, label: row.querySelector("dt")?.textContent, value: row.querySelector("dd")?.textContent }));
+    return {
+      kind: panel.querySelector('[data-testid="timeline-step"]')?.dataset.kind,
+      status: panel.querySelector('[data-testid="timeline-step"]')?.dataset.status,
+      story,
+      ref: panel.querySelector('[data-testid="timeline-step-ref"]')?.textContent ?? null,
+      expanded: document.querySelector('[data-event-id="ev-tool-bash"] .hv-tl__open')?.getAttribute("aria-expanded"),
+      sheet: !!document.querySelector('[data-testid="timeline-step-sheet"]'),
+    };
+  });
+  assert.equal(stepState.kind, "tool");
+  assert.equal(stepState.status, "error", "the panel is the event's own: a failed call stays failed here");
+  assert.deepEqual(stepState.story.map((line) => line.field), ["eventId", "kind", "role", "toolName", "status", "startAt", "endAt", "durationMs", "parentEventId", "detailRef"], `every field the source sent, in one fixed order: ${JSON.stringify(stepState.story)}`);
+  const fieldValue = (name) => stepState.story.find((line) => line.field === name)?.value;
+  assert.equal(fieldValue("toolName"), "bash", "the tool's name as the source spelled it");
+  assert.equal(fieldValue("durationMs"), "500 ms", "a measured duration reads as a duration, not as raw ms");
+  assert.equal(fieldValue("detailRef"), "transcript.jsonl#ev-tool-bash", "the place to read it again, whole and unparsed");
+  assert.equal(stepState.ref, "transcript.jsonl#ev-tool-bash");
+  assert.equal(stepState.expanded, "true", "the row says it is the step that is open");
+  assert.equal(stepState.sheet, false, "no sheet on a wide frame");
+  // Copy takes the visible fields and nothing of the interface's own.
+  await page.eval(() => { globalThis.__copied = null; Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (text) => { globalThis.__copied = text; } } }); });
+  await page.click('[data-testid="timeline-step-panel"] section[aria-label="What this event carries"] .hv-step__copy');
+  const copied = await page.until(() => globalThis.__copied, "the copy lands", 4000);
+  assert.equal(copied.split("\n")[0], "eventId: ev-tool-bash", `the copy is the field list, not an interface sentence: ${copied.slice(0, 80)}`);
+  assert.ok(copied.includes("toolName: bash") && copied.includes("detailRef: transcript.jsonl#ev-tool-bash"));
+  // Moving to another step keeps one panel, and it is the new step's.
+  await page.click('[data-testid="timeline-events"] [data-event-id="ev-tool-long"] .hv-tl__open');
+  await page.until(() => document.querySelector('[data-testid="timeline-step"]')?.dataset.status === "running", "the panel follows the step that was picked", 4000);
+  const missing = await page.eval(() => [...document.querySelectorAll('[data-testid="timeline-step-story"] > div')].map((row) => row.dataset.field));
+  assert.deepEqual(missing.filter((field) => ["endAt", "durationMs"].includes(field)), [], "a running call has no end and no duration: neither field is drawn, not as 0 either");
+  assert.equal(await page.eval(() => document.querySelector('[data-event-id="ev-tool-bash"] .hv-tl__open')?.getAttribute("aria-expanded")), "false", "the earlier row says it is no longer the open step");
+  // Picking another request closes it: no event of R3 under R2's name.
+  await pick(page, R2);
+  await page.until(() => !document.querySelector('[data-testid="timeline-step-panel"]'), "the step closes with its request", 6000);
+  await pick(page, R3);
+  await waitStatus(page, TL, "ready");
   for (const theme of ["light", "dark"]) assert.deepEqual(await contrast(page, ".hv-ev--tl, .hv-ev--lanes", theme), [], `${theme}: timeline and lanes text ≥ 4.5:1`);
   if (shots) {
     // Shots are taken by scrolling the section into view here in the test only; the product never scrolls on its own.
@@ -762,11 +808,41 @@ try {
     assert.ok(Object.values(overflowTimeline).every((n) => n <= 0), `nothing scrolls sideways on the Timeline tab: ${JSON.stringify(overflowTimeline)}`);
     assert.deepEqual(await smallControls(page, DETAIL), [], "every control on the Timeline tab is ≥ 44×44");
     for (const theme of ["light", "dark"]) assert.deepEqual(await contrast(page, ".hv-ev--tl, .hv-ev--lanes", theme), [], `${theme}: phone timeline and lanes text ≥ 4.5:1`);
-    if (shots) {
-      await writeFile(join(shots, "phone-390x740-timeline.png"), await page.screenshot());
-      await page.eval((sel) => document.querySelector(sel)?.scrollIntoView({ block: "start" }), LANES);
-      await writeFile(join(shots, "phone-390x740-lanes.png"), await page.screenshot());
-    }
+    step("phone: a step opens its detail in place under the timeline — fields, the transcript ref, Copy at 44×44, nothing sideways, no second modal to close");
+    assert.equal(await page.eval(() => document.querySelector('[data-testid="timeline-step-panel"]')), null, "no step is open until one is picked");
+    await page.click('[data-testid="timeline-events"] [data-event-id="ev-tool-read"] .hv-tl__open');
+    await page.until(() => !!document.querySelector('[data-testid="timeline-step-panel"]'), "the step opens under the row it belongs to", 6000);
+    const stepPanel = await page.eval(() => {
+      const panel = document.querySelector('[data-testid="timeline-step-panel"]');
+      const rows = document.querySelector('[data-testid="timeline-events"]');
+      const sheet = document.querySelector('[data-testid="subagents-detail-sheet"]');
+      const box = sheet?.querySelector(".ui-dlgc__content, .ui-dlgc__body, [class*='content']") ?? sheet;
+      const controls = [...panel.querySelectorAll("button")].filter((el) => el.getClientRects().length > 0).map((el) => { const r = el.getBoundingClientRect(); return { text: (el.innerText || el.getAttribute("aria-label") || "").trim().slice(0, 20), w: Math.round(r.width), h: Math.round(r.height) }; });
+      return {
+        kind: panel.querySelector('[data-testid="timeline-step"]')?.dataset.kind,
+        ref: panel.querySelector('[data-testid="timeline-step-ref"]')?.textContent ?? null,
+        fields: [...panel.querySelectorAll('[data-testid="timeline-step-story"] > div')].map((row) => row.dataset.field),
+        underTimeline: panel.getBoundingClientRect().top >= rows.getBoundingClientRect().bottom - 1,
+        // One dialog, not two: the step is a panel inside the detail sheet, so Esc closes the detail once.
+        dialogs: document.querySelectorAll("dialog").length,
+        sheet: (sheet?.scrollWidth ?? 0) - (sheet?.clientWidth ?? 0),
+        box: (box?.scrollWidth ?? 0) - (box?.clientWidth ?? 0),
+        doc: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        small: controls.filter((c) => c.w < 44 || c.h < 44),
+      };
+    });
+    assert.equal(stepPanel.kind, "tool");
+    assert.equal(stepPanel.ref, "transcript.jsonl#ev-tool-read", "the place to read it again, whole");
+    assert.ok(stepPanel.fields.includes("toolName") && stepPanel.fields.includes("durationMs"), `the panel carries every field the event has: ${stepPanel.fields}`);
+    assert.equal(stepPanel.underTimeline, true, "the step opens under the timeline it was picked from");
+    assert.equal(stepPanel.dialogs, 1, "no second modal is opened inside the detail sheet");
+    assert.ok(stepPanel.sheet <= 0 && stepPanel.box <= 0 && stepPanel.doc <= 0, `nothing scrolls sideways with a step open: ${JSON.stringify(stepPanel)}`);
+    assert.deepEqual(stepPanel.small, [], `every control of the step is ≥ 44×44 on the phone: ${JSON.stringify(stepPanel.small)}`);
+    for (const theme of ["light", "dark"]) assert.deepEqual(await contrast(page, '[data-testid="timeline-step"]', theme), [], `${theme}: the step's text ≥ 4.5:1`);
+    if (shots) await writeFile(join(shots, "phone-390x740-step.png"), await page.screenshot());
+    await page.textClick("Close step", '[data-testid="timeline-step-panel"] button');
+    await page.until(() => !document.querySelector('[data-testid="timeline-step-panel"]'), "Close step closes it", 4000);
+    assert.ok(await page.eval(() => !!document.querySelector('[data-testid="subagents-detail-sheet"]')), "the detail sheet is untouched underneath");
     step("phone: O9-1 DiffProof — the diff sheet over the detail sheet, 44×44, two SHAs not truncated, nothing sideways, Esc closes");
     // Back on Evidence with R3 in view (lateR1NeverShows left R3 selected).
     await page.textClick("Evidence", '[data-testid="evidence-tabs"] .ui-segc__opt');

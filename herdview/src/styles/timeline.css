@@ -132,6 +132,91 @@
   .hv-lanes { grid-template-columns: minmax(0, 1fr); }
 }
 
+/* Một dòng là một nút mở bước (agent-run-detail: bấm bước → chỗ riêng). Nút phủ đúng phần chữ, để lại
+ * thanh thời lượng và cờ "chưa ràng buộc" là hình vẽ, không phải tên của nút. */
+.hv-tl__open {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--hv-space-xs);
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.hv-tl__open:focus-visible { outline: 2px solid var(--aui-focus); outline-offset: 2px; border-radius: var(--aui-radius-sm); }
+.hv-tl__row[data-selected] { border-inline-start-color: var(--aui-info); background: var(--aui-subtle); }
+
+/* Panel bước trên khung rộng: một cột riêng cạnh timeline, cùng bề rộng với panel chi tiết. */
+.hv-step-panel {
+  display: grid;
+  gap: var(--hv-space-xs);
+  align-content: start;
+  min-width: 0;
+  margin-top: var(--hv-space-md);
+  padding: var(--hv-space-sm);
+  border: 1px solid var(--aui-border);
+  border-radius: var(--aui-radius);
+  background: var(--aui-surface);
+}
+
+.hv-step { display: grid; gap: var(--hv-space-sm); min-width: 0; }
+.hv-step__head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--hv-space-2xs); margin: 0; }
+.hv-step__name { font-weight: 600; overflow-wrap: anywhere; }
+.hv-step__time { font-family: var(--aui-font-mono); font-size: 0.75rem; }
+.hv-step__section { display: grid; gap: var(--hv-space-2xs); min-width: 0; }
+.hv-step__label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--hv-space-xs);
+  margin: 0;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--aui-muted);
+}
+.hv-step__copy {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--hv-space-3xs);
+  min-height: 1.75rem;
+  padding: 0 var(--hv-space-xs);
+  border: 1px solid var(--aui-border-strong);
+  border-radius: var(--aui-radius-sm);
+  background: var(--aui-surface);
+  font: inherit;
+  font-size: 0.6875rem;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--aui-ink);
+  cursor: pointer;
+}
+.hv-step__copy:hover { background: var(--aui-subtle); }
+.hv-step__copy:focus-visible { outline: 2px solid var(--aui-focus); outline-offset: 2px; }
+/* Hai cột nhãn/giá trị, xuống một cột khi panel hẹp: cùng luật với bảng số của request. */
+.hv-step__story { display: grid; gap: var(--hv-space-3xs); margin: 0; min-width: 0; font-size: 0.8125rem; }
+.hv-step__story > div { display: grid; grid-template-columns: minmax(5rem, 33%) minmax(0, 1fr); gap: var(--hv-space-xs); }
+.hv-step__story dt { color: var(--aui-muted); font-size: 0.75rem; }
+.hv-step__story dd { margin: 0; min-width: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.hv-step__story dd:has(code) { font-family: var(--aui-font-mono); font-size: 0.75rem; }
+.hv-step__ref { display: block; min-width: 0; overflow-wrap: anywhere; font-family: var(--aui-font-mono); font-size: 0.75rem; }
+.hv-step__foot { display: flex; justify-content: flex-end; }
+
+/* Phone: mỗi dòng dữ kiện một khối, nút Copy và đóng là 44×44 (§7). */
+@media (width < 768px) {
+  .hv-step__story > div { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .hv-step__copy { min-height: 2.75rem; min-width: 2.75rem; justify-content: center; }
+  .hv-step__foot .hv-a4-btn { min-height: 2.75rem; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .hv-tl *, .hv-lane * { transition: none; animation: none; }
 }
