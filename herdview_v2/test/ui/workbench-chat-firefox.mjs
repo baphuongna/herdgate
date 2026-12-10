@@ -77,6 +77,22 @@ try {
   assert.equal(hc.hc.rpcCalls.filter((call) => call.method === "terminal.send").length, 0, "a role never sends");
   await setField(page, "");
 
+  // @ file mention: one file.read on a gesture, then Use path puts the path in the draft; never sends
+  hc.hc.rpcHandler = ((previous) => (method, params) => (method === "file.read" ? { text: "line one\n", first: 1, last: 1, lines: 1 } : previous(method, params)))(hc.hc.rpcHandler);
+  await page.eval(() => {
+    const field = document.querySelector('[data-testid="workbench-mention-path"]');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(field, "notes/readme.md");
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await page.until(() => { const b = document.querySelector('[data-testid="workbench-mention-check"]'); return b && !b.disabled; }, "check enabled");
+  await page.click(id("workbench-mention-check"));
+  await until(() => hc.hc.rpcCalls.some((call) => call.method === "file.read"), "file.read sent");
+  await page.until(() => { const b = document.querySelector('[data-testid="workbench-mention-use"]'); return b && !b.disabled; }, "use enabled after a readable answer");
+  await page.click(id("workbench-mention-use"));
+  await until(async () => (await draft(page)).includes("notes/readme.md"), "the checked path is in the draft");
+  assert.equal(hc.hc.rpcCalls.filter((call) => call.method === "terminal.send").length, 0, "a mention never sends");
+  await setField(page, "");
+
   // attach: terminal.put, the path goes into the draft, nothing is sent
   await page.eval(() => {
     const input = document.querySelector('[data-testid="workbench-attach-input"]');
@@ -106,14 +122,14 @@ try {
   assert.equal(await page.eval(() => document.querySelector('[data-testid="workbench-secret"]').getAttribute("aria-pressed")), "false", "the mask switched itself off");
 
   // light-mode contrast of the sheet, in numbers (every text node, WCAG ratio against its effective background)
-  for (const theme of ["dark", "light"]) {
+  const contrastRun = async (label, selector, shot) => { for (const theme of ["dark", "light"]) {
     await page.eval((value) => { document.documentElement.dataset.theme = value; }, theme);
     await delay(500);
-    const result = await page.eval(() => {
+    const result = await page.eval((rootSelector) => {
       const parse = (css) => { const m = css.match(/rgba?\(([^)]+)\)/); if (!m) return null; const [r, g, b, a = 1] = m[1].split(",").map(Number); return { r, g, b, a }; };
       const lum = ({ r, g, b }) => { const f = (v) => { const s = v / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
       const backdrop = (el) => { for (let n = el; n; n = n.parentElement) { const c = parse(getComputedStyle(n).backgroundColor); if (c && c.a > 0.5) return c; } return { r: 255, g: 255, b: 255, a: 1 }; };
-      const root = document.querySelector("dialog[open]");
+      const root = document.querySelector(rootSelector);
       let lowest = Infinity; let checked = 0; let small = 0;
       const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
       for (let node = walker.nextNode(); node; node = walker.nextNode()) {
@@ -129,16 +145,21 @@ try {
         if (parseFloat(style.fontSize) < 11) small += 1;
       }
       return { checked, lowest: Math.round(lowest * 100) / 100, small };
-    });
-    console.log(`chat sheet ${theme}: ${result.checked} text nodes, lowest contrast ${result.lowest}, under 11px ${result.small}`);
-    assert.ok(result.checked > 10, `text nodes measured (${theme})`);
-    assert.ok(result.lowest >= 4.5, `AA contrast in ${theme} (lowest ${result.lowest})`);
-    assert.equal(result.small, 0, `no text under 11px in ${theme}`);
-    writeFileSync(new URL(`chat-sheet-1440-${theme}.png`, SHOTS), await page.screenshot());
-  }
+    }, selector);
+    console.log(`${label} ${theme}: ${result.checked} text nodes, lowest contrast ${result.lowest}, under 11px ${result.small}`);
+    assert.ok(result.checked > 10, `${label} text nodes measured (${theme})`);
+    assert.ok(result.lowest >= 4.5, `${label} AA contrast in ${theme} (lowest ${result.lowest})`);
+    assert.equal(result.small, 0, `${label}: no text under 11px in ${theme}`);
+    if (shot) writeFileSync(new URL(`${shot}-${theme}.png`, SHOTS), await page.screenshot());
+  } };
+  await contrastRun("chat sheet", "dialog[open]", "chat-sheet-1440");
   await page.eval(() => { document.documentElement.dataset.theme = "dark"; });
   await page.key("");
   await page.until(() => !document.querySelector("dialog[open]"), "the sheet closed");
+
+  // the Workbench screen itself (header, tabs, panes' chrome, key row, chat row), same rule
+  await contrastRun("workbench screen", '[data-view="workbench"]', null);
+  await page.eval(() => { document.documentElement.dataset.theme = "dark"; });
 
   // reading tools: the pane menu opens them, A+ grows the xterm font
   const before = await page.eval(() => parseFloat(getComputedStyle(document.querySelector(".xterm-rows")).fontSize));

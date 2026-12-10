@@ -10,8 +10,8 @@
  *   shell text  -> the line plus Enter;  agent prompt -> `agent.prompt` (tui only);  key -> `session.sendKeys`.
  * "Paste without Enter" (`submit:false`, tui) appends no Enter, by construction: the lib is told not to. A read
  * scope or an unsynced session disables sending and says why (`composer.readOnly`, `composer.paused`).
- * Not rebuilt from v1 in this ticket (see the ticket's Comments): dictation, @-attach upload, command menu + outcome
- * cards, the input-queue badge, secret mask. Their libs are untouched and ready for the next pass.
+ * Composer extras live in ./ComposerExtras (dictation, attach upload, roles, @ file mention, outcome row, queue badge)
+ * and the secret mask (B15) is here; every one writes into the draft and never sends.
  * Base: dialog, button, text-area, badge. Kit: none.
  */
 import { Badge } from "@tavrix/components/badge";
@@ -25,7 +25,7 @@ import { keyForLabel, KEY_SPECS } from "@/lib/client/keys";
 import { insertIntoDraft, knownState, outcomeWordKeyOf, peekReadParams, readQuickReplies } from "@/lib/client/s7-prefs";
 import { useT } from "@/lib/i18n";
 import type { Terminal, TerminalMeta } from "@/lib/model";
-import { AttachButton, DictationButton, OutcomeRow, RolesSection, useQueuedCount } from "./ComposerExtras";
+import { AttachButton, DictationButton, MentionSection, OutcomeRow, RolesSection, useQueuedCount } from "./ComposerExtras";
 
 type Mode = "shell" | "agent" | "key";
 
@@ -245,6 +245,8 @@ export function ChatSheet({ terminal, meta, live }: ChatSheetProps) {
           <section className={sectionClass} data-testid="workbench-roles-section" aria-label="Roles and commands">
             <h3 className={headingClass}>Roles and commands</h3>
             <RolesSection onInsert={(text) => { setDraft(insertIntoDraft(draft, text)); field.current?.focus(); }} />
+            <h3 className={headingClass}>File mention (@)</h3>
+            <MentionSection terminal={terminal} onInsert={(text) => { setDraft(insertIntoDraft(draft, text)); field.current?.focus(); }} />
           </section>
 
           <section className={sectionClass} data-testid="workbench-peek" aria-label={t("explorer.peekAt", { id: paneName })}>

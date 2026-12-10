@@ -18,7 +18,7 @@ import {
   ATTACH_MAX_BYTES, attachAvailability, attachInputOf, attachInsertion, formatSize, initialProgress, planAttach, planSummary, progressText,
   type AttachProgress,
 } from "@/lib/client/s7-attach";
-import { TEMPLATES_BACKEND, templateInsertion, templatesOf, templateUsable, type CommandTemplate } from "@/lib/client/s7-files";
+import { TEMPLATES_BACKEND, fileReadOf, mentionAllowed, pathRefusal, pathVerdict, readAnyPath, readFileParams, templateInsertion, templatesOf, templateUsable, type CommandTemplate } from "@/lib/client/s7-files";
 import { knownState, outcomeOf, type OutcomeState } from "@/lib/client/s7-prefs";
 import { configureRecognition, dictationAllowed, speechErrorText, speechRecognitionConstructor, transcriptOf, type SpeechRecognitionLike } from "@/lib/client/speech";
 import { useT } from "@/lib/i18n";
@@ -26,6 +26,7 @@ import type { Terminal } from "@/lib/model";
 
 const errorText = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 const note = "text-xs text-(--aui-muted)";
+const noteClass = note;
 
 /** B07: how many typed things no backend has taken yet. One module-level count, read reactively. */
 export function useQueuedCount(): number {
@@ -176,6 +177,61 @@ export function RolesSection({ onInsert }: { onInsert(text: string): void }) {
         <Button type="button" size="sm" variant="secondary" loading={reading} disabled={!hcOnline} onClick={() => void read()}>Check again{usable.length > 0 ? ` (${usable.length})` : ""}</Button>
         <span className={note}>A role fills the draft; it never sends.</span>
       </div>
+    </div>
+  );
+}
+
+/** `$HOME` of the pane's cwd (/home/<name> or /Users/<name>), the root a mention may read without s7.anyPath. */
+function paneHome(cwd: string | undefined): string | null {
+  const parts = (cwd ?? "").split("/").filter(Boolean);
+  if (!cwd?.startsWith("/") || parts.length < 2 || (parts[0] !== "home" && parts[0] !== "Users")) return null;
+  return `/${parts[0]}/${parts[1]}`;
+}
+
+/**
+ * F16, the `@` file read: there is no `file.list`, so this only checks the path the person typed with one one-line
+ * `file.read` (a gesture, never per keystroke) and, on "Use path", puts the path into the draft. It never sends.
+ */
+export function MentionSection({ terminal, onInsert }: { terminal: Terminal; onInsert(text: string): void }) {
+  const session = useHost();
+  const { hello } = useSession();
+  const [path, setPath] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const hcOnline = hello?.backends.some((backend) => backend.backend === TEMPLATES_BACKEND && backend.online) ?? false;
+  const refusal = pathRefusal(pathVerdict(path, { home: paneHome(terminal.cwd), anyPath: readAnyPath() }), path, paneHome(terminal.cwd));
+  const check = async (): Promise<void> => {
+    if (busy || refusal || !path.trim()) return;
+    setBusy(true); setNote(null);
+    try {
+      const params = readFileParams(path.trim(), { cwd: terminal.cwd, lookup: true });
+      const answer = fileReadOf(await session.readFile(path.trim(), { cwd: terminal.cwd, offset: params["offset"] as number, limit: params["limit"] as number }));
+      if (!answer) { setNote({ ok: false, text: "herdr-core answered with something that is not a file read." }); return; }
+      const allowed = mentionAllowed(answer);
+      setNote(allowed.ok ? { ok: true, text: `Readable text file${allowed.totalLines ? `, ${allowed.totalLines} lines` : ""}.` } : { ok: false, text: allowed.reason });
+    } catch (thrown) { setNote({ ok: false, text: errorText(thrown) }); } finally { setBusy(false); }
+  };
+  return (
+    <div className="grid gap-1.5" data-testid="workbench-mention">
+      <div className="flex items-center gap-2">
+        <input
+          className="min-w-0 flex-1 rounded-(--aui-radius-sm) border border-(--aui-border) bg-(--aui-surface) px-2 py-1 text-xs text-(--aui-ink)"
+          aria-label="Path to mention"
+          data-testid="workbench-mention-path"
+          value={path}
+          disabled={!hcOnline || busy}
+          spellCheck={false}
+          autoCapitalize="off"
+          autoCorrect="off"
+          onChange={(event) => { setPath(event.target.value); setNote(null); }}
+          onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); void check(); } }}
+        />
+        <Button type="button" size="sm" variant="secondary" loading={busy} disabled={!hcOnline || !path.trim() || Boolean(refusal)} data-testid="workbench-mention-check" onClick={() => void check()}>Check path</Button>
+        <Button type="button" size="sm" variant="secondary" disabled={!note?.ok} data-testid="workbench-mention-use" onClick={() => { onInsert(path.trim()); setPath(""); setNote(null); }}>Use path</Button>
+      </div>
+      {(refusal && path.trim()) ? <p className={`m-0 ${noteClass}`}>{refusal}</p> : null}
+      {note && <p role={note.ok ? "status" : "alert"} data-testid="workbench-mention-note" className={`m-0 text-xs ${note.ok ? "text-(--aui-muted)" : "text-(--aui-danger)"}`}>{note.text}</p>}
+      <p className={`m-0 ${noteClass}`}>{hcOnline ? "No file list exists: type the path, check it with one read, then put it in the draft." : "herdr-core is not connected; file.read is its own method."}</p>
     </div>
   );
 }
