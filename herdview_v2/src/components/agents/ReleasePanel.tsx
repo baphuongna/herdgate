@@ -70,7 +70,7 @@ export function ReleasePanel() {
             <button type="button" onClick={() => setPicked(picked === record.releaseId ? null : record.releaseId)} className="flex w-full flex-wrap items-center gap-2 bg-transparent p-0 text-left text-sm text-(--aui-text)" aria-expanded={picked === record.releaseId}>
               <span className="font-semibold">{record.version}</span>
               <span className="font-mono text-xs text-(--aui-muted)">{record.commit.slice(0, 8)}</span>
-              <Badge tone={TONE[record.status]} dot>{t(online ? STATE_KEY[record.status] : "ux.release.state.unproven")}</Badge>
+              <Badge tone={TONE[record.status]} dot>{t(online ? STATE_KEY[record.status] : "ux.release.observedOnly")}</Badge>
               {record.failed.length > 0 && <span className="text-xs text-(--aui-danger)">{t("ux.release.failedSteps", { steps: record.failed.join(", ") })}</span>}
               <span className="ml-auto text-xs text-(--aui-muted)">{t("ux.release.deploys", { n: record.deploys })}</span>
             </button>

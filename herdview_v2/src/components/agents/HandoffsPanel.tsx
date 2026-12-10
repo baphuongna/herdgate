@@ -15,7 +15,7 @@ import { lanesOf, shortLane, type LaneKind } from "@/ui/agents/handoffs/handoffs
 import { useWorkerHistory } from "./useWorkerDetail.ts";
 
 const LANE_WORD: Record<LaneKind, MessageKey> = { parent: "ux.lanes.parent", worker: "ux.lanes.worker", successor: "ux.lanes.successor" };
-const PHASE_WORD = (phase: string): MessageKey | null => (["dispatched", "adopted", "replied", "accepted", "resumed", "closed"].includes(phase) ? (`ux.lanes.phase.${phase}` as MessageKey) : null);
+const PHASE_WORD = (phase: string): MessageKey | null => (["dispatched", "adopted", "replied", "accepted", "resumed", "closed", "taken_over", "delivery_waiting", "delivery_uncertain"].includes(phase) ? (`ux.lanes.phase.${phase}` as MessageKey) : null);
 
 export function HandoffsPanel({ worker, workerIds, requestId }: { worker: Subagent; workerIds: readonly string[]; requestId: string | null }) {
   const { t } = useT();
