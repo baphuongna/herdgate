@@ -77,7 +77,7 @@ try {
     await page.until(() => !!document.querySelector('[data-hv-preview="ok"]'), "the live Tavrix demo renders");
     assert.equal(await page.eval(() => [...document.querySelectorAll('section[aria-label="Catalog"] article h2 + div > span')].some(badge => /^pro$/i.test(badge.textContent))), false);
     await page.textClick("Source", 'section[aria-label="Catalog"] article button');
-    await page.until(() => document.querySelector('section[aria-label="Catalog"] article pre')?.textContent.includes("export"), "the Source tab shows source from the same checkout");
+    await page.until(() => document.querySelector('section[aria-label="Catalog"] [data-hv-pane="source"] pre')?.textContent.includes("export"), "the Source tab shows source from the same checkout");
     await page.textClick("Insights", '[role="tab"], [role="radio"]');
     await page.until(() => !!document.querySelector('section[aria-label="Insights"]'), "Insights");
     await page.textClick("Lab", '[role="tab"], [role="radio"]');

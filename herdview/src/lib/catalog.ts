@@ -1,6 +1,7 @@
 /* Tavrix has lazy live demos. The companion registries are source-only and
  * fetch their manifests and files from the local vendor endpoint on demand. */
 import type { ComponentType } from "react";
+import type { DocLine, DocProp, DocRef, ItemDocsData } from "@/components/kit";
 import { normalizeText } from "@/lib/text";
 import catalogsManifest from "../../vendor/catalogs.json";
 import tavrixCatalogJson from "../../vendor/tavrix/catalog.json";
@@ -103,6 +104,48 @@ export function loadItemDoc(item: Pick<CatalogItem, "section" | "id">, retry = 0
     const url = retry ? `${entry}${entry.includes("?") ? "&" : "?"}retry=${retry}` : entry;
     return (await import(/* @vite-ignore */ url)).default ?? null;
   });
+}
+
+/** `thinking-state`, `/components/thinking-state` or `components/thinking-state` — by id (unique across the image) or by key. */
+const docRefItems = new Map<string, CatalogItem>(tavrixCatalog.flatMap((item) => [[item.id, item], [`${item.section}/${item.id}`, item]] as const));
+function docRef(raw: unknown): DocRef | null {
+  if (typeof raw !== "string") return null;
+  const item = docRefItems.get(raw.replace(/^\/+/, ""));
+  return item ? { key: `${item.section}/${item.id}`, label: item.name } : null;
+}
+const docLines = (value: unknown): string[] => Array.isArray(value)
+  ? value.filter((line): line is string => typeof line === "string" && line.trim() !== "") : [];
+
+/**
+ * The vendor's documentation of one item as the kit's `ItemDocs` reads it: only what it has, no blank line, every
+ * link resolved to a catalog item (an unresolved one is dropped, its sentence kept). `requirements` loses the two
+ * separators upstream writes into it (`---`, and `Related: …`, which the `related` field already says).
+ */
+export function normalizeItemDoc(raw: unknown): ItemDocsData {
+  const doc = raw && typeof raw === "object" ? raw as Record<string, unknown> : {};
+  const text = (value: unknown): string => typeof value === "string" ? value : "";
+  return {
+    whenToUse: docLines(doc.whenToUse),
+    whenNotToUse: (Array.isArray(doc.whenNotToUse) ? doc.whenNotToUse : []).flatMap((line: unknown): DocLine[] => {
+      const entry = line && typeof line === "object" ? line as Record<string, unknown> : {};
+      const sentence = text(entry.text);
+      if (!sentence.trim()) return [];
+      const link = docRef((entry.link as { href?: unknown } | undefined)?.href);
+      return [link ? { text: sentence, link } : { text: sentence }];
+    }),
+    usage: text(doc.usage),
+    props: (Array.isArray(doc.props) ? doc.props : []).flatMap((prop: unknown): DocProp[] => {
+      const { name, type, default: fallback, description } = (prop && typeof prop === "object" ? prop : {}) as Record<string, unknown>;
+      return typeof name === "string" ? [{ name, type: text(type) || null, default: text(fallback) || null, description: text(description) }] : [];
+    }),
+    accessibility: docLines(doc.accessibility),
+    keyboard: docLines(doc.keyboard),
+    responsive: docLines(doc.responsive),
+    motion: docLines(doc.motion),
+    requirements: docLines(doc.requirements).filter((line) => line !== "---" && !line.startsWith("Related:")),
+    notesForAi: docLines(doc.notesForAi),
+    related: (Array.isArray(doc.related) ? doc.related : []).map(docRef).filter((ref): ref is DocRef => ref !== null),
+  };
 }
 
 const vendorUrl = (libraryId: string, rel: string) => `/herdview/vendor/${encodeURIComponent(libraryId)}/${rel}`;

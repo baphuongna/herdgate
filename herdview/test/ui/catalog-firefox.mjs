@@ -34,6 +34,9 @@ const pick = async (p, id) => {
   assert.ok(found, `missing ${id}`);
 };
 const state = (p, kind) => p.until((kind) => !!document.querySelector(`[data-hv-preview=${kind}]`), kind, 6000, kind);
+const docsReady = (p) => p.until(() => !!document.querySelector('[data-hv-docs="ready"] [data-testid="item-docs"]'), "item documentation drawn", 6000);
+const docSections = (p) => p.eval(() => [...document.querySelectorAll('[data-testid="item-docs"] > section h3')].map((h) => h.firstChild.textContent));
+const docRequests = (p) => p.eval(() => performance.getEntriesByType("resource").filter((r) => /tavrix-doc/.test(r.name)).length);
 const stats = (p) => p.eval((list) => {
   const ul = document.querySelector(list);
   return { lists: document.querySelectorAll(list).length, rows: ul.children.length, descendants: ul.querySelectorAll("*").length };
@@ -45,6 +48,12 @@ try {
   assert.equal(await desktop.eval(() => performance.getEntriesByType("resource").some((r) => /\/(?:CatalogView-|catalog-)/.test(r.name))), false);
   await desktop.textClick("Catalog", '[role="tab"], [role="radio"]');
   await status(desktop, "269 of 269 items");
+  // Before any pick: the kit's Empty says what the column is for, and no documentation file has been fetched (one item
+  // is one chunk, opened when the item is — 2026-12-10 TavrixUI rebuild).
+  assert.deepEqual(await desktop.eval(() => ({
+    empty: document.querySelector('[data-hv-preview="empty"] [data-testid="catalog-empty"] .ui-estc__title')?.textContent,
+    docs: performance.getEntriesByType("resource").filter((r) => /tavrix-doc/.test(r.name)).length,
+  })), { empty: "Browse TavrixUI", docs: 0 });
   // No access marks (owner, 2026-12-04): TavrixUI's `access` flag is provenance only — its own site
   // badges every item "Free" and never says "Pro" — so no card, inspector or filter option does.
   assert.deepEqual(await desktop.eval(() => [...document.querySelectorAll('section[aria-label="Catalog"] label')]
@@ -86,7 +95,17 @@ try {
   await desktop.textClick("Activity", '[role^="menuitem"]');
   await status(desktop, "Selected view: Activity");
   await desktop.textClick("Source");
-  await desktop.until(() => !!document.querySelector("main pre"), "dropdown source");
+  await desktop.until(() => !!document.querySelector('[data-hv-pane="source"] pre'), "dropdown source");
+  // The item's documentation sits beside the pane (the kit's ItemDocs): index + one chunk per item, the sections in one order.
+  assert.deepEqual(await docSections(desktop), ["When to use", "When not to use", "Usage", "Props", "Accessibility", "Keyboard", "Responsive", "Motion", "Requirements", "Related"]);
+  assert.equal(await docRequests(desktop), 2, "the index and dropdown-menu's own file");
+  assert.equal(await desktop.eval(() => document.querySelector('[data-hv-docs="ready"]').getBoundingClientRect().left >= document.querySelector("[data-hv-pane]").getBoundingClientRect().right), true, "beside the pane at 1440");
+  // "Docs" is a switch, not a mode: off, the pane has the whole width and the file is not asked for again.
+  await desktop.textClick("Docs", 'section[aria-label="Catalog"] article button[aria-pressed]');
+  assert.equal(await desktop.eval(() => !!document.querySelector("[data-hv-docs]")), false, "Docs off: no documentation column");
+  await desktop.textClick("Docs", 'section[aria-label="Catalog"] article button[aria-pressed]');
+  await docsReady(desktop);
+  assert.equal(await docRequests(desktop), 2, "shown again from the first read, not fetched twice");
   await choose(desktop, "Usage", "all");
   await search(desktop, "context-menu");
   await pick(desktop, "context-menu");
@@ -114,6 +133,20 @@ try {
   await search(desktop, "button");
   await pick(desktop, "button");
   await state(desktop, "ok");
+  await docsReady(desktop);
+  // A related item opens from its documentation: the inspector changes, and the list follows — the search that hid
+  // the related item is cleared, its page is shown and its row marked current, the heading takes the focus.
+  const files = await docRequests(desktop);
+  await desktop.textClick("Chat Composer", '[data-testid="docs-related"] button');
+  await desktop.until(() => document.querySelector('section[aria-label="Catalog"] article h2')?.textContent === "Chat Composer", "a related item opens");
+  await docsReady(desktop);
+  assert.equal(await docRequests(desktop), files + 1, "one more file, for chat-composer");
+  assert.deepEqual(await desktop.eval((catalog) => ({
+    focused: document.activeElement?.tagName,
+    row: document.querySelector('[aria-current="true"] code')?.textContent,
+    // The list's own status (the first one in the section): the count, then the page; the <br> between them leaves no space.
+    status: document.querySelector(`${catalog} [role=status]`)?.textContent.replace(/\s+/g, ""),
+  }), catalog), { focused: "H2", row: "chat-composer", status: "269of269itemsPage1of9" }, "the list follows: filters cleared, the item's page, its row current");
   const inspectorBadges = await desktop.eval(() => [...document.querySelector('section[aria-label="Catalog"] article h2').nextElementSibling.children]
     .map((node) => node.textContent));
   assert.ok(inspectorBadges.length >= 3, `the inspector badges were read (${inspectorBadges.join(", ")})`);

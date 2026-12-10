@@ -1,4 +1,4 @@
-import { Component, useEffect, useState, type ReactNode, type Ref } from "react";
+import { Component, useEffect, useId, useState, type ReactNode, type Ref } from "react";
 import { Badge } from "@tavrix/components/badge/index";
 import "@tavrix/components/badge/index.css";
 import { CodeBlock } from "@tavrix/components/code-block/index";
@@ -8,12 +8,16 @@ import {
   previewAvailability, resolveVendorSubpath, SOURCE_NOT_PACKAGED, type CatalogItem, type CatalogLibrary,
   type LoadedPreview, type PreviewAvailability,
 } from "@/lib/catalog";
+import type { DocRef } from "@/components/kit";
 
 import { useT } from "@/lib/i18n";
+import { ItemDocsPane } from "./ItemDocsPane";
+import "./inspector.css";
 
 type InspectorTab = "preview" | "source" | "css";
 const WIDTHS = { Small: "480px", Medium: "768px", Large: "1120px", Full: "100%" } as const;
-const control = "inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-(--aui-radius) border border-(--aui-border-strong) bg-(--aui-surface) px-2.5 text-sm hover:bg-(--aui-subtle) focus-visible:outline-2 focus-visible:outline-(--aui-focus) aria-pressed:border-(--aui-focus) md:min-h-9";
+const face = "inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center gap-1 rounded-(--aui-radius) border border-(--aui-border-strong) bg-(--aui-surface) px-2.5 text-sm hover:bg-(--aui-subtle) focus-visible:outline-2 focus-visible:outline-(--aui-focus) md:min-h-9";
+const control = `${face} aria-pressed:border-(--aui-focus)`;
 
 type Load<T> = { kind: "loading" } | { kind: "error"; message: string } | { kind: "ready"; value: T };
 
@@ -106,14 +110,20 @@ function SourcePane({ library, item, kind }: { library: CatalogLibrary; item: Ca
   );
 }
 
-export function ItemPreview({ library, item, headingRef, backAction, onOpenUpstream }: {
+export function ItemPreview({ library, item, headingRef, backAction, onOpenUpstream, onOpenDoc }: {
   library: CatalogLibrary;
   item: CatalogItem;
   headingRef: Ref<HTMLHeadingElement>;
   backAction?: ReactNode;
   onOpenUpstream: () => void;
+  /** Follows a link in the item's documentation to another item (an alternative, a related one). */
+  onOpenDoc: (ref: DocRef) => void;
 }) {
+  const { t } = useT();
+  const docsId = useId();
   const [tab, setTab] = useState<InspectorTab>(library.livePreview ? "preview" : "source");
+  // The documentation is on from the start; turning it off gives the pane the whole width (a wide demo, long source).
+  const [docs, setDocs] = useState(true);
   const [availability] = useState(() => library.livePreview ? previewAvailability(item) : null);
   const [size, setSize] = useState<keyof typeof WIDTHS>("Medium");
   const [attempt, setAttempt] = useState(0);
@@ -154,6 +164,10 @@ export function ItemPreview({ library, item, headingRef, backAction, onOpenUpstr
               ))}
             </div>
           )}
+          {library.docs && (
+            <button type="button" aria-pressed={docs} aria-controls={docs ? docsId : undefined} className={`${face} hv-docs-toggle`}
+              onClick={() => setDocs((on) => !on)}>{t("catalog.docs.title")}</button>
+          )}
           {tab === "preview" && availability?.kind === "live" && (
             <select aria-label="Maximum preview width" value={size} className={control} onChange={(e) => setSize(e.target.value as keyof typeof WIDTHS)}>
               {Object.keys(WIDTHS).map((label) => <option key={label}>{label}</option>)}
@@ -165,11 +179,20 @@ export function ItemPreview({ library, item, headingRef, backAction, onOpenUpstr
           {copyStatus && <span role="status" className="text-xs">{copyStatus}</span>}
         </div>
       </header>
-      <div className="min-w-0 p-3">
-        {tab !== "preview" ? <SourcePane key={tab} library={library} item={item} kind={tab} />
-          : availability?.kind === "live" ? <LiveDemo key={attempt} availability={availability} width={WIDTHS[size]} retry={() => setAttempt((n) => n + 1)} />
-          : availability?.kind === "unavailable" ? <StatusPanel title="Live preview unavailable" text={`${availability.reason} Open Source to inspect the code.`} kind="unavailable" />
-          : <StatusPanel title="No source file in the vendor image" text="This catalog entry is a placeholder without executable source." kind="nosource" />}
+      <div className="hv-inspector-frame p-3">
+        <div className="hv-inspector" data-docs={library.docs && docs ? "on" : undefined}>
+          <div className="min-w-0" data-hv-pane={tab}>
+            {tab !== "preview" ? <SourcePane key={tab} library={library} item={item} kind={tab} />
+              : availability?.kind === "live" ? <LiveDemo key={attempt} availability={availability} width={WIDTHS[size]} retry={() => setAttempt((n) => n + 1)} />
+              : availability?.kind === "unavailable" ? <StatusPanel title="Live preview unavailable" text={`${availability.reason} Open Source to inspect the code.`} kind="unavailable" />
+              : <StatusPanel title="No source file in the vendor image" text="This catalog entry is a placeholder without executable source." kind="nosource" />}
+          </div>
+          {library.docs && docs && (
+            <aside id={docsId} className="min-w-0" aria-label={t("catalog.docs.title")}>
+              <ItemDocsPane item={item} onOpen={onOpenDoc} />
+            </aside>
+          )}
+        </div>
       </div>
     </article>
   );

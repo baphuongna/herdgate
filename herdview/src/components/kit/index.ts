@@ -37,3 +37,4 @@ export { HostMenu, type HostMenuProps, type HostMenuItem, type HostMenuTone } fr
 export { ViewSkeleton, type ViewSkeletonProps, type SkeletonView } from "./ViewSkeleton.tsx";
 export { CommitList, commitKind, commitScope, authorHue, authorInitials, splitRefs, type CommitListProps, type CommitItem, type CommitKind, type CommitRefs } from "./CommitList.tsx";
 export { Crumbs, pathOf, type CrumbsProps } from "./Crumbs.tsx";
+export { ItemDocs, DocSection, PropsTable, splitKeys, keyCombos, type ItemDocsProps, type ItemDocsData, type DocLine, type DocProp, type DocRef } from "./ItemDocs.tsx";
