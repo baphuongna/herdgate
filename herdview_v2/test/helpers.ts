@@ -62,6 +62,8 @@ export interface RpcCall {
 export class FakeBackend implements BackendHandler {
   readonly backend: "hc" | "tui";
   online = true;
+  /** A Herdr TUI that can stream its panes natively (`status().nativeTerminal`, ticket 07 fixtures). */
+  nativeTerminal = false;
   detail: string | undefined;
   /** status() that never settles: hello's own timeout must answer for it. */
   hangStatus = false;
@@ -92,9 +94,9 @@ export class FakeBackend implements BackendHandler {
     this.detail = detail;
   }
 
-  async status(): Promise<{ online: boolean; detail?: string }> {
+  async status(): Promise<{ online: boolean; detail?: string; nativeTerminal?: true }> {
     if (this.hangStatus) await new Promise<never>(() => {});
-    return { online: this.online, ...(this.detail !== undefined ? { detail: this.detail } : {}) };
+    return { online: this.online, ...(this.detail !== undefined ? { detail: this.detail } : {}), ...(this.nativeTerminal ? { nativeTerminal: true as const } : {}) };
   }
 
   async rpc(method: string, params: Record<string, unknown> | undefined, scope: Scope): Promise<unknown> {
@@ -196,6 +198,11 @@ export function stubHandler(req: IncomingMessage, res: ServerResponse): void {
 export interface StartedApp {
   readonly url: string;
   readonly port: number;
+  /** The fake backends behind the app, so a suite can push stream bytes and read what arrived (ticket 07). */
+  readonly hc: FakeBackend;
+  readonly tui: FakeBackend | null;
+  /** Cut every socket and keep serving: the client reconnects (ticket 07). */
+  dropConnections(): void;
   close(): Promise<void>;
 }
 
@@ -221,7 +228,8 @@ export async function startApp({ fixture = "fake", dir, seed, seedTui, scope = "
   seed?.(hc);
   // A Herdr TUI backend joins only when a suite seeds one: the Machines screen reads its own SSH machines from it.
   const backends: FakeBackend[] = [hc];
-  if (seedTui) { const tui = new FakeBackend("tui"); seedTui(tui); backends.push(tui); }
+  let tui: FakeBackend | null = null;
+  if (seedTui) { tui = new FakeBackend("tui"); seedTui(tui); backends.push(tui); }
   const bridge = createBridge({
     core: new HerdviewCore({ backends }),
     handler: app.handler,
@@ -236,6 +244,9 @@ export async function startApp({ fixture = "fake", dir, seed, seedTui, scope = "
   return {
     url: `http://127.0.0.1:${port}`,
     port,
+    hc,
+    tui,
+    dropConnections: () => bridge.dropConnections(),
     async close() {
       const closed = once(bridge.server, "close");
       bridge.close();

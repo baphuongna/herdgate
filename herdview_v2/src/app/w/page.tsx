@@ -1,11 +1,11 @@
 import { ViewMount } from "../../ui/route/ViewMount.tsx";
-import { ViewPlaceholder } from "../../ui/route/ViewPlaceholder.tsx";
+import { WorkbenchScreen } from "../../components/workbench/WorkbenchScreen.tsx";
 
-// Replaced by the workspaces screen's ticket; the route itself is final (D7).
+// The Workbench (ticket 07). The route itself is final (D7) and static: the screen is a client component.
 export default function Page() {
   return (
-    <ViewMount view="workspaces">
-      <ViewPlaceholder view="workspaces" />
+    <ViewMount view="workbench">
+      <WorkbenchScreen />
     </ViewMount>
   );
 }

@@ -58,9 +58,6 @@
   "exclude": [
     "node_modules",
     "scripts/gateway-serve.ts",
-    "test",
-    "src/lib/client/attach.ts",
-    "src/lib/client/find.ts",
-    "src/lib/client/ime-watch.ts"
+    "test"
   ]
 }

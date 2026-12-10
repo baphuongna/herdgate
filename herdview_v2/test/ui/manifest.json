@@ -11,7 +11,9 @@
   "builds": {
     "web": {
       "cwd": "herdview_v2",
-      "command": ["next", "build"]
+      "pre": [["scripts/lang-boot-placeholder.mjs"], ["scripts/codegen-tavrix.mjs"]],
+      "command": ["next", "build"],
+      "post": [["scripts/postbuild.ts"]]
     }
   },
   "defaults": { "timeoutSec": 900, "concurrency": 3 },
@@ -24,6 +26,10 @@
     { "name": "fleet-health", "builds": ["web"], "fixture": "fake", "devices": ["desktop", "phone"], "proves": "host health read once on mount and on Check again, never polled, layers with named marks, an offline page never claims current, no sideways scroll at 390 px; run alone" },
     { "name": "roster", "builds": ["web"], "fixture": "fake", "devices": ["desktop", "phone"], "proves": "a read-scope Machines page: roster listed with the backend's own states, write controls off with the reason, no machine write sent, a failed read named with the rows kept then recovered, the machine detail page reached from the row; shots in tickets/06-shots/" },
     { "name": "credentials", "builds": ["web"], "fixture": "fake", "devices": ["desktop", "phone"], "proves": "remembered pairings from the machine's own device file: listed with host, device and scope, no device key in the browser and no secret drawn, filter and search, Forget asks first then empties the file, a second browser sees one memory; shots in tickets/06-shots/" },
-    { "name": "s6-contrast", "builds": ["web"], "fixture": "fake", "devices": ["desktop"], "proves": "the Machines list (all sections) and the machine detail page in dark and light: every text node 11 px or larger and AA contrast, counted (89 and 103 nodes, lowest ratio 5.8)" }
+    { "name": "s6-contrast", "builds": ["web"], "fixture": "fake", "devices": ["desktop"], "proves": "the Machines list (all sections) and the machine detail page in dark and light: every text node 11 px or larger and AA contrast, counted (89 and 103 nodes, lowest ratio 5.8)" },
+    { "name": "workbench", "builds": ["web"], "fixture": "fake", "devices": ["desktop", "phone"], "proves": "the Workbench (ticket 07) over real /ws to the real adapter with FAKE backends (behaviour, not the real-herdr rows): attach, first-byte latency median of 10, typed input once and in order, a key press is one terminal.keys, composer sends once, paste adds no Enter, chat sheet opens and closes, xterm mounted once across a theme change, find, reload and #pane= land on the pane, read scope disables input with the reason, a Herdr split follows its rectangles and a divider drag or arrow key is clamped to the floor; shots in tickets/07-shots/" },
+    { "name": "workbench-chat", "builds": ["web"], "fixture": "fake", "devices": ["desktop", "phone"], "proves": "composer extras and Workbench controls over real /ws with FAKE backends: secret mask (bullets, transparent text, cleared after send, sent as typed), roles from templates.list insert without sending, attach uses terminal.put and inserts the answered path, no dictation without Web Speech, Reading tools grow the xterm font, a cut socket re-attaches and repaints, tab create and close send tab.create and tab.close, Ctrl+B then N moves pane and is not typed, chat sheet AA contrast and no text under 11 px in dark and light; shots in tickets/07-shots/" },
+    { "name": "workbench-ime", "browser": "chrome", "builds": ["web"], "fixture": "fake", "devices": ["phone"], "proves": "a phone soft keyboard through Chrome CDP into the Workbench native pane over real /ws with a FAKE backend: physical keys once, composing text once, the character xterm leaves behind forwarded once by the net, no input-without-beforeinput or re-report resend, one space for a space key event plus insertion, Telex on by default on a coarse pointer and chaof arrives as chao DEL DEL ao, the pane menu switches Telex and stores the preference" },
+    { "name": "workbench-frame", "builds": ["web"], "fixture": "fake", "devices": ["desktop", "phone"], "argv": [], "proves": "Q6 frozen frame: v1 (herdview/dist, build it first with npm ci and npm run build in herdview/) and v2 side by side on the same fake hc terminal at 390x844 coarse and 1440x900: xterm font family, size, weight, colour, background and cell height identical, the phone key row has the same keys in the same order, the same 44 px cell, 18 px pill face, 0.7rem text and 4 px gap; letter-spacing follows the fitted width; shots frame-v1-*.png and frame-v2-*.png in tickets/07-shots/" }
   ]
 }
