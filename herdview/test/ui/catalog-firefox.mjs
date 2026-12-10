@@ -36,7 +36,9 @@ const pick = async (p, id) => {
 const state = (p, kind) => p.until((kind) => !!document.querySelector(`[data-hv-preview=${kind}]`), kind, 6000, kind);
 const docsReady = (p) => p.until(() => !!document.querySelector('[data-hv-docs="ready"] [data-testid="item-docs"]'), "item documentation drawn", 6000);
 const docSections = (p) => p.eval(() => [...document.querySelectorAll('[data-testid="item-docs"] > section h3')].map((h) => h.firstChild.textContent));
-const docRequests = (p) => p.eval(() => performance.getEntriesByType("resource").filter((r) => /tavrix-doc/.test(r.name)).length);
+// The files of the items' own documentation (`assets/tavrix-doc-<section>-<id>-<hash>.js`); the index (`tavrix-docs-index`) is
+// fetched when the view is idle, so it is not counted.
+const docRequests = (p) => p.eval(() => performance.getEntriesByType("resource").filter((r) => /tavrix-doc-(?:components|screens|blocks|illustrations|motion)[-/]/.test(r.name)).length);
 const stats = (p) => p.eval((list) => {
   const ul = document.querySelector(list);
   return { lists: document.querySelectorAll(list).length, rows: ul.children.length, descendants: ul.querySelectorAll("*").length };
@@ -48,11 +50,11 @@ try {
   assert.equal(await desktop.eval(() => performance.getEntriesByType("resource").some((r) => /\/(?:CatalogView-|catalog-)/.test(r.name))), false);
   await desktop.textClick("Catalog", '[role="tab"], [role="radio"]');
   await status(desktop, "269 of 269 items");
-  // Before any pick: the kit's Empty says what the column is for, and no documentation file has been fetched (one item
-  // is one chunk, opened when the item is — 2026-12-10 TavrixUI rebuild).
+  // Before any pick: the kit's Empty says what the column is for, and no item's documentation has been fetched (one
+  // item is one file, opened when the item is; only the 5 KB index may have arrived — 2026-12-10 TavrixUI rebuild).
   assert.deepEqual(await desktop.eval(() => ({
     empty: document.querySelector('[data-hv-preview="empty"] [data-testid="catalog-empty"] .ui-estc__title')?.textContent,
-    docs: performance.getEntriesByType("resource").filter((r) => /tavrix-doc/.test(r.name)).length,
+    docs: performance.getEntriesByType("resource").filter((r) => /tavrix-doc-(?:components|screens|blocks|illustrations|motion)[-/]/.test(r.name)).length,
   })), { empty: "Browse TavrixUI", docs: 0 });
   // No access marks (owner, 2026-12-04): TavrixUI's `access` flag is provenance only — its own site
   // badges every item "Free" and never says "Pro" — so no card, inspector or filter option does.
@@ -96,16 +98,16 @@ try {
   await status(desktop, "Selected view: Activity");
   await desktop.textClick("Source");
   await desktop.until(() => !!document.querySelector('[data-hv-pane="source"] pre'), "dropdown source");
-  // The item's documentation sits beside the pane (the kit's ItemDocs): index + one chunk per item, the sections in one order.
+  // The item's documentation sits beside the pane (the kit's ItemDocs): one file per item, the sections in one order.
   assert.deepEqual(await docSections(desktop), ["When to use", "When not to use", "Usage", "Props", "Accessibility", "Keyboard", "Responsive", "Motion", "Requirements", "Related"]);
-  assert.equal(await docRequests(desktop), 2, "the index and dropdown-menu's own file");
+  assert.equal(await docRequests(desktop), 1, "dropdown-menu's own file");
   assert.equal(await desktop.eval(() => document.querySelector('[data-hv-docs="ready"]').getBoundingClientRect().left >= document.querySelector("[data-hv-pane]").getBoundingClientRect().right), true, "beside the pane at 1440");
   // "Docs" is a switch, not a mode: off, the pane has the whole width and the file is not asked for again.
   await desktop.textClick("Docs", 'section[aria-label="Catalog"] article button[aria-pressed]');
   assert.equal(await desktop.eval(() => !!document.querySelector("[data-hv-docs]")), false, "Docs off: no documentation column");
   await desktop.textClick("Docs", 'section[aria-label="Catalog"] article button[aria-pressed]');
   await docsReady(desktop);
-  assert.equal(await docRequests(desktop), 2, "shown again from the first read, not fetched twice");
+  assert.equal(await docRequests(desktop), 1, "shown again from the first read, not fetched twice");
   await choose(desktop, "Usage", "all");
   await search(desktop, "context-menu");
   await pick(desktop, "context-menu");

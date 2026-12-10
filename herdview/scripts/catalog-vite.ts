@@ -1,5 +1,6 @@
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { join } from "node:path";
+import { join, posix } from "node:path";
 import { gzipSync } from "node:zlib";
 import { parseSync, Visitor, type Plugin } from "vite";
 
@@ -241,15 +242,30 @@ export function vendorHoistedStylePlugin(root: string): Plugin {
  * URL from the failed module map, without a request). An asset, not an emitted chunk: a chunk Rolldown may
  * tree-shake to nothing (nobody imports its export) and it counts as an entry, which `shellPlugin` (vite.config.ts)
  * would put in the service worker's install-time precache — these files are opened one item at a time and belong
- * in the runtime cache only. The dev server has no such URLs; there the index holds the loader itself. The vendor
- * file stays byte-identical; it is only read here.
+ * in the runtime cache only. Since 11/12/2026 the index is an asset too, named after its content, and
+ * `virtual:tavrix-docs-url` says where it is — so that "Read again" can ask for a new copy of the index as well
+ * (it used to be a chunk reached by `import("virtual:tavrix-docs-index")`, which the same rule left poisoned for
+ * good after one failed fetch). The index stores each item's URL relative to itself, so the two move together
+ * under any base. The dev server has no such URLs; there the index holds the loader itself and the module's URL
+ * is built from the dev server's own id (`/@id/__x00__…`). Vite's SSR runner cannot import a URL at all: there
+ * `virtual:tavrix-docs-url` hands the loader over. The vendor file stays byte-identical; it is only read here.
  */
 const DOCS_FILE = join("vendor", "tavrix", "docs.json");
 export const DOCS_INDEX_ID = "virtual:tavrix-docs-index";
+export const DOCS_URL_ID = "virtual:tavrix-docs-url";
 export const DOCS_MODULE_PREFIX = "virtual:tavrix-doc/";
 const DOCS_KEY = /^(?:components|screens|blocks|illustrations|motion)\/[a-z0-9-]+$/;
 const docsIndexResolved = `\0${DOCS_INDEX_ID}`;
+const docsUrlResolved = `\0${DOCS_URL_ID}`;
+const docsUrlLoaderResolved = `${docsUrlResolved}?loader`;
 const docsModuleId = (key: string) => `\0${DOCS_MODULE_PREFIX}${key}`;
+/** The dev server keeps a null byte in an id as this (vite's `wrapId`), so one virtual module can name another. */
+const DEV_NULL_BYTE = "__x00__";
+
+/** 12 hex digits of a module's text: stands in for its file name until the build knows it (see `generateBundle`). */
+export function docDigest(source: string): string {
+  return createHash("sha1").update(source).digest("hex").slice(0, 12);
+}
 
 /** The vendor file, validated: one object, every key a catalog `section/id`. Keys keep the file's own order. */
 export function readTavrixDocs(root: string): { keys: string[]; docs: Record<string, unknown> } {
@@ -274,7 +290,12 @@ export function docsIndexSource(keys: readonly string[], urlOf: (key: string) =>
 }
 
 /** What the hooks below need of the bundler's plugin context (vite does not re-export that type under its own name). */
-type EmitContext = { addWatchFile(file: string): unknown; emitFile(file: { type: "asset"; name: string; source: string }): string };
+type EmitContext = {
+  addWatchFile(file: string): unknown;
+  emitFile(file: { type: "asset"; name: string; source: string }): string;
+  getFileName(referenceId: string): string;
+  environment?: { name?: string; config?: { consumer?: string } };
+};
 
 export function tavrixDocsPlugin(root: string): Plugin {
   const file = join(root, DOCS_FILE);
@@ -283,6 +304,7 @@ export function tavrixDocsPlugin(root: string): Plugin {
   let keys: string[] = [];
   let docs: Record<string, unknown> = {};
   const refs = new Map<string, string>();
+  let indexRef: string | null = null;
   /** Read and validate the vendor file once per build; in dev again after it changed. */
   const ensureRead = function (this: EmitContext) {
     this.addWatchFile(file);
@@ -300,8 +322,25 @@ export function tavrixDocsPlugin(root: string): Plugin {
       if (!build) return;
       ensureRead.call(this);
       for (const key of keys) refs.set(key, this.emitFile({ type: "asset", name: `${docChunkName(key)}.js`, source: docModuleSource(docs[key]) }));
+      // The index is emitted before any file name exists, so each item's digest stands in for its URL: the hash in
+      // the index's own name then follows the content of every item, and a cached index can never point at a file
+      // of an older build. `generateBundle` swaps the digests for the names.
+      indexRef = this.emitFile({ type: "asset", name: "tavrix-docs-index.js", source: docsIndexSource(keys, (key) => JSON.stringify(docDigest(docModuleSource(docs[key])))) });
+    },
+    generateBundle(_options, bundle) {
+      if (indexRef === null) return;
+      const indexFile = this.getFileName(indexRef);
+      const index = bundle[indexFile];
+      if (!index || index.type !== "asset") return;
+      const dir = posix.dirname(indexFile);
+      index.source = docsIndexSource(keys, (key) => JSON.stringify(posix.relative(dir, this.getFileName(refs.get(key)!))));
     },
     resolveId(id) {
+      if (id === DOCS_URL_ID) {
+        // Under Vite's SSR runner (the tests) no URL can be imported: the loader is handed over instead.
+        const environment = this.environment;
+        return environment?.config?.consumer === "server" || environment?.name === "ssr" ? docsUrlLoaderResolved : docsUrlResolved;
+      }
       if (id === DOCS_INDEX_ID) return docsIndexResolved;
       if (!id.startsWith(DOCS_MODULE_PREFIX)) return null;
       const key = id.slice(DOCS_MODULE_PREFIX.length);
@@ -309,11 +348,20 @@ export function tavrixDocsPlugin(root: string): Plugin {
       return DOCS_KEY.test(key) && Object.hasOwn(docs, key) ? docsModuleId(key) : null;
     },
     load(id) {
+      // Where the index is: the path a build names it by (`/assets/tavrix-docs-index-<hash>.js`, with the
+      // deployment's base in it), or the dev server's URL of it — a URL either way, so a failed import can be asked
+      // for again under `?retry=n`.
+      if (id === docsUrlResolved) {
+        return build && indexRef
+          ? `export default import.meta.ROLLUP_FILE_URL_${indexRef};\n`
+          : `const index = ${JSON.stringify(`${DEV_NULL_BYTE}${DOCS_INDEX_ID}`)};\nexport default new URL(index, import.meta.url).href;\n`;
+      }
+      if (id === docsUrlLoaderResolved) return `export default () => import(${JSON.stringify(DOCS_INDEX_ID)});\n`;
       if (id === docsIndexResolved) {
         ensureRead.call(this);
-        return docsIndexSource(keys, build
-          ? (key) => `import.meta.ROLLUP_FILE_URL_${refs.get(key)}`
-          : (key) => `() => import(${JSON.stringify(`${DOCS_MODULE_PREFIX}${key}`)})`);
+        // In a build the index is an asset (above); importing the module here would make a chunk of every item again.
+        if (build) throw new Error(`${DOCS_INDEX_ID} is an asset in a build: take its location from ${DOCS_URL_ID}`);
+        return docsIndexSource(keys, (key) => `() => import(${JSON.stringify(`${DOCS_MODULE_PREFIX}${key}`)})`);
       }
       if (!id.startsWith(`\0${DOCS_MODULE_PREFIX}`)) return null;
       ensureRead.call(this);

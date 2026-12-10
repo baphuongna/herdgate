@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 import { parseSync, Visitor } from "vite";
 import {
-  docChunkName, docModuleSource, docsIndexSource, gzBytes, readTavrixDocs, tavrixDocsPlugin, tavrixImports, vendorHoistedStyles,
+  docChunkName, docDigest, docModuleSource, docsIndexSource, gzBytes, readTavrixDocs, tavrixDocsPlugin, tavrixImports, vendorHoistedStyles,
 } from "../scripts/catalog-vite.ts";
 
 test("usage badges track runtime imports, not comments, strings, or type-only imports", () => {
@@ -134,13 +134,15 @@ test("the index names each item's file after it and maps every key once", () => 
   assert.equal(source, 'export const docs = {\n"components/button": URL(components/button),\n"screens/app-shell": URL(screens/app-shell),\n};\n');
 });
 
-test("the plugin hands the dev server a loader per item, and a build one asset per item with its URL in the index", () => {
+test("the plugin hands the dev server a loader per item, and a build one asset per item plus an index that names them", () => {
   const { keys, docs } = readTavrixDocs(appRoot);
-  type Ctx = { addWatchFile(): void; emitFile?(file: { type: string; name?: string; source?: string }): string };
+  type File = { type: string; name?: string; source?: string };
+  type Ctx = { addWatchFile(): void; emitFile?(file: File): string; getFileName?(referenceId: string): string; environment?: { name?: string; config?: { consumer?: string } } };
   type Hook = (this: Ctx, ...args: unknown[]) => unknown;
   const ctx = (overrides: Partial<Ctx> = {}): Ctx => ({ addWatchFile() {}, ...overrides });
   const call = (hook: unknown, self: Ctx, ...args: unknown[]) => (hook as Hook).call(self, ...args);
   const INDEX = "\0virtual:tavrix-docs-index";
+  const WHERE = "\0virtual:tavrix-docs-url";
   const BUTTON = "\0virtual:tavrix-doc/components/button";
 
   // Dev: the index holds `() => import("virtual:tavrix-doc/<key>")`; each module loads on demand; an unknown key stays unresolved.
@@ -157,18 +159,44 @@ test("the plugin hands the dev server a loader per item, and a build one asset p
   assert.ok(devIndex.includes('"components/button": () => import("virtual:tavrix-doc/components/button")'));
   assert.doesNotMatch(devIndex, /ROLLUP_FILE_URL|\/assets\//, "no chunk URL exists on the dev server");
 
-  // Build: one asset per item, named after it, and the index refers to each by the file reference its emission returned.
+  // Where the index is: the dev server's browser builds its URL from the module's own (so `?retry=n` makes a new
+  // import of a failed one); Vite's SSR runner, which cannot import a URL, gets the loader.
+  assert.equal(call(dev.resolveId, ctx({}), "virtual:tavrix-docs-url"), WHERE);
+  const devWhere = call(dev.load, ctx({}), WHERE) as string;
+  assert.equal(devWhere, 'const index = "__x00__virtual:tavrix-docs-index";\nexport default new URL(index, import.meta.url).href;\n');
+  assert.equal(call(dev.resolveId, ctx({ environment: { name: "ssr", config: { consumer: "server" } } }), "virtual:tavrix-docs-url"), `${WHERE}?loader`);
+  assert.equal(call(dev.resolveId, ctx({ environment: { name: "client", config: { consumer: "client" } } }), "virtual:tavrix-docs-url"), WHERE);
+  assert.equal(call(dev.load, ctx({}), `${WHERE}?loader`), 'export default () => import("virtual:tavrix-docs-index");\n');
+
+  // Build: one asset per item, named after it, and the index is an asset too — emitted with each item's digest where
+  // its file name goes (no name exists yet, and the hash in the index's own name then follows every item's content),
+  // `generateBundle` swapping the digests for the names, relative to the index.
   const build = tavrixDocsPlugin(appRoot);
   call(build.configResolved, ctx({}), { command: "build" });
-  const emitted: { type: string; name?: string; source?: string }[] = [];
+  assert.equal(call(build.resolveId, ctx({ environment: { name: "client", config: { consumer: "client" } } }), "virtual:tavrix-docs-url"), WHERE, "a build is the browser's side");
+  const emitted: File[] = [];
   call(build.buildStart, ctx({ emitFile: (file) => { emitted.push(file as never); return `ref${emitted.length}`; } }));
-  assert.equal(emitted.length, keys.length);
+  assert.equal(emitted.length, keys.length + 1);
   assert.ok(emitted.every((file) => file.type === "asset"), "an asset, never a chunk: a chunk would be an entry of the precache list (shell.json)");
   assert.deepEqual(emitted.slice(0, 2).map((file) => file.name), ["tavrix-doc-components-ai-answer.js", "tavrix-doc-components-chat-composer.js"], "the first two, in the file's order");
   const button = keys.indexOf("components/button");
   assert.equal(emitted[button].source, docModuleSource(docs["components/button"]));
-  const buildIndex = call(build.load, ctx({}), INDEX) as string;
-  assert.equal((buildIndex.match(/import\.meta\.ROLLUP_FILE_URL_ref\d+/g) ?? []).length, keys.length, "one file reference per item");
-  assert.ok(buildIndex.includes(`"components/button": import.meta.ROLLUP_FILE_URL_ref${button + 1}`), "the reference returned for that key, in that place");
+  const [indexFile] = emitted.slice(keys.length);
+  assert.equal(indexFile.name, "tavrix-docs-index.js");
+  const buttonDigest = docDigest(docModuleSource(docs["components/button"]));
+  assert.match(buttonDigest, /^[0-9a-f]{12}$/);
+  assert.notEqual(buttonDigest, docDigest(docModuleSource(docs["components/alert"])), "a digest follows the item's text");
+  assert.ok((indexFile.source as string).includes(`"components/button": "${buttonDigest}"`), "the digest stands in for the file name");
+  assert.throws(() => call(build.load, ctx({}), INDEX), /is an asset in a build/, "importing the index module in a build would make a chunk of every item again");
+  const named: Record<string, string> = { ref1: "assets/tavrix-doc-components-ai-answer-9b1c.js", [`ref${button + 1}`]: "assets/tavrix-doc-components-button-4d2e.js", [`ref${keys.length + 1}`]: "assets/tavrix-docs-index-7a0b3c.js" };
+  const fileName = (referenceId: string): string => named[referenceId] ?? `assets/other-${referenceId}.js`;
+  const bundle: Record<string, { type: string; fileName: string; source: string }> = { "assets/tavrix-docs-index-7a0b3c.js": { type: "asset", fileName: "assets/tavrix-docs-index-7a0b3c.js", source: indexFile.source as string } };
+  call(build.generateBundle, ctx({ getFileName: fileName }), {}, bundle);
+  const buildIndex = bundle["assets/tavrix-docs-index-7a0b3c.js"].source;
+  assert.equal(buildIndex, docsIndexSource(keys, (key) => JSON.stringify(fileName(`ref${keys.indexOf(key) + 1}`).replace("assets/", ""))));
+  assert.ok(buildIndex.includes('"components/button": "tavrix-doc-components-button-4d2e.js"'), "the file name its emission returned, relative to the index");
+  assert.ok(buildIndex.includes('"components/ai-answer": "tavrix-doc-components-ai-answer-9b1c.js"'));
+  assert.doesNotMatch(buildIndex, /"[0-9a-f]{12}"/, "no digest is left");
+  assert.equal(call(build.load, ctx({}), WHERE), "export default import.meta.ROLLUP_FILE_URL_ref" + (keys.length + 1) + ";\n", "the build says where the index is by the reference its emission returned");
   assert.equal(call(build.load, ctx({}), BUTTON), docModuleSource(docs["components/button"]), "the same module text in both modes");
 });

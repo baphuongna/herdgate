@@ -5,6 +5,7 @@ import type { DocLine, DocProp, DocRef, ItemDocsData } from "@/components/kit";
 import { normalizeText } from "@/lib/text";
 import catalogsManifest from "../../vendor/catalogs.json";
 import tavrixCatalogJson from "../../vendor/tavrix/catalog.json";
+import docsIndexLocation from "virtual:tavrix-docs-url";
 import { usedKeys, previews } from "virtual:herdview-catalog-index";
 
 /**
@@ -83,26 +84,59 @@ function cached<T>(cache: Map<string, Promise<T>>, key: string, load: () => Prom
 }
 
 const docCache = new Map<string, Promise<unknown>>();
+let docsIndexPromise: Promise<typeof import("virtual:tavrix-docs-index")> | null = null;
+/** `?retry=n` on a URL, whatever it already carries. */
+const retried = (url: string, retry: number): string => (retry ? `${url}${url.includes("?") ? "&" : "?"}retry=${retry}` : url);
+
+/**
+ * An item's file as the browser should ask for it: the index names it relative to itself, and a build names the
+ * index by a path with the deployment's base in it (`/herdview/assets/tavrix-docs-index-….js`) — not a URL `new
+ * URL` accepts as a base, which is why the document's own URL is given too. Measured 11/12/2026: without it, every
+ * item's import threw before any request, and only a build showed it (the dev server's location is a full URL).
+ */
+export function docFileUrl(location: string, entry: string, base: string): string {
+  return new URL(entry, new URL(location, base)).href;
+}
+
+/**
+ * The index (5 KB gz; 269 keys), imported once and kept. `tavrixDocsPlugin` says where it is (scripts/catalog-vite.ts):
+ * a URL in the browser, so a failed import is asked for again under a new query (a browser does not re-fetch a
+ * module whose import failed — measured 10/12/2026, Firefox 152 and Chrome 150 alike), or a loader under Vite's SSR
+ * runner. A failed load is not kept, and the next try — from the pane or from "Read again" — is a new URL.
+ */
+let docsIndexFailures = 0;
+function docsIndex(): Promise<typeof import("virtual:tavrix-docs-index")> {
+  if (docsIndexPromise) return docsIndexPromise;
+  const pending = (typeof docsIndexLocation === "string"
+    ? import(/* @vite-ignore */ retried(docsIndexLocation, docsIndexFailures))
+    : docsIndexLocation()).catch((error: unknown) => {
+    docsIndexPromise = null;
+    docsIndexFailures += 1;
+    throw error;
+  });
+  docsIndexPromise = pending;
+  return pending;
+}
+
 /**
  * An item's documentation: vendor/tavrix/docs.json as `tavrixDocsPlugin` splits it (scripts/catalog-vite.ts) — the
- * index (the map from `section/id` to chunk) is imported when the first item is opened, then one small chunk per
- * item; neither is in the entry or in this view's own chunk. `CatalogLibrary.docs` says which library has them (the
- * image at 7a8b511 documents all 269 Tavrix items; test/catalog-imports.test.ts keeps the two files in step).
- * `retry` (0 = the first try) is appended to the chunk's URL on a build: a browser does not re-fetch a module whose
- * import failed (measured 10/12/2026 — Firefox 152 and Chrome 150 both answer the second `import()` of the same URL
- * from the failed module map, without a request), so "Read again" has to ask for a new URL. A failed load is not
- * cached (the shared `cached` above drops it); a good one is, per retry number. Resolves `null` for an item the
- * image does not document.
+ * index (the map from `section/id` to file) is imported when the view opens or the first item is opened, whichever
+ * comes first; then one small file per item. Neither is in the entry or in this view's own chunk. `CatalogLibrary.docs`
+ * says which library has them (the image at 7a8b511 documents all 269 Tavrix items; test/catalog-imports.test.ts
+ * keeps the two files in step). `retry` (0 = the first try) goes into the item's URL on a build: "Read again" has
+ * to ask for a new URL (see `docsIndex`). A failed load is not cached (the shared `cached` above drops it); a good
+ * one is, per retry number. Resolves `null` for an item the image does not document.
  */
 export function loadItemDoc(item: Pick<CatalogItem, "section" | "id">, retry = 0): Promise<unknown> {
   const key = pathKey(item);
   return cached(docCache, `${key}?retry=${retry}`, async () => {
-    const entry = (await import("virtual:tavrix-docs-index")).docs[key];
+    const entry = (await docsIndex()).docs[key];
     if (!entry) return null;
-    // The dev server hands the loader itself; a build hands the chunk's URL.
-    if (typeof entry !== "string") return (await entry()).default ?? null;
-    const url = retry ? `${entry}${entry.includes("?") ? "&" : "?"}retry=${retry}` : entry;
-    return (await import(/* @vite-ignore */ url)).default ?? null;
+    // A build names the file, relative to the index; the dev server and the SSR runner hand the loader itself.
+    const module = typeof entry !== "string" || typeof docsIndexLocation !== "string"
+      ? await (entry as () => Promise<{ default: unknown }>)()
+      : await import(/* @vite-ignore */ retried(docFileUrl(docsIndexLocation, entry, document.baseURI), retry));
+    return module.default ?? null;
   });
 }
 

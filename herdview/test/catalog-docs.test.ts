@@ -51,6 +51,14 @@ test("loadItemDoc answers one item's documentation — the same object twice —
   assert.equal(await lib.loadItemDoc({ section: "nope", id: "button" }), null, "the key is section and id together");
 });
 
+test("an item's file is asked for where the index says, relative to the page — a build names the index by a path, not a URL", () => {
+  // A build under a base path names the index with it (`/herdview/assets/…`); the item's name is relative to that.
+  assert.equal(lib.docFileUrl("/herdview/assets/tavrix-docs-index-6iKhsIbo.js", "tavrix-doc-components-button-B-fSdt9Z.js", "https://gate.example/herdview/?offline"), "https://gate.example/herdview/assets/tavrix-doc-components-button-B-fSdt9Z.js");
+  assert.equal(lib.docFileUrl("/assets/tavrix-docs-index-6iKhsIbo.js", "tavrix-doc-components-button-B-fSdt9Z.js", "http://127.0.0.1:4734/?offline"), "http://127.0.0.1:4734/assets/tavrix-doc-components-button-B-fSdt9Z.js");
+  assert.equal(lib.docFileUrl("http://127.0.0.1:5999/@id/__x00__virtual:tavrix-docs-index", "__x00__virtual:tavrix-doc/components/button", "http://127.0.0.1:5999/"), "http://127.0.0.1:5999/@id/__x00__virtual:tavrix-doc/components/button", "the dev server's URL");
+  assert.throws(() => new URL("tavrix-doc-components-button.js", "/assets/tavrix-docs-index.js"), TypeError, "the reason the document's URL is given: a path is not a base");
+});
+
 test("the image documents every catalog item, and normalizeItemDoc keeps every field it has, without a blank line", () => {
   assert.equal(Object.keys(docs).length, catalog.length);
   const keys = new Set(catalog.map((item) => `${item.section}/${item.id}`));
