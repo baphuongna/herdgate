@@ -1,108 +1,127 @@
-# 07 — Ma trận hành vi: danh sách nghiệm thu thật của herdview_v2
+# 06 — Behaviour matrix: the only definition of "nothing was lost"
 
-Q4 (UI mới hoàn toàn) làm mất D11 — "46 suite chạy không sửa". Thay bằng file này: mỗi suite cũ một
-dòng, khẳng định nó đo, và cách đo lại trên UI mới. **Đây là định nghĩa "không mất gì"** của cả đợt.
-Không có dòng nào trong bảng này được phép biến mất mà không có lý do viết ra.
+The old UI is gone. There is no old suite that can stay green to prove the rebuild worked. So "the
+rebuild is complete" has exactly one meaning:
 
-Trạng thái cột cuối: `—` chưa đụng · `todo` phải dựng lại · `ok` đã đo lại được trên v2.
+> **Every row in this table is `ok`, with a screenshot and a rerunnable command in the commit — or it
+> is `dropped` with a reason specific enough to argue with.**
 
-## Shell / Chrome (16)
+45 rebuilt. 1 dropped. Nothing else is allowed to disappear quietly.
 
-| Suite | Đo cái gì | Màn mới đo lại bằng | |
+## How a row turns `ok`
+
+Four things, all in the commit that lands the screen:
+
+1. the suite file exists and runs against the v2 build
+2. the commit message carries the command and its output line
+3. a shot at 1440×900 and one at 390×844 sit under `docs/specs/…/shots/`
+4. this file's last column is edited `todo` → `ok`
+
+A row that cannot meet that becomes `dropped: <reason>`. `dropped: not needed` is not a reason.
+`dropped: measured nothing but a one-time refactor` is.
+
+## Shell / chrome (16)
+
+| Suite | What it proved | How v2 proves it | |
 |---|---|---|---|
-| `fit` | không gì bị cắt hay không bấm được ở mọi preset size, fine và coarse | cùng preset, đo `scrollWidth > clientWidth`, phần tử ngoài viewport | todo |
-| `ux-frame` | lưới shell 28/40/36 trên fine pointer, 44 trên coarse | cùng số đo, cùng preset | todo |
-| `ux-overlay` | overlay và dialog | mở từng loại, đo lớp phủ + focus trap | todo |
-| `ux-views` | các view của Explorer | dựng lại Explorer, cùng đường đi | todo |
-| `s8-shell` | shell: tab, pane band, status bar, chrome điện thoại | dựng lại shell, cùng testid nếu giữ được | todo |
-| `palette` | command palette | dựng lại trên base (dialog + list của Tavrix) | todo |
-| `keybindings` | bảng phím tắt | dựng lại | todo |
-| `new-dialog` | dialog New…: kinds, stepper, sheet điện thoại | dựng lại; kit Stepper mới | todo |
-| `guide` | setup guide lần đầu và tips | dựng lại | todo |
-| `feedback` | toast và notice away/error/expiry | dựng lại; kit Feedback mới | todo |
-| `deeplink` | link pane mang host (`#host=<fp>&pane=`) | **logic ở `src/lib` — sống**, chỉ dựng lại phần hiển thị | todo |
-| `cloud` | pairing và terminal cloud trên Gate + host cô lập | **logic sống**, dựng lại phần UI | todo |
-| `credentials` | pairing máy nhớ, đồng bộ qua server | **logic sống**, dựng lại phần UI | todo |
-| `explorer-activity` | 10 Space con mỗi host, bàn phím + chạm, activity reorder | **logic sống**, dựng lại phần UI | todo |
-| `s2-reading` | công cụ đọc trên viewport điện thoại | dựng lại | todo |
-| `s0-quick-wins` | đo trước/sau của các quick win | **bỏ** — nó đo một lần refactor đã xong, không phải hành vi | bỏ |
+| `fit` | nothing clipped or unreachable at every preset size, fine and coarse | same presets, assert `scrollWidth ≤ clientWidth` on the shell and each pane, and every interactive element inside the viewport | todo |
+| `ux-frame` | shell grid 28/40/36 fine, 44 coarse | same measurements against the new chrome | todo |
+| `ux-overlay` | overlays and dialogs: layering, focus trap, Esc | open each layer type, assert stack order and focus return | todo |
+| `ux-views` | the Explorer's views | same path through the new Explorer | todo |
+| `s8-shell` | tabs, pane band, status bar, phone chrome | same jobs, new hooks | todo |
+| `palette` | command palette | base `command-menu` fed herdview actions; same keys, same result | todo |
+| `keybindings` | the shortcut sheet | same bindings table, rendered from `client/key-bindings.ts` | todo |
+| `new-dialog` | New…: kinds, stepper, phone sheet | rebuilt on base `dialog` + `segmented-control` | todo |
+| `guide` | first-run setup guide and tips | base `setup-guide` + `tips-panel` | todo |
+| `feedback` | toasts, away/error/expiry notices | base `toaster` + `notification-stack`; same three triggers | todo |
+| `deeplink` | a pane link carries its host: `#host=<fp>&pane=` opens it | logic is in `src/lib`, unchanged; the new shell honours the same link | todo |
+| `cloud` | pairing and cloud terminals on an isolated loopback Gate + host | same fixture, same flow | todo |
+| `credentials` | the pairings a machine remembers, synced through the server | `client/credential-sync.ts` unchanged; new presentation | todo |
+| `explorer-activity` | 10 spaces per host, keyboard and touch, activity reorder | same model, new tree | todo |
+| `s2-reading` | reading tools on a phone viewport | same tools, new chrome | todo |
+| `s0-quick-wins` | before/after measurements of a finished refactor | **dropped — it measured a refactor, not a user job** | dropped |
 
-## Workbench / Terminal (9) — nhóm không được phép đỏ
+## Workbench / terminal (9) — the group that is not allowed to be red
 
-| Suite | Đo cái gì | Đo lại bằng | |
+| Suite | What it proved | How v2 proves it | |
 |---|---|---|---|
-| `terminal-real` | herdr + hc thật: grid, readline history, bracketed paste, Shift+PageDown | **cùng fixture thật**, cùng phím | todo |
-| `terminal-native` | input trình duyệt với PTY có herdr TUI thật | cùng fixture | todo |
-| `terminal-pi` | renderer fullscreen thật của Pi trong phiên Herdr dùng một lần | cùng fixture | todo |
-| `terminal-input` | input đúng thứ tự, không retry, paste không Enter | **logic `input-queue.ts` sống**, dựng lại view | todo |
-| `terminal-find` | find trên scrollback không overlay | **logic `find.ts` sống**, dựng lại view | todo |
-| `ime` | bàn phím mềm qua IME thật của Chrome, tiếng Việt tới pane một lần | **logic `ime-*` sống**, dựng lại view | todo |
-| `s5-workbench` | workbench: tab, split, IME, read scope | dựng lại; chạy một mình (nhạy tải) | todo |
-| `s3-input` | composer: input mode, read scope, thả drag chạm | **logic `input-mode.ts` sống**, dựng lại view | todo |
-| `workbench` | bridge cô lập + TUI giả: workbench cơ bản | dựng lại | todo |
+| `terminal-real` | real Herdr + hc: grid, readline history, bracketed paste, Shift+PageDown | same real fixture, same keys | todo |
+| `terminal-native` | browser input against a PTY with a real Herdr TUI | same fixture | todo |
+| `terminal-pi` | Pi's real fullscreen renderer in a disposable Herdr session | same fixture | todo |
+| `terminal-input` | ordered input, no retry, paste without Enter | `client/input-queue.ts` unchanged | todo |
+| `terminal-find` | find over scrollback without an overlay | `client/find.ts` unchanged | todo |
+| `ime` | soft keyboard via Chrome's own IME: a composing key reaches the pane once | `client/ime-*` unchanged | todo |
+| `s5-workbench` | tabs, splits, IME, read scope | rebuilt; **run alone** | todo |
+| `s3-input` | composer input modes, read scope, touch drag release | `client/input-mode.ts` unchanged | todo |
+| `workbench` | isolated bridge + fake TUI: basics | same fixture | todo |
 
-## Machines / Fleet (7)
+## Machines / fleet (7)
 
-| Suite | Đo cái gì | Đo lại bằng | |
+| Suite | What it proved | How v2 proves it | |
 |---|---|---|---|
-| `s6-machines` | Machines + tìm host trên Gateway + host cô lập | dựng lại; ticket 06 dựng đúng màn này | todo |
-| `s6c-machines` | fleet herdr-core: thêm, đổi tên, xoá với câu hỏi thứ hai | dựng lại — **nhớ lỗi đã sửa `2f471ce5`**: dialog đóng trước khi menu kịp đóng | todo |
-| `herdr-machines` | máy SSH đã lưu của Herdr TUI, ở section riêng | dựng lại; `adapter/herdr-machines.ts` sống | todo |
-| `fleet` | bridge local + mọi host đã pair cùng lúc, card đổi host | dựng lại; `fleet-*` logic sống | todo |
-| `fleet-health` | HealthSamples đọc một lần khi mount và khi Check again | dựng lại; **nhạy tải, chạy một mình** | todo |
-| `roster` | roster chỉ đọc: stale, recovery, pane chính xác | dựng lại; `roster.ts` sống | todo |
-| `s6-explorer-move` | di chuyển pane không dùng chuột cạnh sibling | dựng lại — **nhớ `28ed3b02`**: phải mở tree trước khi click p1 | todo |
+| `s6-machines` | Machines and host search against an isolated Gateway + host | same fixture; ticket 06 builds this screen first | todo |
+| `s6c-machines` | herdr-core fleet: add, rename, remove with a second ask | rebuilt — **carry the `2f471ce5` fix**: dialog must not close before its menu | todo |
+| `herdr-machines` | the Herdr TUI's own saved SSH machines, in their own section | `client/herdr-machines-state.ts` unchanged | todo |
+| `fleet` | local bridge plus every paired host at once, card switches host | same | todo |
+| `fleet-health` | health samples read once on mount and on Check again | rebuilt; **run alone** | todo |
+| `roster` | read-only roster: stale, recovery, exact pane | `client/roster.ts` unchanged | todo |
+| `s6-explorer-move` | moving a pane without a mouse beside a sibling | rebuilt — **carry the `28ed3b02` fix**: open the tree before clicking | todo |
 
 ## Agents (5)
 
-| Suite | Đo cái gì | Đo lại bằng | |
+| Suite | What it proved | How v2 proves it | |
 |---|---|---|---|
-| `s4-agents` | inbox Agents: filter, row, reply chip, handled/retry | dựng lại; **nhạy tải** | todo |
-| `evidence` | evidence mỗi request: report, verification, metrics | dựng lại; suite lớn nhất (912 dòng, 121 testid) | todo |
-| `review-queue` | hàng đợi review, một dòng mỗi request, pending trước | dựng lại; **nhạy tải** | todo |
-| `release` | bằng chứng release: proof store trên commit list | dựng lại | todo |
-| `decision-card` | decision card native | dựng lại; **nhạy tải** | todo |
+| `s4-agents` | inbox: filters, rows, reply chips, handled/retry | rebuilt; **run alone** | todo |
+| `evidence` | per-request report, verification, metrics (the old UI's densest screen) | rebuilt; the base has `tool-call-card`, `diff-timeline`, `inline-diff`, `critical-path` — use them | todo |
+| `review-queue` | one row per request, pending first | rebuilt; **run alone** | todo |
+| `release` | the host's proof store beside the commit list | `protocol/release.ts` unchanged | todo |
+| `decision-card` | the native decision card | base `decision-card` component exists; wire it | todo |
 
-## Catalog / Base (3)
+## Catalog / base (3)
 
-| Suite | Đo cái gì | Đo lại bằng | |
+| Suite | What it proved | How v2 proves it | |
 |---|---|---|---|
-| `catalog` | catalog vendor trên preview server thật, không backend | **mạnh hơn ở v2**: 269/269 thay vì 216 | todo |
-| `kit` | trang fixture tĩnh của kit (build riêng) | thay bằng `/base` + `/kit` mới (ticket 03, 04) | todo |
-| `share` | app giống hệt từng byte, Catalog/Source, Lab, pairing, PWA ở loopback và HTTPS có xác thực, không cache | dựng lại; quan trọng với tính năng "share" | todo |
+| `catalog` | the vendored catalog on a real preview server | **stronger in v2: 269/269 instead of 216** | todo |
+| `kit` | the kit's static fixture page (its own build) | replaced by `/base` + `/kit` galleries (tickets 03, 04) | todo |
+| `share` | byte-identical app; Catalog/Source; Lab; pairing; PWA at loopback and HTTPS-with-auth; no cache | rebuilt; this one guards the "share a pane" feature | todo |
 
 ## Insights (3)
 
-| Suite | Đo cái gì | Đo lại bằng | |
+| Suite | What it proved | How v2 proves it | |
 |---|---|---|---|
-| `insights-trends` | Verify/Release đọc `metric.series` một lần khi mount, mỗi lần đổi period | dựng lại; **nhạy tải** | todo |
-| `insights-milestones` | một lần đọc khi mount không cursor, cursor trang kế, dedupe overlap | dựng lại; `protocol/milestones.ts` sống; **nhạy tải** | todo |
-| `insights-notes` | Notes và nơi lưu: công tắc mặc định bật | dựng lại; `notes-store.ts` sống | todo |
+| `insights-trends` | `metric.series` read once on mount, once per period change | `client/insights-trends.ts` unchanged; **run alone** | todo |
+| `insights-milestones` | one read on mount, no cursor; next page by cursor; dedupe overlap | `protocol/milestones.ts` unchanged; **run alone** | todo |
+| `insights-notes` | Notes and where they live; on-by-default switch | `client/notes-store.ts` unchanged | todo |
 
-## Chat / Composer (3)
+## Chat / composer (3)
 
-| Suite | Đo cái gì | Đo lại bằng | |
+| Suite | What it proved | How v2 proves it | |
 |---|---|---|---|
-| `s7-chat` | chat sheet | dựng lại; sheet của Tavrix làm nền | todo |
-| `s7b-composer` | các hàng nâng cao của composer | dựng lại | todo |
-| `ux-chat-sheet` | bố cục chat sheet | dựng lại | todo |
+| `s7-chat` | the chat sheet | base `dialog`/sheet + `chat-composer` | todo |
+| `s7b-composer` | the composer's advanced rows | rebuilt | todo |
+| `ux-chat-sheet` | the sheet's layout | rebuilt | todo |
 
-## Tổng
+## Totals
 
-| | Số |
+| | Count |
 |---|---|
-| Suite phải dựng lại | **45** |
-| Suite bỏ có lý do | **1** (`s0-quick-wins`) |
-| Suite nhạy tải, phải chạy một mình | **7** (`s5-workbench`, `fleet-health`, `s4-agents`, `review-queue`, `decision-card`, `insights-trends`, `insights-milestones`) |
-| Suite phụ thuộc fixture thật (herdr/hc/Chrome IME) | **5** (`terminal-real`, `terminal-native`, `terminal-pi`, `ime`, `s6c-machines`) |
+| Rebuilt | **45** |
+| Dropped with a reason | **1** (`s0-quick-wins`) |
+| Must run **alone** (load-sensitive) | **7** — `s5-workbench`, `fleet-health`, `s4-agents`, `review-queue`, `decision-card`, `insights-trends`, `insights-milestones` |
+| Needs a **real** fixture (herdr / hc / Chrome IME) | **5** — `terminal-real`, `terminal-native`, `terminal-pi`, `ime`, `s6c-machines` |
 
-## Luật dùng bảng này
+**[M]** Load-sensitivity is not superstition: the manifest sets `concurrency 3` and
+`timeoutSec 900`, and those seven suites are the ones that have failed under load and passed alone.
+v2's runner keeps the same rule.
 
-1. Một dòng chỉ được chuyển `ok` khi có **ảnh chụp + lệnh chạy lại được** ở commit message. Không
-   chấp nhận "đã dựng lại, chắc là được".
-2. Dòng nào **không** làm được thì đổi cột cuối thành `bỏ: <lý do>` và phải có lý do cụ thể — không
-   phải "không cần thiết".
-3. 45 dòng là 45 lần phải mở trình duyệt thật. Đây là lý do Q4 đắt: nó nhân đôi khối lượng, không
-   chỉ chuyển chỗ.
-4. `s0-quick-wins` bị bỏ vì nó không đo hành vi người dùng — nó là bản ghi một lần refactor. Nếu
-   chủ dự án muốn giữ, nói ra.
+## The rules
+
+1. **A row is not done because the screen looks right.** It is done when a command produces an
+   assertion that fails if the job is broken.
+2. **Screenshots are evidence, not decoration.** Two sizes, in the commit, named after the row.
+3. **`dropped` needs a reason with a number or a fact in it.** The one we have cites what the suite
+   actually measured.
+4. **A suite may be restructured but not weakened.** If v2's UI needs two assertions where v1 needed
+   one, fine. If v2 asserts less of the same job, the row stays `todo`.
+5. **45 rows is 45 real browser runs.** That is the cost of Q4, and it is paid by opening a browser,
+   not by writing "verified".

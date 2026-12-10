@@ -1,43 +1,70 @@
-# herdview_v2 — dựng lại trên Next.js, TavrixUI là base UI (spec, 12/12/2026)
+# herdview_v2 — rebuilt on Next.js, TavrixUI as the base UI
 
-Bối cảnh: herdview hiện tại là **Vite 8 + React 19** (`herdview/package.json`). Yêu cầu đã chốt:
-dựng **herdview_v2 mới trên Next.js**, **TavrixUI là base UI chính**, và **UI làm mới hoàn toàn —
-không mang gì từ UI cũ qua**. Core xử lý FE (`src/lib`) được copy sang (Q1a).
+Owner's direction, 12/12/2026:
 
-| File | Nội dung |
-|---|---|
-| [`01-learn.md`](01-learn.md) | Số đo trên checkout `5c9e97897a31`: cái gì bê nguyên, cái gì viết lại, cái gì không được mất |
-| [`02-spec.md`](02-spec.md) | Spec theo mẫu `to-spec` — 39 user story, Implementation Decisions, Testing Decisions, Out of Scope |
-| [`03-decisions.md`](03-decisions.md) | Sổ quyết định D1–D16 + Q1–Q4 **đã có câu trả lời** |
-| [`05-tavrix-base.md`](05-tavrix-base.md) | TavrixUI là base: ba tầng T1/T2/T3, luật từng tầng |
-| [`06-q4-ui-moi-hoan-toan.md`](06-q4-ui-moi-hoan-toan.md) | **Hệ quả của Q4**: vứt cái gì, giữ cái gì, ba thứ bị đặt cược |
-| [`07-behaviour-matrix.md`](07-behaviour-matrix.md) | **Danh sách nghiệm thu thật**: 46 suite cũ → 45 dựng lại + 1 bỏ, mỗi dòng một hành vi |
-| [`04-tickets/`](04-tickets/) | 12 ticket tracer-bullet, mỗi file một ticket, có blocking edge |
+> *"I don't want it to look alike — I want to use Next.js itself. Rebuild into a new `herdview_v2`…
+> TavrixUI as the main base UI to build herdview v2."*
+>
+> *"Default is English. Rebuild completely fresh, I need a finished new build, no patching UI/UX from
+> the old one. Logic features can cross over — UI/UX absolutely not."*
 
-## Đọc theo thứ tự
+This spec set is the whole plan. It is written to be executed without asking a question that is
+already answered here.
 
-1. `06-q4-ui-moi-hoan-toan.md` — Q4 đổi hẳn kế hoạch: phần bị vứt (33 203 dòng) **lớn hơn** phần giữ (30 101 dòng). Biết trước cái giá.
-2. `07-behaviour-matrix.md` — hàng rào duy nhất chống mất hành vi. Lập trước khi dựng màn đầu tiên.
-3. `05-tavrix-base.md` — ba tầng base và luật: T3 chỉ mượn bố cục, không import screen vào route.
-4. `03-decisions.md` — Q1–Q4 đã chốt; còn Q4-a/Q4-b (chữ) và câu "có lấy design-system không".
-5. `04-tickets/01-…` — nhát cắt đầu tiên, và nó có thể giết cả kế hoạch (CSP).
+## Read in this order
 
-## Số đo quyết định
-
-| Sự thật | Số | Nghĩa |
+| # | File | What it settles |
 |---|---|---|
-| `src/lib` thuần (0 React, 0 DOM) | **69 file / 12 757 dòng** | copy nguyên, không sửa một dòng |
-| `src/lib` tổng | **101 file / 24 468 dòng** | phần duy nhất sống qua Q4 |
-| **Vứt theo Q4** | **148 TSX / 23 946 dòng + kit 35 file / 3 374 dòng + 32 CSS / 9 257 dòng** | dựng lại trên base |
-| `vendor/tavrix/` | **537 file / 208 663 dòng** + 64 495 dòng CSS | base UI đã nằm trong repo |
-| Item Tavrix đã có `"use client"` | **163/163**, 16/16 blocks, 8/8 motion | về mặt Next, base không phải sửa gì |
-| Import `@tavrix/*` | **82 file** (sẽ là toàn bộ app mới) | giải bằng codegen |
-| Item hỏng vì thiếu `next/navigation` | **53** (51 screen + 2 block) | lên Next thì chạy — lý do thật để đổi framework |
-| Suite trình duyệt phải viết lại | **45** (+1 bỏ có lý do) | cái giá thật của Q4 |
-| Key i18n giữ lại | **2 112** mỗi ngôn ngữ | tài sản không tái tạo trong một buổi |
+| 1 | [`00-decisions.md`](00-decisions.md) | **D1–D26 + Q1–Q5.** The five owner answers, every decision, and the four open measurements. If you read one file, read this. |
+| 2 | [`01-inventory.md`](01-inventory.md) | What exists, measured on `5c9e97897a31`. Sizes, the three `lib` tiers, the Vite plugins and their fates, copy reachability, versions. |
+| 3 | [`03-architecture.md`](03-architecture.md) | How Next sits inside the existing custom server, routing, codegen, tokens, CSP, the shell, the one live data path. |
+| 4 | [`04-base-ui.md`](04-base-ui.md) | TavrixUI in three tiers, what it has (269 items), what it lacks, the kit charter, the forbidden list. |
+| 5 | [`05-screens.md`](05-screens.md) | The **100 jobs**, per screen, each with the surviving logic module that already does it. |
+| 6 | [`06-copy.md`](06-copy.md) | English default, the 135 keys that survive verbatim, what dies, and how new copy is written. |
+| 7 | [`07-behaviour-matrix.md`](07-behaviour-matrix.md) | **The acceptance list.** 46 old suites → 45 rebuilt + 1 dropped. |
+| 8 | [`08-plan.md`](08-plan.md) | Waves, what blocks what, concurrency ceiling, what goes wrong. |
+| 9 | [`tickets/`](tickets/) | Twelve tickets, each in its wave. |
 
-## Trạng thái
+## The shape of the batch in one table
 
-**Chưa thực thi.** Không nhánh nào đã tạo, không ticket nào đã mở.
-Q1–Q4 đã có câu trả lời của chủ dự án. Còn hai câu mở, không chặn ticket 01:
-Q4-a/Q4-b (chữ và tiếng Việt) và "có fetch `design-system` 10 trang không".
+| | Files | Lines |
+|---|---|---|
+| **Carried verbatim** — `src/lib` | 101 | **24 468** |
+| **Carried verbatim** — `server/` + `adapter/` | 29 | **5 633** |
+| **Is the base** — `vendor/tavrix` | 537 | 208 663 (+64 495 CSS) |
+| **Thrown away** — old `components/` | 187 | **28 027** |
+| **Thrown away** — old CSS | 32 | **9 734** |
+| **Written new** — screens + kit | ~187 | ~28 000 |
+| **Rewritten** — browser suites | 45 | ~19 000 |
+
+Thirty thousand lines of logic survive untouched. Thirty-eight thousand lines of UI die. The rebuild
+is not cheaper than a port; it buys a UI that is *of* the base instead of beside it.
+
+## Five owner answers, and what each changed
+
+| | Answer | Consequence |
+|---|---|---|
+| **Q1** | Copy `src/lib` | Two copies diverge from commit one; repaid by extracting a package at parity |
+| **Q2** | Follow the proposal | Server draws the frame for three read-only screens; one live data path; dropped if not measurably faster |
+| **Q3** | Follow the proposal | Ticket 01 answers whether CSP blocks Next — before anything else is built |
+| **Q4** | **Rebuild the UI completely** | D11 dies, the 46 suites die as evidence, `--aui-*` dies, the amber theme dies; the matrix replaces them |
+| **Q5** | **English default** | English is the source; Vietnamese is a translation with a type-level guarantee it cannot lag |
+
+## What is not negotiable
+
+- **Nothing from the old UI crosses.** Not a component, not a stylesheet, not a class name, not a
+  testid string, not a token. A diff that contains `herdview/src/components` or `herdview/src/styles`
+  is wrong on sight.
+- **The 135 keys `src/lib` reads cross verbatim**, with their Vietnamese. They are the logic's words.
+- **The matrix is the proof.** A screen is done when its rows are `ok` with a command and shots — not
+  when it renders.
+- **No new dependency beyond `next`.** No state library, no CSS-in-JS, no second router.
+
+## Position
+
+Nothing has been executed. No branch, no `herdview_v2/` directory, no ticket opened.
+
+The first action is ticket 01, and it is the only one that can stop the batch: whether
+`script-src 'self'` blocks the inline bootstrap payload Next injects into every document. If it does
+and a nonce does not save it, the plan needs the owner's decision before a line of screen work is
+written.
