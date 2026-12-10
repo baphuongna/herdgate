@@ -34,11 +34,14 @@
   justify-content: space-between;
   gap: var(--hv-space-sm);
 }
+/* The section's own name outranks the H3 groups inside it (measured at 13 px against their 14 px: the
+ * child was heavier than its parent). `--hv-text-lg` is the scale's heading step; the H3s stay at 14. */
 .hv-set4-nav__title,
 .hv-set4-main__title {
   margin: 0;
-  font-size: var(--hv-text-md);
-  font-weight: 600;
+  font-size: var(--hv-text-lg);
+  font-weight: 650;
+  line-height: 1.3;
 }
 .hv-set4-nav__list {
   display: flex;

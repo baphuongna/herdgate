@@ -599,8 +599,11 @@
   display: grid;
   gap: var(--hv-space-xs);
 }
+/* No margin of its own between siblings: the container that lays sections out owns the rhythm, and the
+ * additive version measured 48 px between Settings blocks (24 from the body's gap + 24 from here) while
+ * the scale's largest step is 24. A section still spaces itself from anything nested inside it. */
 .hv-settings-section + .hv-settings-section {
-  margin-block-start: var(--hv-space-lg);
+  margin-block-start: 0;
 }
 .hv-settings-section__head {
   display: flex;

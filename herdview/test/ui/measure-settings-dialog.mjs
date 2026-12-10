@@ -142,7 +142,11 @@ try {
         body: { pad: cs(body)?.padding, scrollH: body?.scrollHeight ?? 0, clientH: body?.clientHeight ?? 0, overflowY: cs(body)?.overflowY },
         foot: { h: Math.round(foot?.getBoundingClientRect().height ?? 0), pad: cs(foot)?.padding },
         kbd: dialog?.querySelectorAll("kbd").length ?? 0,
-        hintRows: [...(dialog?.querySelectorAll("p") ?? [])].map((p) => (p.innerText ?? "").trim()).filter((text) => /enter|escape|esc/i.test(text)).slice(0, 4),
+        // The kit Dialog's own hint row (§5.4, recipe 27's chips), not a sentence that happens to say "Esc".
+        hintRows: [...(dialog?.querySelectorAll(".hv-dialog__hint") ?? [])].map((row) => ({
+          keys: row.querySelector("kbd .ui-kbdc__keys")?.textContent?.trim() ?? null,
+          verb: row.querySelector(":scope > span:not(.ui-kbdc__sr)")?.textContent?.trim() ?? null,
+        })),
         focus: document.activeElement?.dataset?.testid ?? document.activeElement?.tagName.toLowerCase(),
       };
     });

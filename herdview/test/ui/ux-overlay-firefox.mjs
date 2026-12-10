@@ -443,6 +443,60 @@ try {
   assert.deepEqual(await surfaceAlpha(page), { panel: 1, body: 1, nav: 1, main: 1 },
     "panel, body, nav and content are all opaque on a wide frame");
 
+  // 10/12 (W-settings, zone pass): the type ladder runs one way — the section's own name (15 px, weight 650)
+  // outranks the H3 groups inside it (14 px), which outrank the row labels (13). Measured before: the
+  // heading was 13 px under 14 px groups, so a child was heavier than its parent.
+  const ladder = await page.eval(() => {
+    const size = (sel) => {
+      const el = document.querySelector(sel);
+      if (!el) return null;
+      const cs = getComputedStyle(el);
+      return { px: parseFloat(cs.fontSize), weight: Number(cs.fontWeight), text: el.textContent.trim() };
+    };
+    return {
+      heading: size('[data-testid="s8-settings-heading"]'),
+      group: size('[data-testid="s8-settings"] .hv-settings-section__title'),
+      label: size('[data-testid="s8-settings"] .hv-setting-row__label'),
+      hint: size('[data-testid="s8-settings"] .hv-setting-row__hint'),
+      // The rhythm between top-level blocks is one step, not two added together.
+      gaps: (() => {
+        const body = document.querySelector(".hv-set4-main__body");
+        const kids = [...body.children].filter((el) => el.getClientRects().length);
+        const seen = new Set();
+        for (let i = 1; i < kids.length; i += 1) {
+          seen.add(Math.round(kids[i].getBoundingClientRect().top - kids[i - 1].getBoundingClientRect().bottom));
+        }
+        return [...seen];
+      })(),
+    };
+  });
+  assert.ok(ladder.heading.px > ladder.group.px, `the heading (${ladder.heading.px}) outranks its group titles (${ladder.group.px})`);
+  assert.ok(ladder.group.px > ladder.label.px, `group titles (${ladder.group.px}) outrank row labels (${ladder.label.px})`);
+  assert.ok(ladder.label.px >= ladder.hint.px, `row labels (${ladder.label.px}) are not lighter than their hints (${ladder.hint.px})`);
+  assert.ok(ladder.heading.weight >= ladder.group.weight, `and the heading is not lighter: ${JSON.stringify([ladder.heading.weight, ladder.group.weight])}`);
+  // 24 (the scale's largest step) + 24 (a section's own margin) made 48 between blocks; only 24 should land.
+  // 24 is the gap; sub-pixel rounding of the two boxes can report 23 or 24, but never 48.
+  for (const gap of ladder.gaps) assert.ok(Math.abs(gap - 24) <= 1, `one rhythm between Settings blocks, not two added together: ${JSON.stringify(ladder.gaps)}`);
+
+  // Every focus ring in the zone is the §2.8 recipe: 2 px, the app's focus colour, never the browser's
+  // `auto`. Measured before: the header's inset recipe (two classes) outranked each surface's own (one)
+  // because BackLayers mounts every dialog inside <header>, and the guide's step actions had no ring at all.
+  const rings = await page.eval(() => {
+    const out = [];
+    for (const el of document.querySelectorAll('[data-testid="s8-settings"] button, [data-testid="s8-settings"] input')) {
+      if (!el.getClientRects().length) continue;
+      // The number field's own <input> takes no ring: the vendor draws focus on the wrapper's edge
+      // (`.ui-nmic__box:has(.ui-nmic__input:focus)`), which is its documented look.
+      if (el.closest(".ui-nmic__box")) continue;
+      el.focus({ preventScroll: true });
+      const cs = getComputedStyle(el);
+      out.push({ cls: el.className.split(" ")[0], width: cs.outlineWidth, style: cs.outlineStyle, color: cs.outlineColor, offset: cs.outlineOffset });
+    }
+    return out;
+  });
+  const wrong = rings.filter((ring) => ring.style === "auto" || ring.width !== "2px" || !/77, 141, 255/.test(ring.color));
+  assert.deepEqual(wrong, [], `every control draws the recipe's ring, not the browser's: ${JSON.stringify(wrong.slice(0, 4))}`);
+
   // The section list is one nav of rows on every frame (v4 dropped the compact dropdown).
   const pickSection = (id) => page.eval((section) => {
     const row = document.querySelector(`.hv-set4-nav [data-section="${section}"]`);

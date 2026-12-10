@@ -121,6 +121,16 @@ try {
   // The one thing to do holds the focus on open (`[data-autofocus]`, onboarding-flow.tsx:118): Skip and
   // Done are in DOM order ahead of the body, so the focus is stated rather than inherited from the first control.
   assert.equal(structure.autofocusCount, 1, "exactly one control is marked as the place to start");
+  // The step's action draws the §2.8 ring like every other control in the zone; it was the last one
+  // falling back to the browser's `3px auto`.
+  const actionRing = await page.eval((guide) => {
+    const button = document.querySelector(`${guide} [data-testid="s3e-guide-action"]`);
+    button.focus();
+    const cs = getComputedStyle(button);
+    return { width: cs.outlineWidth, style: cs.outlineStyle, color: cs.outlineColor };
+  }, GUIDE);
+  assert.deepEqual([actionRing.width, actionRing.style], ["2px", "solid"], `the step action draws the recipe's ring: ${JSON.stringify(actionRing)}`);
+  assert.match(actionRing.color, /77, 141, 255/, "…in the app's focus colour, not the browser default");
   assert.equal(await page.eval(() => document.activeElement?.dataset?.testid ?? null), "s3e-guide-action", "…and it has the focus on open");
   assert.deepEqual(structure.groups, ["Connect", "Work"], "the two work groups");
   assert.equal(structure.steps.length, 4, "the four detected steps, two per group");
