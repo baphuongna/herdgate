@@ -142,7 +142,7 @@ export function FilesTool({ workspaceId, root }: Props) {
 
   const total = rootListing?.phase === "ready" ? rootListing.data.entries.length : 0;
   const shown = rootListing?.phase === "ready" ? matchCount(rootListing.data.entries, "", listings, filter) : 0;
-  const crumbs = editor.file ? [...ancestorsOf(editor.file), editor.file] : [];
+  const crumbs = editor.file ? ancestorsOf(editor.file) : [];
 
   return (
     <div data-testid={TESTID.files.tool} className="flex h-full min-h-0 flex-col md:flex-row">
@@ -169,7 +169,7 @@ export function FilesTool({ workspaceId, root }: Props) {
         {rootListing?.phase === "ready" && rootListing.data.truncated ? <p className="p-2 text-xs text-(--aui-muted)">{t("files.truncated")}</p> : null}
       </section>
 
-      <section aria-label={t("files.editor")} className={`min-h-0 min-w-0 flex-1 flex-col ${editor.file ? "flex" : "hidden md:flex"}`}>
+      <section aria-label={t("files.editor", { file: editor.file ?? "" })} className={`min-h-0 min-w-0 flex-1 flex-col ${editor.file ? "flex" : "hidden md:flex"}`}>
         {!editor.file ? (
           <div className="p-4 text-sm"><p className="font-medium">{t("files.pick")}</p><p className="text-(--aui-muted)">{t("files.pickHint")}</p></div>
         ) : (
@@ -192,7 +192,7 @@ export function FilesTool({ workspaceId, root }: Props) {
                   );
                 })}
               </nav>
-              {dirty ? <Badge data-testid={TESTID.files.unsaved}>{t("files.unsaved")}</Badge> : null}
+              {dirty ? <span data-testid={TESTID.files.unsaved}><Badge>{t("files.unsaved")}</Badge></span> : null}
               <Button size="sm" variant="ghost" className="pointer-coarse:min-h-11" data-testid={TESTID.files.copyPath} onClick={() => void copyPath()}>{t("pane.copyId")}</Button>
               <Button size="sm" disabled={!dirty || !canWrite || editor.saving} data-testid={TESTID.files.save} onClick={() => void editor.save(false)}>{t("files.save")}</Button>
             </div>
@@ -203,7 +203,7 @@ export function FilesTool({ workspaceId, root }: Props) {
                 {!canWrite ? <p className="px-3 pt-2 text-xs text-(--aui-muted)">{t("files.readOnly")}</p> : null}
                 <TextArea
                   ref={area}
-                  label={t("files.editor")}
+                  label={t("files.editor", { file: editor.file ?? "" })}
                   value={editor.text}
                   readOnly={!canWrite}
                   spellCheck={false}

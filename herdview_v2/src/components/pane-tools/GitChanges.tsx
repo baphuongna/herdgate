@@ -48,7 +48,7 @@ function FileDetail({ ctx, file }: { ctx: GitCtx; file: string }) {
             <>
               <p className="flex items-center gap-2 px-3 pt-2 text-xs text-(--aui-muted)">
                 <span>{label}</span>
-                <Badge data-testid={TESTID.git.fileStat}>{`+${stat.added} −${stat.removed}`}</Badge>
+                <span data-testid={TESTID.git.fileStat}><Badge>{`+${stat.added} −${stat.removed}`}</Badge></span>
               </p>
               <DiffText text={data.text} truncated={data.truncated} />
             </>
@@ -107,11 +107,11 @@ export function GitChanges({ ctx }: { ctx: GitCtx }) {
                 <ul className="divide-y divide-(--aui-border)">
                   {group.rows.map((row) => {
                     const { name, dir } = splitPath(row.file);
-                    const open = chosen === row.file;
+                    const open = chosen === row.id;
                     return (
                       <li key={row.id} data-testid={TESTID.git.fileRow} data-key={row.file} data-kind={row.side} data-health={row.code}>
                         <div className="flex items-center gap-2 px-3 py-1.5 text-sm">
-                          <button type="button" aria-expanded={open} onClick={() => setChosen(open ? null : row.file)}
+                          <button type="button" aria-expanded={open} onClick={() => setChosen(open ? null : row.id)}
                             className="flex min-w-0 flex-1 items-baseline gap-2 text-left pointer-coarse:min-h-11 focus-visible:outline-2 focus-visible:outline-(--aui-focus)">
                             <Badge title={row.code === "?" ? t("git.code.untracked") : t(`git.code.${row.code}`)}>{row.code}</Badge>
                             <span className="truncate font-medium">{name}</span>

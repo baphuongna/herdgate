@@ -35,7 +35,7 @@ export function GitBranches({ ctx }: { ctx: GitCtx }) {
         const row = (branch: GitBranch) => (
           <li key={`${branch.remote ?? ""}/${branch.name}`} data-testid={TESTID.git.branchRow} data-key={branch.name} data-kind={branch.remote ? "remote" : "local"} data-health={branch.current ? "current" : "ok"} className="flex items-center gap-2 px-3 py-1.5 text-sm">
             <span className="min-w-0 flex-1 truncate font-medium">{branch.remote ? `${branch.remote}/${branch.name}` : branch.name}</span>
-            {branch.current ? <Badge data-testid={TESTID.git.branchCurrent}>{t("git.branches.current")}</Badge> : null}
+            {branch.current ? <span data-testid={TESTID.git.branchCurrent}><Badge>{t("git.branches.current")}</Badge></span> : null}
             {branch.upstream && (branch.ahead > 0 || branch.behind > 0) ? <span className="text-xs tabular-nums text-(--aui-muted)">{t("git.aheadBehind", { ahead: branch.ahead, behind: branch.behind })}</span> : null}
             {!branch.current && !branch.remote ? (
               <>

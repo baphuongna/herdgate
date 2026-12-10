@@ -59,7 +59,7 @@ export function GitRemote({ ctx }: { ctx: GitCtx }) {
               <Checkbox label={t("git.sync.rebase")} checked={rebase} onChange={(event) => setRebase(event.target.checked)} />
               <Checkbox label={t("git.sync.lease")} checked={lease} onChange={(event) => setLease(event.target.checked)} data-testid={TESTID.git.lease} />
               <p className="text-xs text-(--aui-muted)">{t("git.sync.noPrompt")}</p>
-              <ConfirmGate open={gate === "first"} onOpenChange={(open) => { if (!open && gate === "first") setGate("none"); }}
+              <ConfirmGate open={gate === "first"} onOpenChange={(open) => { if (!open) setGate((now) => (now === "first" ? "none" : now)); }}
                 title={t("git.sync.leaseTitle")} description={t("git.sync.leaseBody", { branch: branch ?? "" })} confirmLabel={t("git.sync.push")} danger
                 onConfirm={() => setGate("second")} />
               <ConfirmGate open={gate === "second"} onOpenChange={(open) => { if (!open) setGate("none"); }}
