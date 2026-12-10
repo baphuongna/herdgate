@@ -15,7 +15,7 @@ already answered here.
 
 | # | File | What it settles |
 |---|---|---|
-| 1 | [`00-decisions.md`](00-decisions.md) | **D1–D28 + Q1–Q6.** The owner's answers (Q6 a default awaiting confirmation), every decision, and the eight open measurements. If you read one file, read this. |
+| 1 | [`00-decisions.md`](00-decisions.md) | **D1–D28 + Q1–Q6.** The owner's answers (Q6: the terminal frame is kept), every decision, and the eight open measurements. If you read one file, read this. |
 | 2 | [`01-inventory.md`](01-inventory.md) | What exists, measured on `5c9e97897a31`. Sizes, the three `lib` tiers, the Vite plugins and their fates, copy reachability, versions. |
 | 3 | [`03-architecture.md`](03-architecture.md) | How Next sits inside the existing custom server, routing, codegen, tokens, CSP, the shell, the one live data path. |
 | 4 | [`04-base-ui.md`](04-base-ui.md) | TavrixUI in three tiers, what it has (269 items), what it lacks, the kit charter, the forbidden list. |

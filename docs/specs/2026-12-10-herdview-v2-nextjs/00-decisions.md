@@ -15,7 +15,7 @@ Owner's answers, 10/12, verbatim in effect:
 | **Q3** | Does CSP block Next? | **Follow the proposal** — ticket 01 answers it before anything else is built. |
 | **Q4** | Old UI, or rebuilt? | **Rebuilt completely.** No UI/UX carried over. Logic may be reused; UI/UX absolutely not. |
 | **Q5** | Default language? | **English is default.** Vietnamese is a translation of it, not the source. |
-| **Q6** | Does the frozen terminal frame carry into v2? *(added on review, 10/12)* | **Default until the owner says otherwise: its look and behaviour are kept.** On 3/12 the owner froze `TerminalPane.tsx`, `terminal/*`, `lib/client/{attach,session}.ts`, `styles/{terminal-frame,phone-compact}.css` and the phone input chrome (direct input, draggable key row, one-row phone header, per-screen font). v2 rebuilds the code (Q4) but reproduces that frame: ticket 07 compares v1 and v2 shots side by side. The owner may lift this. |
+| **Q6** | Does the frozen terminal frame carry into v2? *(added on review, 10/12)* | **Kept — owner's answer, 10/12: "Giữ nguyên".** On 3/12 the owner froze `TerminalPane.tsx`, `terminal/*`, `lib/client/{attach,session}.ts`, `styles/{terminal-frame,phone-compact}.css` and the phone input chrome (direct input, draggable key row, one-row phone header, per-screen font). v2 rebuilds the code (Q4) but reproduces that frame: ticket 07 compares v1 and v2 shots side by side. A change to the frame needs the owner's yes first. |
 
 ---
 
