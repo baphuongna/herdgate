@@ -20,6 +20,10 @@ import { useT, type MessageKey } from "@/lib/i18n";
 import { useSubagents } from "@/ui/agents/useSubagents";
 import { SubagentDetail } from "./SubagentDetail.tsx";
 
+/** A node's left padding: a base plus one step per tree level. */
+const NODE_BASE_INDENT_PX = 8;
+const NODE_LEVEL_INDENT_PX = 16;
+
 const TONE = { queued: "neutral", running: "info", waiting: "warning", done: "success", failed: "danger", stopped: "neutral" } as const;
 
 function Node({ node, depth, selected, onPick }: { node: SubagentNode; depth: number; selected: string | null; onPick: (id: string) => void }) {
@@ -35,7 +39,7 @@ function Node({ node, depth, selected, onPick }: { node: SubagentNode; depth: nu
         data-key={node.id}
         data-health={node.status}
         aria-current={selected === node.id || undefined}
-        style={{ paddingLeft: `${depth * 16 + 8}px` }}
+        style={{ paddingLeft: `${depth * NODE_LEVEL_INDENT_PX + NODE_BASE_INDENT_PX}px` }}
         className={`flex w-full items-center gap-2 rounded-md py-1.5 pr-2 text-left text-sm text-(--aui-text) ${selected === node.id ? "bg-(--aui-subtle)" : "bg-transparent"}`}
       >
         <Badge tone={TONE[node.status]} dot>{t(`agents5.status.${node.status}` as MessageKey)}</Badge>

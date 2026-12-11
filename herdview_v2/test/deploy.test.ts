@@ -108,3 +108,9 @@ test("the probe passes only when the listener serves the staged shell id", async
   assert.deepEqual(await probe({ port: 7485, app: project, fetchImpl: answer("s1"), wait: async () => {}, attempts: 2 }), { ok: true, id: "s1" });
   await assert.rejects(probe({ port: 7485, app: project, fetchImpl: answer("old"), wait: async () => {}, attempts: 2 }), /serves shell old/);
 });
+
+test("the resident run script points the Catalog Source route at the checkout's vendored images", () => {
+  const script = readFileSync(new URL("../scripts/operator-run.sh", import.meta.url), "utf8");
+  assert.match(script, /HERDVIEW_V2_VENDOR/);
+  assert.match(script, /\$checkout\/\.\.\/herdview\/vendor/);
+});

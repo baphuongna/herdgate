@@ -32,6 +32,12 @@ export HERDVIEW_OPERATOR_PORT="$(cat "$share/port")"
 # Next resolves its build from the working directory (measured: from any other one every route answers 500), so the
 # server runs inside the staged app while its code is the checkout's.
 cd "$HERDVIEW_OPERATOR_DIR"
+# The Catalog's Source route reads the vendored images in place (D2). The staged app sits elsewhere, so its default
+# (../herdview/vendor from the working directory) would miss them: point it at the checkout's sibling. Absent there,
+# the route answers 410 "not packaged" and the Catalog says so.
+if [ -z "${HERDVIEW_V2_VENDOR:-}" ] && [ -d "$checkout/../herdview/vendor" ]; then
+  export HERDVIEW_V2_VENDOR="$(cd "$checkout/../herdview/vendor" && pwd)"
+fi
 mkdir -p "$share"
 if [ -f "$share/tunnel" ]; then
   /usr/local/bin/cloudflared --no-autoupdate --config "$(cat "$share/tunnel")" tunnel run herdview-v2-operator >>"$share/tunnel.log" 2>&1 &

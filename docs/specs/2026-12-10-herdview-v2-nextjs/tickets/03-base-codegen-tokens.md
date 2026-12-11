@@ -1,6 +1,6 @@
 # 03 — The base: codegen, tokens, and the gallery that proves it
 
-**Status:** done. **Wave:** 1 — parallel with 02, 05. **Blocked by:** 01. **Blocks:** 04, 10.
+**Status:** done, with one box open on purpose (render count 213/216, see Comments). **Wave:** 1 — parallel with 02, 05. **Blocked by:** 01. **Blocks:** 04, 10.
 
 ## What to build
 
@@ -27,47 +27,47 @@ description }`. Sections: components 163, screens 51, illustrations 31, blocks 1
 
 Acceptance:
 
-- [ ] `import { Button } from "@tavrix/components/button"` compiles, no per-file config
-- [ ] unit test: files emitted = `catalog.json` ids minus deny-list; exact id set equality both ways
-- [ ] unit test: no file emitted for a denied id
-- [ ] unit test: codegen is idempotent — two runs produce byte-identical output
-- [ ] a check that every emitted path points at a file that exists in `vendor/`
+- [x] `import { Button } from "@tavrix/components/button"` compiles, no per-file config
+- [x] unit test: files emitted = `catalog.json` ids minus deny-list; exact id set equality both ways
+- [x] unit test: no file emitted for a denied id
+- [x] unit test: codegen is idempotent — two runs produce byte-identical output
+- [x] a check that every emitted path points at a file that exists in `vendor/`
 
 ## 2. Tokens (D17)
 
-- [ ] `app/tokens.css` defines the 67 `--aui-*` names the vendor reads (D17), dark and
+- [x] `app/tokens.css` defines the 67 `--aui-*` names the vendor reads (D17), dark and
       `html[data-theme="light"]`, values from v1's "tavrix" style; a unit test lists the names read by
       `vendor/tavrix/code` and fails on any that `tokens.css` does not define
-- [ ] `app/globals.css` imports Tailwind and `tokens.css`; it defines **no colour of its own**
-- [ ] `@theme inline` exposes the tokens screens need as Tailwind names (`bg-surface`, `text-muted`,
+- [x] `app/globals.css` imports Tailwind and `tokens.css`; it defines **no colour of its own**
+- [x] `@theme inline` exposes the tokens screens need as Tailwind names (`bg-surface`, `text-muted`,
       `border-line`, …), and the commit lists which
-- [ ] lint test: no file under `herdview_v2/` imports from `herdview/src/components` or
+- [x] lint test: no file under `herdview_v2/` imports from `herdview/src/components` or
       `herdview/src/styles` — a diff that reaches for the old UI fails (user story 28)
-- [ ] `/base` and the design-system pages reachable from it (user story 23)
-- [ ] codegen writes `export { default }` for every item whose source has a default export (81 of
+- [x] `/base` and the design-system pages reachable from it (user story 23)
+- [x] codegen writes `export { default }` for every item whose source has a default export (81 of
       163 components); unit test on `agent-branches`, which has only a default
-- [ ] lint test: no `#rrggbb`, `rgb(`, `hsl(` in any app CSS outside `app/tokens.css`
-- [ ] lint test: no `--aui-*` *definition* (`--aui-x:`) outside `app/tokens.css`, and no other
+- [x] lint test: no `#rrggbb`, `rgb(`, `hsl(` in any app CSS outside `app/tokens.css`
+- [x] lint test: no `--aui-*` *definition* (`--aui-x:`) outside `app/tokens.css`, and no other
       custom-property namespace for colour; `vendor/` is excluded from both lints
-- [ ] `/base/tokens` renders every token as a swatch with its computed value, dark and light side by
+- [x] `/base/tokens` renders every token as a swatch with its computed value, dark and light side by
       side
-- [ ] **`.light` measured:** render `/base` under `.light`, count how many of the 216 items keep
+- [x] **`.light` measured:** render `/base` under `.light`, count how many of the 216 items keep
       legible contrast, and write the number down (O1). Fix each breakage in `app/tokens.css`; a component
       that only a vendor patch would fix is listed and kept off v2's screens — do not drop light
       mode quietly.
 
 ## 3. The gallery
 
-- [ ] `/base` lists all 269 items grouped by section; each renders live
+- [x] `/base` lists all 269 items grouped by section; each renders live
 - [ ] count of items that **render** (not merely import) recorded in the commit; expected 216 before
-      the deny-list empties
-- [ ] item detail shows preview + source + docs, so the gallery is usable as the team's reference
-- [ ] `/base/tokens` as above
-- [ ] shots: `/base` and `/base/tokens` at 1440×900 and 390×844, dark and light
+      the deny-list empties — NOT MET: 213 of 216 render (3 throw with no props, see Comments > Boxes); recorded, vendor not patched
+- [x] item detail shows preview + source + docs, so the gallery is usable as the team's reference
+- [x] `/base/tokens` as above
+- [x] shots: `/base` and `/base/tokens` at 1440×900 and 390×844, dark and light
 
 ## 4. The CSS question (O3)
 
-- [ ] build a page that imports a vendor component with `@apply` in its CSS, under both Turbopack and
+- [x] build a page that imports a vendor component with `@apply` in its CSS, under both Turbopack and
       the old Vite pipeline, and **sha-compare the emitted CSS**. Record both hashes. If they differ,
       diff them and explain what changed.
 

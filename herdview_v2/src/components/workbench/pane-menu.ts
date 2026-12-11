@@ -1,0 +1,40 @@
+/*
+ * The pane menu's items (split out of `WorkbenchScreen.tsx`): a pure list over the selected pane. A row that Herdr cannot do
+ * for this pane (split / zoom are native-tui only, close needs the act scope) is disabled here, never hidden.
+ */
+import type { DropdownMenuItem } from "@tavrix/components/dropdown-menu";
+import type { PaneTool } from "@/lib/client/pane-tabs";
+import type { MessageKey } from "@/lib/i18n";
+import type { Terminal } from "@/lib/model";
+
+export interface PaneMenuInput {
+  t(key: MessageKey): string;
+  terminal: Terminal;
+  canAct: boolean;
+  zoomed: boolean;
+  telexOn: boolean;
+  split(direction: "right" | "down"): void;
+  zoom(): void;
+  openTool(tool: PaneTool): void;
+  openReading(): void;
+  toggleTelex(): void;
+  copyId(): void;
+  requestClose(): void;
+}
+
+export function paneMenuItems(input: PaneMenuInput): DropdownMenuItem[] {
+  const { t, terminal, canAct } = input;
+  const noNative = terminal.backend !== "tui" || !canAct;
+  const noCwd = !terminal.cwd;
+  return [
+    { label: t("pane.splitRight"), disabled: noNative, onSelect: () => input.split("right") },
+    { label: t("pane.splitDown"), disabled: noNative, onSelect: () => input.split("down") },
+    { label: input.zoomed ? t("pane.unzoom") : t("pane.zoom"), disabled: noNative, onSelect: input.zoom },
+    { label: t("git.open"), disabled: noCwd, onSelect: () => input.openTool("git") },
+    { label: t("files.open"), disabled: noCwd, onSelect: () => input.openTool("files") },
+    { label: t("rt.title"), onSelect: input.openReading },
+    { label: input.telexOn ? t("pane.telex.on") : t("pane.telex.off"), onSelect: input.toggleTelex },
+    { label: t("pane.copyId"), onSelect: input.copyId },
+    { label: t("pane.close"), danger: true, divider: true, disabled: !canAct, onSelect: input.requestClose },
+  ];
+}

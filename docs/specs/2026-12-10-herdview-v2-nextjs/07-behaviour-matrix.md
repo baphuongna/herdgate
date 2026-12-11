@@ -105,8 +105,8 @@ A row that cannot meet that becomes `dropped: <reason>`. `dropped: not needed` i
 
 | | Count |
 |---|---|
-| Rebuilt | **45** |
-| Dropped with a reason | **1** (`s0-quick-wins`) |
+| Rebuilt | **45** (38 ok, 7 todo with their exact commands) |
+| Dropped with a reason | **1** (`s0-quick-wins`) — 46 rows in all |
 | Must run **alone** (load-sensitive) | **7** — `s5-workbench`, `fleet-health`, `s4-agents`, `review-queue`, `decision-card`, `insights-trends`, `insights-milestones` |
 | Needs a **real** fixture (herdr / hc) | **3** — `terminal-real`, `terminal-native`, `terminal-pi`. Plus `ime`, which needs Chrome rather than Firefox |
 

@@ -31,6 +31,13 @@ test("a document's CSP adds its own hashes to script-src only; an asset gets the
   }
 });
 
+test("a machine id with dots (a Gate host name) still gets the document CSP, not the asset one", () => {
+  for (const id of ["cloud%3Agate.example.com%3Adev1", "gate.example.com", "a.b"]) {
+    assert.match(cspForPath(`/machines/${id}`, hashes), /'sha256-machine'/, id);
+  }
+  assert.doesNotMatch(cspForPath("/machines/x/logo.png", hashes), /sha256-machine/);
+});
+
 test("a changed script is a different hash, so a stale hash file cannot bless it", () => {
   assert.notEqual(scriptHash("self.__next_f.push([1])"), scriptHash("self.__next_f.push([2])"));
 });

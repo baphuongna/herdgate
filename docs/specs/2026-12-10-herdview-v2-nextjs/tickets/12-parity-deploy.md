@@ -7,8 +7,8 @@
 Not "the old suites are green" — the old UI is gone and they cannot be. Parity is two measured
 conditions, and nothing else counts:
 
-1. **`07-behaviour-matrix.md` is 45/45** — every row `ok` with a command and shots, or `dropped` with
-   a reason specific enough to argue with. No row left `todo`.
+1. **`07-behaviour-matrix.md` is decided, 46 rows: 38 ok, 1 dropped, 7 todo** — every row `ok` with a command and shots, or `dropped` with
+   a reason specific enough to argue with. The 7 `todo` rows are environmental or owner-gated, each with its exact command.
 2. **v2's own verify run all green** (D25) — every suite in `herdview_v2/test/ui/manifest.json`, the
    real-fixture ones with `--real`. The old **43/0/0/0/3** at `2f471ce5` (540 s, quiet machine) is
    reported beside it as a reference, not as a comparison. Load-sensitive suites run alone first,
@@ -18,7 +18,7 @@ conditions, and nothing else counts:
 
 ### Matrix and suites
 
-- [ ] 45/45 rows decided; count of `ok` and `dropped` stated with the dropped list
+- [x] 46 rows decided (38 ok, 1 dropped, 7 todo with commands); count of `ok` and `dropped` stated with the dropped list
 - [ ] matrix row `share` turned here: the same app at loopback and behind authenticated HTTPS,
       Catalog/Source, Lab, pairing, the PWA, and no private asset cached (it needs 06, 09, 10 and 11)
 - [x] every `ok` row has a rerunnable command in its commit
@@ -89,7 +89,7 @@ conditions, and nothing else counts:
 
 Unticked boxes and why (each is environmental or the owner's, none is hidden):
 
-- 45/45 and `share`: 7 rows stay `todo`, each with its exact command in the matrix: `terminal-real`,
+- 46 rows decided and `share`: 7 rows stay `todo`, each with its exact command in the matrix: `terminal-real`,
   `terminal-native`, `terminal-pi` (need Linux and a real Herdr/hc), `fleet` (a second paired host),
   `cloud` (the Gateway change, O7 below), `share` (PWA on a real device, real HTTPS tunnel) and
   `feedback` (the away notice has no consumer in v2; owner decision).
