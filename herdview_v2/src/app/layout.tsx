@@ -40,8 +40,8 @@ export const viewport: Viewport = {
   viewportFit: "cover",
   colorScheme: "dark light",
   themeColor: [
-    { color: "#12100e" },
-    { media: "(prefers-color-scheme: light)", color: "#f7f4ef" },
+    { color: "#111113" },
+    { media: "(prefers-color-scheme: light)", color: "#f7f7f8" },
   ],
 };
 

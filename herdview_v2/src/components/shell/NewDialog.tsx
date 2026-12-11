@@ -105,7 +105,7 @@ export function NewDialog({ open, view, onClose }: { open: boolean; view: "workb
             <TextField label={t("shell.new.cwd")} optional value={cwd} disabled={busy} onChange={(event: { target: { value: string } }) => setCwd(event.target.value)} />
           </>
         ) : null}
-        {error ? <p role="alert" className="text-(--aui-danger,#f87171)">{error}</p> : null}
+        {error ? <p role="alert" className="text-(--aui-danger)">{error}</p> : null}
       </div>
     </Dialog>
   );

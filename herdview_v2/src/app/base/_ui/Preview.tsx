@@ -6,16 +6,17 @@
 //   loading | ok | empty (rendered nothing) | error (threw, or the export is not a component) | none (no zero-argument preview)
 import { Component, useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { previews } from "@tavrix/previews";
+import { SAMPLE_PROPS } from "./sample-props";
 
 type State =
   | { phase: "loading" }
   | { phase: "none" }
   | { phase: "error"; message: string }
-  | { phase: "ready"; Item: ComponentType };
+  | { phase: "ready"; Item: ComponentType<Record<string, unknown>> };
 
 const errorMessage = (error: unknown): string => (error instanceof Error ? `${error.name}: ${error.message}` : String(error));
 
-const isRenderable = (value: unknown): value is ComponentType =>
+const isRenderable = (value: unknown): value is ComponentType<Record<string, unknown>> =>
   typeof value === "function" || (typeof value === "object" && value !== null && "$$typeof" in value);
 
 class Boundary extends Component<{ onError: (message: string) => void; children: ReactNode }, { failed: boolean }> {
@@ -81,7 +82,7 @@ export function Preview({ itemKey }: { itemKey: string }) {
       {state.phase === "ready" && crash === null ? (
         <div ref={host} className="min-h-24 overflow-auto">
           <Boundary onError={setCrash}>
-            <state.Item />
+            <state.Item {...SAMPLE_PROPS[itemKey]} />
           </Boundary>
         </div>
       ) : null}
