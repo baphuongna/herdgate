@@ -206,3 +206,41 @@ sockets, symlink EPERM, POSIX paths, `node.exe` spawn, no native Herdr; names no
   and Activity were checked on the fake fixture only, and the D14 skeleton/stale frames have no catching suite.
 - Housekeeping: delete `.claude/worktrees/agent-a44a5b3a04c69dbe9` and `npmci.log` by hand once released; the merged
   `ticket/*` and `review-fixes` branches can go.
+
+### 2026-12-11 — brand: TavrixUI tokens replace v1 amber (memo item 4)
+
+Owner decision: use TavrixUI's own `--aui-*` colours. Done for the icons and the operator login page.
+
+**Icons** (`public/icon-192.png`, `icon-512.png`, `icon-maskable-512.png`, `apple-touch-icon.png`, same sizes as before).
+Redrawn with v1's geometry (prompt chevron `>` plus cursor bar, rounded square of radius 96/512, maskable at 0.776 scale
+full bleed). Background: radial gradient from `--aui-surface` `#1c1c1e` to `--aui-page` `#111113`. Chevron: `--aui-blue`
+(= `--aui-info`) `#4fb0fe`, 8.06:1 on the page, 7.27:1 on the surface. Cursor: `--aui-primary` (white at 0.9 over the
+page = `#e7e7e7`), 15.25:1 on the page. Nothing records icon digests in the repo: `postbuild-shell.mjs` hashes the bytes into
+the `shell.json` version at build time, so the next build gets a new version on its own; `sw.js` lists the icons by name only.
+The manifest, `offline.html` and `theme-color` were already on `--aui-page` (`test/theme-color.test.ts`).
+
+**Operator login page** (`server/operator.ts`). The inline `<style>` defines the `--aui-*` tokens it reads, with the values
+of `src/app/tokens.css`, dark by default and light under `prefers-color-scheme: light` (v1's page was dark only); the rules
+use `var(--aui-*)` only. The CSP is unchanged and still valid: inline style is allowed by `style-src 'self'
+'unsafe-inline'`, and the page has no script. Added a `:focus-visible` outline in `--aui-focus`. New
+`test/operator-brand.test.ts` fails if a copied value drifts from tokens.css, if a rule uses a colour literal, or if a v1 amber
+hex comes back.
+
+WCAG contrast (alpha tokens composited over their background):
+
+| Pair | Dark | Light |
+|---|---|---|
+| `--aui-ink` text on `--aui-surface` (heading, label) | 13.93:1 | 16.56:1 |
+| `--aui-muted` text on `--aui-surface` (paragraph) | 8.43:1 | 5.97:1 |
+| `--aui-ink` input text on `--aui-page` (input field) | 15.28:1 | 15.63:1 |
+| `--aui-on-primary` on `--aui-primary` (button) | 14.79:1 | 16.14:1 |
+| input border `--aui-placeholder` against the card (non-text, needs 3:1) | 6.48:1 | 5.32:1 |
+| focus ring `--aui-focus` against the card (non-text, needs 3:1) | 3.87:1 | 3.24:1 |
+
+The input border uses `--aui-placeholder`, not `--aui-border-strong`. The vendor text-field uses `--aui-border-strong`,
+which is 1.65:1 against the dark card, below WCAG 1.4.11's 3:1 for a control boundary. The card's own border stays
+`--aui-border-strong` because it is decoration.
+
+Tests: `npm test` 1384 tests, 1369 pass, 0 fail, 15 skipped; `npm run typecheck` passes. No browser suite was run.
+Open: no browser look at the login page yet (only the CSS and tokens were checked), and no install test of the new icons
+on a device.
