@@ -16,7 +16,9 @@ import {
   removeAgentSkills, renameFrontmatter, syncAgentSkills, syncClaudePlugin, installAgentSkills, trySyncAgentSkills,
 } from "../bin/skills.mjs";
 
-const REF = "d1478fcb140db0b93c0c8df17bcfd311844749d0";
+// The manifest's own ref, not a copy of it: a fixture built at a different commit than the pin reads as
+// outdated, which silently turns the plan tests into assertions about the wrong state.
+const REF: string = manifest().ref;
 const OTHER = "a".repeat(40);
 const skill = (name: string, text = `---\nname: ${name}\ndescription: fixture\n---\n# ${name}\n`) => text;
 
@@ -63,7 +65,7 @@ test("the manifest pins a release and lists only valid, unique skill names", () 
   const m = manifest();
   assert.equal(m.source, "mattpocock/skills");
   assert.match(m.ref, /^[0-9a-f]{40}$/);
-  assert.equal(m.skills.length, 27);
+  assert.equal(m.skills.length, 40);
   assert.equal(new Set(m.skills).size, m.skills.length);
   for (const name of m.skills) assert.match(name, /^[a-z0-9][a-z0-9._-]*$/);
   for (const [from, to] of Object.entries(m.collisionRenames)) {
