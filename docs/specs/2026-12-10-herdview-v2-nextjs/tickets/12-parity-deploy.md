@@ -635,3 +635,32 @@ Still open, each needing a decision or a device:
 - Minor: the inbox flashes empty on an `events_lost` resync; a WebSocket that never opens ends `offline` without retry;
   D14's cached fleet on a fresh load is not built; Agents content is 4 px wider than its scroller at 390 with a classic
   scrollbar; a Gateway-served page still dials `ws://<gateway>/ws` for the local host.
+
+### 2026-12-11 — D14's cached fleet on a fresh load, built
+
+The open item "D14's cached fleet on a fresh load is not built" is closed; ticket 09's D14 box is ticked.
+
+- **What is kept:** the last fleet a host confirmed live, in the pref `insights.fleetCache` (`src/lib/client/insights-cache.ts`,
+  pure; `src/ui/insights/use-fleet-cache.ts` reads and writes): the five counters plus panes/machines, and per pane only its
+  name, lane and agent/host chip. No task line (the agent's own message), no ask, no pane key, no terminal text, no token.
+  Bounded: 50 rows, 80 characters a name, 16 000 characters in all (larger is not written). The stamp is renewed every 30 s
+  while live, so the age says when it was last confirmed. It is listed in `CACHE_PREF_KEYS`, so Settings' "clear cached
+  data" clears it.
+- **Where it may live:** written only where Insights notes are saved (consent on and a window known not to be shared). With
+  "Save notes on this device" off nothing is written, the stored cache is removed and never drawn; a window known to be
+  shared never draws it. A window not known yet, or unreadable for want of a network, may draw it: nothing is written there.
+- **On screen:** read once as the screen mounts, so its first frame already has it. Overview draws the cached counters,
+  Activity the cached pane rows (`data-cached`), under the banner `insights-stale` (`data-cached`): a `Cached` badge and
+  "Cached on this device, last confirmed 5 min ago. Not live: waiting for a host to confirm." (VI in the same commit).
+  The first confirmed snapshot replaces it. With no connection (`?offline`) it stays. Shot `09-shots/insights-cached-1440-dark.png`.
+- **Proof:** `insights-screen` now also loads once live, ages the stored cache to five minutes, gives the host a second pane,
+  and reloads with the snapshot held (a `wait: "none"` navigation, added to `firefox.mjs`, and a MutationObserver installed
+  before the screen mounts): the first screen frame holds the cached count 1 and "5 min ago", no `insights-skeleton` ever
+  enters the DOM, the Activity tab shows the cached row; on release live data (2 panes) replaces it and is persisted;
+  `?offline` stays on 2 under the banner with no skeleton; with notes storage off the key is removed and a live visit
+  writes nothing. With the cache drawing disabled the suite fails ("DOM timeout: the cached fleet").
+  `FIREFOX_BIN=/usr/bin/firefox node scripts/verify.mjs --out <dir> --only insights-screen,insights-notes,insights-trends --concurrency 1`:
+  **3 pass**. `npm test`: 1389 pass, 0 fail, 1 skipped (new `test/insights-cache.test.ts`). `npm run typecheck`: clean.
+- Left as it was: the ViewMount boundary's copy-free skeleton still precedes the screen (O8, before the language is in
+  memory); the Notes, Trends, Milestones and Lab tabs read their own sources and are not cached; time split, recap and
+  events are this page's own watch and are not cached either.
