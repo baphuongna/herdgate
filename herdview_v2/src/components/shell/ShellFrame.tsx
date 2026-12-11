@@ -105,7 +105,7 @@ export function ShellFrame({ children }: { children: ReactNode }) {
         {ready ? (
           <>
             <Button
-              variant="ghost" size="sm" className="min-h-9 min-w-9 pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+              variant="ghost" size="sm" className="min-h-9 min-w-9! pointer-coarse:min-h-11 pointer-coarse:min-w-11!"
               data-testid={TESTID.shell.explorerToggle} aria-pressed={explorerOpen}
               aria-label={explorerOpen ? t("nav.hideExplorer") : t("nav.showExplorer")} onClick={toggleExplorer}
             >
@@ -129,7 +129,7 @@ export function ShellFrame({ children }: { children: ReactNode }) {
                 <Button variant="secondary" size="sm" data-testid={TESTID.shell.newOpen} onClick={() => setNewOpen(true)}>{t("palette.new")}</Button>
               </>
             ) : null}
-            <Button variant="ghost" size="sm" className="min-h-9 min-w-9 pointer-coarse:min-h-11 pointer-coarse:min-w-11" data-testid={TESTID.shell.menuOpen} aria-label={t("shell.menuAria")} onClick={() => setMenuOpen(true)}>⋯</Button>
+            <Button variant="ghost" size="sm" className="min-h-9 min-w-9! pointer-coarse:min-h-11 pointer-coarse:min-w-11!" data-testid={TESTID.shell.menuOpen} aria-label={t("shell.menuAria")} onClick={() => setMenuOpen(true)}>⋯</Button>
           </>
         ) : null}
       </header>

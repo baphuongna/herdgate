@@ -194,8 +194,8 @@ export function ExplorerPanel({ onNavigate }: { onNavigate?: () => void }) {
             <li key={row.key} data-testid={TESTID.explorer.recentRow} className="flex min-h-8 items-center justify-between gap-2 text-sm pointer-coarse:min-h-11">
               <span className="min-w-0 truncate">{row.space.label}</span>
               <span className="flex shrink-0">
-                <Button variant="ghost" size="sm" aria-label={t("explorer.moveWsUp")} data-testid={TESTID.explorer.recentUp} className="pointer-coarse:min-h-11 pointer-coarse:min-w-11" onClick={() => prefs.setOrder(movedInOrder(prefs.order, visibleKeys(row.machineId), row.key, -1))}>↑</Button>
-                <Button variant="ghost" size="sm" aria-label={t("explorer.moveWsDown")} data-testid={TESTID.explorer.recentDown} className="pointer-coarse:min-h-11 pointer-coarse:min-w-11" onClick={() => prefs.setOrder(movedInOrder(prefs.order, visibleKeys(row.machineId), row.key, 1))}>↓</Button>
+                <Button variant="ghost" size="sm" aria-label={t("explorer.moveWsUp")} data-testid={TESTID.explorer.recentUp} className="pointer-coarse:min-h-11 pointer-coarse:min-w-11!" onClick={() => prefs.setOrder(movedInOrder(prefs.order, visibleKeys(row.machineId), row.key, -1))}>↑</Button>
+                <Button variant="ghost" size="sm" aria-label={t("explorer.moveWsDown")} data-testid={TESTID.explorer.recentDown} className="pointer-coarse:min-h-11 pointer-coarse:min-w-11!" onClick={() => prefs.setOrder(movedInOrder(prefs.order, visibleKeys(row.machineId), row.key, 1))}>↓</Button>
               </span>
             </li>
           ))}

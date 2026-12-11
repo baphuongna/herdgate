@@ -303,7 +303,7 @@ export function WorkbenchScreen() {
             aria-label={t("pane.menu")}
             items={menuItems(selected)}
             trigger={({ toggle, triggerProps }) => (
-              <Button type="button" size="sm" variant="secondary" className="pointer-coarse:min-h-11 pointer-coarse:min-w-11" data-testid={TESTID.workbench.paneMenu} aria-label={t("pane.menu")} {...triggerProps} onClick={() => toggle()}>
+              <Button type="button" size="sm" variant="secondary" className="pointer-coarse:min-h-11 pointer-coarse:min-w-11!" data-testid={TESTID.workbench.paneMenu} aria-label={t("pane.menu")} {...triggerProps} onClick={() => toggle()}>
                 ⋯
               </Button>
             )}

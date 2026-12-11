@@ -133,6 +133,32 @@ gives `act` on this machine. `HERDVIEW_DEVICE_STORE=0` in the unit's (or shell's
 it off: pages then keep pairings per browser, as before. `herdgate view status` prints where the
 file is.
 
+## Herdview v2 beside v1 (own port, own unit)
+
+`herdview_v2/` (Next.js inside a custom Node server) runs next to v1 and touches none of it: its own port,
+its own systemd user unit `herdview-v2-operator.service`, its own share directory
+`~/.local/share/herdview-v2-operator`. v1 keeps `herdview-operator.service` on 7847 (and the dev listener on 7474);
+v2's loopback listener is 7475 (`HERDVIEW_V2_PORT`) and its operator window defaults to 7485. `deploy.mjs` refuses
+7474, 7475 and 7847.
+
+```bash
+cd herdview_v2
+node scripts/deploy.mjs --resident --checkout "$PWD" --sha "$(git rev-parse HEAD)" --dry-run   # read the plan first
+node scripts/deploy.mjs --resident --checkout "$PWD" --sha "$(git rev-parse HEAD)"
+```
+
+It runs `npm run build`, stages `.next/` (without its build cache), `public/`, `package.json` and `next.config.ts`
+into `<share>/app`, links the checkout's `node_modules` beside them (Next resolves itself from there), writes the
+window/checkout/port/pinned files, installs `scripts/operator-run.sh` as `<share>/run.sh`, restarts **only**
+`herdview-v2-operator.service`, and checks that `/shell.json` on the new port equals the staged one. The base unit
+(`ExecStart=%h/.local/share/herdview-v2-operator/run.sh`, `HERDVIEW_OPERATOR_ORIGIN`,
+`HERDVIEW_OPERATOR_PASSWORD_FILE`) is written once by hand, as v1's is. A cloudflared config is optional: put its
+path in `<share>/tunnel`, otherwise the listener stays on loopback.
+
+Go back (v1 was never stopped, so there is nothing to restore): `systemctl --user disable --now
+herdview-v2-operator.service`. Remove `~/.local/share/herdview-v2-operator` to forget it. Using v1 again is just
+using 7847 as before.
+
 ## Source checkout behind cloudflared
 
 If you are developing or already run from the checkout, bind the cloud to

@@ -86,7 +86,7 @@ function typecheck(name: string, body: string): { status: number | null; first: 
     writeFileSync(join(dir, "tsconfig.json"), JSON.stringify({
       extends: join(root, "tsconfig.json"), compilerOptions: { noEmit: true, types: [], typeRoots: [] }, include: [join(dir, name)],
     }));
-    const run = spawnSync(join(root, "node_modules/.bin/tsc"), ["-p", dir], { encoding: "utf8", timeout: 120_000 });
+    const run = spawnSync(process.execPath, [join(root, "node_modules/typescript/bin/tsc"), "-p", dir], { encoding: "utf8", timeout: 120_000 });
     return { status: run.status, first: (run.stdout + run.stderr).split("\n").find((line) => /error TS\d+/.test(line)) ?? "" };
   } finally {
     rmSync(dir, { force: true, recursive: true });
