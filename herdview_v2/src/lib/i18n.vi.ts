@@ -1427,4 +1427,8 @@ export const VI = {
   "cx.noStatus": "Chưa có trạng thái",
   "cx.rolesSection": "Vai trò và lệnh",
   "cx.mentionSection": "Nhắc tệp (@)",
+  /* ticket 12: thẻ "trong lúc bạn vắng mặt" (hàng `feedback`), EN và VI cùng một commit. */
+  "away.title": "Trong lúc bạn vắng mặt",
+  "away.more": "+{n} mục nữa",
+  "away.openAgents": "Mở Agents",
 } satisfies Record<MessageKey, string>;

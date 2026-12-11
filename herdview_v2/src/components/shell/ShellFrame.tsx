@@ -18,6 +18,7 @@ import { useBackLayer } from "@/lib/client/back-layers";
 import { usePhone } from "@/lib/client/use-phone";
 import { useT } from "@/lib/i18n";
 import { langSettled, langSettledOnServer, subscribeLangReady } from "@/ui/route/lang-ready";
+import { AwayNotice } from "./AwayNotice";
 import { DeepLinkChooser } from "./DeepLinkChooser";
 import { NewDialog } from "./NewDialog";
 import { PaletteDialog } from "./PaletteDialog";
@@ -53,7 +54,7 @@ interface OverlayProps {
   readonly setMenuOpen: (open: boolean) => void;
 }
 
-/** Mọi hộp thoại của shell: tấm Explorer (điện thoại), palette, New…, menu ⋯, câu hỏi deep-link. */
+/** Mọi hộp thoại của shell: tấm Explorer (điện thoại), palette, New…, menu ⋯, câu hỏi deep-link, thẻ vắng mặt. */
 function ShellOverlays(props: OverlayProps) {
   const { t } = useT();
   const { sheetOpen, explorer, pathname, newView, paletteOpen, setPaletteOpen, newOpen, setNewOpen, menuOpen, setMenuOpen } = props;
@@ -66,6 +67,7 @@ function ShellOverlays(props: OverlayProps) {
       <NewDialog open={newOpen} view={newView} onClose={() => setNewOpen(false)} />
       <ShellMenu open={menuOpen} pathname={pathname} onClose={() => setMenuOpen(false)} onPalette={() => setPaletteOpen(true)} onNew={() => setNewOpen(true)} />
       <DeepLinkChooser />
+      <AwayNotice />
     </>
   );
 }

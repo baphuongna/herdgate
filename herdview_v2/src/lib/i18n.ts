@@ -1470,6 +1470,10 @@ const EN = {
   "cx.noStatus": "No status yet",
   "cx.rolesSection": "Roles and commands",
   "cx.mentionSection": "File mention (@)",
+  /* ticket 12: the away notice (matrix row `feedback`), EN and VI in the same commit. */
+  "away.title": "While you were away",
+  "away.more": "+{n} more",
+  "away.openAgents": "Open Agents",
 } as const;
 
 export type MessageKey = keyof typeof EN;

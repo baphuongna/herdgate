@@ -320,6 +320,7 @@ export const TESTID = {
     newSubmit: "shell-new-submit",
     tipsOpen: "shell-tips-open",
     tips: "shell-tips",
+    away: "shell-away",
     installRow: "shell-install",
     installButton: "shell-install-button",
     updateRow: "shell-update",
