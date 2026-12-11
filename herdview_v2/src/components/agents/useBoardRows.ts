@@ -18,7 +18,7 @@ import { agentEntryOf, agentTitle } from "../../lib/client/agent-roster.ts";
 import { paneLabel } from "../../lib/client/pane-label.ts";
 import { paneName } from "../../ui/explorer/labels.ts";
 import { useT } from "../../lib/i18n.ts";
-import { dismissalKey } from "./agents-model.ts";
+import { dismissalKey, heldWhileRechecking } from "./agents-model.ts";
 
 export const DISMISSED_PREF = "s4.dismissed";
 
@@ -114,12 +114,18 @@ function entriesOfHost({ host, n, label, several, clock, t }: HostRowsInput): Bo
   const entries: BoardEntry[] = [];
   for (const terminal of state.terminals) {
     const openable = roster.openableKeys.has(terminal.key);
-    const rechecking = roster.recheckingKeys.has(terminal.key);
+    // The roster only re-checks blocked rows of a `revalidating` source; the inbox keeps every row of the last
+    // confirmed snapshot through a re-read (hc `events_lost` makes the source `stale`), so it never flashes empty.
+    const held = !openable && !roster.recheckingKeys.has(terminal.key)
+      && heldWhileRechecking(state.inventory[terminal.backend], state.status, groups.get(terminal.key)?.reachability);
+    const rechecking = roster.recheckingKeys.has(terminal.key) || held;
     if (!openable && !rechecking) continue;
     const waiting = roster.waitingKeys.has(terminal.key);
-    if (waiting && handled.has(dismissalKey(terminal))) continue;
+    // A handled wait stays hidden while its source is re-read too (the key carries the state and its question).
+    if (handled.has(dismissalKey(terminal))) continue;
     const base = rowOf(terminal, state.metaByKey[terminal.key], groups, clock, rechecking, t);
-    if (!isAgentRow(base)) continue;
+    // A held row is on the board only if it was an agent row before the re-read (a shell does not pop in).
+    if (!isAgentRow(held ? { ...base, rechecking: false } : base)) continue;
     entries.push({ hostId: host.id, host, terminal, row: several ? qualifiedRow(base, n, host, label) : base, waiting, openable });
   }
   return entries;

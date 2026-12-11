@@ -54,8 +54,17 @@ export function openTransport(url: string, token: string | null, handlers: Trans
     socket = ws;
     let admitted = false;
     let refused = false;
+    let opened = false;
     handshake = setTimeout(() => {
       if (socket !== ws || ready) return;
+      if (!opened) {
+        // The socket never opened (Firefox can hold a refused connection pending): nothing answered, nothing refused.
+        // Drop it and take the same backoff path as a closed socket; each attempt already waits the hello deadline.
+        socket = null;
+        ws.close();
+        retryLater("hello timeout (never opened)");
+        return;
+      }
       refused = true;
       set("offline", "Timed out waiting for adapter hello");
       ws.close(4001, "hello timeout");
@@ -71,6 +80,7 @@ export function openTransport(url: string, token: string | null, handlers: Trans
       if (socket === ws) handlers.onHello(value);
     };
     ws.onopen = () => {
+      if (socket === ws) opened = true;
       send(ws, encode({ t: "hello", ...(token ? { token } : {}) }));
     };
     ws.onmessage = (event) => {
@@ -107,10 +117,13 @@ export function openTransport(url: string, token: string | null, handlers: Trans
         set("offline", `${event.code}: ${event.reason || "refused"}`);
         return;
       }
-      attempts += 1;
-      retry = setTimeout(connect, Math.min(30_000, 500 * 2 ** Math.min(attempts, 6)));
-      set("reconnecting", `${event.code}`);
+      retryLater(`${event.code}`);
     };
+  };
+  const retryLater = (detail: string): void => {
+    attempts += 1;
+    retry = setTimeout(connect, Math.min(30_000, 500 * 2 ** Math.min(attempts, 6)));
+    set("reconnecting", detail);
   };
 
   connect();

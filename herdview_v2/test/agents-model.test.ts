@@ -1,7 +1,7 @@
 /* Phần thuần của màn Agents (ticket 08): kế hoạch trả lời ba kiểu, dấu "đã xử lý", thẻ quyết định. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { decisionOf, dismissalKey, planReply, REPLY_KINDS } from "../src/components/agents/agents-model.ts";
+import { decisionOf, dismissalKey, heldWhileRechecking, planReply, REPLY_KINDS } from "../src/components/agents/agents-model.ts";
 
 test("three reply kinds, in the composer's order", () => {
   assert.deepEqual([...REPLY_KINDS], ["shell", "text", "key"]);
@@ -38,4 +38,18 @@ test("a decision card carries the pane's own question and at most five quick rep
   assert.equal(card.task, "pi · Ecom");
   assert.equal(card.options?.length, 5);
   assert.equal(decisionOf({ key: "k", title: "t" }, [], "fallback").question, "fallback");
+});
+
+test("a source being re-read keeps the last confirmed rows as re-checking; a lost connection or an Offline machine does not", () => {
+  // hc `events_lost` makes the source stale at once while the connection stays up: the rows stay (the empty flash).
+  assert.equal(heldWhileRechecking("stale", "online", "Online"), true);
+  assert.equal(heldWhileRechecking("stale", "online", "Unverified"), true);
+  // A structural event: every row stays, not only the waiting ones the roster re-checks.
+  assert.equal(heldWhileRechecking("revalidating", "online", "Unverified"), true);
+  // Nothing to hold: a current source opens its rows; one never confirmed or gone has none to keep.
+  for (const inventory of ["current", "pending", "offline", "unavailable"] as const) assert.equal(heldWhileRechecking(inventory, "online", "Online"), false);
+  // The connection is down: that is the offline state, not a re-read.
+  for (const status of ["reconnecting", "offline", "connecting", "idle"] as const) assert.equal(heldWhileRechecking("stale", status, "Online"), false);
+  assert.equal(heldWhileRechecking("stale", "online", "Offline"), false, "a machine reported Offline");
+  assert.equal(heldWhileRechecking("stale", "online", undefined), false, "not in the roster (no id, or a source the host lacks)");
 });

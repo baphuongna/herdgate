@@ -16,6 +16,21 @@ const readOnly = process.argv[2] === "read";
 // The fake hc lists these panes on each terminal.list, so the suite can make the waiting pane stop and start waiting.
 const panes = PANES.map((pane) => ({ ...pane }));
 const stack = await agentsApp({ scope: readOnly ? "read" : "act", panes });
+// While `holdList` is set, hc answers terminal.list that much later: the resync's re-read stays open long enough to watch.
+let holdList = 0;
+const listNow = stack.hc.rpcHandler;
+stack.hc.rpcHandler = (method, params) =>
+  method === "terminal.list" && holdList > 0 ? delay(holdList).then(() => listNow(method, params)) : listNow(method, params);
+/** Counts the inbox rows on every DOM change and every frame until stopped: a row count of 0 at any moment is the flash. */
+const startSampling = (page) => page.eval((row, empty) => {
+  const samples = (window.__inboxSamples = []);
+  const take = () => samples.push({ rows: document.querySelectorAll(row).length, empty: document.querySelector(empty) !== null,
+    rechecking: [...document.querySelectorAll(row)].filter((el) => el.getAttribute("data-rechecking") === "true").length });
+  const observer = new MutationObserver(take);
+  observer.observe(document.body, { childList: true, subtree: true, attributes: true });
+  let frame = requestAnimationFrame(function tick() { take(); frame = requestAnimationFrame(tick); });
+  window.__stopInboxSamples = () => { observer.disconnect(); cancelAnimationFrame(frame); return samples; };
+}, id(A.row), id(A.empty));
 /** The pane's status changes on the host and the stream says so (events_lost: the page lists the terminals again). */
 const setWaiting = (waiting) => {
   panes[0] = { ...PANES[0], status: waiting ? PANES[0].status : { state: "working", app: "pi" } };
@@ -42,16 +57,31 @@ try {
     await delay(200);
     writeFileSync(new URL(`decision-1440-${mode}.png`, SHOTS), await page.screenshot());
   }
-  // The own answer survives the card unmounting (ticket 12 open item). An hc resync (events_lost) empties the inbox for a
-  // moment, so the card AND its panel unmount; the text came back empty when the question did.
+  // The own answer survives the card unmounting (ticket 12 open item). An hc resync (events_lost) makes hc uncertain: the rows
+  // stay (re-checking) but nothing waits openably, so the card AND its panel unmount; the text came back empty when the
+  // question did.
   await page.eval((sel) => {
     const input = document.querySelector(`${sel} form input`);
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "my own answer");
     input.dispatchEvent(new Event("input", { bubbles: true }));
   }, id(A.decision));
   assert.equal(await ownField(page), "my own answer", "own answer typed");
+  // Ticket 12 minor: the inbox keeps the last confirmed rows (re-checking) through the resync, never an empty frame.
+  await startSampling(page);
+  holdList = 1500;
   setWaiting(false);
   await page.until((s) => document.querySelector(s) === null, "no card while no pane waits", 8000, id(A.decision));
+  // The card leaves as soon as hc is uncertain; the rows stay, marked, until the held re-read confirms them.
+  await page.until((s) => document.querySelectorAll(s).length === 3 && document.querySelector(`${s}[data-rechecking]`) === null,
+    "the re-read confirms the rows", 8000, id(A.row));
+  await delay(300);
+  holdList = 0;
+  const samples = await page.eval(() => window.__stopInboxSamples());
+  assert.ok(samples.length > 20, `the resync was sampled (${samples.length} samples)`);
+  assert.equal(samples.filter((sample) => sample.rows === 0 || sample.empty).length, 0,
+    `the inbox never shows zero rows across an events_lost resync: ${JSON.stringify(samples.filter((x) => x.rows !== 3).slice(0, 5))}`);
+  assert.ok(samples.some((sample) => sample.rechecking === 3), "while hc is re-read the held rows are marked as re-checking");
+  assert.equal(samples.at(-1).rechecking, 0, "the confirmed snapshot clears the mark");
   setWaiting(true);
   await waitFor(page, id(A.decision), 8000);
   assert.equal(await ownField(page), "my own answer", "the own answer survives the card unmounting");
