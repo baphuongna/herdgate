@@ -761,3 +761,15 @@ Owner's answers: (2) O2 heap is read as the **first visit**, close to v1; (3) **
 - **Still open:** xterm's run-time `<style>` sheets under the Gateway's CSP (owner to choose `style-src-elem
   'unsafe-inline'` for export documents or accept it); `share` on a real device; the local-bridge address typed into the
   form is not kept across a reload.
+
+### 2026-12-11 — inline styles allowed on the export's documents (owner decision)
+
+The Gateway's CSP for a static-export root's HTML documents now reads `style-src 'self'; style-src-elem 'self'
+'unsafe-inline'; style-src-attr 'unsafe-inline'`, the level herdview's own servers already run at (`style-src 'self'
+'unsafe-inline'`). Reason: xterm draws its theme, ANSI colours, cursor and cell sizes through `<style>` elements it
+creates and rewrites at run time; it has no nonce option and the content changes, so no hash fits. Unchanged:
+`script-src` (self plus per-document hashes), `default-src`/`img-src`/`connect-src`, and `src/web`'s exact base policy;
+so injected CSS can neither run code nor load from another origin. Root `node --test test/static-export.test.ts
+test/web.test.ts test/web-admin.test.ts`: 35 pass. `verify.mjs --only cloud,fleet`: pass; `cloud` now asserts 0 CSP
+violations, all three xterm sheets carrying rules, ANSI red drawn in colour (`rgb(255, 123, 112)` against the plain
+`rgb(228, 220, 207)`) and a filled cursor, through the real Gateway. Shots `cloud-terminal-{1440,390}` retaken.

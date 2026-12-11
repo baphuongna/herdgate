@@ -45,11 +45,12 @@ const file = (dir: string, path: string): string | undefined => {
   return hit ? relative(dir, hit.filePath!).split("\\").join("/") : undefined;
 };
 const csp = (dir: string, path: string): string => resolveStatic(dir, path, { root: dir })!.headers["content-security-policy"];
-/** An export document's policy: its own script hashes, and style attributes (only attributes) allowed. */
+/** An export document's policy: its own script hashes, and inline styles (elements and attributes) allowed. */
 const DOC = (hashes: string[] = []): string => cspFor(hashes, { styleAttributes: true });
 const DOC_BASE = DOC();
-/** The script and `<style>` element directives stay strict: only `style-src-attr` may say unsafe-inline. */
-const strict = (policy: string): boolean => !/(script-src|style-src)\s[^;]*unsafe-inline/.test(policy) && !/unsafe-eval|\*/.test(policy);
+/** Scripts and the base `style-src` stay strict: only `style-src-elem` / `style-src-attr` may say unsafe-inline. */
+const strict = (policy: string): boolean => !/(script-src|style-src|default-src|img-src|connect-src)\s[^;]*unsafe-inline/.test(policy) && !/unsafe-eval|\*/.test(policy)
+  && /img-src 'self' data:;/.test(policy) && /default-src 'self';/.test(policy);
 
 test("static export: extensionless paths map to <path>.html, / to index.html", () => {
   withExport((dir) => {
@@ -124,8 +125,8 @@ test("static export: each document's CSP carries its own inline-script hashes, c
     assert.equal(csp(dir, "/_next/a.js"), CSP, "non-HTML files carry the base policy");
     for (const path of ["/", "/insights", "/machines/abc"]) {
       const policy = csp(dir, path);
-      assert.ok(strict(policy), `${path}: scripts and <style> never loosened: ${policy}`);
-      assert.match(policy, /style-src 'self'; style-src-attr 'unsafe-inline';/, `${path}: style attributes only`);
+      assert.ok(strict(policy), `${path}: scripts and the base style-src never loosened: ${policy}`);
+      assert.match(policy, /style-src 'self'; style-src-elem 'self' 'unsafe-inline'; style-src-attr 'unsafe-inline';/, `${path}: inline styles, not scripts`);
       assert.match(policy, /manifest-src 'self'/, `${path}: manifest-src kept`);
       assert.ok(!csp(dir, "/").includes(sha(INSIGHTS_SCRIPT)), "a document never gets another document's hash");
     }
@@ -161,7 +162,7 @@ test("static export: inlineScriptHashes matches the browser's model", () => {
   assert.deepEqual(inlineScriptHashes(`<script>a</script><script type="module">a</script><script src="/x.js">b</script>`), [sha("a")]);
   assert.deepEqual(inlineScriptHashes("<p>no scripts</p>"), []);
   assert.equal(cspFor([]), CSP);
-  assert.equal(cspFor([], { styleAttributes: true }), CSP.replace("style-src 'self';", "style-src 'self'; style-src-attr 'unsafe-inline';"));
+  assert.equal(cspFor([], { styleAttributes: true }), CSP.replace("style-src 'self';", "style-src 'self'; style-src-elem 'self' 'unsafe-inline'; style-src-attr 'unsafe-inline';"));
 });
 
 test("static: the v1 PWA (src/web) and a root with no inline scripts keep exactly the old CSP", () => {

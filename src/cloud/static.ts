@@ -89,15 +89,18 @@ export function inlineScriptHashes(html: string): string[] {
 
 /**
  * The CSP with a document's own inline-script hashes added to `script-src`, and to nothing else.
- * `styleAttributes` (a static export's documents only, owner decision 2026-12-11): React writes `style="…"` attributes
- * into prerendered HTML (the base toaster, the design-system pages), which `style-src 'self'` blocks. CSP3's
- * `style-src-attr 'unsafe-inline'` allows those attributes and nothing else: `<style>` elements stay governed by
- * `style-src 'self'`, and scripts are untouched.
+ * `styleAttributes` (a static export's documents only, owner decisions 2026-12-11): inline styles are allowed, scripts are
+ * not. React writes `style="…"` attributes into prerendered HTML (the base toaster, the design-system pages), and xterm
+ * draws its theme, ANSI colours, cursor and cell sizes through `<style>` elements it creates and rewrites at run time
+ * (no nonce option, content changes, so no hash fits); `style-src 'self'` blocked both. CSP3's `style-src-attr` and
+ * `style-src-elem` 'unsafe-inline' allow them, the level herdview's own servers already run at. `script-src` (self plus
+ * per-document hashes), `img-src`, `font-src` (via default-src) and `connect-src` are unchanged, so injected CSS can
+ * neither run code nor load from another origin. `src/web` (no export root) keeps the exact base policy.
  */
 export function cspFor(hashes: readonly string[] = [], { styleAttributes = false }: { styleAttributes?: boolean } = {}): string {
   const valid = hashes.filter((h) => HASH_SOURCE.test(h));
   let csp = valid.length === 0 ? CSP : CSP.replace("script-src 'self'", `script-src 'self' ${valid.join(" ")}`);
-  if (styleAttributes) csp = csp.replace("style-src 'self';", "style-src 'self'; style-src-attr 'unsafe-inline';");
+  if (styleAttributes) csp = csp.replace("style-src 'self';", "style-src 'self'; style-src-elem 'self' 'unsafe-inline'; style-src-attr 'unsafe-inline';");
   return csp;
 }
 

@@ -84,11 +84,14 @@ try {
   const served = await fetch(`${cloud.base}/machines`);
   assert.equal(served.status, 200);
   const csp = served.headers.get("content-security-policy") ?? "";
-  assert.match(csp, /style-src 'self';/, "the Gateway's own CSP: style-src 'self' for sheets");
-  // The owner's narrow change (hv2/backlog, "feat(cloud): allow style attributes"): `style-src-attr 'unsafe-inline'` for an
-  // export root. Style ATTRIBUTES only: `<style>` elements and scripts stay strict. Measured either way below.
-  const attrsAllowed = /style-src-attr 'unsafe-inline'/.test(csp);
-  assert.doesNotMatch(csp.replace("style-src-attr 'unsafe-inline'", ""), /unsafe-inline/, "nothing else loosened");
+  assert.match(csp, /style-src 'self';/, "the Gateway's own CSP: style-src 'self' as the base");
+  // The owner's decisions (2026-12-11) for an export root: inline styles allowed (`style-src-elem` for xterm's run-time
+  // sheets, `style-src-attr` for React's style attributes), scripts not. Nothing else may say unsafe-inline.
+  assert.match(csp, /style-src-elem 'self' 'unsafe-inline';/, "<style> elements allowed on an export document");
+  assert.match(csp, /style-src-attr 'unsafe-inline';/, "style attributes allowed on an export document");
+  const attrsAllowed = true;
+  assert.doesNotMatch(csp.replace("style-src-elem 'self' 'unsafe-inline'", "").replace("style-src-attr 'unsafe-inline'", ""), /unsafe-inline|unsafe-eval/, "nothing else loosened");
+  assert.match(csp, /img-src 'self' data:;/, "injected CSS cannot load from another origin");
   assert.match(csp, /script-src 'self' 'sha256-/, "per-document script hashes (O7)");
 
   browser = await firefox();
@@ -194,7 +197,7 @@ try {
   await shot(phone, "cloud-terminal-390");
 
   // (f) What the Gateway's CSP blocked, counted from Firefox's console (one line per blocked attribute or sheet), and
-  // what each block visibly does. Not loosened here: recorded for the owner (ticket 12).
+  // what each block would visibly do; with the owner's inline-style decision there are none.
   const lines = [...page.err(), ...phone.err()];
   const attr = lines.filter((line) => CSP_ATTR.test(line));
   const elem = lines.filter((line) => CSP_ELEM.test(line));
@@ -213,7 +216,10 @@ try {
   }
   assert.equal(toaster.position === "fixed", attr.length === 0, "the toaster is fixed exactly when its inline style was not blocked");
   assert.equal(look.blocked === 0, elem.length === 0, "xterm's sheets apply exactly when none was blocked");
-  if (look.blocked > 0) assert.equal(look.red, look.plain, "with xterm's sheets blocked, ANSI colour falls back to the plain ink");
+  assert.equal(elem.length, 0, "no <style> element blocked: xterm's sheets apply");
+  assert.ok(look.sheets > 0 && look.blocked === 0, `xterm's sheets all carry rules: ${JSON.stringify(look)}`);
+  assert.notEqual(look.red, look.plain, "ANSI red is drawn in colour, not the plain ink");
+  assert.ok(look.cursor && look.cursor !== "rgba(0, 0, 0, 0)", `the cursor is filled: ${look.cursor}`);
   assert.deepEqual(other, [], "no other page error");
   console.log("cloud ok");
 } finally {
