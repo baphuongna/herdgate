@@ -218,7 +218,19 @@ type Pending = {
   probe?: { key: string; t0: number };
 };
 type HealthWaiter = { resolve(samples: HealthSample[]): void; reject(error: Error): void; timer: ReturnType<typeof setTimeout> };
-type Stream = { handlers: AttachHandlers; nextSeq: number; streamId: string; ready: boolean; timer?: ReturnType<typeof setTimeout> };
+type Stream = {
+  handlers: AttachHandlers; nextSeq: number; streamId: string; ready: boolean; timer?: ReturnType<typeof setTimeout>;
+  /** The highest seq drawn but not yet acknowledged, and the timer that will send it (ACK_COALESCE_MS). */
+  ackSeq?: number; ackTimer?: ReturnType<typeof setTimeout>;
+};
+/**
+ * herdview_v2 ticket 12 (owner-approved change to a Q6-frozen file, 2026-12-11): `attach.ack` is cumulative (adapter/core.ts
+ * `ack(seq)` releases every chunk up to seq), so acks are gathered and the highest seq leaves at most once per this window.
+ * One ack per drawn chunk made a held key two frames per repeat (input + the echo's ack), which crossed the bridge's
+ * 60 msg/s gate at ~30 Hz and dropped the socket (measured: 39 of 320 keys lost at 40 Hz). The flow-control window is
+ * 1 MiB, so a 100 ms delay costs throughput nothing a terminal can notice.
+ */
+export const ACK_COALESCE_MS = 100;
 /** O8-3b rule 1: what one task typed into one live stream while it waited for the task to end. Pieces keep their call order and are never split. */
 type PendingInput = { id: string; parts: { bytes: Uint8Array; chars: number }[] };
 
@@ -936,7 +948,14 @@ export class Session {
     }
     return {
       ack: (seq) => {
-        if (current()) this.#send({ ...target, kind: "attach.ack", seq });
+        if (!current()) return;
+        stream.ackSeq = Math.max(stream.ackSeq ?? -1, seq);
+        stream.ackTimer ??= setTimeout(() => {
+          stream.ackTimer = undefined;
+          const latest = stream.ackSeq;
+          stream.ackSeq = undefined;
+          if (latest !== undefined && current()) this.#send({ ...target, kind: "attach.ack", seq: latest });
+        }, ACK_COALESCE_MS);
       },
       resize: (cols, rows) => {
         if (this.canAct && current() && stream.ready) this.#send({ ...target, kind: "attach.resize", cols, rows });
@@ -963,6 +982,8 @@ export class Session {
         if (!current()) return;
         clearTimeout(stream.timer);
         this.#controllers.delete(id);
+        clearTimeout(stream.ackTimer);
+        stream.ackTimer = undefined;
         // O8-3b: closing is the caller's own decision — what was typed but not yet sent goes with the stream, unsent.
         this.#input.delete(stream);
         this.#send({ ...target, kind: "attach.close" });

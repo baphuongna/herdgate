@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
-import { Session, paneMoveOutcome } from "../src/lib/client/session.ts";
+import { ACK_COALESCE_MS, Session, paneMoveOutcome } from "../src/lib/client/session.ts";
 import type { TransportHandlers, TransportStatus } from "../src/lib/client/transport.ts";
 import { paneReadsFor } from "../src/lib/client/workbench-reads.ts";
 import { decodeBase64, encodeBase64, LIMITS, type DevicePayload, type Hello, type Rpc } from "../src/lib/protocol/hv.ts";
@@ -406,7 +406,10 @@ test("read scope receives and acknowledges UTF-8 chunks but never sends resize/i
   link.hello.backends.find((b) => b.backend === "tui")!.nativeTerminal = true;
   session.attach(session.terminal("tui:p0")!, { onChunk: assert.fail, onEnd: (reason) => end.push(reason) });
   assert.match(end[0] ?? "", /not available for this terminal/);
-  assert.deepEqual(link.wire.map((p) => p.kind), ["attach.open", "attach.ack", "attach.ack", "attach.ack"]);
+  // Acks are cumulative and gathered (ACK_COALESCE_MS): three chunks drawn in one burst leave as one ack of the highest seq.
+  assert.deepEqual(link.wire.map((p) => p.kind), ["attach.open"]);
+  await new Promise((resolve) => setTimeout(resolve, ACK_COALESCE_MS + 20));
+  assert.deepEqual(link.wire.map((p) => [p.kind, p.seq]), [["attach.open", undefined], ["attach.ack", 2]]);
 });
 
 test("same-socket reopen drops old or untagged data and ends without losing the new chunk zero", async (t) => {
@@ -430,6 +433,7 @@ test("same-socket reopen drops old or untagged data and ends without losing the 
   assert.notEqual(streamId, oldId);
   retired.ack(0);
   controller.ack(0);
+  await new Promise((resolve) => setTimeout(resolve, ACK_COALESCE_MS + 20));
   assert.deepEqual(link.wire.filter((p) => p.kind === "attach.ack"), [{ ...base, streamId, kind: "attach.ack", seq: 0 }]);
   link.push({ ...base, kind: "attach.end", streamId, reason: "reopened" });
   assert.deepEqual(ends, ["reopened"]); // even a same-device replacement must end this exact lifetime
