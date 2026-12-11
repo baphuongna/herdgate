@@ -81,59 +81,78 @@ function useFleetTick(hostList: readonly HostSession[]): void {
   }, [hostList]);
 }
 
+/** Gives the host a clock that advances only when its session state object changed. */
+function keptClockOf(clocks: Map<string, { state: SessionState; clock: Clock }>, host: HostSession, state: SessionState, snapshotAt: number): Clock {
+  let kept = clocks.get(host.id);
+  if (kept?.state !== state) {
+    kept = {
+      state,
+      clock: advanceClock(kept?.clock ?? emptyClock(), {
+        at: snapshotAt,
+        inventory: state.inventory,
+        terminals: state.terminals.map((terminal) => ({ key: terminal.key, backend: terminal.backend, status: terminal.status })),
+      }, Date.now()),
+    };
+    clocks.set(host.id, kept);
+  }
+  return kept.clock;
+}
+
+/** With several hosts each row carries its host number and name, so equal pane keys never collide. */
+function qualifiedRow(base: AgentRowInput, n: number, host: HostSession, label: string): AgentRowInput {
+  return { ...base, key: `${n}:${base.key}`, machineId: `${host.id}::${base.machineId}`, machineLabel: [label, base.machineLabel].filter((part) => part !== "").join(" › ") };
+}
+
+interface HostRowsInput { host: HostSession; n: number; label: string; several: boolean; clock: Clock; t: Translate }
+
+/** The entries of one host that has a first snapshot. */
+function entriesOfHost({ host, n, label, several, clock, t }: HostRowsInput): BoardEntry[] {
+  const state = host.getState();
+  const roster = buildRoster(state);
+  const handled = new Set(host.prefs.getPref<string[]>(DISMISSED_PREF, []));
+  const groups = new Map(roster.groups.flatMap((group) => group.terminals.map((terminal) => [terminal.key, group] as const)));
+  const entries: BoardEntry[] = [];
+  for (const terminal of state.terminals) {
+    const openable = roster.openableKeys.has(terminal.key);
+    const rechecking = roster.recheckingKeys.has(terminal.key);
+    if (!openable && !rechecking) continue;
+    const waiting = roster.waitingKeys.has(terminal.key);
+    if (waiting && handled.has(dismissalKey(terminal))) continue;
+    const base = rowOf(terminal, state.metaByKey[terminal.key], groups, clock, rechecking, t);
+    if (!isAgentRow(base)) continue;
+    entries.push({ hostId: host.id, host, terminal, row: several ? qualifiedRow(base, n, host, label) : base, waiting, openable });
+  }
+  return entries;
+}
+
+/** D14: offline only when no host is connected, or every host is down or reconnecting. */
+function isFleetOffline(hosts: readonly HostSession[]): boolean {
+  const connected = hosts.filter((host) => host.getState().status !== "offline" || host.getState().snapshotAt !== null);
+  return connected.length === 0 || hosts.every((host) => { const s = host.getState().status; return s === "offline" || s === "reconnecting"; });
+}
+
 export function useBoardRows(): BoardRows {
   const { t } = useT();
   const fleet = useHosts();
   useFleetTick(fleet.hosts);
   const clocks = useRef(new Map<string, { state: SessionState; clock: Clock }>()).current;
 
-  return (() => {
-    const several = fleet.hosts.length > 1;
-    const hostList: BoardHost[] = fleet.hosts.map((host) => ({
-      id: host.id,
-      label: hostLabelOf(host, t("explorer4.localHost")),
-      online: host.getState().status === "online",
-    }));
-    const entries: BoardEntry[] = [];
-    fleet.hosts.forEach((host, n) => {
-      const state = host.getState();
-      if (state.snapshotAt === null) return;
-      let kept = clocks.get(host.id);
-      if (kept?.state !== state) {
-        kept = {
-          state,
-          clock: advanceClock(kept?.clock ?? emptyClock(), {
-            at: state.snapshotAt,
-            inventory: state.inventory,
-            terminals: state.terminals.map((terminal) => ({ key: terminal.key, backend: terminal.backend, status: terminal.status })),
-          }, Date.now()),
-        };
-        clocks.set(host.id, kept);
-      }
-      const roster = buildRoster(state);
-      const handled = new Set(host.prefs.getPref<string[]>(DISMISSED_PREF, []));
-      const groups = new Map(roster.groups.flatMap((group) => group.terminals.map((terminal) => [terminal.key, group] as const)));
-      const label = hostList[n]!.label;
-      for (const terminal of state.terminals) {
-        const openable = roster.openableKeys.has(terminal.key);
-        const rechecking = roster.recheckingKeys.has(terminal.key);
-        if (!openable && !rechecking) continue;
-        const waiting = roster.waitingKeys.has(terminal.key);
-        if (waiting && handled.has(dismissalKey(terminal))) continue;
-        const base = rowOf(terminal, state.metaByKey[terminal.key], groups, kept.clock, rechecking, t);
-        if (!isAgentRow(base)) continue;
-        const row: AgentRowInput = several
-          ? { ...base, key: `${n}:${base.key}`, machineId: `${host.id}::${base.machineId}`, machineLabel: [label, base.machineLabel].filter((part) => part !== "").join(" › ") }
-          : base;
-        entries.push({ hostId: host.id, host, terminal, row, waiting, openable });
-      }
-    });
-    const connected = fleet.hosts.filter((host) => host.getState().status !== "offline" || host.getState().snapshotAt !== null);
-    return {
-      entries,
-      hosts: hostList,
-      confirmed: fleet.hosts.some((host) => host.getState().snapshotAt !== null),
-      offline: connected.length === 0 || fleet.hosts.every((host) => { const s = host.getState().status; return s === "offline" || s === "reconnecting"; }),
-    };
-  })();
+  const several = fleet.hosts.length > 1;
+  const hostList: BoardHost[] = fleet.hosts.map((host) => ({
+    id: host.id,
+    label: hostLabelOf(host, t("explorer4.localHost")),
+    online: host.getState().status === "online",
+  }));
+  const entries = fleet.hosts.flatMap((host, n) => {
+    const state = host.getState();
+    if (state.snapshotAt === null) return [];
+    const clock = keptClockOf(clocks, host, state, state.snapshotAt);
+    return entriesOfHost({ host, n, label: hostList[n]!.label, several, clock, t });
+  });
+  return {
+    entries,
+    hosts: hostList,
+    confirmed: fleet.hosts.some((host) => host.getState().snapshotAt !== null),
+    offline: isFleetOffline(fleet.hosts),
+  };
 }
