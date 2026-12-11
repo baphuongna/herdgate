@@ -23,7 +23,7 @@ conditions, and nothing else counts:
       Catalog/Source, Lab, pairing, the PWA, and no private asset cached (it needs 06, 09, 10 and 11)
 - [x] every `ok` row has a rerunnable command in its commit
 - [x] the seven load-sensitive suites were each run **alone**, and those results are what is reported
-- [ ] the three real-fixture suites ran against real herdr / hc, and `ime` ran in Chrome
+- [x] the three real-fixture suites ran against real herdr / hc, and `ime` ran in Chrome (real suites: Linux, 2026-12-11, see Comments)
 - [x] `verify` result printed with its duration; if any suite is red, it is named and explained, not
       averaged away
 
@@ -284,3 +284,35 @@ Left open:
   do not exist for that id; Next then falls back to a full load (not verified in a browser).
 - The `cloud` row stays `todo`: pairing and cloud terminals through the Gateway in a browser were not run (no browser suite
   on this machine for this job).
+
+### 2026-12-11 — the three real-fixture suites on Linux (`terminal-real`, `terminal-native`, `terminal-pi`)
+
+Written for v2 against its own DOM (`scripts/testids.ts` keys, xterm's own rows, the frozen attach layer's
+`data-native-lease`), with nothing taken from v1's suites but the jobs: `test/ui/terminal-real-firefox.mjs`,
+`terminal-native-firefox.mjs`, `terminal-pi-firefox.mjs`, three `fixture: "real"` rows in `test/ui/manifest.json`, and
+`startRealApp` in `test/helpers.ts` (the `startApp` wiring with `buildCore` over the fixture's sockets, nothing discovered;
+the suites point `XDG_*` at the fixture so the adapter's own `herdr` reads never see the user's config).
+
+Run: `cd herdview_v2 && FIREFOX_BIN=/usr/bin/firefox HV_HC_BIN=hc node scripts/verify.mjs --out <dir> --real --only
+terminal-real,terminal-native,terminal-pi --concurrency 1`. Linux, Herdr 0.9.5, hc 0.1.21, pi-tui 1.9.0, Firefox 152.0.3.
+Three runs in a row, all PASS, each fixture stopped with 0 leftover tabs:
+
+| suite | status | time |
+|---|---|---|
+| terminal-real | pass | 33 s |
+| terminal-native | pass | 12-17 s |
+| terminal-pi | pass | 8 s |
+
+What each proves is in the matrix rows. No product bug was found. Findings, each written into its row rather than faked:
+- v2 has no rename control for a pane or a tab (`renameLevel` exists in the session; no screen calls it). Not proven.
+- v2 draws Herdr's split at 390 px as at 1440 (v1 showed one pane on a phone).
+- Pressing the divider takes the focus to it (a focusable separator for the arrow keys), so the leased pane is observed
+  after a drag until the user clicks it again.
+- Closing the selected pane of a split selects Herdr's focused pane, which can be in another tab (frozen `session.ts`,
+  identical to v1); the suite goes back to the tab as a user would.
+- Coming back to a hidden tab whose terminal still has the keyboard leases the pane again (frozen `attach.ts`'s
+  `visibilitychange` rule, identical to v1; v1's suite asserted the opposite and passed only because its focus had moved).
+- Test pacing, not product: BiDi presses keys far faster than a person, and each key into a native pane is an input frame
+  plus the acks of its echo. Unpaced, a 40-character line tripped the bridge's 60 msg/s gate (`1008 rate`) and the page
+  reconnected as a new device. The suites type at 60 ms a key. Whether a held key's auto-repeat (about 30 a second, so
+  about 60 messages a second with acks) can reach the gate on a real device was not measured.

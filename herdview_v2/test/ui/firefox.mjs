@@ -197,6 +197,10 @@ export async function firefox({ pointer, preset, acceptInsecureCerts = false } =
       const key = (value) => command("input.performActions", {
         context, actions: [{ type: "key", id: "hv-key", actions: [{ type: "keyDown", value }, { type: "keyUp", value }] }],
       });
+      /** Real keys held together, released in reverse (`chord("", "")` is Shift+PageUp). */
+      const chord = (...values) => command("input.performActions", {
+        context, actions: [{ type: "key", id: "hv-key", actions: [...values.map((value) => ({ type: "keyDown", value })), ...values.reverse().map((value) => ({ type: "keyUp", value }))] }],
+      });
       /** Bring another tab to the front: this page hides and loses focus the way a user switching tabs does. */
       const away = async () => {
         const other = (await command("browsingContext.create", { type: "tab" })).context;
@@ -204,7 +208,7 @@ export async function firefox({ pointer, preset, acceptInsecureCerts = false } =
         return other;
       };
       const back = (other) => command("browsingContext.close", { context: other }).then(() => command("browsingContext.activate", { context }));
-      return { eval: evalFn, until, click, textClick, navigate, viewport, drag, hover, clickAt, wheel, key, away, back,
+      return { eval: evalFn, until, click, textClick, navigate, viewport, drag, hover, clickAt, wheel, key, chord, away, back,
         /** A PNG of the viewport, as a Buffer. */
         screenshot: async () => Buffer.from((await command("browsingContext.captureScreenshot", { context, origin: "viewport" })).data, "base64"),
         err: () => errors.filter((error) => error.source?.context === context)

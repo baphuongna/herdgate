@@ -255,3 +255,49 @@ export async function startApp({ fixture = "fake", dir, seed, seedTui, scope = "
     },
   };
 }
+
+/** What `startRealApp` hands back: the app over the real adapter, and how to stop it. */
+export interface StartedRealApp {
+  readonly url: string;
+  readonly port: number;
+  close(): Promise<void>;
+}
+
+/**
+ * Matrix rows `terminal-real`, `terminal-native`, `terminal-pi` (ticket 12): the same wiring as `startApp`, but the
+ * core is `buildCore` over the REAL sockets of a disposable `/tmp/hv-real.*` fixture (`scripts/verify.mjs --real`
+ * brings it up). Nothing is discovered: every socket and the Herdr executable are given, so a live session is never
+ * touched. `tuiTerminalBin` turns native Herdr panes on (v2 draws a Herdr pane only natively).
+ */
+export async function startRealApp({ hcSocketPath, tuiSocketPath, tuiTerminalBin, backends, dir, log }: {
+  hcSocketPath?: string | null; tuiSocketPath?: string | null; tuiTerminalBin?: string; backends?: ("hc" | "tui")[]; dir?: string; log?: (line: string) => void;
+}): Promise<StartedRealApp> {
+  const root = dir ?? fileURLToPath(new URL("../", import.meta.url));
+  const [{ createApp }, { buildCore }, { createBridge }] = await Promise.all([
+    import("../server/app-handler.ts"),
+    import("../adapter/index.ts"),
+    import("../server/bridge.ts"),
+  ]);
+  const app = await createApp({ dir: root, dev: false });
+  const core = buildCore({
+    ...(backends ? { backends } : {}),
+    hcSocketPath: hcSocketPath ?? null,
+    tuiSocketPath: tuiSocketPath ?? null,
+    ...(tuiTerminalBin ? { tuiTerminalBin } : {}),
+    ...(log ? { log } : {}),
+  });
+  const bridge = createBridge({ core, handler: app.handler, scope: "act", token: null, loopback: true });
+  bridge.server.listen(0, "127.0.0.1");
+  await once(bridge.server, "listening");
+  const { port } = bridge.server.address() as AddressInfo;
+  return {
+    url: `http://127.0.0.1:${port}`,
+    port,
+    async close() {
+      const closed = once(bridge.server, "close");
+      bridge.close();
+      await closed;
+      await app.close();
+    },
+  };
+}
