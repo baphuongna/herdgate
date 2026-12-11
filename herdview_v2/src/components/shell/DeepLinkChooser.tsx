@@ -25,11 +25,9 @@ const WHY: Readonly<Record<DeepLinkAsk["reason"], MessageKey>> = {
   "unknown-host": "link.why.unknown",
 };
 
-export function DeepLinkChooser() {
-  const { t } = useT();
-  const router = useRouter();
+/** Theo dõi hash của URL: link mơ hồ thì giữ câu hỏi, đổi hash thì bỏ câu hỏi cũ và theo link mới. */
+function useDeepLinkAsk(): [DeepLinkAsk | null, (ask: DeepLinkAsk | null) => void] {
   const [ask, setAsk] = useState<DeepLinkAsk | null>(null);
-
   useEffect(() => {
     const follow = (): (() => void) => {
       const link = parseDeepLink(window.location.hash);
@@ -41,11 +39,33 @@ export function DeepLinkChooser() {
     window.addEventListener("hashchange", onHash);
     return () => { window.removeEventListener("hashchange", onHash); stop(); };
   }, []);
+  return [ask, setAsk];
+}
 
+function AskBody({ ask, onPick }: { ask: DeepLinkAsk; onPick: (ref: PaneRef) => void }) {
+  const { t } = useT();
   const nameOf = (id: string): string => {
     const host = hosts.get(id);
     return host ? hostLabelOf(host, t("explorer4.localHost")) : id;
   };
+  return (
+    <div className="flex flex-col gap-3 text-sm">
+      <p>{t(WHY[ask.reason], { host: ask.matched.map(nameOf).join(", ") })}</p>
+      <ul className="flex flex-col gap-1">
+        {ask.candidates.map((ref) => (
+          <li key={`${ref.host}:${ref.key}`}>
+            <Button variant="secondary" size="sm" className="w-full justify-start pointer-coarse:min-h-11" onClick={() => onPick(ref)}>{nameOf(ref.host)}</Button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+export function DeepLinkChooser() {
+  const { t } = useT();
+  const router = useRouter();
+  const [ask, setAsk] = useDeepLinkAsk();
   const pick = (ref: PaneRef): void => {
     setAsk(null);
     hosts.setActive(ref.host);
@@ -61,18 +81,7 @@ export function DeepLinkChooser() {
       closeLabel={t("common.close")}
       data-testid={TESTID.shell.linkChooser}
     >
-      {ask ? (
-        <div className="flex flex-col gap-3 text-sm">
-          <p>{t(WHY[ask.reason], { host: ask.matched.map(nameOf).join(", ") })}</p>
-          <ul className="flex flex-col gap-1">
-            {ask.candidates.map((ref) => (
-              <li key={`${ref.host}:${ref.key}`}>
-                <Button variant="secondary" size="sm" className="w-full justify-start pointer-coarse:min-h-11" onClick={() => pick(ref)}>{nameOf(ref.host)}</Button>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
+      {ask ? <AskBody ask={ask} onPick={pick} /> : null}
     </Dialog>
   );
 }
