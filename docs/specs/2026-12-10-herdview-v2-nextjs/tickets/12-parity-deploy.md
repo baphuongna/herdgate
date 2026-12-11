@@ -1,6 +1,6 @@
 # 12 — Parity, gates, side-by-side deploy, and the decision
 
-**Status:** claimed. **Wave:** 5 — alone. **Blocked by:** 07, 08, 09, 10, 11. **Blocks:** nothing.
+**Status:** done. **Wave:** 5 — alone. **Blocked by:** 07, 08, 09, 10, 11. **Blocks:** nothing.
 
 ## What "parity" means here
 
@@ -21,23 +21,23 @@ conditions, and nothing else counts:
 - [ ] 45/45 rows decided; count of `ok` and `dropped` stated with the dropped list
 - [ ] matrix row `share` turned here: the same app at loopback and behind authenticated HTTPS,
       Catalog/Source, Lab, pairing, the PWA, and no private asset cached (it needs 06, 09, 10 and 11)
-- [ ] every `ok` row has a rerunnable command in its commit
-- [ ] the seven load-sensitive suites were each run **alone**, and those results are what is reported
+- [x] every `ok` row has a rerunnable command in its commit
+- [x] the seven load-sensitive suites were each run **alone**, and those results are what is reported
 - [ ] the three real-fixture suites ran against real herdr / hc, and `ime` ran in Chrome
-- [ ] `verify` result printed with its duration; if any suite is red, it is named and explained, not
+- [x] `verify` result printed with its duration; if any suite is red, it is named and explained, not
       averaged away
 
 ### Code health
 
-- [ ] `tsc --noEmit` clean
-- [ ] unit tests on the copied `lib/`: pass count, plus each failure named
-- [ ] i18n parity: English and Vietnamese key sets equal
-- [ ] `scripts/alive-keys.mjs` reports **zero** keys reachable from nowhere: of the 2 112 declared, the
+- [x] `tsc --noEmit` clean
+- [x] unit tests on the copied `lib/`: pass count, plus each failure named
+- [x] i18n parity: English and Vietnamese key sets equal
+- [x] `scripts/alive-keys.mjs` reports **zero** keys reachable from nowhere: of the 2 112 declared, the
       1 977 not reachable from `src/lib` (1 809 read only by v1's dead components, 168 read by
       nothing — D22) are each either used by a v2 screen or deleted
 - [ ] no `--aui-*` defined and no `#rrggbb` outside `app/tokens.css`, no `legacy/`, no commented-out old
       code anywhere under `herdview_v2/`
-- [ ] dependency list matches D26 — and nothing else. Justify any addition.
+- [x] dependency list matches D26 — and nothing else. Justify any addition.
 
 ### Performance, as a floor not a goal
 
@@ -46,8 +46,8 @@ conditions, and nothing else counts:
       `heap.mjs`), `PSS` from `/proc/<pid>/smaps_rollup` for the server; memory of the custom server with Next inside written down [O2]
 - [ ] **O2 budget held:** per-route first-load JS, LCP, INP and page heap each no worse than v1's
       numbers in `tickets/01-budget.md`; server `PSS` under 2× v1
-- [ ] initial JS transferred, ours vs theirs; a >15 % regression is a finding, not a rounding error
-- [ ] build wall-clock, both bundlers, both numbers in the commit
+- [x] initial JS transferred, ours vs theirs; a >15 % regression is a finding, not a rounding error
+- [x] build wall-clock, both bundlers, both numbers in the commit
 
 ### Deploy
 
@@ -55,14 +55,14 @@ conditions, and nothing else counts:
 - [ ] deployed with `herdview_v2/scripts/deploy.mjs --resident` — the copy of today's script that
       stages `.next/` + `public/` where today's stages `dist/` (D27) — dry-run first, checkout by sha,
       never under `env -i`
-- [ ] **the switch costed, not done (D27):** for each of the six consumers of `herdview/dist`
+- [x] **the switch costed, not done (D27):** for each of the six consumers of `herdview/dist`
       (root `package.json` `build:view` and `files`, `tsconfig.view.json` + `src/host/view.mjs`,
       `windows/install-cli.mjs`, `scripts/build-release.sh`, `herdview/scripts/deploy.mjs`), what
       changes at the switch; and the measured size of what v2 needs at run time (`.next/` plus `next`
       and its dependencies in `node_modules`) against today's `herdview/dist`
-- [ ] the old app still serves 7847 untouched, so the owner can flip back by changing one port
-- [ ] a written rollback line: exact command, exact file
-- [ ] `docs/` note: what changed, what to look at, how to go back
+- [x] the old app still serves 7847 untouched, so the owner can flip back by changing one port
+- [x] a written rollback line: exact command, exact file
+- [x] `docs/` note: what changed, what to look at, how to go back
 
 ### The owner's pass
 
@@ -71,9 +71,9 @@ conditions, and nothing else counts:
 
 ### The decision
 
-- [ ] a stated recommendation: keep both running, switch, or drop v2 — with the evidence that supports
+- [x] a stated recommendation: keep both running, switch, or drop v2 — with the evidence that supports
       it
-- [ ] **do not delete `herdview/` here.** That is a separate commit, made after the owner says switch.
+- [x] **do not delete `herdview/` here.** That is a separate commit, made after the owner says switch.
 
 ## Notes
 
@@ -82,3 +82,87 @@ conditions, and nothing else counts:
   so. A dishonest green here wastes the whole batch.
 - Every `dropped` row is a small hole in the product. List them together, in one place, so the owner
   can see the price of Q4 in a single paragraph rather than scattered across twelve commits.
+
+## Comments
+
+### 2026-12-11 — implementer report (branch `ticket/12-parity-gates`, code head `f804ee6f`)
+
+Unticked boxes and why (each is environmental or the owner's, none is hidden):
+
+- 45/45 and `share`: 7 rows stay `todo`, each with its exact command in the matrix: `terminal-real`,
+  `terminal-native`, `terminal-pi` (need Linux and a real Herdr/hc), `fleet` (a second paired host),
+  `cloud` (the Gateway change, O7 below), `share` (PWA on a real device, real HTTPS tunnel) and
+  `feedback` (the away notice has no consumer in v2; owner decision).
+- Real-fixture suites: Windows has no `/proc` and no real Herdr. `ime` ran in Chrome and is green.
+- `#rrggbb` outside tokens: `src/lib/client/{attach,back-layers,find}.ts` keep the frozen terminal-frame
+  colours (Q6) and `server/operator.ts` still embeds the amber operator login page.
+- Fleet INP and server PSS: Linux only (`test/perf/fleet-inp.mjs`, `/proc/<pid>/smaps_rollup`).
+- O2 budget: not held, see the table.
+- Deploy to its own systemd unit: needs a Linux host with systemd. The script and its unit, port, share and
+  run script are unit tested (`test/deploy.test.ts`, 8 tests); the dry-run prints the whole plan
+  (`node scripts/deploy.mjs --resident --checkout . --sha abcdef1 --dry-run`); the staged tree was served
+  and answered 200 on /, /agents, /machines, /catalog, /shell.json, /manifest.webmanifest, /sw.js, /offline.html.
+  v2 also ran beside v1 on 7475 (v1 on 7474, 7847 never touched).
+- Owner pass on a real device and recorded feedback: the owner's.
+
+Parity result: 46 rows = 38 ok, 1 dropped (`s0-quick-wins`, it measured a refactor), 7 todo.
+
+Commands and results (Windows host, Firefox 155.0.1, Chrome, 4 cores, one suite at a time):
+
+| Gate | Command | Result |
+|---|---|---|
+| verify, all 31 suites | `npm run verify -- --out <dir> --concurrency 1` | 30 pass, 1 fail (`sw`), 448 s. The seven load-sensitive suites each passed alone |
+| `sw` | `node test/ui/sw-firefox.mjs` | steps 1-6 pass; the offline navigation step times out in Firefox on this host. The same failure on a clean checkout of the integration tip, so not caused by this ticket. Rerun on Linux |
+| typecheck | `npm run typecheck` | clean |
+| unit | `npm test` | 1378 tests, 1337 pass, 36 fail, 5 skipped. All 36 are Windows: AF_UNIX listen EACCES, symlink EPERM, POSIX path assertions, a missing spawn. Rerun on Linux |
+| i18n | `alive-keys src` | 1316 declared, 1316 reachable, 0 unreachable (961 dead keys deleted, EN and VI) |
+| CSP | `node --test test/csp.test.ts` | 5 pass, not loosened |
+| contrast | `kit`, `s6-contrast`, `shell-contrast`, `insights-screen`, `tools`, `workbench-chat` | no failure on a real screen in either theme (lowest 5.7 light, 10.15 dark) |
+| catalog render | `render-check.mjs --contrast` | 269/269 render in both themes (was 216). Vendor demo items under AA: 121/269 light, 62/269 dark, none on a shell screen |
+| catalog INP | `node test/perf/catalog-inp.mjs http://127.0.0.1:7475 20` | p95 40 ms (baseline 138, ticket 10 176) |
+| budget | `scripts/budget.mjs`, median of 5 | see below |
+
+Budget against v1 (v1 on 7474, v2 on 7475, same machine, backends empty):
+
+| Metric | v1 | v2 | Outcome |
+|---|---|---|---|
+| First-load JS, gzip | 324.1 KB | 400.5 KB (+23.6 %) | over O2 and over the 15 % finding line |
+| LCP | 188 ms | 192 ms | holds |
+| Click event | 16 ms | 24 ms | worse, small |
+| Page heap | 3.3 MB | 5.84 MB (+77 %) | over O2 |
+| Server working set | 83.3 MB | 126.2 MB (1.51x) | under 2x (working set, not PSS) |
+| Build | 9.6 s | 32.5 s | recorded |
+
+First-load JS is the same 400.5 KB on /agents, /catalog, /insights and /workbench (/machines 406.4 KB), and xterm is in the
+initial scripts, not lazy. That is the first lead for getting back under budget.
+
+Defects fixed here: three base catalog items no longer throw (sample props); amber leaked into theme-color, the manifest,
+offline.html and the New dialog error text; 961 dead i18n keys deleted; the i18n-lazy test spawned a non-executable `.bin/tsc`
+on Windows; the lang-boot marker pointed at a deleted key; coarse-pointer bar targets in ShellFrame, Explorer and Workbench
+were 44 high but 27 wide (vendor `min-width: 0` beat the utility); deploy now stages without `.next/cache` (126 of 240 MB),
+links `node_modules`, and probes `/shell.json` `version`. Added: `scripts/deploy.mjs`, `scripts/operator-run.sh`, the
+v2 section of `DEPLOY.md`, new assertions in `shell-firefox.mjs` and `tools-firefox.mjs`.
+
+### Owner decision memo (the owner decides; nothing here merges to main or deletes `herdview/`)
+
+1. **Parity.** 38 of 46 rows are ok, one is dropped with a reason, seven are todo for environmental or owner reasons listed above.
+   Nothing was lost silently, but real-terminal behaviour (`terminal-real`, `-native`, `-pi`) is unproven on this branch.
+2. **O2 budget is missed**: first-load JS +23.6 % and page heap +77 % against v1. LCP holds and catalog INP is far better.
+3. **O7, the Gateway change (from ticket 11).** The static export is not served by the Gateway as is. It needs a change in
+   `src/cloud/static.ts`: map extensionless paths to `.html` and `/machines/<id>` to `/machines/_.html`; add per-document
+   sha256 inline-script hashes to the Gateway CSP `script-src`; keep `manifest-src 'self'`. This touches code outside v2 and
+   is yours to approve.
+4. **Brand.** `public/icon-*.png` and `apple-touch-icon.png` are still v1's amber icons, and the operator login page in
+   `server/operator.ts` is amber. Both are brand decisions.
+5. **`herdview/` cannot be deleted yet.** v2 imports `herdview/vendor/tavrix`. Deleting v1 would break v2.
+6. **The switch, costed (D27), not done.** Six consumers of `herdview/dist` change: root `package.json` (`build:view`, `files`);
+   `tsconfig.view.json` and `src/host/view.mjs` (`HERDGATE_VIEW_DIST`, required index.html, manifest, shell.json, sw.js,
+   offline.html); `windows/install-cli.mjs` (viewDist and its required files); `scripts/build-release.sh`;
+   `herdview/scripts/deploy.mjs` (`swapDist`). v2 needs a Node runtime tree, not a folder of static files: staged `.next`
+   about 114 MB (without cache), `public` 1.9 MB, `node_modules/next` 207 MB, against 11 MB for v1's `dist`.
+7. **Away notice.** Wire `use-away-summary` into a v2 component, or drop the row with a reason.
+8. **Rollback line.** `systemctl --user disable --now herdview-v2-operator.service`. v1 was never stopped; its unit, port and
+   share are untouched. Detail in `DEPLOY.md`, section "Herdview v2 beside v1".
+9. **Recommendation (yours to take).** Keep both running. Do not switch until the budget misses are addressed (start with
+   lazy-loading xterm), the Linux todos are closed (real-terminal suites, `sw`, fleet INP, PSS, unit rerun) and you have
+   used v2 on a phone at 390 and a desktop at 1440. Then re-run this ticket's gates.
