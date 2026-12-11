@@ -22,7 +22,8 @@
 import { useCallback, useState } from "react";
 import { TESTID } from "../../../scripts/testids.ts";
 import { ConfirmGate, toast, type TabItem } from "@/components/kit";
-import { useHost, useSession } from "@/lib/client/hosts";
+import { type HostSession, useHost, useSession } from "@/lib/client/hosts";
+import type { SessionState } from "@/lib/client/session";
 import { DEFAULT_KEY_BAR, KEY_BAR_PREF, readKeyBar } from "@/lib/client/keys";
 import { getPref } from "@/lib/client/prefs";
 import { setTelex, useTelex } from "@/lib/client/telex";
@@ -91,23 +92,20 @@ function ClosePaneGate({ terminal, title, onDismiss }: { terminal: Terminal | nu
   );
 }
 
-export function WorkbenchScreen() {
-  const { t } = useT();
-  const session = useHost();
-  const state = useSession();
+type PaneTools = ReturnType<typeof usePaneToolTabs>;
+type WorkbenchView = ReturnType<typeof useWorkbenchView>;
+
+/** Which panes report a live attach, and the terminal handles (to return the focus after a key). */
+function usePaneRegistry() {
   const [live, setLive] = useState<Record<string, boolean>>({});
   const [handles, setHandles] = useState<Record<string, TerminalHandle>>({});
-  const [closing, setClosing] = useState<Terminal | null>(null);
-  const [readingOpen, setReadingOpen] = useState(false);
-  const telexOn = useTelex();
-  const armed = usePanePrefixKeys(session, state, useCallback(() => setReadingOpen(true), []));
-  useDeepLinkFollow();
-  useOpenFirstPane(session, state);
-  const { selected, workspaceId, tabs, activeTabId, layout, spaceLabel } = useWorkbenchView(state);
-  const paneTitle = (terminal: Terminal): string => state.metaByKey[terminal.key]?.name ?? terminal.label;
-  const tools = usePaneToolTabs({ hostKey: String(session.id), workspaceId, selected, paneTitle });
-  const canAct = session.canAct;
+  const onLive = (key: string, value: boolean): void => setLive((current) => (current[key] === value ? current : { ...current, [key]: value }));
+  const onHandle = (key: string, handle: TerminalHandle | null): void => setHandles((current) => withHandle(current, key, handle));
+  return { live, handles, onLive, onHandle };
+}
 
+/** Herdr's tabs plus the open tool tabs; choosing a tool tab shows it, choosing a Herdr tab selects its first pane. */
+function useTabNavigation(session: HostSession, state: SessionState, tools: PaneTools, tabs: WorkbenchView["tabs"]) {
   const tabItems: TabItem[] = [
     ...tabs.map((tab) => ({ id: tab.id, label: tab.label, lane: tab.lane, count: tab.waiting, closable: true })),
     ...tools.toolItems,
@@ -118,15 +116,60 @@ export function WorkbenchScreen() {
     const first = state.terminals.find((terminal) => terminal.tabId === id);
     if (first) session.select(first.key);
   };
-  const menuItems = selected && paneMenuItems({
-    t, terminal: selected, canAct, zoomed: Boolean(layout?.zoomed), telexOn,
+  return { tabItems, selectTab };
+}
+
+interface PaneMenuDeps {
+  session: HostSession;
+  tools: PaneTools;
+  selected: Terminal | null;
+  zoomed: boolean;
+  telexOn: boolean;
+  canAct: boolean;
+  openReading(): void;
+  requestClose(terminal: Terminal): void;
+}
+
+function usePaneMenuItems({ session, tools, selected, zoomed, telexOn, canAct, openReading, requestClose }: PaneMenuDeps) {
+  const { t } = useT();
+  if (!selected) return null;
+  return paneMenuItems({
+    t, terminal: selected, canAct, zoomed, telexOn,
     split: (direction) => void guard(() => session.splitTuiPane(selected, direction)),
     zoom: () => void guard(() => session.zoomTuiPane(selected.id)),
     openTool: (tool) => tools.openTool(selected, tool),
-    openReading: () => setReadingOpen(true),
+    openReading,
     toggleTelex: () => setTelex(!telexOn),
     copyId: () => void guard(() => navigator.clipboard.writeText(selected.id)),
-    requestClose: () => setClosing(selected),
+    requestClose: () => requestClose(selected),
+  });
+}
+
+/** The screen-level overlays (close gate, reading tools), the Telex flag, and the keyboard / deep-link effects. */
+function useWorkbenchChrome(session: HostSession, state: SessionState) {
+  const [closing, setClosing] = useState<Terminal | null>(null);
+  const [readingOpen, setReadingOpen] = useState(false);
+  const telexOn = useTelex();
+  const armed = usePanePrefixKeys(session, state, useCallback(() => setReadingOpen(true), []));
+  useDeepLinkFollow();
+  useOpenFirstPane(session, state);
+  return { closing, setClosing, readingOpen, setReadingOpen, telexOn, armed };
+}
+
+export function WorkbenchScreen() {
+  const session = useHost();
+  const state = useSession();
+  const { live, handles, onLive, onHandle } = usePaneRegistry();
+  const { closing, setClosing, readingOpen, setReadingOpen, telexOn, armed } = useWorkbenchChrome(session, state);
+  const { selected, workspaceId, tabs, activeTabId, layout, spaceLabel } = useWorkbenchView(state);
+  const paneTitle = (terminal: Terminal): string => state.metaByKey[terminal.key]?.name ?? terminal.label;
+  const tools = usePaneToolTabs({ hostKey: String(session.id), workspaceId, selected, paneTitle });
+  const canAct = session.canAct;
+
+  const { tabItems, selectTab } = useTabNavigation(session, state, tools, tabs);
+  const menuItems = usePaneMenuItems({
+    session, tools, selected, zoomed: Boolean(layout?.zoomed), telexOn, canAct,
+    openReading: () => setReadingOpen(true), requestClose: setClosing,
   });
 
   return (
@@ -148,8 +191,8 @@ export function WorkbenchScreen() {
         selected={selected}
         workspaceId={workspaceId}
         toolOpen={tools.toolOpen}
-        onLive={(key, value) => setLive((current) => (current[key] === value ? current : { ...current, [key]: value }))}
-        onHandle={(key, handle) => setHandles((current) => withHandle(current, key, handle))}
+        onLive={onLive}
+        onHandle={onHandle}
         onCommitRatio={(divider: LayoutDivider, ratio) => { if (activeTabId) void guard(() => session.setSplitRatio(activeTabId, divider.path, ratio)); }}
       />
       {selected && (

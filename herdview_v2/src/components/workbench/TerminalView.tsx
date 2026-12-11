@@ -18,13 +18,15 @@
 import { Badge } from "@tavrix/components/badge";
 import { Button } from "@tavrix/components/button";
 import { TextField } from "@tavrix/components/text-field";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { TESTID } from "../../../scripts/testids.ts";
 import { isFindShortcut, type FindResults, type TerminalFinder } from "@/lib/client/find-keys";
 import { useSession } from "@/lib/client/hosts";
 import { useT } from "@/lib/i18n";
 import type { Terminal, TerminalMeta } from "@/lib/model";
 import { usePinchFont, useTerminalMount, type TerminalHandle } from "./use-terminal-mount";
+
+type TerminalMount = ReturnType<typeof useTerminalMount>;
 
 const errorText = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
@@ -84,17 +86,10 @@ function EndedBar({ reason, onReopen }: { reason: string; onReopen(): void }) {
   );
 }
 
-export function TerminalView({ terminal, meta, autoFocus, onFocused, onLive, onHandle }: TerminalViewProps) {
+/** The selection copy button: the label shows the result (copied, or why it failed) until the next selection. */
+function useCopySelection(view: TerminalMount["view"]) {
   const { t } = useT();
-  const { hello } = useSession();
-  const box = useRef<HTMLDivElement>(null);
-  const mount = useTerminalMount(box, { terminal, meta, autoFocus, onFocused, onLive, onHandle });
-  const { view, finder } = mount;
-  const [findOpen, setFindOpen] = useState(false);
   const [copyNote, setCopyNote] = useState<string | null>(null);
-  usePinchFont(box, view);
-  useEffect(() => () => finder?.clear(), [finder]);
-
   const copySelection = async (): Promise<void> => {
     const text = view.current?.getSelection();
     if (!text) return;
@@ -105,11 +100,55 @@ export function TerminalView({ terminal, meta, autoFocus, onFocused, onLive, onH
       setCopyNote(errorText(error));
     }
   };
+  return { copyNote, copySelection };
+}
+
+/** Mod+F opens the find bar; closing clears the highlights and gives the focus back to the terminal. */
+function useFindToggle(mount: TerminalMount) {
+  const { view, finder } = mount;
+  const [findOpen, setFindOpen] = useState(false);
   const closeFind = (): void => {
     setFindOpen(false);
     finder?.clear();
     view.current?.focus();
   };
+  return { findOpen, openFind: () => setFindOpen(true), closeFind };
+}
+
+interface TerminalBodyProps {
+  box: RefObject<HTMLDivElement | null>;
+  backend: Terminal["backend"];
+  mount: TerminalMount;
+}
+
+/** The padded box xterm mounts in, with the selection copy button and the ended bar over it. */
+function TerminalBody({ box, backend, mount }: TerminalBodyProps) {
+  const { t } = useT();
+  const { copyNote, copySelection } = useCopySelection(mount.view);
+  return (
+    <div className="relative min-h-0 flex-1">
+      <div className="h-full overflow-hidden px-1.5 py-1">
+        <div ref={box} data-testid={backend === "tui" ? "herdr-native-terminal" : undefined} className="h-full" />
+      </div>
+      {mount.selected && (
+        <Button type="button" size="sm" variant="secondary" className="absolute right-2 top-2" onClick={() => void copySelection()}>
+          {copyNote ?? t("pane.copySelection")}
+        </Button>
+      )}
+      {mount.ended && <EndedBar reason={mount.ended} onReopen={mount.reopen} />}
+    </div>
+  );
+}
+
+export function TerminalView({ terminal, meta, autoFocus, onFocused, onLive, onHandle }: TerminalViewProps) {
+  const { t } = useT();
+  const { hello } = useSession();
+  const box = useRef<HTMLDivElement>(null);
+  const mount = useTerminalMount(box, { terminal, meta, autoFocus, onFocused, onLive, onHandle });
+  const { finder } = mount;
+  const { findOpen, openFind, closeFind } = useFindToggle(mount);
+  usePinchFont(box, mount.view);
+  useEffect(() => () => finder?.clear(), [finder]);
   const readOnly = hello?.scope !== undefined && hello.scope !== "act";
 
   if (hello && !hello.attachStreamIds) {
@@ -127,22 +166,12 @@ export function TerminalView({ terminal, meta, autoFocus, onFocused, onLive, onH
         if (!isFindShortcut(event)) return;
         event.preventDefault();
         event.stopPropagation();
-        setFindOpen(true);
+        openFind();
       }}
     >
       {readOnly && <p data-testid={TESTID.workbench.scopeNote} className="m-0 border-b border-(--aui-border) px-3 py-1 text-xs text-(--aui-muted)">{t("composer.readOnly")}</p>}
       {findOpen && <FindBar finder={finder} onClose={closeFind} />}
-      <div className="relative min-h-0 flex-1">
-        <div className="h-full overflow-hidden px-1.5 py-1">
-          <div ref={box} data-testid={terminal.backend === "tui" ? "herdr-native-terminal" : undefined} className="h-full" />
-        </div>
-        {mount.selected && (
-          <Button type="button" size="sm" variant="secondary" className="absolute right-2 top-2" onClick={() => void copySelection()}>
-            {copyNote ?? t("pane.copySelection")}
-          </Button>
-        )}
-        {mount.ended && <EndedBar reason={mount.ended} onReopen={mount.reopen} />}
-      </div>
+      <TerminalBody box={box} backend={terminal.backend} mount={mount} />
       {mount.inputError && <p role="alert" data-testid={TESTID.workbench.inputError} className="m-0 px-3 py-1 text-xs text-(--aui-danger)">{mount.inputError}</p>}
     </div>
   );
