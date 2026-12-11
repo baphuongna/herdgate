@@ -76,56 +76,75 @@ export function MachinesSection() {
   );
 }
 
-export function ShortcutsSection() {
+/** Hàng phím cảm ứng: đổi thứ tự, bỏ, thêm, đặt lại. */
+function KeyRowGroup() {
   const { t } = useT();
   const saved = useSaved();
-  usePrefsVersion();
   const row = readKeyBar(getPref<string[]>(KEY_BAR_PREF, [...DEFAULT_KEY_BAR]));
   const write = (next: string[]): void => { setPref(KEY_BAR_PREF, next); saved("set4.keys.row"); };
-  const bindings = loadBindings();
   const free = Object.keys(KEY_SPECS).filter((label) => !row.includes(label));
   return (
-    <div className="flex flex-col gap-5" data-testid={TESTID.settings.shortcuts}>
-      <Group title={t("set4.keys.row")} hint={t("set4.keys.rowHint")}>
-        <ul className="flex flex-wrap gap-2">
-          {row.map((label, index) => (
-            <li key={label} className="flex items-center gap-1 rounded-md border border-(--aui-border) px-1.5 py-1">
-              <Kbd>{label}</Kbd>
-              <Button size="sm" variant="ghost" aria-label={t("set4.keys.up", { key: keyAriaName(label) })} disabled={index === 0} onClick={() => write(moveKeyBar(row, label, -1))}>{"<"}</Button>
-              <Button size="sm" variant="ghost" aria-label={t("set4.keys.down", { key: keyAriaName(label) })} disabled={index === row.length - 1} onClick={() => write(moveKeyBar(row, label, 1))}>{">"}</Button>
-              <Button size="sm" variant="ghost" aria-label={t("set4.keys.remove", { key: keyAriaName(label) })} disabled={row.length <= 1} onClick={() => write(toggleKeyBar(row, label))}>x</Button>
+    <Group title={t("set4.keys.row")} hint={t("set4.keys.rowHint")}>
+      <ul className="flex flex-wrap gap-2">
+        {row.map((label, index) => (
+          <li key={label} className="flex items-center gap-1 rounded-md border border-(--aui-border) px-1.5 py-1">
+            <Kbd>{label}</Kbd>
+            <Button size="sm" variant="ghost" aria-label={t("set4.keys.up", { key: keyAriaName(label) })} disabled={index === 0} onClick={() => write(moveKeyBar(row, label, -1))}>{"<"}</Button>
+            <Button size="sm" variant="ghost" aria-label={t("set4.keys.down", { key: keyAriaName(label) })} disabled={index === row.length - 1} onClick={() => write(moveKeyBar(row, label, 1))}>{">"}</Button>
+            <Button size="sm" variant="ghost" aria-label={t("set4.keys.remove", { key: keyAriaName(label) })} disabled={row.length <= 1} onClick={() => write(toggleKeyBar(row, label))}>x</Button>
+          </li>
+        ))}
+      </ul>
+      {row.length <= 1 ? <p className="text-xs text-(--aui-muted)">{t("set4.keys.keepOne")}</p> : null}
+      {free.length > 0 ? (
+        <Select
+          label={t("set4.keys.add")}
+          value=""
+          placeholder={t("set4.keys.add")}
+          options={free.map((label) => ({ value: label, label: keyAriaName(label) }))}
+          onChange={(value) => { if (value) write(toggleKeyBar(row, value)); }}
+        />
+      ) : null}
+      <div><Button size="sm" variant="ghost" onClick={() => { clearPref(KEY_BAR_PREF); toast({ tone: "ok", message: t("set4.keys.resetDone") }); }}>{t("kb.reset")}</Button></div>
+    </Group>
+  );
+}
+
+/** Phím của một phím tắt: ưu tiên chord người dùng đã gán; chưa gán thì "unset". */
+function shortcutKeys(shortcut: (typeof SHORTCUTS)[number], bindings: ReturnType<typeof loadBindings>): readonly string[] {
+  const bound = shortcut.bound ? bindings.find((binding) => binding.action === shortcut.bound) : undefined;
+  if (!bound) return shortcut.keys;
+  const chord = parseChord(bound.chord);
+  return chord ? chordText(chord).split(" ") : [];
+}
+
+function ShortcutGroup({ group, bindings }: { group: (typeof SHORTCUT_GROUPS)[number]; bindings: ReturnType<typeof loadBindings> }) {
+  const { t } = useT();
+  return (
+    <Group title={t(group.labelKey)}>
+      <ul className="divide-y divide-(--aui-border)">
+        {SHORTCUTS.filter((shortcut) => group.where.includes(shortcut.where)).map((shortcut) => {
+          const keys = shortcutKeys(shortcut, bindings);
+          return (
+            <li key={shortcut.id} className="flex items-center justify-between gap-3 py-1.5 text-sm">
+              <span>{t(shortcut.labelKey)}</span>
+              {keys.length > 0 ? <Kbd keys={[...keys]} /> : <span className="text-xs text-(--aui-muted)">{t("kb.unset")}</span>}
             </li>
-          ))}
-        </ul>
-        {row.length <= 1 ? <p className="text-xs text-(--aui-muted)">{t("set4.keys.keepOne")}</p> : null}
-        {free.length > 0 ? (
-          <Select
-            label={t("set4.keys.add")}
-            value=""
-            placeholder={t("set4.keys.add")}
-            options={free.map((label) => ({ value: label, label: keyAriaName(label) }))}
-            onChange={(value) => { if (value) write(toggleKeyBar(row, value)); }}
-          />
-        ) : null}
-        <div><Button size="sm" variant="ghost" onClick={() => { clearPref(KEY_BAR_PREF); toast({ tone: "ok", message: t("set4.keys.resetDone") }); }}>{t("kb.reset")}</Button></div>
-      </Group>
-      {SHORTCUT_GROUPS.map((group) => (
-        <Group key={group.id} title={t(group.labelKey)}>
-          <ul className="divide-y divide-(--aui-border)">
-            {SHORTCUTS.filter((shortcut) => group.where.includes(shortcut.where)).map((shortcut) => {
-              const bound = shortcut.bound ? bindings.find((binding) => binding.action === shortcut.bound) : undefined;
-              const chord = bound ? parseChord(bound.chord) : null;
-              const keys = bound ? (chord ? chordText(chord).split(" ") : []) : shortcut.keys;
-              return (
-                <li key={shortcut.id} className="flex items-center justify-between gap-3 py-1.5 text-sm">
-                  <span>{t(shortcut.labelKey)}</span>
-                  {keys.length > 0 ? <Kbd keys={keys} /> : <span className="text-xs text-(--aui-muted)">{t("kb.unset")}</span>}
-                </li>
-              );
-            })}
-          </ul>
-        </Group>
-      ))}
+          );
+        })}
+      </ul>
+    </Group>
+  );
+}
+
+export function ShortcutsSection() {
+  const { t } = useT();
+  usePrefsVersion();
+  const bindings = loadBindings();
+  return (
+    <div className="flex flex-col gap-5" data-testid={TESTID.settings.shortcuts}>
+      <KeyRowGroup />
+      {SHORTCUT_GROUPS.map((group) => <ShortcutGroup key={group.id} group={group} bindings={bindings} />)}
       <p className="text-xs text-(--aui-muted)">{t("kb.hint")}</p>
     </div>
   );

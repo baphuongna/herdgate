@@ -51,15 +51,13 @@ export const settingsPaletteActions: readonly SettingsPaletteAction[] = SECTION_
 
 const clearHash = (): void => history.replaceState(null, "", location.pathname + location.search);
 
-export function SettingsLayer() {
-  const { t } = useT();
+/** Hash là nguồn sự thật cho "layer đang mở không, ở mục nào"; tìm kiếm và mục chọn sống ở đây. */
+function useSettingsLayer() {
   const [open, setOpen] = useState(false);
   const [section, setSection] = useState<SettingsSection>("appearance");
   const [query, setQuery] = useState("");
 
   useEffect(() => watchChrome(), []);
-
-  // The hash is the source of truth for "is the layer open, and on which section".
   useEffect(() => {
     const follow = (): void => {
       const link = parseDeepLink(location.hash);
@@ -73,11 +71,55 @@ export function SettingsLayer() {
     return () => window.removeEventListener("hashchange", follow);
   }, []);
 
-  const matches = matchSections(query);
-  const Body = SECTIONS[section];
   const choose = (next: SettingsSection): void => { setSection(next); history.replaceState(null, "", settingsLink(next)); };
   const close = (): void => { setOpen(false); clearHash(); };
+  return { open, section, query, setQuery, choose, close };
+}
 
+interface SectionNavProps {
+  readonly section: SettingsSection;
+  readonly query: string;
+  readonly onQuery: (query: string) => void;
+  readonly onChoose: (section: SettingsSection) => void;
+}
+
+function SectionNav({ section, query, onQuery, onChoose }: SectionNavProps) {
+  const { t } = useT();
+  const matches = matchSections(query);
+  return (
+    <nav aria-label={t("settings.index")} data-testid={TESTID.settings.nav} className="flex flex-col gap-2">
+      <TextField
+        label={t("settings.search")}
+        placeholder={t("settings.searchHint")}
+        value={query}
+        data-testid={TESTID.settings.search}
+        onChange={(event) => onQuery(event.currentTarget.value)}
+      />
+      {matches.length === 0 ? <p role="status" className="text-sm text-(--aui-muted)">{t("settings.noMatch", { q: query })}</p> : null}
+      <ul className="m-0 flex list-none flex-col gap-1 p-0">
+        {SECTION_META.filter((meta) => matches.includes(meta.id)).map((meta) => (
+          <li key={meta.id}>
+            <button
+              type="button"
+              aria-current={meta.id === section ? "page" : undefined}
+              data-testid={TESTID.settings.section}
+              data-key={meta.id}
+              className={`w-full rounded-md px-3 py-2 text-left text-sm pointer-coarse:min-h-11 focus-visible:outline-2 focus-visible:outline-(--aui-focus) ${meta.id === section ? "bg-(--aui-subtle) font-medium" : "hover:bg-(--aui-subtle)"}`}
+              onClick={() => onChoose(meta.id)}
+            >
+              {t(meta.label)}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  );
+}
+
+export function SettingsLayer() {
+  const { t } = useT();
+  const { open, section, query, setQuery, choose, close } = useSettingsLayer();
+  const Body = SECTIONS[section];
   return (
     <Dialog
       open={open}
@@ -89,32 +131,7 @@ export function SettingsLayer() {
       data-section={section}
     >
       <div className="grid gap-4 md:grid-cols-[14rem_minmax(0,1fr)]">
-        <nav aria-label={t("settings.index")} data-testid={TESTID.settings.nav} className="flex flex-col gap-2">
-          <TextField
-            label={t("settings.search")}
-            placeholder={t("settings.searchHint")}
-            value={query}
-            data-testid={TESTID.settings.search}
-            onChange={(event) => setQuery(event.currentTarget.value)}
-          />
-          {matches.length === 0 ? <p role="status" className="text-sm text-(--aui-muted)">{t("settings.noMatch", { q: query })}</p> : null}
-          <ul className="m-0 flex list-none flex-col gap-1 p-0">
-            {SECTION_META.filter((meta) => matches.includes(meta.id)).map((meta) => (
-              <li key={meta.id}>
-                <button
-                  type="button"
-                  aria-current={meta.id === section ? "page" : undefined}
-                  data-testid={TESTID.settings.section}
-                  data-key={meta.id}
-                  className={`w-full rounded-md px-3 py-2 text-left text-sm pointer-coarse:min-h-11 focus-visible:outline-2 focus-visible:outline-(--aui-focus) ${meta.id === section ? "bg-(--aui-subtle) font-medium" : "hover:bg-(--aui-subtle)"}`}
-                  onClick={() => choose(meta.id)}
-                >
-                  {t(meta.label)}
-                </button>
-              </li>
-            ))}
-          </ul>
-        </nav>
+        <SectionNav section={section} query={query} onQuery={setQuery} onChoose={choose} />
         <div className="min-w-0" data-section-body={section}>
           <Body />
         </div>

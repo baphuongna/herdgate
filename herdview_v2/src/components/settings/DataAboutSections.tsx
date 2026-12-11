@@ -26,67 +26,91 @@ export const BUILD_VERSION: string = process.env.NEXT_PUBLIC_HV_VERSION ?? "unkn
 /** Every preference this page may write or clear: the same namespaces an import accepts, never a credential. */
 const ownKeys = (): string[] => prefKeys().filter((key) => IMPORTABLE_KEY.test(key));
 
+type Translate = ReturnType<typeof useT>["t"];
+
+const EXPORT_FILE_NAME = "herdview-preferences.json";
+const IMPORT_PROBLEM_KEY = { size: "set4.data.tooBig", json: "set4.data.badJson", format: "set4.data.badFormat", empty: "set4.data.nothing" } as const;
+
+/** Xuất mọi preference của app thành file JSON để tải xuống, rồi báo kết quả bằng toast. */
+function exportPrefsFile(keys: readonly string[], t: Translate): void {
+  try {
+    const entries = keys.map((key) => [key, localStorage.getItem(PREF_PREFIX + key)] as const);
+    const prefs = collectPrefs(entries);
+    const url = URL.createObjectURL(new Blob([buildPrefsExport(prefs)], { type: "application/json" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = EXPORT_FILE_NAME;
+    link.click();
+    URL.revokeObjectURL(url);
+    toast({ tone: "ok", message: t("set4.data.exported", { n: Object.keys(prefs).length }) });
+  } catch (error) {
+    toast({ tone: "danger", message: t("set4.data.exportFailed", { reason: errorText(error) }) });
+  }
+}
+
+/** Nhập file JSON đã chọn: parsePrefsImport kiểm tra, chỉ khoá preference hợp lệ mới được ghi. */
+async function importPrefsFile(file: File, t: Translate): Promise<void> {
+  try {
+    const result = parsePrefsImport(await file.text());
+    if (!result.ok) {
+      toast({ tone: "danger", message: t("set4.data.importFailed", { reason: t(IMPORT_PROBLEM_KEY[result.problem]) }) });
+      return;
+    }
+    for (const [key, value] of Object.entries(result.prefs)) setPref(key, value);
+    toast({ tone: "ok", message: t("set4.data.importedSkipped", { n: Object.keys(result.prefs).length, skipped: result.skipped.join(", ") || "-" }) });
+  } catch (error) {
+    toast({ tone: "danger", message: t("set4.data.importFailed", { reason: errorText(error) }) });
+  }
+}
+
+function BackupGroup({ keyCount, onExport }: { keyCount: number; onExport: () => void }) {
+  const { t } = useT();
+  const picker = useRef<HTMLInputElement>(null);
+  const onPick = async (input: HTMLInputElement): Promise<void> => {
+    const file = input.files?.[0];
+    if (!file) return;
+    try { await importPrefsFile(file, t); } finally { if (picker.current) picker.current.value = ""; }
+  };
+  return (
+    <Group title={t("set4.data.backup")} hint={t("set4.data.count", { n: keyCount })}>
+      <p className="text-xs text-(--aui-muted)">{t("set4.data.exportHint")}</p>
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" variant="secondary" data-testid={TESTID.settings.dataExport} onClick={onExport}>{t("set9.export")}</Button>
+        <Button size="sm" variant="secondary" data-testid={TESTID.settings.dataImport} onClick={() => picker.current?.click()}>{t("set9.import")}</Button>
+        <input ref={picker} type="file" accept="application/json,.json" hidden onChange={(event) => void onPick(event.currentTarget)} />
+      </div>
+    </Group>
+  );
+}
+
+interface CleanGroupProps { readonly cached: number; readonly onClear: () => void; readonly onReset: () => void }
+
+function CleanGroup({ cached, onClear, onReset }: CleanGroupProps) {
+  const { t } = useT();
+  return (
+    <Group title={t("set4.data.clean")}>
+      <p className="text-xs text-(--aui-muted)">{t("set4.data.cacheHint", { n: cached })}</p>
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" variant="secondary" disabled={cached === 0} onClick={onClear}>{t("set4.data.cache")}</Button>
+        <Button size="sm" variant="destructive" data-testid={TESTID.settings.dataReset} onClick={onReset}>{t("set4.data.resetAll")}</Button>
+      </div>
+      <p className="text-xs text-(--aui-muted)">{t("set4.data.resetHint")}</p>
+    </Group>
+  );
+}
+
 export function DataSection() {
   const { t } = useT();
   usePrefsVersion();
-  const picker = useRef<HTMLInputElement>(null);
   const [resetting, setResetting] = useState(false);
   const [clearing, setClearing] = useState(false);
   const keys = ownKeys();
   const cached = CACHE_PREF_KEYS.filter((key) => keys.includes(key)).length;
 
-  const exportPrefs = (): void => {
-    try {
-      const entries = keys.map((key) => [key, localStorage.getItem(PREF_PREFIX + key)] as const);
-      const prefs = collectPrefs(entries);
-      const url = URL.createObjectURL(new Blob([buildPrefsExport(prefs)], { type: "application/json" }));
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = "herdview-preferences.json";
-      link.click();
-      URL.revokeObjectURL(url);
-      toast({ tone: "ok", message: t("set4.data.exported", { n: Object.keys(prefs).length }) });
-    } catch (error) {
-      toast({ tone: "danger", message: t("set4.data.exportFailed", { reason: errorText(error) }) });
-    }
-  };
-
-  const importFile = async (file: File | undefined): Promise<void> => {
-    if (!file) return;
-    try {
-      const result = parsePrefsImport(await file.text());
-      if (!result.ok) {
-        const reason = { size: "set4.data.tooBig", json: "set4.data.badJson", format: "set4.data.badFormat", empty: "set4.data.nothing" } as const;
-        toast({ tone: "danger", message: t("set4.data.importFailed", { reason: t(reason[result.problem]) }) });
-        return;
-      }
-      for (const [key, value] of Object.entries(result.prefs)) setPref(key, value);
-      toast({ tone: "ok", message: t("set4.data.importedSkipped", { n: Object.keys(result.prefs).length, skipped: result.skipped.join(", ") || "-" }) });
-    } catch (error) {
-      toast({ tone: "danger", message: t("set4.data.importFailed", { reason: errorText(error) }) });
-    } finally {
-      if (picker.current) picker.current.value = "";
-    }
-  };
-
   return (
     <div className="flex flex-col gap-5">
-      <Group title={t("set4.data.backup")} hint={t("set4.data.count", { n: keys.length })}>
-        <p className="text-xs text-(--aui-muted)">{t("set4.data.exportHint")}</p>
-        <div className="flex flex-wrap gap-2">
-          <Button size="sm" variant="secondary" data-testid={TESTID.settings.dataExport} onClick={exportPrefs}>{t("set9.export")}</Button>
-          <Button size="sm" variant="secondary" data-testid={TESTID.settings.dataImport} onClick={() => picker.current?.click()}>{t("set9.import")}</Button>
-          <input ref={picker} type="file" accept="application/json,.json" hidden onChange={(event) => void importFile(event.currentTarget.files?.[0])} />
-        </div>
-      </Group>
-      <Group title={t("set4.data.clean")}>
-        <p className="text-xs text-(--aui-muted)">{t("set4.data.cacheHint", { n: cached })}</p>
-        <div className="flex flex-wrap gap-2">
-          <Button size="sm" variant="secondary" disabled={cached === 0} onClick={() => setClearing(true)}>{t("set4.data.cache")}</Button>
-          <Button size="sm" variant="destructive" data-testid={TESTID.settings.dataReset} onClick={() => setResetting(true)}>{t("set4.data.resetAll")}</Button>
-        </div>
-        <p className="text-xs text-(--aui-muted)">{t("set4.data.resetHint")}</p>
-      </Group>
+      <BackupGroup keyCount={keys.length} onExport={() => exportPrefsFile(keys, t)} />
+      <CleanGroup cached={cached} onClear={() => setClearing(true)} onReset={() => setResetting(true)} />
       <ConfirmGate
         open={clearing}
         onOpenChange={setClearing}
