@@ -28,7 +28,7 @@ test("a failure's sentence: its own code first, then a known message, then the g
 });
 
 test("a caller's own sentence wins over the failure's code", () => {
-  assert.equal(notifyText(failure("anything", "timeout"), "notify.offline"), "The connection is down.");
+  assert.equal(notifyText(failure("anything", "timeout"), "error.generic"), "Could not do that");
 });
 
 test("the dedupe window: one sentence, one toast, for ten seconds", () => {

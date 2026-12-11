@@ -85,7 +85,7 @@ function chunksWith(t: TestContext, files: Record<string, string>): string {
 }
 
 // A string only the Vietnamese dictionary holds: the marker findViChunk looks for (checked against the real dictionary below).
-const MARKER = "Vẫn đang thử: host tự trả lời khi nó trở lại.";
+const MARKER = "Đã sao chép báo cáo. Có màn hình, lỗi và trình duyệt, không có tên máy hay token.";
 
 test("the marker is a value of the Vietnamese dictionary, and of no English one", () => {
   assert.ok(Object.values(VI).includes(MARKER));

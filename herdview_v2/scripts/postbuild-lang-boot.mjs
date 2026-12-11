@@ -12,8 +12,8 @@ import { join, relative } from "node:path";
 const LANG_PREF = "herdview.pref.s8.lang";
 const THEME_PREF = "herdview.pref.s8.theme";
 
-/** A string only the Vietnamese dictionary holds (`i18n.vi.ts` "dock.reconnecting"), as written and as a minifier may escape it. */
-const VI_MARKERS = ["Vẫn đang thử: host tự trả lời khi nó trở lại."];
+/** A string only the Vietnamese dictionary holds (`i18n.vi.ts` "shell.reportCopied"), as written and as a minifier may escape it. */
+const VI_MARKERS = ["Đã sao chép báo cáo. Có màn hình, lỗi và trình duyệt, không có tên máy hay token."];
 const escapeNonAscii = (text) => text.replace(/[^\x00-\x7f]/g, (c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"));
 const MARKERS = [...VI_MARKERS, ...VI_MARKERS.map(escapeNonAscii)];
 

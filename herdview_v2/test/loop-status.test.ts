@@ -182,7 +182,7 @@ test("the card's source line says what it is reading: when, how old, why it fail
   assert.match(loopSourceLine(t, { snapshot, source: "ok", error: null }), /^Đọc lúc /);
   assert.match(loopSourceLine(te, { snapshot, source: "stale", error: null }), /^Last read; the host no longer answers — Read at /);
   assert.equal(loopSourceLine(t, { snapshot: null, source: "error", error: "no socket" }), "Không đọc được trạng thái vòng lặp: no socket");
-  for (const key of ["ux.learn.loop", "ux.learn.paused", "ux.learn.running", "ux.learn.auditUnknown"] as const) {
+  for (const key of ["ux.learn.loops", "ux.learn.paused", "ux.learn.running", "ux.learn.auditUnknown"] as const) {
     assert.notEqual(t(key), te(key), `${key} reads Vietnamese`);
   }
 });
