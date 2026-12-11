@@ -151,6 +151,48 @@ try {
     await page.until(() => !document.querySelector('[data-testid="shell-tips"]'), "tips closed", 5000);
   });
 
+  // Matrix row `ux-overlay`: every layer is the topmost thing at its own centre and Escape hands focus back to its opener.
+  await step("overlays: topmost at their centre, Escape returns focus to the opener", async () => {
+    await page.navigate(`${origin}/agents`);
+    await page.until(() => !!document.querySelector('[data-testid="shell-nav"]'), "the bar", 15000);
+    for (const [opener, layer] of [["shell-palette-open", "shell-palette"], ["shell-new-open", "shell-new"], ["shell-menu-open", "shell-menu"]]) {
+      await page.eval((o) => { const el = document.querySelector(`[data-testid="${o}"]`); el.focus(); el.click(); }, opener);
+      await page.until((l) => !!document.querySelector(`[data-testid="${l}"]`), layer, 5000, layer);
+      await delay(400);
+      const top = await page.eval((l) => {
+        const box = document.querySelector(`[data-testid="${l}"]`).getBoundingClientRect();
+        const hit = document.elementFromPoint(box.left + box.width / 2, box.top + Math.min(box.height / 2, 120));
+        return !!hit && document.querySelector(`[data-testid="${l}"]`).contains(hit);
+      }, layer);
+      assert.ok(top, `${layer} is the topmost thing at its centre`);
+      await page.key("");
+      await page.until((l) => !document.querySelector(`[data-testid="${l}"]`), `${layer} closed`, 5000, layer);
+      await delay(200);
+      const back = await page.eval((o) => document.activeElement?.getAttribute("data-testid") === o, opener);
+      assert.ok(back, `Escape on ${layer} returns focus to ${opener}`);
+    }
+  });
+
+  // Matrix row `ux-frame`: the fine-pointer frame (status bar 28 px) and the coarse-pointer 44 px targets in the bar.
+  await step("frame: status bar 28 px with a fine pointer, bar controls 44 px with a coarse one", async () => {
+    const fine = await page.eval(() => ({
+      status: Math.round(document.querySelector('[data-testid="shell-status"]').closest("footer").getBoundingClientRect().height),
+      bar: Math.round(document.querySelector('[data-testid="shell-nav"]').getBoundingClientRect().height),
+      link: Math.round(document.querySelector('[data-testid="shell-nav-link"]').getBoundingClientRect().height),
+    }));
+    console.log(`     fine frame (px): ${JSON.stringify(fine)}`);
+    assert.ok(fine.status >= 28 && fine.status <= 29, `status bar is 28 px, got ${fine.status}`);
+    // The pointer belongs to the browser, so the coarse one is its own (the preset sets pointer, viewport and dpr).
+    const touch = await firefox({ preset: "phone" });
+    const p = await touch.page(`${origin}/agents`, PRESETS.phone.viewport, { dpr: PRESETS.phone.dpr });
+    await p.until(() => !!document.querySelector('[data-testid="shell-menu-open"]'), "menu button", 15000);
+    const coarse = await p.eval(() => [...document.querySelectorAll('[data-testid="shell-nav"] button, [data-testid="shell-nav"] a')].filter((el) => el.getClientRects().length).map((el) => [el.getAttribute("data-testid") ?? el.textContent.trim().slice(0, 12), Math.round(el.getBoundingClientRect().width), Math.round(el.getBoundingClientRect().height)]));
+    console.log(`     coarse bar targets (w x h): ${JSON.stringify(coarse)}`);
+    assert.ok(coarse.length > 0 && coarse.every(([, w, h]) => w >= 44 && h >= 44), "every bar target is at least 44 px with a coarse pointer");
+    await p.close();
+    await touch.close();
+  });
+
   await step("fit at every preset", async () => {
     for (const [name, preset] of Object.entries(PRESETS)) {
       const p = await browser.page(`${origin}/agents`, preset.viewport, { dpr: preset.dpr });

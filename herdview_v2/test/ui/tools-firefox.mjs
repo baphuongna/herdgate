@@ -16,6 +16,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { firefox } from "./firefox.mjs";
 import { TESTID } from "../../scripts/testids.ts";
 import { AdapterError } from "../../adapter/types.ts";
+import { SHORTCUTS } from "../../src/lib/client/shortcuts.ts";
 import { startApp } from "../helpers.ts";
 
 const id = (value) => `[data-testid="${value}"]`;
@@ -483,6 +484,10 @@ try {
     await closeSettings();
     await settings("#settings/shortcuts");
     assert.ok(await count(page, id(S.shortcuts)) === 1);
+    // Matrix row `keybindings`: the sheet lists every entry of the shortcuts table, each with its keys.
+    const rows = await page.eval((sel) => [...document.querySelectorAll(`${sel} li`)].map((li) => li.textContent.trim()), id(S.shortcuts));
+    assert.ok(rows.length >= SHORTCUTS.length, `the sheet lists the table: ${rows.length} rows for ${SHORTCUTS.length} shortcuts`);
+    await shot(page, "settings-shortcuts-1440.png");
     await closeSettings();
   });
 

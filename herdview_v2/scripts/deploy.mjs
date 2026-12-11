@@ -89,7 +89,7 @@ export function stageBuild(source, staging) {
   mkdirSync(staging, { recursive: true });
   for (const name of STAGED) {
     if (!existsSync(join(source, name))) throw new Error(`${join(source, name)} is missing; the server needs it at run time`);
-    cpSync(join(source, name), join(staging, name), { recursive: true });
+    cpSync(join(source, name), join(staging, name), { recursive: true, filter: (path) => !/[\\/]\.next[\\/]cache([\\/]|$)/.test(path) });
   }
   // The compiled server chunks `require("next/...")` from where they sit, so the staged directory must see the checkout's
   // node_modules (measured: without the link every dynamic route answers 500). A link, not a copy: one `next` on disk.

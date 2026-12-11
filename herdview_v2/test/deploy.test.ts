@@ -15,6 +15,8 @@ const fakeProject = (dir: string): string => {
   mkdirSync(join(project, ".next", "shell"), { recursive: true });
   mkdirSync(join(project, "public"), { recursive: true });
   mkdirSync(join(project, "scripts"), { recursive: true });
+  mkdirSync(join(project, ".next", "cache"), { recursive: true });
+  writeFileSync(join(project, ".next", "cache", "big.bin"), "x");
   writeFileSync(join(project, ".next", "BUILD_ID"), "abc");
   writeFileSync(join(project, ".next", "shell", "shell.json"), JSON.stringify({ version: "s1" }));
   writeFileSync(join(project, "public", "sw.js"), "//");
@@ -61,6 +63,7 @@ test("staging copies exactly the runtime files and refuses a build that did not 
   stageBuild(project, staging);
   for (const name of [".next/BUILD_ID", "public/sw.js", "package.json", "next.config.ts"]) assert.ok(existsSync(join(staging, name)), name);
   assert.equal(existsSync(join(staging, "scripts")), false, "source and scripts are not staged");
+  assert.equal(existsSync(join(staging, ".next", "cache")), false, "the build cache (half the size of .next) is not staged");
   rmSync(join(project, ".next", "BUILD_ID"));
   assert.throws(() => stageBuild(project, join(dir, "again")), /did not finish/);
 });
