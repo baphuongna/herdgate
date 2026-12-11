@@ -3,10 +3,13 @@
  *   - planReply: ba kiểu trả lời từ một hàng (shell / text / key) -> kế hoạch gửi.
  *   - dismissalKey: dấu "đã xử lý" gắn với ĐÚNG lần chờ này (đổi câu hỏi = lần chờ khác).
  *   - decisionOf: thẻ quyết định (base `decision-card`) dựng từ câu hỏi của pane đang chờ.
+ *   - heldWhileRechecking: hàng của snapshot xác nhận gần nhất vẫn hiện (đang kiểm tra lại) khi nguồn đang đọc lại.
  *
  * Ví dụ: planReply("key", "Enter y") -> { via: "keys", keys: ["Enter", "y"] }.
  */
 import { keyForLabel } from "../../lib/client/keys.ts";
+import type { InventoryStatus } from "../../lib/client/session.ts";
+import type { TransportStatus } from "../../lib/client/transport.ts";
 
 export const REPLY_KINDS = ["shell", "text", "key"] as const;
 export type ReplyKind = (typeof REPLY_KINDS)[number];
@@ -53,4 +56,17 @@ export function decisionOf(row: { key: string; title: string; msg?: string }, re
     question,
     options: replies.slice(0, MAX_OPTIONS).map((reply) => ({ id: reply, title: reply })),
   };
+}
+
+/**
+ * Một hàng mà snapshot xác nhận gần nhất đã liệt kê, nay nguồn của nó đang được đọc lại, vẫn hiện như "đang kiểm tra
+ * lại" (không mở được, không đếm là đang chờ) thay vì biến mất. `revalidating`: một sự kiện cấu trúc vừa đến;
+ * `stale` khi kết nối vẫn online: hc báo `events_lost` (đọc lại ngay) hoặc lần đọc lại hỏng. Mất kết nối hay máy
+ * Offline thì không giữ: đó là chuyện của trạng thái offline, không phải của một lần đọc lại.
+ *
+ * Ví dụ: hc `events_lost` -> inventory.hc = "stale", status "online" -> true; hàng vẫn ở đúng làn cũ (knownState).
+ */
+export function heldWhileRechecking(inventory: InventoryStatus, status: TransportStatus, reachability: string | undefined): boolean {
+  if (status !== "online" || reachability === undefined || reachability === "Offline") return false;
+  return inventory === "revalidating" || inventory === "stale";
 }

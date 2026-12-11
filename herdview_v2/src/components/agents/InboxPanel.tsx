@@ -53,6 +53,7 @@ function RowHead({ entry, lane, open, now, onToggle }: RowHeadProps) {
         <span className="truncate text-sm font-medium">{row.title}</span>
         <span className="truncate text-xs text-(--aui-muted)">{[row.machineLabel, row.space].filter((part) => part !== "").join(" · ")}</span>
       </button>
+      {row.rechecking ? <span className="text-xs text-(--aui-muted)">{t("status.revalidating")}</span> : null}
       {row.since !== undefined && <span className="text-xs text-(--aui-muted)">{formatSince(now - row.since)}</span>}
       <Button size="sm" variant="secondary" disabled={!entry.openable} data-testid={TESTID.agents.rowOpen} onClick={openPane}>
         {t("agents5.action.open")}
@@ -99,6 +100,7 @@ function InboxRow({ entry, open, now, onSelect, onHandled }: RowProps) {
       data-kind={row.agent ?? "agent"}
       data-health={lane}
       data-host={entry.hostId}
+      data-rechecking={row.rechecking ? "true" : undefined}
       className="rounded-lg border border-(--aui-border) bg-(--aui-surface) p-3"
     >
       <RowHead entry={entry} lane={lane} open={open} now={now} onToggle={() => onSelect(open ? null : row.key)} />

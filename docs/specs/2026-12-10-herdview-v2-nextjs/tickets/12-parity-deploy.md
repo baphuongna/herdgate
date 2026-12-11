@@ -635,3 +635,35 @@ Still open, each needing a decision or a device:
 - Minor: the inbox flashes empty on an `events_lost` resync; a WebSocket that never opens ends `offline` without retry;
   D14's cached fleet on a fresh load is not built; Agents content is 4 px wider than its scroller at 390 with a classic
   scrollbar; a Gateway-served page still dials `ws://<gateway>/ws` for the local host.
+
+### 2026-12-11 — the two minor connection defects: the inbox's empty flash and a socket that never opens
+
+- **The Agents inbox flashed empty on an hc `events_lost` resync.** Cause: not the session. `session.ts` keeps
+  `terminals` through the resync and only flips `inventory.hc` to `stale` (uncertain) until the immediate re-read lands.
+  `buildRoster` opens only `current` rows and re-checks only *blocked* rows of a `revalidating` source, so under `stale`
+  no row was openable or re-checking, and `useBoardRows` dropped every one: the board read "no agents" until
+  `terminal.list` answered (an ordinary structural event did the same to the running and done rows). Fix, in the screen
+  layer only: `heldWhileRechecking` (`components/agents/agents-model.ts`) keeps a row of the last confirmed snapshot as
+  re-checking while its source is `revalidating`, or `stale` with the connection still online, and not on an Offline
+  machine. A held row is never openable or counted as waiting, keeps its lane (the clock's confirmed state), is on the
+  board only if it was an agent row before, and a handled wait stays hidden. The row now carries `data-rechecking` and the
+  word "Rechecking". A lost connection is still the offline state, not a held list. `session.ts`/`roster.ts` unchanged.
+- **A WebSocket that never opened ended `offline` with no retry.** Cause: `transport.ts`'s hello deadline treated every
+  timeout as a refusal (`refused`, final `offline`, close 4001), including a socket still `CONNECTING` (Firefox holds a
+  refused connection pending). Fix: a timeout on a socket that never opened drops it and takes the same reconnect
+  backoff as a closed socket (`reconnecting`, 1 s, 2 s, … 30 s). Each attempt already waits the 10 s deadline, so it is
+  no tight loop. A socket that opened and got no adapter hello is still final `offline`, as before.
+- Tests: `bridge-transport.test.ts` (a never-opened socket is retried on the backoff, a late `open` of the abandoned one
+  cannot take over), `agents-model.test.ts` (`heldWhileRechecking`). `decision-card` now samples the inbox on every DOM
+  change and frame across an `events_lost` resync whose `terminal.list` is held back 1.5 s: never zero rows or the empty
+  state, all three rows marked re-checking meanwhile, the mark cleared after. `s6d-connection` step 6: a TCP front that
+  accepts and never answers the upgrade, then answers. The page is never `offline`, dials again after the deadline
+  (2–3 attempts in 12 s), and is online by itself. Both assertions fail on the previous code (93 empty samples;
+  `reconnecting,offline`).
+- Runs: `decision-card`, `s6d-connection`, `s4-agents`, `roster`, `away`, `shell-contrast`, `explorer`, `evidence`, `fleet`
+  (export) pass. `shell` failed once at load average ~8 (overlay focus and the status-bar probe, nothing in this
+  change) and passed alone on its rerun. `npm test` 1386 pass, 0 fail, 1 skipped. `npm run typecheck` is clean.
+  Regenerated PNGs were restored.
+
+Still open from the minor list: D14's cached fleet on a fresh load, the 4 px Agents overflow at 390, and the Gateway page
+dialling `ws://<gateway>/ws`.

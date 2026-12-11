@@ -1,12 +1,33 @@
 // Matrix row `s6d-connection` (ticket 06, job 13): the connection dialog. Reachable from "Pair a device", keyboard
-// reachable, usable at 390px as a bottom sheet, and a failed pair says why and keeps what was typed.
+// reachable, usable at 390px as a bottom sheet, and a failed pair says why and keeps what was typed. Last, a bridge that
+// accepts TCP but never answers the WebSocket upgrade, then starts answering: the page reconnects by itself.
 //   FIREFOX_BIN=... node test/ui/s6d-connection-firefox.mjs
 import assert from "node:assert/strict";
+import net from "node:net";
+import { HELLO_TIMEOUT_MS } from "../../src/lib/protocol/envelope.ts";
 import { firefox } from "./firefox.mjs";
 import { FIREFOX, M, PHONE, click, count, delay, fakeHcApp, id, shot, text, theme, waitFor, waitGone } from "./machines-harness.mjs";
 
 const app = await fakeHcApp();
 const browser = await firefox();
+
+/** A TCP front for the app: `pass` pipes to it; `hang` accepts the connection and never answers (no upgrade, no close). */
+const front = { hang: false, hung: 0, pairs: new Set(), held: new Set() };
+const target = new URL(app.origin);
+const proxy = net.createServer((client) => {
+  client.on("error", () => {});
+  if (front.hang) { front.hung += 1; front.held.add(client); client.resume(); return; }
+  const up = net.connect(Number(target.port), target.hostname);
+  up.on("error", () => {});
+  const pair = { client, up };
+  front.pairs.add(pair);
+  const end = () => { client.destroy(); up.destroy(); front.pairs.delete(pair); };
+  client.on("close", end); up.on("close", end);
+  client.pipe(up); up.pipe(client);
+});
+await new Promise((resolve) => proxy.listen(0, "127.0.0.1", resolve));
+const frontOrigin = `http://127.0.0.1:${proxy.address().port}`;
+const statusOf = (page) => page.eval(() => document.querySelector('[data-testid="shell-status-hosts"]')?.getAttribute("data-status") ?? null);
 const setIn = (page, selector, value) => page.eval((s, v) => {
   const el = document.querySelector(s);
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(el, v);
@@ -78,8 +99,30 @@ try {
   for (const mode of ["dark", "light"]) { await theme(phone, mode); await delay(150); await shot(phone, `machines-connection-390-${mode}`); }
   await theme(page, "light"); await delay(150); await shot(page, "machines-connection-1440-light");
   assert.deepEqual(page.err().filter((e) => !/favicon|WebSocket|connect-src.*127\.0\.0\.1:9/i.test(e)), [], "no page errors");
+
+  // 6. Ticket 12 minor: a WebSocket that never opens (Firefox holds it pending) is retried on the reconnect backoff after
+  //    the hello deadline, not left `offline`; once the bridge answers again the page is online without a reload.
+  const hung = await browser.page(`${frontOrigin}/machines`, FIREFOX);
+  await waitFor(hung, id(M.pair));
+  for (let waited = 0; (await statusOf(hung)) !== "online"; waited += 150) { assert.ok(waited < 15000, "online through the front"); await delay(150); }
+  front.hang = true;
+  for (const pair of front.pairs) { pair.client.destroy(); pair.up.destroy(); }
+  for (let waited = 0; front.hung === 0; waited += 100) { assert.ok(waited < 10000, "the page dialled again and the front held it"); await delay(100); }
+  const statuses = new Set();
+  for (let waited = 0; waited < HELLO_TIMEOUT_MS + 2000; waited += 250) { statuses.add(await statusOf(hung)); await delay(250); }
+  assert.equal(statuses.has("offline"), false, `a socket that never opened is not final offline: ${[...statuses]}`);
+  assert.ok(front.hung >= 2, `the hello deadline led to another attempt (${front.hung} held)`);
+  assert.ok(front.hung <= 3, `backoff, not a tight loop (${front.hung} attempts in ${HELLO_TIMEOUT_MS + 2000} ms)`);
+  front.hang = false;
+  for (let waited = 0; (await statusOf(hung)) !== "online"; waited += 250) {
+    assert.ok(waited < 2 * HELLO_TIMEOUT_MS + 10000, `the page reconnects by itself once the bridge answers (status ${await statusOf(hung)})`);
+    await delay(250);
+  }
   console.log("s6d-connection ok");
 } finally {
   await browser.close();
   await app.close();
+  proxy.close();
+  for (const pair of front.pairs) { pair.client.destroy(); pair.up.destroy(); }
+  for (const socket of front.held) socket.destroy();
 }

@@ -109,3 +109,31 @@ test("a refused bridge connection stays offline without automatic retries", (t) 
   assert.equal(sockets.length, 1);
   assert.equal(transport.status, "offline");
 });
+
+test("a socket that never opens is retried on the reconnect backoff after the hello deadline, not left offline", (t) => {
+  const { transport, sockets, changes } = fixture(t);
+  const first = sockets[0]!;
+  t.mock.timers.tick(HELLO_TIMEOUT_MS);
+  assert.equal(transport.status, "reconnecting");
+  assert.equal(first.readyState, 3);
+  // Backoff, not a tight loop: no new socket before the first backoff step (1 s).
+  t.mock.timers.tick(999);
+  assert.equal(sockets.length, 1);
+  t.mock.timers.tick(1);
+  assert.equal(sockets.length, 2);
+  // A second hung attempt backs off further (2 s).
+  t.mock.timers.tick(HELLO_TIMEOUT_MS);
+  t.mock.timers.tick(1999);
+  assert.equal(sockets.length, 2);
+  t.mock.timers.tick(1);
+  const third = sockets[2]!;
+  // The abandoned socket opening late cannot take over.
+  first.open();
+  assert.deepEqual(first.wire, []);
+  third.open();
+  third.message({ t: "hello", ...hello });
+  assert.equal(transport.status, "online");
+  assert.deepEqual(changes, ["connecting", "reconnecting", "reconnecting", "reconnecting", "reconnecting", "online", "hello"]);
+  assert.equal(transport.send(rpc), true);
+  assert.equal(changes.includes("offline"), false);
+});
