@@ -34,68 +34,88 @@ interface InboxPanelProps {
   onHandled: (entry: BoardEntry) => void;
 }
 
-export function InboxPanel({ entries, selected, onSelect, onHandled }: InboxPanelProps) {
+interface RowHeadProps { entry: BoardEntry; lane: PaneLane; open: boolean; now: number; onToggle: () => void }
+
+function RowHead({ entry, lane, open, now, onToggle }: RowHeadProps) {
   const { t } = useT();
   const router = useRouter();
-  const now = Date.now();
-  const openPane = (entry: BoardEntry): void => router.push(`/w${paneLink({ host: entry.hostId, key: entry.terminal.key })}`);
+  const { row } = entry;
+  const openPane = (): void => router.push(`/w${paneLink({ host: entry.hostId, key: entry.terminal.key })}`);
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={onToggle}
+        className="flex min-w-0 flex-1 items-center gap-2 bg-transparent text-left text-(--aui-text)"
+      >
+        <Badge tone={TONE[lane]} dot>{t(LANE_WORD_KEY[lane])}</Badge>
+        <span className="truncate text-sm font-medium">{row.title}</span>
+        <span className="truncate text-xs text-(--aui-muted)">{[row.machineLabel, row.space].filter((part) => part !== "").join(" · ")}</span>
+      </button>
+      {row.since !== undefined && <span className="text-xs text-(--aui-muted)">{formatSince(now - row.since)}</span>}
+      <Button size="sm" variant="secondary" disabled={!entry.openable} data-testid={TESTID.agents.rowOpen} onClick={openPane}>
+        {t("agents5.action.open")}
+      </Button>
+    </div>
+  );
+}
 
+function RowDetail({ entry, lane, onHandled }: { entry: BoardEntry; lane: PaneLane; onHandled: (entry: BoardEntry) => void }) {
+  const { t } = useT();
+  const { row } = entry;
+  const state = entry.host.getState();
+  const canAct = state.hello?.scope === "act" && state.status === "online";
+  return (
+    <div className="mt-3 flex flex-col gap-3 border-t border-(--aui-border) pt-3" data-testid={TESTID.agents.detail} data-key={row.key}>
+      <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs text-(--aui-muted)">
+        <dt>{t("agents4.detail.state")}</dt>
+        <dd className="m-0 text-(--aui-text)" data-testid={TESTID.agents.detailOutcome}>{t(LANE_WORD_KEY[lane])}</dd>
+        <dt>{t("agents4.detail.machine")}</dt>
+        <dd className="m-0 text-(--aui-text)">{row.machineLabel}</dd>
+        <dt>{t("agents4.detail.space")}</dt>
+        <dd className="m-0 text-(--aui-text)">{row.space || "—"}</dd>
+      </dl>
+      {row.rechecking ? <p className="m-0 text-xs text-(--aui-muted)">{t("agents4.detail.rechecking")}</p> : null}
+      {entry.waiting && entry.openable && <ReplyBar entry={entry} canAct={canAct} />}
+      {entry.waiting && (
+        <div>
+          <Button size="sm" variant="ghost" data-testid={TESTID.agents.rowHandled} onClick={() => onHandled(entry)}>{t("agents.handled")}</Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+interface RowProps { entry: BoardEntry; open: boolean; now: number; onSelect: (key: string | null) => void; onHandled: (entry: BoardEntry) => void }
+
+function InboxRow({ entry, open, now, onSelect, onHandled }: RowProps) {
+  const { row } = entry;
+  const lane = laneOfEntry(entry);
+  return (
+    <li
+      data-testid={TESTID.agents.row}
+      data-key={row.key}
+      data-kind={row.agent ?? "agent"}
+      data-health={lane}
+      data-host={entry.hostId}
+      className="rounded-lg border border-(--aui-border) bg-(--aui-surface) p-3"
+    >
+      <RowHead entry={entry} lane={lane} open={open} now={now} onToggle={() => onSelect(open ? null : row.key)} />
+      {row.msg?.trim() ? <p className="mt-2 mb-0 text-sm text-(--aui-text)">{row.msg.trim()}</p> : null}
+      {open && <RowDetail entry={entry} lane={lane} onHandled={onHandled} />}
+    </li>
+  );
+}
+
+export function InboxPanel({ entries, selected, onSelect, onHandled }: InboxPanelProps) {
+  const { t } = useT();
+  const now = Date.now();
   return (
     <ul className="m-0 flex list-none flex-col gap-2 p-0" data-testid={TESTID.agents.inbox} aria-label={t("agents4.title")}>
-      {entries.map((entry) => {
-        const { row } = entry;
-        const lane = laneOfEntry(entry);
-        const open = selected === row.key;
-        const canAct = entry.host.getState().hello?.scope === "act" && entry.host.getState().status === "online";
-        return (
-          <li
-            key={row.key}
-            data-testid={TESTID.agents.row}
-            data-key={row.key}
-            data-kind={row.agent ?? "agent"}
-            data-health={lane}
-            data-host={entry.hostId}
-            className="rounded-lg border border-(--aui-border) bg-(--aui-surface) p-3"
-          >
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                aria-expanded={open}
-                onClick={() => onSelect(open ? null : row.key)}
-                className="flex min-w-0 flex-1 items-center gap-2 bg-transparent text-left text-(--aui-text)"
-              >
-                <Badge tone={TONE[lane]} dot>{t(LANE_WORD_KEY[lane])}</Badge>
-                <span className="truncate text-sm font-medium">{row.title}</span>
-                <span className="truncate text-xs text-(--aui-muted)">{[row.machineLabel, row.space].filter((part) => part !== "").join(" · ")}</span>
-              </button>
-              {row.since !== undefined && <span className="text-xs text-(--aui-muted)">{formatSince(now - row.since)}</span>}
-              <Button size="sm" variant="secondary" disabled={!entry.openable} data-testid={TESTID.agents.rowOpen} onClick={() => openPane(entry)}>
-                {t("agents5.action.open")}
-              </Button>
-            </div>
-            {row.msg?.trim() ? <p className="mt-2 mb-0 text-sm text-(--aui-text)">{row.msg.trim()}</p> : null}
-            {open && (
-              <div className="mt-3 flex flex-col gap-3 border-t border-(--aui-border) pt-3" data-testid={TESTID.agents.detail} data-key={row.key}>
-                <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs text-(--aui-muted)">
-                  <dt>{t("agents4.detail.state")}</dt>
-                  <dd className="m-0 text-(--aui-text)" data-testid={TESTID.agents.detailOutcome}>{t(LANE_WORD_KEY[lane])}</dd>
-                  <dt>{t("agents4.detail.machine")}</dt>
-                  <dd className="m-0 text-(--aui-text)">{row.machineLabel}</dd>
-                  <dt>{t("agents4.detail.space")}</dt>
-                  <dd className="m-0 text-(--aui-text)">{row.space || "—"}</dd>
-                </dl>
-                {row.rechecking ? <p className="m-0 text-xs text-(--aui-muted)">{t("agents4.detail.rechecking")}</p> : null}
-                {entry.waiting && entry.openable && <ReplyBar entry={entry} canAct={canAct} />}
-                {entry.waiting && (
-                  <div>
-                    <Button size="sm" variant="ghost" data-testid={TESTID.agents.rowHandled} onClick={() => onHandled(entry)}>{t("agents.handled")}</Button>
-                  </div>
-                )}
-              </div>
-            )}
-          </li>
-        );
-      })}
+      {entries.map((entry) => (
+        <InboxRow key={entry.row.key} entry={entry} open={selected === entry.row.key} now={now} onSelect={onSelect} onHandled={onHandled} />
+      ))}
     </ul>
   );
 }

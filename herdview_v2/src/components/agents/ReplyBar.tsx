@@ -30,21 +30,22 @@ export async function deliverReply(entry: BoardEntry, plan: ReplyPlan): Promise<
 
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-export function ReplyBar({ entry, canAct }: { entry: BoardEntry; canAct: boolean }) {
+const KEY_PLACEHOLDER = "Enter y Ctrl+C";
+
+interface ReplySender { busy: boolean; error: string | null; send: (plan: ReplyPlan | null) => Promise<void> }
+
+/** Sends one plan at a time; `onSent` runs only after the pane accepted it. */
+function useReplySender(entry: BoardEntry, onSent: () => void): ReplySender {
   const { t } = useT();
-  const [kind, setKind] = useState<ReplyKind>("shell");
-  const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const replies = readQuickReplies();
-
   const send = async (plan: ReplyPlan | null): Promise<void> => {
     if (plan === null || busy) return;
     setBusy(true);
     setError(null);
     try {
       await deliverReply(entry, plan);
-      setDraft("");
+      onSent();
       toast({ tone: "ok", message: t("agents6.replyDone") });
     } catch (failure) {
       setError(`${t("agents.replyFailed")}: ${messageOf(failure)}`);
@@ -52,17 +53,53 @@ export function ReplyBar({ entry, canAct }: { entry: BoardEntry; canAct: boolean
       setBusy(false);
     }
   };
+  return { busy, error, send };
+}
+
+function QuickReplies({ sender }: { sender: ReplySender }) {
+  const { t } = useT();
+  return (
+    <div className="flex flex-wrap gap-1.5" aria-label={t("agents4.detail.answer")}>
+      {readQuickReplies().map((reply) => (
+        <Button key={reply} size="sm" variant="secondary" disabled={sender.busy} data-testid={TESTID.agents.replyChip} onClick={() => void sender.send(planReply("shell", reply))}>
+          {reply}
+        </Button>
+      ))}
+    </div>
+  );
+}
+
+interface FormProps { kind: ReplyKind; draft: string; onDraft: (text: string) => void; sender: ReplySender }
+
+function ReplyForm({ kind, draft, onDraft, sender }: FormProps) {
+  const { t } = useT();
+  return (
+    <form className="flex items-center gap-2" onSubmit={(event) => { event.preventDefault(); void sender.send(planReply(kind, draft)); }}>
+      <TextField
+        aria-label={t("composer.terminalInput")}
+        placeholder={kind === "key" ? KEY_PLACEHOLDER : t("composer.replyPlaceholder")}
+        value={draft}
+        onChange={(event) => onDraft(event.target.value)}
+        data-testid={TESTID.agents.replyInput}
+        className="min-w-0 flex-1"
+      />
+      <Button type="submit" size="sm" loading={sender.busy} disabled={sender.busy || draft.trim() === ""} data-testid={TESTID.agents.replySend}>
+        {t("composer.send")}
+      </Button>
+    </form>
+  );
+}
+
+export function ReplyBar({ entry, canAct }: { entry: BoardEntry; canAct: boolean }) {
+  const { t } = useT();
+  const [kind, setKind] = useState<ReplyKind>("shell");
+  const [draft, setDraft] = useState("");
+  const sender = useReplySender(entry, () => setDraft(""));
 
   if (!canAct) return <p className="text-xs text-(--aui-muted)">{t("agents4.detail.readOnly")}</p>;
   return (
     <div className="flex flex-col gap-2" data-reply-for={entry.row.key}>
-      <div className="flex flex-wrap gap-1.5" aria-label={t("agents4.detail.answer")}>
-        {replies.map((reply) => (
-          <Button key={reply} size="sm" variant="secondary" disabled={busy} data-testid={TESTID.agents.replyChip} onClick={() => void send(planReply("shell", reply))}>
-            {reply}
-          </Button>
-        ))}
-      </div>
+      <QuickReplies sender={sender} />
       <div data-testid={TESTID.agents.replyKinds} className="flex items-center gap-2">
         <span className="text-xs text-(--aui-muted)">{t("agents6.replyAs")}</span>
         <SegmentedControl<ReplyKind>
@@ -73,20 +110,8 @@ export function ReplyBar({ entry, canAct }: { entry: BoardEntry; canAct: boolean
           options={REPLY_KINDS.map((value) => ({ value, label: t(KIND_WORD[value]) }))}
         />
       </div>
-      <form className="flex items-center gap-2" onSubmit={(event) => { event.preventDefault(); void send(planReply(kind, draft)); }}>
-        <TextField
-          aria-label={t("composer.terminalInput")}
-          placeholder={kind === "key" ? "Enter y Ctrl+C" : t("composer.replyPlaceholder")}
-          value={draft}
-          onChange={(event) => setDraft(event.target.value)}
-          data-testid={TESTID.agents.replyInput}
-          className="min-w-0 flex-1"
-        />
-        <Button type="submit" size="sm" loading={busy} disabled={busy || draft.trim() === ""} data-testid={TESTID.agents.replySend}>
-          {t("composer.send")}
-        </Button>
-      </form>
-      {error !== null && <p role="alert" className="text-xs text-(--aui-danger)" data-testid={TESTID.agents.replyError}>{error}</p>}
+      <ReplyForm kind={kind} draft={draft} onDraft={setDraft} sender={sender} />
+      {sender.error !== null && <p role="alert" className="text-xs text-(--aui-danger)" data-testid={TESTID.agents.replyError}>{sender.error}</p>}
     </div>
   );
 }
