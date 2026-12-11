@@ -49,23 +49,43 @@ export function HealthSection({ host, hostName }: { host: HostSession; hostName:
     if (row.kind === "probe") {
       const family = row.family ? FAMILY_KEY[row.family] : undefined;
       const subject = row.gate ? `${t("ux.ops.layer.gate")} ${gateHostOf(row.gate)}` : [row.backend, family ? t(family) : null].filter(Boolean).join(" · ");
-      const latency = [row.p50Ms === null ? null : `${t("ux.ops.p50")} ${row.p50Ms} ms`, row.p95Ms === null ? null : `${t("ux.ops.p95")} ${row.p95Ms} ms`].filter(Boolean).join(" · ") || "—";
-      return [`${t("ux.ops.latency", { kind: t(PROBE_KEY[row.probeKind]), n: row.n, period: WINDOW_LABEL })} · ${side(row.source)}`, subject, rowState(row), row.failed > 0 ? t("ux.ops.failed", { n: row.failed }) : "—", latency, t("ux.ops.lastAt", { time: timeOf(row.observedAt, lang) })];
+      const percentiles = [
+        row.p50Ms === null ? null : `${t("ux.ops.p50")} ${row.p50Ms} ms`,
+        row.p95Ms === null ? null : `${t("ux.ops.p95")} ${row.p95Ms} ms`,
+      ];
+      const latency = percentiles.filter(Boolean).join(" · ") || "—";
+      const title = t("ux.ops.latency", { kind: t(PROBE_KEY[row.probeKind]), n: row.n, period: WINDOW_LABEL });
+      return [
+        `${title} · ${side(row.source)}`, subject, rowState(row),
+        row.failed > 0 ? t("ux.ops.failed", { n: row.failed }) : "—", latency,
+        t("ux.ops.lastAt", { time: timeOf(row.observedAt, lang) }),
+      ];
     }
     if (row.kind === "queue") {
       const ceiling = row.max === null ? t("ux.ops.queue.uncapped") : t("ux.ops.queue.max", { max: row.max });
-      return [t("ux.ops.queue", { kind: t(`ux.ops.queuekind.${row.queueKind}`), count: row.depth }), `${t("ux.ops.queue.subject")} · ${ceiling}`, rowState(row), side(row.source), "—", t("ux.ops.lastAt", { time: timeOf(row.observedAt, lang) })];
+      return [
+        t("ux.ops.queue", { kind: t(`ux.ops.queuekind.${row.queueKind}`), count: row.depth }),
+        `${t("ux.ops.queue.subject")} · ${ceiling}`, rowState(row), side(row.source), "—",
+        t("ux.ops.lastAt", { time: timeOf(row.observedAt, lang) }),
+      ];
     }
     return null;
   };
 
   return (
-    <section data-testid={TESTID.machines.health} data-state={health.state} data-host={health.target} aria-busy={health.reading || undefined} aria-label={t("ux.ops.health", { host: hostName })} className="flex flex-col gap-3">
+    <section
+      data-testid={TESTID.machines.health} data-state={health.state} data-host={health.target}
+      aria-busy={health.reading || undefined} aria-label={t("ux.ops.health", { host: hostName })}
+      className="flex flex-col gap-3"
+    >
       <header className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-lg font-semibold">{t("ux.ops.health", { host: hostName })}</h2>
         <div className="flex items-center gap-2">
           <Badge tone={STATE_TONE[health.state]} live={health.reading} data-testid={TESTID.machines.healthState}>{t(STATE_KEY[health.state])}</Badge>
-          <Button size="sm" variant="secondary" data-testid={TESTID.machines.healthCheck} disabled={health.reading} aria-label={`${t("ux.ops.checkAgain")}: ${hostName}`} onClick={() => void health.check()}>{t("ux.ops.checkAgain")}</Button>
+          <Button
+            size="sm" variant="secondary" data-testid={TESTID.machines.healthCheck} disabled={health.reading}
+            aria-label={`${t("ux.ops.checkAgain")}: ${hostName}`} onClick={() => void health.check()}
+          >{t("ux.ops.checkAgain")}</Button>
         </div>
       </header>
       <dl data-testid={TESTID.machines.healthLayers} className="flex flex-col gap-1 text-sm">
@@ -74,7 +94,11 @@ export function HealthSection({ host, hostName }: { host: HostSession; hostName:
           return (
             <div key={`${layer.source}:${layer.id}`} data-layer={layer.source} data-state={layer.state} className="flex flex-wrap gap-x-2">
               <dt className="font-medium">{name}</dt>
-              <dd>{t(layer.state === "current" ? "ux.ops.state.current" : layer.state === "error" ? "ux.ops.layer.error" : "ux.ops.layer.unknown")}{layer.detail ? ` — ${layer.detail}` : ""}{layer.at ? ` · ${t("ux.ops.confirmedAt", { time: timeOf(layer.at, lang) })}` : ""}</dd>
+              <dd>
+                {t(layer.state === "current" ? "ux.ops.state.current" : layer.state === "error" ? "ux.ops.layer.error" : "ux.ops.layer.unknown")}
+                {layer.detail ? ` — ${layer.detail}` : ""}
+                {layer.at ? ` · ${t("ux.ops.confirmedAt", { time: timeOf(layer.at, lang) })}` : ""}
+              </dd>
             </div>
           );
         })}
@@ -87,9 +111,16 @@ export function HealthSection({ host, hostName }: { host: HostSession; hostName:
           <tbody>
             {health.rows.map((row) => {
               const values = cells(row);
-              return values
-                ? <tr key={row.key} data-kind={row.kind} data-state={row.kind === "probe" || row.kind === "queue" ? row.state : undefined} className="border-t border-[var(--aui-border)]">{values.map((value, index) => <td key={COLS[index]} className="px-2 py-1">{value}</td>)}</tr>
-                : <tr key={row.key} data-kind={row.kind} className="border-t border-[var(--aui-border)]"><td colSpan={COLS.length} className="px-2 py-1 opacity-80">{lineOf(row)}</td></tr>;
+              const rowLine = "border-t border-[var(--aui-border)]";
+              return values ? (
+                <tr key={row.key} data-kind={row.kind} data-state={row.kind === "probe" || row.kind === "queue" ? row.state : undefined} className={rowLine}>
+                  {values.map((value, index) => <td key={COLS[index]} className="px-2 py-1">{value}</td>)}
+                </tr>
+              ) : (
+                <tr key={row.key} data-kind={row.kind} className={rowLine}>
+                  <td colSpan={COLS.length} className="px-2 py-1 opacity-80">{lineOf(row)}</td>
+                </tr>
+              );
             })}
           </tbody>
         </table>

@@ -65,25 +65,76 @@ export function SubagentDetail({ worker, workerIds, canAct, act, onClose }: Deta
       <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
         <dt className="text-(--aui-muted)">{t("agents5.detail.outcome")}</dt>
         <dd className="m-0" data-testid={TESTID.agents.subOutcome} data-lane={outcome.lane}>{outcomeWord(t, outcome, worker)}</dd>
-        {phase !== undefined && (<><dt className="text-(--aui-muted)">{t("agents5.detail.outcomeOfRequest")}</dt><dd className="m-0" data-testid={TESTID.agents.subPhase}>{phase}</dd></>)}
-        {outcome.verdict !== null && (<><dt className="text-(--aui-muted)">{t("agents5.detail.verdict")}</dt><dd className="m-0" data-testid={TESTID.agents.subVerdict}>{verdictLine(t, outcome.verdict)}</dd></>)}
-        {worker.model && (<><dt className="text-(--aui-muted)">{t("agents5.detail.model")}</dt><dd className="m-0">{worker.model}</dd></>)}
-        {(worker.worktree?.branch ?? worker.branch) && (<><dt className="text-(--aui-muted)">{t("agents5.detail.branch")}</dt><dd className="m-0 font-mono">{worker.worktree?.branch ?? worker.branch}</dd></>)}
-        {worker.attention && (<><dt className="text-(--aui-muted)" /><dd className="m-0 text-(--aui-warning)">{t(`agents5.attention.${worker.attention}` as MessageKey)}</dd></>)}
+        {phase !== undefined && (
+          <>
+            <dt className="text-(--aui-muted)">{t("agents5.detail.outcomeOfRequest")}</dt>
+            <dd className="m-0" data-testid={TESTID.agents.subPhase}>{phase}</dd>
+          </>
+        )}
+        {outcome.verdict !== null && (
+          <>
+            <dt className="text-(--aui-muted)">{t("agents5.detail.verdict")}</dt>
+            <dd className="m-0" data-testid={TESTID.agents.subVerdict}>{verdictLine(t, outcome.verdict)}</dd>
+          </>
+        )}
+        {worker.model && (
+          <>
+            <dt className="text-(--aui-muted)">{t("agents5.detail.model")}</dt>
+            <dd className="m-0">{worker.model}</dd>
+          </>
+        )}
+        {(worker.worktree?.branch ?? worker.branch) && (
+          <>
+            <dt className="text-(--aui-muted)">{t("agents5.detail.branch")}</dt>
+            <dd className="m-0 font-mono">{worker.worktree?.branch ?? worker.branch}</dd>
+          </>
+        )}
+        {worker.attention && (
+          <>
+            <dt className="text-(--aui-muted)" />
+            <dd className="m-0 text-(--aui-warning)">{t(`agents5.attention.${worker.attention}` as MessageKey)}</dd>
+          </>
+        )}
       </dl>
 
       {canAct ? (
         <div className="flex flex-col gap-2">
           <div className="flex flex-wrap gap-2">
             <Button size="sm" variant="secondary" disabled={!worker.paneId} data-testid={TESTID.agents.subAction} data-action="open" onClick={openPane}>{t("agents5.action.open")}</Button>
-            <Button size="sm" variant="secondary" disabled={!abilities.interrupt} data-testid={TESTID.agents.subAction} data-action="interrupt" onClick={() => void run("agents.interrupt", {})}>{t("agents5.action.interrupt")}</Button>
-            <Button size="sm" variant="secondary" disabled={!abilities.hold} data-testid={TESTID.agents.subAction} data-action="hold" onClick={() => void run("agents.hold", { mode: "manual" })}>{t("agents5.action.hold")}</Button>
-            <Button size="sm" variant="secondary" disabled={!abilities.unhold} data-testid={TESTID.agents.subAction} data-action="unhold" onClick={() => void run("agents.unhold", {})}>{t("agents5.action.unhold")}</Button>
-            <Button size="sm" variant="destructive" disabled={!abilities.close} data-testid={TESTID.agents.subAction} data-action="close" onClick={() => setConfirmClose(true)}>{t("agents5.action.close")}</Button>
+            <Button
+              size="sm" variant="secondary" disabled={!abilities.interrupt}
+              data-testid={TESTID.agents.subAction} data-action="interrupt"
+              onClick={() => void run("agents.interrupt", {})}
+            >{t("agents5.action.interrupt")}</Button>
+            <Button
+              size="sm" variant="secondary" disabled={!abilities.hold}
+              data-testid={TESTID.agents.subAction} data-action="hold"
+              onClick={() => void run("agents.hold", { mode: "manual" })}
+            >{t("agents5.action.hold")}</Button>
+            <Button
+              size="sm" variant="secondary" disabled={!abilities.unhold}
+              data-testid={TESTID.agents.subAction} data-action="unhold"
+              onClick={() => void run("agents.unhold", {})}
+            >{t("agents5.action.unhold")}</Button>
+            <Button
+              size="sm" variant="destructive" disabled={!abilities.close}
+              data-testid={TESTID.agents.subAction} data-action="close"
+              onClick={() => setConfirmClose(true)}
+            >{t("agents5.action.close")}</Button>
           </div>
           {abilities.send && (
-            <form className="flex items-center gap-2" onSubmit={(event) => { event.preventDefault(); const text = brief.trim(); if (text) void run("agents.send", { text, replace: false }).then(() => setBrief("")); }}>
-              <TextField aria-label={t("agents5.action.send")} placeholder={t("agents5.action.sendPlaceholder")} value={brief} onChange={(event) => setBrief(event.target.value)} className="min-w-0 flex-1" />
+            <form
+              className="flex items-center gap-2"
+              onSubmit={(event) => {
+                event.preventDefault();
+                const text = brief.trim();
+                if (text) void run("agents.send", { text, replace: false }).then(() => setBrief(""));
+              }}
+            >
+              <TextField
+                aria-label={t("agents5.action.send")} placeholder={t("agents5.action.sendPlaceholder")}
+                value={brief} onChange={(event) => setBrief(event.target.value)} className="min-w-0 flex-1"
+              />
               <Button type="submit" size="sm" disabled={brief.trim() === ""} data-testid={TESTID.agents.subAction} data-action="send">{t("agents5.action.sendGo")}</Button>
             </form>
           )}

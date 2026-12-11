@@ -157,7 +157,11 @@ export function ConnectionDialog({ open, onOpenChange, onPaired }: { open: boole
         />
         {preset === "bridge" ? (
           <>
-            <TextField label={t("machines.dialog.bridgeUrl")} data-testid={TESTID.machines.bridgeUrl} value={bridge} onChange={(event) => setBridge(event.target.value)} placeholder={defaultUrl()} spellCheck={false} />
+            <TextField
+              label={t("machines.dialog.bridgeUrl")} data-testid={TESTID.machines.bridgeUrl}
+              value={bridge} onChange={(event) => setBridge(event.target.value)}
+              placeholder={defaultUrl()} spellCheck={false}
+            />
             <TextField ref={bridgeInput} label={t("machines.dialog.bridgeToken")} type="password" autoComplete="off" hint={t("machines.dialog.bridgeTokenHint")} />
           </>
         ) : (
@@ -178,7 +182,12 @@ export function ConnectionDialog({ open, onOpenChange, onPaired }: { open: boole
               </div>
             )}
             {stage === "done" && pairedName !== null && <p data-testid={TESTID.machines.pairDone} className="text-sm font-medium">{t("machines.pairedAs", { name: pairedName })}</p>}
-            <TextField label={t("machines.dialog.gateUrl")} data-testid={TESTID.machines.gateUrl} value={gate} disabled={busy} onChange={(event) => { setGate(event.target.value); setError(null); stop(); }} autoComplete="off" spellCheck={false} placeholder="gate.example.com" hint={t("machines.dialog.gateHint")} />
+            <TextField
+              label={t("machines.dialog.gateUrl")} data-testid={TESTID.machines.gateUrl}
+              value={gate} disabled={busy}
+              onChange={(event) => { setGate(event.target.value); setError(null); stop(); }}
+              autoComplete="off" spellCheck={false} placeholder="gate.example.com" hint={t("machines.dialog.gateHint")}
+            />
             {(pair === null || pair.stage === "error") && stage !== "done" && (
               <>
                 <TextField ref={ownerInput} data-testid={TESTID.machines.ownerToken} label={t("machines.pairTokenLabel")} type="password" autoComplete="off" hint={t("machines.pairTokenHint")} />
@@ -203,7 +212,12 @@ export function ConnectionDialog({ open, onOpenChange, onPaired }: { open: boole
                 />
                 {actDenied && <p role="status" className="text-sm">{t("machines.dialog.actNeedsOnline")}</p>}
                 <TextField label={t("machines.dialog.deviceName")} value={name} onChange={(event) => setName(event.target.value)} />
-                <Checkbox label={t(memory === "machine" ? "machines.remember.machine" : memory === "browser" ? "machines.remember.browser" : "machines.remember.readonly")} description={memory === "machine" ? t("machines.remember.warning") : undefined} checked={remember} disabled={memory === "readonly"} onChange={(event) => setRemember(event.target.checked)} />
+                <Checkbox
+                  label={t(memory === "machine" ? "machines.remember.machine" : memory === "browser" ? "machines.remember.browser" : "machines.remember.readonly")}
+                  description={memory === "machine" ? t("machines.remember.warning") : undefined}
+                  checked={remember} disabled={memory === "readonly"}
+                  onChange={(event) => setRemember(event.target.checked)}
+                />
                 <div><Button variant="primary" data-testid={TESTID.machines.pairSubmit} disabled={!room || actDenied} onClick={begin}>{t("machines.pairDevice")}</Button></div>
               </div>
             )}
