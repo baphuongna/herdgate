@@ -16,6 +16,7 @@
     "pretypecheck": "node scripts/codegen-tavrix.mjs",
     "typecheck": "tsc -p tsconfig.json",
     "typecheck:test": "tsc -p tsconfig.test.json",
+    "pretest": "node scripts/codegen-tavrix.mjs",
     "test": "node --import ./test/loader/register.mjs --test \"test/*.test.ts\"",
     "verify": "node scripts/verify.mjs"
   },
