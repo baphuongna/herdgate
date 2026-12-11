@@ -44,9 +44,18 @@ export function rememberDevice(device: CloudDevice, storage: CredentialStorage |
   return kept;
 }
 
-/** Boot: the local bridge and every saved host, all connected at once (see `Hosts.start`). */
+/**
+ * The Gateway build (the static export, `next.config.ts`): the Gateway serves no `/ws`, so the page's own origin has
+ * no local bridge to dial. Inlined at build time; the v2 server build leaves it empty.
+ */
+export const GATEWAY_BUILD = process.env.NEXT_PUBLIC_HV_GATEWAY === "1";
+
+/**
+ * Boot: the local bridge and every saved host, all connected at once (see `Hosts.start`). On the Gateway the local
+ * host is not dialled until the user gives a bridge address in the connection dialog's Local Bridge form.
+ */
 export function bootFleet(options: { offline?: boolean } = {}): void {
-  hosts.start({ localUrl: defaultUrl(), saved: savedHosts(credentialStorage()), openCloud: openSavedHost, ...(options.offline ? { offline: true } : {}) });
+  hosts.start({ localUrl: GATEWAY_BUILD ? null : defaultUrl(), saved: savedHosts(credentialStorage()), openCloud: openSavedHost, ...(options.offline ? { offline: true } : {}) });
 }
 
 /** Keep the fleet in step with the saved devices (another tab, Forget, a new pairing). */

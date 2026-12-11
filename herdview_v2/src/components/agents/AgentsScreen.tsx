@@ -124,7 +124,10 @@ function InboxToolbar({ board, total, counts, lane, onLane, hostId, onHost, quer
           />
         </div>
       )}
-      <TextField aria-label={t("agents6.search")} placeholder={t("agents6.search")} value={query} onChange={(event) => onQuery(event.target.value)} clearable className="min-w-40 flex-1" data-testid={TESTID.agents.search} />
+      {/* The 10rem floor is the flex basis, not `min-w-40`: the kit's own `.ui-tfc { min-width: 0 }` wins over the utility
+          (measured: 0px), so a narrow row (390 with a classic scrollbar, two hosts) squeezed the field to 3px beside the host
+          switch and its box poked 4px past the view. With the basis it wraps to a line of its own. */}
+      <TextField aria-label={t("agents6.search")} placeholder={t("agents6.search")} value={query} onChange={(event) => onQuery(event.target.value)} clearable className="flex-[1_1_10rem]" data-testid={TESTID.agents.search} />
     </div>
   );
 }

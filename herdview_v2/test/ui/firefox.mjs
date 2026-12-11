@@ -16,21 +16,22 @@ export { PRESETS } from "./presets.ts";
  * page frame; `pointer` alone still works for a lane that iterates sizes.
  * @param {{ pointer?: "coarse" | "fine", preset?: string, acceptInsecureCerts?: boolean }} [options]
  */
-export async function firefox({ pointer, preset, acceptInsecureCerts = false } = {}) {
+export async function firefox({ pointer, preset, acceptInsecureCerts = false, classicScrollbars = false } = {}) {
   const device = preset === undefined ? undefined : PRESETS[preset];
   if (preset !== undefined && !device) throw new Error(`Unknown device preset "${preset}"; known: ${Object.keys(PRESETS).join(", ")}`);
   pointer ??= device?.pointer;
   const profile = await mkdtemp(join(tmpdir(), "herdview-firefox-"));
+  const prefs = [];
   if (pointer) {
     // Firefox uses bit 1 for coarse, 2 for fine and 4 for hover. Set the test profile
     // so both matchMedia and CSS @media agree, unlike the kit's data-touch hook.
     const capabilities = pointer === "coarse" ? 1 : 2 | 4;
-    await writeFile(join(profile, "user.js"), [
-      `user_pref("ui.primaryPointerCapabilities", ${capabilities});`,
-      `user_pref("ui.allPointerCapabilities", ${capabilities});`,
-      "",
-    ].join("\n"));
+    prefs.push(`user_pref("ui.primaryPointerCapabilities", ${capabilities});`, `user_pref("ui.allPointerCapabilities", ${capabilities});`);
   }
+  // A classic scrollbar takes room from its scroller (a desktop without overlay scrollbars); headless Firefox on
+  // GTK may draw overlay ones, which take none and hide a box that is wider than the room it is given.
+  if (classicScrollbars) prefs.push(`user_pref("ui.useOverlayScrollbars", 0);`, `user_pref("widget.gtk.overlay-scrollbars.enabled", false);`);
+  if (prefs.length) await writeFile(join(profile, "user.js"), [...prefs, ""].join("\n"));
   const processHandle = spawn(process.env.FIREFOX_BIN ?? "firefox", [
     "--headless", "--no-remote", "--profile", profile, "--remote-debugging-port", "0", "about:blank",
   ], { stdio: ["ignore", "ignore", "pipe"] });

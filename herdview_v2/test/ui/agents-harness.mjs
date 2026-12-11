@@ -12,6 +12,29 @@ mkdirSync(SHOTS, { recursive: true });
 export const DESKTOP = { width: 1440, height: 900 };
 export const PHONE = { width: 390, height: 844 };
 
+/**
+ * Every scroller in the shell's content (the Agents view's own and any inside it) that is wider inside than the room it
+ * has, with the widest boxes poking out of each: a sideways scrollbar the document's own width does not show. The kit's
+ * segmented control is left out: its track is a sideways scroller by design (hidden bar, edge fades).
+ */
+export const sidewaysScrollers = (page) => page.eval(() => {
+  const content = document.querySelector('[data-testid="shell-content"]');
+  if (!content) return [{ missing: "shell-content" }];
+  const out = [];
+  for (const el of [content, ...content.querySelectorAll("*")]) {
+    const style = getComputedStyle(el);
+    if (!/auto|scroll/.test(style.overflowX) || el.classList.contains("ui-segc__scroller")) continue;
+    if (el.scrollWidth <= el.clientWidth) continue;
+    const edge = el.getBoundingClientRect().left + el.clientLeft + el.clientWidth;
+    // A box clipped by a scroller between it and `el` does not widen `el`: only the unclipped ones are named.
+    const clipped = (d) => { for (let up = d.parentElement; up && up !== el; up = up.parentElement) if (getComputedStyle(up).overflowX !== "visible") return true; return false; };
+    const wide = [...el.querySelectorAll("*")].filter((d) => d.getBoundingClientRect().right > edge + 0.5 && !clipped(d)).slice(0, 6)
+      .map((d) => `${d.tagName.toLowerCase()}.${String(d.className).slice(0, 80)} ${Math.round(d.getBoundingClientRect().width)}px`);
+    out.push({ scroller: `${el.tagName.toLowerCase()}.${String(el.className).slice(0, 80)}`, scrollWidth: el.scrollWidth, clientWidth: el.clientWidth, wide });
+  }
+  return out;
+});
+
 export const W = "3f2a91c1-1111-4111-8111-111111111111";
 export const R1 = "aaaaaaaa-0000-4000-8000-000000000001";
 export const R2 = "bbbbbbbb-0000-4000-8000-000000000002";
