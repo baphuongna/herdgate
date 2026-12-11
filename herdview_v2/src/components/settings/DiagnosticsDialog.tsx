@@ -23,12 +23,15 @@ const VERSION = process.env.NEXT_PUBLIC_HV_VERSION ?? "unknown";
 
 const clock = (at: number): string => new Date(at).toISOString().slice(11, 19);
 
-export function DiagnosticsDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
-  const { t } = useT();
+const TAB_LABEL = { events: "diagnostics.events", log: "diagnostics.log", keyboard: "diagnostics.keyboard" } as const;
+
+type Translate = ReturnType<typeof useT>["t"];
+
+/** Báo cáo Markdown (không có bí mật) và hai việc của chân hộp thoại: sao chép, xoá feed. */
+function useDiagnosticsActions(t: Translate) {
   const session = useHost();
   const state = useSession();
   const ime = useImeLog();
-  const [tab, setTab] = useState<Tab>("events");
 
   const report = (): string => buildReport({
     version: VERSION,
@@ -51,8 +54,45 @@ export function DiagnosticsDialog({ open, onOpenChange }: { open: boolean; onOpe
       toast({ tone: "danger", message: t("diagnostics.copyFailed") });
     }
   };
-
   const clear = (): void => { session.clearLog(); clearImeLog(); };
+  return { copy, clear };
+}
+
+function EventsFeed() {
+  const { t } = useT();
+  const { events } = useSession();
+  if (events.length === 0) return <Empty title={t("diagnostics.emptyEvents")} hint={t("diagnostics.emptyEventsHint")} />;
+  return <ul>{events.map((event) => <li key={event.id}>{clock(event.at)} {event.backend} {event.type}{event.summary ? ` ${event.summary}` : ""}</li>)}</ul>;
+}
+
+function LogFeed() {
+  const { t } = useT();
+  const { log } = useSession();
+  if (log.length === 0) return <Empty title={t("diagnostics.emptyLog")} hint={t("diagnostics.emptyLogHint")} />;
+  return <ul>{log.map((line, index) => <li key={index}>{line}</li>)}</ul>;
+}
+
+function KeyboardFeed() {
+  const { t } = useT();
+  const ime = useImeLog();
+  return (
+    <div data-testid={TESTID.settings.diagnosticsKeyboard}>
+      {ime.length === 0
+        ? <Empty title={t("diagnostics.emptyKeyboard")} hint={t("diagnostics.keyboardHint")} />
+        : (
+          <>
+            <p className="mb-2 text-(--aui-muted)">{imeEnvLine(imeEnv())}</p>
+            <ul>{ime.map((entry, index) => <li key={index}>{imeLine(entry)}</li>)}</ul>
+          </>
+        )}
+    </div>
+  );
+}
+
+export function DiagnosticsDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+  const { t } = useT();
+  const [tab, setTab] = useState<Tab>("events");
+  const { copy, clear } = useDiagnosticsActions(t);
 
   return (
     <Dialog
@@ -75,31 +115,12 @@ export function DiagnosticsDialog({ open, onOpenChange }: { open: boolean; onOpe
         aria-label={t("diagnostics.feed")}
         value={tab}
         onChange={(value) => setTab(value as Tab)}
-        options={TABS.map((id) => ({ value: id, label: t(id === "events" ? "diagnostics.events" : id === "log" ? "diagnostics.log" : "diagnostics.keyboard") }))}
+        options={TABS.map((id) => ({ value: id, label: t(TAB_LABEL[id]) }))}
       />
       <div className="mt-3 max-h-80 overflow-auto font-mono text-xs leading-5">
-        {tab === "events" ? (
-          state.events.length === 0
-            ? <Empty title={t("diagnostics.emptyEvents")} hint={t("diagnostics.emptyEventsHint")} />
-            : <ul>{state.events.map((event) => <li key={event.id}>{clock(event.at)} {event.backend} {event.type}{event.summary ? ` ${event.summary}` : ""}</li>)}</ul>
-        ) : null}
-        {tab === "log" ? (
-          state.log.length === 0
-            ? <Empty title={t("diagnostics.emptyLog")} hint={t("diagnostics.emptyLogHint")} />
-            : <ul>{state.log.map((line, index) => <li key={index}>{line}</li>)}</ul>
-        ) : null}
-        {tab === "keyboard" ? (
-          <div data-testid={TESTID.settings.diagnosticsKeyboard}>
-            {ime.length === 0
-              ? <Empty title={t("diagnostics.emptyKeyboard")} hint={t("diagnostics.keyboardHint")} />
-              : (
-                <>
-                  <p className="mb-2 text-(--aui-muted)">{imeEnvLine(imeEnv())}</p>
-                  <ul>{ime.map((entry, index) => <li key={index}>{imeLine(entry)}</li>)}</ul>
-                </>
-              )}
-          </div>
-        ) : null}
+        {tab === "events" ? <EventsFeed /> : null}
+        {tab === "log" ? <LogFeed /> : null}
+        {tab === "keyboard" ? <KeyboardFeed /> : null}
       </div>
     </Dialog>
   );

@@ -31,22 +31,16 @@ export interface ConfirmGateProps {
   children?: ReactNode;
 }
 
-export function ConfirmGate({ open, onOpenChange, title, description, confirmLabel, danger, onConfirm, typedIntent, children }: ConfirmGateProps) {
-  const { t } = useT();
+type TypedGateProps = Omit<ConfirmGateProps, "typedIntent"> & { typedIntent: string };
+
+/** Từ đã gõ + việc xác nhận: nút chỉ mở khi gõ đúng, đang bận thì không nhận thêm lần bấm. */
+function useTypedConfirm({ open, onOpenChange, onConfirm, typedIntent }: Pick<TypedGateProps, "open" | "onOpenChange" | "onConfirm" | "typedIntent">) {
   const [typed, setTyped] = useState("");
   const [busy, setBusy] = useState(false);
   // A closed gate forgets what was typed: it is per confirmation, never remembered.
   useEffect(() => {
     if (!open) setTyped("");
   }, [open]);
-
-  if (typedIntent === undefined) {
-    return (
-      <AlertDialog open={open} onOpenChange={onOpenChange} title={title} description={description} confirmLabel={confirmLabel} cancelLabel={t("kit.confirm.cancel")} danger={danger} onConfirm={onConfirm} data-testid={TESTID.kit.confirm}>
-        {children}
-      </AlertDialog>
-    );
-  }
 
   const unlocked = intentMatches(typed, typedIntent);
   const confirm = async () => {
@@ -61,7 +55,35 @@ export function ConfirmGate({ open, onOpenChange, title, description, confirmLab
       setBusy(false);
     }
   };
+  return { typed, setTyped, busy, unlocked, confirm };
+}
 
+interface IntentFieldProps { readonly word: string; readonly typed: string; readonly unlocked: boolean; readonly onType: (value: string) => void }
+
+function IntentField({ word, typed, unlocked, onType }: IntentFieldProps) {
+  const { t } = useT();
+  return (
+    <div className="mt-4 flex flex-col gap-2">
+      <TextField
+        label={t("kit.confirm.type", { word })}
+        value={typed}
+        autoComplete="off"
+        spellCheck={false}
+        data-autofocus
+        data-testid={TESTID.kit.confirmType}
+        onChange={(event) => onType(event.currentTarget.value)}
+      />
+      <p role="status" className="text-sm text-muted">
+        {unlocked ? t("kit.confirm.unlocked") : t("kit.confirm.locked")}
+      </p>
+    </div>
+  );
+}
+
+/** Cổng thứ hai: nút xác nhận chỉ mở khi gõ đúng từ; ô nhập nhận focus để Enter lạc không bấm nhầm nút huỷ diệt. */
+function TypedConfirmDialog({ open, onOpenChange, title, description, confirmLabel, danger, onConfirm, typedIntent, children }: TypedGateProps) {
+  const { t } = useT();
+  const { typed, setTyped, busy, unlocked, confirm } = useTypedConfirm({ open, onOpenChange, onConfirm, typedIntent });
   return (
     <Dialog
       open={open}
@@ -83,20 +105,18 @@ export function ConfirmGate({ open, onOpenChange, title, description, confirmLab
       }
     >
       {children}
-      <div className="mt-4 flex flex-col gap-2">
-        <TextField
-          label={t("kit.confirm.type", { word: typedIntent })}
-          value={typed}
-          autoComplete="off"
-          spellCheck={false}
-          data-autofocus
-          data-testid={TESTID.kit.confirmType}
-          onChange={(event) => setTyped(event.currentTarget.value)}
-        />
-        <p role="status" className="text-sm text-muted">
-          {unlocked ? t("kit.confirm.unlocked") : t("kit.confirm.locked")}
-        </p>
-      </div>
+      <IntentField word={typedIntent} typed={typed} unlocked={unlocked} onType={setTyped} />
     </Dialog>
+  );
+}
+
+export function ConfirmGate({ typedIntent, ...gate }: ConfirmGateProps) {
+  const { t } = useT();
+  if (typedIntent !== undefined) return <TypedConfirmDialog {...gate} typedIntent={typedIntent} />;
+  const { open, onOpenChange, title, description, confirmLabel, danger, onConfirm, children } = gate;
+  return (
+    <AlertDialog open={open} onOpenChange={onOpenChange} title={title} description={description} confirmLabel={confirmLabel} cancelLabel={t("kit.confirm.cancel")} danger={danger} onConfirm={onConfirm} data-testid={TESTID.kit.confirm}>
+      {children}
+    </AlertDialog>
   );
 }
