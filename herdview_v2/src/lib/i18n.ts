@@ -1474,6 +1474,16 @@ const EN = {
   "away.title": "While you were away",
   "away.more": "+{n} more",
   "away.openAgents": "Open Agents",
+  /* ticket 12: renaming a pane (pane menu), a tab or a space (Explorer row actions), EN and VI in the same commit. */
+  "space.rename": "Rename…",
+  "rename.paneTitle": "Rename pane",
+  "rename.tabTitle": "Rename tab",
+  "rename.spaceTitle": "Rename space",
+  "rename.field": "Name",
+  "rename.hint": "Now called “{name}”.",
+  "rename.save": "Save",
+  "rename.empty": "A name cannot be empty. Type one, or Cancel to keep “{name}”.",
+  "rename.refused": "The name was not changed: {reason}",
 } as const;
 
 export type MessageKey = keyof typeof EN;

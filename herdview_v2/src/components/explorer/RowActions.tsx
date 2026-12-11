@@ -15,7 +15,7 @@ import type { MoveTarget } from "./explorer-arrange.ts";
 import { useT } from "@/lib/i18n";
 
 export interface RowAction {
-  id: "open" | "pin" | "hide" | "up" | "down" | "move";
+  id: "open" | "pin" | "hide" | "up" | "down" | "move" | "rename";
   label: string;
   testid: string;
   run(): void;
@@ -28,6 +28,7 @@ export const ACTION_TESTID: Readonly<Record<RowAction["id"], string>> = {
   up: TESTID.explorer.actionUp,
   down: TESTID.explorer.actionDown,
   move: TESTID.explorer.actionMove,
+  rename: TESTID.rename.explorerAction,
 };
 
 export interface RowActionsProps {

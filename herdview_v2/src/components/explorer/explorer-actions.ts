@@ -10,15 +10,19 @@ import type { LiveSource } from "@/ui/explorer/useMachineSources";
 import { type Arranged, type MoveTarget, movedInOrder, spaceKey, toggled } from "./explorer-arrange";
 import { ACTION_TESTID, type RowAction } from "./RowActions";
 import type { ExplorerPrefs } from "./useExplorerPrefs";
+import type { RenameRequest } from "@/components/workbench/RenameDialog";
 
 type Translate = ReturnType<typeof useT>["t"];
 type SpaceOfMachine = MachineNode["spaces"][number];
+type TabOfSpace = SpaceOfMachine["tabs"][number];
 
 /** What the dialog's row points at, derived once from the row id. */
 export interface ResolvedTarget {
   readonly parsed: ParsedTreeId | null;
   readonly machine: MachineNode | null;
   readonly space: SpaceOfMachine | null;
+  /** A tab row's tab (a space with more than one tab lists them). */
+  readonly tab: TabOfSpace | null;
   readonly pane: string | null;
   /** The pin / hide / order key, only for a space row. */
   readonly spaceKey: string | null;
@@ -28,8 +32,9 @@ export function resolveTarget(rowId: string | null, nodeOf: (machineId: string) 
   const parsed = rowId ? parseTreeId(rowId) : null;
   const machine = parsed ? nodeOf(parsed.keys[0]!) : null;
   const space = parsed?.kind === "space" ? machine?.spaces.find((item) => item.id === parsed.keys[1]) ?? null : null;
+  const tab = parsed?.kind === "tab" ? machine?.spaces.find((item) => item.id === parsed.keys[1])?.tabs.find((item) => item.id === parsed.keys[2]) ?? null : null;
   const pane = parsed?.kind === "pane" ? parsed.keys[1]! : null;
-  return { parsed, machine, space, pane, spaceKey: space && machine ? spaceKey(machine.id, space.id) : null };
+  return { parsed, machine, space, tab, pane, spaceKey: space && machine ? spaceKey(machine.id, space.id) : null };
 }
 
 /** The space keys of a machine as drawn now (hidden ones excluded), the frame `movedInOrder` reorders within. */
@@ -60,14 +65,37 @@ export interface ActionDeps {
   readonly arranged: Arranged;
   readonly openPane: (machineId: string, paneKey: string) => void;
   readonly close: () => void;
+  /** Opens the rename dialog (the row-actions dialog is closed first by the caller's `close`). */
+  readonly requestRename: (request: RenameRequest) => void;
+  /** The drawn name of a pane row, the rename dialog's starting value. */
+  readonly paneName: (paneKey: string) => string;
 }
 
 type AddAction = (id: RowAction["id"], label: string, run: () => void) => void;
+
+/** "Rename…" closes this dialog and opens the rename dialog; the write is the rename dialog's, its refusal shown there. */
+function addRename(add: AddAction, deps: ActionDeps, label: string, request: RenameRequest): void {
+  add("rename", label, () => { deps.close(); deps.requestRename(request); });
+}
 
 function addPaneActions(add: AddAction, deps: ActionDeps, machineId: string, pane: string): void {
   add("open", deps.t("explorer.openInPrimary"), () => { deps.close(); deps.openPane(machineId, pane); });
   // "Move" only opens the second screen of the dialog (the targets); nothing runs here.
   if (deps.live && pane.startsWith("tui:")) add("move", deps.t("explorer.movePaneMenu"), () => {});
+  const host = deps.live?.host;
+  const terminal = deps.live?.state.terminals.find((item) => item.key === pane);
+  if (host && terminal) addRename(add, deps, deps.t("pane.rename"), { kind: "pane", current: deps.paneName(pane), submit: (label) => host.renameLevel({ kind: "pane", terminal }, label) });
+}
+
+/** A Herdr space or tab is renamed only on a connected host whose live session lists it (never from the cache). */
+function addLevelRename(add: AddAction, deps: ActionDeps, kind: "space" | "tab", id: string, current: string): void {
+  const live = deps.live;
+  if (!live) return;
+  const listed = kind === "space" ? live.state.workspaces.some((item) => item.id === id) : live.state.tabs.some((item) => item.id === id);
+  if (!listed) return;
+  addRename(add, deps, deps.t(kind === "space" ? "space.rename" : "tab.rename"), {
+    kind, current, submit: (label) => live.host.renameLevel({ kind: kind === "space" ? "workspace" : "tab", id }, label),
+  });
 }
 
 function addSpaceActions(add: AddAction, deps: ActionDeps, machineId: string, key: string): void {
@@ -85,6 +113,8 @@ export function buildActions(deps: ActionDeps): RowAction[] {
   const add: AddAction = (id, label, run) => { actions.push({ id, label, testid: ACTION_TESTID[id], run }); };
   if (target.parsed && target.pane) addPaneActions(add, deps, target.parsed.keys[0]!, target.pane);
   if (target.spaceKey && target.machine) addSpaceActions(add, deps, target.machine.id, target.spaceKey);
+  if (target.space) addLevelRename(add, deps, "space", target.space.id, target.space.label);
+  if (target.tab) addLevelRename(add, deps, "tab", target.tab.id, target.tab.label);
   return actions;
 }
 

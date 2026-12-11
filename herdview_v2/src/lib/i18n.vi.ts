@@ -1431,4 +1431,14 @@ export const VI = {
   "away.title": "Trong lúc bạn vắng mặt",
   "away.more": "+{n} mục nữa",
   "away.openAgents": "Mở Agents",
+  /* ticket 12: đổi tên pane (menu pane), tab hoặc space (hành động của hàng trong Explorer), EN và VI cùng một commit. */
+  "space.rename": "Đổi tên…",
+  "rename.paneTitle": "Đổi tên pane",
+  "rename.tabTitle": "Đổi tên tab",
+  "rename.spaceTitle": "Đổi tên space",
+  "rename.field": "Tên",
+  "rename.hint": "Tên hiện tại: “{name}”.",
+  "rename.save": "Lưu",
+  "rename.empty": "Tên không được để trống. Gõ một tên, hoặc Huỷ để giữ “{name}”.",
+  "rename.refused": "Chưa đổi được tên: {reason}",
 } satisfies Record<MessageKey, string>;

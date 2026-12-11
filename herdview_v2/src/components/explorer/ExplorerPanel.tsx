@@ -6,7 +6,8 @@
  *  - every host open, a host's first 10 spaces then a "more" row, spaces ordered pinned / active / saved / original;
  *  - hide and pin a space, and an order the user sets, all remembered across reloads (prefs, `useExplorerPrefs`);
  *  - the tree is OPEN before the first click (28ed3b02): `expanded` is "every row except the ones the user closed";
- *  - a row's actions (Shift+F10 / Menu key / the Actions button), incl. moving a pane to another space's tab;
+ *  - a row's actions (Shift+F10 / Menu key / the Actions button), incl. moving a pane to another space's tab and
+ *    renaming a pane, tab or space of a connected Herdr host (`RenameDialog`, shared with the Workbench pane menu);
  *  - recent activity, reorderable; add a machine; Herdr's saved SSH machines in their own section;
  *  - a pane opens in the Workbench through the `#host=…&pane=…` deep link (the Workbench follows it on mount).
  * Pure arrangement lives in explorer-arrange.ts (unit tested); the tree state in useExplorerTree.ts, the row-actions
@@ -24,6 +25,7 @@ import { recentSpaces } from "./explorer-arrange";
 import { MoreRow, PanelHeader, RecentSection } from "./ExplorerSections";
 import { HerdrSaved } from "./HerdrSaved";
 import { RowActions } from "./RowActions";
+import { RenameDialog } from "@/components/workbench/RenameDialog";
 import { useOpenPane, useRowActions, useRowFocus } from "./useExplorerActions";
 import { useExplorerPrefs } from "./useExplorerPrefs";
 import { useExplorerTree } from "./useExplorerTree";
@@ -67,6 +69,7 @@ export function ExplorerPanel({ onNavigate }: { onNavigate?: () => void }) {
       <RecentSection recent={recent} arranged={arranged} prefs={prefs} />
       <HerdrSaved />
       <RowActions title={rows.title} actions={rows.actions} targets={rows.targets} targetLabel={rows.targetLabel} onMove={rows.onMove} onClose={rows.close} />
+      <RenameDialog request={rows.renaming} onClose={rows.closeRename} />
       {addHost ? <MachineDialog host={addHost} request={adding ? { mode: "add" } : null} onClose={() => setAdding(false)} onDone={() => { void addHost.refresh().catch((failure: unknown) => notifyError(failure)); }} /> : null}
     </aside>
   );

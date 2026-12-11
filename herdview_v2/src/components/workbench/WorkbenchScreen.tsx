@@ -5,7 +5,7 @@
  * Herdr's own layout rectangles), the frozen phone key row and the chat row. Mounted by `/` and `/w`, both static.
  *
  * Layout: base `dropdown-menu` for the pane menu; kit `TabStrip` (Herdr tabs, a status dot and the waiting count),
- * kit `ConfirmGate` (close pane). The old terminal frame is rebuilt, not restyled: `TerminalView` over the frozen
+ * kit `ConfirmGate` (close pane), `RenameDialog` (base `dialog` + `text-field`: rename the pane from the pane menu). The old terminal frame is rebuilt, not restyled: `TerminalView` over the frozen
  * `lib/client/attach.ts`, `FrameKeyRow` with the frame's metrics (see their headers). Not used: base `combobox`,
  * `icon-button` (D-rules, 04-base-ui).
  *
@@ -34,6 +34,7 @@ import { ChatSheet } from "./ChatSheet.tsx";
 import { FrameKeyRow } from "./FrameKeyRow.tsx";
 import { PaneArea } from "./PaneArea.tsx";
 import { ReadingTools } from "./ReadingTools.tsx";
+import { RenameDialog, type RenameRequest } from "./RenameDialog.tsx";
 import { WorkbenchTabs } from "./WorkbenchTabs.tsx";
 import { paneMenuItems } from "./pane-menu.ts";
 import type { TerminalHandle } from "./use-terminal-mount";
@@ -127,10 +128,11 @@ interface PaneMenuDeps {
   telexOn: boolean;
   canAct: boolean;
   openReading(): void;
+  requestRename(terminal: Terminal): void;
   requestClose(terminal: Terminal): void;
 }
 
-function usePaneMenuItems({ session, tools, selected, zoomed, telexOn, canAct, openReading, requestClose }: PaneMenuDeps) {
+function usePaneMenuItems({ session, tools, selected, zoomed, telexOn, canAct, openReading, requestRename, requestClose }: PaneMenuDeps) {
   const { t } = useT();
   if (!selected) return null;
   return paneMenuItems({
@@ -141,26 +143,28 @@ function usePaneMenuItems({ session, tools, selected, zoomed, telexOn, canAct, o
     openReading,
     toggleTelex: () => setTelex(!telexOn),
     copyId: () => void guard(() => navigator.clipboard.writeText(selected.id)),
+    requestRename: () => requestRename(selected),
     requestClose: () => requestClose(selected),
   });
 }
 
-/** The screen-level overlays (close gate, reading tools), the Telex flag, and the keyboard / deep-link effects. */
+/** The screen-level overlays (close gate, rename, reading tools), the Telex flag, and the keyboard / deep-link effects. */
 function useWorkbenchChrome(session: HostSession, state: SessionState) {
   const [closing, setClosing] = useState<Terminal | null>(null);
+  const [renaming, setRenaming] = useState<RenameRequest | null>(null);
   const [readingOpen, setReadingOpen] = useState(false);
   const telexOn = useTelex();
   const armed = usePanePrefixKeys(session, state, useCallback(() => setReadingOpen(true), []));
   useDeepLinkFollow();
   useOpenFirstPane(session, state);
-  return { closing, setClosing, readingOpen, setReadingOpen, telexOn, armed };
+  return { closing, setClosing, renaming, setRenaming, readingOpen, setReadingOpen, telexOn, armed };
 }
 
 export function WorkbenchScreen() {
   const session = useHost();
   const state = useSession();
   const { live, handles, onLive, onHandle } = usePaneRegistry();
-  const { closing, setClosing, readingOpen, setReadingOpen, telexOn, armed } = useWorkbenchChrome(session, state);
+  const { closing, setClosing, renaming, setRenaming, readingOpen, setReadingOpen, telexOn, armed } = useWorkbenchChrome(session, state);
   const { selected, workspaceId, tabs, activeTabId, layout, spaceLabel } = useWorkbenchView(state);
   const paneTitle = (terminal: Terminal): string => state.metaByKey[terminal.key]?.name ?? terminal.label;
   const tools = usePaneToolTabs({ hostKey: String(session.id), workspaceId, selected, paneTitle });
@@ -170,6 +174,7 @@ export function WorkbenchScreen() {
   const menuItems = usePaneMenuItems({
     session, tools, selected, zoomed: Boolean(layout?.zoomed), telexOn, canAct,
     openReading: () => setReadingOpen(true), requestClose: setClosing,
+    requestRename: (terminal) => setRenaming({ kind: "pane", current: paneTitle(terminal), submit: (label) => session.renameLevel({ kind: "pane", terminal }, label) }),
   });
 
   return (
@@ -203,6 +208,7 @@ export function WorkbenchScreen() {
       )}
       <ReadingTools open={readingOpen} onOpenChange={setReadingOpen} />
       <ClosePaneGate terminal={closing} title={closing ? paneTitle(closing) : ""} onDismiss={() => setClosing(null)} />
+      <RenameDialog request={renaming} onClose={() => setRenaming(null)} />
     </main>
   );
 }
