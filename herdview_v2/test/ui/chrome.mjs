@@ -92,6 +92,8 @@ export async function chrome({ mobile = true, width = 390, height = 844 } = {}) 
   const page = {
     /** A function (or an expression) run in the page with JSON arguments; the value it returned. */
     eval: evaluate,
+    /** A raw DevTools command on this page (Page.getAppManifest, Network.*). */
+    send: s,
     sleep,
     /** Poll `fn` every 100 ms until it returns a truthy value. */
     async until(fn, label, timeout = 8000, ...args) {
