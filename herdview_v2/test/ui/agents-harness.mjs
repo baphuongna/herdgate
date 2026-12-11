@@ -41,7 +41,7 @@ const usage = { v: 1, complete: true, model: "zai/glm-5.4", thinking: "high", tu
   cacheWriteTokens: 20, reasoningTokens: 3, totalTokens: 270, cost: { total: 0.0246, basis: "pi-price-table", fromProvider: false }, contextUsed: 270, contextLimit: 1_000_000,
   toolCalls: 2, toolErrors: 0, compactions: 0, startedAt: at(200), endedAt: at(290), observedAt: at(330) };
 export const REPLY = "REPLY TEXT: the evidence panel draws this request's own reply.";
-const report = { requestId: R2, phase: "settled", outcome: "reply", reply: REPLY, truncated: false, errorClass: null, progress: null, verdict: null,
+export const REPORT = { requestId: R2, phase: "settled", outcome: "reply", reply: REPLY, truncated: false, errorClass: null, progress: null, verdict: null,
   verification: proof(R2), tree: { branch: "main", headAtStart: BASE, headAtEnd: HEAD, dirtyAtEnd: false }, usage };
 const history = { events: [{ at: T0, kind: "spawn", mode: "advisor", role: "advisor", profile: null }], handoffs: [
   { workflowId: "wf1", workerId: W, eventId: "e1", at: at(10), phase: "dispatched", origin: "cli", fromId: "parent:start", toId: `worker:${W}`, requestId: R2, forced: false },
@@ -83,8 +83,10 @@ export const PANES = [
 
 const PANES_TUI = [{ pane_id: "start", label: "Start pane" }, { pane_id: "same", label: "TUI target" }].map((pane) => ({ ...pane, workspace_id: "w", tab_id: "t" }));
 
-/** Starts the app; `calls` records every rpc of both backends by name, `app.hc` is the hc backend. */
+/** Starts the app; `calls` records every rpc of both backends by name, `app.hc` is the hc backend. `tui.answer`, when it
+ *  returns something other than undefined for a tui call, answers it instead of the fixture (a suite changes a reply). */
 export async function agentsApp({ scope = "act", workers = [worker], review = REVIEW, releases = [releaseRecord], panes = PANES } = {}) {
+  const tuiAnswer = { answer: null };
   let hcBackend;
   const calls = [];
   const app = await startApp({
@@ -100,11 +102,13 @@ export async function agentsApp({ scope = "act", workers = [worker], review = RE
     seedTui: (tui) => {
       tui.rpcHandler = (method, params) => {
         calls.push({ backend: "tui", method, params });
+        const own = tuiAnswer.answer?.(method, params);
+        if (own !== undefined) return own;
         switch (method) {
           case "session.snapshot": return { snapshot: { focused_pane_id: "start", panes: PANES_TUI, agents: [], workspaces: [{ workspace_id: "w", label: "Fixture" }], tabs: [{ workspace_id: "w", tab_id: "t", label: "Fixture" }] } };
           case "pane.read": return { text: "Output\r\n$ " };
           case "agents.list": return { online: true, workers };
-          case "agents.report": return report;
+          case "agents.report": return REPORT;
           case "agents.history": return history;
           case "agents.review": return review;
           case "worktree.list": return { worktrees: [{ path: "/repo/app-main", label: "app-main", branch: "main", repo_key: "app", repo_name: "app", is_linked_worktree: false }] };
@@ -119,7 +123,7 @@ export async function agentsApp({ scope = "act", workers = [worker], review = RE
       };
     },
   });
-  return { app, calls, hc: hcBackend, url: app.url, close: () => app.close() };
+  return { app, calls, hc: hcBackend, tui: tuiAnswer, url: app.url, close: () => app.close() };
 }
 
 export const waitFor = async (page, selector, ms = 15000) => {

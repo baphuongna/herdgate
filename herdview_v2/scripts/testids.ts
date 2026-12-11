@@ -428,6 +428,10 @@ export const TESTID = {
     releaseRow: "agents-release-row",
     releaseDetail: "agents-release-detail",
     releaseStep: "agents-release-step",
+    /** Diff proof notes (ticket 12 open item: the dirty and full states get a browser assertion). */
+    diffDirty: "agents-diff-dirty",
+    diffTruncated: "agents-diff-truncated",
+    diffLines: "agents-diff-lines",
   },
   /** Ticket 12: the rename dialog (a pane from the pane menu; a pane, tab or space from the Explorer's row actions). */
   rename: {

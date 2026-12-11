@@ -129,15 +129,26 @@ const str = (value: unknown): string | undefined => (typeof value === "string" ?
 const errorText = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 /**
+ * Herdr 0.9.5 names a session event with an underscore on the wire (`{"event":"pane_closed","data":{"type":"pane_closed",…}}`,
+ * likewise `workspace_created`, `tab_focused`, `layout_updated`), though it is subscribed by its dotted name (`pane.closed`).
+ * Everything downstream speaks the dotted name: the session's inventory rule (`STRUCTURAL.tui` in lib/client/session.ts) and
+ * the pane-scoped re-read below. Left as sent, no change made outside the page (a pane an agent or the TUI opens or closes)
+ * ever re-listed the inventory (found by `insights-real`, ticket 12). A dotted name passes unchanged.
+ */
+const SESSION_EVENT = /^(workspace|tab|pane|layout|worktree)_([a-z][a-z_]*)$/;
+export const dottedEventType = (type: string): string => type.replace(SESSION_EVENT, "$1.$2");
+
+/**
  * One pushed line as an event: the server's own shapes are read per field, never predicted. A
- * pushed line is `{event, data, seq?}` (herdr 0.9.5: `{"event":"pane.agent_status_changed","data":{"agent","agent_status","pane_id","workspace_id"}}`);
+ * pushed line is `{event, data, seq?}` (herdr 0.9.5: `{"event":"pane.agent_status_changed","data":{"agent","agent_status","pane_id","workspace_id"}}`,
+ * and session events as `{"event":"pane_closed",…}`, named here by the dotted form, `dottedEventType`);
  * the `result`/`params` shapes are kept for a server that answers in them.
  */
 export function eventOfLine(line: Record<string, unknown>): EventFields {
   const result = isRecord(line["result"]) ? line["result"] : {};
   const params = isRecord(line["params"]) ? line["params"] : isRecord(result["params"]) ? result["params"] : {};
   const payload = isRecord(line["data"]) ? line["data"] : {};
-  const type = str(line["event"]) ?? str(result["type"]) ?? str(line["method"]) ?? str(params["type"]) ?? "event";
+  const type = dottedEventType(str(line["event"]) ?? str(result["type"]) ?? str(line["method"]) ?? str(params["type"]) ?? "event");
   const pane = str(payload["pane_id"]) ?? str(params["pane_id"]) ?? str(result["pane_id"]) ?? str(line["pane_id"]);
   const data = Object.keys(payload).length > 0 ? payload : Object.keys(params).length > 0 ? params : Object.keys(result).length > 0 ? result : line;
   return {

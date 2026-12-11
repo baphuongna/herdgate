@@ -102,9 +102,10 @@ function DetailFacts({ worker, outcome }: { worker: Subagent; outcome: Outcome }
   );
 }
 
-function SendForm({ run }: { run: Run }) {
+/** The typed brief lives in `SubagentDetail`: this form unmounts whenever `send` is not allowed (the worker is busy, or
+ *  the device loses act scope for a moment), and a brief held here was lost when it came back. */
+function SendForm({ run, brief, setBrief }: { run: Run; brief: string; setBrief: (text: string) => void }) {
   const { t } = useT();
-  const [brief, setBrief] = useState("");
   const submit = (event: FormEvent): void => {
     event.preventDefault();
     const text = brief.trim();
@@ -121,9 +122,9 @@ function SendForm({ run }: { run: Run }) {
   );
 }
 
-interface ControlsProps { worker: Subagent; run: Run; onAskClose: () => void }
+interface ControlsProps { worker: Subagent; run: Run; onAskClose: () => void; brief: string; setBrief: (text: string) => void }
 
-function DetailControls({ worker, run, onAskClose }: ControlsProps) {
+function DetailControls({ worker, run, onAskClose, brief, setBrief }: ControlsProps) {
   const { t } = useT();
   const router = useRouter();
   const abilities = subagentAbilities(worker);
@@ -153,16 +154,17 @@ function DetailControls({ worker, run, onAskClose }: ControlsProps) {
           onClick={onAskClose}
         >{t("agents5.action.close")}</Button>
       </div>
-      {abilities.send && <SendForm run={run} />}
+      {abilities.send && <SendForm run={run} brief={brief} setBrief={setBrief} />}
     </div>
   );
 }
 
-interface FoldsProps { worker: Subagent; workerIds: readonly string[]; requestId: string }
+interface FoldsProps { worker: Subagent; workerIds: readonly string[]; requestId: string; fold: Fold; setFold: (fold: Fold) => void }
 
-function DetailFolds({ worker, workerIds, requestId }: FoldsProps) {
+/** The open fold lives in `SubagentDetail`: these folds unmount while the worker has no request (between two requests),
+ *  and a fold held here went back to evidence when the next request arrived. */
+function DetailFolds({ worker, workerIds, requestId, fold, setFold }: FoldsProps) {
   const { t } = useT();
-  const [fold, setFold] = useState<Fold>("evidence");
   return (
     <>
       <SegmentedControl<Fold>
@@ -180,6 +182,8 @@ function DetailFolds({ worker, workerIds, requestId }: FoldsProps) {
 export function SubagentDetail({ worker, workerIds, canAct, act, onClose }: DetailProps) {
   const { t } = useT();
   const [confirmClose, setConfirmClose] = useState(false);
+  const [brief, setBrief] = useState("");
+  const [fold, setFold] = useState<Fold>("evidence");
   const request = worker.request;
   const report = useWorkerReport(worker.id, request?.id ?? null);
   const outcome = outcomeOf(worker, report.phase === "ready" ? report.data : null);
@@ -189,7 +193,7 @@ export function SubagentDetail({ worker, workerIds, canAct, act, onClose }: Deta
     <section className="flex flex-col gap-3 rounded-lg border border-(--aui-border) bg-(--aui-surface) p-3" data-testid={TESTID.agents.subDetail} data-worker={worker.id}>
       <DetailHeader worker={worker} onClose={onClose} />
       <DetailFacts worker={worker} outcome={outcome} />
-      {canAct ? <DetailControls worker={worker} run={run} onAskClose={() => setConfirmClose(true)} /> : <p className="m-0 text-xs text-(--aui-muted)">{t("agents5.readOnly")}</p>}
+      {canAct ? <DetailControls worker={worker} run={run} onAskClose={() => setConfirmClose(true)} brief={brief} setBrief={setBrief} /> : <p className="m-0 text-xs text-(--aui-muted)">{t("agents5.readOnly")}</p>}
       <ConfirmGate
         open={confirmClose}
         onOpenChange={setConfirmClose}
@@ -199,7 +203,7 @@ export function SubagentDetail({ worker, workerIds, canAct, act, onClose }: Deta
         danger
         onConfirm={() => run("agents.close", { yes: false })}
       />
-      {request === null ? <p className="m-0 text-xs text-(--aui-muted)">{t("agents5.detail.noRequest")}</p> : <DetailFolds worker={worker} workerIds={workerIds} requestId={request.id} />}
+      {request === null ? <p className="m-0 text-xs text-(--aui-muted)">{t("agents5.detail.noRequest")}</p> : <DetailFolds worker={worker} workerIds={workerIds} requestId={request.id} fold={fold} setFold={setFold} />}
     </section>
   );
 }

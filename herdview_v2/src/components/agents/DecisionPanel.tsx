@@ -83,10 +83,11 @@ function DecisionOptions({ decision, onDecide }: { decision: Decision; onDecide:
   );
 }
 
+interface CardProps { entry: BoardEntry; at: number; total: number; onMove: (index: number) => void; onLater: () => void; own: string; setOwn: (text: string) => void }
+
 /** One card for the entry at `at`; split from the panel so the hooks run only when there is a card. */
-function DecisionCard({ entry, at, total, onMove, onLater }: { entry: BoardEntry; at: number; total: number; onMove: (index: number) => void; onLater: () => void }) {
+function DecisionCard({ entry, at, total, onMove, onLater, own, setOwn }: CardProps) {
   const { t } = useT();
-  const [own, setOwn] = useState("");
   const decide = useDecide(entry, () => setOwn(""));
   const decision = decisionOf(entry.row, readQuickReplies(), t("agents6.noQuestion"));
   return (
@@ -100,12 +101,17 @@ function DecisionCard({ entry, at, total, onMove, onLater }: { entry: BoardEntry
   );
 }
 
-export function DecisionPanel({ entries }: { entries: readonly BoardEntry[] }) {
+/**
+ * The own-answer text is the screen's (`AgentsScreen`), not the card's or the panel's: the card unmounts while no pane
+ * waits, and the whole panel unmounts while the inbox shows an empty state, which a resync of the hc stream
+ * (`events_lost`) does for a moment. A text held in either was lost when the question came back.
+ */
+export function DecisionPanel({ entries, own, setOwn }: { entries: readonly BoardEntry[]; own: string; setOwn: (text: string) => void }) {
   const [index, setIndex] = useState(0);
   const [later, setLater] = useState<readonly string[]>([]);
   const waiting = entries.filter((entry) => entry.waiting && entry.openable && entry.host.getState().hello?.scope === "act" && !later.includes(entry.row.key));
   if (waiting.length === 0) return null;
   const at = Math.min(index, waiting.length - 1);
   const entry = waiting[at];
-  return <DecisionCard entry={entry} at={at} total={waiting.length} onMove={setIndex} onLater={() => setLater((list) => [...list, entry.row.key])} />;
+  return <DecisionCard entry={entry} at={at} total={waiting.length} onMove={setIndex} onLater={() => setLater((list) => [...list, entry.row.key])} own={own} setOwn={setOwn} />;
 }

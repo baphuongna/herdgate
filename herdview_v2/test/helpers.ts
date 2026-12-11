@@ -194,6 +194,21 @@ export function stubHandler(req: IncomingMessage, res: ServerResponse): void {
   res.end(req.method === "HEAD" ? undefined : `stub ${req.url ?? ""}`);
 }
 
+/**
+ * Next, loaded in this process by `createApp`, installs `uncaughtException` and `unhandledRejection` listeners that log
+ * the error and keep the process alive. A suite's failed top-level `assert` is exactly such an error: without this the
+ * suite printed the failure, closed its browser and app in `finally`, and exited 0, so `scripts/verify.mjs` reported
+ * it as a pass. Installed once, after Next: whatever Next swallows still fails the process.
+ */
+let failOnSwallowedInstalled = false;
+function failOnSwallowedErrors(): void {
+  if (failOnSwallowedInstalled) return;
+  failOnSwallowedInstalled = true;
+  const fail = (): void => { process.exitCode = 1; };
+  process.on("uncaughtException", fail);
+  process.on("unhandledRejection", fail);
+}
+
 /** What `startApp` hands back: where the app is, and how to stop it. */
 export interface StartedApp {
   readonly url: string;
@@ -224,6 +239,7 @@ export async function startApp({ fixture = "fake", dir, seed, seedTui, scope = "
     import("../server/bridge.ts"),
   ]);
   const app = await createApp({ dir: root, dev: false });
+  failOnSwallowedErrors();
   const hc = new FakeBackend("hc");
   seed?.(hc);
   // A Herdr TUI backend joins only when a suite seeds one: the Machines screen reads its own SSH machines from it.
@@ -279,6 +295,7 @@ export async function startRealApp({ hcSocketPath, tuiSocketPath, tuiTerminalBin
     import("../server/bridge.ts"),
   ]);
   const app = await createApp({ dir: root, dev: false });
+  failOnSwallowedErrors();
   const core = buildCore({
     ...(backends ? { backends } : {}),
     hcSocketPath: hcSocketPath ?? null,

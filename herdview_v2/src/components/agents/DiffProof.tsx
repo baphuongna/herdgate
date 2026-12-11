@@ -37,14 +37,14 @@ function DiffBody({ path, baseSha, candidateSha, dirty }: { path: string; baseSh
       <p className="m-0 text-xs text-(--aui-muted)" data-testid={TESTID.agents.diffState}>
         {t("ux.review.range", { base: baseSha.slice(0, 7), candidate: candidateSha.slice(0, 7) })}
       </p>
-      {dirty && <p className="m-0 text-xs text-(--aui-warning)">{t("ux.review.dirtyEnd")}</p>}
+      {dirty && <p className="m-0 text-xs text-(--aui-warning)" data-testid={TESTID.agents.diffDirty}>{t("ux.review.dirtyEnd")}</p>}
       {state === "loading" && <p className="m-0 text-xs text-(--aui-muted)">{t("ux.review.loading")}</p>}
       {state === "error" && <p role="alert" className="m-0 text-xs text-(--aui-danger)">{t("ux.review.readError")}</p>}
       {state === "changed" && <p role="alert" className="m-0 text-xs text-(--aui-danger)">{t("ux.review.changed")}</p>}
       {state === "ready" && load.phase === "ready" && load.data !== null && (
         <>
-          {load.data.truncated && <p className="m-0 text-xs text-(--aui-warning)">{t("ux.review.truncated")}</p>}
-          <pre className="m-0 max-h-96 overflow-auto rounded-md bg-(--aui-subtle) p-2 text-xs leading-snug">
+          {load.data.truncated && <p className="m-0 text-xs text-(--aui-warning)" data-testid={TESTID.agents.diffTruncated}>{t("ux.review.truncated")}</p>}
+          <pre className="m-0 max-h-96 overflow-auto rounded-md bg-(--aui-subtle) p-2 text-xs leading-snug" data-testid={TESTID.agents.diffLines}>
             {load.data.text.split("\n").map((line, index) => <div key={index} className={lineClass(line)}>{line || " "}</div>)}
           </pre>
         </>

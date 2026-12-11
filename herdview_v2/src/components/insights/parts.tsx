@@ -11,7 +11,8 @@ import type { ReactNode } from "react";
 
 export function Stat({ label, value, testId }: { label: string; value: number | string; testId?: string }) {
   return (
-    <div data-testid={testId}>
+    // `data-value`: the base card draws the number twice (visible and a screen-reader copy), so a suite reads it here.
+    <div data-testid={testId} data-value={value}>
       <StatCard label={label} value={value} change={Number.NaN} changeLabel="" chart={<span />} className="[&_.ui-statc__chart]:hidden" />
     </div>
   );

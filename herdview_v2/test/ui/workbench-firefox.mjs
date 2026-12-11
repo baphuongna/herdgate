@@ -140,6 +140,19 @@ try {
   await page.eval(() => document.querySelector(".xterm-helper-textarea")?.focus());
   await page.eval(() => document.querySelector('[data-testid="workbench-pane-terminal"]').dispatchEvent(new KeyboardEvent("keydown", { key: "f", ctrlKey: true, bubbles: true, cancelable: true })));
   await page.until(() => !!document.querySelector('[data-testid="workbench-find"]'), "the find bar opened");
+  // The query outlives the bar: Escape unmounts the bar, Mod+F brings it back with the same query (ticket 12 open item:
+  // the split that moved the query into the bar lost it on every close).
+  await page.eval(() => {
+    const input = document.querySelector('[data-testid="workbench-find"] input');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "needle");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await page.until(() => document.querySelector('[data-testid="workbench-find"] input')?.value === "needle", "query typed");
+  await page.eval(() => document.querySelector('[data-testid="workbench-find"] input').dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })));
+  await page.until(() => !document.querySelector('[data-testid="workbench-find"]'), "the find bar closed");
+  await page.eval(() => document.querySelector('[data-testid="workbench-pane-terminal"]').dispatchEvent(new KeyboardEvent("keydown", { key: "f", ctrlKey: true, bubbles: true, cancelable: true })));
+  await page.until(() => !!document.querySelector('[data-testid="workbench-find"]'), "the find bar reopened");
+  assert.equal(await page.eval(() => document.querySelector('[data-testid="workbench-find"] input')?.value), "needle", "the find query survives closing the bar");
 
   // shots: dark/light at both sizes.
   for (const theme of ["dark", "light"]) {
