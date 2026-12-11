@@ -8,7 +8,7 @@ import test from 'node:test';
 const repo = join(import.meta.dirname, '..');
 const sourceSkills = join('.agents', 'skills');
 
-test('Herdgate installs and refreshes its Pi skills without npm cache, settings edits, or overwriting a local change', () => {
+test('Herdgate installs and refreshes its Pi skills without npm cache, settings edits, or overwriting a local change', async () => {
   const scratch = mkdtempSync(join(tmpdir(), 'hg pi install '));
   const src = join(scratch, 'npm-extract');
   const settingsDir = join(scratch, 'Pi profile');
@@ -45,6 +45,43 @@ test('Herdgate installs and refreshes its Pi skills without npm cache, settings 
     assert.match(invoke(['pi-skills'], {}, 1).stderr, /locally modified/);
     assert.match(invoke(['install', '--root', root]).stderr, /locally modified/, 'automatic sync stays best-effort');
     assert.equal(readFileSync(dest, 'utf8'), 'user edited this skill');
+
+    // An OLDER release's pack, untouched, is not a local edit. Installed packs are judged against their own marker, so a
+    // pack with fewer skill folders (or a file this release no longer ships) updates instead of being refused as modified.
+    // 0.16.x installed six folders; this was reported as "locally modified" on 0.17.0 by a machine nobody had edited.
+    rmSync(installed, { recursive: true });
+    invoke(['pi-skills']);
+    const markerFile = join(installed, '.herdgate-skills-v1');
+    const folderOf = name => join(installed, name);
+    rmSync(folderOf('herdr-workflow'), { recursive: true });
+    writeFileSync(join(folderOf('herdr'), 'notes-from-the-old-release.txt'), 'a file this release no longer ships\n');
+    const { createHash } = await import('node:crypto');
+    const { readdirSync } = await import('node:fs');
+    const files = [];
+    for (const dir of readdirSync(installed)) {
+      if (dir === '.herdgate-skills-v1') continue;
+      for (const entry of readdirSync(folderOf(dir))) files.push(`${dir}/${entry}`);
+    }
+    // The same order the sync hashes in: the default sort, by code unit.
+    const hash = createHash('sha256');
+    for (const name of files.sort()) {
+      const bytes = readFileSync(join(installed, name));
+      hash.update(`${name}\0${bytes.length}\0`).update(bytes);
+    }
+    writeFileSync(markerFile, `${hash.digest('hex')}\n`);
+    assert.ok(existsSync(join(installed, 'herdr', 'notes-from-the-old-release.txt')), 'the old pack is in place');
+    invoke(['pi-skills']);
+    assert.equal(existsSync(join(installed, 'herdr', 'notes-from-the-old-release.txt')), false, 'a file the release no longer ships is replaced');
+    assert.ok(existsSync(folderOf('herdr-workflow')), 'the folder the release added arrives');
+    for (const skill of ['herdr', 'herdr-advisor', 'herdr-committee', 'herdr-handoff', 'herdr-help', 'herdr-plugin', 'herdr-workflow']) {
+      assert.deepEqual(readFileSync(join(installed, skill, 'SKILL.md')), readFileSync(join(src, sourceSkills, skill, 'SKILL.md')), skill);
+    }
+
+    // And an extra file in a pack that was never re-marked IS a local edit: the digest covers every file on disk.
+    writeFileSync(join(folderOf('herdr'), 'scratch.txt'), 'added by hand\n');
+    assert.match(invoke(['pi-skills'], {}, 1).stderr, /locally modified/, 'a stray file is a local edit');
+    rmSync(join(folderOf('herdr'), 'scratch.txt'));
+    invoke(['pi-skills']);
     assert.equal(readFileSync(settings, 'utf8'), '{"quietStartup":true}\n');
     assert.equal(readFileSync(join(settingsDir, 'skills', 'custom', 'SKILL.md'), 'utf8'), 'unrelated user skill\n');
     rmSync(src, { recursive: true, force: true });

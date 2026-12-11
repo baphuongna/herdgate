@@ -168,7 +168,6 @@ export async function installAgentSkills({ agents, env = process.env, home = hom
 const tryJson = text => {
   try { return JSON.parse(text); } catch { return undefined; }
 };
-
 // `claude ... --json` prints either one result line (install, update) or a pretty JSON document (list).
 export function parseJsonLine(text) {
   const trimmed = String(text ?? '').trim();
@@ -192,6 +191,22 @@ export function runClaude(args) {
   return result;
 }
 
+/** commander's own refusal of an option it does not know — the command never ran. */
+export function rejectsJson(result) {
+  return Boolean(result) && result.status !== 0 && !String(result.stdout ?? '').trim() && /unknown option\s+['"`]?--json['"`]?/i.test(String(result.stderr ?? ''));
+}
+
+// `--json` on `plugin update|install|uninstall` arrived around 2.1.27x, and the shim on a machine can be older or be a
+// different `claude` earlier on PATH. commander then exits on the option itself before the command runs. The same command
+// without the flag still does the work and keeps its exit code, so the answer is to run it once more without the flag — the
+// caller only loses the result line, which every reader below treats as optional. `plugin list --json` has existed since the
+// subcommand did and is not retried: without its JSON nothing can tell installed from missing, and that is reported, not guessed.
+const withoutJson = args => args.filter(arg => arg !== '--json');
+function runOrWithoutJson(run, args) {
+  const result = run(args);
+  return result && args.includes('--json') && rejectsJson(result) ? run(withoutJson(args)) : result;
+}
+
 export function syncClaudePlugin({ run = runClaude } = {}) {
   const { plugin, marketplace, marketplaceSource } = manifest().claudePlugin;
   const id = `${plugin}@${marketplace}`;
@@ -199,21 +214,27 @@ export function syncClaudePlugin({ run = runClaude } = {}) {
   if (!listed) return { skipped: 'claude CLI not found' };
   const json = result => ({ result, out: parseJsonLine(result.stdout) });
   if (listed.status !== 0) return { error: listed.stderr.trim() || `claude plugin list exited ${listed.status}` };
-  if ((parseJsonLine(listed.stdout) ?? []).some(item => item.id === id)) {
-    const { result, out } = json(run(['plugin', 'update', id, '--json']));
-    if (result.status !== 0 || out?.outcome !== 'ok') return { error: out?.message || result.stderr.trim() };
+  const installedList = parseJsonLine(listed.stdout);
+  // Without the list in JSON there is no way to tell installed from missing, and guessing "missing" would record an
+  // install Herdgate did not make — and later remove a plugin that was the user's own. So this part waits.
+  if (!Array.isArray(installedList)) return { error: 'this claude CLI prints no JSON for `plugin list`; run `claude plugin install mattpocock-skills@claude-plugins-official` once by hand' };
+  if (installedList.some(item => item.id === id)) {
+    // Exit 0 is the proof; the result line (when the CLI prints one) only says what changed.
+    const { result, out } = json(runOrWithoutJson(run, ['plugin', 'update', id, '--json']));
+    if (result.status !== 0 || out?.outcome === 'failed') return { error: out?.message || result.stderr.trim() };
+    if (out?.outcome !== 'ok') return { action: 'update', outcome: 'unknown' };
     return { action: 'update', outcome: out.updateOutcome, version: out.newVersion, previous: out.oldVersion };
   }
-  let attempt = json(run(['plugin', 'install', id, '-y', '--json']));
+  let attempt = json(runOrWithoutJson(run, ['plugin', 'install', id, '-y', '--json']));
   if (attempt.out?.failureCode === 'not_found') {
     // A stale or missing copy of the marketplace: refresh it, adding the official source once, then retry.
     if (run(['plugin', 'marketplace', 'update', marketplace]).status !== 0) {
       const added = run(['plugin', 'marketplace', 'add', marketplaceSource]);
       if (added.status !== 0) return { error: added.stderr.trim() || `claude plugin marketplace add exited ${added.status}` };
     }
-    attempt = json(run(['plugin', 'install', id, '-y', '--json']));
+    attempt = json(runOrWithoutJson(run, ['plugin', 'install', id, '-y', '--json']));
   }
-  if (attempt.result.status !== 0 || attempt.out?.outcome !== 'ok') {
+  if (attempt.result.status !== 0 || attempt.out?.outcome === 'failed') {
     return { error: attempt.out?.message || attempt.result.stderr.trim() };
   }
   return { action: 'install' };
@@ -225,6 +246,7 @@ export function describeClaudePlugin(result) {
   if (result.error) return `Claude Code plugin ${manifest().claudePlugin.plugin}: ${result.error}`;
   const id = `${manifest().claudePlugin.plugin}@${manifest().claudePlugin.marketplace}`;
   if (result.action === 'update') {
+    if (result.outcome === 'unknown') return '';
     return result.outcome === 'up_to_date' ? '' : `Claude Code plugin ${id} updated ${result.previous} → ${result.version}.`;
   }
   return `Claude Code plugin ${id} installed.`;
@@ -291,7 +313,10 @@ export async function agentSkillsStatus({ env = process.env, home = homedir(), r
     if (!listed) return { skipped: 'claude CLI not found' };
     if (listed.status !== 0) return { error: listed.stderr.trim() };
     const { plugin, marketplace } = manifest().claudePlugin;
-    const item = (parseJsonLine(listed.stdout) ?? []).find(entry => entry.id === `${plugin}@${marketplace}`);
+    const entries = parseJsonLine(listed.stdout);
+    // A CLI that would not take `--json` printed a table: the answer is "not readable", never "missing".
+    if (!Array.isArray(entries)) return { unreadable: true };
+    const item = entries.find(entry => entry.id === `${plugin}@${marketplace}`);
     return item ? { version: item.version, enabled: item.enabled, installedByHerdgate: Boolean(state?.claudePlugin) } : { missing: true };
   })() : null;
   return { found, agents, plan, state, claude, root: skillsRoot(home), manifest: manifest() };
@@ -314,6 +339,7 @@ export async function printAgentSkillsStatus(options = {}) {
   if (renamed.length) out(`Renamed by Herdgate: ${renamed.map(([name, toName]) => `${name} → ${toName}`).join(', ')} (restored by "herdgate skills remove")`);
   const claude = status.claude;
   if (!claude) out('Claude Code: not found');
+  else if (claude.unreadable) out(`Claude Code: plugin ${manifest().claudePlugin.plugin}@${manifest().claudePlugin.marketplace} — this claude CLI prints no JSON for \`plugin list\`; run \`claude plugin list\` to see it`);
   else if (claude.missing) out(`Claude Code: plugin ${manifest().claudePlugin.plugin}@${manifest().claudePlugin.marketplace} not installed`);
   else if (claude.error || claude.skipped) out(`Claude Code: ${claude.error || claude.skipped}`);
   else out(`Claude Code: plugin ${manifest().claudePlugin.plugin}@${manifest().claudePlugin.marketplace} ${claude.version}${claude.enabled ? '' : ' (disabled)'}${claude.installedByHerdgate ? ', installed by Herdgate' : ''}; "claude plugin update" refreshes it`);
@@ -347,8 +373,10 @@ export async function removeAgentSkills({ env = process.env, home = homedir(), l
   let uninstalled = false;
   const errors = result.failed.map(failure => failure.message);
   if (state?.claudePlugin) {
-    const attempt = run(['plugin', 'uninstall', state.claudePlugin.id, '--json']);
-    uninstalled = Boolean(attempt) && attempt.status === 0 && parseJsonLine(attempt.stdout)?.outcome === 'ok';
+    const attempt = runOrWithoutJson(run, ['plugin', 'uninstall', state.claudePlugin.id, '--json']);
+    // Exit 0 is the proof; `outcome` is only read when the CLI printed a result line.
+    const uninstalledLine = parseJsonLine(attempt?.stdout)?.outcome;
+    uninstalled = Boolean(attempt) && attempt.status === 0 && uninstalledLine !== 'failed';
     if (uninstalled) log(`Herdgate: uninstalled Claude Code plugin ${state.claudePlugin.id} (installed by Herdgate).`);
     else errors.push(`Claude Code plugin ${state.claudePlugin.id}: ${attempt?.stderr.trim() || 'not uninstalled'}`);
   }

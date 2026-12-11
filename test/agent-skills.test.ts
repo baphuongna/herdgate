@@ -13,7 +13,7 @@ declare module "*.mjs";
 
 import {
   applyCollisions, detectAgents, describeClaudePlugin, folderDigest, manifest, parseJsonLine, planCollisions, planInstall,
-  removeAgentSkills, renameFrontmatter, syncAgentSkills, syncClaudePlugin, installAgentSkills, trySyncAgentSkills,
+  removeAgentSkills, renameFrontmatter, syncAgentSkills, syncClaudePlugin, installAgentSkills, trySyncAgentSkills, rejectsJson,
 } from "../bin/skills.mjs";
 
 // The manifest's own ref, not a copy of it: a fixture built at a different commit than the pin reads as
@@ -257,6 +257,34 @@ test("Claude Code: update when the plugin is installed, install when missing, re
   assert.deepEqual(parseJsonLine("warning: something\n{\"a\":1}\n✔ installed"), { a: 1 }, "the result line is found around other output");
   assert.equal(parseJsonLine("nothing here"), null);
   assert.equal(parseJsonLine(""), null);
+});
+
+test("Claude Code: a CLI that refuses `--json` on update|install still gets the work done, and nothing is guessed from a list it cannot print", () => {
+  const id = "mattpocock-skills@claude-plugins-official";
+  const refusal = { stdout: "", stderr: "error: unknown option '--json'", status: 1 };
+  const listed = JSON.stringify([{ id, version: "1.3.1" }]);
+  // `plugin list --json` has existed since the subcommand did; `update --json` only from 2.1.27x — the Windows shim on a
+  // machine can sit between the two, which is the report this answers.
+  const calls: string[][] = [];
+  const oldCli = (args: string[]) => {
+    calls.push(args);
+    if (args[1] === "list") return { stdout: listed, stderr: "", status: 0 };
+    if (args.includes("--json")) return refusal;
+    return { stdout: `✔ ${id} is already at the latest version.`, stderr: "", status: 0 };
+  };
+  assert.equal(rejectsJson(refusal), true, "commander's own refusal is recognised");
+  assert.equal(rejectsJson({ stdout: "", stderr: "error: unknown option '--verbose'", status: 1 }), false, "another unknown option is not ours to retry");
+  assert.equal(rejectsJson({ stdout: '{"outcome":"failed"}', stderr: "", status: 1 }), false, "a result line that says failed is the command's answer, not a refusal");
+  assert.equal(rejectsJson({ stdout: "", stderr: "error: unknown option '--json'", status: 0 }), false, "exit 0 is never a refusal");
+  assert.deepEqual(syncClaudePlugin({ run: oldCli }), { action: "update", outcome: "unknown" }, "exit 0 with no result line is a completed update whose detail the CLI did not print");
+  assert.deepEqual(calls, [["plugin", "list", "--json"], ["plugin", "update", id, "--json"], ["plugin", "update", id]], "the flag is dropped and the same command runs once more");
+  assert.equal(describeClaudePlugin({ action: "update", outcome: "unknown" }), "", "nothing is claimed about versions the CLI did not report");
+
+  // A list without JSON cannot be read as "missing": that would record an install Herdgate did not make.
+  const tableOnly = (args: string[]) => args[1] === "list" ? { stdout: "Installed plugins:\n  mattpocock-skills@claude-plugins-official 1.3.1", stderr: "", status: 0 } : { stdout: "", stderr: "", status: 0 };
+  const result = syncClaudePlugin({ run: tableOnly });
+  assert.match(result.error ?? "", /prints no JSON for `plugin list`/, "it says what to run by hand instead of installing over the user's plugin");
+  assert.equal(result.action, undefined, "no install action is reported, so nothing is recorded as installed by Herdgate");
 });
 
 test("one sync covers every agent found, never overwrites silently, and reports both parts' failures together", async () => {
