@@ -356,7 +356,11 @@ function viteCache(out, build) {
 }
 
     const app = join(cwd, "herdview_v2");
-    const needed = [...new Set(queued.map(job => job.build === "preview" ? manifest.preview.build : job.build))];
+    // Builds run in the manifest's own order, not the queue's: `next build` for the static export clears `.next`
+    // (it leaves its export markers there even with distDir out-next), so the `export` lane is declared first and
+    // the server build (`web`, whose postbuild writes .next/csp-hashes.json) runs after it.
+    const wanted = new Set(queued.map(job => job.build === "preview" ? manifest.preview.build : job.build));
+    const needed = Object.keys(manifest.builds).filter(build => wanted.has(build));
     for (const build of needed) {
       const spec = manifest.builds[build];
       const dir = join(out, "build", build);

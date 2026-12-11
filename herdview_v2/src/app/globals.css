@@ -77,3 +77,7 @@
 
 /* The palette's group labels are 10px in the base; the app's floor is 11px (ticket 11, measured by shell-contrast). */
 .ui-cmc__label { font-size: 11px; }
+
+/* The small segmented control's count badge is 10px in the base (the Agents board's filter); same 11px floor, found by
+   shell-contrast once a failed assertion could no longer exit 0 (ticket 12). The badge grows by one pixel to fit it. */
+.ui-segc[data-size="sm"] .ui-segc__count { font-size: 11px; min-width: 15px; height: 15px; line-height: 15px; }

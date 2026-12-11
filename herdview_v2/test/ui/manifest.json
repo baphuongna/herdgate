@@ -9,18 +9,18 @@
     ]
   },
   "builds": {
-    "web": {
-      "cwd": "herdview_v2",
-      "pre": [["scripts/lang-boot-placeholder.mjs"], ["scripts/codegen-tavrix.mjs"]],
-      "command": ["next", "build"],
-      "post": [["scripts/postbuild.ts"]]
-    },
     "export": {
       "cwd": "herdview_v2",
       "pre": [["scripts/lang-boot-placeholder.mjs"], ["scripts/codegen-tavrix.mjs"]],
       "command": ["next", "build"],
       "env": { "HERDVIEW_V2_EXPORT": "1" },
       "post": [["scripts/build-export.ts", "--no-build"]]
+    },
+    "web": {
+      "cwd": "herdview_v2",
+      "pre": [["scripts/lang-boot-placeholder.mjs"], ["scripts/codegen-tavrix.mjs"]],
+      "command": ["next", "build"],
+      "post": [["scripts/postbuild.ts"]]
     }
   },
   "defaults": { "timeoutSec": 900, "concurrency": 3 },
