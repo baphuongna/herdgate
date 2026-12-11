@@ -81,7 +81,7 @@ A row that cannot meet that becomes `dropped: <reason>`. `dropped: not needed` i
 
 | Suite | What it proved | How v2 proves it | |
 |---|---|---|---|
-| `catalog` | the vendored catalog on a real preview server | **stronger in v2: 269/269 instead of 216** | todo |
+| `catalog` | the vendored catalog on a real preview server | **stronger in v2: 269/269 instead of 216** | ok: `HERDVIEW_V2_URL=http://127.0.0.1:PORT node test/ui/catalog-firefox.mjs` (herdview_v2, production build); 266/269 render (3 throw with no props); shots tickets/10-shots/catalog-*-{1440,390}-{dark,light}.png |
 | `kit` | the kit's static fixture page (its own build) | replaced by `/base` + `/kit` galleries (tickets 03, 04) | todo |
 | `share` | byte-identical app; Catalog/Source; Lab; pairing; PWA at loopback and HTTPS-with-auth; no cache | rebuilt; it proves the same app served at loopback and behind authenticated HTTPS without caching private assets — it touches Catalog, Lab (09), pairing (06) and the PWA (11), so ticket 12 turns it | todo |
 
