@@ -10,7 +10,7 @@
  */
 import { Badge } from "@tavrix/components/badge";
 import { Button } from "@tavrix/components/button";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import { TESTID } from "../../../scripts/testids.ts";
 import { useHost, useSession } from "@/lib/client/hosts";
 import { queuedInputCount, subscribeQueuedInput } from "@/lib/client/input-queue";
@@ -85,21 +85,24 @@ const putPath = (result: unknown): string | null => {
   return typeof path === "string" && path ? path : null;
 };
 
-/** F17: attach a file through `terminal.put` (hc only), one frame per file, then insert the answered paths. Never sends. */
-export function AttachButton({ terminal, onInsert }: { terminal: Terminal; onInsert(text: string): void }) {
+interface AttachRunDeps {
+  terminal: Terminal;
+  available: boolean;
+  input: RefObject<HTMLInputElement | null>;
+  onInsert(text: string): void;
+}
+
+/** Reads the chosen files one frame at a time, sends each with `terminal.put`, then inserts the answered paths. */
+function useAttachRun({ terminal, available, input, onInsert }: AttachRunDeps) {
   const { t } = useT();
   const session = useHost();
-  const { hello, status, inventory } = useSession();
-  const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState<AttachProgress | null>(null);
   const [summary, setSummary] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const hcOnline = hello?.backends.some((backend) => backend.backend === "hc" && backend.online) ?? false;
-  const availability = attachAvailability({ backend: terminal.backend, online: hcOnline && status === "online", scope: hello?.scope ?? null, canAct: session.canAct && inventory.hc === "current" });
 
   const attach = async (list: FileList | null): Promise<void> => {
-    if (!list || list.length === 0 || busy || !availability.ok) return;
+    if (!list || list.length === 0 || busy || !available) return;
     const files = Array.from(list);
     setError(null); setProgress(null); setSummary(null);
     // The plan is decided before a byte is read: a file that cannot be carried costs no read at all.
@@ -127,6 +130,18 @@ export function AttachButton({ terminal, onInsert }: { terminal: Terminal; onIns
       if (input.current) input.current.value = "";
     }
   };
+  return { busy, progress, summary, error, attach };
+}
+
+/** F17: attach a file through `terminal.put` (hc only), one frame per file, then insert the answered paths. Never sends. */
+export function AttachButton({ terminal, onInsert }: { terminal: Terminal; onInsert(text: string): void }) {
+  const { t } = useT();
+  const session = useHost();
+  const { hello, status, inventory } = useSession();
+  const input = useRef<HTMLInputElement>(null);
+  const hcOnline = hello?.backends.some((backend) => backend.backend === "hc" && backend.online) ?? false;
+  const availability = attachAvailability({ backend: terminal.backend, online: hcOnline && status === "online", scope: hello?.scope ?? null, canAct: session.canAct && inventory.hc === "current" });
+  const { busy, progress, summary, error, attach } = useAttachRun({ terminal, available: availability.ok, input, onInsert });
 
   return (
     <span className="inline-flex flex-wrap items-center gap-2" data-testid="workbench-attach">
@@ -213,14 +228,12 @@ function paneHome(cwd: string | undefined): string | null {
  * F16, the `@` file read: there is no `file.list`, so this only checks the path the person typed with one one-line
  * `file.read` (a gesture, never per keystroke) and, on "Use path", puts the path into the draft. It never sends.
  */
-export function MentionSection({ terminal, onInsert }: { terminal: Terminal; onInsert(text: string): void }) {
+function useMentionCheck(terminal: Terminal) {
   const { t } = useT();
   const session = useHost();
-  const { hello } = useSession();
   const [path, setPath] = useState("");
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
-  const hcOnline = hello?.backends.some((backend) => backend.backend === TEMPLATES_BACKEND && backend.online) ?? false;
   const refusal = pathRefusal(pathVerdict(path, { home: paneHome(terminal.cwd), anyPath: readAnyPath() }), path, paneHome(terminal.cwd));
   const check = async (): Promise<void> => {
     if (busy || refusal || !path.trim()) return;
@@ -234,6 +247,31 @@ export function MentionSection({ terminal, onInsert }: { terminal: Terminal; onI
       setNote({ ok: true, text: allowed.totalLines ? t("cx.mentionReadableLines", { n: allowed.totalLines }) : t("cx.mentionReadable") });
     } catch (thrown) { setNote({ ok: false, text: errorText(thrown) }); } finally { setBusy(false); }
   };
+  return { path, setPath, busy, note, setNote, refusal, check };
+}
+
+/** The verdict line under the mention field: a refusal before the check, the read result after it. */
+function MentionNotes({ refusal, path, note }: { refusal: string | null | undefined; path: string; note: { ok: boolean; text: string } | null }) {
+  return (
+    <>
+      {(refusal && path.trim()) ? <p className={`m-0 ${noteClass}`}>{refusal}</p> : null}
+      {note && (
+        <p
+          role={note.ok ? "status" : "alert"} data-testid="workbench-mention-note"
+          className={`m-0 text-xs ${note.ok ? "text-(--aui-muted)" : "text-(--aui-danger)"}`}
+        >
+          {note.text}
+        </p>
+      )}
+    </>
+  );
+}
+
+export function MentionSection({ terminal, onInsert }: { terminal: Terminal; onInsert(text: string): void }) {
+  const { t } = useT();
+  const { hello } = useSession();
+  const { path, setPath, busy, note, setNote, refusal, check } = useMentionCheck(terminal);
+  const hcOnline = hello?.backends.some((backend) => backend.backend === TEMPLATES_BACKEND && backend.online) ?? false;
   return (
     <div className="grid gap-1.5" data-testid="workbench-mention">
       <div className="flex items-center gap-2">
@@ -263,15 +301,7 @@ export function MentionSection({ terminal, onInsert }: { terminal: Terminal; onI
           {t("cx.mentionUse")}
         </Button>
       </div>
-      {(refusal && path.trim()) ? <p className={`m-0 ${noteClass}`}>{refusal}</p> : null}
-      {note && (
-        <p
-          role={note.ok ? "status" : "alert"} data-testid="workbench-mention-note"
-          className={`m-0 text-xs ${note.ok ? "text-(--aui-muted)" : "text-(--aui-danger)"}`}
-        >
-          {note.text}
-        </p>
-      )}
+      <MentionNotes refusal={refusal} path={path} note={note} />
       <p className={`m-0 ${noteClass}`}>{hcOnline ? t("cx.mentionHelp") : t("cx.mentionOffline")}</p>
     </div>
   );

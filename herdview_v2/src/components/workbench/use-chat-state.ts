@@ -6,7 +6,7 @@
  * and the new session. `run` is the one gate: nothing is sent while busy or while a read scope / unsynced session blocks it.
  */
 import { useCallback, useEffect, useState } from "react";
-import { useHost, useSession } from "@/lib/client/hosts";
+import { type HostSession, useHost, useSession } from "@/lib/client/hosts";
 import { keyForLabel } from "@/lib/client/keys";
 import { peekReadParams } from "@/lib/client/s7-prefs";
 import { useT } from "@/lib/i18n";
@@ -34,27 +34,11 @@ export function useChatShortcut(toggle: () => void): void {
   }, [toggle]);
 }
 
-export function useChatState(terminal: Terminal) {
-  const { t } = useT();
-  const session = useHost();
-  const state = useSession();
-  const [mode, setMode] = useState<ChatMode>("shell");
-  const [drafts, setDrafts] = useState<Record<string, string>>({});
+/** The one gate every send goes through: nothing runs while busy or blocked; a failure becomes the error line. */
+function useChatRun(blockedReason: string | null) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [peek, setPeek] = useState<string | null>(null);
   const [sent, setSent] = useState(0);
-  const [secret, setSecret] = useState(false);
-  const key = terminal.key;
-  const draft = drafts[key] ?? "";
-  const readOnly = state.hello?.scope !== undefined && state.hello.scope !== "act";
-  const synced = state.status === "online" && state.syncStatus === "ready";
-  const blockedReason = readOnly ? t("composer.readOnly") : !synced ? t("composer.paused") : null;
-
-  // A pane switch starts a clean peek and a clean error; each pane keeps its own draft.
-  useEffect(() => { setPeek(null); setError(null); }, [key]);
-
-  const setDraft = useCallback((value: string): void => setDrafts((current) => ({ ...current, [key]: value })), [key]);
   const run = async (action: () => Promise<void>): Promise<void> => {
     if (busy || blockedReason) return;
     setBusy(true);
@@ -68,7 +52,22 @@ export function useChatState(terminal: Terminal) {
       setBusy(false);
     }
   };
+  return { busy, error, setError, sent, run };
+}
 
+interface SendDeps {
+  session: HostSession;
+  terminal: Terminal;
+  mode: ChatMode;
+  draft: string;
+  setDraft(value: string): void;
+  setSecret(value: boolean): void;
+  setPeek(value: string | null): void;
+  run(action: () => Promise<void>): Promise<void>;
+}
+
+/** The sends the composer owns: shell text / agent prompt / key row, the peek read, and a new session. */
+function useChatSends({ session, terminal, mode, draft, setDraft, setSecret, setPeek, run }: SendDeps) {
   const send = (submit: boolean): Promise<void> => run(async () => {
     if (mode === "key") {
       const keys = draft.trim().split(/\s+/).flatMap((label) => keyForLabel(label) ?? [label]);
@@ -91,8 +90,31 @@ export function useChatState(terminal: Terminal) {
   });
 
   const newSession = (): Promise<void> => run(async () => { await session.createHcTerminal({}); });
+  return { send, readPeek, newSession };
+}
 
-  return { state, mode, setMode, draft, setDraft, busy, error, peek, sent, secret, setSecret, blockedReason, send, readPeek, newSession };
+export function useChatState(terminal: Terminal) {
+  const { t } = useT();
+  const session = useHost();
+  const state = useSession();
+  const [mode, setMode] = useState<ChatMode>("shell");
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [peek, setPeek] = useState<string | null>(null);
+  const [secret, setSecret] = useState(false);
+  const key = terminal.key;
+  const draft = drafts[key] ?? "";
+  const readOnly = state.hello?.scope !== undefined && state.hello.scope !== "act";
+  const synced = state.status === "online" && state.syncStatus === "ready";
+  const blockedReason = readOnly ? t("composer.readOnly") : !synced ? t("composer.paused") : null;
+  const { busy, error, setError, sent, run } = useChatRun(blockedReason);
+
+  // A pane switch starts a clean peek and a clean error; each pane keeps its own draft.
+  useEffect(() => { setPeek(null); setError(null); }, [key, setError]);
+
+  const setDraft = useCallback((value: string): void => setDrafts((current) => ({ ...current, [key]: value })), [key]);
+  const sends = useChatSends({ session, terminal, mode, draft, setDraft, setSecret, setPeek, run });
+
+  return { state, mode, setMode, draft, setDraft, busy, error, peek, sent, secret, setSecret, blockedReason, ...sends };
 }
 
 export type ChatState = ReturnType<typeof useChatState>;

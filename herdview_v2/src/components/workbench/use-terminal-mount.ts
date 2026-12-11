@@ -59,52 +59,77 @@ interface MountSinks {
 
 type Hello = NonNullable<HostSession["state"]["hello"]>;
 
+type XtermOptions = NonNullable<Parameters<typeof import("@/lib/client/attach").mountXterm>[4]>;
+
+/** One attach attempt's flags: `cancelled` once the effect cleans up, `loading` while attach.ts is being imported. */
+interface AttachRun {
+  cancelled: boolean;
+  loading: boolean;
+  dispose: (() => void) | undefined;
+}
+
+/** What xterm calls back with; every callback checks `cancelled` first so a late call after cleanup does nothing. */
+function xtermOptions(run: AttachRun, sinks: MountSinks): XtermOptions {
+  return {
+    autoFocus: sinks.autoFocusNow.current,
+    interactive: true,
+    onFocused: () => sinks.focusedNow.current?.(),
+    piLatest: () => sinks.piLatest.current,
+    onReady: () => {
+      if (run.cancelled) return;
+      sinks.setLive(true);
+      sinks.liveNow.current?.(true);
+    },
+    onInputError: (message: string | null) => { if (!run.cancelled) sinks.setInputError(message); },
+    onSelectionChange: (value: boolean) => { if (!run.cancelled) sinks.setSelected(value); },
+  };
+}
+
+interface AttachTarget {
+  container: HTMLDivElement;
+  session: HostSession;
+  hello: Hello;
+  pane: Pick<Terminal, "backend" | "id" | "key">;
+}
+
+/** The host is still the one this attach was made for, online and synced. */
+const isReady = ({ session, hello }: AttachTarget): boolean =>
+  session.state.hello === hello && session.state.status === "online" && session.state.syncStatus === "ready";
+
+/** Imports attach.ts and mounts xterm, unless the attempt was cancelled or the pane changed while it loaded. */
+async function mountOnce(target: AttachTarget, run: AttachRun, sinks: MountSinks): Promise<void> {
+  const { container, session, hello, pane } = target;
+  const { mountXterm } = await import("@/lib/client/attach");
+  run.loading = false;
+  if (run.cancelled || !isReady(target)) return;
+  const terminal = session.terminal(pane.key);
+  if (terminal?.id !== pane.id || terminal.backend !== pane.backend) return;
+  const mounted = mountXterm(container, session, terminal, (reason) => {
+    if (run.cancelled || session.state.hello !== hello) return;
+    sinks.setLive(false);
+    sinks.liveNow.current?.(false);
+    sinks.setEnded(reason);
+  }, xtermOptions(run, sinks));
+  run.dispose = mounted.dispose;
+  sinks.view.current = mounted;
+  sinks.setFinder(mounted.find);
+  sinks.setMounts((count) => count + 1);
+  sinks.handleNow.current?.({ focus: mounted.focus, copy: mounted.getSelection });
+}
+
 /**
  * Mounts xterm into `container` as soon as the host session is ready and the pane is still the one asked for, and again
  * if it becomes ready later. Returns the cleanup that disposes it.
  */
 function attachWhenReady(container: HTMLDivElement, session: HostSession, hello: Hello, pane: Pick<Terminal, "backend" | "id" | "key">, sinks: MountSinks): () => void {
-  const { backend, id, key } = pane;
-  let dispose: (() => void) | undefined;
-  let cancelled = false;
-  let loading = false;
-  const ready = (): boolean => session.state.hello === hello && session.state.status === "online" && session.state.syncStatus === "ready";
-  const mount = async (): Promise<void> => {
-    const { mountXterm } = await import("@/lib/client/attach");
-    loading = false;
-    if (cancelled || !ready()) return;
-    const target = session.terminal(key);
-    if (target?.id !== id || target.backend !== backend) return;
-    const mounted = mountXterm(container, session, target, (reason) => {
-      if (cancelled || session.state.hello !== hello) return;
-      sinks.setLive(false);
-      sinks.liveNow.current?.(false);
-      sinks.setEnded(reason);
-    }, {
-      autoFocus: sinks.autoFocusNow.current,
-      interactive: true,
-      onFocused: () => sinks.focusedNow.current?.(),
-      piLatest: () => sinks.piLatest.current,
-      onReady: () => {
-        if (cancelled) return;
-        sinks.setLive(true);
-        sinks.liveNow.current?.(true);
-      },
-      onInputError: (message: string | null) => { if (!cancelled) sinks.setInputError(message); },
-      onSelectionChange: (value: boolean) => { if (!cancelled) sinks.setSelected(value); },
-    });
-    dispose = mounted.dispose;
-    sinks.view.current = mounted;
-    sinks.setFinder(mounted.find);
-    sinks.setMounts((count) => count + 1);
-    sinks.handleNow.current?.({ focus: mounted.focus, copy: mounted.getSelection });
-  };
+  const target: AttachTarget = { container, session, hello, pane };
+  const run: AttachRun = { cancelled: false, loading: false, dispose: undefined };
   const start = (): void => {
-    if (cancelled || loading || dispose || !ready()) return;
-    loading = true;
-    mount().catch((error: unknown) => {
-      loading = false;
-      if (cancelled) return;
+    if (run.cancelled || run.loading || run.dispose || !isReady(target)) return;
+    run.loading = true;
+    mountOnce(target, run, sinks).catch((error: unknown) => {
+      run.loading = false;
+      if (run.cancelled) return;
       sinks.setLive(false);
       sinks.setEnded(errorText(error));
     });
@@ -112,13 +137,13 @@ function attachWhenReady(container: HTMLDivElement, session: HostSession, hello:
   const unsubscribe = session.listen(start);
   start();
   return () => {
-    cancelled = true;
+    run.cancelled = true;
     unsubscribe();
     sinks.view.current = null;
     sinks.handleNow.current?.(null);
     sinks.setFinder(null);
     sinks.setSelected(false);
-    dispose?.();
+    run.dispose?.();
   };
 }
 

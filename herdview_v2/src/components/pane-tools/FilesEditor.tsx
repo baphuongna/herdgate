@@ -57,13 +57,10 @@ function Breadcrumb({ file, onCrumb }: { file: string; onCrumb: FilesEditorProps
   );
 }
 
-export function FilesEditor({ root, editor, dirty, canWrite, onBack, onCrumb }: FilesEditorProps) {
+/** Copy the absolute path of the open file; a failure is toasted with its cause. */
+function useCopyPath(root: string, file: string): () => Promise<void> {
   const { t } = useT();
-  const file = editor.file;
-  if (!file) {
-    return <div className="p-4 text-sm"><p className="font-medium">{t("files.pick")}</p><p className="text-(--aui-muted)">{t("files.pickHint")}</p></div>;
-  }
-  const copyPath = async (): Promise<void> => {
+  return async () => {
     try {
       await navigator.clipboard.writeText(joinPath(root, file));
       toast({ tone: "ok", message: t("pane.copyId") });
@@ -71,6 +68,32 @@ export function FilesEditor({ root, editor, dirty, canWrite, onBack, onCrumb }: 
       toast({ tone: "danger", message: messageOf(failure) });
     }
   };
+}
+
+interface ToolbarProps extends Pick<FilesEditorProps, "editor" | "dirty" | "canWrite" | "onBack" | "onCrumb"> {
+  file: string;
+  copyPath: () => Promise<void>;
+}
+
+function EditorToolbar({ editor, dirty, canWrite, onBack, onCrumb, file, copyPath }: ToolbarProps) {
+  const { t } = useT();
+  return (
+    <div className="flex flex-wrap items-center gap-2 border-b border-(--aui-border) px-2 py-1.5">
+      <Button size="sm" variant="ghost" className="md:hidden pointer-coarse:min-h-11" data-testid={TESTID.files.back} onClick={onBack}>{t("files.backToTree")}</Button>
+      <Breadcrumb file={file} onCrumb={onCrumb} />
+      {dirty ? <span data-testid={TESTID.files.unsaved}><Badge>{t("files.unsaved")}</Badge></span> : null}
+      <Button size="sm" variant="ghost" className="pointer-coarse:min-h-11" data-testid={TESTID.files.copyPath} onClick={() => void copyPath()}>{t("pane.copyId")}</Button>
+      <Button size="sm" disabled={!dirty || !canWrite || editor.saving} data-testid={TESTID.files.save} onClick={() => void editor.save(false)}>{t("files.save")}</Button>
+    </div>
+  );
+}
+
+interface TextBodyProps extends Pick<FilesEditorProps, "editor" | "dirty" | "canWrite"> {
+  file: string;
+}
+
+function EditorText({ editor, dirty, canWrite, file }: TextBodyProps) {
+  const { t } = useT();
   // Ctrl+S / Cmd+S saves, only while the editor has the focus.
   const onKeyDown = (event: KeyboardEvent): void => {
     if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "s") return;
@@ -79,32 +102,36 @@ export function FilesEditor({ root, editor, dirty, canWrite, onBack, onCrumb }: 
   };
   return (
     <>
-      <div className="flex flex-wrap items-center gap-2 border-b border-(--aui-border) px-2 py-1.5">
-        <Button size="sm" variant="ghost" className="md:hidden pointer-coarse:min-h-11" data-testid={TESTID.files.back} onClick={onBack}>{t("files.backToTree")}</Button>
-        <Breadcrumb file={file} onCrumb={onCrumb} />
-        {dirty ? <span data-testid={TESTID.files.unsaved}><Badge>{t("files.unsaved")}</Badge></span> : null}
-        <Button size="sm" variant="ghost" className="pointer-coarse:min-h-11" data-testid={TESTID.files.copyPath} onClick={() => void copyPath()}>{t("pane.copyId")}</Button>
-        <Button size="sm" disabled={!dirty || !canWrite || editor.saving} data-testid={TESTID.files.save} onClick={() => void editor.save(false)}>{t("files.save")}</Button>
-      </div>
+      {!canWrite ? <p className="px-3 pt-2 text-xs text-(--aui-muted)">{t("files.readOnly")}</p> : null}
+      <TextArea
+        label={t("files.editor", { file })}
+        value={editor.text}
+        readOnly={!canWrite}
+        spellCheck={false}
+        minRows={EDITOR_MIN_ROWS}
+        className="font-mono text-sm"
+        onKeyDown={onKeyDown}
+        onChange={(event) => editor.setText(event.target.value)}
+        data-testid={TESTID.files.editor}
+      />
+      <p className="px-3 pb-2 text-xs text-(--aui-muted)">{t("files.lines", { n: lineCount(editor.text) })}</p>
+    </>
+  );
+}
+
+export function FilesEditor({ root, editor, dirty, canWrite, onBack, onCrumb }: FilesEditorProps) {
+  const { t } = useT();
+  const file = editor.file;
+  const copyPath = useCopyPath(root, file ?? "");
+  if (!file) {
+    return <div className="p-4 text-sm"><p className="font-medium">{t("files.pick")}</p><p className="text-(--aui-muted)">{t("files.pickHint")}</p></div>;
+  }
+  return (
+    <>
+      <EditorToolbar editor={editor} dirty={dirty} canWrite={canWrite} onBack={onBack} onCrumb={onCrumb} file={file} copyPath={copyPath} />
       {editor.loading ? <p role="status" className="p-3 text-sm text-(--aui-muted)">{t("files.loading")}</p> : null}
       {editor.error ? <p role="alert" className="p-3 text-sm text-(--aui-danger)">{fsFailureText(t, editor.error)}</p> : null}
-      {!editor.loading && !editor.error && editor.opened ? (
-        <>
-          {!canWrite ? <p className="px-3 pt-2 text-xs text-(--aui-muted)">{t("files.readOnly")}</p> : null}
-          <TextArea
-            label={t("files.editor", { file })}
-            value={editor.text}
-            readOnly={!canWrite}
-            spellCheck={false}
-            minRows={EDITOR_MIN_ROWS}
-            className="font-mono text-sm"
-            onKeyDown={onKeyDown}
-            onChange={(event) => editor.setText(event.target.value)}
-            data-testid={TESTID.files.editor}
-          />
-          <p className="px-3 pb-2 text-xs text-(--aui-muted)">{t("files.lines", { n: lineCount(editor.text) })}</p>
-        </>
-      ) : null}
+      {!editor.loading && !editor.error && editor.opened ? <EditorText editor={editor} dirty={dirty} canWrite={canWrite} file={file} /> : null}
     </>
   );
 }

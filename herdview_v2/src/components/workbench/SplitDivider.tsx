@@ -30,14 +30,17 @@ function stripStyle(divider: LayoutDivider, layout: TabLayoutView, vertical: boo
   return { top: PERCENT(start / layout.height), left: PERCENT(area.x / layout.width), width: PERCENT(area.width / layout.width), height: `${STRIP_PX}px`, transform: `translateY(-${STRIP_OFFSET_PX}px)` };
 }
 
-export function SplitDivider({ divider, layout, area, onPreview, onCommit, label }: {
+interface DividerProps {
   divider: LayoutDivider;
   layout: TabLayoutView;
   area: RefObject<HTMLDivElement | null>;
   onPreview: (preview: SplitPreview | null) => void;
   onCommit: (divider: LayoutDivider, ratio: number) => void;
   label: string;
-}) {
+}
+
+/** Pointer drag (preview while moving, commit on release) and arrow-key steps for one divider. */
+function useDividerGestures({ divider, layout, area, onPreview, onCommit }: Omit<DividerProps, "label">) {
   const bounds = splitBounds(divider);
   const vertical = divider.direction === "right";
   const dragging = useRef(false);
@@ -55,13 +58,29 @@ export function SplitDivider({ divider, layout, area, onPreview, onCommit, label
     const step = event.shiftKey ? DIVIDER_STEP_LARGE : DIVIDER_STEP;
     onCommit(divider, clampRatio(divider.ratio + (event.key === forward ? step : -step), bounds));
   };
-  const release = (event: ReactPointerEvent): void => {
+  const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>): void => {
+    dragging.current = true;
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+  const onPointerMove = (event: ReactPointerEvent): void => {
+    if (!dragging.current) return;
+    const ratio = ratioAt(event);
+    if (ratio !== null) onPreview({ divider, ratio });
+  };
+  const onPointerUp = (event: ReactPointerEvent): void => {
     if (!dragging.current) return;
     dragging.current = false;
     const ratio = ratioAt(event);
     onPreview(null);
     if (ratio !== null && Math.abs(ratio - divider.ratio) >= MIN_DRAG_DELTA) onCommit(divider, ratio);
   };
+  const onPointerCancel = (): void => { dragging.current = false; onPreview(null); };
+  return { bounds, vertical, handlers: { onPointerDown, onPointerMove, onPointerUp, onPointerCancel, onKeyDown } };
+}
+
+export function SplitDivider({ label, ...props }: DividerProps) {
+  const { divider, layout } = props;
+  const { bounds, vertical, handlers } = useDividerGestures(props);
   return (
     <div
       role="separator"
@@ -75,15 +94,7 @@ export function SplitDivider({ divider, layout, area, onPreview, onCommit, label
       data-direction={divider.direction}
       className={`absolute z-10 touch-none bg-(--aui-border) hover:bg-(--aui-border-strong) focus-visible:bg-(--aui-focus) ${vertical ? "cursor-col-resize" : "cursor-row-resize"}`}
       style={{ ...stripStyle(divider, layout, vertical), backgroundClip: "content-box", padding: vertical ? "0 4px" : "4px 0" }}
-      onPointerDown={(event) => { dragging.current = true; event.currentTarget.setPointerCapture(event.pointerId); }}
-      onPointerMove={(event) => {
-        if (!dragging.current) return;
-        const ratio = ratioAt(event);
-        if (ratio !== null) onPreview({ divider, ratio });
-      }}
-      onPointerUp={release}
-      onPointerCancel={() => { dragging.current = false; onPreview(null); }}
-      onKeyDown={onKeyDown}
+      {...handlers}
     />
   );
 }
