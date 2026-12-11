@@ -206,3 +206,44 @@ sockets, symlink EPERM, POSIX paths, `node.exe` spawn, no native Herdr; names no
   and Activity were checked on the fake fixture only, and the D14 skeleton/stale frames have no catching suite.
 - Housekeeping: delete `.claude/worktrees/agent-a44a5b3a04c69dbe9` and `npmci.log` by hand once released; the merged
   `ticket/*` and `review-fixes` branches can go.
+
+### 2026-12-11 — O7 built: the Gateway serves the static export (owner approved, memo item 3)
+
+Changed: `src/cloud/static.ts`, new `test/static-export.test.ts`. Nothing in `herdview/` or in `herdview_v2/` code.
+
+- **Pretty URLs.** When the exact file is missing, an extensionless path is tried as `<path>.html` (`/insights` →
+  `insights.html`, also `/insights/`), and `/machines/<one segment>` as `machines/_.html`. Both candidates are built from
+  the already-checked segments and pass the same realpath, dotfile and containment checks. This is on only when the root is a
+  Next static export (it holds `_next/`) or `pretty: true` is passed: `src/web` keeps "no alias, no file: a 404" (the
+  existing `/admin` test in `test/web-admin.test.ts` asserts exactly that).
+- **CSP per document.** An `.html` response gets `script-src 'self'` plus that document's own inline-script sha256 hashes,
+  nothing else moves (`manifest-src 'self'` kept, no `'unsafe-inline'`, no host). If the root has `csp-hashes.json`
+  (the O9 format, `{ route: hashes }`) it is read and wins; a route missing from it gets the bare policy, and a malformed
+  record fails closed. Only `'sha256-<43 base64>='` entries are accepted, so a record cannot loosen the policy. With no
+  record the hashes are computed from the document (cached by mtime and size). A document without inline scripts, which
+  is every document of `src/web` (asserted by a test) and of v1's built `herdview/dist` (checked read-only against the
+  main checkout's dist: `/`, `/offline.html`, `/sw.js`, `/manifest.webmanifest` 200 with the old CSP, `/offline` and
+  `/machines/abc` still 404 because it has no `_next/`), gets the old CSP byte for byte.
+- **Proof.** `node --test test/static-export.test.ts test/web.test.ts test/web-admin.test.ts`: 35 of 35 pass (9 new tests:
+  each mapping, traversal and dotfile refusal through the new candidates, per-document CSP computed and from a record, a
+  hostile record, the `src/web` fallback). Against the real export: a scratch script starts `startCloud` with
+  `webRoot = herdview_v2/out-next` and fetches `/`, `/insights`, `/machines/abc`, `/machines`, `/agents`, `/catalog`: all 200,
+  `text/html`, each CSP equals the base CSP with exactly the hashes of the served body's inline scripts (7 or 8 each);
+  `/machines/abc` is byte-identical to `/machines/_.html`; `manifest.webmanifest`, `sw.js`, `lang-boot.js` 200; raw
+  `/..%2fpackage.json`, `/machines/abc%2f..%2f..%2f..%2fpackage.json`, `/machines/abc/x`, `/.secret` 404; `/healthz` still
+  answers first.
+
+Left open:
+- `node scripts/build-export.ts` **fails at this head**: `src/app/herdview/vendor/[...path]/route.ts` (ticket 10, `dynamic =
+  "force-dynamic"`) cannot be part of `output: "export"`. The evidence export was built with `src/app/herdview` moved out of
+  the tree for the build and put back (the tree is clean). Fix belongs to herdview_v2 (exclude the route from the export
+  build, e.g. by a page-extension or a build-time guard); the Gateway would then have no `/herdview/vendor/` source route.
+- The export does not write `csp-hashes.json` (only `npm run build`'s postbuild writes `.next/csp-hashes.json`), so the
+  Gateway hashes at request time. Writing the record into `out-next/` from `build-export.ts` would make the record path live.
+- Every export document carries `style="..."` attributes (one on most pages, 27 on `/design-system`, 11 on `/kit`). The
+  Gateway CSP has `style-src 'self'`, so the browser drops them. Not loosened; owner's call (v2's own server sends
+  `style-src 'self' 'unsafe-inline'`).
+- Unknown paths get the Gateway's plain 404, not `404.html`. Client navigation into `/machines/<id>` asks for RSC files that
+  do not exist for that id; Next then falls back to a full load (not verified in a browser).
+- The `cloud` row stays `todo`: pairing and cloud terminals through the Gateway in a browser were not run (no browser suite
+  on this machine for this job).
