@@ -3,7 +3,8 @@
 // dialog that is open on top, clicks the nav link to the target and times click -> the target screen's testid
 // (scripts/testids.ts) in the DOM, polled every animation frame. Put scripts/slow-proxy.mjs in front of the server for a slow link.
 //   node scripts/nav-cost.mjs <base> [--from /agents] [--to /insights,/machines,/catalog,/w] [--runs 5]
-//        [--idle 3000]
+//        [--idle 3000] [--hover 0]
+// --hover <ms>: the pointer reaches the link that long before the click (prefetch on intent, ticket 12); 0 = no hover.
 // Without the service worker: start the proxy with `--block /sw.js` (its install would precache every chunk).
 // Prints per-sample lines and the median per target as JSON: navMs, requests and bytes after the click, and
 // what was fetched before it (bytesBefore: the first load plus any prefetch).
@@ -15,6 +16,7 @@ const from = arg("--from", "/agents");
 const targets = arg("--to", "/insights,/machines,/catalog,/w").split(",");
 const runs = Number(arg("--runs", 5));
 const idle = Number(arg("--idle", 3000));
+const hover = Number(arg("--hover", 0));
 const median = (xs) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
 import { TESTID } from "./testids.ts";
 const VIEW = { "/w": TESTID.workbench.screen, "/agents": TESTID.agents.screen, "/machines": TESTID.machines.screen, "/insights": TESTID.insights.screen, "/catalog": TESTID.catalog.screen };
@@ -32,6 +34,13 @@ async function sample(to) {
     // A first-visit dialog (tips) may sit on top of the shell: close it the way a user would.
     await page.eval(() => { document.querySelector("dialog[open] .ui-dlgc__close, [role=dialog] .ui-dlgc__close")?.click(); });
     await new Promise((r) => setTimeout(r, 300));
+    if (hover > 0) {
+      await page.eval((path) => {
+        const link = [...document.querySelectorAll(`a[href="${path}"]`)].find((a) => a.getClientRects().length > 0);
+        link?.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" }));
+      }, to);
+      await new Promise((r) => setTimeout(r, hover));
+    }
     const bytesBefore = bytes, requestsBefore = requests;
     const ok = await page.eval((path, view) => {
       const link = [...document.querySelectorAll(`a[href="${path}"]`)].find((a) => a.getClientRects().length > 0);

@@ -3,6 +3,7 @@
 /* Thanh trên của shell: nút Explorer, chuyển view (link thật), palette, New…, menu ⋯. */
 import { Button } from "@tavrix/components/button";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { TESTID } from "../../../scripts/testids.ts";
 import { useT } from "@/lib/i18n";
 import { VIEW_ITEMS } from "./shell-model";
@@ -24,11 +25,15 @@ interface HeaderProps {
 
 function ViewSwitch({ phone, current }: { phone: boolean; current: string }) {
   const { t } = useT();
+  const router = useRouter();
+  // Prefetch on intent, not on sight (owner, 2026-12-11): a view's code is fetched when the pointer or the focus reaches
+  // its link, so the first move is quick on a slow link while the first load stays as light as v1's (O2).
+  const intent = (path: string) => () => router.prefetch(path);
   if (phone) return <span className="min-w-0 flex-1 truncate px-1 text-sm font-medium">{t(VIEW_ITEMS.find((item) => item.path === current)?.labelKey ?? "view.workbench")}</span>;
   return (
     <nav aria-label={t("shell.views")} className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
       {VIEW_ITEMS.map((item) => (
-        <Link key={item.path} href={item.path} prefetch={false} data-testid={TESTID.shell.navLink} aria-current={item.path === current ? "page" : undefined} className={NAV_LINK_CLASS}>
+        <Link key={item.path} href={item.path} prefetch={false} onPointerEnter={intent(item.path)} onFocus={intent(item.path)} onTouchStart={intent(item.path)} data-testid={TESTID.shell.navLink} aria-current={item.path === current ? "page" : undefined} className={NAV_LINK_CLASS}>
           {t(item.labelKey)}
         </Link>
       ))}

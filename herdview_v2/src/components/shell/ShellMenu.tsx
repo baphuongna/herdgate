@@ -54,6 +54,8 @@ const closeThen = (onClose: () => void, next: () => void): void => { onClose(); 
 function ViewLinks({ current, onClose }: { current: string; onClose: () => void }) {
   const { t } = useT();
   const router = useRouter();
+  // Opening the menu is the intent (the phone's view switch lives here): the other views are prefetched now, not on load.
+  useEffect(() => { for (const item of VIEW_ITEMS) if (item.path !== current) router.prefetch(item.path); }, [router, current]);
   return (
     <nav aria-label={t("shell.views")} className="flex flex-col gap-1">
       {VIEW_ITEMS.map((item) => (
