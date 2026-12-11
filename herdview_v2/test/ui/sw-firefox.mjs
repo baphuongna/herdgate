@@ -173,11 +173,19 @@ try {
     proxy.close();
     proxy.closeAllConnections?.();
     await app.close?.();
-    await page.navigate(`${origin}/agents`);
-    await page.until(() => /Agents/.test(document.body.innerText), "agents readable offline", 20000);
+    assert.ok(await page.eval(() => !!navigator.serviceWorker.controller), "the page is controlled by the worker");
+    // The page itself is navigated with `location`, not BiDi `navigate(wait: "complete")`: that command never settles for a
+    // same-URL load answered by a worker in Firefox, though the page is up in well under a second (measured). A marker on
+    // the old document proves the new one really replaced it, so the text check below cannot pass on the old page.
+    const goOffline = async (to, ready, what) => {
+      await page.eval(() => { window.__old = true; });
+      await page.eval((target) => { location.href = target; }, to);
+      await page.until(() => window.__old !== true && document.readyState === "complete", `${what}: the new document replaced the old`, 20000);
+      await page.until(ready, what, 20000);
+    };
+    await goOffline(`${origin}/agents`, () => /Agents/.test(document.body.innerText), "agents readable offline");
     writeFileSync(new URL("offline-agents.png", SHOTS), await page.screenshot());
-    await page.navigate(`${origin}/machines/some-host`);
-    await page.until(() => document.body.innerText.trim().length > 20, "machine page readable offline", 20000);
+    await goOffline(`${origin}/machines/some-host`, () => document.body.innerText.trim().length > 20, "machine page readable offline");
     writeFileSync(new URL("offline-machine.png", SHOTS), await page.screenshot());
     const text = await page.eval(() => document.body.innerText);
     assert.doesNotMatch(text, /This site can.t be reached|Unable to connect|Problem loading page/i, "the browser's own error page");
