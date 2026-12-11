@@ -58,6 +58,17 @@ async function paneStartsWaiting(page) {
 
 const cardText = (page) => page.eval((sel) => document.querySelector(sel)?.innerText ?? null, CARD);
 
+/** After the stack's 460 ms height transition: the whole card sits inside the viewport, above the status bar. */
+async function settledInside(page, where) {
+  await delay(700);
+  const box = await page.eval((sel) => {
+    const card = document.querySelector(`${sel} article`).getBoundingClientRect();
+    const bar = document.querySelector('[data-testid="shell-status"]')?.getBoundingClientRect();
+    return { top: card.top, bottom: card.bottom, left: card.left, right: card.right, barTop: bar?.top ?? innerHeight, w: innerWidth, h: innerHeight };
+  }, CARD);
+  assert.ok(box.top >= 0 && box.bottom <= box.barTop + 0.5 && box.left >= 0 && box.right <= box.w, `${where}: card inside the viewport and above the status bar: ${JSON.stringify(box)}`);
+}
+
 const browser = await firefox();
 let failures = 0;
 const step = async (name, fn) => {
@@ -81,6 +92,7 @@ try {
     assert.ok(notice > waiting, `the notice follows the waiting line: ${JSON.stringify(lines)}`);
     assert.match(lines[waiting], /waited [56] min/, "the age is the time the pane waited, on the page's clock");
     assert.equal(await page.eval((sel) => document.querySelectorAll(`${sel} article`).length, CARD), 1, "one card");
+    await settledInside(page, "1440");
     await shot(page, "away-1440-dark.png");
   });
 
@@ -154,6 +166,7 @@ try {
     }, CARD);
     assert.ok(fit.left >= 0 && fit.right <= fit.width, `inside the viewport: ${JSON.stringify(fit)}`);
     assert.ok(fit.sideways <= 0, `no sideways scroll: ${fit.sideways}`);
+    await settledInside(page, "390");
     await shot(page, "away-390-dark.png");
   });
 
