@@ -21,6 +21,7 @@ conditions, and nothing else counts:
 - [x] 46 rows decided (38 ok, 1 dropped, 7 todo with commands); count of `ok` and `dropped` stated with the dropped list
 - [ ] matrix row `share` turned here: the same app at loopback and behind authenticated HTTPS,
       Catalog/Source, Lab, pairing, the PWA, and no private asset cached (it needs 06, 09, 10 and 11)
+      — OPEN (device): the real HTTPS tunnel and the phone are missing; see the spec README, "What is still open"
 - [x] every `ok` row has a rerunnable command in its commit
 - [x] the seven load-sensitive suites were each run **alone**, and those results are what is reported
 - [x] the three real-fixture suites ran against real herdr / hc, and `ime` ran in Chrome (real suites: Linux, 2026-12-11, see Comments)
@@ -36,16 +37,18 @@ conditions, and nothing else counts:
       1 977 not reachable from `src/lib` (1 809 read only by v1's dead components, 168 read by
       nothing — D22) are each either used by a v2 screen or deleted
 - [ ] no `--aui-*` defined and no `#rrggbb` outside `app/tokens.css`, no `legacy/`, no commented-out old
-      code anywhere under `herdview_v2/`
+      code anywhere under `herdview_v2/` — OPEN: `--aui-*` and `legacy/` clean; ~30 hex literals that need a literal
+      (xterm theme, find colours, favicon, `theme-color`, sample portraits) to record as exceptions; comment sweep not done
 - [x] dependency list matches D26 — and nothing else. Justify any addition.
 
 ### Performance, as a floor not a goal
 
-- [ ] INP gate (`test/perf/fleet-inp.mjs`) run; numbers beside the v1 baseline
+- [ ] INP gate (`test/perf/fleet-inp.mjs`) run; numbers beside the v1 baseline — OPEN (Linux, doable here): never run
 - [ ] heap/PSS gate run — `test/perf/chrome.mjs` `page.heap()` for the page (there is no
       `heap.mjs`), `PSS` from `/proc/<pid>/smaps_rollup` for the server; memory of the custom server with Next inside written down [O2]
+      — OPEN (Linux, doable here): page heap measured (3.69 MB vs v1 3.33 MB); server PSS not measured, Windows working set only
 - [ ] **O2 budget held:** per-route first-load JS, LCP, INP and page heap each no worse than v1's
-      numbers in `tickets/01-budget.md`; server `PSS` under 2× v1
+      numbers in `tickets/01-budget.md`; server `PSS` under 2× v1 — OPEN until INP and PSS are in
 - [x] initial JS transferred, ours vs theirs; a >15 % regression is a finding, not a rounding error
 - [x] build wall-clock, both bundlers, both numbers in the commit
 
@@ -54,7 +57,7 @@ conditions, and nothing else counts:
 - [ ] v2 deployed to **its own port and its own systemd unit** — not 7847, not the operator's port
 - [ ] deployed with `herdview_v2/scripts/deploy.mjs --resident` — the copy of today's script that
       stages `.next/` + `public/` where today's stages `dist/` (D27) — dry-run first, checkout by sha,
-      never under `env -i`
+      never under `env -i` — OPEN (owner's go-ahead): installs a service on the owner's machine
 - [x] **the switch costed, not done (D27):** for each of the six consumers of `herdview/dist`
       (root `package.json` `build:view` and `files`, `tsconfig.view.json` + `src/host/view.mjs`,
       `windows/install-cli.mjs`, `scripts/build-release.sh`, `herdview/scripts/deploy.mjs`), what
@@ -67,7 +70,7 @@ conditions, and nothing else counts:
 ### The owner's pass
 
 - [ ] the owner has used v2 on a real device — phone at 390, desktop at 1440
-- [ ] their feedback is recorded verbatim in the commit or in a doc, not paraphrased into approval
+- [ ] their feedback is recorded verbatim in the commit or in a doc, not paraphrased into approval — OPEN (owner)
 
 ### The decision
 

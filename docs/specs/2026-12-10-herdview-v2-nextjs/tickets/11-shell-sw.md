@@ -57,8 +57,11 @@ That is not a UI decision, it is a wire that was never connected. **It gets conn
       and O5's choice if it touches `sw.js`), plus the appended stamp
 - [x] in Firefox, navigate `/` → `/agents` → `/machines` → `/agents` with the worker active: no RSC
       response is in any `herdview-shell-*` cache, and the second `/agents` shows fresh data
-- [ ] (unticked: needs owner decision) **O7 built:** if ticket 01 kept the Gateway path, the export build runs under the Gateway's CSP
-      in the `cloud` row; otherwise the gap is written in `docs/`
+- [x] **O7 built:** if ticket 01 kept the Gateway path, the export build runs under the Gateway's CSP
+      in the `cloud` row; otherwise the gap is written in `docs/` — built after the owner's go-ahead (2026-12-11):
+      `src/cloud/static.ts` serves `out-next` with per-document script hashes from `csp-hashes.json`, and inline styles
+      (`style-src-elem`/`style-src-attr`) on export documents only (`7a7918f3`, `2cf21dd3`); `verify.mjs --only cloud`
+      passes with 0 CSP violations. The "needs owner decision" note under Comments is superseded.
 - [x] O5 (b) built and proved; offline, `/agents` and `/machines/<id>` each open
       something readable, shots in the commit
 - [ ] (unticked: needs real device) install the PWA, go offline, reopen: the app loads

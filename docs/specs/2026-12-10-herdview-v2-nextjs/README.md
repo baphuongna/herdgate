@@ -62,9 +62,44 @@ is not cheaper than a port; it buys a UI that is *of* the base instead of beside
 
 ## Position
 
-Nothing has been executed. No branch, no `herdview_v2/` directory, no ticket opened.
+**As of 2026-12-11, on `main` at `2cf21dd3`:** tickets 01–12 are `done`; the code is built, tested and merged. The batch's
+own app (`herdview_v2/`) runs beside v1; v1 still serves 7847. Last full run: `verify.mjs --real` 40 pass, 0 fail
+(report `sha256:d9a34959…`), v2 `npm test` 1392 pass, v1 `npm test` 1375 pass, root Gateway tests 35 pass.
 
-The first action is ticket 01, and it is the only one that can stop the batch: whether
-`script-src 'self'` blocks the inline bootstrap payload Next injects into every document. If it does
-and neither per-route hashes (O9) nor a nonce save it, the plan needs the owner's decision before a
-line of screen work is written.
+### What is still open, and who owns it
+
+The matrix has one row not `ok` (`share`; `s0-quick-wins` is dropped on purpose). Every unticked box in the tickets is
+listed here, with the reason it is open.
+
+**Can be done here (Linux, no device needed):**
+
+| Box | Where | What is missing |
+|---|---|---|
+| INP gate | ticket 12, Performance | `test/perf/fleet-inp.mjs` has never been run: the earlier budget runs were on Windows. Run it for v1 and v2 and put the numbers beside v1's in `tickets/01-budget.md`. |
+| heap/PSS gate | ticket 12, Performance | Page heap is measured (`/agents` first visit 3.69 MB against v1 3.33 MB, prefetch on intent). Server PSS from `/proc/<pid>/smaps_rollup` has not been measured; there are only Windows working-set numbers (v2 126.2 MB against v1 83.3 MB, 1.51×, under the 2× line). |
+| O2 budget held | ticket 12, Performance | Rolls up the two above. First-load JS (297 KB gzip), LCP and first-visit heap are measured and close to v1. It closes once INP and PSS are in. |
+| no `#rrggbb` outside `tokens.css`, no commented-out old code | ticket 12, Clean-up | No `--aui-*` is defined outside `app/tokens.css`, and there is no `legacy/`. About 30 hex literals remain, each needing a literal: xterm's theme (`src/lib/client/attach.ts`, frozen by Q6) and its find colours (`find.ts`), the generated favicon in `back-layers.ts` (`src/lib`, verbatim from v1), `theme-color` meta in `app/layout.tsx`, and sample portraits in `app/base/_ui/sample-props.ts`. Either record these as exceptions in the box, or move them behind constants generated from `tokens.css`. The commented-out-code sweep has not been done. |
+
+**The owner decides:**
+
+| Box | Where | Decision |
+|---|---|---|
+| render count 213/216 | ticket 03 | 3 base components throw when rendered with no props. The box was left open on purpose ("stop and report", vendor not patched). Keep it as is, or allow sample props so all 216 render. |
+
+**Needs the owner's machine or device:**
+
+| Box | Where | What to do |
+|---|---|---|
+| deploy on its own port and systemd unit, with `deploy.mjs --resident` | ticket 12, Deploy | Dry-run first, checkout by sha, never under `env -i` (see DEPLOY.md "Herdview v2 beside v1"). It installs a service, so it is run only with the owner's go-ahead. |
+| matrix row `share` | ticket 12 and `07-behaviour-matrix.md` | Proven: Catalog/Source, Lab, operator HTTPS auth and no-cache headers, CSP. Missing: the app behind a real HTTPS tunnel (Cloudflare named tunnel after the deploy above), opened from a phone. |
+| install the PWA, go offline, reopen | ticket 11 | On a real phone: Add to Home Screen, airplane mode, reopen. |
+| owner's pass | ticket 12 | The owner uses v2 at 390 (phone) and 1440 (desktop); their feedback recorded verbatim. |
+
+**Known small gaps (not boxes):**
+- The Local Bridge address typed into the form is not kept across a reload (on the Gateway the local host stays idle
+  after a reload).
+- One v2 unit test failed once right after a heavy verify run and passed five idle reruns. Not identified.
+- In Settings, the Machines section's cached-item count does not count the Insights fleet cache (D14); its clear button
+  does remove it.
+- Other `min-w-*` utilities on kit components may be overridden by the kit's `min-width: 0`, as the Agents search
+  field was. Not swept.
