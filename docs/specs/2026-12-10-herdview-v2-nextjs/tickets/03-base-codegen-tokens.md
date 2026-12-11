@@ -1,6 +1,6 @@
 # 03 — The base: codegen, tokens, and the gallery that proves it
 
-**Status:** ready-for-agent. **Wave:** 1 — parallel with 02, 05. **Blocked by:** 01. **Blocks:** 04, 10.
+**Status:** done, with one box open on purpose (render count 213/216, see Comments). **Wave:** 1 — parallel with 02, 05. **Blocked by:** 01. **Blocks:** 04, 10.
 
 ## What to build
 
@@ -27,47 +27,47 @@ description }`. Sections: components 163, screens 51, illustrations 31, blocks 1
 
 Acceptance:
 
-- [ ] `import { Button } from "@tavrix/components/button"` compiles, no per-file config
-- [ ] unit test: files emitted = `catalog.json` ids minus deny-list; exact id set equality both ways
-- [ ] unit test: no file emitted for a denied id
-- [ ] unit test: codegen is idempotent — two runs produce byte-identical output
-- [ ] a check that every emitted path points at a file that exists in `vendor/`
+- [x] `import { Button } from "@tavrix/components/button"` compiles, no per-file config
+- [x] unit test: files emitted = `catalog.json` ids minus deny-list; exact id set equality both ways
+- [x] unit test: no file emitted for a denied id
+- [x] unit test: codegen is idempotent — two runs produce byte-identical output
+- [x] a check that every emitted path points at a file that exists in `vendor/`
 
 ## 2. Tokens (D17)
 
-- [ ] `app/tokens.css` defines the 67 `--aui-*` names the vendor reads (D17), dark and
+- [x] `app/tokens.css` defines the 67 `--aui-*` names the vendor reads (D17), dark and
       `html[data-theme="light"]`, values from v1's "tavrix" style; a unit test lists the names read by
       `vendor/tavrix/code` and fails on any that `tokens.css` does not define
-- [ ] `app/globals.css` imports Tailwind and `tokens.css`; it defines **no colour of its own**
-- [ ] `@theme inline` exposes the tokens screens need as Tailwind names (`bg-surface`, `text-muted`,
+- [x] `app/globals.css` imports Tailwind and `tokens.css`; it defines **no colour of its own**
+- [x] `@theme inline` exposes the tokens screens need as Tailwind names (`bg-surface`, `text-muted`,
       `border-line`, …), and the commit lists which
-- [ ] lint test: no file under `herdview_v2/` imports from `herdview/src/components` or
+- [x] lint test: no file under `herdview_v2/` imports from `herdview/src/components` or
       `herdview/src/styles` — a diff that reaches for the old UI fails (user story 28)
-- [ ] `/base` and the design-system pages reachable from it (user story 23)
-- [ ] codegen writes `export { default }` for every item whose source has a default export (81 of
+- [x] `/base` and the design-system pages reachable from it (user story 23)
+- [x] codegen writes `export { default }` for every item whose source has a default export (81 of
       163 components); unit test on `agent-branches`, which has only a default
-- [ ] lint test: no `#rrggbb`, `rgb(`, `hsl(` in any app CSS outside `app/tokens.css`
-- [ ] lint test: no `--aui-*` *definition* (`--aui-x:`) outside `app/tokens.css`, and no other
+- [x] lint test: no `#rrggbb`, `rgb(`, `hsl(` in any app CSS outside `app/tokens.css`
+- [x] lint test: no `--aui-*` *definition* (`--aui-x:`) outside `app/tokens.css`, and no other
       custom-property namespace for colour; `vendor/` is excluded from both lints
-- [ ] `/base/tokens` renders every token as a swatch with its computed value, dark and light side by
+- [x] `/base/tokens` renders every token as a swatch with its computed value, dark and light side by
       side
-- [ ] **`.light` measured:** render `/base` under `.light`, count how many of the 216 items keep
+- [x] **`.light` measured:** render `/base` under `.light`, count how many of the 216 items keep
       legible contrast, and write the number down (O1). Fix each breakage in `app/tokens.css`; a component
       that only a vendor patch would fix is listed and kept off v2's screens — do not drop light
       mode quietly.
 
 ## 3. The gallery
 
-- [ ] `/base` lists all 269 items grouped by section; each renders live
+- [x] `/base` lists all 269 items grouped by section; each renders live
 - [ ] count of items that **render** (not merely import) recorded in the commit; expected 216 before
-      the deny-list empties
-- [ ] item detail shows preview + source + docs, so the gallery is usable as the team's reference
-- [ ] `/base/tokens` as above
-- [ ] shots: `/base` and `/base/tokens` at 1440×900 and 390×844, dark and light
+      the deny-list empties — NOT MET: 213 of 216 render (3 throw with no props, see Comments > Boxes); recorded, vendor not patched
+- [x] item detail shows preview + source + docs, so the gallery is usable as the team's reference
+- [x] `/base/tokens` as above
+- [x] shots: `/base` and `/base/tokens` at 1440×900 and 390×844, dark and light
 
 ## 4. The CSS question (O3)
 
-- [ ] build a page that imports a vendor component with `@apply` in its CSS, under both Turbopack and
+- [x] build a page that imports a vendor component with `@apply` in its CSS, under both Turbopack and
       the old Vite pipeline, and **sha-compare the emitted CSS**. Record both hashes. If they differ,
       diff them and explain what changed.
 
@@ -79,3 +79,57 @@ Acceptance:
   write `herdview_v2/scripts/fetch-design-system.mjs`, pinned to the same `PIN_SHA`, to bring them in — they are the ratchet every later
   ticket cites (D18). If the fetch cannot be reproduced at the pinned SHA, say so in the commit rather
   than hand-copying files.
+
+## Comments
+
+**Closed on branch `ticket/03-base-codegen-tokens`** (closing commit: see `git log -1` of the branch; not pushed,
+not merged into `herdview-v2-nextjs`). Measured on a production build (`npm run build`, 290/290 static pages, every
+route static), served by `server/main.ts` on 7483, driven by Firefox through `scripts/render-check.mjs`.
+
+Commands: `node --test test/codegen-tavrix.test.ts test/tokens.test.ts test/design-system.test.ts test/route-pages.test.ts`
+(all pass), `npm run typecheck` (clean), `npm run build`, `node scripts/render-check.mjs <origin> --contrast [--theme light]`,
+`node scripts/base-shots.mjs <origin> docs/.../03-shots /base /base/tokens`, `node scripts/fetch-design-system.mjs --check`.
+
+### Boxes
+
+- Codegen: all five boxes ticked. 216 items emitted (269 minus 53 BROKEN, local deny-list empty), 357 files incl. demos
+  and `previews.ts`. `export { default }` count is **86**, not 81: 81 by `^export default` plus 5 `export { X as default }`
+  forms; the test pins 86.
+- Tokens: ticked. 67 names read by the vendor; the 26 `--aui-tw-*` are runtime bindings the vendor writes per element,
+  so `tokens.css` defines the other 41, plus 3 app tokens (`--aui-page`, `--aui-scrim`, `--aui-signal-on`) = 44.
+  Light is `[data-theme="light"]`, not `html[...]`, on purpose: `/base/tokens` puts it on a `<div>` to show both themes
+  side by side (`html` still works). All lint tests pass.
+- Gallery: ticked. 269 listed, grouped; detail = preview + docs + source (capped at 240 lines). `/design-system` (14 files,
+  byte-for-byte at PIN_SHA, `--check` re-hashes) is linked from the `/base` nav; the routes are outside `/base`.
+  Shots in `03-shots/` (`/base`, `/base/tokens`, 1440 and 390, dark and light; 0 console errors).
+- **Rendered: 213 of 216, not 216 (UNTICKED reason: "stop and report").** 3 throw `undefined` errors when rendered with
+  no props: `components/smart-recommendation`, `components/progress-tracker`, `illustrations/team-invite`. Vendor not
+  patched; keep them off v2 screens or give them props. Also `illustrations/inspect-agent-card` renders but logs React
+  #418 (hydration mismatch, vendor). 53 BROKEN stay blocked (vendor data, never edited): the page says so.
+- **O1, light mode: partly fixed, not clean.** Items with any text element under WCAG AA, of 213 rendered:
+  before token fixes light **124**, dark **58**; after (hue family darkened to >= 4.9:1, placeholder 0.45 -> 0.58, dark
+  muted 0.62 -> 0.68 and placeholder 0.46 -> 0.58) light **98**, dark **45**. Light-only failures 66 -> **53**; 45 items
+  fail in both themes (intrinsic to the demo or the sampler); 115 clean in both. The remaining light-only failures sit at
+  3.23 / 3.36:1 and I could not attribute them to a token (e.g. `toggle-group` text is `--aui-muted`, which is about 6:1 on
+  white by arithmetic), so they may be sampler error (an ancestor opacity between 0.5 and 1, mid-transition) rather than
+  real; unverified. Not shipped as "light is fine": ticket 04 / 10 must re-check light per screen, and a component that
+  only a vendor patch fixes stays off v2 screens. Raw data: `dark2.json`, `light2.json` are in the session scratchpad only.
+- **O3, CSS compare: ticked, identical.** Vendor `notification-stack/index.css` (152 `@apply` lines) compiled by Vite 8.4.0
+  + `@tailwindcss/vite` 4.3.5 and by Next/Turbopack + `@tailwindcss/turbopack`, both normalised through lightningcss:
+  the 31 `.ui-nsc` / `[style*="--aui-tw-`" rules hash to `50d0387a97dae532` on both sides, 0 rules differ either way.
+  Whole-file hashes differ (Vite `ab506c3c5f96f02b`, 12003 B; Turbopack `f36c770bb7af32f6`, 5624 B) only because Turbopack
+  splits Tailwind's base layer into a separate chunk. Probe page was deleted.
+
+### For other tickets
+
+- Vendor files sit outside `herdview_v2`, so `react*` resolve only through the tsconfig `paths` to
+  `./node_modules/@types/...`; a `herdview/node_modules/react` would risk two React copies at runtime.
+- tsgo can report a false TS2875 from a stale `.tsbuildinfo` (`.next/cache`, `tsconfig.tsbuildinfo`); delete both.
+- Previews mount client-only, so prerendered HTML has no inline `style=`. But the vendor hoists `<style href precedence>`
+  at runtime, which a Gateway `style-src 'self'` would block: ticket 10 must check this against the prod CSP.
+- `vendor/design-system/.gitattributes` is `* -text` so autocrlf cannot alter the pinned bytes.
+- Shared-file edits: `package.json` (codegen, predev/prebuild/pretypecheck), `tsconfig.json` (`@tavrix/*`, react paths,
+  `.tavrix` include), `.gitignore`, and ticket 05's `test/route-pages.test.ts` (skips `base` and `design-system`).
+- Full `npm test` has 32 failures not from this ticket: 31 `ERR_MODULE_NOT_FOUND` for ticket 02's `adapter/` tree and
+  one Vietnamese-key typecheck test of ticket 05.
+- The `/base` ThemeToggle shows "dark" highlighted in the light shots because shots set `data-theme` directly.

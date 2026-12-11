@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="theme-color" content="#111113" />
+    <meta name="robots" content="noindex" />
+    <title>Herdview · offline</title>
+    <!-- The offline page is intentionally self-contained: it must render when no stylesheet or
+         script can be fetched, so the shell's CSP and the service worker's cache both stay out. -->
+    <style>
+      :root { color-scheme: dark; }
+      html, body { height: 100%; margin: 0; }
+      body {
+        display: grid;
+        place-items: center;
+        padding: 24px;
+        background: #111113;
+        color: rgba(255, 255, 255, 0.9);
+        font: 14px/1.5 "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      }
+      .card {
+        width: min(420px, 100%);
+        padding: 22px;
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        border-radius: 12px;
+        background: #1c1c1e;
+        box-shadow: 0 4px 18px rgb(0 0 0 / 0.36);
+      }
+      h1 { margin: 0 0 8px; font-size: 17px; letter-spacing: -0.01em; }
+      p { margin: 0 0 14px; color: rgba(255, 255, 255, 0.68); }
+      a {
+        display: inline-flex;
+        align-items: center;
+        min-height: 40px;
+        padding: 0 14px;
+        border: 1px solid transparent;
+        border-radius: 6px;
+        background: rgba(255, 255, 255, 0.9);
+        color: #161618;
+        font-weight: 600;
+        text-decoration: none;
+      }
+      a:focus-visible { outline: 2px solid #4d8dff; outline-offset: 3px; }
+      @media (prefers-reduced-motion: no-preference) {
+        .card { animation: rise 180ms ease-out both; }
+        @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
+      }
+      @media (prefers-color-scheme: light) {
+        :root { color-scheme: light; }
+        body { background: #f7f7f8; color: rgba(0, 0, 0, 0.88); }
+        .card { border-color: rgba(0, 0, 0, 0.06); background: #ffffff; box-shadow: 0 4px 18px rgb(0 0 0 / 0.08); }
+        p { color: rgba(0, 0, 0, 0.61); }
+        a { background: rgba(0, 0, 0, 0.88); color: #fcfcfc; }
+        a:focus-visible { outline-color: #0060e2; }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="card">
+      <h1>You are offline</h1>
+      <p>
+        Herdview could not reach this device's bridge or the Gate, and this browser has no saved shell
+        yet. A terminal needs a live connection: panes are not replayed from a cache.
+      </p>
+      <a href="/">Try again</a>
+    </main>
+  </body>
+</html>

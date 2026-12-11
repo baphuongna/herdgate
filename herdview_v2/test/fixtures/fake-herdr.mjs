@@ -1,0 +1,34 @@
+// A stand-in for `herdr terminal session <observe|control> <pane> --cols --rows`: speaks the client's NDJSON
+// on stdin/stdout the way Herdr 0.9.5 does, so the lease (observe ⇄ control) can be checked without a Herdr.
+//   FAKE_HERDR_LOG=<file>      every start, command and release is appended as JSON lines
+//   FAKE_HERDR_DENY_CONTROL=1  a control attach is refused like a takeover: `terminal.closed` then exit
+//   FAKE_HERDR_SLOW=1          the first frame waits 300 ms, so a lease is still pending when a test writes
+import { createInterface } from "node:readline";
+import { appendFileSync } from "node:fs";
+
+// argv: terminal session <mode> <pane> --cols N --rows N
+const [mode, pane, ...rest] = process.argv.slice(4);
+const arg = (name, fallback) => { const i = rest.indexOf(name); return i >= 0 ? Number(rest[i + 1]) : fallback; };
+const log = (event, extra = {}) => { if (process.env.FAKE_HERDR_LOG) appendFileSync(process.env.FAKE_HERDR_LOG, JSON.stringify({ event, mode, pane, pid: process.pid, ...extra }) + "\n"); };
+const frame = (text, full = false) => {
+  process.stdout.write(JSON.stringify({ type: "terminal.frame", seq: 0, encoding: "ansi", width: cols, height: rows, full, bytes: Buffer.from(text, "utf8").toString("base64") }) + "\n");
+};
+let cols = arg("--cols", 80);
+const rows = arg("--rows", 24);
+log("start", { cols, rows });
+if (mode === "control" && process.env.FAKE_HERDR_DENY_CONTROL === "1") {
+  process.stdout.write(JSON.stringify({ type: "terminal.closed", reason: "terminal attach taken over" }) + "\n");
+  process.exit(0);
+}
+const open = () => frame(`[${mode} ${cols}x${rows}]\r\n`, true);
+if (process.env.FAKE_HERDR_SLOW === "1") setTimeout(open, 300); else open();
+const lines = createInterface({ input: process.stdin });
+lines.on("line", (line) => {
+  let msg;
+  try { msg = JSON.parse(line); } catch { return; }
+  log("command", { type: msg.type });
+  if (msg.type === "terminal.release") { log("release"); process.exit(0); }
+  if (msg.type === "terminal.input") { frame(`<${mode} input ${Buffer.from(msg.bytes ?? "", "base64").toString("utf8")}>`); return; }
+  if (msg.type === "terminal.scroll") { frame(`<${mode} scroll ${msg.direction} ${msg.lines}>`); return; }
+  if (msg.type === "terminal.resize") { cols = msg.cols; frame(`<${mode} resize ${msg.cols}x${msg.rows}>`); }
+});

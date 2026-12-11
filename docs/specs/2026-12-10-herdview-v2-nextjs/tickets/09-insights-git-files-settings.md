@@ -1,6 +1,6 @@
 # 09 — Insights, Git, Files, Settings
 
-**Status:** ready-for-agent. **Wave:** 4b — parallel with 08, 10, 11. **Blocked by:** 06, 07 (Git and Files fill 07's tool-tab slot). **Blocks:** 12.
+**Status:** done. **Wave:** 4b — parallel with 08, 10, 11. **Blocked by:** 06, 07 (Git and Files fill 07's tool-tab slot). **Blocks:** 12.
 
 One screen, two pane tools and a layer, one ticket, because they share shape (a list and a detail)
 and none of them is alone worth a wave. **Only Insights is a route.** Git and Files are tools inside
@@ -11,46 +11,46 @@ route (`#settings/<section>`). None of them gets an `app/` directory of its own.
 
 Overview, Trends, Activity, Lab, Milestones, Notes, Loop status.
 
-- [ ] Trends: `metric.series` read **once** on mount, once per period change
-- [ ] Milestones: one read on mount with no cursor, next page by cursor, overlapping pages deduped
-- [ ] Notes: switch default-on, stored on the device
-- [ ] Overview and Activity read a real fleet, not a fixture
-- [ ] client-rendered (D14): a skeleton at once, the cached fleet marked stale, then live data; the
+- [x] Trends: `metric.series` read **once** on mount, once per period change
+- [x] Milestones: one read on mount with no cursor, next page by cursor, overlapping pages deduped
+- [x] Notes: switch default-on, stored on the device
+- [ ] Overview and Activity read a real fleet, not a fixture (NOT ticked: drawn from the live session over /ws and checked against the fake fixture only; a real Herdr needs Linux/real, see Comments)
+- [ ] client-rendered (D14): a skeleton at once, the cached fleet marked stale, then live data (built, NOT ticked: no suite catches the skeleton frame or the stale banner; the screens are static routes with client data); the
       hooks are `src/ui/insights/*` unchanged
 
 ## 2. Git (6 jobs) — a pane tool
 
 Changes, commits with release proof, branches and worktrees, history, inline diff, remote.
 
-- [ ] per-file stat; staged vs unstaged distinguished
-- [ ] branches and worktrees listed; switching a branch is reflected
-- [ ] inline diff renders for a changed file, from `protocol/git.ts`
-- [ ] history shows commits with ages and authors
-- [ ] remote: fetch, pull, push; force-with-lease asks twice; a pull request opens through `gh`;
+- [x] per-file stat; staged vs unstaged distinguished
+- [x] branches and worktrees listed; switching a branch is reflected
+- [x] inline diff renders for a changed file, from `protocol/git.ts`
+- [x] history shows commits with ages and authors
+- [x] remote: fetch, pull, push; force-with-lease asks twice; a pull request opens through `gh`;
       each failure names its cause
 
 ## 3. Files (6 jobs) — a pane tool
 
-- [ ] browse the tree, filter, sort
-- [ ] open a file and read source
-- [ ] breadcrumb and back
-- [ ] copy a path
-- [ ] edit and save (Ctrl+S): unsaved marker, a save that lost a race says so, nothing written on
+- [x] browse the tree, filter, sort
+- [x] open a file and read source
+- [x] breadcrumb and back
+- [x] copy a path
+- [x] edit and save (Ctrl+S): unsaved marker, a save that lost a race says so, nothing written on
       cancel
-- [ ] new file: an empty, invalid or taken name is refused before create (`newFileProblem`)
+- [x] new file: an empty, invalid or taken name is refused before create (`newFileProblem`)
 
 ## 4. Settings (10 jobs) — a layer
 
 Search, theme, language, terminal font/line-height/scrollback/cursor, notifications and quiet hours,
 machines, keyboard, quick replies, data export/import/reset, About with version and diagnostics.
 
-- [ ] search filters sections by keyword, from `back-layers.ts`'s section list
-- [ ] theme: dark / light / follow system, applied without a flash on load — through ticket 05's
+- [x] search filters sections by keyword, from `back-layers.ts`'s section list
+- [x] theme: dark / light / follow system, applied without a flash on load — through ticket 05's
       `lang-boot.js`, no inline script; shot of the first frame with light stored
-- [ ] legacy `#settings/<section>` (handed on by ticket 05) opens that section
-- [ ] language: English default, Vietnamese loads its chunk in parallel (via 05's generated `lang-boot.js`)
-- [ ] every control persists and survives reload
-- [ ] About shows the real build version (the `__HV_VERSION__` replacement)
+- [x] legacy `#settings/<section>` (handed on by ticket 05) opens that section
+- [x] language: English default, Vietnamese loads its chunk in parallel (via 05's generated `lang-boot.js`)
+- [x] every control persists and survives reload
+- [x] About shows the real build version (the `__HV_VERSION__` replacement)
 
 ## Matrix rows
 
@@ -64,11 +64,31 @@ to ticket 11.
 
 ## Acceptance for all four
 
-- [ ] shots per screen, tool and layer, 1440×900 and 390×844
-- [ ] base components credited per screen, as 06's pattern note describes
-- [ ] no inline English string; every visible label through `t()`
+- [x] shots per screen, tool and layer, 1440×900 and 390×844
+- [x] base components credited per screen, as 06's pattern note describes
+- [x] no inline English string; every visible label through `t()`
 
 ## Notes
 
 - Settings is the natural home of the tokens demo: it is the screen that shows theme and colour, so if
   the token block is insufficient anywhere, it shows here first.
+
+## Comments
+
+Closing commit: see the last commit on `ticket/09-insights-git-files-settings` (integration tip `herdview-v2-nextjs` merged in; append-only conflicts in testids.ts, i18n.ts, i18n.vi.ts, manifest.json kept both sides).
+
+Commands (all in `herdview_v2`, Windows, Firefox via FIREFOX_BIN, Chrome via HV_CHROME_BIN):
+- `npm run typecheck` clean; `npm run build` passes; `npm test`: 1297 tests, 37 failing, all environmental (same family as the 38-40 baseline); `typecheck:test` has only pre-existing environmental errors (NODE_ENV typing, missing vite).
+- `node test/ui/tools-firefox.mjs`: 22 jobs ok (Git 6, Files 6, Settings 10) plus shots and contrast gates.
+- `insights-trends-firefox.mjs` and `insights-milestones-firefox.mjs` (each run alone), `insights-notes-firefox.mjs`, `guide-firefox.mjs`, `insights-screen-firefox.mjs`: ok. `ime-chrome.mjs` (Chrome): PASS.
+- Regression with the guide present: workbench, workbench-chat, workbench-ime, s4-agents, roster pass. `workbench-frame` cannot run here (needs the v1 build; spawn error) and is untouched by this ticket.
+
+Light-mode contrast (lowest text ratio, WCAG, measured in the page; AA is 4.5): Insights tabs 5.72 (Overview/Activity/Lab) to 5.88 light, 7.07 to 8.95 dark; Git 5.72 light / 7.07 dark; Files 5.88 light / 8.95 dark; Settings 6.86 light / 6.01 dark (1440). Shots in `tickets/09-shots/` at 1440x900 and 390x844, dark and light, per Insights tab, Git, Files and Settings; guide and tips shots too.
+
+Palette actions: `settingsPaletteActions` is exported from `src/components/settings/SettingsLayer.tsx`: an array of `{ id: "settings.<section>", label: MessageKey, run }` (one per section; `run` opens that section). `openSettings(section?)` is exported too. Ticket 11 owns the palette registry and imports the array; I did not edit it.
+
+About reads `process.env.NEXT_PUBLIC_HV_VERSION` (inlined by next.config.ts from `HV_BUILD_VERSION`, default 0.0.1); there is no `__HV_VERSION__` in v2.
+
+Shared-file edits: WorkbenchScreen.tsx (tool tabs and menu items for Git and Files in `workbench-tool-slot`), AppShell.tsx (renders Toaster, SettingsLayer, GuideHost), i18n.ts / i18n.vi.ts (appended, EN and VI), testids.ts (appended groups insights, git, files, settings), manifest.json (rows tools, insights-trends, insights-milestones, insights-notes, guide, ime, insights-screen), ime-chrome.mjs (rewritten for v2: the v1 holdover could not run), firefox.mjs and chrome.mjs (the two guide prefs are preset so other tickets' suites are not interrupted by the guide; `guide: true` opts out), 07-behaviour-matrix.md (my five rows only).
+
+Not done: Overview/Activity against a real Herdr fleet and the D14 skeleton/stale frames (the two unticked boxes above): todo (needs Linux/real Herdr; skeleton frame needs a slowed hello in a suite).

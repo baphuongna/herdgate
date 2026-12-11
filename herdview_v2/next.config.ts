@@ -1,0 +1,31 @@
+import { fileURLToPath } from "node:url";
+import type { NextConfig } from "next";
+
+// The repo root: src/lib/protocol/* reaches ../../../../src/protocol/ (D6), outside the app.
+const repoRoot = fileURLToPath(new URL("../", import.meta.url));
+
+const exporting = process.env["HERDVIEW_V2_EXPORT"] === "1";
+
+const nextConfig: NextConfig = {
+  // The Gateway build (O7) is a second, static build of the same pages.
+  ...(exporting ? { output: "export" as const, distDir: "out-next" } : {}),
+  // The build version (v1: vite `define` __HV_VERSION__): inlined at build time, read by ticket 09's About.
+  env: { NEXT_PUBLIC_HV_VERSION: process.env["HV_BUILD_VERSION"] ?? "0.0.1" },
+  // `/machines/<any id>` is served by the one prerendered `/machines/_` document (src/app/machines/[id]/page.tsx),
+  // which reads the id from the URL: a refresh on a machine keeps its route and the page stays static (O9).
+  // `output: "export"` has no rewrites: ticket 11 maps the same path in the Gateway's static handler.
+  ...(exporting ? {} : { rewrites: async () => [{ source: "/machines/:id((?!_$)[^/]+)", destination: "/machines/_" }] }),
+  turbopack: {
+    root: repoRoot,
+    // Tailwind 4 through @tailwindcss/turbopack, as TavrixUI's next.config.ts at PIN_SHA does it.
+    rules: {
+      "*.css": {
+        condition: { not: { path: /\.module\.css$/ } },
+        loaders: ["@tailwindcss/turbopack"],
+        as: "*.css",
+      },
+    },
+  },
+};
+
+export default nextConfig;

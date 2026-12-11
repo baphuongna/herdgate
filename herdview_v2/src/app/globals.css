@@ -1,0 +1,79 @@
+@import "tailwindcss";
+@import "./tokens.css";
+
+/*
+ * Tailwind names for the tokens screens use. Every value is a reference to an `--aui-*` token, never a literal:
+ *   colour   bg-page bg-surface bg-overlay bg-subtle bg-scrim
+ *            text-ink text-body text-muted text-placeholder text-signal-on
+ *            border-line border-line-strong  bg-primary text-on-primary  ring-focus
+ *            info success warning danger (+ -soft: bg-info-soft)
+ *            blue green amber orange red purple cyan teal indigo violet pink
+ *   radius   rounded-sm rounded rounded-md rounded-lg
+ *   shadow   shadow-card shadow-popover
+ *   font     font-sans font-mono
+ *   ease     ease-aui
+ */
+@theme inline {
+  --color-page: var(--aui-page);
+  --color-surface: var(--aui-surface);
+  --color-overlay: var(--aui-overlay);
+  --color-subtle: var(--aui-subtle);
+  --color-scrim: var(--aui-scrim);
+  --color-line: var(--aui-border);
+  --color-line-strong: var(--aui-border-strong);
+  --color-ink: var(--aui-ink);
+  --color-body: var(--aui-text);
+  --color-muted: var(--aui-muted);
+  --color-placeholder: var(--aui-placeholder);
+  --color-primary: var(--aui-primary);
+  --color-on-primary: var(--aui-on-primary);
+  --color-focus: var(--aui-focus);
+  --color-info: var(--aui-info);
+  --color-info-soft: var(--aui-info-soft);
+  --color-success: var(--aui-success);
+  --color-success-soft: var(--aui-success-soft);
+  --color-warning: var(--aui-warning);
+  --color-warning-soft: var(--aui-warning-soft);
+  --color-danger: var(--aui-danger);
+  --color-danger-soft: var(--aui-danger-soft);
+  --color-signal-on: var(--aui-signal-on);
+  --color-blue: var(--aui-blue);
+  --color-green: var(--aui-green);
+  --color-amber: var(--aui-amber);
+  --color-orange: var(--aui-orange);
+  --color-red: var(--aui-red);
+  --color-purple: var(--aui-purple);
+  --color-cyan: var(--aui-cyan);
+  --color-teal: var(--aui-teal);
+  --color-indigo: var(--aui-indigo);
+  --color-violet: var(--aui-violet);
+  --color-pink: var(--aui-pink);
+  --radius-sm: var(--aui-radius-sm);
+  --radius: var(--aui-radius);
+  --radius-md: var(--aui-radius-md);
+  --radius-lg: var(--aui-radius-lg);
+  --shadow-card: var(--aui-shadow-card);
+  --shadow-popover: var(--aui-shadow-popover);
+  --font-sans: var(--aui-font);
+  --font-mono: var(--aui-font-mono);
+  --ease-aui: var(--aui-ease);
+}
+
+@layer base {
+  body {
+    background: var(--aui-page);
+    color: var(--aui-ink);
+    font-family: var(--aui-font);
+  }
+}
+
+/* Ticket 11: the shell frame. The Workbench keeps its own h-dvh main; inside the frame it fills the space the bar leaves. */
+.shell-content > main { height: 100%; min-height: 0; }
+
+/* Explorer rows are touch-sized (44 px) on a coarse pointer or a phone-wide screen; the base's own 28 px otherwise. */
+@media (pointer: coarse), (max-width: 560px) {
+  [data-testid="explorer-tree"] .ui-tvc { --ui-tvc-h: 44px; }
+}
+
+/* The palette's group labels are 10px in the base; the app's floor is 11px (ticket 11, measured by shell-contrast). */
+.ui-cmc__label { font-size: 11px; }

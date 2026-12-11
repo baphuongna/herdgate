@@ -1,0 +1,41 @@
+{
+  "name": "herdview_v2",
+  "private": true,
+  "version": "0.0.1",
+  "type": "module",
+  "description": "herdview_v2: Next.js inside herdview's custom Node server, TavrixUI as the base UI",
+  "scripts": {
+    "codegen": "node scripts/codegen-tavrix.mjs",
+    "predev": "node scripts/lang-boot-placeholder.mjs && node scripts/codegen-tavrix.mjs",
+    "dev": "node server/main.ts --dev",
+    "prebuild": "node scripts/lang-boot-placeholder.mjs && node scripts/codegen-tavrix.mjs",
+    "build": "next build",
+    "postbuild": "node scripts/postbuild.ts",
+    "build:export": "node scripts/build-export.ts",
+    "start": "node server/main.ts",
+    "pretypecheck": "node scripts/codegen-tavrix.mjs",
+    "typecheck": "tsc -p tsconfig.json",
+    "typecheck:test": "tsc -p tsconfig.test.json",
+    "test": "node --import ./test/loader/register.mjs --test \"test/*.test.ts\"",
+    "verify": "node scripts/verify.mjs"
+  },
+  "dependencies": {
+    "@xterm/addon-fit": "0.11.0",
+    "@xterm/addon-search": "^0.16.0",
+    "@xterm/addon-web-links": "0.12.0",
+    "@xterm/xterm": "6.0.0",
+    "next": "16.5.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "ws": "^8.23.2"
+  },
+  "devDependencies": {
+    "@tailwindcss/turbopack": "4.3.5",
+    "@types/node": "26.6.12",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@types/ws": "^8.18.2",
+    "tailwindcss": "4.3.5",
+    "typescript": "7.0.2"
+  }
+}
