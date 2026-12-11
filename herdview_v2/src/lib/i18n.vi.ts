@@ -1441,4 +1441,7 @@ export const VI = {
   "rename.save": "Lưu",
   "rename.empty": "Tên không được để trống. Gõ một tên, hoặc Huỷ để giữ “{name}”.",
   "rename.refused": "Chưa đổi được tên: {reason}",
+  /* ticket 09 (D14): fleet thiết bị này thấy được xác nhận lần cuối, vẽ khi vừa tải trang tới lúc có dữ liệu trực tiếp; EN và VI cùng một commit. */
+  "ins9.cached": "Bản lưu trên thiết bị này, xác nhận lần cuối {age}. Không phải dữ liệu trực tiếp: đang chờ host xác nhận.",
+  "ins9.cached.badge": "Bản lưu",
 } satisfies Record<MessageKey, string>;

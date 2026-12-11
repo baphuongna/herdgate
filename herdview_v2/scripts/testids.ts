@@ -205,6 +205,7 @@ export const TESTID = {
     notesDelete: "insights-notes-delete",
     notesHome: "insights-notes-home",
     lab: "insights-lab",
+    cached: "insights-cached",
   },
   git: {
     tool: "git-tool",

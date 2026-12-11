@@ -58,7 +58,7 @@ export const SETTINGS_KEYS = {
 } as const;
 
 /** Pref keys that only cache what a host reported; clearing them loses no choice the user made. */
-export const CACHE_PREF_KEYS: readonly string[] = ["s6.cachedHosts", "s6.recentHosts", "s3.recentPaths"];
+export const CACHE_PREF_KEYS: readonly string[] = ["s6.cachedHosts", "s6.recentHosts", "s3.recentPaths", "insights.fleetCache"];
 
 /* ---------- Export / import ---------- */
 

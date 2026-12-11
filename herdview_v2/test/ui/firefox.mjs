@@ -113,10 +113,11 @@ export async function firefox({ pointer, preset, acceptInsecureCerts = false } =
       const viewport = (viewport) => command("browsingContext.setViewport", { context, viewport, devicePixelRatio: dpr });
       // The window of the latest navigation this harness started in the tab, for `err()` below.
       let navigated = [0, 0];
-      const navigate = async (url) => {
+      // `wait: "none"` returns once the navigation started, so a suite can watch the new document's first frames.
+      const navigate = async (url, wait = "complete") => {
         const started = Date.now();
         try {
-          return await command("browsingContext.navigate", { context, url, wait: "complete" });
+          return await command("browsingContext.navigate", { context, url, wait });
         } finally {
           navigated = [started, Date.now()];
         }
