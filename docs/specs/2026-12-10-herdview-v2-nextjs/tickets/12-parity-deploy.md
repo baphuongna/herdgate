@@ -316,3 +316,34 @@ What each proves is in the matrix rows. No product bug was found. Findings, each
   plus the acks of its echo. Unpaced, a 40-character line tripped the bridge's 60 msg/s gate (`1008 rate`) and the page
   reconnected as a new device. The suites type at 60 ms a key. Whether a held key's auto-repeat (about 30 a second, so
   about 60 messages a second with acks) can reach the gate on a real device was not measured.
+
+### 2026-12-11 — open items revisited on Linux (branch `hv2/backlog`)
+
+Where each line of "Open items at the close of the implementation" stands now. Every claim is a command run on this
+Linux host (Herdr 0.9.5, hc 0.1.21, pi-tui 1.9.0, Firefox 152).
+
+- **Unit tests on Linux:** the 34 "Windows only" failures do not reproduce. The one failure seen on a clean checkout was
+  real: `npm test` did not run the Tavrix codegen, so `catalog-docs.test.ts` could not find `.tavrix/docs-url`. Fixed with
+  a `pretest` step. `npm test` (after `npm run build`): 1383 pass, 0 fail, 1 skipped. `npm run typecheck`: clean.
+- **Browser suites:** `node scripts/verify.mjs --real --concurrency 3`: **35 pass, 0 fail** (31 earlier suites, `away`, and
+  the three real ones), `sw` included.
+- **O7 Gateway:** done (comment above). The export build was broken at this head by the Catalog's request-time
+  vendor route; it is now `route.live.ts`, a page extension only the server build reads (`next.config.ts`), and
+  `build-export.ts` writes `out-next/csp-hashes.json`, which the Gateway reads first. Re-checked against the real
+  Gateway: all routes 200 with exact per-document hashes, traversal refused.
+- **Brand:** done (comment above); login page looked at in Firefox at 390 px.
+- **`feedback`:** wired: `AwayNotice` on base `notification-stack`, `away-firefox.mjs` 8/8. Row `ok`.
+- **Real-terminal rows:** `terminal-real`, `terminal-native`, `terminal-pi` written for v2 and `ok` (comment above).
+- **Housekeeping:** the worktree, `npmci.log` and the `ticket/*` branches are not on this host; nothing to delete here.
+
+Still open:
+- **Gateway `style-src`:** export pages carry `style="…"` attributes (toaster, design-system pages) that the Gateway's
+  `style-src 'self'` blocks; v2's own server allows `'unsafe-inline'` for styles. Loosening is the owner's call.
+- **`cloud` row:** pairing and cloud terminals through the Gateway in a browser are not run.
+- **No rename control:** v2 has no screen that renames a pane or a tab (the session code can); `terminal-real` records it.
+- **Input rate:** unpaced typing from the driver tripped the bridge's 60 msg/s limit (close 1008 "rate"); whether a held
+  key on a real device can do the same is not measured.
+- **Unchanged:** `fleet` (second host), `share` and PWA install (real device), O2 page heap, prefetch cost, the small
+  state-reset cases and the unticked boxes listed above. Switching v1 to v2 is still not recommended (memo item 9).
+- **Push:** nothing pushed.
+
