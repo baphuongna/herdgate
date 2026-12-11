@@ -7,6 +7,7 @@
 
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
+import { until } from "./helpers.ts";
 
 /** A `Storage` with just what `prefs.ts` uses; installed before the modules under test load. */
 const store = new Map<string, string>();
@@ -244,7 +245,7 @@ test("the queued count rises and falls with what the backend has not taken yet",
   queue.push({ kind: "text", text: "hi" });
   void queue.enqueue({ kind: "keys", keys: ["Tab"] });
   assert.equal(queuedInputCount(), before + 2, "both entries are waiting");
-  await new Promise((resolve) => setTimeout(resolve, 40));
+  await until(() => queuedInputCount() === before);
   assert.equal(queuedInputCount(), before, "sent entries are no longer queued");
   assert.deepEqual(sent.length > 0, true, "and they did leave");
   stop();

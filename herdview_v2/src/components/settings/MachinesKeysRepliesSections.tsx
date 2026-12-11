@@ -24,7 +24,7 @@ import { cleanQuickReplies, DEFAULT_QUICK_REPLIES, QUICK_REPLY_LIMIT, QUICK_REPL
 import { CACHE_PREF_KEYS, SETTINGS_KEYS, moveItem } from "@/lib/client/settings-data";
 import { SHORTCUT_GROUPS, SHORTCUTS } from "@/lib/client/shortcuts";
 import { useT } from "@/lib/i18n";
-import { usePrefsVersion, useSaved } from "@/ui/settings/shared";
+import { countCached, usePrefsVersion, useSaved } from "@/ui/settings/shared";
 import { Group, PrefSwitch } from "./settings-ui.tsx";
 
 function HostRow({ host }: { host: HostSession }) {
@@ -44,7 +44,7 @@ export function MachinesSection() {
   const fleet = useHosts();
   const version = usePrefsVersion();
   const [clearing, setClearing] = useState(false);
-  const cached = CACHE_PREF_KEYS.filter((key) => { void version; return getPref<string[]>(key, []).length > 0; }).length;
+  const cached = (void version, countCached());
   const current = getPref<string>(SETTINGS_KEYS.defaultMachine, "");
   return (
     <div className="flex flex-col gap-5">

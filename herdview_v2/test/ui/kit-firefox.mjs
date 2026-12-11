@@ -128,12 +128,14 @@ try {
   await delay(300);
   assert.equal(await page.eval(() => document.querySelectorAll("dialog[open]").length), 0);
 
-  // 8. key bar: Ctrl is sticky (aria-pressed), others are not.
+  // 8. key bar: Ctrl is sticky (aria-pressed), others are not; every key keeps its 44px minimum width (`min-w-11!`).
   const ctrl = `${id(TESTID.kit.keyBar)} [data-key="Ctrl"]`;
   assert.equal(await page.eval((s) => document.querySelector(s)?.getAttribute("aria-pressed"), ctrl), "false");
   await click(ctrl);
   await delay(100);
   assert.equal(await page.eval((s) => document.querySelector(s)?.getAttribute("aria-pressed"), ctrl), "true");
+  const keyWidths = await page.eval((s) => [...document.querySelectorAll(`${s} button`)].map((b) => Math.round(b.getBoundingClientRect().width)), id(TESTID.kit.keyBar));
+  assert.ok(keyWidths.length > 0 && keyWidths.every((w) => w >= 44), `KeyBar buttons must clear 44px min-w-11!: ${JSON.stringify(keyWidths)}`);
 
   assert.deepEqual(page.err(), [], "console errors");
   console.log("kit-firefox: ok");

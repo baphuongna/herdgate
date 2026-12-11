@@ -18,10 +18,11 @@
 //       (each host keeps its one session);
 //   (d) the address the card wrote is `#host=<fingerprint>&pane=<key>` (ticket 07, D01), with the fingerprint computed
 //       here from the paired device's id; typing a deep link for the shared key opens it on the host it names and not on
-//       the other; a fresh load of that link (only the paired host comes back: the hand-set local bridge address is not
-//       kept, and the Gateway build dials no default one) opens the same pane on the same host;
-//   (e) at 390x844 the board of both hosts fits without sideways scroll, with a classic scrollbar (not overlay) taking
-//       its room: no scroller in the Agents view is wider inside than it is.
+//       the other; a fresh load of that link restores BOTH the paired device and the remembered Local Bridge address
+//       (`2/2`) and still opens the linked pane on the host the link names;
+//   (e) at 390x844 a fresh tab restores both hosts without re-entering the Local Bridge address, and the board of both
+//       fits without sideways scroll, with a classic scrollbar (not overlay) taking its room: no scroller in the Agents
+//       view is wider inside than it is.
 // Shots: fleet-agents-1440.png, fleet-workbench-1440.png, fleet-agents-390.png in tickets/12-shots/.
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
@@ -232,24 +233,19 @@ try {
   await until(() => attachesOn(localHc, "shared") > before.local, "the local host's shared pane attached");
   assert.match((await statusHosts(page)).text, /^Local host · /);
 
-  // A fresh load of the paired host's link: the remembered device comes back and the same pane opens on it.
+  // A fresh load of the paired host's link: both the remembered paired device AND the remembered Local Bridge address
+  // come back (`2/2`), and the same pane still opens on the host the link names.
   const reloadBefore = attachesOn(cloudHc, "shared");
   await page.navigate(`${cloud.base}/w#host=${cloudFp}&pane=${linkKey("shared")}`);
   await until(() => attachesOn(cloudHc, "shared") > reloadBefore, "the link opened its pane after a load", 15_000);
   const reopened = cloudHc.attachOpens.at(-1);
   cloudHc.streamOf(reopened.device, "shared").push(bytesOf("cloud-shared$ "));
   await page.until(() => !!document.querySelector(".xterm-rows")?.textContent.includes("cloud-shared$"), "the linked pane drawn after a load", 10_000);
-  assert.match((await statusHosts(page)).text, /^Synthetic TUI · Interactive/);
+  await page.until((s) => /^Synthetic TUI · Interactive · 2\/2$/.test(document.querySelector(s)?.textContent ?? ""), "both hosts back after reload (2/2)", 15_000, id(S.statusHosts));
 
-  // (e) 390x844: a new tab joins the local bridge (the paired device is remembered), the board of both fits.
-  const phone = await browser.page(`${cloud.base}/machines`, PHONE);
-  await joinFleet(phone, { pair: false });
-  await phone.until((s) => /· 2\/2$/.test(document.querySelector(s)?.textContent ?? ""), "both hosts online on the phone", 15_000, id(S.statusHosts));
-  // A client-side move to the board: a load would drop the hand-set bridge address again.
-  // At 390 the views sit in the shell menu.
-  await phone.click(id(S.menuOpen));
-  await phone.until((s) => [...document.querySelectorAll(s)].some((a) => a.getAttribute("href") === "/agents" && a.getClientRects().length > 0), "the menu's Agents link", 5000, id(S.navLink));
-  await phone.eval((s) => [...document.querySelectorAll(s)].find((a) => a.getAttribute("href") === "/agents" && a.getClientRects().length > 0).click(), id(S.navLink));
+  // (e) 390x844: a fresh tab opens /agents directly; both the remembered Local Bridge and paired device boot on their own.
+  const phone = await browser.page(`${cloud.base}/agents`, PHONE);
+  await phone.until((s) => /· 2\/2$/.test(document.querySelector(s)?.textContent ?? ""), "both hosts online on the phone without re-entering the bridge", 15_000, id(S.statusHosts));
   await phone.until((s) => document.querySelectorAll(s).length >= 5, "both hosts' cards on the phone", 15_000, id(A.row));
   assert.equal(await phone.eval(() => document.documentElement.scrollWidth <= innerWidth), true, "no sideways scroll at 390");
   const gutter = await phone.eval((s) => { const el = document.querySelector(s); return el.offsetWidth - el.clientWidth; }, id(S.content));

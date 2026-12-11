@@ -60,6 +60,27 @@ export const SETTINGS_KEYS = {
 /** Pref keys that only cache what a host reported; clearing them loses no choice the user made. */
 export const CACHE_PREF_KEYS: readonly string[] = ["s6.cachedHosts", "s6.recentHosts", "s3.recentPaths", "insights.fleetCache"];
 
+/**
+ * True when a stored pref's raw JSON holds a non-empty cached value: either a non-empty string list
+ * (`s6.cachedHosts`, `s6.recentHosts`, `s3.recentPaths`) or a non-empty string (`insights.fleetCache`, D14).
+ */
+export function hasCachedValue(raw: string | null): boolean {
+  if (raw === null) return false;
+  try {
+    const value: unknown = JSON.parse(raw);
+    if (typeof value === "string") return value.length > 0;
+    if (Array.isArray(value)) return value.length > 0;
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+/** Count of `CACHE_PREF_KEYS` entries that currently hold a non-empty cached value. */
+export function countCachedPrefs(readRaw: (key: string) => string | null): number {
+  return CACHE_PREF_KEYS.filter((key) => hasCachedValue(readRaw(key))).length;
+}
+
 /* ---------- Export / import ---------- */
 
 /** Only these values may be written by an import: a pref is display state, never a code path. */

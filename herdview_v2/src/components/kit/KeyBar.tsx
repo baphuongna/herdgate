@@ -40,7 +40,7 @@ export function KeyBar({ keys, ctrl = false, alt = false, onKey, label, disabled
             {...(isModifier(key) ? { "aria-pressed": armed } : {})}
             data-testid={TESTID.kit.key}
             data-key={key}
-            className="shrink-0 min-w-11"
+            className="shrink-0 min-w-11!"
             onClick={() => onKey(key)}
           >
             {KEY_SPECS[key]!.label}

@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { dismissToast, toast } from "@/components/kit";
 import { getPref, setPref, subscribePrefs, type PrefValue } from "@/lib/client/prefs";
+import { countCachedPrefs, PREF_PREFIX } from "@/lib/client/settings-data";
 import { applyChrome, readChrome } from "@/lib/client/back-layers";
 import { useT, type MessageKey } from "@/lib/i18n";
 
@@ -26,6 +27,13 @@ export function usePrefsVersion(): number {
   const [version, setVersion] = useState(0);
   useEffect(() => subscribePrefs(() => setVersion((n) => n + 1)), []);
   return version;
+}
+
+/** Count of populated cache prefs (lists and the D14 Insights fleet cache string). */
+export function countCached(): number {
+  return countCachedPrefs((key) => {
+    try { return globalThis.localStorage?.getItem(PREF_PREFIX + key) ?? null; } catch { return null; }
+  });
 }
 
 function systemPrefersDark(): boolean {

@@ -12,36 +12,35 @@
 import { Button } from "@tavrix/components/button";
 import { Dialog } from "@tavrix/components/dialog";
 import { SegmentedControl } from "@tavrix/components/segmented-control";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { TESTID } from "../../../scripts/testids.ts";
-import { defaultUrl } from "@/lib/client/bridge-url";
+import { bridgeProblem, defaultUrl, readSavedBridgeUrl, saveBridgeUrl } from "@/lib/client/bridge-url";
+import { GATEWAY_BUILD } from "@/lib/client/fleet-boot";
 import { hosts } from "@/lib/client/hosts";
 import { useT } from "@/lib/i18n";
 import { BridgePane, GatePane } from "./ConnectionPanes";
 import { useConnectionPairing } from "./useConnectionPairing";
 
+export { bridgeProblem };
+
 type Preset = "bridge" | "gate";
 /** Phone width at which the dialog becomes a bottom sheet. */
 const SHEET_CLASS = "max-[560px]:m-0 max-[560px]:mt-auto max-[560px]:w-full max-[560px]:max-w-none max-[560px]:rounded-b-none";
 
-/** A bridge address is ws:// or wss:// with no credentials or fragment, and is not a Gate's device endpoint. */
-export function bridgeProblem(target: string): "bad" | "gate" | null {
-  try {
-    const url = new URL(target);
-    if ((url.protocol !== "ws:" && url.protocol !== "wss:") || url.username || url.password || url.hash) return "bad";
-    return url.pathname === "/v1/device/ws" ? "gate" : null;
-  } catch { return "bad"; }
+function initialBridgeUrl(): string {
+  return readSavedBridgeUrl() ?? hosts.local.getState().url ?? (GATEWAY_BUILD ? "" : defaultUrl());
 }
 
-/** Reads the token field once and clears it; connects the local host unless the address is refused. */
+/** Reads the token field once and clears it; connects the local host and remembers its address unless refused. */
 function connectLocalBridge(bridge: string, tokenField: HTMLInputElement | null): "bad" | "gate" | null {
-  const target = bridge.trim() || defaultUrl();
+  const target = bridge.trim() || (GATEWAY_BUILD ? "" : defaultUrl());
   const token = tokenField?.value.trim() || null;
   if (tokenField) tokenField.value = "";
   const problem = bridgeProblem(target);
   if (problem) return problem;
   hosts.local.connect(target, token);
   hosts.setActive(hosts.local.id);
+  saveBridgeUrl(target, { defaultTarget: GATEWAY_BUILD ? null : defaultUrl() });
   return null;
 }
 
@@ -54,11 +53,15 @@ interface ConnectionDialogProps {
 export function ConnectionDialog({ open, onOpenChange, onPaired }: ConnectionDialogProps) {
   const { t } = useT();
   const [preset, setPreset] = useState<Preset>("gate");
-  const [bridge, setBridge] = useState(() => defaultUrl());
+  const [bridge, setBridge] = useState(initialBridgeUrl);
   const [gate, setGate] = useState("");
   const [error, setError] = useState<string | null>(null);
   const bridgeInput = useRef<HTMLInputElement>(null);
   const pairing = useConnectionPairing({ open, gate, setError, onPaired });
+
+  useEffect(() => {
+    if (open) setBridge(initialBridgeUrl());
+  }, [open]);
 
   const connectBridge = (): void => {
     const problem = connectLocalBridge(bridge, bridgeInput.current);

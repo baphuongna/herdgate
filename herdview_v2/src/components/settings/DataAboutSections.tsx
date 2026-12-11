@@ -12,11 +12,12 @@ import { Button } from "@tavrix/components/button";
 import { useRef, useState } from "react";
 import { TESTID } from "../../../scripts/testids.ts";
 import { ConfirmGate, toast } from "@/components/kit";
+import { clearSavedBridgeUrl } from "@/lib/client/bridge-url";
 import { useSession } from "@/lib/client/hosts";
 import { clearPref, prefKeys, setPref } from "@/lib/client/prefs";
 import { buildPrefsExport, CACHE_PREF_KEYS, collectPrefs, IMPORTABLE_KEY, parsePrefsImport, PREF_PREFIX } from "@/lib/client/settings-data";
 import { useT } from "@/lib/i18n";
-import { errorText, usePrefsVersion } from "@/ui/settings/shared";
+import { countCached, errorText, usePrefsVersion } from "@/ui/settings/shared";
 import { DiagnosticsDialog } from "./DiagnosticsDialog.tsx";
 import { openGuide, openTips } from "./GuideTips.tsx";
 import { Group } from "./settings-ui.tsx";
@@ -101,11 +102,11 @@ function CleanGroup({ cached, onClear, onReset }: CleanGroupProps) {
 
 export function DataSection() {
   const { t } = useT();
-  usePrefsVersion();
+  const version = usePrefsVersion();
   const [resetting, setResetting] = useState(false);
   const [clearing, setClearing] = useState(false);
   const keys = ownKeys();
-  const cached = CACHE_PREF_KEYS.filter((key) => keys.includes(key)).length;
+  const cached = (void version, countCached());
 
   return (
     <div className="flex flex-col gap-5">
@@ -127,7 +128,7 @@ export function DataSection() {
         confirmLabel={t("set4.data.resetAll")}
         danger
         typedIntent={t("set4.data.resetWord")}
-        onConfirm={() => { ownKeys().forEach(clearPref); toast({ tone: "ok", message: t("set4.data.resetDone") }); }}
+        onConfirm={() => { ownKeys().forEach(clearPref); CACHE_PREF_KEYS.forEach(clearPref); clearSavedBridgeUrl(); toast({ tone: "ok", message: t("set4.data.resetDone") }); }}
       />
     </div>
   );

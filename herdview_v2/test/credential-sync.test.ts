@@ -6,6 +6,7 @@ import { CloudDevice } from "../src/lib/client/cloudCredentials.ts";
 import { savedHosts } from "../src/lib/client/cloudHosts.ts";
 import { credentialMode, credentialStorage, FORGOTTEN_KEY, MachineMirror, MAX_ENTRIES, adoptMachineCredentials, parseEntries, resetCredentialSync, sameEntries, toMove } from "../src/lib/client/credential-sync.ts";
 import { setToastSink, type NotifyToast } from "../src/lib/client/notify.ts";
+import { until } from "./helpers.ts";
 
 const GATE = "wss://gate.example.test/v1/device/ws";
 const keyOf = (id: string) => `herdview.cloud.device.v1:${encodeURIComponent(GATE)}:${encodeURIComponent(id)}`;
@@ -274,9 +275,11 @@ test("another tab's change arrives without a reload; this page's own write still
   assert.equal(credentialStorage()!.getItem(C[0]), C[1]);
   // A re-read that changes nothing says nothing.
   signals = 0;
+  const callsBefore = page.calls.length;
   page.next({ status: 200, body: JSON.stringify({ entries: [A, B, C] }) });
   anotherTab();
-  await new Promise<void>((resolve) => setTimeout(resolve, 40));
+  await until(() => page.calls.length > callsBefore);
+  await page.settle();
   assert.equal(page.calls.at(-1)?.method, "GET", "the machine was asked again");
   assert.equal(signals, 0, "no event for no change");
 });

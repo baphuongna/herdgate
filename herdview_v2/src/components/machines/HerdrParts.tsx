@@ -86,7 +86,8 @@ export function HerdrFilterBar({ filter, onFilter, query, onQuery }: FilterBarPr
         value={filter}
         onChange={onFilter}
       />
-      <TextField data-testid={TESTID.machines.herdrSearch} type="search" size="sm" aria-label={t("herdr.machines.search")} placeholder={t("herdr.machines.search")} value={query} onChange={(event) => onQuery(event.target.value)} clearable onClear={() => onQuery("")} className="min-w-48 flex-1" />
+      {/* Flex basis instead of `min-w-48`: `.ui-tfc { min-width: 0 }` wins over the utility on narrow viewports. */}
+      <TextField data-testid={TESTID.machines.herdrSearch} type="search" size="sm" aria-label={t("herdr.machines.search")} placeholder={t("herdr.machines.search")} value={query} onChange={(event) => onQuery(event.target.value)} clearable onClear={() => onQuery("")} className="flex-[1_1_12rem]" />
     </div>
   );
 }

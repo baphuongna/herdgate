@@ -6,8 +6,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  IMPORT_MAX_BYTES, PREFS_EXPORT, buildPrefsExport, collectPrefs, importablePref, isQuietNow, moveItem,
-  parseClock, parsePrefsImport, permissionWord,
+  CACHE_PREF_KEYS, IMPORT_MAX_BYTES, PREFS_EXPORT, buildPrefsExport, collectPrefs, countCachedPrefs,
+  hasCachedValue, importablePref, isQuietNow, moveItem, parseClock, parsePrefsImport, permissionWord,
 } from "../src/lib/client/settings-data.ts";
 
 const at = (hh: number, mm: number) => new Date(2026, 11, 3, hh, mm, 0);
@@ -114,4 +114,25 @@ test("permissionWord maps the Notification API to one word", () => {
   assert.equal(permissionWord({ Notification: { permission: "denied" } }), "denied");
   assert.equal(permissionWord({ Notification: { permission: "default" } }), "default");
   assert.equal(permissionWord({ Notification: { permission: "weird" } }), "unsupported");
+});
+
+test("hasCachedValue and countCachedPrefs count non-empty lists and the D14 Insights fleet cache string", () => {
+  assert.equal(hasCachedValue(null), false);
+  assert.equal(hasCachedValue("[]"), false);
+  assert.equal(hasCachedValue('""'), false);
+  assert.equal(hasCachedValue("{bad"), false);
+  assert.equal(hasCachedValue('["host-a"]'), true);
+  assert.equal(hasCachedValue(JSON.stringify(JSON.stringify({ v: 1, at: 1 }))), true);
+
+  const store = new Map<string, string>([
+    ["s6.cachedHosts", "[]"],
+    ["s6.recentHosts", '["local"]'],
+    ["insights.fleetCache", JSON.stringify('{"v":1,"at":1,"counts":{},"rows":[]}')],
+  ]);
+  assert.ok(CACHE_PREF_KEYS.includes("insights.fleetCache"));
+  assert.equal(countCachedPrefs((key) => store.get(key) ?? null), 2, "counts non-empty list and fleet cache string, skips empty []");
+  store.delete("s6.recentHosts");
+  assert.equal(countCachedPrefs((key) => store.get(key) ?? null), 1, "counts the D14 fleet cache alone");
+  store.delete("insights.fleetCache");
+  assert.equal(countCachedPrefs((key) => store.get(key) ?? null), 0);
 });

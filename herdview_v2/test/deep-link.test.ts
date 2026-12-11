@@ -16,6 +16,7 @@ import { getPref, setPref } from "../src/lib/client/prefs.ts";
 import type { TransportHandlers, TransportStatus } from "../src/lib/client/transport.ts";
 import { LIMITS, type DevicePayload, type Hello, type Rpc } from "../src/lib/protocol/hv.ts";
 import { notificationTag } from "../src/lib/client/notifier.ts";
+import { until } from "./helpers.ts";
 
 /* ---------- a memory localStorage, as hosts.test.ts gives the fleet ---------- */
 
@@ -345,7 +346,7 @@ test("followDeepLink opens the pane once the host confirms it, and reports the r
   await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual(results, [], "nothing is decided while the local host is still connecting");
   online(links.get(hosts.local)!);
-  await new Promise((resolve) => setTimeout(resolve, 50));
+  await until(() => results.length === 1);
   assert.deepEqual(results, [{ kind: "open", host: LOCAL, key: KEY }], "confirmed, opened, reported once");
   assert.equal(hosts.active, hosts.local);
   assert.equal(hosts.local.state.selected, KEY);
@@ -359,7 +360,7 @@ test("followDeepLink asks after the timeout when the fleet stops short of an ans
   const stop = followDeepLink({ kind: "host-pane", host: hostFingerprint(LOCAL), target: KEY }, { onResult: (result) => results.push(result), timeoutMs: 80 });
   const link = links.get(hosts.local)!;
   link.setStatus("online");
-  await new Promise((resolve) => setTimeout(resolve, 160));
+  await until(() => results.length === 1);
   stop();
   assert.equal(results.length, 1, JSON.stringify(results));
   if (results[0]?.kind !== "ask") return;
@@ -377,7 +378,7 @@ test("a host that joins the fleet after the link arrived is read too (and the fo
   const link = fakeLink([KEY.slice(4)]);
   const joined = hosts.openCloud({ gate: GATE, deviceId: "d_b", deviceName: "laptop-tui", roomId: "r_b", scope: "act" }, { opener: link.opener });
   online(link);
-  await new Promise((resolve) => setTimeout(resolve, 50));
+  await until(() => results.length === 1);
   stop();
   assert.deepEqual(results, [{ kind: "open", host: B, key: KEY }], "opened on the host that joined");
   assert.equal(joined.state.selected, KEY);

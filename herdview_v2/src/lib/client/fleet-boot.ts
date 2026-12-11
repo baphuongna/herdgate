@@ -10,7 +10,7 @@ import { credentialStorage } from "./credential-sync.ts";
 import { savedDevice, savedHosts } from "./cloudHosts.ts";
 import { cloudOpener } from "./cloudTransport.ts";
 import type { CredentialStorage } from "./cloudCredentials.ts";
-import { defaultUrl } from "./bridge-url.ts";
+import { defaultUrl, readSavedBridgeUrl } from "./bridge-url.ts";
 
 /** Open a paired host with its saved device; `false` when the device was forgotten in the meantime. */
 export function openSavedHost(host: HostSession): boolean {
@@ -51,11 +51,22 @@ export function rememberDevice(device: CloudDevice, storage: CredentialStorage |
 export const GATEWAY_BUILD = process.env.NEXT_PUBLIC_HV_GATEWAY === "1";
 
 /**
+ * Local bridge address to dial at boot: a remembered hand-set address wins; otherwise the Gateway
+ * build stays idle (`null`) and the server build dials its own origin (`fallback`).
+ */
+export function bootLocalUrl(options: { gateway?: boolean; saved?: string | null; fallback?: string } = {}): string | null {
+  const saved = options.saved === undefined ? readSavedBridgeUrl() : options.saved;
+  if (saved) return saved;
+  return (options.gateway ?? GATEWAY_BUILD) ? null : (options.fallback ?? defaultUrl());
+}
+
+/**
  * Boot: the local bridge and every saved host, all connected at once (see `Hosts.start`). On the Gateway the local
- * host is not dialled until the user gives a bridge address in the connection dialog's Local Bridge form.
+ * host stays idle until the user gives a bridge address in the connection dialog's Local Bridge form; once given,
+ * that address is remembered across reloads.
  */
 export function bootFleet(options: { offline?: boolean } = {}): void {
-  hosts.start({ localUrl: GATEWAY_BUILD ? null : defaultUrl(), saved: savedHosts(credentialStorage()), openCloud: openSavedHost, ...(options.offline ? { offline: true } : {}) });
+  hosts.start({ localUrl: bootLocalUrl(), saved: savedHosts(credentialStorage()), openCloud: openSavedHost, ...(options.offline ? { offline: true } : {}) });
 }
 
 /** Keep the fleet in step with the saved devices (another tab, Forget, a new pairing). */

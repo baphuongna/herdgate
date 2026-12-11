@@ -9,6 +9,7 @@ import { TextField } from "@tavrix/components/text-field";
 import type { Ref } from "react";
 import { TESTID } from "../../../scripts/testids.ts";
 import { defaultUrl } from "@/lib/client/bridge-url";
+import { GATEWAY_BUILD } from "@/lib/client/fleet-boot";
 import { useT } from "@/lib/i18n";
 import type { Scope } from "@/lib/protocol/envelope";
 import { STAGES, type ConnectionPairing } from "./useConnectionPairing";
@@ -26,7 +27,7 @@ export function BridgePane({ bridge, onBridgeChange, tokenRef }: BridgePaneProps
       <TextField
         label={t("machines.dialog.bridgeUrl")} data-testid={TESTID.machines.bridgeUrl}
         value={bridge} onChange={(event) => onBridgeChange(event.target.value)}
-        placeholder={defaultUrl()} spellCheck={false}
+        placeholder={GATEWAY_BUILD ? "ws://127.0.0.1:7474/ws" : defaultUrl()} spellCheck={false}
       />
       <TextField ref={tokenRef} label={t("machines.dialog.bridgeToken")} type="password" autoComplete="off" hint={t("machines.dialog.bridgeTokenHint")} />
     </>

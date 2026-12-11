@@ -110,7 +110,8 @@ export function PairingsSection() {
       </header>
       <div className="flex flex-wrap items-center gap-3">
         <SegmentedControl<PairingFilter> aria-label={t("machines.pairs.title")} size="sm" options={PAIRING_FILTERS.map((value) => ({ value, label: t(FILTER_KEY[value]) }))} value={filter} onChange={setFilter} />
-        <TextField data-testid={TESTID.machines.pairingsSearch} type="search" size="sm" aria-label={t("machines.pairs.search")} placeholder={t("machines.pairs.search")} value={query} onChange={(event) => setQuery(event.target.value)} clearable onClear={() => setQuery("")} className="min-w-48 flex-1" />
+        {/* Flex basis instead of `min-w-48`: `.ui-tfc { min-width: 0 }` wins over the utility, squeezing the search beside the filter on narrow screens. */}
+        <TextField data-testid={TESTID.machines.pairingsSearch} type="search" size="sm" aria-label={t("machines.pairs.search")} placeholder={t("machines.pairs.search")} value={query} onChange={(event) => setQuery(event.target.value)} clearable onClear={() => setQuery("")} className="flex-[1_1_12rem]" />
       </div>
       <PairingsList shown={shown} filter={filter} query={query} connected={connected} onForget={setForgetting} />
       <ConfirmGate

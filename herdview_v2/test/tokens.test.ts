@@ -132,3 +132,117 @@ test("the import lint recognises every import form it claims to", () => {
   const sample = `import a from "x"; import "y"; export * from "z"; const b = await import("w"); const c = require("v");`;
   assert.deepEqual(specifiers(sample), ["x", "y", "z", "w", "v"]);
 });
+
+/**
+ * Ticket 12 clean-up: every `#rrggbb` / `#rgb` colour literal anywhere under `src/`, `server/`, `adapter/` or
+ * `public/` (excluding generated `public/catalog-docs/`) is either in `src/app/tokens.css` or in one of the
+ * documented exception files that cannot read CSS custom properties at runtime.
+ */
+const HEX_EXCEPTIONS = new Set([
+  "src/app/tokens.css",
+  // Frozen Q6 / verbatim v1 `src/lib` modules: xterm's theme & search options and SVG data-URI favicon require hex strings.
+  "src/lib/client/attach.ts",
+  "src/lib/client/find.ts",
+  "src/lib/client/back-layers.ts",
+  // Metadata / standalone HTML / JSON / SVG data-URI previews that cannot load tokens.css (each token-synced by tests).
+  "src/app/layout.tsx",
+  "src/app/base/_ui/sample-props.ts",
+  "server/operator.ts",
+  "public/manifest.webmanifest",
+  "public/offline.html",
+]);
+
+const stripCodeComments = (text: string): string => text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/[^\n]*/g, "$1");
+const HEX_RE = /(?<![.\w])#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\b/g;
+const hexColoursIn = (text: string, isCode: boolean): string[] => {
+  const clean = stripCodeComments(text).replace(/&#x?[0-9a-fA-F]+;/g, "");
+  // In JS/TS, hex colours only appear inside strings/templates; unquoted `#add(...)` or `#ace = 1` is a private class member.
+  const body = isCode ? [...clean.matchAll(/(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`)/g)].map((m) => m[0]).join(" ") : clean;
+  return [...body.matchAll(HEX_RE)].map((m) => m[0]);
+};
+
+test("lint: no #rrggbb colour literal outside tokens.css and the documented non-CSS exceptions", () => {
+  const roots = ["src", "server", "adapter", "public"];
+  const offenders: string[] = [];
+  for (const dir of roots) {
+    for (const file of walk(join(appRoot, dir), (f) => /\.(m?[jt]sx?|css|html|webmanifest)$/.test(f))) {
+      const rel = relative(appRoot, file).split(sep).join("/");
+      if (rel.startsWith("public/catalog-docs/") || HEX_EXCEPTIONS.has(rel)) continue;
+      const hits = hexColoursIn(readFileSync(file, "utf8"), /\.(m?[jt]sx?)$/.test(rel));
+      if (hits.length > 0) offenders.push(`${rel}: ${[...new Set(hits)].join(", ")}`);
+    }
+  }
+  assert.deepEqual(offenders, []);
+  // Positive & negative controls: catches hex colours in strings/templates/CSS; ignores comments and JS private members.
+  assert.deepEqual(hexColoursIn("class X { #add() {} #ace = 1; f() { this.#add(); return '#111113'; } } /* #ffffff */", true), ["#111113"]);
+  assert.deepEqual(hexColoursIn("body { color: #abc; /* #def */ }", false), ["#abc"]);
+});
+
+test("lint: sample-props.ts and public/offline.html stay synced to tokens.css", () => {
+  const [dark, light] = tokensCss.split('[data-theme="light"] {');
+  assert.ok(dark && light);
+  const tokenOf = (block: string, name: string): string => {
+    const match = new RegExp(`${name}:\\s*(#[0-9a-fA-F]{3,8})`).exec(block);
+    assert.ok(match, `missing ${name}`);
+    return match[1]!.toLowerCase();
+  };
+  const samples = readFileSync(join(appRoot, "src/app/base/_ui/sample-props.ts"), "utf8").toLowerCase();
+  for (const name of ["--aui-blue", "--aui-green", "--aui-purple"]) {
+    assert.ok(samples.includes(tokenOf(dark, name)), `sample-props.ts mirrors ${name}`);
+  }
+  const offline = readFileSync(join(appRoot, "public/offline.html"), "utf8").toLowerCase();
+  for (const [block, label] of [[dark, "dark"], [light, "light"]] as const) {
+    for (const name of ["--aui-page", "--aui-surface", "--aui-on-primary"]) {
+      assert.ok(offline.includes(tokenOf(block, name)), `offline.html mirrors ${label} ${name}`);
+    }
+  }
+});
+
+test("lint: no legacy/, old/ or _bak directories anywhere under herdview_v2/ (D4)", () => {
+  const dirs: string[] = [];
+  const scan = (dir: string): void => {
+    for (const name of readdirSync(dir)) {
+      if (name === "node_modules" || name === ".next" || name === ".tavrix" || name === "out-next") continue;
+      const full = join(dir, name);
+      if (!statSync(full).isDirectory()) continue;
+      if (/^(legacy|old|_bak|bak)$/i.test(name)) dirs.push(relative(appRoot, full));
+      scan(full);
+    }
+  };
+  scan(appRoot);
+  assert.deepEqual(dirs, []);
+});
+
+// Tavrix base stylesheets declare unlayered `min-width: 0` on these primitives, which wins over Tailwind's
+// `@layer utilities` `min-w-<size>` unless forced with `!` (or replaced by a flex basis like `flex-[1_1_12rem]`).
+const MIN_WIDTH_ZERO_PRIMITIVES = new Set(["Button", "TextField", "Select", "Badge", "Dialog", "SegmentedControl"]);
+
+test("lint: no un-forced non-zero min-w-* utility on Tavrix primitives whose base CSS sets min-width: 0", () => {
+  const offenders: string[] = [];
+  for (const file of walk(join(appRoot, "src"), (f) => f.endsWith(".tsx"))) {
+    const source = stripCodeComments(readFileSync(file, "utf8"));
+    const imported = new Set<string>();
+    for (const m of source.matchAll(/import\s+\{([^}]+)\}\s+from\s+["']@tavrix\/components\/[^"']+["']/g)) {
+      for (const part of m[1]!.split(",")) {
+        const local = part.trim().split(/\s+as\s+/).pop()!.trim();
+        if (MIN_WIDTH_ZERO_PRIMITIVES.has(local)) imported.add(local);
+      }
+    }
+    if (imported.size === 0) continue;
+    const lines = source.split("\n");
+    for (let i = 0; i < lines.length; i++) {
+      const tag = /<([A-Z][A-Za-z0-9]*)\b/.exec(lines[i]!);
+      if (!tag || !imported.has(tag[1]!)) continue;
+      let chunk = lines[i]!;
+      for (let j = i; !/>/.test(chunk) && j + 1 < lines.length && j - i < 15; j++) chunk += " " + lines[j + 1]!.trim();
+      const cls = /className=(?:"([^"]*)"|\{([^}]*)\})/.exec(chunk);
+      if (!cls) continue;
+      const value = cls[1] ?? cls[2] ?? "";
+      // Match `(?:[a-z-]+:)*min-w-(?!0\b)[^\s"'`]+` that does NOT end with `!`.
+      for (const hit of value.matchAll(/\b(?:[a-z0-9-]+:)*min-w-(?!0(?:\b|!))[\w.[\]-]+(!?)/g)) {
+        if (hit[1] !== "!") offenders.push(`${relative(appRoot, file)}:${i + 1} <${tag[1]}> ${hit[0]}`);
+      }
+    }
+  }
+  assert.deepEqual(offenders, []);
+});

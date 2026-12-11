@@ -17,7 +17,9 @@ import { decode, encode } from "../src/lib/protocol/envelope.ts";
 import { FakeBackend, stubHandler, until } from "./helpers.ts";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
-const skip = existsSync(fileURLToPath(new URL("../.next/BUILD_ID", import.meta.url))) ? false : "no production build: run `npm run build`";
+const skip = existsSync(fileURLToPath(new URL("../.next/BUILD_ID", import.meta.url))) && existsSync(fileURLToPath(new URL("../.next/csp-hashes.json", import.meta.url)))
+  ? false
+  : "no production web build: run `npm run build`";
 const OPERATOR_ORIGIN = "https://hv.example.test";
 const OPERATOR_HOST = new URL(OPERATOR_ORIGIN).host;
 const PASSWORD = "p".repeat(43);
@@ -71,11 +73,13 @@ before(async () => {
 
 after(async () => {
   if (skip) return;
-  const closed = once(plain.server, "close");
-  plain.close();
-  operator.close();
-  await closed;
-  await app.close();
+  if (plain) {
+    const closed = once(plain.server, "close");
+    plain.close();
+    await closed;
+  }
+  operator?.close();
+  await app?.close();
 });
 
 const loginCookie = async (): Promise<string> => {

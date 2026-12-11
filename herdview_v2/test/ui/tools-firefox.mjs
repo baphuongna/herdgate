@@ -474,8 +474,22 @@ try {
   });
 
   await job("S9 machines, keyboard and quick replies", async () => {
+    // Seed the D14 Insights fleet cache (a JSON string pref) and confirm Machines counts and clears it.
+    const fleetCache = JSON.stringify({ v: 1, at: Date.now(), counts: { panes: 1, working: 0, waiting: 0, done: 0, idle: 1, unknown: 0, machines: 1 }, rows: [{ name: "cached", status: "done" }] });
+    await page.eval((raw) => { localStorage.setItem("herdview.pref.insights.fleetCache", JSON.stringify(raw)); }, fleetCache);
     await settings("#settings/machines");
     assert.ok(await count(page, id(S.machines)) >= 1, "at least one host row");
+    await waitText(page, /1 hosts remembered/i, "Machines counts the D14 Insights fleet cache");
+    await page.eval(() => [...document.querySelectorAll("button")].find((b) => /Clear machine cache/i.test(b.innerText))?.click());
+    await page.until(() => document.querySelectorAll("dialog[open], [role=alertdialog]").length >= 2 || !!document.querySelector("[role=alertdialog]"), "clear cache confirm", 4000);
+    await page.eval(() => {
+      const root = document.querySelector("[role=alertdialog]") ?? [...document.querySelectorAll("dialog[open]")].at(-1);
+      const btn = [...(root?.querySelectorAll("button") ?? [])].find((b) => b.innerText.trim() === "Clear machine cache" && !b.disabled);
+      if (!btn) throw new Error("no confirm button in alertdialog");
+      btn.click();
+    });
+    await waitText(page, /0 hosts remembered/i, "Machines count drops to 0 after clear");
+    assert.equal(await prefOf(page, "insights.fleetCache"), null, "Clear removes insights.fleetCache");
     await closeSettings();
     await settings("#settings/replies");
     await fill(page, `${id(S.replyInput)}, ${id(S.replyInput)} input`, "ship it");
@@ -502,7 +516,11 @@ try {
   });
 
   await job("S10 data: export, import with a clear refusal, reset asks for a typed word", async () => {
+    const fleetCache = JSON.stringify({ v: 1, at: Date.now(), counts: { panes: 1, working: 0, waiting: 0, done: 0, idle: 1, unknown: 0, machines: 1 }, rows: [{ name: "cached", status: "done" }] });
+    await page.eval((raw) => { localStorage.setItem("herdview.pref.insights.fleetCache", JSON.stringify(raw)); }, fleetCache);
     await settings("#settings/data");
+    await waitText(page, /1 cached lists/i, "Data counts the D14 Insights fleet cache too");
+    await page.eval(() => { localStorage.removeItem("herdview.pref.insights.fleetCache"); });
     await page.click(id(S.dataExport));
     await waitText(page, /exported|Exported|Đã xuất/i, "export toast");
     await page.click(id(S.dataReset));
