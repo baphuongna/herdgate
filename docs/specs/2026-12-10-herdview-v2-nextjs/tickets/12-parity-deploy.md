@@ -178,3 +178,31 @@ v2 section of `DEPLOY.md`, new assertions in `shell-firefox.mjs` and `tools-fire
 9. **Recommendation (yours to take).** Keep both running. Do not switch until the budget misses are addressed (first-load JS is done, see the budget
    table; page heap is left), the Linux todos are closed (real-terminal suites, `sw`, fleet INP, PSS, unit rerun) and you have
    used v2 on a phone at 390 and a desktop at 1440. Then re-run this ticket's gates.
+
+### Open items at the close of the implementation (2026-12-11)
+
+State: all 12 tickets merged, code review and its fixes done, first-load JS under v1 on `/agents`, `/catalog`, `/insights`.
+Final run: build and typecheck pass, 31 web suites pass, 1341 of 1380 unit tests pass (34 fail on Windows only: AF_UNIX
+sockets, symlink EPERM, POSIX paths, `node.exe` spawn, no native Herdr; names not diffed against an earlier baseline).
+
+**Owner decisions**
+- O7 Gateway: `src/cloud/static.ts` (about 100-150 lines plus tests): extensionless paths to `.html`, `/machines/<id>` to
+  `/machines/_.html`, per-document script hashes in the CSP `script-src`, keep `manifest-src 'self'`. Unblocks the `cloud` row.
+- Brand: `public/icon-*.png`, `apple-touch-icon.png` and the login page in `server/operator.ts` are still v1 amber.
+- Switch v1 to v2: not recommended yet (see memo item 6 and 9). `herdview/` stays: v2 imports `herdview/vendor/tavrix`.
+- `feedback` row: wire `use-away-summary` into a v2 component, or drop the row with a reason.
+- Push: nothing has been pushed.
+
+**Needs another environment**
+- Linux plus real Herdr: `terminal-real`, `terminal-native`, `terminal-pi`; rerun `sw` and the unit tests there.
+- Second paired host: `fleet`. Real device plus real HTTPS tunnel: `share`. Real device: PWA install and offline reopen.
+
+**Technical, small**
+- O2 page heap: `/agents` 4.6 MB against v1 3.3 MB (+39 %); cause not investigated.
+- Nav links no longer prefetch (`prefetch={false}`); first navigation cost on a slow link is not measured.
+- Splitting long functions can reset small state (`SubagentDetail` fold/brief, `DecisionPanel` own, `TerminalView` find query)
+  in rare mount/unmount cases.
+- Unticked boxes with reasons: ticket 08 diff-proof dirty/changed/full states have no browser assertion; ticket 09 Overview
+  and Activity were checked on the fake fixture only, and the D14 skeleton/stale frames have no catching suite.
+- Housekeeping: delete `.claude/worktrees/agent-a44a5b3a04c69dbe9` and `npmci.log` by hand once released; the merged
+  `ticket/*` and `review-fixes` branches can go.
