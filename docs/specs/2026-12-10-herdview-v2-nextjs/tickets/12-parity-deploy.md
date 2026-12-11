@@ -606,3 +606,32 @@ Left open:
 - A WebSocket that never opens (Firefox holds a refused connection) ends in the transport's hello timeout, which is final
   `offline` with no retry. The page then needs a reload. Seen while writing the D14 test; not changed.
 - D14's cached fleet on a fresh load (above). The O2 heap and the prefetch cost are unchanged.
+
+### 2026-12-11 — closing run on Linux after every open-item branch merged (`hv2/backlog` at `e6c0dfe2`)
+
+The verifier hole found above (a failed top-level assertion exited 0) means every earlier "pass" is re-proven only by
+this run. Two things it exposed were fixed first: the `export` build lane cleared `.next` (`next build` for the export
+does so even with distDir `out-next`), so verify now builds in the manifest's order with `export` before `web`; and
+`shell-contrast` caught the Agents filter's count badge at 10px (base `.ui-segc` sm), now 11px.
+
+- `node scripts/verify.mjs --real --concurrency 3`: **40 pass, 0 fail** (fake, export and the five real-fixture suites),
+  report `sha256:f00a430306d6b129b67d65c80835f1aa4714cb3537ad8ada183d340d8de561e5`.
+- `npm test`: 1384 pass, 0 fail, 1 skipped. `npm run typecheck`: clean. Root
+  `node --test test/static-export.test.ts test/web.test.ts test/web-admin.test.ts`: 35 pass.
+- Owner-approved this session: acks gathered in `session.ts` (Q6-frozen file; `input-rate` suite: 320/320 keys at
+  ~35–40 Hz, ~80 acks instead of ~280), and `style-src-attr 'unsafe-inline'` for the export's documents only.
+
+Still open, each needing a decision or a device:
+- **xterm under the Gateway's CSP:** xterm's three run-time `<style>` sheets are blocked by `style-src 'self'` (no ANSI
+  colour, no cursor fill through the Gateway). xterm has no nonce option and its sheets change, so no hash fits. The
+  choices are `style-src-elem 'unsafe-inline'` on export documents (what v2's own server already allows) or accepting it.
+  A script that mirrors inline `<style>` into adopted sheets was considered and rejected: it is that loosening, hidden.
+- **O2 heap:** read the budget as first visit (v2 3.65 MB vs v1 3.33 MB) or repeat visit (+1.3 MB, the price of Chrome's
+  install-time code cache, which halves repeat-visit script time).
+- **Prefetch:** off saves 151 KB per first load; on saves ~0.55 s on the first move between views on a slow link.
+- **`share`:** PWA install and the app behind a real HTTPS tunnel need a real device.
+- **v1:** Herdr's underscored event names (`pane_closed` …) are likely missed by v1's same regex; v1 is not edited in
+  this batch (D1).
+- Minor: the inbox flashes empty on an `events_lost` resync; a WebSocket that never opens ends `offline` without retry;
+  D14's cached fleet on a fresh load is not built; Agents content is 4 px wider than its scroller at 390 with a classic
+  scrollbar; a Gateway-served page still dials `ws://<gateway>/ws` for the local host.
