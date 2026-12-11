@@ -1,6 +1,6 @@
 # 12 — Parity, gates, side-by-side deploy, and the decision
 
-**Status:** ready-for-agent. **Wave:** 5 — alone. **Blocked by:** 07, 08, 09, 10, 11. **Blocks:** nothing.
+**Status:** claimed. **Wave:** 5 — alone. **Blocked by:** 07, 08, 09, 10, 11. **Blocks:** nothing.
 
 ## What "parity" means here
 
