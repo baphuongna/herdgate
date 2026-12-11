@@ -6,10 +6,12 @@ import { writeFileSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 import { firefox } from "./firefox.mjs";
 import { TESTID } from "../../scripts/testids.ts";
-import { agentsApp, clickText, contrastOf, count, DESKTOP, id, PHONE, SHOTS, text, theme, typeInto, waitFor } from "./agents-harness.mjs";
+import { agentsApp, clickText, contrastOf, count, DESKTOP, id, PHONE, SHOTS, text, theme, typeInto, waitFor, worker } from "./agents-harness.mjs";
 
 const A = TESTID.agents;
-const stack = await agentsApp();
+// The fake tui answers `agents.list` from this array on each 5 s poll, so step 7 can change the worker under the page.
+const workers = [worker];
+const stack = await agentsApp({ workers });
 const browser = await firefox();
 const sent = () => stack.calls.filter((call) => call.backend === "hc" && call.method !== "terminal.list");
 try {
@@ -102,6 +104,28 @@ try {
     await delay(200);
     writeFileSync(new URL(`handoffs-390-${mode}.png`, SHOTS), await phone.screenshot());
   }
+  // 5b. the detail's own state survives its parts unmounting (ticket 12 open item: the split that moved the fold and the
+  // brief into subcomponents lost them). On the phone, the visible tab (the list is polled only while visible), the
+  // detail is open on Handoffs: type a brief, then the worker turns busy with no request (the send form and the folds
+  // unmount), then idle with its request again.
+  const SEND = `${id(A.subDetail)} ${id(A.subAction)}[data-action="send"]`;
+  const briefOf = () => phone.eval((sel) => document.querySelector(sel)?.closest("form")?.querySelector("input")?.value ?? null, SEND);
+  await phone.eval((sel, value) => {
+    const input = document.querySelector(sel).closest("form").querySelector("input");
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  }, SEND, "half-typed brief");
+  assert.equal(await briefOf(), "half-typed brief", "brief typed");
+  assert.ok((await count(phone, id(A.handoffs))) === 1, "the Handoffs fold is open");
+  workers[0] = { ...worker, status: "working", request: null };
+  await phone.until((sendSel, foldSel) => !document.querySelector(sendSel) && !document.querySelector(foldSel), "busy worker: no send form, no folds", 15000, SEND, id(A.handoffs));
+  workers[0] = worker;
+  await phone.until((sel) => !!document.querySelector(sel), "idle worker: the send form is back", 15000, SEND);
+  await phone.until((sel) => !!document.querySelector(sel), "the request is back with one of its folds drawn", 15000, `${id(A.handoffs)}, ${id(A.evidence)}`);
+  // Both in one assertion, so a failure names each case: the open fold and the typed brief.
+  assert.deepEqual({ handoffsOpen: (await count(phone, id(A.handoffs))) === 1, brief: await briefOf() },
+    { handoffsOpen: true, brief: "half-typed brief" }, "the Handoffs fold stays open and the typed brief survives");
+
   // 6. read-only scope: facts are shown, no reply bar and no controls.
   const consoleErrors = await page.eval(() => window.__errors ?? []);
   assert.equal(consoleErrors.length, 0, "no page error");

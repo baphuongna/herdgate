@@ -132,10 +132,11 @@ function InboxToolbar({ board, total, counts, lane, onLane, hostId, onHost, quer
 interface BodyProps {
   board: Board; total: number; visible: readonly BoardEntry[]; lane: LaneFilter;
   selected: string | null; onSelect: (key: string | null) => void; onHandled: (entry: BoardEntry) => void;
+  own: string; setOwn: (text: string) => void;
 }
 
 /** The four states of the list: not confirmed, offline, empty, nothing matches, else the rows. */
-function InboxBody({ board, total, visible, lane, selected, onSelect, onHandled }: BodyProps) {
+function InboxBody({ board, total, visible, lane, selected, onSelect, onHandled, own, setOwn }: BodyProps) {
   const { t } = useT();
   if (!board.confirmed) return <ListSkeleton />;
   if (board.offline) return <Empty title={t("agents6.offline")} testId={TESTID.agents.offline} />;
@@ -143,7 +144,7 @@ function InboxBody({ board, total, visible, lane, selected, onSelect, onHandled 
   if (visible.length === 0) return <Empty title={t("agents6.nothing")} testId={TESTID.agents.nothing} />;
   return (
     <>
-      {(lane === ALL || lane === "waiting") && <DecisionPanel entries={visible} />}
+      {(lane === ALL || lane === "waiting") && <DecisionPanel entries={visible} own={own} setOwn={setOwn} />}
       <InboxPanel entries={visible} selected={selected} onSelect={onSelect} onHandled={onHandled} />
     </>
   );
@@ -158,6 +159,8 @@ export function AgentsScreen({ initialMode = "inbox" }: { initialMode?: AgentsMo
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<string | null>(null);
   const [hidden, setHidden] = useState<readonly string[]>([]);
+  // The decision card's own answer, held here: the card and its panel both unmount in an ordinary resync (DecisionPanel).
+  const [own, setOwn] = useState("");
   const { entries, counts, visible } = useBoardView(board, hidden, { lane, hostId, query });
 
   const markHandled = (entry: BoardEntry): void => {
@@ -172,7 +175,7 @@ export function AgentsScreen({ initialMode = "inbox" }: { initialMode?: AgentsMo
       {mode === "inbox" && (
         <>
           <InboxToolbar board={board} total={entries.length} counts={counts} lane={lane} onLane={setLane} hostId={hostId} onHost={setHostId} query={query} onQuery={setQuery} />
-          <InboxBody board={board} total={entries.length} visible={visible} lane={lane} selected={selected} onSelect={setSelected} onHandled={markHandled} />
+          <InboxBody board={board} total={entries.length} visible={visible} lane={lane} selected={selected} onSelect={setSelected} onHandled={markHandled} own={own} setOwn={setOwn} />
         </>
       )}
       {mode === "subagents" && <SubagentsPanel />}

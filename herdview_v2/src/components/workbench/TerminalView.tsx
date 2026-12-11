@@ -41,10 +41,12 @@ export interface TerminalViewProps {
   onHandle?: (handle: TerminalHandle | null) => void;
 }
 
-/** Mod+F's find bar: Enter and the arrows move through the matches, Escape closes it. */
-function FindBar({ finder, onClose }: { finder: TerminalFinder | null; onClose(): void }) {
+interface FindBarProps { finder: TerminalFinder | null; onClose(): void; query: string; setQuery(query: string): void }
+
+/** Mod+F's find bar: Enter and the arrows move through the matches, Escape closes it. The query lives in `TerminalView`
+ *  (`useFindToggle`): the bar unmounts on close and while the hello has no stream ids, and the query must outlive both. */
+function FindBar({ finder, onClose, query, setQuery }: FindBarProps) {
   const { t } = useT();
-  const [query, setQuery] = useState("");
   const [results, setResults] = useState<FindResults>({ index: -1, count: 0 });
   useEffect(() => finder?.onResults(setResults), [finder]);
   const edit = (value: string): void => {
@@ -107,12 +109,13 @@ function useCopySelection(view: TerminalMount["view"]) {
 function useFindToggle(mount: TerminalMount) {
   const { view, finder } = mount;
   const [findOpen, setFindOpen] = useState(false);
+  const [query, setQuery] = useState("");
   const closeFind = (): void => {
     setFindOpen(false);
     finder?.clear();
     view.current?.focus();
   };
-  return { findOpen, openFind: () => setFindOpen(true), closeFind };
+  return { findOpen, openFind: () => setFindOpen(true), closeFind, query, setQuery };
 }
 
 interface TerminalBodyProps {
@@ -146,7 +149,7 @@ export function TerminalView({ terminal, meta, autoFocus, onFocused, onLive, onH
   const box = useRef<HTMLDivElement>(null);
   const mount = useTerminalMount(box, { terminal, meta, autoFocus, onFocused, onLive, onHandle });
   const { finder } = mount;
-  const { findOpen, openFind, closeFind } = useFindToggle(mount);
+  const { findOpen, openFind, closeFind, query, setQuery } = useFindToggle(mount);
   usePinchFont(box, mount.view);
   useEffect(() => () => finder?.clear(), [finder]);
   const readOnly = hello?.scope !== undefined && hello.scope !== "act";
@@ -170,7 +173,7 @@ export function TerminalView({ terminal, meta, autoFocus, onFocused, onLive, onH
       }}
     >
       {readOnly && <p data-testid={TESTID.workbench.scopeNote} className="m-0 border-b border-(--aui-border) px-3 py-1 text-xs text-(--aui-muted)">{t("composer.readOnly")}</p>}
-      {findOpen && <FindBar finder={finder} onClose={closeFind} />}
+      {findOpen && <FindBar finder={finder} onClose={closeFind} query={query} setQuery={setQuery} />}
       <TerminalBody box={box} backend={terminal.backend} mount={mount} />
       {mount.inputError && <p role="alert" data-testid={TESTID.workbench.inputError} className="m-0 px-3 py-1 text-xs text-(--aui-danger)">{mount.inputError}</p>}
     </div>
