@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import type { ReactNode } from "react";
+import { ShellFrame } from "../components/shell/ShellFrame.tsx";
+import { UpdateProvider } from "./providers/UpdateProvider.tsx";
 import { AppShell } from "../ui/fleet/AppShell.tsx";
 import { LangStart } from "../ui/route/LangStart.tsx";
 import { LegacyHashRedirect } from "../ui/route/LegacyHashRedirect.tsx";
@@ -54,8 +56,9 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       <body>
         <LangStart />
         <LegacyHashRedirect />
+        <UpdateProvider />
         <AppShell />
-        {children}
+        <ShellFrame>{children}</ShellFrame>
       </body>
     </html>
   );

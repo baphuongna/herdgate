@@ -82,8 +82,25 @@ function applyTierAtHead(req: IncomingMessage, res: ServerResponse, pathname: st
   }) as typeof res.writeHead;
 }
 
+/** The two files `postbuild-shell` writes into `.next/shell/` (ticket 11): the build's manifest and its stamped worker. */
+const SHELL_FILES: Readonly<Record<string, string>> = {
+  "/shell.json": "application/json; charset=utf-8",
+  "/sw.js": "text/javascript; charset=utf-8",
+};
+
+/** `/shell.json` and `/sw.js` as the build wrote them (empty in dev, or before a build with the postbuild step). */
+export function readShellFiles(dir: string): ReadonlyMap<string, Buffer> {
+  const files = new Map<string, Buffer>();
+  for (const pathname of Object.keys(SHELL_FILES)) {
+    const file = join(dir, ".next", "shell", pathname.slice(1));
+    if (existsSync(file)) files.set(pathname, readFileSync(file));
+  }
+  return files;
+}
+
 export async function createApp({ dir, dev, hostname = "127.0.0.1", port = 0 }: AppOptions): Promise<App> {
   const hashes = readHashes(dir, dev);
+  const shellFiles = dev ? new Map<string, Buffer>() : readShellFiles(dir);
   const app = next({ dev, dir, hostname, port, turbopack: true });
   const handle = app.getRequestHandler();
   await app.prepare();
@@ -91,6 +108,14 @@ export async function createApp({ dir, dev, hostname = "127.0.0.1", port = 0 }: 
     if (!dev) {
       const pathname = (req.url ?? "/").split("?", 1)[0] ?? "/";
       res.setHeader("content-security-policy", cspForPath(pathname, hashes));
+      const shellFile = req.method === "GET" || req.method === "HEAD" ? shellFiles.get(pathname) : undefined;
+      if (shellFile !== undefined) {
+        // The worker and its list must always be revalidated: a cached copy is the "no UI change" bug (ticket 11).
+        res.setHeader("cache-control", "no-cache");
+        res.writeHead(200, { "content-type": SHELL_FILES[pathname] ?? "application/octet-stream", "content-length": shellFile.length });
+        res.end(req.method === "HEAD" ? undefined : shellFile);
+        return;
+      }
       applyTierAtHead(req, res, pathname);
     }
     await handle(req, res);
