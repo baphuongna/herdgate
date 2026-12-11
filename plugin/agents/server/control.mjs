@@ -19,7 +19,7 @@ import { traceRequest } from "./run-trace.mjs";
 import { handoffsOf } from "./handoffs.mjs";
 import { reviewIndexOf } from "./review-index.mjs";
 import { milestonesOf } from "./milestone-index.mjs";
-import { applyPatch, cacheDir, diffView, git as gitIn, linkCached, logView, runSetup, runVerify, savePatch, statusOf, stashIgnored } from "./worktree.mjs";
+import { applyPatch, cacheDir, diffView, git as gitIn, inWorkTree, linkCached, logView, runSetup, runVerify, savePatch, statusOf, stashIgnored } from "./worktree.mjs";
 
 const MAX_BRIEF = 12 * 1024;
 const START_MS = 30_000;
@@ -96,9 +96,15 @@ export function readBrief(path) {
   } finally { closeSync(fd); }
 }
 
-function promptFor(role, brief, worktree) {
+async function promptFor(role, brief, worktree, cwd) {
+  // How a handoff names what it touched. Git's listing where Git describes the directory it writes
+  // in — its own checkout, or the parent's directory inside a repository, even one without a commit
+  // — and its own record where Git does not (no repository there, or no Git): there `git status`
+  // would only fail.
+  const gitListing = Boolean(worktree) || (role === "handoff" && await inWorkTree(cwd));
+  const listing = gitListing ? "(git status --short)" : "(Git does not describe this directory: name them from your own tool calls)";
   const scope = role === "handoff"
-    ? "Do not commit, merge, publish or delegate unless the user explicitly asked. State the write scope you kept or relinquished, and list the files you created, changed or left untracked (git status --short), so the parent can decide what to keep."
+    ? `Do not commit, merge, publish or delegate unless the user explicitly asked. State the write scope you kept or relinquished, and list the files you created, changed or left untracked ${listing}, so the parent can decide what to keep.`
     : "Read only: do not modify files, run commands that mutate state, or delegate to another agent.";
   const base = worktree?.commit ? `, started at ${worktree.commit}` : "";
   const checkout = worktree ? `Checkout: Git worktree ${JSON.stringify(plain(worktree.path))} on branch ${worktree.branch}${base}.\n` : "";
@@ -559,6 +565,10 @@ async function gitCommit(cwd, ref) {
     const commit = stdout.trim();
     if (/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(commit)) return commit;
   } catch { /* A missing Git, repo, or ref all mean no commit proof. */ }
+  // The two reasons read differently for the caller: nothing to check out from, or a ref that is not there.
+  if (!(await inWorkTree(cwd))) {
+    throw new PlacementError("worktree_commit_unavailable", `The calling directory is not in a Git repository, so --worktree has no commit to check out; call again without --worktree. No prompt sent`);
+  }
   throw new PlacementError("worktree_commit_unavailable", "Could not resolve the Git commit locally; no prompt sent");
 }
 
@@ -1095,7 +1105,7 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
       save(worker);
       stage = "prompt";
       // `resume` opens a new turn by decision; a `send` that reopened the worker keeps its own rule.
-      if (brief) return await dispatch(worker, save, agent, promptFor(worker.role, brief, worker.worktree), { replace, parentSession: parentSessionOf(snapshot, worker.parent), session: resultSession, policy, retry, brief, attachments });
+      if (brief) return await dispatch(worker, save, agent, await promptFor(worker.role, brief, worker.worktree, worker.cwd), { replace, parentSession: parentSessionOf(snapshot, worker.parent), session: resultSession, policy, retry, brief, attachments });
       return true;
     } catch (error) {
       const code = error instanceof HerdrError ? error.apiCode : null;
@@ -1527,7 +1537,7 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
       if (!agent || !ready(agent)) return end({ checkedAt: Date.now(), skipped: agent ? "busy" : "no_agent" });
       current.log = noted(current, { at: Date.now(), kind: "retry", n: scheduled.n, class: scheduled.class, requestId: request.id });
       save(current);
-      const ok = await dispatch(current, save, agent, promptFor(current.role, request.brief, current.worktree),
+      const ok = await dispatch(current, save, agent, await promptFor(current.role, request.brief, current.worktree, current.cwd),
         { parentSession, session: resultSession, policy: scheduled.policy, retry: attemptOf(scheduled), brief: request.brief });
       return { ok, worker: publicWorker(current, { parentSession }) };
     }
@@ -1733,7 +1743,7 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
         return reopen(current, save, text, { replace: options.replace === true, policy });
       }
       if (command === "send") {
-        const ok = await dispatch(current, save, agent, promptFor(worker.role, text, worker.worktree), { replace: options.replace === true, parentSession, policy, attachments });
+        const ok = await dispatch(current, save, agent, await promptFor(worker.role, text, worker.worktree, worker.cwd), { replace: options.replace === true, parentSession, policy, attachments });
         return { ok, worker: shown() };
       }
       else if (command === "read") return { worker: shown(), text: plain(await herdr.text(["agent", "read", worker.name, "--source", "visible"])) };
@@ -1948,7 +1958,7 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
   async function view(command, ref, { stat = false, base, n } = {}) {
     const row = resolve(ref);
     const worktree = row.worker.worktree;
-    if (!worktree) throw new Error("This worker has no checkout of its own (it works in the parent's directory); nothing to show");
+    if (!worktree) throw new Error(`This worker has no checkout of its own (it works in the parent's directory); nothing to show. recall ${row.worker.id.slice(0, 8)} lists the files its tool calls touched`);
     if (!existsSync(worktree.path)) throw new Error(`The checkout is gone; restore <id> re-adds branch ${worktree.branch} from ${worktree.repoCwd ?? "the repository"}`);
     if (command === "diff") {
       if (base !== undefined && !/^[A-Za-z0-9_./@^-]{1,120}$/.test(base)) throw new Error("Give --base as a Git ref (branch, tag or commit)");
