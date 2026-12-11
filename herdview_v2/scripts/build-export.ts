@@ -8,12 +8,16 @@ import { writeLangBoot } from "./postbuild-lang-boot.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const next = fileURLToPath(new URL("../node_modules/next/dist/bin/next", import.meta.url));
-const result = spawnSync(process.execPath, [next, "build"], {
-  cwd: root,
-  stdio: "inherit",
-  env: { ...process.env, HERDVIEW_V2_EXPORT: "1" },
-});
-if (result.status !== 0) throw new Error(`export build failed (exit ${result.status})`);
+// `--no-build`: the export's `next build` already ran (verify.mjs's `export` lane runs it itself with HERDVIEW_V2_EXPORT=1
+// and calls this script as its post step); only the two writes below are left.
+if (!process.argv.includes("--no-build")) {
+  const result = spawnSync(process.execPath, [next, "build"], {
+    cwd: root,
+    stdio: "inherit",
+    env: { ...process.env, HERDVIEW_V2_EXPORT: "1" },
+  });
+  if (result.status !== 0) throw new Error(`export build failed (exit ${result.status})`);
+}
 
 // D19 for the export: the dictionary chunk's hash comes from THIS build, so lang-boot.js (a copy of public/ made at build
 // time, naming the chunk of whichever build ran last) is rewritten against out-next and checked to point at a real file.

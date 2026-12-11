@@ -347,3 +347,76 @@ Still open:
   state-reset cases and the unticked boxes listed above. Switching v1 to v2 is still not recommended (memo item 9).
 - **Push:** nothing pushed.
 
+### 2026-12-11 — `cloud` and `fleet` rows: the browser suites through the Gateway's export
+
+New: `herdview_v2/test/ui/cloud-firefox.mjs`, `fleet-firefox.mjs`, two manifest rows, and an `export` build lane in
+`test/ui/manifest.json` (`next build` with `HERDVIEW_V2_EXPORT=1`, then `scripts/build-export.ts --no-build` for lang-boot
+and `csp-hashes.json`), so verify builds the export each suite loads. Only the jobs came from v1's suites; selectors are
+`scripts/testids.ts` and v2's own DOM.
+
+Run: `cd herdview_v2 && FIREFOX_BIN=/usr/bin/firefox node scripts/verify.mjs --out <dir> --only cloud,fleet --concurrency 1`
+(Linux, Firefox 152): `cloud` pass 13 s, `fleet` pass 12 s; again after cherry-picking the owner's 7a7918f3
+(`style-src-attr 'unsafe-inline'` for an export root): `cloud` pass 12 s, `fleet` pass 11 s, report
+`sha256:452b2595bf02fe386a4713c2da9e8803ca97d82c4dfbcbb4dd296de294edac92`.
+
+- **cloud.** The page is loaded from the real Gateway (`startCloud`, `webRoot` = `out-next`), and the suite checks that
+  the response carries the Gateway's CSP. Pairing goes through the connection dialog against a loopback Gate. The host is
+  a real `HerdGateAgent` whose room was created from a join code the owner approved, with the real `HerdviewCore` over a
+  fake hc behind it. The dialog steps are: owner token, Load hosts, Read and act, Remember, Pair device. The owner token
+  is found in no text, field or storage. After pairing, the machine shows as connected on Machines and as `Synthetic TUI ·
+  Interactive` in the status bar. The Workbench attaches the host's terminal through the Gate. Pushed bytes are drawn,
+  and `echo hi` typed in the page reaches the backend once and in order. A 390 tab boots the remembered device and
+  attaches the terminal again.
+- **fleet.** Both hosts are real. The local host is the real v2 bridge (`server/bridge.ts`) on its own port, with the
+  Gateway's origin as its dev origin and its address set in the dialog's Local Bridge form (the Gateway has no `/ws`).
+  The second host is paired for real on the Gate. Real pairing works offline, so the two-`startApp` fallback was not
+  used. Results:
+  - Both hosts are online at once (2/2).
+  - One Agents board shows 3 + 2 cards, and each card names its host.
+  - The waiting count is the sum (2) in the stat card and in the status bar.
+  - The host switch narrows the board to one host and back.
+  - A card's Open moves the Workbench to that card's host and attaches there, with no new local session.
+  - The card writes `#host=<fp>&pane=hc%3A<key>`, and the fingerprint matches the one the suite computes from the
+    device id.
+  - Both hosts hold a pane with the key `shared`. A link for it opens the pane only on the host it names, and again after
+    a fresh load.
+
+**Bug found and fixed (v2):** `src/lib/client/notify.ts` never got a toast sink (v1's `App.tsx` called
+`setToastSink`; nothing in v2 did). Every `notifyOk` and `notifyError` was a no-op: "Paired …", a failed pair, a failed
+health check, explorer and device-store failures. `src/ui/fleet/AppShell.tsx` now sets the sink to the kit toast. The
+`cloud` suite fails if the "Paired" toast does not show.
+
+**Gateway CSP, measured.** Before 7a7918f3, one `cloud` run logged 34 `style-src 'self'` violations:
+- 2 style-src-attr: the toaster's `style="…;position:fixed;bottom:24px;right:24px"`, one per document load. Measured
+  per document from the Gateway: 1 on `/`, `/agents`, `/machines`, `/insights`, `/catalog`, `/machines/abc`; 11 on
+  `/kit`; 27 on `/design-system`, matching the `style="` attributes in each file.
+- 32 style-src-elem: xterm's DOM renderer adds three `<style>` sheets per terminal, and each rewrite is blocked again.
+
+What this breaks on screen:
+- Toaster: it loses `position:fixed`, so a toast is drawn in the page flow at the top-left and pushes the whole shell
+  down 64 px while it shows (`12-shots/cloud-toast-1440.png`).
+- xterm: none of its sheets applies, so ANSI colour falls back to plain ink (red measured as the plain colour), the
+  block cursor has no fill, and the theme's foreground and scrollbar colours are lost (`cloud-terminal-1440.png`). Text
+  and row height still render.
+- Allowing only `style-src-attr` fixes the toaster but not xterm, because xterm's sheets are `<style>` elements. Unless
+  the elements are also allowed, or xterm is given its sheets another way, the 32 elem violations and the missing colour
+  and cursor stay.
+- The suite ties each effect to its block (toaster fixed exactly when no attr block, xterm's sheets apply exactly when no
+  elem block), so it holds before and after a CSP change. It asserts zero attr violations once the Gateway's CSP carries
+  `style-src-attr 'unsafe-inline'`.
+- **With 7a7918f3 (cherry-picked):** 32 violations, all of them style-src-elem; style-src-attr is 0. The toast now floats
+  bottom-right (top 813, right 25 at 1440x900), and the shell no longer moves. xterm is unchanged: 3 of 3 sheets
+  blocked, no ANSI colour, no cursor fill. Zero violations is not reachable on the Workbench while `<style>` elements stay
+  blocked, so the suite asserts zero style-src-attr, not zero overall. The pages measured as 0 (`/kit`, `/design-system`,
+  `/catalog`, `/machines`) have no terminal. `12-shots/cloud-toast-1440.png` shows the state after the change.
+
+Also seen, not fixed:
+- The Gateway page still dials `ws://<gateway>/ws` for the local host (4-5 refused connections per run).
+- At 390 with a classic scrollbar, the Agents content is 4 px wider than its scroller (382/378), so a horizontal
+  scrollbar shows. The document itself does not scroll sideways.
+- Headless tabs opened in the background are not painted: transitions and the stat cards' rolling digits stop mid-way.
+  The suites bring the tab to the front before a shot, because the Gateway's CSP also blocks the harness's usual injected
+  "no transitions" `<style>`.
+
+Tests: herdview_v2 `npm run build`, `npm run typecheck` clean, `npm test` 1384 tests, 1383 pass, 0 fail, 1 skipped; root
+`node --test test/static-export.test.ts test/web.test.ts test/web-admin.test.ts` 35 of 35 with 7a7918f3. Nothing pushed.
