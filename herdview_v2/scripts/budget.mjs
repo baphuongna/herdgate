@@ -1,6 +1,10 @@
 // O2 baseline probe: first-load JS (gzip), LCP, a click's event duration (INP-shaped) and live heap of one URL,
 // through the existing CDP helper (herdview/test/perf/chrome.mjs). Same script for v1 and v2.
 //   HV_CHROME_BIN=... node scripts/budget.mjs <url> [--runs 5]
+// heapMB is the median, so it is a repeat visit's heap (HTTP cache and service worker in place). heapFirstMB is run 1,
+// the first visit. On v2 they differ by about 1 MB in Chrome: the worker precaches the classic-script chunks during
+// `install`, Chrome then stores a full (eagerly compiled) code cache for them, and a repeat visit deserializes
+// bytecode for every function (ticket 12, 2026-12-11 O2 comment). v1's chunks are ES modules and do not get it.
 import { gzipSync } from "node:zlib";
 import { chrome } from "../../herdview/test/perf/chrome.mjs";
 
@@ -8,7 +12,9 @@ const url = process.argv[2];
 const runs = Number(process.argv[process.argv.indexOf("--runs") + 1] || 5);
 const median = (xs) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
 
-const browser = await chrome();
+// --password-store=basic: on a Linux desktop session Chrome otherwise waits 25 s (the D-Bus timeout) for a keyring
+// before its first network request, and Page.navigate times out.
+const browser = await chrome({ flags: ["--password-store=basic"] });
 try {
   const samples = [];
   for (let i = 0; i < runs; i++) {
@@ -60,7 +66,7 @@ try {
     await page.close();
   }
   const pick = (k) => median(samples.map((s) => s[k]).filter((v) => v != null));
-  console.log(JSON.stringify({ url, runs, median: { lcpMs: pick("lcp"), jsGzipKB: pick("jsGzipKB"), jsRawKB: pick("jsRawKB"), scripts: pick("scripts"), clickMs: pick("inp"), heapMB: pick("heapMB") }, samples }, null, 2));
+  console.log(JSON.stringify({ url, runs, median: { lcpMs: pick("lcp"), jsGzipKB: pick("jsGzipKB"), jsRawKB: pick("jsRawKB"), scripts: pick("scripts"), clickMs: pick("inp"), heapMB: pick("heapMB"), heapFirstMB: samples[0].heapMB }, samples }, null, 2));
 } finally {
   await browser.close();
 }

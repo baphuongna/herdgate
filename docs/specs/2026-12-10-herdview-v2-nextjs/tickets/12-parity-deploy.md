@@ -198,8 +198,8 @@ sockets, symlink EPERM, POSIX paths, `node.exe` spawn, no native Herdr; names no
 - Second paired host: `fleet`. Real device plus real HTTPS tunnel: `share`. Real device: PWA install and offline reopen.
 
 **Technical, small**
-- O2 page heap: `/agents` 4.6 MB against v1 3.3 MB (+39 %); cause not investigated.
-- Nav links no longer prefetch (`prefetch={false}`); first navigation cost on a slow link is not measured.
+- O2 page heap: `/agents` 4.6 MB against v1 3.3 MB (+39 %); cause not investigated. (2026-12-11: cause found, Chrome full code cache from the install-time precache; see the comment of that date.)
+- Nav links no longer prefetch (`prefetch={false}`); first navigation cost on a slow link is not measured. (2026-12-11: measured, about 0.6 s against 0.05 s at 150 ms and 200 KB/s; see the comment of that date.)
 - Splitting long functions can reset small state (`SubagentDetail` fold/brief, `DecisionPanel` own, `TerminalView` find query)
   in rare mount/unmount cases.
 - Unticked boxes with reasons: ticket 08 diff-proof dirty/changed/full states have no browser assertion; ticket 09 Overview
@@ -448,3 +448,86 @@ Also seen, not fixed:
 
 Tests: herdview_v2 `npm run build`, `npm run typecheck` clean, `npm test` 1384 tests, 1383 pass, 0 fail, 1 skipped; root
 `node --test test/static-export.test.ts test/web.test.ts test/web-admin.test.ts` 35 of 35 with 7a7918f3. Nothing pushed.
+
+### 2026-12-11 — O2 page heap and prefetch cost measured (Linux, Chrome 150)
+
+Setup: v1 `vite build` served by `herdview/test/perf/serve-build.mjs` on 17474, v2 `npm run build` served by
+`server/main.ts` on 17475, both `HERDVIEW_BACKENDS=""` (the fixture the budget table used). One measurement at a time;
+the host was shared (load average 4-18 during the runs).
+
+**Heap, re-measured the old way** (`scripts/budget.mjs`, median of 7 cold-profile loads in one Chrome):
+
+| Page | heap median (MB) | first run (MB) | spread of runs 2-7 |
+|---|---|---|---|
+| v1 `/` | 3.28 | 3.31 | 3.28-3.28 |
+| v1 `/#/agents` | 3.33 | 3.37 | 3.33-3.34 |
+| v2 `/agents` | 4.62 | 3.65 | 4.62-4.62 |
+| v2 `/insights` | 4.55 | 3.61 | 4.55-4.55 |
+| v2 `/catalog` | 6.20 | 5.08 | 6.17-6.20 |
+| v2 `/` | 4.59 | 3.51 | 4.59-4.59 |
+
+The Windows numbers reproduce (4.6 vs 3.3). Heap is not noisy: runs 2-7 agree within 0.03 MB in every row, and the
+same holds on a second session of 7. The one pattern is that v2's first run is about 1 MB lower than every later run;
+v1 has no such step.
+
+**Cause.** V8 heap snapshots (`scripts/heap-snapshot.mjs`, `--warm 1` for a repeat visit) of v2 `/agents`, first visit
+against repeat visit: +1.0 MB, all of it compiled code (`BytecodeArray` 1,437 -> 4,908 objects, +508 KB; `ScopeInfo`
++161 KB; constant pools +114 KB; feedback metadata +86 KB; boilerplates +73 KB). Strings, objects and DOM do not move.
+On a repeat visit V8 holds bytecode for about 3,500 more functions than the page ran.
+- Not the service worker serving the files: with the worker bypassed (`Network.setBypassServiceWorker`) a repeat visit
+  stays at 3.60-3.62 MB.
+- It is what the worker precaches during `install`. With `.next/shell/shell.json` edited to list no `.js`, so the chunks
+  are cached at run time by `asset()` and not at install, repeat visits stay at 3.62-3.63 MB (3 sessions of 9 loads).
+  Chrome compiles every function of a classic script that a service worker stores in Cache Storage during `install`
+  and keeps that full code cache. Later loads served from that cache deserialize all of it.
+- v1 precaches its chunks the same way (`/assets/index-*.js` is in its `shell.json`) and gets no step. Its chunks are
+  ES modules; Turbopack's are classic scripts. That is the likely reason (not checked further).
+- Ruled out as the cause: both i18n languages loaded or dictionaries loaded twice (strings are 311 KB in v2 against
+  348 KB in v1), the Tavrix docs index, React dev mode (the build is production), the explorer and fleet stores.
+  No retained object group differs by more than 81 KB (the minified React fiber class, 797 nodes, against 76 KB for
+  v1's).
+
+**What the full code cache buys** (`/agents`, repeat visits, median of loads 2-9, 3 alternating sessions each):
+
+| | heap | ScriptDuration | LCP |
+|---|---|---|---|
+| chunks precached at install (as shipped) | 4.61 MB | 65-72 ms | 240-304 ms |
+| chunks cached at run time only | 3.63 MB | 122-141 ms | 308-364 ms |
+
+An earlier pair taken at load average 15-18 had the same direction (215-254 against 452-520 ms of script).
+
+**Verdict: no v2 defect, no code change.** The 1 MB is Chrome's code cache, bought with the offline precache, and it
+halves script time on every repeat visit. Moving the JS precache out of `install` would meet the heap number and cost
+about 60 ms of script and 60 ms of LCP on each repeat visit. It would also change the worker's offline promise. On a
+first visit, with no code cache, v2 is 3.65 MB against v1's 3.33-3.37 MB on the same view (+0.3 MB, +8-10 %). That gap
+is the base: no object group stands out, and it is spread over code, maps and Blink style data (v2 has *less* external
+string and CSS rule data than v1). O2 for heap: missed on repeat visits by design, near v1 on a first visit. Owner's call
+whether the budget is read as the first-visit number.
+
+**Prefetch** (`scripts/slow-proxy.mjs` in front of v2: 150 ms per request, body paced to 200 KB/s; `scripts/nav-cost.mjs`:
+fresh profile per sample, open `/agents`, wait for the screen and 3 s, close the first-visit guide dialog, click the nav
+link, time click -> target screen's testid in the DOM). The `prefetch={true}` build is this tree with `prefetch={false}`
+removed from `ShellHeader` and `ShellMenu`, built and measured, then reverted. Median of 5 (min-max), service worker
+blocked (`--block /sw.js`):
+
+| Target | prefetch off (shipped) | prefetch on |
+|---|---|---|
+| `/insights` | 586 ms (557-600), 6 requests, 26 KB | 77 ms (49-96), 2 requests, 0 KB |
+| `/machines` | 639 ms (575-727), 7 requests, 32 KB | 85 ms (58-175) |
+| `/catalog` | 623 ms (600-752), 6 requests, 48 KB | 74 ms (30-103) |
+| `/w` | 669 ms (613-688), 7 requests, 42 KB | 45 ms (26-99) |
+| wire bytes before the click (first load + prefetch) | 458 KB | 609 KB (+151 KB, +33 %) |
+
+With the service worker on (3 runs each), the numbers are about the same: off 529-702 ms, on 40-68 ms. Its install
+precache does not finish within 3 s at 200 KB/s, and flight (RSC) requests always go to the network. Unthrottled
+(localhost, 3 runs): off 80-89 ms, on 29-44 ms. Noise: the slow-link runs have a 10-25 % spread inside a target and the
+medians repeat between the runs with and without the worker. The link dominates, so host load matters little here.
+
+Not changed. Prefetch makes the first move to another view about 0.55 s faster on a slow link and costs +151 KB on
+every first load, which is the first-load JS line O2 gates (it was turned off to get under v1's 324 KB). Option for the
+owner: prefetch on hover or intent instead of on viewport, which keeps the first load small. Not built here.
+
+Added: `scripts/heap-snapshot.mjs`, `scripts/slow-proxy.mjs`, `scripts/nav-cost.mjs`. `scripts/budget.mjs` passes
+`--password-store=basic` to Chrome. Without it, a Linux desktop session waits 25 s on the keyring (the D-Bus timeout)
+before the first request and `Page.navigate` times out. It also reports `heapFirstMB`. `npm test` 1383 pass, 0 fail,
+1 skipped; `npm run typecheck` clean. No `src/` change, so no browser suite was rerun.
