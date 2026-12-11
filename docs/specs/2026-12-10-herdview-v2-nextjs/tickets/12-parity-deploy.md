@@ -738,3 +738,26 @@ scrollbars. The new check sits in `fleet`, where the bug was seen.
 
 Still open from the minor list: D14's cached fleet on a fresh load, the 4 px Agents overflow at 390, and the Gateway page
 dialling `ws://<gateway>/ws`.
+
+### 2026-12-11 — owner decisions on the closing list, and the minor items done
+
+Owner's answers: (2) O2 heap is read as the **first visit**, close to v1; (3) **prefetch on**; the small items done.
+
+- **(2) and (3) pull against each other**, measured on `/agents` (Chrome 150, median of 7): prefetch-on-sight gives
+  4.09 MB first-visit heap and 414 KB gzip JS; with no prefetch 3.65 MB / 293 KB; v1 3.33 MB. So prefetch is **on
+  intent** (`a461b2fb`): a nav link prefetches its view when the pointer or the focus reaches it, and opening the phone
+  menu prefetches the views in it. Result: 3.69 MB / 297 KB on first visit. Slow link (150 ms, 200 KB/s, no SW), first
+  move `/agents` → `/insights`: 593 ms without hover, 564 ms after a 250 ms hover, 294 ms after 600 ms, against 77 ms for
+  prefetch-on-sight (`scripts/nav-cost.mjs --hover`). If the owner prefers the fastest first move over the heap, drop
+  `prefetch={false}` and the intent handlers in `ShellHeader.tsx`.
+- **Done:** v1's underscored Herdr events (`a5576cee`, D1 exception asked for by the owner; v1 `npm test` 1375 pass,
+  v1 `terminal-real`/`terminal-native` pass); the inbox keeps its rows, marked re-checking, through an hc resync; a socket
+  that never opens is retried with backoff; D14's cached fleet on a fresh load (ticket 09 box ticked); Agents fits at
+  390 with a classic scrollbar; the Gateway build dials no local `/ws` by itself.
+- **Closing run** (`hv2/backlog` at `73b6fe72`): `verify.mjs --real --concurrency 3` 40 pass, 0 fail, report
+  `sha256:d9a3495975559b58e3258aad1d897edc2d6b66f3ff933fda0eb47f4323452e55`; v2 `npm test` 1392 pass (one run right after
+  that verify showed 1 failure that five idle re-runs did not reproduce — a timing-sensitive unit test under load,
+  not identified); typecheck clean; v1 `npm test` 1375 pass; root Gateway tests 35 pass.
+- **Still open:** xterm's run-time `<style>` sheets under the Gateway's CSP (owner to choose `style-src-elem
+  'unsafe-inline'` for export documents or accept it); `share` on a real device; the local-bridge address typed into the
+  form is not kept across a reload.
