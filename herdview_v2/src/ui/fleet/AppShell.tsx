@@ -5,6 +5,8 @@
  * Toaster is mounted once so the kit's `toast()` has somewhere to draw. Base: toaster. Nothing here has copy.
  */
 import { Toaster } from "@tavrix/components/toaster";
+import { GuideHost } from "@/components/settings/GuideTips";
+import { SettingsLayer } from "@/components/settings/SettingsLayer";
 import { useEffect } from "react";
 import { adoptMachineCredentials } from "@/lib/client/credential-sync";
 import { bootFleet, syncFleet } from "@/lib/client/fleet-boot";
@@ -25,5 +27,11 @@ export function AppShell() {
       globalThis.removeEventListener("storage", syncFleet);
     };
   }, []);
-  return <Toaster />;
+  return (
+    <>
+      <Toaster />
+      <SettingsLayer />
+      <GuideHost />
+    </>
+  );
 }

@@ -75,6 +75,8 @@ export async function chrome({ mobile = true, width = 390, height = 844 } = {}) 
     if (message.method === "Log.entryAdded" && message.params.entry.level === "error" && message.params.entry.source !== "network") pageErrors.push(message.params.entry.text);
   });
   await s("Log.enable").catch(() => {});
+  // Ticket 09: the setup guide opens after the first hello and takes the focus; a suite starts past it (a sandboxed frame has no storage, hence the try).
+  await s("Page.addScriptToEvaluateOnNewDocument", { source: `try { localStorage.setItem("herdview.pref.s8.guideDone", "true"); localStorage.setItem("herdview.pref.s8.tipsDone", "true"); } catch {}` });
 
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const evaluate = async (fn, ...args) => {

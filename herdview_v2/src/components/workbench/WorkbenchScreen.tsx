@@ -33,6 +33,8 @@ import { setTelex, useTelex } from "@/lib/client/telex";
 import { useT } from "@/lib/i18n";
 import type { TabLayoutView, Terminal } from "@/lib/model";
 import { dragRatio, layoutDividers, previewSplitRect, type LayoutDivider, type SplitPreview } from "@/ui/workbench/s5";
+import { closePaneTab, hidePaneTab, NO_PANE_TABS, openPaneTab, openPaneTools, paneTabShown, showPaneTab, type PaneTabs, type PaneTool } from "@/lib/client/pane-tabs";
+import { PaneToolHost } from "@/components/pane-tools/PaneToolHost";
 import { ChatSheet } from "./ChatSheet.tsx";
 import { ReadingTools } from "./ReadingTools.tsx";
 import { FrameKeyRow } from "./FrameKeyRow.tsx";
@@ -115,7 +117,11 @@ export function WorkbenchScreen() {
   const [live, setLive] = useState<Record<string, boolean>>({});
   const [handles, setHandles] = useState<Record<string, { focus: () => void }>>({});
   const [closing, setClosing] = useState<Terminal | null>(null);
-  const [toolOpen] = useState<string | null>(null);
+  // Ticket 09: Git and Files tabs, kept per host so a host switch never shows another host's tool.
+  const [paneTabs, setPaneTabs] = useState<Record<string, PaneTabs>>({});
+  const hostKey = String(session.id);
+  const tabsOfHost = paneTabs[hostKey] ?? NO_PANE_TABS;
+  const updatePaneTabs = (next: (tabs: PaneTabs) => PaneTabs): void => setPaneTabs((all) => ({ ...all, [hostKey]: next(all[hostKey] ?? NO_PANE_TABS) }));
   const [readingOpen, setReadingOpen] = useState(false);
   const telexOn = useTelex();
 
@@ -173,7 +179,18 @@ export function WorkbenchScreen() {
     if (first) session.select(first);
   }, [state.selected, state.status, state.syncStatus, state.terminals, session]);
 
-  const tabItems: TabItem[] = tabs.map((tab) => ({ id: tab.id, label: tab.label, lane: tab.lane, count: tab.waiting, closable: true }));
+  const toolOpen = selected ? paneTabShown(tabsOfHost, workspaceId ?? undefined, selected.key) : null;
+  const toolTabs = workspaceId ? openPaneTools(tabsOfHost, workspaceId) : [];
+  const TOOL_PREFIX = "tool:";
+  const tabItems: TabItem[] = [
+    ...tabs.map((tab) => ({ id: tab.id, label: tab.label, lane: tab.lane, count: tab.waiting, closable: true })),
+    ...toolTabs.map(({ tool }) => ({ id: `${TOOL_PREFIX}${tool}`, label: t(tool === "git" ? "git.title" : "files.title"), closable: true })),
+  ];
+  const openTool = (terminal: Terminal, tool: PaneTool): void => {
+    const space = terminal.workspaceId;
+    if (!space || !terminal.cwd) return;
+    updatePaneTabs((tabs) => openPaneTab(tabs, space, tool, terminal.key, { cwd: terminal.cwd ?? "", title: state.metaByKey[terminal.key]?.name ?? terminal.label }));
+  };
   const guard = async (action: () => Promise<unknown>): Promise<void> => {
     try { await action(); } catch (error) { toast({ tone: "danger", message: errorText(error) }); }
   };
@@ -195,6 +212,8 @@ export function WorkbenchScreen() {
       { label: t("pane.splitRight"), disabled: !tui || !canAct, onSelect: () => void guard(() => session.splitTuiPane(terminal, "right")) },
       { label: t("pane.splitDown"), disabled: !tui || !canAct, onSelect: () => void guard(() => session.splitTuiPane(terminal, "down")) },
       { label: layout?.zoomed ? t("pane.unzoom") : t("pane.zoom"), disabled: !tui || !canAct, onSelect: () => void guard(() => session.zoomTuiPane(terminal.id)) },
+      { label: t("git.open"), disabled: !terminal.cwd, onSelect: () => openTool(terminal, "git") },
+      { label: t("files.open"), disabled: !terminal.cwd, onSelect: () => openTool(terminal, "files") },
       { label: "Reading tools", onSelect: () => setReadingOpen(true) },
       { label: telexOn ? t("pane.telex.on") : t("pane.telex.off"), onSelect: () => setTelex(!telexOn) },
       { label: t("pane.copyId"), onSelect: () => void guard(() => navigator.clipboard.writeText(terminal.id)) },
@@ -248,14 +267,22 @@ export function WorkbenchScreen() {
           {tabItems.length > 0 && (
             <TabStrip
               tabs={tabItems}
-              activeId={activeTabId}
+              activeId={toolOpen ? `${TOOL_PREFIX}${toolOpen.tool}` : activeTabId}
               label={t("tab.list", { space: state.workspaces.find((space) => space.id === workspaceId)?.label ?? "" })}
               closeLabel={(tab) => `${t("tab.close")}: ${tab.label}`}
               onSelect={(id) => {
+                if (id.startsWith(TOOL_PREFIX)) {
+                  if (workspaceId && selected) updatePaneTabs((tabs) => showPaneTab(tabs, workspaceId, id.slice(TOOL_PREFIX.length) as PaneTool, selected.key));
+                  return;
+                }
+                if (workspaceId) updatePaneTabs((tabs) => hidePaneTab(tabs, workspaceId));
                 const first = state.terminals.find((terminal) => terminal.tabId === id);
                 if (first) session.select(first.key);
               }}
-              onClose={(id) => void guard(() => session.closeTuiTab(id))}
+              onClose={(id) => {
+                if (id.startsWith(TOOL_PREFIX)) { if (workspaceId) updatePaneTabs((tabs) => closePaneTab(tabs, workspaceId, id.slice(TOOL_PREFIX.length) as PaneTool)); return; }
+                void guard(() => session.closeTuiTab(id));
+              }}
             />
           )}
         </div>
@@ -285,7 +312,7 @@ export function WorkbenchScreen() {
       </div>
 
       <div ref={area} data-testid={TESTID.workbench.area} className="relative min-h-0 flex-1">
-        {toolOpen && <div data-testid={TESTID.workbench.toolSlot} data-tool={toolOpen} className="absolute inset-0 z-20 bg-(--aui-page)" />}
+        {toolOpen && workspaceId && <PaneToolHost tool={toolOpen.tool} workspaceId={workspaceId} cwd={toolOpen.target.cwd} />}
         {layout && panesOfLayout.length > 1 ? (
           <>
             {panesOfLayout.map(({ terminal, rect }) => renderPane(terminal, paneBox(paneRect(rect, terminal.key), layout)))}

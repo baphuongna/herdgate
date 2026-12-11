@@ -1,11 +1,11 @@
+import { InsightsScreen } from "../../components/insights/InsightsScreen.tsx";
 import { ViewMount } from "../../ui/route/ViewMount.tsx";
-import { ViewPlaceholder } from "../../ui/route/ViewPlaceholder.tsx";
 
-// Replaced by the insights screen's ticket; the route itself is final (D7).
+// The route is final (D7); the screen is client-rendered (D14) under ViewMount and gets no function props.
 export default function Page() {
   return (
     <ViewMount view="insights">
-      <ViewPlaceholder view="insights" />
+      <InsightsScreen />
     </ViewMount>
   );
 }
