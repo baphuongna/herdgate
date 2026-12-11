@@ -429,6 +429,15 @@ export const TESTID = {
     releaseDetail: "agents-release-detail",
     releaseStep: "agents-release-step",
   },
+  /** Ticket 12: the rename dialog (a pane from the pane menu; a pane, tab or space from the Explorer's row actions). */
+  rename: {
+    dialog: "rename-dialog",
+    field: "rename-field",
+    save: "rename-save",
+    cancel: "rename-cancel",
+    error: "rename-error",
+    explorerAction: "rename-explorer-action",
+  },
 } as const;
 
 /** Every testid string, flattened (for a test that proves no two screens share one). */

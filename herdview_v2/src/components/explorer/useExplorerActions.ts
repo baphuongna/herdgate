@@ -14,6 +14,7 @@ import type { LiveSource, MachineSources } from "@/ui/explorer/useMachineSources
 import { buildActions, movePane, moveTargetLabel, paneTitle, resolveTarget } from "./explorer-actions";
 import { type Arranged, type MoveTarget, moveTargets } from "./explorer-arrange";
 import type { RowAction } from "./RowActions";
+import type { RenameRequest } from "@/components/workbench/RenameDialog";
 import type { ExplorerPrefs } from "./useExplorerPrefs";
 
 const TREE_ITEM = "[role=treeitem]";
@@ -69,22 +70,29 @@ export interface RowActionsState {
   readonly targets: MoveTarget[];
   readonly targetLabel: (to: MoveTarget) => string;
   readonly onMove: (to: MoveTarget) => void;
+  /** The rename dialog's request, opened from a pane, tab or space row's "Rename…". */
+  readonly renaming: RenameRequest | null;
+  readonly closeRename: () => void;
 }
 
 export function useRowActions({ sources, prefs, arranged, naming, openPane }: RowActionsInput): RowActionsState {
   const { t } = useT();
   const [actionsFor, openFor] = useState<string | null>(null);
+  const [renaming, setRenaming] = useState<RenameRequest | null>(null);
   const nodeOf = (machineId: string): MachineNode | null => sources.nodes.find((node) => node.id === machineId) ?? null;
   const target = resolveTarget(actionsFor, nodeOf);
-  const live: LiveSource | null = target.pane ? sources.hosts.find((item) => item.host.id === (target.machine?.hostId ?? null)) ?? null : null;
+  // The connected host of the row (a pane, tab or space row of a live Herdr host); null for a cached or fleet-only row.
+  const live: LiveSource | null = target.machine?.hostId ? sources.hosts.find((item) => item.host.id === target.machine?.hostId) ?? null : null;
   const close = (): void => openFor(null);
   const targets = useMemo<MoveTarget[]>(() => (live && target.pane ? moveTargets(live.state, target.pane) : []), [live, target.pane]);
-  const title = !actionsFor ? null : target.space?.label ?? (target.pane ? paneTitle(target.machine, target.pane, naming) : target.machine ? machineShortLabel(target.machine, t) : "");
+  const title = !actionsFor ? null : target.space?.label ?? target.tab?.label ?? (target.pane ? paneTitle(target.machine, target.pane, naming) : target.machine ? machineShortLabel(target.machine, t) : "");
 
   return {
     actionsFor, openFor, close, title, targets,
-    actions: buildActions({ t, target, live, prefs, arranged, openPane, close }),
+    actions: buildActions({ t, target, live, prefs, arranged, openPane, close, requestRename: setRenaming, paneName: (key) => paneTitle(target.machine, key, naming) }),
     targetLabel: (to) => moveTargetLabel(t, to),
     onMove: (to) => { close(); movePane(live, target.pane, to, t); },
+    renaming,
+    closeRename: () => setRenaming(null),
   };
 }

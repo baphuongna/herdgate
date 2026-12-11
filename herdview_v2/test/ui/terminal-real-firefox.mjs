@@ -3,6 +3,8 @@
 //   node test/ui/terminal-real-firefox.mjs <build> /tmp/hv-real.XXXXXX <herdr-bin>   (or `npm run verify -- --real --only terminal-real`)
 // What it proves, all through v2's own DOM (scripts/testids.ts) and real keys / pointers:
 //  - the New dialog creates a Herdr tab that the Workbench selects, and a Herdr split from the pane menu (two panes drawn);
+//  - the pane menu's Rename… renames the Herdr pane (Herdr's own snapshot carries the new label, the Explorer draws it),
+//    and the Explorer's row actions rename the Herdr tab (Herdr's snapshot again, the tab strip draws it);
 //  - the composer's "Paste without Enter" leaves the line unrun in the real pane, the key row's Enter runs it (390 px);
 //  - a real pointer drag of the divider previews locally, and Herdr itself applies the ratio on release;
 //  - a real mouse wheel reads Herdr's scrollback (offset_from_bottom > 0) and wheeling down returns to live;
@@ -13,7 +15,6 @@
 //  - an hc terminal from the New dialog: typed line + Enter streams back, its PTY grid is the drawn grid, 150 lines of
 //    scrollback, Shift+PageUp leaves the live end, Shift+PageDown returns to it, and closing it asks first.
 // Keys are real (BiDi) and paced like a fast typist: unpaced, BiDi trips the bridge's 60 msg/s gate (1008 "rate").
-// v2 has no rename control for a pane or a tab (the session has `renameLevel`, no screen calls it): not proven here.
 // Shots: tickets/12-shots/terminal-real-*.png.
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -37,6 +38,7 @@ for (const [name, dir] of [["XDG_CONFIG_HOME", "config"], ["XDG_STATE_HOME", "st
 }
 
 const W = TESTID.workbench;
+const R = TESTID.rename;
 const S = TESTID.shell;
 const id = (value) => `[data-testid="${value}"]`;
 const SHOTS = new URL("../../../docs/specs/2026-12-10-herdview-v2-nextjs/tickets/12-shots/", import.meta.url);
@@ -136,7 +138,7 @@ try {
   probe = page;
   await page.until((sel) => !!document.querySelector(`${sel} [data-testid="workbench-pane-terminal"][data-live]`), "the fixture's first Herdr pane is live", 20000, paneSel(`tui:${first}`));
 
-  const label = `HV isolated ${Date.now()}`;
+  let label = `HV isolated ${Date.now()}`;
   let tabId, paneId, splitId;
   await step("New dialog: a Herdr tab is created in Herdr and the Workbench selects it", async () => {
     await create(page, "Tab", label);
@@ -147,6 +149,38 @@ try {
     paneId = panes[0].pane_id;
     await page.until((label) => document.querySelector('[role="tab"][aria-selected="true"]')?.textContent.includes(label), "the new tab is the selected one", 8000, label);
     await page.until((sel) => !!document.querySelector(`${sel} [data-testid="workbench-pane-terminal"][data-live]`), "its pane is live", 15000, paneSel(`tui:${paneId}`));
+  });
+
+  /** Types a new name over the selected one in the open rename dialog and saves it with Enter. */
+  const renameTo = async (name) => {
+    await page.until((sel) => document.activeElement === document.querySelector(sel) && document.activeElement.selectionEnd > 0, "the rename field focused on the current name", 6000, id(R.field));
+    await typeKeys(page, name);
+    await page.key(ENTER);
+    await page.until((sel) => !document.querySelector(`${sel}[open]`), "the rename dialog closed after Save", 10000, id(R.dialog))
+      .catch(async (error) => { throw new Error(`${error.message}: ${await page.eval((sel) => document.querySelector(sel)?.textContent ?? "", id(R.error))}`); });
+  };
+  await step("pane menu: Rename… renames the Herdr pane, in Herdr's own snapshot, and the Explorer draws it", async () => {
+    const name = `HV pane ${Date.now() % 100000}`;
+    await paneMenu(page, "Rename…");
+    await renameTo(name);
+    const pane = await waitFor(async () => (await snapshot()).panes.find((p) => p.pane_id === paneId && p.label === name), "Herdr's snapshot carries the pane's new label");
+    assert.equal(pane.tab_id, tabId, "the renamed pane is the selected one");
+    await page.until((name) => [...document.querySelectorAll('[data-testid="explorer-tree"] [role=treeitem][data-id^="p:"]')].some((el) => el.textContent.includes(name)), "the Explorer draws the new pane name", 8000, name);
+  });
+
+  await step("Explorer row actions: Rename… renames the Herdr tab, in Herdr's own snapshot, and the tab strip draws it", async () => {
+    const name = `HV tab ${Date.now() % 100000}`;
+    await page.eval((label) => {
+      const row = [...document.querySelectorAll('[data-testid="explorer-tree"] [role=treeitem][data-id^="t:"]')].find((el) => el.textContent.includes(label));
+      row.focus();
+      row.dispatchEvent(new KeyboardEvent("keydown", { key: "F10", shiftKey: true, bubbles: true, cancelable: true }));
+    }, label);
+    await page.until((sel) => !!document.querySelector(sel), "the tab row's Rename… action", 6000, id(R.explorerAction));
+    await page.click(id(R.explorerAction));
+    await renameTo(name);
+    await waitFor(async () => (await snapshot()).tabs.find((t) => t.tab_id === tabId)?.label === name, "Herdr's snapshot carries the tab's new label");
+    await page.until((name) => document.querySelector('[role="tab"][aria-selected="true"]')?.textContent.includes(name), "the tab strip draws the new tab name", 8000, name);
+    label = name; // later steps find the tab by its name
   });
 
   await step("composer at 390 px: Paste without Enter leaves the line unrun, the key row's Enter runs it", async () => {
@@ -311,7 +345,7 @@ try {
   });
 
   assert.deepEqual(page.err(), [], "no console errors");
-  console.log(`Firefox ${browser.ver}: real isolated Herdr 0.9.5 + hc 0.1.21 in v2: New tab + split + confirmed close, paste vs Enter at 390, a divider drag Herdr applies, wheel scrollback, PTY grid = drawn grid, colour, readline ArrowUp, bracketed paste, hc Shift+PageUp/PageDown`);
+  console.log(`Firefox ${browser.ver}: real isolated Herdr 0.9.5 + hc 0.1.21 in v2: New tab + pane and tab rename in Herdr + split + confirmed close, paste vs Enter at 390, a divider drag Herdr applies, wheel scrollback, PTY grid = drawn grid, colour, readline ArrowUp, bracketed paste, hc Shift+PageUp/PageDown`);
 } finally {
   await browser?.close();
   await app?.close();

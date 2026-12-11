@@ -341,9 +341,37 @@ Still open:
   `style-src 'self'` blocks; v2's own server allows `'unsafe-inline'` for styles. Loosening is the owner's call.
 - **`cloud` row:** pairing and cloud terminals through the Gateway in a browser are not run.
 - **No rename control:** v2 has no screen that renames a pane or a tab (the session code can); `terminal-real` records it.
+  *(Closed 2026-12-11: see "rename a pane, tab or space" below.)*
 - **Input rate:** unpaced typing from the driver tripped the bridge's 60 msg/s limit (close 1008 "rate"); whether a held
   key on a real device can do the same is not measured.
 - **Unchanged:** `fleet` (second host), `share` and PWA install (real device), O2 page heap, prefetch cost, the small
   state-reset cases and the unticked boxes listed above. Switching v1 to v2 is still not recommended (memo item 9).
 - **Push:** nothing pushed.
 
+### 2026-12-11 — rename a pane, tab or space (open item "No rename control")
+
+What was missing: the session had `renameLevel` / `renameTerminal`, no screen called them, and v1's job ("Rename
+terminal…" in the pane menu, proven by v1's `terminal-real`) had no v2 counterpart. `05-screens.md` §1 does not list
+rename as a Workbench job (the nearest is "Open the pane menu; copy; paste"); it is carried here as v1 parity.
+
+- **Built:** `src/components/workbench/RenameDialog.tsx`, on base `dialog` + `text-field` + `button` (nothing from v1's
+  UI: no component, class or testid). The field starts on the current name, focused and selected; Enter saves (not
+  while an IME composes), Escape and Cancel close with no write; an empty name is refused with the reason; an unchanged
+  name closes with no write; a refused write stays in the dialog in the backend's own words (`role=alert`), the typed
+  name kept. Opened from the pane menu ("Rename…", disabled without `act`, like Close pane) and from the Explorer's row
+  actions for a pane, a tab and a space of a connected Herdr host (the row-actions dialog closes first, the 2f471ce5
+  rule). The kit `TabStrip` has no per-tab actions, so tabs and spaces are renamed from the Explorer.
+- **Q6:** the frame is not touched: one menu entry and a layer over it. Before/after on this host (hv2/backlog built in
+  a scratch worktree vs this branch, the same `workbench-firefox.mjs`): `workbench-{1440,390}-light` and
+  `workbench-split-1440-dark` pixel-identical; `workbench-{1440,390}-dark` differ only by the blinking cursor and a
+  button's hover shade (≈100 px). `workbench-frame` passes.
+- **Copy:** `space.rename`, `rename.{paneTitle,tabTitle,spaceTitle,field,hint,save,empty,refused}` appended to
+  `i18n.ts` and `i18n.vi.ts`; reused `pane.rename`, `tab.rename`, `common.cancel`, `common.close`. Testids: new group
+  `TESTID.rename` appended to `scripts/testids.ts`.
+- **Proof:** new suite `test/ui/rename-firefox.mjs` (manifest `rename`, fake Herdr TUI): 8/8. `terminal-real` renames a
+  real Herdr pane (pane menu) and tab (Explorer) and reads both labels back from Herdr's `session.snapshot`; its
+  "not proven" note is gone. `FIREFOX_BIN=/usr/bin/firefox HV_HC_BIN=hc node scripts/verify.mjs --real --only
+  terminal-real,workbench,workbench-frame,rename --concurrency 1`: 4 pass, 0 fail (first run). `explorer` and
+  `workbench-chat` re-run after the Explorer change: pass. `npm test` 1383 pass, 0 fail; `npm run typecheck` clean.
+- **Not done:** the hc-terminal rename path (`terminal.label`) is wired through the same dialog but not driven in a
+  browser; renaming from the tab strip itself (no per-tab menu in the kit); rename is not added to `05-screens.md`.

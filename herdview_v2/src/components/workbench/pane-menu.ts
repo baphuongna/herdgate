@@ -1,6 +1,7 @@
 /*
  * The pane menu's items (split out of `WorkbenchScreen.tsx`): a pure list over the selected pane. A row that Herdr cannot do
- * for this pane (split / zoom are native-tui only, close needs the act scope) is disabled here, never hidden.
+ * for this pane (split / zoom are native-tui only, rename and close need the act scope) is disabled here, never hidden.
+ * Rename only opens the rename dialog (`RenameDialog.tsx`); the write is the dialog's.
  */
 import type { DropdownMenuItem } from "@tavrix/components/dropdown-menu";
 import type { PaneTool } from "@/lib/client/pane-tabs";
@@ -19,6 +20,7 @@ export interface PaneMenuInput {
   openReading(): void;
   toggleTelex(): void;
   copyId(): void;
+  requestRename(): void;
   requestClose(): void;
 }
 
@@ -34,6 +36,7 @@ export function paneMenuItems(input: PaneMenuInput): DropdownMenuItem[] {
     { label: t("files.open"), disabled: noCwd, onSelect: () => input.openTool("files") },
     { label: t("rt.title"), onSelect: input.openReading },
     { label: input.telexOn ? t("pane.telex.on") : t("pane.telex.off"), onSelect: input.toggleTelex },
+    { label: t("pane.rename"), disabled: !canAct, onSelect: input.requestRename },
     { label: t("pane.copyId"), onSelect: input.copyId },
     { label: t("pane.close"), danger: true, divider: true, disabled: !canAct, onSelect: input.requestClose },
   ];
