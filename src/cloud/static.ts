@@ -87,11 +87,18 @@ export function inlineScriptHashes(html: string): string[] {
   return [...found];
 }
 
-/** The CSP with a document's own inline-script hashes added to `script-src`, and to nothing else. */
-export function cspFor(hashes: readonly string[] = []): string {
+/**
+ * The CSP with a document's own inline-script hashes added to `script-src`, and to nothing else.
+ * `styleAttributes` (a static export's documents only, owner decision 2026-12-11): React writes `style="…"` attributes
+ * into prerendered HTML (the base toaster, the design-system pages), which `style-src 'self'` blocks. CSP3's
+ * `style-src-attr 'unsafe-inline'` allows those attributes and nothing else: `<style>` elements stay governed by
+ * `style-src 'self'`, and scripts are untouched.
+ */
+export function cspFor(hashes: readonly string[] = [], { styleAttributes = false }: { styleAttributes?: boolean } = {}): string {
   const valid = hashes.filter((h) => HASH_SOURCE.test(h));
-  if (valid.length === 0) return CSP;
-  return CSP.replace("script-src 'self'", `script-src 'self' ${valid.join(" ")}`);
+  let csp = valid.length === 0 ? CSP : CSP.replace("script-src 'self'", `script-src 'self' ${valid.join(" ")}`);
+  if (styleAttributes) csp = csp.replace("style-src 'self';", "style-src 'self'; style-src-attr 'unsafe-inline';");
+  return csp;
 }
 
 /** Small caches keyed by path, invalidated by mtime+size, so a redeploy into the same root is picked up. */
@@ -222,7 +229,7 @@ export function resolveStatic(root: string, urlPath: string, o: StaticOptions = 
   let csp = CSP;
   if (ext === ".html") {
     try {
-      csp = cspFor(documentHashes(rootReal, real, stat));
+      csp = cspFor(documentHashes(rootReal, real, stat), { styleAttributes: isStaticExport(rootReal) });
     } catch {
       csp = CSP; // unreadable document: the base policy, never a looser one
     }
