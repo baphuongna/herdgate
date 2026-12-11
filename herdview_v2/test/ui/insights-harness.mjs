@@ -16,14 +16,15 @@ export const snapshot = {
   layouts: [{ workspace_id: "w1", tab_id: "t1", area: { x: 0, y: 0, width: 100, height: 40 }, panes: [{ pane_id: "w1:p1", focused: true, rect: { x: 0, y: 0, width: 100, height: 40 } }], splits: [] }],
 };
 
-/** An app whose Herdr TUI answers `session.snapshot` and whatever `answer(method, params)` returns for the rest. */
-export const startInsights = (answer, scope = "act") => startApp({
+/** An app whose Herdr TUI answers `session.snapshot` and whatever `answer(method, params)` returns for the rest.
+ *  `hold.promise`, when set, holds every `session.snapshot` answer until it settles (D14: the skeleton frame). */
+export const startInsights = (answer, scope = "act", hold = { promise: null }) => startApp({
   fixture: "fake", scope,
   seed: (hc) => { hc.online = false; },
   seedTui: (tui) => {
     tui.nativeTerminal = true;
     tui.rpcHandler = (method, params) => {
-      if (method === "session.snapshot") return { snapshot };
+      if (method === "session.snapshot") return hold.promise ? hold.promise.then(() => ({ snapshot })) : { snapshot };
       if (method === "pane.read") return { text: "$ " };
       return answer(method, params);
     };

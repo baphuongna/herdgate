@@ -347,3 +347,78 @@ Still open:
   state-reset cases and the unticked boxes listed above. Switching v1 to v2 is still not recommended (memo item 9).
 - **Push:** nothing pushed.
 
+### 2026-12-11 — the small state resets, the unticked boxes, and a verifier hole (branch `hv2/backlog`)
+
+Closes two "Technical, small" open items. Linux, Herdr 0.9.5, hc 0.1.21, Firefox 152. Every suite named below was run
+with `cd herdview_v2 && FIREFOX_BIN=/usr/bin/firefox HV_HC_BIN=hc node scripts/verify.mjs --out <dir> --only <suites>
+--concurrency 1` (plus `--real` for the real ones).
+
+**Verifier hole, found first and fixed (`test/helpers.ts`).** Next, loaded in the suite's own process by `createApp`,
+installs `uncaughtException` and `unhandledRejection` listeners that log the error and keep the process alive. A suite's
+failed top-level `assert` is exactly that error, so the suite printed the failure, closed its browser in `finally` and
+exited 0, and `verify.mjs` reported **pass**. Seen first when the new assertions below failed on the unfixed code and
+the report still said pass. `startApp` and `startRealApp` now add listeners that set `process.exitCode = 1`. Every
+browser-suite "pass" recorded before this commit is therefore unproven. A full fake run after the fix
+(`verify.mjs --concurrency 1`, all 32 fake suites): 30 pass, 2 fail, both failures pre-existing and hidden by the hole:
+- `shell-contrast`: four `SPAN "0"` at 10 px in the shell frame, at 1440 in dark and light (below the 11 px floor).
+  Not touched here.
+- `workbench-frame`: needs v1's `herdview/dist` built (it compares v1 and v2 side by side), and this worktree has none.
+  Environment, not a product failure.
+
+**The state resets: each cause, fix and test.** Each test failed on the unfixed code (the failure printed below) and
+passes with the fix.
+- `TerminalView` find query. The split (73c91f04) moved `query` into `FindBar`, which mounts only while the bar is
+  open (and not while the hello has no stream ids). Closing the bar with Escape or × and opening it again with Mod+F
+  lost the query. Fix: `query` lives in `useFindToggle` (TerminalView), and the bar takes it as props. Test: `workbench`
+  types "needle", Escape, Mod+F, and asserts the field still says "needle" (unfixed: `'' !== 'needle'`).
+- `SubagentDetail` fold and brief. The split (ff44fa95) moved `fold` into `DetailFolds`, which mounts only while
+  the worker has a request, and `brief` into `SendForm`, which mounts only while `send` is allowed (status idle or
+  done, act scope). Between two requests, while a worker is busy with no request, both unmounted: the fold went back
+  to Evidence and the typed brief was lost. Fix: both are `SubagentDetail` state passed down. Test: `s4-agents` step 5b
+  opens Handoffs and types a brief, then the fake `agents.list` turns the worker `working` with `request: null` and back
+  (the 5 s poll), and asserts both survive (unfixed: `{ brief: '', handoffsOpen: false }`).
+- `DecisionPanel` own answer. The split (ff44fa95) moved `own` into `DecisionCard`. The real case is wider than the
+  split: an hc resync (`events_lost`) empties the inbox for a moment, so `InboxBody` draws an empty state and the whole
+  `DecisionPanel` unmounts, not only the card. Pre-split, `own` lived in the panel and was lost the same way. Fix: `own`
+  lives in `AgentsScreen`, which stays mounted. Test: `decision-card` types an own answer, the fake hc's pane stops
+  waiting and starts again, each time with `events_lost`, and asserts the text survives and nothing was sent (unfixed:
+  `'' !== 'my own answer'`).
+
+**Boxes.**
+- Ticket 08, diff proof: the box was already ticked, with "only the head path has a browser assertion". `evidence`
+  now asserts each state. Head: the pinned base and candidate are named, with no dirt and no cut said. Dirty: the
+  report's `tree.dirtyAtEnd` is said (`agents-diff-dirty`) and the range is still drawn. Full: all 204 lines of a long
+  patch are drawn in order, and the host's cut is said (`agents-diff-truncated`). Changed: the host answers for
+  another pair, which is refused as an alert with no patch drawn. Testids appended: `agents.diffDirty`, `diffTruncated`,
+  `diffLines`. Shot `08-shots/evidence-dirty-full-1440-dark.png`. `evidence`: pass.
+- Ticket 09, Overview and Activity on a real fleet: **ticked**. New `insights-real` (`fixture: "real"`) runs over the
+  `--real` fixture. It creates two Herdr panes and reports one `blocked` and one `working` with `herdr pane
+  report-agent`. Overview's panes, needs-you and running equal what the Herdr and hc sockets hold. Activity lists one
+  row per real pane id with its lane. Both follow a pane Herdr closes, without a reload. `insights-real`: pass, twice.
+  **Product bug found and fixed on the way:** Herdr 0.9.5 pushes session events with an underscore (`pane_closed`,
+  `workspace_created`, `layout_updated`), not the dotted names it is subscribed by. Neither the session's
+  `STRUCTURAL.tui` nor the adapter's own `pane.created`/`pane.closed` check matched them, so **no change made outside
+  the page re-listed the inventory**: a pane an agent or the TUI opened or closed stayed as it was until something
+  else refreshed. v1's `session.ts` has the same regex, so v1 is most likely affected too (not checked). Fix:
+  `adapter/tui-backend.ts` `dottedEventType`, with a unit test in `tui-backend.test.ts` using the line Herdr really
+  sent. Re-run after the fix: `terminal-real`, `terminal-native`, `terminal-pi`, `insights-real` all pass
+  (`terminal-native` failed once at load average about 7 and passed on its rerun and in the next full real run).
+  `Stat` now carries `data-value`: the base card draws the number twice (visible and for screen readers), so its
+  text reads "22" for 2.
+- Ticket 09, D14: **not ticked**. `insights-screen` now catches each frame. The skeleton holds while the snapshot is
+  held back. Live data replaces it. Losing the connection (the bridge cutting every reconnect) keeps the confirmed
+  count under the `insights-stale` banner. The banner leaves when the connection is back. Not built: "the cached fleet"
+  *before* live data on a fresh load. Nothing persists the Insights fleet, so a reload with no connection is a
+  skeleton (spec story 14).
+  Shot `09-shots/insights-stale-1440-dark.png`.
+
+Tests: `npm test` 1385 tests, 1384 pass, 0 fail, 1 skipped. `npm run typecheck` passes. Regenerated pre-existing PNGs
+were restored; only the four new shots are added.
+
+Left open:
+- `shell-contrast` 10 px "0" spans and the `workbench-frame` v1 build (above).
+- On an `events_lost` resync the inbox drops every row for a moment (the cause of the decision-card reset). The text now
+  survives, but the empty flash is still there.
+- A WebSocket that never opens (Firefox holds a refused connection) ends in the transport's hello timeout, which is final
+  `offline` with no retry. The page then needs a reload. Seen while writing the D14 test; not changed.
+- D14's cached fleet on a fresh load (above). The O2 heap and the prefetch cost are unchanged.

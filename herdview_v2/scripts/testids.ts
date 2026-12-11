@@ -428,6 +428,10 @@ export const TESTID = {
     releaseRow: "agents-release-row",
     releaseDetail: "agents-release-detail",
     releaseStep: "agents-release-step",
+    /** Diff proof notes (ticket 12 open item: the dirty and full states get a browser assertion). */
+    diffDirty: "agents-diff-dirty",
+    diffTruncated: "agents-diff-truncated",
+    diffLines: "agents-diff-lines",
   },
 } as const;
 
