@@ -9,6 +9,9 @@ const exporting = process.env["HERDVIEW_V2_EXPORT"] === "1";
 const nextConfig: NextConfig = {
   // The Gateway build (O7) is a second, static build of the same pages.
   ...(exporting ? { output: "export" as const, distDir: "out-next" } : {}),
+  // `*.live.ts` is a request-time route (the Catalog's vendor source, `force-dynamic`): the server build serves it, the
+  // static export leaves it out, since `output: "export"` refuses a dynamic route and the Gateway has no server to run it.
+  pageExtensions: exporting ? ["tsx", "ts"] : ["tsx", "ts", "live.ts"],
   // The build version (v1: vite `define` __HV_VERSION__): inlined at build time, read by ticket 09's About.
   env: { NEXT_PUBLIC_HV_VERSION: process.env["HV_BUILD_VERSION"] ?? "0.0.1" },
   // `/machines/<any id>` is served by the one prerendered `/machines/_` document (src/app/machines/[id]/page.tsx),

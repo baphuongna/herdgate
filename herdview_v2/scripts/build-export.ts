@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { writeCspHashes } from "./postbuild-csp-hashes.mjs";
 import { writeLangBoot } from "./postbuild-lang-boot.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
@@ -20,3 +21,9 @@ const outDir = join(root, "out-next");
 const viChunk = writeLangBoot({ nextDir: join(outDir, "_next"), outFile: join(outDir, "lang-boot.js") });
 if (!existsSync(join(outDir, viChunk))) throw new Error(`export: lang-boot.js preloads ${viChunk}, which is not in out-next`);
 console.log(`export: lang-boot preloads ${viChunk}`);
+
+// O9 for the export: the Gateway (src/cloud/static.ts) reads out-next/csp-hashes.json for each document's inline-script
+// hashes. Written after lang-boot, so no document changes after it is hashed.
+const hashed = writeCspHashes({ appDir: outDir, outFile: join(outDir, "csp-hashes.json") });
+console.log(`export: csp-hashes.json for ${Object.keys(hashed).length} documents`);
+
