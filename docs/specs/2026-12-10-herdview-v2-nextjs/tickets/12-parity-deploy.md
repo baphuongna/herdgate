@@ -43,12 +43,17 @@ conditions, and nothing else counts:
 
 ### Performance, as a floor not a goal
 
-- [ ] INP gate (`test/perf/fleet-inp.mjs`) run; numbers beside the v1 baseline — OPEN (Linux, doable here): never run
-- [ ] heap/PSS gate run — `test/perf/chrome.mjs` `page.heap()` for the page (there is no
+- [x] INP gate (`test/perf/fleet-inp.mjs`) run; numbers beside the v1 baseline — done 2026-12-11 on Linux, Chrome, fleet
+      4×250 (1 000 panes), 30 samples × 3 sessions, 27/27 integrity gates: every p75 under the 200 ms budget, 0 samples
+      over 200 ms. Table and raw path in the 2026-12-11 "fleet INP measured" entry below
+- [x] heap/PSS gate run — `test/perf/chrome.mjs` `page.heap()` for the page (there is no
       `heap.mjs`), `PSS` from `/proc/<pid>/smaps_rollup` for the server; memory of the custom server with Next inside written down [O2]
-      — OPEN (Linux, doable here): page heap measured (3.69 MB vs v1 3.33 MB); server PSS not measured, Windows working set only
+      — done 2026-12-11 (Linux): page heap in the 2026-12-11 heap entry; server PSS measured v1 against v2 on the same
+      machine with `test/perf/pss.mjs`. **O2 for the server is missed**: 2.02–2.17× v1 over three valid runs, stop line 2×
 - [ ] **O2 budget held:** per-route first-load JS, LCP, INP and page heap each no worse than v1's
-      numbers in `tickets/01-budget.md`; server `PSS` under 2× v1 — OPEN until INP and PSS are in
+      numbers in `tickets/01-budget.md`; server `PSS` under 2× v1 — OPEN: INP holds on every interaction (below);
+      first-load JS holds on 3 routes, heap is over on repeat visits by design (the 2026-12-11 heap entry),
+      server PSS is over: 2.02–2.17× v1 against the 2× stop line (the 2026-12-11 server PSS entry)
 - [x] initial JS transferred, ours vs theirs; a >15 % regression is a finding, not a rounding error
 - [x] build wall-clock, both bundlers, both numbers in the commit
 
@@ -134,6 +139,7 @@ Budget against v1 (v1 on 7474, v2 on 7475, same machine, backends empty):
 | Click event | 16 ms | 24 ms | worse, small |
 | Page heap | 3.3 MB | 5.84 MB (+77 %) | over O2 |
 | Server working set | 83.3 MB | 126.2 MB (1.51x) | under 2x (working set, not PSS) |
+| Server Pss, 60 s idle, no backend (Linux, 3 runs) | 51.2–55.1 MiB | 108.5–111.1 MiB | **2.02–2.17× — over O2** (2026-12-11 server PSS entry) |
 | Build | 9.6 s | 32.5 s | recorded |
 
 First-load JS was 400.5 KB on /agents, /catalog, /insights and /workbench. The lead that "xterm is in the initial scripts" was
@@ -776,3 +782,81 @@ so injected CSS can neither run code nor load from another origin. Root `node --
 test/web.test.ts test/web-admin.test.ts`: 35 pass. `verify.mjs --only cloud,fleet`: pass; `cloud` now asserts 0 CSP
 violations, all three xterm sheets carrying rules, ANSI red drawn in colour (`rgb(255, 123, 112)` against the plain
 `rgb(228, 220, 207)`) and a filled cursor, through the real Gateway. Shots `cloud-terminal-{1440,390}` retaken.
+
+### 2026-12-11 — fleet INP measured on v2 (Linux, Chrome, 4×250, 27/27 gates)
+
+`herdview_v2/test/perf/fleet-inp.mjs` was a byte copy of v1's lane, pointed at v1's DOM (`s5-tree`, `x4-machine-row`,
+"Filter panes", "Primary view"), none of which v2 has. Rewritten for v2's DOM through `scripts/testids.ts`: four hosts ×
+250 synthetic TUI panes behind one loopback Gate, the page loaded from the Gateway's own export (`out-next`), the
+interactions (a) one character into the Agents search, (b) a lane button, (c) a pane row in the Explorer, (d) a view
+switch through a real nav link, both directions. A sample is the largest `PerformanceEventTiming` duration among the
+entries of one `interactionId`; a gesture with no entry is recorded 16 ms and counted apart, never as a fast input.
+`--fleet 4x250 --samples 30 --sessions 3`, loadavg 0.75–1.39, Chrome `--password-store=basic`; raw `/tmp/hv2-inp-4x250/`.
+Re-run at 18:31 on the committed file, after a one-line debug removal: 27/27, every p75 within 8 ms of the table
+(lane 104, the rest identical); raw `/tmp/hv2-inp-4x250-final/`.
+
+| Interaction | p50 / p75 / p95 (ms) | max | n | > 200 ms | v1 p75 (same lane, `/tmp/hv1-inp-4x250`) | budget p75 ≤ 200 ms |
+|---|---|---|---|---|---|---|
+| type 1 char (Agents search) | 40 / 48 / 56 | 104 | 90 | 0 | 72 | PASS |
+| click a lane (Agents board) | 48 / 112 / 120 | 128 | 90 | 0 | — | PASS |
+| click a pane row (Explorer) | 48 / 56 / 64 | 136 | 90 | 0 | 192 | PASS |
+| Agents → Machines | 80 / 88 / 88 | 96 | 45 | 0 | 128 | PASS |
+| Machines → Agents | 56 / 64 / 64 | 88 | 45 | 0 | **616 (missed)** | PASS |
+
+Every interaction is under the budget and under v1's number. v1's one miss (Machines → Workbench, 616 ms p75) has no
+counterpart in v2: the view switch costs 64–88 ms in both directions. Rail check, 10 s of 5 frames/s into the open pane,
+155 pane mutations: **0 mutations outside the pane's own row**, in all three sessions, with the positive control
+(collapse + reopen a host row) moving the counter 4–6 times each time. Longtask per session 4.5–4.8 s: that is the
+initial draw of 1 000 tree rows and 1 000 agent cards, before any interaction, and is not part of an INP sample.
+
+What the lane refuses to pass, and why each is a way a perf table can lie: a gesture whose events never reached the page
+(`received = 0`) would score 16 ms and look like the fastest possible input; a rail whose log never reached the pane would
+score zero mutations and look like a rail that never repaints; an observer that cannot see a host row collapse cannot
+see anything. Each is a named gate (`inpChecks`); a failed run writes its raw file and exits 3.
+
+Three findings on the way, each measured: (1) the core attaches a TUI pane only for an `act` device and only under the id
+shape `tui:w…:p…` (`adapter/core.ts` attach.open, `core.ts:459`), the shape a real Herdr reports — a `read` device gets
+`native_pane_unavailable`, so the fleet pairs as `act`; (2) the three "inline style" console errors every fleet run
+showed came from the lane's own storage-priming page, not the app: it first loads `/icon-192.png` to write localStorage,
+the Gateway gives a non-HTML response the base CSP (`src/cloud/static.ts:232` opens `style-src-attr` for `.html` only —
+measured: `/agents` has it, `/icon-192.png` does not), and Chrome wraps a lone image in a document with inline styles.
+The app's documents carry 0 violations (`cloud` asserts it). An earlier version of this entry blamed xterm under a
+`read` device; that was written without checking and is retracted; (3) `data-mount`
+counts mounts as a string, so `"0"` is truthy — the lane now waits for `> 0`.
+
+Not verified: INP on a real device (phone), INP with a terminal streaming (frames during a click), and the catalog route.
+
+### 2026-12-11 — server PSS measured, v1 against v2 on one machine (Linux): O2 missed at 2.02–2.17×
+
+`herdview_v2/test/perf/pss.mjs`: both bridges started from the checkout with no backend (`HERDVIEW_BACKENDS=""`, as
+`scripts/budget.mjs` does), v1 on 7474 and v2 on 7475, each answered `GET /` 200 before the clock, `Pss:` of
+`/proc/<pid>/smaps_rollup` after 60 s idle, read twice 5 s apart. The Windows working set in the table above (80.0 MB)
+is not this number and stays as what it is. 12 integrity gates: served, pid identified by cmdline **and cwd** (v1 and v2
+share the cmdline `node server/main.ts`, so the cmdline alone cannot tell them apart), same pid twice, alive after the
+reading, two readings within 1 MiB. The O2 verdict is a line in the report, not a gate, as v1's `heap.mjs` does it.
+
+| Run (2026-12-11) | Window | v1 | v2 | v2 / v1 | usable |
+|---|---|---|---|---|---|
+| 17:59, 10 s idle | v1 + v2 | 53.1 | 109.5 | 2.06× | yes |
+| 18:03, 60 s idle | v1 + v2 | 51.2 | 111.1 | 2.17× | yes |
+| 18:10, 60 s idle | v1 + v2 + Next alone, concurrent | 55.1 | 98.9 | 1.79× | **no** — see below |
+| 18:13, 60 s idle | v1 + v2, then Next alone after both exited | 53.6 | 108.5 | 2.02× | yes |
+
+**O2 for the server: missed**, close to the line and consistent — every valid run is at or over 2×. Raw: `/tmp/hv2-pss/`.
+
+**What the 60 MiB is.** `--next-only` starts the same Next build behind a bare `http.createServer` (no bridge, no
+adapter, no CSP, no shell files): 75.1 MiB, **1.4× the whole of v1** with no herdgate code in it. v2 minus that is
+33.4 MiB (31 % of v2): the bridge, the adapter core, the shell-file handling and the CSP. So about seven tenths of the
+excess is the framework's runtime, three tenths ours.
+
+**The 18:10 run is not evidence, and why the lane changed.** With Next alone present in the same window v2 read 98.9
+and Next alone 62.4; alone in its own window Next alone read 75.1 and v2 108.5. PSS splits a shared page among its
+sharers, so a second process mapping Next's files took a share of v2's pages — the decomposition was lowering the
+number it was meant to explain. Next alone now runs only after v1 and v2 have exited. The same sharing is why the
+absolute numbers depend on what else runs as node on the machine; the ratio does not, because v1 and v2 were always
+measured together in one window.
+
+Not verified: PSS with a backend connected and a pane open (v1's `heap.mjs` measures "with one pane"); anything on
+Windows (`/proc` absent); whether a leaner Next output (`output: "standalone"`) changes the framework's share. Whether
+a 2.0× server at idle is worth optimising, or the stop line should move for a framework that brings routing, SSR and the
+export build with it, is the owner's call — this entry only puts the number down.

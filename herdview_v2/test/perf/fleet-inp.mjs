@@ -1,22 +1,31 @@
-// INP on a large fleet (O8-3f): four synthetic Herdr hosts of 250 panes each (1 000 panes) behind one
-// loopback Cloud Gate, driven by a private headless Chrome over CDP (./chrome.mjs). The interactions
-// are the ones the SDD's budget names — a character typed into the Explorer's filter field, a pane row
-// clicked in the rail, a host row collapsed/expanded, the view switched Explorer ↔ Machines — and every
-// sample is the `duration` of the `PerformanceEventTiming` entry the browser itself emits for that
-// event (16 ms, counted apart, when the browser emits none: below its threshold).
+// INP on a large fleet for herdview_v2 (ticket 12, O2): the same four jobs as v1's lane (herdview/test/perf/fleet-inp.mjs)
+// on v2's own DOM, through scripts/testids.ts. Nothing is read from v1's UI.
 //
-// Read-only on the app: no product file is touched, nothing is written to `herdview/dist`, and the
-// fixture is synthetic — each host answers `session.snapshot` from one table and `pane.read` from one
-// line, exactly like test/ui/fleet-firefox.mjs's `coreOf`. The Gate is the loopback fixture of
-// test/fixtures/cloud-local.ts; the four devices are paired through its own `pair.begin` with the
-// fixture account token (captured from `loadOwner`, never printed, never stored outside the throwaway
-// Chrome profile) and the page boots the fleet from those saved devices.
+// The fleet is synthetic: `--fleet 4x250` → four Herdr TUI hosts of 250 panes each (1 000 panes) behind one loopback
+// Cloud Gate (`test/fixtures/cloud-local.ts`), each host a `HerdviewCore` over a `FakeBackend("tui")` whose snapshot
+// and pane reads come from one table, paired as devices through the Gate's own `pair.begin`. The page boots the fleet
+// from those saved devices (`herdview.cloud.device.v1:*` in localStorage).
 //
-//   node test/perf/fleet-inp.mjs <build-dir> [--fleet 4x250] [--samples 30] [--sessions 3] [--out <dir>]
-//   node test/perf/fleet-inp.mjs <build-dir> --fleet 1x50 --samples 2 --sessions 1   # smoke
+// The interactions, and why each is here:
+//   (a) typing one character into the Agents board's search field — the board re-filters 1 000 cards on every keystroke;
+//   (b) a lane button on the Agents board — the visible set narrows to one lane;
+//   (c) a pane row in the Explorer tree — opens the pane in the Workbench (the next host's pane replaces the frame);
+//   (d) the view switch via a real nav link: Agents → Machines (mounts the fleet view) and back (remounts Agents).
+// Every sample is the `duration` of the `PerformanceEventTiming` entry the browser emits for that gesture: the LARGEST
+// duration among the entries that share one `interactionId` (a key press is keydown/keypress/beforeinput/input/keyup
+// on one id; the work sits in keydown/input, keyup is the cheap entry of the same gesture — v1 measured the gap at
+// 40 vs 72 ms p75). A sample with no entry is 16 ms, counted apart: below the browser's threshold, not silence.
 //
-// raw.json gets `profile.browser`, `profile.fleet`, `loadavg` per session and `targets.inp`; summary.md
-// carries the per-type percentiles against the budget (INP p75 ≤ 200 ms) and the rail's mutation count.
+//   HV_CHROME_BIN=... node test/perf/fleet-inp.mjs <export-dir> [--fleet 4x250] [--samples 30] [--sessions 3] [--out <dir>]
+//   node test/perf/fleet-inp.mjs out-next --fleet 1x50 --samples 4 --sessions 1   # smoke
+//
+// The first argument is the directory of a static export (`out-next`, made by `scripts/build-export.ts`): the lane's
+// loopback Gateway serves it (`localCloud(webRoot)`), so the page comes from the Gateway's own CSP, as `cloud` and
+// `fleet` load it. The lane never builds the app: run `node scripts/build-export.ts` first.
+//
+// raw.json gets `profile.browser`, `profile.fleet`, `loadavg` per session and `targets.inp`; summary.md carries the
+// per-type percentiles against the budget (INP p75 ≤ 200 ms). `finish()` runs the integrity gates: a run whose
+// gestures never reached the page, or whose rail check could not run, exits 3 and proves nothing.
 
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -26,14 +35,23 @@ import { FakeBackend } from "../helpers.ts";
 import { localCloud } from "../fixtures/cloud-local.ts";
 import { chrome } from "./chrome.mjs";
 import { finish } from "./gates.mjs";
+import { TESTID } from "../../scripts/testids.ts";
 
 const loadavg = () => { try { return readFileSync("/proc/loadavg", "utf8").trim(); } catch { return null; } };
 
-/** One host whose Herdr TUI reports `panes` panes in one Space and one tab; every read answers from this table. */
-export function syntheticHost(tag, label, panes) {
+/** One host whose Herdr TUI reports `panes` panes in one Space and one tab; every read answers from this table.
+ *  `nativeTerminal` is on, so a pane opened in the Workbench attaches through `openAttach` and the test can push
+ *  frames into the stream (`backend.streamOf(device, terminal).push(bytes)`) — the path a real Herdr takes. The core
+ *  attaches a TUI pane only under the id shape `tui:<workspace>:<pane>` with `w…`/`p…` and for an `act` device
+ *  (adapter/core.ts attach.open), the shape a real Herdr reports (`pane_id: "wR:p1"`, test/fixtures/tui-snapshot.ts), so
+ *  host `i` gets workspace `w<i>` and panes `w<i>:p<n>`: `tui:w0:p7`.
+ */
+export function syntheticHost(index, label, panes) {
+  const tag = `w${index}`;
   const tui = new FakeBackend("tui");
+  tui.nativeTerminal = true;
   const rpc = tui.rpc.bind(tui);
-  const all = panes.map((pane, index) => ({ ...pane, workspace_id: `${tag}w`, tab_id: `${tag}t` }));
+  const all = panes.map((pane, i) => ({ ...pane, workspace_id: tag, tab_id: `${tag}:t`, pane_id: `${tag}:p${i}` }));
   const log = { text: `[${tag}] boot\r\n$ ` };
   const state = { snapshotReads: 0, paneReads: 0, log };
   tui.rpc = (method, params, scope) => {
@@ -41,19 +59,18 @@ export function syntheticHost(tag, label, panes) {
     if (method === "session.snapshot") {
       state.snapshotReads++;
       tui.rpcResult = { snapshot: {
-        focused_pane_id: all[0]?.pane_id, panes: all, workspaces: [{ workspace_id: `${tag}w`, label }],
-        tabs: [{ workspace_id: `${tag}w`, tab_id: `${tag}t`, label: `${tag} tab` }],
+        focused_pane_id: all[0]?.pane_id, panes: all, workspaces: [{ workspace_id: tag, label }],
+        tabs: [{ workspace_id: tag, tab_id: `${tag}:t`, label: `${tag} tab` }],
       } };
     } else if (method === "pane.read") {
       state.paneReads++;
-      // One pane of the host carries the "log": its text is what the test flips 5 times a second.
       tui.rpcResult = params?.pane_id === all[0]?.pane_id ? { text: log.text } : { text: `[${tag}] ${params?.pane_id ?? ""}\r\n$ ` };
     } else if (method === "terminal.list") {
       tui.rpcResult = { terminals: [] };
     } else tui.rpcResult = {};
     return rpc(method, params, scope);
   };
-  return { tag, core: new HerdviewCore({ backends: [tui] }), state, panes: all };
+  return { tag, core: new HerdviewCore({ backends: [tui] }), backend: tui, state, panes: all };
 }
 
 /** `--fleet 4x250` → 4 hosts × 250 panes; `1x50` → the comparison size. */
@@ -67,12 +84,10 @@ export function parseFleet(spec) {
 }
 
 /**
- * Pair `count` devices on the fixture Gate, one per room, over the Gate's own websocket protocol
- * (`hello` with the account token, then `pair.begin`), the same grant the app's connection dialog
- * gets. The owner token comes straight from the fixture (`loadOwner`) — this function never logs,
- * returns or writes it; only the device secrets go into the throwaway Chrome profile that uses them.
+ * Pair `count` devices on the fixture Gate, one per room, over the Gate's own websocket protocol, the same grant
+ * the connection dialog gets. The owner token comes from the fixture (`loadOwner`) and never leaves this function.
  */
-async function pairDevices(cloud, rooms, { scope = "read" } = {}) {
+export async function pairDevices(cloud, rooms, { scope = "read" } = {}) {
   let owner = null;
   cloud.loadOwner({ start(token) { owner = token; } });
   if (!owner) throw new Error("the loopback Gate did not hand its account token to loadOwner");
@@ -101,7 +116,7 @@ async function pairDevices(cloud, rooms, { scope = "read" } = {}) {
 }
 
 /** The saved-device entries the fleet boots from (src/lib/client/cloudCredentials.ts `remember`). */
-function deviceEntry(device) {
+export function deviceEntry(device) {
   const gate = new URL(device.gate).href;
   return {
     key: `herdview.cloud.device.v1:${encodeURIComponent(gate)}:${encodeURIComponent(device.id)}`,
@@ -109,31 +124,26 @@ function deviceEntry(device) {
   };
 }
 
-/** Write the devices (and the first-run flags) on the app's origin, then load the app itself. The URL
- *  carries no `?offline`: that flag turns the cloud doors off (the suite would measure an empty rail). */
-async function openFleet(page, cloud, devices) {
-  await page.navigate(`${cloud.base}/icon-192.png`); // an image document: storage is writable, no app boots
-  await page.eval((entries, gate) => {
+/** Write the devices (and the first-run flags) on the app's origin, then load the app itself. */
+export async function openFleet(page, origin, devices) {
+  await page.navigate(`${origin}/icon-192.png`); // an image document: storage is writable, no app boots
+  await page.eval((entries) => {
     for (const { key, value } of entries) localStorage.setItem(key, value);
     localStorage.setItem("herdview.pref.s8.guideDone", "true");
     localStorage.setItem("herdview.pref.s8.tipsDone", "true");
     return localStorage.length > 0 && !document.querySelector("script");
-  }, devices.map(deviceEntry), cloud.base);
-  await page.navigate(`${cloud.base}/`);
+  }, devices.map(deviceEntry));
+  await page.navigate(`${origin}/agents`);
   return page;
 }
-
-/** The in-page observer: every PerformanceEventTiming entry in arrival order, plus long tasks, plus a
- *  count of the real events the page received (so a zero-entry sample reads as "fast", not as silence). */
+/** The in-page observer: every PerformanceEventTiming entry in arrival order, plus long tasks, plus a count of the real
+ *  events the page received (so a zero-entry sample reads as "fast", not as silence). */
 const INSTALL = () => {
   if (window.__inp) return true;
-  const state = { e: [], n: 0, longtask: 0, supported: null, mo: null };
+  const state = { e: [], n: 0, longtask: 0, supported: null };
   try {
     new PerformanceObserver((list) => {
       for (const entry of list.getEntries()) {
-        // The interactionId is what ties the entries of one gesture together: a key press produces
-        // keydown/keypress/beforeinput/input/keyup with one shared id, and the cost a user feels is the
-        // slowest of them, not the one that happens to be called `keyup`.
         state.e.push({ name: entry.name, duration: entry.duration, startTime: entry.startTime, interactionId: entry.interactionId ?? 0 });
         state.n++;
       }
@@ -142,44 +152,14 @@ const INSTALL = () => {
   } catch (error) { state.supported = String(error); }
   try {
     new PerformanceObserver((list) => { for (const entry of list.getEntries()) state.longtask += entry.duration; }).observe({ entryTypes: ["longtask"] });
-  } catch { /* no longtask support: lastEvent stays null */ }
-  // The page's own event count: a sample with no entry is "below 16 ms", not "nothing happened".
+  } catch { /* no longtask support */ }
   state.counts = { pointerdown: 0, pointerup: 0, click: 0, keydown: 0, keypress: 0, keyup: 0, beforeinput: 0, input: 0 };
   for (const type of Object.keys(state.counts)) window.addEventListener(type, () => { state.counts[type]++; }, { capture: true, passive: true });
-  window.__inp = {
-    state,
-    reset: () => { state.longtask = 0; },
-    /** Mutations under the rail, grouped by the row they happen in: the log test's whole evidence. */
-    watchRail: () => {
-      const root = document.querySelector('[data-testid="x4-explorer"]');
-      if (!root) return false;
-      state.mo?.disconnect();
-      state.muts = [];
-      state.mo = new MutationObserver((records) => {
-        for (const record of records) {
-          const el = record.target.nodeType === 1 ? record.target : record.target.parentElement;
-          const row = el?.closest?.('[role="treeitem"], [data-testid="x4-machine-row"]');
-          state.muts.push({ type: record.type, attr: record.attributeName ?? null, inRow: row?.getAttribute("data-id") ?? row?.textContent?.slice(0, 24) ?? null });
-        }
-      });
-      state.mo.observe(root, { childList: true, subtree: true, attributes: true, characterData: true });
-      return true;
-    },
-    /** The same counter on the pane's own body: the positive control for `watchRail`'s zero. */
-    watchPane: () => {
-      const body = document.querySelector(".hv-pane .xterm-rows");
-      if (!body) return false;
-      state.paneMuts = 0;
-      state.paneText = [];
-      state.paneMo = new MutationObserver(() => { state.paneMuts++; });
-      state.paneMo.observe(body, { childList: true, subtree: true, characterData: true });
-      return true;
-    },
-  };
+  window.__inp = { state, reset: () => { state.longtask = 0; } };
   return true;
 };
 
-/** p50 only at n ≥ 5, p75 at n ≥ 5, p95 at n ≥ 20 — nearest-rank, as README.md defines it. */
+/** p50 only at n ≥ 5, p75 at n ≥ 5, p95 at n ≥ 20 — nearest-rank, as v1's README defines it. */
 export function percentiles(values) {
   const v = values.filter((x) => Number.isFinite(x)).sort((a, b) => a - b);
   if (!v.length) return null;
@@ -187,262 +167,223 @@ export function percentiles(values) {
   return { n: v.length, p50: Math.round(pick(0.5) * 10) / 10, p75: Math.round(pick(0.75) * 10) / 10, p95: Math.round(pick(0.95) * 10) / 10, max: Math.round(v[v.length - 1] * 10) / 10, samples: v.map((x) => Math.round(x * 10) / 10) };
 }
 
-/** The entries one gesture can produce, the families the sample is the max over. */
 const KEY_EVENTS = ["keydown", "keypress", "beforeinput", "input", "keyup"];
 const CLICK_EVENTS = ["pointerdown", "pointerup", "click"];
+const id = (value) => `[data-testid="${value}"]`;
+const A = TESTID.agents, S = TESTID.shell, X = TESTID.explorer;
 
-const FILTER_BUTTON = 'button[aria-label="Filter panes"]';
-const SEARCH_FIELD = 'input[aria-label="Filter panes"]';
+/** One sample: the largest duration among the entries of one gesture (one interactionId). */
+async function take(page, events, send) {
+  const from = await page.eval(() => window.__inp.state.n);
+  const countsFrom = await page.eval((names) => Object.fromEntries(names.map((n) => [n, window.__inp.state.counts[n] ?? 0])), events);
+  const t0 = Date.now();
+  await send();
+  const terminal = events[events.length - 1];
+  let lastCount = -1;
+  let quietSince = null;
+  for (;;) {
+    const state = await page.eval((names) => ({ entries: window.__inp.state.e.length, counts: Object.fromEntries(names.map((n) => [n, window.__inp.state.counts[n] ?? 0])) }), events);
+    const ended = state.counts[terminal] > (countsFrom[terminal] ?? 0);
+    if (state.entries === lastCount) quietSince ??= Date.now();
+    else { quietSince = null; lastCount = state.entries; }
+    const settled = ended && quietSince !== null && Date.now() - quietSince >= 120;
+    if (settled || Date.now() - t0 > 2000) {
+      const window_ = await page.eval((index, names) => {
+        const list = window.__inp.state.e;
+        const byId = new Map();
+        const byName = {};
+        for (let i = index; i < list.length; i++) {
+          const entry = list[i];
+          if (!names.includes(entry.name)) continue;
+          if (byName[entry.name] == null || entry.duration > byName[entry.name]) byName[entry.name] = entry.duration;
+          if (!entry.interactionId) continue;
+          const seen = byId.get(entry.interactionId);
+          if (!seen || entry.duration > seen.duration) byId.set(entry.interactionId, entry);
+        }
+        return { groups: [...byId.values()].map((hit) => ({ duration: hit.duration, eventName: hit.name, interactionId: hit.interactionId })), byName };
+      }, from, events);
+      const received = events.reduce((total, n) => total + ((state.counts[n] ?? 0) - (countsFrom[n] ?? 0)), 0);
+      const counts = Object.fromEntries(events.map((n) => [n, (state.counts[n] ?? 0) - (countsFrom[n] ?? 0)]));
+      if (window_.groups.length) {
+        const mine = window_.groups.length === 1 ? window_.groups[0] : (window_.groups.find((hit) => hit.eventName === terminal) ?? window_.groups.reduce((a, b) => (b.duration > a.duration ? b : a)));
+        if (!settled) mine.split = `window did not settle in 2 s (${window_.groups.length} interactionIds)`;
+        return {
+          duration: Math.round(mine.duration * 10) / 10, slowest: mine.eventName,
+          byEntry: Object.fromEntries(Object.entries(window_.byName).map(([n, d]) => [n, Math.round(d * 10) / 10])),
+          entries: window_.groups.length, interactionId: mine.interactionId, received, counts, waited: Date.now() - t0,
+        };
+      }
+      return { duration: 16, belowThreshold: true, entries: 0, counts, byEntry: Object.fromEntries(Object.entries(window_.byName).map(([n, d]) => [n, Math.round(d * 10) / 10])), received, waited: Date.now() - t0 };
+    }
+    await delay(10);
+  }
+}
 
 /** One fleet of `hosts × panes` synthetic hosts, one Chrome page, the four interactions measured. */
-async function session(page, { hosts, panes, samples, base, statesByTag, log }) {
+async function session(page, { origin, hosts, panes, samples, log }) {
   const record = { fleet: `${hosts}x${panes}`, loadavg: loadavg(), started: new Date().toISOString() };
-  await page.navigate(`${base}/`);
+  await page.navigate(`${origin}/agents`);
   await page.until(INSTALL, "observer", 10_000);
-  // Every host's tree draws its panes: 4 hosts × 250 panes = 1 000 treeitems (and the hc root is dropped by `embedded`).
+  // The Explorer draws every host's panes: 4 hosts × 250 panes = 1 000 pane rows.
   const expected = hosts * panes;
-  // Pane rows plus one Space row per host; the local host's own tree draws whatever the fixture's core has.
-  const drew = await page.until((n) => document.querySelectorAll('[data-testid="s5-tree"] [role="treeitem"]').length >= n, `${expected} pane rows`, 60_000, expected).catch(() => null);
-  const rows = await page.eval(() => ({
-    treeitems: document.querySelectorAll('[data-testid="s5-tree"] [role="treeitem"]').length,
-    panes: document.querySelectorAll('[data-testid="s5-tree"] [role="treeitem"][data-id^="tui:"]').length,
-    spaces: document.querySelectorAll('[data-testid="s5-tree"] [role="treeitem"][data-id^="ws:"]').length,
-    machineRows: document.querySelectorAll('[data-testid="x4-machine-row"]').length,
-    trees: document.querySelectorAll('[data-testid="s5-tree"]').length,
-  }));
+  const drew = await page.until((sel) => document.querySelectorAll(`${sel} [role="treeitem"][data-id^="p:"]`).length >= 1, "pane rows in the Explorer", 60_000, id(X.tree)).catch(() => null);
+  const rows = await page.eval((sel) => ({
+    paneRows: document.querySelectorAll(`${sel} [role="treeitem"][data-id^="p:"]`).length,
+    spaceRows: document.querySelectorAll(`${sel} [role="treeitem"][data-id^="s:"]`).length,
+    machineRows: document.querySelectorAll(`${sel} [role="treeitem"][data-id^="m:"]`).length,
+    agentsCards: document.querySelectorAll('[data-testid="agents-row"]').length,
+  }), id(X.tree));
   record.rows = rows;
-  if (rows.panes < expected) record.missingPanes = `${rows.panes} of ${expected} pane rows`;
-  if (rows.spaces < hosts) record.missingSpaces = `${rows.spaces} of ${hosts} space rows`;
-  // The long tasks of building the rail belong to the mount, not to an interaction: keep them apart
-  // and start the interaction window from zero.
+  if (drew === null) record.missing = "no pane row was ever drawn in the Explorer";
+  if (rows.agentsCards < expected) record.missingAgents = `${rows.agentsCards} of ${expected} agent cards`;
   record.mountLongtaskMs = await page.eval(() => Math.round(window.__inp.state.longtask * 10) / 10);
   await page.eval(() => window.__inp.reset());
 
-  /**
-   * One sample = the **largest** duration among the PerformanceEventTiming entries that share one
-   * `interactionId`, for the gesture just sent. A key press is not its `keyup`: the input handler and the
-   * 1 000-row re-render sit in `keydown`/`input`, and taking `keyup` alone reports the cheapest entry of
-   * the gesture (measured here: keyup p75 48 vs keydown p75 72). A click likewise spans
-   * pointerdown/pointerup/click. The event that carried the max is kept in `slowest`, so the number can be
-   * read against the entry it came from.
-   *
-   * `events` is the family the gesture may produce; the sample's `received` is how many of those the page
-   * actually saw, so a 16 ms sample still distinguishes "fast" from "nothing happened".
-   */
-  const take = async (events, send) => {
-    const from = await page.eval(() => window.__inp.state.n);
-    const countsFrom = await page.eval((names) => Object.fromEntries(names.map((n) => [n, window.__inp.state.counts[n] ?? 0])), events);
-    const t0 = Date.now();
-    await send();
-    const family = new Set(events);
-    // The gesture's own end: `keyup` for a key press, `click` for a pointer press. Waiting for it is what
-    // keeps one gesture in one sample — an entry list read the moment the first entry lands splits a
-    // click across two samples (the pointerdown read alone, then its pointerup/click in the next window),
-    // which shows up as alternating fast/slow samples on the same interaction.
-    const terminal = events[events.length - 1];
-    let lastCount = -1;
-    let quietSince = null;
-    for (;;) {
-      const state = await page.eval((names) => ({ entries: window.__inp.state.e.length, counts: Object.fromEntries(names.map((n) => [n, window.__inp.state.counts[n] ?? 0])) }), events);
-      const ended = state.counts[terminal] > (countsFrom[terminal] ?? 0);
-      // Delivery of the entries themselves lags the events: a short quiet period after the terminal event
-      // is the only way to know the gesture's whole entry set has arrived.
-      if (state.entries === lastCount) quietSince ??= Date.now();
-      else { quietSince = null; lastCount = state.entries; }
-      const settled = ended && quietSince !== null && Date.now() - quietSince >= 120;
-      if (settled || Date.now() - t0 > 2000) {
-        const window_ = await page.eval((index, names) => {
-          const list = window.__inp.state.e;
-          const byId = new Map();
-          const byName = {};
-          for (let i = index; i < list.length; i++) {
-            const entry = list[i];
-            if (!names.includes(entry.name)) continue;
-            if (byName[entry.name] == null || entry.duration > byName[entry.name]) byName[entry.name] = entry.duration;
-            if (!entry.interactionId) continue;
-            const seen = byId.get(entry.interactionId);
-            if (!seen || entry.duration > seen.duration) byId.set(entry.interactionId, entry);
-          }
-          return {
-            groups: [...byId.values()].map((hit) => ({ duration: hit.duration, eventName: hit.name, interactionId: hit.interactionId })),
-            byName,
-          };
-        }, from, events);
-        const received = events.reduce((total, n) => total + ((state.counts[n] ?? 0) - (countsFrom[n] ?? 0)), 0);
-        // Per-name counts of what the page saw for this gesture — the family's own shape, independent of the
-        // 16 ms threshold: a key press that never produced a `keydown` was sampled from the wrong family.
-        const counts = Object.fromEntries(events.map((n) => [n, (state.counts[n] ?? 0) - (countsFrom[n] ?? 0)]));
-        // One gesture owns one interactionId: the group that carries the terminal event is this sample's,
-        // and every other group in the window belongs to a neighbour and is dropped rather than merged.
-        if (window_.groups.length) {
-          const mine = window_.groups.length === 1 ? window_.groups[0] : (window_.groups.find((hit) => hit.eventName === terminal) ?? window_.groups.reduce((a, b) => (b.duration > a.duration ? b : a)));
-          if (!settled) mine.split = `cửa sổ không lắng trong 2 s (${window_.groups.length} interactionId)`;
-          return {
-            duration: Math.round(mine.duration * 10) / 10,
-            slowest: mine.eventName,
-            byEntry: Object.fromEntries(Object.entries(window_.byName).map(([n, d]) => [n, Math.round(d * 10) / 10])),
-            entries: window_.groups.length,
-            interactionId: mine.interactionId,
-            received,
-            counts,
-            waited: Date.now() - t0,
-          };
-        }
-        return { duration: 16, belowThreshold: true, entries: 0, counts, byEntry: Object.fromEntries(Object.entries(window_.byName).map(([n, d]) => [n, Math.round(d * 10) / 10])), received, waited: Date.now() - t0 };
-      }
-      await delay(10);
-    }
-  };
-
-  // (a) one character typed into the Explorer's filter field; cleared every ten keys (a clear is not a sample).
-  const already = await page.eval((field) => !!document.querySelector(field), SEARCH_FIELD);
-  if (!already) await page.click(FILTER_BUTTON); // the Explorer's search toggle (a real pointer press)
-  if (!(await page.eval((field) => !!document.querySelector(field), SEARCH_FIELD))) throw new Error("no visible Explorer filter field");
-  await page.until((field) => !!document.querySelector(field), "filter field", 5000, SEARCH_FIELD);
-  await page.click(SEARCH_FIELD);
-  record.filterOpened = true;
+  // (a) one character typed into the Agents board's search field; cleared every ten keys (a clear is not a sample).
+  await page.eval((sel) => document.querySelector(sel)?.scrollIntoView({ block: "center" }), id(A.search));
+  await page.click(id(A.search));
   record.typing = [];
   const alphabet = "abcdefghijklmnopqrstuvwxyz";
   for (let i = 0; i < samples; i++) {
     const ch = alphabet[i % alphabet.length];
-    record.typing.push(await take(KEY_EVENTS, async () => { await page.press(ch); }));
+    record.typing.push(await take(page, KEY_EVENTS, async () => { await page.press(ch); }));
     if ((i + 1) % 10 === 0) {
-      await page.eval((field) => {
-        const input = document.querySelector(field);
+      await page.eval((sel) => {
+        const input = document.querySelector(sel)?.querySelector("input") ?? document.querySelector(sel);
         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "");
         input.dispatchEvent(new Event("input", { bubbles: true }));
-        const clear = input.parentElement?.querySelector('button[aria-label*="lear"], button[title*="lear"]');
-        clear?.click();
         return input.value === "";
-      }, SEARCH_FIELD);
+      }, id(A.search));
       await delay(120);
     }
   }
-  // Close the field again so the rail is back to its normal height for the row clicks.
-  await page.eval((button) => { [...document.querySelectorAll(button)].find((node) => node.getClientRects().length > 0)?.click(); }, FILTER_BUTTON);
-  await delay(200);
-  record.treeitemsAfterFilter = await page.eval(() => document.querySelectorAll('[data-testid="s5-tree"] [role="treeitem"]').length);
 
-  // (b) a pane row in the rail: click opens it in the Workbench, the next host's pane replaces it (the
-  // old frame is unmounted — the "close" half). Both clicks are samples of the same event type.
-  record.paneClick = [];
-  const paneRows = async () => page.eval(() => [...document.querySelectorAll('[data-testid="s5-tree"] [role="treeitem"]')]
-    .filter((node) => (node.getAttribute("data-id") ?? "").startsWith("tui:")).map((node) => node.getAttribute("data-id")));
-  const ids = await paneRows();
-  record.paneIds = { count: ids.length, first: ids.slice(0, 3) };
-  if (ids.length < 2) throw new Error("the rail drew fewer than two pane rows");
+  // (b) a lane button on the Agents board: narrows the visible set to one lane, then back to all.
+  record.laneClick = [];
+  const laneCount = await page.eval((sel) => document.querySelectorAll(`${sel} [role="radio"]`).length, id(A.lanes));
+  record.laneOptions = laneCount;
   for (let i = 0; i < samples; i++) {
-    const id = ids[i % ids.length];
-    record.paneClick.push(await take(CLICK_EVENTS, async () => { await page.click(`[data-testid="s5-tree"] [role="treeitem"][data-id="${id}"]`); }));
+    const index = (i % (laneCount - 1)) + 1; // never index 0 ("all"): alternate between the real lanes
+    record.laneClick.push(await take(page, CLICK_EVENTS, async () => {
+      await page.clickFound((args) => {
+        const radio = document.querySelectorAll(`${args.sel} [role="radio"]`)[args.index];
+        if (!radio || radio.getClientRects().length === 0) return null;
+        const box = radio.getBoundingClientRect();
+        return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+      }, { sel: id(A.lanes), index });
+    }));
     await delay(60);
   }
-  record.openedPane = await page.eval(() => document.querySelector('[role="treeitem"][aria-selected="true"]')?.getAttribute("data-id") ?? null);
+  await page.eval((sel) => document.querySelectorAll(`${sel} [role="radio"]`)[0]?.click(), id(A.lanes));
+  await delay(150);
 
-  // (c) a host row: its tree collapses and opens again.
-  record.hostClick = [];
-  const hostRows = await page.eval(() => [...document.querySelectorAll('[data-testid="x4-machine-row"]')].length);
-  record.hostRows = hostRows;
-  if (hostRows < hosts + 1) record.missingHosts = `${hostRows} rows for ${hosts} fleet hosts + the local line`;
+  // (c) a pane row in the Explorer: click opens that pane in the Workbench (the next click replaces the frame).
+  record.paneClick = [];
+  const paneIds = await page.eval((sel) => [...document.querySelectorAll(`${sel} [role="treeitem"][data-id^="p:"]`)].map((el) => el.getAttribute("data-id")), id(X.tree));
+  record.paneIds = { count: paneIds.length, first: paneIds.slice(0, 3) };
+  if (paneIds.length < 2) throw new Error("the Explorer drew fewer than two pane rows");
   for (let i = 0; i < samples; i++) {
-    // Alternating: click a host row whose tree is open (collapse) and one that is closed (expand) —
-    // one real pointer click each, at the row's own toggle.
-    const wantOpen = i % 2 === 1;
-    record.hostClick.push(await take(CLICK_EVENTS, async () => {
-      await page.clickFound((shouldBeOpen) => {
-        const rows = [...document.querySelectorAll('[data-testid="x4-machine-row"]')].filter((node) => node.getAttribute("data-kind") === "herdr");
-        // The local line has no backend and takes no tree; every synthetic host's row is a herdr one.
-        const toggle = rows.map((node) => node.querySelector(".hv-x4-machine__toggle")).find((node) => node && node.getAttribute("aria-expanded") === String(!shouldBeOpen));
-        if (!toggle) return null;
-        toggle.scrollIntoView({ block: "nearest", inline: "nearest" });
-        const box = toggle.getBoundingClientRect();
-        return { x: box.left + Math.min(box.width / 2, 40), y: box.top + box.height / 2 };
-      }, wantOpen);
-    }));
-    await delay(80);
+    const row = paneIds[i % paneIds.length];
+    record.paneClick.push(await take(page, CLICK_EVENTS, async () => { await page.click(`${id(X.tree)} [role="treeitem"][data-id="${row}"]`); }));
+    await delay(60);
   }
+  await page.eval((sel) => document.querySelector(sel)?.scrollIntoView({ block: "center" }), id(X.tree));
 
-  // (d) the view switch: Explorer (Workbench) ↔ Machines, both directions. The two directions are kept
-  // apart: leaving Workbench mounts the fleet view (its own first paint), coming back re-mounts the
-  // workbench. Pooling them would report the mean of two different interactions, so each carries the
-  // direction that produced it and the summary reads them as two rows.
+  // (d) the view switch through a real nav link, both directions, each carrying its direction.
   record.viewClick = [];
   for (let i = 0; i < samples; i++) {
-    const target = i % 2 === 0 ? "Machines" : "Workbench";
-    const sample = await take(CLICK_EVENTS, async () => {
-      await page.clickFound((label) => {
-        const option = [...document.querySelectorAll('[aria-label="Primary view"] [role="radio"], [aria-label="Primary view"] button')]
-          .find((el) => el.textContent.trim() === label && el.getClientRects().length > 0);
-        if (!option) return null;
-        const box = option.getBoundingClientRect();
+    const target = i % 2 === 0 ? "/machines" : "/agents";
+    const sample = await take(page, CLICK_EVENTS, async () => {
+      await page.clickFound((args) => {
+        const link = [...document.querySelectorAll(`${args.sel} a, a${args.sel}, ${args.sel}`)].find((el) => el.getAttribute("href") === args.href && el.getClientRects().length > 0);
+        if (!link) return null;
+        const box = link.getBoundingClientRect();
         return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
-      }, target);
+      }, { sel: id(S.navLink), href: target });
     });
     record.viewClick.push({ ...sample, to: target });
-    await delay(120);
+    await delay(150);
   }
-  await page.eval(() => { [...document.querySelectorAll('[aria-label="Primary view"] [role="radio"], [aria-label="Primary view"] button')].find((el) => el.textContent.trim() === "Workbench")?.click(); });
-  await delay(300);
 
-  // The rail must not redraw while one pane's log changes and the inventory does not.
-  record.railLog = await railLog(page, { statesByTag });
   record.longtaskMs = await page.eval(() => Math.round(window.__inp.state.longtask * 10) / 10);
-  record.pageErrors = page.err().slice(0, 5);
-  record.finished = new Date().toISOString();
-  if (log) log(`  ${record.fleet}: ${record.rows.treeitems} treeitems, ${record.rows.machineRows} host rows, ${record.hostRows} expandable`);
+  record.pageErrors = page.err().slice(0, 5).map((e) => e.text ?? String(e));
+  if (log) log(`  ${record.fleet}: ${rows.paneRows} explorer pane rows, ${rows.agentsCards} agent cards, ${rows.machineRows} host rows`);
   return record;
 }
 
 /**
- * The "rail does not redraw" check: the first pane of the first host is selected (its view is on
- * screen and polls `pane.read`), then for 10 s that pane's text changes 5 times a second while the
- * inventory (the snapshot) does not change. Every mutation under the Explorer rail is counted; the
- * ones inside that pane's own row are the only ones allowed.
+ * The "rail does not redraw while a log changes" check, on v2's tree: the first pane of the first host is opened in the
+ * Workbench (its view attaches a native terminal), then for 10 s that pane's text changes 5 times a second while the
+ * inventory does not. Every mutation under the Explorer tree is counted; the ones inside that pane's own row are the only
+ * ones allowed. A counter that cannot move proves nothing, so a host row is collapsed and reopened as a positive control.
+ * Frames go in through the stream the browser's attach opened (`backend.streamOf(device, terminal)`), as raw bytes.
  */
-async function railLog(page, { statesByTag }) {
-  const firstPane = await page.eval(() => [...document.querySelectorAll('[data-testid="s5-tree"] [role="treeitem"]')]
-    .find((node) => (node.getAttribute("data-id") ?? "").startsWith("tui:"))?.getAttribute("data-id") ?? null);
+async function railLog(page, { origin, hosts, devices, terminalOfPane }) {
+  const firstPane = await page.eval((sel) => [...document.querySelectorAll(`${sel} [role="treeitem"][data-id^="p:"]`)].find((el) => el.getClientRects().length > 0)?.getAttribute("data-id") ?? null, id(X.tree));
   if (!firstPane) return { skipped: "no pane row to select" };
-  // The pane the rail draws first belongs to whichever host the fleet made active: its tag (`tui:<tag>p<n>`)
-  // names the host whose `pane.read` this test must change. Writing another host's log would leave the
-  // measured pane untouched and a zero mutation count would prove nothing.
-  const tag = /^tui:(h\d+)p\d+$/.exec(firstPane)?.[1] ?? null;
-  const logState = tag ? statesByTag?.get(tag) : null;
-  if (!logState) return { skipped: `no host state for pane ${firstPane}` };  await page.click(`[data-testid="s5-tree"] [role="treeitem"][data-id="${firstPane}"]`);
-  await delay(800); // let the view mount and start polling
-  const armed = await page.eval(() => window.__inp.watchRail() && window.__inp.watchPane());
-  // Baseline for the "did any host row change state inside the window" law, taken after the settle.
-  await page.eval(() => {
-    const state = {};
-    for (const dot of document.querySelectorAll('[data-testid="x4-explorer"] .hv-x4-dot')) {
-      const row = dot.closest('[data-testid="x4-machine-row"]');
-      state[(row?.textContent ?? "").trim().slice(0, 24)] = dot.getAttribute("data-state");
-    }
-    window.__inp.state.dotState = state;
-  });
-  if (!armed) return { skipped: "no [data-testid=x4-explorer]/.xterm-rows in the page" };
-  // A clean window: a host row that goes connecting → offline repaints the whole rail (row + banner +
-  // the dot's SVG animation) and every mutation it draws would be booked against the log. So wait until
-  // no dot is mid-connect, then re-check during the window; a row that changes `data-state` inside the
-  // window makes the reading un-conclusive rather than a pass or a fail.
+  const terminal = terminalOfPane(firstPane);
+  if (!terminal) return { skipped: `cannot read the pane key of ${firstPane}` };
+  // The first VISIBLE pane row may belong to any host once (c) has scrolled the tree: pick that host's backend.
+  const workspace = /^tui:(w[0-9A-Za-z]+):/.exec(terminal)?.[1] ?? null;
+  const host = hosts.find((item) => item.tag === workspace);
+  if (!host) return { skipped: `no host for workspace ${workspace} (pane key ${terminal})` };
+  // One device per room, in `rooms` order — the same order as `hosts` (one host per room): the device that may attach
+  // this host's panes is the one paired to ITS room. A device of another room never reaches this host's backend.
+  const deviceId = devices[hosts.indexOf(host)]?.id ?? null;
+  if (!deviceId) return { skipped: `no device paired to the room of ${workspace}` };
+  // (c) left the Workbench on some pane of the 4×250 fleet; clicking a row that is already open would push the same
+  // URL and attach nothing. Go back to the board first, so the click below mounts the pane fresh and opens a new stream.
+  await page.navigate(`${origin}/agents`);
+  await page.until(INSTALL, "observer", 10_000);
+  await page.until((sel, row) => document.querySelectorAll(`${sel} [role="treeitem"][data-id="${row}"]`).length === 1, "the pane row again", 60_000, id(X.tree), firstPane).catch(() => null);
+  await page.click(`${id(X.tree)} [role="treeitem"][data-id="${firstPane}"]`);
+  // The Workbench mounts xterm and the view attaches (data-mount counts mounts, "0" = rendered but not yet mounted);
+  // the stream exists once openAttach ran. At 4×250 the board itself needs seconds, so this waits like the tree does.
+  const mounted = await page.until((sel) => { const el = document.querySelector(sel); const n = Number(el?.getAttribute("data-mount") ?? 0); return n > 0 ? { mounts: String(n), key: el.getAttribute("data-key") } : null; }, "terminal mounted", 60_000, id(TESTID.workbench.paneTerminal)).catch(() => null);
+  let stream = null;
+  for (let i = 0; i < 100 && !stream; i++) { stream = host.backend.streamOf(deviceId, terminal) ?? null; if (!stream) await delay(100); }
+  if (!mounted || !stream) return { skipped: `terminal never attached: mounted=${JSON.stringify(mounted)} stream=${stream ? "open" : "none"}` };
+  // The first frame must land before measuring: a pane that shows nothing yet would make every later check vacuous.
+  stream.push(Buffer.from("[perf] pane open\r\n$ "));
+  const primed = await page.until(() => (document.querySelector(".xterm-rows")?.textContent ?? "").includes("[perf] pane open"), "first frame on screen", 10_000).catch(() => null);
+  if (!primed) return { skipped: "the first frame never reached the pane on screen" };
+  await delay(300);
+  const armed = await page.eval((sel) => {
+    const root = document.querySelector(sel);
+    const body = document.querySelector(".xterm-rows");
+    if (!root || !body) return false;
+    const state = window.__inp.state;
+    state.muts = [];
+    state.paneMuts = 0;
+    state.mo = new MutationObserver((records) => {
+      for (const record of records) {
+        const el = record.target.nodeType === 1 ? record.target : record.target.parentElement;
+        const row = el?.closest?.('[role="treeitem"]');
+        state.muts.push({ type: record.type, attr: record.attributeName ?? null, inRow: row?.getAttribute("data-id") ?? null });
+      }
+    });
+    state.mo.observe(root, { childList: true, subtree: true, attributes: true, characterData: true });
+    state.paneMo = new MutationObserver(() => { state.paneMuts++; });
+    state.paneMo.observe(body, { childList: true, subtree: true, characterData: true });
+    return true;
+  }, id(X.tree));
+  if (!armed) return { skipped: "no Explorer tree / .xterm-rows in the page" };
+  // A host row that goes connecting → offline repaints the tree on its own; wait until the connection dots settle.
   const settledAt = await settleDots(page, 30_000);
-  if (!settledAt.settled) return { skipped: `rail không lắng trong ${settledAt.waitedMs} ms: còn ${settledAt.pending} dot đang kết nối` };
+  if (!settledAt.settled) return { skipped: `tree did not settle in ${settledAt.waitedMs} ms: ${settledAt.pending} dot(s) still connecting` };
   const pulses = 50;
   let stateChange = null;
-  let windowAttempt = 0;
-  // A dirty window is retried once (the brief's rule): a host row that goes connecting → offline repaints
-  // the whole rail on its own, and if that lands in the window the reading is not about the log at all.
-  // A second window that is still dirty is recorded and gated, never averaged away.
-  for (windowAttempt = 1; windowAttempt <= 2; windowAttempt++) {
+  for (let windowAttempt = 1; windowAttempt <= 2 && !stateChange; windowAttempt++) {
     stateChange = null;
     await page.eval(() => { window.__inp.state.muts.length = 0; });
     for (let i = 0; i < pulses; i++) {
-      logState.log.text = `[log] line ${i} ${String(i * 7919 % 1000).padStart(3, "0")}\r\n$ `;
+      stream.push(Buffer.from(`[log] line ${i} ${String(i * 7919 % 1000).padStart(3, "0")}\r\n$ `));
       await delay(200);
       const changed = await page.eval(() => {
         const now = {};
-        for (const dot of document.querySelectorAll('[data-testid="x4-explorer"] .hv-x4-dot')) {
-          const row = dot.closest('[data-testid="x4-machine-row"]');
-          now[(row?.textContent ?? "").trim().slice(0, 24)] = dot.getAttribute("data-state");
+        for (const badge of document.querySelectorAll('[data-testid="explorer-tree"] .ui-bdg[data-live], [data-testid="explorer-tree"] [data-state]')) {
+          const row = badge.closest('[role="treeitem"]');
+          now[(row?.textContent ?? "").trim().slice(0, 24)] = badge.getAttribute("data-live") ?? badge.getAttribute("data-state");
         }
         const before = window.__inp.state.dotState ?? {};
         const moved = Object.keys(now).filter((key) => before[key] && before[key] !== now[key]).map((key) => `${key}: ${before[key]} → ${now[key]}`);
@@ -451,60 +392,52 @@ async function railLog(page, { statesByTag }) {
       });
       if (changed.length) { stateChange = changed; break; }
     }
-    if (!stateChange) break;
-    if (windowAttempt === 1) {
+    if (stateChange && windowAttempt === 1) {
       const resent = await settleDots(page, 30_000);
-      if (!resent.settled) { stateChange = [...stateChange, `lần đo lại: rail không lắng sau ${resent.waitedMs} ms`]; break; }
+      if (!resent.settled) { stateChange = [...stateChange, `re-measure: tree did not settle after ${resent.waitedMs} ms`]; break; }
     }
   }
   const afterLog = await page.eval((paneId) => {
     const state = window.__inp.state;
     const muts = state.muts ?? [];
     const outside = muts.filter((m) => m.inRow !== paneId);
-    const text = (document.querySelector(".hv-pane .xterm-rows")?.textContent ?? "").slice(-80);
+    const text = (document.querySelector(".xterm-rows")?.textContent ?? "").slice(-80);
     return { total: muts.length, insidePaneRow: muts.length - outside.length, outside: outside.length, outsideSample: outside.slice(0, 8), paneMutations: state.paneMuts ?? 0, paneText: text, logReachedPane: text.includes("[log] line") };
   }, firstPane);
-  // Positive control: the same observer on the same root must see mutations when the rail really does
-  // change — a host row collapsed and reopened. A counter that cannot move would prove nothing.
+  // Positive control: the same observer must see mutations when the tree really changes (a host collapsed and reopened).
   await page.eval(() => { window.__inp.state.muts.length = 0; });
-  const toggleHost = async () => page.eval(() => {
-    const row = [...document.querySelectorAll('[data-testid="x4-machine-row"]')].find((node) => node.getAttribute("data-kind") === "herdr");
-    row?.querySelector(".hv-x4-machine__toggle")?.click();
+  const toggleHost = async () => page.eval((sel) => {
+    const row = document.querySelector(`${sel} [role="treeitem"][data-id^="m:"][aria-expanded]`);
+    row?.querySelector(".ui-tvc__chev")?.click();
     return !!row;
-  });
+  }, id(X.tree));
   const toggled = await toggleHost();
   await delay(400);
   const collapsed = await page.eval(() => window.__inp.state.muts.length);
   await toggleHost();
   await delay(400);
-  const control = await page.eval(() => ({ mutations: window.__inp.state.muts.length, collapsedOnly: null }));
+  const control = await page.eval(() => ({ mutations: window.__inp.state.muts.length }));
   control.firstToggleMutations = collapsed;
   await page.eval(() => { window.__inp.state.mo?.disconnect(); window.__inp.state.paneMo?.disconnect(); });
-  // Without `logReachedPane` the rail's zero is the fixture's, not the app's: that is said out loud,
-  // never reported as a pass.
-  const verdict = stateChange ? `không kết luận: hàng host đổi trạng thái trong cửa sổ (${stateChange.join("; ")})`
-    : !afterLog.logReachedPane ? "không kết luận: log không tới pane đang hiển thị"
-      : afterLog.outside === 0 ? "0 mutation ngoài hàng pane" : `${afterLog.outside} mutation NGOÀI hàng pane`;
-  return { pane: firstPane, host: tag, pulses, settled: settledAt, windowAttempt, stateChange, ...afterLog, verdict, control: { ...control, hostRowFound: toggled } };
+  const verdict = stateChange ? `inconclusive: a host row changed state inside the window (${stateChange.join("; ")})`
+    : !afterLog.logReachedPane ? "inconclusive: the log never reached the pane on screen"
+      : afterLog.outside === 0 ? "0 mutations outside the pane's row" : `${afterLog.outside} mutations OUTSIDE the pane's row`;
+  return { pane: firstPane, host: host.tag, pulses, settled: settledAt, stateChange, ...afterLog, verdict, control: { ...control, hostRowFound: toggled } };
 }
 
-/**
- * Wait until no Explorer dot is mid-connect (`data-state="connecting"`), so the rail has stopped
- * repainting on its own. Returns after the first settle or after `timeoutMs`; the caller decides what a
- * timeout means (in `railLog`, an unsettled rail is "no conclusion", not a pass).
- */
+/** Wait until no connection dot in the tree is mid-connect, so the tree has stopped repainting on its own. */
 async function settleDots(page, timeoutMs) {
   const startedAt = Date.now();
   while (Date.now() - startedAt < timeoutMs) {
-    const pending = await page.eval(() => document.querySelectorAll('[data-testid="x4-explorer"] .hv-x4-dot[data-state="connecting"]').length);
+    const pending = await page.eval(() => document.querySelectorAll('[data-testid="explorer-tree"] .ui-bdg[data-live="true"]').length);
     if (pending === 0) return { settled: true, pending: 0, waitedMs: Date.now() - startedAt };
     await delay(250);
   }
-  const pending = await page.eval(() => document.querySelectorAll('[data-testid="x4-explorer"] .hv-x4-dot[data-state="connecting"]').length);
+  const pending = await page.eval(() => document.querySelectorAll('[data-testid="explorer-tree"] .ui-bdg[data-live="true"]').length);
   return { settled: false, pending, waitedMs: Date.now() - startedAt };
 }
 
-/** Run the whole INP lane for both fleet sizes the brief names (`hosts × panes`, and 1 × 50). */
+/** Run the whole INP lane for one fleet size and `sessions` rounds. */
 export async function runInp({ build, fleet, samples = 30, sessions = 3, log = console.log }) {
   const env = {
     started: new Date().toISOString(), fleet, loadavg: loadavg(), sessions, samples,
@@ -518,6 +451,8 @@ export async function runInp({ build, fleet, samples = 30, sessions = 3, log = c
   try {
     cloud = await localCloud(build);
     clouds.push(cloud);
+    const origin = cloud.base;
+    env.origin = origin;
     rooms.push({ name: "Synthetic TUI", roomId: cloud.roomId });
     const names = ["Fleet A", "Fleet B", "Fleet C", "Fleet D", "Fleet E", "Fleet F", "Fleet G", "Fleet H"];
     for (let i = 1; i < fleet.hosts; i++) {
@@ -526,41 +461,49 @@ export async function runInp({ build, fleet, samples = 30, sessions = 3, log = c
     }
     const hosts = [];
     for (const [index, room] of rooms.entries()) {
-      const tag = `h${index}`;
-      const host = syntheticHost(tag, room.name, Array.from({ length: fleet.panes }, (_, i) => ({
-        pane_id: `${tag}p${i}`, label: `${tag} pane ${i}`, agent_status: i % 7 === 0 ? "working" : "idle",
+      const host = syntheticHost(index, room.name, Array.from({ length: fleet.panes }, (_, i) => ({
+        label: `${room.name} pane ${i}`, agent_status: i % 7 === 0 ? "working" : "idle",
       })));
       cores.push(host);
       await cloud.startHost(true, host.core, room.name);
-      hosts.push({ tag, room: room.name, state: host.state });
+      hosts.push({ tag: host.tag, room: room.name, state: host.state });
     }
     env.targets.inp.hosts = hosts.map((host) => ({ tag: host.tag, room: host.room }));
-    const devices = await pairDevices(cloud, rooms, { scope: "read" });
+    // `act`: a read-only device may not attach a native pane (core refuses `native_pane_unavailable`), and the rail
+    // check needs a pane on screen. The fixture host allows act (`startHost(true, …)`).
+    const devices = await pairDevices(cloud, rooms, { scope: "act" });
     env.targets.inp.devices = devices.map((device) => ({ id: device.id, roomId: device.roomId, roomName: device.roomName, scope: device.scope }));
 
-    browser = await chrome({ width: 1440, height: 900 });
+    browser = await chrome({ width: 1440, height: 900, flags: ["--password-store=basic"] });
     env.profile = { browser: { name: "google-chrome", version: browser.version, flags: browser.flags, headless: true }, fleet: { hosts: fleet.hosts, panesPerHost: fleet.panes, panes: fleet.hosts * fleet.panes } };
     for (let round = 1; round <= sessions; round++) {
       const load = loadavg();
       const first = Number((load ?? "0").split(" ")[0]);
-      if (first >= 1.5) log(`  loadavg ${load}: waiting for a quiet machine (1 min < 1,5)`);
+      if (first >= 1.5) log(`  loadavg ${load}: waiting for a quiet machine (1 min < 1.5)`);
       const deadline = Date.now() + 10 * 60_000;
       while (Number(loadavg().split(" ")[0]) >= 1.5 && Date.now() < deadline) await delay(5000);
       const page = await browser.newPage();
       const record = { round, loadavgBefore: loadavg() };
       try {
-        await openFleet(page, cloud, devices);
-        const measured = await session(page, { hosts: fleet.hosts, panes: fleet.panes, samples, base: cloud.base, statesByTag: new Map(cores.map((item) => [item.tag, item.state])), log });
+        await openFleet(page, origin, devices);
+        const measured = await session(page, { origin, hosts: fleet.hosts, panes: fleet.panes, samples, log });
         Object.assign(record, measured);
+        // The rail check runs once per session on the page as (c) left it (a pane open in the Workbench).
+        record.railLog = await railLog(page, {
+          origin, hosts: cores, devices,
+          // `p:<encodeURIComponent(machineId)>\u001f<encodeURIComponent(paneKey)>` (kit/model.ts `join`) → the backend's
+          // terminal id: `tui:h0p0` → `h0p0`.
+          terminalOfPane: (rowId) => { const key = decodeURIComponent(rowId.split("\u001f")[1] ?? ""); return /^tui:w[0-9A-Za-z]+:p[0-9A-Za-z]+$/.test(key) ? key : null; },
+        });
         record.loadavgAfter = loadavg();
       } catch (error) {
         record.skipped = String(error.message ?? error);
-        record.pageErrors = page.err().slice(0, 5).map((e) => e.text);
+        record.pageErrors = page.err().slice(0, 5).map((e) => e.text ?? String(e));
       } finally {
         try { await page.close(); } catch { /* page already gone */ }
       }
       env.targets.inp.sessions.push(record);
-      log(`  round ${round}: ${record.skipped ? `skipped — ${record.skipped}` : `${record.rows?.treeitems} rows, typing ${record.typing?.length} · pane ${record.paneClick?.length} · host ${record.hostClick?.length} · view ${record.viewClick?.length} samples`}`);
+      log(`  round ${round}: ${record.skipped ? `skipped — ${record.skipped}` : `${record.rows?.paneRows} pane rows, typing ${record.typing?.length} · lane ${record.laneClick?.length} · pane ${record.paneClick?.length} · view ${record.viewClick?.length} samples`}`);
     }
   } finally {
     try { await browser?.close(); } catch { /* best effort */ }
@@ -572,10 +515,10 @@ export async function runInp({ build, fleet, samples = 30, sessions = 3, log = c
   return env;
 }
 
-/** The four sample sets of a fleet size, pooled over its sessions, with the budget line. */
+/** The sample sets of a fleet size, pooled over its sessions, with the budget line. */
 export function inpSummary(env) {
   const sessions = (env.targets?.inp?.sessions ?? []).filter((item) => !item.skipped);
-  const types = [["typing", "gõ 1 ký tự (ô lọc Explorer)"], ["paneClick", "click hàng pane (mở/đóng khung)"], ["hostClick", "click hàng host (thu/mở cây)"]];
+  const types = [["typing", "type 1 char (Agents search)"], ["laneClick", "click a lane (Agents board)"], ["paneClick", "click a pane row (Explorer)"]];
   const lines = [];
   const rows = [];
   for (const [key, label] of types) {
@@ -583,27 +526,23 @@ export function inpSummary(env) {
     const stats = percentiles(values);
     const below = sessions.flatMap((item) => (item[key] ?? []).filter((sample) => sample.belowThreshold)).length;
     const over = values.filter((value) => value > 200).length;
-    // What carried each sample's max, so a reader can see whether the number came from the entry that
-    // does the work (keydown/input) or from a cheap one.
     const slowest = {};
-    for (const sample of sessions.flatMap((item) => item[key] ?? [])) if (sample.slowest) slowest[sample.slowest] = (slowest[sample.slowest] ?? 0) + 1;
-    rows.push({ key, label, stats, belowThreshold: below, over200: over, slowest, budget: stats ? (stats.n >= 5 ? (stats.p75 <= 200 ? "ĐẠT" : `LỆCH +${Math.round((stats.p75 - 200) * 10) / 10} ms`) : "chưa đủ mẫu (n < 5)") : "không có mẫu" });
+    for (const sample of sessions.flatMap((item) => (item[key] ?? []))) if (sample.slowest) slowest[sample.slowest] = (slowest[sample.slowest] ?? 0) + 1;
+    rows.push({ key, label, stats, belowThreshold: below, over200: over, slowest, budget: stats ? (stats.n >= 5 ? (stats.p75 <= 200 ? "PASS" : `MISS +${Math.round((stats.p75 - 200) * 10) / 10} ms`) : "too few samples (n < 5)") : "no samples" });
     lines.push(`| ${label} | ${stats ? `${stats.p50} / ${stats.p75} / ${stats.p95}` : "—"} | ${stats?.max ?? "—"} | ${stats?.n ?? 0} | ${over} | ${below} | ${Object.entries(slowest).map(([n, c]) => `${n}×${c}`).join(" ") || "—"} | ${rows.at(-1).budget} |`);
   }
-  // The pre-fix reading, from the same samples: `keyup` alone (typing) / `click` alone (clicks).
   const legacy = [];
-  for (const [key, label, eventName] of [["typing", "gõ 1 ký tự", "keyup"], ["paneClick", "click hàng pane", "click"], ["hostClick", "click hàng host", "click"], ["viewClick", "chuyển view", "click"]]) {
+  for (const [key, label, eventName] of [["typing", "type 1 char", "keyup"], ["laneClick", "click a lane", "click"], ["paneClick", "click a pane row", "click"], ["viewClick", "switch view", "click"]]) {
     const values = sessions.flatMap((item) => (item[key] ?? []).map((sample) => sample.byEntry?.[eventName])).filter((value) => Number.isFinite(value));
     const stats = percentiles(values);
-    legacy.push(`| ${label} · chỉ ${eventName} | ${stats ? `${stats.p50} / ${stats.p75} / ${stats.p95}` : "—"} | ${stats?.max ?? "—"} | ${stats?.n ?? 0} |`);
+    legacy.push(`| ${label} · ${eventName} only | ${stats ? `${stats.p50} / ${stats.p75} / ${stats.p95}` : "—"} | ${stats?.max ?? "—"} | ${stats?.n ?? 0} |`);
   }
-  // The view switch, one row per direction: they are different interactions, not samples of one.
   const directions = [];
-  for (const [to, label] of [["Machines", "Workbench → Machines (mount giao diện fleet)"], ["Workbench", "Machines → Workbench (mount lại workbench)"]]) {
+  for (const [to, label] of [["/machines", "Agents → Machines (mount the fleet view)"], ["/agents", "Machines → Agents (remount Agents)"]]) {
     const values = sessions.flatMap((item) => (item.viewClick ?? []).filter((sample) => sample.to === to).map((sample) => sample.duration));
     const stats = percentiles(values);
     const over = values.filter((value) => value > 200).length;
-    directions.push({ to, stats, over200: over, line: `| ${label} | ${stats ? `${stats.p50} / ${stats.p75} / ${stats.p95}` : "—"} | ${stats?.max ?? "—"} | ${stats?.n ?? 0} | ${over} | ${stats ? (stats.p75 <= 200 ? "ĐẠT" : `LỆCH +${Math.round((stats.p75 - 200) * 10) / 10} ms`) : "—"} |` });
+    directions.push({ to, stats, over200: over, line: `| ${label} | ${stats ? `${stats.p50} / ${stats.p75} / ${stats.p95}` : "—"} | ${stats?.max ?? "—"} | ${stats?.n ?? 0} | ${over} | ${stats ? (stats.p75 <= 200 ? "PASS" : `MISS +${Math.round((stats.p75 - 200) * 10) / 10} ms`) : "—"} |` });
   }
   const rails = sessions.map((item) => item.railLog ?? { skipped: "no session" });
   const longtask = sessions.map((item) => item.longtaskMs).filter((value) => value != null);
@@ -621,37 +560,37 @@ function parseArgs(argv) {
     else if (!arg.startsWith("-") && out.build == null) out.build = resolve(arg);
     else throw new Error(`unknown argument ${arg}`);
   }
-  if (!out.build) throw new Error("usage: node test/perf/fleet-inp.mjs <build-dir> [--fleet 4x250] [--samples 30] [--sessions 3] [--out <dir>]");
+  if (!out.build) throw new Error("usage: node test/perf/fleet-inp.mjs <export-dir> [--fleet 4x250] [--samples 30] [--sessions 3] [--out <dir>]");
   return out;
 }
 
 if (import.meta.url === `file://${process.argv[1]}` && !process.env.HV_INP_IMPORTED) {
   const args = parseArgs(process.argv.slice(2));
   const env = await runInp({ build: args.build, fleet: args.fleet, samples: args.samples, sessions: args.sessions });
-  const dir = args.out ?? join("/tmp", `hv-inp.${process.pid}`);
+  const dir = args.out ?? join("/tmp", `hv2-inp.${process.pid}`);
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, "inp.json"), JSON.stringify(env, null, 1) + "\n");
   const summary = inpSummary(env);
   const text = [
     `# INP fleet ${env.fleet.hosts}×${env.fleet.panes} — ${env.started}`,
     "",
-    "| Tương tác | p50 / p75 / p95 (ms) | max | n | > 200 ms | dưới ngưỡng (ghi 16) | entry mang max | ngân sách p75 ≤ 200 ms |",
+    "| Interaction | p50 / p75 / p95 (ms) | max | n | > 200 ms | below threshold (recorded 16) | entry carrying the max | budget p75 ≤ 200 ms |",
     "|---|---|---|---|---|---|---|---|",
     ...summary.lines,
     "",
     "",
-    "| Chuyển view theo chiều | p50 / p75 / p95 (ms) | max | n | > 200 ms | ngân sách p75 ≤ 200 ms |",
+    "| View switch by direction | p50 / p75 / p95 (ms) | max | n | > 200 ms | budget p75 ≤ 200 ms |",
     "|---|---|---|---|---|---|",
     ...summary.directions.map((row) => row.line),
     "",
-    "| Mẫu cũ (một entry) — để so | p50 / p75 / p95 (ms) | max | n |",
+    "| One entry per gesture, for comparison | p50 / p75 / p95 (ms) | max | n |",
     "|---|---|---|---|",
     ...summary.legacy,
     "",
     ...summary.rails.map((rail) => `- rail: ${JSON.stringify(rail)}`),
     `- longtask: ${summary.longtask.join(", ") || "—"} ms`,
-    `- loadavg: ${env.loadavg} lúc bắt đầu; ${env.targets.inp.sessions.map((s) => s.loadavgBefore).join(" · ")} mỗi phiên`,
-    `- Chạy ${Math.round(env.durationMs / 1000)} s · ${env.sessions} phiên · ${env.samples} mẫu/loại/phiên.`,
+    `- loadavg: ${env.loadavg} at start; ${env.targets.inp.sessions.map((s) => s.loadavgBefore).join(" · ")} per session`,
+    `- Ran ${Math.round(env.durationMs / 1000)} s · ${env.sessions} sessions · ${env.samples} samples per type per session.`,
   ].join("\n");
   writeFileSync(join(dir, "inp.md"), text + "\n");
   console.log(text);
@@ -660,66 +599,54 @@ if (import.meta.url === `file://${process.argv[1]}` && !process.env.HV_INP_IMPOR
 }
 
 /**
- * What makes an INP table evidence rather than a plausible-looking list.
- *
- * The failure these catch is silent: a gesture whose events never reached the page scores 16 ms (the
- * sub-threshold placeholder) and looks like the fastest possible input, and a rail whose log never
- * arrived scores zero mutations and looks like a rail that never repaints.
+ * What makes an INP table evidence rather than a plausible-looking list: a gesture whose events never reached the page
+ * scores 16 ms and looks like the fastest possible input, and a rail whose log never arrived scores zero mutations and
+ * looks like a rail that never repaints. Each of these is a way the lane can lie.
  */
 export function inpChecks(env, summary) {
   const sessions = (env.targets?.inp?.sessions ?? []).filter((item) => !item.skipped);
   const checks = [];
-  // F5a — a sample with `received === 0` means the Event Timing family never fired: it is silence, not speed.
-  for (const key of ["typing", "paneClick", "hostClick", "viewClick"]) {
+  for (const key of ["typing", "laneClick", "paneClick", "viewClick"]) {
     const samples = sessions.flatMap((item) => item[key] ?? []);
     const silent = samples.filter((sample) => (sample.received ?? 0) === 0);
-    checks.push({ name: `${key}: sự kiện tới trang`, check: () => ({
+    checks.push({ name: `${key}: events reached the page`, check: () => ({
       ok: samples.length > 0 && silent.length === 0,
-      why: silent.length ? `${silent.length}/${samples.length} mẫu received=0 (sự kiện không tới trang): ${silent.slice(0, 3).map((x) => `${x.duration}ms`).join(", ")}` : `không có mẫu ${key}`,
+      why: silent.length ? `${silent.length}/${samples.length} samples with received=0 (no event reached the page): ${silent.slice(0, 3).map((x) => `${x.duration}ms`).join(", ")}` : `no ${key} samples`,
     }) });
-    // The family must have its own shape: a key press is a `keydown` AND a `keyup`, a click a `pointerdown` AND
-    // a `pointerup`. Counted on the page for every event, whatever its duration — so a lane that samples the
-    // key press by its `keyup` alone (the first O8-3f definition) fails here, not in a reader's head.
-    const isKey = key === "typing";
-    const needs = isKey ? ["keydown", "keyup"] : ["pointerdown", "pointerup"];
-    checks.push({ name: `${key}: họ sự kiện đủ (${needs.join("+")})`, check: () => {
+    const needs = key === "typing" ? ["keydown", "keyup"] : ["pointerdown", "pointerup"];
+    checks.push({ name: `${key}: event family complete (${needs.join("+")})`, check: () => {
       const missing = samples.filter((sample) => needs.some((n) => ((sample.counts ?? {})[n] ?? 0) < 1));
       return { ok: samples.length > 0 && missing.length === 0,
-        why: `${missing.length}/${samples.length} mẫu thiếu ${needs.join("/")}: ${missing.slice(0, 3).map((x) => JSON.stringify(x.counts ?? null)).join(", ")}` };
+        why: `${missing.length}/${samples.length} samples missing ${needs.join("/")}: ${missing.slice(0, 3).map((x) => JSON.stringify(x.counts ?? null)).join(", ")}` };
     } });
-    // A sample that fell back to the 16 ms placeholder measured nothing at all.
     const placeholder = samples.filter((sample) => sample.belowThreshold === true);
-    checks.push({ name: `${key}: không mẫu dưới ngưỡng`, check: () => ({
+    checks.push({ name: `${key}: no sample below threshold`, check: () => ({
       ok: samples.length > 0 && placeholder.length === 0,
-      why: `${placeholder.length}/${samples.length} mẫu dưới ngưỡng 16 ms (ghi 16, không đo được)`,
+      why: `${placeholder.length}/${samples.length} samples below 16 ms (recorded as 16, not measured)`,
     }) });
   }
-  // F5b — the rail's zero is only evidence when the log did reach the pane and the observer can move.
   for (const [index, rail] of summary.rails.entries()) {
-    checks.push({ name: `rail phiên ${index + 1}: log tới pane`, check: () => ({
+    checks.push({ name: `rail session ${index + 1}: log reached the pane`, check: () => ({
       ok: rail?.logReachedPane === true,
       why: rail?.skipped ?? `logReachedPane=${rail?.logReachedPane} (verdict: ${rail?.verdict})`,
     }) });
-    checks.push({ name: `rail phiên ${index + 1}: đối chứng dương`, check: () => ({
+    checks.push({ name: `rail session ${index + 1}: positive control`, check: () => ({
       ok: (rail?.control?.mutations ?? 0) > 0 && rail?.control?.hostRowFound === true,
-      why: `control.mutations=${rail?.control?.mutations} hostRowFound=${rail?.control?.hostRowFound} — observer không thấy hàng host đổi thì số 0 vô nghĩa`,
+      why: `control.mutations=${rail?.control?.mutations} hostRowFound=${rail?.control?.hostRowFound} — a zero from an observer that cannot see a host row change means nothing`,
     }) });
-    // A host row that changed state inside the window repainted the rail by itself: re-run the window.
-    const clean = rail?.stateChange == null;
-    checks.push({ name: `rail phiên ${index + 1}: cửa sổ sạch`, check: () => ({
-      ok: clean,
-      why: `hàng host đổi data-state trong cửa sổ: ${(rail?.stateChange ?? []).join("; ")}`,
+    checks.push({ name: `rail session ${index + 1}: clean window`, check: () => ({
+      ok: rail?.stateChange == null,
+      why: `a host row changed state inside the window: ${(rail?.stateChange ?? []).join("; ")}`,
     }) });
-    checks.push({ name: `rail phiên ${index + 1}: 0 mutation ngoài hàng pane`, check: () => ({
+    checks.push({ name: `rail session ${index + 1}: 0 mutations outside the pane's row`, check: () => ({
       ok: (rail?.outside ?? -1) === 0 && rail?.settled?.settled === true,
       why: `outside=${rail?.outside} settled=${rail?.settled?.settled} (${rail?.verdict})`,
     }) });
   }
-  // A budget row needs enough samples to mean anything (nearest-rank p75 with n < 4 is the max).
   for (const row of summary.rows) {
-    checks.push({ name: `${row.key}: đủ mẫu cho p75`, check: () => ({
+    checks.push({ name: `${row.key}: enough samples for p75`, check: () => ({
       ok: (row.stats?.n ?? 0) >= 4,
-      why: `n=${row.stats?.n ?? 0} — p75 với n<4 chỉ là max`,
+      why: `n=${row.stats?.n ?? 0} — p75 with n<4 is just the max`,
     }) });
   }
   return checks;
