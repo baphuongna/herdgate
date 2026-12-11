@@ -133,8 +133,20 @@ Budget against v1 (v1 on 7474, v2 on 7475, same machine, backends empty):
 | Server working set | 83.3 MB | 126.2 MB (1.51x) | under 2x (working set, not PSS) |
 | Build | 9.6 s | 32.5 s | recorded |
 
-First-load JS is the same 400.5 KB on /agents, /catalog, /insights and /workbench (/machines 406.4 KB), and xterm is in the
-initial scripts, not lazy. That is the first lead for getting back under budget.
+First-load JS was 400.5 KB on /agents, /catalog, /insights and /workbench. The lead that "xterm is in the initial scripts" was
+wrong: the xterm library (98 KB gzip) is a separate chunk that only `mountXterm`'s dynamic import fetches, when a terminal pane mounts.
+The extra weight was Next prefetching the other routes' chunks from the nav `<Link>`s. Fix: `prefetch={false}` on the nav links in
+`ShellHeader` and `ShellMenu`. Re-measured (`scripts/budget.mjs`, median of 5, v2 on 7475, same machine):
+
+| Route | First-load JS gzip | Page heap |
+|---|---|---|
+| /agents | 292.5 KB (v1 324.1) | 4.6 MB (v1 3.3) |
+| /catalog | 309.8 KB | 6.2 MB |
+| /insights | 286.2 KB | 4.6 MB |
+| / (workbench, mounts a terminal) | 395.9 KB, of which 98 KB is xterm | 6.0 MB |
+
+First-load JS is now under v1's on three routes. The workbench route stays above it because it draws a terminal. Page heap is still
+above v1's (+39 % on /agents); O2 for heap stays open. LCP 144-164 ms on the three non-terminal routes (v1 188), 240 ms on /.
 
 Defects fixed here: three base catalog items no longer throw (sample props); amber leaked into theme-color, the manifest,
 offline.html and the New dialog error text; 961 dead i18n keys deleted; the i18n-lazy test spawned a non-executable `.bin/tsc`
@@ -163,6 +175,6 @@ v2 section of `DEPLOY.md`, new assertions in `shell-firefox.mjs` and `tools-fire
 7. **Away notice.** Wire `use-away-summary` into a v2 component, or drop the row with a reason.
 8. **Rollback line.** `systemctl --user disable --now herdview-v2-operator.service`. v1 was never stopped; its unit, port and
    share are untouched. Detail in `DEPLOY.md`, section "Herdview v2 beside v1".
-9. **Recommendation (yours to take).** Keep both running. Do not switch until the budget misses are addressed (start with
-   lazy-loading xterm), the Linux todos are closed (real-terminal suites, `sw`, fleet INP, PSS, unit rerun) and you have
+9. **Recommendation (yours to take).** Keep both running. Do not switch until the budget misses are addressed (first-load JS is done, see the budget
+   table; page heap is left), the Linux todos are closed (real-terminal suites, `sw`, fleet INP, PSS, unit rerun) and you have
    used v2 on a phone at 390 and a desktop at 1440. Then re-run this ticket's gates.

@@ -28,7 +28,7 @@ function ViewSwitch({ phone, current }: { phone: boolean; current: string }) {
   return (
     <nav aria-label={t("shell.views")} className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
       {VIEW_ITEMS.map((item) => (
-        <Link key={item.path} href={item.path} data-testid={TESTID.shell.navLink} aria-current={item.path === current ? "page" : undefined} className={NAV_LINK_CLASS}>
+        <Link key={item.path} href={item.path} prefetch={false} data-testid={TESTID.shell.navLink} aria-current={item.path === current ? "page" : undefined} className={NAV_LINK_CLASS}>
           {t(item.labelKey)}
         </Link>
       ))}

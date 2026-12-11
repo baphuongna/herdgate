@@ -60,6 +60,7 @@ function ViewLinks({ current, onClose }: { current: string; onClose: () => void 
         <Link
           key={item.path}
           href={item.path}
+          prefetch={false}
           aria-current={item.path === current ? "page" : undefined}
           data-testid={TESTID.shell.navLink}
           onClick={(event) => { event.preventDefault(); closeThen(onClose, () => router.push(item.path)); }}
