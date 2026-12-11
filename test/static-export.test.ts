@@ -45,6 +45,11 @@ const file = (dir: string, path: string): string | undefined => {
   return hit ? relative(dir, hit.filePath!).split("\\").join("/") : undefined;
 };
 const csp = (dir: string, path: string): string => resolveStatic(dir, path, { root: dir })!.headers["content-security-policy"];
+/** An export document's policy: its own script hashes, and style attributes (only attributes) allowed. */
+const DOC = (hashes: string[] = []): string => cspFor(hashes, { styleAttributes: true });
+const DOC_BASE = DOC();
+/** The script and `<style>` element directives stay strict: only `style-src-attr` may say unsafe-inline. */
+const strict = (policy: string): boolean => !/(script-src|style-src)\s[^;]*unsafe-inline/.test(policy) && !/unsafe-eval|\*/.test(policy);
 
 test("static export: extensionless paths map to <path>.html, / to index.html", () => {
   withExport((dir) => {
@@ -112,15 +117,15 @@ test("static export: the new candidates refuse traversal, dotfiles and encoded e
 
 test("static export: each document's CSP carries its own inline-script hashes, computed when there is no record", () => {
   withExport((dir) => {
-    assert.equal(csp(dir, "/"), CSP.replace("script-src 'self'", `script-src 'self' ${sha(INDEX_SCRIPT)}`));
-    assert.equal(csp(dir, "/insights"), CSP.replace("script-src 'self'", `script-src 'self' ${sha(INSIGHTS_SCRIPT)}`),
-      "the empty inline script adds nothing");
-    assert.equal(csp(dir, "/machines/abc"), CSP.replace("script-src 'self'", `script-src 'self' ${sha(MACHINE_SCRIPT)}`));
-    assert.equal(csp(dir, "/agents"), CSP, "no inline script: the base policy");
+    assert.equal(csp(dir, "/"), DOC([sha(INDEX_SCRIPT)]));
+    assert.equal(csp(dir, "/insights"), DOC([sha(INSIGHTS_SCRIPT)]), "the empty inline script adds nothing");
+    assert.equal(csp(dir, "/machines/abc"), DOC([sha(MACHINE_SCRIPT)]));
+    assert.equal(csp(dir, "/agents"), DOC_BASE, "no inline script: the base document policy");
     assert.equal(csp(dir, "/_next/a.js"), CSP, "non-HTML files carry the base policy");
     for (const path of ["/", "/insights", "/machines/abc"]) {
       const policy = csp(dir, path);
-      assert.doesNotMatch(policy, /unsafe-inline|unsafe-eval|\*/, `${path}: never loosened`);
+      assert.ok(strict(policy), `${path}: scripts and <style> never loosened: ${policy}`);
+      assert.match(policy, /style-src 'self'; style-src-attr 'unsafe-inline';/, `${path}: style attributes only`);
       assert.match(policy, /manifest-src 'self'/, `${path}: manifest-src kept`);
       assert.ok(!csp(dir, "/").includes(sha(INSIGHTS_SCRIPT)), "a document never gets another document's hash");
     }
@@ -131,9 +136,9 @@ test("static export: a csp-hashes.json record is read instead of hashing at requ
   const recorded = sha("recorded-for-index");
   withExport(
     (dir) => {
-      assert.equal(csp(dir, "/"), cspFor([recorded]), "the record wins over the document's content");
-      assert.equal(csp(dir, "/machines/zzz"), cspFor([sha(MACHINE_SCRIPT)]), "keyed by route /machines/_");
-      assert.equal(csp(dir, "/insights"), CSP, "a route missing from the record gets the bare policy, not computed hashes");
+      assert.equal(csp(dir, "/"), DOC([recorded]), "the record wins over the document's content");
+      assert.equal(csp(dir, "/machines/zzz"), DOC([sha(MACHINE_SCRIPT)]), "keyed by route /machines/_");
+      assert.equal(csp(dir, "/insights"), DOC_BASE, "a route missing from the record gets the bare policy, not computed hashes");
     },
     { "/": [recorded], "/machines/_": [sha(MACHINE_SCRIPT)] },
   );
@@ -143,19 +148,20 @@ test("static export: a record can never loosen the policy", () => {
   withExport(
     (dir) => {
       const policy = csp(dir, "/");
-      assert.equal(policy, CSP, "non-hash sources are dropped");
-      assert.doesNotMatch(policy, /unsafe-inline|\*|evil/);
+      assert.equal(policy, DOC_BASE, "non-hash sources are dropped");
+      assert.ok(strict(policy) && !/evil/.test(policy));
     },
     { "/": ["'unsafe-inline'", "*", "https://evil.example", "'sha256-short'", "'sha256-x' 'unsafe-inline'"] },
   );
-  withExport((dir) => assert.equal(csp(dir, "/"), CSP, "a malformed record fails closed"), "{ not json");
-  withExport((dir) => assert.equal(csp(dir, "/"), CSP, "a wrongly shaped record fails closed"), JSON.stringify({ "/": "x" }));
+  withExport((dir) => assert.equal(csp(dir, "/"), DOC_BASE, "a malformed record fails closed"), "{ not json");
+  withExport((dir) => assert.equal(csp(dir, "/"), DOC_BASE, "a wrongly shaped record fails closed"), JSON.stringify({ "/": "x" }));
 });
 
 test("static export: inlineScriptHashes matches the browser's model", () => {
   assert.deepEqual(inlineScriptHashes(`<script>a</script><script type="module">a</script><script src="/x.js">b</script>`), [sha("a")]);
   assert.deepEqual(inlineScriptHashes("<p>no scripts</p>"), []);
   assert.equal(cspFor([]), CSP);
+  assert.equal(cspFor([], { styleAttributes: true }), CSP.replace("style-src 'self';", "style-src 'self'; style-src-attr 'unsafe-inline';"));
 });
 
 test("static: the v1 PWA (src/web) and a root with no inline scripts keep exactly the old CSP", () => {
