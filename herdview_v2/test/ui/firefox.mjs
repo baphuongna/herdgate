@@ -99,8 +99,8 @@ export async function firefox({ pointer, preset, acceptInsecureCerts = false } =
     // no app script, no request in flight), which is where storage is writable. Loading the app and then
     // loading it again (the first approach) booted it twice and left the first load's requests to be
     // aborted mid-flight. A BiDi preload script is no alternative: it also runs in the bridge's
-    // sandboxed frames and surfaces there as a page error. `firstRun: true` opts out —
-    // guide-firefox measures the hand-over itself.
+    // sandboxed frames and surfaces there as a page error. `guide: true` opts out of the
+    // two guide prefs — guide-firefox measures the hand-over itself.
     const FIRST_RUN_PREFS = () => {
       try {
         localStorage.setItem("herdview.pref.s8.guideDone", "true");
@@ -108,7 +108,7 @@ export async function firefox({ pointer, preset, acceptInsecureCerts = false } =
       } catch {}
     };
     /** Open a page; `size` and `dpr` default to the preset. */
-    const page = async (url, size = device?.viewport ?? { width: 1440, height: 900 }, { firstRun = false, dpr = device?.dpr ?? 1 } = {}) => {
+    const page = async (url, size = device?.viewport ?? { width: 1440, height: 900 }, { firstRun = false, guide = false, dpr = device?.dpr ?? 1 } = {}) => {
       const { context } = await command("browsingContext.create", { type: "tab" });
       const viewport = (viewport) => command("browsingContext.setViewport", { context, viewport, devicePixelRatio: dpr });
       // The window of the latest navigation this harness started in the tab, for `err()` below.
@@ -150,7 +150,9 @@ export async function firefox({ pointer, preset, acceptInsecureCerts = false } =
         el.click();
       }, text, selector);
       await viewport(size);
-      if (!firstRun) {
+      // Ticket 09: the setup guide opens after the first hello and takes the focus, so a suite that opted into
+      // `firstRun` for pristine storage still gets the two guide prefs; only `guide: true` leaves them unset.
+      if (!guide) {
         // An image path, not a made-up one: a static server with an SPA fallback (vite preview) answers
         // any unknown path with the app itself, which would then boot and connect.
         await navigate(`${new URL(url).origin}/icon-192.png`).catch(() => {});

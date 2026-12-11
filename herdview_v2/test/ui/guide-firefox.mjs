@@ -30,7 +30,7 @@ const shot = async (page, name) => { await delay(500); writeFileSync(new URL(nam
 const app = await startApp({ fixture: "fake" });
 const browser = await firefox();
 try {
-  const page = await browser.page(`${app.url}/`, { width: 1440, height: 900 }, { firstRun: true });
+  const page = await browser.page(`${app.url}/`, { width: 1440, height: 900 }, { guide: true });
   await page.until((sel) => !!document.querySelector(sel), "the guide opens after hello", 15000, GUIDE);
   assert.equal(await pref(page, "s8.guideDone"), null, "opening the guide writes nothing");
   const progress = await page.eval((sel) => { const el = document.querySelector(`${sel} [role="img"]`); return { text: el.textContent.trim(), label: el.getAttribute("aria-label") }; }, GUIDE);
@@ -67,7 +67,7 @@ try {
   assert.equal(await present(page, TIPS), false, "Skip does not open the tips");
 
   // Phone: the guide fits the screen.
-  const phone = await browser.page(`${app.url}/`, { width: 390, height: 844 }, { firstRun: true });
+  const phone = await browser.page(`${app.url}/`, { width: 390, height: 844 }, { guide: true });
   await reset(phone, app);
   await phone.until((sel) => !!document.querySelector(sel), "the guide on a phone", 15000, GUIDE);
   await delay(500);
