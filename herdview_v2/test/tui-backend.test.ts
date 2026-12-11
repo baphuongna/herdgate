@@ -119,6 +119,23 @@ test("eventOfLine reads the server's own shapes per field", () => {
   assert.deepEqual(eventOfLine({}), { type: "event", data: {} });
 });
 
+test("eventOfLine names Herdr 0.9.5's underscored session events by their dotted name (insights-real, ticket 12)", () => {
+  // The lines as a real Herdr 0.9.5 pushed them for a pane closed through its socket, and a workspace created.
+  assert.deepEqual(eventOfLine({ event: "pane_closed", data: { pane_id: "w1:p2", type: "pane_closed", workspace_id: "w1" } }),
+    { type: "pane.closed", pane: "w1:p2", data: { pane_id: "w1:p2", type: "pane_closed", workspace_id: "w1" } });
+  assert.equal(eventOfLine({ event: "workspace_metadata_updated", data: {} }).type, "workspace.metadata_updated");
+  assert.equal(eventOfLine({ event: "layout_updated", data: {} }).type, "layout.updated");
+  assert.equal(eventOfLine({ event: "pane_agent_status_changed", data: {} }).type, "pane.agent_status_changed");
+  // Every type the adapter subscribes to comes back as itself, in either spelling.
+  for (const type of TUI_EVENT_TYPES) {
+    assert.equal(eventOfLine({ event: type }).type, type);
+    assert.equal(eventOfLine({ event: type.replace(".", "_") }).type, type);
+  }
+  // Not a session event: left alone.
+  assert.equal(eventOfLine({ event: "events_lost" }).type, "events_lost");
+  assert.equal(eventOfLine({ event: "subscribe_failed" }).type, "subscribe_failed");
+});
+
 // ---- status and rpc ----
 
 test("status is online over the socket, and says why when there is none", async () => {
