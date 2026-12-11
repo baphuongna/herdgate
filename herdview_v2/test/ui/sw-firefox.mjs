@@ -20,6 +20,7 @@ import { startApp } from "../helpers.ts";
 const app = await startApp({ fixture: "fake", seed: (hc) => { hc.rpcResult = { terminals: [{ address: "t1" }] }; } });
 const upstream = new URL(app.url);
 let deployed = false;
+let deployVersion = "next-deploy-0001";
 
 /** The proxy: everything goes to the app; after `deployed`, /sw.js and /shell.json are the "next deploy". */
 const proxy = createServer((req, res) => {
@@ -30,7 +31,7 @@ const proxy = createServer((req, res) => {
     answer.on("data", (chunk) => chunks.push(chunk));
     answer.on("end", () => {
       const text = Buffer.concat(chunks).toString("utf8");
-      const body = path === "/sw.js" ? `${text}\n// next deploy\n` : JSON.stringify({ ...JSON.parse(text), version: "next-deploy-0001" });
+      const body = path === "/sw.js" ? `${text}\n// ${deployVersion}\n` : JSON.stringify({ ...JSON.parse(text), version: deployVersion });
       const headers = { ...answer.headers, "content-length": Buffer.byteLength(body) };
       delete headers["content-encoding"];
       res.writeHead(answer.statusCode ?? 200, headers);
@@ -62,7 +63,7 @@ const step = async (name, fn) => {
 const cacheNames = (page) => page.eval(() => caches.keys());
 const navLink = (page, path) => page.eval((p) => document.querySelector(`[data-testid="shell-nav-link"][href="${p}"]`).click(), path);
 try {
-  const page = await browser.page(`${origin}/agents`, { width: 1440, height: 900 }, { firstRun: true });
+  let page = await browser.page(`${origin}/agents`, { width: 1440, height: 900 }, { firstRun: true });
 
   await step("the worker installs, takes control after a reload, and fills herdview-shell-<version>", async () => {
     await page.until(() => navigator.serviceWorker?.controller !== undefined || true, "api", 2000);
@@ -109,6 +110,60 @@ try {
     await page.until(() => window.__alive !== true, "the page reloaded by itself at the route change", 20000);
     await page.until(() => !!document.querySelector('[data-testid="shell-nav"]'), "shell back after reload", 20000);
     assert.ok(await page.eval(() => !!navigator.serviceWorker.controller), "still controlled");
+  });
+
+  const swapped = (version) => page.until(async (v) => { const names = await caches.keys(); return names.includes(`herdview-shell-${v}`) && !names.some((n) => n.startsWith("herdview-shell-") && n !== `herdview-shell-${v}`); }, `shell ${version} active, older caches swept`, 20000, version);
+  const checkNow = () => page.eval(async () => { const reg = await navigator.serviceWorker.getRegistration(); await reg.update(); });
+  const openMenu = async () => { await page.eval(() => document.querySelector('[data-testid="shell-menu-open"]').click()); await page.until(() => !!document.querySelector('[data-testid="shell-menu"]'), "menu", 5000); };
+  await page.close();
+
+  await step("UPDATE PROOF 2: a tab opened AFTER the deploy picks up the waiting worker with no press and no manual check", async () => {
+    deployVersion = "next-deploy-0002";
+    deployed = true;
+    page = await browser.page(`${origin}/agents`, { width: 1440, height: 900 });
+    await page.until(() => !!document.querySelector('[data-testid="shell-nav"]'), "old shell rendered", 20000);
+    await page.eval(() => { window.__alive = true; });
+    await swapped("next-deploy-0002");
+    await navLink(page, "/machines");
+    await page.until(() => window.__alive !== true, "reloaded at the route change", 20000);
+    await page.until(() => !!document.querySelector('[data-testid="shell-nav"]'), "shell back", 20000);
+  });
+
+  await step("an unsent draft survives the update: the reload waits, the draft is still there", async () => {
+    deployVersion = "next-deploy-0003";
+    await page.eval(() => {
+      const area = document.createElement("textarea");
+      area.setAttribute("data-testid", "workbench-composer-draft");
+      area.value = "words nobody has sent";
+      document.body.appendChild(area);
+      window.__alive = true;
+    });
+    await checkNow();
+    await swapped("next-deploy-0003");
+    await navLink(page, "/agents");
+    await delay(2500);
+    assert.ok(await page.eval(() => window.__alive === true), "the page did not reload over a draft");
+    assert.equal(await page.eval(() => document.querySelector('[data-testid="workbench-composer-draft"]').value), "words nobody has sent");
+    await openMenu();
+    assert.ok(await page.eval(() => !!document.querySelector('[data-testid="shell-update"]')), "the menu offers the update");
+    writeFileSync(new URL("update-waiting-draft.png", SHOTS), await page.screenshot());
+    await page.key("");
+    await page.until(() => !document.querySelector('[data-testid="shell-menu"]'), "menu closed", 5000);
+    await page.eval(() => { document.querySelector('[data-testid="workbench-composer-draft"]').value = ""; });
+    await navLink(page, "/machines");
+    await page.until(() => window.__alive !== true, "reloaded once the draft was gone", 20000);
+    await page.until(() => !!document.querySelector('[data-testid="shell-nav"]'), "shell back", 20000);
+  });
+
+  await step("the update button takes the new shell at once when one is present", async () => {
+    deployVersion = "next-deploy-0004";
+    await page.eval(() => { window.__alive = true; });
+    await checkNow();
+    await swapped("next-deploy-0004");
+    await page.until(async () => { await document.querySelector('[data-testid="shell-menu-open"]').click(); return !!document.querySelector('[data-testid="shell-update-now"]'); }, "update button in the menu", 10000);
+    await page.eval(() => document.querySelector('[data-testid="shell-update-now"]').click());
+    await page.until(() => window.__alive !== true, "reloaded by the button", 20000);
+    await page.until(() => !!document.querySelector('[data-testid="shell-nav"]'), "shell back", 20000);
   });
 
   await step("offline: /agents and /machines/<id> open and read with the server gone", async () => {

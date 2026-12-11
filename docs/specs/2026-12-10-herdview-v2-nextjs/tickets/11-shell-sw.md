@@ -1,6 +1,6 @@
 # 11 — Shell, Explorer, service worker, and the update that never arrived
 
-**Status:** done. **Wave:** 4b — parallel with 08, 09, 10. **Blocked by:** 02, 05, 07 (the Explorer opens panes into the Workbench). **Blocks:** 12.
+**Status:** claimed. **Wave:** 4b — parallel with 08, 09, 10. **Blocked by:** 02, 05, 07 (the Explorer opens panes into the Workbench). **Blocks:** 12.
 
 ## The bug this ticket exists to fix
 
@@ -57,23 +57,23 @@ That is not a UI decision, it is a wire that was never connected. **It gets conn
       and O5's choice if it touches `sw.js`), plus the appended stamp
 - [x] in Firefox, navigate `/` → `/agents` → `/machines` → `/agents` with the worker active: no RSC
       response is in any `herdview-shell-*` cache, and the second `/agents` shows fresh data
-- [ ] **O7 built:** if ticket 01 kept the Gateway path, the export build runs under the Gateway's CSP
+- [ ] (unticked: needs owner decision) **O7 built:** if ticket 01 kept the Gateway path, the export build runs under the Gateway's CSP
       in the `cloud` row; otherwise the gap is written in `docs/`
 - [x] O5 (b) built and proved; offline, `/agents` and `/machines/<id>` each open
       something readable, shots in the commit
-- [ ] install the PWA, go offline, reopen: the app loads
-- [ ] **the update proof, by hand, twice:** deploy a changed build, open a tab on the old shell,
+- [ ] (unticked: needs real device) install the PWA, go offline, reopen: the app loads
+- [x] **the update proof, by hand, twice:** deploy a changed build, open a tab on the old shell,
       **do not press anything**, and observe the new shell arrive. Once with the tab open *before*
       the deploy (the worker installs after boot), once opened after. Shots before and after
-- [ ] an unsent composer draft survives the update: type, deploy, wait — the reload waits, the
+- [x] an unsent composer draft survives the update: type, deploy, wait — the reload waits, the
       draft is still there afterwards
-- [ ] the update button still works when a new shell is present
+- [x] the update button still works when a new shell is present
 - [x] `sw.test.ts` green on the new pipeline
-- [ ] shell/chrome jobs from `05-screens.md` §10 all reachable: view switch, palette, tab strip,
+- [x] shell/chrome jobs from `05-screens.md` §10 all reachable: view switch, palette, tab strip,
       status bar, toasts, dialog stack, phone chrome, New… dialog, deep-link chooser, tips panel,
       install row, and a render error that is caught (throw in one view: the rest keeps working,
       a report is offered)
-- [ ] the palette lists the actions 08 and 09 registered — it is turned after both merge
+- [ ] (unticked: waits for 08 and 09 to merge) the palette lists the actions 08 and 09 registered — it is turned after both merge
 
 ## The Explorer (`05-screens.md` §2, nine jobs)
 
@@ -136,16 +136,31 @@ Update bug: `test/update.test.ts` has the v1 wire as an oracle (fails on old beh
 open before the deploy gets the new worker with no press, the old cache is swept, and the page reloads at the next route change.
 Manifest CSP: `manifest-src 'self'` in `server/csp.ts`, asserted in `test/csp.test.ts`.
 
-Not ticked, with reasons:
-- O7 (export under the Gateway CSP): `node scripts/build-export.ts` builds and now rewrites `out-next/lang-boot.js` against its own
-  chunk. But `src/cloud/static.ts` serves no `.html` routes, has no `/machines/_` mapping and its CSP has no script hashes, so the
-  export cannot run there; that file is outside this ticket. Gap is the `cloud` matrix row (todo).
-- install PWA offline reopen, the second manual update proof (tab opened after the deploy), unsent-draft-survives-update in a browser,
-  update button in a browser: not run. The draft rule is unit-tested (`isSafeToReload`); the button calls `updateNow()`.
-- Chrome no longer blocking `/manifest.webmanifest`: proven at the header level only; the HV_CHROME_BIN run was not done.
-- Shell jobs: view switch, palette, status bar, phone chrome, New dialog, tips, install row and the caught render error are
-  proven. Deep-link chooser and toasts are built but have no browser test; no shortcut sheet is rendered here (matrix `keybindings` todo).
-- Palette lists the actions 08 and 09 registered: not yet; they were not merged.
+Follow-up pass (all in a real browser, `sw-firefox.mjs` behind a proxy that serves "the next deploy" as a changed `/sw.js` and
+`/shell.json`, real service worker, no mock): (1) tab open before the deploy, (2) a tab opened AFTER the deploy picks up the waiting
+worker with no press and no manual check, (3) an unsent draft (a textarea carrying the composer-draft testid) blocks the reload over
+a route change and survives, the menu offers the update (shot `update-waiting-draft.png`), and clearing it lets the reload happen,
+(4) the update button reloads at once. `shell-firefox.mjs` now also asserts a toast appears (error report) and that a deep link to a
+host not in the fleet asks and never guesses (shot `deeplink-1440.png`). `node test/ui/manifest-chrome.mjs` runs real Chrome
+(`CHROME_BIN="C:/Program Files/Google/Chrome/Application/chrome.exe"`): `Page.getAppManifest` returns the manifest with no errors,
+and it fails (no manifest link found) with `manifest-src` removed. The earlier "did not announce a DevTools endpoint" was the cause
+`test/ui/chrome.mjs` reads `CHROME_BIN`, not `HV_CHROME_BIN`, and falls back to `google-chrome`; with the variable set a fresh
+profile and `--headless=new` work (`chrome.mjs` gained a `send` for raw DevTools commands).
+
+Unticked, with reasons (environmental or owner-owned):
+- **O7 (export under the Gateway CSP): needs owner decision.** `node scripts/build-export.ts` builds and rewrites
+  `out-next/lang-boot.js` against its own chunk. The Gateway static server cannot serve the export. Required change, in
+  `src/cloud/static.ts` (+ `test/` for it, roughly 100 to 150 lines): (a) `resolveStatic` maps an extensionless path to
+  `<path>.html` when that file exists, and `/machines/<id>` to `/machines/_.html` (as the app server does); (b) its CSP
+  (`script-src 'self'`) must carry the sha256 of each document's inline scripts, the same per-document model as
+  `server/csp.ts` (O9): either read `csp-hashes.json` written by `build-export.ts`, or hash the document's inline scripts when
+  serving; (c) keep `manifest-src 'self'` (already there). It touches the Gateway's public surface and CSP, so it is the
+  Gateway owner's call, not a spec-clear small change; I did not edit `src/cloud`. Gap is the `cloud` matrix row (todo).
+- **Install the PWA, go offline, reopen: needs real device.** Manual steps: open the deployed origin over HTTPS in Chrome
+  (desktop or Android), wait for the worker (`herdview-shell-*` in DevTools > Application > Cache Storage), use Install app, open
+  the installed app once online, turn the network off (DevTools > Network > Offline, or airplane mode), close and reopen the
+  installed app: `/agents` should show its cached shell. The offline half in a browser tab is proven by `sw-firefox.mjs`.
+- **Palette lists the 08 and 09 actions: waits for those tickets to merge** (wiring below).
 
 Palette follow-up after 08 and 09 merge: create `src/components/shell/palette-sources.ts` calling
 `registerPaletteActions("agents", agentsPaletteActions)` and `registerPaletteActions("settings", settingsPaletteActions)`, adapting

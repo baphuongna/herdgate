@@ -105,8 +105,23 @@ try {
     assert.ok(await page.eval(() => !!document.querySelector('[data-testid="shell-nav"] a')), "the bar is still there");
     assert.ok(await page.eval(() => !!document.querySelector('[data-testid="shell-error-report"]')), "a report is offered");
     await shot(page, "error-1440.png");
+    // Toast: the report button answers with a toast (ok when the copy works, a warning when the browser refuses it).
+    await page.eval(() => document.querySelector('[data-testid="shell-error-report"]').click());
+    await page.until(() => !!document.querySelector(".ui-tsc [data-kind]") && /\S/.test(document.querySelector(".ui-tsc [data-kind]").textContent), "a toast appears", 8000);
+    await shot(page, "toast-1440.png");
     await page.eval(() => document.querySelector('[data-testid="shell-nav-link"][href="/machines"]').click());
     await page.until(() => !document.querySelector('[data-testid="shell-error"]') && location.pathname.startsWith("/machines"), "left the error by navigating", 8000);
+  });
+
+  await step("deep-link chooser: a link to a host not in the fleet asks, never guesses, and nothing is opened", async () => {
+    await page.navigate(`${origin}/agents#host=0123456789ab&pane=w1:p1`);
+    await page.until(() => !!document.querySelector('[data-testid="shell-link-chooser"]'), "the chooser asks", 20000);
+    const text = await page.eval(() => document.querySelector('[data-testid="shell-link-chooser"]').textContent);
+    assert.match(text, /not in your fleet/i, "it says why");
+    assert.ok(await page.eval(() => location.pathname.startsWith("/agents")), "it did not navigate on a guess");
+    await shot(page, "deeplink-1440.png");
+    await page.key("\uE00C");
+    await page.until(() => !document.querySelector('[data-testid="shell-link-chooser"]'), "chooser closed", 5000);
   });
 
   await step("the menu holds the tips and the install row", async () => {
