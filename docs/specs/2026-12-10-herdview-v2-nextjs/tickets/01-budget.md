@@ -19,3 +19,12 @@ Per-route (v1 has no routes): the later tickets compare each v2 route's first-lo
 
 Dev: `node server/main.ts --dev` listens after 10.7 s, first request compiles in 2.1 s, **HMR 186-190 ms**
 (5 edits, file write to DOM text in Firefox, 50 ms poll included; Next reports `Compiled in 16-33ms`).
+
+**2026-12-11, Linux re-measure (ticket 12, O2 heap).** Same script (`scripts/budget.mjs`, median of 7, Chrome 150 headless),
+v1 `dist` via `serve-build.mjs` and v2 `server/main.ts`, both with `HERDVIEW_BACKENDS=""`. Page heap after GC: v1 `/`
+3.28 MB, v1 `/#/agents` 3.33 MB; v2 `/agents` 4.62 MB, `/insights` 4.55, `/catalog` 6.20, `/` 4.59. The median is a
+repeat visit. On a first visit (run 1, `heapFirstMB`) v2 `/agents` is 3.65 MB (+0.32 MB, +10 % on v1's agents view).
+The extra ~1 MB on repeat visits is V8 code: v2's service worker precaches its classic-script chunks during `install`,
+and Chrome then keeps a full, eagerly compiled code cache for them. It is a speed trade, not a leak; detail and numbers
+in ticket 12, comment "2026-12-11 — O2 page heap and prefetch cost measured". `budget.mjs` now passes
+`--password-store=basic` (Linux desktop sessions otherwise stall each navigation 25 s on the keyring).
