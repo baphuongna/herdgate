@@ -19,64 +19,127 @@ import { type GitBranch, isBranchName, readGitBranches } from "@/lib/protocol/gi
 import { useGitQuery } from "@/ui/git/useGit";
 import { ActButton, type GitCtx, LoadGate } from "./git-common.tsx";
 
-export function GitBranches({ ctx }: { ctx: GitCtx }) {
+interface BranchRowProps {
+  ctx: GitCtx;
+  branch: GitBranch;
+  onDelete: (branch: GitBranch) => void;
+}
+
+function BranchRow({ ctx, branch, onDelete }: BranchRowProps) {
   const { t } = useT();
-  const load = useGitQuery(ctx.path, "git.branches", {}, readGitBranches, ctx.version);
+  return (
+    <li data-testid={TESTID.git.branchRow} data-key={branch.name} data-kind={branch.remote ? "remote" : "local"} data-health={branch.current ? "current" : "ok"} className="flex items-center gap-2 px-3 py-1.5 text-sm">
+      <span className="min-w-0 flex-1 truncate font-medium">{branch.remote ? `${branch.remote}/${branch.name}` : branch.name}</span>
+      {branch.current ? <span data-testid={TESTID.git.branchCurrent}><Badge>{t("git.branches.current")}</Badge></span> : null}
+      {branch.upstream && (branch.ahead > 0 || branch.behind > 0) ? <span className="text-xs tabular-nums text-(--aui-muted)">{t("git.aheadBehind", { ahead: branch.ahead, behind: branch.behind })}</span> : null}
+      {!branch.current && !branch.remote ? (
+        <>
+          <ActButton ctx={ctx} label={t("git.branches.checkout")} testId={TESTID.git.branchCheckout} onPress={() => void ctx.act(branch.name, "git.checkout", { branch: branch.name })} />
+          <ActButton ctx={ctx} variant="ghost" label={t("git.branches.delete")} testId={TESTID.git.branchDelete} onPress={() => onDelete(branch)} />
+        </>
+      ) : null}
+    </li>
+  );
+}
+
+interface BranchListsProps {
+  ctx: GitCtx;
+  local: GitBranch[];
+  remote: GitBranch[];
+  onDelete: (branch: GitBranch) => void;
+}
+
+function BranchLists({ ctx, local, remote, onDelete }: BranchListsProps) {
+  const { t } = useT();
+  const rowKey = (branch: GitBranch): string => `${branch.remote ?? ""}/${branch.name}`;
+  const rows = (list: GitBranch[]) => list.map((branch) => <BranchRow key={rowKey(branch)} ctx={ctx} branch={branch} onDelete={onDelete} />);
+  return (
+    <section aria-label={t("git.branches.aria")}>
+      <h3 className="px-3 py-1.5 text-xs font-medium text-(--aui-muted)">{t("git.branches.local")}</h3>
+      {local.length === 0 ? <p className="px-3 py-2 text-sm text-(--aui-muted)">{t("git.branches.empty")}</p> : <ul className="divide-y divide-(--aui-border)">{rows(local)}</ul>}
+      {remote.length > 0 ? (
+        <>
+          <h3 className="px-3 py-1.5 text-xs font-medium text-(--aui-muted)">{t("git.branches.remote")}</h3>
+          <ul className="divide-y divide-(--aui-border)">{rows(remote)}</ul>
+        </>
+      ) : null}
+    </section>
+  );
+}
+
+/** The new-branch draft lives above LoadGate so a re-read never wipes the typed name. */
+function useNewBranchDraft() {
   const [name, setName] = useState("");
   const [switchToIt, setSwitchToIt] = useState(true);
+  return { name, setName, switchToIt, setSwitchToIt };
+}
+
+type NewBranchDraft = ReturnType<typeof useNewBranchDraft>;
+
+interface NewBranchFormProps {
+  ctx: GitCtx;
+  branches: GitBranch[];
+  draft: NewBranchDraft;
+}
+
+function NewBranchForm({ ctx, branches, draft }: NewBranchFormProps) {
+  const { t } = useT();
+  const { name, setName, switchToIt, setSwitchToIt } = draft;
+  const problem = branchProblem(name, branches, isBranchName);
+  const submit = (): void => {
+    if (problem !== null) return;
+    void ctx.act(name, "git.branchCreate", { name: name.trim(), checkout: switchToIt }, t("git.branches.created")).then((ok) => { if (ok) setName(""); });
+  };
+  return (
+    <form className="flex flex-col gap-2 border-t border-(--aui-border) p-3" onSubmit={(event) => { event.preventDefault(); submit(); }}>
+      <TextField label={t("git.branches.new")} value={name} onChange={(event) => setName(event.target.value)} error={name !== "" && problem ? t(`git.branches.problem.${problem}`) : undefined} data-testid={TESTID.git.branchName} />
+      <Checkbox label={t("git.branches.switchToIt")} checked={switchToIt} onChange={(event) => setSwitchToIt(event.target.checked)} />
+      <div><Button type="submit" size="sm" disabled={!ctx.canAct || ctx.busy !== null || problem !== null} data-testid={TESTID.git.branchCreate}>{t("git.branches.create")}</Button></div>
+    </form>
+  );
+}
+
+interface DeleteGateProps {
+  ctx: GitCtx;
+  target: GitBranch | null;
+  force: boolean;
+  onForce: (force: boolean) => void;
+  onClose: () => void;
+}
+
+function DeleteGate({ ctx, target, force, onForce, onClose }: DeleteGateProps) {
+  const { t } = useT();
+  return (
+    <ConfirmGate
+      open={target !== null}
+      onOpenChange={(open) => { if (!open) onClose(); }}
+      title={t("git.branches.deleteTitle", { name: target?.name ?? "" })}
+      description={t("git.branches.deleteBody")}
+      confirmLabel={t("git.branches.delete")}
+      danger
+      onConfirm={async () => { if (target) await ctx.act(target.name, "git.branchDelete", { name: target.name, force }, t("git.branches.deleted")); }}
+    >
+      <Checkbox label={t("git.branches.force")} checked={force} onChange={(event) => onForce(event.target.checked)} />
+    </ConfirmGate>
+  );
+}
+
+export function GitBranches({ ctx }: { ctx: GitCtx }) {
+  const load = useGitQuery(ctx.path, "git.branches", {}, readGitBranches, ctx.version);
+  const draft = useNewBranchDraft();
   const [deleting, setDeleting] = useState<GitBranch | null>(null);
   const [force, setForce] = useState(false);
+  const askDelete = (branch: GitBranch): void => { setForce(false); setDeleting(branch); };
 
   return (
     <LoadGate load={load}>
       {(branches) => {
         const { local, remote } = splitBranches(branches);
-        const problem = branchProblem(name, branches, isBranchName);
-        const row = (branch: GitBranch) => (
-          <li key={`${branch.remote ?? ""}/${branch.name}`} data-testid={TESTID.git.branchRow} data-key={branch.name} data-kind={branch.remote ? "remote" : "local"} data-health={branch.current ? "current" : "ok"} className="flex items-center gap-2 px-3 py-1.5 text-sm">
-            <span className="min-w-0 flex-1 truncate font-medium">{branch.remote ? `${branch.remote}/${branch.name}` : branch.name}</span>
-            {branch.current ? <span data-testid={TESTID.git.branchCurrent}><Badge>{t("git.branches.current")}</Badge></span> : null}
-            {branch.upstream && (branch.ahead > 0 || branch.behind > 0) ? <span className="text-xs tabular-nums text-(--aui-muted)">{t("git.aheadBehind", { ahead: branch.ahead, behind: branch.behind })}</span> : null}
-            {!branch.current && !branch.remote ? (
-              <>
-                <ActButton ctx={ctx} label={t("git.branches.checkout")} testId={TESTID.git.branchCheckout} onPress={() => void ctx.act(branch.name, "git.checkout", { branch: branch.name })} />
-                <ActButton ctx={ctx} variant="ghost" label={t("git.branches.delete")} testId={TESTID.git.branchDelete} onPress={() => { setForce(false); setDeleting(branch); }} />
-              </>
-            ) : null}
-          </li>
-        );
         return (
           <div data-testid={TESTID.git.branches} className="flex flex-col">
-            <section aria-label={t("git.branches.aria")}>
-              <h3 className="px-3 py-1.5 text-xs font-medium text-(--aui-muted)">{t("git.branches.local")}</h3>
-              {local.length === 0 ? <p className="px-3 py-2 text-sm text-(--aui-muted)">{t("git.branches.empty")}</p> : <ul className="divide-y divide-(--aui-border)">{local.map(row)}</ul>}
-              {remote.length > 0 ? (
-                <>
-                  <h3 className="px-3 py-1.5 text-xs font-medium text-(--aui-muted)">{t("git.branches.remote")}</h3>
-                  <ul className="divide-y divide-(--aui-border)">{remote.map(row)}</ul>
-                </>
-              ) : null}
-            </section>
-            <form className="flex flex-col gap-2 border-t border-(--aui-border) p-3" onSubmit={(event) => {
-              event.preventDefault();
-              if (problem !== null) return;
-              void ctx.act(name, "git.branchCreate", { name: name.trim(), checkout: switchToIt }, t("git.branches.created")).then((ok) => { if (ok) setName(""); });
-            }}>
-              <TextField label={t("git.branches.new")} value={name} onChange={(event) => setName(event.target.value)} error={name !== "" && problem ? t(`git.branches.problem.${problem}`) : undefined} data-testid={TESTID.git.branchName} />
-              <Checkbox label={t("git.branches.switchToIt")} checked={switchToIt} onChange={(event) => setSwitchToIt(event.target.checked)} />
-              <div><Button type="submit" size="sm" disabled={!ctx.canAct || ctx.busy !== null || problem !== null} data-testid={TESTID.git.branchCreate}>{t("git.branches.create")}</Button></div>
-            </form>
-            <ConfirmGate
-              open={deleting !== null}
-              onOpenChange={(open) => { if (!open) setDeleting(null); }}
-              title={t("git.branches.deleteTitle", { name: deleting?.name ?? "" })}
-              description={t("git.branches.deleteBody")}
-              confirmLabel={t("git.branches.delete")}
-              danger
-              onConfirm={async () => { if (deleting) await ctx.act(deleting.name, "git.branchDelete", { name: deleting.name, force }, t("git.branches.deleted")); }}
-            >
-              <Checkbox label={t("git.branches.force")} checked={force} onChange={(event) => setForce(event.target.checked)} />
-            </ConfirmGate>
+            <BranchLists ctx={ctx} local={local} remote={remote} onDelete={askDelete} />
+            <NewBranchForm ctx={ctx} branches={branches} draft={draft} />
+            <DeleteGate ctx={ctx} target={deleting} force={force} onForce={setForce} onClose={() => setDeleting(null)} />
           </div>
         );
       }}

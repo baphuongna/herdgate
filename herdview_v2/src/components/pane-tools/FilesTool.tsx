@@ -28,8 +28,10 @@ interface Props {
   root: string;
 }
 
-export function FilesTool({ workspaceId, root }: Props) {
-  const { t } = useT();
+type OpenFile = ReturnType<typeof useOpenFile>;
+
+/** The state both sides share: expanded folders, the chosen folder, listings, the open file and the remembered session. */
+function useFilesToolState(workspaceId: string, root: string) {
   const session = useHost();
   const hostId = String(session.id);
   const remembered = filesMemory.get(hostId, workspaceId, root);
@@ -40,7 +42,6 @@ export function FilesTool({ workspaceId, root }: Props) {
   const editor = useOpenFile(root, { file: remembered?.file ?? null, opened: remembered?.opened ?? null, text: remembered?.text ?? "" });
   const listings = useListings(root, expanded, version);
   const dirty = isDirty(editor.opened, editor.text);
-  const canWrite = session.canAct;
 
   // Keep the session so a trip to the terminal and back returns to the same file, folder and edits.
   useEffect(() => {
@@ -56,28 +57,21 @@ export function FilesTool({ workspaceId, root }: Props) {
     if (dirty && editor.file !== rel) { setDiscarding(rel); return; }
     void editor.open(rel);
   };
+  const refresh = (): void => setVersion((n) => n + 1);
   const created = async (rel: string): Promise<void> => {
-    setVersion((n) => n + 1);
+    refresh();
     await editor.open(rel);
   };
+  const onCrumb = (dir: string, open: boolean): void => { setFolder(dir); if (open) openFolder(dir); };
 
+  return { canWrite: session.canAct, expanded, folder, discarding, setDiscarding, editor, listings, dirty, toggle, openFile, refresh, created, onCrumb };
+}
+
+/** The two confirmations: overwrite after a lost save race, and discard unsaved edits. */
+function FilesGates({ editor, discarding, setDiscarding }: { editor: OpenFile; discarding: string | null; setDiscarding: (next: string | null) => void }) {
+  const { t } = useT();
   return (
-    <div data-testid={TESTID.files.tool} className="flex h-full min-h-0 flex-col md:flex-row">
-      <section aria-label={t("files.tree")} className={`flex min-h-0 flex-col border-(--aui-border) md:w-72 md:border-r ${editor.file ? "hidden md:flex" : "flex-1"}`}>
-        <FilesTree
-          root={root} listings={listings} expanded={expanded} folder={folder} selectedFile={editor.file} canWrite={canWrite}
-          onToggle={toggle} onOpenFile={openFile} onRefresh={() => setVersion((n) => n + 1)} onCreated={created}
-        />
-      </section>
-
-      <section aria-label={t("files.editor", { file: editor.file ?? "" })} className={`min-h-0 min-w-0 flex-1 flex-col ${editor.file ? "flex" : "hidden md:flex"}`}>
-        <FilesEditor
-          root={root} editor={editor} dirty={dirty} canWrite={canWrite}
-          onBack={() => (dirty ? setDiscarding("") : editor.close())}
-          onCrumb={(dir, open) => { setFolder(dir); if (open) openFolder(dir); }}
-        />
-      </section>
-
+    <>
       <ConfirmGate
         open={editor.conflict}
         onOpenChange={(open) => { if (!open) editor.setConflict(false); }}
@@ -96,6 +90,33 @@ export function FilesTool({ workspaceId, root }: Props) {
         danger
         onConfirm={() => { const next = discarding; setDiscarding(null); if (next) void editor.open(next); else editor.close(); }}
       />
+    </>
+  );
+}
+
+export function FilesTool({ workspaceId, root }: Props) {
+  const { t } = useT();
+  const state = useFilesToolState(workspaceId, root);
+  const { editor, dirty, canWrite } = state;
+
+  return (
+    <div data-testid={TESTID.files.tool} className="flex h-full min-h-0 flex-col md:flex-row">
+      <section aria-label={t("files.tree")} className={`flex min-h-0 flex-col border-(--aui-border) md:w-72 md:border-r ${editor.file ? "hidden md:flex" : "flex-1"}`}>
+        <FilesTree
+          root={root} listings={state.listings} expanded={state.expanded} folder={state.folder} selectedFile={editor.file} canWrite={canWrite}
+          onToggle={state.toggle} onOpenFile={state.openFile} onRefresh={state.refresh} onCreated={state.created}
+        />
+      </section>
+
+      <section aria-label={t("files.editor", { file: editor.file ?? "" })} className={`min-h-0 min-w-0 flex-1 flex-col ${editor.file ? "flex" : "hidden md:flex"}`}>
+        <FilesEditor
+          root={root} editor={editor} dirty={dirty} canWrite={canWrite}
+          onBack={() => (dirty ? state.setDiscarding("") : editor.close())}
+          onCrumb={state.onCrumb}
+        />
+      </section>
+
+      <FilesGates editor={editor} discarding={state.discarding} setDiscarding={state.setDiscarding} />
     </div>
   );
 }
