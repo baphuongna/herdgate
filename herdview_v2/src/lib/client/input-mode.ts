@@ -67,7 +67,7 @@ export function useStoredPref<T extends string | number | boolean | string[]>(ke
     const sync = (): void => setValue(read());
     sync();
     return subscribePrefs(sync);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // `read` and `fallback` come from this call site's `key`; only a different key changes what is read.
   }, [key]);
   return [value, (next: T) => { setPref(key, next); setValue(next); }];
 }

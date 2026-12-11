@@ -27,7 +27,6 @@ function useRpcRead<T>(key: string | null, call: () => Promise<T>, nonce: number
     );
     return () => { alive = false; };
     // `call` is rebuilt every render; the key alone says when the question changed.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, nonce]);
   return state.key === `${key}#${nonce}` ? state.load : { phase: "loading" };
 }

@@ -47,7 +47,9 @@ export function documentRoute(pathname: string, hashes: CspHashes): string {
 
 /** CSP for one request path. Assets get the base policy; documents add their own hashes. */
 export function cspForPath(pathname: string, hashes: CspHashes): string {
-  const isDocument = !pathname.startsWith("/_next/") && !/\.[a-z0-9]+$/i.test(pathname);
+  // A machine id carries its Gate's host name (`cloud:<gate>:<device>`), so `/machines/gate.example.com...` ends in a
+  // ".ext"-looking tail yet is a document: the machine route is decided before the extension test.
+  const isDocument = !pathname.startsWith("/_next/") && (MACHINE_PATH.test(pathname.replace(/\/+$/, "")) || !/\.[a-z0-9]+$/i.test(pathname));
   return cspFor(isDocument ? hashes[documentRoute(pathname, hashes)] ?? [] : []);
 }
 

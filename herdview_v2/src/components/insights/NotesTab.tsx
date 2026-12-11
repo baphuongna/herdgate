@@ -56,7 +56,6 @@ export function NotesTab({ data }: { data: InsightsData }) {
     if (home === "prefs" && from === "ram") setRawNotes(JSON.stringify(carryOver(ramNotes, stored)));
     else if (home === "ram" && from === "prefs" && consent) setRamNotes(stored);
     // Only a change of home moves content.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [home]);
 
   const write = (next: StoredNote[]): void => {

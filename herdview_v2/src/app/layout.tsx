@@ -34,14 +34,19 @@ export const metadata: Metadata = {
   appleWebApp: { capable: true, title: "Herdview", statusBarStyle: "black-translucent" },
 };
 
+// Mirror of `--aui-page` in tokens.css (dark :23, light :85); the address-bar colour must equal the page colour.
+// test/theme-color.test.ts fails when either side drifts.
+const THEME_COLOR_DARK = "#111113";
+const THEME_COLOR_LIGHT = "#f7f7f8";
+
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
   colorScheme: "dark light",
   themeColor: [
-    { color: "#111113" },
-    { media: "(prefers-color-scheme: light)", color: "#f7f7f8" },
+    { color: THEME_COLOR_DARK },
+    { media: "(prefers-color-scheme: light)", color: THEME_COLOR_LIGHT },
   ],
 };
 

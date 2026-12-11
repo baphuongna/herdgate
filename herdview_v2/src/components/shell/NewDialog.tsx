@@ -51,7 +51,6 @@ export function NewDialog({ open, view, onClose }: { open: boolean; view: "workb
     setKind(defaultKind({ view, spaces: state.workspaces.length, canSplit, hcOnline }));
     setLabel(""); setCwd(""); setError(null); setBusy(false);
     // Chỉ tính lại khi hộp thoại mở: các giá trị khác đổi theo thời gian không được làm đổi loại đang chọn.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
   const kinds = (["space", "tab", "pane", "terminal"] as const).filter((item) => (item !== "pane" || canSplit) && (item !== "terminal" || hcOnline));
