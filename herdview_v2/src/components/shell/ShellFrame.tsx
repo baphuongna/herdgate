@@ -9,134 +9,94 @@
  * The Workbench's own frame and phone chrome are NOT touched: it keeps its h-dvh main, which `.shell-content` resizes
  * to the space the bar leaves it (globals.css).
  */
-import { Button } from "@tavrix/components/button";
 import { Dialog } from "@tavrix/components/dialog";
-import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import { usePathname } from "next/navigation";
+import { useCallback, useState, useSyncExternalStore, type ReactNode } from "react";
 import { TESTID } from "../../../scripts/testids.ts";
 import { ExplorerPanel } from "@/components/explorer/ExplorerPanel";
-import { settingsPaletteActions } from "@/components/settings/SettingsLayer";
-import { EXPLORER_DEFAULT, EXPLORER_WIDTH_KEY, explorerWidthOf, settingsLink, useBackLayer } from "@/lib/client/back-layers";
-import { registerPaletteActions } from "@/lib/client/palette-registry";
-import { getPref, setPref } from "@/lib/client/prefs";
+import { useBackLayer } from "@/lib/client/back-layers";
 import { usePhone } from "@/lib/client/use-phone";
 import { useT } from "@/lib/i18n";
 import { langSettled, langSettledOnServer, subscribeLangReady } from "@/ui/route/lang-ready";
 import { DeepLinkChooser } from "./DeepLinkChooser";
 import { NewDialog } from "./NewDialog";
 import { PaletteDialog } from "./PaletteDialog";
-import { registerScreenPaletteActions } from "./palette-sources";
+import { ShellHeader } from "./ShellHeader";
 import { ShellMenu } from "./ShellMenu";
-import { shellKeyOf, shellPaletteActions, VIEW_ITEMS, viewPathOf } from "./shell-model";
+import { EXPLORER_OPEN_KEY, useExplorerState, useShellKeys, useShellPaletteSources, type ExplorerState } from "./shell-state";
+import { viewPathOf } from "./shell-model";
 import { StatusBar } from "./StatusBar";
 import { ViewErrorBoundary } from "./ViewErrorBoundary";
 
-export const EXPLORER_OPEN_KEY = "s11.explorerOpen";
+export { EXPLORER_OPEN_KEY };
+
+const EXPLORER_MIN_WIDTH_PX = 220;
 
 /** Chỉ vẽ khi palette gọi "Test the error page": ném trong lúc render để ranh giới lỗi có việc để làm. */
 function Bomb(): never {
   throw new Error("Test error thrown by the palette");
 }
 
-/** Phím của terminal (Ctrl+K, tiền tố Ctrl+B) thuộc về terminal: shell không nuốt chúng khi focus đang ở đó. */
-const inTerminal = (target: EventTarget | null): boolean =>
-  target instanceof Element && target.closest(`.xterm, [data-testid="workbench-pane-terminal"]`) !== null;
-
 type NewView = "workbench" | "agents" | "machines" | "insights" | "catalog";
 const NEW_VIEW: Readonly<Record<string, NewView>> = { "/w": "workbench", "/agents": "agents", "/machines": "machines", "/insights": "insights", "/catalog": "catalog" };
+
+interface OverlayProps {
+  readonly sheetOpen: boolean;
+  readonly explorer: ExplorerState;
+  readonly pathname: string;
+  readonly newView: NewView;
+  readonly paletteOpen: boolean;
+  readonly setPaletteOpen: (open: boolean) => void;
+  readonly newOpen: boolean;
+  readonly setNewOpen: (open: boolean) => void;
+  readonly menuOpen: boolean;
+  readonly setMenuOpen: (open: boolean) => void;
+}
+
+/** Mọi hộp thoại của shell: tấm Explorer (điện thoại), palette, New…, menu ⋯, câu hỏi deep-link. */
+function ShellOverlays(props: OverlayProps) {
+  const { t } = useT();
+  const { sheetOpen, explorer, pathname, newView, paletteOpen, setPaletteOpen, newOpen, setNewOpen, menuOpen, setMenuOpen } = props;
+  return (
+    <>
+      <Dialog open={sheetOpen} onOpenChange={(next) => { if (!next) explorer.close(); }} title={t("shell5.explorerTitle")} size="sm" closeLabel={t("common.close")}>
+        <ExplorerPanel onNavigate={explorer.close} />
+      </Dialog>
+      <PaletteDialog open={paletteOpen} onClose={() => setPaletteOpen(false)} />
+      <NewDialog open={newOpen} view={newView} onClose={() => setNewOpen(false)} />
+      <ShellMenu open={menuOpen} pathname={pathname} onClose={() => setMenuOpen(false)} onPalette={() => setPaletteOpen(true)} onNew={() => setNewOpen(true)} />
+      <DeepLinkChooser />
+    </>
+  );
+}
 
 export function ShellFrame({ children }: { children: ReactNode }) {
   const ready = useSyncExternalStore(subscribeLangReady, langSettled, langSettledOnServer);
   const pathname = usePathname();
-  const router = useRouter();
   const phone = usePhone();
-  const { t } = useT();
-  const [explorerOpen, setExplorerOpen] = useState(false);
-  const [explorerWidth, setExplorerWidth] = useState(EXPLORER_DEFAULT);
+  const explorer = useExplorerState(phone);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [newOpen, setNewOpen] = useState(false);
   const [boom, setBoom] = useState(false);
   const current = viewPathOf(pathname);
+  const throwTest = useCallback(() => setBoom(true), []);
+  const openPalette = useCallback(() => setPaletteOpen(true), []);
 
-  // Cạnh Explorer đọc sau khi mount (HTML tĩnh không biết pref của thiết bị): rộng thì mở sẵn, điện thoại thì đóng.
-  useEffect(() => {
-    setExplorerWidth(explorerWidthOf(getPref(EXPLORER_WIDTH_KEY, EXPLORER_DEFAULT)));
-  }, []);
-  // Điện thoại: Explorer là tấm trượt, luôn đóng khi vào và khi qua ngưỡng; pref chỉ của khung rộng.
-  useEffect(() => {
-    setExplorerOpen(phone ? false : getPref(EXPLORER_OPEN_KEY, true));
-  }, [phone]);
-  const toggleExplorer = useCallback(() => {
-    setExplorerOpen((open) => { if (!phone) setPref(EXPLORER_OPEN_KEY, !open); return !open; });
-  }, [phone]);
-
-  // Nhóm "go" và "app" của palette; 08 và 09 đăng ký nhóm của họ riêng (palette-registry.ts).
-  useEffect(() => registerPaletteActions("shell", () => shellPaletteActions({
-    go: (path) => router.push(path),
-    toggleExplorer,
-    openSettings: () => { window.location.hash = settingsLink(); },
-    throwTest: () => setBoom(true),
-  })), [router, toggleExplorer]);
-  // Nhóm "agents" (08) và "settings" (09): dữ liệu thuần của họ, nối ở palette-sources.ts.
-  useEffect(() => registerScreenPaletteActions((href) => router.push(href), settingsPaletteActions), [router]);
-
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent): void => {
-      const key = shellKeyOf(event);
-      if (!key || inTerminal(event.target)) return;
-      event.preventDefault();
-      if (key.kind === "palette") setPaletteOpen(true);
-      else if (key.kind === "explorer") toggleExplorer();
-      else router.push(key.path);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [router, toggleExplorer]);
-
-  const sheetOpen = phone && explorerOpen;
-  useBackLayer(sheetOpen, () => setExplorerOpen(false));
-  const newView = useMemo<NewView>(() => NEW_VIEW[current] ?? "workbench", [current]);
+  useShellPaletteSources(explorer.toggle, throwTest);
+  useShellKeys(openPalette, explorer.toggle);
+  const sheetOpen = phone && explorer.open;
+  useBackLayer(sheetOpen, explorer.close);
 
   return (
     <div data-testid={TESTID.shell.frame} className="flex h-dvh min-h-0 flex-col bg-(--aui-page) text-(--aui-text)">
-      <header data-testid={TESTID.shell.nav} className="flex min-h-11 shrink-0 items-center gap-1 border-b border-(--aui-border) px-2">
-        {ready ? (
-          <>
-            <Button
-              variant="ghost" size="sm" className="min-h-9 min-w-9! pointer-coarse:min-h-11 pointer-coarse:min-w-11!"
-              data-testid={TESTID.shell.explorerToggle} aria-pressed={explorerOpen}
-              aria-label={explorerOpen ? t("nav.hideExplorer") : t("nav.showExplorer")} onClick={toggleExplorer}
-            >
-              ☰
-            </Button>
-            {phone ? <span className="min-w-0 flex-1 truncate px-1 text-sm font-medium">{t(VIEW_ITEMS.find((item) => item.path === current)?.labelKey ?? "view.workbench")}</span> : (
-              <nav aria-label={t("shell.views")} className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
-                {VIEW_ITEMS.map((item) => (
-                  <Link
-                    key={item.path} href={item.path} data-testid={TESTID.shell.navLink} aria-current={item.path === current ? "page" : undefined}
-                    className="flex min-h-9 items-center whitespace-nowrap rounded-md px-3 text-sm hover:bg-(--aui-subtle) focus-visible:outline-2 focus-visible:outline-(--aui-focus) aria-[current=page]:bg-(--aui-subtle) aria-[current=page]:font-semibold"
-                  >
-                    {t(item.labelKey)}
-                  </Link>
-                ))}
-              </nav>
-            )}
-            {!phone ? (
-              <>
-                <Button variant="ghost" size="sm" data-testid={TESTID.shell.paletteOpen} onClick={() => setPaletteOpen(true)}>{t("palette.commands")}</Button>
-                <Button variant="secondary" size="sm" data-testid={TESTID.shell.newOpen} onClick={() => setNewOpen(true)}>{t("palette.new")}</Button>
-              </>
-            ) : null}
-            <Button variant="ghost" size="sm" className="min-h-9 min-w-9! pointer-coarse:min-h-11 pointer-coarse:min-w-11!" data-testid={TESTID.shell.menuOpen} aria-label={t("shell.menuAria")} onClick={() => setMenuOpen(true)}>⋯</Button>
-          </>
-        ) : null}
-      </header>
-
+      <ShellHeader
+        ready={ready} phone={phone} current={current} explorerOpen={explorer.open}
+        onToggleExplorer={explorer.toggle} onPalette={openPalette} onNew={() => setNewOpen(true)} onMenu={() => setMenuOpen(true)}
+      />
       <div className="flex min-h-0 flex-1">
-        {ready && explorerOpen && !phone ? (
-          <div className="shell-explorer min-h-0 shrink-0 overflow-hidden border-r border-(--aui-border)" style={{ width: `${explorerWidth}%`, minWidth: 220 }}>
+        {ready && explorer.open && !phone ? (
+          <div className="shell-explorer min-h-0 shrink-0 overflow-hidden border-r border-(--aui-border)" style={{ width: `${explorer.width}%`, minWidth: EXPLORER_MIN_WIDTH_PX }}>
             <ExplorerPanel />
           </div>
         ) : null}
@@ -144,19 +104,13 @@ export function ShellFrame({ children }: { children: ReactNode }) {
           <ViewErrorBoundary view={current} onReset={() => setBoom(false)}>{boom ? <Bomb /> : children}</ViewErrorBoundary>
         </div>
       </div>
-
       {ready ? <StatusBar /> : null}
-
       {ready ? (
-        <>
-          <Dialog open={sheetOpen} onOpenChange={(next) => { if (!next) setExplorerOpen(false); }} title={t("shell5.explorerTitle")} size="sm" closeLabel={t("common.close")}>
-            <ExplorerPanel onNavigate={() => setExplorerOpen(false)} />
-          </Dialog>
-          <PaletteDialog open={paletteOpen} onClose={() => setPaletteOpen(false)} />
-          <NewDialog open={newOpen} view={newView} onClose={() => setNewOpen(false)} />
-          <ShellMenu open={menuOpen} pathname={pathname} onClose={() => setMenuOpen(false)} onPalette={() => setPaletteOpen(true)} onNew={() => setNewOpen(true)} />
-          <DeepLinkChooser />
-        </>
+        <ShellOverlays
+          sheetOpen={sheetOpen} explorer={explorer} pathname={pathname} newView={NEW_VIEW[current] ?? "workbench"}
+          paletteOpen={paletteOpen} setPaletteOpen={setPaletteOpen} newOpen={newOpen} setNewOpen={setNewOpen}
+          menuOpen={menuOpen} setMenuOpen={setMenuOpen}
+        />
       ) : null}
     </div>
   );
