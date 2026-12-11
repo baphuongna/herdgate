@@ -265,7 +265,8 @@ export type SessionOpener = (url: string, token: string | null, handlers: Transp
 export interface FleetOptions {
   /** Open a paired host's transport: the one place a saved device's secret is loaded (at connect time). */
   openCloud(host: HostSession): void;
-  localUrl: string;
+  /** The local bridge to dial at boot and on a retry; null where the page's origin has none (the Gateway build). */
+  localUrl: string | null;
   /** The local bridge's transport; only a test substitutes this. */
   localOpener?: SessionOpener;
 }
@@ -429,7 +430,7 @@ export class Hosts {
     }
     this.#emit();
     if (options.offline) return;
-    this.local.connect(options.localUrl, null, options.localOpener);
+    if (options.localUrl !== null) this.local.connect(options.localUrl, null, options.localOpener);
     this.list.filter((host) => host.kind === "cloud").forEach((host, index) => this.#openLater(host, (index + 1) * HOST_STAGGER_MS));
   }
 
@@ -525,7 +526,10 @@ export class Hosts {
     const host = this.#entries.get(id);
     if (!host) return false;
     if (host.kind === "local") {
-      host.connect(this.#options?.localUrl ?? defaultUrl(), null);
+      // With no boot address (the Gateway), a retry reopens the address the user last gave, if any.
+      const url = this.#options ? (this.#options.localUrl ?? host.getState().url) : defaultUrl();
+      if (url === null) return false;
+      host.connect(url, null, this.#options?.localOpener);
       return true;
     }
     if (!this.#options) return false;

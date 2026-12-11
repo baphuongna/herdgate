@@ -241,6 +241,37 @@ test("closing the host on screen falls back to the local one, and a dropped save
   assert.equal(fleet.retry("cloud:none"), false);
 });
 
+test("with no boot address (the Gateway build) the local host is not dialled until the user gives one", async (t) => {
+  const fleet = new Hosts();
+  const original = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  Object.defineProperty(globalThis, "localStorage", { value: fakeStorage(), configurable: true, writable: true });
+  t.after(() => {
+    fleet.dispose();
+    if (original) Object.defineProperty(globalThis, "localStorage", original);
+    else delete (globalThis as { localStorage?: unknown }).localStorage;
+  });
+  const dialled: string[] = [];
+  const link = fakeLink();
+  const localOpener = (url: string, token: string | null, handlers: TransportHandlers) => {
+    dialled.push(url);
+    return link.opener(url, token, handlers);
+  };
+  const opened: string[] = [];
+  fleet.start({ localUrl: null, saved: [savedA], localOpener, openCloud: (host) => { opened.push(host.id); } });
+  await settle(fleet);
+  await new Promise((resolve) => setTimeout(resolve, 600));
+  assert.deepEqual(dialled, [], "boot dials no local bridge");
+  assert.equal(fleet.local.state.status, "idle");
+  assert.deepEqual(opened, [cloudHostId(GATE, "d_a")], "saved hosts still open");
+  assert.equal(fleet.retry(fleet.local.id), false, "nothing to retry before the user gave an address");
+  assert.deepEqual(dialled, []);
+  // The Local Bridge form connects the local host by hand; a retry after a drop reopens that address.
+  fleet.local.connect("ws://127.0.0.1:9999/ws", null, localOpener);
+  fleet.local.disconnect();
+  assert.equal(fleet.retry(fleet.local.id), true);
+  assert.deepEqual(dialled, ["ws://127.0.0.1:9999/ws", "ws://127.0.0.1:9999/ws"]);
+});
+
 test("inside a HostProvider the hooks follow that host; outside they follow the host on screen", async (t) => {
   // The hooks bind to the app-wide registry, so this check runs it (fake transports, disposed after).
   const saved = [savedA];

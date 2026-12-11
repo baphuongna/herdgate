@@ -15,7 +15,8 @@
 //   (f) counts the Gateway's `style-src 'self'` violations (Firefox's console line for each blocked `style="..."` and each
 //       blocked <style> sheet) and measures what they break: the toaster's inline position (the toast lands in the flow at
 //       the top-left and pushes the shell down) and xterm's own sheets (no ANSI colour, no cursor fill). The assertions
-//       tie each effect to its block, so they hold before and after an owner's CSP change; the CSP is NOT loosened here.
+//       tie each effect to its block, so they hold before and after an owner's CSP change; the CSP is NOT loosened here;
+//   (g) no console error about `ws://…/ws`: the Gateway has no local bridge, so its build does not dial one on load.
 // Also the regression check for the toast sink (src/ui/fleet/AppShell.tsx): "Paired …" must show as a toast.
 // Shots: cloud-paired-1440.png, cloud-terminal-1440.png, cloud-terminal-390.png, cloud-toast-1440.png in tickets/12-shots/.
 import assert from "node:assert/strict";
@@ -61,7 +62,8 @@ const xtermLook = (page) => page.eval(() => {
     red: red ? getComputedStyle(red).color : null, plain: getComputedStyle(document.querySelector(".xterm-rows")).color,
     cursor: cursor ? getComputedStyle(cursor).backgroundColor : null };
 });
-const LOCAL_BRIDGE = /can’t establish a connection to the server at ws:\/\/127\.0\.0\.1:\d+\/ws\b/;
+// Any local-bridge dial (`ws://<host>/ws`), refused or not: the Gateway build dials no local bridge on its own (fleet-boot.ts).
+const LOCAL_BRIDGE = /wss?:\/\/[^/\s]+\/ws\b/;
 
 if (!existsSync(new URL("index.html", `file://${EXPORT}`)) || !existsSync(new URL("csp-hashes.json", `file://${EXPORT}`))) {
   throw new Error(`no static export at ${EXPORT}: run node scripts/build-export.ts first (verify's export lane does)`);
@@ -201,7 +203,8 @@ try {
   console.log(`CSP style-src 'self' violations: ${attr.length + elem.length} = ${attr.length} style-src-attr (${[...new Set(attr.map((l) => l.split("Source: ")[1]?.slice(0, 24)))].join(", ")}; one per document load, desktop first load ${attrOnLoad.length}) + ${elem.length} style-src-elem (xterm's three <style> sheets per terminal, counted again each time xterm rewrites one)`);
   console.log(`effect, toaster: position ${toaster.position}; toast at top ${toaster.toast.top} left ${toaster.toast.left} (right ${toaster.toast.right}, bottom ${toaster.toast.bottom}); shell header pushed down to ${toaster.navTop}px while it shows`);
   console.log(`effect, xterm: ${look.sheets} sheets, ${look.blocked} without rules; ANSI red drawn ${look.red} (plain text ${look.plain}); cursor background ${look.cursor}`);
-  console.log(`other console errors: ${other.length}; local bridge refusals (the Gateway has no /ws, the page still dials it): ${bridge.length}`);
+  console.log(`other console errors: ${other.length}; local bridge dials (the Gateway has no /ws): ${bridge.length}`);
+  assert.deepEqual(bridge, [], "a page served by the Gateway dials no local bridge on load (desktop and the 390 tab)");
   // The breakage follows the blocks, so this holds before and after an owner's CSP change.
   console.log(`Gateway CSP allows style attributes: ${attrsAllowed}`);
   if (attrsAllowed) {

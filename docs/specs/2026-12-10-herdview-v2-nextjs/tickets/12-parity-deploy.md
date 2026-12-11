@@ -635,3 +635,47 @@ Still open, each needing a decision or a device:
 - Minor: the inbox flashes empty on an `events_lost` resync; a WebSocket that never opens ends `offline` without retry;
   D14's cached fleet on a fresh load is not built; Agents content is 4 px wider than its scroller at 390 with a classic
   scrollbar; a Gateway-served page still dials `ws://<gateway>/ws` for the local host.
+
+### 2026-12-11 — the two Minor items from the `cloud` and `fleet` rows (branch `hv2/backlog`)
+
+Linux, Firefox 152.
+
+**Agents 4 px wider than its scroller at 390 with a classic scrollbar.** Reproduced in `fleet` only once the browser
+draws classic scrollbars (`firefox({ classicScrollbars: true })` writes `ui.useOverlayScrollbars = 0` and
+`widget.gtk.overlay-scrollbars.enabled = false` to the profile; headless GTK draws overlay ones, which take no room).
+`shell-content` was 382 inside and 378 wide. The cause was the inbox toolbar's search field, not a fixed width, `100vw`
+or a grid track. Its `min-w-40` never applied, because the kit's own `.ui-tfc { min-width: 0 }` wins over the utility
+(computed min-width 0px). With two hosts the toolbar's second line holds the host switch, and the field was squeezed
+beside it to 3 px. Its box (20 px, the input's padding) then poked out past the row. Without a scrollbar, the
+view's 12 px right padding hid it. The field was unusable at 390 in any case.
+- Fix: `AgentsScreen.tsx` gives the field `flex-[1_1_10rem]`, so it wraps onto a line of its own when 10rem does not fit.
+  The page is the same in the v2 server and the Gateway export.
+- Test: `fleet` (e) runs its browser with classic scrollbars. It asserts that the 390 board is taller than the phone,
+  so the gutter is real, and that no scroller in the shell content is wider inside than it is (`sidewaysScrollers` in
+  `agents-harness.mjs`). The kit's segmented-control track is left out because it scrolls sideways by design. This
+  failed on the unfixed code (`scrollWidth 382/383, clientWidth 378`, widest box `ui-tfc__box 20px`) and passes with
+  the fix.
+
+**A page served by the Gateway dialled `ws://<gateway>/ws`.** `bootFleet` always passed `defaultUrl()` (the page's own
+origin + `/ws`) as the local bridge. The Gateway serves no `/ws`, so each load ended in refused connections.
+- Rule: the build knows which one it is. `next.config.ts` inlines `NEXT_PUBLIC_HV_GATEWAY = "1"` only with
+  `HERDVIEW_V2_EXPORT=1`. On that build, `fleet-boot.ts` (`GATEWAY_BUILD`) starts the fleet with `localUrl: null`, and
+  `Hosts.start` dials no local bridge.
+- The Local Bridge form still connects the local host by hand (`hosts.local.connect`). A retry of the local host
+  reopens the address the user last gave. With no address yet, the retry returns false and dials nothing.
+- The v2 server build is unchanged: the variable is empty there, so it boots with `defaultUrl()` and retries as before.
+  The local retry now passes the test-only `localOpener` too.
+- Tests:
+  - `cloud` asserts zero console lines naming a `ws(s)://…/ws` across the desktop and the 390 tab (0 now; 4–5
+    before).
+  - `fleet` no longer filters out refused default-bridge lines and asserts no page error beyond the CSP style blocks.
+  - Unit test in `hosts.test.ts`: `localUrl: null` boots the saved hosts but not the local bridge, and a retry
+    reopens the address given by hand.
+
+Run: `FIREFOX_BIN=/usr/bin/firefox node scripts/verify.mjs --only s4-agents,cloud,fleet,s6-machines,shell
+--concurrency 1`: 5 pass, 0 fail, report `sha256:939da1ad98eeec52299e80b27eec7f360a545ab90897783f262eb9fd8b223859`.
+`fleet` also passed 4 more times standalone. `npm test` 1386 tests, 1385 pass, 0 fail, 1 skipped. `npm run typecheck`
+clean. Regenerated PNGs were restored.
+
+Not changed: `s4-agents` (one host) shows no host switch, so its toolbar never squeezed the field and it keeps overlay
+scrollbars. The new check sits in `fleet`, where the bug was seen.

@@ -18,9 +18,10 @@
 //       (each host keeps its one session);
 //   (d) the address the card wrote is `#host=<fingerprint>&pane=<key>` (ticket 07, D01), with the fingerprint computed
 //       here from the paired device's id; typing a deep link for the shared key opens it on the host it names and not on
-//       the other; a fresh load of that link (only the paired host comes back: the local bridge address is the page's
-//       default again) opens the same pane on the same host;
-//   (e) at 390x844 the board of both hosts fits without sideways scroll.
+//       the other; a fresh load of that link (only the paired host comes back: the hand-set local bridge address is not
+//       kept, and the Gateway build dials no default one) opens the same pane on the same host;
+//   (e) at 390x844 the board of both hosts fits without sideways scroll, with a classic scrollbar (not overlay) taking
+//       its room: no scroller in the Agents view is wider inside than it is.
 // Shots: fleet-agents-1440.png, fleet-workbench-1440.png, fleet-agents-390.png in tickets/12-shots/.
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
@@ -35,6 +36,7 @@ import { hostFingerprint } from "../../src/lib/client/host-fingerprint.ts";
 import { localCloud } from "../fixtures/cloud-local.ts";
 import { FakeBackend } from "../helpers.ts";
 import { firefox } from "./firefox.mjs";
+import { sidewaysScrollers } from "./agents-harness.mjs";
 
 const A = TESTID.agents;
 const M = TESTID.machines;
@@ -65,7 +67,6 @@ const shot = async (page, name) => {
   writeFileSync(new URL(`${name}.png`, SHOTS), await page.screenshot());
 };
 const CSP_STYLE = /^Content-Security-Policy: .*blocked an inline style \(style-src-(attr|elem)\)/s;
-const LOCAL_DEFAULT = /can’t establish a connection to the server at ws:\/\/127\.0\.0\.1:\d+\/ws\b/;
 
 if (!existsSync(`${EXPORT}index.html`) || !existsSync(`${EXPORT}csp-hashes.json`)) {
   throw new Error(`no static export at ${EXPORT}: run node scripts/build-export.ts first (verify's export lane does)`);
@@ -104,7 +105,8 @@ const BRIDGE_URL = `ws://127.0.0.1:${bridge.server.address().port}/ws`;
 let browser;
 try {
   await cloud.startHost(true, new HerdviewCore({ backends: [cloudHc] }), ROOM);
-  browser = await firefox();
+  // Classic scrollbars: a bar that takes room from its scroller, so content that does not shrink with it shows (e).
+  browser = await firefox({ classicScrollbars: true });
 
   /** Point the page's local host at the bridge, then pair the Gate's host, both through the connection dialog. */
   const joinFleet = async (page, { pair }) => {
@@ -250,10 +252,14 @@ try {
   await phone.eval((s) => [...document.querySelectorAll(s)].find((a) => a.getAttribute("href") === "/agents" && a.getClientRects().length > 0).click(), id(S.navLink));
   await phone.until((s) => document.querySelectorAll(s).length >= 5, "both hosts' cards on the phone", 15_000, id(A.row));
   assert.equal(await phone.eval(() => document.documentElement.scrollWidth <= innerWidth), true, "no sideways scroll at 390");
+  const gutter = await phone.eval((s) => { const el = document.querySelector(s); return el.offsetWidth - el.clientWidth; }, id(S.content));
+  assert.ok(gutter > 0, `the board is taller than the phone, under a classic scrollbar (gutter ${gutter}px)`);
+  assert.deepEqual(await sidewaysScrollers(phone), [], "no scroller in the Agents view is wider inside than its room at 390");
   await shot(phone, "fleet-agents-390");
 
-  const other = [...page.err(), ...phone.err()].filter((line) => !CSP_STYLE.test(line) && !LOCAL_DEFAULT.test(line));
-  assert.deepEqual(other, [], "no page error beyond the Gateway's style blocks (counted in `cloud`) and the default bridge address");
+  // No refused local bridge either: the Gateway build dials only the address given in the Local Bridge form.
+  const other = [...page.err(), ...phone.err()].filter((line) => !CSP_STYLE.test(line));
+  assert.deepEqual(other, [], "no page error beyond the Gateway's style blocks (counted in `cloud`)");
   console.log(`fleet ok: local bridge + paired host (${cloudFp}) at once, 5 cards, waiting 2 summed, host switch, card and deep link move the view`);
 } finally {
   await browser?.close();
