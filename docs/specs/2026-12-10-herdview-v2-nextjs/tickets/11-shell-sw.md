@@ -73,7 +73,7 @@ That is not a UI decision, it is a wire that was never connected. **It gets conn
       status bar, toasts, dialog stack, phone chrome, New… dialog, deep-link chooser, tips panel,
       install row, and a render error that is caught (throw in one view: the rest keeps working,
       a report is offered)
-- [ ] (unticked: waits for 08 and 09 to merge) the palette lists the actions 08 and 09 registered — it is turned after both merge
+- [x] the palette lists the actions 08 and 09 registered (Palette lists the 08 and 09 actions)
 
 ## The Explorer (`05-screens.md` §2, nine jobs)
 
@@ -160,7 +160,7 @@ Unticked, with reasons (environmental or owner-owned):
   (desktop or Android), wait for the worker (`herdview-shell-*` in DevTools > Application > Cache Storage), use Install app, open
   the installed app once online, turn the network off (DevTools > Network > Offline, or airplane mode), close and reopen the
   installed app: `/agents` should show its cached shell. The offline half in a browser tab is proven by `sw-firefox.mjs`.
-- **Palette lists the 08 and 09 actions: waits for those tickets to merge** (wiring below).
+- **Palette lists the 08 and 09 actions: done after the 08 and 09 merge.** `src/components/shell/palette-sources.ts` adapts both lists (labelKey, unique ids), `ShellFrame.tsx` registers them in an effect with cleanup; `test/palette-sources.test.ts` and a `shell` suite step (choose Release history, choose Keyboard) prove it.
 
 Palette follow-up after 08 and 09 merge: create `src/components/shell/palette-sources.ts` calling
 `registerPaletteActions("agents", agentsPaletteActions)` and `registerPaletteActions("settings", settingsPaletteActions)`, adapting

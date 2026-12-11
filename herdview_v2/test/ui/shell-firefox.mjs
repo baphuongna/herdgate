@@ -27,6 +27,7 @@ async function fit(page, where) {
     const out = [...document.querySelectorAll("a[href], button, input, select, textarea, [role=button]")].filter((el) => el.getClientRects().length && getComputedStyle(el).visibility !== "hidden").flatMap((el) => {
       const r = el.getBoundingClientRect();
       if (r.width === 0 || r.height === 0) return [];
+      for (let up = el.parentElement; up && up !== document.body; up = up.parentElement) { const ox = getComputedStyle(up).overflowX; if ((ox === "auto" || ox === "scroll") && up.scrollWidth > up.clientWidth) return []; } // inside a sideways scroller (the Insights tab strip): reachable by scrolling
       // A control inside a scroller the user can reach is not "outside": only the page's own overflow counts.
       return r.right > innerWidth + 1 || r.left < -1 ? [`${el.tagName}[${el.getAttribute("data-testid") ?? el.textContent.trim().slice(0, 20)}] ${Math.round(r.left)}..${Math.round(r.right)}`] : [];
     });
@@ -69,6 +70,21 @@ try {
     await page.until(() => [...document.querySelectorAll('[data-testid="shell-palette"] [role=option]')].some((el) => /machines/i.test(el.textContent)), "options listed", 5000);
     await page.eval(() => [...document.querySelectorAll('[data-testid="shell-palette"] [role=option]')].find((el) => /machines/i.test(el.textContent)).click());
     await page.until(() => location.pathname.startsWith("/machines"), "went to machines", 8000);
+  });
+
+  await step("palette lists the Agents and Settings actions and choosing one navigates or opens", async () => {
+    const choose = async (pattern) => {
+      await page.eval(() => document.querySelector('[data-testid="shell-palette-open"]').click());
+      await page.until(() => !!document.querySelector('[data-testid="shell-palette"]'), "palette", 5000);
+      await page.until((src) => [...document.querySelectorAll('[data-testid="shell-palette"] [role=option]')].some((el) => new RegExp(src, "i").test(el.textContent)), `option ${pattern}`, 5000, pattern);
+      await page.eval((src) => [...document.querySelectorAll('[data-testid="shell-palette"] [role=option]')].find((el) => new RegExp(src, "i").test(el.textContent)).click(), pattern);
+    };
+    await choose("^Release history");
+    await page.until(() => location.pathname.startsWith("/agents") && location.hash === "#release", "went to agents release", 8000);
+    await choose("^Keyboard");
+    await page.until(() => !!document.querySelector('[data-testid="settings-layer"]') && location.hash.startsWith("#settings"), "settings opened", 8000);
+    await page.key("\ue00c");
+    await page.until(() => !document.querySelector('[data-testid="settings-layer"]'), "settings closed", 5000);
   });
 
   await step("mod+1..4 switch views", async () => {

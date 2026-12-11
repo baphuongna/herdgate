@@ -16,6 +16,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { TESTID } from "../../../scripts/testids.ts";
 import { ExplorerPanel } from "@/components/explorer/ExplorerPanel";
+import { settingsPaletteActions } from "@/components/settings/SettingsLayer";
 import { EXPLORER_DEFAULT, EXPLORER_WIDTH_KEY, explorerWidthOf, settingsLink, useBackLayer } from "@/lib/client/back-layers";
 import { registerPaletteActions } from "@/lib/client/palette-registry";
 import { getPref, setPref } from "@/lib/client/prefs";
@@ -25,6 +26,7 @@ import { langSettled, langSettledOnServer, subscribeLangReady } from "@/ui/route
 import { DeepLinkChooser } from "./DeepLinkChooser";
 import { NewDialog } from "./NewDialog";
 import { PaletteDialog } from "./PaletteDialog";
+import { registerScreenPaletteActions } from "./palette-sources";
 import { ShellMenu } from "./ShellMenu";
 import { shellKeyOf, shellPaletteActions, VIEW_ITEMS, viewPathOf } from "./shell-model";
 import { StatusBar } from "./StatusBar";
@@ -77,6 +79,8 @@ export function ShellFrame({ children }: { children: ReactNode }) {
     openSettings: () => { window.location.hash = settingsLink(); },
     throwTest: () => setBoom(true),
   })), [router, toggleExplorer]);
+  // Nhóm "agents" (08) và "settings" (09): dữ liệu thuần của họ, nối ở palette-sources.ts.
+  useEffect(() => registerScreenPaletteActions((href) => router.push(href), settingsPaletteActions), [router]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
