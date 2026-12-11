@@ -1484,6 +1484,9 @@ const EN = {
   "rename.save": "Save",
   "rename.empty": "A name cannot be empty. Type one, or Cancel to keep “{name}”.",
   "rename.refused": "The name was not changed: {reason}",
+  /* ticket 09 (D14): the fleet this device last saw confirmed, drawn on a fresh load until live data arrives; EN and VI in one commit. */
+  "ins9.cached": "Cached on this device, last confirmed {age}. Not live: waiting for a host to confirm.",
+  "ins9.cached.badge": "Cached",
 } as const;
 
 export type MessageKey = keyof typeof EN;

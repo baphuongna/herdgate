@@ -32,7 +32,7 @@ async function copyStatusReport(data: InsightsData, t: Translate): Promise<void>
   }
 }
 
-function CounterRow({ counts }: { counts: Counts }): ReactElement {
+export function CounterRow({ counts }: { counts: Counts }): ReactElement {
   const { t } = useT();
   return (
     <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
