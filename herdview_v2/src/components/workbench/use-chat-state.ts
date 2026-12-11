@@ -1,0 +1,98 @@
+"use client";
+
+/*
+ * The chat sheet's state and actions (split out of `ChatSheet.tsx`, behaviour unchanged): one draft per pane, the delivery
+ * mode, the B15 secret mask, and the three sends the composer owns (shell text / agent prompt / key row) plus the peek read
+ * and the new session. `run` is the one gate: nothing is sent while busy or while a read scope / unsynced session blocks it.
+ */
+import { useCallback, useEffect, useState } from "react";
+import { useHost, useSession } from "@/lib/client/hosts";
+import { keyForLabel } from "@/lib/client/keys";
+import { peekReadParams } from "@/lib/client/s7-prefs";
+import { useT } from "@/lib/i18n";
+import type { Terminal } from "@/lib/model";
+
+export type ChatMode = "shell" | "agent" | "key";
+
+const PEEK_LINES = 40;
+const MOD_J = "j";
+
+const errorText = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+
+/** Mod+J toggles the sheet, never from inside the terminal's own keys (v1 UX3). */
+export function useChatShortcut(toggle: () => void): void {
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== MOD_J) return;
+      if (event.defaultPrevented || event.repeat || event.isComposing || event.keyCode === 229) return;
+      if (event.target instanceof Element && event.target.closest(".xterm")) return;
+      event.preventDefault();
+      toggle();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [toggle]);
+}
+
+export function useChatState(terminal: Terminal) {
+  const { t } = useT();
+  const session = useHost();
+  const state = useSession();
+  const [mode, setMode] = useState<ChatMode>("shell");
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [peek, setPeek] = useState<string | null>(null);
+  const [sent, setSent] = useState(0);
+  const [secret, setSecret] = useState(false);
+  const key = terminal.key;
+  const draft = drafts[key] ?? "";
+  const readOnly = state.hello?.scope !== undefined && state.hello.scope !== "act";
+  const synced = state.status === "online" && state.syncStatus === "ready";
+  const blockedReason = readOnly ? t("composer.readOnly") : !synced ? t("composer.paused") : null;
+
+  // A pane switch starts a clean peek and a clean error; each pane keeps its own draft.
+  useEffect(() => { setPeek(null); setError(null); }, [key]);
+
+  const setDraft = useCallback((value: string): void => setDrafts((current) => ({ ...current, [key]: value })), [key]);
+  const run = async (action: () => Promise<void>): Promise<void> => {
+    if (busy || blockedReason) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await action();
+      setSent((count) => count + 1);
+    } catch (failure) {
+      setError(errorText(failure));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const send = (submit: boolean): Promise<void> => run(async () => {
+    if (mode === "key") {
+      const keys = draft.trim().split(/\s+/).flatMap((label) => keyForLabel(label) ?? [label]);
+      if (keys.length === 0) return;
+      await session.sendKeys(terminal, keys);
+      setDraft("");
+      return;
+    }
+    const text = draft.replace(/\n+$/, "");
+    if (!text) return;
+    await session.sendPromptOrText(terminal, text, { asAgentPrompt: mode === "agent", submit });
+    setDraft("");
+    setSecret(false); // B15: a secret is not kept as a draft once it left, and the mask does not outlive it
+  });
+
+  const readPeek = (): Promise<void> => run(async () => {
+    const { method, params } = peekReadParams(terminal.backend, terminal.id, PEEK_LINES);
+    const result = await session.rpc(terminal.backend, method, params);
+    setPeek(typeof (result as { text?: unknown } | null)?.text === "string" ? (result as { text: string }).text : "");
+  });
+
+  const newSession = (): Promise<void> => run(async () => { await session.createHcTerminal({}); });
+
+  return { state, mode, setMode, draft, setDraft, busy, error, peek, sent, secret, setSecret, blockedReason, send, readPeek, newSession };
+}
+
+export type ChatState = ReturnType<typeof useChatState>;

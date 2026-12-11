@@ -35,6 +35,7 @@ export function useQueuedCount(): number {
 
 /** F34: dictation into the draft. Only where the browser has Web Speech and the scope is `act`; starts on the click. */
 export function DictationButton({ onInsert, scope, disabled }: { onInsert(text: string): void; scope: "read" | "act" | null; disabled?: boolean }) {
+  const { t } = useT();
   const [supported, setSupported] = useState(false);
   const [listening, setListening] = useState(false);
   const [interim, setInterim] = useState("");
@@ -71,9 +72,9 @@ export function DictationButton({ onInsert, scope, disabled }: { onInsert(text: 
     <span className="inline-flex items-center gap-2" data-testid="workbench-dictation">
       <Button type="button" size="sm" variant="secondary" aria-pressed={listening} disabled={disabled || !allowed}
         onClick={() => (listening ? stop() : start())}>
-        {listening ? "Stop dictation" : "Dictate"}
+        {listening ? t("cx.dictateStop") : t("cx.dictate")}
       </Button>
-      {listening && <span className={note} role="status">{interim || "Listening…"}</span>}
+      {listening && <span className={note} role="status">{interim || t("cx.listening")}</span>}
       {error && <span role="alert" className="text-xs text-(--aui-danger)">{error}</span>}
     </span>
   );
@@ -86,6 +87,7 @@ const putPath = (result: unknown): string | null => {
 
 /** F17: attach a file through `terminal.put` (hc only), one frame per file, then insert the answered paths. Never sends. */
 export function AttachButton({ terminal, onInsert }: { terminal: Terminal; onInsert(text: string): void }) {
+  const { t } = useT();
   const session = useHost();
   const { hello, status, inventory } = useSession();
   const input = useRef<HTMLInputElement>(null);
@@ -111,9 +113,9 @@ export function AttachButton({ terminal, onInsert }: { terminal: Terminal; onIns
       for (let index = 0; index < plan.frames.length; index += 1) {
         const frame = plan.frames[index]!;
         const bytes = new Uint8Array(await files[index]!.arrayBuffer());
-        if (bytes.byteLength !== frame.bytes) throw new Error(`${frame.name} changed size while it was being read; nothing further was sent.`);
+        if (bytes.byteLength !== frame.bytes) throw new Error(t("cx.attachChanged", { name: frame.name }));
         const path = putPath(await session.putTerminal(terminal, { name: frame.name, bytes }));
-        if (!path) throw new Error(`terminal.put answered without a path for ${frame.name}; nothing further was sent.`);
+        if (!path) throw new Error(t("cx.attachNoPath", { name: frame.name }));
         state = { ...state, sent: state.sent + 1, bytes: state.bytes + frame.bytes, paths: [...state.paths, path] };
         setProgress(state);
       }
@@ -128,12 +130,12 @@ export function AttachButton({ terminal, onInsert }: { terminal: Terminal; onIns
 
   return (
     <span className="inline-flex flex-wrap items-center gap-2" data-testid="workbench-attach">
-      <input ref={input} type="file" multiple hidden aria-label="Attach a file to this terminal" data-testid="workbench-attach-input"
+      <input ref={input} type="file" multiple hidden aria-label={t("cx.attachAria")} data-testid="workbench-attach-input"
         disabled={!availability.ok || busy} onChange={(event) => void attach(event.target.files)} />
       <Button type="button" size="sm" variant="secondary" disabled={!availability.ok || busy} loading={busy}
-        title={availability.ok ? `Put a file beside the terminal (at most ${formatSize(ATTACH_MAX_BYTES)})` : availability.reason}
+        title={availability.ok ? t("cx.attachTitle", { size: formatSize(ATTACH_MAX_BYTES) }) : availability.reason}
         onClick={() => input.current?.click()}>
-        Attach
+        {t("cx.attach")}
       </Button>
       {summary && <span className={note} data-testid="workbench-attach-summary">{summary}{progress ? ` · ${progress.sent}/${progress.total}` : ""}</span>}
       {progress && progress.sent > 0 && <span className={note} data-testid="workbench-attach-progress">{progressText(progress)}</span>}
@@ -145,6 +147,7 @@ export function AttachButton({ terminal, onInsert }: { terminal: Terminal; onIns
 
 /** F16: herdr-core's own role templates (`templates.list`, hc only), read once when the section is looked at. A role fills the draft. */
 export function RolesSection({ onInsert }: { onInsert(text: string): void }) {
+  const { t } = useT();
   const session = useHost();
   const { hello, status } = useSession();
   const [rows, setRows] = useState<CommandTemplate[]>([]);
@@ -164,20 +167,38 @@ export function RolesSection({ onInsert }: { onInsert(text: string): void }) {
   const usable = rows.filter(templateUsable);
   return (
     <div className="grid gap-1.5" data-testid="workbench-roles">
-      {!hcOnline ? <p className={`m-0 ${note}`} data-testid="workbench-roles-unavailable">herdr-core is not connected; <code>templates.list</code> is its own method, a Herdr TUI session has none.</p>
-        : rows.length === 0 ? <p className={`m-0 ${note}`}>{reading ? "Reading templates…" : error ?? "herdr-core reports no templates."}</p>
-        : <ul className="m-0 grid list-none gap-1 p-0">{rows.map((template) => (
-            <li key={template.name} className="flex flex-wrap items-center gap-2 text-xs" data-template={template.name}>
-              <strong>{template.name}</strong><code className="text-(--aui-muted)">{template.command}</code>
-              {template.error && <span className="text-(--aui-danger)">{template.error}</span>}
-              <Button type="button" size="sm" variant="secondary" className="ml-auto" disabled={!templateUsable(template)} aria-label={`Insert ${template.name}`} onClick={() => onInsert(templateInsertion(template))}>Insert</Button>
-            </li>))}</ul>}
+      {!hcOnline ? <p className={`m-0 ${note}`} data-testid="workbench-roles-unavailable">{t("cx.rolesOffline")}</p>
+        : rows.length === 0 ? <p className={`m-0 ${note}`}>{reading ? t("cx.rolesReading") : error ?? t("cx.rolesNone")}</p>
+        : (
+          <ul className="m-0 grid list-none gap-1 p-0">
+            {rows.map((template) => <RoleRow key={template.name} template={template} onInsert={onInsert} />)}
+          </ul>
+        )}
       {error && rows.length > 0 && <p role="alert" className="m-0 text-xs text-(--aui-danger)">{error}</p>}
       <div className="flex items-center gap-2">
-        <Button type="button" size="sm" variant="secondary" loading={reading} disabled={!hcOnline} onClick={() => void read()}>Check again{usable.length > 0 ? ` (${usable.length})` : ""}</Button>
-        <span className={note}>A role fills the draft; it never sends.</span>
+        <Button type="button" size="sm" variant="secondary" loading={reading} disabled={!hcOnline} onClick={() => void read()}>
+          {usable.length > 0 ? t("cx.checkAgainN", { n: usable.length }) : t("cx.checkAgain")}
+        </Button>
+        <span className={note}>{t("cx.rolesNote")}</span>
       </div>
     </div>
+  );
+}
+
+function RoleRow({ template, onInsert }: { template: CommandTemplate; onInsert(text: string): void }) {
+  const { t } = useT();
+  return (
+    <li className="flex flex-wrap items-center gap-2 text-xs" data-template={template.name}>
+      <strong>{template.name}</strong><code className="text-(--aui-muted)">{template.command}</code>
+      {template.error && <span className="text-(--aui-danger)">{template.error}</span>}
+      <Button
+        type="button" size="sm" variant="secondary" className="ml-auto"
+        disabled={!templateUsable(template)} aria-label={t("cx.insertNamed", { name: template.name })}
+        onClick={() => onInsert(templateInsertion(template))}
+      >
+        {t("cx.insert")}
+      </Button>
+    </li>
   );
 }
 
@@ -193,6 +214,7 @@ function paneHome(cwd: string | undefined): string | null {
  * `file.read` (a gesture, never per keystroke) and, on "Use path", puts the path into the draft. It never sends.
  */
 export function MentionSection({ terminal, onInsert }: { terminal: Terminal; onInsert(text: string): void }) {
+  const { t } = useT();
   const session = useHost();
   const { hello } = useSession();
   const [path, setPath] = useState("");
@@ -206,9 +228,10 @@ export function MentionSection({ terminal, onInsert }: { terminal: Terminal; onI
     try {
       const params = readFileParams(path.trim(), { cwd: terminal.cwd, lookup: true });
       const answer = fileReadOf(await session.readFile(path.trim(), { cwd: terminal.cwd, offset: params["offset"] as number, limit: params["limit"] as number }));
-      if (!answer) { setNote({ ok: false, text: "herdr-core answered with something that is not a file read." }); return; }
+      if (!answer) { setNote({ ok: false, text: t("cx.mentionNotFile") }); return; }
       const allowed = mentionAllowed(answer);
-      setNote(allowed.ok ? { ok: true, text: `Readable text file${allowed.totalLines ? `, ${allowed.totalLines} lines` : ""}.` } : { ok: false, text: allowed.reason });
+      if (!allowed.ok) { setNote({ ok: false, text: allowed.reason }); return; }
+      setNote({ ok: true, text: allowed.totalLines ? t("cx.mentionReadableLines", { n: allowed.totalLines }) : t("cx.mentionReadable") });
     } catch (thrown) { setNote({ ok: false, text: errorText(thrown) }); } finally { setBusy(false); }
   };
   return (
@@ -216,7 +239,7 @@ export function MentionSection({ terminal, onInsert }: { terminal: Terminal; onI
       <div className="flex items-center gap-2">
         <input
           className="min-w-0 flex-1 rounded-(--aui-radius-sm) border border-(--aui-border) bg-(--aui-surface) px-2 py-1 text-xs text-(--aui-ink)"
-          aria-label="Path to mention"
+          aria-label={t("cx.mentionPath")}
           data-testid="workbench-mention-path"
           value={path}
           disabled={!hcOnline || busy}
@@ -226,12 +249,30 @@ export function MentionSection({ terminal, onInsert }: { terminal: Terminal; onI
           onChange={(event) => { setPath(event.target.value); setNote(null); }}
           onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); void check(); } }}
         />
-        <Button type="button" size="sm" variant="secondary" loading={busy} disabled={!hcOnline || !path.trim() || Boolean(refusal)} data-testid="workbench-mention-check" onClick={() => void check()}>Check path</Button>
-        <Button type="button" size="sm" variant="secondary" disabled={!note?.ok} data-testid="workbench-mention-use" onClick={() => { onInsert(path.trim()); setPath(""); setNote(null); }}>Use path</Button>
+        <Button
+          type="button" size="sm" variant="secondary" loading={busy}
+          disabled={!hcOnline || !path.trim() || Boolean(refusal)}
+          data-testid="workbench-mention-check" onClick={() => void check()}
+        >
+          {t("cx.mentionCheck")}
+        </Button>
+        <Button
+          type="button" size="sm" variant="secondary" disabled={!note?.ok} data-testid="workbench-mention-use"
+          onClick={() => { onInsert(path.trim()); setPath(""); setNote(null); }}
+        >
+          {t("cx.mentionUse")}
+        </Button>
       </div>
       {(refusal && path.trim()) ? <p className={`m-0 ${noteClass}`}>{refusal}</p> : null}
-      {note && <p role={note.ok ? "status" : "alert"} data-testid="workbench-mention-note" className={`m-0 text-xs ${note.ok ? "text-(--aui-muted)" : "text-(--aui-danger)"}`}>{note.text}</p>}
-      <p className={`m-0 ${noteClass}`}>{hcOnline ? "No file list exists: type the path, check it with one read, then put it in the draft." : "herdr-core is not connected; file.read is its own method."}</p>
+      {note && (
+        <p
+          role={note.ok ? "status" : "alert"} data-testid="workbench-mention-note"
+          className={`m-0 text-xs ${note.ok ? "text-(--aui-muted)" : "text-(--aui-danger)"}`}
+        >
+          {note.text}
+        </p>
+      )}
+      <p className={`m-0 ${noteClass}`}>{hcOnline ? t("cx.mentionHelp") : t("cx.mentionOffline")}</p>
     </div>
   );
 }
@@ -257,7 +298,7 @@ export function OutcomeRow({ terminal }: { terminal: Terminal }) {
     return () => clearInterval(timer);
   }, []);
   const badge = outcomeOf({ status: terminal.status, confirmed, now, since: confirmed ? now - mounted.current : null, restedAt });
-  if (!badge) return <span className={note} data-testid="workbench-outcome-empty" role="status">No status yet</span>;
+  if (!badge) return <span className={note} data-testid="workbench-outcome-empty" role="status">{t("cx.noStatus")}</span>;
   return (
     <span className="inline-flex items-center gap-2" data-state={badge.state} data-testid={TESTID.workbench.outcome} role="status" title={badge.detail ?? undefined}>
       <Badge tone={badge.tone}>{t(badge.wordKey)}</Badge>

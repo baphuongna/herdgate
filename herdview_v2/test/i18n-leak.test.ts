@@ -1,4 +1,4 @@
-import assert from "node:assert/strict";
+﻿import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { test } from "node:test";
@@ -20,6 +20,13 @@ const legalKeys = new Set<string>(messageKeys());
 
 // Exact, single-use exception. Do not grandfather any new strings.
 const EXISTING_VI = new Set<string>();
+// The /base and /kit galleries are developer-only showcases (not product copy); everything else must be a key.
+const GALLERY_ROOTS = ["app/base/", "app/kit/"];
+// The scanner also sees enum values and Tailwind class strings in conditionals ("neutral", "flex w-full ..."); those are not copy.
+const CLASS_LIKE = /(^|\s)(flex|grid|block|absolute|m-0|min-|w-|h-|text-|bg-|border|rounded|px-|py-|sr-only|opacity|font-|size-|items-|gap-)/;
+// Product names and key names that are not translatable copy.
+const NOT_COPY = new Set(["Herdview", "Enter y Ctrl+C"]);
+const isProse = (text: string): boolean => !NOT_COPY.has(text) && !CLASS_LIKE.test(text) && (/^[A-Z]/.test(text) || /\s/.test(text));
 
 function tsxFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -42,7 +49,7 @@ function scan(file: string, source: string) {
   assert.deepEqual(parsed.errors, [], `${file}: cannot scan invalid TSX`);
   const leaks: { text: string; at: string; attr: string | undefined }[] = [];
   const missing: string[] = [];
-  let hardcoded = 0;
+  const hardcoded: string[] = [];
   const at = (node: Node) => `${file}:${node.loc.start.line}`;
   function visit(node: Node, attr?: string, asCopy = false) {
     if (node.type === "JSXAttribute" && (node.name as Node).type === "JSXIdentifier" && COPY_ATTR.has((node.name as { name: string }).name)) {
@@ -61,7 +68,7 @@ function scan(file: string, source: string) {
     if (value !== null) {
       const text = value.trim().normalize("NFC");
       if (VI.test(text)) leaks.push({ text, at: at(node), attr });
-      else if ((asCopy || node.type === "JSXText") && /[A-Za-z]{2}/.test(text)) hardcoded += 1;
+      else if ((asCopy || node.type === "JSXText") && /[A-Za-z]{2}/.test(text)) hardcoded.push(`${at(node)}: ${text}`);
     }
     for (const [field, value] of Object.entries(node)) {
       // Only count copy-shaped expressions, not classes, call arguments, condition tests,
@@ -90,18 +97,20 @@ test("i18n scanner sees multiline JSX, quoted/template strings, and static t() k
     ["Đang chạy", undefined], ["Cần bạn", "aria-label"], ["Phiên mới", undefined],
   ]);
   assert.deepEqual(sample.missing, ["sample.tsx:4: missing.key"]);
-  assert.equal(sample.hardcoded, 0);
+  assert.deepEqual(sample.hardcoded, []);
 });
 
 test("i18n leak guard and report-only hardcoded EN copy inventory", (report) => {
   const debt = new Set(EXISTING_VI);
   const problems: string[] = [];
+  const inline: string[] = [];
   const counts: Array<[string, number]> = [];
   for (const path of tsxFiles(srcRoot)) {
     const file = relative(srcRoot, path).replaceAll("\\", "/");
     const { leaks, missing, hardcoded } = scan(file, readFileSync(path, "utf8"));
     problems.push(...missing);
-    if (hardcoded) counts.push([file, hardcoded]);
+    if (hardcoded.length) counts.push([file, hardcoded.length]);
+    if (!GALLERY_ROOTS.some((root) => file.startsWith(root))) inline.push(...hardcoded.filter((line) => isProse(line.slice(line.indexOf(": ", line.indexOf(":") + 1) + 2))));
     for (const { text, at, attr } of leaks) {
       if (!attr && file.startsWith("components/") && debt.delete(`${file}: ${text}`)) continue;
       problems.push(`${at}${attr ? ` (${attr})` : ""}: ${text}`);
@@ -111,4 +120,5 @@ test("i18n leak guard and report-only hardcoded EN copy inventory", (report) => 
   report.diagnostic(`EN copy estimate (JSX text and label attributes; occurrences): ${counts.reduce((total, [, n]) => total + n, 0)}; top 10: ${counts.slice(0, 10).map(([file, n]) => `${file}=${n}`).join(", ")}`);
   report.diagnostic(`Known VI literals still present outside S2a: ${EXISTING_VI.size - debt.size}; unexpected violations: ${problems.length}`);
   assert.deepEqual(problems, [], "Use a key with both EN and VI translations");
+  assert.deepEqual(inline, [], "Visible/aria English must come from a key (useT), not an inline literal");
 });
