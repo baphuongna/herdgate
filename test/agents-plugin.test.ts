@@ -3591,6 +3591,66 @@ test("a worker whose directory is not a Git repository has a tree of nulls: unkn
   assert.equal(JSON.parse(attached.stdout).worker.request.tree.headAtEnd, null);
 });
 
+test("outside every Git repository a handoff lists its files from its own record, and --worktree names the reason before anything is opened", { skip }, async t => {
+  const f = fixture(t);
+  const parent = testParent(f, t);
+  await parent.start();
+  const panesBefore = f.snapshotNow().panes.length;
+  const args = ["agents", "handoff", `@${f.brief}`, "--worktree", "w/none"];
+  const refused = f.invoke(args, parent.ordinary, cli);
+  assert.equal(refused.status, 1, refused.stdout + refused.stderr);
+  const [failed] = JSON.parse(refused.stdout).workers;
+  assert.equal(failed.status, "launch_failed");
+  assert.equal(failed.error, "worktree_commit_unavailable");
+  assert.match(failed.errorDetail, /The calling directory is not in a Git repository, so --worktree has no commit to check out; call again without --worktree\. No prompt sent/);
+  // The text the parent reads by default: the reason itself, not "a worker was started".
+  const shown = f.invoke(args, { ...parent.ordinary, HG_TEST_TEXT: "1" }, cli);
+  assert.equal(shown.status, 1, shown.stdout + shown.stderr);
+  assert.match(shown.stdout, /handoff\s+launch_failed\s+· worktree_create: worktree_commit_unavailable\n   why: The calling directory is not in a Git repository, so --worktree has no commit to check out; call again without --worktree\. No prompt sent\n/);
+  assert.doesNotMatch(shown.stdout + shown.stderr, /A worker was started without a verified result route/);
+  assert.equal(f.snapshotNow().panes.length, panesBefore, "no pane is opened for a request that cannot be placed");
+  assert.equal(f.calls().filter(c => c[1] === "prompt").length, 0, "no prompt left");
+
+  const [worker] = f.start("handoff");
+  const sent = f.calls().find(c => c[1] === "prompt" && c[2] === worker.name)!;
+  assert.match(sent[3], /State the write scope you kept or relinquished, and list the files you created, changed or left untracked \(Git does not describe this directory: name them from your own tool calls\), so the parent can decide what to keep\./);
+  assert.doesNotMatch(sent[3], /git status/, "the worker is not asked for a command that fails where it works");
+  assert.deepEqual(activeRequest(worker).tree, { cwd: f.dir, branch: null, headAtStart: null }, "the tree is still recorded as unknown, never invented");
+  for (const view of ["diff", "log"]) {
+    const shown = f.invoke(["agents", view, worker.id], parent.ordinary, cli);
+    assert.equal(shown.status, 1, shown.stdout + shown.stderr);
+    assert.match(shown.stderr, new RegExp(`no checkout of its own .*nothing to show\\. recall ${worker.id.slice(0, 8)} lists the files its tool calls touched`), `${view} points at what does work there`);
+  }
+});
+
+test("inside a repository a handoff is still asked for git status --short — in one without a commit as in one with it", { skip }, async t => {
+  const f = fixture(t);
+  const parent = testParent(f, t);
+  await parent.start();
+  // No commit yet: `git rev-parse --abbrev-ref HEAD` fails (exit 128) while `git status` works.
+  f.git("init", "-q", "--initial-branch=main", "--template=");
+  const [unborn] = f.start("handoff");
+  let sent = f.calls().find(c => c[1] === "prompt" && c[2] === unborn.name)!;
+  assert.match(sent[3], /left untracked \(git status --short\), so the parent can decide what to keep\./, "an unborn repository reads as unknown in the tree, not as a directory without Git");
+  assert.deepEqual(activeRequest(unborn).tree, { cwd: f.dir, branch: null, headAtStart: null });
+  assert.match(f.invoke(["agents", "diff", unborn.id], parent.ordinary, cli).stderr, /nothing to show/);
+
+  const head = f.repo();
+  const [born] = f.start("handoff");
+  sent = f.calls().find(c => c[1] === "prompt" && c[2] === born.name)!;
+  assert.match(sent[3], /left untracked \(git status --short\), so the parent can decide what to keep\./);
+  assert.equal(activeRequest(born).tree.headAtStart, head);
+  // A repository, but a base that is not there: the other reason, in its own words.
+  const panesBefore = f.snapshotNow().panes.length;
+  const missing = f.invoke(["agents", "handoff", `@${f.brief}`, "--worktree", "w/none", "--base", "refs/heads/nope"], parent.ordinary, cli);
+  assert.equal(missing.status, 1, missing.stdout + missing.stderr);
+  const [unresolved] = JSON.parse(missing.stdout).workers;
+  assert.equal(unresolved.error, "worktree_commit_unavailable");
+  assert.match(unresolved.errorDetail, /Could not resolve the Git commit locally; no prompt sent/);
+  assert.doesNotMatch(unresolved.errorDetail, /not in a Git repository/);
+  assert.equal(f.snapshotNow().panes.length, panesBefore, "nothing opened for the base that is not there");
+});
+
 test("a request dispatched before trees were recorded is given none later: its tree stays unknown and a proof's headMatch is null, never read from the tree as it is now", { skip, timeout: 20_000 }, async t => {
   const f = fixture(t);
   f.repo();

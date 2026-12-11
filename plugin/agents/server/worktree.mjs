@@ -40,6 +40,12 @@ async function tar(args, cwd) {
   }
 }
 
+/** Whether Git describes `path` as a directory inside a work tree: true in any repository, even one without a commit yet; false outside every repository, where Git is not installed, and wherever Git refuses or does not answer. */
+export async function inWorkTree(path) {
+  const { code, stdout } = await git(path, ["rev-parse", "--is-inside-work-tree"]);
+  return code === 0 && stdout.trim() === "true";
+}
+
 /** The top-level state of a checkout: modified, untracked and ignored names. */
 export async function statusOf(path) {
   const { code, stdout } = await git(path, ["status", "--porcelain=v1", "--ignored", "--", "."]);

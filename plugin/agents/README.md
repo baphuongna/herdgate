@@ -424,6 +424,19 @@ là tách thư mục checkout. Cả hai vẫn chạy cùng quyền user, không 
 | Giữ riêng cả workspace nhưng vẫn dùng cùng checkout | `--space`: một tab cho cả workflow trong Space Agents. |
 | Nhiều worker sửa song song cùng một repo, hoặc checkout hiện tại có thay đổi chưa commit ở file sẽ sửa | `--worktree`: checkout riêng tại commit đã chốt — **chỉ khi người dùng yêu cầu rõ**, vì mỗi lần dùng mở thêm một Herdr Space và để lại một checkout dưới `~/.herdr/worktrees`. Mặc định Handoff chạy ở checkout hiện tại. |
 
+**Thư mục của cha không nằm trong Git repo** (hoặc máy không có `git`): `advisor`/`committee`/`handoff`
+vẫn chạy bình thường trong chính thư mục đó; tree của request ghi `branch: null, headAtStart: null`
+(unknown, không bịa); `verify --attach` vẫn ràng buộc được, với `headMatch: null` (không có HEAD để so).
+Khác biệt:
+
+- `--worktree` bị từ chối **trước khi mở pane**: `The calling directory is not in a Git repository, so
+  --worktree has no commit to check out; call again without --worktree. No prompt sent`.
+- Handoff được yêu cầu liệt kê file đã chạm **từ tool calls của nó**, thay vì `git status --short`
+  (lệnh đó chỉ fail ở đây). Trong repo — kể cả repo mới `init` chưa có commit — câu cũ giữ nguyên.
+- `diff`/`log` không có gì để show (worker không có checkout riêng) → `recall <id>` liệt kê file từ transcript.
+- Không có lưới an toàn cho file chưa commit: không patch, không tar untracked — file worker viết nằm
+  ngay trong thư mục cha, cha xoá là mất. Cần cách biệt thì `git init` trước rồi dùng `--worktree`.
+
 - Herdr khởi động lại server thì mọi terminal ID được tạo mới trong khi pane và
   phiên Pi vẫn còn: plugin nhận lại worker theo pane ID + phiên Pi của chính nó
   (không thành `gone`), cha vẫn `ls`/`close`/`retire` được; worker đã bị ngắt,

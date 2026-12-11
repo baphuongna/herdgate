@@ -13,7 +13,8 @@ export const USAGE = `herdgate agents — control your own subagents from their 
       [--from <worker-id>]     handoff --from: a fresh worker takes over a CLOSED worker's work
                               (its brief, transcript, report and branch are named in the new brief)
                               Start a workflow; brief: text, @file or - (stdin). --worktree <branch> runs in a
-                              checkout of its own; --setup prepares that checkout once (e.g. "npm ci")
+                              checkout of its own, of the repository the calling directory is in (refused
+                              outside one, before any pane opens); --setup prepares that checkout once (e.g. "npm ci")
   ls [-a]                     Your workers: open ones by default, -a includes closed ones
   status <id>                 One worker
   read <id>                   Visible terminal text of a worker
@@ -223,7 +224,8 @@ function line(w) {
       + (w.worktree?.restored ? ` · uncommitted work restored${w.worktree.restored.reason ? ` (${w.worktree.restored.reason}; patch kept at ${w.worktree.patch})` : ""}` : "");
   return plain(`${short(w.id)} ${String(w.role ?? w.mode).padEnd(8)} ${w.status.padEnd(15)} ${where(w)}${request}${session}${failure}${error}${worktree}${w.attention ? ` · ${w.attention}` : ""}`);
 }
-const group = result => result.workers.map(line).join("\n");
+// A row that failed says why beneath it, as `status` does: the footer sends the reader to the line above.
+const group = result => result.workers.map(x => `${line(x)}${x.errorDetail ? `\n   why: ${x.errorDetail}` : ""}`).join("\n");
 // Herdr could not be read: what follows is the last record on file, and the notice names why (the same bounded,
 // redacted line as a worker's `why:`), so a stale answer is never mistaken for a current one.
 const outage = result => result.online === false ? `Herdr unavailable${result.errorDetail ? ` (${result.errorDetail})` : ""}; showing stale records. ` : "";
@@ -436,7 +438,11 @@ export async function delegate(command, args, env) {
       if (values.worktree === "" || values.base === "") throw new Error("Worktree branch and base must be nonempty");
       const result = await rescan(await control.start(mode, content, { model: values.model, thinking: values.thinking, branch: values.worktree, base: values.base, space: values.space === true, keep: values.keep === true,
         onError: values["on-error"], setup: values.setup, from: values.from }));
-      if (session && result.workers?.some(w => !w.request?.delivery)) throw new Error("A worker was started without a verified result route; close it with close <id> and start again");
+      // A launch that failed before its prompt (a checkout that could not be made, a pane that did not
+      // open) carries its own reason in its row and has no result to route: it is reported as failed, not
+      // mistaken for a worker that started without a route.
+      const started = (result.workers ?? []).filter(w => w.status !== "launch_failed" && w.status !== "launch_uncertain");
+      if (session && started.some(w => !w.request?.delivery)) throw new Error("A worker was started without a verified result route; close it with close <id> and start again");
       return show(result);
     }
     if (command === "send") {
