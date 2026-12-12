@@ -1,6 +1,6 @@
 # 01 — Frame and home screen as sketch A (K10–K12)
 
-**Status:** ready-for-agent. **Wave:** 1. **Blocked by:** –. **Blocks:** 02–08.
+**Status:** ready-for-human: built on branch herdview-v2-kit-first (368e9220..77708522), owner review pending. **Wave:** 1. **Blocked by:** –. **Blocks:** 02–08.
 
 Re-cut on 2026-12-12 after the owner chose sketch A and approved the remaining sketches. The pictures
 are the target: [`sketches/a.jpg`](../sketches/a.jpg), [`sketches/a-chat.jpg`](../sketches/a-chat.jpg),
@@ -40,3 +40,16 @@ diff, review stays read-only).
       `verify --only shell` pass.
 
 ## Comments
+
+- 2026-12-12, worker kit-01 (zai/glm-5.4, max), checked by the parent: typecheck clean; `npm test` 1399
+  pass, 1 fail (`cloud-gateway.test.ts`: the worktree has no root `node_modules`, package `ws`; not
+  this change); `verify --only shell,shell-contrast,workbench,workbench-chat,s4-agents` 5/5 pass.
+  Shots on the branch under `tickets/01-shots/`.
+- Data the sketch shows that herdview does not have, left out: a structured chat transcript for
+  arbitrary panes (Chat shows sent messages, `agents.timeline` tool rows for Herdgate Agents workers,
+  and the waiting card); tool arguments and diff counts; the agent's own answer choices (the panel
+  uses the configured Quick Replies yes/no/continue/stop/explain, not the agent's 1/2/3); model,
+  branch and context for unmatched panes; `lastSeen` for live offline hosts.
+- Open: the terminal palette tokens (`--aui-term-*`) exist but `attach.ts`/`find.ts` still hard-code
+  colours (Q6, owner approval needed). Phone: terminal lines wrap mid-word and the key bar is cut at
+  390.
