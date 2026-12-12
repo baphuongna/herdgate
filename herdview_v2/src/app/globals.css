@@ -15,10 +15,14 @@
  */
 @theme inline {
   --color-page: var(--aui-page);
+  --color-side: var(--aui-side);
   --color-surface: var(--aui-surface);
+  --color-raise: var(--aui-raise);
   --color-overlay: var(--aui-overlay);
   --color-subtle: var(--aui-subtle);
   --color-scrim: var(--aui-scrim);
+  --color-term: var(--aui-term-bg);
+  --color-term-fg: var(--aui-term-fg);
   --color-line: var(--aui-border);
   --color-line-strong: var(--aui-border-strong);
   --color-ink: var(--aui-ink);
@@ -57,6 +61,9 @@
   --font-sans: var(--aui-font);
   --font-mono: var(--aui-font-mono);
   --ease-aui: var(--aui-ease);
+  --text-label: var(--aui-text-11);
+  --text-meta: var(--aui-text-12);
+  --text-body: var(--aui-text-13);
 }
 
 @layer base {
@@ -64,10 +71,46 @@
     background: var(--aui-page);
     color: var(--aui-ink);
     font-family: var(--aui-font);
+    font-size: var(--aui-text-13);
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
   }
 }
 
-/* Ticket 11: the shell frame. The Workbench keeps its own h-dvh main; inside the frame it fills the space the bar leaves. */
+/* Kit agent pixel mark (3x3 mirrored grid, twinkles when busy, honours reduced motion). */
+.hv-agent-mark {
+  display: grid;
+  flex: none;
+  grid-template-columns: repeat(3, 3px);
+  grid-auto-rows: 3px;
+  gap: 1.5px;
+  place-content: center;
+  width: 14px;
+  height: 14px;
+}
+.hv-agent-mark i {
+  display: block;
+  border-radius: 1px;
+  background: currentColor;
+  opacity: 0.2;
+}
+.hv-agent-mark i[data-on] {
+  opacity: 0.92;
+}
+.hv-agent-mark[data-busy] i[data-on] {
+  animation: hv-agent-twinkle 1.2s ease-in-out infinite both;
+}
+@keyframes hv-agent-twinkle {
+  0%, 100% { opacity: 0.92; }
+  50% { opacity: 0.25; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hv-agent-mark[data-busy] i[data-on] { animation: none; }
+  .hv-motion { transition-duration: 0ms; animation-duration: 0ms; }
+}
+
+/* Workbench fills the shell's main area cleanly without adding an extra scroll frame. */
 .shell-content > main { height: 100%; min-height: 0; }
 
 /* Explorer rows are touch-sized (44 px) on a coarse pointer or a phone-wide screen; the base's own 28 px otherwise. */

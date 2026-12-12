@@ -1536,17 +1536,14 @@ export function loadLang(lang: Lang): Promise<boolean> {
   return loading;
 }
 
-/** A requested preference and a browser tag ("vi-VN") resolved to a shipped language. */
-export function resolveLang(pref: string | null | undefined, tag: string | null | undefined): Lang {
-  if (pref === "en" || pref === "vi") return pref;
-  const base = (tag ?? "").toLowerCase().split(/[-_]/)[0];
-  return base === "vi" ? "vi" : "en";
+/** K7: English is the default; Vietnamese is opt-in (only an explicit "vi" preference picks Vietnamese). */
+export function resolveLang(pref: string | null | undefined, _tag?: string | null | undefined): Lang {
+  return pref === "vi" ? "vi" : "en";
 }
 
-/** The language the preference and the browser ask for, whether or not its strings are in memory yet. */
+/** The language the preference asks for, whether or not its strings are in memory yet (K7: English default). */
 export function requestedLang(): Lang {
-  const tag = typeof navigator === "undefined" ? "en" : navigator.language;
-  return resolveLang(getPref<string>(LANG_KEY, "system"), tag);
+  return resolveLang(getPref<string>(LANG_KEY, "en"));
 }
 
 /** The language in effect right now: the requested one once its strings are loaded (English always is), English meanwhile. */

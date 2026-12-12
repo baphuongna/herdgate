@@ -51,9 +51,9 @@ test("the boot's language decision is requestedLang()'s decision, for stored pre
   Reflect.deleteProperty(globalThis, "localStorage");
 });
 
-test("Vietnamese preloads the chunk once, as a script; English asks for nothing", () => {
+test("Vietnamese preloads the chunk once, as a script; English is default regardless of browser tag (K7)", () => {
   assert.deepEqual(boot(CHUNK, { storage: { [LANG_PREF]: '"vi"' } }).preloads, [`preload:script:${CHUNK}`]);
-  assert.deepEqual(boot(CHUNK, { tag: "vi-VN" }).preloads, [`preload:script:${CHUNK}`]);
+  assert.deepEqual(boot(CHUNK, { tag: "vi-VN" }).preloads, []);
   assert.deepEqual(boot(CHUNK, { storage: { [LANG_PREF]: '"en"' }, tag: "vi" }).preloads, []);
   assert.deepEqual(boot(CHUNK).preloads, []);
 });
@@ -61,7 +61,7 @@ test("Vietnamese preloads the chunk once, as a script; English asks for nothing"
 test("no chunk (dev, first build) and refused storage never throw and ask for nothing", () => {
   assert.deepEqual(boot(null, { storage: { [LANG_PREF]: '"vi"' } }).preloads, []);
   assert.deepEqual(boot(CHUNK, { refuse: true, tag: "en" }).preloads, []);
-  assert.deepEqual(boot(CHUNK, { refuse: true, tag: "vi" }).preloads, [`preload:script:${CHUNK}`]);
+  assert.deepEqual(boot(CHUNK, { refuse: true, tag: "vi" }).preloads, []);
 });
 
 test("the stored theme is on <html> before first paint: dark by default, light, system follows the device", () => {

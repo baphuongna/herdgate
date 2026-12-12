@@ -19,21 +19,23 @@
 [data-theme="dark"] {
   color-scheme: dark;
 
-  /* surfaces and hairlines */
+  /* surfaces and hairlines (kit O1 values) */
   --aui-page: #111113;
+  --aui-side: #161618;
   --aui-surface: #1c1c1e;
-  --aui-subtle: rgba(255, 255, 255, 0.06);
+  --aui-raise: #232326;
+  --aui-subtle: rgba(255, 255, 255, 0.04);
   /* An elevated surface (dropdown, popover, hover-card, dialog panel): opaque. The modal tint is --aui-scrim. */
-  --aui-overlay: #232326;
-  --aui-border: rgba(255, 255, 255, 0.08);
-  --aui-border-strong: rgba(255, 255, 255, 0.16);
+  --aui-overlay: #1f1f22;
+  --aui-border: rgba(255, 255, 255, 0.14);
+  --aui-border-strong: rgba(255, 255, 255, 0.2);
   --aui-scrim: oklch(10% 0.01 250 / 0.6);
 
-  /* ink */
+  /* ink (kit three-tier alpha hierarchy: .90 / .46 / .30) */
   --aui-ink: rgba(255, 255, 255, 0.9);
   --aui-text: rgba(255, 255, 255, 0.74);
-  --aui-muted: rgba(255, 255, 255, 0.68);
-  --aui-placeholder: rgba(255, 255, 255, 0.58);
+  --aui-muted: rgba(255, 255, 255, 0.46);
+  --aui-placeholder: rgba(255, 255, 255, 0.3);
 
   /* monochrome primary, blue focus ring */
   --aui-primary: rgba(255, 255, 255, 0.9);
@@ -42,13 +44,13 @@
 
   /* signals: each has a -soft tint, and --aui-signal-on is the text colour to put on that tint */
   --aui-info: #4fb0fe;
-  --aui-info-soft: color-mix(in srgb, #4fb0fe 14%, transparent);
+  --aui-info-soft: rgba(79, 176, 254, 0.14);
   --aui-success: #7dcf9f;
-  --aui-success-soft: color-mix(in srgb, #7dcf9f 14%, transparent);
+  --aui-success-soft: rgba(125, 207, 159, 0.14);
   --aui-warning: #ffb35c;
-  --aui-warning-soft: color-mix(in srgb, #ffb35c 14%, transparent);
+  --aui-warning-soft: rgba(242, 161, 92, 0.14);
   --aui-danger: #ff8a7a;
-  --aui-danger-soft: color-mix(in srgb, #ff8a7a 14%, transparent);
+  --aui-danger-soft: rgba(255, 107, 95, 0.14);
   --aui-signal-on: rgba(255, 255, 255, 0.9);
 
   /* the hue family */
@@ -64,18 +66,46 @@
   --aui-violet: #a78bfa;
   --aui-pink: #f06db5;
 
+  /* terminal palette (neutral kit dark; attach.ts stays frozen under Q6 until approved) */
+  --aui-term-bg: #0d0d0f;
+  --aui-term-fg: #d4d4d8;
+  --aui-term-find: rgba(79, 176, 254, 0.25);
+  --aui-term-find-active: rgba(242, 161, 92, 0.65);
+
+  /* 2 px spacing grid, control heights, type scale, durations (K8) */
+  --aui-space-2: 2px;
+  --aui-space-4: 4px;
+  --aui-space-6: 6px;
+  --aui-space-8: 8px;
+  --aui-space-12: 12px;
+  --aui-space-16: 16px;
+  --aui-space-24: 24px;
+  --aui-control-sm: 24px;
+  --aui-control-md: 28px;
+  --aui-control-lg: 32px;
+  --aui-text-11: 11px;
+  --aui-text-12: 12px;
+  --aui-text-13: 13px;
+  --aui-text-15: 15px;
+  --aui-dur-instant: 120ms;
+  --aui-dur-quick: 160ms;
+  --aui-dur-standard: 220ms;
+  --aui-dur-calm: 320ms;
+  --aui-dur-slow: 420ms;
+
   /* shape, depth, motion */
   --aui-radius-sm: 5px;
   --aui-radius: 7px;
   --aui-radius-md: 8px;
   --aui-radius-lg: 10px;
   --aui-shadow-card: 0 0 0 0.5px rgba(255, 255, 255, 0.1), 0 1px 2px 0 rgba(0, 0, 0, 0.4);
-  --aui-shadow-popover: 0 0 0 0.5px rgba(255, 255, 255, 0.12), 0 12px 28px -10px rgba(0, 0, 0, 0.6);
+  --aui-shadow-popover: 0 0 0 0.5px rgba(255, 255, 255, 0.12), 0 12px 32px -8px rgba(0, 0, 0, 0.6);
   --aui-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --aui-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
 
   /* type */
-  --aui-font: "Inter", "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --aui-font-mono: "JetBrains Mono Web", "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --aui-font: var(--font-inter), "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --aui-font-mono: var(--font-jetbrains-mono), "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --aui-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 }
 
@@ -83,37 +113,42 @@
   color-scheme: light;
 
   --aui-page: #f7f7f8;
+  --aui-side: #f3f3f5;
   --aui-surface: #ffffff;
-  --aui-subtle: rgba(0, 0, 0, 0.04);
+  --aui-raise: #ececef;
+  --aui-subtle: rgba(0, 0, 0, 0.03);
   --aui-overlay: #ffffff;
-  --aui-border: rgba(0, 0, 0, 0.06);
-  --aui-border-strong: rgba(0, 0, 0, 0.1);
+  --aui-border: rgba(0, 0, 0, 0.08);
+  --aui-border-strong: rgba(0, 0, 0, 0.13);
   --aui-scrim: oklch(45% 0.02 250 / 0.35);
 
   --aui-ink: rgba(0, 0, 0, 0.88);
   --aui-text: rgba(0, 0, 0, 0.7);
-  --aui-muted: rgba(0, 0, 0, 0.61);
-  --aui-placeholder: rgba(0, 0, 0, 0.58);
+  --aui-muted: rgba(0, 0, 0, 0.45);
+  --aui-placeholder: rgba(0, 0, 0, 0.3);
 
   --aui-primary: rgba(0, 0, 0, 0.88);
-  --aui-on-primary: #fcfcfc;
+  --aui-on-primary: #ffffff;
   --aui-focus: rgba(0, 96, 226, 0.7);
 
-  /* The four signal colours are a step darker than the vendor's so 11 px text clears 4.5:1 on the page, on a
-     card and on the colour's own 12 % tint (v1 measured 4.08 / 4.36 / 4.22:1 before the step). */
-  --aui-info: #005fb8;
-  --aui-info-soft: color-mix(in srgb, #005fb8 12%, transparent);
-  --aui-success: #166f41;
-  --aui-success-soft: color-mix(in srgb, #166f41 12%, transparent);
-  --aui-warning: #954d00;
-  --aui-warning-soft: color-mix(in srgb, #954d00 12%, transparent);
-  --aui-danger: #b52f0a;
-  --aui-danger-soft: color-mix(in srgb, #b52f0a 12%, transparent);
+  /* Kit light signal values (O1) */
+  --aui-info: #0070d6;
+  --aui-info-soft: rgba(1, 144, 254, 0.1);
+  --aui-success: #1e8a4f;
+  --aui-success-soft: rgba(95, 200, 138, 0.14);
+  --aui-warning: #b25e00;
+  --aui-warning-soft: rgba(242, 138, 46, 0.12);
+  --aui-danger: #c4320a;
+  --aui-danger-soft: rgba(240, 68, 56, 0.1);
   --aui-signal-on: rgba(0, 0, 0, 0.88);
 
-  /* The hue family is also used as text colour by the vendor (labels, deltas, status words). The vendor's light
-     values measured 1.9 to 4.2:1 on white, so each is stepped to >= 4.9:1 on white, the page and its own 12 %
-     tint. Charts in light mode therefore read darker than the vendor's own light theme. */
+  /* Terminal palette (neutral light) */
+  --aui-term-bg: #fafafa;
+  --aui-term-fg: #18181b;
+  --aui-term-find: rgba(0, 112, 214, 0.18);
+  --aui-term-find-active: rgba(178, 94, 0, 0.4);
+
+  /* Kit light hue family stepped for legibility */
   --aui-blue: #0058b0;
   --aui-green: #17703f;
   --aui-amber: #855400;
@@ -127,5 +162,5 @@
   --aui-pink: #b81e72;
 
   --aui-shadow-card: 0 0 0 0.5px rgba(0, 0, 0, 0.06), 0 1px 1px -1px rgba(0, 0, 0, 0.1), 0 1px 2px 0 rgba(0, 0, 0, 0.05);
-  --aui-shadow-popover: 0 0 0 0.5px rgba(0, 0, 0, 0.08), 0 12px 28px -10px rgba(0, 0, 0, 0.16), 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+  --aui-shadow-popover: 0 0 0 0.5px rgba(0, 0, 0, 0.08), 0 8px 24px -6px rgba(0, 0, 0, 0.14), 0 2px 6px -2px rgba(0, 0, 0, 0.06);
 }
