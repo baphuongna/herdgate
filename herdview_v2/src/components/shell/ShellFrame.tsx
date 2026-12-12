@@ -37,7 +37,6 @@ import { paintChrome, usePrefState } from "@/ui/settings/shared";
 import { AwayNotice } from "./AwayNotice";
 import { DeepLinkChooser } from "./DeepLinkChooser";
 import { NewDialog } from "./NewDialog";
-import { PhoneBottomBar } from "./PhoneBottomBar";
 import { ShellChromeContext, type ShellChromeValue } from "./shell-chrome";
 import { ShellSidebarContent, ShellSidebarFooter } from "./ShellSidebar";
 import { EXPLORER_OPEN_KEY, useShellKeys, useShellPaletteSources } from "./shell-state";
@@ -274,8 +273,6 @@ export function ShellFrame({ children }: { children: ReactNode }) {
             </div>
           </AppShell>
         </div>
-
-        {ready && phone && <PhoneBottomBar onOpenDrawer={openDrawer} />}
 
         {ready && (
           <>

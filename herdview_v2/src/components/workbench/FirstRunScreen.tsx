@@ -25,6 +25,8 @@ import { toast } from "@/components/kit";
 import { connectLocalBridge, initialBridgeUrl } from "@/components/machines/ConnectionDialog";
 import { useConnectionPairing, type ConnectionPairing } from "@/components/machines/useConnectionPairing";
 import { AgentMark } from "@/components/shell/AgentMark";
+import { PhoneDrawerButton, PhoneMoreMenu } from "@/components/shell/PhoneNavChrome";
+import { useShellChrome } from "@/components/shell/shell-chrome";
 import { defaultUrl } from "@/lib/client/bridge-url";
 import { GATEWAY_BUILD } from "@/lib/client/fleet-boot";
 import { useLang, useT } from "@/lib/i18n";
@@ -385,6 +387,7 @@ function LanguageFooter() {
 export function FirstRunScreen() {
   const { t } = useT();
   const router = useRouter();
+  const chrome = useShellChrome();
   const [mode, setMode] = useState<ConnectMode>("bridge");
   const [bridge, setBridge] = useState(initialBridgeUrl);
   const [gate, setGate] = useState("");
@@ -425,9 +428,15 @@ export function FirstRunScreen() {
     <div
       data-testid={TESTID.firstRun.screen}
       data-view="first-run"
-      className="flex min-h-0 w-full flex-1 flex-col overflow-x-hidden overflow-y-auto bg-(--aui-page) px-4 py-6 sm:px-6"
+      className="flex min-h-0 w-full flex-1 flex-col overflow-x-hidden overflow-y-auto bg-(--aui-page)"
     >
-      <main className="m-auto flex w-full max-w-[520px] flex-col">
+      {chrome.phone ? (
+        <header className="flex h-11 shrink-0 items-center justify-between border-b border-(--aui-border) bg-(--aui-page) px-1.5">
+          <PhoneDrawerButton />
+          <PhoneMoreMenu current="other" />
+        </header>
+      ) : null}
+      <main className="m-auto flex w-full max-w-[520px] flex-col px-4 py-6 sm:px-6">
         <div className="mb-1.5 flex items-center gap-2.5">
           <AgentMark tone="running" seed={null} />
           <h1 className="text-[20px] leading-snug font-semibold text-(--aui-ink)">

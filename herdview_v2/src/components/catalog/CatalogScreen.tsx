@@ -11,6 +11,8 @@
  */
 import { useMemo, useState } from "react";
 import { TESTID } from "../../../scripts/testids.ts";
+import { PhoneDrawerButton, PhoneMoreMenu } from "@/components/shell/PhoneNavChrome";
+import { useShellChrome } from "@/components/shell/shell-chrome";
 import { type ScopeFilter, filterCatalog, libraries } from "@/lib/catalog";
 import { useT } from "@/lib/i18n";
 import { LibraryChips, SearchRow, SectionChips } from "./CatalogFilters.tsx";
@@ -19,6 +21,7 @@ import { useCatalogRoute, useLibraryItems, useScrollDetailIntoView } from "./use
 
 export function CatalogScreen() {
   const { t } = useT();
+  const chrome = useShellChrome();
   const route = useCatalogRoute();
   const { libraryId, selected } = route;
   const [section, setSection] = useState("all");
@@ -36,6 +39,13 @@ export function CatalogScreen() {
 
   return (
     <main data-view="catalog" data-testid={TESTID.catalog.screen} className="flex min-h-0 flex-1 flex-col gap-3 p-4 md:p-6">
+      {chrome.phone ? (
+        <div className="-mx-4 -mt-4 flex h-11 shrink-0 items-center gap-1.5 border-b border-(--aui-border) px-1.5">
+          <PhoneDrawerButton />
+          <span className="min-w-0 flex-1 truncate text-(length:--aui-text-15) font-semibold text-(--aui-ink)">{t("view.catalog")}</span>
+          <PhoneMoreMenu current="other" />
+        </div>
+      ) : null}
       <header className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <h1 className="text-xl font-semibold">{t("view.catalog")}</h1>
         <p className="text-sm text-muted">{t(library.livePreview ? "catalog.browseHintLive" : "catalog.browseHintSource")}</p>

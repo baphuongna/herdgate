@@ -13,6 +13,8 @@ import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { TESTID } from "../../../scripts/testids.ts";
 import { ConfirmGate, toast } from "@/components/kit";
+import { PhoneDrawerButton, PhoneMoreMenu } from "@/components/shell/PhoneNavChrome";
+import { useShellChrome } from "@/components/shell/shell-chrome";
 import { hostKey } from "@/lib/client/machines";
 import { parseRoute } from "@/lib/client/route";
 import { useT } from "@/lib/i18n";
@@ -68,24 +70,41 @@ function DetailBody({ node, detail }: { node: DetailNode; detail: ReturnType<typ
 
 export function MachineDetailScreen() {
   const { t } = useT();
+  const chrome = useShellChrome();
   const detail = useMachineDetail();
   const { node } = detail;
+
+  const phoneBar = chrome.phone ? (
+    <header className="flex h-11 w-full shrink-0 items-center gap-1.5 border-b border-(--aui-border) bg-(--aui-page) px-1.5">
+      <PhoneDrawerButton />
+      <span className="min-w-0 flex-1 truncate text-(length:--aui-text-15) font-semibold text-(--aui-ink)">
+        {node ? machineShortLabel(node, t) : t("view.machines")}
+      </span>
+      <PhoneMoreMenu current="machines" />
+    </header>
+  ) : null;
 
   if (!node) {
     // Right after a load the list may not be read yet: nothing is claimed gone until the sources have been read once.
     return (
-      <main data-testid={TESTID.machines.detail} data-found="false" className="mx-auto flex w-full max-w-3xl flex-col gap-4 p-4 sm:p-8">
-        <BackLink />
-        <EmptyState title={t("explorer4.detail.notFound")} />
-      </main>
+      <div className="flex min-h-0 w-full flex-1 flex-col">
+        {phoneBar}
+        <main data-testid={TESTID.machines.detail} data-found="false" className="mx-auto flex w-full max-w-3xl flex-col gap-4 p-4 sm:p-8">
+          <BackLink />
+          <EmptyState title={t("explorer4.detail.notFound")} />
+        </main>
+      </div>
     );
   }
 
   return (
-    <main data-testid={TESTID.machines.detail} data-found="true" data-node={node.id} className="mx-auto flex w-full max-w-3xl flex-col gap-5 p-4 sm:p-8">
-      <BackLink />
-      <DetailBody node={node} detail={detail} />
-    </main>
+    <div className="flex min-h-0 w-full flex-1 flex-col">
+      {phoneBar}
+      <main data-testid={TESTID.machines.detail} data-found="true" data-node={node.id} className="mx-auto flex w-full max-w-3xl flex-col gap-5 p-4 sm:p-8">
+        <BackLink />
+        <DetailBody node={node} detail={detail} />
+      </main>
+    </div>
   );
 }
 
