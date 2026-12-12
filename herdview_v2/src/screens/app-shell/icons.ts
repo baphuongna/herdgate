@@ -224,6 +224,41 @@ export const Folder01Icon: HugeIcon = [
     },
   ],
 ];
+export const KeyboardIcon: HugeIcon = [
+  [
+    "path",
+    {
+      d: "M15 4H9C5.68629 4 4.02944 4 3.01472 5.02513C2 6.05025 2 7.70017 2 11V13C2 16.2998 2 17.9497 3.01472 18.9749C4.02944 20 5.68629 20 9 20H15C18.3137 20 19.9706 20 20.9853 18.9749C22 17.9497 22 16.2998 22 13V11C22 7.70017 22 6.05025 20.9853 5.02513C19.9706 4 18.3137 4 15 4Z",
+      stroke: "currentColor",
+      strokeLinecap: "round",
+      strokeLinejoin: "round",
+      strokeWidth: "1.5",
+      key: "0",
+    },
+  ],
+  [
+    "path",
+    {
+      d: "M7 15.5H17",
+      stroke: "currentColor",
+      strokeLinecap: "round",
+      strokeLinejoin: "round",
+      strokeWidth: "1.5",
+      key: "1",
+    },
+  ],
+  [
+    "path",
+    {
+      d: "M6.5 9H7.5M11.5 9H12.5M16.5 9H17.5M6.5 12H7.5M11.5 12H12.5M16.5 12H17.5",
+      stroke: "currentColor",
+      strokeLinecap: "round",
+      strokeLinejoin: "round",
+      strokeWidth: "1.5",
+      key: "2",
+    },
+  ],
+];
 export const MoreHorizontalIcon: HugeIcon = [
   [
     "path",

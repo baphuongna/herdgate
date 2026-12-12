@@ -10,6 +10,8 @@ import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 import { TESTID } from "../../../scripts/testids.ts";
 import { useT } from "@/lib/i18n";
+import { PhoneDrawerButton, PhoneMoreMenu } from "./PhoneNavChrome";
+import { useShellChrome } from "./shell-chrome";
 
 export type TopNavCurrent = "machines" | "activity" | "settings";
 
@@ -31,7 +33,38 @@ const linkClass = (active: boolean): string =>
 export function SecondaryTopNav({ current, right, onSettings }: SecondaryTopNavProps) {
   const { t } = useT();
   const router = useRouter();
+  const chrome = useShellChrome();
   const warm = (href: string): void => { router.prefetch(href); };
+
+  if (chrome.phone) {
+    const title = current === "machines"
+      ? t("view.machines")
+      : current === "activity"
+        ? t("shell.activity")
+        : t("settings.title");
+    const inlineRight = current === "machines" && right !== undefined && right !== null;
+    return (
+      <header
+        data-testid={TESTID.shell.secondaryNav}
+        className="flex w-full min-w-0 shrink-0 flex-col border-b border-(--aui-border) bg-(--aui-page)"
+      >
+        <div className="flex h-11 w-full min-w-0 items-center gap-1.5 px-1.5">
+          <PhoneDrawerButton />
+          <span className="min-w-0 flex-1 truncate text-(length:--aui-text-15) font-semibold text-(--aui-ink)">
+            {title}
+          </span>
+          {inlineRight ? <div className="shrink-0">{right}</div> : null}
+          <PhoneMoreMenu current={current} onSettings={onSettings} />
+        </div>
+        {!inlineRight && right ? (
+          <div className="flex flex-wrap items-center gap-2 border-t border-(--aui-border) px-3 py-1.5">
+            {right}
+          </div>
+        ) : null}
+      </header>
+    );
+  }
+
   return (
     <header
       data-testid={TESTID.shell.secondaryNav}

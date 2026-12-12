@@ -191,20 +191,30 @@ try {
   await page.until(() => document.querySelector(".xterm-rows")?.textContent.includes("back again$"), "the resumed pane paints", 10000);
   assert.equal(await page.eval(() => document.querySelector('[data-testid="workbench-pane-terminal"]').getAttribute("data-live")), "true", "the pane is live again");
 
-  // phone: the sheet at 390 with the new controls, both themes, no sideways scroll
+  // phone: the sheet at 390 with the new controls, both themes, no sideways scroll (opened via ⌨ -> input ⋯ -> Session tools)
   const phone = await browser.page(`${hc.url}/`, { width: 390, height: 844 });
-  await until(async () => (await phone.eval(() => document.querySelectorAll('[data-testid="workbench-chat-row"] button').length)) > 0, "phone chat row");
-  await phone.click(`${id(W.chatRow)} button`);
+  const openPhoneSheet = async () => {
+    const hasInput = await phone.eval((sel) => !!document.querySelector(sel), `${id(W.chatRow)} button`);
+    if (!hasInput) {
+      await phone.click(id(W.phoneKeyboard));
+      await phone.until((sel) => !!document.querySelector(sel), "phone input bar opened", 5000, `${id(W.chatRow)} button`);
+    }
+    await phone.click(`${id(W.chatRow)} button`);
+    await phone.until(() => [...document.querySelectorAll('[role="menuitem"]')].some((el) => el.textContent.trim() === "Session tools"), "Session tools menu item at 390", 5000);
+    await phone.eval(() => [...document.querySelectorAll('[role="menuitem"]')].find((el) => el.textContent.trim() === "Session tools").click());
+  };
+  await until(async () => (await phone.eval((sel) => document.querySelectorAll(sel).length, id(W.phoneKeyboard))) > 0, "phone keyboard button");
+  await openPhoneSheet();
   await phone.until(() => !!document.querySelector("dialog[open]"), "sheet at 390");
   await delay(900);
   assert.equal(await phone.eval(() => document.documentElement.scrollWidth <= window.innerWidth), true, "no sideways scroll at 390");
   await phone.key("");
   await phone.until(() => !document.querySelector("dialog[open]"), "sheet closed at 390");
-  const reach = await phone.eval(() => ["workbench-pane-menu", "workbench-chat-row"].map((testid) => { const el = document.querySelector(`[data-testid="${testid}"]`); const r = (el.querySelector("button") ?? el).getBoundingClientRect(); return [testid, Math.round(r.width), Math.round(r.height)]; }));
+  const reach = await phone.eval(() => ["workbench-pane-menu", "workbench-phone-keyboard", "workbench-chat-row"].map((testid) => { const el = document.querySelector(`[data-testid="${testid}"]`); const r = (el.querySelector("button") ?? el).getBoundingClientRect(); return [testid, Math.round(r.width), Math.round(r.height)]; }));
   console.log("390 touch targets (w x h):", JSON.stringify(reach));
   for (const [testid, w, h] of reach) assert.ok(w >= 24 && h >= 24, `${testid} is reachable at 390 (${w}x${h})`);
   await delay(600);
-  await phone.click(`${id(W.chatRow)} button`);
+  await openPhoneSheet();
   await phone.until(() => !!document.querySelector("dialog[open]"), "sheet reopened at 390");
   await delay(900);
   for (const theme of ["dark", "light"]) {

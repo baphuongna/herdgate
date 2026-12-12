@@ -35,9 +35,9 @@ import { langSettled, langSettledOnServer, subscribeLangReady } from "@/ui/route
 import { switchLang } from "@/ui/settings/lang-switch";
 import { paintChrome, usePrefState } from "@/ui/settings/shared";
 import { AwayNotice } from "./AwayNotice";
+import { afterLayerClosed } from "./after-layer";
 import { DeepLinkChooser } from "./DeepLinkChooser";
 import { NewDialog } from "./NewDialog";
-import { PhoneBottomBar } from "./PhoneBottomBar";
 import { ShellChromeContext, type ShellChromeValue } from "./shell-chrome";
 import { ShellSidebarContent, ShellSidebarFooter } from "./ShellSidebar";
 import { EXPLORER_OPEN_KEY, useShellKeys, useShellPaletteSources } from "./shell-state";
@@ -178,10 +178,13 @@ export function ShellFrame({ children }: { children: ReactNode }) {
         label: t("settings.title"),
         icon: SettingsIcon,
         divider: true,
-        onSelect: () => router.push("/settings"),
+        onSelect: () => {
+          afterLayerClosed(() => router.push("/settings"));
+          closeDrawer();
+        },
       },
     ],
-    [t, lang, activeTheme, pickTheme, router],
+    [t, lang, activeTheme, pickTheme, router, closeDrawer],
   );
 
   const chromeValue = useMemo<ShellChromeValue>(
@@ -274,8 +277,6 @@ export function ShellFrame({ children }: { children: ReactNode }) {
             </div>
           </AppShell>
         </div>
-
-        {ready && phone && <PhoneBottomBar onOpenDrawer={openDrawer} />}
 
         {ready && (
           <>

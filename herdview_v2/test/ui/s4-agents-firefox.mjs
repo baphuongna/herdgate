@@ -12,7 +12,9 @@ import { contrastOf, count, DESKTOP, id, PHONE, text, theme, waitFor } from "./a
 const A = TESTID.agents;
 const S = TESTID.shell;
 const SHOTS = new URL("../../../docs/specs/2026-12-12-herdview-v2-kit-first/tickets/02-shots/", import.meta.url);
+const SHOTS_10 = new URL("../../../docs/specs/2026-12-12-herdview-v2-kit-first/tickets/10-shots/", import.meta.url);
 mkdirSync(SHOTS, { recursive: true });
+mkdirSync(SHOTS_10, { recursive: true });
 
 const NUMBERED_SCREEN = [
   "● Bash(npm test -- --only s4-agents)",
@@ -151,23 +153,35 @@ try {
   await page.until(() => window.location.pathname === "/needs-you", "sidebar Needs you header opens /needs-you", 8000);
   await waitFor(page, id(A.needsCard));
 
-  // 4. Phone (390x844): bottom tab "Needs you" with badge opens /needs-you, no sideways scroll, dark & light shots.
+  // 4. Phone (390x844): no bottom tab bar; top-left drawer button carries Needs-you badge 2 and opens /needs-you in one tap; top "⋯" carries nav; dark & light shots.
   const phone = await browser.page(`${stack.url}/w`, PHONE, { firstRun: true });
-  await waitFor(phone, `${id(S.phoneTab)}[data-tab="needs-you"]`);
+  await waitFor(phone, id(S.sidebarToggle));
+  assert.equal(await count(phone, id(S.phoneBar)), 0, "phone bottom tab bar is gone on Workbench");
   await phone.until(
-    (sel) => document.querySelector(sel)?.textContent?.includes("2"),
-    "phone Needs you tab shows badge 2",
+    (sel) => document.querySelector(sel)?.textContent?.trim() === "2",
+    "phone drawer button carries Needs you badge 2",
     10000,
-    `${id(S.phoneTab)}[data-tab="needs-you"]`,
+    id(S.drawerBadge),
   );
-  await phone.click(`${id(S.phoneTab)}[data-tab="needs-you"]`);
-  await phone.until(() => window.location.pathname === "/needs-you", "phone tab opens /needs-you", 8000);
+  await phone.click(id(S.sidebarToggle));
+  await phone.until(() => document.querySelector(".ui-as-app")?.hasAttribute("data-drawer"), "phone drawer opened", 5000);
+  await phone.until((sel) => {
+    const r = document.querySelector(sel)?.getBoundingClientRect();
+    return Boolean(r && r.left >= 0 && r.width > 0);
+  }, "phone drawer slid into view", 5000, id(S.needsYou));
+  await delay(250);
+  await phone.click(id(S.needsYou));
+  await phone.until(() => window.location.pathname === "/needs-you", "drawer Needs you opens /needs-you", 8000);
   await waitFor(phone, id(A.needsCard));
+  assert.equal(await count(phone, id(S.phoneBar)), 0, "phone bottom tab bar is gone on /needs-you");
+  await waitFor(phone, id(S.menuOpen));
   assert.equal(await phone.eval(() => document.documentElement.scrollWidth <= window.innerWidth), true, "no sideways scroll at 390");
   for (const mode of ["dark", "light"]) {
     await theme(phone, mode);
     await delay(200);
-    writeFileSync(new URL(`needs-you-390-${mode}.png`, SHOTS), await phone.screenshot());
+    const png = await phone.screenshot();
+    writeFileSync(new URL(`needs-you-390-${mode}.png`, SHOTS), png);
+    writeFileSync(new URL(`needs-you-390-${mode}.png`, SHOTS_10), png);
     const ratio = await contrastOf(phone, `${id(A.needsCard)} p, ${id(A.needsCard)} span.font-semibold`);
     console.log(`contrast 390 ${mode}: ${ratio}:1`);
     assert.ok(ratio >= 4.5, `390 ${mode} contrast ${ratio} < 4.5`);

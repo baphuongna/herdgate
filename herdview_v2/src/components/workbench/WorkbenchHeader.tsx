@@ -1,15 +1,17 @@
 "use client";
 
 /*
- * Sketch-A Workbench top bar (ticket 01, sketches/a.html + sketches/p1.html):
+ * Sketch-A Workbench top bar (ticket 01 + ticket 10):
  *   Desktop (48px): host › space › pane breadcrumb + status pill, Terminal | Chat switch (K11),
  *                   right agent panel toggle, Git/Files tool icons, and pane ⋯ menu.
- *   Phone   (52px): sidebar drawer toggle, pane + host›space stack, compact Terminal⇄Chat switch,
- *                   and pane ⋯ menu. Every icon-only button carries an aria-label.
+ *   Phone   (44px): sidebar drawer toggle with Needs-you badge, pane + host›space stack, compact
+ *                   Terminal⇄Chat switch, and top ⋯ menu (Needs you / Machines / Activity / Settings
+ *                   plus pane actions). Every icon-only button carries an aria-label.
  */
 import { DropdownMenu, type DropdownMenuItem } from "@tavrix/components/dropdown-menu";
 import { TESTID } from "../../../scripts/testids.ts";
 import { AgentMark, compactAge, paneToneOf } from "@/components/shell/AgentMark";
+import { PhoneDrawerButton, usePhoneNavItems } from "@/components/shell/PhoneNavChrome";
 import { useShellChrome } from "@/components/shell/shell-chrome";
 import { agentEntryOf } from "@/lib/client/agent-roster";
 import { outcomeWordKeyOf } from "@/lib/client/s7-prefs";
@@ -126,6 +128,7 @@ function ViewSwitch({
 export function WorkbenchHeader(props: WorkbenchHeaderProps) {
   const { t } = useT();
   const chrome = useShellChrome();
+  const phoneNavItems = usePhoneNavItems("workbench");
   const {
     hostName,
     spaceLabel,
@@ -153,20 +156,15 @@ export function WorkbenchHeader(props: WorkbenchHeaderProps) {
     "grid size-7 shrink-0 place-items-center rounded-(--aui-radius-sm) text-(--aui-muted) transition-colors hover:bg-(--aui-subtle) hover:text-(--aui-ink)";
 
   if (chrome.phone) {
+    const phoneMenuItems: DropdownMenuItem[] = menuItems
+      ? [...phoneNavItems, ...menuItems.map((item, index) => (index === 0 ? { ...item, divider: true } : item))]
+      : phoneNavItems;
     return (
       <header
         data-testid={TESTID.workbench.header}
-        className="flex h-[52px] shrink-0 items-center gap-2 border-b border-(--aui-border) bg-(--aui-page) px-2.5"
+        className="flex h-11 shrink-0 items-center gap-1.5 bg-(--aui-page) px-1.5 shadow-[inset_0_-1px_0_var(--aui-border)]"
       >
-        <button
-          type="button"
-          data-testid={TESTID.shell.sidebarToggle}
-          aria-label={t("shell.expandSidebar")}
-          onClick={chrome.openDrawer}
-          className="grid size-11 shrink-0 place-items-center rounded-(--aui-radius-sm) text-(--aui-muted) hover:bg-(--aui-subtle) hover:text-(--aui-ink)"
-        >
-          <Icon icon={SidebarLeftIcon} size={17} />
-        </button>
+        <PhoneDrawerButton />
         {showMark && <AgentMark tone={tone} seed={entry?.program ?? paneTitle} />}
         <div data-testid={TESTID.workbench.breadcrumb} className="flex min-w-0 flex-1 flex-col leading-tight">
           <span className="truncate text-(length:--aui-text-13) font-semibold text-(--aui-ink)">
@@ -177,25 +175,23 @@ export function WorkbenchHeader(props: WorkbenchHeaderProps) {
           </span>
         </div>
         {terminal && <ViewSwitch mode={viewMode} onChange={onViewMode} compact />}
-        {menuItems && (
-          <DropdownMenu
-            items={menuItems}
-            align="end"
-            aria-label={t("pane.menu")}
-            trigger={({ toggle, triggerProps }) => (
-              <button
-                type="button"
-                data-testid={TESTID.workbench.paneMenu}
-                aria-label={t("pane.menu")}
-                {...triggerProps}
-                onClick={() => toggle()}
-                className="grid size-11 shrink-0 place-items-center rounded-(--aui-radius-sm) text-(--aui-muted) hover:bg-(--aui-subtle) hover:text-(--aui-ink)"
-              >
-                <Icon icon={MoreHorizontalIcon} size={17} />
-              </button>
-            )}
-          />
-        )}
+        <DropdownMenu
+          items={phoneMenuItems}
+          align="end"
+          aria-label={t("pane.menu")}
+          trigger={({ toggle, triggerProps }) => (
+            <button
+              type="button"
+              data-testid={TESTID.workbench.paneMenu}
+              aria-label={t("pane.menu")}
+              {...triggerProps}
+              onClick={() => toggle()}
+              className="grid size-11 shrink-0 place-items-center rounded-(--aui-radius-sm) text-(--aui-muted) hover:bg-(--aui-subtle) hover:text-(--aui-ink)"
+            >
+              <Icon icon={MoreHorizontalIcon} size={17} />
+            </button>
+          )}
+        />
       </header>
     );
   }

@@ -13,6 +13,7 @@ import { useEffect, useMemo, useState } from "react";
 import { TESTID } from "../../../scripts/testids.ts";
 import { toast } from "@/components/kit";
 import { AgentMark, compactAge, paneToneOf } from "@/components/shell/AgentMark";
+import { useShellChrome } from "@/components/shell/shell-chrome";
 import { agentEntryOf } from "@/lib/client/agent-roster";
 import { useHost, useSession } from "@/lib/client/hosts";
 import type { AnswerOption } from "@/lib/client/prompt-choices";
@@ -99,6 +100,7 @@ export function WorkbenchChatView({
   onSwitchToTerminal,
 }: WorkbenchChatViewProps) {
   const { t } = useT();
+  const chrome = useShellChrome();
   const session = useHost();
   const state = useSession();
   const online = state.status === "online";
@@ -284,10 +286,20 @@ export function WorkbenchChatView({
         </div>
       </div>
 
-      <div className="shrink-0 border-t border-(--aui-border) bg-(--aui-page) px-3.5 py-2.5">
+      <div
+        className={
+          chrome.phone
+            ? "shrink-0 border-t border-(--aui-border) bg-(--aui-page) px-2 py-1"
+            : "shrink-0 border-t border-(--aui-border) bg-(--aui-page) px-3.5 py-2.5"
+        }
+      >
         <form
           onSubmit={(event) => { event.preventDefault(); void sendLine(draft); }}
-          className="flex h-10 items-center gap-2 rounded-[10px] border border-(--aui-border-strong) bg-(--aui-surface) pl-3 pr-1.5"
+          className={
+            chrome.phone
+              ? "flex h-9 items-center gap-1.5 rounded-[9px] border border-(--aui-border-strong) bg-(--aui-surface) pl-2.5 pr-1"
+              : "flex h-10 items-center gap-2 rounded-[10px] border border-(--aui-border-strong) bg-(--aui-surface) pl-3 pr-1.5"
+          }
         >
           <input
             type="text"
@@ -296,21 +308,25 @@ export function WorkbenchChatView({
             onChange={(event) => setDraft(event.target.value)}
             data-testid={TESTID.workbench.chatInput}
             aria-label={t("workbench.chatPlaceholder", { pane: paneTitle })}
-            placeholder={chat.blockedReason ?? t("workbench.chatPlaceholder", { pane: paneTitle })}
+            placeholder={chat.blockedReason ?? t(chrome.phone ? "workbench.typeShort" : "workbench.chatPlaceholder", { pane: paneTitle })}
             className="min-w-0 flex-1 bg-transparent text-(length:--aui-text-13) text-(--aui-ink) placeholder:text-(--aui-placeholder) focus:outline-none disabled:opacity-55"
           />
           <button
             type="submit"
             disabled={!canAct || sending || draft.trim() === ""}
             data-testid={TESTID.workbench.chatSend}
-            className="h-7 shrink-0 rounded-(--aui-radius) bg-(--aui-primary) px-3 text-(length:--aui-text-12) font-medium text-(--aui-on-primary) disabled:opacity-45"
+            className={`h-7 shrink-0 rounded-(--aui-radius) bg-(--aui-primary) text-(length:--aui-text-12) font-medium text-(--aui-on-primary) disabled:opacity-45 ${
+              chrome.phone ? "px-2.5" : "px-3"
+            }`}
           >
-            {`${t("workbench.sendToPane")} ⏎`}
+            {chrome.phone ? t("workbench.sendToPane") : `${t("workbench.sendToPane")} ⏎`}
           </button>
         </form>
-        <p className="mt-1.5 mb-0 text-(length:--aui-text-11) text-(--aui-muted)">
-          {t("workbench.chatNote")}
-        </p>
+        {!chrome.phone && (
+          <p className="mt-1.5 mb-0 text-(length:--aui-text-11) text-(--aui-muted)">
+            {t("workbench.chatNote")}
+          </p>
+        )}
       </div>
     </div>
   );

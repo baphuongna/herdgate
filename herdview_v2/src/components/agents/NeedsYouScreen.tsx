@@ -23,6 +23,7 @@ import { useEffect, useMemo, useState } from "react";
 import { TESTID } from "../../../scripts/testids.ts";
 import { toast } from "@/components/kit";
 import { AgentMark, compactAge } from "@/components/shell/AgentMark";
+import { PhoneDrawerButton, PhoneMoreMenu } from "@/components/shell/PhoneNavChrome";
 import { useWaitingChoices } from "@/components/workbench/use-waiting-choices";
 import { boardStateOf, laneOf } from "@/lib/client/agents-board";
 import { paneLink } from "@/lib/client/back-layers";
@@ -260,15 +261,45 @@ export function NeedsYouScreen() {
       className="flex min-h-0 flex-1 flex-col bg-(--aui-page) text-(--aui-text)"
     >
       <header
-        className={`flex shrink-0 flex-wrap items-center gap-2 border-b border-(--aui-border) bg-(--aui-page) px-3.5 py-1.5 ${
-          phone ? "min-h-[52px]" : "min-h-11"
-        }`}
+        className={
+          phone
+            ? "flex shrink-0 flex-col border-b border-(--aui-border) bg-(--aui-page)"
+            : "flex min-h-11 shrink-0 flex-wrap items-center gap-2 border-b border-(--aui-border) bg-(--aui-page) px-3.5 py-1.5"
+        }
       >
-        <h1 className="m-0 min-w-0 flex-1 truncate text-[16px] font-semibold text-(--aui-ink)">
-          {t("needsYou.title")}
-        </h1>
-        {board.hosts.length > 1 && (
-          <div data-testid={TESTID.agents.host} className="max-w-full min-w-0">
+        <div className={phone ? "flex h-11 min-w-0 items-center gap-1.5 px-1.5" : "contents"}>
+          {phone && <PhoneDrawerButton />}
+          <h1 className={`m-0 min-w-0 flex-1 truncate font-semibold text-(--aui-ink) ${phone ? "text-(length:--aui-text-15)" : "text-[16px]"}`}>
+            {t("needsYou.title")}
+          </h1>
+          {!phone && board.hosts.length > 1 && (
+            <div data-testid={TESTID.agents.host} className="max-w-full min-w-0">
+              <SegmentedControl
+                aria-label={t("view.machines")}
+                size="sm"
+                options={[
+                  { value: "all", label: t("agents6.laneAll") },
+                  ...board.hosts.map((host) => ({ value: host.id, label: host.label })),
+                ]}
+                value={activeHostFilter}
+                onChange={setHostFilter}
+              />
+            </div>
+          )}
+          <span
+            data-testid={TESTID.agents.needsCount}
+            className={`inline-flex h-5 min-w-5 items-center justify-center rounded-(--aui-radius-sm) px-1.5 text-(length:--aui-text-11) font-medium tabular-nums ${
+              waiting.length > 0
+                ? "bg-(--aui-warning-soft) text-(--aui-warning)"
+                : "bg-(--aui-subtle) text-(--aui-muted)"
+            }`}
+          >
+            {waiting.length}
+          </span>
+          {phone && <PhoneMoreMenu current="needs-you" />}
+        </div>
+        {phone && board.hosts.length > 1 && (
+          <div data-testid={TESTID.agents.host} className="max-w-full min-w-0 border-t border-(--aui-border) px-3 py-1.5">
             <SegmentedControl
               aria-label={t("view.machines")}
               size="sm"
@@ -281,16 +312,6 @@ export function NeedsYouScreen() {
             />
           </div>
         )}
-        <span
-          data-testid={TESTID.agents.needsCount}
-          className={`inline-flex h-5 min-w-5 items-center justify-center rounded-(--aui-radius-sm) px-1.5 text-(length:--aui-text-11) font-medium tabular-nums ${
-            waiting.length > 0
-              ? "bg-(--aui-warning-soft) text-(--aui-warning)"
-              : "bg-(--aui-subtle) text-(--aui-muted)"
-          }`}
-        >
-          {waiting.length}
-        </span>
       </header>
 
       <div className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-4">

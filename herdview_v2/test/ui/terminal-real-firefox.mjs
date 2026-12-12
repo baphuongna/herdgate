@@ -186,7 +186,12 @@ try {
   await step("composer at 390 px: Paste without Enter leaves the line unrun, the key row's Enter runs it", async () => {
     await page.viewport({ width: 390, height: 844 });
     await page.until((sel) => !!document.querySelector(`${sel} [data-live]`), "pane live at 390", 10000, paneSel(`tui:${paneId}`));
+    await page.until((sel) => !!document.querySelector(sel), "phone keyboard button at 390", 6000, id(W.phoneKeyboard));
+    await page.click(id(W.phoneKeyboard));
+    await page.until((sel) => !!document.querySelector(sel), "phone input ⋯ button at 390", 6000, `${id(W.chatRow)} button`);
     await page.click(`${id(W.chatRow)} button`);
+    await page.until(() => [...document.querySelectorAll('[role="menuitem"]')].some((el) => el.textContent.trim() === "Session tools"), "Session tools in input ⋯ menu", 6000);
+    await page.eval(() => [...document.querySelectorAll('[role="menuitem"]')].find((el) => el.textContent.trim() === "Session tools").click());
     await page.until(() => !!document.querySelector("dialog[open]"), "the chat sheet opened");
     await fillDraft(page, `printf '%s\\n' VN_HV_\\"terminal\\"`);
     await page.click(id(W.composerPaste));

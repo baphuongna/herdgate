@@ -81,7 +81,7 @@ export function AwayNotice() {
       role="region"
       aria-label={notice.title}
       onPointerEnter={away.hold}
-      className="fixed right-4 bottom-[68px] w-[min(22rem,calc(100vw-2rem))] md:bottom-4"
+      className="fixed right-4 bottom-[56px] w-[min(22rem,calc(100vw-2rem))] md:bottom-4"
     >
       <NotificationStack notices={[notice]} onDismiss={dismiss} />
     </div>

@@ -177,6 +177,7 @@ export {
   File01Icon,
   FileCodeIcon,
   Folder01Icon,
+  KeyboardIcon,
   MoreHorizontalIcon,
   PencilEdit02Icon,
   PlusSignIcon,

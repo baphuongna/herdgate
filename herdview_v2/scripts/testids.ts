@@ -86,6 +86,12 @@ export const TESTID = {
     agentPanel: "workbench-agent-panel",
     agentPanelToggle: "workbench-agent-panel-toggle",
     agentChoice: "workbench-agent-choice",
+    /** Kit-first ticket 10: compact phone Workbench bottom row, shared key+1/2/3 scroll, and ⌨ input toggle. */
+    phoneBar: "workbench-phone-bar",
+    phoneKeyScroll: "workbench-phone-key-scroll",
+    phoneKeyboard: "workbench-phone-keyboard",
+    phoneInputBar: "workbench-phone-input-bar",
+    quickKey: "workbench-quick-key",
   },
   /** Ticket 06: the Machines screen. Rows carry `data-kind`, `data-health` and `data-key` beside the testid. */
   machines: {
@@ -383,6 +389,7 @@ export const TESTID = {
     phoneBar: "shell-phone-bar",
     phoneTab: "shell-phone-tab",
     sidebarToggle: "shell-sidebar-toggle",
+    drawerBadge: "shell-drawer-badge",
     secondaryNav: "shell-secondary-nav",
   },
   explorer: {

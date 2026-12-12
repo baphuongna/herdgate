@@ -41,6 +41,7 @@ import {
 } from "@/screens/app-shell";
 import { useMachineSources } from "@/ui/explorer/useMachineSources";
 import { AgentMark, StatusDot, answerHintKeyOf, compactAge, paneToneOf } from "./AgentMark";
+import { afterLayerClosed } from "./after-layer";
 import { viewPathOf } from "./shell-model";
 
 const TICK_MS = 30_000;
@@ -342,13 +343,13 @@ export function ShellSidebarContent({ onNavigate }: { readonly onNavigate?: () =
   const openPane = (host: HostSession, paneKey: string): void => {
     if (hosts.active.id !== host.id) hosts.setActive(host.id);
     host.select(paneKey);
-    router.push(`/w${paneLink({ host: host.id, key: paneKey })}`);
+    afterLayerClosed(() => router.push(`/w${paneLink({ host: host.id, key: paneKey })}`));
     onNavigate?.();
   };
 
   const current = viewPathOf(usePathname());
-  const openAgents = (): void => { router.push("/needs-you"); onNavigate?.(); };
-  const openMachines = (): void => { router.push("/machines"); onNavigate?.(); };
+  const openAgents = (): void => { afterLayerClosed(() => router.push("/needs-you")); onNavigate?.(); };
+  const openMachines = (): void => { afterLayerClosed(() => router.push("/machines")); onNavigate?.(); };
   const addHost = sources.hosts.find((item) => item.host.active)?.host ?? sources.hosts[0]?.host ?? null;
 
   const emptyFleet = sources.nodes.length === 0 && sources.saved.length === 0 && sources.cached.length === 0;
@@ -482,7 +483,7 @@ export function ShellSidebarFooter({ onNavigate }: { readonly onNavigate?: () =>
           type="button"
           data-testid={TESTID.shell.activityLink}
           aria-current={current === "/activity" ? "page" : undefined}
-          onClick={() => { router.push("/activity"); onNavigate?.(); }}
+          onClick={() => { afterLayerClosed(() => router.push("/activity")); onNavigate?.(); }}
           className={`flex h-8 min-w-0 flex-1 items-center gap-2 rounded-(--aui-radius-sm) px-2 text-(length:--aui-text-13) transition-colors ${
             current === "/activity"
               ? "bg-(--aui-subtle) font-medium text-(--aui-ink)"
@@ -498,7 +499,7 @@ export function ShellSidebarFooter({ onNavigate }: { readonly onNavigate?: () =>
           aria-label={t("settings.title")}
           title={t("settings.title")}
           aria-current={current === "/settings" ? "page" : undefined}
-          onClick={() => { router.push("/settings"); onNavigate?.(); }}
+          onClick={() => { afterLayerClosed(() => router.push("/settings")); onNavigate?.(); }}
           className={`grid size-8 shrink-0 place-items-center rounded-(--aui-radius-sm) transition-colors ${
             current === "/settings"
               ? "bg-(--aui-subtle) text-(--aui-ink)"

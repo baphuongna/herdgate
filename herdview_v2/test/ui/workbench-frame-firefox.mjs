@@ -43,7 +43,9 @@ const [{ HerdviewCore: V1Core }, { createBridge: v1Bridge }, { FakeBackend: V1Fa
 
 const vendor = join(herdviewRoot, "vendor");
 const SHOTS = new URL("../../../docs/specs/2026-12-12-herdview-v2-kit-first/tickets/06-shots/", import.meta.url);
+const SHOTS_10 = new URL("../../../docs/specs/2026-12-12-herdview-v2-kit-first/tickets/10-shots/", import.meta.url);
 mkdirSync(SHOTS, { recursive: true });
+mkdirSync(SHOTS_10, { recursive: true });
 const LINES = Array.from({ length: 30 }, (_, i) => `${String(i + 1).padStart(3, "0")} frame fixture line \x1b[33myellow\x1b[0m ${"abcdef ".repeat(8)}`);
 const PAINT = new TextEncoder().encode(`\x1b[?2004h${LINES.join("\r\n")}\r\n$ `);
 const listing = { terminals: [{ address: "t1" }] };
@@ -69,6 +71,7 @@ async function measure(page) {
     const text = (el) => el.textContent.trim();
     const firstRow = rows.firstElementChild.getBoundingClientRect();
     const firstKeyStyle = keys.length ? getComputedStyle(keys[0], "::before") : null;
+    const bottomBar = document.querySelector('.hv-keyrow, [data-testid="workbench-phone-bar"]');
     return {
       dataTheme: document.documentElement.dataset.theme ?? null,
       prefersDark: window.matchMedia("(prefers-color-scheme: dark)").matches,
@@ -85,6 +88,8 @@ async function measure(page) {
       },
       mountCount: document.querySelector('[data-testid="workbench-pane-terminal"]')?.dataset.mount ?? null,
       cellHeight: Math.round(firstRow.height * 100) / 100,
+      rows: rows.children.length,
+      bottomRowHeight: bottomBar ? Math.round(bottomBar.getBoundingClientRect().height * 100) / 100 : null,
       grid: { width: Math.round(screen.getBoundingClientRect().width), height: Math.round(screen.getBoundingClientRect().height) },
       keyLabels: keys.map(text),
       rootFont: getComputedStyle(document.documentElement).fontSize,
@@ -115,12 +120,16 @@ async function capture(label, url, viewport, pointer, fresh, paint, checkLight =
     }
     await delay(1200);
     const numbers = await measure(page);
-    writeFileSync(new URL(`frame-${label}-${viewport.width}-dark.png`, SHOTS), await page.screenshot());
+    const darkPng = await page.screenshot();
+    writeFileSync(new URL(`frame-${label}-${viewport.width}-dark.png`, SHOTS), darkPng);
+    if (viewport.width === 390) writeFileSync(new URL(`frame-${label}-${viewport.width}-dark.png`, SHOTS_10), darkPng);
     if (checkLight) {
       await page.eval(() => { document.documentElement.dataset.theme = "light"; });
       await delay(250);
       numbers.light = await measure(page);
-      writeFileSync(new URL(`frame-${label}-${viewport.width}-light.png`, SHOTS), await page.screenshot());
+      const lightPng = await page.screenshot();
+      if (label === "v2") writeFileSync(new URL(`frame-${label}-${viewport.width}-light.png`, SHOTS), lightPng);
+      if (viewport.width === 390) writeFileSync(new URL(`frame-${label}-${viewport.width}-light.png`, SHOTS_10), lightPng);
     }
     return numbers;
   } finally { await browser.close(); }
@@ -205,7 +214,7 @@ const pushV2 = async () => { for (const end = Date.now() + 8000; v2.hc.attachOpe
 let failures = 0;
 try {
   for (const [viewport, pointer] of [[{ width: 390, height: 844 }, "coarse"], [{ width: 1440, height: 900 }, "fine"]]) {
-    const a = await capture("v1", `http://127.0.0.1:${bridge.server.address().port}/`, viewport, pointer, true, pushV1);
+    const a = await capture("v1", `http://127.0.0.1:${bridge.server.address().port}/`, viewport, pointer, true, pushV1, viewport.width === 390);
     const b = await capture("v2", `${v2.url}/`, viewport, pointer, false, pushV2, true);
     console.log(`--- ${viewport.width}x${viewport.height} ${pointer}`);
     for (const key of Object.keys(a.typography)) {
@@ -227,7 +236,7 @@ try {
       console.log(`xterm mount count changed on theme switch: dark=${b.mountCount} light=${b.light.mountCount}   <-- differs`);
       failures += 1;
     }
-    console.log(`cell height: v1=${a.cellHeight} v2=${b.cellHeight}; fitted grid px: v1=${JSON.stringify(a.grid)} v2=${JSON.stringify(b.grid)} (the shell's space differs, the cell does not)`);
+    console.log(`cell height: v1=${a.cellHeight} v2=${b.cellHeight}; rows: v1=${a.rows} v2=${b.rows}; bottom row height: v1=${a.bottomRowHeight} v2=${b.bottomRowHeight}; fitted grid px: v1=${JSON.stringify(a.grid)} v2=${JSON.stringify(b.grid)} (the shell's space differs, the cell does not)`);
     if (a.cellHeight !== b.cellHeight) failures += 1;
     console.log(`root font: v1=${a.rootFont} v2=${b.rootFont}`);
     console.log(`key labels: v1=${JSON.stringify(a.keyLabels)} v2=${JSON.stringify(b.keyLabels)}`);
@@ -239,6 +248,8 @@ try {
       assert.deepEqual(b.keyTypography.pillInsets, a.keyTypography.pillInsets, `phone key pill inset matches v1 (13px top/bottom -> 18px pill) at ${viewport.width}`);
       assert.equal(b.keyTypography["font-size"], a.keyTypography["font-size"], `phone key font-size matches v1 (0.7rem) at ${viewport.width}`);
       assert.equal(b.keyTypography.gap, a.keyTypography.gap, `phone key gap matches v1 (4px) at ${viewport.width}`);
+      assert.ok(a.bottomRowHeight !== null && b.bottomRowHeight !== null && b.bottomRowHeight <= a.bottomRowHeight, `v2 phone bottom row (${b.bottomRowHeight}px) <= v1 (${a.bottomRowHeight}px)`);
+      assert.ok(b.rows >= a.rows, `v2 terminal rows (${b.rows}) >= v1 (${a.rows}) at ${viewport.width}x${viewport.height}`);
     } else {
       assert.equal(a.keyLabels.length, 0, "v1 hides the key row on fine-pointer desktop");
       assert.ok(b.keyLabels.length > 0, "v2 Sketch A renders the key row on desktop");

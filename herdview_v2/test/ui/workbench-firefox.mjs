@@ -168,7 +168,11 @@ try {
     await delay(200);
     writeFileSync(new URL(`workbench-390-${theme}.png`, SHOTS), await phone.screenshot());
   }
+  await phone.click(id(W.phoneKeyboard));
+  await phone.until((sel) => !!document.querySelector(sel), "phone input opened at 390", 5000, `${id(W.chatRow)} button`);
   await phone.click(`${id(W.chatRow)} button`);
+  await phone.until(() => [...document.querySelectorAll('[role="menuitem"]')].some((el) => el.textContent.trim() === "Session tools"), "Session tools in input ⋯ menu at 390", 5000);
+  await phone.eval(() => [...document.querySelectorAll('[role="menuitem"]')].find((el) => el.textContent.trim() === "Session tools").click());
   await phone.until(() => !!document.querySelector("dialog[open]"), "the sheet opened at 390");
   for (const theme of ["dark", "light"]) {
     await phone.eval((value) => { document.documentElement.dataset.theme = value; }, theme);

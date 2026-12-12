@@ -63,7 +63,7 @@ async function settledInside(page, where) {
   await delay(700);
   const box = await page.eval((sel) => {
     const card = document.querySelector(`${sel} article`).getBoundingClientRect();
-    const bar = document.querySelector('[data-testid="shell-phone-bar"], [data-testid="shell-status"]')?.getBoundingClientRect();
+    const bar = document.querySelector('[data-testid="workbench-phone-bar"], [data-testid="shell-status"]')?.getBoundingClientRect();
     return { top: card.top, bottom: card.bottom, left: card.left, right: card.right, barTop: bar?.top ?? innerHeight, w: innerWidth, h: innerHeight };
   }, CARD);
   assert.ok(box.top >= 0 && box.bottom <= box.barTop + 0.5 && box.left >= 0 && box.right <= box.w, `${where}: card inside the viewport and above the bottom bar: ${JSON.stringify(box)}`);
