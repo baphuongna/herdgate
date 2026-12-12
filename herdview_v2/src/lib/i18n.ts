@@ -1555,6 +1555,7 @@ const EN = {
   "needsYou.tapHint": "Tap a card to open its pane.",
   "needsYou.offlineTitle": "Machines offline",
   "needsYou.offlineDesc": "Connect a machine to see waiting and running agents.",
+  "needsYou.reply": "Reply…",
   /* kit-first ticket 03: Activity timeline & sub-views */
   "activity.today": "Today",
   "activity.yesterday": "Yesterday",

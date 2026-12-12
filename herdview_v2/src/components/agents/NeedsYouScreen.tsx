@@ -17,6 +17,7 @@
  */
 import { Button } from "@tavrix/components/button";
 import { SegmentedControl } from "@tavrix/components/segmented-control";
+import { TextField } from "@tavrix/components/text-field";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { TESTID } from "../../../scripts/testids.ts";
@@ -30,6 +31,7 @@ import type { AnswerOption } from "@/lib/client/prompt-choices";
 import { usePhone } from "@/lib/client/use-phone";
 import { useT } from "@/lib/i18n";
 import { EmptyState, Skeleton } from "@/screens/app-shell";
+import { planReply } from "./agents-model";
 import { useBoardRows, type BoardEntry } from "./useBoardRows";
 
 const TICK_MS = 30_000;
@@ -54,12 +56,16 @@ interface WaitingCardProps {
   readonly entry: BoardEntry;
   readonly now: number;
   readonly phone: boolean;
+  readonly draft: string;
+  readonly onDraft: (text: string) => void;
+  readonly onLater: () => void;
   readonly onOpen: (entry: BoardEntry) => void;
 }
 
-function WaitingCard({ entry, now, phone, onOpen }: WaitingCardProps) {
+function WaitingCard({ entry, now, phone, draft, onDraft, onLater, onOpen }: WaitingCardProps) {
   const { t } = useT();
   const [busy, setBusy] = useState(false);
+  const [replyOpen, setReplyOpen] = useState(false);
   const online = entry.host.getState().status === "online";
   const canAct = entry.host.canAct && online && entry.openable;
   const resolved = useWaitingChoices(entry.terminal, online, entry.host);
@@ -76,6 +82,7 @@ function WaitingCard({ entry, now, phone, onOpen }: WaitingCardProps) {
       } else {
         await entry.host.sendPromptOrText(entry.terminal, option.text, { asAgentPrompt: false, submit: true });
       }
+      onDraft("");
       toast({ tone: "ok", message: t("agents6.replyDone") });
     } catch (failure) {
       toast({ tone: "danger", message: `${t("agents.replyFailed")}: ${errorText(failure)}` });
@@ -83,6 +90,25 @@ function WaitingCard({ entry, now, phone, onOpen }: WaitingCardProps) {
       setBusy(false);
     }
   };
+
+  const sendOwn = async (): Promise<void> => {
+    if (!canAct || busy) return;
+    const plan = planReply("shell", draft);
+    if (plan === null || plan.via !== "line") return;
+    setBusy(true);
+    try {
+      await entry.host.sendPromptOrText(entry.terminal, plan.text, { asAgentPrompt: false, submit: true });
+      onDraft("");
+      setReplyOpen(false);
+      toast({ tone: "ok", message: t("agents6.replyDone") });
+    } catch (failure) {
+      toast({ tone: "danger", message: `${t("agents.replyFailed")}: ${errorText(failure)}` });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const showForm = !phone || replyOpen || draft !== "";
 
   return (
     <article
@@ -119,27 +145,71 @@ function WaitingCard({ entry, now, phone, onOpen }: WaitingCardProps) {
       </button>
 
       {canAct ? (
-        <div className="flex flex-wrap items-center gap-1.5">
-          {resolved.options.map((option, index) => (
-            <button
-              key={option.kind === "number" ? `n:${option.key}:${option.label}` : `q:${option.text}`}
-              type="button"
-              disabled={busy}
-              data-testid={TESTID.agents.needsChoice}
-              data-choice={option.kind === "number" ? option.key : String(index + 1)}
-              data-choice-kind={option.kind}
-              onClick={() => void sendChoice(option)}
-              className={`inline-flex items-center justify-center gap-1.5 rounded-(--aui-radius) px-3 text-(length:--aui-text-12) font-medium transition-colors disabled:opacity-50 ${
-                phone ? "min-h-[38px]" : "min-h-[34px]"
-              } ${
-                option.recommended
-                  ? "border border-transparent bg-(--aui-primary) text-(--aui-on-primary) hover:opacity-90"
-                  : "border border-(--aui-border-strong) bg-(--aui-raise) text-(--aui-ink) hover:bg-(--aui-subtle)"
-              }`}
+        <div data-testid={TESTID.agents.decision} className="flex flex-col gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {resolved.options.map((option, index) => (
+              <button
+                key={option.kind === "number" ? `n:${option.key}:${option.label}` : `q:${option.text}`}
+                type="button"
+                disabled={busy}
+                data-testid={TESTID.agents.needsChoice}
+                data-choice={option.kind === "number" ? option.key : String(index + 1)}
+                data-choice-kind={option.kind}
+                onClick={() => void sendChoice(option)}
+                className={`inline-flex items-center justify-center gap-1.5 rounded-(--aui-radius) px-3 text-(length:--aui-text-12) font-medium transition-colors disabled:opacity-50 ${
+                  phone ? "min-h-[38px]" : "min-h-[34px]"
+                } ${
+                  option.recommended
+                    ? "border border-transparent bg-(--aui-primary) text-(--aui-on-primary) hover:opacity-90"
+                    : "border border-(--aui-border-strong) bg-(--aui-raise) text-(--aui-ink) hover:bg-(--aui-subtle)"
+                }`}
+              >
+                {option.kind === "number" ? `${option.key} · ${option.label}` : option.label}
+              </button>
+            ))}
+          </div>
+
+          {showForm ? (
+            <form
+              className="flex min-w-0 items-center gap-1.5"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void sendOwn();
+              }}
             >
-              {option.kind === "number" ? `${option.key} · ${option.label}` : option.label}
-            </button>
-          ))}
+              <TextField
+                size="sm"
+                autoFocus={phone && replyOpen}
+                aria-label={t("needsYou.reply")}
+                placeholder={t("needsYou.reply")}
+                value={draft}
+                onChange={(event) => onDraft(event.target.value)}
+                data-testid={TESTID.agents.replyInput}
+                className="flex-[1_1_0] min-w-0"
+              />
+              <Button
+                type="submit"
+                size="sm"
+                variant="secondary"
+                disabled={busy || draft.trim() === ""}
+                data-testid={TESTID.agents.replySend}
+              >
+                {t("composer.send")}
+              </Button>
+              <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={onLater}>
+                {t("agents6.later")}
+              </Button>
+            </form>
+          ) : (
+            <div className="flex items-center justify-between gap-2">
+              <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => setReplyOpen(true)}>
+                {t("needsYou.reply")}
+              </Button>
+              <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={onLater}>
+                {t("agents6.later")}
+              </Button>
+            </div>
+          )}
         </div>
       ) : (
         <p className="m-0 text-(length:--aui-text-11) text-(--aui-muted)">
@@ -157,6 +227,9 @@ export function NeedsYouScreen() {
   const board = useBoardRows();
   const now = useMinuteTick();
   const [hostFilter, setHostFilter] = useState<string>("all");
+  const [parked, setParked] = useState<readonly string[]>([]);
+  // Kept on the screen so a typed reply survives a card unmounting across an hc events_lost resync.
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
 
   const activeHostFilter = hostFilter === "all" || board.hosts.some((host) => host.id === hostFilter) ? hostFilter : "all";
 
@@ -166,11 +239,14 @@ export function NeedsYouScreen() {
     for (const entry of board.entries) {
       if (activeHostFilter !== "all" && entry.hostId !== activeHostFilter) continue;
       const lane = laneOf(boardStateOf(entry.row.state, entry.row.rechecking), entry.row.knownState);
-      if (lane === "waiting") w.push(entry);
-      else if (lane === "running") r.push(entry);
+      if (lane === "waiting") {
+        if (!parked.includes(`${entry.hostId}:${entry.terminal.key}`)) w.push(entry);
+      } else if (lane === "running") {
+        r.push(entry);
+      }
     }
     return { waiting: w, running: r };
-  }, [board.entries, activeHostFilter]);
+  }, [board.entries, activeHostFilter, parked]);
 
   const openPane = (entry: BoardEntry): void => {
     if (hosts.active.id !== entry.hostId) hosts.setActive(entry.hostId);
@@ -240,15 +316,21 @@ export function NeedsYouScreen() {
             <>
               {waiting.length > 0 ? (
                 <section aria-label={t("needsYou.title")} className="flex flex-col gap-2.5">
-                  {waiting.map((entry) => (
-                    <WaitingCard
-                      key={`${entry.hostId}:${entry.terminal.key}`}
-                      entry={entry}
-                      now={now}
-                      phone={phone}
-                      onOpen={openPane}
-                    />
-                  ))}
+                  {waiting.map((entry) => {
+                    const cardKey = `${entry.hostId}:${entry.terminal.key}`;
+                    return (
+                      <WaitingCard
+                        key={cardKey}
+                        entry={entry}
+                        now={now}
+                        phone={phone}
+                        draft={drafts[cardKey] ?? ""}
+                        onDraft={(text) => setDrafts((prev) => ({ ...prev, [cardKey]: text }))}
+                        onLater={() => setParked((list) => (list.includes(cardKey) ? list : [...list, cardKey]))}
+                        onOpen={openPane}
+                      />
+                    );
+                  })}
                 </section>
               ) : (
                 <div data-testid={TESTID.agents.empty}>

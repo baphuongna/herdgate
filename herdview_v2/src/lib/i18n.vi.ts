@@ -1512,6 +1512,7 @@ export const VI = {
   "needsYou.tapHint": "Chạm vào thẻ để mở pane.",
   "needsYou.offlineTitle": "Máy ngoại tuyến",
   "needsYou.offlineDesc": "Kết nối máy để xem các agent đang chờ và đang chạy.",
+  "needsYou.reply": "Trả lời…",
   /* kit-first ticket 03: Dòng thời gian Hoạt động & mục phụ */
   "activity.today": "Hôm nay",
   "activity.yesterday": "Hôm qua",
