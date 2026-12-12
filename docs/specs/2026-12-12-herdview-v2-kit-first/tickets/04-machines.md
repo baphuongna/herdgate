@@ -1,6 +1,6 @@
 # 04 — Machines
 
-**Status:** ready-for-agent: built (aa8a2551) but off the sketch, see Comments. **Wave:** 2. **Blocked by:** 01. **Blocks:** 08.
+**Status:** ready-for-human: built on branch herdview-v2-kit-first (aa8a2551, 00d629de), owner review pending. **Wave:** 2. **Blocked by:** 01. **Blocks:** 08.
 
 Re-cut on 2026-12-12 to sketch A (K10–K12); the owner approved the sketch and ticket 01. Same frame as 01: the left sidebar stays, the page fills the centre. Use the kit components and look already in place from 01; no kit SaaS screen; no kit sample data. Data herdview does not have is left out and listed under Comments, never invented. Shots at 1440 and 390, dark and light, under `01-shots/`-style folder `NN-shots/`; `npm test` and the page's verify suites pass.
 
@@ -21,3 +21,8 @@ Picture: [`sketches/a-m.jpg`](../sketches/a-m.jpg).
     white bar at its end. Use the sketch's one-line-per-source bars (p50/p95) and put detail behind a click.
   - Phone 390: a white strip on the right edge (horizontal overflow).
   - "1 panes" (plural), and Version shows "–" for the local host.
+- 2026-12-12, redo 00d629de, parent's check: one table (sources local/gate/hc/ssh with a source filter),
+  pairings in the right panel, health one line per source with Details, no overflow at 390 (asserted),
+  "1 pane", version shown. typecheck clean; npm test 1415/1 (cloud-gateway env); 12 suites pass.
+  Not seen in shots: the fixture has one machine, so offline rows and hc/ssh rows are proven by the
+  suites only.
