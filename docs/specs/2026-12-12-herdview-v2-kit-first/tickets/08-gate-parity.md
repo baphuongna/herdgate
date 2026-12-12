@@ -1,6 +1,6 @@
 # 08 — Kit-usage gate, the 46 suites, and the owner's look
 
-**Status:** ready-for-agent. **Wave:** 5. **Blocked by:** 02–07, 09. **Blocks:** –.
+**Status:** ready-for-agent. **Wave:** 5. **Blocked by:** 02–07. **Blocks:** –.
 
 ## Acceptance
 

@@ -1,21 +1,16 @@
-# 05 — Settings on `SettingsShell` and the settings rows
+# 05 — Settings
 
-**Status:** needs-info: re-cut to sketch A (K10–K12) after the owner approves the remaining sketches. **Wave:** 3. **Blocked by:** 01, 09. **Blocks:** 08.
+**Status:** ready-for-agent. **Wave:** 2. **Blocked by:** 01. **Blocks:** 08.
 
-The reference is `kit-reference/02-screens-other.md` §settings layout. Import the shared modules
-`settings-general/settings-layout.tsx` and `settings-profile/settings-rows.tsx` once (fact 12).
+Re-cut on 2026-12-12 to sketch A (K10–K12); the owner approved the sketch and ticket 01. Same frame as 01: the left sidebar stays, the page fills the centre. Use the kit components and look already in place from 01; no kit SaaS screen; no kit sample data. Data herdview does not have is left out and listed under Comments, never invented. Shots at 1440 and 390, dark and light, under `01-shots/`-style folder `NN-shots/`; `npm test` and the page's verify suites pass.
 
 ## Acceptance
 
-- [ ] `SettingsShell` with herdview's `groups`. Each section uses `SettingsCard` / `SettingsRow`, with
-      skeletons while loading.
-- [ ] The rows follow `settings-preferences` (language, appearance), `settings-notifications` (alerts;
-      `time-picker` replaces `ClockField`), `settings-privacy` (saved hosts on `data-table`, data) and
-      `settings-general` (typed danger confirmation).
-- [ ] Diagnostics use `code-block`. Controls are `form-field`, `switch`, `select`, `number-input` and
-      `tag-input`. Prefs are saved as today, with the keys unchanged.
-- [ ] K7: the language defaults to English. `public/lang-boot.js` stops choosing "vi" from
-      `navigator.language`, and a stored "vi" still wins. The i18n-boot tests are updated.
-- [ ] Settings suites pass; shots.
+Picture: [`sketches/a-set.jpg`](../sketches/a-set.jpg).
+- [ ] Left menu: General, Terminal, Keys, Alerts, Machines & pairing, About; grouped row cards on the right.
+- [ ] General: Language (English default, Vietnamese opt-in), Theme (System/Light/Dark), Density.
+- [ ] Terminal: font size, open Chat view by default for agent panes, key bar on desktop.
+- [ ] Alerts: notify when an agent waits, quiet hours — only where herdview already has the behaviour; otherwise list it.
+- [ ] Every setting that exists today is still reachable and still persists.
 
 ## Comments

@@ -1,31 +1,13 @@
-# 06 — Workbench on `app-shell-flat`, with the terminal composed
+# 06 — Workbench leftovers from 01
 
-**Status:** needs-info: re-cut to sketch A (K10–K12) after the owner approves the remaining sketches. **Wave:** 3. **Blocked by:** 01, 09. **Blocks:** 08.
+**Status:** ready-for-agent. **Wave:** 1. **Blocked by:** 01. **Blocks:** 08.
 
-The terminal, find and key bar have no kit item (K2c). `session.ts`, `attach.ts` and the terminal
-frame stay frozen (Q6).
+Re-cut on 2026-12-12 to sketch A (K10–K12); the owner approved the sketch and ticket 01. Same frame as 01: the left sidebar stays, the page fills the centre. Use the kit components and look already in place from 01; no kit SaaS screen; no kit sample data. Data herdview does not have is left out and listed under Comments, never invented. Shots at 1440 and 390, dark and light, under `01-shots/`-style folder `NN-shots/`; `npm test` and the page's verify suites pass.
 
 ## Acceptance
 
-- [ ] The frame is `app-shell` with `layout="flat"`. Git, files and the chat sheet are `useWorkArea`
-      page tabs (`newTab:false`, kept mounted).
-- [ ] Splits use `resizable` through `kit/SplitPane.tsx`; `SplitDivider.tsx` is deleted.
-      `TabStrip`'s close button is an `icon-button`.
-- [ ] The explorer is the shell's `groups` with `tree-view` inside (host → space → pane);
-      `context-menu` handles row actions, and Shift+F10 is kept.
-- [ ] Composer: fork `chat-composer` for a controlled draft, a read-only state and a configurable Add
-      menu. The shell, text and key modes stay.
-- [ ] Around the composer:
-  - `decision-card` above it;
-  - `agent-monitor` for the outcome;
-  - `code-block` for peek;
-  - `voice-orb` for dictation;
-  - `dropzone` (export) for attach;
-  - `prompt-library` for quick replies.
-- [ ] Chat sheet layout, connection banner and away card follow `agent-thread` (layout).
-- [ ] Git history and branch switching use `commit-trail` (export). Reading a file uses `code-block`
-      and `breadcrumb`.
-- [ ] With no pane open: `EmptyState` + `tab-overload`.
-- [ ] The workbench, IME and local-echo suites pass with unchanged behaviour; shots.
+- [ ] Terminal palette follows the theme when Theme is System and the OS switches light/dark (today it follows only `data-theme` changes). Owner approved palette-only edits in `attach.ts`/`find.ts` (2026-12-12).
+- [ ] `workbench-frame` really compares the phone key row with v1 (today v1 returns no key labels, so parity is not compared): fix the selector or say why it cannot.
+- [ ] `verify` runs `workbench-frame` in a fresh worktree after `npm ci` in `herdview/`, or the suite says what it needs instead of failing on a missing package.
 
 ## Comments

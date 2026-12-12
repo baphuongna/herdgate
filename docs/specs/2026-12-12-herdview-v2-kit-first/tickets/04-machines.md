@@ -1,25 +1,15 @@
-# 04 — Machines on the shell's list tools, `stepper-form` and `agent-overview`
+# 04 — Machines
 
-**Status:** needs-info: re-cut to sketch A (K10–K12) after the owner approves the remaining sketches. **Wave:** 3. **Blocked by:** 01, 09. **Blocks:** 07, 08.
+**Status:** ready-for-agent. **Wave:** 2. **Blocked by:** 01. **Blocks:** 08.
 
-The references are `kit-reference/02-screens-other.md` (`files`, `crm`, `folder`, `settings-security`)
-and `kit-reference/05-blocks-art-motion.md` §agent-overview.
+Re-cut on 2026-12-12 to sketch A (K10–K12); the owner approved the sketch and ticket 01. Same frame as 01: the left sidebar stays, the page fills the centre. Use the kit components and look already in place from 01; no kit SaaS screen; no kit sample data. Data herdview does not have is left out and listed under Comments, never invented. Shots at 1440 and 390, dark and light, under `01-shots/`-style folder `NN-shots/`; `npm test` and the page's verify suites pass.
 
 ## Acceptance
 
-- [ ] List:
-  - a toolbar of `SectionHead`, `Tabs` (All, Online, Offline), `SortButton`, `ViewToggle`,
-    `SearchField` and "Add machine";
-  - rows in `data-table`;
-  - removal asks twice;
-  - the stale mark.
-- [ ] Pairings: `integration-picker`, every prop passed.
-- [ ] Pairing flow: a controlled `stepper-form` with the verify rows of `settings-security`. It replaces
-      `PairStepper` and the `GatePane` stage switch.
-- [ ] One machine:
-  - `folder`'s page header (`breadcrumb`, ⋯ `dropdown-menu`);
-  - health on `AgentOverview` (named export) with `latency-range`;
-  - its agents on `agent-fleet`.
-- [ ] Machines suites pass; shots.
+Picture: [`sketches/a-m.jpg`](../sketches/a-m.jpg).
+- [ ] Table: status dot, name + address, herdr version, panes, agents waiting, latency p50 with a 1 h sparkline (only if the data exists), last seen; filter All / Online / Offline; Add machine.
+- [ ] Offline machines stay listed, dimmed, marked stale, with last seen when known.
+- [ ] Right panel for the selected machine: address (copy), health per source with p50/p95 and Check again, spaces with pane and waiting counts, paired devices with Pair a device, Rename, Remove (asks twice).
+- [ ] Every action that exists today (add, rename, remove, pair, health check) keeps working.
 
 ## Comments

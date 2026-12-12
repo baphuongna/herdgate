@@ -1,22 +1,16 @@
-# 03 — Insights on `kpi-board` and `agent-activity`
+# 03 — Activity (replaces Insights)
 
-**Status:** needs-info: re-cut to sketch A (K10–K12) after the owner approves the remaining sketches. **Wave:** 3. **Blocked by:** 01, 09. **Blocks:** 08.
+**Status:** ready-for-agent. **Wave:** 2. **Blocked by:** 01. **Blocks:** 08.
 
-The references are `kit-reference/05-blocks-art-motion.md` §kpi-board and
-`kit-reference/01-screens-agent.md` §agent-activity. The mappers already exist in
-`lib/client/insights-map.ts`.
+Re-cut on 2026-12-12 to sketch A (K10–K12); the owner approved the sketch and ticket 01. Same frame as 01: the left sidebar stays, the page fills the centre. Use the kit components and look already in place from 01; no kit SaaS screen; no kit sample data. Data herdview does not have is left out and listed under Comments, never invented. Shots at 1440 and 390, dark and light, under `01-shots/`-style folder `NN-shots/`; `npm test` and the page's verify suites pass.
 
 ## Acceptance
 
-- [ ] Overview and trends: `KpiBoard` (named export) with a count formatter and a controlled range;
-      `trend-chart` / `kpi-chart` (null = gap); `breakdown-chart`; `stat-card` with a real sparkline.
-- [ ] `agent-fleet`, `change-summary` and `decision-inbox` fed by the existing mappers.
-- [ ] Activity: fork `agent-activity` (configurable tabs; no Undo or "why it could") with
-      `agent-ledger`, `agent-time-split`, `agent-recap`, `agent-findings` and `tool-activity`.
-- [ ] Worth a look: the layout of `agent-usage`'s list.
-- [ ] Milestones: `data-table` with a `toggle-group` filter. Notes: `comment-thread`.
-- [ ] Loop status: fork `agent-schedules`.
-- [ ] The D14 cached fleet still shows when a host is away.
-- [ ] Insights suites pass; shots.
+Picture: [`sketches/a-act.jpg`](../sketches/a-act.jpg).
+- [ ] Top nav Machines · Activity · Settings (as in the sketches); filter All / Agents / Commits / Machines.
+- [ ] One line of today's numbers only (answered, finished, failed, commits, median wait) — no dashboard cards or charts on the page.
+- [ ] A timeline grouped by day: agent asked / you answered / finished / failed, commits, releases, machine offline, each row with time, agent mark, who, what, a status pill.
+- [ ] Notes, Milestones, Trends from Insights stay reachable as buttons below the timeline (their own view), not on the main page.
+- [ ] `/insights` redirects to Activity.
 
 ## Comments

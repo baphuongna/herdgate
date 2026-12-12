@@ -1,6 +1,6 @@
 # 01 — Frame and home screen as sketch A (K10–K12)
 
-**Status:** ready-for-human: built on branch herdview-v2-kit-first (368e9220..08ebf885), owner review pending. **Wave:** 1. **Blocked by:** –. **Blocks:** 02–08.
+**Status:** done on branch herdview-v2-kit-first (368e9220..08ebf885); owner approved 2026-12-12; not merged. **Wave:** 1. **Blocked by:** –. **Blocks:** 02–08.
 
 Re-cut on 2026-12-12 after the owner chose sketch A and approved the remaining sketches. The pictures
 are the target: [`sketches/a.jpg`](../sketches/a.jpg), [`sketches/a-chat.jpg`](../sketches/a-chat.jpg),

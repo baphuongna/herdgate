@@ -1,23 +1,15 @@
-# 02 — Agents on `agent-inbox-board`, `agent-run-detail` and `agent-handoffs` (pilot)
+# 02 — Needs you (phone tab and desktop page)
 
-**Status:** needs-info: re-cut to sketch A (K10–K12) after the owner approves the remaining sketches. **Wave:** 2. **Blocked by:** 01, 09. **Blocks:** 08.
+**Status:** ready-for-agent. **Wave:** 2. **Blocked by:** 01. **Blocks:** 08.
 
-The reference is `kit-reference/01-screens-agent.md`. The pilot (branch `herdview-v2-kit-first`)
-already has the inbox fork with `renderActions`.
+Re-cut on 2026-12-12 to sketch A (K10–K12); the owner approved the sketch and ticket 01. Same frame as 01: the left sidebar stays, the page fills the centre. Use the kit components and look already in place from 01; no kit SaaS screen; no kit sample data. Data herdview does not have is left out and listed under Comments, never invented. Shots at 1440 and 390, dark and light, under `01-shots/`-style folder `NN-shots/`; `npm test` and the page's verify suites pass.
 
 ## Acceptance
 
-- [ ] Inbox: the forked `agent-inbox-board`, with a host scope and the stale mark added.
-- [ ] Questions: `decision-card` (export). Tool permissions: `permission-request`.
-- [ ] Subagents: `agent-tree` (typed wrapper) in the list; one run on `agent-run-detail`, fed by
-      `SubagentRunTrace`, with `trace-waterfall` and `tool-call-card`. Phases on `agent-trail` (export).
-- [ ] Handoffs: `agent-handoffs` with `step={0}` and `steps` from `handoffs-model.ts`.
-- [ ] Review: `data-table` + `code-block` (O3).
-- [ ] Release: `agent-trail` for the six proofs, `commit-trail` for the list (both export).
-- [ ] Empty inbox and loading use `EmptyState` + `glow-cloud` and `shimmer-loader`.
-- [ ] Replaced: `InboxPanel`, `DecisionPanel`, `SubagentsPanel`, `SubagentDetail`, `HandoffsPanel`,
-      `EvidencePanel`, `ReleasePanel`.
-- [ ] Agents suites pass: `s4-agents` selectors move to the new board, and jobs are kept.
-- [ ] Side-by-side shots (current vs new) at 1440 and 390 for the owner.
+Picture: [`sketches/a-pn.jpg`](../sketches/a-pn.jpg).
+- [ ] Phone tab **Needs you**: one card per waiting agent on any host (agent mark, pane name, host › space, age, the question), answered in place with large buttons that use the numbered-choice logic from 01 (number keys for numbered prompts, Quick Replies otherwise); tapping the card opens the pane. Below: **Running · N** rows.
+- [ ] Desktop: the sidebar's "Needs you · N" header opens the same list in the centre.
+- [ ] The old `/agents` page (`AgentsScreen`) is folded into this: what it showed that the sketch keeps (subagents, requests to review, release history) moves to Activity (03) or the agent panel; the route redirects. List what moved where.
+- [ ] Empty state when nothing waits.
 
 ## Comments
