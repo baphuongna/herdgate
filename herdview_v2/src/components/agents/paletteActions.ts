@@ -12,9 +12,9 @@ export interface AgentsPaletteAction {
 }
 
 export const agentsPaletteActions: readonly AgentsPaletteAction[] = [
-  { id: "agents.open", labelKey: "agents.title", href: "/agents" },
-  { id: "agents.inbox", labelKey: "agents6.inbox", href: "/agents#inbox" },
-  { id: "agents.subagents", labelKey: "agents6.subagents", href: "/agents#subagents" },
-  { id: "agents.review", labelKey: "ux.review.queue", href: "/agents#review" },
-  { id: "agents.release", labelKey: "ux.release.history", href: "/agents#release" },
+  { id: "agents.open", labelKey: "needsYou.title", href: "/needs-you" },
+  { id: "agents.inbox", labelKey: "agents6.inbox", href: "/needs-you" },
+  { id: "agents.subagents", labelKey: "agents6.subagents", href: "/insights#subagents" },
+  { id: "agents.review", labelKey: "ux.review.queue", href: "/insights#review" },
+  { id: "agents.release", labelKey: "ux.release.history", href: "/insights#release" },
 ];

@@ -1548,6 +1548,13 @@ const EN = {
   "workbench.noPane": "Select a pane from the sidebar or create a new one.",
   "workbench.sendToPane": "Send",
   "workbench.you": "You",
+  "needsYou.title": "Needs you",
+  "needsYou.emptyTitle": "Nothing needs you",
+  "needsYou.emptyDesc": "Agents waiting for an answer on any connected machine will appear here.",
+  "needsYou.openWorkbench": "Open Workbench",
+  "needsYou.tapHint": "Tap a card to open its pane.",
+  "needsYou.offlineTitle": "Machines offline",
+  "needsYou.offlineDesc": "Connect a machine to see waiting and running agents.",
 } as const;
 
 export type MessageKey = keyof typeof EN;

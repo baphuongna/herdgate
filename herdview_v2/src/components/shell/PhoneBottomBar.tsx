@@ -23,7 +23,7 @@ export function PhoneBottomBar({ onOpenDrawer }: PhoneBottomBarProps) {
   const current = viewPathOf(usePathname());
   const waiting = useFleetWaiting();
 
-  const go = (path: "/w" | "/agents" | "/machines"): void => {
+  const go = (path: "/w" | "/needs-you" | "/machines"): void => {
     if (path === "/w" && current === "/w") {
       onOpenDrawer();
       return;
@@ -57,9 +57,9 @@ export function PhoneBottomBar({ onOpenDrawer }: PhoneBottomBarProps) {
         type="button"
         data-testid={TESTID.shell.phoneTab}
         data-tab="needs-you"
-        aria-current={current === "/agents" ? "page" : undefined}
-        onClick={() => go("/agents")}
-        className={tabClass(current === "/agents")}
+        aria-current={current === "/needs-you" ? "page" : undefined}
+        onClick={() => go("/needs-you")}
+        className={tabClass(current === "/needs-you")}
       >
         <span className="relative inline-flex">
           <Icon icon={ChatsIcon} size={18} />

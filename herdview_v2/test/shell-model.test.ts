@@ -9,7 +9,8 @@ test("/ and /w are one view; a machine detail page belongs to Machines; an unkno
   assert.equal(viewPathOf("/w"), "/w");
   assert.equal(viewPathOf("/machines/"), "/machines");
   assert.equal(viewPathOf("/machines/abc"), "/machines");
-  assert.equal(viewPathOf("/agents"), "/agents");
+  assert.equal(viewPathOf("/agents"), "/needs-you");
+  assert.equal(viewPathOf("/needs-you"), "/needs-you");
   assert.equal(viewPathOf("/nope"), "/nope");
 });
 

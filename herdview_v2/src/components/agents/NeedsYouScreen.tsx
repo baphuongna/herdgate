@@ -1,0 +1,301 @@
+"use client";
+
+/*
+ * Sketch-A Needs you view (ticket 02, sketches/a-pn.jpg):
+ *   - Phone tab "Needs you" and desktop centre page reached from the sidebar's "Needs you · N" header.
+ *   - One card per waiting agent across all connected hosts (agent pixel mark, pane title, host › space,
+ *     age, question), answered in place with large buttons using the numbered-choice logic from ticket 01
+ *     (number keys for numbered prompts, Quick Replies fallback otherwise). Tapping the card opens its pane.
+ *   - Below: "Running · N" rows (clicking opens the pane) and a clean kit EmptyState when nothing waits.
+ *
+ * Folded from the old `/agents` (`AgentsScreen`):
+ *   - Waiting prompts, DecisionCard, ReplyBar -> this view + Workbench right AgentSidePanel & Chat view.
+ *   - Running agents list -> "Running · N" below + left sidebar tree.
+ *   - Subagents tree, review queue, release history -> AgentSidePanel (subagents) + Activity (ticket 03).
+ *
+ * Reference: sketches/a-pn.jpg; kit components: EmptyState, Skeleton, Button, Icon.
+ */
+import { Button } from "@tavrix/components/button";
+import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useState } from "react";
+import { TESTID } from "../../../scripts/testids.ts";
+import { toast } from "@/components/kit";
+import { AgentMark, compactAge } from "@/components/shell/AgentMark";
+import { useWaitingChoices } from "@/components/workbench/use-waiting-choices";
+import { boardStateOf, laneOf } from "@/lib/client/agents-board";
+import { paneLink } from "@/lib/client/back-layers";
+import { hostLabelOf, hosts } from "@/lib/client/hosts";
+import type { AnswerOption } from "@/lib/client/prompt-choices";
+import { usePhone } from "@/lib/client/use-phone";
+import { useT } from "@/lib/i18n";
+import { EmptyState, Skeleton } from "@/screens/app-shell";
+import { useBoardRows, type BoardEntry } from "./useBoardRows";
+
+const TICK_MS = 30_000;
+const errorText = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+
+function useMinuteTick(): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(Date.now()), TICK_MS);
+    return () => window.clearInterval(id);
+  }, []);
+  return now;
+}
+
+function locationLabel(entry: BoardEntry, localLabel: string): string {
+  const hostName = hostLabelOf(entry.host, localLabel);
+  const space = entry.row.space.trim();
+  return space ? `${hostName} › ${space}` : hostName;
+}
+
+interface WaitingCardProps {
+  readonly entry: BoardEntry;
+  readonly now: number;
+  readonly phone: boolean;
+  readonly onOpen: (entry: BoardEntry) => void;
+}
+
+function WaitingCard({ entry, now, phone, onOpen }: WaitingCardProps) {
+  const { t } = useT();
+  const [busy, setBusy] = useState(false);
+  const online = entry.host.getState().status === "online";
+  const canAct = entry.host.canAct && online && entry.openable;
+  const resolved = useWaitingChoices(entry.terminal, online, entry.host);
+  const age = compactAge(entry.row.since, now);
+  const loc = locationLabel(entry, t("explorer4.localHost"));
+  const question = entry.terminal.status?.msg?.trim() || resolved.question || t("agents6.noQuestion");
+
+  const sendChoice = async (option: AnswerOption): Promise<void> => {
+    if (!canAct || busy) return;
+    setBusy(true);
+    try {
+      if (option.kind === "number") {
+        await entry.host.sendKeys(entry.terminal, [option.key]);
+      } else {
+        await entry.host.sendPromptOrText(entry.terminal, option.text, { asAgentPrompt: false, submit: true });
+      }
+      toast({ tone: "ok", message: t("agents6.replyDone") });
+    } catch (failure) {
+      toast({ tone: "danger", message: `${t("agents.replyFailed")}: ${errorText(failure)}` });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <article
+      data-testid={TESTID.agents.needsCard}
+      data-key={entry.row.key}
+      data-host={entry.hostId}
+      data-health="waiting"
+      data-rechecking={entry.row.rechecking ? "true" : undefined}
+      className="flex flex-col rounded-(--aui-radius-lg) border border-(--aui-warning)/35 bg-(--aui-surface) p-3 transition-colors hover:border-(--aui-warning)/55"
+    >
+      <button
+        type="button"
+        data-testid={TESTID.agents.rowOpen}
+        onClick={() => onOpen(entry)}
+        className="flex w-full flex-col text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--aui-focus)"
+      >
+        <div className="flex w-full items-center gap-2">
+          <AgentMark tone="waiting" seed={entry.row.agent ?? entry.terminal.label} />
+          <span className="min-w-0 flex-1 truncate text-(length:--aui-text-13) font-semibold text-(--aui-ink)">
+            {entry.row.title}
+          </span>
+          {age && (
+            <span className="shrink-0 text-(length:--aui-text-11) font-medium tabular-nums text-(--aui-warning)">
+              {age}
+            </span>
+          )}
+        </div>
+        <div className="truncate pl-[22px] text-(length:--aui-text-11) text-(--aui-muted)">
+          {loc}
+        </div>
+        <p className="mt-2 mb-2.5 break-words text-(length:--aui-text-13) leading-[1.45] text-(--aui-ink)">
+          {question}
+        </p>
+      </button>
+
+      {canAct ? (
+        <div className="flex flex-wrap items-center gap-1.5">
+          {resolved.options.map((option, index) => (
+            <button
+              key={option.kind === "number" ? `n:${option.key}:${option.label}` : `q:${option.text}`}
+              type="button"
+              disabled={busy}
+              data-testid={TESTID.agents.needsChoice}
+              data-choice={option.kind === "number" ? option.key : String(index + 1)}
+              data-choice-kind={option.kind}
+              onClick={() => void sendChoice(option)}
+              className={`inline-flex items-center justify-center gap-1.5 rounded-(--aui-radius) px-3 text-(length:--aui-text-12) font-medium transition-colors disabled:opacity-50 ${
+                phone ? "min-h-[38px]" : "min-h-[34px]"
+              } ${
+                option.recommended
+                  ? "border border-transparent bg-(--aui-primary) text-(--aui-on-primary) hover:opacity-90"
+                  : "border border-(--aui-border-strong) bg-(--aui-raise) text-(--aui-ink) hover:bg-(--aui-subtle)"
+              }`}
+            >
+              {option.kind === "number" ? `${option.key} · ${option.label}` : option.label}
+            </button>
+          ))}
+        </div>
+      ) : (
+        <p className="m-0 text-(length:--aui-text-11) text-(--aui-muted)">
+          {entry.row.rechecking ? t("agents4.detail.rechecking") : t("agents4.detail.readOnly")}
+        </p>
+      )}
+    </article>
+  );
+}
+
+export function NeedsYouScreen() {
+  const { t } = useT();
+  const router = useRouter();
+  const phone = usePhone();
+  const board = useBoardRows();
+  const now = useMinuteTick();
+
+  const { waiting, running } = useMemo(() => {
+    const w: BoardEntry[] = [];
+    const r: BoardEntry[] = [];
+    for (const entry of board.entries) {
+      const lane = laneOf(boardStateOf(entry.row.state, entry.row.rechecking));
+      if (lane === "waiting") w.push(entry);
+      else if (lane === "running") r.push(entry);
+    }
+    return { waiting: w, running: r };
+  }, [board.entries]);
+
+  const openPane = (entry: BoardEntry): void => {
+    if (hosts.active.id !== entry.hostId) hosts.setActive(entry.hostId);
+    entry.host.select(entry.terminal.key);
+    router.push(`/w${paneLink({ host: entry.hostId, key: entry.terminal.key })}`);
+  };
+
+  return (
+    <div
+      data-testid={TESTID.agents.screen}
+      className="flex min-h-0 flex-1 flex-col bg-(--aui-page) text-(--aui-text)"
+    >
+      <header
+        className={`flex shrink-0 items-center gap-2 border-b border-(--aui-border) bg-(--aui-page) px-3.5 ${
+          phone ? "h-[52px]" : "h-11"
+        }`}
+      >
+        <h1 className="m-0 min-w-0 flex-1 truncate text-[16px] font-semibold text-(--aui-ink)">
+          {t("needsYou.title")}
+        </h1>
+        <span
+          data-testid={TESTID.agents.needsCount}
+          className={`inline-flex h-5 min-w-5 items-center justify-center rounded-(--aui-radius-sm) px-1.5 text-(length:--aui-text-11) font-medium tabular-nums ${
+            waiting.length > 0
+              ? "bg-(--aui-warning-soft) text-(--aui-warning)"
+              : "bg-(--aui-subtle) text-(--aui-muted)"
+          }`}
+        >
+          {waiting.length}
+        </span>
+      </header>
+
+      <div className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-4">
+        <div className="mx-auto flex w-full max-w-[720px] flex-col gap-2.5">
+          {!board.confirmed && !board.offline ? (
+            <div data-testid={TESTID.agents.loading} className="flex flex-col gap-2.5">
+              <Skeleton width="100%" height={116} />
+              <Skeleton width="100%" height={116} />
+            </div>
+          ) : !board.confirmed && board.offline ? (
+            <div data-testid={TESTID.agents.offline}>
+              <EmptyState
+                title={t("needsYou.offlineTitle")}
+                text={t("needsYou.offlineDesc")}
+                action={
+                  <Button size="sm" variant="secondary" onClick={() => router.push("/machines")}>
+                    {t("view.machines")}
+                  </Button>
+                }
+              />
+            </div>
+          ) : (
+            <>
+              {waiting.length > 0 ? (
+                <section aria-label={t("needsYou.title")} className="flex flex-col gap-2.5">
+                  {waiting.map((entry) => (
+                    <WaitingCard
+                      key={`${entry.hostId}:${entry.terminal.key}`}
+                      entry={entry}
+                      now={now}
+                      phone={phone}
+                      onOpen={openPane}
+                    />
+                  ))}
+                </section>
+              ) : (
+                <div data-testid={TESTID.agents.empty}>
+                  <EmptyState
+                    title={t("needsYou.emptyTitle")}
+                    text={t("needsYou.emptyDesc")}
+                    action={
+                      <Button size="sm" variant="secondary" onClick={() => router.push("/w")}>
+                        {t("needsYou.openWorkbench")}
+                      </Button>
+                    }
+                  />
+                </div>
+              )}
+
+              {running.length > 0 && (
+                <section aria-label={t("pane.lane.running")} className="mt-2 flex flex-col gap-1">
+                  <div
+                    data-testid={TESTID.agents.runningHeader}
+                    className="px-2 text-(length:--aui-text-11) font-medium uppercase tracking-[0.04em] text-(--aui-muted)"
+                  >
+                    {`${t("pane.lane.running")} · ${running.length}`}
+                  </div>
+                  <div className="flex flex-col gap-0.5">
+                    {running.map((entry) => {
+                      const age = compactAge(entry.row.since, now);
+                      const loc = locationLabel(entry, t("explorer4.localHost"));
+                      return (
+                        <button
+                          key={`${entry.hostId}:${entry.terminal.key}`}
+                          type="button"
+                          data-testid={TESTID.agents.runningRow}
+                          data-key={entry.row.key}
+                          data-host={entry.hostId}
+                          data-health="running"
+                          onClick={() => openPane(entry)}
+                          className="flex min-h-10 w-full items-center gap-2 rounded-(--aui-radius) px-2 text-left text-(length:--aui-text-12) text-(--aui-ink) transition-colors hover:bg-(--aui-subtle)"
+                        >
+                          <AgentMark tone="running" seed={entry.row.agent ?? entry.terminal.label} />
+                          <span className="min-w-0 flex-1 truncate">
+                            <span className="font-medium">{entry.row.title}</span>
+                            {board.hosts.length > 1 && (
+                              <span className="text-(--aui-muted)">{` · ${loc}`}</span>
+                            )}
+                          </span>
+                          {age && (
+                            <span className="shrink-0 text-(length:--aui-text-11) tabular-nums text-(--aui-muted)">
+                              {age}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
+              )}
+
+              {(waiting.length > 0 || running.length > 0) && (
+                <p className="m-0 px-2 pt-1 text-(length:--aui-text-11) text-(--aui-muted)">
+                  {t("needsYou.tapHint")}
+                </p>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -460,6 +460,12 @@ export const TESTID = {
     diffDirty: "agents-diff-dirty",
     diffTruncated: "agents-diff-truncated",
     diffLines: "agents-diff-lines",
+    /** Kit-first ticket 02: Needs you view. */
+    needsCount: "agents-needs-count",
+    needsCard: "agents-needs-card",
+    needsChoice: "agents-needs-choice",
+    runningHeader: "agents-running-header",
+    runningRow: "agents-running-row",
   },
   /** Ticket 12: the rename dialog (a pane from the pane menu; a pane, tab or space from the Explorer's row actions). */
   rename: {

@@ -23,7 +23,7 @@ import { join } from "node:path";
 import { htmlFiles, routeOf } from "./postbuild-csp-hashes.mjs";
 
 /** The routes whose documents the worker precaches, and whose links define the shell. First segment of every view in route.ts. */
-export const APP_ROUTES = ["/", "/w", "/agents", "/machines", "/machines/_", "/insights", "/catalog"];
+export const APP_ROUTES = ["/", "/w", "/agents", "/needs-you", "/machines", "/machines/_", "/insights", "/catalog"];
 
 /** Files the app always needs that no document links (the offline page; the install row's icons are linked). */
 const STATIC_EXTRA = ["/offline.html", "/icon-512.png", "/icon-maskable-512.png"];

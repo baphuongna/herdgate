@@ -7,7 +7,7 @@
  * Falls back cleanly to Quick Replies when no numbered choice list is detected.
  */
 import { useEffect, useMemo, useState } from "react";
-import { useHost } from "@/lib/client/hosts";
+import { useHost, type HostSession } from "@/lib/client/hosts";
 import { subscribePrefs } from "@/lib/client/prefs";
 import { resolveAnswerChoices, type ResolvedAnswerChoices } from "@/lib/client/prompt-choices";
 import { readQuickReplies } from "@/lib/client/s7-prefs";
@@ -16,8 +16,9 @@ import { fromHcRead, type Terminal } from "@/lib/model";
 
 const HC_READ_LINES = 40;
 
-export function useWaitingChoices(terminal: Terminal, online: boolean): ResolvedAnswerChoices {
-  const session = useHost();
+export function useWaitingChoices(terminal: Terminal, online: boolean, hostSession?: HostSession): ResolvedAnswerChoices {
+  const activeSession = useHost();
+  const session = hostSession ?? activeSession;
   const waiting = terminal.status?.state === "blocked";
   const statusMsg = terminal.status?.msg ?? null;
   const [screenText, setScreenText] = useState<string | null>(null);

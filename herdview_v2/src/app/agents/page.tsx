@@ -1,11 +1,6 @@
-import { ViewMount } from "../../ui/route/ViewMount.tsx";
-import { AgentsScreen } from "../../components/agents/AgentsScreen.tsx";
+import { AgentsRedirect } from "../../components/agents/AgentsRedirect.tsx";
 
-// Screen 4: a static server file; the screen is a client component with no function props (D7).
+// Ticket 02: `/agents` was folded into `/needs-you` (and subagents/review/release move to Activity & AgentSidePanel).
 export default function Page() {
-  return (
-    <ViewMount view="agents">
-      <AgentsScreen />
-    </ViewMount>
-  );
+  return <AgentsRedirect />;
 }

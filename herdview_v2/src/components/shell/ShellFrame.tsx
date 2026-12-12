@@ -58,6 +58,7 @@ function Bomb(): never {
 type NewView = "workbench" | "agents" | "machines" | "insights" | "catalog";
 const NEW_VIEW: Readonly<Record<string, NewView>> = {
   "/w": "workbench",
+  "/needs-you": "agents",
   "/agents": "agents",
   "/machines": "machines",
   "/insights": "insights",

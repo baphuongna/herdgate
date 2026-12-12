@@ -1505,4 +1505,11 @@ export const VI = {
   "workbench.noPane": "Chọn một pane ở thanh bên hoặc tạo mới.",
   "workbench.sendToPane": "Gửi",
   "workbench.you": "Bạn",
+  "needsYou.title": "Cần bạn",
+  "needsYou.emptyTitle": "Chưa có gì cần bạn",
+  "needsYou.emptyDesc": "Các agent đang chờ trả lời trên mọi máy đã kết nối sẽ hiện tại đây.",
+  "needsYou.openWorkbench": "Mở Workbench",
+  "needsYou.tapHint": "Chạm vào thẻ để mở pane.",
+  "needsYou.offlineTitle": "Máy ngoại tuyến",
+  "needsYou.offlineDesc": "Kết nối máy để xem các agent đang chờ và đang chạy.",
 } satisfies Record<MessageKey, string>;

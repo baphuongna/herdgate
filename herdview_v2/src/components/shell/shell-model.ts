@@ -16,16 +16,17 @@ export interface ViewItem {
 /** Catalog không có phím tắt số: bảng phím tắt (shortcuts.ts) chỉ có bốn view đầu. */
 export const VIEW_ITEMS: readonly ViewItem[] = [
   { path: "/w", labelKey: "view.workbench", digit: "1" },
-  { path: "/agents", labelKey: "view.agents", digit: "2" },
+  { path: "/needs-you", labelKey: "needsYou.title", digit: "2" },
   { path: "/machines", labelKey: "view.machines", digit: "3" },
   { path: "/insights", labelKey: "view.insights", digit: "4" },
   { path: "/catalog", labelKey: "view.catalog", digit: "" },
 ];
 
-/** `/` và `/w` là cùng một view (Workbench); `/machines/<id>` thuộc view Machines. */
+/** `/` và `/w` là cùng một view (Workbench); `/agents` đổi hướng sang `/needs-you`; `/machines/<id>` thuộc view Machines. */
 export function viewPathOf(pathname: string): string {
   const clean = pathname.replace(/\/+$/, "") || "/";
   if (clean === "/") return "/w";
+  if (clean === "/agents" || clean.startsWith("/agents/")) return "/needs-you";
   const hit = VIEW_ITEMS.find((item) => clean === item.path || clean.startsWith(`${item.path}/`));
   return hit ? hit.path : clean;
 }

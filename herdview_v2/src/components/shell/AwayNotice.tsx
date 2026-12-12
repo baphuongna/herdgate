@@ -49,7 +49,7 @@ export function AwayNotice() {
       title: t("away.title"),
       text: lines.join("\n"),
       pattern: "orbit",
-      action: { label: t("away.openAgents"), onClick: () => { dismiss(); latest.current.router.push("/agents"); } },
+      action: { label: t("away.openAgents"), onClick: () => { dismiss(); latest.current.router.push("/needs-you"); } },
     };
   }, [summary, t, dismiss]);
 

@@ -56,24 +56,31 @@ function paneDisplayName(leaf: PaneLeaf, terminal: Terminal | undefined, meta: T
 
 interface NeedsYouProps {
   readonly waiting: readonly BoardEntry[];
+  readonly active: boolean;
   readonly onOpenPane: (host: HostSession, paneKey: string) => void;
   readonly onOpenAgents: () => void;
 }
 
-function NeedsYouSection({ waiting, onOpenPane, onOpenAgents }: NeedsYouProps) {
+function NeedsYouSection({ waiting, active, onOpenPane, onOpenAgents }: NeedsYouProps) {
   const { t } = useT();
-  if (waiting.length === 0) return null;
   return (
     <section className="flex flex-col gap-0.5 pb-2" aria-label={t("pane.lane.waiting")}>
       <button
         type="button"
         data-testid={TESTID.shell.needsYou}
+        aria-current={active ? "page" : undefined}
         onClick={onOpenAgents}
-        className="flex items-center gap-1.5 rounded-(--aui-radius-sm) px-2 py-1 text-left text-(length:--aui-text-11) font-medium tracking-[0.02em] text-(--aui-muted) transition-colors hover:bg-(--aui-subtle) hover:text-(--aui-ink)"
+        className={`flex items-center gap-1.5 rounded-(--aui-radius-sm) px-2 py-1 text-left text-(length:--aui-text-11) font-medium tracking-[0.02em] transition-colors ${
+          active
+            ? "bg-(--aui-subtle) text-(--aui-ink)"
+            : "text-(--aui-muted) hover:bg-(--aui-subtle) hover:text-(--aui-ink)"
+        }`}
       >
         <span>{t("pane.lane.waiting")}</span>
         <span aria-hidden="true">·</span>
-        <span className="tabular-nums text-(--aui-warning)">{waiting.length}</span>
+        <span className={`tabular-nums ${waiting.length > 0 ? "text-(--aui-warning)" : "text-(--aui-muted)"}`}>
+          {waiting.length}
+        </span>
       </button>
       {waiting.map((entry) => {
         const hostName = hostLabelOf(entry.host, t("explorer4.localHost"));
@@ -317,13 +324,14 @@ export function ShellSidebarContent({ onNavigate }: { readonly onNavigate?: () =
     onNavigate?.();
   };
 
-  const openAgents = (): void => { router.push("/agents"); onNavigate?.(); };
+  const current = viewPathOf(usePathname());
+  const openAgents = (): void => { router.push("/needs-you"); onNavigate?.(); };
   const openMachines = (): void => { router.push("/machines"); onNavigate?.(); };
 
   return (
     <div data-testid={TESTID.explorer.panel} className="flex flex-col gap-1">
       <div data-testid={TESTID.shell.sidebar} className="flex flex-col gap-1">
-        <NeedsYouSection waiting={waiting} onOpenPane={openPane} onOpenAgents={openAgents} />
+        <NeedsYouSection waiting={waiting} active={current === "/needs-you"} onOpenPane={openPane} onOpenAgents={openAgents} />
         <section className="flex flex-col gap-0.5" aria-label={t("view.machines")}>
           <button
             type="button"
