@@ -1,9 +1,13 @@
 // Matrix row `workbench` (Q6, frozen frame): v1 (the signed-off Vite build) and v2 side by side on the same fixture.
 // Run: FIREFOX_BIN=... node test/ui/workbench-frame-firefox.mjs <v1 dist dir>   (build it with `npm run build` in herdview/)
 // Both builds attach one native terminal to the same fake hc backend and paint the same bytes at 390x844 (coarse pointer)
-// and 1440x900. Compared, per viewport: the xterm view's computed typography and colours, the cell grid it fits, and the
-// key row's labels and key typography. The xterm mount is the same file in both builds (lib/client/attach.ts is
-// byte-identical), so what could differ is only the shell around it. Shots of both builds go to tickets/07-shots/.
+// and 1440x900. Compared, per viewport:
+//   - against v1: xterm font family, size, weight, line-height (and letter-spacing when fitted grids match), cell height,
+//     and the phone key row's labels and order;
+//   - on v2 (owner-approved 2026-12-12 `--aui-term-*` palette tokens in attach.ts / find.ts): xterm foreground (`.xterm-rows`),
+//     painted background (`.xterm-scrollable-element`), and ANSI yellow (`.xterm-fg-3`) match v2's `--aui-term-fg`,
+//     `--aui-term-bg`, and `--aui-term-yellow` tokens in both dark and light themes without remounting xterm (`data-mount`).
+// Shots of both builds go to tickets/07-shots/.
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -27,14 +31,36 @@ const listing = { terminals: [{ address: "t1" }] };
 async function measure(page) {
   return page.eval(() => {
     const css = (el, names) => Object.fromEntries(names.map((name) => [name, getComputedStyle(el).getPropertyValue(name)]));
+    const resolveColor = (value) => {
+      if (!value) return null;
+      const probe = document.createElement("span");
+      probe.style.color = value;
+      document.body.appendChild(probe);
+      const out = getComputedStyle(probe).color;
+      probe.remove();
+      return out;
+    };
+    const rootStyle = getComputedStyle(document.documentElement);
     const rows = document.querySelector(".xterm-rows");
     const screen = document.querySelector(".xterm-screen");
+    const scrollable = document.querySelector(".xterm-scrollable-element") ?? document.querySelector(".xterm-viewport");
+    const yellowSpan = rows.querySelector(".xterm-fg-3");
     const keys = [...document.querySelectorAll('[data-testid="keybar"] .hv-key, [data-testid="workbench-key-row"] [data-testid="workbench-key"]')].filter((el) => el.getClientRects().length);
     const text = (el) => el.textContent.trim();
     const firstRow = rows.firstElementChild.getBoundingClientRect();
     return {
-      typography: css(rows, ["font-family", "font-size", "font-weight", "letter-spacing", "line-height", "color"]),
-      background: getComputedStyle(document.querySelector(".xterm-viewport")).backgroundColor,
+      typography: css(rows, ["font-family", "font-size", "font-weight", "letter-spacing", "line-height"]),
+      palette: {
+        foreground: getComputedStyle(rows).color,
+        background: getComputedStyle(scrollable).backgroundColor,
+        yellow: yellowSpan ? getComputedStyle(yellowSpan).color : null,
+      },
+      tokens: {
+        foreground: resolveColor(rootStyle.getPropertyValue("--aui-term-fg").trim()),
+        background: resolveColor(rootStyle.getPropertyValue("--aui-term-bg").trim()),
+        yellow: resolveColor(rootStyle.getPropertyValue("--aui-term-yellow").trim()),
+      },
+      mountCount: document.querySelector('[data-testid="workbench-pane-terminal"]')?.dataset.mount ?? null,
       cellHeight: Math.round(firstRow.height * 100) / 100,
       grid: { width: Math.round(screen.getBoundingClientRect().width), height: Math.round(screen.getBoundingClientRect().height) },
       keyLabels: keys.map(text),
@@ -44,7 +70,7 @@ async function measure(page) {
   });
 }
 
-async function capture(label, url, viewport, pointer, fresh, paint) {
+async function capture(label, url, viewport, pointer, fresh, paint, checkLight = false) {
   const browser = await firefox({ pointer });
   try {
     const page = await browser.page(url, viewport, { dpr: 1, ...(fresh ? { firstRun: true } : {}) });
@@ -54,6 +80,11 @@ async function capture(label, url, viewport, pointer, fresh, paint) {
     await delay(1200);
     const numbers = await measure(page);
     writeFileSync(new URL(`frame-${label}-${viewport.width}.png`, SHOTS), await page.screenshot());
+    if (checkLight) {
+      await page.eval(() => { document.documentElement.dataset.theme = "light"; });
+      await delay(250);
+      numbers.light = await measure(page);
+    }
     return numbers;
   } finally { await browser.close(); }
 }
@@ -74,7 +105,7 @@ let failures = 0;
 try {
   for (const [viewport, pointer] of [[{ width: 390, height: 844 }, "coarse"], [{ width: 1440, height: 900 }, "fine"]]) {
     const a = await capture("v1", `http://127.0.0.1:${bridge.server.address().port}/`, viewport, pointer, true, pushV1);
-    const b = await capture("v2", `${v2.url}/`, viewport, pointer, false, pushV2);
+    const b = await capture("v2", `${v2.url}/`, viewport, pointer, false, pushV2, true);
     console.log(`--- ${viewport.width}x${viewport.height} ${pointer}`);
     for (const key of Object.keys(a.typography)) {
       const same = a.typography[key] === b.typography[key];
@@ -82,8 +113,19 @@ try {
       // Fit-driven: xterm spreads the fractional width the shell leaves over the columns, so letter-spacing follows the pane width.
       if (!same && !(key === "letter-spacing" && JSON.stringify(a.grid) !== JSON.stringify(b.grid))) failures += 1;
     }
-    console.log(`xterm background: v1=${a.background} v2=${b.background}${a.background === b.background ? "" : "   <-- differs"}`);
-    if (a.background !== b.background) failures += 1;
+    for (const [mode, sample] of [["dark", b], ["light", b.light]]) {
+      for (const slot of ["foreground", "background", "yellow"]) {
+        const expected = sample.tokens[slot];
+        const actual = sample.palette[slot];
+        const ok = expected !== null && actual === expected;
+        console.log(`xterm palette (${mode}) ${slot}: actual=${actual} token=${expected}${ok ? "" : "   <-- differs"}`);
+        if (!ok) failures += 1;
+      }
+    }
+    if (b.mountCount !== b.light.mountCount) {
+      console.log(`xterm mount count changed on theme switch: dark=${b.mountCount} light=${b.light.mountCount}   <-- differs`);
+      failures += 1;
+    }
     console.log(`cell height: v1=${a.cellHeight} v2=${b.cellHeight}; fitted grid px: v1=${JSON.stringify(a.grid)} v2=${JSON.stringify(b.grid)} (the shell's space differs, the cell does not)`);
     if (a.cellHeight !== b.cellHeight) failures += 1;
     console.log(`root font: v1=${a.rootFont} v2=${b.rootFont}`);

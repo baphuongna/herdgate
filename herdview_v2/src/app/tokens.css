@@ -66,11 +66,32 @@
   --aui-violet: #a78bfa;
   --aui-pink: #f06db5;
 
-  /* terminal palette (neutral kit dark; attach.ts stays frozen under Q6 until approved) */
+  /* terminal palette (read by lib/client/attach.ts and lib/client/find.ts) */
   --aui-term-bg: #0d0d0f;
   --aui-term-fg: #d4d4d8;
-  --aui-term-find: rgba(79, 176, 254, 0.25);
-  --aui-term-find-active: rgba(242, 161, 92, 0.65);
+  --aui-term-cursor: #e4e4e7;
+  --aui-term-cursor-accent: #0d0d0f;
+  --aui-term-selection: #2a3f5c;
+  --aui-term-black: #27272a;
+  --aui-term-red: #ff6b5f;
+  --aui-term-green: #7dcf9f;
+  --aui-term-yellow: #e6c24d;
+  --aui-term-blue: #4fb0fe;
+  --aui-term-magenta: #b98af0;
+  --aui-term-cyan: #5cc6ee;
+  --aui-term-white: #d4d4d8;
+  --aui-term-bright-black: #71717a;
+  --aui-term-bright-red: #ff9b92;
+  --aui-term-bright-green: #9ee0b8;
+  --aui-term-bright-yellow: #f2d675;
+  --aui-term-bright-blue: #7cc6ff;
+  --aui-term-bright-magenta: #d0aff7;
+  --aui-term-bright-cyan: #8ad9f5;
+  --aui-term-bright-white: #f4f4f5;
+  --aui-term-find: #1e3a5f;
+  --aui-term-find-border: #4fb0fe;
+  --aui-term-find-active: #9a5a18;
+  --aui-term-find-active-border: #ffb35c;
 
   /* 2 px spacing grid, control heights, type scale, durations (K8) */
   --aui-space-2: 2px;
@@ -142,11 +163,32 @@
   --aui-danger-soft: rgba(240, 68, 56, 0.1);
   --aui-signal-on: rgba(0, 0, 0, 0.88);
 
-  /* Terminal palette (neutral light) */
+  /* Terminal palette (neutral light; read by lib/client/attach.ts and lib/client/find.ts) */
   --aui-term-bg: #fafafa;
   --aui-term-fg: #18181b;
-  --aui-term-find: rgba(0, 112, 214, 0.18);
-  --aui-term-find-active: rgba(178, 94, 0, 0.4);
+  --aui-term-cursor: #18181b;
+  --aui-term-cursor-accent: #fafafa;
+  --aui-term-selection: #cfe4ff;
+  --aui-term-black: #18181b;
+  --aui-term-red: #bc2a1c;
+  --aui-term-green: #17703f;
+  --aui-term-yellow: #855400;
+  --aui-term-blue: #0058b0;
+  --aui-term-magenta: #7a2dc8;
+  --aui-term-cyan: #006d8c;
+  --aui-term-white: #52525b;
+  --aui-term-bright-black: #71717a;
+  --aui-term-bright-red: #dc2626;
+  --aui-term-bright-green: #15803d;
+  --aui-term-bright-yellow: #a16207;
+  --aui-term-bright-blue: #0284c7;
+  --aui-term-bright-magenta: #9333ea;
+  --aui-term-bright-cyan: #0891b2;
+  --aui-term-bright-white: #27272a;
+  --aui-term-find: #cde4ff;
+  --aui-term-find-border: #005db5;
+  --aui-term-find-active: #ffd394;
+  --aui-term-find-active-border: #944a00;
 
   /* Kit light hue family stepped for legibility */
   --aui-blue: #0058b0;

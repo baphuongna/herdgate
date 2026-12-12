@@ -142,9 +142,7 @@ test("the import lint recognises every import form it claims to", () => {
  */
 const HEX_EXCEPTIONS = new Set([
   "src/app/tokens.css",
-  // Frozen Q6 / verbatim v1 `src/lib` modules: xterm's theme & search options and SVG data-URI favicon require hex strings.
-  "src/lib/client/attach.ts",
-  "src/lib/client/find.ts",
+  // SVG data-URI favicon cannot read CSS custom properties at runtime.
   "src/lib/client/back-layers.ts",
   // Metadata / standalone HTML / JSON / SVG data-URI previews that cannot load tokens.css (each token-synced by tests).
   "src/app/layout.tsx",

@@ -91,3 +91,64 @@ test("the reveal runs only for a step that found a match", () => {
   assert.equal(finder.next("zzz"), true);
   assert.equal(revealed, 1);
 });
+
+test("find highlight decorations read --aui-term-find* CSS tokens in both themes and refresh on theme switch", () => {
+  const seen: Array<{ decorations?: Record<string, string | undefined>; cleared?: boolean }> = [];
+  const driver: SearchDriver = {
+    findNext: (_term, opts) => { seen.push({ decorations: opts.decorations as Record<string, string | undefined> | undefined }); return true; },
+    findPrevious: (_term, opts) => { seen.push({ decorations: opts.decorations as Record<string, string | undefined> | undefined }); return true; },
+    clearDecorations: () => { seen.push({ cleared: true }); },
+    onDidChangeResults: () => ({ dispose() {} }),
+  };
+  const themes: Record<"dark" | "light", Record<string, string>> = {
+    dark: {
+      "--aui-term-find": "#1e3a5f",
+      "--aui-term-find-border": "#4fb0fe",
+      "--aui-term-find-active": "#9a5a18",
+      "--aui-term-find-active-border": "#ffb35c",
+    },
+    light: {
+      "--aui-term-find": "#cde4ff",
+      "--aui-term-find-border": "#005db5",
+      "--aui-term-find-active": "#ffd394",
+      "--aui-term-find-active-border": "#944a00",
+    },
+  };
+  let mode: "dark" | "light" = "dark";
+  const prevDoc = globalThis.document;
+  const prevStyle = globalThis.getComputedStyle;
+  Object.defineProperty(globalThis, "document", { value: { documentElement: {} }, configurable: true });
+  Object.defineProperty(globalThis, "getComputedStyle", {
+    value: () => ({ getPropertyValue: (name: string) => themes[mode][name] ?? "" }),
+    configurable: true,
+  });
+  try {
+    const finder = createFinder(driver, { clearSelection() {} });
+    finder.next("needle");
+    assert.deepEqual(seen[0]?.decorations, {
+      matchBackground: "#1e3a5f",
+      matchBorder: "#4fb0fe",
+      matchOverviewRuler: "#4fb0fe",
+      activeMatchBackground: "#9a5a18",
+      activeMatchBorder: "#ffb35c",
+      activeMatchColorOverviewRuler: "#ffb35c",
+    });
+
+    mode = "light";
+    finder.next("needle");
+    assert.equal(seen[1]?.cleared, true, "switching theme clears cached addon decorations for the same term");
+    assert.deepEqual(seen[2]?.decorations, {
+      matchBackground: "#cde4ff",
+      matchBorder: "#005db5",
+      matchOverviewRuler: "#005db5",
+      activeMatchBackground: "#ffd394",
+      activeMatchBorder: "#944a00",
+      activeMatchColorOverviewRuler: "#944a00",
+    });
+  } finally {
+    if (prevDoc === undefined) delete (globalThis as Record<string, unknown>).document;
+    else Object.defineProperty(globalThis, "document", { value: prevDoc, configurable: true });
+    if (prevStyle === undefined) delete (globalThis as Record<string, unknown>).getComputedStyle;
+    else Object.defineProperty(globalThis, "getComputedStyle", { value: prevStyle, configurable: true });
+  }
+});
