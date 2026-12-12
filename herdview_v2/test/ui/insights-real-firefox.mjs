@@ -52,13 +52,14 @@ const waitFor = async (check, label, ms = 8000) => {
     await delay(100);
   }
 };
-/** A counter's value (`data-value` on the Stat wrapper: the base card draws the number twice, visible and for readers). */
-const statOf = (page, testId) => page.eval((sel) => Number(document.querySelector(sel)?.dataset.value ?? NaN), id(testId));
-const tab = async (page, label) => {
-  await page.until((txt) => [...document.querySelectorAll('[role="tab"]')].some((el) => el.innerText.trim() === txt && el.getClientRects().length > 0), `the ${label} tab`, 12000, label);
-  await page.textClick(label, '[role="tab"]');
-  await page.until((txt) => document.querySelector('[data-testid="insights-panel"]')?.dataset.tab === txt.toLowerCase(), `the ${label} panel`, 8000, label);
-};
+/** Reads the real fleet counts from Activity's Today summary line (`data-panes`, `data-waiting`, `data-running`). */
+const summaryCounts = (page) => page.eval((sel) => {
+  const el = document.querySelector(sel);
+  if (!el) return null;
+  return { panes: Number(el.dataset.panes), waiting: Number(el.dataset.waiting), running: Number(el.dataset.running) };
+}, id(I.activitySummary));
+const sidebarPanes = (page) => page.eval((sel) => [...document.querySelectorAll(sel)].map((el) => el.dataset.key), id(TESTID.shell.paneRow));
+const activityRows = (page) => page.eval((sel) => [...document.querySelectorAll(sel)].map((row) => ({ key: row.dataset.key, health: row.dataset.health })), id(I.activityRow));
 
 let app, browser, space;
 try {
@@ -84,41 +85,45 @@ try {
 
   browser = await firefox();
   const page = await browser.page(`${app.url}/insights`, { width: 1440, height: 900 });
-  await page.until((sel) => !!document.querySelector(sel), "the insights screen", 15000, id(I.screen));
-  await page.until((sel) => !!document.querySelector(sel), "the Overview counters", 20000, id(I.statPanes));
-  await waitFor(async () => (await statOf(page, I.statPanes)) === expected, `Overview counts ${expected} panes`, 15000).catch(async (error) => {
-    throw new Error(`${error.message}: drawn ${await statOf(page, I.statPanes)}`);
+  await page.until(() => location.pathname === "/activity", "/insights redirects to /activity", 15000);
+  await page.until((sel) => !!document.querySelector(sel), "the activity screen", 15000, id(I.screen));
+  await page.until((sel) => !!document.querySelector(sel), "the Activity summary line", 20000, id(I.activitySummary));
+  await waitFor(async () => {
+    const c = await summaryCounts(page);
+    return c && c.panes === expected && c.waiting === lanes.blocked && c.running === lanes.working;
+  }, `Activity counts ${expected} panes (${lanes.blocked} waiting, ${lanes.working} running)`, 15000).catch(async (error) => {
+    throw new Error(`${error.message}: drawn ${JSON.stringify(await summaryCounts(page))}`);
   });
-  assert.equal(await statOf(page, I.statPanes), expected, "Overview: panes = Herdr's panes + hc's terminals");
-  await waitFor(async () => (await statOf(page, I.statNeeds)) === lanes.blocked && (await statOf(page, I.statRunning)) === lanes.working, "Overview lanes follow Herdr's states", 15000);
-  assert.equal(await statOf(page, I.statNeeds), lanes.blocked, "Overview: needs you = the panes Herdr reports blocked");
-  assert.equal(await statOf(page, I.statRunning), lanes.working, "Overview: running = the panes Herdr reports working");
+  const initial = await summaryCounts(page);
+  assert.equal(initial.panes, expected, "Activity: panes = Herdr's panes + hc's terminals");
+  assert.equal(initial.waiting, lanes.blocked, "Activity: waiting = the panes Herdr reports blocked");
+  assert.equal(initial.running, lanes.working, "Activity: running = the panes Herdr reports working");
   assert.ok(lanes.blocked >= 1 && lanes.working >= 1, "the fixture holds a blocked and a working pane");
-  writeFileSync(new URL("insights-real-overview-1440-dark.png", SHOTS), await page.screenshot());
 
-  await tab(page, "Activity");
-  await page.until((sel) => !!document.querySelector(sel), "the Activity fleet", 10000, id(I.fleet));
-  const rows = () => page.eval((sel) => [...document.querySelectorAll(sel)].map((row) => ({ key: row.dataset.key, health: row.dataset.health })), id(I.fleetRow));
-  await waitFor(async () => (await rows()).length === expected, `Activity lists ${expected} rows`, 10000);
-  const drawn = await rows();
-  for (const pane of herdrPanes) assert.ok(drawn.some((row) => row.key.endsWith(`tui:${pane.pane_id}`)), `Activity has a row for Herdr pane ${pane.pane_id}: ${JSON.stringify(drawn)}`);
-  assert.equal(drawn.find((row) => row.key.endsWith(`tui:${asking}`)).health, "waiting", "Activity: the blocked pane is waiting");
-  assert.equal(drawn.find((row) => row.key.endsWith(`tui:${busy}`)).health, "running", "Activity: the working pane is running");
+  // Timeline shows the blocked Herdr pane with waiting status; sidebar lists every real Herdr pane.
+  await waitFor(async () => (await activityRows(page)).some((row) => row.key?.endsWith(`tui:${asking}`)), "Activity timeline lists the blocked Herdr pane", 10000);
+  const timeline = await activityRows(page);
+  assert.equal(timeline.find((row) => row.key?.endsWith(`tui:${asking}`)).health, "waiting", "Activity: the blocked pane is waiting");
+  await waitFor(async () => (await sidebarPanes(page)).length === expected, `sidebar lists ${expected} panes`, 10000);
+  const listed = await sidebarPanes(page);
+  for (const pane of herdrPanes) assert.ok(listed.includes(`tui:${pane.pane_id}`), `sidebar has Herdr pane ${pane.pane_id}: ${JSON.stringify(listed)}`);
   writeFileSync(new URL("insights-real-activity-1440-dark.png", SHOTS), await page.screenshot());
 
-  // Live, no reload: Herdr closes the busy pane; it leaves the Activity list, then the Overview counters.
+  // Live, no reload: Herdr closes the busy pane; it leaves the sidebar and the Activity summary counters follow.
   await tui.request("pane.close", { pane_id: busy });
   await waitFor(async () => !(await snapshot()).panes.some((pane) => pane.pane_id === busy), "Herdr closed the pane");
-  await waitFor(async () => !(await rows()).some((row) => row.key.endsWith(`tui:${busy}`)), "the closed pane leaves Activity", 10000).catch(async (error) => {
+  await waitFor(async () => !(await sidebarPanes(page)).includes(`tui:${busy}`), "the closed pane leaves the sidebar", 10000).catch(async (error) => {
     const panes = (await snapshot()).panes.map((pane) => `${pane.pane_id}:${pane.agent_status}`);
-    throw new Error(`${error.message}: rows ${JSON.stringify(await rows())}, Herdr panes ${JSON.stringify(panes)}`);
+    throw new Error(`${error.message}: sidebar ${JSON.stringify(await sidebarPanes(page))}, Herdr panes ${JSON.stringify(panes)}`);
   });
-  assert.equal((await rows()).length, expected - 1, "Activity: one row fewer");
-  await tab(page, "Overview");
-  await waitFor(async () => (await statOf(page, I.statPanes)) === expected - 1 && (await statOf(page, I.statRunning)) === lanes.working - 1, "the Overview counters follow", 10000);
-  assert.equal(await statOf(page, I.statNeeds), lanes.blocked, "the blocked pane still needs you");
+  assert.equal((await sidebarPanes(page)).length, expected - 1, "sidebar: one pane fewer");
+  await waitFor(async () => {
+    const c = await summaryCounts(page);
+    return c && c.panes === expected - 1 && c.running === lanes.working - 1;
+  }, "the Activity summary counters follow live", 10000);
+  assert.equal((await summaryCounts(page)).waiting, lanes.blocked, "the blocked pane still needs you");
   assert.deepEqual(page.err(), [], "no console errors");
-  console.log(`Firefox ${browser.ver}: Insights Overview and Activity over a real Herdr + hc: ${expected} panes, lanes from Herdr's reported states, live on close`);
+  console.log(`Firefox ${browser.ver}: Activity over a real Herdr + hc: ${expected} panes, lanes from Herdr's reported states, live on close`);
 } finally {
   await browser?.close();
   await app?.close();

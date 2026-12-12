@@ -12,6 +12,8 @@ export interface Suite {
   serves?: string;
   /** Build lanes the suite can run on; the first is the default. */
   builds?: string[];
+  /** Additional named builds required alongside the suite's lane (e.g. `v1` for `workbench-frame`). */
+  extraBuilds?: string[];
   /** `real` suites need the disposable Herdr fixture and `--real`. */
   fixture?: string;
   /** Device preset names (test/ui/presets.ts) the suite proves. */
@@ -149,7 +151,7 @@ export function failureReason(output: string | null | undefined, exit: number | 
 export function reportHash(bytes: string | Buffer): string;
 export function renderReport(report: Report): string;
 /** A build tool as the app sees it: the app's own node_modules, the repository's, then PATH. */
-export function toolFor(root: string, name: string): string;
+export function toolFor(root: string, name: string, pkgDir?: string): string;
 /** The one pass; the report is written at the end whatever happened. */
 export function verify(options: VerifyOptions): Promise<Report>;
 /** Summary, exit rule and the saved report.json / report.md / report.hash under `out`. */

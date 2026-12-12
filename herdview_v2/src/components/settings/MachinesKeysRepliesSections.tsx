@@ -25,14 +25,14 @@ import { CACHE_PREF_KEYS, SETTINGS_KEYS, moveItem } from "@/lib/client/settings-
 import { SHORTCUT_GROUPS, SHORTCUTS } from "@/lib/client/shortcuts";
 import { useT } from "@/lib/i18n";
 import { countCached, usePrefsVersion, useSaved } from "@/ui/settings/shared";
-import { Group, PrefSwitch } from "./settings-ui.tsx";
+import { Group, PrefSwitch, SettingBlockRow } from "./settings-ui.tsx";
 
 function HostRow({ host }: { host: HostSession }) {
   const { t } = useT();
   const state = useHostState(host);
   return (
-    <li data-testid={TESTID.settings.machines} data-key={host.id} data-kind={host.kind} data-health={state.status} className="flex items-center gap-2 py-1.5 text-sm">
-      <span className="min-w-0 flex-1 truncate font-medium">{hostLabelOf(host)}</span>
+    <li data-testid={TESTID.settings.machines} data-key={host.id} data-kind={host.kind} data-health={state.status} className="flex items-center gap-2 px-4 py-2.5 text-sm">
+      <span className="min-w-0 flex-1 truncate font-medium text-(--aui-ink)">{hostLabelOf(host)}</span>
       <Badge>{state.status === "online" ? t("set4.machines.connected") : t(`set4.about.${state.status === "connecting" || state.status === "reconnecting" ? state.status : "offline"}` as "set4.about.offline")}</Badge>
     </li>
   );
@@ -52,17 +52,21 @@ export function MachinesSection() {
         <ul className="divide-y divide-(--aui-border)">{fleet.hosts.map((host) => <HostRow key={host.id} host={host} />)}</ul>
       </Group>
       <Group title={t("set4.machines.connection")}>
-        <Select
-          label={t("set4.machines.default")}
-          hint={t("set4.machines.defaultHint")}
-          value={current}
-          options={[{ value: "", label: t("set4.machines.lastUsed") }, ...fleet.hosts.map((host) => ({ value: host.id, label: hostLabelOf(host) }))]}
-          onChange={(value) => { setPref(SETTINGS_KEYS.defaultMachine, value); saved("set4.machines.default"); }}
-        />
+        <SettingBlockRow>
+          <Select
+            label={t("set4.machines.default")}
+            hint={t("set4.machines.defaultHint")}
+            value={current}
+            options={[{ value: "", label: t("set4.machines.lastUsed") }, ...fleet.hosts.map((host) => ({ value: host.id, label: hostLabelOf(host) }))]}
+            onChange={(value) => { setPref(SETTINGS_KEYS.defaultMachine, value); saved("set4.machines.default"); }}
+          />
+        </SettingBlockRow>
         <PrefSwitch prefKey={SETTINGS_KEYS.autoReconnect} fallback label={t("set4.machines.reconnect")} hint={t("set4.machines.reconnectHint")} what="set4.machines.reconnect" />
       </Group>
       <Group title={t("set4.machines.cache")} hint={t("set4.machines.cacheHint", { n: cached })}>
-        <div><Button size="sm" variant="secondary" disabled={cached === 0} onClick={() => setClearing(true)}>{t("set4.machines.cacheClear")}</Button></div>
+        <SettingBlockRow>
+          <div><Button size="sm" variant="secondary" disabled={cached === 0} onClick={() => setClearing(true)}>{t("set4.machines.cacheClear")}</Button></div>
+        </SettingBlockRow>
       </Group>
       <ConfirmGate
         open={clearing}
@@ -85,27 +89,29 @@ function KeyRowGroup() {
   const free = Object.keys(KEY_SPECS).filter((label) => !row.includes(label));
   return (
     <Group title={t("set4.keys.row")} hint={t("set4.keys.rowHint")}>
-      <ul className="flex flex-wrap gap-2">
-        {row.map((label, index) => (
-          <li key={label} className="flex items-center gap-1 rounded-md border border-(--aui-border) px-1.5 py-1">
-            <Kbd>{label}</Kbd>
-            <Button size="sm" variant="ghost" aria-label={t("set4.keys.up", { key: keyAriaName(label) })} disabled={index === 0} onClick={() => write(moveKeyBar(row, label, -1))}>{"<"}</Button>
-            <Button size="sm" variant="ghost" aria-label={t("set4.keys.down", { key: keyAriaName(label) })} disabled={index === row.length - 1} onClick={() => write(moveKeyBar(row, label, 1))}>{">"}</Button>
-            <Button size="sm" variant="ghost" aria-label={t("set4.keys.remove", { key: keyAriaName(label) })} disabled={row.length <= 1} onClick={() => write(toggleKeyBar(row, label))}>x</Button>
-          </li>
-        ))}
-      </ul>
-      {row.length <= 1 ? <p className="text-xs text-(--aui-muted)">{t("set4.keys.keepOne")}</p> : null}
-      {free.length > 0 ? (
-        <Select
-          label={t("set4.keys.add")}
-          value=""
-          placeholder={t("set4.keys.add")}
-          options={free.map((label) => ({ value: label, label: keyAriaName(label) }))}
-          onChange={(value) => { if (value) write(toggleKeyBar(row, value)); }}
-        />
-      ) : null}
-      <div><Button size="sm" variant="ghost" onClick={() => { clearPref(KEY_BAR_PREF); toast({ tone: "ok", message: t("set4.keys.resetDone") }); }}>{t("kb.reset")}</Button></div>
+      <SettingBlockRow>
+        <ul className="flex flex-wrap gap-2">
+          {row.map((label, index) => (
+            <li key={label} className="flex items-center gap-1 rounded-md border border-(--aui-border) px-1.5 py-1">
+              <Kbd>{label}</Kbd>
+              <Button size="sm" variant="ghost" aria-label={t("set4.keys.up", { key: keyAriaName(label) })} disabled={index === 0} onClick={() => write(moveKeyBar(row, label, -1))}>{"<"}</Button>
+              <Button size="sm" variant="ghost" aria-label={t("set4.keys.down", { key: keyAriaName(label) })} disabled={index === row.length - 1} onClick={() => write(moveKeyBar(row, label, 1))}>{">"}</Button>
+              <Button size="sm" variant="ghost" aria-label={t("set4.keys.remove", { key: keyAriaName(label) })} disabled={row.length <= 1} onClick={() => write(toggleKeyBar(row, label))}>x</Button>
+            </li>
+          ))}
+        </ul>
+        {row.length <= 1 ? <p className="text-xs text-(--aui-text)">{t("set4.keys.keepOne")}</p> : null}
+        {free.length > 0 ? (
+          <Select
+            label={t("set4.keys.add")}
+            value=""
+            placeholder={t("set4.keys.add")}
+            options={free.map((label) => ({ value: label, label: keyAriaName(label) }))}
+            onChange={(value) => { if (value) write(toggleKeyBar(row, value)); }}
+          />
+        ) : null}
+        <div><Button size="sm" variant="ghost" onClick={() => { clearPref(KEY_BAR_PREF); toast({ tone: "ok", message: t("set4.keys.resetDone") }); }}>{t("kb.reset")}</Button></div>
+      </SettingBlockRow>
     </Group>
   );
 }
@@ -126,9 +132,9 @@ function ShortcutGroup({ group, bindings }: { group: (typeof SHORTCUT_GROUPS)[nu
         {SHORTCUTS.filter((shortcut) => group.where.includes(shortcut.where)).map((shortcut) => {
           const keys = shortcutKeys(shortcut, bindings);
           return (
-            <li key={shortcut.id} className="flex items-center justify-between gap-3 py-1.5 text-sm">
-              <span>{t(shortcut.labelKey)}</span>
-              {keys.length > 0 ? <Kbd keys={[...keys]} /> : <span className="text-xs text-(--aui-muted)">{t("kb.unset")}</span>}
+            <li key={shortcut.id} className="flex items-center justify-between gap-3 px-4 py-2 text-sm">
+              <span className="text-(--aui-ink)">{t(shortcut.labelKey)}</span>
+              {keys.length > 0 ? <Kbd keys={[...keys]} /> : <span className="text-xs text-(--aui-text)">{t("kb.unset")}</span>}
             </li>
           );
         })}
@@ -145,7 +151,7 @@ export function ShortcutsSection() {
     <div className="flex flex-col gap-5" data-testid={TESTID.settings.shortcuts}>
       <KeyRowGroup />
       {SHORTCUT_GROUPS.map((group) => <ShortcutGroup key={group.id} group={group} bindings={bindings} />)}
-      <p className="text-xs text-(--aui-muted)">{t("kb.hint")}</p>
+      <p className="text-xs text-(--aui-text)">{t("kb.hint")}</p>
     </div>
   );
 }
@@ -168,22 +174,24 @@ export function RepliesSection() {
       <Group title={t("set4.replies.label")} hint={t("set4.replies.hint", { n: QUICK_REPLY_LIMIT })}>
         <ul className="divide-y divide-(--aui-border)">
           {replies.map((reply, index) => (
-            <li key={reply} className="flex items-center gap-2 py-1.5 text-sm">
-              <span className="min-w-0 flex-1 truncate">{reply}</span>
+            <li key={reply} className="flex items-center gap-2 px-4 py-2 text-sm">
+              <span className="min-w-0 flex-1 truncate text-(--aui-ink)">{reply}</span>
               <Button size="sm" variant="ghost" aria-label={t("set4.keys.up", { key: reply })} disabled={index === 0} onClick={() => commit(moveItem(replies, index, -1))}>{"^"}</Button>
               <Button size="sm" variant="ghost" aria-label={t("set4.keys.down", { key: reply })} disabled={index === replies.length - 1} onClick={() => commit(moveItem(replies, index, 1))}>{"v"}</Button>
               <Button size="sm" variant="ghost" aria-label={t("set4.keys.remove", { key: reply })} onClick={() => commit(replies.filter((_, at) => at !== index))}>x</Button>
             </li>
           ))}
         </ul>
-        <form className="flex items-end gap-2" onSubmit={(event) => { event.preventDefault(); if (draft.trim() && !full) { commit([...replies, draft.trim()]); setDraft(""); } }}>
-          <div className="min-w-0 flex-1">
-            <TextField label={t("set4.replies.label")} placeholder={t("set4.replies.placeholder")} maxLength={QUICK_REPLY_MAX} value={draft} disabled={full} data-testid={TESTID.settings.replyInput} onChange={(event) => setDraft(event.currentTarget.value)} />
-          </div>
-          <Button type="submit" size="sm" disabled={!draft.trim() || full} data-testid={TESTID.settings.replyAdd}>{t("set9.add")}</Button>
-        </form>
-        <p className="text-xs text-(--aui-muted)">{t("set4.replies.count", { n: replies.length, max: QUICK_REPLY_LIMIT })}</p>
-        <div><Button size="sm" variant="ghost" onClick={() => { writeQuickReplies([...DEFAULT_QUICK_REPLIES]); toast({ tone: "ok", message: t("set4.replies.resetDone") }); }}>{t("kb.reset")}</Button></div>
+        <SettingBlockRow>
+          <form className="flex items-end gap-2" onSubmit={(event) => { event.preventDefault(); if (draft.trim() && !full) { commit([...replies, draft.trim()]); setDraft(""); } }}>
+            <div className="min-w-0 flex-1">
+              <TextField label={t("set4.replies.label")} placeholder={t("set4.replies.placeholder")} maxLength={QUICK_REPLY_MAX} value={draft} disabled={full} data-testid={TESTID.settings.replyInput} onChange={(event) => setDraft(event.currentTarget.value)} />
+            </div>
+            <Button type="submit" size="sm" disabled={!draft.trim() || full} data-testid={TESTID.settings.replyAdd}>{t("set9.add")}</Button>
+          </form>
+          <p className="text-xs text-(--aui-text)">{t("set4.replies.count", { n: replies.length, max: QUICK_REPLY_LIMIT })}</p>
+          <div><Button size="sm" variant="ghost" onClick={() => { writeQuickReplies([...DEFAULT_QUICK_REPLIES]); toast({ tone: "ok", message: t("set4.replies.resetDone") }); }}>{t("kb.reset")}</Button></div>
+        </SettingBlockRow>
       </Group>
     </div>
   );

@@ -1,11 +1,11 @@
-import { InsightsScreen } from "../../components/insights/InsightsScreen.tsx";
+import { InsightsRedirect } from "../../components/insights/InsightsRedirect.tsx";
 import { ViewMount } from "../../ui/route/ViewMount.tsx";
 
-// The route is final (D7); the screen is client-rendered (D14) under ViewMount and gets no function props.
+// Kit-first ticket 03: `/insights` redirects to `/activity`, preserving query and hash.
 export default function Page() {
   return (
     <ViewMount view="insights">
-      <InsightsScreen />
+      <InsightsRedirect />
     </ViewMount>
   );
 }

@@ -1,42 +1,42 @@
 "use client";
 
 /*
- * The Workbench (ticket 07, jobs 1 and 5-6): Herdr's tabs, the pane area (one terminal, or a split drawn from
- * Herdr's own layout rectangles), the frozen phone key row and the chat row. Mounted by `/` and `/w`, both static.
- *
- * Layout: base `dropdown-menu` for the pane menu; kit `TabStrip` (Herdr tabs, a status dot and the waiting count),
- * kit `ConfirmGate` (close pane), `RenameDialog` (base `dialog` + `text-field`: rename the pane from the pane menu). The old terminal frame is rebuilt, not restyled: `TerminalView` over the frozen
- * `lib/client/attach.ts`, `FrameKeyRow` with the frame's metrics (see their headers). Not used: base `combobox`,
- * `icon-button` (D-rules, 04-base-ui).
- *
- * Split: Herdr reports each pane's rectangle in cells and the splits' addresses (`layout.splits`). Panes are boxes
- * in percent of the tab's cell grid, keyed by pane key so a layout change never remounts a terminal. A divider is a
- * `separator` strip on each split's boundary (`SplitDivider`): dragged by pointer or moved by arrow keys, clamped by
- * `splitBounds` (a pane keeps at least `FOLD_MIN_COLS` columns / 3 rows) and sent as `layout.set_split_ratio` on release.
- * The tab's tool slot (`data-testid=workbench-tool-slot`) is where ticket 09's Git and Files tabs plug in: it renders
- * a tool's body over the pane through `host-pane-tabs.ts` state, the terminal staying mounted underneath.
- * A legacy `#pane=<key|id>` / `#host=<fp>&pane=<key>` link is followed with `back-layers.ts` `followDeepLink`.
- * No pane open: a plain list of this host's panes (Explorer, ticket 11, replaces it).
- * This file only wires the pieces: `WorkbenchTabs`, `PaneArea`, `use-workbench-effects`, `use-pane-tool-tabs`, `pane-menu`.
+ * The Workbench (ticket 01 sketch A + ticket 07):
+ *   - Top bar (`WorkbenchHeader`): host › space › pane breadcrumb + status pill, Terminal | Chat
+ *     switch (K11), right agent panel toggle, Git/Files tools, and pane ⋯ menu.
+ *   - Pane tabs (`WorkbenchTabs`, 34px `--aui-side` bar; hidden on phone when single tab).
+ *   - Live pane stage (`PaneArea` over Q6-frozen `TerminalView` / `attach.ts` / `session.ts`) with
+ *     `WorkbenchChatView` mounted over it in Chat mode so the terminal NEVER remounts on toggle.
+ *   - Bottom dock (`WorkbenchComposer`): Q6-frozen `FrameKeyRow`, quick 1–3 keys, Shell / Text /
+ *     Key mode switch, inline input, and Mod+J session tools dialog.
  */
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { TESTID } from "../../../scripts/testids.ts";
+import { useBoardRows } from "@/components/agents/useBoardRows";
+import { RowActions, type RowAction } from "@/components/explorer/RowActions";
 import { ConfirmGate, toast, type TabItem } from "@/components/kit";
-import { type HostSession, useHost, useSession } from "@/lib/client/hosts";
+import { useShellChrome } from "@/components/shell/shell-chrome";
+import { isAgentPane } from "./AgentSidePanel.tsx";
+import { isFirstRun } from "@/lib/client/first-run";
+import { hostLabelOf, type HostSession, useHost, useHosts, useSession } from "@/lib/client/hosts";
 import type { SessionState } from "@/lib/client/session";
-import { DEFAULT_KEY_BAR, KEY_BAR_PREF, readKeyBar } from "@/lib/client/keys";
-import { getPref } from "@/lib/client/prefs";
+import { SETTINGS_KEYS } from "@/lib/client/settings-data";
 import { setTelex, useTelex } from "@/lib/client/telex";
 import { useT } from "@/lib/i18n";
 import type { Terminal, TerminalMeta } from "@/lib/model";
+import { useMachineSources } from "@/ui/explorer/useMachineSources";
+import { usePrefState } from "@/ui/settings/shared";
 import type { LayoutDivider } from "@/ui/workbench/s5";
-import { ChatSheet } from "./ChatSheet.tsx";
-import { FrameKeyRow } from "./FrameKeyRow.tsx";
+import { FirstRunScreen } from "./FirstRunScreen.tsx";
 import { PaneArea } from "./PaneArea.tsx";
 import { ReadingTools } from "./ReadingTools.tsx";
 import { RenameDialog, type RenameRequest } from "./RenameDialog.tsx";
+import { WorkbenchChatView, type SentMessage } from "./WorkbenchChatView.tsx";
+import { WorkbenchComposer } from "./WorkbenchComposer.tsx";
+import { WorkbenchHeader, type PaneViewMode } from "./WorkbenchHeader.tsx";
 import { WorkbenchTabs } from "./WorkbenchTabs.tsx";
 import { paneMenuItems } from "./pane-menu.ts";
+import { useChatState } from "./use-chat-state.ts";
 import type { TerminalHandle } from "./use-terminal-mount";
 import { usePaneToolTabs } from "./use-pane-tool-tabs.ts";
 import { useDeepLinkFollow, useOpenFirstPane, usePanePrefixKeys } from "./use-workbench-effects.ts";
@@ -44,12 +44,10 @@ import { useWorkbenchView } from "./use-workbench-view.ts";
 
 const errorText = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-/** Reports an action's failure as a toast instead of letting it reject into the void. */
 async function guard(action: () => Promise<unknown>): Promise<void> {
   try { await action(); } catch (error) { toast({ tone: "danger", message: errorText(error) }); }
 }
 
-/** The next handle map: a pane that unmounts removes its handle, one that mounts adds it (never mutating the old map). */
 function withHandle(current: Record<string, TerminalHandle>, key: string, handle: TerminalHandle | null): Record<string, TerminalHandle> {
   if (handle !== null) return { ...current, [key]: handle };
   if (!(key in current)) return current;
@@ -57,26 +55,6 @@ function withHandle(current: Record<string, TerminalHandle>, key: string, handle
   return rest;
 }
 
-/** The phone key row and the chat row under the pane. A key goes to the pane, then the focus returns to its terminal. */
-function WorkbenchFooter({ terminal, meta, live, canAct, focusTerminal }: {
-  terminal: Terminal; meta: TerminalMeta | undefined; live: boolean; canAct: boolean; focusTerminal(): void;
-}) {
-  const { t } = useT();
-  const session = useHost();
-  return (
-    <>
-      <FrameKeyRow
-        keys={readKeyBar(getPref<string[]>(KEY_BAR_PREF, [...DEFAULT_KEY_BAR]))}
-        label={t("keybar.keys")}
-        disabled={!canAct || !live}
-        onKeys={(keys) => { void guard(() => session.sendKeys(terminal, keys)); focusTerminal(); }}
-      />
-      <ChatSheet terminal={terminal} meta={meta} live={live} />
-    </>
-  );
-}
-
-/** Closing a pane asks first; the gate is open exactly while a pane is waiting to be closed. */
 function ClosePaneGate({ terminal, title, onDismiss }: { terminal: Terminal | null; title: string; onDismiss(): void }) {
   const { t } = useT();
   const session = useHost();
@@ -96,7 +74,6 @@ function ClosePaneGate({ terminal, title, onDismiss }: { terminal: Terminal | nu
 type PaneTools = ReturnType<typeof usePaneToolTabs>;
 type WorkbenchView = ReturnType<typeof useWorkbenchView>;
 
-/** Which panes report a live attach, and the terminal handles (to return the focus after a key). */
 function usePaneRegistry() {
   const [live, setLive] = useState<Record<string, boolean>>({});
   const [handles, setHandles] = useState<Record<string, TerminalHandle>>({});
@@ -105,7 +82,6 @@ function usePaneRegistry() {
   return { live, handles, onLive, onHandle };
 }
 
-/** Herdr's tabs plus the open tool tabs; choosing a tool tab shows it, choosing a Herdr tab selects its first pane. */
 function useTabNavigation(session: HostSession, state: SessionState, tools: PaneTools, tabs: WorkbenchView["tabs"]) {
   const tabItems: TabItem[] = [
     ...tabs.map((tab) => ({ id: tab.id, label: tab.label, lane: tab.lane, count: tab.waiting, closable: true })),
@@ -148,7 +124,6 @@ function usePaneMenuItems({ session, tools, selected, zoomed, telexOn, canAct, o
   });
 }
 
-/** The screen-level overlays (close gate, rename, reading tools), the Telex flag, and the keyboard / deep-link effects. */
 function useWorkbenchChrome(session: HostSession, state: SessionState) {
   const [closing, setClosing] = useState<Terminal | null>(null);
   const [renaming, setRenaming] = useState<RenameRequest | null>(null);
@@ -160,15 +135,113 @@ function useWorkbenchChrome(session: HostSession, state: SessionState) {
   return { closing, setClosing, renaming, setRenaming, readingOpen, setReadingOpen, telexOn, armed };
 }
 
+/** Mounted only when a pane is selected, keeping `useChatState` cleanly bound to that pane. */
+function SelectedPaneChatAndComposer({
+  terminal,
+  meta,
+  paneTitle,
+  sinceMs,
+  live,
+  canAct,
+  viewMode,
+  sentMessages,
+  onRecordSent,
+  onSwitchToTerminal,
+  onSendKeys,
+  onFocusTerminal,
+}: {
+  terminal: Terminal;
+  meta: TerminalMeta | undefined;
+  paneTitle: string;
+  sinceMs: number | undefined;
+  live: boolean;
+  canAct: boolean;
+  viewMode: PaneViewMode;
+  sentMessages: readonly SentMessage[];
+  onRecordSent: (text: string) => void;
+  onSwitchToTerminal: () => void;
+  onSendKeys: (keys: string[]) => void;
+  onFocusTerminal: () => void;
+}) {
+  const chat = useChatState(terminal);
+  return (
+    <>
+      {viewMode === "chat" && (
+        <WorkbenchChatView
+          terminal={terminal}
+          meta={meta}
+          paneTitle={paneTitle}
+          sinceMs={sinceMs}
+          chat={chat}
+          sentMessages={sentMessages}
+          onRecordSent={onRecordSent}
+          onSwitchToTerminal={onSwitchToTerminal}
+        />
+      )}
+      {viewMode === "terminal" && (
+        <WorkbenchComposer
+          terminal={terminal}
+          meta={meta}
+          paneTitle={paneTitle}
+          live={live}
+          canAct={canAct}
+          chat={chat}
+          onSendKeys={onSendKeys}
+          onFocusTerminal={onFocusTerminal}
+        />
+      )}
+    </>
+  );
+}
+
 export function WorkbenchScreen() {
+  const fleet = useHosts();
+  const sources = useMachineSources();
+  if (isFirstRun({
+    started: fleet.started,
+    nodeCount: sources.nodes.length,
+    savedCount: sources.saved.length,
+    cachedCount: sources.cached.length,
+  })) {
+    return <FirstRunScreen />;
+  }
+  return <WorkbenchLive />;
+}
+
+function WorkbenchLive() {
+  const { t } = useT();
+  const chrome = useShellChrome();
   const session = useHost();
   const state = useSession();
+  const board = useBoardRows();
   const { live, handles, onLive, onHandle } = usePaneRegistry();
   const { closing, setClosing, renaming, setRenaming, readingOpen, setReadingOpen, telexOn, armed } = useWorkbenchChrome(session, state);
   const { selected, workspaceId, tabs, activeTabId, layout, spaceLabel } = useWorkbenchView(state);
+  const [viewMode, setViewMode] = useState<PaneViewMode>("terminal");
+  const [tabMenuId, setTabMenuId] = useState<string | null>(null);
+  const [chatDefaultForAgents] = usePrefState<boolean>(SETTINGS_KEYS.chatDefaultForAgents, false);
+  const lastPaneKey = useRef<string | null>(null);
+  const [sentByPane, setSentByPane] = useState<Record<string, SentMessage[]>>({});
+
+  // When "Open chat view by default for agent panes" is enabled, selecting a new agent pane opens in Chat view.
+  useEffect(() => {
+    const key = selected?.key ?? null;
+    if (key === lastPaneKey.current) return;
+    lastPaneKey.current = key;
+    if (!selected) return;
+    const meta = state.metaByKey[selected.key];
+    setViewMode(chatDefaultForAgents && isAgentPane(selected, meta, []) ? "chat" : "terminal");
+  }, [selected, state.metaByKey, chatDefaultForAgents]);
+
   const paneTitle = (terminal: Terminal): string => state.metaByKey[terminal.key]?.name ?? terminal.label;
   const tools = usePaneToolTabs({ hostKey: String(session.id), workspaceId, selected, paneTitle });
   const canAct = session.canAct;
+  const hostName = hostLabelOf(session, t("explorer4.localHost"));
+
+  const selectedSince = useMemo(() => {
+    if (!selected) return undefined;
+    return board.entries.find((entry) => entry.hostId === session.id && entry.terminal.key === selected.key)?.row.since;
+  }, [board.entries, session.id, selected]);
 
   const { tabItems, selectTab } = useTabNavigation(session, state, tools, tabs);
   const menuItems = usePaneMenuItems({
@@ -177,38 +250,113 @@ export function WorkbenchScreen() {
     requestRename: (terminal) => setRenaming({ kind: "pane", current: paneTitle(terminal), submit: (label) => session.renameLevel({ kind: "pane", terminal }, label) }),
   });
 
+  const recordSent = useCallback((paneKey: string, text: string) => {
+    setSentByPane((prev) => ({
+      ...prev,
+      [paneKey]: [...(prev[paneKey] ?? []), { id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, text, at: Date.now() }],
+    }));
+  }, []);
+
+  const menuTab = useMemo(
+    () => (tabMenuId ? state.tabs.find((tab) => tab.id === tabMenuId) ?? null : null),
+    [tabMenuId, state.tabs],
+  );
+  const tabMenuActions = useMemo<RowAction[]>(() => {
+    if (!menuTab || !canAct) return [];
+    const currentLabel = menuTab.label ?? "";
+    return [{
+      id: "rename",
+      label: t("tab.rename"),
+      testid: TESTID.rename.explorerAction,
+      run: () => {
+        setTabMenuId(null);
+        setRenaming({
+          kind: "tab",
+          current: currentLabel,
+          submit: (label) => session.renameLevel({ kind: "tab", id: menuTab.id }, label),
+        });
+      },
+    }];
+  }, [menuTab, canAct, t, session, setRenaming]);
+
+  const showTabBar = !chrome.phone || tools.toolOpen !== null;
+
   return (
-    <main data-testid={TESTID.workbench.screen} data-view="workbench" data-prefix-armed={armed || undefined} className="flex h-dvh min-h-0 flex-col bg-(--aui-page) text-(--aui-text)">
-      <WorkbenchTabs
-        tabItems={tabItems}
-        activeId={tools.activeToolId ?? activeTabId}
-        spaceLabel={spaceLabel}
-        canCreate={canAct && workspaceId !== null}
+    <div
+      data-testid={TESTID.workbench.screen}
+      data-view="workbench"
+      data-prefix-armed={armed || undefined}
+      className="flex h-full min-h-0 flex-1 flex-col bg-(--aui-page) text-(--aui-text)"
+    >
+      <WorkbenchHeader
+        hostName={hostName}
+        spaceLabel={spaceLabel || null}
+        terminal={selected}
+        meta={selected ? state.metaByKey[selected.key] : undefined}
+        paneTitle={selected ? paneTitle(selected) : ""}
+        sinceMs={selectedSince}
+        viewMode={viewMode}
+        onViewMode={setViewMode}
+        canTools={Boolean(selected && workspaceId)}
+        onOpenGit={() => { if (selected) { setViewMode("terminal"); tools.openTool(selected, "git"); } }}
+        onOpenFiles={() => { if (selected) { setViewMode("terminal"); tools.openTool(selected, "files"); } }}
         menuItems={menuItems}
-        onSelect={selectTab}
-        onClose={(id) => { if (tools.isToolId(id)) tools.closeTool(id); else void guard(() => session.closeTuiTab(id)); }}
-        onCreate={() => { if (workspaceId) void guard(() => session.createTuiTab(workspaceId, "shell")); }}
       />
-      <PaneArea
-        session={session}
-        state={state}
-        layout={layout}
-        selected={selected}
-        workspaceId={workspaceId}
-        toolOpen={tools.toolOpen}
-        onLive={onLive}
-        onHandle={onHandle}
-        onCommitRatio={(divider: LayoutDivider, ratio) => { if (activeTabId) void guard(() => session.setSplitRatio(activeTabId, divider.path, ratio)); }}
-      />
-      {selected && (
-        <WorkbenchFooter
-          terminal={selected} meta={state.metaByKey[selected.key]} live={live[selected.key] === true}
-          canAct={canAct} focusTerminal={() => handles[selected.key]?.focus()}
+
+      {showTabBar && (
+        <WorkbenchTabs
+          tabItems={tabItems}
+          activeId={tools.activeToolId ?? activeTabId}
+          spaceLabel={spaceLabel}
+          canCreate={canAct && workspaceId !== null}
+          onSelect={(id) => { setViewMode("terminal"); selectTab(id); }}
+          onClose={(id) => { if (tools.isToolId(id)) tools.closeTool(id); else void guard(() => session.closeTuiTab(id)); }}
+          onCreate={() => { if (workspaceId) void guard(() => session.createTuiTab(workspaceId, "shell")); }}
+          onTabMenu={(id) => { if (!tools.isToolId(id) && canAct && state.tabs.some((tab) => tab.id === id)) setTabMenuId(id); }}
         />
       )}
+
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        <PaneArea
+          session={session}
+          state={state}
+          layout={layout}
+          selected={selected}
+          workspaceId={workspaceId}
+          toolOpen={tools.toolOpen}
+          onLive={onLive}
+          onHandle={onHandle}
+          onCommitRatio={(divider: LayoutDivider, ratio) => { if (activeTabId) void guard(() => session.setSplitRatio(activeTabId, divider.path, ratio)); }}
+        />
+        {selected && (
+          <SelectedPaneChatAndComposer
+            terminal={selected}
+            meta={state.metaByKey[selected.key]}
+            paneTitle={paneTitle(selected)}
+            sinceMs={selectedSince}
+            live={live[selected.key] === true}
+            canAct={canAct}
+            viewMode={viewMode}
+            sentMessages={sentByPane[selected.key] ?? []}
+            onRecordSent={(text) => recordSent(selected.key, text)}
+            onSwitchToTerminal={() => setViewMode("terminal")}
+            onSendKeys={(keys) => { void guard(() => session.sendKeys(selected, keys)); }}
+            onFocusTerminal={() => handles[selected.key]?.focus()}
+          />
+        )}
+      </div>
+
       <ReadingTools open={readingOpen} onOpenChange={setReadingOpen} />
       <ClosePaneGate terminal={closing} title={closing ? paneTitle(closing) : ""} onDismiss={() => setClosing(null)} />
+      <RowActions
+        title={menuTab ? (menuTab.label ?? menuTab.id) : null}
+        actions={tabMenuActions}
+        targets={[]}
+        targetLabel={() => ""}
+        onMove={() => {}}
+        onClose={() => setTabMenuId(null)}
+      />
       <RenameDialog request={renaming} onClose={() => setRenaming(null)} />
-    </main>
+    </div>
   );
 }

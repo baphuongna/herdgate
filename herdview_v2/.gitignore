@@ -7,6 +7,7 @@ csp-hashes.json
 tsconfig.tsbuildinfo
 .tavrix/
 .tmp/
+test-artifacts/
 public/lang-boot.js
 
 public/catalog-docs/

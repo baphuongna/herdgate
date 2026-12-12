@@ -16,7 +16,7 @@ const RUNNING = { terminals: [{ address: "t1", name: "Build agent", status: { st
 const WAITING = { terminals: [{ address: "t1", name: "Build agent", status: { state: "blocked", msg: "Allow npm test? (y/n)", app: "pi" } }] };
 const app = await startApp({ fixture: "fake", seed: (hc) => { hc.rpcResult = RUNNING; } });
 const CARD = `[data-testid="${TESTID.shell.away}"]`;
-const WAITING_COUNT = `[data-testid="${TESTID.shell.statusWaiting}"]`;
+const WAITING_COUNT = `[data-testid="${TESTID.shell.frame}"]`;
 const SHOTS = new URL("../../../docs/specs/2026-12-10-herdview-v2-nextjs/tickets/12-shots/", import.meta.url);
 mkdirSync(SHOTS, { recursive: true });
 const shot = async (page, name) => writeFileSync(new URL(name, SHOTS), await page.screenshot());
@@ -58,15 +58,15 @@ async function paneStartsWaiting(page) {
 
 const cardText = (page) => page.eval((sel) => document.querySelector(sel)?.innerText ?? null, CARD);
 
-/** After the stack's 460 ms height transition: the whole card sits inside the viewport, above the status bar. */
+/** After the stack's 460 ms height transition: the whole card sits inside the viewport, above the phone bar when shown. */
 async function settledInside(page, where) {
   await delay(700);
   const box = await page.eval((sel) => {
     const card = document.querySelector(`${sel} article`).getBoundingClientRect();
-    const bar = document.querySelector('[data-testid="shell-status"]')?.getBoundingClientRect();
+    const bar = document.querySelector('[data-testid="shell-phone-bar"], [data-testid="shell-status"]')?.getBoundingClientRect();
     return { top: card.top, bottom: card.bottom, left: card.left, right: card.right, barTop: bar?.top ?? innerHeight, w: innerWidth, h: innerHeight };
   }, CARD);
-  assert.ok(box.top >= 0 && box.bottom <= box.barTop + 0.5 && box.left >= 0 && box.right <= box.w, `${where}: card inside the viewport and above the status bar: ${JSON.stringify(box)}`);
+  assert.ok(box.top >= 0 && box.bottom <= box.barTop + 0.5 && box.left >= 0 && box.right <= box.w, `${where}: card inside the viewport and above the bottom bar: ${JSON.stringify(box)}`);
 }
 
 const browser = await firefox();
@@ -76,8 +76,8 @@ const step = async (name, fn) => {
 };
 try {
   const page = await browser.page(`${app.url}/machines`, { width: 1440, height: 900 });
-  await page.until(() => !!document.querySelector('[data-testid="shell-nav"]'), "the bar", 15000);
-  await page.until((sel) => !!document.querySelector(sel), "the status bar's waiting count", 15000, WAITING_COUNT);
+  await page.until(() => !!document.querySelector('[data-testid="shell-frame"]'), "the shell frame", 15000);
+  await page.until((sel) => document.querySelector(sel)?.dataset.waiting !== undefined, "the frame's waiting count", 15000, WAITING_COUNT);
   await delay(800); // the first snapshot settles, so the running pane is "before", not news
 
   await step("a long absence with a pane that started waiting draws one card, waiting line first", async () => {
@@ -147,10 +147,10 @@ try {
     await page.until((sel) => !document.querySelector(sel), "Escape closed the card", 3000, CARD);
   });
 
-  await step("Open Agents goes to /agents and closes the card", async () => {
+  await step("Open Agents goes to /needs-you and closes the card", async () => {
     await again();
     await page.eval((sel) => document.querySelector(`${sel} .ui-nsc__btn`).click(), CARD);
-    await page.until(() => location.pathname.replace(/\/$/, "") === "/agents", "at /agents", 8000);
+    await page.until(() => location.pathname.replace(/\/$/, "") === "/needs-you", "at /needs-you", 8000);
     assert.equal(await page.eval((sel) => !!document.querySelector(sel), CARD), false);
   });
 

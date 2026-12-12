@@ -65,7 +65,7 @@ ui.start();
     }, "the Pi pane in the Explorer", 15000, paneId);
     await page.eval((paneId) => {
       const suffix = `\x1F${encodeURIComponent(`tui:${paneId}`)}`;
-      [...document.querySelectorAll('[data-testid="explorer-tree"] [role=treeitem][data-id^="p:"]')].find((el) => el.dataset.id.endsWith(suffix)).querySelector(".ui-tvc__row").click();
+      [...document.querySelectorAll('[data-testid="explorer-tree"] [role=treeitem][data-id^="p:"]')].find((el) => el.dataset.id.endsWith(suffix)).querySelector("button, .ui-tvc__row").click();
     }, paneId);
     await page.until((sel) => !!document.querySelector(`${sel} [data-testid="workbench-pane-terminal"][data-live]`) && !!document.querySelector(`${sel} [data-native-lease]`), "a live native pane", 15000, pane);
     await page.until(text, "Pi shows its latest transcript line", 8000, pane, "PI_LATEST_FIXTURE");

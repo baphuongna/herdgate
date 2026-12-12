@@ -35,7 +35,7 @@ function FilesRoot({ workspaceId, cwd }: { workspaceId: string; cwd: string }) {
 
 export function PaneToolHost({ tool, workspaceId, cwd }: { tool: PaneTool; workspaceId: string; cwd: string }) {
   return (
-    <div data-testid={TESTID.workbench.toolSlot} data-tool={tool} className="absolute inset-0 z-20 overflow-hidden bg-(--aui-page) text-(--aui-ink)">
+    <div data-testid={TESTID.workbench.toolSlot} data-tool={tool} className="absolute inset-0 overflow-hidden bg-(--aui-page) text-(--aui-ink)">
       {tool === "git" ? <GitTool cwd={cwd} /> : <FilesRoot workspaceId={workspaceId} cwd={cwd} />}
     </div>
   );

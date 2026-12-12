@@ -6,10 +6,10 @@
 
 import { FitAddon } from "@xterm/addon-fit";
 import { WebLinksAddon } from "@xterm/addon-web-links";
-import { Terminal as Xterm } from "@xterm/xterm";
+import { Terminal as Xterm, type ITheme } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import type { Terminal } from "@/lib/model";
-import { attachSearch, revealInViewports, type TerminalFinder } from "./find.ts";
+import { attachSearch, revealInViewports, watchTerminalTheme, type TerminalFinder } from "./find.ts";
 import { FONT_MAX, foldColsFor, fontMinFor, foldAnsiLines, fontStack, readCursor, readCursorBlink, readFontFamily, readFontSize, readLineHeight, readScreenReader } from "./read-options.ts";
 import { decodeTerminalInput, type InputItem } from "./keys.ts";
 import { watchIme } from "./ime-watch.ts";
@@ -112,36 +112,57 @@ function copyOnRelease(term: Xterm): () => void {
 }
 import { type AttachController, type Session } from "./session.ts";
 
-/** Herdgate's terminal colours (frontend/ovis/src/styles.css `--term-*` of the amber palette). */
-const THEME = {
-  background: "#151310",
-  foreground: "#e4dccf",
-  cursor: "#f0a830",
-  cursorAccent: "#151310",
-  selectionBackground: "#4a3d26",
-  black: "#2d2924",
-  red: "#ff7b70",
-  green: "#93c36b",
-  yellow: "#e8c55c",
-  blue: "#6cb8d6",
-  magenta: "#b49dd6",
-  cyan: "#7dc7bd",
-  white: "#e4dccf",
-  brightBlack: "#6b6258",
-  brightRed: "#ff958c",
-  brightGreen: "#aad684",
-  brightYellow: "#f0d378",
-  brightBlue: "#88cae3",
-  brightMagenta: "#c8b5e4",
-  brightCyan: "#9ad8cf",
-  brightWhite: "#f7f2e8",
-};
+/** xterm's colour slots mapped 1:1 to `--aui-term-*` tokens in `src/app/tokens.css` (dark and light). */
+const TERM_TOKENS = {
+  background: "--aui-term-bg",
+  foreground: "--aui-term-fg",
+  cursor: "--aui-term-cursor",
+  cursorAccent: "--aui-term-cursor-accent",
+  selectionBackground: "--aui-term-selection",
+  black: "--aui-term-black",
+  red: "--aui-term-red",
+  green: "--aui-term-green",
+  yellow: "--aui-term-yellow",
+  blue: "--aui-term-blue",
+  magenta: "--aui-term-magenta",
+  cyan: "--aui-term-cyan",
+  white: "--aui-term-white",
+  brightBlack: "--aui-term-bright-black",
+  brightRed: "--aui-term-bright-red",
+  brightGreen: "--aui-term-bright-green",
+  brightYellow: "--aui-term-bright-yellow",
+  brightBlue: "--aui-term-bright-blue",
+  brightMagenta: "--aui-term-bright-magenta",
+  brightCyan: "--aui-term-bright-cyan",
+  brightWhite: "--aui-term-bright-white",
+} as const satisfies Record<string, string>;
 
-/** Herdgate's terminal colours (frontend/ovis/src/styles.css `--term-*` of the amber palette). */
+/** Reads the active theme's `--aui-term-*` tokens from CSS (canvas/xterm cannot resolve `var()`). */
+function readTerminalTheme(container?: HTMLElement): ITheme {
+  const target = container ?? (typeof document !== "undefined" ? document.documentElement : null);
+  if (!target || typeof getComputedStyle !== "function") return {};
+  const styles = getComputedStyle(target);
+  const theme: ITheme = {};
+  for (const [slot, token] of Object.entries(TERM_TOKENS) as Array<[keyof typeof TERM_TOKENS, string]>) {
+    const value = styles.getPropertyValue(token).trim();
+    if (value) theme[slot] = value;
+  }
+  return theme;
+}
+
+/** Keeps a mounted terminal's palette synced to `<html data-theme>` and OS colour-scheme changes without remounting xterm. */
+function followTerminalTheme(term: Xterm, container: HTMLElement, onThemeChange?: () => void): () => void {
+  const apply = (): void => {
+    term.options.theme = readTerminalTheme(container);
+    onThemeChange?.();
+  };
+  return watchTerminalTheme(container, apply);
+}
+
 /** xterm measures cells with a canvas `ctx.font`, which cannot resolve `var()`: the stack is spelled out. */
 const MONO = '"JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace';
 /** Rows are one font box tall (JetBrains Mono is ~1.32 em), like a real terminal. */
-const BASE = { fontFamily: MONO, lineHeight: 1, theme: THEME };
+const BASE = { fontFamily: MONO, lineHeight: 1 };
 
 // xterm registers its own capture listener on the textarea during open(). Capture on its
 // ancestor, scoped to that textarea, so the IME keeps its default action but xterm sees no Enter.
@@ -259,13 +280,15 @@ export function mountTuiTerminal(container: HTMLElement, options: {
   const wheelSpeed = storedRange(WHEEL_SPEED_PREF, 3);
   // A27: the mirror draws the chosen shape; the blink stays the pane's own (it blinks while focused).
   const term = new Xterm({
-    ...BASE, ...reading, allowProposedApi: true, cols: options.cols, rows: options.rows,
+    ...BASE, ...reading, theme: readTerminalTheme(container), allowProposedApi: true, cols: options.cols, rows: options.rows,
     fontSize: MAX_FONT, scrollback: 10_000, cursorBlink: readCursorBlink(), cursorStyle: readCursor(),
     screenReaderMode: readScreenReader(), scrollSensitivity: wheelSpeed, disableStdin: !options.interactive, ignoreBracketedPasteMode: true,
   });
   // A20: http(s) links open in a new tab that cannot reach back into this one.
   term.loadAddon(new WebLinksAddon(linkHandler));
   const unfollowWheel = followWheelSpeed(term);
+  let findRef: ReturnType<typeof attachSearch> | undefined;
+  const unfollowTheme = followTerminalTheme(term, container, () => findRef?.refreshTheme());
   term.open(container);
   const untap = term.element ? tapLinks(term.element) : () => {};
   // A18: the pinch changes this mount's ceiling only; the fitting scale still keeps the grid in view.
@@ -390,6 +413,7 @@ export function mountTuiTerminal(container: HTMLElement, options: {
     }
   };
   const find = attachSearch(term, revealInViewports(term, container));
+  findRef = find;
   return {
     find,
     write(ansi, onWritten) {
@@ -467,6 +491,7 @@ export function mountTuiTerminal(container: HTMLElement, options: {
       piLink.dispose();
       osc.dispose();
       stopCopy();
+      unfollowTheme();
       unfollowWheel();
       ghostLayer.remove();
       container.removeEventListener("paste", paste, true);
@@ -482,7 +507,7 @@ export function mountTuiTerminal(container: HTMLElement, options: {
 }
 
 /** The font and colours every Herdview terminal shares. */
-export const TERMINAL_BASE = BASE;
+export const TERMINAL_BASE = { ...BASE, get theme(): ITheme { return readTerminalTheme(); } };
 
 /**
  * A20: an http(s) link opens in a new tab with no handle on this one (`noopener`), so the page it
@@ -666,7 +691,7 @@ export function mountXterm(
   // A24: the wheel scrolls by `scrollSensitivity` rows a notch; the policy is stored per device.
   const wheelSpeed = storedRange(WHEEL_SPEED_PREF, 3);
   const term = new Xterm({
-    ...BASE, ...reading, allowProposedApi: true, scrollback: native ? 0 : 10_000,
+    ...BASE, ...reading, theme: readTerminalTheme(container), allowProposedApi: true, scrollback: native ? 0 : 10_000,
     fontSize: options.fontSize ?? readFontSize(), cursorBlink: false, cursorStyle: readCursor(),
     screenReaderMode: readScreenReader(), disableStdin: true, scrollSensitivity: wheelSpeed,
   });
@@ -676,6 +701,7 @@ export function mountXterm(
   term.loadAddon(new WebLinksAddon(linkHandler));
   const unfollowWheel = followWheelSpeed(term);
   const find = attachSearch(term);
+  const unfollowTheme = followTerminalTheme(term, container, () => find.refreshTheme());
   term.open(container);
   const untap = term.element ? tapLinks(term.element) : () => {};
   let wantLease = false;
@@ -948,6 +974,7 @@ export function mountXterm(
       container.removeEventListener("paste", onPaste, true);
       osc.dispose();
       stopCopy();
+      unfollowTheme();
       unfollowWheel();
       unguard();
       unwatch();

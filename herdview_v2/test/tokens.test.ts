@@ -54,7 +54,9 @@ test("tokens.css does not define a runtime binding (--aui-tw-*)", () => {
   assert.deepEqual([...definitionsIn(tokensCss)].filter(isRuntimeBinding), []);
 });
 
-const appCss = (): string[] => walk(join(appRoot, "src"), (f) => f.endsWith(".css")).filter((f) => f !== tokensFile);
+/** kit-first K2: src/screens/ holds forks of the kit's screens; their CSS is the vendor's, kept as it is (like vendor/). */
+const KIT_FORKS = join(appRoot, "src", "screens");
+const appCss = (): string[] => walk(join(appRoot, "src"), (f) => f.endsWith(".css")).filter((f) => f !== tokensFile && !f.startsWith(KIT_FORKS));
 const stripComments = (css: string): string => css.replace(/\/\*[\s\S]*?\*\//g, "");
 
 test("lint: no #rrggbb, rgb(, hsl( or oklch( in app CSS outside tokens.css", () => {
@@ -140,9 +142,7 @@ test("the import lint recognises every import form it claims to", () => {
  */
 const HEX_EXCEPTIONS = new Set([
   "src/app/tokens.css",
-  // Frozen Q6 / verbatim v1 `src/lib` modules: xterm's theme & search options and SVG data-URI favicon require hex strings.
-  "src/lib/client/attach.ts",
-  "src/lib/client/find.ts",
+  // SVG data-URI favicon cannot read CSS custom properties at runtime.
   "src/lib/client/back-layers.ts",
   // Metadata / standalone HTML / JSON / SVG data-URI previews that cannot load tokens.css (each token-synced by tests).
   "src/app/layout.tsx",
@@ -167,7 +167,7 @@ test("lint: no #rrggbb colour literal outside tokens.css and the documented non-
   for (const dir of roots) {
     for (const file of walk(join(appRoot, dir), (f) => /\.(m?[jt]sx?|css|html|webmanifest)$/.test(f))) {
       const rel = relative(appRoot, file).split(sep).join("/");
-      if (rel.startsWith("public/catalog-docs/") || HEX_EXCEPTIONS.has(rel)) continue;
+      if (rel.startsWith("public/catalog-docs/") || rel.startsWith("src/screens/app-shell/") || HEX_EXCEPTIONS.has(rel)) continue;
       const hits = hexColoursIn(readFileSync(file, "utf8"), /\.(m?[jt]sx?)$/.test(rel));
       if (hits.length > 0) offenders.push(`${rel}: ${[...new Set(hits)].join(", ")}`);
     }

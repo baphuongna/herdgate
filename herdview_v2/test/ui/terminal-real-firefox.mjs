@@ -168,14 +168,14 @@ try {
     await page.until((name) => [...document.querySelectorAll('[data-testid="explorer-tree"] [role=treeitem][data-id^="p:"]')].some((el) => el.textContent.includes(name)), "the Explorer draws the new pane name", 8000, name);
   });
 
-  await step("Explorer row actions: Rename… renames the Herdr tab, in Herdr's own snapshot, and the tab strip draws it", async () => {
+  await step("Tab strip actions: Rename… renames the Herdr tab, in Herdr's own snapshot, and the tab strip draws it", async () => {
     const name = `HV tab ${Date.now() % 100000}`;
     await page.eval((label) => {
-      const row = [...document.querySelectorAll('[data-testid="explorer-tree"] [role=treeitem][data-id^="t:"]')].find((el) => el.textContent.includes(label));
-      row.focus();
-      row.dispatchEvent(new KeyboardEvent("keydown", { key: "F10", shiftKey: true, bubbles: true, cancelable: true }));
+      const tab = [...document.querySelectorAll('[data-testid="workbench-tabs"] [role="tab"]')].find((el) => el.textContent.includes(label));
+      tab.focus();
+      tab.dispatchEvent(new KeyboardEvent("keydown", { key: "F10", shiftKey: true, bubbles: true, cancelable: true }));
     }, label);
-    await page.until((sel) => !!document.querySelector(sel), "the tab row's Rename… action", 6000, id(R.explorerAction));
+    await page.until((sel) => !!document.querySelector(sel), "the tab's Rename… action", 6000, id(R.explorerAction));
     await page.click(id(R.explorerAction));
     await renameTo(name);
     await waitFor(async () => (await snapshot()).tabs.find((t) => t.tab_id === tabId)?.label === name, "Herdr's snapshot carries the tab's new label");

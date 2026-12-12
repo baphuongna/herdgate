@@ -56,12 +56,9 @@ export function renderLangBoot(chunkUrl) {
     try { return raw === null ? fallback : JSON.parse(raw); } catch (e) { return fallback; }
   }
 
-  // bootLang: a stored "en"/"vi" wins, else the browser's tag.
-  function bootLang(rawPref, tag) {
-    var pref = parse(rawPref, "system");
-    if (pref === "en" || pref === "vi") return pref;
-    var base = String(tag || "").toLowerCase().split(/[-_]/)[0];
-    return base === "vi" ? "vi" : "en";
+  // bootLang (K7): English is the default; only an explicit "vi" preference opts into Vietnamese.
+  function bootLang(rawPref) {
+    return parse(rawPref, "en") === "vi" ? "vi" : "en";
   }
 
   // Theme before the first paint: stored light/dark/system -> data-theme (dark is the default, as in back-layers.ts).
@@ -69,7 +66,7 @@ export function renderLangBoot(chunkUrl) {
   if (theme === "system") theme = window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
   document.documentElement.setAttribute("data-theme", theme === "light" ? "light" : "dark");
 
-  if (bootLang(read(LANG_PREF), navigator.language) === "vi" && VI_CHUNK) {
+  if (bootLang(read(LANG_PREF)) === "vi" && VI_CHUNK) {
     // A preload, not an import: the chunk is a classic script Turbopack loads with its own tag; the browser reuses this response.
     var link = document.createElement("link");
     link.rel = "preload";

@@ -26,7 +26,7 @@ try {
 
   // 2. Add: empty submit says what is missing; then exactly {target, temporary} is sent, and the identity is shown
   //    with the standing no-fingerprint note before Confirm.
-  await click(page, id(M.fleetAdd));
+  await click(page, id(M.addMachine));
   await waitFor(page, id(M.dialog));
   await click(page, id(M.dialogSubmit));
   await waitFor(page, id(M.dialogError));

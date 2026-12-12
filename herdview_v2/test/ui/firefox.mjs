@@ -14,9 +14,9 @@ export { PRESETS } from "./presets.ts";
 /**
  * One headless Firefox on WebDriver BiDi. `preset` (see presets.ts) sets the pointer and the default
  * page frame; `pointer` alone still works for a lane that iterates sizes.
- * @param {{ pointer?: "coarse" | "fine", preset?: string, acceptInsecureCerts?: boolean }} [options]
+ * @param {{ pointer?: "coarse" | "fine", preset?: string, acceptInsecureCerts?: boolean, classicScrollbars?: boolean, colorScheme?: "dark" | "light" }} [options]
  */
-export async function firefox({ pointer, preset, acceptInsecureCerts = false, classicScrollbars = false } = {}) {
+export async function firefox({ pointer, preset, acceptInsecureCerts = false, classicScrollbars = false, colorScheme } = {}) {
   const device = preset === undefined ? undefined : PRESETS[preset];
   if (preset !== undefined && !device) throw new Error(`Unknown device preset "${preset}"; known: ${Object.keys(PRESETS).join(", ")}`);
   pointer ??= device?.pointer;
@@ -31,6 +31,10 @@ export async function firefox({ pointer, preset, acceptInsecureCerts = false, cl
   // A classic scrollbar takes room from its scroller (a desktop without overlay scrollbars); headless Firefox on
   // GTK may draw overlay ones, which take none and hide a box that is wider than the room it is given.
   if (classicScrollbars) prefs.push(`user_pref("ui.useOverlayScrollbars", 0);`, `user_pref("widget.gtk.overlay-scrollbars.enabled", false);`);
+  // Firefox content prefers-color-scheme override: 0 = dark, 1 = light.
+  if (colorScheme === "dark" || colorScheme === "light") {
+    prefs.push(`user_pref("layout.css.prefers-color-scheme.content-override", ${colorScheme === "light" ? 1 : 0});`);
+  }
   if (prefs.length) await writeFile(join(profile, "user.js"), [...prefs, ""].join("\n"));
   const processHandle = spawn(process.env.FIREFOX_BIN ?? "firefox", [
     "--headless", "--no-remote", "--profile", profile, "--remote-debugging-port", "0", "about:blank",

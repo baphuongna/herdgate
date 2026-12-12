@@ -1,29 +1,40 @@
 "use client";
 
 /*
- * Machines: the list screen (ticket 06, jobs 1, 3-remove, 7-10, 11).
- * Layout borrowed from the base's `agent-fleet` + `data-table` screens (T3, read not imported): a header, a row of stat
- * cards, then one dense list that collapses to stacked rows at phone width. Kept: the stat-then-list order and the
- * quiet row density. Dropped: the demo data, the per-row sparklines (a host has no history we can honestly draw).
- * Built from T2: base stat-card, text-field, badge, button, empty-state, skeleton; kit ConfirmGate.
- * D14: the data is client-side. Before the first snapshot the list is a skeleton; a host with only a cache is drawn
- * "Offline", dimmed, with when it was last seen; nothing from a cache is ever "Online".
+ * Sketch-A Machines screen (kit-first ticket 04, sketches/a-m.jpg):
+ *   - Secondary top nav: `Machines · Activity · Settings` on the left, `+ Add machine` on the right.
+ *   - Main column: summary line + `All / Online / Offline` filter, compact search (+ source filter when
+ *     multiple sources exist + Refresh), and ONE unified machines table holding hosts (local / Cloud Gate /
+ *     saved), herdr-core SSH machines, and Herdr TUI saved SSH machines — NO old-style sections underneath.
+ *   - Right inspector panel (`MachineRightPanel`, 360px on desktop, stacked below on narrow screens):
+ *     copyable address, one-line-per-source health bars (details behind click disclosure), pluralized spaces,
+ *     paired devices (with search, connect, forget, and Pair a device), and machine actions.
+ *
+ * Data herdview does not have: per-row 1h latency sparkline history (adapter exposes current window p50/p95
+ * per source, shown in the right panel — never invented in the table).
  */
 import { Button } from "@tavrix/components/button";
 import { EmptyState } from "@tavrix/components/empty-state";
+import { SegmentedControl } from "@tavrix/components/segmented-control";
 import { Loading, Skeleton } from "@tavrix/components/skeleton";
-import { StatCard } from "@tavrix/components/stat-card";
 import { TextField } from "@tavrix/components/text-field";
+import { useState } from "react";
 import { TESTID } from "../../../scripts/testids.ts";
 import { ConfirmGate } from "@/components/kit";
-import { useT } from "@/lib/i18n";
+import { SecondaryTopNav } from "@/components/shell/SecondaryTopNav";
+import { type MessageKey, useT } from "@/lib/i18n";
+import { Icon, PlusSignIcon } from "@/screens/app-shell";
 import { ConnectionDialog } from "./ConnectionDialog.tsx";
-import { FleetSection } from "./FleetSection.tsx";
-import { HealthSection } from "./HealthSection.tsx";
-import { PairingsSection } from "./PairingsSection.tsx";
-import { HerdrSection } from "./HerdrSection.tsx";
-import { MachineRow, rowName } from "./MachineRow.tsx";
-import { useMachinesScreen } from "./useMachinesScreen.ts";
+import { MachineDialog, type MachineDialogRequest } from "./MachineDialog.tsx";
+import { MachineRightPanel } from "./MachineRightPanel.tsx";
+import { HcMachineRow, HerdrSshRow, MachineRow, rowName } from "./MachineRow.tsx";
+import {
+  MACHINE_FILTERS,
+  MACHINE_SOURCES,
+  type MachineFilter,
+  type MachineSourceFilter,
+  useMachinesScreen,
+} from "./useMachinesScreen.ts";
 
 const SKELETON_ROWS = 3;
 const SKELETON_ROW_HEIGHT = 48;
@@ -31,85 +42,283 @@ const SKELETON_ROW_RADIUS = 8;
 
 type Screen = ReturnType<typeof useMachinesScreen>;
 
-/** The base StatCard fills missing props with demo data (a sparkline, "up 16.5%"): NaN says there is no change, an empty chart replaces the sparkline and its slot is hidden. */
-function Stat({ label, value }: { label: string; value: number | string }) {
-  return <StatCard label={label} value={value} change={Number.NaN} changeLabel="" chart={<span />} className="[&_.ui-statc__chart]:hidden" />;
-}
-
-function StatsRow({ stats }: { stats: Screen["stats"] }) {
+function SummaryLine({ stats }: { readonly stats: Screen["stats"] }) {
   const { t } = useT();
-  const { counted } = stats;
+  const totalWord = t(stats.total === 1 ? "machines.summary.one" : "machines.summary.other", { n: stats.total });
   return (
-    <section data-testid={TESTID.machines.stats} aria-label={t("machines.status")} className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-      <div data-testid={TESTID.machines.statConnected}>
-        <Stat label={t("machines.stat.connected")} value={counted.known === null ? `${counted.online} · ${t("fleet.unconfirmed")}` : `${counted.online}/${counted.known}`} />
+    <div
+      data-testid={TESTID.machines.stats}
+      aria-label={t("machines.status")}
+      className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-(length:--aui-text-13) text-(--aui-text)"
+    >
+      <span className="text-(length:--aui-text-15) font-semibold text-(--aui-ink) tabular-nums">{totalWord}</span>
+      <span aria-hidden="true">·</span>
+      <div data-testid={TESTID.machines.statConnected} className="inline-flex items-baseline gap-1">
+        <strong className="font-medium text-(--aui-ink) tabular-nums">{stats.online}</strong>
+        <span>{t("machines.filter.online").toLowerCase()}</span>
       </div>
-      <div data-testid={TESTID.machines.statSaved}><Stat label={t("machines.stat.saved")} value={stats.saved} /></div>
-      <div data-testid={TESTID.machines.statUnreachable}><Stat label={t("machines.stat.unreachable")} value={stats.unreachable} /></div>
-    </section>
+      <span aria-hidden="true">·</span>
+      <div data-testid={TESTID.machines.statSaved} className="inline-flex items-baseline gap-1">
+        <strong className="font-medium text-(--aui-ink) tabular-nums">{stats.saved}</strong>
+        <span>{t("machines.stat.saved").toLowerCase()}</span>
+      </div>
+      <span aria-hidden="true">·</span>
+      <div data-testid={TESTID.machines.statUnreachable} className="inline-flex items-baseline gap-1">
+        <strong className="font-medium text-(--aui-ink) tabular-nums">{stats.offline}</strong>
+        <span>{t("machines.filter.offline").toLowerCase()}</span>
+      </div>
+    </div>
   );
 }
 
-function MachinesBody({ screen, onPair }: { screen: Screen; onPair: () => void }) {
+function UnifiedMachinesTable({
+  screen,
+  onPair,
+  onFleetRequest,
+}: {
+  readonly screen: Screen;
+  readonly onPair: () => void;
+  readonly onFleetRequest: (request: MachineDialogRequest) => void;
+}) {
   const { t } = useT();
-  const { roster, rows, shown } = screen;
-  if (roster.checking && rows.length === 0) {
+  const { roster, allItems, shownItems, selectedItem, herdr } = screen;
+  if (roster.checking && allItems.length === 0) {
     return (
       <Loading label={t("machines.loadingAria")} className="flex flex-col gap-2">
-        {Array.from({ length: SKELETON_ROWS }, (_, i) => <Skeleton key={i} height={SKELETON_ROW_HEIGHT} radius={SKELETON_ROW_RADIUS} />)}
+        {Array.from({ length: SKELETON_ROWS }, (_, i) => (
+          <Skeleton key={i} height={SKELETON_ROW_HEIGHT} radius={SKELETON_ROW_RADIUS} />
+        ))}
       </Loading>
     );
   }
-  if (shown.length === 0) {
+  if (shownItems.length === 0) {
     return (
-      <div data-testid={TESTID.machines.empty}>
-        <EmptyState title={t("machines.empty")} action={<Button variant="secondary" onClick={onPair}>{t("machines.pairHost")}</Button>} />
+      <div data-testid={TESTID.machines.empty} className="rounded-(--aui-radius-lg) border border-(--aui-border) bg-(--aui-surface) p-6">
+        <EmptyState
+          title={t("machines.empty")}
+          action={<Button variant="secondary" onClick={onPair}>{t("machines.pairHost")}</Button>}
+        />
       </div>
     );
   }
   return (
-    <ul data-testid={TESTID.machines.table} aria-label={t("machines.tableAria")} className="flex flex-col gap-2">
-      {shown.map((row) => (
-        <MachineRow key={row.key} row={row} live={screen.sessionOf(row)} onRetry={screen.retry} onConnect={screen.connect} onForget={screen.setForgetting} />
-      ))}
-    </ul>
+    <div className="overflow-hidden rounded-(--aui-radius-lg) border border-(--aui-border) bg-(--aui-surface)">
+      <div className="hidden items-center gap-3 border-b border-(--aui-border) px-3.5 py-2 text-(length:--aui-text-11) font-medium text-(--aui-text) sm:flex">
+        <span className="min-w-[180px] flex-1">{t("machines.table.colMachine")}</span>
+        <span className="hidden w-24 shrink-0 xl:inline">{t("machines.table.colVersion")}</span>
+        <span className="w-20 shrink-0">{t("machines.table.colPanes")}</span>
+        <span className="w-24 shrink-0">{t("machines.table.colAgents")}</span>
+        <span className="w-20 shrink-0">{t("machines.table.colState")}</span>
+        <span className="hidden w-24 shrink-0 text-right md:inline">{t("machines.table.colLastSeen")}</span>
+      </div>
+      <ul
+        data-testid={TESTID.machines.table}
+        data-herdr-count={herdr.confirmed ? herdr.machines.length : "unconfirmed"}
+        aria-label={t("machines.tableAria")}
+        className="flex flex-col"
+      >
+        {shownItems.map((item) => {
+          const isSelected = selectedItem?.key === item.key;
+          if (item.kind === "host") {
+            return (
+              <MachineRow
+                key={item.key}
+                row={item.row}
+                live={screen.sessionOf(item.row)}
+                selected={isSelected}
+                onSelect={() => screen.setSelectedKey(item.key)}
+                onRetry={screen.retry}
+                onConnect={screen.connect}
+                onForget={screen.setForgetting}
+              />
+            );
+          }
+          if (item.kind === "hc") {
+            return (
+              <HcMachineRow
+                key={item.key}
+                machine={item.machine}
+                panes={item.panes}
+                selected={isSelected}
+                canWrite={screen.canWriteFleet}
+                onSelect={() => screen.setSelectedKey(item.key)}
+                onConnect={(m) => void screen.connectHcNow(m)}
+                onRequest={onFleetRequest}
+              />
+            );
+          }
+          return (
+            <HerdrSshRow
+              key={item.key}
+              machine={item.machine}
+              selected={isSelected}
+              onSelect={() => screen.setSelectedKey(item.key)}
+            />
+          );
+        })}
+      </ul>
+    </div>
   );
 }
 
 export function MachinesScreen() {
   const { t } = useT();
   const screen = useMachinesScreen();
-  const { activeHost, sources, forgetting } = screen;
+  const { activeHost, sources, forgetting, selectedItem, selectedHost, hcFleet, herdr, hcOnline, canWriteFleet, fleetGateReason } = screen;
+  const [dialogRequest, setDialogRequest] = useState<MachineDialogRequest | null>(null);
+
   const onPair = (): void => screen.setPairing(true);
+  const onAddMachine = (): void => {
+    if (hcOnline && canWriteFleet) setDialogRequest({ mode: "add" });
+    else if (!hcOnline) onPair();
+  };
+
+  const addDisabled = hcOnline && !canWriteFleet;
+  const canRefresh = hcOnline || herdr.tuiOnline;
+  const selectedHostName = selectedHost.name || sources.active.where;
+
+  const topRight = (
+    <Button
+      size="sm"
+      variant="secondary"
+      icon={<Icon icon={PlusSignIcon} size={14} />}
+      data-testid={TESTID.machines.addMachine}
+      disabled={addDisabled}
+      title={addDisabled ? fleetGateReason : undefined}
+      onClick={onAddMachine}
+    >
+      {t("machines.addMachine")}
+    </Button>
+  );
 
   return (
-    <main data-testid={TESTID.machines.screen} className="mx-auto flex w-full max-w-5xl flex-col gap-5 p-4 sm:p-8">
-      <header className="flex flex-wrap items-end justify-between gap-3">
-        <div className="min-w-0">
-          <h1 className="text-2xl font-semibold">{t("view.machines")}</h1>
-          <p className="text-sm opacity-70">{t("machines.desc")}</p>
-        </div>
-        <Button data-testid={TESTID.machines.pair} variant="primary" onClick={onPair}>{t("machines.pairHost")}</Button>
-      </header>
+    <div
+      data-testid={TESTID.machines.screen}
+      className="flex min-h-0 w-full flex-1 flex-col lg:overflow-hidden"
+    >
+      <SecondaryTopNav current="machines" right={topRight} />
 
-      <StatsRow stats={screen.stats} />
+      <div className="flex w-full flex-1 flex-col lg:min-h-0 lg:flex-row lg:overflow-hidden">
+        {/* Main unified table column */}
+        <main className="flex min-w-0 flex-1 flex-col gap-4 px-3 py-4 sm:px-4 md:px-6 lg:overflow-y-auto">
+          <h1 className="sr-only">{t("view.machines")}</h1>
 
-      {screen.failedGates.map((probe) => !probe.ok && (
-        <p key={probe.gate} role="alert" data-testid={TESTID.machines.gateError} className="rounded-md border border-[var(--aui-border)] p-3 text-sm">
-          {t("machines.gate.probeFailed", { gate: probe.gate, error: probe.error })}
-        </p>
-      ))}
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <SummaryLine stats={screen.stats} />
+            <div data-testid={TESTID.machines.filter}>
+              <SegmentedControl<MachineFilter>
+                aria-label={t("machines.filterLabel")}
+                size="sm"
+                options={MACHINE_FILTERS.map((value) => ({
+                  value,
+                  label: t(`machines.filter.${value}` as MessageKey),
+                }))}
+                value={screen.filter}
+                onChange={screen.setFilter}
+              />
+            </div>
+          </div>
 
-      <TextField data-testid={TESTID.machines.search} type="search" aria-label={t("machines.pairs.search")} placeholder={t("machines.pairs.search")} value={screen.query} onChange={(event) => screen.setQuery(event.target.value)} clearable onClear={() => screen.setQuery("")} />
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="min-w-0 flex-1 basis-44">
+              <TextField
+                data-testid={TESTID.machines.search}
+                type="search"
+                size="sm"
+                aria-label={t("machines.pairs.search")}
+                placeholder={t("machines.pairs.search")}
+                value={screen.query}
+                onChange={(event) => screen.setQuery(event.target.value)}
+                clearable
+                onClear={() => screen.setQuery("")}
+              />
+            </div>
+            {screen.hasMultipleSources ? (
+              <div data-testid={TESTID.machines.sourceFilter} className="max-w-full">
+                <SegmentedControl<MachineSourceFilter>
+                  aria-label={t("machines.sourceFilterLabel")}
+                  size="sm"
+                  options={MACHINE_SOURCES.map((value) => ({
+                    value,
+                    label: t(`machines.source.${value}` as MessageKey),
+                  }))}
+                  value={screen.sourceFilter}
+                  onChange={screen.setSourceFilter}
+                />
+              </div>
+            ) : null}
+            {canRefresh ? (
+              <Button
+                size="sm"
+                variant="ghost"
+                data-testid={TESTID.machines.refresh}
+                onClick={screen.reloadAll}
+              >
+                {t("machines.refreshMachines")}
+              </Button>
+            ) : null}
+          </div>
 
-      <MachinesBody screen={screen} onPair={onPair} />
+          {screen.failedGates.map((probe) => !probe.ok && (
+            <p key={probe.gate} role="alert" data-testid={TESTID.machines.gateError} className="rounded-(--aui-radius-md) border border-(--aui-border) bg-(--aui-surface) p-3 text-(length:--aui-text-13)">
+              {t("machines.gate.probeFailed", { gate: probe.gate, error: probe.error })}
+            </p>
+          ))}
 
-      <PairingsSection />
-      <HealthSection host={activeHost} hostName={activeHost.name || sources.active.where} />
-      <FleetSection />
-      <HerdrSection />
+          {hcOnline && fleetGateReason ? (
+            <p data-testid={TESTID.machines.fleetGate} className="text-(length:--aui-text-12) text-(--aui-text)">
+              {t("machines.gateUnavailable", { reason: fleetGateReason })}
+            </p>
+          ) : null}
+
+          {hcFleet.error ? (
+            <p role="alert" data-testid={TESTID.machines.fleetError} className="rounded-(--aui-radius-md) border border-(--aui-border) bg-(--aui-surface) p-3 text-(length:--aui-text-13)">
+              {t("machines.listError", { error: hcFleet.error })}
+            </p>
+          ) : null}
+
+          {screen.hcAnswer ? (
+            <p role="status" data-testid={TESTID.machines.fleetAnswer} className="rounded-(--aui-radius-md) border border-(--aui-border) bg-(--aui-surface) px-3 py-2 text-(length:--aui-text-13)">
+              {screen.hcAnswer}
+            </p>
+          ) : null}
+
+          {herdr.error ? (
+            <div role="alert" data-testid={TESTID.machines.herdrError} className="flex flex-wrap items-center justify-between gap-2 rounded-(--aui-radius-md) border border-(--aui-border) bg-(--aui-surface) p-3 text-(length:--aui-text-13)">
+              <span>{t("herdr.machines.readFailed")}. {herdr.error}</span>
+              <Button size="sm" variant="secondary" onClick={herdr.reload}>{t("herdr.machines.reread")}</Button>
+            </div>
+          ) : null}
+
+          <UnifiedMachinesTable screen={screen} onPair={onPair} onFleetRequest={setDialogRequest} />
+
+          <p className="text-(length:--aui-text-12) text-(--aui-text)">{t("machines.table.offlineFootnote")}</p>
+        </main>
+
+        {/* Sketch-A right inspector panel */}
+        <MachineRightPanel
+          selectedItem={selectedItem}
+          selectedHost={selectedHost}
+          selectedHostName={selectedHostName}
+          savedDevices={sources.saved}
+          liveHosts={sources.hosts}
+          canWriteFleet={canWriteFleet}
+          onPair={onPair}
+          onConnect={screen.connect}
+          onRetry={screen.retry}
+          onForget={screen.setForgetting}
+          onConnectHc={(m) => void screen.connectHcNow(m)}
+          onFleetRequest={setDialogRequest}
+        />
+      </div>
 
       <ConnectionDialog open={screen.pairing} onOpenChange={screen.setPairing} />
+      <MachineDialog
+        host={activeHost}
+        request={dialogRequest}
+        onClose={() => setDialogRequest(null)}
+        onDone={hcFleet.reload}
+      />
       <ConfirmGate
         open={forgetting !== null}
         onOpenChange={(open) => { if (!open) screen.setForgetting(null); }}
@@ -119,6 +328,6 @@ export function MachinesScreen() {
         danger
         onConfirm={screen.confirmForget}
       />
-    </main>
+    </div>
   );
 }

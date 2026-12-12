@@ -51,6 +51,10 @@ export const NOTIFY_DEFAULTS = {
 export const SETTINGS_KEYS = {
   /** Show the touch key row under touch-capable panes. */
   touchKeys: "s9.terminal.touchKeys",
+  /** Show the quick key bar on desktop panes (Sketch-A Settings > Terminal). */
+  desktopKeyBar: "s9.terminal.desktopKeyBar",
+  /** Open Chat view by default when selecting an agent pane (Sketch-A Settings > Terminal). */
+  chatDefaultForAgents: "s9.terminal.chatDefaultForAgents",
   /** The saved host key (gate + device) opened by default; "" means "the last one used". */
   defaultMachine: "s9.machines.default",
   /** Re-open the last connection automatically after a drop. */

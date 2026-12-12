@@ -454,13 +454,20 @@ try {
     await closeSettings();
   });
 
-  await job("S7 terminal options: size, line height, scrollback, cursor persist", async () => {
+  await job("S7 terminal options: size, line height, scrollback, cursor, chat-default and desktop key bar persist", async () => {
     await settings("#settings/terminal");
     await page.eval((sel) => [...document.querySelectorAll(`${sel} button, ${sel} [role="radio"]`)].find((el) => /5000|5,000/.test(el.innerText))?.click(), id(S.scrollback));
     await page.eval((sel) => [...document.querySelectorAll(`${sel} button, ${sel} [role="radio"]`)].find((el) => /bar/i.test(el.innerText))?.click(), id(S.cursor));
+    await page.eval((sel) => document.querySelector(`${sel} input[type="checkbox"], ${sel}`)?.click(), id(S.chatDefault));
+    await page.eval((sel) => document.querySelector(`${sel} input[type="checkbox"], ${sel}`)?.click(), id(S.desktopKeyBar));
     await delay(300);
     const keys = await page.eval(() => Object.keys(localStorage).filter((k) => k.startsWith("herdview.pref.")));
     assert.ok(keys.length >= 2, `terminal prefs were written: ${keys}`);
+    assert.equal(await prefOf(page, "s9.terminal.chatDefaultForAgents"), "true", "chat default persisted");
+    assert.equal(await prefOf(page, "s9.terminal.desktopKeyBar"), "false", "desktop key bar persisted");
+    // Restore defaults so Workbench key-bar tests still see it on.
+    await page.eval((sel) => document.querySelector(`${sel} input[type="checkbox"], ${sel}`)?.click(), id(S.chatDefault));
+    await page.eval((sel) => document.querySelector(`${sel} input[type="checkbox"], ${sel}`)?.click(), id(S.desktopKeyBar));
     await shot(page, "settings-terminal-1440-dark.png");
     await closeSettings();
   });
@@ -539,12 +546,24 @@ try {
     assert.deepEqual(after, before);
   });
 
-  // ---------- shots: phone, light and dark, every tool and the layer ----------
+  // ---------- shots: Sketch-A /settings page (ticket 05) + phone/desktop dark/light + pane tools ----------
+  const SHOTS_05 = new URL("../../../docs/specs/2026-12-12-herdview-v2-kit-first/tickets/05-shots/", import.meta.url);
+  mkdirSync(SHOTS_05, { recursive: true });
   const shotsRun = async (width, height, tag) => {
     const p = await browser.page(`${app.url}/`, { width, height });
     await p.until(() => !!document.querySelector('[data-testid="workbench-pane"]'), "pane", 15000);
     for (const scheme of ["dark", "light"]) {
       await p.eval((theme) => { localStorage.setItem("herdview.pref.s8.theme", JSON.stringify(theme)); }, scheme);
+      // Capture Sketch-A dedicated /settings page in both themes and viewports (ticket 05).
+      await p.navigate(`${app.url}/settings`);
+      await p.until((sel) => !!document.querySelector(sel), "settings page", 10000, id(S.screen));
+      await delay(400);
+      writeFileSync(new URL(`settings-${tag}-${scheme}.png`, SHOTS_05), await p.screenshot());
+      assert.equal(await p.eval(() => document.documentElement.scrollWidth > window.innerWidth + 1), false, `no horizontal overflow on /settings at ${tag} ${scheme}`);
+      const pageContrast = await contrastOf(p, id(S.screen));
+      console.log(`contrast /settings ${tag} ${scheme}: min ${pageContrast.min.toFixed(2)} over ${pageContrast.n} texts (${pageContrast.worst})`);
+      assert.ok(pageContrast.min >= 4.5, `/settings contrast ${tag} ${scheme}: ${pageContrast.min.toFixed(2)} ${pageContrast.worst}`);
+      // Overlay #settings/appearance remains functional too.
       await p.navigate(`${app.url}/#settings/appearance`);
       await p.until((sel) => !!document.querySelector(sel), "layer", 8000, id(S.layer));
       await delay(500);

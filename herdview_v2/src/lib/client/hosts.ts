@@ -257,6 +257,8 @@ export interface FleetSnapshot {
   readonly hosts: readonly HostSession[];
   readonly active: HostSession;
   readonly secondary: PaneRef | null;
+  /** True once `start()` has been called (lets first-run distinguish "pre-boot" from "booted with no machines"). */
+  readonly started: boolean;
 }
 
 /** Opens a host's transport (the `Session.connect` opener). */
@@ -271,7 +273,7 @@ export interface FleetOptions {
   localOpener?: SessionOpener;
 }
 
-const emptySnapshot = (active: HostSession): FleetSnapshot => ({ hosts: [active], active, secondary: null });
+const emptySnapshot = (active: HostSession): FleetSnapshot => ({ hosts: [active], active, secondary: null, started: false });
 
 export class Hosts {
   #entries = new Map<HostId, HostSession>();
@@ -394,7 +396,7 @@ export class Hosts {
     this.#active = active.id;
     const secondary = this.#secondary && this.#entries.has(this.#secondary.host) ? this.#secondary : null;
     this.#secondary = secondary;
-    this.#snapshot = { hosts: ordered.map((id) => this.#entries.get(id)!), active, secondary };
+    this.#snapshot = { hosts: ordered.map((id) => this.#entries.get(id)!), active, secondary, started: this.#options !== null };
     for (const listener of this.#listeners) listener();
   }
 
@@ -428,9 +430,9 @@ export class Hosts {
       this.#active = wanted;
       this.#chosen = true;
     }
+    if (!options.offline && options.localUrl !== null) this.local.connect(options.localUrl, null, options.localOpener);
     this.#emit();
     if (options.offline) return;
-    if (options.localUrl !== null) this.local.connect(options.localUrl, null, options.localOpener);
     this.list.filter((host) => host.kind === "cloud").forEach((host, index) => this.#openLater(host, (index + 1) * HOST_STAGGER_MS));
   }
 

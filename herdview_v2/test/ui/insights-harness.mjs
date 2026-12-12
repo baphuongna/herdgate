@@ -33,24 +33,43 @@ export const startInsights = (answer, scope = "act", hold = { promise: null }) =
 
 export const callsOf = (app, method) => app.tui.rpcCalls.filter((call) => call.method === method).map((call) => call.params);
 
-/** Opens /insights and one of its tabs by label. */
+const SUBVIEW_BTN = {
+  Notes: I.activityNotesBtn,
+  Milestones: I.activityMilestonesBtn,
+  Trends: I.activityTrendsBtn,
+};
+
+/** Opens /activity (or /insights which redirects to /activity) and optionally navigates into a sub-view button (Notes / Milestones / Trends). */
 export async function openInsights(browser, app, label, size = { width: 1440, height: 900 }, prepare) {
-  const page = await browser.page(`${app.url}/insights`, size);
-  if (prepare) { await page.eval(prepare); await page.navigate(`${app.url}/insights`); }
-  await page.until((sel) => !!document.querySelector(sel), "the insights screen", 15000, id(I.screen));
-  await page.until(() => document.querySelectorAll('[role="tab"]').length >= 6, "the six tabs", 10000);
-  if (label) {
-    await page.until((txt) => [...document.querySelectorAll('[role="tab"]')].some((el) => el.innerText.trim() === txt), `the ${label} tab`, 8000, label);
-    await page.textClick(label, '[role="tab"]');
+  const page = await browser.page(`${app.url}/activity`, size);
+  if (prepare) { await page.eval(prepare); await page.navigate(`${app.url}/activity`); }
+  await page.until((sel) => !!document.querySelector(sel), "the activity screen", 15000, id(I.screen));
+  await page.until((sel) => !!document.querySelector(sel), "the sub-view buttons", 10000, id(I.activityMore));
+  if (label && label !== "Activity") {
+    await clickTab(page, label);
     await page.until((txt) => document.querySelector('[data-testid="insights-panel"]')?.dataset.tab === txt.toLowerCase(), `the ${label} panel`, 8000, label);
   }
   return page;
 }
 
-/** Clicks a tab once the strip has drawn (after a reload the strip is not there yet). */
+/** Opens a sub-view (Notes / Milestones / Trends) via its button below the Activity timeline, or returns to Activity. */
 export async function clickTab(page, label) {
-  await page.until((txt) => [...document.querySelectorAll('[role="tab"]')].some((el) => el.innerText.trim() === txt && el.getClientRects().length > 0), `the ${label} tab`, 12000, label);
-  await page.textClick(label, '[role="tab"]');
+  if (label === "Activity") {
+    const backSel = id(I.activityBack);
+    const hasBack = await page.eval((sel) => !!document.querySelector(sel), backSel);
+    if (hasBack) await page.click(backSel);
+    await page.until((sel) => document.querySelector(sel)?.dataset.tab === "activity", "the Activity timeline", 8000, id(I.panel));
+    return;
+  }
+  const btnId = SUBVIEW_BTN[label];
+  if (!btnId) throw new Error(`unknown Activity sub-view: ${label}`);
+  // If currently inside another sub-view, go back to the timeline first.
+  const backSel = id(I.activityBack);
+  if (await page.eval((sel) => !!document.querySelector(sel), backSel)) {
+    await page.click(backSel);
+  }
+  await page.until((sel) => !!document.querySelector(sel), `the ${label} button`, 12000, id(btnId));
+  await page.click(id(btnId));
 }
 
 /** Waits for a predicate on the node's side, with the node's own error text if it never holds. */

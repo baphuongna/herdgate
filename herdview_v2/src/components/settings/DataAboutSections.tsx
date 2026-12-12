@@ -20,7 +20,7 @@ import { useT } from "@/lib/i18n";
 import { countCached, errorText, usePrefsVersion } from "@/ui/settings/shared";
 import { DiagnosticsDialog } from "./DiagnosticsDialog.tsx";
 import { openGuide, openTips } from "./GuideTips.tsx";
-import { Group } from "./settings-ui.tsx";
+import { Group, SettingBlockRow, SettingRow } from "./settings-ui.tsx";
 
 export const BUILD_VERSION: string = process.env.NEXT_PUBLIC_HV_VERSION ?? "unknown";
 
@@ -74,12 +74,14 @@ function BackupGroup({ keyCount, onExport }: { keyCount: number; onExport: () =>
   };
   return (
     <Group title={t("set4.data.backup")} hint={t("set4.data.count", { n: keyCount })}>
-      <p className="text-xs text-(--aui-muted)">{t("set4.data.exportHint")}</p>
-      <div className="flex flex-wrap gap-2">
-        <Button size="sm" variant="secondary" data-testid={TESTID.settings.dataExport} onClick={onExport}>{t("set9.export")}</Button>
-        <Button size="sm" variant="secondary" data-testid={TESTID.settings.dataImport} onClick={() => picker.current?.click()}>{t("set9.import")}</Button>
-        <input ref={picker} type="file" accept="application/json,.json" hidden onChange={(event) => void onPick(event.currentTarget)} />
-      </div>
+      <SettingBlockRow>
+        <p className="text-xs text-(--aui-text)">{t("set4.data.exportHint")}</p>
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" variant="secondary" data-testid={TESTID.settings.dataExport} onClick={onExport}>{t("set9.export")}</Button>
+          <Button size="sm" variant="secondary" data-testid={TESTID.settings.dataImport} onClick={() => picker.current?.click()}>{t("set9.import")}</Button>
+          <input ref={picker} type="file" accept="application/json,.json" hidden onChange={(event) => void onPick(event.currentTarget)} />
+        </div>
+      </SettingBlockRow>
     </Group>
   );
 }
@@ -90,12 +92,14 @@ function CleanGroup({ cached, onClear, onReset }: CleanGroupProps) {
   const { t } = useT();
   return (
     <Group title={t("set4.data.clean")}>
-      <p className="text-xs text-(--aui-muted)">{t("set4.data.cacheHint", { n: cached })}</p>
-      <div className="flex flex-wrap gap-2">
-        <Button size="sm" variant="secondary" disabled={cached === 0} onClick={onClear}>{t("set4.data.cache")}</Button>
-        <Button size="sm" variant="destructive" data-testid={TESTID.settings.dataReset} onClick={onReset}>{t("set4.data.resetAll")}</Button>
-      </div>
-      <p className="text-xs text-(--aui-muted)">{t("set4.data.resetHint")}</p>
+      <SettingBlockRow>
+        <p className="text-xs text-(--aui-text)">{t("set4.data.cacheHint", { n: cached })}</p>
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" variant="secondary" disabled={cached === 0} onClick={onClear}>{t("set4.data.cache")}</Button>
+          <Button size="sm" variant="destructive" data-testid={TESTID.settings.dataReset} onClick={onReset}>{t("set4.data.resetAll")}</Button>
+        </div>
+        <p className="text-xs text-(--aui-text)">{t("set4.data.resetHint")}</p>
+      </SettingBlockRow>
     </Group>
   );
 }
@@ -142,23 +146,31 @@ export function AboutSection() {
   return (
     <div className="flex flex-col gap-5">
       <Group title={t("set4.about.build")}>
-        <p className="text-sm"><span className="text-(--aui-muted)">{t("about.version")}: </span><code data-testid={TESTID.settings.version} className="font-mono">{BUILD_VERSION}</code></p>
-        <p className="text-sm"><span className="text-(--aui-muted)">{t("set4.about.herdview")}: </span>Herdview</p>
+        <SettingRow label={t("about.version")}>
+          <code data-testid={TESTID.settings.version} className="font-mono text-sm text-(--aui-ink)">{BUILD_VERSION}</code>
+        </SettingRow>
+        <SettingRow label={t("set4.about.herdview")}>
+          <span className="text-sm text-(--aui-ink)">Herdview</span>
+        </SettingRow>
       </Group>
       <Group title={t("set4.about.state")}>
-        <div className="flex flex-wrap items-center gap-2 text-sm">
-          <Badge>{t(status)}</Badge>
-          {state.hello ? <Badge>{state.hello.scope === "act" ? t("set4.about.scopeAct") : t("set4.about.scopeRead")}</Badge> : null}
-          {(state.hello?.backends ?? []).map((backend) => <Badge key={backend.backend}>{t("set4.about.backend", { name: backend.backend })}: {backend.online ? t("set4.about.backendOn") : t("set4.about.backendOff")}</Badge>)}
-        </div>
+        <SettingBlockRow>
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <Badge>{t(status)}</Badge>
+            {state.hello ? <Badge>{state.hello.scope === "act" ? t("set4.about.scopeAct") : t("set4.about.scopeRead")}</Badge> : null}
+            {(state.hello?.backends ?? []).map((backend) => <Badge key={backend.backend}>{t("set4.about.backend", { name: backend.backend })}: {backend.online ? t("set4.about.backendOn") : t("set4.about.backendOff")}</Badge>)}
+          </div>
+        </SettingBlockRow>
       </Group>
       <Group title={t("set4.about.tools")}>
-        <p className="text-xs text-(--aui-muted)">{t("set4.about.diagnosticsHint")}</p>
-        <div className="flex flex-wrap gap-2">
-          <Button size="sm" variant="secondary" data-testid={TESTID.settings.diagnosticsOpen} onClick={() => setDiagnostics(true)}>{t("set4.about.openDiagnostics")}</Button>
-          <Button size="sm" variant="secondary" onClick={openGuide}>{t("setup.reopen")}</Button>
-          <Button size="sm" variant="secondary" onClick={openTips}>{t("tips.show")}</Button>
-        </div>
+        <SettingBlockRow>
+          <p className="text-xs text-(--aui-text)">{t("set4.about.diagnosticsHint")}</p>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" variant="secondary" data-testid={TESTID.settings.diagnosticsOpen} onClick={() => setDiagnostics(true)}>{t("set4.about.openDiagnostics")}</Button>
+            <Button size="sm" variant="secondary" onClick={openGuide}>{t("setup.reopen")}</Button>
+            <Button size="sm" variant="secondary" onClick={openTips}>{t("tips.show")}</Button>
+          </div>
+        </SettingBlockRow>
       </Group>
       <DiagnosticsDialog open={diagnostics} onOpenChange={setDiagnostics} />
     </div>

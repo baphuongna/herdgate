@@ -9,12 +9,14 @@ import { TESTID } from "../../scripts/testids.ts";
 import { agentsApp, clickText, count, DESKTOP, id, PHONE, R1, R2, SHOTS, text, theme, typeInto, waitFor } from "./agents-harness.mjs";
 
 const A = TESTID.agents;
+const I = TESTID.insights;
 const stack = await agentsApp();
 const browser = await firefox();
 try {
-  const page = await browser.page(`${stack.url}/agents`, DESKTOP, { firstRun: true });
+  const page = await browser.page(`${stack.url}/activity`, DESKTOP, { firstRun: true });
+  await waitFor(page, id(I.activityMore));
   assert.equal(stack.calls.filter((call) => call.method === "agents.review").length, 0, "the index is not read before the section opens");
-  await clickText(page, "Requests to review", id(A.modes));
+  await clickText(page, "Requests to review", id(I.activityMore));
   await waitFor(page, id(A.reviewRow));
   assert.equal(await count(page, id(A.reviewRow)), 2, "one row per request");
   const groups = await page.eval((s) => [...document.querySelectorAll(s)].map((el) => el.getAttribute("data-kind")), id(A.reviewGroup));
@@ -35,8 +37,9 @@ try {
     await delay(200);
     writeFileSync(new URL(`review-queue-1440-${mode}.png`, SHOTS), await page.screenshot());
   }
-  const phone = await browser.page(`${stack.url}/agents`, PHONE);
-  await clickText(phone, "Requests to review", id(A.modes));
+  const phone = await browser.page(`${stack.url}/activity`, PHONE);
+  await waitFor(phone, id(I.activityMore));
+  await clickText(phone, "Requests to review", id(I.activityMore));
   await waitFor(phone, id(A.reviewRow));
   assert.equal(await phone.eval(() => document.documentElement.scrollWidth <= window.innerWidth), true, "no sideways scroll at 390");
   for (const mode of ["dark", "light"]) {

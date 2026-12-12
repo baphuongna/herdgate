@@ -40,6 +40,8 @@ try {
   await waitFor(page, id(M.herdrRow));
   await waitFor(page, `${id(M.fleetRow)}[data-name=rohan]`);
   await waitFor(page, id(M.health));
+  await page.eval((s) => document.querySelector(s)?.click(), id(M.healthDetailsToggle));
+  await waitFor(page, id(M.healthRows));
   await delay(800);
   for (const mode of ["dark", "light"]) {
     await theme(page, mode); await delay(250);

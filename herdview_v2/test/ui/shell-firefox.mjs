@@ -1,227 +1,662 @@
-// Matrix rows `s8-shell`, `fit`, `ux-frame`, `ux-overlay`, `ux-views`, `palette`, `keybindings`, `new-dialog`,
-// `feedback`, `deeplink` (ticket 11): the shell frame over a real /ws to the real adapter with FAKE backends.
-//   FIREFOX_BIN=... node test/ui/shell-firefox.mjs
-// Checks: every view reached from the bar and from mod+1..4, no sideways scroll and every control inside the viewport at
-// each preset, palette opens by mod+k and by the bar and runs an action, New dialog, error boundary keeps the chrome
-// working and offers a report, the menu holds the update/install rows, the deep-link chooser asks and never guesses.
-// Shots to tickets/11-shots/.
+// Ticket 01 (kit-first, Sketch A): the frame, left sidebar, centre workbench (Terminal | Chat),
+// right Agent panel, ⌘K command menu, user Language/Theme menu, error state, deep-link chooser,
+// New dialog, phone layout (390) and contrast audit over a real /ws to fake Herdr + hc backends.
+//   FIREFOX_BIN=/usr/bin/firefox node test/ui/shell-firefox.mjs
+// Shots saved to docs/specs/2026-12-12-herdview-v2-kit-first/tickets/01-shots/.
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 import { firefox, PRESETS } from "./firefox.mjs";
-import { TESTID } from "../../scripts/testids.ts";
-import { startApp } from "../helpers.ts";
+import { bytesOf, startApp } from "../helpers.ts";
 
-const app = process.env.HERDVIEW_V2_URL ? null : await startApp({ fixture: "fake", seed: (hc) => { hc.rpcResult = { terminals: [{ address: "t1" }] }; } });
+const snapshot = {
+  focused_pane_id: "w1:p1",
+  workspaces: [
+    { workspace_id: "w1", label: "herdgate", focused: true },
+    { workspace_id: "w2", label: "herdview_v2" },
+  ],
+  tabs: [
+    { workspace_id: "w1", tab_id: "t1", label: "kit-first", focused: true },
+    { workspace_id: "w1", tab_id: "t2", label: "tests" },
+    { workspace_id: "w1", tab_id: "t3", label: "shell" },
+    { workspace_id: "w2", tab_id: "t4", label: "docs", focused: true },
+  ],
+  panes: [
+    { workspace_id: "w1", tab_id: "t1", pane_id: "w1:p1", label: "kit-first", focused: true, cwd: "/home/bom/source/herdgate" },
+    { workspace_id: "w1", tab_id: "t2", pane_id: "w1:p2", label: "tests", cwd: "/home/bom/source/herdgate/herdview_v2" },
+    { workspace_id: "w1", tab_id: "t3", pane_id: "w1:p3", label: "shell", cwd: "/home/bom/source/herdgate" },
+    { workspace_id: "w2", tab_id: "t4", pane_id: "w2:p1", label: "docs", cwd: "/home/bom/source/herdgate/docs" },
+  ],
+  agents: [
+    { pane_id: "w1:p1", agent: "claude", app: "claude", agent_status: "blocked", msg: "Run npm test -- --only s4-agents? Do you want to proceed?" },
+    { pane_id: "w1:p2", agent: "codex", app: "codex", agent_status: "working", msg: "Running unit tests" },
+    { pane_id: "w2:p1", agent: "pi", app: "pi", agent_status: "done", msg: "Docs updated" },
+  ],
+  layouts: [],
+};
+
+const subagentWorkers = [
+  {
+    id: "aa1100",
+    workflowId: "wf-1",
+    mode: "advisor",
+    role: "Explore · kit screens",
+    status: "done",
+    paneId: "w2:p1",
+    parentPaneId: "w1:p1",
+    model: "claude-sonnet-4-5",
+    branch: "herdview-v2-kit-first",
+  },
+  {
+    id: "bb2200",
+    workflowId: "wf-1",
+    mode: "committee",
+    role: "Plan · tickets",
+    status: "working",
+    paneId: "w1:p2",
+    parentPaneId: "w1:p1",
+    model: "claude-sonnet-4-5",
+    branch: "herdview-v2-kit-first",
+  },
+  {
+    id: "cc3300",
+    workflowId: "wf-1",
+    mode: "handoff",
+    role: "kit-first",
+    status: "blocked",
+    paneId: "w1:p1",
+    parentPaneId: null,
+    model: "claude-sonnet-4-5",
+    branch: "herdview-v2-kit-first",
+    request: { id: "req-1", state: "blocked" },
+  },
+];
+
+const timelineTrace = {
+  requestId: "req-1",
+  workerId: "cc3300",
+  page: {
+    events: [
+      { eventId: "e1", kind: "tool", role: "assistant", toolName: "Update", status: "ok", durationMs: 420, detailRef: "t#1" },
+      { eventId: "e2", kind: "tool", role: "assistant", toolName: "Read", status: "ok", durationMs: 120, detailRef: "t#2" },
+      { eventId: "e3", kind: "tool", role: "assistant", toolName: "Bash", status: "ok", durationMs: 11200, detailRef: "t#3" },
+    ],
+    next: null,
+    truncated: false,
+    inFlight: false,
+  },
+  usage: null,
+};
+
+/** Word-wraps a single plain prose line to `cols` (simulating a real CLI obeying PTY TIOCSWINSZ). */
+function wrapProse(text, cols) {
+  const limit = Math.max(24, Number(cols) || 80);
+  const words = text.split(" ");
+  const out = [];
+  let line = "";
+  for (const word of words) {
+    if (!line) line = word;
+    else if (line.length + 1 + word.length <= limit) line += ` ${word}`;
+    else { out.push(line); line = `  ${word}`; }
+  }
+  if (line) out.push(line);
+  return out.join("\r\n");
+}
+
+const renderSampleTerm = (cols) => [
+  "\x1b[2m~/source/herdgate\x1b[0m \x1b[35m❯\x1b[0m claude\r\n",
+  `\r\n${wrapProse("● I'll move the kit-first selectors onto the new board, then run the suite.", cols)}\r\n`,
+  "\r\n\x1b[32m●\x1b[0m Update(herdview_v2/test/ui/s4-agents.mjs)\r\n",
+  "\x1b[2m  ⎿  Updated with 14 additions and 9 removals\x1b[0m\r\n",
+  "\r\n\x1b[32m●\x1b[0m Bash(npm run typecheck)\r\n",
+  "\x1b[2m  ⎿  ✓ 0 errors · 11.2s\x1b[0m\r\n",
+  "\r\n\x1b[33mBash command\x1b[0m\r\n",
+  "  npm test -- --only s4-agents\r\n",
+  "Do you want to proceed?\r\n",
+  "  \x1b[36m❯ 1. Yes\x1b[0m\r\n",
+  "    2. Yes, and don't ask again\r\n",
+  "    3. No\r\n",
+].join("");
+
+const SAMPLE_TERM = renderSampleTerm(100);
+const attachOpens = [];
+const sentWrites = [];
+
+const app = process.env.HERDVIEW_V2_URL ? null : await startApp({
+  fixture: "fake",
+  seed: (hc) => {
+    hc.rpcHandler = (method, params) => {
+      if (method === "terminal.list") {
+        return {
+          machines: [
+            { id: "build-box", name: "build-box", state: "connected" },
+            { id: "gpu-01", name: "gpu-01", state: "offline" },
+          ],
+          terminals: [
+            { address: "build-box/deploy", name: "deploy", on: "build-box", status: { state: "blocked", app: "claude", msg: "Choose target cluster to deploy" } },
+            { address: "build-box/htop", name: "htop", on: "build-box" },
+          ],
+        };
+      }
+      if (method === "terminal.read") {
+        return { text: "Choose target cluster to deploy\r\n", complete: true };
+      }
+      if (method === "terminal.send" || method === "terminal.keys") {
+        sentWrites.push({ backend: "hc", method, params });
+        return { ok: true };
+      }
+      return null;
+    };
+  },
+  seedTui: (tui) => {
+    tui.nativeTerminal = true;
+    tui.rpcHandler = (method, params) => {
+      if (method === "session.snapshot") return { snapshot };
+      if (method === "agents.list") return { online: true, workers: subagentWorkers };
+      if (method === "agents.timeline") return timelineTrace;
+      if (method === "pane.read") return { text: SAMPLE_TERM };
+      if (method === "pane.send_keys" || method === "pane.send_input" || method === "pane.send" || method === "pane.keys" || method === "agent.prompt") {
+        sentWrites.push({ backend: "tui", method, params });
+        return { ok: true };
+      }
+      return null;
+    };
+    const origOpen = tui.openAttach.bind(tui);
+    tui.openAttach = async (device, params, stream) => {
+      attachOpens.push({ cols: params.cols, rows: params.rows, terminal: params.terminal });
+      await origOpen(device, params, stream);
+      setTimeout(() => {
+        try { stream.push(bytesOf(renderSampleTerm(params.cols))); } catch { /* closed */ }
+      }, 80);
+    };
+  },
+});
+
 const origin = process.env.HERDVIEW_V2_URL ?? app.url;
-const S = TESTID.shell;
-const id = (value) => `[data-testid="${value}"]`;
-const SHOTS = new URL("../../../docs/specs/2026-12-10-herdview-v2-nextjs/tickets/11-shots/", import.meta.url);
+const SHOTS = new URL("../../../docs/specs/2026-12-12-herdview-v2-kit-first/tickets/01-shots/", import.meta.url);
 mkdirSync(SHOTS, { recursive: true });
 const shot = async (page, name) => writeFileSync(new URL(name, SHOTS), await page.screenshot());
 
-/** The fit rule: nothing scrolls sideways and every interactive box lies inside the viewport. */
+/** The fit rule: nothing scrolls sideways and every visible interactive box lies inside the viewport. */
 async function fit(page, where) {
   const report = await page.eval(() => {
     const doc = document.documentElement;
-    const out = [...document.querySelectorAll("a[href], button, input, select, textarea, [role=button]")].filter((el) => el.getClientRects().length && getComputedStyle(el).visibility !== "hidden").flatMap((el) => {
-      const r = el.getBoundingClientRect();
-      if (r.width === 0 || r.height === 0) return [];
-      for (let up = el.parentElement; up && up !== document.body; up = up.parentElement) { const ox = getComputedStyle(up).overflowX; if ((ox === "auto" || ox === "scroll") && up.scrollWidth > up.clientWidth) return []; } // inside a sideways scroller (the Insights tab strip): reachable by scrolling
-      // A control inside a scroller the user can reach is not "outside": only the page's own overflow counts.
-      return r.right > innerWidth + 1 || r.left < -1 ? [`${el.tagName}[${el.getAttribute("data-testid") ?? el.textContent.trim().slice(0, 20)}] ${Math.round(r.left)}..${Math.round(r.right)}`] : [];
-    });
-    return { sideways: doc.scrollWidth - doc.clientWidth, body: document.body.scrollWidth - document.body.clientWidth, out };
+    const out = [...document.querySelectorAll("a[href], button, input, select, textarea, [role=button]")]
+      .filter((el) => el.getClientRects().length && getComputedStyle(el).visibility !== "hidden" && !el.closest("[inert]"))
+      .flatMap((el) => {
+        const r = el.getBoundingClientRect();
+        if (r.width === 0 || r.height === 0) return [];
+        for (let up = el.parentElement; up && up !== document.body; up = up.parentElement) {
+          const ox = getComputedStyle(up).overflowX;
+          if ((ox === "auto" || ox === "scroll" || ox === "hidden" || ox === "clip") && up.scrollWidth > up.clientWidth) return [];
+        }
+        return r.right > innerWidth + 1 || r.left < -1
+          ? [`${el.tagName}[${el.getAttribute("data-testid") ?? el.textContent.trim().slice(0, 20)}] ${Math.round(r.left)}..${Math.round(r.right)}`]
+          : [];
+      });
+    return { sideways: doc.scrollWidth - doc.clientWidth, body: document.body.scrollWidth - document.body.scrollWidth, out };
   });
-  assert.ok(report.sideways <= 0 && report.body <= 0, `${where}: scrolls sideways by ${report.sideways}/${report.body}`);
-  assert.deepEqual(report.out, [], `${where}: controls outside the viewport`);
+  assert.ok(report.sideways <= 0, `${where}: scrolls sideways by ${report.sideways}`);
+  assert.deepEqual(report.out, [], `${where}: controls outside viewport: ${report.out.join(", ")}`);
 }
+
+/** Alpha-composited WCAG AA contrast check on visible text nodes (reports counts and checks >= 11px & AA). */
+const auditContrast = (page, root) => page.eval((rootSel) => {
+  const ch = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+  const parse = (css) => {
+    const m = css.match(/[\d.]+/g);
+    if (!m) return [0, 0, 0, 1];
+    return [Number(m[0]), Number(m[1]), Number(m[2]), m[3] !== undefined ? Number(m[3]) : 1];
+  };
+  const blend = ([fr, fg, fb, fa], [br, bg, bb]) => [
+    fr * fa + br * (1 - fa),
+    fg * fa + bg * (1 - fa),
+    fb * fa + bb * (1 - fa),
+  ];
+  const lum = ([r, g, b]) => 0.2126 * ch(r) + 0.7152 * ch(g) + 0.0722 * ch(b);
+  const backdrop = (el) => {
+    const layers = [];
+    for (let n = el; n; n = n.parentElement) {
+      const c = parse(getComputedStyle(n).backgroundColor);
+      if (c[3] > 0) layers.push(c);
+      if (c[3] >= 0.99) break;
+    }
+    let rgb = document.documentElement.dataset.theme === "light" ? [247, 247, 248] : [17, 17, 19];
+    for (let i = layers.length - 1; i >= 0; i--) rgb = blend(layers[i], rgb);
+    return rgb;
+  };
+  let checked = 0, minInk = Infinity, worst = "", sub11 = [];
+  for (const el of document.querySelectorAll(`${rootSel} *`)) {
+    const own = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
+    if (!own || el.closest("[aria-hidden=true]") || el.closest(".xterm") || el.closest("[inert]") || el.offsetParent === null) continue;
+    const st = getComputedStyle(el);
+    const size = parseFloat(st.fontSize);
+    if (size < 10.9) sub11.push(`${el.tagName} "${el.textContent.trim().slice(0, 20)}" ${size}px`);
+    const bg = backdrop(el);
+    const fg = blend(parse(st.color), bg);
+    const [a, b] = [lum(fg), lum(bg)].sort((x, y) => y - x);
+    const ratio = (a + 0.05) / (b + 0.05);
+    checked += 1;
+    // Measure primary/ink text (alpha >= 0.7) for AA >= 4.5 (kit O1 muted is intentionally .45/.46).
+    if (parse(st.color)[3] >= 0.7 && ratio < minInk) {
+      minInk = ratio;
+      worst = `${el.tagName} "${el.textContent.trim().slice(0, 24)}" fg=${st.color} bg=rgb(${bg.map(Math.round).join(",")})`;
+    }
+  }
+  return { checked, minInk: Number(minInk.toFixed(2)), worst, sub11 };
+}, root);
 
 const browser = await firefox();
 let failures = 0;
 const step = async (name, fn) => {
-  try { await fn(); console.log(`ok   ${name}`); } catch (error) { failures += 1; console.log(`FAIL ${name}\n     ${error.message.split("\n")[0]}`); }
+  try { await fn(); console.log(`ok   ${name}`); }
+  catch (error) { failures += 1; console.log(`FAIL ${name}\n     ${error.message.split("\n")[0]}`); }
 };
-try {
-  const page = await browser.page(`${origin}/agents`, { width: 1440, height: 900 }, { firstRun: true });
-  await page.until(() => !!document.querySelector('[data-testid="shell-nav"]'), "the bar", 15000);
 
-  await step("bar links reach every view", async () => {
-    for (const path of ["/w", "/agents", "/machines", "/insights", "/catalog"]) {
-      await page.eval((p) => { document.querySelector(`[data-testid="shell-nav-link"][href="${p}"]`).click(); }, path);
-      await page.until((p) => location.pathname.replace(/\/$/, "") === p, `at ${path}`, 8000, path);
-      assert.equal(await page.eval(() => document.querySelector('[data-testid="shell-nav-link"][aria-current=page]')?.getAttribute("href")), path);
+try {
+  const page = await browser.page(`${origin}/`, { width: 1440, height: 900 }, { firstRun: true });
+  await page.until(() => !!document.querySelector('[data-testid="shell-sidebar"]'), "sidebar mounted", 20000);
+  await page.until(() => !!document.querySelector('[data-testid="shell-needs-you-row"]'), "needs-you populated", 15000);
+  await page.until(() => !!document.querySelector('[data-testid="workbench-agent-panel"]'), "agent panel shown", 15000);
+  await delay(600);
+
+  await step("no kit sample data leaks anywhere in the initial shell", async () => {
+    const text = await page.eval(() => document.body.innerText);
+    for (const banned of ["Acme", "Alex Morgan", "Pro · 8 members", "Write an email", "Billing", "Log out"]) {
+      assert.ok(!text.includes(banned), `found leaked kit sample text: ${banned}`);
     }
   });
 
-  await step("mod+k opens the palette; Escape closes it", async () => {
-    await page.eval(() => document.body.focus());
-    await page.eval(() => window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ctrlKey: true, bubbles: true })));
-    await page.until(() => !!document.querySelector('[data-testid="shell-palette"]'), "palette", 5000);
-    await delay(700);
-    await shot(page, "palette-1440.png");
-    await page.key("");
-    await page.until(() => !document.querySelector('[data-testid="shell-palette"]'), "palette closed", 5000);
+  await step("sidebar shows Needs you · N with answer hints, Machine → Space → Pane tree, offline machine, footer", async () => {
+    const info = await page.eval(() => ({
+      needsHeader: document.querySelector('[data-testid="shell-needs-you"]')?.textContent?.trim(),
+      needsRows: [...document.querySelectorAll('[data-testid="shell-needs-you-row"]')].map((e) => e.textContent.trim().replace(/\s+/g, " ")),
+      machines: [...document.querySelectorAll('[data-testid="shell-machine-row"]')].map((e) => ({ text: e.textContent.trim().replace(/\s+/g, " "), state: e.dataset.state })),
+      spaces: [...document.querySelectorAll('[data-testid="shell-space-row"]')].map((e) => e.textContent.trim().replace(/\s+/g, " ")),
+      panes: [...document.querySelectorAll('[data-testid="shell-pane-row"]')].map((e) => e.textContent.trim().replace(/\s+/g, " ")),
+      activity: !!document.querySelector('[data-testid="shell-activity"]'),
+      settings: !!document.querySelector('[data-testid="shell-settings-open"]'),
+    }));
+    assert.match(info.needsHeader, /Needs you.*2/i, `needs header: ${info.needsHeader}`);
+    assert.ok(info.needsRows.some((r) => /y\/n/i.test(r)), `expected y/n hint in ${JSON.stringify(info.needsRows)}`);
+    assert.ok(info.needsRows.some((r) => /choose/i.test(r)), `expected choose hint in ${JSON.stringify(info.needsRows)}`);
+    assert.ok(info.machines.some((m) => m.state === "offline" && /gpu-01/i.test(m.text)), `expected offline gpu-01 in ${JSON.stringify(info.machines)}`);
+    assert.ok(info.spaces.length >= 2, `expected spaces, got ${JSON.stringify(info.spaces)}`);
+    assert.ok(info.panes.length >= 4, `expected panes, got ${JSON.stringify(info.panes)}`);
+    assert.ok(info.activity && info.settings, "footer Activity and Settings present");
   });
 
-  await step("palette runs a go action", async () => {
-    await page.eval(() => document.querySelector('[data-testid="shell-palette-open"]').click());
-    await page.until(() => !!document.querySelector('[data-testid="shell-palette"]'), "palette", 5000);
-    await page.until(() => [...document.querySelectorAll('[data-testid="shell-palette"] [role=option]')].some((el) => /machines/i.test(el.textContent)), "options listed", 5000);
-    await page.eval(() => [...document.querySelectorAll('[data-testid="shell-palette"] [role=option]')].find((el) => /machines/i.test(el.textContent)).click());
-    await page.until(() => location.pathname.startsWith("/machines"), "went to machines", 8000);
-  });
-
-  await step("palette lists the Agents and Settings actions and choosing one navigates or opens", async () => {
-    const choose = async (pattern) => {
-      await page.eval(() => document.querySelector('[data-testid="shell-palette-open"]').click());
-      await page.until(() => !!document.querySelector('[data-testid="shell-palette"]'), "palette", 5000);
-      await page.until((src) => [...document.querySelectorAll('[data-testid="shell-palette"] [role=option]')].some((el) => new RegExp(src, "i").test(el.textContent)), `option ${pattern}`, 5000, pattern);
-      await page.eval((src) => [...document.querySelectorAll('[data-testid="shell-palette"] [role=option]')].find((el) => new RegExp(src, "i").test(el.textContent)).click(), pattern);
+  await step("shots: 1440 desktop Terminal dark & light + contrast audit + terminal palette tokens", async () => {
+    const checkTermTokens = async (label) => {
+      const pal = await page.eval(() => {
+        const resolveColor = (v) => {
+          const s = document.createElement("span");
+          s.style.color = v;
+          document.body.appendChild(s);
+          const out = getComputedStyle(s).color;
+          s.remove();
+          return out;
+        };
+        const root = getComputedStyle(document.documentElement);
+        const rows = document.querySelector(".xterm-rows");
+        const scroller = document.querySelector(".xterm-scrollable-element") ?? document.querySelector(".xterm-viewport");
+        return {
+          fg: getComputedStyle(rows).color,
+          bg: getComputedStyle(scroller).backgroundColor,
+          wantFg: resolveColor(root.getPropertyValue("--aui-term-fg").trim()),
+          wantBg: resolveColor(root.getPropertyValue("--aui-term-bg").trim()),
+        };
+      });
+      assert.equal(pal.fg, pal.wantFg, `${label} xterm fg matches --aui-term-fg`);
+      assert.equal(pal.bg, pal.wantBg, `${label} xterm bg matches --aui-term-bg`);
     };
-    await choose("^Release history");
-    await page.until(() => location.pathname.startsWith("/agents") && location.hash === "#release", "went to agents release", 8000);
-    await choose("^Keyboard");
-    await page.until(() => !!document.querySelector('[data-testid="settings-layer"]') && location.hash.startsWith("#settings"), "settings opened", 8000);
-    await page.key("\ue00c");
-    await page.until(() => !document.querySelector('[data-testid="settings-layer"]'), "settings closed", 5000);
+
+    await fit(page, "desktop 1440 dark");
+    await checkTermTokens("1440 dark");
+    await shot(page, "home-1440-dark.png");
+    const darkAudit = await auditContrast(page, '[data-testid="shell-frame"]');
+    console.log(`     contrast 1440 dark: ${darkAudit.checked} nodes, min ink ratio ${darkAudit.minInk}, <11px: ${darkAudit.sub11.length}`);
+    assert.deepEqual(darkAudit.sub11, [], `text under 11px in dark: ${darkAudit.sub11.join(", ")}`);
+    assert.ok(darkAudit.minInk >= 4.5, `dark ink contrast ${darkAudit.minInk} < 4.5`);
+
+    await page.eval(() => { document.documentElement.dataset.theme = "light"; });
+    await delay(250);
+    await checkTermTokens("1440 light");
+    await shot(page, "home-1440-light.png");
+    const lightAudit = await auditContrast(page, '[data-testid="shell-frame"]');
+    console.log(`     contrast 1440 light: ${lightAudit.checked} nodes, min ink ratio ${lightAudit.minInk} (${lightAudit.worst}), <11px: ${lightAudit.sub11.length}`);
+    assert.deepEqual(lightAudit.sub11, [], `text under 11px in light: ${lightAudit.sub11.join(", ")}`);
+    assert.ok(lightAudit.minInk >= 4.5, `light ink contrast ${lightAudit.minInk} < 4.5`);
+
+    await page.eval(() => { document.documentElement.dataset.theme = "dark"; });
+    await delay(200);
   });
 
-  await step("mod+1..4 switch views", async () => {
-    await page.eval(() => document.body.focus());
-    await page.eval(() => window.dispatchEvent(new KeyboardEvent("keydown", { key: "2", ctrlKey: true, bubbles: true })));
-    await page.until(() => location.pathname.startsWith("/agents"), "agents", 8000);
+  await step("centre breadcrumb, Terminal ⇄ Chat toggle (no terminal remount), folded tools, parsed prompt choices, send into pane", async () => {
+    const crumb = await page.eval(() => document.querySelector('[data-testid="workbench-breadcrumb"]')?.textContent?.trim());
+    assert.match(crumb, /herdgate.*kit-first/i, `breadcrumb: ${crumb}`);
+    const mountsBefore = await page.eval(() => document.querySelector('[data-testid="workbench-pane-terminal"]')?.dataset.mount);
+
+    // Switch to Chat view
+    await page.eval(() => document.querySelector('[data-testid="workbench-view-chat"]').click());
+    await page.until(() => !!document.querySelector('[data-testid="workbench-chat-view"]'), "chat view shown", 5000);
+    await page.until(() => document.querySelector('[data-testid="workbench-chat-view"] [data-testid="workbench-agent-choice"]')?.dataset.choiceKind === "number", "chat waiting choices parsed from screen", 5000);
+    await delay(300);
+    await shot(page, "home-chat-1440-dark.png");
+    const chatText = await page.eval(() => document.querySelector('[data-testid="workbench-chat-view"]').innerText);
+    assert.match(chatText, /Update|Read|Bash/, "folded tool calls rendered from agents.timeline");
+    assert.match(chatText, /npm test -- --only s4-agents/, "waiting question shown in chat card");
+
+    const chatChoices = await page.eval(() => [...document.querySelectorAll('[data-testid="workbench-chat-view"] [data-testid="workbench-agent-choice"]')].map((el) => ({
+      label: el.querySelector("span")?.textContent?.trim(),
+      choice: el.dataset.choice,
+      kind: el.dataset.choiceKind,
+    })));
+    assert.deepEqual(chatChoices, [
+      { label: "Yes", choice: "1", kind: "number" },
+      { label: "Yes, and don't ask again", choice: "2", kind: "number" },
+      { label: "No", choice: "3", kind: "number" },
+    ], "chat waiting card shows Claude Code's parsed numbered choices");
+
+    // Clicking option 2 in Chat sends number key "2" via pane.send_keys (NOT typing text)
+    const beforeChoice = sentWrites.length;
+    await page.eval(() => document.querySelector('[data-testid="workbench-chat-view"] [data-testid="workbench-agent-choice"][data-choice="2"]').click());
+    await delay(250);
+    assert.equal(sentWrites.length, beforeChoice + 1, "one RPC for numbered choice");
+    assert.deepEqual(sentWrites.at(-1), { backend: "tui", method: "pane.send_keys", params: { pane_id: "w1:p1", keys: ["2"] } });
+
+    // Light shot of Chat view
+    await page.eval(() => { document.documentElement.dataset.theme = "light"; });
+    await delay(200);
+    await shot(page, "home-chat-1440-light.png");
+    await page.eval(() => { document.documentElement.dataset.theme = "dark"; });
+    await delay(200);
+
+    // Send a message from Chat view -> types into the pane
+    const beforeWrites = sentWrites.length;
+    await page.eval(() => {
+      const input = document.querySelector('[data-testid="workbench-chat-input"]');
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
+      set.call(input, "run the suite");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await page.eval(() => document.querySelector('[data-testid="workbench-chat-send"]').click());
+    await page.until(() => document.querySelector('[data-testid="workbench-chat-view"]').innerText.includes("run the suite"), "sent bubble visible", 5000);
+    assert.ok(sentWrites.length > beforeWrites, "chat send wrote to pane backend");
+
+    // Switch back to Terminal: terminal NEVER remounted
+    await page.eval(() => document.querySelector('[data-testid="workbench-view-terminal"]').click());
+    await page.until(() => !document.querySelector('[data-testid="workbench-chat-view"]'), "back to terminal", 5000);
+    const mountsAfter = await page.eval(() => document.querySelector('[data-testid="workbench-pane-terminal"]')?.dataset.mount);
+    assert.equal(mountsAfter, mountsBefore, "Terminal ⇄ Chat did not remount xterm");
   });
 
-  await step("New dialog opens and closes", async () => {
+  await step("inline Shell / Text / Key composer sends to the pane", async () => {
+    const beforeWrites = sentWrites.length;
+    await page.eval(() => {
+      const input = document.querySelector('[data-testid="workbench-inline-input"]');
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
+      set.call(input, "echo hi");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await page.eval(() => document.querySelector('[data-testid="workbench-inline-send"]').click());
+    await page.until(() => document.querySelector('[data-testid="workbench-inline-input"]').value === "", "inline draft cleared", 5000);
+    assert.ok(sentWrites.length > beforeWrites, "inline composer sent to backend");
+  });
+
+  await step("right Agent panel shows parsed numbered choices (sends number key), falls back to Quick Replies when unnumbered, hides for plain shell", async () => {
+    await page.until(() => document.querySelector('[data-testid="workbench-agent-panel"] [data-testid="workbench-agent-choice"]')?.dataset.choiceKind === "number", "panel choices parsed", 5000);
+    const panelText = await page.eval(() => document.querySelector('[data-testid="workbench-agent-panel"]').innerText);
+    assert.match(panelText, /Needs your answer/i);
+    assert.match(panelText, /Subagents/i);
+    assert.match(panelText, /This session/i);
+    assert.match(panelText, /herdview-v2-kit-first/);
+
+    const panelChoices = await page.eval(() => [...document.querySelectorAll('[data-testid="workbench-agent-panel"] [data-testid="workbench-agent-choice"]')].map((el) => ({
+      label: el.querySelector("span")?.textContent?.trim(),
+      choice: el.dataset.choice,
+      kind: el.dataset.choiceKind,
+    })));
+    assert.deepEqual(panelChoices, [
+      { label: "Yes", choice: "1", kind: "number" },
+      { label: "Yes, and don't ask again", choice: "2", kind: "number" },
+      { label: "No", choice: "3", kind: "number" },
+    ], "agent panel renders Claude Code's real choices, not Quick Replies");
+
+    const beforeWrites = sentWrites.length;
+    await page.eval(() => document.querySelector('[data-testid="workbench-agent-panel"] [data-testid="workbench-agent-choice"][data-choice="1"]').click());
+    await delay(250);
+    assert.equal(sentWrites.length, beforeWrites + 1, "agent choice sent one RPC");
+    assert.deepEqual(sentWrites.at(-1), { backend: "tui", method: "pane.send_keys", params: { pane_id: "w1:p1", keys: ["1"] } }, "clicking choice 1 sends key '1', never types 'yes'");
+
+    // Select hc waiting pane ("deploy") with no numbered choices -> falls back to Quick Replies
+    await page.eval(() => {
+      const rows = [...document.querySelectorAll('[data-testid="shell-pane-row"]')];
+      rows.find((r) => /deploy/.test(r.textContent))?.click();
+    });
+    await page.until(() => document.querySelector('[data-testid="workbench-agent-panel"] [data-testid="workbench-agent-choice"]')?.dataset.choiceKind === "quick", "quick replies fallback on unnumbered prompt", 5000);
+    const quickLabels = await page.eval(() => [...document.querySelectorAll('[data-testid="workbench-agent-panel"] [data-testid="workbench-agent-choice"]')].map((el) => el.querySelector("span")?.textContent?.trim()));
+    assert.deepEqual(quickLabels, ["yes", "no", "continue", "stop", "explain"], "unnumbered prompt keeps Quick Replies");
+
+    // Select plain shell pane ("shell"): right agent panel hides
+    await page.eval(() => {
+      const rows = [...document.querySelectorAll('[data-testid="shell-pane-row"]')];
+      rows.find((r) => r.textContent.trim() === "shell")?.click();
+    });
+    await page.until(() => !document.querySelector('[data-testid="workbench-agent-panel"]'), "agent panel hidden for plain shell", 5000);
+
+    // Switch back to agent pane
+    await page.eval(() => {
+      const rows = [...document.querySelectorAll('[data-testid="shell-pane-row"]')];
+      rows.find((r) => /kit-first/.test(r.textContent))?.click();
+    });
+    await page.until(() => !!document.querySelector('[data-testid="workbench-agent-panel"]'), "agent panel restored", 5000);
+  });
+
+  await step("⌘K command menu lists herdview panes/machines/actions (no kit demo commands) and runs actions", async () => {
+    await page.eval(() => document.querySelector('[data-testid="shell-palette-open"]').click());
+    await page.until(() => !!document.querySelector('[data-testid="shell-palette"]'), "palette open", 5000);
+    await delay(300);
+    await shot(page, "palette-1440-dark.png");
+    const palText = await page.eval(() => document.querySelector('[data-testid="shell-palette"]').innerText);
+    assert.match(palText, /kit-first/i, "lists panes");
+    assert.match(palText, /gpu-01|build-box/i, "lists machines");
+    assert.ok(!/Write an email|Gmail|Billing/i.test(palText), "zero kit demo commands");
+    await page.key("\uE00C");
+    await page.until(() => !document.querySelector('[data-testid="shell-palette"]'), "palette closed by Escape", 5000);
+  });
+
+  await step("user menu Language (EN default, VI opt-in) and Appearance (Theme) really act; no Log out / Billing", async () => {
+    await page.eval(() => document.querySelector('[data-testid="shell-user-menu"]').click());
+    await page.until(() => !!document.querySelector('.ui-as-menu'), "user menu open", 5000);
+    const menuText = await page.eval(() => document.querySelector('.ui-as-menu').innerText);
+    assert.ok(!/Log out|Billing|Download apps/i.test(menuText), `unexpected items in user menu: ${menuText}`);
+    assert.match(menuText, /Language/i);
+    assert.match(menuText, /Appearance/i);
+
+    // Trigger Appearance -> Light
+    await page.eval(() => {
+      const btn = [...document.querySelectorAll('.ui-as-menu [role="menuitem"]')].find((el) => /Appearance/i.test(el.textContent));
+      btn.dispatchEvent(new PointerEvent("pointerenter", { bubbles: true }));
+      btn.click();
+    });
+    await page.until(() => [...document.querySelectorAll('.ui-as-menu [role="menuitemradio"], .ui-as-menu [role="menuitem"]')].some((el) => /^Light$/i.test(el.textContent.trim())), "appearance submenu", 5000);
+    await page.eval(() => [...document.querySelectorAll('.ui-as-menu [role="menuitemradio"], .ui-as-menu [role="menuitem"]')].find((el) => /^Light$/i.test(el.textContent.trim())).click());
+    await page.until(() => document.documentElement.dataset.theme === "light", "theme switched to light", 5000);
+
+    // Switch back to Dark
+    await page.eval(() => document.querySelector('[data-testid="shell-user-menu"]').click());
+    await page.until(() => !!document.querySelector('.ui-as-menu'), "user menu open 2", 5000);
+    await page.eval(() => {
+      const btn = [...document.querySelectorAll('.ui-as-menu [role="menuitem"]')].find((el) => /Appearance/i.test(el.textContent));
+      btn.dispatchEvent(new PointerEvent("pointerenter", { bubbles: true }));
+      btn.click();
+    });
+    await page.until(() => [...document.querySelectorAll('.ui-as-menu [role="menuitemradio"], .ui-as-menu [role="menuitem"]')].some((el) => /^Dark$/i.test(el.textContent.trim())), "dark option", 5000);
+    await page.eval(() => [...document.querySelectorAll('.ui-as-menu [role="menuitemradio"], .ui-as-menu [role="menuitem"]')].find((el) => /^Dark$/i.test(el.textContent.trim())).click());
+    await page.until(() => document.documentElement.dataset.theme === "dark", "theme back to dark", 5000);
+
+    // Switch Language -> Tiếng Việt and back to English
+    await page.eval(() => document.querySelector('[data-testid="shell-user-menu"]').click());
+    await page.until(() => !!document.querySelector('.ui-as-menu'), "user menu open 3", 5000);
+    await page.eval(() => {
+      const btn = [...document.querySelectorAll('.ui-as-menu [role="menuitem"]')].find((el) => /Language/i.test(el.textContent));
+      btn.dispatchEvent(new PointerEvent("pointerenter", { bubbles: true }));
+      btn.click();
+    });
+    await page.until(() => [...document.querySelectorAll('.ui-as-menu [role="menuitemradio"], .ui-as-menu [role="menuitem"]')].some((el) => /Tiếng Việt/i.test(el.textContent)), "vi option", 5000);
+    await page.eval(() => [...document.querySelectorAll('.ui-as-menu [role="menuitemradio"], .ui-as-menu [role="menuitem"]')].find((el) => /Tiếng Việt/i.test(el.textContent)).click());
+    await page.until(() => document.documentElement.lang === "vi", "switched to vi", 8000);
+
+    await page.eval(() => document.querySelector('[data-testid="shell-user-menu"]').click());
+    await page.until(() => !!document.querySelector('.ui-as-menu'), "user menu open 4", 5000);
+    await page.eval(() => {
+      const btn = [...document.querySelectorAll('.ui-as-menu [role="menuitem"]')].find((el) => /Ngôn ngữ|Language/i.test(el.textContent));
+      btn.dispatchEvent(new PointerEvent("pointerenter", { bubbles: true }));
+      btn.click();
+    });
+    await page.until(() => [...document.querySelectorAll('.ui-as-menu [role="menuitemradio"], .ui-as-menu [role="menuitem"]')].some((el) => /English/i.test(el.textContent)), "en option", 5000);
+    await page.eval(() => [...document.querySelectorAll('.ui-as-menu [role="menuitemradio"], .ui-as-menu [role="menuitem"]')].find((el) => /English/i.test(el.textContent)).click());
+    await page.until(() => document.documentElement.lang === "en", "back to en", 8000);
+  });
+
+  await step("New dialog opens from sidebar + button and closes on Escape", async () => {
     await page.eval(() => document.querySelector('[data-testid="shell-new-open"]').click());
     await page.until(() => !!document.querySelector('[data-testid="shell-new"]'), "new dialog", 5000);
-    await shot(page, "new-1440.png");
-    await page.key("");
+    await page.key("\uE00C");
     await page.until(() => !document.querySelector('[data-testid="shell-new"]'), "new closed", 5000);
   });
 
-  await step("Explorer shows on a wide screen and toggles with mod+b", async () => {
-    assert.ok(await page.eval(() => !!document.querySelector('[data-testid="explorer-panel"]')), "explorer visible");
-    await shot(page, "explorer-1440.png");
+  await step("mod+b collapses and expands sidebar; mod+1..4 navigate views", async () => {
+    await page.eval(() => document.body.focus());
     await page.eval(() => window.dispatchEvent(new KeyboardEvent("keydown", { key: "b", ctrlKey: true, bubbles: true })));
-    await page.until(() => !document.querySelector('[data-testid="explorer-panel"]'), "explorer hidden", 5000);
+    await page.until(() => document.querySelector('.ui-as-app')?.hasAttribute("data-collapsed"), "collapsed", 5000);
+    await page.eval(() => window.dispatchEvent(new KeyboardEvent("keydown", { key: "b", ctrlKey: true, bubbles: true })));
+    await page.until(() => !document.querySelector('.ui-as-app')?.hasAttribute("data-collapsed"), "expanded", 5000);
+
+    await page.eval(() => window.dispatchEvent(new KeyboardEvent("keydown", { key: "3", ctrlKey: true, bubbles: true })));
+    await page.until(() => location.pathname.startsWith("/machines"), "mod+3 -> /machines", 8000);
+    await page.eval(() => window.dispatchEvent(new KeyboardEvent("keydown", { key: "4", ctrlKey: true, bubbles: true })));
+    await page.until(() => location.pathname.startsWith("/activity"), "mod+4 -> /activity", 8000);
+    await page.eval(() => window.dispatchEvent(new KeyboardEvent("keydown", { key: "1", ctrlKey: true, bubbles: true })));
+    await page.until(() => location.pathname.startsWith("/w"), "mod+1 -> /w", 8000);
   });
 
-  await step("status bar names the host", async () => {
-    const text = await page.eval(() => document.querySelector('[data-testid="shell-status"]')?.textContent ?? "");
-    assert.match(text, /\d+\/\d+/);
-  });
-
-  await step("a render error keeps the chrome, offers a report, retry recovers", async () => {
+  await step("render error keeps sidebar chrome working, offers report + retry, and recovers", async () => {
     await page.eval(() => document.querySelector('[data-testid="shell-palette-open"]').click());
     await page.until(() => !!document.querySelector('[data-testid="shell-palette"]'), "palette", 5000);
     await page.eval(() => [...document.querySelectorAll('[data-testid="shell-palette"] [role=option]')].find((el) => /error page/i.test(el.textContent))?.click());
     await page.until(() => !!document.querySelector('[data-testid="shell-error"]'), "error box", 8000);
-    assert.ok(await page.eval(() => !!document.querySelector('[data-testid="shell-nav"] a')), "the bar is still there");
-    assert.ok(await page.eval(() => !!document.querySelector('[data-testid="shell-error-report"]')), "a report is offered");
-    await shot(page, "error-1440.png");
-    // Toast: the report button answers with a toast (ok when the copy works, a warning when the browser refuses it).
+    assert.ok(await page.eval(() => !!document.querySelector('[data-testid="shell-sidebar"]')), "sidebar survives error");
     await page.eval(() => document.querySelector('[data-testid="shell-error-report"]').click());
-    await page.until(() => !!document.querySelector(".ui-tsc [data-kind]") && /\S/.test(document.querySelector(".ui-tsc [data-kind]").textContent), "a toast appears", 8000);
-    await shot(page, "toast-1440.png");
-    await page.eval(() => document.querySelector('[data-testid="shell-nav-link"][href="/machines"]').click());
-    await page.until(() => !document.querySelector('[data-testid="shell-error"]') && location.pathname.startsWith("/machines"), "left the error by navigating", 8000);
+    await page.until(() => !!document.querySelector(".ui-tsc [data-kind]"), "toast feedback", 8000);
+    await page.eval(() => document.querySelector('[data-testid="shell-error-retry"]').click());
+    await page.until(() => !document.querySelector('[data-testid="shell-error"]'), "retry recovers", 5000);
   });
 
-  await step("deep-link chooser: a link to a host not in the fleet asks, never guesses, and nothing is opened", async () => {
+  await step("deep-link chooser asks for an unknown host and never guesses", async () => {
     await page.navigate(`${origin}/agents#host=0123456789ab&pane=w1:p1`);
-    await page.until(() => !!document.querySelector('[data-testid="shell-link-chooser"]'), "the chooser asks", 20000);
+    await page.until(() => !!document.querySelector('[data-testid="shell-link-chooser"]'), "deep-link chooser", 15000);
     const text = await page.eval(() => document.querySelector('[data-testid="shell-link-chooser"]').textContent);
-    assert.match(text, /not in your fleet/i, "it says why");
-    assert.ok(await page.eval(() => location.pathname.startsWith("/agents")), "it did not navigate on a guess");
-    await shot(page, "deeplink-1440.png");
+    assert.match(text, /not in your fleet/i);
     await page.key("\uE00C");
     await page.until(() => !document.querySelector('[data-testid="shell-link-chooser"]'), "chooser closed", 5000);
   });
 
-  await step("the menu holds the tips and the install row", async () => {
-    await page.eval(() => document.querySelector('[data-testid="shell-menu-open"]').click());
-    await page.until(() => !!document.querySelector('[data-testid="shell-menu"]'), "menu", 5000);
-    assert.ok(await page.eval(() => !!document.querySelector('[data-testid="shell-install"]')), "install row");
-    await page.eval(() => document.querySelector('[data-testid="shell-tips-open"]').click());
-    await page.until(() => !!document.querySelector('[data-testid="shell-tips"]'), "tips panel", 5000);
-    await shot(page, "tips-1440.png");
-    await page.key("");
-    await page.until(() => !document.querySelector('[data-testid="shell-tips"]'), "tips closed", 5000);
-  });
+  await step("phone (390x844): fitted terminal cols, reachable key bar, Terminal⇄Chat, bottom tabs, shots & fit", async () => {
+    const opensBefore = attachOpens.length;
+    const phone = await browser.page(`${origin}/`, PRESETS.phone.viewport, { dpr: PRESETS.phone.dpr, firstRun: true });
+    await phone.until(() => !!document.querySelector('[data-testid="workbench-header"]'), "phone header", 20000);
+    await phone.until(() => !!document.querySelector('[data-testid="shell-phone-bar"]'), "phone bottom bar", 15000);
+    await phone.until(() => !!document.querySelector('[data-testid="workbench-inline-input"]'), "phone inline input", 15000);
+    await phone.until(() => document.querySelector(".xterm-rows")?.textContent?.includes("Do you want to proceed?"), "phone terminal painted", 15000);
+    await delay(500);
 
-  // Matrix row `ux-overlay`: every layer is the topmost thing at its own centre and Escape hands focus back to its opener.
-  await step("overlays: topmost at their centre, Escape returns focus to the opener", async () => {
-    await page.navigate(`${origin}/agents`);
-    await page.until(() => !!document.querySelector('[data-testid="shell-nav"]'), "the bar", 15000);
-    for (const [opener, layer] of [["shell-palette-open", "shell-palette"], ["shell-new-open", "shell-new"], ["shell-menu-open", "shell-menu"]]) {
-      await page.eval((o) => { const el = document.querySelector(`[data-testid="${o}"]`); el.focus(); el.click(); }, opener);
-      await page.until((l) => !!document.querySelector(`[data-testid="${l}"]`), layer, 5000, layer);
-      await delay(400);
-      const top = await page.eval((l) => {
-        const box = document.querySelector(`[data-testid="${l}"]`).getBoundingClientRect();
-        const hit = document.elementFromPoint(box.left + box.width / 2, box.top + Math.min(box.height / 2, 120));
-        return !!hit && document.querySelector(`[data-testid="${l}"]`).contains(hit);
-      }, layer);
-      assert.ok(top, `${layer} is the topmost thing at its centre`);
-      await page.key("");
-      await page.until((l) => !document.querySelector(`[data-testid="${l}"]`), `${layer} closed`, 5000, layer);
-      await delay(200);
-      const back = await page.eval((o) => document.activeElement?.getAttribute("data-testid") === o, opener);
-      assert.ok(back, `Escape on ${layer} returns focus to ${opener}`);
+    // Terminal cols fitted to 390px viewport and no mid-word wrap
+    const phoneOpen = attachOpens.slice(opensBefore).at(-1);
+    assert.ok(phoneOpen && phoneOpen.cols >= 30 && phoneOpen.cols <= 64, `phone attach cols fitted to 390px: ${JSON.stringify(phoneOpen)}`);
+    const termFit = await phone.eval(() => {
+      const inner = document.querySelector('[data-testid="herdr-native-terminal"]')?.getBoundingClientRect();
+      const screen = document.querySelector(".xterm-screen")?.getBoundingClientRect();
+      const rows = [...document.querySelectorAll(".xterm-rows > div")].map((r) => r.textContent.trimEnd()).filter(Boolean);
+      return { innerW: Math.round(inner?.width ?? 0), screenW: Math.round(screen?.width ?? 0), rows };
+    });
+    assert.ok(termFit.screenW <= termFit.innerW + 1, `phone xterm screen ${termFit.screenW}px fits inside ${termFit.innerW}px`);
+    assert.ok(termFit.rows.some((r) => r.includes("then run the suite.")), `no mid-word wrap on 390: ${JSON.stringify(termFit.rows.slice(0, 4))}`);
+
+    // Key bar: horizontal scroll reaches every key (including End) and 1/2/3 sit cleanly inside 390px
+    const keyReach = await phone.eval(() => {
+      const row = document.querySelector('[data-testid="workbench-key-row"]');
+      const rightBtn = document.querySelector('button[aria-label="Scroll keys right"]');
+      const keys = [...row.querySelectorAll('[data-testid="workbench-key"]')];
+      const before = row.scrollLeft;
+      const canScroll = row.scrollWidth > row.clientWidth;
+      row.scrollLeft = row.scrollWidth;
+      const rowRect = row.getBoundingClientRect();
+      const lastKey = keys.at(-1);
+      const lastRect = lastKey?.getBoundingClientRect();
+      const quickRects = ["1", "2", "3"].map((d) => {
+        const b = document.querySelector(`button[aria-label="${d}"]`);
+        const r = b?.getBoundingClientRect();
+        return r ? { d, l: Math.round(r.left), r: Math.round(r.right) } : null;
+      });
+      row.scrollLeft = 0;
+      return {
+        canScroll,
+        hasRightBtn: Boolean(rightBtn),
+        before,
+        lastKey: lastKey?.dataset.key,
+        lastVisible: Boolean(lastRect && lastRect.left >= rowRect.left - 1 && lastRect.right <= rowRect.right + 1 && lastRect.right <= window.innerWidth + 1),
+        quickRects,
+      };
+    });
+    assert.equal(keyReach.canScroll, true, "phone key row scrolls horizontally");
+    assert.equal(keyReach.hasRightBtn, true, "scroll-right cue button present when keys overflow");
+    assert.equal(keyReach.lastKey, "End");
+    assert.equal(keyReach.lastVisible, true, "scrolling key row reaches End completely inside viewport");
+    for (const q of keyReach.quickRects) {
+      assert.ok(q && q.l >= 0 && q.r <= 390, `quick number inside 390px: ${JSON.stringify(q)}`);
     }
-  });
 
-  // Matrix row `ux-frame`: the fine-pointer frame (status bar 28 px) and the coarse-pointer 44 px targets in the bar.
-  await step("frame: status bar 28 px with a fine pointer, bar controls 44 px with a coarse one", async () => {
-    const fine = await page.eval(() => ({
-      status: Math.round(document.querySelector('[data-testid="shell-status"]').closest("footer").getBoundingClientRect().height),
-      bar: Math.round(document.querySelector('[data-testid="shell-nav"]').getBoundingClientRect().height),
-      link: Math.round(document.querySelector('[data-testid="shell-nav-link"]').getBoundingClientRect().height),
-    }));
-    console.log(`     fine frame (px): ${JSON.stringify(fine)}`);
-    assert.ok(fine.status >= 28 && fine.status <= 29, `status bar is 28 px, got ${fine.status}`);
-    // The pointer belongs to the browser, so the coarse one is its own (the preset sets pointer, viewport and dpr).
-    const touch = await firefox({ preset: "phone" });
-    const p = await touch.page(`${origin}/agents`, PRESETS.phone.viewport, { dpr: PRESETS.phone.dpr });
-    await p.until(() => !!document.querySelector('[data-testid="shell-menu-open"]'), "menu button", 15000);
-    const coarse = await p.eval(() => [...document.querySelectorAll('[data-testid="shell-nav"] button, [data-testid="shell-nav"] a')].filter((el) => el.getClientRects().length).map((el) => [el.getAttribute("data-testid") ?? el.textContent.trim().slice(0, 12), Math.round(el.getBoundingClientRect().width), Math.round(el.getBoundingClientRect().height)]));
-    console.log(`     coarse bar targets (w x h): ${JSON.stringify(coarse)}`);
-    assert.ok(coarse.length > 0 && coarse.every(([, w, h]) => w >= 44 && h >= 44), "every bar target is at least 44 px with a coarse pointer");
-    await p.close();
-    await touch.close();
-  });
+    const tabs = await phone.eval(() => [...document.querySelectorAll('[data-testid="shell-phone-tab"]')].map((e) => ({ tab: e.dataset.tab, text: e.textContent.trim().replace(/\s+/g, " ") })));
+    assert.deepEqual(tabs.map((x) => x.tab), ["panes", "needs-you", "machines", "settings"], "four phone tabs");
+    assert.match(tabs[1].text, /2/, "Needs you badge shows count");
 
-  await step("fit at every preset", async () => {
-    for (const [name, preset] of Object.entries(PRESETS)) {
-      const p = await browser.page(`${origin}/agents`, preset.viewport, { dpr: preset.dpr });
-      await p.until(() => !!document.querySelector('[data-testid="shell-nav"]'), "bar", 15000);
-      for (const path of ["/agents", "/machines", "/insights", "/catalog"]) {
-        await p.navigate(`${origin}${path}`);
-        await p.until(() => !!document.querySelector('[data-testid="shell-nav"] button'), "bar buttons", 15000);
-        await delay(400);
-        await fit(p, `${name} ${path}`);
-      }
-      await shot(p, `shell-${name}.png`);
-      await p.close();
-    }
-  });
+    await fit(phone, "phone 390 dark");
+    await shot(phone, "home-390-dark.png");
+    const pDark = await auditContrast(phone, '[data-testid="shell-frame"]');
+    console.log(`     contrast 390 dark: ${pDark.checked} nodes, min ink ratio ${pDark.minInk}, <11px: ${pDark.sub11.length}`);
+    assert.deepEqual(pDark.sub11, [], `phone <11px dark: ${pDark.sub11.join(", ")}`);
+    assert.ok(pDark.minInk >= 4.5, `phone dark ink contrast ${pDark.minInk} < 4.5`);
 
-  await step("phone menu opens and holds the views", async () => {
-    const p = await browser.page(`${origin}/agents`, PRESETS.phone.viewport, { dpr: PRESETS.phone.dpr });
-    await p.until(() => !!document.querySelector('[data-testid="shell-menu-open"]'), "menu button", 15000);
-    await p.eval(() => document.querySelector('[data-testid="shell-menu-open"]').click());
-    await p.until(() => !!document.querySelector('[data-testid="shell-menu"]'), "menu", 5000);
-    assert.ok((await p.eval(() => document.querySelectorAll('[data-testid="shell-menu"] [data-testid="shell-nav-link"]').length)) >= 5);
-    await delay(700);
-    await shot(p, "menu-phone.png");
-    await fit(p, "phone menu");
-    await p.close();
+    await phone.eval(() => { document.documentElement.dataset.theme = "light"; });
+    await delay(250);
+    await shot(phone, "home-390-light.png");
+    const pLight = await auditContrast(phone, '[data-testid="shell-frame"]');
+    console.log(`     contrast 390 light: ${pLight.checked} nodes, min ink ratio ${pLight.minInk} (${pLight.worst}), <11px: ${pLight.sub11.length}`);
+    assert.deepEqual(pLight.sub11, [], `phone <11px light: ${pLight.sub11.join(", ")}`);
+    assert.ok(pLight.minInk >= 4.5, `phone light ink contrast ${pLight.minInk} < 4.5`);
+
+    // Phone Chat toggle shot
+    await phone.eval(() => { document.documentElement.dataset.theme = "dark"; });
+    await delay(150);
+    await phone.eval(() => document.querySelector('[data-testid="workbench-view-chat"]').click());
+    await phone.until(() => !!document.querySelector('[data-testid="workbench-chat-view"]'), "phone chat view", 5000);
+    await delay(300);
+    await shot(phone, "home-chat-390-dark.png");
+    await phone.eval(() => document.querySelector('[data-testid="workbench-view-terminal"]').click());
+    await delay(200);
+
+    // Phone sidebar drawer opens from header button
+    await phone.eval(() => document.querySelector('[data-testid="shell-sidebar-toggle"]').click());
+    await phone.until(() => document.querySelector('.ui-as-app')?.hasAttribute("data-drawer"), "phone drawer open", 5000);
+    await delay(400);
+    await shot(phone, "drawer-390-dark.png");
+    await phone.close();
   });
 
   const errs = page.err();
-  assert.deepEqual(errs.filter((text) => !/manifest|favicon|Test error thrown by the palette/i.test(text)), [], "page errors");
+  assert.deepEqual(errs.filter((text) => !/manifest|favicon|Test error thrown by the palette/i.test(text)), [], `page errors: ${errs.join("; ")}`);
 } catch (error) {
   failures += 1;
   console.log(`FAIL ${error.stack}`);

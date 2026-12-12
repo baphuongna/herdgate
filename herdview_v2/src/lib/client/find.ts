@@ -12,16 +12,57 @@ import type { FindResults, TerminalFinder } from "./find-keys.ts";
 
 export type { FindResults, TerminalFinder } from "./find-keys.ts";
 
-// xterm wants #RRGGBB for decorations (it cannot resolve CSS variables): the amber palette's
-// selection and cursor colours.
-const DECORATIONS = {
-  matchBackground: "#5a4a1e",
-  matchBorder: "#8a7430",
-  matchOverviewRuler: "#8a7430",
-  activeMatchBackground: "#f0a830",
-  activeMatchBorder: "#ffd27a",
-  activeMatchColorOverviewRuler: "#f0a830",
-};
+/** Watches `<html data-theme>`, palette styles, and OS colour-scheme flips without remounting xterm. */
+export function watchTerminalTheme(target: { ownerDocument?: Document | null } | null | undefined, onChange: () => void): () => void {
+  const doc = target?.ownerDocument ?? (typeof document !== "undefined" ? document : null);
+  const root = doc?.documentElement;
+  if (!root) return () => {};
+  const stops: Array<() => void> = [];
+  if (typeof MutationObserver === "function") {
+    const observer = new MutationObserver(onChange);
+    observer.observe(root, { attributes: true, attributeFilter: ["data-theme", "class", "style"] });
+    stops.push(() => observer.disconnect());
+  }
+  const win = doc.defaultView ?? (typeof window !== "undefined" ? window : null);
+  const media = typeof win?.matchMedia === "function" ? win.matchMedia("(prefers-color-scheme: dark)") : null;
+  if (media) {
+    const onScheme = (): void => {
+      onChange();
+      // When Theme is System, watchChrome flips data-theme on the same media change; re-read once
+      // the microtask queue settles so the terminal picks up the resolved tokens in either listener order.
+      queueMicrotask(onChange);
+    };
+    if (typeof media.addEventListener === "function") {
+      media.addEventListener("change", onScheme);
+      stops.push(() => media.removeEventListener("change", onScheme));
+    } else if (typeof media.addListener === "function") {
+      media.addListener(onScheme);
+      stops.push(() => media.removeListener(onScheme));
+    }
+  }
+  return () => { for (const stop of stops) stop(); };
+}
+
+/** Reads xterm find-highlight colours from `--aui-term-find*` CSS tokens for the active theme. */
+function readFindDecorations(): ISearchOptions["decorations"] {
+  const root = typeof document !== "undefined" ? document.documentElement : null;
+  if (!root || typeof getComputedStyle !== "function") return undefined;
+  const styles = getComputedStyle(root);
+  const read = (token: string): string => styles.getPropertyValue(token).trim();
+  const matchBackground = read("--aui-term-find");
+  const matchBorder = read("--aui-term-find-border");
+  const activeMatchBackground = read("--aui-term-find-active");
+  const activeMatchBorder = read("--aui-term-find-active-border");
+  if (!matchBackground && !matchBorder && !activeMatchBackground && !activeMatchBorder) return undefined;
+  return {
+    matchBackground: matchBackground || undefined,
+    matchBorder: matchBorder || undefined,
+    matchOverviewRuler: matchBorder || matchBackground,
+    activeMatchBackground: activeMatchBackground || undefined,
+    activeMatchBorder: activeMatchBorder || undefined,
+    activeMatchColorOverviewRuler: activeMatchBorder || activeMatchBackground,
+  };
+}
 
 /** The part of SearchAddon the finder drives; a fake stands in for it in the unit tests. */
 export interface SearchDriver {
@@ -37,20 +78,25 @@ export interface SearchDriver {
  * case sensitivity for the same term goes through clearDecorations(), which drops its cached term.
  * `reveal` runs after each step that found a match.
  */
-export function createFinder(search: SearchDriver, host: { clearSelection(): void }, reveal?: () => void): TerminalFinder {
+export function createFinder(search: SearchDriver, host: { clearSelection(): void }, reveal?: () => void): TerminalFinder & { refreshTheme(): void } {
   const listeners = new Set<(results: FindResults) => void>();
   search.onDidChangeResults((event) => {
     for (const listener of listeners) listener({ index: event.resultIndex, count: event.resultCount });
   });
   let query = "";
   let caseSensitive = false;
-  const options = (sensitive: boolean): ISearchOptions => ({ caseSensitive: sensitive, decorations: DECORATIONS, incremental: true });
+  let lastDecorationsKey = "";
+  const options = (sensitive: boolean, decorations: ISearchOptions["decorations"]): ISearchOptions =>
+    decorations ? { caseSensitive: sensitive, decorations, incremental: true } : { caseSensitive: sensitive, incremental: true };
   const step = (direction: "next" | "previous", text: string, sensitive: boolean | undefined): boolean => {
     const next = sensitive === true;
-    if (text === query && next !== caseSensitive) search.clearDecorations();
+    const decorations = readFindDecorations();
+    const decorationsKey = decorations ? JSON.stringify(decorations) : "";
+    if (text === query && (next !== caseSensitive || decorationsKey !== lastDecorationsKey)) search.clearDecorations();
     query = text;
     caseSensitive = next;
-    const found = direction === "next" ? search.findNext(text, options(next)) : search.findPrevious(text, options(next));
+    lastDecorationsKey = decorationsKey;
+    const found = direction === "next" ? search.findNext(text, options(next, decorations)) : search.findPrevious(text, options(next, decorations));
     if (found) reveal?.();
     return found;
   };
@@ -60,6 +106,7 @@ export function createFinder(search: SearchDriver, host: { clearSelection(): voi
     clear() {
       query = "";
       caseSensitive = false;
+      lastDecorationsKey = "";
       search.clearDecorations();
       host.clearSelection();
       for (const listener of listeners) listener({ index: -1, count: 0 });
@@ -71,11 +118,20 @@ export function createFinder(search: SearchDriver, host: { clearSelection(): voi
         listeners.delete(listener);
       };
     },
+    refreshTheme() {
+      if (!query) return;
+      const decorations = readFindDecorations();
+      const decorationsKey = decorations ? JSON.stringify(decorations) : "";
+      if (decorationsKey === lastDecorationsKey) return;
+      lastDecorationsKey = decorationsKey;
+      search.clearDecorations();
+      search.findNext(query, options(caseSensitive, decorations));
+    },
   };
 }
 
 /** Find over a real xterm: the addon's default highlight limit (1000) keeps a live stream's periodic re-highlight affordable on a phone. */
-export function attachSearch(term: Xterm, reveal?: () => void): TerminalFinder {
+export function attachSearch(term: Xterm, reveal?: () => void): TerminalFinder & { refreshTheme(): void } {
   const search = new SearchAddon({ highlightLimit: 1000 });
   term.loadAddon(search);
   return createFinder(search, term, reveal);

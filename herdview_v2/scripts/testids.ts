@@ -72,6 +72,20 @@ export const TESTID = {
     queued: "workbench-queued",
     secretToggle: "workbench-secret",
     secretMask: "workbench-secret-mask",
+    header: "workbench-header",
+    breadcrumb: "workbench-breadcrumb",
+    viewSwitch: "workbench-view-switch",
+    viewTerminal: "workbench-view-terminal",
+    viewChat: "workbench-view-chat",
+    chatView: "workbench-chat-view",
+    chatInput: "workbench-chat-input",
+    chatSend: "workbench-chat-send",
+    inlineInput: "workbench-inline-input",
+    inlineSend: "workbench-inline-send",
+    inlineMode: "workbench-inline-mode",
+    agentPanel: "workbench-agent-panel",
+    agentPanelToggle: "workbench-agent-panel-toggle",
+    agentChoice: "workbench-agent-choice",
   },
   /** Ticket 06: the Machines screen. Rows carry `data-kind`, `data-health` and `data-key` beside the testid. */
   machines: {
@@ -158,6 +172,15 @@ export const TESTID = {
     herdrList: "machines-herdr-list",
     herdrRow: "machines-herdr-row",
     herdrCopy: "machines-herdr-copy",
+    /** Kit-first ticket 04: Sketch-A Machines filter, Add machine, and right inspector panel. */
+    filter: "machines-filter",
+    sourceFilter: "machines-source-filter",
+    refresh: "machines-refresh",
+    addMachine: "machines-add-machine",
+    panel: "machines-panel",
+    panelCopy: "machines-panel-copy",
+    panelSpaces: "machines-panel-spaces",
+    healthDetailsToggle: "machines-health-details-toggle",
   },
   /** Ticket 09: Insights. Append-only. */
   insights: {
@@ -206,6 +229,17 @@ export const TESTID = {
     notesHome: "insights-notes-home",
     lab: "insights-lab",
     cached: "insights-cached",
+    /** Kit-first ticket 03: Sketch-A Activity timeline & sub-view links. */
+    activityFilter: "activity-filter",
+    activitySummary: "activity-summary",
+    activityList: "activity-list",
+    activityDay: "activity-day",
+    activityRow: "activity-row",
+    activityMore: "activity-more",
+    activityNotesBtn: "activity-notes-btn",
+    activityMilestonesBtn: "activity-milestones-btn",
+    activityTrendsBtn: "activity-trends-btn",
+    activityBack: "activity-back",
   },
   git: {
     tool: "git-tool",
@@ -302,6 +336,10 @@ export const TESTID = {
     guide: "settings-guide",
     tips: "settings-tips",
     saved: "settings-saved",
+    /** Kit-first ticket 05: Sketch-A dedicated /settings screen + Terminal defaults. */
+    screen: "settings-screen",
+    chatDefault: "settings-chat-default",
+    desktopKeyBar: "settings-desktop-key-bar",
   },
   // Ticket 11: shell chrome and the Explorer. Append-only.
   shell: {
@@ -332,6 +370,20 @@ export const TESTID = {
     errorThrow: "shell-error-throw",
     linkChooser: "shell-link-chooser",
     content: "shell-content",
+    sidebar: "shell-sidebar",
+    needsYou: "shell-needs-you",
+    needsYouRow: "shell-needs-you-row",
+    machinesList: "shell-machines-list",
+    machineRow: "shell-machine-row",
+    spaceRow: "shell-space-row",
+    paneRow: "shell-pane-row",
+    activityLink: "shell-activity",
+    settingsOpen: "shell-settings-open",
+    userMenu: "shell-user-menu",
+    phoneBar: "shell-phone-bar",
+    phoneTab: "shell-phone-tab",
+    sidebarToggle: "shell-sidebar-toggle",
+    secondaryNav: "shell-secondary-nav",
   },
   explorer: {
     panel: "explorer-panel",
@@ -433,6 +485,12 @@ export const TESTID = {
     diffDirty: "agents-diff-dirty",
     diffTruncated: "agents-diff-truncated",
     diffLines: "agents-diff-lines",
+    /** Kit-first ticket 02: Needs you view. */
+    needsCount: "agents-needs-count",
+    needsCard: "agents-needs-card",
+    needsChoice: "agents-needs-choice",
+    runningHeader: "agents-running-header",
+    runningRow: "agents-running-row",
   },
   /** Ticket 12: the rename dialog (a pane from the pane menu; a pane, tab or space from the Explorer's row actions). */
   rename: {
@@ -442,6 +500,24 @@ export const TESTID = {
     cancel: "rename-cancel",
     error: "rename-error",
     explorerAction: "rename-explorer-action",
+  },
+  /** Kit-first ticket 07: Sketch-A First Run screen (shown when no machine is connected/saved/cached yet). */
+  firstRun: {
+    screen: "first-run-screen",
+    sidebarEmpty: "first-run-sidebar-empty",
+    mode: "first-run-mode",
+    step: "first-run-step",
+    bridgeUrl: "first-run-bridge-url",
+    bridgeToken: "first-run-bridge-token",
+    bridgeConnect: "first-run-bridge-connect",
+    gateUrl: "first-run-gate-url",
+    ownerToken: "first-run-owner-token",
+    loadHosts: "first-run-load-hosts",
+    pairSubmit: "first-run-pair-submit",
+    pairError: "first-run-pair-error",
+    pairRetry: "first-run-pair-retry",
+    error: "first-run-error",
+    langSwitch: "first-run-lang-switch",
   },
 } as const;
 

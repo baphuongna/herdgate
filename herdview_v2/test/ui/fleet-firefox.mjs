@@ -148,40 +148,41 @@ try {
     await page.key("");
     await page.until(() => !document.querySelector("dialog[open]"), "the dialog closed", 5000);
   };
-  const statusHosts = (page) => page.eval((s) => { const el = document.querySelector(s); return { text: el?.textContent ?? "", status: el?.dataset.status }; }, id(S.statusHosts));
-  const rows = (page) => page.eval((s) => [...document.querySelectorAll(s)].map((row) => ({ key: row.dataset.key, host: row.dataset.host, text: row.textContent })), id(A.row));
+  const onlineMachines = (page) => page.eval((s) => [...document.querySelectorAll(`${s}[data-kind="herdr"][data-state="online"]`)].map((el) => el.textContent.trim()), id(S.machineRow));
+  const breadcrumb = (page) => page.eval((s) => document.querySelector(s)?.textContent?.trim() ?? "", id(W.breadcrumb));
+  const ACTIVE_ROW = `${id(A.needsCard)}, ${id(A.runningRow)}`;
+  const rows = (page) => page.eval((s) => [...document.querySelectorAll(s)].map((row) => ({ key: row.dataset.key, host: row.dataset.host, health: row.dataset.health, text: row.textContent })), ACTIVE_ROW);
   const openCard = (page, title) => page.eval((s, open, t) => {
     const row = [...document.querySelectorAll(s)].find((el) => el.textContent.includes(t));
     if (!row) throw new Error(`no card ${t}`);
-    const button = row.querySelector(open) ?? row.parentElement.querySelector(open);
+    const button = row.matches("button") ? row : (row.querySelector(open) ?? row.parentElement.querySelector(open));
     button.click();
-  }, id(A.row), id(A.rowOpen), title);
+  }, ACTIVE_ROW, id(A.rowOpen), title);
 
   const page = await browser.page(`${cloud.base}/machines`, DESKTOP);
   await joinFleet(page, { pair: true });
 
-  // (a) Both hosts online at once; one board for both; the waiting count is summed.
-  await page.until((s) => /· 2\/2$/.test(document.querySelector(s)?.textContent ?? ""), "both hosts online (status bar 2/2)", 15_000, id(S.statusHosts));
+  // (a) Both hosts online at once (2 online host rows + 5 panes across both in the sidebar); Needs you sums both hosts' waiting (2) and running (2).
+  await page.until((s) => document.querySelectorAll(`${s}[data-kind="herdr"][data-state="online"]`).length === 2, "both hosts online in sidebar", 15_000, id(S.machineRow));
+  await page.until((s) => document.querySelectorAll(s).length === 5, "all five panes across both hosts in sidebar", 15_000, id(S.paneRow));
   const saved = await page.eval(() => Object.keys(localStorage).find((key) => key.startsWith("herdview.cloud.device.v1:")));
   assert.ok(saved, "the paired device is remembered");
   // `herdview.cloud.device.v1:<gate>:<device id>`, each part URI-encoded (cloudCredentials.ts).
   const [, gateEnc, deviceEnc] = saved.split(":");
   const cloudHost = cloudHostId(decodeURIComponent(gateEnc), decodeURIComponent(deviceEnc));
   const cloudFp = hostFingerprint(cloudHost, "unused-for-a-paired-host");
-  await page.eval((s) => [...document.querySelectorAll(s)].find((a) => a.getAttribute("href") === "/agents")?.click(), id(S.navLink));
-  await page.until((s) => document.querySelectorAll(s).length >= 5, "every host's panes on the board", 15_000, id(A.row));
+  await page.click(id(S.needsYou));
+  await page.until((s) => document.querySelectorAll(s).length === 4, "waiting + running panes from both hosts on Needs you", 15_000, ACTIVE_ROW);
   const board = await rows(page);
   const hostsOnBoard = [...new Set(board.map((row) => row.host))];
-  assert.equal(board.length, 5, `three local panes and two paired ones: ${JSON.stringify(board.map((row) => row.key))}`);
+  assert.equal(board.length, 4, `two local active panes and two paired ones: ${JSON.stringify(board.map((row) => row.key))}`);
   assert.deepEqual(hostsOnBoard.sort(), [cloudHost, "local"].sort(), "the board is the fleet's: both hosts");
-  assert.equal(board.filter((row) => row.host === "local").length, 3);
+  assert.equal(board.filter((row) => row.host === "local").length, 2);
   assert.equal(board.filter((row) => row.host === cloudHost).length, 2);
-  assert.ok(board.filter((row) => row.host === cloudHost).every((row) => /Cloud box/.test(row.text)), "each paired card names its machine");
-  const waiting = await page.eval((s) => Number(document.querySelector(s)?.dataset.waiting), id(S.statusWaiting));
-  assert.equal(waiting, 2, "one waiting pane on each host: the status bar sums them");
-  // Each stat card says its final value to screen readers (`.ui-statc__sr`); the drawn digits may still be rolling.
-  const stats = await page.eval((s) => [...document.querySelectorAll(`${s} .ui-statc__sr`)].map((el) => Number(el.textContent.trim())), id(A.stats));
-  assert.deepEqual(stats, [2, 2, 5], `the board's stats (waiting, running, all) are the fleet's sums: ${JSON.stringify(stats)}`);
+  assert.ok(board.filter((row) => row.host === cloudHost).every((row) => /Synthetic TUI|Cloud box/.test(row.text)), "each paired card names its host");
+  const waiting = await page.eval((s) => Number(document.querySelector(s)?.dataset.waiting), id(S.frame));
+  assert.equal(waiting, 2, "one waiting pane on each host: the shell sums them");
+  assert.equal(await page.eval((s) => Number(document.querySelector(s)?.textContent?.trim()), id(A.needsCount)), 2, "Needs you header badge sums both hosts' waiting panes");
   await shot(page, "fleet-agents-1440");
 
   // (b) The host switch narrows the board to one host, then back to all.
@@ -191,9 +192,9 @@ try {
   const cloudIndex = hostOptions.findIndex((label) => /Synthetic TUI|Cloud/.test(label));
   assert.ok(cloudIndex > 0, `the paired host has its own option: ${JSON.stringify(hostOptions)}`);
   await pickHost(cloudIndex);
-  await page.until((s, h) => { const all = [...document.querySelectorAll(s)]; return all.length === 2 && all.every((row) => row.dataset.host === h); }, "only the paired host's cards", 5000, id(A.row), cloudHost);
+  await page.until((s, h) => { const all = [...document.querySelectorAll(s)]; return all.length === 2 && all.every((row) => row.dataset.host === h); }, "only the paired host's cards", 5000, ACTIVE_ROW, cloudHost);
   await pickHost(0);
-  await page.until((s) => document.querySelectorAll(s).length === 5, "all hosts again", 5000, id(A.row));
+  await page.until((s) => document.querySelectorAll(s).length === 4, "all hosts again", 5000, ACTIVE_ROW);
 
   // (c) A paired host's card moves the Workbench to that host and attaches its pane through the Gate.
   const sessionsBefore = { local: localHc.subscribeCalls.length };
@@ -203,20 +204,20 @@ try {
   const cloudOpen = cloudHc.attachOpens.at(-1);
   cloudHc.streamOf(cloudOpen.device, "server").push(bytesOf("cloud-server$ "));
   await page.until(() => !!document.querySelector(".xterm-rows")?.textContent.includes("cloud-server$"), "the paired pane drawn", 10_000);
-  assert.match((await statusHosts(page)).text, /^Synthetic TUI · Interactive · 2\/2$/, "the status bar names the paired host");
+  assert.match(await breadcrumb(page), /Synthetic TUI/, `the breadcrumb names the paired host: ${await breadcrumb(page)}`);
   const written = await page.eval(() => location.hash);
   assert.equal(written, `#host=${cloudFp}&pane=${linkKey("server")}`, "the card wrote the D01 link: this host's fingerprint and the pane");
   await shot(page, "fleet-workbench-1440");
 
   // ... and a local card moves it back to the local host.
-  await page.eval((s) => [...document.querySelectorAll(s)].find((a) => a.getAttribute("href") === "/agents")?.click(), id(S.navLink));
-  await page.until((s) => document.querySelectorAll(s).length === 5, "the board again", 10_000, id(A.row));
+  await page.click(id(S.needsYou));
+  await page.until((s) => document.querySelectorAll(s).length === 4, "the board again", 10_000, ACTIVE_ROW);
   await openCard(page, "Local build");
   await until(() => attachesOn(localHc, "build") >= 1, "the local host attached its own pane");
   const localOpen = localHc.attachOpens.at(-1);
   localHc.streamOf(localOpen.device, "build").push(bytesOf("local-build$ "));
   await page.until(() => !!document.querySelector(".xterm-rows")?.textContent.includes("local-build$"), "the local pane drawn", 10_000);
-  assert.match((await statusHosts(page)).text, /^Local host · Interactive · 2\/2$/, "the status bar names the local host");
+  assert.match(await breadcrumb(page), /Local host/, `the breadcrumb names the local host: ${await breadcrumb(page)}`);
   const localHash = await page.eval(() => location.hash);
   assert.match(localHash, /^#host=[0-9a-f]{12}&pane=hc%3Abuild$/);
   assert.notEqual(localHash.slice(6, 18), cloudFp, "the two hosts have different fingerprints");
@@ -227,36 +228,36 @@ try {
   await page.eval((hash) => { location.hash = hash; }, `#host=${cloudFp}&pane=${linkKey("shared")}`);
   await until(() => attachesOn(cloudHc, "shared") > before.cloud, "the paired host's shared pane attached");
   assert.equal(attachesOn(localHc, "shared"), before.local, "the local pane with the same key was not opened");
-  assert.match((await statusHosts(page)).text, /^Synthetic TUI · /, "the view moved to the host the link names");
+  assert.match(await breadcrumb(page), /Synthetic TUI/, "the view moved to the host the link names");
   const localFp = localHash.slice(6, 18);
   await page.eval((hash) => { location.hash = hash; }, `#host=${localFp}&pane=${linkKey("shared")}`);
   await until(() => attachesOn(localHc, "shared") > before.local, "the local host's shared pane attached");
-  assert.match((await statusHosts(page)).text, /^Local host · /);
+  assert.match(await breadcrumb(page), /Local host/);
 
   // A fresh load of the paired host's link: both the remembered paired device AND the remembered Local Bridge address
-  // come back (`2/2`), and the same pane still opens on the host the link names.
+  // come back (both online in sidebar), and the same pane still opens on the host the link names.
   const reloadBefore = attachesOn(cloudHc, "shared");
   await page.navigate(`${cloud.base}/w#host=${cloudFp}&pane=${linkKey("shared")}`);
   await until(() => attachesOn(cloudHc, "shared") > reloadBefore, "the link opened its pane after a load", 15_000);
   const reopened = cloudHc.attachOpens.at(-1);
   cloudHc.streamOf(reopened.device, "shared").push(bytesOf("cloud-shared$ "));
   await page.until(() => !!document.querySelector(".xterm-rows")?.textContent.includes("cloud-shared$"), "the linked pane drawn after a load", 10_000);
-  await page.until((s) => /^Synthetic TUI · Interactive · 2\/2$/.test(document.querySelector(s)?.textContent ?? ""), "both hosts back after reload (2/2)", 15_000, id(S.statusHosts));
+  await page.until((s) => document.querySelectorAll(`${s}[data-kind="herdr"][data-state="online"]`).length === 2, "both hosts back after reload (2/2)", 15_000, id(S.machineRow));
+  assert.match(await breadcrumb(page), /Synthetic TUI/, `linked host after reload: ${await breadcrumb(page)}`);
+  assert.equal((await onlineMachines(page)).length, 2);
 
-  // (e) 390x844: a fresh tab opens /agents directly; both the remembered Local Bridge and paired device boot on their own.
+  // (e) 390x844: a fresh tab opens /agents (-> /needs-you) directly; both the remembered Local Bridge and paired device boot on their own.
   const phone = await browser.page(`${cloud.base}/agents`, PHONE);
-  await phone.until((s) => /· 2\/2$/.test(document.querySelector(s)?.textContent ?? ""), "both hosts online on the phone without re-entering the bridge", 15_000, id(S.statusHosts));
-  await phone.until((s) => document.querySelectorAll(s).length >= 5, "both hosts' cards on the phone", 15_000, id(A.row));
+  await phone.until((s) => document.querySelectorAll(s).length === 4, "both hosts' active cards on the phone without re-entering the bridge", 15_000, ACTIVE_ROW);
+  assert.equal(await phone.eval((s) => Number(document.querySelector(s)?.dataset.waiting), id(S.frame)), 2, "waiting summed on phone");
   assert.equal(await phone.eval(() => document.documentElement.scrollWidth <= innerWidth), true, "no sideways scroll at 390");
-  const gutter = await phone.eval((s) => { const el = document.querySelector(s); return el.offsetWidth - el.clientWidth; }, id(S.content));
-  assert.ok(gutter > 0, `the board is taller than the phone, under a classic scrollbar (gutter ${gutter}px)`);
   assert.deepEqual(await sidewaysScrollers(phone), [], "no scroller in the Agents view is wider inside than its room at 390");
   await shot(phone, "fleet-agents-390");
 
   // No refused local bridge either: the Gateway build dials only the address given in the Local Bridge form.
   const other = [...page.err(), ...phone.err()].filter((line) => !CSP_STYLE.test(line));
   assert.deepEqual(other, [], "no page error beyond the Gateway's style blocks (counted in `cloud`)");
-  console.log(`fleet ok: local bridge + paired host (${cloudFp}) at once, 5 cards, waiting 2 summed, host switch, card and deep link move the view`);
+  console.log(`fleet ok: local bridge + paired host (${cloudFp}) at once, 5 panes / 4 active cards, waiting 2 summed, host switch, card and deep link move the view`);
 } finally {
   await browser?.close();
   await cloud.close();

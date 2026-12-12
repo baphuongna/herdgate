@@ -27,12 +27,12 @@ type Preset = "bridge" | "gate";
 /** Phone width at which the dialog becomes a bottom sheet. */
 const SHEET_CLASS = "max-[560px]:m-0 max-[560px]:mt-auto max-[560px]:w-full max-[560px]:max-w-none max-[560px]:rounded-b-none";
 
-function initialBridgeUrl(): string {
+export function initialBridgeUrl(): string {
   return readSavedBridgeUrl() ?? hosts.local.getState().url ?? (GATEWAY_BUILD ? "" : defaultUrl());
 }
 
 /** Reads the token field once and clears it; connects the local host and remembers its address unless refused. */
-function connectLocalBridge(bridge: string, tokenField: HTMLInputElement | null): "bad" | "gate" | null {
+export function connectLocalBridge(bridge: string, tokenField: HTMLInputElement | null): "bad" | "gate" | null {
   const target = bridge.trim() || (GATEWAY_BUILD ? "" : defaultUrl());
   const token = tokenField?.value.trim() || null;
   if (tokenField) tokenField.value = "";

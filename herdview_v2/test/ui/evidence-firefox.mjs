@@ -12,16 +12,18 @@ import { TESTID } from "../../scripts/testids.ts";
 import { agentsApp, BASE, clickText, DESKTOP, HEAD, id, PHONE, REPLY, REPORT, SHOTS, count, text, theme, waitFor } from "./agents-harness.mjs";
 
 const A = TESTID.agents;
+const I = TESTID.insights;
 const stack = await agentsApp();
 const browser = await firefox();
 const open = async (page) => {
-  await clickText(page, "Subagents", id(A.modes));
+  await waitFor(page, id(I.activityMore));
+  await clickText(page, "Subagents", id(I.activityMore));
   await waitFor(page, id(A.subRow));
   await page.click(id(A.subRow));
   await waitFor(page, id(A.evidence));
 };
 try {
-  const page = await browser.page(`${stack.url}/agents`, DESKTOP, { firstRun: true });
+  const page = await browser.page(`${stack.url}/activity`, DESKTOP, { firstRun: true });
   await open(page);
   // Wait on the real condition (the report has been read), never on time.
   await page.until((sel) => /Verified/i.test(document.querySelector(sel)?.textContent ?? ""), "report read and verified", 30000, id(A.evidenceState));
@@ -56,7 +58,7 @@ try {
   const LONG = ["diff --git a/x b/x", "--- a/x", "+++ b/x", "@@ -1,200 +1,200 @@", ...Array.from({ length: 200 }, (_, n) => (n % 2 ? `+added ${n}` : `-removed ${n}`))];
   stack.tui.answer = (method) => method === "agents.report" ? { ...REPORT, tree: { ...REPORT.tree, dirtyAtEnd: true } }
     : method === "git.diffRange" ? { baseSha: BASE, candidateSha: HEAD, text: `${LONG.join("\n")}\n`, truncated: true } : undefined;
-  const dirty = await browser.page(`${stack.url}/agents`, DESKTOP);
+  const dirty = await browser.page(`${stack.url}/activity`, DESKTOP);
   await open(dirty);
   await dirty.until((sel) => /Verified/i.test(document.querySelector(sel)?.textContent ?? ""), "dirty: report read", 30000, id(A.evidenceState));
   await dirty.until((sel) => document.querySelector(sel)?.disabled === false, "dirty: the worktree is pinned (button enabled)", 15000, id(A.diffOpen));
@@ -70,7 +72,7 @@ try {
   await dirty.close();
   // changed: the host answers for another pair than the one pinned here; nothing is drawn and it says verify again.
   stack.tui.answer = (method) => method === "git.diffRange" ? { baseSha: BASE, candidateSha: "f".repeat(40), text: "+not the verified commit\n", truncated: false } : undefined;
-  const changed = await browser.page(`${stack.url}/agents`, DESKTOP);
+  const changed = await browser.page(`${stack.url}/activity`, DESKTOP);
   await open(changed);
   await changed.until((sel) => /Verified/i.test(document.querySelector(sel)?.textContent ?? ""), "changed: report read", 30000, id(A.evidenceState));
   await changed.until((sel) => document.querySelector(sel)?.disabled === false, "changed: the worktree is pinned (button enabled)", 15000, id(A.diffOpen));
@@ -84,7 +86,7 @@ try {
   stack.tui.answer = null;
 
   // 390: nothing scrolls sideways.
-  const phone = await browser.page(`${stack.url}/agents`, PHONE);
+  const phone = await browser.page(`${stack.url}/activity`, PHONE);
   await open(phone);
   assert.equal(await phone.eval(() => document.documentElement.scrollWidth <= window.innerWidth), true, "no sideways scroll at 390");
   for (const mode of ["dark", "light"]) {

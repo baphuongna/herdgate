@@ -118,7 +118,7 @@ try {
   });
 
   await step("a pane row opens the Workbench on that pane", async () => {
-    await page.eval(() => [...document.querySelectorAll('[data-testid="explorer-tree"] [role=treeitem][data-id^="p:"]')].find((el) => el.textContent.includes("Pane 4")).querySelector(".ui-tvc__row").click());
+    await page.eval(() => [...document.querySelectorAll('[data-testid="explorer-tree"] [role=treeitem][data-id^="p:"]')].find((el) => el.textContent.includes("Pane 4")).querySelector("button, .ui-tvc__row").click());
     await page.until(() => location.pathname.startsWith("/w"), "workbench opened", 10000);
     assert.match(await page.eval(() => location.hash), /pane=/, "the link names the pane");
   });
@@ -132,9 +132,9 @@ try {
   });
 
   await step("phone: rows are touch-sized and nothing runs off the screen", async () => {
-    const p = await browser.page(`${app.url}/agents`, { width: 390, height: 844 }, { dpr: 3 });
-    await p.until(() => !!document.querySelector('[data-testid="shell-explorer-toggle"]'), "toggle", 15000);
-    await click(p, "shell-explorer-toggle");
+    const p = await browser.page(`${app.url}/`, { width: 390, height: 844 }, { dpr: 3 });
+    await p.until(() => !!document.querySelector('[data-testid="shell-sidebar-toggle"]'), "toggle", 15000);
+    await click(p, "shell-sidebar-toggle");
     await p.until(() => document.querySelectorAll('[data-testid="explorer-tree"] [role=treeitem]').length > 0, "rows", 10000);
     await delay(700);
     const small = await p.eval(() => [...document.querySelectorAll('[data-testid="explorer-tree"] [role=treeitem]')].filter((el) => el.getBoundingClientRect().height < 43.5).length);
