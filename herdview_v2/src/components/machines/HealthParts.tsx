@@ -52,10 +52,18 @@ function HealthTableRow({ row }: { row: HealthRow }) {
 export function HealthTable({ rows, hostName }: { rows: readonly HealthRow[]; hostName: string }) {
   const { t } = useT();
   return (
-    <div className="overflow-x-auto">
-      <table data-testid={TESTID.machines.healthRows} className="w-full text-left text-sm">
+    <div className="max-w-full overflow-x-auto rounded-(--aui-radius-sm) border border-(--aui-border) bg-(--aui-surface)">
+      <table data-testid={TESTID.machines.healthRows} className="w-full text-left text-(length:--aui-text-12)">
         <caption className="sr-only">{t("ux.ops.health", { host: hostName })}</caption>
-        <thead><tr>{COLS.map((col) => <th key={col} scope="col" className="px-2 py-1 font-medium opacity-70">{t(col)}</th>)}</tr></thead>
+        <thead>
+          <tr>
+            {COLS.map((col) => (
+              <th key={col} scope="col" className="whitespace-nowrap px-2 py-1.5 font-medium text-(--aui-text)">
+                {t(col)}
+              </th>
+            ))}
+          </tr>
+        </thead>
         <tbody>{rows.map((row) => <HealthTableRow key={row.key} row={row} />)}</tbody>
       </table>
     </div>

@@ -24,20 +24,32 @@ const waitFor = async (page, selector, ms = 15000) => {
 };
 const id = (value) => `[data-testid="${value}"]`;
 const M = TESTID.machines;
-const SHOTS = new URL("../../../docs/specs/2026-12-10-herdview-v2-nextjs/tickets/06-shots/", import.meta.url);
+const SHOTS = new URL("../../../docs/specs/2026-12-12-herdview-v2-kit-first/tickets/04-shots/", import.meta.url);
 mkdirSync(SHOTS, { recursive: true });
 
 const browser = await firefox();
 try {
-  // 1. 1440: the screen, the local host, the stat cards.
+  // 1. 1440: the screen, secondary top nav, summary line, filter All/Online/Offline, right inspector panel.
   const page = await browser.page(`${origin}/machines`, { width: 1440, height: 900 }, { firstRun: true });
   const count = (selector) => page.eval((s) => document.querySelectorAll(s).length, selector);
   const text = (selector) => page.eval((s) => document.querySelector(s)?.textContent ?? null, selector);
   await waitFor(page, id(M.screen));
-  assert.equal(await count(id(M.stats) + " > div"), 3, "three stat cards");
+  assert.equal(await count(id(M.stats) + " > div"), 3, "three summary counts");
   await waitFor(page, `${id(M.row)}[data-health=online]`);
+  await waitFor(page, id(M.panel));
+  await waitFor(page, id(M.filter));
+  await waitFor(page, id(M.addMachine));
   assert.ok((await count(id(M.row))) >= 1, "the local host row");
   assert.match(await text(`${id(M.row)} h2`), /local/i, "the local host is named, not an id");
+
+  // Filter All / Online / Offline narrows the list.
+  await page.textClick("Offline", `${id(M.filter)} button, ${id(M.filter)} [role="radio"]`);
+  await waitFor(page, id(M.empty));
+  assert.equal(await count(id(M.row)), 0, "Offline filter hides online local host");
+  await page.textClick("Online", `${id(M.filter)} button, ${id(M.filter)} [role="radio"]`);
+  await waitFor(page, `${id(M.row)}[data-health=online]`);
+  await page.textClick("All", `${id(M.filter)} button, ${id(M.filter)} [role="radio"]`);
+  await waitFor(page, `${id(M.row)}[data-health=online]`);
 
   // 2. search narrows; an empty result says so and offers the one action.
   await page.eval(() => { const el = document.querySelector('[data-testid="machines-search"] input, input[data-testid="machines-search"]'); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set; set.call(el, "zzz-no-such-host"); el.dispatchEvent(new Event("input", { bubbles: true })); });
@@ -50,9 +62,10 @@ try {
   assert.doesNotMatch(surface, /owner[-_ ]?token|Bearer /i, "no token on the page");
 
   for (const theme of ["dark", "light"]) {
-    await page.eval((value) => { document.documentElement.dataset.theme = value; }, theme);
-    await page.eval(() => { const el = document.querySelector("input[type=search]"); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set; set.call(el, ""); el.dispatchEvent(new Event("input", { bubbles: true })); });
+    await page.eval((value) => { localStorage.setItem("herdview.pref.s8.theme", JSON.stringify(value)); }, theme);
+    await page.navigate(`${origin}/machines`);
     await waitFor(page, `${id(M.row)}[data-health=online]`);
+    await delay(250);
     writeFileSync(new URL(`machines-1440-${theme}.png`, SHOTS), await page.screenshot());
   }
 
@@ -66,8 +79,10 @@ try {
   await waitFor(phone, `${id(M.row)}[data-health=online]`);
   assert.equal(await phone.eval(() => document.documentElement.scrollWidth <= window.innerWidth), true, "no sideways scroll at 390");
   for (const theme of ["dark", "light"]) {
-    await phone.eval((value) => { document.documentElement.dataset.theme = value; }, theme);
-    await delay(200);
+    await phone.eval((value) => { localStorage.setItem("herdview.pref.s8.theme", JSON.stringify(value)); }, theme);
+    await phone.navigate(`${origin}/machines`);
+    await waitFor(phone, `${id(M.row)}[data-health=online]`);
+    await delay(250);
     writeFileSync(new URL(`machines-390-${theme}.png`, SHOTS), await phone.screenshot());
   }
   console.log("s6-machines ok");

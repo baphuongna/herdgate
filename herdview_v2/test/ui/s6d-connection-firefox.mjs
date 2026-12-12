@@ -27,7 +27,7 @@ const proxy = net.createServer((client) => {
 });
 await new Promise((resolve) => proxy.listen(0, "127.0.0.1", resolve));
 const frontOrigin = `http://127.0.0.1:${proxy.address().port}`;
-const statusOf = (page) => page.eval(() => document.querySelector('[data-testid="shell-status-hosts"]')?.getAttribute("data-status") ?? null);
+const statusOf = (page) => page.eval(() => document.querySelector('[data-testid="machines-row"]')?.getAttribute("data-health") ?? null);
 const setIn = (page, selector, value) => page.eval((s, v) => {
   const el = document.querySelector(s);
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(el, v);

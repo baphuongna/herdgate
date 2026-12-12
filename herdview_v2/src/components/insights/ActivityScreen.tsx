@@ -206,11 +206,11 @@ function SubViewFrame({ title, subView, onBack, children }: SubViewFrameProps): 
         <Button
           size="sm"
           variant="ghost"
+          icon={<Icon icon={ArrowLeft01Icon} size={14} />}
           onClick={onBack}
           data-testid={TESTID.insights.activityBack}
         >
-          <Icon icon={ArrowLeft01Icon} size={14} />
-          <span>{t("activity.backToTimeline")}</span>
+          {t("activity.backToTimeline")}
         </Button>
         <h1 className="text-lg font-semibold tracking-tight text-(--aui-ink)">{title}</h1>
       </div>

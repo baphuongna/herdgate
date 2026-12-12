@@ -1583,6 +1583,28 @@ const EN = {
   "activity.emptyFilterDesc": "Switch back to All to see the full timeline.",
   "activity.moreViews": "More views",
   "activity.backToTimeline": "Activity",
+  /* kit-first ticket 04: Sketch-A Machines table & right panel */
+  "machines.filterLabel": "Filter machines",
+  "machines.filter.all": "All",
+  "machines.filter.online": "Online",
+  "machines.filter.offline": "Offline",
+  "machines.table.colMachine": "Machine",
+  "machines.table.colVersion": "Version",
+  "machines.table.colPanes": "Panes",
+  "machines.table.colAgents": "Agents",
+  "machines.table.colState": "State",
+  "machines.table.colLastSeen": "Last seen",
+  "machines.table.now": "now",
+  "machines.table.offlineFootnote": "Offline machines stay listed: what was known is shown, marked stale. Removing a machine asks twice.",
+  "machines.panel.aria": "Details for {name}",
+  "machines.panel.copyAddress": "Copy address",
+  "machines.panel.addressCopied": "Address copied.",
+  "machines.panel.healthTitle": "Health",
+  "machines.panel.barLegend": "bar p50 · tick p95",
+  "machines.panel.spaceCounts": "{panes} panes",
+  "machines.panel.waitingShort": "{n} waiting",
+  "machines.panel.panesOnly": "{n} panes",
+  "machines.panel.pairedDevices": "Paired devices",
 } as const;
 
 export type MessageKey = keyof typeof EN;

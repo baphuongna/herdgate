@@ -33,7 +33,7 @@ export function SecondaryTopNav({ current, right, onSettings }: SecondaryTopNavP
   return (
     <header
       data-testid={TESTID.shell.secondaryNav}
-      className="flex min-h-12 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-(--aui-border) bg-(--aui-page) px-4 py-1.5 md:px-6"
+      className="flex min-h-12 w-full shrink-0 flex-wrap items-center justify-between gap-2 border-b border-(--aui-border) bg-(--aui-page) px-3 py-1.5 sm:px-4 md:px-6"
     >
       <nav aria-label={t("shell.views")} className="flex items-center gap-1">
         <Link
