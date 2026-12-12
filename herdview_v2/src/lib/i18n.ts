@@ -1615,6 +1615,24 @@ const EN = {
   "settings.term.chatDefaultHint": "For panes with an agent",
   "settings.term.desktopKeyBar": "Key bar on desktop",
   "settings.term.desktopKeyBarHint": "Esc, Tab, Ctrl, arrows, 1–3",
+  /* kit-first ticket 07: Sketch-A First Run (no machine yet) */
+  "firstRun.noMachineYet": "No machine yet.",
+  "firstRun.title": "Connect your first machine",
+  "firstRun.lead": "herdgate shows the terminals and agents running on your machines. Start with the one you are on, or a remote one.",
+  "firstRun.step1.title": "Where is it?",
+  "firstRun.step1.desc": "This machine's local bridge, or a remote Cloud Gate",
+  "firstRun.modeLocal": "This machine",
+  "firstRun.modeRemote": "Cloud Gate",
+  "firstRun.runOnMachine": "Run on the machine:",
+  "firstRun.cmdComment": "starts the local bridge on port 7474",
+  "firstRun.continue": "Continue",
+  "firstRun.change": "Change",
+  "firstRun.step2.title": "Pair this browser",
+  "firstRun.step2.desc": "The machine asks you to confirm",
+  "firstRun.step2.localNote": "Not needed for a local bridge on this machine",
+  "firstRun.step3.title": "Open a pane",
+  "firstRun.step3.desc": "Pick a space, start a shell or an agent",
+  "firstRun.languageLabel": "Language:",
 } as const;
 
 export type MessageKey = keyof typeof EN;

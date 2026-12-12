@@ -498,6 +498,24 @@ export const TESTID = {
     error: "rename-error",
     explorerAction: "rename-explorer-action",
   },
+  /** Kit-first ticket 07: Sketch-A First Run screen (shown when no machine is connected/saved/cached yet). */
+  firstRun: {
+    screen: "first-run-screen",
+    sidebarEmpty: "first-run-sidebar-empty",
+    mode: "first-run-mode",
+    step: "first-run-step",
+    bridgeUrl: "first-run-bridge-url",
+    bridgeToken: "first-run-bridge-token",
+    bridgeConnect: "first-run-bridge-connect",
+    gateUrl: "first-run-gate-url",
+    ownerToken: "first-run-owner-token",
+    loadHosts: "first-run-load-hosts",
+    pairSubmit: "first-run-pair-submit",
+    pairError: "first-run-pair-error",
+    pairRetry: "first-run-pair-retry",
+    error: "first-run-error",
+    langSwitch: "first-run-lang-switch",
+  },
 } as const;
 
 /** Every testid string, flattened (for a test that proves no two screens share one). */

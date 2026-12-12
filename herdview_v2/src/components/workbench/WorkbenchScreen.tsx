@@ -16,14 +16,17 @@ import { useBoardRows } from "@/components/agents/useBoardRows";
 import { ConfirmGate, toast, type TabItem } from "@/components/kit";
 import { useShellChrome } from "@/components/shell/shell-chrome";
 import { isAgentPane } from "./AgentSidePanel.tsx";
-import { hostLabelOf, type HostSession, useHost, useSession } from "@/lib/client/hosts";
+import { isFirstRun } from "@/lib/client/first-run";
+import { hostLabelOf, type HostSession, useHost, useHosts, useSession } from "@/lib/client/hosts";
 import type { SessionState } from "@/lib/client/session";
 import { SETTINGS_KEYS } from "@/lib/client/settings-data";
 import { setTelex, useTelex } from "@/lib/client/telex";
 import { useT } from "@/lib/i18n";
 import type { Terminal, TerminalMeta } from "@/lib/model";
+import { useMachineSources } from "@/ui/explorer/useMachineSources";
 import { usePrefState } from "@/ui/settings/shared";
 import type { LayoutDivider } from "@/ui/workbench/s5";
+import { FirstRunScreen } from "./FirstRunScreen.tsx";
 import { PaneArea } from "./PaneArea.tsx";
 import { ReadingTools } from "./ReadingTools.tsx";
 import { RenameDialog, type RenameRequest } from "./RenameDialog.tsx";
@@ -191,6 +194,20 @@ function SelectedPaneChatAndComposer({
 }
 
 export function WorkbenchScreen() {
+  const fleet = useHosts();
+  const sources = useMachineSources();
+  if (isFirstRun({
+    started: fleet.started,
+    nodeCount: sources.nodes.length,
+    savedCount: sources.saved.length,
+    cachedCount: sources.cached.length,
+  })) {
+    return <FirstRunScreen />;
+  }
+  return <WorkbenchLive />;
+}
+
+function WorkbenchLive() {
   const { t } = useT();
   const chrome = useShellChrome();
   const session = useHost();

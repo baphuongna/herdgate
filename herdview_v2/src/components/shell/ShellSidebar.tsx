@@ -327,38 +327,48 @@ export function ShellSidebarContent({ onNavigate }: { readonly onNavigate?: () =
   const openAgents = (): void => { router.push("/needs-you"); onNavigate?.(); };
   const openMachines = (): void => { router.push("/machines"); onNavigate?.(); };
 
+  const emptyFleet = sources.nodes.length === 0 && sources.saved.length === 0 && sources.cached.length === 0;
+
   return (
     <div data-testid={TESTID.explorer.panel} className="flex flex-col gap-1">
       <div data-testid={TESTID.shell.sidebar} className="flex flex-col gap-1">
-        <NeedsYouSection waiting={waiting} active={current === "/needs-you"} onOpenPane={openPane} onOpenAgents={openAgents} />
+        {!emptyFleet ? (
+          <NeedsYouSection waiting={waiting} active={current === "/needs-you"} onOpenPane={openPane} onOpenAgents={openAgents} />
+        ) : null}
         <section className="flex flex-col gap-0.5" aria-label={t("view.machines")}>
           <button
             type="button"
             data-testid={TESTID.shell.machinesList}
             onClick={openMachines}
-            className="flex items-center justify-between rounded-(--aui-radius-sm) px-2 py-1 text-left text-(length:--aui-text-11) font-medium tracking-[0.02em] text-(--aui-muted) transition-colors hover:bg-(--aui-subtle) hover:text-(--aui-ink)"
+            className="flex items-center justify-between rounded-(--aui-radius-sm) px-2 py-1 text-left text-(length:--aui-text-11) font-medium tracking-[0.02em] text-(--aui-text) transition-colors hover:bg-(--aui-subtle) hover:text-(--aui-ink)"
           >
             <span>{t("view.machines")}</span>
           </button>
-          <div role="tree" aria-label={t("view.machines")} data-testid={TESTID.explorer.tree} className="flex flex-col gap-0.5">
-            {sources.nodes.map((node) => (
-              <MachineBranch
-                key={node.id}
-                node={node}
-                hostMap={hostMap}
-                activeHostId={fleet.active.id}
-                selectedPaneKey={sources.state.selected}
-                sinceByHostPane={sinceByHostPane}
-                now={now}
-                collapsed={collapsed}
-                expandedMore={expandedMore}
-                onToggle={toggle}
-                onExpandMore={expandMore}
-                onOpenPane={openPane}
-                onOpenMachines={openMachines}
-              />
-            ))}
-          </div>
+          {emptyFleet ? (
+            <p data-testid={TESTID.firstRun.sidebarEmpty} className="px-2 py-1 text-(length:--aui-text-12) text-(--aui-text)">
+              {t("firstRun.noMachineYet")}
+            </p>
+          ) : (
+            <div role="tree" aria-label={t("view.machines")} data-testid={TESTID.explorer.tree} className="flex flex-col gap-0.5">
+              {sources.nodes.map((node) => (
+                <MachineBranch
+                  key={node.id}
+                  node={node}
+                  hostMap={hostMap}
+                  activeHostId={fleet.active.id}
+                  selectedPaneKey={sources.state.selected}
+                  sinceByHostPane={sinceByHostPane}
+                  now={now}
+                  collapsed={collapsed}
+                  expandedMore={expandedMore}
+                  onToggle={toggle}
+                  onExpandMore={expandMore}
+                  onOpenPane={openPane}
+                  onOpenMachines={openMachines}
+                />
+              ))}
+            </div>
+          )}
         </section>
       </div>
     </div>
