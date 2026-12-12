@@ -1,31 +1,32 @@
 "use client";
 
 /*
- * The Workbench's tab bar (split out of `WorkbenchScreen.tsx`, markup unchanged): Herdr's tabs and the open tool tabs in the
- * kit `TabStrip`, the "new session" button and the pane menu (base `dropdown-menu`). All decisions stay in the screen.
+ * Sketch-A Workbench tab strip (ticket 01, sketches/a.html): Herdr's tabs and any open tool tabs
+ * on the 34px `--aui-side` bar with a Hugeicons `+` button (`TESTID.workbench.tabNew`). The pane
+ * `⋯` menu lives in `WorkbenchHeader`.
  */
-import { Button } from "@tavrix/components/button";
-import { DropdownMenu, type DropdownMenuItem } from "@tavrix/components/dropdown-menu";
 import { TESTID } from "../../../scripts/testids.ts";
 import { TabStrip, type TabItem } from "@/components/kit";
 import { useT } from "@/lib/i18n";
+import { Icon, PlusSignIcon } from "@/screens/app-shell";
 
 export interface WorkbenchTabsProps {
   tabItems: TabItem[];
   activeId: string | null;
   spaceLabel: string;
   canCreate: boolean;
-  /** The pane menu of the selected pane; no pane selected: no menu button. */
-  menuItems: DropdownMenuItem[] | null;
   onSelect(id: string): void;
   onClose(id: string): void;
   onCreate(): void;
 }
 
-export function WorkbenchTabs({ tabItems, activeId, spaceLabel, canCreate, menuItems, onSelect, onClose, onCreate }: WorkbenchTabsProps) {
+export function WorkbenchTabs({ tabItems, activeId, spaceLabel, canCreate, onSelect, onClose, onCreate }: WorkbenchTabsProps) {
   const { t } = useT();
   return (
-    <div className="flex items-center gap-1 border-b border-(--aui-border) px-2" data-testid={TESTID.workbench.tabs}>
+    <div
+      className="flex h-[34px] shrink-0 items-center gap-1 border-b border-(--aui-border) bg-(--aui-side) px-2.5"
+      data-testid={TESTID.workbench.tabs}
+    >
       <div className="min-w-0 flex-1 overflow-x-auto">
         {tabItems.length > 0 && (
           <TabStrip
@@ -38,24 +39,17 @@ export function WorkbenchTabs({ tabItems, activeId, spaceLabel, canCreate, menuI
           />
         )}
       </div>
-      <Button type="button" size="sm" variant="secondary" className="pointer-coarse:min-h-11" data-testid={TESTID.workbench.tabNew} disabled={!canCreate} onClick={onCreate}>
-        {t("session.new")}
-      </Button>
-      {menuItems && (
-        <DropdownMenu
-          align="end"
-          aria-label={t("pane.menu")}
-          items={menuItems}
-          trigger={({ toggle, triggerProps }) => (
-            <Button
-              type="button" size="sm" variant="secondary" className="pointer-coarse:min-h-11 pointer-coarse:min-w-11!"
-              data-testid={TESTID.workbench.paneMenu} aria-label={t("pane.menu")} {...triggerProps} onClick={() => toggle()}
-            >
-              ⋯
-            </Button>
-          )}
-        />
-      )}
+      <button
+        type="button"
+        data-testid={TESTID.workbench.tabNew}
+        aria-label={t("session.new")}
+        title={t("session.new")}
+        disabled={!canCreate}
+        onClick={onCreate}
+        className="grid size-6 shrink-0 place-items-center rounded-(--aui-radius-sm) text-(--aui-muted) transition-colors hover:bg-(--aui-subtle) hover:text-(--aui-ink) disabled:opacity-40"
+      >
+        <Icon icon={PlusSignIcon} size={14} />
+      </button>
     </div>
   );
 }

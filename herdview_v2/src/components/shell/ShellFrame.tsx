@@ -1,136 +1,283 @@
 "use client";
 
 /*
- * The shell (ticket 11, 05-screens §10): the frame every view sits in. A top bar (view switch as real links, the palette,
- * New…, the Explorer toggle, the menu), the Explorer beside the view on a wide screen or as a sheet on a phone, the view
- * itself inside an error boundary, and the status bar. It owns the palette's global keys, the palette, the New… dialog
- * and the deep-link question; the views own nothing of it. Static: it reads no data on the server and draws no words
- * until the stored language is in memory (the same O8 rule as ViewMount), so a Vietnamese device never sees English.
- * The Workbench's own frame and phone chrome are NOT touched: it keeps its h-dvh main, which `.shell-content` resizes
- * to the space the bar leaves it (globals.css).
+ * The Sketch-A application shell (ticket 01, K10–K12): one forked `screens/app-shell` frame around
+ * every view. Owns the left sidebar (`Needs you · N`, Machine → Space → Pane tree, Activity /
+ * Settings footer, and real Language + Theme preferences menu), ⌘K command menu populated from
+ * herdview's panes/machines/actions, the collapsible right Agent panel on Workbench (hidden for
+ * plain shells), the phone bottom bar, global keys, New… dialog, deep-link chooser, away notice,
+ * and the view-level error boundary.
  */
-import { Dialog } from "@tavrix/components/dialog";
 import { usePathname } from "next/navigation";
-import { useCallback, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { TESTID } from "../../../scripts/testids.ts";
-import { ExplorerPanel } from "@/components/explorer/ExplorerPanel";
-import { useBackLayer } from "@/lib/client/back-layers";
+import { useBoardRows } from "@/components/agents/useBoardRows";
+import { toast } from "@/components/kit";
+import { openSettings } from "@/components/settings/SettingsLayer";
+import { AgentSidePanel, isAgentPane } from "@/components/workbench/AgentSidePanel";
+import { useBackLayer, THEME_KEY, themeOf } from "@/lib/client/back-layers";
+import { useHost, useSession } from "@/lib/client/hosts";
+import { getPref, setPref } from "@/lib/client/prefs";
 import { usePhone } from "@/lib/client/use-phone";
-import { useT } from "@/lib/i18n";
+import { useLang, useT } from "@/lib/i18n";
+import {
+  AppShell,
+  ComputerIcon,
+  Icon,
+  Moon02Icon,
+  PaintBoardIcon,
+  PlusSignIcon,
+  SettingsIcon,
+  Sun03Icon,
+  TranslateIcon,
+} from "@/screens/app-shell";
+import { useSubagents } from "@/ui/agents/useSubagents";
 import { langSettled, langSettledOnServer, subscribeLangReady } from "@/ui/route/lang-ready";
+import { switchLang } from "@/ui/settings/lang-switch";
+import { paintChrome, usePrefState } from "@/ui/settings/shared";
 import { AwayNotice } from "./AwayNotice";
 import { DeepLinkChooser } from "./DeepLinkChooser";
 import { NewDialog } from "./NewDialog";
-import { PaletteDialog } from "./PaletteDialog";
-import { ShellHeader } from "./ShellHeader";
-import { ShellMenu } from "./ShellMenu";
-import { EXPLORER_OPEN_KEY, useExplorerState, useShellKeys, useShellPaletteSources, type ExplorerState } from "./shell-state";
+import { PhoneBottomBar } from "./PhoneBottomBar";
+import { ShellChromeContext, type ShellChromeValue } from "./shell-chrome";
+import { ShellSidebarContent, ShellSidebarFooter } from "./ShellSidebar";
+import { EXPLORER_OPEN_KEY, useShellKeys, useShellPaletteSources } from "./shell-state";
 import { viewPathOf } from "./shell-model";
-import { StatusBar } from "./StatusBar";
+import { useShellCommands } from "./useShellCommands";
 import { ViewErrorBoundary } from "./ViewErrorBoundary";
 
 export { EXPLORER_OPEN_KEY };
 
-const EXPLORER_MIN_WIDTH_PX = 220;
-/** Views whose frame is the kit's `screens/app-shell` (kit-first K3); the rest keep this frame until their ticket. */
-const KIT_FRAMED: ReadonlySet<string> = new Set(["/agents"]);
+const PANEL_OPEN_KEY = "s1.agentPanelOpen";
 
-/** Chỉ vẽ khi palette gọi "Test the error page": ném trong lúc render để ranh giới lỗi có việc để làm. */
+/** Thrown only when the ⌘K test action asks to exercise the error boundary. */
 function Bomb(): never {
   throw new Error("Test error thrown by the palette");
 }
 
 type NewView = "workbench" | "agents" | "machines" | "insights" | "catalog";
-const NEW_VIEW: Readonly<Record<string, NewView>> = { "/w": "workbench", "/agents": "agents", "/machines": "machines", "/insights": "insights", "/catalog": "catalog" };
-
-interface OverlayProps {
-  readonly sheetOpen: boolean;
-  readonly explorer: ExplorerState;
-  readonly pathname: string;
-  readonly newView: NewView;
-  readonly paletteOpen: boolean;
-  readonly setPaletteOpen: (open: boolean) => void;
-  readonly newOpen: boolean;
-  readonly setNewOpen: (open: boolean) => void;
-  readonly menuOpen: boolean;
-  readonly setMenuOpen: (open: boolean) => void;
-}
-
-/** Mọi hộp thoại của shell: tấm Explorer (điện thoại), palette, New…, menu ⋯, câu hỏi deep-link, thẻ vắng mặt. */
-function ShellOverlays(props: OverlayProps) {
-  const { t } = useT();
-  const { sheetOpen, explorer, pathname, newView, paletteOpen, setPaletteOpen, newOpen, setNewOpen, menuOpen, setMenuOpen } = props;
-  return (
-    <>
-      <Dialog open={sheetOpen} onOpenChange={(next) => { if (!next) explorer.close(); }} title={t("shell5.explorerTitle")} size="sm" closeLabel={t("common.close")}>
-        <ExplorerPanel onNavigate={explorer.close} />
-      </Dialog>
-      <PaletteDialog open={paletteOpen} onClose={() => setPaletteOpen(false)} />
-      <NewDialog open={newOpen} view={newView} onClose={() => setNewOpen(false)} />
-      <ShellMenu open={menuOpen} pathname={pathname} onClose={() => setMenuOpen(false)} onPalette={() => setPaletteOpen(true)} onNew={() => setNewOpen(true)} />
-      <DeepLinkChooser />
-      <AwayNotice />
-    </>
-  );
-}
+const NEW_VIEW: Readonly<Record<string, NewView>> = {
+  "/w": "workbench",
+  "/agents": "agents",
+  "/machines": "machines",
+  "/insights": "insights",
+  "/catalog": "catalog",
+};
 
 export function ShellFrame({ children }: { children: ReactNode }) {
+  const { t } = useT();
+  const lang = useLang();
   const ready = useSyncExternalStore(subscribeLangReady, langSettled, langSettledOnServer);
   const pathname = usePathname();
   const phone = usePhone();
-  const explorer = useExplorerState(phone);
+  const current = viewPathOf(pathname);
+  const session = useHost();
+  const state = useSession();
+  const board = useBoardRows();
+  const [themePref, setThemePref] = usePrefState<string>(THEME_KEY, "dark");
+
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [panelOpen, setPanelOpen] = useState(true);
   const [paletteOpen, setPaletteOpen] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(false);
   const [newOpen, setNewOpen] = useState(false);
   const [boom, setBoom] = useState(false);
-  const current = viewPathOf(pathname);
-  const throwTest = useCallback(() => setBoom(true), []);
+
+  // Restore saved sidebar & agent panel states after mount (static HTML cannot read localStorage).
+  useEffect(() => {
+    setSidebarCollapsed(!getPref(EXPLORER_OPEN_KEY, true));
+    setPanelOpen(phone ? false : getPref(PANEL_OPEN_KEY, true));
+  }, [phone]);
+
+  const onCollapsedChange = useCallback((next: boolean) => {
+    setSidebarCollapsed(next);
+    setPref(EXPLORER_OPEN_KEY, !next);
+  }, []);
+
+  const onPanelOpenChange = useCallback((next: boolean) => {
+    setPanelOpen(next);
+    if (!phone) setPref(PANEL_OPEN_KEY, next);
+  }, [phone]);
+
+  const toggleSidebar = useCallback(() => {
+    if (phone) {
+      setDrawerOpen((open) => !open);
+      return;
+    }
+    setSidebarCollapsed((was) => {
+      const next = !was;
+      setPref(EXPLORER_OPEN_KEY, !next);
+      return next;
+    });
+  }, [phone]);
+
+  const togglePanel = useCallback(() => {
+    setPanelOpen((was) => {
+      const next = !was;
+      if (!phone) setPref(PANEL_OPEN_KEY, next);
+      return next;
+    });
+  }, [phone]);
+
+  const openDrawer = useCallback(() => setDrawerOpen(true), []);
+  const closeDrawer = useCallback(() => setDrawerOpen(false), []);
   const openPalette = useCallback(() => setPaletteOpen(true), []);
+  const closePalette = useCallback(() => setPaletteOpen(false), []);
+  const openNew = useCallback(() => setNewOpen(true), []);
+  const throwTest = useCallback(() => setBoom(true), []);
 
-  useShellPaletteSources(explorer.toggle, throwTest);
-  useShellKeys(openPalette, explorer.toggle);
-  const sheetOpen = phone && explorer.open;
-  useBackLayer(sheetOpen, explorer.close);
+  useShellPaletteSources(toggleSidebar, throwTest);
+  useShellKeys(openPalette, toggleSidebar);
+  useBackLayer(paletteOpen, closePalette);
+  useBackLayer(drawerOpen, closeDrawer);
 
-  const overlays = ready ? (
-    <ShellOverlays
-      sheetOpen={sheetOpen} explorer={explorer} pathname={pathname} newView={NEW_VIEW[current] ?? "workbench"}
-      paletteOpen={paletteOpen} setPaletteOpen={setPaletteOpen} newOpen={newOpen} setNewOpen={setNewOpen}
-      menuOpen={menuOpen} setMenuOpen={setMenuOpen}
+  const commands = useShellCommands(paletteOpen);
+
+  // Right Agent panel is only available on Workbench when the selected pane is an agent pane.
+  const selected = useMemo(
+    () => (current === "/w" && state.selected ? state.terminals.find((item) => item.key === state.selected) ?? null : null),
+    [current, state.selected, state.terminals],
+  );
+  const selectedMeta = selected ? state.metaByKey[selected.key] : undefined;
+  const subagents = useSubagents(current === "/w" && state.status === "online" && selected?.backend === "tui");
+  const workers = subagents.load.phase === "ready" ? subagents.load.list.workers : [];
+  const panelAvailable = ready && current === "/w" && isAgentPane(selected, selectedMeta, workers);
+  const selectedSince = useMemo(() => {
+    if (!selected) return undefined;
+    return board.entries.find((entry) => entry.hostId === session.id && entry.terminal.key === selected.key)?.row.since;
+  }, [board.entries, session.id, selected]);
+
+  const activeTheme = themeOf(themePref);
+  const pickTheme = useCallback((next: "system" | "light" | "dark") => {
+    setThemePref(next);
+    paintChrome();
+  }, [setThemePref]);
+
+  const userMenu = useMemo(
+    () => [
+      {
+        label: t("shell.language"),
+        icon: TranslateIcon,
+        submenu: [
+          { label: t("shell.langEn"), checked: lang === "en", onSelect: () => { void switchLang("en", t, (message) => toast({ tone: "danger", message })); } },
+          { label: t("shell.langVi"), checked: lang === "vi", onSelect: () => { void switchLang("vi", t, (message) => toast({ tone: "danger", message })); } },
+        ],
+      },
+      {
+        label: t("shell.appearance"),
+        icon: PaintBoardIcon,
+        submenu: [
+          { label: t("theme.system"), icon: ComputerIcon, checked: activeTheme === "system", onSelect: () => pickTheme("system") },
+          { label: t("theme.light"), icon: Sun03Icon, checked: activeTheme === "light", onSelect: () => pickTheme("light") },
+          { label: t("theme.dark"), icon: Moon02Icon, checked: activeTheme === "dark", onSelect: () => pickTheme("dark") },
+        ],
+      },
+      {
+        label: t("settings.title"),
+        icon: SettingsIcon,
+        divider: true,
+        onSelect: openSettings,
+      },
+    ],
+    [t, lang, activeTheme, pickTheme],
+  );
+
+  const chromeValue = useMemo<ShellChromeValue>(
+    () => ({
+      phone,
+      sidebarCollapsed,
+      toggleSidebar,
+      openDrawer,
+      panelAvailable,
+      panelOpen: panelAvailable && panelOpen,
+      togglePanel,
+      openPalette,
+      openNew,
+    }),
+    [phone, sidebarCollapsed, toggleSidebar, openDrawer, panelAvailable, panelOpen, togglePanel, openPalette, openNew],
+  );
+
+  const rightPanel = panelAvailable && selected ? (
+    <AgentSidePanel
+      terminal={selected}
+      meta={selectedMeta}
+      sinceMs={selectedSince}
+      onClose={() => onPanelOpenChange(false)}
     />
-  ) : null;
-
-  // kit-first K3: a view built on a kit screen brings `screens/app-shell` as its frame; the old bar, Explorer and status
-  // bar step aside for it, the palette, New…, deep-link question and away notice stay.
-  if (KIT_FRAMED.has(current)) {
-    return (
-      <div data-testid={TESTID.shell.frame} data-frame="kit" className="h-dvh min-h-0 bg-(--aui-page) text-(--aui-text)">
-        <div data-testid={TESTID.shell.content} className="h-full min-h-0">
-          <ViewErrorBoundary view={current} onReset={() => setBoom(false)}>{boom ? <Bomb /> : children}</ViewErrorBoundary>
-        </div>
-        {overlays}
-      </div>
-    );
-  }
+  ) : undefined;
 
   return (
-    <div data-testid={TESTID.shell.frame} className="flex h-dvh min-h-0 flex-col bg-(--aui-page) text-(--aui-text)">
-      <ShellHeader
-        ready={ready} phone={phone} current={current} explorerOpen={explorer.open}
-        onToggleExplorer={explorer.toggle} onPalette={openPalette} onNew={() => setNewOpen(true)} onMenu={() => setMenuOpen(true)}
-      />
-      <div className="flex min-h-0 flex-1">
-        {ready && explorer.open && !phone ? (
-          <div className="shell-explorer min-h-0 shrink-0 overflow-hidden border-r border-(--aui-border)" style={{ width: `${explorer.width}%`, minWidth: EXPLORER_MIN_WIDTH_PX }}>
-            <ExplorerPanel />
-          </div>
-        ) : null}
-        <div data-testid={TESTID.shell.content} className="shell-content min-h-0 min-w-0 flex-1 overflow-y-auto">
-          <ViewErrorBoundary view={current} onReset={() => setBoom(false)}>{boom ? <Bomb /> : children}</ViewErrorBoundary>
+    <ShellChromeContext.Provider value={chromeValue}>
+      <div
+        data-testid={TESTID.shell.frame}
+        data-frame="app-shell"
+        className="flex h-dvh min-h-0 flex-col bg-(--aui-page) text-(--aui-text)"
+      >
+        <div className="min-h-0 flex-1">
+          <AppShell
+            layout="flat"
+            workspace="herdgate"
+            workspaceMenu={false}
+            workspaceAction={
+              ready ? (
+                <button
+                  type="button"
+                  data-testid={TESTID.shell.newOpen}
+                  aria-label={t("palette.new")}
+                  title={t("palette.new")}
+                  onClick={openNew}
+                  className="ui-as-icon-btn"
+                >
+                  <Icon icon={PlusSignIcon} size={15} />
+                </button>
+              ) : null
+            }
+            user={{ name: ready ? t("shell.preferences") : "" }}
+            userMenu={ready ? userMenu : false}
+            sideCards={false}
+            header={false}
+            sidebarWidth={{ default: 264, min: 220, max: 360 }}
+            panelWidth={{ default: 340, min: 280, max: 460 }}
+            collapsed={sidebarCollapsed}
+            onCollapsedChange={onCollapsedChange}
+            drawerOpen={drawerOpen}
+            onDrawerOpenChange={setDrawerOpen}
+            searchPlaceholder={ready ? t("shell.jumpPlaceholder") : ""}
+            searchTestId={TESTID.shell.paletteOpen}
+            commands={commands.groups}
+            onRunCommand={commands.run}
+            commandPlaceholder={ready ? t("shell.palettePlaceholder") : ""}
+            commandOpen={paletteOpen}
+            onCommandOpenChange={setPaletteOpen}
+            commandTestId={TESTID.shell.palette}
+            sidebarContent={ready ? <ShellSidebarContent onNavigate={closeDrawer} /> : null}
+            sidebarFooter={ready ? <ShellSidebarFooter onNavigate={closeDrawer} /> : null}
+            panel={rightPanel}
+            panelTitle={ready ? t("workbench.agentPanel") : ""}
+            panelHeader={false}
+            panelOpen={panelOpen}
+            onPanelOpenChange={onPanelOpenChange}
+            defaultPanelOpen={!phone}
+            hideFloatingButtons={phone || current === "/w"}
+          >
+            <div data-testid={TESTID.shell.content} className="shell-content flex min-h-0 flex-1 flex-col">
+              <ViewErrorBoundary view={current} onReset={() => setBoom(false)}>
+                {boom ? <Bomb /> : children}
+              </ViewErrorBoundary>
+            </div>
+          </AppShell>
         </div>
+
+        {ready && phone && <PhoneBottomBar onOpenDrawer={openDrawer} />}
+
+        {ready && (
+          <>
+            <NewDialog open={newOpen} view={NEW_VIEW[current] ?? "workbench"} onClose={() => setNewOpen(false)} />
+            <DeepLinkChooser />
+            <AwayNotice />
+          </>
+        )}
       </div>
-      {ready ? <StatusBar /> : null}
-      {overlays}
-    </div>
+    </ShellChromeContext.Provider>
   );
 }
