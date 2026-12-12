@@ -18,6 +18,7 @@
     "typecheck:test": "tsc -p tsconfig.test.json",
     "pretest": "node scripts/codegen-tavrix.mjs",
     "test": "node --import ./test/loader/register.mjs --test \"test/*.test.ts\"",
+    "kit-usage": "node scripts/kit-usage.mjs --check",
     "verify": "node scripts/verify.mjs"
   },
   "dependencies": {
