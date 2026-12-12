@@ -1,6 +1,6 @@
 # 09 — Look: tokens, type, icons and motion as the kit's (K8)
 
-**Status:** needs-info: owner decision O1. **Wave:** 1. **Blocked by:** O1. **Blocks:** 02–06.
+**Status:** merged into 01 (2026-12-12: O1–O3 settled with the sketches). **Wave:** 1. **Blocked by:** O1. **Blocks:** 02–06.
 
 The reference is `kit-reference/06-design-system.md` §1, §3.4 and §4.
 
