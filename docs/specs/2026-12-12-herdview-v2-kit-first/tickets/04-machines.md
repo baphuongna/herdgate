@@ -1,6 +1,6 @@
 # 04 — Machines
 
-**Status:** ready-for-agent. **Wave:** 2. **Blocked by:** 01. **Blocks:** 08.
+**Status:** ready-for-agent: built (aa8a2551) but off the sketch, see Comments. **Wave:** 2. **Blocked by:** 01. **Blocks:** 08.
 
 Re-cut on 2026-12-12 to sketch A (K10–K12); the owner approved the sketch and ticket 01. Same frame as 01: the left sidebar stays, the page fills the centre. Use the kit components and look already in place from 01; no kit SaaS screen; no kit sample data. Data herdview does not have is left out and listed under Comments, never invented. Shots at 1440 and 390, dark and light, under `01-shots/`-style folder `NN-shots/`; `npm test` and the page's verify suites pass.
 
@@ -13,3 +13,11 @@ Picture: [`sketches/a-m.jpg`](../sketches/a-m.jpg).
 - [ ] Every action that exists today (add, rename, remove, pair, health check) keeps working.
 
 ## Comments
+
+- 2026-12-12, parent's check of aa8a2551 against `sketches/a-m.jpg`:
+  - The old sections "herdr-core machines" and "SSH machines saved in Herdr" still sit under the table
+    in the old style. Fold them into the table (a source column or filter) or the right panel.
+  - The right panel's health table is cramped: four narrow columns wrapping to 10 lines per row, and a
+    white bar at its end. Use the sketch's one-line-per-source bars (p50/p95) and put detail behind a click.
+  - Phone 390: a white strip on the right edge (horizontal overflow).
+  - "1 panes" (plural), and Version shows "–" for the local host.
