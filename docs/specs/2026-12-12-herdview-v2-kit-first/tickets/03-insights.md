@@ -1,6 +1,6 @@
 # 03 — Insights on `kpi-board` and `agent-activity`
 
-**Status:** ready-for-agent. **Wave:** 3. **Blocked by:** 01, 09. **Blocks:** 08.
+**Status:** needs-info: re-cut to sketch A (K10–K12) after the owner approves the remaining sketches. **Wave:** 3. **Blocked by:** 01, 09. **Blocks:** 08.
 
 The references are `kit-reference/05-blocks-art-motion.md` §kpi-board and
 `kit-reference/01-screens-agent.md` §agent-activity. The mappers already exist in

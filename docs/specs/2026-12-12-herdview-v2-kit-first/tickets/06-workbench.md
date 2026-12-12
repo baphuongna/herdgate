@@ -1,6 +1,6 @@
 # 06 — Workbench on `app-shell-flat`, with the terminal composed
 
-**Status:** ready-for-agent. **Wave:** 3. **Blocked by:** 01, 09. **Blocks:** 08.
+**Status:** needs-info: re-cut to sketch A (K10–K12) after the owner approves the remaining sketches. **Wave:** 3. **Blocked by:** 01, 09. **Blocks:** 08.
 
 The terminal, find and key bar have no kit item (K2c). `session.ts`, `attach.ts` and the terminal
 frame stay frozen (Q6).

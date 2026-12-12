@@ -4,6 +4,25 @@
 none of the TavrixUI kit, and the kit's screens are good. Where the kit has a screen for a view, use it.
 Where it has none, follow how the kit's screens lay things out and which components they use.
 
+## Direction chosen by the owner, 2026-12-12: sketch A
+
+The owner looked at kit screens fed with herdview's data
+([comparison](kit-reference/README.md)) and said they do not fit herdgate. Their reasons:
+- the terminal must be the centre;
+- there is too much dashboard;
+- the data must be herdgate's (host → space → pane → agent);
+- the look must be a dev tool's.
+
+They asked for sketches first, saw three ([`sketches/`](sketches/)), and **chose A**:
+
+![A](sketches/a.jpg)
+
+| # | Decision |
+|---|---|
+| **K10** | **The home screen is the Workbench, laid out as sketch A.** <ul><li>Left: a sidebar with "Needs you" on top (agents waiting, on every host), then the tree of machines → spaces → panes, each pane with its agent mark and status. Offline machines are dimmed and say how long ago they were last seen.</li><li>Centre: a header with breadcrumbs and the pane's status, the pane tabs, the terminal, then the key bar and the input with Shell / Text / Key.</li><li>Right: the agent panel, with the question it waits on as numbered choices, its subagents, and a summary of the session.</li><li>Phone: the terminal fills the screen, the key bar and input sit below, and a bottom bar holds Panes · Needs you · Machines · Settings ([`sketches/phones.jpg`](sketches/phones.jpg)).</li></ul> |
+| **K11** | **Chat is a second view of the same pane, not a separate product.** A Terminal ⇄ Chat switch in the pane header shows the agent's work as messages: tool calls fold into one line each, and questions become cards with buttons ([`sketches/a-chat.jpg`](sketches/a-chat.jpg)). What is sent from Chat is typed into the pane. |
+| **K12** | **Use the kit for the frame, the components and the look, not for its products.** <ul><li>`app-shell` (fork, ticket 01) gives the frame.</li><li>Components fill the panels: `tree-view`, `decision-card`, `agent-tree`, `trace-waterfall`, `tool-call-card`, `segmented-control`, `kbd`, `badge`, `command-menu`.</li><li>Kit screens built around chat or SaaS products (dashboards, revenue, integrations directories, onboarding funnels) are **not** imported as views. The mapping below stays as a reference for which component carries which job.</li><li>Insights shrinks to a light Activity page; Machines and Settings follow A's frame. Their sketches come before code.</li></ul> |
+
 ## What was measured on `main` (84674650)
 
 | Kit section | In the kit | Imported by `herdview_v2/src` |
@@ -195,4 +214,4 @@ These are left out, with the reason given in `kit-reference/`:
 | 08 | [Kit-usage gate, the 46 suites, and the owner's look](tickets/08-gate-parity.md) | 02–07 |
 
 Code goes to the branch `herdview-v2-kit-first` and is merged into `main` when the owner says so.
-Ticket 02 is the pilot. The owner looks at it next to the current page before tickets 03–07 start.
+After K10–K12, tickets 02–07 are re-cut to sketch A once the owner has approved the sketches of Machines, Activity, Settings and the first run. Until then they are `needs-info`. Ticket 01, the frame, follows sketch A.

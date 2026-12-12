@@ -1,6 +1,6 @@
 # 02 — Agents on `agent-inbox-board`, `agent-run-detail` and `agent-handoffs` (pilot)
 
-**Status:** ready-for-agent. **Wave:** 2. **Blocked by:** 01, 09. **Blocks:** 08.
+**Status:** needs-info: re-cut to sketch A (K10–K12) after the owner approves the remaining sketches. **Wave:** 2. **Blocked by:** 01, 09. **Blocks:** 08.
 
 The reference is `kit-reference/01-screens-agent.md`. The pilot (branch `herdview-v2-kit-first`)
 already has the inbox fork with `renderActions`.

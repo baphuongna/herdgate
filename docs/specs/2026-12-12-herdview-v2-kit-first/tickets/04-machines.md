@@ -1,6 +1,6 @@
 # 04 — Machines on the shell's list tools, `stepper-form` and `agent-overview`
 
-**Status:** ready-for-agent. **Wave:** 3. **Blocked by:** 01, 09. **Blocks:** 07, 08.
+**Status:** needs-info: re-cut to sketch A (K10–K12) after the owner approves the remaining sketches. **Wave:** 3. **Blocked by:** 01, 09. **Blocks:** 07, 08.
 
 The references are `kit-reference/02-screens-other.md` (`files`, `crm`, `folder`, `settings-security`)
 and `kit-reference/05-blocks-art-motion.md` §agent-overview.

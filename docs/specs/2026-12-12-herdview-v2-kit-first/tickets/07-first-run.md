@@ -1,6 +1,6 @@
 # 07 — First run on `OnboardingLayout`
 
-**Status:** ready-for-agent. **Wave:** 4. **Blocked by:** 01, 04. **Blocks:** 08.
+**Status:** needs-info: re-cut to sketch A (K10–K12) after the owner approves the remaining sketches. **Wave:** 4. **Blocked by:** 01, 04. **Blocks:** 08.
 
 ## Acceptance
 
