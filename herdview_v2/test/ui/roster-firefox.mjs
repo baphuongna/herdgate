@@ -17,7 +17,7 @@ try {
   assert.equal(await page.eval(() => document.querySelector('[data-name="tol"]').dataset.state), "unreachable");
 
   // 2. Every write control is off and the page says why; the menu items are disabled too.
-  assert.equal(await page.eval((s) => document.querySelector(s).disabled, id(M.fleetAdd)), true);
+  assert.equal(await page.eval((s) => document.querySelector(s).disabled, id(M.addMachine)), true);
   await waitFor(page, id(M.fleetGate));
   assert.ok((await text(page, id(M.fleetGate))).length > 10, "the gate note says why");
   await page.eval((s) => document.querySelector(`[data-name="rohan"] ${s}`).click(), id(M.fleetMenu));
@@ -28,11 +28,11 @@ try {
 
   // 3. A failed read is named, keeps the rows it had (last known, not erased), and the next read recovers.
   app.hc().rpcError = new Error("fixture hc down");
-  await click(page, id(M.fleetRefresh));
+  await click(page, id(M.refresh));
   await waitFor(page, id(M.fleetError));
   assert.equal(await count(page, id(M.fleetRow)), 2, "the rows already read are kept, not erased");
   app.hc().rpcError = null;
-  await click(page, id(M.fleetRefresh));
+  await click(page, id(M.refresh));
   await delay(1200);
   assert.equal(await count(page, id(M.fleetError)), 0, "recovered");
 

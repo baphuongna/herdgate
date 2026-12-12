@@ -12,7 +12,9 @@ try {
   const page = await browser.page(`${app.origin}/machines`, FIREFOX, { firstRun: true });
   await waitFor(page, id(M.health));
 
-  // 1. The layers of the host, each with its own mark: the adapter and the backend the fake fixture runs.
+  // 1. Details start collapsed behind a disclosure; opening reveals each layer and the full table.
+  assert.equal(await count(page, id(M.healthRows)), 0, "health detail collapsed by default");
+  await click(page, id(M.healthDetailsToggle));
   await waitFor(page, `${id(M.healthLayers)} [data-layer=adapter]`);
   const layers = await page.eval((s) => [...document.querySelectorAll(`${s} [data-layer]`)].map((el) => `${el.dataset.layer}:${el.dataset.state}`), id(M.healthLayers));
   assert.ok(layers.some((l) => l.startsWith("adapter:")), `adapter layer: ${layers}`);

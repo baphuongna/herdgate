@@ -174,10 +174,13 @@ export const TESTID = {
     herdrCopy: "machines-herdr-copy",
     /** Kit-first ticket 04: Sketch-A Machines filter, Add machine, and right inspector panel. */
     filter: "machines-filter",
+    sourceFilter: "machines-source-filter",
+    refresh: "machines-refresh",
     addMachine: "machines-add-machine",
     panel: "machines-panel",
     panelCopy: "machines-panel-copy",
     panelSpaces: "machines-panel-spaces",
+    healthDetailsToggle: "machines-health-details-toggle",
   },
   /** Ticket 09: Insights. Append-only. */
   insights: {

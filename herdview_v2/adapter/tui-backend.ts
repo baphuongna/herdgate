@@ -234,9 +234,10 @@ export class TuiBackend implements BackendHandler {
     }
     try {
       // The health probe is an RPC to the server like any other, so the tally counts it too.
-      await this.#connect().request("ping", {}, 1500);
+      const pong = await this.#connect().request<Record<string, unknown>>("ping", {}, 1500);
       this.#observe("ping");
-      return { online: true, ...(this.#hasNativeTerminal() ? { nativeTerminal: true } : {}) };
+      const version = typeof pong?.version === "string" && pong.version.trim() ? pong.version.trim() : undefined;
+      return { online: true, ...(version ? { detail: version } : {}), ...(this.#hasNativeTerminal() ? { nativeTerminal: true } : {}) };
     } catch (error) {
       this.#observe("ping", true);
       this.#log(`tui status ${this.#socketPath}: ${errorText(error)}`);

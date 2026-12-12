@@ -67,6 +67,10 @@
 }
 
 @layer base {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--aui-border-strong) transparent;
+  }
   body {
     background: var(--aui-page);
     color: var(--aui-ink);

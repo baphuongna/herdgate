@@ -21,7 +21,7 @@ interface SecondaryTopNavProps {
 }
 
 const linkClass = (active: boolean): string =>
-  `inline-flex h-8 items-center rounded-(--aui-radius-sm) px-2.5 text-(length:--aui-text-13) transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--aui-focus) ${
+  `inline-flex h-8 items-center rounded-(--aui-radius-sm) px-2 text-(length:--aui-text-13) transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--aui-focus) sm:px-2.5 ${
     active
       ? "bg-(--aui-subtle) font-medium text-(--aui-ink)"
       : "text-(--aui-text) hover:bg-(--aui-subtle) hover:text-(--aui-ink)"
@@ -32,9 +32,9 @@ export function SecondaryTopNav({ current, right, onSettings }: SecondaryTopNavP
   return (
     <header
       data-testid={TESTID.shell.secondaryNav}
-      className="flex min-h-12 w-full shrink-0 flex-wrap items-center justify-between gap-2 border-b border-(--aui-border) bg-(--aui-page) px-3 py-1.5 sm:px-4 md:px-6"
+      className="flex min-h-12 w-full min-w-0 shrink-0 flex-wrap items-center justify-between gap-1.5 border-b border-(--aui-border) bg-(--aui-page) px-2.5 py-1.5 sm:gap-2 sm:px-4 md:px-6"
     >
-      <nav aria-label={t("shell.views")} className="flex items-center gap-1">
+      <nav aria-label={t("shell.views")} className="flex min-w-0 items-center gap-0.5 sm:gap-1">
         <Link
           href="/machines"
           aria-current={current === "machines" ? "page" : undefined}
