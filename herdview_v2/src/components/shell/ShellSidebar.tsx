@@ -366,7 +366,7 @@ export function ShellSidebarContent({ onNavigate }: { readonly onNavigate?: () =
   );
 }
 
-/** Sidebar footer matching sketch A: Activity (/insights) on the left, Settings icon on the right. */
+/** Sidebar footer matching sketch A: Activity (/activity) on the left, Settings icon on the right. */
 export function ShellSidebarFooter({ onNavigate }: { readonly onNavigate?: () => void }) {
   const { t } = useT();
   const router = useRouter();
@@ -377,10 +377,10 @@ export function ShellSidebarFooter({ onNavigate }: { readonly onNavigate?: () =>
       <button
         type="button"
         data-testid={TESTID.shell.activityLink}
-        aria-current={current === "/insights" ? "page" : undefined}
-        onClick={() => { router.push("/insights"); onNavigate?.(); }}
+        aria-current={current === "/activity" ? "page" : undefined}
+        onClick={() => { router.push("/activity"); onNavigate?.(); }}
         className={`flex h-8 min-w-0 flex-1 items-center gap-2 rounded-(--aui-radius-sm) px-2 text-(length:--aui-text-13) transition-colors ${
-          current === "/insights"
+          current === "/activity"
             ? "bg-(--aui-subtle) font-medium text-(--aui-ink)"
             : "text-(--aui-muted) hover:bg-(--aui-subtle) hover:text-(--aui-ink)"
         }`}

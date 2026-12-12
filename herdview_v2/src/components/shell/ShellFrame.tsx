@@ -61,6 +61,7 @@ const NEW_VIEW: Readonly<Record<string, NewView>> = {
   "/needs-you": "agents",
   "/agents": "agents",
   "/machines": "machines",
+  "/activity": "insights",
   "/insights": "insights",
   "/catalog": "catalog",
 };

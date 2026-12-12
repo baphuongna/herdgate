@@ -14,7 +14,7 @@ export interface AgentsPaletteAction {
 export const agentsPaletteActions: readonly AgentsPaletteAction[] = [
   { id: "agents.open", labelKey: "needsYou.title", href: "/needs-you" },
   { id: "agents.inbox", labelKey: "agents6.inbox", href: "/needs-you" },
-  { id: "agents.subagents", labelKey: "agents6.subagents", href: "/insights#subagents" },
-  { id: "agents.review", labelKey: "ux.review.queue", href: "/insights#review" },
-  { id: "agents.release", labelKey: "ux.release.history", href: "/insights#release" },
+  { id: "agents.subagents", labelKey: "agents6.subagents", href: "/activity#milestones" },
+  { id: "agents.review", labelKey: "ux.review.queue", href: "/activity#milestones" },
+  { id: "agents.release", labelKey: "ux.release.history", href: "/activity#milestones" },
 ];

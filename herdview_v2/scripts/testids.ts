@@ -220,6 +220,17 @@ export const TESTID = {
     notesHome: "insights-notes-home",
     lab: "insights-lab",
     cached: "insights-cached",
+    /** Kit-first ticket 03: Sketch-A Activity timeline & sub-view links. */
+    activityFilter: "activity-filter",
+    activitySummary: "activity-summary",
+    activityList: "activity-list",
+    activityDay: "activity-day",
+    activityRow: "activity-row",
+    activityMore: "activity-more",
+    activityNotesBtn: "activity-notes-btn",
+    activityMilestonesBtn: "activity-milestones-btn",
+    activityTrendsBtn: "activity-trends-btn",
+    activityBack: "activity-back",
   },
   git: {
     tool: "git-tool",
@@ -359,6 +370,7 @@ export const TESTID = {
     phoneBar: "shell-phone-bar",
     phoneTab: "shell-phone-tab",
     sidebarToggle: "shell-sidebar-toggle",
+    secondaryNav: "shell-secondary-nav",
   },
   explorer: {
     panel: "explorer-panel",

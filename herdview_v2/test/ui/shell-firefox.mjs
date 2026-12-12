@@ -537,7 +537,7 @@ try {
     await page.eval(() => window.dispatchEvent(new KeyboardEvent("keydown", { key: "3", ctrlKey: true, bubbles: true })));
     await page.until(() => location.pathname.startsWith("/machines"), "mod+3 -> /machines", 8000);
     await page.eval(() => window.dispatchEvent(new KeyboardEvent("keydown", { key: "4", ctrlKey: true, bubbles: true })));
-    await page.until(() => location.pathname.startsWith("/insights"), "mod+4 -> /insights", 8000);
+    await page.until(() => location.pathname.startsWith("/activity"), "mod+4 -> /activity", 8000);
     await page.eval(() => window.dispatchEvent(new KeyboardEvent("keydown", { key: "1", ctrlKey: true, bubbles: true })));
     await page.until(() => location.pathname.startsWith("/w"), "mod+1 -> /w", 8000);
   });
