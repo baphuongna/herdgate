@@ -24,7 +24,7 @@ const EXISTING_VI = new Set<string>();
 const GALLERY_ROOTS = ["app/base/", "app/kit/"];
 // kit-first K2/K7 (docs/specs/2026-12-12-herdview-v2-kit-first): src/screens/ holds forks of the kit's screens. English is
 // the app's default language and the kit's own English ships as it is; herdview's strings passed into them still use keys.
-const FORK_ROOTS = ["screens/agent-inbox-board/"];
+const FORK_ROOTS = ["screens/agent-inbox-board/", "screens/app-shell/"];
 // The scanner also sees enum values and Tailwind class strings in conditionals ("neutral", "flex w-full ..."); those are not copy.
 const CLASS_LIKE = /(^|\s)(flex|grid|block|absolute|m-0|min-|w-|h-|text-|bg-|border|rounded|px-|py-|sr-only|opacity|font-|size-|items-|gap-)/;
 // Product names and key names that are not translatable copy.

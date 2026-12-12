@@ -169,7 +169,7 @@ test("lint: no #rrggbb colour literal outside tokens.css and the documented non-
   for (const dir of roots) {
     for (const file of walk(join(appRoot, dir), (f) => /\.(m?[jt]sx?|css|html|webmanifest)$/.test(f))) {
       const rel = relative(appRoot, file).split(sep).join("/");
-      if (rel.startsWith("public/catalog-docs/") || rel.startsWith("src/screens/agent-inbox-board/") || HEX_EXCEPTIONS.has(rel)) continue;
+      if (rel.startsWith("public/catalog-docs/") || rel.startsWith("src/screens/agent-inbox-board/") || rel.startsWith("src/screens/app-shell/") || HEX_EXCEPTIONS.has(rel)) continue;
       const hits = hexColoursIn(readFileSync(file, "utf8"), /\.(m?[jt]sx?)$/.test(rel));
       if (hits.length > 0) offenders.push(`${rel}: ${[...new Set(hits)].join(", ")}`);
     }
