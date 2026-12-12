@@ -325,19 +325,24 @@ export function scanKitUsage(appRoot = DEFAULT_ROOT) {
 
 /**
  * Thresholds set from ticket 08's full run (K5 + K12).
- * - Floors (`minComponents`, `minTotalKitRefs`) are exact measured floors: dropping kit usage fails.
+ * - Floors (`minTavrixComponents`, `minKitImports`) are exact measured floors: dropping kit usage fails.
  * - Ceilings (`maxLines`) allow ~5% headroom (rounded up to the nearest 50) for small bugfixes while
  *   catching hand-written bloat.
  * - K12: `maxTavrixScreens: 0` and `allowedForkedScreens: ["app-shell"]`.
+ * - Follow-up 08b adjustments:
+ *   - `minDistinctTavrixComponents` 25 -> 22 after trimming unused demo views in forked `app-shell`
+ *     (`filter-menu`, `popover`, `spinner` were dead imports only used by trimmed demo helpers).
+ *   - `needs-you` raised to `minTavrixComponents: 3` (`text-field` added), `minKitImports: 6`, and
+ *     `maxLines: 750` (measured 695) after restoring per-card `Reply…` input and `Later` parking.
  */
 export const THRESHOLDS = {
   maxTavrixScreens: 0,
   allowedForkedScreens: ["app-shell"],
-  minDistinctTavrixComponents: 25,
+  minDistinctTavrixComponents: 22,
   maxTotalHandWrittenLines: 15700,
   views: {
     workbench: { minTavrixComponents: 9, minKitImports: 76, maxLines: 5300 },
-    "needs-you": { minTavrixComponents: 2, minKitImports: 5, maxLines: 650 },
+    "needs-you": { minTavrixComponents: 3, minKitImports: 6, maxLines: 750 },
     activity: { minTavrixComponents: 10, minKitImports: 38, maxLines: 2050 },
     machines: { minTavrixComponents: 10, minKitImports: 49, maxLines: 2800 },
     settings: { minTavrixComponents: 11, minKitImports: 32, maxLines: 1550 },
