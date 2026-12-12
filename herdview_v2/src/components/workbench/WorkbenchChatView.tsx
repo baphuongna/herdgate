@@ -15,7 +15,8 @@ import { toast } from "@/components/kit";
 import { AgentMark, compactAge, paneToneOf } from "@/components/shell/AgentMark";
 import { agentEntryOf } from "@/lib/client/agent-roster";
 import { useHost, useSession } from "@/lib/client/hosts";
-import { outcomeWordKeyOf, readQuickReplies } from "@/lib/client/s7-prefs";
+import type { AnswerOption } from "@/lib/client/prompt-choices";
+import { outcomeWordKeyOf } from "@/lib/client/s7-prefs";
 import { useT } from "@/lib/i18n";
 import type { Terminal, TerminalMeta } from "@/lib/model";
 import { readRunTrace, type Subagent, type SubagentRunEvent } from "@/lib/protocol/subagents";
@@ -28,8 +29,8 @@ import {
 } from "@/screens/app-shell";
 import { useSubagents } from "@/ui/agents/useSubagents";
 import type { ChatState } from "./use-chat-state";
+import { useWaitingChoices } from "./use-waiting-choices";
 
-const MAX_CHOICES = 5;
 const errorText = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 export interface SentMessage {
@@ -114,7 +115,7 @@ export function WorkbenchChatView({
   const entry = agentEntryOf(terminal, meta);
   const tone = paneToneOf(terminal.status?.state, terminal.status?.state === "blocked");
   const waiting = terminal.status?.state === "blocked";
-  const choices = useMemo(() => readQuickReplies().slice(0, MAX_CHOICES), []);
+  const resolvedChoices = useWaitingChoices(terminal, online);
   const age = compactAge(sinceMs);
 
   const sendLine = async (text: string): Promise<void> => {
@@ -125,6 +126,23 @@ export function WorkbenchChatView({
       await session.sendPromptOrText(terminal, trimmed, { asAgentPrompt: false, submit: true });
       onRecordSent(trimmed);
       setDraft("");
+    } catch (failure) {
+      toast({ tone: "danger", message: `${t("agents.replyFailed")}: ${errorText(failure)}` });
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const sendChoice = async (option: AnswerOption): Promise<void> => {
+    if (!canAct || sending) return;
+    if (option.kind === "quick") {
+      await sendLine(option.text);
+      return;
+    }
+    setSending(true);
+    try {
+      await session.sendKeys(terminal, [option.key]);
+      onRecordSent(`${option.key}. ${option.label}`);
     } catch (failure) {
       toast({ tone: "danger", message: `${t("agents.replyFailed")}: ${errorText(failure)}` });
     } finally {
@@ -193,33 +211,37 @@ export function WorkbenchChatView({
                     {age && <span className="text-(length:--aui-text-11) tabular-nums">{age}</span>}
                   </div>
                   <div className="rounded-(--aui-radius-sm) bg-(--aui-subtle) px-2.5 py-2 font-mono text-(length:--aui-text-12) text-(--aui-ink)">
-                    {terminal.status?.msg?.trim() || t("agents6.noQuestion")}
+                    {terminal.status?.msg?.trim() || resolvedChoices.question || t("agents6.noQuestion")}
                   </div>
                   {canAct ? (
                     <div className="flex flex-wrap gap-1.5">
-                      {choices.map((choice, index) => (
+                      {resolvedChoices.options.map((option, index) => (
                         <button
-                          key={choice}
+                          key={option.kind === "number" ? `n:${option.key}:${option.label}` : `q:${option.text}`}
                           type="button"
                           disabled={sending}
                           data-testid={TESTID.workbench.agentChoice}
-                          onClick={() => void sendLine(choice)}
-                          className={`inline-flex h-8 items-center gap-2 rounded-(--aui-radius) px-2.5 text-(length:--aui-text-13) font-medium transition-colors disabled:opacity-50 ${
-                            index === 0
+                          data-choice={option.kind === "number" ? option.key : String(index + 1)}
+                          data-choice-kind={option.kind}
+                          onClick={() => void sendChoice(option)}
+                          className={`inline-flex min-h-8 items-center gap-2 rounded-(--aui-radius) px-2.5 py-1 text-left text-(length:--aui-text-13) font-medium transition-colors disabled:opacity-50 ${
+                            option.recommended
                               ? "bg-(--aui-primary) text-(--aui-on-primary)"
                               : "border border-(--aui-border-strong) bg-(--aui-surface) text-(--aui-ink) hover:bg-(--aui-subtle)"
                           }`}
                         >
-                          <span>{choice}</span>
-                          <kbd
-                            className={`inline-grid h-5 min-w-5 place-items-center rounded-(--aui-radius-sm) border px-1 font-mono text-(length:--aui-text-11) ${
-                              index === 0
-                                ? "border-(--aui-on-primary)/30 text-(--aui-on-primary)"
-                                : "border-(--aui-border-strong) text-(--aui-muted)"
-                            }`}
-                          >
-                            {index + 1}
-                          </kbd>
+                          <span>{option.label}</span>
+                          {option.kind === "number" && (
+                            <kbd
+                              className={`inline-grid h-5 min-w-5 shrink-0 place-items-center rounded-(--aui-radius-sm) border px-1 font-mono text-(length:--aui-text-11) ${
+                                option.recommended
+                                  ? "border-(--aui-on-primary)/30 text-(--aui-on-primary)"
+                                  : "border-(--aui-border-strong) text-(--aui-muted)"
+                              }`}
+                            >
+                              {option.key}
+                            </kbd>
+                          )}
                         </button>
                       ))}
                     </div>

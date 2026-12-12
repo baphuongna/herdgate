@@ -14,7 +14,8 @@ import { AgentMark, compactAge, paneToneOf } from "@/components/shell/AgentMark"
 import { agentEntryOf } from "@/lib/client/agent-roster";
 import { hostLabelOf, useHost, useSession } from "@/lib/client/hosts";
 import { agentSessionOf, sessionRefText } from "@/lib/client/s7-agents";
-import { outcomeWordKeyOf, readQuickReplies } from "@/lib/client/s7-prefs";
+import type { AnswerOption } from "@/lib/client/prompt-choices";
+import { outcomeWordKeyOf } from "@/lib/client/s7-prefs";
 import { useT } from "@/lib/i18n";
 import type { Terminal, TerminalMeta } from "@/lib/model";
 import type { Subagent } from "@/lib/protocol/subagents";
@@ -26,8 +27,7 @@ import {
   SidebarRightIcon,
 } from "@/screens/app-shell";
 import { useSubagents } from "@/ui/agents/useSubagents";
-
-const MAX_CHOICES = 5;
+import { useWaitingChoices } from "./use-waiting-choices";
 
 const errorText = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
@@ -63,7 +63,7 @@ export function AgentSidePanel({ terminal, meta, sinceMs, onClose }: AgentSidePa
   const waiting = terminal.status?.state === "blocked";
   const canAct = session.canAct && online;
   const hostName = hostLabelOf(session, t("explorer4.localHost"));
-  const choices = useMemo(() => readQuickReplies().slice(0, MAX_CHOICES), []);
+  const resolvedChoices = useWaitingChoices(terminal, online);
   const age = compactAge(sinceMs);
   const sessionRef = useMemo(() => agentSessionOf(meta), [meta]);
 
@@ -86,6 +86,23 @@ export function AgentSidePanel({ terminal, meta, sinceMs, onClose }: AgentSidePa
     try {
       await session.sendPromptOrText(terminal, trimmed, { asAgentPrompt: false, submit: true });
       setCustom("");
+      toast({ tone: "ok", message: t("agents6.replyDone") });
+    } catch (failure) {
+      toast({ tone: "danger", message: `${t("agents.replyFailed")}: ${errorText(failure)}` });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const sendChoice = async (option: AnswerOption): Promise<void> => {
+    if (!canAct || busy) return;
+    if (option.kind === "quick") {
+      await sendAnswer(option.text);
+      return;
+    }
+    setBusy(true);
+    try {
+      await session.sendKeys(terminal, [option.key]);
       toast({ tone: "ok", message: t("agents6.replyDone") });
     } catch (failure) {
       toast({ tone: "danger", message: `${t("agents.replyFailed")}: ${errorText(failure)}` });
@@ -134,35 +151,38 @@ export function AgentSidePanel({ terminal, meta, sinceMs, onClose }: AgentSidePa
             {age && <span className="ml-auto text-(length:--aui-text-11) tabular-nums">{age}</span>}
           </div>
           <p className="m-0 break-words text-(length:--aui-text-13) text-(--aui-ink)">
-            {terminal.status?.msg?.trim() || t("agents6.noQuestion")}
+            {terminal.status?.msg?.trim() || resolvedChoices.question || t("agents6.noQuestion")}
           </p>
           {canAct ? (
             <>
               <div className="flex flex-col gap-1.5">
-                {choices.map((choice, index) => (
+                {resolvedChoices.options.map((option, index) => (
                   <button
-                    key={choice}
+                    key={option.kind === "number" ? `n:${option.key}:${option.label}` : `q:${option.text}`}
                     type="button"
                     disabled={busy}
                     data-testid={TESTID.workbench.agentChoice}
-                    data-choice={index + 1}
-                    onClick={() => void sendAnswer(choice)}
-                    className={`flex h-8 w-full items-center justify-between gap-2 rounded-(--aui-radius) px-2.5 text-left text-(length:--aui-text-13) font-medium transition-colors disabled:opacity-50 ${
-                      index === 0
+                    data-choice={option.kind === "number" ? option.key : String(index + 1)}
+                    data-choice-kind={option.kind}
+                    onClick={() => void sendChoice(option)}
+                    className={`flex min-h-8 w-full items-center justify-between gap-2 rounded-(--aui-radius) px-2.5 py-1.5 text-left text-(length:--aui-text-13) font-medium transition-colors disabled:opacity-50 ${
+                      option.recommended
                         ? "bg-(--aui-primary) text-(--aui-on-primary)"
                         : "border border-(--aui-border-strong) bg-(--aui-surface) text-(--aui-ink) hover:bg-(--aui-subtle)"
                     }`}
                   >
-                    <span className="min-w-0 truncate">{choice}</span>
-                    <kbd
-                      className={`inline-grid h-5 min-w-5 shrink-0 place-items-center rounded-(--aui-radius-sm) border px-1 font-mono text-(length:--aui-text-11) ${
-                        index === 0
-                          ? "border-(--aui-on-primary)/30 text-(--aui-on-primary)"
-                          : "border-(--aui-border-strong) text-(--aui-muted)"
-                      }`}
-                    >
-                      {index + 1}
-                    </kbd>
+                    <span className="min-w-0 truncate">{option.label}</span>
+                    {option.kind === "number" && (
+                      <kbd
+                        className={`inline-grid h-5 min-w-5 shrink-0 place-items-center rounded-(--aui-radius-sm) border px-1 font-mono text-(length:--aui-text-11) ${
+                          option.recommended
+                            ? "border-(--aui-on-primary)/30 text-(--aui-on-primary)"
+                            : "border-(--aui-border-strong) text-(--aui-muted)"
+                        }`}
+                      >
+                        {option.key}
+                      </kbd>
+                    )}
                   </button>
                 ))}
               </div>
