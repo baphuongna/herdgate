@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createFinder, type SearchDriver } from "../src/lib/client/find.ts";
+import { createFinder, watchTerminalTheme, type SearchDriver } from "../src/lib/client/find.ts";
 import { findLabel, isFindShortcut } from "../src/lib/client/find-keys.ts";
 
 test("only Mod+F without Alt is the find shortcut, on either modifier and either case", () => {
@@ -145,10 +145,91 @@ test("find highlight decorations read --aui-term-find* CSS tokens in both themes
       activeMatchBorder: "#944a00",
       activeMatchColorOverviewRuler: "#944a00",
     });
+
+    // Live theme switch with an active query refreshes decorations in place via refreshTheme().
+    mode = "dark";
+    finder.refreshTheme();
+    assert.equal(seen[3]?.cleared, true, "refreshTheme clears stale decorations when theme tokens change");
+    assert.deepEqual(seen[4]?.decorations, {
+      matchBackground: "#1e3a5f",
+      matchBorder: "#4fb0fe",
+      matchOverviewRuler: "#4fb0fe",
+      activeMatchBackground: "#9a5a18",
+      activeMatchBorder: "#ffb35c",
+      activeMatchColorOverviewRuler: "#ffb35c",
+    });
+    // Calling refreshTheme again with unchanged tokens is a no-op.
+    const countBefore = seen.length;
+    finder.refreshTheme();
+    assert.equal(seen.length, countBefore);
   } finally {
     if (prevDoc === undefined) delete (globalThis as Record<string, unknown>).document;
     else Object.defineProperty(globalThis, "document", { value: prevDoc, configurable: true });
     if (prevStyle === undefined) delete (globalThis as Record<string, unknown>).getComputedStyle;
     else Object.defineProperty(globalThis, "getComputedStyle", { value: prevStyle, configurable: true });
+  }
+});
+
+test("watchTerminalTheme reacts to OS prefers-color-scheme flips (System theme) and data-theme/style changes, and cleans up", async () => {
+  const mediaListeners: Array<() => void> = [];
+  let matchesDark = true;
+  const media = {
+    get matches() { return matchesDark; },
+    addEventListener(_type: string, listener: () => void) { mediaListeners.push(listener); },
+    removeEventListener(_type: string, listener: () => void) {
+      const idx = mediaListeners.indexOf(listener);
+      if (idx >= 0) mediaListeners.splice(idx, 1);
+    },
+  };
+  const observerCallbacks: Array<() => void> = [];
+  let observedAttrs: string[] = [];
+  let disconnected = 0;
+  const prevMO = globalThis.MutationObserver;
+  class FakeMutationObserver {
+    #cb: () => void;
+    constructor(cb: () => void) { this.#cb = cb; observerCallbacks.push(cb); }
+    observe(_target: unknown, opts?: { attributeFilter?: string[] }) { observedAttrs = opts?.attributeFilter ?? []; }
+    disconnect() { disconnected++; }
+  }
+  Object.defineProperty(globalThis, "MutationObserver", { value: FakeMutationObserver, configurable: true });
+  try {
+    const root = { dataset: { theme: "dark" } };
+    const doc = {
+      documentElement: root,
+      defaultView: { matchMedia: () => media },
+    };
+    const appliedThemes: string[] = [];
+    const stop = watchTerminalTheme({ ownerDocument: doc as unknown as Document }, () => {
+      appliedThemes.push(root.dataset.theme);
+    });
+    assert.deepEqual(observedAttrs, ["data-theme", "class", "style"]);
+
+    // Simulate watchChrome registering its media listener AFTER watchTerminalTheme:
+    // on OS switch dark -> light, watchTerminalTheme runs first (sees old theme), then watchChrome
+    // sets data-theme="light", and the queued microtask re-reads the resolved light palette.
+    mediaListeners.push(() => { root.dataset.theme = matchesDark ? "dark" : "light"; });
+    matchesDark = false;
+    for (const listener of [...mediaListeners]) listener();
+    await Promise.resolve();
+    assert.equal(appliedThemes.at(-1), "light", "microtask re-read picks up resolved light theme even if watchChrome ran after us");
+
+    // Flip back light -> dark.
+    matchesDark = true;
+    for (const listener of [...mediaListeners]) listener();
+    await Promise.resolve();
+    assert.equal(appliedThemes.at(-1), "dark");
+
+    // Explicit data-theme mutation triggers via MutationObserver.
+    root.dataset.theme = "light";
+    observerCallbacks[0]?.();
+    assert.equal(appliedThemes.at(-1), "light");
+
+    // Cleanup unsubscribes both observer and matchMedia listener.
+    stop();
+    assert.equal(disconnected, 1);
+    assert.equal(mediaListeners.length, 1, "only watchChrome's simulated listener remains");
+  } finally {
+    if (prevMO === undefined) delete (globalThis as Record<string, unknown>).MutationObserver;
+    else Object.defineProperty(globalThis, "MutationObserver", { value: prevMO, configurable: true });
   }
 });

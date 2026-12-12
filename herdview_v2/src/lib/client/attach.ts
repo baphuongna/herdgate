@@ -9,7 +9,7 @@ import { WebLinksAddon } from "@xterm/addon-web-links";
 import { Terminal as Xterm, type ITheme } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import type { Terminal } from "@/lib/model";
-import { attachSearch, revealInViewports, type TerminalFinder } from "./find.ts";
+import { attachSearch, revealInViewports, watchTerminalTheme, type TerminalFinder } from "./find.ts";
 import { FONT_MAX, foldColsFor, fontMinFor, foldAnsiLines, fontStack, readCursor, readCursorBlink, readFontFamily, readFontSize, readLineHeight, readScreenReader } from "./read-options.ts";
 import { decodeTerminalInput, type InputItem } from "./keys.ts";
 import { watchIme } from "./ime-watch.ts";
@@ -150,14 +150,13 @@ function readTerminalTheme(container?: HTMLElement): ITheme {
   return theme;
 }
 
-/** Keeps a mounted terminal's palette synced to `<html data-theme>` without remounting xterm. */
-function followTerminalTheme(term: Xterm, container: HTMLElement): () => void {
-  const root = container.ownerDocument?.documentElement;
-  if (!root || typeof MutationObserver !== "function") return () => {};
-  const apply = (): void => { term.options.theme = readTerminalTheme(container); };
-  const observer = new MutationObserver(apply);
-  observer.observe(root, { attributes: true, attributeFilter: ["data-theme"] });
-  return () => observer.disconnect();
+/** Keeps a mounted terminal's palette synced to `<html data-theme>` and OS colour-scheme changes without remounting xterm. */
+function followTerminalTheme(term: Xterm, container: HTMLElement, onThemeChange?: () => void): () => void {
+  const apply = (): void => {
+    term.options.theme = readTerminalTheme(container);
+    onThemeChange?.();
+  };
+  return watchTerminalTheme(container, apply);
 }
 
 /** xterm measures cells with a canvas `ctx.font`, which cannot resolve `var()`: the stack is spelled out. */
@@ -288,7 +287,8 @@ export function mountTuiTerminal(container: HTMLElement, options: {
   // A20: http(s) links open in a new tab that cannot reach back into this one.
   term.loadAddon(new WebLinksAddon(linkHandler));
   const unfollowWheel = followWheelSpeed(term);
-  const unfollowTheme = followTerminalTheme(term, container);
+  let findRef: ReturnType<typeof attachSearch> | undefined;
+  const unfollowTheme = followTerminalTheme(term, container, () => findRef?.refreshTheme());
   term.open(container);
   const untap = term.element ? tapLinks(term.element) : () => {};
   // A18: the pinch changes this mount's ceiling only; the fitting scale still keeps the grid in view.
@@ -413,6 +413,7 @@ export function mountTuiTerminal(container: HTMLElement, options: {
     }
   };
   const find = attachSearch(term, revealInViewports(term, container));
+  findRef = find;
   return {
     find,
     write(ansi, onWritten) {
@@ -699,8 +700,8 @@ export function mountXterm(
   // A20: http(s) links open in a new tab that cannot reach back into this one.
   term.loadAddon(new WebLinksAddon(linkHandler));
   const unfollowWheel = followWheelSpeed(term);
-  const unfollowTheme = followTerminalTheme(term, container);
   const find = attachSearch(term);
+  const unfollowTheme = followTerminalTheme(term, container, () => find.refreshTheme());
   term.open(container);
   const untap = term.element ? tapLinks(term.element) : () => {};
   let wantLease = false;

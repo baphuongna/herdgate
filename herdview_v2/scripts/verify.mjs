@@ -50,6 +50,7 @@ export function loadManifest(path = MANIFEST) {
     names.add(suite.name);
     if (!suite.serves && !suite.builds?.length) throw new Error(`${path}: ${suite.name} needs builds or serves`);
     for (const build of suite.builds ?? []) if (!manifest.builds[build]) throw new Error(`${path}: ${suite.name} needs unknown build ${build}`);
+    for (const build of suite.extraBuilds ?? []) if (!manifest.builds[build]) throw new Error(`${path}: ${suite.name} needs unknown extraBuild ${build}`);
     if (suite.serves && !manifest.builds[suite.serves] && suite.serves !== "preview") throw new Error(`${path}: ${suite.name} serves unknown ${suite.serves}`);
   }
   return manifest;
@@ -133,11 +134,12 @@ const run = (command, args, { cwd, env = process.env, timeout = 60_000, check = 
   if (check && r.status !== 0) throw new Error(`${command} ${args.join(" ")}: ${(r.stderr || r.stdout || "").trim()}`);
   return { code: r.status, stdout: r.stdout ?? "", stderr: r.stderr ?? "" };
 };
-// A build tool as the app sees it: the app's own node_modules, the repository's, then PATH.
-export function toolFor(root, name) {
+// A build tool as the app sees it: the build package's own node_modules, herdview_v2's, the repository's, then PATH.
+export function toolFor(root, name, pkgDir = "herdview_v2") {
   // Windows installs `<name>.cmd` shims, not the extensionless script, and a .cmd runs only through a shell.
   const candidates = process.platform === "win32" ? [`${name}.cmd`, name] : [name];
-  for (const dir of ["herdview_v2/node_modules/.bin", "node_modules/.bin"]) {
+  const dirs = new Set([pkgDir ? `${pkgDir}/node_modules/.bin` : null, "herdview_v2/node_modules/.bin", "node_modules/.bin"].filter(Boolean));
+  for (const dir of dirs) {
     for (const file of candidates) {
       const path = join(root, dir, file);
       if (existsSync(path)) return path;
@@ -316,7 +318,7 @@ export async function verify({ manifest = loadManifest(), root, out, changed = n
       rmSync(checkout, { recursive: true, force: true });
       git(["worktree", "add", "--detach", checkout, sha], repo);
       // A detached checkout resolves dependencies through the repository that ran the command.
-      for (const link of ["node_modules", "herdview_v2/node_modules"]) {
+      for (const link of ["node_modules", "herdview_v2/node_modules", "herdview/node_modules"]) {
         const target = join(repo, link);
         if (existsSync(target) && !existsSync(join(checkout, link))) symlinkSync(target, join(checkout, link), "dir");
       }
@@ -360,9 +362,14 @@ function viteCache(out, build) {
     // (it leaves its export markers there even with distDir out-next), so the `export` lane is declared first and
     // the server build (`web`, whose postbuild writes .next/csp-hashes.json) runs after it.
     const wanted = new Set(queued.map(job => job.build === "preview" ? manifest.preview.build : job.build));
+    for (const job of queued) for (const extra of byName(job.suite)?.extraBuilds ?? []) wanted.add(extra);
     const needed = Object.keys(manifest.builds).filter(build => wanted.has(build));
     for (const build of needed) {
       const spec = manifest.builds[build];
+      const pkgRoot = join(cwd, spec.cwd);
+      if (!existsSync(join(pkgRoot, "node_modules"))) {
+        throw new Error(`build ${build} needs ${spec.cwd}/node_modules: run \`npm ci\` in ${spec.cwd}/`);
+      }
       const dir = join(out, "build", build);
       rmSync(dir, { recursive: true, force: true });
       const command = spec.command.map(arg => arg.replace("{out}", dir));
@@ -370,14 +377,14 @@ function viteCache(out, build) {
       const started = Date.now();
       // `pre`: generated inputs a fresh checkout lacks (.tavrix is gitignored); what `npm run build`'s prebuild does.
       for (const pre of spec.pre ?? []) {
-        const step = run(process.execPath, pre, { cwd: join(cwd, spec.cwd), env, timeout: 120_000 });
+        const step = run(process.execPath, pre, { cwd: pkgRoot, env, timeout: 120_000 });
         if (step.code !== 0) throw new Error(`build ${build}: ${pre.join(" ")} failed: ${(step.stderr || step.stdout).trim()}`);
       }
-      const result = run(toolFor(cwd, command[0]), command.slice(1), { cwd: join(cwd, spec.cwd), env: { ...env, ...(spec.env ?? {}), ...viteCache(out, build) }, timeout: 600_000, tool: true });
+      const result = run(toolFor(cwd, command[0], spec.cwd), command.slice(1), { cwd: pkgRoot, env: { ...env, ...(spec.env ?? {}), ...viteCache(out, build) }, timeout: 600_000, tool: true });
       // `post`: what `npm run build`'s postbuild does (writes .next/csp-hashes.json the server refuses to start without).
       if (result.code === 0) {
         for (const post of spec.post ?? []) {
-          const step = run(process.execPath, post, { cwd: join(cwd, spec.cwd), env, timeout: 120_000 });
+          const step = run(process.execPath, post, { cwd: pkgRoot, env, timeout: 120_000 });
           result.stdout += `\n$ node ${post.join(" ")}\n${step.stdout}`; result.stderr += step.stderr;
           if (step.code !== 0) result.code = step.code;
         }
@@ -408,7 +415,10 @@ function viteCache(out, build) {
     }
     const argsFor = job => {
       const suite = byName(job.suite);
-      const fill = arg => arg.replace("{build}", join(out, "build", job.build)).replace("{url}", report.preview?.url ?? "")
+      const fill = arg => arg
+        .replace(/\{build:([a-z0-9-]+)\}/g, (_, name) => join(out, "build", name))
+        .replace("{build}", join(out, "build", job.build))
+        .replace("{url}", report.preview?.url ?? "")
         .replace("{scratch}", fixture?.scratch ?? "").replace("{herdr}", herdr ?? "").replace("{hc}", hc ?? "").replace("{piTui}", piTui ?? "");
       return (suite.argv ?? [suite.serves === "preview" ? "{url}" : "{build}"]).map(fill);
     };

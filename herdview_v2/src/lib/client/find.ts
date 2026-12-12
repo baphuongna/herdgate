@@ -12,6 +12,37 @@ import type { FindResults, TerminalFinder } from "./find-keys.ts";
 
 export type { FindResults, TerminalFinder } from "./find-keys.ts";
 
+/** Watches `<html data-theme>`, palette styles, and OS colour-scheme flips without remounting xterm. */
+export function watchTerminalTheme(target: { ownerDocument?: Document | null } | null | undefined, onChange: () => void): () => void {
+  const doc = target?.ownerDocument ?? (typeof document !== "undefined" ? document : null);
+  const root = doc?.documentElement;
+  if (!root) return () => {};
+  const stops: Array<() => void> = [];
+  if (typeof MutationObserver === "function") {
+    const observer = new MutationObserver(onChange);
+    observer.observe(root, { attributes: true, attributeFilter: ["data-theme", "class", "style"] });
+    stops.push(() => observer.disconnect());
+  }
+  const win = doc.defaultView ?? (typeof window !== "undefined" ? window : null);
+  const media = typeof win?.matchMedia === "function" ? win.matchMedia("(prefers-color-scheme: dark)") : null;
+  if (media) {
+    const onScheme = (): void => {
+      onChange();
+      // When Theme is System, watchChrome flips data-theme on the same media change; re-read once
+      // the microtask queue settles so the terminal picks up the resolved tokens in either listener order.
+      queueMicrotask(onChange);
+    };
+    if (typeof media.addEventListener === "function") {
+      media.addEventListener("change", onScheme);
+      stops.push(() => media.removeEventListener("change", onScheme));
+    } else if (typeof media.addListener === "function") {
+      media.addListener(onScheme);
+      stops.push(() => media.removeListener(onScheme));
+    }
+  }
+  return () => { for (const stop of stops) stop(); };
+}
+
 /** Reads xterm find-highlight colours from `--aui-term-find*` CSS tokens for the active theme. */
 function readFindDecorations(): ISearchOptions["decorations"] {
   const root = typeof document !== "undefined" ? document.documentElement : null;
@@ -47,7 +78,7 @@ export interface SearchDriver {
  * case sensitivity for the same term goes through clearDecorations(), which drops its cached term.
  * `reveal` runs after each step that found a match.
  */
-export function createFinder(search: SearchDriver, host: { clearSelection(): void }, reveal?: () => void): TerminalFinder {
+export function createFinder(search: SearchDriver, host: { clearSelection(): void }, reveal?: () => void): TerminalFinder & { refreshTheme(): void } {
   const listeners = new Set<(results: FindResults) => void>();
   search.onDidChangeResults((event) => {
     for (const listener of listeners) listener({ index: event.resultIndex, count: event.resultCount });
@@ -87,11 +118,20 @@ export function createFinder(search: SearchDriver, host: { clearSelection(): voi
         listeners.delete(listener);
       };
     },
+    refreshTheme() {
+      if (!query) return;
+      const decorations = readFindDecorations();
+      const decorationsKey = decorations ? JSON.stringify(decorations) : "";
+      if (decorationsKey === lastDecorationsKey) return;
+      lastDecorationsKey = decorationsKey;
+      search.clearDecorations();
+      search.findNext(query, options(caseSensitive, decorations));
+    },
   };
 }
 
 /** Find over a real xterm: the addon's default highlight limit (1000) keeps a live stream's periodic re-highlight affordable on a phone. */
-export function attachSearch(term: Xterm, reveal?: () => void): TerminalFinder {
+export function attachSearch(term: Xterm, reveal?: () => void): TerminalFinder & { refreshTheme(): void } {
   const search = new SearchAddon({ highlightLimit: 1000 });
   term.loadAddon(search);
   return createFinder(search, term, reveal);

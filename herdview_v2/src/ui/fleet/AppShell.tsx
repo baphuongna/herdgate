@@ -9,6 +9,7 @@ import { Toaster } from "@tavrix/components/toaster";
 import { GuideHost } from "@/components/settings/GuideTips";
 import { SettingsLayer } from "@/components/settings/SettingsLayer";
 import { useEffect } from "react";
+import { watchChrome } from "@/lib/client/back-layers";
 import { adoptMachineCredentials } from "@/lib/client/credential-sync";
 import { bootFleet, syncFleet } from "@/lib/client/fleet-boot";
 import { setToastSink } from "@/lib/client/notify";
@@ -19,6 +20,7 @@ import { subscribePrefs } from "@/lib/client/prefs";
 const OFFLINE_QUERY = "offline";
 
 export function AppShell() {
+  useEffect(() => watchChrome(), []);
   useEffect(() => {
     // Without a sink every notifyOk/notifyError is a no-op: "Paired", a failed pair, a failed health check were silent.
     setToastSink((next) => toast(next));
