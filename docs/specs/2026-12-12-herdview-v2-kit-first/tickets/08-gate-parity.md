@@ -1,6 +1,6 @@
 # 08 — Kit-usage gate, the 46 suites, and the owner's look
 
-**Status:** needs-info: built on branch (e0736bbe..e333c351); owner decides on `decision-card`, then the owner's pass. **Wave:** 5. **Blocked by:** 02–07. **Blocks:** –.
+**Status:** ready-for-human: built on branch (e0736bbe..ca929ba0); the owner's pass on desktop and phone. **Wave:** 5. **Blocked by:** 02–07. **Blocks:** –.
 
 ## Acceptance
 
@@ -27,3 +27,15 @@
     forked app-shell chunk (54.2 KB gzip); trimming its unused demo views would win most of it back.
   - Not checked: pre-existing typecheck errors in root `npm run check` and `typecheck:test`; server
     PSS; touch latency on a real phone.
+- 2026-12-13, follow-up (05ee8a27..ca929ba0), owner chose to restore the old capabilities and trim
+  the shell; parent's check:
+  - Needs you cards have "Reply…" (own answer) and "Later" again, under the numbered buttons; on phone
+    Reply… expands on tap. `decision-card` passes; its selectors moved and its row count is 2 (done
+    panes are not on Needs you). One loosening: an empty state now fails only while re-checking; the
+    "never zero rows" check is unchanged.
+  - Forked app-shell trimmed (shell.tsx 9 922 → 1 131 lines): every route −49 KB gzip JS and
+    −0.15 MB first-visit heap. `/needs-you` is 304.9 KB / 3.71 MB against the previous batch's
+    296.6 KB / 3.69 MB.
+  - kit-usage floor 25 → 22 distinct components: the three dropped (`filter-menu`, `popover`,
+    `spinner`) were imported only by the deleted demo code.
+  - typecheck clean; `npm test` 1421 pass, 0 fail; `verify --real` 41/41, rerun by the parent.
