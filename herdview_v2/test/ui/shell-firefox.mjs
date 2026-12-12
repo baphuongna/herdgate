@@ -174,8 +174,11 @@ const app = process.env.HERDVIEW_V2_URL ? null : await startApp({
 
 const origin = process.env.HERDVIEW_V2_URL ?? app.url;
 const SHOTS = new URL("../../../docs/specs/2026-12-12-herdview-v2-kit-first/tickets/01-shots/", import.meta.url);
+const SHOTS_10 = new URL("../../../docs/specs/2026-12-12-herdview-v2-kit-first/tickets/10-shots/", import.meta.url);
 mkdirSync(SHOTS, { recursive: true });
+mkdirSync(SHOTS_10, { recursive: true });
 const shot = async (page, name) => writeFileSync(new URL(name, SHOTS), await page.screenshot());
+const shot10 = async (page, name) => writeFileSync(new URL(name, SHOTS_10), await page.screenshot());
 
 /** The fit rule: nothing scrolls sideways and every visible interactive box lies inside the viewport. */
 async function fit(page, where) {
@@ -563,14 +566,30 @@ try {
     await page.until(() => !document.querySelector('[data-testid="shell-link-chooser"]'), "chooser closed", 5000);
   });
 
-  await step("phone (390x844): fitted terminal cols, reachable key bar, Terminal⇄Chat, bottom tabs, shots & fit", async () => {
+  await step("phone (390x844): compact bottom row, ⌨ input toggle, no bottom tab bar, drawer badge, top ⋯ nav, Chat & contrast", async () => {
     const opensBefore = attachOpens.length;
-    const phone = await browser.page(`${origin}/`, PRESETS.phone.viewport, { dpr: PRESETS.phone.dpr, firstRun: true });
+    const phone = await browser.page(`${origin}/`, { width: 390, height: 844 }, { dpr: PRESETS.phone.dpr, firstRun: true });
     await phone.until(() => !!document.querySelector('[data-testid="workbench-header"]'), "phone header", 20000);
-    await phone.until(() => !!document.querySelector('[data-testid="shell-phone-bar"]'), "phone bottom bar", 15000);
-    await phone.until(() => !!document.querySelector('[data-testid="workbench-inline-input"]'), "phone inline input", 15000);
+    await phone.until(() => !!document.querySelector('[data-testid="workbench-phone-bar"]'), "phone bottom row", 15000);
     await phone.until(() => document.querySelector(".xterm-rows")?.textContent?.includes("Do you want to proceed?"), "phone terminal painted", 15000);
     await delay(500);
+
+    // Bottom tab bar is gone; idle Workbench has ONE compact bottom row only (no inline input yet)
+    const idleChrome = await phone.eval(() => ({
+      phoneTabBar: document.querySelectorAll('[data-testid="shell-phone-bar"], [data-testid="shell-phone-tab"]').length,
+      inlineInput: document.querySelectorAll('[data-testid="workbench-inline-input"]').length,
+      barHeight: Math.round(document.querySelector('[data-testid="workbench-phone-bar"]').getBoundingClientRect().height),
+      kbRect: (() => {
+        const r = document.querySelector('[data-testid="workbench-phone-keyboard"]')?.getBoundingClientRect();
+        return r ? { l: Math.round(r.left), r: Math.round(r.right), w: Math.round(r.width), h: Math.round(r.height) } : null;
+      })(),
+      badge: document.querySelector('[data-testid="shell-drawer-badge"]')?.textContent?.trim() ?? null,
+    }));
+    assert.equal(idleChrome.phoneTabBar, 0, "bottom tab bar is gone at 390");
+    assert.equal(idleChrome.inlineInput, 0, "inline input is hidden when idle at 390");
+    assert.ok(idleChrome.barHeight <= 47, `idle phone bottom row height ${idleChrome.barHeight}px <= 47px (v1)`);
+    assert.ok(idleChrome.kbRect && idleChrome.kbRect.w >= 44 && idleChrome.kbRect.h >= 44 && idleChrome.kbRect.r <= 390, `⌨ button at row end: ${JSON.stringify(idleChrome.kbRect)}`);
+    assert.equal(idleChrome.badge, "2", "top-left drawer button carries Needs-you count badge 2");
 
     // Terminal cols fitted to 390px viewport and no mid-word wrap
     const phoneOpen = attachOpens.slice(opensBefore).at(-1);
@@ -584,74 +603,175 @@ try {
     assert.ok(termFit.screenW <= termFit.innerW + 1, `phone xterm screen ${termFit.screenW}px fits inside ${termFit.innerW}px`);
     assert.ok(termFit.rows.some((r) => r.includes("then run the suite.")), `no mid-word wrap on 390: ${JSON.stringify(termFit.rows.slice(0, 4))}`);
 
-    // Key bar: horizontal scroll reaches every key (including End) and 1/2/3 sit cleanly inside 390px
+    // Shared horizontal scroll reaches End AND joined 1/2/3 completely inside viewport
     const keyReach = await phone.eval(() => {
-      const row = document.querySelector('[data-testid="workbench-key-row"]');
-      const rightBtn = document.querySelector('button[aria-label="Scroll keys right"]');
-      const keys = [...row.querySelectorAll('[data-testid="workbench-key"]')];
-      const before = row.scrollLeft;
-      const canScroll = row.scrollWidth > row.clientWidth;
-      row.scrollLeft = row.scrollWidth;
-      const rowRect = row.getBoundingClientRect();
+      const scroll = document.querySelector('[data-testid="workbench-phone-key-scroll"]');
+      const keys = [...scroll.querySelectorAll('[data-testid="workbench-key"]')];
+      const quick = [...scroll.querySelectorAll('[data-testid="workbench-quick-key"]')];
+      const canScroll = scroll.scrollWidth > scroll.clientWidth;
+      scroll.scrollLeft = scroll.scrollWidth;
+      const scrollRect = scroll.getBoundingClientRect();
       const lastKey = keys.at(-1);
       const lastRect = lastKey?.getBoundingClientRect();
-      const quickRects = ["1", "2", "3"].map((d) => {
-        const b = document.querySelector(`button[aria-label="${d}"]`);
-        const r = b?.getBoundingClientRect();
-        return r ? { d, l: Math.round(r.left), r: Math.round(r.right) } : null;
+      const quickRects = quick.map((b) => {
+        const r = b.getBoundingClientRect();
+        return { d: b.dataset.key, l: Math.round(r.left), r: Math.round(r.right), inside: r.left >= scrollRect.left - 1 && r.right <= scrollRect.right + 1 };
       });
-      row.scrollLeft = 0;
+      scroll.scrollLeft = 0;
       return {
         canScroll,
-        hasRightBtn: Boolean(rightBtn),
-        before,
         lastKey: lastKey?.dataset.key,
-        lastVisible: Boolean(lastRect && lastRect.left >= rowRect.left - 1 && lastRect.right <= rowRect.right + 1 && lastRect.right <= window.innerWidth + 1),
+        lastVisible: Boolean(lastRect && lastRect.left >= scrollRect.left - 1 && lastRect.right <= scrollRect.right + 1),
         quickRects,
       };
     });
-    assert.equal(keyReach.canScroll, true, "phone key row scrolls horizontally");
-    assert.equal(keyReach.hasRightBtn, true, "scroll-right cue button present when keys overflow");
+    assert.equal(keyReach.canScroll, true, "phone key scroll overflows and scrolls horizontally");
     assert.equal(keyReach.lastKey, "End");
-    assert.equal(keyReach.lastVisible, true, "scrolling key row reaches End completely inside viewport");
+    assert.equal(keyReach.lastVisible, true, "scrolling reaches End inside shared scroll");
+    assert.deepEqual(keyReach.quickRects.map((q) => q.d), ["1", "2", "3"], "1/2/3 joined into the same scroll");
     for (const q of keyReach.quickRects) {
-      assert.ok(q && q.l >= 0 && q.r <= 390, `quick number inside 390px: ${JSON.stringify(q)}`);
+      assert.equal(q.inside, true, `quick number reachable inside shared scroll: ${JSON.stringify(q)}`);
     }
 
-    const tabs = await phone.eval(() => [...document.querySelectorAll('[data-testid="shell-phone-tab"]')].map((e) => ({ tab: e.dataset.tab, text: e.textContent.trim().replace(/\s+/g, " ") })));
-    assert.deepEqual(tabs.map((x) => x.tab), ["panes", "needs-you", "machines", "settings"], "four phone tabs");
-    assert.match(tabs[1].text, /2/, "Needs you badge shows count");
-
-    await fit(phone, "phone 390 dark");
+    // Idle Workbench shots + fit + contrast (dark & light)
+    await fit(phone, "phone 390 idle dark");
     await shot(phone, "home-390-dark.png");
+    await shot10(phone, "workbench-idle-390-dark.png");
     const pDark = await auditContrast(phone, '[data-testid="shell-frame"]');
-    console.log(`     contrast 390 dark: ${pDark.checked} nodes, min ink ratio ${pDark.minInk}, <11px: ${pDark.sub11.length}`);
+    console.log(`     contrast 390 idle dark: ${pDark.checked} nodes, min ink ratio ${pDark.minInk}, <11px: ${pDark.sub11.length}`);
     assert.deepEqual(pDark.sub11, [], `phone <11px dark: ${pDark.sub11.join(", ")}`);
     assert.ok(pDark.minInk >= 4.5, `phone dark ink contrast ${pDark.minInk} < 4.5`);
 
     await phone.eval(() => { document.documentElement.dataset.theme = "light"; });
     await delay(250);
     await shot(phone, "home-390-light.png");
+    await shot10(phone, "workbench-idle-390-light.png");
     const pLight = await auditContrast(phone, '[data-testid="shell-frame"]');
-    console.log(`     contrast 390 light: ${pLight.checked} nodes, min ink ratio ${pLight.minInk} (${pLight.worst}), <11px: ${pLight.sub11.length}`);
+    console.log(`     contrast 390 idle light: ${pLight.checked} nodes, min ink ratio ${pLight.minInk} (${pLight.worst}), <11px: ${pLight.sub11.length}`);
     assert.deepEqual(pLight.sub11, [], `phone <11px light: ${pLight.sub11.join(", ")}`);
     assert.ok(pLight.minInk >= 4.5, `phone light ink contrast ${pLight.minInk} < 4.5`);
 
-    // Phone Chat toggle shot
+    // ⌨ opens input above the key row and focuses it; Shell/Text/Key live in input's "⋯" menu with mode label in input
     await phone.eval(() => { document.documentElement.dataset.theme = "dark"; });
     await delay(150);
-    await phone.eval(() => document.querySelector('[data-testid="workbench-view-chat"]').click());
+    await phone.click('[data-testid="workbench-phone-keyboard"]');
+    await phone.until(() => !!document.querySelector('[data-testid="workbench-inline-input"]'), "phone input opened via ⌨", 5000);
+    const opened = await phone.eval(() => {
+      const input = document.querySelector('[data-testid="workbench-inline-input"]');
+      const inputRect = document.querySelector('[data-testid="workbench-phone-input-bar"]').getBoundingClientRect();
+      const keyRect = document.querySelector('[data-testid="workbench-phone-key-scroll"]').getBoundingClientRect();
+      const mode = document.querySelector('[data-testid="workbench-inline-mode"]');
+      return {
+        focused: document.activeElement === input,
+        aboveKeyRow: inputRect.bottom <= keyRect.top + 1,
+        modeText: mode?.textContent?.trim(),
+        modeAttr: mode?.dataset.mode,
+      };
+    });
+    assert.equal(opened.focused, true, "⌨ focuses the inline input");
+    assert.equal(opened.aboveKeyRow, true, "input opens above the key row");
+    assert.equal(opened.modeText, "Shell", "current mode label visible in input");
+    assert.equal(opened.modeAttr, "shell");
+
+    await fit(phone, "phone 390 input open dark");
+    await shot10(phone, "workbench-input-390-dark.png");
+    const inDark = await auditContrast(phone, '[data-testid="workbench-phone-bar"]');
+    assert.deepEqual(inDark.sub11, [], `phone input <11px dark: ${inDark.sub11.join(", ")}`);
+    assert.ok(inDark.minInk >= 4.5, `phone input dark ink contrast ${inDark.minInk} < 4.5`);
+    await phone.eval(() => { document.documentElement.dataset.theme = "light"; });
+    await delay(200);
+    await shot10(phone, "workbench-input-390-light.png");
+    const inLight = await auditContrast(phone, '[data-testid="workbench-phone-bar"]');
+    assert.deepEqual(inLight.sub11, [], `phone input <11px light: ${inLight.sub11.join(", ")}`);
+    assert.ok(inLight.minInk >= 4.5, `phone input light ink contrast ${inLight.minInk} < 4.5`);
+    await phone.eval(() => { document.documentElement.dataset.theme = "dark"; });
+    await delay(150);
+
+    // Switch Shell -> Text -> Key -> Shell via input's "⋯" menu
+    for (const [label, expected] of [["Text", "text"], ["Key", "key"], ["Shell", "shell"]]) {
+      await phone.click('[data-testid="workbench-chat-row"] button');
+      await phone.until((txt) => [...document.querySelectorAll('[role="menuitemradio"], [role="menuitem"]')].some((el) => el.textContent.trim() === txt), `input ⋯ has ${label}`, 4000, label);
+      await phone.eval((txt) => [...document.querySelectorAll('[role="menuitemradio"], [role="menuitem"]')].find((el) => el.textContent.trim() === txt).click(), label);
+      await phone.until((m) => document.querySelector('[data-testid="workbench-inline-mode"]')?.dataset.mode === m, `mode switched to ${expected}`, 4000, expected);
+      assert.equal(await phone.eval(() => document.querySelector('[data-testid="workbench-inline-mode"]')?.textContent?.trim()), label);
+    }
+
+    // Close on Esc
+    await phone.eval(() => document.querySelector('[data-testid="workbench-inline-input"]').focus());
+    await phone.key("\uE00C");
+    await phone.until(() => !document.querySelector('[data-testid="workbench-inline-input"]'), "input closes on Esc", 4000);
+
+    // Close on ⌨ again
+    await phone.click('[data-testid="workbench-phone-keyboard"]');
+    await phone.until(() => !!document.querySelector('[data-testid="workbench-inline-input"]'), "input reopened via ⌨", 4000);
+    await phone.click('[data-testid="workbench-phone-keyboard"]');
+    await phone.until(() => !document.querySelector('[data-testid="workbench-inline-input"]'), "input closes on ⌨ again", 4000);
+
+    // Close on send-and-empty
+    await phone.click('[data-testid="workbench-phone-keyboard"]');
+    await phone.until(() => !!document.querySelector('[data-testid="workbench-inline-input"]'), "input reopened for send", 4000);
+    const writesBefore = sentWrites.length;
+    await phone.eval(() => {
+      const el = document.querySelector('[data-testid="workbench-inline-input"]');
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(el, "git status");
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await phone.click('[data-testid="workbench-inline-send"]');
+    await phone.until(() => !document.querySelector('[data-testid="workbench-inline-input"]'), "input closes after send-and-empty", 5000);
+    assert.ok(sentWrites.slice(writesBefore).some((w) => JSON.stringify(w).includes("git status")), "phone inline send wrote command");
+
+    // Top "⋯" lists Needs you, Machines, Activity, Settings one tap away
+    await phone.click('[data-testid="workbench-pane-menu"]');
+    await phone.until(() => document.querySelectorAll('[role="menuitem"]').length >= 4, "top ⋯ menu open", 4000);
+    const topMenuLabels = await phone.eval(() => [...document.querySelectorAll('[role="menuitem"]')].map((el) => el.textContent.trim()));
+    for (const nav of ["Needs you", "Machines", "Activity", "Settings"]) {
+      assert.ok(topMenuLabels.some((lbl) => lbl.includes(nav)), `top ⋯ includes ${nav}: ${JSON.stringify(topMenuLabels)}`);
+    }
+    await phone.key("\uE00C");
+    await delay(150);
+
+    // Phone Chat toggle: one compact input row, no tab bar, dark & light shots
+    await phone.click('[data-testid="workbench-view-chat"]');
     await phone.until(() => !!document.querySelector('[data-testid="workbench-chat-view"]'), "phone chat view", 5000);
     await delay(300);
+    const chatCheck = await phone.eval(() => {
+      const form = document.querySelector('[data-testid="workbench-chat-input"]')?.closest("form");
+      const footer = form?.parentElement;
+      return {
+        phoneTabs: document.querySelectorAll('[data-testid="shell-phone-bar"], [data-testid="shell-phone-tab"]').length,
+        footerHeight: footer ? Math.round(footer.getBoundingClientRect().height) : null,
+        hasFootnote: Boolean(footer?.querySelector("p")),
+      };
+    });
+    assert.equal(chatCheck.phoneTabs, 0, "no bottom tab bar in phone Chat view");
+    assert.equal(chatCheck.hasFootnote, false, "no footnote under compact Chat input on phone");
+    assert.ok(chatCheck.footerHeight !== null && chatCheck.footerHeight <= 48, `compact phone Chat bar height ${chatCheck.footerHeight}px <= 48px`);
     await shot(phone, "home-chat-390-dark.png");
+    await shot10(phone, "chat-390-dark.png");
+    await phone.eval(() => { document.documentElement.dataset.theme = "light"; });
+    await delay(200);
+    await shot10(phone, "chat-390-light.png");
+    await phone.eval(() => { document.documentElement.dataset.theme = "dark"; });
+    await delay(150);
     await phone.eval(() => document.querySelector('[data-testid="workbench-view-terminal"]').click());
     await delay(200);
 
-    // Phone sidebar drawer opens from header button
+    // Phone sidebar drawer opens from header button and lists Needs you, Machines, Activity, Settings
     await phone.eval(() => document.querySelector('[data-testid="shell-sidebar-toggle"]').click());
     await phone.until(() => document.querySelector('.ui-as-app')?.hasAttribute("data-drawer"), "phone drawer open", 5000);
     await delay(400);
+    const drawerNav = await phone.eval(() => ({
+      needsYou: !!document.querySelector('[data-testid="shell-needs-you"]'),
+      machines: !!document.querySelector('[data-testid="shell-machines-list"]'),
+      activity: !!document.querySelector('[data-testid="shell-activity"]'),
+      settings: !!document.querySelector('[data-testid="shell-settings-open"]'),
+    }));
+    assert.deepEqual(drawerNav, { needsYou: true, machines: true, activity: true, settings: true }, "drawer lists Needs you, Machines, Activity, Settings");
     await shot(phone, "drawer-390-dark.png");
+    await shot10(phone, "drawer-390-dark.png");
+    await phone.eval(() => { document.documentElement.dataset.theme = "light"; });
+    await delay(200);
+    await shot10(phone, "drawer-390-light.png");
     await phone.close();
   });
 
