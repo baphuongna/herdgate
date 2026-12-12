@@ -31,7 +31,7 @@ import { useWaitingChoices } from "./use-waiting-choices";
 
 const errorText = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-/** True when a pane is running an agent, reports agent status, or matches a Herdgate Agents worker. */
+/** True when a pane is running an agent, reports a known agent status, or matches a Herdgate Agents worker. */
 export function isAgentPane(
   terminal: Terminal | null,
   meta: TerminalMeta | undefined,
@@ -39,7 +39,9 @@ export function isAgentPane(
 ): boolean {
   if (!terminal) return false;
   if (agentEntryOf(terminal, meta) !== null) return true;
-  if (terminal.status !== null) return true;
+  const state = terminal.status?.state;
+  if (state && state !== "unknown") return true;
+  if (terminal.status?.app || terminal.status?.msg) return true;
   return workers.some((worker) => worker.paneId === terminal.id || worker.parentPaneId === terminal.id);
 }
 

@@ -6,6 +6,7 @@
  * tabs on the left and view-specific filter / action controls on the right.
  */
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 import { TESTID } from "../../../scripts/testids.ts";
 import { useT } from "@/lib/i18n";
@@ -29,6 +30,8 @@ const linkClass = (active: boolean): string =>
 
 export function SecondaryTopNav({ current, right, onSettings }: SecondaryTopNavProps) {
   const { t } = useT();
+  const router = useRouter();
+  const warm = (href: string): void => { router.prefetch(href); };
   return (
     <header
       data-testid={TESTID.shell.secondaryNav}
@@ -37,6 +40,9 @@ export function SecondaryTopNav({ current, right, onSettings }: SecondaryTopNavP
       <nav aria-label={t("shell.views")} className="flex min-w-0 items-center gap-0.5 sm:gap-1">
         <Link
           href="/machines"
+          prefetch={false}
+          onPointerEnter={() => warm("/machines")}
+          onFocus={() => warm("/machines")}
           aria-current={current === "machines" ? "page" : undefined}
           className={linkClass(current === "machines")}
         >
@@ -44,6 +50,9 @@ export function SecondaryTopNav({ current, right, onSettings }: SecondaryTopNavP
         </Link>
         <Link
           href="/activity"
+          prefetch={false}
+          onPointerEnter={() => warm("/activity")}
+          onFocus={() => warm("/activity")}
           aria-current={current === "activity" ? "page" : undefined}
           className={linkClass(current === "activity")}
         >
@@ -61,6 +70,9 @@ export function SecondaryTopNav({ current, right, onSettings }: SecondaryTopNavP
         ) : (
           <Link
             href="/settings"
+            prefetch={false}
+            onPointerEnter={() => warm("/settings")}
+            onFocus={() => warm("/settings")}
             aria-current={current === "settings" ? "page" : undefined}
             className={linkClass(current === "settings")}
           >

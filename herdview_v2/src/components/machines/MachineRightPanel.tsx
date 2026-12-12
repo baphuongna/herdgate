@@ -340,7 +340,7 @@ export function MachineRightPanel({
         <span className="shrink-0 text-(--aui-text)"><Icon icon={ComputerIcon} size={16} /></span>
         <h2 className="min-w-0 flex-1 truncate text-(length:--aui-text-15) font-semibold text-(--aui-ink)">
           {node ? (
-            <Link href={`/machines/${encodeURIComponent(node.id)}`} className="underline-offset-2 hover:underline">
+            <Link href={`/machines/${encodeURIComponent(node.id)}`} prefetch={false} className="underline-offset-2 hover:underline">
               {title}
             </Link>
           ) : (

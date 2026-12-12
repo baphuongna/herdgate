@@ -16,6 +16,7 @@
  * Reference: sketches/a-pn.jpg; kit components: EmptyState, Skeleton, Button, Icon.
  */
 import { Button } from "@tavrix/components/button";
+import { SegmentedControl } from "@tavrix/components/segmented-control";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { TESTID } from "../../../scripts/testids.ts";
@@ -155,17 +156,21 @@ export function NeedsYouScreen() {
   const phone = usePhone();
   const board = useBoardRows();
   const now = useMinuteTick();
+  const [hostFilter, setHostFilter] = useState<string>("all");
+
+  const activeHostFilter = hostFilter === "all" || board.hosts.some((host) => host.id === hostFilter) ? hostFilter : "all";
 
   const { waiting, running } = useMemo(() => {
     const w: BoardEntry[] = [];
     const r: BoardEntry[] = [];
     for (const entry of board.entries) {
-      const lane = laneOf(boardStateOf(entry.row.state, entry.row.rechecking));
+      if (activeHostFilter !== "all" && entry.hostId !== activeHostFilter) continue;
+      const lane = laneOf(boardStateOf(entry.row.state, entry.row.rechecking), entry.row.knownState);
       if (lane === "waiting") w.push(entry);
       else if (lane === "running") r.push(entry);
     }
     return { waiting: w, running: r };
-  }, [board.entries]);
+  }, [board.entries, activeHostFilter]);
 
   const openPane = (entry: BoardEntry): void => {
     if (hosts.active.id !== entry.hostId) hosts.setActive(entry.hostId);
@@ -179,13 +184,27 @@ export function NeedsYouScreen() {
       className="flex min-h-0 flex-1 flex-col bg-(--aui-page) text-(--aui-text)"
     >
       <header
-        className={`flex shrink-0 items-center gap-2 border-b border-(--aui-border) bg-(--aui-page) px-3.5 ${
-          phone ? "h-[52px]" : "h-11"
+        className={`flex shrink-0 flex-wrap items-center gap-2 border-b border-(--aui-border) bg-(--aui-page) px-3.5 py-1.5 ${
+          phone ? "min-h-[52px]" : "min-h-11"
         }`}
       >
         <h1 className="m-0 min-w-0 flex-1 truncate text-[16px] font-semibold text-(--aui-ink)">
           {t("needsYou.title")}
         </h1>
+        {board.hosts.length > 1 && (
+          <div data-testid={TESTID.agents.host} className="max-w-full min-w-0">
+            <SegmentedControl
+              aria-label={t("view.machines")}
+              size="sm"
+              options={[
+                { value: "all", label: t("agents6.laneAll") },
+                ...board.hosts.map((host) => ({ value: host.id, label: host.label })),
+              ]}
+              value={activeHostFilter}
+              onChange={setHostFilter}
+            />
+          </div>
+        )}
         <span
           data-testid={TESTID.agents.needsCount}
           className={`inline-flex h-5 min-w-5 items-center justify-center rounded-(--aui-radius-sm) px-1.5 text-(length:--aui-text-11) font-medium tabular-nums ${
@@ -265,6 +284,7 @@ export function NeedsYouScreen() {
                           data-key={entry.row.key}
                           data-host={entry.hostId}
                           data-health="running"
+                          data-rechecking={entry.row.rechecking ? "true" : undefined}
                           onClick={() => openPane(entry)}
                           className="flex min-h-10 w-full items-center gap-2 rounded-(--aui-radius) px-2 text-left text-(length:--aui-text-12) text-(--aui-ink) transition-colors hover:bg-(--aui-subtle)"
                         >

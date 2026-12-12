@@ -13,6 +13,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { TESTID } from "../../../scripts/testids.ts";
 import { useBoardRows } from "@/components/agents/useBoardRows";
+import { RowActions, type RowAction } from "@/components/explorer/RowActions";
 import { ConfirmGate, toast, type TabItem } from "@/components/kit";
 import { useShellChrome } from "@/components/shell/shell-chrome";
 import { isAgentPane } from "./AgentSidePanel.tsx";
@@ -217,6 +218,7 @@ function WorkbenchLive() {
   const { closing, setClosing, renaming, setRenaming, readingOpen, setReadingOpen, telexOn, armed } = useWorkbenchChrome(session, state);
   const { selected, workspaceId, tabs, activeTabId, layout, spaceLabel } = useWorkbenchView(state);
   const [viewMode, setViewMode] = useState<PaneViewMode>("terminal");
+  const [tabMenuId, setTabMenuId] = useState<string | null>(null);
   const [chatDefaultForAgents] = usePrefState<boolean>(SETTINGS_KEYS.chatDefaultForAgents, false);
   const lastPaneKey = useRef<string | null>(null);
   const [sentByPane, setSentByPane] = useState<Record<string, SentMessage[]>>({});
@@ -255,6 +257,28 @@ function WorkbenchLive() {
     }));
   }, []);
 
+  const menuTab = useMemo(
+    () => (tabMenuId ? state.tabs.find((tab) => tab.id === tabMenuId) ?? null : null),
+    [tabMenuId, state.tabs],
+  );
+  const tabMenuActions = useMemo<RowAction[]>(() => {
+    if (!menuTab || !canAct) return [];
+    const currentLabel = menuTab.label ?? "";
+    return [{
+      id: "rename",
+      label: t("tab.rename"),
+      testid: TESTID.rename.explorerAction,
+      run: () => {
+        setTabMenuId(null);
+        setRenaming({
+          kind: "tab",
+          current: currentLabel,
+          submit: (label) => session.renameLevel({ kind: "tab", id: menuTab.id }, label),
+        });
+      },
+    }];
+  }, [menuTab, canAct, t, session, setRenaming]);
+
   const showTabBar = !chrome.phone || tools.toolOpen !== null;
 
   return (
@@ -288,6 +312,7 @@ function WorkbenchLive() {
           onSelect={(id) => { setViewMode("terminal"); selectTab(id); }}
           onClose={(id) => { if (tools.isToolId(id)) tools.closeTool(id); else void guard(() => session.closeTuiTab(id)); }}
           onCreate={() => { if (workspaceId) void guard(() => session.createTuiTab(workspaceId, "shell")); }}
+          onTabMenu={(id) => { if (!tools.isToolId(id) && canAct && state.tabs.some((tab) => tab.id === id)) setTabMenuId(id); }}
         />
       )}
 
@@ -323,6 +348,14 @@ function WorkbenchLive() {
 
       <ReadingTools open={readingOpen} onOpenChange={setReadingOpen} />
       <ClosePaneGate terminal={closing} title={closing ? paneTitle(closing) : ""} onDismiss={() => setClosing(null)} />
+      <RowActions
+        title={menuTab ? (menuTab.label ?? menuTab.id) : null}
+        actions={tabMenuActions}
+        targets={[]}
+        targetLabel={() => ""}
+        onMove={() => {}}
+        onClose={() => setTabMenuId(null)}
+      />
       <RenameDialog request={renaming} onClose={() => setRenaming(null)} />
     </div>
   );

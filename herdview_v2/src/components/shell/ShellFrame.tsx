@@ -93,12 +93,12 @@ export function ShellFrame({ children }: { children: ReactNode }) {
 
   const onCollapsedChange = useCallback((next: boolean) => {
     setSidebarCollapsed(next);
-    setPref(EXPLORER_OPEN_KEY, !next);
+    if (window.innerWidth > 900) setPref(EXPLORER_OPEN_KEY, !next);
   }, []);
 
-  const onPanelOpenChange = useCallback((next: boolean) => {
-    setPanelOpen(next);
-    if (!phone) setPref(PANEL_OPEN_KEY, next);
+  const closePanelByUser = useCallback(() => {
+    setPanelOpen(false);
+    if (!phone && window.innerWidth > 900) setPref(PANEL_OPEN_KEY, false);
   }, [phone]);
 
   const toggleSidebar = useCallback(() => {
@@ -204,15 +204,20 @@ export function ShellFrame({ children }: { children: ReactNode }) {
       terminal={selected}
       meta={selectedMeta}
       sinceMs={selectedSince}
-      onClose={() => onPanelOpenChange(false)}
+      onClose={closePanelByUser}
     />
   ) : undefined;
+  const waitingCount = useMemo(
+    () => board.entries.filter((entry) => entry.waiting && entry.openable).length,
+    [board.entries],
+  );
 
   return (
     <ShellChromeContext.Provider value={chromeValue}>
       <div
         data-testid={TESTID.shell.frame}
         data-frame="app-shell"
+        data-waiting={waitingCount}
         className="flex h-dvh min-h-0 flex-col bg-(--aui-page) text-(--aui-text)"
       >
         <div className="min-h-0 flex-1">
@@ -258,7 +263,7 @@ export function ShellFrame({ children }: { children: ReactNode }) {
             panelTitle={ready ? t("workbench.agentPanel") : ""}
             panelHeader={false}
             panelOpen={panelOpen}
-            onPanelOpenChange={onPanelOpenChange}
+            onPanelOpenChange={setPanelOpen}
             defaultPanelOpen={!phone}
             hideFloatingButtons={phone || current === "/w"}
           >

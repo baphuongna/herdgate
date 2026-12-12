@@ -55,14 +55,23 @@ export function AwayNotice() {
 
   useEffect(() => {
     if (notice === null) return;
+    let modalEvent: KeyboardEvent | null = null;
+    const isModalOpen = (): boolean => document.querySelector("dialog[open], [role=dialog][aria-modal=true]") !== null;
+    const onCapture = (event: KeyboardEvent): void => {
+      if (event.key === "Escape" && isModalOpen()) modalEvent = event;
+    };
     const onKey = (event: KeyboardEvent): void => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
-      if (document.querySelector("dialog[open], [role=dialog][aria-modal=true]")) return;
+      if (event === modalEvent || isModalOpen()) return;
       event.preventDefault();
       dismiss();
     };
+    globalThis.addEventListener("keydown", onCapture, true);
     globalThis.addEventListener("keydown", onKey);
-    return () => globalThis.removeEventListener("keydown", onKey);
+    return () => {
+      globalThis.removeEventListener("keydown", onCapture, true);
+      globalThis.removeEventListener("keydown", onKey);
+    };
   }, [notice, dismiss]);
 
   if (notice === null) return null;
@@ -72,7 +81,7 @@ export function AwayNotice() {
       role="region"
       aria-label={notice.title}
       onPointerEnter={away.hold}
-      className="fixed right-4 bottom-12 w-[min(22rem,calc(100vw-2rem))]"
+      className="fixed right-4 bottom-[68px] w-[min(22rem,calc(100vw-2rem))] md:bottom-4"
     >
       <NotificationStack notices={[notice]} onDismiss={dismiss} />
     </div>

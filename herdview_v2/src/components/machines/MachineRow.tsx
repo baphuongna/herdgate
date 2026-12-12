@@ -144,6 +144,7 @@ function RowTitle({ row, node }: { row: MachineTableRow; node: MachineNode | nul
       {node ? (
         <Link
           href={`/machines/${encodeURIComponent(node.id)}`}
+          prefetch={false}
           onClick={(event) => event.stopPropagation()}
           className="underline-offset-2 hover:underline"
           aria-label={t("explorer4.detail.openDetail", { name })}

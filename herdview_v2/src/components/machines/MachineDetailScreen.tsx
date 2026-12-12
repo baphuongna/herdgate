@@ -91,5 +91,5 @@ export function MachineDetailScreen() {
 
 function BackLink() {
   const { t } = useT();
-  return <Link href="/machines" data-testid={TESTID.machines.detailBack} className="text-sm underline">{t("explorer4.detail.back")}</Link>;
+  return <Link href="/machines" prefetch={false} data-testid={TESTID.machines.detailBack} className="text-sm underline">{t("explorer4.detail.back")}</Link>;
 }

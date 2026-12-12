@@ -21,6 +21,7 @@
 import { Badge } from "@tavrix/components/badge";
 import { Button } from "@tavrix/components/button";
 import { SegmentedControl } from "@tavrix/components/segmented-control";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState, type ReactElement } from "react";
 import { TESTID } from "../../../scripts/testids.ts";
@@ -51,12 +52,28 @@ import { NotesTab } from "./NotesTab.tsx";
 import { SkeletonRows } from "./parts.tsx";
 import { TrendsTab } from "./TrendsTab.tsx";
 
-export type ActivitySubView = "timeline" | "notes" | "milestones" | "trends";
+const SubagentsPanel = dynamic(
+  () => import("@/components/agents/SubagentsPanel").then((m) => m.SubagentsPanel),
+  { ssr: false },
+);
+const ReviewPanel = dynamic(
+  () => import("@/components/agents/ReviewPanel").then((m) => m.ReviewPanel),
+  { ssr: false },
+);
+const ReleasePanel = dynamic(
+  () => import("@/components/agents/ReleasePanel").then((m) => m.ReleasePanel),
+  { ssr: false },
+);
+
+export type ActivitySubView = "timeline" | "notes" | "milestones" | "trends" | "subagents" | "review" | "releases";
 
 const HASH_TO_SUBVIEW: Readonly<Record<string, ActivitySubView>> = {
   "#notes": "notes",
   "#milestones": "milestones",
   "#trends": "trends",
+  "#subagents": "subagents",
+  "#review": "review",
+  "#releases": "releases",
 };
 
 function readHashSubView(): ActivitySubView {
@@ -143,11 +160,12 @@ function TimelineRow({ row, onOpenPane }: TimelineRowProps): ReactElement {
 
 interface TodaySummaryProps {
   readonly counts: ReturnType<typeof countActivityToday>;
+  readonly paneCount: number;
   readonly runningCount: number;
   readonly waitingCount: number;
 }
 
-function TodaySummaryLine({ counts, runningCount, waitingCount }: TodaySummaryProps): ReactElement {
+function TodaySummaryLine({ counts, paneCount, runningCount, waitingCount }: TodaySummaryProps): ReactElement {
   const { t } = useT();
   const segments: Array<{ key: string; value: number; label: string; tone?: string }> = [];
   if (counts.answered !== null) {
@@ -178,6 +196,9 @@ function TodaySummaryLine({ counts, runningCount, waitingCount }: TodaySummaryPr
   return (
     <div
       data-testid={TESTID.insights.activitySummary}
+      data-panes={paneCount}
+      data-waiting={waitingCount}
+      data-running={runningCount}
       className="flex flex-wrap items-baseline gap-x-4 gap-y-1 border-b border-(--aui-border) pb-3 text-(length:--aui-text-13) text-(--aui-text)"
     >
       <span className="font-medium text-(--aui-ink)">{t("activity.today")}</span>
@@ -287,6 +308,15 @@ function MoreToolsRow({ onSelect }: { readonly onSelect: (view: Exclude<Activity
       </Button>
       <Button size="sm" variant="secondary" data-testid={TESTID.insights.activityTrendsBtn} onClick={() => onSelect("trends")}>
         {t("insights.tab.trends")}
+      </Button>
+      <Button size="sm" variant="secondary" onClick={() => onSelect("subagents")}>
+        {t("agents6.subagents")}
+      </Button>
+      <Button size="sm" variant="secondary" onClick={() => onSelect("review")}>
+        {t("ux.review.queue")}
+      </Button>
+      <Button size="sm" variant="secondary" onClick={() => onSelect("releases")}>
+        {t("ux.release.history")}
       </Button>
     </section>
   );
@@ -427,6 +457,18 @@ export function ActivityScreen() {
           <SubViewFrame title={t("insights.tab.trends")} subView="trends" onBack={() => chooseSubView("timeline")}>
             <TrendsTab online={online} paneCount={data.counts.panes} />
           </SubViewFrame>
+        ) : subView === "subagents" ? (
+          <SubViewFrame title={t("agents6.subagents")} subView="subagents" onBack={() => chooseSubView("timeline")}>
+            <SubagentsPanel />
+          </SubViewFrame>
+        ) : subView === "review" ? (
+          <SubViewFrame title={t("ux.review.queue")} subView="review" onBack={() => chooseSubView("timeline")}>
+            <ReviewPanel />
+          </SubViewFrame>
+        ) : subView === "releases" ? (
+          <SubViewFrame title={t("ux.release.history")} subView="releases" onBack={() => chooseSubView("timeline")}>
+            <ReleasePanel />
+          </SubViewFrame>
         ) : (
           <section
             id={TESTID.insights.panel}
@@ -446,6 +488,7 @@ export function ActivityScreen() {
               <>
                 <TodaySummaryLine
                   counts={todayCounts}
+                  paneCount={data.counts.panes}
                   runningCount={data.counts.working}
                   waitingCount={data.counts.waiting}
                 />
