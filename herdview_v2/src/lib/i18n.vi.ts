@@ -1444,4 +1444,12 @@ export const VI = {
   /* ticket 09 (D14): fleet thiết bị này thấy được xác nhận lần cuối, vẽ khi vừa tải trang tới lúc có dữ liệu trực tiếp; EN và VI cùng một commit. */
   "ins9.cached": "Bản lưu trên thiết bị này, xác nhận lần cuối {age}. Không phải dữ liệu trực tiếp: đang chờ host xác nhận.",
   "ins9.cached.badge": "Bản lưu",
+  /* kit-first (2026-12-12-herdview-v2-kit-first): the Agents board and the shared shell. */
+  "kit.shell.user": "Bạn",
+  "kit.shell.meta": "Terminal và agent",
+  "kit.agents.openPane": "Mở trong Workbench",
+  "kit.agents.waitingFor": "Đang chờ bạn: {msg}",
+  "kit.agents.noMessage": "Agent chưa gửi lời nhắn",
+  "kit.agents.on": "{machine} · {space}",
+  "kit.agents.since": "Ở trạng thái này từ {time}",
 } satisfies Record<MessageKey, string>;

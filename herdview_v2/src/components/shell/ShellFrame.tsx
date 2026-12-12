@@ -32,6 +32,8 @@ import { ViewErrorBoundary } from "./ViewErrorBoundary";
 export { EXPLORER_OPEN_KEY };
 
 const EXPLORER_MIN_WIDTH_PX = 220;
+/** Views whose frame is the kit's `screens/app-shell` (kit-first K3); the rest keep this frame until their ticket. */
+const KIT_FRAMED: ReadonlySet<string> = new Set(["/agents"]);
 
 /** Chỉ vẽ khi palette gọi "Test the error page": ném trong lúc render để ranh giới lỗi có việc để làm. */
 function Bomb(): never {
@@ -90,6 +92,27 @@ export function ShellFrame({ children }: { children: ReactNode }) {
   const sheetOpen = phone && explorer.open;
   useBackLayer(sheetOpen, explorer.close);
 
+  const overlays = ready ? (
+    <ShellOverlays
+      sheetOpen={sheetOpen} explorer={explorer} pathname={pathname} newView={NEW_VIEW[current] ?? "workbench"}
+      paletteOpen={paletteOpen} setPaletteOpen={setPaletteOpen} newOpen={newOpen} setNewOpen={setNewOpen}
+      menuOpen={menuOpen} setMenuOpen={setMenuOpen}
+    />
+  ) : null;
+
+  // kit-first K3: a view built on a kit screen brings `screens/app-shell` as its frame; the old bar, Explorer and status
+  // bar step aside for it, the palette, New…, deep-link question and away notice stay.
+  if (KIT_FRAMED.has(current)) {
+    return (
+      <div data-testid={TESTID.shell.frame} data-frame="kit" className="h-dvh min-h-0 bg-(--aui-page) text-(--aui-text)">
+        <div data-testid={TESTID.shell.content} className="h-full min-h-0">
+          <ViewErrorBoundary view={current} onReset={() => setBoom(false)}>{boom ? <Bomb /> : children}</ViewErrorBoundary>
+        </div>
+        {overlays}
+      </div>
+    );
+  }
+
   return (
     <div data-testid={TESTID.shell.frame} className="flex h-dvh min-h-0 flex-col bg-(--aui-page) text-(--aui-text)">
       <ShellHeader
@@ -107,13 +130,7 @@ export function ShellFrame({ children }: { children: ReactNode }) {
         </div>
       </div>
       {ready ? <StatusBar /> : null}
-      {ready ? (
-        <ShellOverlays
-          sheetOpen={sheetOpen} explorer={explorer} pathname={pathname} newView={NEW_VIEW[current] ?? "workbench"}
-          paletteOpen={paletteOpen} setPaletteOpen={setPaletteOpen} newOpen={newOpen} setNewOpen={setNewOpen}
-          menuOpen={menuOpen} setMenuOpen={setMenuOpen}
-        />
-      ) : null}
+      {overlays}
     </div>
   );
 }

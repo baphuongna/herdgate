@@ -74,14 +74,16 @@ interface FormProps { kind: ReplyKind; draft: string; onDraft: (text: string) =>
 function ReplyForm({ kind, draft, onDraft, sender }: FormProps) {
   const { t } = useT();
   return (
-    <form className="flex items-center gap-2" onSubmit={(event) => { event.preventDefault(); void sender.send(planReply(kind, draft)); }}>
+    <form className="flex min-w-0 items-center gap-2" onSubmit={(event) => { event.preventDefault(); void sender.send(planReply(kind, draft)); }}>
       <TextField
         aria-label={t("composer.terminalInput")}
         placeholder={kind === "key" ? KEY_PLACEHOLDER : t("composer.replyPlaceholder")}
         value={draft}
         onChange={(event) => onDraft(event.target.value)}
         data-testid={TESTID.agents.replyInput}
-        className="min-w-0 flex-1"
+        // The kit's `.ui-tfc { min-width: 0 }` beats `min-w-0`; a flex basis keeps the field from pushing Send out of a
+        // narrow work area (the kit board's 360 px task panel).
+        className="flex-[1_1_0]"
       />
       <Button type="submit" size="sm" loading={sender.busy} disabled={sender.busy || draft.trim() === ""} data-testid={TESTID.agents.replySend}>
         {t("composer.send")}
@@ -100,7 +102,7 @@ export function ReplyBar({ entry, canAct }: { entry: BoardEntry; canAct: boolean
   return (
     <div className="flex flex-col gap-2" data-reply-for={entry.row.key}>
       <QuickReplies sender={sender} />
-      <div data-testid={TESTID.agents.replyKinds} className="flex items-center gap-2">
+      <div data-testid={TESTID.agents.replyKinds} className="flex flex-wrap items-center gap-2">
         <span className="text-xs text-(--aui-muted)">{t("agents6.replyAs")}</span>
         <SegmentedControl<ReplyKind>
           size="sm"

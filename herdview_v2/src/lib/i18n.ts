@@ -1487,6 +1487,14 @@ const EN = {
   /* ticket 09 (D14): the fleet this device last saw confirmed, drawn on a fresh load until live data arrives; EN and VI in one commit. */
   "ins9.cached": "Cached on this device, last confirmed {age}. Not live: waiting for a host to confirm.",
   "ins9.cached.badge": "Cached",
+  /* kit-first (2026-12-12-herdview-v2-kit-first): the Agents board and the shared shell. */
+  "kit.shell.user": "You",
+  "kit.shell.meta": "Terminals and agents",
+  "kit.agents.openPane": "Open in Workbench",
+  "kit.agents.waitingFor": "Waiting for you: {msg}",
+  "kit.agents.noMessage": "No message from the agent",
+  "kit.agents.on": "{machine} · {space}",
+  "kit.agents.since": "In this state since {time}",
 } as const;
 
 export type MessageKey = keyof typeof EN;

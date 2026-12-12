@@ -54,7 +54,9 @@ test("tokens.css does not define a runtime binding (--aui-tw-*)", () => {
   assert.deepEqual([...definitionsIn(tokensCss)].filter(isRuntimeBinding), []);
 });
 
-const appCss = (): string[] => walk(join(appRoot, "src"), (f) => f.endsWith(".css")).filter((f) => f !== tokensFile);
+/** kit-first K2: src/screens/ holds forks of the kit's screens; their CSS is the vendor's, kept as it is (like vendor/). */
+const KIT_FORKS = join(appRoot, "src", "screens");
+const appCss = (): string[] => walk(join(appRoot, "src"), (f) => f.endsWith(".css")).filter((f) => f !== tokensFile && !f.startsWith(KIT_FORKS));
 const stripComments = (css: string): string => css.replace(/\/\*[\s\S]*?\*\//g, "");
 
 test("lint: no #rrggbb, rgb(, hsl( or oklch( in app CSS outside tokens.css", () => {
@@ -167,7 +169,7 @@ test("lint: no #rrggbb colour literal outside tokens.css and the documented non-
   for (const dir of roots) {
     for (const file of walk(join(appRoot, dir), (f) => /\.(m?[jt]sx?|css|html|webmanifest)$/.test(f))) {
       const rel = relative(appRoot, file).split(sep).join("/");
-      if (rel.startsWith("public/catalog-docs/") || HEX_EXCEPTIONS.has(rel)) continue;
+      if (rel.startsWith("public/catalog-docs/") || rel.startsWith("src/screens/agent-inbox-board/") || HEX_EXCEPTIONS.has(rel)) continue;
       const hits = hexColoursIn(readFileSync(file, "utf8"), /\.(m?[jt]sx?)$/.test(rel));
       if (hits.length > 0) offenders.push(`${rel}: ${[...new Set(hits)].join(", ")}`);
     }
