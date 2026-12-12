@@ -131,14 +131,14 @@
   --aui-on-primary: #ffffff;
   --aui-focus: rgba(0, 96, 226, 0.7);
 
-  /* Kit light signal values (O1) */
-  --aui-info: #0070d6;
+  /* Kit light signal values stepped to clear WCAG AA 4.5:1 on soft pills and white text */
+  --aui-info: #005db5;
   --aui-info-soft: rgba(1, 144, 254, 0.1);
-  --aui-success: #1e8a4f;
+  --aui-success: #166d3d;
   --aui-success-soft: rgba(95, 200, 138, 0.14);
-  --aui-warning: #b25e00;
+  --aui-warning: #944a00;
   --aui-warning-soft: rgba(242, 138, 46, 0.12);
-  --aui-danger: #c4320a;
+  --aui-danger: #b82908;
   --aui-danger-soft: rgba(240, 68, 56, 0.1);
   --aui-signal-on: rgba(0, 0, 0, 0.88);
 

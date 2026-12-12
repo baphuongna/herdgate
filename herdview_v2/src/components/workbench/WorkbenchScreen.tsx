@@ -223,7 +223,7 @@ export function WorkbenchScreen() {
     }));
   }, []);
 
-  const showTabBar = !chrome.phone || tabItems.length > 1 || tools.toolOpen !== null;
+  const showTabBar = !chrome.phone || tools.toolOpen !== null;
 
   return (
     <div

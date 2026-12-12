@@ -90,15 +90,15 @@ function ViewSwitch({
 
   return (
     <div
-      role="tablist"
+      role="radiogroup"
       aria-label={t("workbench.viewTerminal")}
       data-testid={TESTID.workbench.viewSwitch}
       className="inline-flex shrink-0 items-center gap-0.5 rounded-(--aui-radius) border border-(--aui-border) bg-(--aui-subtle) p-0.5"
     >
       <button
         type="button"
-        role="tab"
-        aria-selected={mode === "terminal"}
+        role="radio"
+        aria-checked={mode === "terminal"}
         aria-label={compact ? t("workbench.viewTerminal") : undefined}
         data-testid={TESTID.workbench.viewTerminal}
         onClick={() => onChange("terminal")}
@@ -109,8 +109,8 @@ function ViewSwitch({
       </button>
       <button
         type="button"
-        role="tab"
-        aria-selected={mode === "chat"}
+        role="radio"
+        aria-checked={mode === "chat"}
         aria-label={compact ? t("workbench.viewChat") : undefined}
         data-testid={TESTID.workbench.viewChat}
         onClick={() => onChange("chat")}

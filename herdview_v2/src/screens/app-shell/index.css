@@ -4433,6 +4433,14 @@ div.ui-as-empty:where([data-bare]) {
 /* Fork O2 additions: flat sketch-A surface tones, logo badge, plain panel body, error state, hidden floating toggles */
 .ui-as-app[data-layout="flat"] {
   min-height: 0;
+  overflow: clip;
+}
+.ui-as-user__initials {
+  font-size: 11px;
+}
+.ui-as-cmd .ui-cmc__list {
+  scrollbar-color: var(--line-strong) transparent;
+  scrollbar-width: thin;
 }
 .ui-as-app[data-layout="flat"] > .ui-as-side {
   background: var(--side-tint);

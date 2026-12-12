@@ -27,7 +27,7 @@ export function WorkbenchTabs({ tabItems, activeId, spaceLabel, canCreate, onSel
       className="flex h-[34px] shrink-0 items-center gap-1 border-b border-(--aui-border) bg-(--aui-side) px-2.5"
       data-testid={TESTID.workbench.tabs}
     >
-      <div className="min-w-0 flex-1 overflow-x-auto">
+      <div className="min-w-0 flex-1 overflow-x-auto [scrollbar-width:none]">
         {tabItems.length > 0 && (
           <TabStrip
             tabs={tabItems}

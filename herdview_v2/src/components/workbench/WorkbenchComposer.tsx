@@ -107,14 +107,16 @@ export function WorkbenchComposer({
   return (
     <div className="flex shrink-0 flex-col gap-1.5 border-t border-(--aui-border) bg-(--aui-page) px-3 py-2">
       <div className="flex min-w-0 items-center gap-2">
-        <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
-          <FrameKeyRow
-            keys={readKeyBar(getPref<string[]>(KEY_BAR_PREF, [...DEFAULT_KEY_BAR]))}
-            label={t("keybar.keys")}
-            disabled={disabled}
-            onKeys={(keys) => { onSendKeys(keys); onFocusTerminal(); }}
-          />
-          <div className="flex shrink-0 items-center gap-1 pr-1">
+        <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto [scrollbar-width:none]">
+          <div className="min-w-0 flex-1 overflow-hidden">
+            <FrameKeyRow
+              keys={readKeyBar(getPref<string[]>(KEY_BAR_PREF, [...DEFAULT_KEY_BAR]))}
+              label={t("keybar.keys")}
+              disabled={disabled}
+              onKeys={(keys) => { onSendKeys(keys); onFocusTerminal(); }}
+            />
+          </div>
+          <div className="flex shrink-0 items-center gap-1 border-l border-(--aui-border) pl-1.5">
             {QUICK_NUMBERS.map((digit) => (
               <button
                 key={digit}

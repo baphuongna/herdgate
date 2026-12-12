@@ -126,7 +126,7 @@ export function AgentSidePanel({ terminal, meta, sinceMs, onClose }: AgentSidePa
       {waiting && (
         <section
           aria-label={t("workbench.needsAnswer")}
-          className="flex flex-col gap-2.5 rounded-(--aui-radius-md) border border-(--aui-warning) bg-(--aui-surface) p-3"
+          className="flex flex-col gap-2.5 rounded-(--aui-radius-md) border border-(--aui-warning)/35 bg-(--aui-surface) p-3"
         >
           <div className="flex items-center gap-2 text-(length:--aui-text-12) text-(--aui-warning)">
             <AgentMark tone="waiting" seed={program ?? terminal.label} />

@@ -187,7 +187,7 @@ export function WorkbenchChatView({
               )}
 
               {waiting && (
-                <div className="flex flex-col gap-2.5 rounded-(--aui-radius-md) border border-(--aui-warning) bg-(--aui-surface) p-3.5">
+                <div className="flex flex-col gap-2.5 rounded-(--aui-radius-md) border border-(--aui-warning)/35 bg-(--aui-surface) p-3.5">
                   <div className="flex items-center justify-between gap-2 text-(length:--aui-text-12) text-(--aui-warning)">
                     <span className="font-semibold">{t("workbench.needsAnswer")}</span>
                     {age && <span className="text-(length:--aui-text-11) tabular-nums">{age}</span>}
