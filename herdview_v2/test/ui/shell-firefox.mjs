@@ -88,9 +88,24 @@ const timelineTrace = {
   usage: null,
 };
 
-const SAMPLE_TERM = [
+/** Word-wraps a single plain prose line to `cols` (simulating a real CLI obeying PTY TIOCSWINSZ). */
+function wrapProse(text, cols) {
+  const limit = Math.max(24, Number(cols) || 80);
+  const words = text.split(" ");
+  const out = [];
+  let line = "";
+  for (const word of words) {
+    if (!line) line = word;
+    else if (line.length + 1 + word.length <= limit) line += ` ${word}`;
+    else { out.push(line); line = `  ${word}`; }
+  }
+  if (line) out.push(line);
+  return out.join("\r\n");
+}
+
+const renderSampleTerm = (cols) => [
   "\x1b[2m~/source/herdgate\x1b[0m \x1b[35m❯\x1b[0m claude\r\n",
-  "\r\n● I'll move the kit-first selectors onto the new board, then run the suite.\r\n",
+  `\r\n${wrapProse("● I'll move the kit-first selectors onto the new board, then run the suite.", cols)}\r\n`,
   "\r\n\x1b[32m●\x1b[0m Update(herdview_v2/test/ui/s4-agents.mjs)\r\n",
   "\x1b[2m  ⎿  Updated with 14 additions and 9 removals\x1b[0m\r\n",
   "\r\n\x1b[32m●\x1b[0m Bash(npm run typecheck)\r\n",
@@ -103,6 +118,8 @@ const SAMPLE_TERM = [
   "    3. No\r\n",
 ].join("");
 
+const SAMPLE_TERM = renderSampleTerm(100);
+const attachOpens = [];
 const sentWrites = [];
 
 const app = process.env.HERDVIEW_V2_URL ? null : await startApp({
@@ -121,6 +138,9 @@ const app = process.env.HERDVIEW_V2_URL ? null : await startApp({
           ],
         };
       }
+      if (method === "terminal.read") {
+        return { text: "Choose target cluster to deploy\r\n", complete: true };
+      }
       if (method === "terminal.send" || method === "terminal.keys") {
         sentWrites.push({ backend: "hc", method, params });
         return { ok: true };
@@ -134,8 +154,8 @@ const app = process.env.HERDVIEW_V2_URL ? null : await startApp({
       if (method === "session.snapshot") return { snapshot };
       if (method === "agents.list") return { online: true, workers: subagentWorkers };
       if (method === "agents.timeline") return timelineTrace;
-      if (method === "pane.read") return { text: "npm test -- --only s4-agents\r\nDo you want to proceed?" };
-      if (method === "pane.send_input" || method === "pane.send" || method === "pane.keys" || method === "agent.prompt") {
+      if (method === "pane.read") return { text: SAMPLE_TERM };
+      if (method === "pane.send_keys" || method === "pane.send_input" || method === "pane.send" || method === "pane.keys" || method === "agent.prompt") {
         sentWrites.push({ backend: "tui", method, params });
         return { ok: true };
       }
@@ -143,9 +163,10 @@ const app = process.env.HERDVIEW_V2_URL ? null : await startApp({
     };
     const origOpen = tui.openAttach.bind(tui);
     tui.openAttach = async (device, params, stream) => {
+      attachOpens.push({ cols: params.cols, rows: params.rows, terminal: params.terminal });
       await origOpen(device, params, stream);
       setTimeout(() => {
-        try { stream.push(bytesOf(SAMPLE_TERM)); } catch { /* closed */ }
+        try { stream.push(bytesOf(renderSampleTerm(params.cols))); } catch { /* closed */ }
       }, 80);
     };
   },
@@ -265,8 +286,33 @@ try {
     assert.ok(info.activity && info.settings, "footer Activity and Settings present");
   });
 
-  await step("shots: 1440 desktop Terminal dark & light + contrast audit", async () => {
+  await step("shots: 1440 desktop Terminal dark & light + contrast audit + terminal palette tokens", async () => {
+    const checkTermTokens = async (label) => {
+      const pal = await page.eval(() => {
+        const resolveColor = (v) => {
+          const s = document.createElement("span");
+          s.style.color = v;
+          document.body.appendChild(s);
+          const out = getComputedStyle(s).color;
+          s.remove();
+          return out;
+        };
+        const root = getComputedStyle(document.documentElement);
+        const rows = document.querySelector(".xterm-rows");
+        const scroller = document.querySelector(".xterm-scrollable-element") ?? document.querySelector(".xterm-viewport");
+        return {
+          fg: getComputedStyle(rows).color,
+          bg: getComputedStyle(scroller).backgroundColor,
+          wantFg: resolveColor(root.getPropertyValue("--aui-term-fg").trim()),
+          wantBg: resolveColor(root.getPropertyValue("--aui-term-bg").trim()),
+        };
+      });
+      assert.equal(pal.fg, pal.wantFg, `${label} xterm fg matches --aui-term-fg`);
+      assert.equal(pal.bg, pal.wantBg, `${label} xterm bg matches --aui-term-bg`);
+    };
+
     await fit(page, "desktop 1440 dark");
+    await checkTermTokens("1440 dark");
     await shot(page, "home-1440-dark.png");
     const darkAudit = await auditContrast(page, '[data-testid="shell-frame"]');
     console.log(`     contrast 1440 dark: ${darkAudit.checked} nodes, min ink ratio ${darkAudit.minInk}, <11px: ${darkAudit.sub11.length}`);
@@ -275,6 +321,7 @@ try {
 
     await page.eval(() => { document.documentElement.dataset.theme = "light"; });
     await delay(250);
+    await checkTermTokens("1440 light");
     await shot(page, "home-1440-light.png");
     const lightAudit = await auditContrast(page, '[data-testid="shell-frame"]');
     console.log(`     contrast 1440 light: ${lightAudit.checked} nodes, min ink ratio ${lightAudit.minInk} (${lightAudit.worst}), <11px: ${lightAudit.sub11.length}`);
@@ -285,7 +332,7 @@ try {
     await delay(200);
   });
 
-  await step("centre breadcrumb, Terminal ⇄ Chat toggle (no terminal remount), folded tools, send into pane", async () => {
+  await step("centre breadcrumb, Terminal ⇄ Chat toggle (no terminal remount), folded tools, parsed prompt choices, send into pane", async () => {
     const crumb = await page.eval(() => document.querySelector('[data-testid="workbench-breadcrumb"]')?.textContent?.trim());
     assert.match(crumb, /herdgate.*kit-first/i, `breadcrumb: ${crumb}`);
     const mountsBefore = await page.eval(() => document.querySelector('[data-testid="workbench-pane-terminal"]')?.dataset.mount);
@@ -293,11 +340,30 @@ try {
     // Switch to Chat view
     await page.eval(() => document.querySelector('[data-testid="workbench-view-chat"]').click());
     await page.until(() => !!document.querySelector('[data-testid="workbench-chat-view"]'), "chat view shown", 5000);
-    await delay(400);
+    await page.until(() => document.querySelector('[data-testid="workbench-chat-view"] [data-testid="workbench-agent-choice"]')?.dataset.choiceKind === "number", "chat waiting choices parsed from screen", 5000);
+    await delay(300);
     await shot(page, "home-chat-1440-dark.png");
     const chatText = await page.eval(() => document.querySelector('[data-testid="workbench-chat-view"]').innerText);
     assert.match(chatText, /Update|Read|Bash/, "folded tool calls rendered from agents.timeline");
     assert.match(chatText, /npm test -- --only s4-agents/, "waiting question shown in chat card");
+
+    const chatChoices = await page.eval(() => [...document.querySelectorAll('[data-testid="workbench-chat-view"] [data-testid="workbench-agent-choice"]')].map((el) => ({
+      label: el.querySelector("span")?.textContent?.trim(),
+      choice: el.dataset.choice,
+      kind: el.dataset.choiceKind,
+    })));
+    assert.deepEqual(chatChoices, [
+      { label: "Yes", choice: "1", kind: "number" },
+      { label: "Yes, and don't ask again", choice: "2", kind: "number" },
+      { label: "No", choice: "3", kind: "number" },
+    ], "chat waiting card shows Claude Code's parsed numbered choices");
+
+    // Clicking option 2 in Chat sends number key "2" via pane.send_keys (NOT typing text)
+    const beforeChoice = sentWrites.length;
+    await page.eval(() => document.querySelector('[data-testid="workbench-chat-view"] [data-testid="workbench-agent-choice"][data-choice="2"]').click());
+    await delay(250);
+    assert.equal(sentWrites.length, beforeChoice + 1, "one RPC for numbered choice");
+    assert.deepEqual(sentWrites.at(-1), { backend: "tui", method: "pane.send_keys", params: { pane_id: "w1:p1", keys: ["2"] } });
 
     // Light shot of Chat view
     await page.eval(() => { document.documentElement.dataset.theme = "light"; });
@@ -338,17 +404,39 @@ try {
     assert.ok(sentWrites.length > beforeWrites, "inline composer sent to backend");
   });
 
-  await step("right Agent panel shows choices, subagents, session summary; clicking choice sends; hidden for plain shell", async () => {
+  await step("right Agent panel shows parsed numbered choices (sends number key), falls back to Quick Replies when unnumbered, hides for plain shell", async () => {
+    await page.until(() => document.querySelector('[data-testid="workbench-agent-panel"] [data-testid="workbench-agent-choice"]')?.dataset.choiceKind === "number", "panel choices parsed", 5000);
     const panelText = await page.eval(() => document.querySelector('[data-testid="workbench-agent-panel"]').innerText);
     assert.match(panelText, /Needs your answer/i);
     assert.match(panelText, /Subagents/i);
     assert.match(panelText, /This session/i);
     assert.match(panelText, /herdview-v2-kit-first/);
 
+    const panelChoices = await page.eval(() => [...document.querySelectorAll('[data-testid="workbench-agent-panel"] [data-testid="workbench-agent-choice"]')].map((el) => ({
+      label: el.querySelector("span")?.textContent?.trim(),
+      choice: el.dataset.choice,
+      kind: el.dataset.choiceKind,
+    })));
+    assert.deepEqual(panelChoices, [
+      { label: "Yes", choice: "1", kind: "number" },
+      { label: "Yes, and don't ask again", choice: "2", kind: "number" },
+      { label: "No", choice: "3", kind: "number" },
+    ], "agent panel renders Claude Code's real choices, not Quick Replies");
+
     const beforeWrites = sentWrites.length;
-    await page.eval(() => document.querySelector('[data-testid="workbench-agent-choice"]').click());
+    await page.eval(() => document.querySelector('[data-testid="workbench-agent-panel"] [data-testid="workbench-agent-choice"][data-choice="1"]').click());
     await delay(250);
-    assert.ok(sentWrites.length > beforeWrites, "agent choice sent to pane");
+    assert.equal(sentWrites.length, beforeWrites + 1, "agent choice sent one RPC");
+    assert.deepEqual(sentWrites.at(-1), { backend: "tui", method: "pane.send_keys", params: { pane_id: "w1:p1", keys: ["1"] } }, "clicking choice 1 sends key '1', never types 'yes'");
+
+    // Select hc waiting pane ("deploy") with no numbered choices -> falls back to Quick Replies
+    await page.eval(() => {
+      const rows = [...document.querySelectorAll('[data-testid="shell-pane-row"]')];
+      rows.find((r) => /deploy/.test(r.textContent))?.click();
+    });
+    await page.until(() => document.querySelector('[data-testid="workbench-agent-panel"] [data-testid="workbench-agent-choice"]')?.dataset.choiceKind === "quick", "quick replies fallback on unnumbered prompt", 5000);
+    const quickLabels = await page.eval(() => [...document.querySelectorAll('[data-testid="workbench-agent-panel"] [data-testid="workbench-agent-choice"]')].map((el) => el.querySelector("span")?.textContent?.trim()));
+    assert.deepEqual(quickLabels, ["yes", "no", "continue", "stop", "explain"], "unnumbered prompt keeps Quick Replies");
 
     // Select plain shell pane ("shell"): right agent panel hides
     await page.eval(() => {
@@ -475,12 +563,60 @@ try {
     await page.until(() => !document.querySelector('[data-testid="shell-link-chooser"]'), "chooser closed", 5000);
   });
 
-  await step("phone (390x844): terminal full screen, key bar + input, Terminal⇄Chat, bottom tabs, shots & fit", async () => {
+  await step("phone (390x844): fitted terminal cols, reachable key bar, Terminal⇄Chat, bottom tabs, shots & fit", async () => {
+    const opensBefore = attachOpens.length;
     const phone = await browser.page(`${origin}/`, PRESETS.phone.viewport, { dpr: PRESETS.phone.dpr, firstRun: true });
     await phone.until(() => !!document.querySelector('[data-testid="workbench-header"]'), "phone header", 20000);
     await phone.until(() => !!document.querySelector('[data-testid="shell-phone-bar"]'), "phone bottom bar", 15000);
     await phone.until(() => !!document.querySelector('[data-testid="workbench-inline-input"]'), "phone inline input", 15000);
-    await delay(600);
+    await phone.until(() => document.querySelector(".xterm-rows")?.textContent?.includes("Do you want to proceed?"), "phone terminal painted", 15000);
+    await delay(500);
+
+    // Terminal cols fitted to 390px viewport and no mid-word wrap
+    const phoneOpen = attachOpens.slice(opensBefore).at(-1);
+    assert.ok(phoneOpen && phoneOpen.cols >= 30 && phoneOpen.cols <= 64, `phone attach cols fitted to 390px: ${JSON.stringify(phoneOpen)}`);
+    const termFit = await phone.eval(() => {
+      const inner = document.querySelector('[data-testid="herdr-native-terminal"]')?.getBoundingClientRect();
+      const screen = document.querySelector(".xterm-screen")?.getBoundingClientRect();
+      const rows = [...document.querySelectorAll(".xterm-rows > div")].map((r) => r.textContent.trimEnd()).filter(Boolean);
+      return { innerW: Math.round(inner?.width ?? 0), screenW: Math.round(screen?.width ?? 0), rows };
+    });
+    assert.ok(termFit.screenW <= termFit.innerW + 1, `phone xterm screen ${termFit.screenW}px fits inside ${termFit.innerW}px`);
+    assert.ok(termFit.rows.some((r) => r.includes("then run the suite.")), `no mid-word wrap on 390: ${JSON.stringify(termFit.rows.slice(0, 4))}`);
+
+    // Key bar: horizontal scroll reaches every key (including End) and 1/2/3 sit cleanly inside 390px
+    const keyReach = await phone.eval(() => {
+      const row = document.querySelector('[data-testid="workbench-key-row"]');
+      const rightBtn = document.querySelector('button[aria-label="Scroll keys right"]');
+      const keys = [...row.querySelectorAll('[data-testid="workbench-key"]')];
+      const before = row.scrollLeft;
+      const canScroll = row.scrollWidth > row.clientWidth;
+      row.scrollLeft = row.scrollWidth;
+      const rowRect = row.getBoundingClientRect();
+      const lastKey = keys.at(-1);
+      const lastRect = lastKey?.getBoundingClientRect();
+      const quickRects = ["1", "2", "3"].map((d) => {
+        const b = document.querySelector(`button[aria-label="${d}"]`);
+        const r = b?.getBoundingClientRect();
+        return r ? { d, l: Math.round(r.left), r: Math.round(r.right) } : null;
+      });
+      row.scrollLeft = 0;
+      return {
+        canScroll,
+        hasRightBtn: Boolean(rightBtn),
+        before,
+        lastKey: lastKey?.dataset.key,
+        lastVisible: Boolean(lastRect && lastRect.left >= rowRect.left - 1 && lastRect.right <= rowRect.right + 1 && lastRect.right <= window.innerWidth + 1),
+        quickRects,
+      };
+    });
+    assert.equal(keyReach.canScroll, true, "phone key row scrolls horizontally");
+    assert.equal(keyReach.hasRightBtn, true, "scroll-right cue button present when keys overflow");
+    assert.equal(keyReach.lastKey, "End");
+    assert.equal(keyReach.lastVisible, true, "scrolling key row reaches End completely inside viewport");
+    for (const q of keyReach.quickRects) {
+      assert.ok(q && q.l >= 0 && q.r <= 390, `quick number inside 390px: ${JSON.stringify(q)}`);
+    }
 
     const tabs = await phone.eval(() => [...document.querySelectorAll('[data-testid="shell-phone-tab"]')].map((e) => ({ tab: e.dataset.tab, text: e.textContent.trim().replace(/\s+/g, " ") })));
     assert.deepEqual(tabs.map((x) => x.tab), ["panes", "needs-you", "machines", "settings"], "four phone tabs");
