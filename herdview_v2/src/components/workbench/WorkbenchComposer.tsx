@@ -9,7 +9,7 @@
  *     via Mod+J or the compact session-tools trigger without taking an extra row below the input.
  */
 import { Dialog } from "@tavrix/components/dialog";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { TESTID } from "../../../scripts/testids.ts";
 import { planReply, REPLY_KINDS, type ReplyKind } from "@/components/agents/agents-model";
 import { useShellChrome } from "@/components/shell/shell-chrome";
@@ -18,7 +18,7 @@ import { DEFAULT_KEY_BAR, KEY_BAR_PREF, readKeyBar } from "@/lib/client/keys";
 import { getPref } from "@/lib/client/prefs";
 import { useT, type MessageKey } from "@/lib/i18n";
 import type { Terminal, TerminalMeta } from "@/lib/model";
-import { Icon, MoreHorizontalIcon } from "@/screens/app-shell";
+import { ArrowLeft01Icon, ArrowRight01Icon, Icon, MoreHorizontalIcon } from "@/screens/app-shell";
 import {
   ComposerSection,
   ExtrasSection,
@@ -46,6 +46,91 @@ const PLACEHOLDER_KEY: Readonly<Record<ReplyKind, MessageKey>> = {
 };
 
 const errorText = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+
+/** Wraps the frozen `FrameKeyRow` with overflow detection, edge fade, and step buttons so every key is reachable without clipping. */
+function ScrollableKeyRow({
+  keys,
+  label,
+  disabled,
+  onKeys,
+}: {
+  keys: readonly string[];
+  label: string;
+  disabled: boolean;
+  onKeys: (keys: string[]) => void;
+}) {
+  const { t } = useT();
+  const hostRef = useRef<HTMLDivElement>(null);
+  const [edges, setEdges] = useState({ left: false, right: false });
+
+  useEffect(() => {
+    const host = hostRef.current;
+    const row = host?.querySelector<HTMLElement>(`[data-testid="${TESTID.workbench.keyRow}"]`);
+    if (!row) return;
+    const sync = (): void => {
+      const left = row.scrollLeft > 2;
+      const right = row.scrollLeft + row.clientWidth < row.scrollWidth - 2;
+      setEdges((cur) => (cur.left === left && cur.right === right ? cur : { left, right }));
+    };
+    sync();
+    row.addEventListener("scroll", sync, { passive: true });
+    const ro = new ResizeObserver(sync);
+    ro.observe(row);
+    return () => {
+      row.removeEventListener("scroll", sync);
+      ro.disconnect();
+    };
+  }, [keys.length]);
+
+  const step = (dir: -1 | 1): void => {
+    const row = hostRef.current?.querySelector<HTMLElement>(`[data-testid="${TESTID.workbench.keyRow}"]`);
+    if (!row) return;
+    const delta = Math.max(144, Math.floor(row.clientWidth * 0.7));
+    row.scrollBy({ left: dir * delta, behavior: "smooth" });
+  };
+
+  const maskImage = edges.left && edges.right
+    ? "linear-gradient(to right, transparent, black 16px, black calc(100% - 16px), transparent)"
+    : edges.right
+      ? "linear-gradient(to right, black calc(100% - 18px), transparent)"
+      : edges.left
+        ? "linear-gradient(to right, transparent, black 18px)"
+        : undefined;
+
+  return (
+    <div className="flex min-w-0 flex-1 items-center gap-1">
+      {edges.left && (
+        <button
+          type="button"
+          aria-label={t("keybar.scrollLeft")}
+          onPointerDown={(event) => event.preventDefault()}
+          onClick={() => step(-1)}
+          className="grid size-7 shrink-0 place-items-center rounded-(--aui-radius-sm) border border-(--aui-border-strong) bg-(--aui-surface) text-(--aui-ink) hover:bg-(--aui-subtle)"
+        >
+          <Icon icon={ArrowLeft01Icon} size={14} />
+        </button>
+      )}
+      <div
+        ref={hostRef}
+        className="min-w-0 flex-1"
+        style={maskImage ? { maskImage, WebkitMaskImage: maskImage } : undefined}
+      >
+        <FrameKeyRow keys={keys} label={label} disabled={disabled} onKeys={onKeys} />
+      </div>
+      {edges.right && (
+        <button
+          type="button"
+          aria-label={t("keybar.scrollRight")}
+          onPointerDown={(event) => event.preventDefault()}
+          onClick={() => step(1)}
+          className="grid size-7 shrink-0 place-items-center rounded-(--aui-radius-sm) border border-(--aui-border-strong) bg-(--aui-surface) text-(--aui-ink) hover:bg-(--aui-subtle)"
+        >
+          <Icon icon={ArrowRight01Icon} size={14} />
+        </button>
+      )}
+    </div>
+  );
+}
 
 interface WorkbenchComposerProps {
   readonly terminal: Terminal;
@@ -104,59 +189,71 @@ export function WorkbenchComposer({
     }
   };
 
+  const keyBarKeys = readKeyBar(getPref<string[]>(KEY_BAR_PREF, [...DEFAULT_KEY_BAR]));
+
+  const quickNumbers = (
+    <div className={`flex shrink-0 items-center gap-1 ${chrome.phone ? "" : "border-l border-(--aui-border) pl-1.5"}`}>
+      {QUICK_NUMBERS.map((digit) => (
+        <button
+          key={digit}
+          type="button"
+          disabled={disabled}
+          aria-label={digit}
+          onPointerDown={(event) => event.preventDefault()}
+          onClick={() => { onSendKeys([digit]); onFocusTerminal(); }}
+          className="inline-grid h-6 min-w-7 place-items-center rounded-(--aui-radius-sm) border border-(--aui-border-strong) bg-(--aui-surface) px-1.5 font-mono text-(length:--aui-text-12) text-(--aui-ink) hover:bg-(--aui-subtle) disabled:opacity-45"
+        >
+          {digit}
+        </button>
+      ))}
+    </div>
+  );
+
+  const modeSwitch = (
+    <div
+      role="radiogroup"
+      aria-label={t("composer.deliveryMode")}
+      data-testid={TESTID.workbench.inlineMode}
+      className="inline-flex shrink-0 items-center gap-0.5 rounded-(--aui-radius) border border-(--aui-border) bg-(--aui-subtle) p-0.5"
+    >
+      {REPLY_KINDS.map((mode) => (
+        <button
+          key={mode}
+          type="button"
+          role="radio"
+          aria-checked={kind === mode}
+          onClick={() => setKind(mode)}
+          className={`h-6 rounded-(--aui-radius-sm) px-2 text-(length:--aui-text-12) font-medium transition-colors ${
+            kind === mode
+              ? "bg-(--aui-surface) text-(--aui-ink) shadow-(--aui-shadow-card)"
+              : "text-(--aui-muted) hover:text-(--aui-ink)"
+          }`}
+        >
+          {t(MODE_LABEL[mode])}
+        </button>
+      ))}
+    </div>
+  );
+
   return (
     <div className="flex shrink-0 flex-col gap-1.5 border-t border-(--aui-border) bg-(--aui-page) px-3 py-2">
-      <div className="flex min-w-0 items-center gap-2">
-        <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto [scrollbar-width:none]">
-          <div className="min-w-0 flex-1 overflow-hidden">
-            <FrameKeyRow
-              keys={readKeyBar(getPref<string[]>(KEY_BAR_PREF, [...DEFAULT_KEY_BAR]))}
-              label={t("keybar.keys")}
-              disabled={disabled}
-              onKeys={(keys) => { onSendKeys(keys); onFocusTerminal(); }}
-            />
+      <div className={chrome.phone ? "flex min-w-0 flex-col gap-1" : "flex min-w-0 items-center gap-2"}>
+        <ScrollableKeyRow
+          keys={keyBarKeys}
+          label={t("keybar.keys")}
+          disabled={disabled}
+          onKeys={(keys) => { onSendKeys(keys); onFocusTerminal(); }}
+        />
+        {chrome.phone ? (
+          <div className="flex min-w-0 items-center justify-between gap-2">
+            {quickNumbers}
+            {modeSwitch}
           </div>
-          <div className="flex shrink-0 items-center gap-1 border-l border-(--aui-border) pl-1.5">
-            {QUICK_NUMBERS.map((digit) => (
-              <button
-                key={digit}
-                type="button"
-                disabled={disabled}
-                aria-label={digit}
-                onPointerDown={(event) => event.preventDefault()}
-                onClick={() => { onSendKeys([digit]); onFocusTerminal(); }}
-                className="inline-grid h-6 min-w-7 place-items-center rounded-(--aui-radius-sm) border border-(--aui-border-strong) bg-(--aui-surface) px-1.5 font-mono text-(length:--aui-text-12) text-(--aui-ink) hover:bg-(--aui-subtle) disabled:opacity-45"
-              >
-                {digit}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {!chrome.phone && (
-          <div
-            role="radiogroup"
-            aria-label={t("composer.deliveryMode")}
-            data-testid={TESTID.workbench.inlineMode}
-            className="inline-flex shrink-0 items-center gap-0.5 rounded-(--aui-radius) border border-(--aui-border) bg-(--aui-subtle) p-0.5"
-          >
-            {REPLY_KINDS.map((mode) => (
-              <button
-                key={mode}
-                type="button"
-                role="radio"
-                aria-checked={kind === mode}
-                onClick={() => setKind(mode)}
-                className={`h-6 rounded-(--aui-radius-sm) px-2 text-(length:--aui-text-12) font-medium transition-colors ${
-                  kind === mode
-                    ? "bg-(--aui-surface) text-(--aui-ink) shadow-(--aui-shadow-card)"
-                    : "text-(--aui-muted) hover:text-(--aui-ink)"
-                }`}
-              >
-                {t(MODE_LABEL[mode])}
-              </button>
-            ))}
-          </div>
+        ) : (
+          <>
+            {quickNumbers}
+            {modeSwitch}
+          </>
         )}
       </div>
 

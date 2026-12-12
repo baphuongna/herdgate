@@ -401,6 +401,8 @@ export const VI = {
   "pane.reading": "Đang đọc…",
   "pane.opening": "Đang mở…",
   "keybar.keys": "Phím terminal",
+  "keybar.scrollLeft": "Cuộn phím sang trái",
+  "keybar.scrollRight": "Cuộn phím sang phải",
   "pane.reread": "Đọc lại pane",
   "pane.telex.on": "Gõ Telex tiếng Việt (bật)",
   "pane.telex.off": "Gõ Telex tiếng Việt (tắt)",

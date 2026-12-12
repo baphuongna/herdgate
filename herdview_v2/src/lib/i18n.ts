@@ -412,6 +412,8 @@ const EN = {
   "pane.reading": "Reading…",
   "pane.opening": "Opening…",
   "keybar.keys": "Terminal keys",
+  "keybar.scrollLeft": "Scroll keys left",
+  "keybar.scrollRight": "Scroll keys right",
   /* D02 E1 (05/12/2026, owner's direction): the frame toolbar's and key bar's own words. English is
      byte-for-byte the hard-coded text the signed-off frame drew, so an English frame reads as before. */
   "pane.reread": "Re-read pane",
