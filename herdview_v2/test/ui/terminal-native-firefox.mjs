@@ -208,7 +208,7 @@ try {
   await step("390 px: observed keeps the TUI's PTY, a tap leases the phone grid, a slow touch drag scrolls, a hidden page releases, coming back re-leases", async () => {
     await page.eval((sel) => document.querySelector(sel)?.blur(), `${pane(left)} textarea.xterm-helper-textarea`);
     await page.viewport({ width: 390, height: 740 });
-    await untilLeases(["observe", "observe"], "the phone page observes both panes after the blur");
+    await untilLeases(["observe", "none"], "the phone page observes the selected pane after the blur; a phone shows one pane per screen, as v1 (ticket 11)");
     // The Explorer that was open beside the desk is a modal bottom sheet at 390 px: the user closes it to reach the pane.
     if (await page.eval(() => !!document.querySelector("dialog[open]"))) {
       await page.key("\uE00C");
@@ -219,7 +219,7 @@ try {
     assert.ok(px.every((value, side) => value >= [5, 3, 5, 3][side]), `padding on the phone: ${px}`);
     const tap = await screenPoint(pane(left), 24, 60);
     await page.clickAt(tap);
-    await untilLeases(["control", "observe"], "the tap leases the left pane");
+    await untilLeases(["control", "none"], "the tap leases the left pane");
     const grid = await drawnGrid(pane(left));
     const phone = await ptyBecomes(left, ([rows, cols]) => rows === grid[0] && cols === grid[1], "the phone's grid on the PTY");
     assert.notDeepEqual(phone, observed);
@@ -240,7 +240,7 @@ try {
     // Back on the tab with the keyboard still in this terminal: the frozen attach layer counts that as the user's own
     // focus (`visibilitychange` with the textarea active) and leases the pane again; the PTY is the phone's grid again.
     assert.equal(await page.eval((sel) => document.activeElement === document.querySelector(`${sel} textarea.xterm-helper-textarea`), pane(left)), true, "the terminal kept the keyboard");
-    await untilLeases(["control", "observe"], "coming back to the focused terminal leases it again");
+    await untilLeases(["control", "none"], "coming back to the focused terminal leases it again");
     await ptyBecomes(left, (g) => g.join() === phone.join(), "the PTY is the phone's grid again");
     console.log(`  phone: observed ${observed.join("x")}, tap -> ${phone.join("x")}, hidden -> ${back.join("x")}, back on the tab -> ${phone.join("x")} again`);
   });
