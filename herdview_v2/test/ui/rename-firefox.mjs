@@ -140,9 +140,17 @@ try {
     assert.deepEqual(page.err(), [], "no console errors");
   });
 
-  await step("Explorer: a tab row's Rename… sends tab.rename and the tab strip draws the new name", async () => {
+  await step("Tab strip: a tab's Rename… sends tab.rename and the tab strip draws the new name", async () => {
     app.tui.rpcCalls.length = 0;
-    await renameRow(page, "t:", "Tab two");
+    await page.eval((label) => {
+      const tab = [...document.querySelectorAll('[data-testid="workbench-tabs"] [role="tab"]')].find((el) => el.textContent.includes(label));
+      tab.focus();
+      tab.dispatchEvent(new KeyboardEvent("keydown", { key: "F10", shiftKey: true, bubbles: true, cancelable: true }));
+    }, "Tab two");
+    await page.until((sel) => !!document.querySelector(sel), "the tab's Rename… action", 5000, id(R.explorerAction));
+    await page.click(id(R.explorerAction));
+    await page.until(() => !document.querySelector('[data-testid="explorer-actions"]'), "the row actions closed first", 5000);
+    await dialogOpen(page);
     assert.equal((await field(page)).value, "Tab two");
     await typeKeys(page, "Logs");
     await page.key(ENTER);

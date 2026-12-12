@@ -61,24 +61,29 @@ const step = async (name, fn) => {
   try { await fn(); console.log(`ok   ${name}`); } catch (error) { failures += 1; console.log(`FAIL ${name}\n     ${error.message.split("\n")[0]}`); }
 };
 const cacheNames = (page) => page.eval(() => caches.keys());
-const navLink = (page, path) => page.eval((p) => document.querySelector(`[data-testid="shell-nav-link"][href="${p}"]`).click(), path);
+const navSelector = {
+  "/needs-you": '[data-testid="shell-needs-you"]',
+  "/machines": '[data-testid="shell-machines-list"]',
+  "/activity": '[data-testid="shell-activity"]',
+};
+const navLink = (page, path) => page.eval((sel) => document.querySelector(sel).click(), navSelector[path]);
+const shellReady = (page, label = "shell ready") => page.until(() => !!document.querySelector('[data-testid="shell-frame"]'), label, 20000);
 try {
-  let page = await browser.page(`${origin}/agents`, { width: 1440, height: 900 }, { firstRun: true });
+  let page = await browser.page(`${origin}/needs-you`, { width: 1440, height: 900 }, { firstRun: true });
 
   await step("the worker installs, takes control after a reload, and fills herdview-shell-<version>", async () => {
     await page.until(() => navigator.serviceWorker?.controller !== undefined || true, "api", 2000);
     await page.eval(async () => { await navigator.serviceWorker.ready; });
     await page.until(async () => (await caches.keys()).some((name) => name.startsWith("herdview-shell-")), "shell cache created", 20000);
-    await page.navigate(`${origin}/agents`);
+    await page.navigate(`${origin}/needs-you`);
     await page.until(() => !!navigator.serviceWorker.controller, "controlled by the worker", 15000);
     const names = await cacheNames(page);
     assert.equal(names.filter((name) => name.startsWith("herdview-shell-")).length, 1, `one shell cache (${names})`);
   });
 
   await step("client-side navigation caches no RSC payload and the cache only holds shell files", async () => {
-    await page.until(() => !!document.querySelector('[data-testid="shell-nav-link"]'), "bar", 15000);
-    for (const path of ["/", "/agents", "/machines", "/agents"]) {
-      if (path === "/") continue;
+    await page.until(() => !!document.querySelector('[data-testid="shell-machines-list"]'), "sidebar nav", 15000);
+    for (const path of ["/machines", "/activity", "/needs-you"]) {
       await navLink(page, path);
       await page.until((p) => location.pathname.replace(/\/$/, "") === p, `at ${path}`, 8000, path);
       await delay(500);
@@ -108,25 +113,24 @@ try {
     // The page keeps running until a safe moment: a route change is one, and it reloads onto the new worker.
     await navLink(page, "/machines");
     await page.until(() => window.__alive !== true, "the page reloaded by itself at the route change", 20000);
-    await page.until(() => !!document.querySelector('[data-testid="shell-nav"]'), "shell back after reload", 20000);
+    await shellReady(page, "shell back after reload");
     assert.ok(await page.eval(() => !!navigator.serviceWorker.controller), "still controlled");
   });
 
   const swapped = (version) => page.until(async (v) => { const names = await caches.keys(); return names.includes(`herdview-shell-${v}`) && !names.some((n) => n.startsWith("herdview-shell-") && n !== `herdview-shell-${v}`); }, `shell ${version} active, older caches swept`, 20000, version);
   const checkNow = () => page.eval(async () => { const reg = await navigator.serviceWorker.getRegistration(); await reg.update(); });
-  const openMenu = async () => { await page.eval(() => document.querySelector('[data-testid="shell-menu-open"]').click()); await page.until(() => !!document.querySelector('[data-testid="shell-menu"]'), "menu", 5000); };
   await page.close();
 
   await step("UPDATE PROOF 2: a tab opened AFTER the deploy picks up the waiting worker with no press and no manual check", async () => {
     deployVersion = "next-deploy-0002";
     deployed = true;
-    page = await browser.page(`${origin}/agents`, { width: 1440, height: 900 });
-    await page.until(() => !!document.querySelector('[data-testid="shell-nav"]'), "old shell rendered", 20000);
+    page = await browser.page(`${origin}/needs-you`, { width: 1440, height: 900 });
+    await shellReady(page, "old shell rendered");
     await page.eval(() => { window.__alive = true; });
     await swapped("next-deploy-0002");
     await navLink(page, "/machines");
     await page.until(() => window.__alive !== true, "reloaded at the route change", 20000);
-    await page.until(() => !!document.querySelector('[data-testid="shell-nav"]'), "shell back", 20000);
+    await shellReady(page, "shell back");
   });
 
   await step("an unsent draft survives the update: the reload waits, the draft is still there", async () => {
@@ -140,19 +144,16 @@ try {
     });
     await checkNow();
     await swapped("next-deploy-0003");
-    await navLink(page, "/agents");
+    await navLink(page, "/needs-you");
     await delay(2500);
     assert.ok(await page.eval(() => window.__alive === true), "the page did not reload over a draft");
     assert.equal(await page.eval(() => document.querySelector('[data-testid="workbench-composer-draft"]').value), "words nobody has sent");
-    await openMenu();
-    assert.ok(await page.eval(() => !!document.querySelector('[data-testid="shell-update"]')), "the menu offers the update");
+    await page.until(() => !!document.querySelector('[data-testid="shell-update"]'), "the sidebar offers the update", 10000);
     writeFileSync(new URL("update-waiting-draft.png", SHOTS), await page.screenshot());
-    await page.key("");
-    await page.until(() => !document.querySelector('[data-testid="shell-menu"]'), "menu closed", 5000);
     await page.eval(() => { document.querySelector('[data-testid="workbench-composer-draft"]').value = ""; });
     await navLink(page, "/machines");
     await page.until(() => window.__alive !== true, "reloaded once the draft was gone", 20000);
-    await page.until(() => !!document.querySelector('[data-testid="shell-nav"]'), "shell back", 20000);
+    await shellReady(page, "shell back");
   });
 
   await step("the update button takes the new shell at once when one is present", async () => {
@@ -160,15 +161,15 @@ try {
     await page.eval(() => { window.__alive = true; });
     await checkNow();
     await swapped("next-deploy-0004");
-    await page.until(async () => { await document.querySelector('[data-testid="shell-menu-open"]').click(); return !!document.querySelector('[data-testid="shell-update-now"]'); }, "update button in the menu", 10000);
+    await page.until(() => !!document.querySelector('[data-testid="shell-update-now"]'), "update button in the sidebar footer", 10000);
     await page.eval(() => document.querySelector('[data-testid="shell-update-now"]').click());
     await page.until(() => window.__alive !== true, "reloaded by the button", 20000);
-    await page.until(() => !!document.querySelector('[data-testid="shell-nav"]'), "shell back", 20000);
+    await shellReady(page, "shell back");
   });
 
-  await step("offline: /agents and /machines/<id> open and read with the server gone", async () => {
-    await page.navigate(`${origin}/agents`);
-    await page.until(() => !!document.querySelector('[data-testid="shell-nav"]'), "warm", 15000);
+  await step("offline: /needs-you and /machines/<id> open and read with the server gone", async () => {
+    await page.navigate(`${origin}/needs-you`);
+    await shellReady(page, "warm");
     await delay(800);
     proxy.close();
     proxy.closeAllConnections?.();
@@ -183,7 +184,7 @@ try {
       await page.until(() => window.__old !== true && document.readyState === "complete", `${what}: the new document replaced the old`, 20000);
       await page.until(ready, what, 20000);
     };
-    await goOffline(`${origin}/agents`, () => /Agents/.test(document.body.innerText), "agents readable offline");
+    await goOffline(`${origin}/needs-you`, () => /Needs you/.test(document.body.innerText), "needs-you readable offline");
     writeFileSync(new URL("offline-agents.png", SHOTS), await page.screenshot());
     await goOffline(`${origin}/machines/some-host`, () => document.body.innerText.trim().length > 20, "machine page readable offline");
     writeFileSync(new URL("offline-machine.png", SHOTS), await page.screenshot());

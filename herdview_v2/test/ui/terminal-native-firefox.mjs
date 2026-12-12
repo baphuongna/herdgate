@@ -106,7 +106,7 @@ try {
     assert.ok(row);
     await page.eval((paneId) => {
       const suffix = `\x1F${encodeURIComponent(`tui:${paneId}`)}`;
-      [...document.querySelectorAll('[data-testid="explorer-tree"] [role=treeitem][data-id^="p:"]')].find((el) => el.dataset.id.endsWith(suffix)).querySelector(".ui-tvc__row").click();
+      [...document.querySelectorAll('[data-testid="explorer-tree"] [role=treeitem][data-id^="p:"]')].find((el) => el.dataset.id.endsWith(suffix)).querySelector("button, .ui-tvc__row").click();
     }, left);
     await page.until(() => location.pathname.startsWith("/w") || location.pathname === "/", "the Workbench opened", 10000);
     await page.until((a, b) => [a, b].every((sel) => !!document.querySelector(`${sel} [data-testid="workbench-pane-terminal"][data-live] .xterm-rows`)), "both native panes live", 15000, pane(left), pane(right));

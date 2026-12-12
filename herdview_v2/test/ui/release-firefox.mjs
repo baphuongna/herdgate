@@ -9,13 +9,15 @@ import { TESTID } from "../../scripts/testids.ts";
 import { agentsApp, clickText, count, DESKTOP, id, PHONE, RELEASE_ID, SHOTS, text, theme, waitFor } from "./agents-harness.mjs";
 
 const A = TESTID.agents;
+const I = TESTID.insights;
 const stack = await agentsApp();
 const browser = await firefox();
 const reads = (method) => stack.calls.filter((call) => call.method === method);
 try {
-  const page = await browser.page(`${stack.url}/agents`, DESKTOP, { firstRun: true });
+  const page = await browser.page(`${stack.url}/activity`, DESKTOP, { firstRun: true });
+  await waitFor(page, id(I.activityMore));
   assert.equal(reads("release.list").length, 0, "nothing is read before the section opens");
-  await clickText(page, "Release history", id(A.modes));
+  await clickText(page, "Release history", id(I.activityMore));
   await waitFor(page, id(A.releaseRow));
   assert.equal(reads("release.list").length, 1, "one list read");
   const row = await text(page, id(A.releaseRow));
@@ -36,8 +38,9 @@ try {
     await delay(200);
     writeFileSync(new URL(`release-1440-${mode}.png`, SHOTS), await page.screenshot());
   }
-  const phone = await browser.page(`${stack.url}/agents`, PHONE);
-  await clickText(phone, "Release history", id(A.modes));
+  const phone = await browser.page(`${stack.url}/activity`, PHONE);
+  await waitFor(phone, id(I.activityMore));
+  await clickText(phone, "Release history", id(I.activityMore));
   await waitFor(phone, id(A.releaseRow));
   await phone.click(`${id(A.releaseRow)} button`);
   await waitFor(phone, id(A.releaseDetail));

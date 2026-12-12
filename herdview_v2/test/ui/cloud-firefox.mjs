@@ -140,14 +140,14 @@ try {
   await page.key("\uE00C");
   await page.until(() => !document.querySelector("dialog[open]"), "the dialog closed", 5000);
   await page.until(() => !!document.querySelector("section.ui-tsc .ui-tsc__toast"), "the Paired toast", 5000);
-  const toaster = await page.eval((nav) => {
+  const toaster = await page.eval((frame) => {
     const section = document.querySelector("section.ui-tsc");
     const toast = section.querySelector(".ui-tsc__toast");
     const box = toast.getBoundingClientRect();
     return { position: getComputedStyle(section).position, text: toast.textContent.replace(/[^\w ]/g, "").trim(),
       toast: { top: Math.round(box.top), left: Math.round(box.left), right: Math.round(innerWidth - box.right), bottom: Math.round(innerHeight - box.bottom), height: Math.round(box.height) },
-      navTop: Math.round(document.querySelector(nav).getBoundingClientRect().top) };
-  }, id(S.nav));
+      navTop: Math.round(document.querySelector(frame).getBoundingClientRect().top) };
+  }, id(S.frame));
   await shot(page, "cloud-toast-1440");
   assert.match(toaster.text, /Paired Herdview browser/, "the pairing says so in a toast");
   assert.equal(cloud.ownerLeaked(await secrets()), false, "still no owner token anywhere after pairing");
@@ -155,15 +155,14 @@ try {
   assert.equal(saved.length, 1, "the device is remembered on this browser");
   await page.until(() => !document.querySelector("section.ui-tsc .ui-tsc__toast"), "the toast settled", 10_000);
 
-  // (c) The machine appears: a connected cloud row, and the status bar says the host on screen can act.
+  // (c) The machine appears: a connected cloud row on Machines and in the sidebar, with its cloud terminal listed.
   await page.until((s) => [...document.querySelectorAll(s)].some((row) => /Synthetic TUI/.test(row.textContent) && row.dataset.health !== "offline"), "the paired host's row", 10_000, id(M.row));
-  await page.until((s) => document.querySelector(s)?.dataset.status === "online", "the status bar: online", 10_000, id(S.statusHosts));
-  const status = await page.eval((s) => document.querySelector(s).textContent, id(S.statusHosts));
-  assert.match(status, /Synthetic TUI · Interactive/, `the host on screen is the paired one and can act: ${status}`);
+  await page.until((s) => [...document.querySelectorAll(s)].some((row) => /Synthetic TUI/.test(row.textContent) && row.dataset.state === "online"), "the paired host online in the sidebar", 10_000, id(S.machineRow));
+  await page.until((s) => !!document.querySelector(`${s}[data-key="hc:c1"]`), "the paired host's terminal in the sidebar", 10_000, id(S.paneRow));
   await shot(page, "cloud-paired-1440");
 
   // (d) A cloud terminal: the Workbench attaches through the Gate, output is drawn, input arrives once and in order.
-  await page.eval((s) => [...document.querySelectorAll(s)].find((a) => a.getAttribute("href") === "/w")?.click(), id(S.navLink));
+  await page.click(`${id(S.paneRow)}[data-key="hc:c1"]`);
   await page.until((s) => !!document.querySelector(s), "the Workbench", 10_000, id(W.screen));
   await until(() => hc.attachOpens.length >= 1, "the host's backend saw the attach", 15_000);
   const { device, params } = hc.attachOpens.at(-1);
