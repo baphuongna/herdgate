@@ -33,6 +33,7 @@ import { switchLang } from "@/ui/settings/lang-switch";
 
 type ConnectMode = "bridge" | "gate";
 type StepState = "active" | "done" | "upcoming";
+const LOCAL_BRIDGE_CMD = "herdgate view";
 
 function StepBadge({ step, state }: { readonly step: number; readonly state: StepState }) {
   const cls = state === "active"
@@ -102,7 +103,7 @@ function LocalBridgeStep({
         <div className="text-(--aui-text)">{t("firstRun.runOnMachine")}</div>
         <div className="mt-1 break-words">
           <span aria-hidden="true" className="text-(--aui-text)">❯ </span>
-          <span className="font-medium text-(--aui-ink)">herdgate view</span>
+          <span className="font-medium text-(--aui-ink)">{LOCAL_BRIDGE_CMD}</span>
           <span className="text-(--aui-text)">{`  # ${t("firstRun.cmdComment")}`}</span>
         </div>
       </div>
@@ -363,7 +364,7 @@ function LanguageFooter() {
           ? "font-medium text-(--aui-ink)"
           : "text-(--aui-text) underline underline-offset-2 hover:text-(--aui-ink)"}
       >
-        English
+        {t("shell.langEn")}
       </button>
       <span aria-hidden="true">·</span>
       <button
@@ -375,7 +376,7 @@ function LanguageFooter() {
           ? "font-medium text-(--aui-ink)"
           : "text-(--aui-text) underline underline-offset-2 hover:text-(--aui-ink)"}
       >
-        Tiếng Việt
+        {t("shell.langVi")}
       </button>
     </div>
   );
