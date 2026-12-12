@@ -1,6 +1,6 @@
 # 01 — Frame and home screen as sketch A (K10–K12)
 
-**Status:** ready-for-human: built on branch herdview-v2-kit-first (368e9220..77708522), owner review pending. **Wave:** 1. **Blocked by:** –. **Blocks:** 02–08.
+**Status:** ready-for-human: built on branch herdview-v2-kit-first (368e9220..08ebf885), owner review pending. **Wave:** 1. **Blocked by:** –. **Blocks:** 02–08.
 
 Re-cut on 2026-12-12 after the owner chose sketch A and approved the remaining sketches. The pictures
 are the target: [`sketches/a.jpg`](../sketches/a.jpg), [`sketches/a-chat.jpg`](../sketches/a-chat.jpg),
@@ -53,3 +53,15 @@ diff, review stays read-only).
 - Open: the terminal palette tokens (`--aui-term-*`) exist but `attach.ts`/`find.ts` still hard-code
   colours (Q6, owner approval needed). Phone: terminal lines wrap mid-word and the key bar is cut at
   390.
+- 2026-12-12, follow-up (83cd9859..08ebf885), checked by the parent:
+  - Answer choices come from the numbered list on the pane's screen and send the number key; Quick
+    Replies remain only when no list is seen. Before the fix, choice 1 typed "yes" + Enter (worker's
+    test on the fake backend).
+  - Phone: the mid-word wrap was the fake backend ignoring `cols`; the key bar now scrolls with ‹ ›.
+  - Owner approved: `attach.ts` and `find.ts` read the `--aui-term-*` tokens (palette only; diff read).
+  - `npm test` 1408 pass, 1 fail (`cloud-gateway`, same env cause); verify shell, shell-contrast,
+    workbench, workbench-chat, s4-agents pass; `workbench-frame` passes once `herdview/` has its
+    `node_modules`.
+  - Not proven: `workbench-frame` reads no key labels from v1 (`v1=[]`), so key-row parity with v1 is
+    not compared. The terminal palette follows `data-theme` changes only, so a "System" theme that
+    flips with the OS may keep the old palette until reload.
