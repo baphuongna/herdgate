@@ -59,7 +59,9 @@ conditions, and nothing else counts:
 
 ### Deploy
 
-- [ ] v2 deployed to **its own port and its own systemd unit** — not 7847, not the operator's port
+- [x] v2 deployed to **its own port and its own systemd unit** — not 7847, not the operator's port — done
+      2026-12-11 as a review deploy: user unit `herdview-v2.service` on 127.0.0.1:7475, see the entry below; the staged,
+      sha-pinned `deploy.mjs` (next box) is still the way it should be deployed for good
 - [ ] deployed with `herdview_v2/scripts/deploy.mjs --resident` — the copy of today's script that
       stages `.next/` + `public/` where today's stages `dist/` (D27) — dry-run first, checkout by sha,
       never under `env -i` — OPEN (owner's go-ahead): installs a service on the owner's machine
@@ -860,3 +862,72 @@ Not verified: PSS with a backend connected and a pane open (v1's `heap.mjs` meas
 Windows (`/proc` absent); whether a leaner Next output (`output: "standalone"`) changes the framework's share. Whether
 a 2.0× server at idle is worth optimising, or the stop line should move for a framework that brings routing, SSR and the
 export build with it, is the owner's call — this entry only puts the number down.
+
+### 2026-12-11 — v2 deployed for review: its own user unit on 127.0.0.1:7475, operator untouched
+
+Owner's word: "deploy herdview v2 lên tôi review xem". What went in, each line measured after `enable --now`:
+
+- `~/.config/systemd/user/herdview-v2.service` — runs the checkout at `849c875f` (`WorkingDirectory` herdview_v2,
+  `ExecStart` the absolute nvm Node 22.23.5, because the unit's PATH has `/usr/bin/node` 18 first and no nvm, the
+  operator's run.sh measured that on 04/12), `HERDVIEW_V2_HOST=127.0.0.1`, `HERDVIEW_V2_PORT=7475`, `Restart=on-failure`,
+  `WantedBy=default.target` (enabled: it comes back at login). No token, no password in it.
+- `/herdview/health` answered 200 two seconds after start: `hc` online (0.1.21), `tui` online — through the default
+  Herdr socket `~/.config/herdr/herdr.sock`, the one the running Herdr uses. `GET /` 200 with the bridge's CSP.
+- MainPID 1122611, Pss 112.4 MiB with both backends connected (the lane's idle, no-backend number was 108.5–111.1).
+- The operator is as it was: `herdview-operator.service` active, 7847 still pid 3476515, the tunnel untouched.
+
+How to look: a browser on this machine, `http://127.0.0.1:7475/` — desktop at 1440 and a 390-wide window for the phone
+layout. Backends are the real Herdr: real spaces, panes, agents, git, files.
+
+What this deploy is not: it is loopback-only (no hostname, no tunnel — exposing an `act`-scope bridge beyond the
+machine is a security decision, not a deploy step); it runs from the live checkout, so `scripts/build-export.ts`
+(or a `verify.mjs` run with the `export` lane) clears `.next/csp-hashes.json` and the next restart fails until
+`npm run build` has run again (`scripts/verify.mjs:359` says why); it is not pinned by sha — the unit's description
+names the sha, nothing enforces it.
+
+Rollback, exact: `systemctl --user disable --now herdview-v2.service && rm ~/.config/systemd/user/herdview-v2.service
+&& systemctl --user daemon-reload`. Nothing else was changed.
+
+Still open: the staged, sha-pinned `herdview_v2/scripts/deploy.mjs --resident` (next box), dry-run first; and the
+owner's pass on a real device.
+
+### 2026-12-12 — the switch: herdview.phuongnb.io.vn now serves v2's operator; v1 keeps 7847 for a one-line flip back
+
+Owner's word: "hãy thay cho herdview v1 đang chạy lên domain herdview.phuongnb.io.vn". Done as D27 planned it — the
+old app keeps its port, the tunnel's ingress points at the new one — and without loosening a single policy: the v2
+**operator** (`herdview_v2/server/operator-main.ts`) went in, not the bare bridge of the 7475 review deploy, because
+the bridge has no password and `act` scope.
+
+What changed, all of it:
+- `~/.config/systemd/user/herdview-v2-operator.service` (new, enabled): `server/operator-main.ts` from the checkout at
+  `849c875f`, absolute nvm Node 22.23.5, `127.0.0.1:7848` (operator-main refuses 7474/7475), the **same**
+  `HERDVIEW_OPERATOR_PASSWORD_FILE` (`%h/.config/herdview-operator/password`, mode 0600, 43 bytes), the same
+  `HERDVIEW_OPERATOR_ORIGIN=https://herdview.phuongnb.io.vn`, `HERDVIEW_OPERATOR_RESIDENT=1`, `Restart=always`.
+- `~/.cloudflared/herdview-operator.yml`: one line, `service: http://127.0.0.1:7847` → `7848`, plus its comment.
+  Backup of the old file: `~/.cloudflared/herdview-operator.yml.bak-2026-12-11-v1`. `run.sh` only reads the file.
+- `herdview-operator.service` restarted once, because `run.sh` is what starts the tunnel (≈3 s of public downtime;
+  Cloudflare answered on the first probe). Nothing else: no Cloudflare Access change (the policy is on the hostname),
+  no password change, no change to v1's unit, run.sh, pin or build.
+
+The gate, proven on loopback with the two headers cloudflared sends (`X-Forwarded-Proto: https` and
+`Cf-Visitor`; without both, operator.ts:86 answers 308 to the canonical URL — a first probe that lacked them read as
+"a redirect", and meant nothing): `GET /` → the password page (`POST /__operator/login`, the same form as v1's),
+0 app chunks; a made-up `__Host-herdview_operator` cookie → the same page; `/agents` → 401; `/ws` → 403; login POST
+with a foreign `Origin` → 403. v1 on 7847 answers identically to every one of these.
+
+That the tunnel carries the new ingress: `cloudflared tunnel --config … ingress validate` OK, `ingress rule
+https://herdview.phuongnb.io.vn/` → `http://127.0.0.1:7848`; the connector pid 1160012 started 07:56:38 with
+`--config` on that file, which was last written 07:56:38; it registered 4 connections (hkg11, hkg12, hkg01) at
+00:56:39–41Z; `https://herdview.phuongnb.io.vn/` → 302 to the Access login (`dellred.cloudflareaccess.com`). This
+cloudflared (2026.11.2) does not log the ingress it loaded, so the file→process chain above is the evidence.
+
+Not verified from here: what is behind Access — no service token, so the last mile is the owner's browser. The
+cookie from a v1 session is not valid for v2's process: the password page comes once, same password. The v2
+operator runs from the live checkout like the review deploy (an export build clears `.next/csp-hashes.json` and the
+next restart fails until `npm run build`; not pinned by sha).
+
+Rollback, exact, one line and one restart, v1 needs nothing done to it:
+`cp ~/.cloudflared/herdview-operator.yml.bak-2026-12-11-v1 ~/.cloudflared/herdview-operator.yml && systemctl --user
+restart herdview-operator.service` — then, when sure, `systemctl --user disable --now herdview-v2-operator.service`.
+The 7475 review unit (`herdview-v2.service`) is still up, loopback only; `systemctl --user disable --now
+herdview-v2.service && rm ~/.config/systemd/user/herdview-v2.service && systemctl --user daemon-reload` removes it.
