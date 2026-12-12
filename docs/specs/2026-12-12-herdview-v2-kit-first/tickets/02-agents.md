@@ -1,15 +1,23 @@
-# 02 — Agents on `agent-inbox-board` and `inbox` (pilot)
+# 02 — Agents on `agent-inbox-board`, `agent-run-detail` and `agent-handoffs` (pilot)
 
-**Status:** ready-for-agent. **Wave:** 2. **Blocked by:** 01. **Blocks:** 08.
+**Status:** ready-for-agent. **Wave:** 2. **Blocked by:** 01, 09. **Blocks:** 08.
 
-Map `BoardEntry` (useBoardRows) to `AgentTask`: waiting → `waiting`, running → `running`, done → `done`, failed → `failed`. Approve / Reject / Retry / Open call the actions the current panels call.
+The reference is `kit-reference/01-screens-agent.md`. The pilot (branch `herdview-v2-kit-first`)
+already has the inbox fork with `renderActions`.
 
 ## Acceptance
 
-- [ ] lanes, board/list, scopes and the detail in the work area come from the forked `agent-inbox-board`
-- [ ] decisions and permission requests use `inbox` / `decision-inbox` / `decision-card` / `permission-request`
-- [ ] subagents on `agent-run-detail` + `trace-waterfall`; review on `review-center` + `inline-diff`; handoffs on `handoff-swimlanes`; release on `approval-gates`
-- [ ] the agents suites of the behaviour matrix pass (selectors moved, jobs kept)
-- [ ] side-by-side shots (current vs new) at 1440 and 390 for the owner
+- [ ] Inbox: the forked `agent-inbox-board`, with a host scope and the stale mark added.
+- [ ] Questions: `decision-card` (export). Tool permissions: `permission-request`.
+- [ ] Subagents: `agent-tree` (typed wrapper) in the list; one run on `agent-run-detail`, fed by
+      `SubagentRunTrace`, with `trace-waterfall` and `tool-call-card`. Phases on `agent-trail` (export).
+- [ ] Handoffs: `agent-handoffs` with `step={0}` and `steps` from `handoffs-model.ts`.
+- [ ] Review: `data-table` + `code-block` (O3).
+- [ ] Release: `agent-trail` for the six proofs, `commit-trail` for the list (both export).
+- [ ] Empty inbox and loading use `EmptyState` + `glow-cloud` and `shimmer-loader`.
+- [ ] Replaced: `InboxPanel`, `DecisionPanel`, `SubagentsPanel`, `SubagentDetail`, `HandoffsPanel`,
+      `EvidencePanel`, `ReleasePanel`.
+- [ ] Agents suites pass: `s4-agents` selectors move to the new board, and jobs are kept.
+- [ ] Side-by-side shots (current vs new) at 1440 and 390 for the owner.
 
 ## Comments

@@ -1,12 +1,22 @@
-# 03 — Insights on `agent-usage` and `agent-analytics`
+# 03 — Insights on `kpi-board` and `agent-activity`
 
-**Status:** ready-for-agent. **Wave:** 3. **Blocked by:** 01. **Blocks:** 08.
+**Status:** ready-for-agent. **Wave:** 3. **Blocked by:** 01, 09. **Blocks:** 08.
+
+The references are `kit-reference/05-blocks-art-motion.md` §kpi-board and
+`kit-reference/01-screens-agent.md` §agent-activity. The mappers already exist in
+`lib/client/insights-map.ts`.
 
 ## Acceptance
 
-- [ ] overview from `agent-usage` (total, pace, cumulative chart) and `metrics-dashboard`; trends with `kpi-chart` / `trend-chart` / `breakdown-chart`
-- [ ] activity on `agent-activity`; milestones with `progress-tracker` / `plan-vs-actual`; notes with `comments-panel`
-- [ ] the D14 cached fleet still shows when a host is away
-- [ ] insights suites pass; shots
+- [ ] Overview and trends: `KpiBoard` (named export) with a count formatter and a controlled range;
+      `trend-chart` / `kpi-chart` (null = gap); `breakdown-chart`; `stat-card` with a real sparkline.
+- [ ] `agent-fleet`, `change-summary` and `decision-inbox` fed by the existing mappers.
+- [ ] Activity: fork `agent-activity` (configurable tabs; no Undo or "why it could") with
+      `agent-ledger`, `agent-time-split`, `agent-recap`, `agent-findings` and `tool-activity`.
+- [ ] Worth a look: the layout of `agent-usage`'s list.
+- [ ] Milestones: `data-table` with a `toggle-group` filter. Notes: `comment-thread`.
+- [ ] Loop status: fork `agent-schedules`.
+- [ ] The D14 cached fleet still shows when a host is away.
+- [ ] Insights suites pass; shots.
 
 ## Comments

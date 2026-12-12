@@ -1,11 +1,25 @@
-# 04 — Machines on `integrations` and `onboarding`
+# 04 — Machines on the shell's list tools, `stepper-form` and `agent-overview`
 
-**Status:** ready-for-agent. **Wave:** 3. **Blocked by:** 01. **Blocks:** 07, 08.
+**Status:** ready-for-agent. **Wave:** 3. **Blocked by:** 01, 09. **Blocks:** 07, 08.
+
+The references are `kit-reference/02-screens-other.md` (`files`, `crm`, `folder`, `settings-security`)
+and `kit-reference/05-blocks-art-motion.md` §agent-overview.
 
 ## Acceptance
 
-- [ ] the machine list as the `integrations` directory (Connected · Available tabs, search); pairing as a `stepper-form` with `otp-input`
-- [ ] one machine: `folder`'s page head, health with `agent-monitor` / `latency-range` / `usage-meter`, settings with `integration-settings`
-- [ ] machines suites pass; shots
+- [ ] List:
+  - a toolbar of `SectionHead`, `Tabs` (All, Online, Offline), `SortButton`, `ViewToggle`,
+    `SearchField` and "Add machine";
+  - rows in `data-table`;
+  - removal asks twice;
+  - the stale mark.
+- [ ] Pairings: `integration-picker`, every prop passed.
+- [ ] Pairing flow: a controlled `stepper-form` with the verify rows of `settings-security`. It replaces
+      `PairStepper` and the `GatePane` stage switch.
+- [ ] One machine:
+  - `folder`'s page header (`breadcrumb`, ⋯ `dropdown-menu`);
+  - health on `AgentOverview` (named export) with `latency-range`;
+  - its agents on `agent-fleet`.
+- [ ] Machines suites pass; shots.
 
 ## Comments

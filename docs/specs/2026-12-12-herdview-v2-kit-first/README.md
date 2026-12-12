@@ -42,40 +42,157 @@ Where it has none, follow how the kit's screens lay things out and which compone
 | **K5** | **Kit use is a gate.** `scripts/kit-usage.mjs` counts, per view, the imported components, screens and blocks and the hand-written lines. Ticket 08 sets the thresholds from the first full run and the gate fails when a number goes the wrong way. |
 | **K6** | **Nothing v1 users rely on is lost.** The 46 suites still run. Their selectors move with the new markup (testids stay the API, D24), and a job may move to another place on the page. A job that disappears needs a written reason in the ticket. |
 | **K7** | **English is the default; Vietnamese is an option.** The app opens in English unless Vietnamese was chosen in Settings. The browser's language no longer picks Vietnamese (today `public/lang-boot.js:19` does). The kit's English text ships as it is. Herdview's own strings still go through `t()` with an `en` and a `vi` entry. The kit's fixed strings are translated only where a screen exposes them as props, or inside a fork that already exists for another reason. With Vietnamese chosen, text left in English inside an imported screen is accepted. Every view is checked at 1440 and 390, in dark and light. |
+| **K8** | **The kit decides the look as well as the layout.** <ul><li>Icons are Hugeicons: 1.5 px stroke, 16 px by default.</li><li>An agent is always shown by its pixel mark.</li><li>Body text is 13 px, meta text 12 px and labels 11 px.</li><li>Spacing follows a 2 px grid; controls are 24/28/32 px tall.</li><li>Motion uses the kit's durations, with reduced-motion support.</li><li>The terminal and find colours become tokens in both themes, replacing the hard-coded amber in `lib/client/attach.ts` and `find.ts`.</li></ul>v2's `muted`, `placeholder` and border tokens differ from the kit's (see open decision O1). |
+| **K9** | **Adapters follow the kit as it is, not as its docs describe it** ([kit-reference](kit-reference/README.md)). <ul><li>Pass every data prop, even as `[]`, so that no sample data shows.</li><li>Use the named export of a block.</li><li>Wrap a minified `@ts-nocheck` file in a typed wrapper.</li><li>For a component that exports only its demo, use a K2b fork that adds the export and nothing else.</li><li>Before a ticket plans on an item, read its source. `docs.json` is often wrong.</li></ul> |
 
-## Mapping: v2 view to kit
+## What the kit gives each view
 
-| v2 view | Reference screen(s) | Blocks | Components to use (beyond button, badge, text-field) |
-|---|---|---|---|
-| **Frame** (header, menu, status bar, palette, toasts) | `app-shell`, `app-shell-flat` | – | `command-menu`, `profile-menu`, `breadcrumb`, `toaster`, `notification-stack`, `tooltip`, `kbd` |
-| **Agents**: inbox and lanes | `agent-inbox-board`, `inbox` | `mission-control` | `decision-inbox`, `decision-card`, `approval-card`, `permission-request`, `agent-queue`, `running-now` |
-| **Agents**: subagents | `agent-run-detail`, `agent-orchestration` | `run-inspector` | `agent-tree`, `agent-monitor`, `trace-waterfall`, `tool-call-card`, `tool-activity` |
-| **Agents**: review and evidence | `agent-run` | `live-session` | `review-center`, `change-summary`, `inline-diff`, `diff-timeline`, `cited-answer`, `code-block` |
-| **Agents**: handoffs | `agent-handoffs` | – | `handoff-swimlanes`, `handoff-relay` |
-| **Agents**: release | `agent-run` | – | `approval-gates`, `run-controls`, `progress-tracker` |
-| **Insights**: overview and trends | `agent-usage`, `agent-analytics` | `metrics-dashboard`, `kpi-board` | `kpi-chart`, `trend-chart`, `breakdown-chart`, `metering-chart`, `model-usage`, `cost-waterfall`, `usage-meter`, `stat-card` |
-| **Insights**: activity, milestones, notes | `agent-activity`, `agent-tasks` | `mission-timeline` | `progress-tracker`, `plan-vs-actual`, `comments-panel`, `data-table` |
-| **Machines**: list and pairing | `integrations`, `onboarding` | `app-directory` | `integration-picker`, `stepper-form`, `otp-input`, `data-table`, `filter-menu` |
-| **Machines**: one machine, health | `folder` (page head), `agent-schedules` (timeline) | – | `agent-monitor`, `latency-range`, `run-window`, `usage-meter`, `integration-settings` |
-| **Workbench**: chat sections, composer, progress | `agent-thread`, `agent-chat-rail`, `agent-chat-progress` | `live-session` | `chat-composer`, `thinking-state`, `reasoning-summary`, `agent-plan`, `context-window`, `token-budget`, `message-actions` |
-| **Workbench**: explorer and tabs | `app-shell` (sidebar projects, work-area tabs) | – | `tree-view`, `agent-tree`, `context-menu`, `scroll-area` |
-| **Workbench**: git tools | `agent-run` (feed shape) | – | `change-summary`, `inline-diff`, `commit-trail`, `agent-branches`, `code-block` |
-| **Workbench**: terminal, key bar, split panes | none: compose (K2c) following `app-shell`'s work area | – | `resizable`, `segmented-control`, `kbd` |
-| **Settings** | `settings-preferences`, `settings-notifications`, `settings-privacy`, `settings-security`, `settings-general` | – | `form-field`, `switch`, `select`, `toggle-group`, `setup-guide` |
-| **First run** (no machine yet) | `onboarding`, `onboarding-ready` | – | `stepper-form`, `setup-guide` |
+The table below comes from reading every kit item in its source ([kit-reference/](kit-reference/)).
+It replaces the first draft, which was guessed from names alone; the
+[corrections](kit-reference/README.md#mapping-errors-in-the-first-draft-names-only-now-corrected)
+list what changed.
+
+**How:**
+- **import**: used as it is.
+- **fork**: copied into `src/screens/<id>/` with the change named in the table (K2b).
+- **export**: a K2b fork that only exports a demo-only file's real component.
+- **layout**: follow the item's arrangement while composing from components (K2c).
+
+### Frame (all views), §10
+
+| Part | Kit | How |
+|---|---|---|
+| Frame, sidebar, phone drawers (≤ 900 px), resizers, page header | `app-shell` | **fork**, with small changes: <ul><li>a `commands` prop so ⌘K shows herdview's palette sources</li><li>user menu: Language (en/vi), Theme and Settings that really act; no Log out or Billing</li><li>no `ChatRow`: hosts and spaces go through `groups`, with `nav={[]}` hiding New Chat, Folders and Integrations</li><li>an error state</li></ul> |
+| Section header, tabs, search, sort, filter, view toggle, menus, empty, loading, skeleton, icons | `app-shell` exports `SectionHead`, `Tabs`, `SearchField`, `SortButton`, `FilterButton`, `ViewToggle`, `MenuSelect`, `ShellMenu`, `EmptyState`, `Loading`, `Skeleton`, `Spinner`, `Icon` + icons | **import**, used by every view below |
+| Agents running or needing you (the header's count) | `running-now` | import, every prop passed |
+| Operator and device menu | `profile-menu` | import |
+| Away notice | `away-summary` | **export** (it replaces `shell/AwayNotice.tsx`) |
+| Toasts with tone, action or persistence (update, expiry) | `toaster`, `notification-stack` | import. The shell's `useToast` is only for "Saved" confirmations |
+| Connection, scope and pane count (today's status bar) | `header.actions` of the shell, with `badge` and `tooltip` | the shell has no status-bar slot |
+| Offline or error page | `EmptyState` + `frost-cloud` (offline), `glow-cloud` (error) | import |
+
+### Agents, §4
+
+| Job | Kit | How |
+|---|---|---|
+| Inbox: lanes, board and list, detail, reply | `agent-inbox-board` | **fork**. The pilot is done: `renderActions` carries the herdview reply. Still to add: a host scope and the stale mark |
+| Questions with options (native prompts) | `decision-card` | **export**; `onDecide` sends the chosen line |
+| Tool-permission prompts | `permission-request` | import, sends the chosen key |
+| Subagents: tree | `agent-tree` (in the list); `agent-orchestration` for the canvas view | typed wrapper; orchestration imported read-only (`live={false}`, `tools={[]}`) |
+| Subagents: one run, evidence | `agent-run-detail` (screen), with `trace-waterfall` and `tool-call-card` / `ToolCallGroup` | **import**. `SubagentRunTrace` maps one to one onto its steps |
+| Subagent phases | `agent-trail` | **export** |
+| Handoffs | `agent-handoffs` | **import** with `step={0}` and a single-moment `steps` from `handoffs-model.ts`; `handoff-swimlanes` for the compact view |
+| Review queue | `data-table` + `code-block` | import. `review-center` only if O3 adds a verdict write |
+| Release proof (six steps), commit list | `agent-trail`, `commit-trail` | **export** both |
+| Empty inbox, loading | `EmptyState` + `glow-cloud`, `shimmer-loader`, `number-ticker` | import |
+
+### Insights, §5
+
+`lib/client/insights-map.ts` already shapes herdview's data for the components marked † below. No UI
+imports them today.
+
+| Job | Kit | How |
+|---|---|---|
+| Overview and trends | `kpi-board` (block, named `KpiBoard`), `trend-chart`, `kpi-chart`, `breakdown-chart`, `stat-card` | import. The controlled range drives the re-read on period change. A count formatter replaces the money format. Null values draw a gap, which is herdview's "–" |
+| Fleet, comparison, decisions | `agent-fleet`†, `change-summary`†, `decision-inbox`† | import |
+| Activity | `agent-activity` (screen) with `agent-ledger`†, `agent-time-split`†, `agent-recap`†, `agent-findings`†, `tool-activity` | **fork** `agent-activity`: configurable tabs; no Undo or "why it could" |
+| Worth a look | `agent-usage`'s "Worth a look" list (`insights-worth.ts`) | layout |
+| Milestones | `data-table` with `toggle-group` filter, grouped by day as in `agent-activity` | import + layout |
+| Notes | `comment-thread` | import. The consent switch and delete stay around it |
+| Loop status | `agent-schedules` | **fork**, hiding its pause switch when there is no pause |
+
+### Machines, §3
+
+| Job | Kit | How |
+|---|---|---|
+| List | `SectionHead` with `Tabs` (All, Online, Offline), `SortButton`, `ViewToggle`, `SearchField` and "Add machine" (the `files` toolbar), rows in `data-table` (the `crm` shape) | import + layout; removal asks twice (`ConfirmGate`) |
+| Pairings directory | `integration-picker` | import, every prop passed |
+| Pairing flow (bridge or Gate → token → host → done) | `stepper-form` (controlled), with the add → verify → verified rows of `settings-security` | import + layout |
+| One machine: header | `folder`'s page header: crumbs, back, mark, name, ⋯ menu, actions | layout, with `breadcrumb` and `dropdown-menu` |
+| One machine: health | `agent-overview` (block, named) with `latency-range` for p50/p95 by hour and source | import |
+| Agents on that machine | `agent-fleet`, `agent-monitor` | import |
+
+### Settings, §8
+
+| Job | Kit | How |
+|---|---|---|
+| Frame and sections | `SettingsShell` (from `settings-general/settings-layout.tsx`) with herdview's `groups`, `SettingsCard` / `SettingsRow` (from `settings-profile/settings-rows.tsx`), and the skeleton parts | **import** these shared modules. Each section is composed from them |
+| Language, appearance | rows from `settings-preferences` | layout. herdview's own language list, with English as the default (K7) |
+| Alerts, quiet hours | rows from `settings-notifications`, `time-picker` (replaces `ClockField`), `toggle-group` | import + layout |
+| Saved hosts, data, sessions | `data-table`, rows from `settings-privacy` | import + layout |
+| Danger zone | the typed confirmation of `settings-general` | layout |
+| Diagnostics | `code-block` | import |
+| Controls | `form-field`, `switch`, `select`, `number-input`, `tag-input` (touch key row) | import |
+
+### Workbench, §1, §2, §6, §7
+
+| Job | Kit | How |
+|---|---|---|
+| Frame | `app-shell` with `layout="flat"` (`app-shell-flat`) | the terminal area is the shell's `children` |
+| Terminal, find, key bar | none | **compose** (K2c). `session.ts`, `attach.ts` and the terminal frame stay frozen (Q6) |
+| Splits | `resizable` through the existing `kit/SplitPane.tsx` | import (`workbench/SplitDivider.tsx` goes) |
+| Pane tabs | `kit/TabStrip.tsx` stays: the kit has no closable tabs | its close button becomes `icon-button` |
+| Git, files, chat sheet | **page tabs of `useWorkArea`**, with `newTab:false`. They stay mounted while hidden | import |
+| Explorer: host → space → pane | the shell's `groups` with `tree-view` (`kit/WorkspaceTree`) inside; `context-menu` for row actions | import. The shell's projects list has only two levels |
+| Composer | `chat-composer` | **fork**: a controlled draft, a read-only state, a configurable Add menu. herdview's shell, text and key modes stay |
+| Questions above the composer | `decision-card` | export (same as Agents) |
+| Outcome, peek | `agent-monitor`, `code-block` | import |
+| Dictation, attach | `voice-orb`, `dropzone` | import; dropzone through export |
+| Quick replies with variables | `prompt-library` | import |
+| Chat layout, connection banner, "while you were away" card | `agent-thread` / `agent-chat-rail` | **layout** only. herdview has no message transcript to fill the thread |
+| Git history, branch switch | `commit-trail` | **export** |
+| Read a file, path | `code-block`, `breadcrumb` | import (editing still uses a textarea) |
+| No pane open | `EmptyState` + `tab-overload` | import |
+
+### First run (no machine yet)
+
+| Job | Kit | How |
+|---|---|---|
+| Page and steps | `OnboardingLayout`, `OnboardingSteps`, `ChipField` (from `onboarding-website/onboarding-flow.tsx`) | **import** the shared module |
+| Pairing | `stepper-form`, the same flow as Machines | import |
+| Ready | `onboarding-ready`'s summary | layout |
+| Picture | `integration-beam` in the layout's `preview` slot | import |
+
+### Not used
+
+These are left out, with the reason given in `kit-reference/`:
+- **Screens:** `agent-chat`, `agent-skills`, `agent-permissions`, `agent-run` (it plays a script), the
+  `settings-models` / `-subscription` / `-members` / `-profile` screens, `kanban`, `prompt-explorer`,
+  `workflow-builder`, `brand-regions`, `ai-chat-revenue`, `ai-chat-spend`, `onboarding-brand`,
+  `onboarding-tone`.
+- **Blocks:** `task-board`, `revenue-chat`, `agent-gallery`, `invoice-credit`, `pricing-plans`,
+  `logo-marquee`, `testimonial-wall`.
+- **Illustrations:** 19 of the 31, because they carry third-party logos.
+
+## What the kit does not have (herdview builds these, following the kit's look)
+
+1. The terminal, find in scrollback, key bar and IME handling (§1).
+2. A three-level explorer with "10 then more", pin, hide and move-between-spaces (§2).
+3. A filter by host and the stale/offline marks (§3, §4), added to the forks above.
+4. The shell, text and key reply modes (§4, §7), carried in `renderActions` and the composer fork.
+5. Error states (§3, §10): composed from `EmptyState` + icon.
+
+## Open decisions for the owner
+
+| # | Question | Recommendation |
+|---|---|---|
+| **O1** | v2 raised `--aui-muted` (.61/.68) and `--aui-placeholder` (.58) above the kit's (.45 / .30) for contrast. Imported screens then lose their third text level, and dark borders are fainter than the kit's. Should these go back to the kit's values? | **Yes, go back to the kit's values.** Keep muted text at 12 px or larger (the kit's own answer to contrast), and check contrast on the shots. Without this, imported screens will not look like the kit |
+| **O2** | Forking `app-shell` means owning a 9 900-line file. | **Fork, but keep the diff small** (palette, menus, error). Re-sync it when the kit updates |
+| **O3** | Review is read-only today. Add a verdict write so `review-center` fits? | Not now. Review uses `data-table` + `code-block` |
 
 ## Tickets
 
 | # | Ticket | Blocked by |
 |---|---|---|
-| 01 | [Frame on `app-shell`, and the fork rules](tickets/01-frame-app-shell.md) | – |
-| 02 | [Agents on `agent-inbox-board` and `inbox`](tickets/02-agents.md) | 01 |
-| 03 | [Insights on `agent-usage` and `agent-analytics`](tickets/03-insights.md) | 01 |
-| 04 | [Machines on `integrations` and `onboarding`](tickets/04-machines.md) | 01 |
-| 05 | [Settings on the `settings-*` screens](tickets/05-settings.md) | 01 |
-| 06 | [Workbench: thread, composer and tools from the kit, terminal composed](tickets/06-workbench.md) | 01 |
-| 07 | [First run on `onboarding`](tickets/07-first-run.md) | 01, 04 |
+| 01 | [Frame on a forked `app-shell`](tickets/01-frame-app-shell.md) | – |
+| 09 | [Look: tokens, type, icons and motion as the kit's (K8)](tickets/09-look-tokens-icons.md) | O1 |
+| 02 | [Agents on `agent-inbox-board`, `agent-run-detail` and `agent-handoffs`](tickets/02-agents.md) | 01, 09 |
+| 03 | [Insights on `kpi-board` and `agent-activity`](tickets/03-insights.md) | 01, 09 |
+| 04 | [Machines on the shell's list tools, `stepper-form` and `agent-overview`](tickets/04-machines.md) | 01, 09 |
+| 05 | [Settings on `SettingsShell` and the settings rows](tickets/05-settings.md) | 01, 09 |
+| 06 | [Workbench on `app-shell-flat`, with the terminal composed](tickets/06-workbench.md) | 01, 09 |
+| 07 | [First run on `OnboardingLayout`](tickets/07-first-run.md) | 01, 04 |
 | 08 | [Kit-usage gate, the 46 suites, and the owner's look](tickets/08-gate-parity.md) | 02–07 |
 
 Code goes to the branch `herdview-v2-kit-first` and is merged into `main` when the owner says so.
-Ticket 02 is the pilot: the owner looks at it, next to the current page, before 03–07 start.
+Ticket 02 is the pilot. The owner looks at it next to the current page before tickets 03–07 start.

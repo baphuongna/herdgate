@@ -1,15 +1,31 @@
-# 06 — Workbench: thread, composer and tools from the kit, terminal composed
+# 06 — Workbench on `app-shell-flat`, with the terminal composed
 
-**Status:** ready-for-agent. **Wave:** 3. **Blocked by:** 01. **Blocks:** 08.
+**Status:** ready-for-agent. **Wave:** 3. **Blocked by:** 01, 09. **Blocks:** 08.
 
-The terminal, key bar and split panes have no kit screen (K2c). `session.ts`, `attach.ts` and the terminal frame stay frozen (Q6).
+The terminal, find and key bar have no kit item (K2c). `session.ts`, `attach.ts` and the terminal
+frame stay frozen (Q6).
 
 ## Acceptance
 
-- [ ] chat sections and composer from `agent-thread` / `agent-chat-rail` with `chat-composer`, `thinking-state`, `message-actions`
-- [ ] progress panel from `agent-chat-progress` with `agent-plan`, `context-window`, `token-budget`
-- [ ] explorer as the shell's projects + `tree-view`; pane menu with `context-menu`
-- [ ] git tools with `change-summary`, `inline-diff`, `commit-trail`, `agent-branches`
-- [ ] workbench, IME and local-echo suites pass unchanged in behaviour; shots
+- [ ] The frame is `app-shell` with `layout="flat"`. Git, files and the chat sheet are `useWorkArea`
+      page tabs (`newTab:false`, kept mounted).
+- [ ] Splits use `resizable` through `kit/SplitPane.tsx`; `SplitDivider.tsx` is deleted.
+      `TabStrip`'s close button is an `icon-button`.
+- [ ] The explorer is the shell's `groups` with `tree-view` inside (host → space → pane);
+      `context-menu` handles row actions, and Shift+F10 is kept.
+- [ ] Composer: fork `chat-composer` for a controlled draft, a read-only state and a configurable Add
+      menu. The shell, text and key modes stay.
+- [ ] Around the composer:
+  - `decision-card` above it;
+  - `agent-monitor` for the outcome;
+  - `code-block` for peek;
+  - `voice-orb` for dictation;
+  - `dropzone` (export) for attach;
+  - `prompt-library` for quick replies.
+- [ ] Chat sheet layout, connection banner and away card follow `agent-thread` (layout).
+- [ ] Git history and branch switching use `commit-trail` (export). Reading a file uses `code-block`
+      and `breadcrumb`.
+- [ ] With no pane open: `EmptyState` + `tab-overload`.
+- [ ] The workbench, IME and local-echo suites pass with unchanged behaviour; shots.
 
 ## Comments
