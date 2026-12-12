@@ -7,7 +7,6 @@
  */
 import { usePathname, useRouter } from "next/navigation";
 import { TESTID } from "../../../scripts/testids.ts";
-import { openSettings } from "@/components/settings/SettingsLayer";
 import { useT } from "@/lib/i18n";
 import { ChatsIcon, ComputerIcon, Icon, SettingsIcon, SidebarLeftIcon } from "@/screens/app-shell";
 import { useFleetWaiting } from "@/ui/explorer/useMachineSources";
@@ -23,7 +22,7 @@ export function PhoneBottomBar({ onOpenDrawer }: PhoneBottomBarProps) {
   const current = viewPathOf(usePathname());
   const waiting = useFleetWaiting();
 
-  const go = (path: "/w" | "/needs-you" | "/machines"): void => {
+  const go = (path: "/w" | "/needs-you" | "/machines" | "/settings"): void => {
     if (path === "/w" && current === "/w") {
       onOpenDrawer();
       return;
@@ -86,8 +85,9 @@ export function PhoneBottomBar({ onOpenDrawer }: PhoneBottomBarProps) {
         type="button"
         data-testid={TESTID.shell.phoneTab}
         data-tab="settings"
-        onClick={() => openSettings()}
-        className={tabClass(false)}
+        aria-current={current === "/settings" ? "page" : undefined}
+        onClick={() => go("/settings")}
+        className={tabClass(current === "/settings")}
       >
         <Icon icon={SettingsIcon} size={18} />
         <span>{t("settings.title")}</span>

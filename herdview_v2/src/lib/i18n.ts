@@ -1605,6 +1605,16 @@ const EN = {
   "machines.panel.waitingShort": "{n} waiting",
   "machines.panel.panesOnly": "{n} panes",
   "machines.panel.pairedDevices": "Paired devices",
+  /* kit-first ticket 05: Sketch-A Settings page & Terminal toggles */
+  "settings.menu.keys": "Keys",
+  "settings.menu.alerts": "Alerts",
+  "settings.menu.machinesPairing": "Machines & pairing",
+  "settings.langDefaultHint": "English is the default; Vietnamese is opt-in.",
+  "settings.term.fontFamily": "Font family",
+  "settings.term.chatDefault": "Open chat view by default",
+  "settings.term.chatDefaultHint": "For panes with an agent",
+  "settings.term.desktopKeyBar": "Key bar on desktop",
+  "settings.term.desktopKeyBarHint": "Esc, Tab, Ctrl, arrows, 1–3",
 } as const;
 
 export type MessageKey = keyof typeof EN;

@@ -8,7 +8,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { TESTID } from "../../../scripts/testids.ts";
-import { openSettings } from "@/components/settings/SettingsLayer";
 import { useT } from "@/lib/i18n";
 
 export type TopNavCurrent = "machines" | "activity" | "settings";
@@ -50,14 +49,24 @@ export function SecondaryTopNav({ current, right, onSettings }: SecondaryTopNavP
         >
           {t("shell.activity")}
         </Link>
-        <button
-          type="button"
-          aria-current={current === "settings" ? "page" : undefined}
-          onClick={() => (onSettings ? onSettings() : openSettings())}
-          className={linkClass(current === "settings")}
-        >
-          {t("settings.title")}
-        </button>
+        {onSettings ? (
+          <button
+            type="button"
+            aria-current={current === "settings" ? "page" : undefined}
+            onClick={onSettings}
+            className={linkClass(current === "settings")}
+          >
+            {t("settings.title")}
+          </button>
+        ) : (
+          <Link
+            href="/settings"
+            aria-current={current === "settings" ? "page" : undefined}
+            className={linkClass(current === "settings")}
+          >
+            {t("settings.title")}
+          </Link>
+        )}
       </nav>
       {right ? <div className="flex flex-wrap items-center gap-2">{right}</div> : null}
     </header>

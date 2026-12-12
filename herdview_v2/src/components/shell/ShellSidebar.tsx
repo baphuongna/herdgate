@@ -13,7 +13,6 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { TESTID } from "../../../scripts/testids.ts";
 import { useBoardRows, type BoardEntry } from "@/components/agents/useBoardRows";
-import { openSettings } from "@/components/settings/SettingsLayer";
 import { agentEntryOf } from "@/lib/client/agent-roster";
 import { paneLink } from "@/lib/client/back-layers";
 import { limitSpaces, type MachineNode, type PaneLeaf } from "@/lib/client/explorer-model";
@@ -393,8 +392,13 @@ export function ShellSidebarFooter({ onNavigate }: { readonly onNavigate?: () =>
         data-testid={TESTID.shell.settingsOpen}
         aria-label={t("settings.title")}
         title={t("settings.title")}
-        onClick={() => { openSettings(); onNavigate?.(); }}
-        className="grid size-8 shrink-0 place-items-center rounded-(--aui-radius-sm) text-(--aui-muted) transition-colors hover:bg-(--aui-subtle) hover:text-(--aui-ink)"
+        aria-current={current === "/settings" ? "page" : undefined}
+        onClick={() => { router.push("/settings"); onNavigate?.(); }}
+        className={`grid size-8 shrink-0 place-items-center rounded-(--aui-radius-sm) transition-colors ${
+          current === "/settings"
+            ? "bg-(--aui-subtle) text-(--aui-ink)"
+            : "text-(--aui-muted) hover:bg-(--aui-subtle) hover:text-(--aui-ink)"
+        }`}
       >
         <Icon icon={SettingsIcon} size={15} />
       </button>

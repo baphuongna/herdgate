@@ -1562,4 +1562,14 @@ export const VI = {
   "machines.panel.waitingShort": "{n} đang chờ",
   "machines.panel.panesOnly": "{n} pane",
   "machines.panel.pairedDevices": "Thiết bị đã ghép đôi",
+  /* kit-first ticket 05: Trang Cài đặt Sketch A & tuỳ chọn Terminal */
+  "settings.menu.keys": "Phím",
+  "settings.menu.alerts": "Cảnh báo",
+  "settings.menu.machinesPairing": "Máy & ghép đôi",
+  "settings.langDefaultHint": "Mặc định là tiếng Anh; tiếng Việt do bạn chọn.",
+  "settings.term.fontFamily": "Phông chữ",
+  "settings.term.chatDefault": "Mở chế độ Chat làm mặc định",
+  "settings.term.chatDefaultHint": "Áp dụng cho pane có agent",
+  "settings.term.desktopKeyBar": "Thanh phím trên máy tính",
+  "settings.term.desktopKeyBarHint": "Esc, Tab, Ctrl, mũi tên, 1–3",
 } satisfies Record<MessageKey, string>;

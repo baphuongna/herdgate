@@ -16,9 +16,11 @@ import { useShellChrome } from "@/components/shell/shell-chrome";
 import { useHost } from "@/lib/client/hosts";
 import { DEFAULT_KEY_BAR, KEY_BAR_PREF, readKeyBar } from "@/lib/client/keys";
 import { getPref } from "@/lib/client/prefs";
+import { SETTINGS_KEYS } from "@/lib/client/settings-data";
 import { useT, type MessageKey } from "@/lib/i18n";
 import type { Terminal, TerminalMeta } from "@/lib/model";
 import { ArrowLeft01Icon, ArrowRight01Icon, Icon, MoreHorizontalIcon } from "@/screens/app-shell";
+import { usePrefState } from "@/ui/settings/shared";
 import {
   ComposerSection,
   ExtrasSection,
@@ -189,6 +191,9 @@ export function WorkbenchComposer({
     }
   };
 
+  const [desktopKeyBar] = usePrefState<boolean>(SETTINGS_KEYS.desktopKeyBar, true);
+  const [touchKeys] = usePrefState<boolean>(SETTINGS_KEYS.touchKeys, true);
+  const showKeyBar = chrome.phone ? touchKeys : desktopKeyBar;
   const keyBarKeys = readKeyBar(getPref<string[]>(KEY_BAR_PREF, [...DEFAULT_KEY_BAR]));
 
   const quickNumbers = (
@@ -238,12 +243,16 @@ export function WorkbenchComposer({
   return (
     <div className="flex shrink-0 flex-col gap-1.5 border-t border-(--aui-border) bg-(--aui-page) px-3 py-2">
       <div className={chrome.phone ? "flex min-w-0 flex-col gap-1" : "flex min-w-0 items-center gap-2"}>
-        <ScrollableKeyRow
-          keys={keyBarKeys}
-          label={t("keybar.keys")}
-          disabled={disabled}
-          onKeys={(keys) => { onSendKeys(keys); onFocusTerminal(); }}
-        />
+        {showKeyBar ? (
+          <ScrollableKeyRow
+            keys={keyBarKeys}
+            label={t("keybar.keys")}
+            disabled={disabled}
+            onKeys={(keys) => { onSendKeys(keys); onFocusTerminal(); }}
+          />
+        ) : (
+          <span className="flex-1" />
+        )}
         {chrome.phone ? (
           <div className="flex min-w-0 items-center justify-between gap-2">
             {quickNumbers}

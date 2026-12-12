@@ -8,12 +8,11 @@
  * plain shells), the phone bottom bar, global keys, New… dialog, deep-link chooser, away notice,
  * and the view-level error boundary.
  */
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { TESTID } from "../../../scripts/testids.ts";
 import { useBoardRows } from "@/components/agents/useBoardRows";
 import { toast } from "@/components/kit";
-import { openSettings } from "@/components/settings/SettingsLayer";
 import { AgentSidePanel, isAgentPane } from "@/components/workbench/AgentSidePanel";
 import { useBackLayer, THEME_KEY, themeOf } from "@/lib/client/back-layers";
 import { useHost, useSession } from "@/lib/client/hosts";
@@ -71,6 +70,7 @@ export function ShellFrame({ children }: { children: ReactNode }) {
   const lang = useLang();
   const ready = useSyncExternalStore(subscribeLangReady, langSettled, langSettledOnServer);
   const pathname = usePathname();
+  const router = useRouter();
   const phone = usePhone();
   const current = viewPathOf(pathname);
   const session = useHost();
@@ -178,10 +178,10 @@ export function ShellFrame({ children }: { children: ReactNode }) {
         label: t("settings.title"),
         icon: SettingsIcon,
         divider: true,
-        onSelect: openSettings,
+        onSelect: () => router.push("/settings"),
       },
     ],
-    [t, lang, activeTheme, pickTheme],
+    [t, lang, activeTheme, pickTheme, router],
   );
 
   const chromeValue = useMemo<ShellChromeValue>(

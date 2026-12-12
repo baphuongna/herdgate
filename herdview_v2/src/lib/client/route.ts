@@ -17,7 +17,7 @@ export type Route = {
   machineId?: string;
 };
 
-const SEGMENT: Record<string, RouteView> = { w: "workspaces", agents: "agents", "needs-you": "agents", machines: "machines", insights: "insights", activity: "insights", catalog: "catalog" };
+const SEGMENT: Record<string, RouteView> = { w: "workspaces", agents: "agents", "needs-you": "agents", machines: "machines", insights: "insights", activity: "insights", settings: "insights", catalog: "catalog" };
 const SLUG: Record<RouteView, string> = { workspaces: "w", agents: "agents", machines: "machines", insights: "insights", catalog: "catalog" };
 
 /** A machine id becomes one URL segment; anything outside this set is encoded. */

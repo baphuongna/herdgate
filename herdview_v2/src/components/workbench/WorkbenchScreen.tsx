@@ -10,16 +10,19 @@
  *   - Bottom dock (`WorkbenchComposer`): Q6-frozen `FrameKeyRow`, quick 1–3 keys, Shell / Text /
  *     Key mode switch, inline input, and Mod+J session tools dialog.
  */
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { TESTID } from "../../../scripts/testids.ts";
 import { useBoardRows } from "@/components/agents/useBoardRows";
 import { ConfirmGate, toast, type TabItem } from "@/components/kit";
 import { useShellChrome } from "@/components/shell/shell-chrome";
+import { isAgentPane } from "./AgentSidePanel.tsx";
 import { hostLabelOf, type HostSession, useHost, useSession } from "@/lib/client/hosts";
 import type { SessionState } from "@/lib/client/session";
+import { SETTINGS_KEYS } from "@/lib/client/settings-data";
 import { setTelex, useTelex } from "@/lib/client/telex";
 import { useT } from "@/lib/i18n";
 import type { Terminal, TerminalMeta } from "@/lib/model";
+import { usePrefState } from "@/ui/settings/shared";
 import type { LayoutDivider } from "@/ui/workbench/s5";
 import { PaneArea } from "./PaneArea.tsx";
 import { ReadingTools } from "./ReadingTools.tsx";
@@ -197,7 +200,19 @@ export function WorkbenchScreen() {
   const { closing, setClosing, renaming, setRenaming, readingOpen, setReadingOpen, telexOn, armed } = useWorkbenchChrome(session, state);
   const { selected, workspaceId, tabs, activeTabId, layout, spaceLabel } = useWorkbenchView(state);
   const [viewMode, setViewMode] = useState<PaneViewMode>("terminal");
+  const [chatDefaultForAgents] = usePrefState<boolean>(SETTINGS_KEYS.chatDefaultForAgents, false);
+  const lastPaneKey = useRef<string | null>(null);
   const [sentByPane, setSentByPane] = useState<Record<string, SentMessage[]>>({});
+
+  // When "Open chat view by default for agent panes" is enabled, selecting a new agent pane opens in Chat view.
+  useEffect(() => {
+    const key = selected?.key ?? null;
+    if (key === lastPaneKey.current) return;
+    lastPaneKey.current = key;
+    if (!selected) return;
+    const meta = state.metaByKey[selected.key];
+    setViewMode(chatDefaultForAgents && isAgentPane(selected, meta, []) ? "chat" : "terminal");
+  }, [selected, state.metaByKey, chatDefaultForAgents]);
 
   const paneTitle = (terminal: Terminal): string => state.metaByKey[terminal.key]?.name ?? terminal.label;
   const tools = usePaneToolTabs({ hostKey: String(session.id), workspaceId, selected, paneTitle });

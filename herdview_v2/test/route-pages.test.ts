@@ -35,9 +35,9 @@ test("every RouteView has a page, and the set of views reached equals the RouteV
   assert.deepEqual([...reached].sort(), Object.keys(VIEWS).sort());
 });
 
-test("the route tree is exactly /, /w, /agents, /needs-you, /machines, /machines/[id], /insights, /activity, /catalog", () => {
+test("the route tree is exactly /, /w, /agents, /needs-you, /machines, /machines/[id], /insights, /activity, /settings, /catalog", () => {
   const paths = pages(appDir).map((page) => "/" + page.replaceAll("\\", "/").replace(/(^|\/)page\.tsx$/, "")).sort();
-  assert.deepEqual(paths, ["/", "/activity", "/agents", "/catalog", "/insights", "/machines", "/machines/[id]", "/needs-you", "/w"]);
+  assert.deepEqual(paths, ["/", "/activity", "/agents", "/catalog", "/insights", "/machines", "/machines/[id]", "/needs-you", "/settings", "/w"]);
 });
 
 test("parseRoute and formatRoute round-trip (route.ts is unchanged)", () => {

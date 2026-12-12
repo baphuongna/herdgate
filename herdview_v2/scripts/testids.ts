@@ -333,6 +333,10 @@ export const TESTID = {
     guide: "settings-guide",
     tips: "settings-tips",
     saved: "settings-saved",
+    /** Kit-first ticket 05: Sketch-A dedicated /settings screen + Terminal defaults. */
+    screen: "settings-screen",
+    chatDefault: "settings-chat-default",
+    desktopKeyBar: "settings-desktop-key-bar",
   },
   // Ticket 11: shell chrome and the Explorer. Append-only.
   shell: {
