@@ -379,6 +379,8 @@ export const TESTID = {
     sidebar: "shell-sidebar",
     needsYou: "shell-needs-you",
     needsYouRow: "shell-needs-you-row",
+    needsYouBlock: "shell-needs-you-block",
+    footer: "shell-sidebar-footer",
     machinesList: "shell-machines-list",
     machineRow: "shell-machine-row",
     spaceRow: "shell-space-row",

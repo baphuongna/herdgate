@@ -278,7 +278,7 @@ try {
   const page = await browser.page(`${gate.base}/`, DESKTOP);
   await page.until((s) => !!document.querySelector(s), "first run screen", 15_000, id(FR.screen));
   assert.equal(await page.eval((s) => document.querySelector(s)?.textContent?.trim(), id(FR.sidebarEmpty)), "No machine yet.", "empty sidebar says No machine yet.");
-  assert.equal(await page.eval((s) => !!document.querySelector(s), id(S.needsYou)), false, "no Needs-you section in empty sidebar");
+  assert.equal(await page.eval((s) => !!document.querySelector(s), id(S.needsYouBlock)), false, "no Needs-you block in empty sidebar (ticket 16: the footer button stays)");
   const steps = await page.eval((s) => [...document.querySelectorAll(s)].map((el) => ({ step: el.dataset.step, state: el.dataset.state })), id(FR.step));
   assert.deepEqual(steps, [
     { step: "1", state: "active" },

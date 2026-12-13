@@ -334,6 +334,8 @@ export function scanKitUsage(appRoot = DEFAULT_ROOT) {
  *     (`filter-menu`, `popover`, `spinner` were dead imports only used by trimmed demo helpers).
  *   - `needs-you` raised to `minTavrixComponents: 3` (`text-field` added), `minKitImports: 6`, and
  *     `maxLines: 750` (measured 695) after restoring per-card `Reply…` input and `Later` parking.
+ * - Kit-first ticket 16 (owner chose sidebar sketch B): `shell` `maxLines` 2900 -> 3200 (measured 3033):
+ *   two-line pane rows, a lone pane as one row, state words with ages, machine summary, a branch cache.
  */
 export const THRESHOLDS = {
   maxTavrixScreens: 0,
@@ -347,7 +349,7 @@ export const THRESHOLDS = {
     machines: { minTavrixComponents: 10, minKitImports: 49, maxLines: 2800 },
     settings: { minTavrixComponents: 11, minKitImports: 32, maxLines: 1550 },
     "first-run": { minTavrixComponents: 5, minKitImports: 6, maxLines: 550 },
-    shell: { minTavrixComponents: 7, minKitImports: 49, maxLines: 2900 },
+    shell: { minTavrixComponents: 7, minKitImports: 49, maxLines: 3200 },
   },
 };
 
