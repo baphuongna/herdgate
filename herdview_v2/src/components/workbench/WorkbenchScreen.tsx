@@ -35,7 +35,7 @@ import { WorkbenchChatView, type SentMessage } from "./WorkbenchChatView.tsx";
 import { WorkbenchComposer } from "./WorkbenchComposer.tsx";
 import { WorkbenchHeader, type PaneViewMode } from "./WorkbenchHeader.tsx";
 import { WorkbenchTabs } from "./WorkbenchTabs.tsx";
-import { TwoHostSplit } from "./TwoHostSplit.tsx";
+import { SecondaryBeside, TwoHostPicker } from "./TwoHostSplit.tsx";
 import { paneMenuItems } from "./pane-menu.ts";
 import { useChatState } from "./use-chat-state.ts";
 import type { TerminalHandle } from "./use-terminal-mount";
@@ -104,6 +104,7 @@ interface PaneMenuDeps {
   zoomed: boolean;
   nextSwapId: string | null;
   openFind(): void;
+  openTwoHosts(): void;
   telexOn: boolean;
   canAct: boolean;
   openReading(): void;
@@ -111,7 +112,7 @@ interface PaneMenuDeps {
   requestClose(terminal: Terminal): void;
 }
 
-function usePaneMenuItems({ session, tools, selected, zoomed, nextSwapId, openFind, telexOn, canAct, openReading, requestRename, requestClose }: PaneMenuDeps) {
+function usePaneMenuItems({ session, tools, selected, zoomed, nextSwapId, openFind, openTwoHosts, telexOn, canAct, openReading, requestRename, requestClose }: PaneMenuDeps) {
   const { t } = useT();
   if (!selected) return null;
   return paneMenuItems({
@@ -120,6 +121,7 @@ function usePaneMenuItems({ session, tools, selected, zoomed, nextSwapId, openFi
     zoom: () => void guard(() => session.zoomTuiPane(selected.id)),
     swapNext: () => { if (nextSwapId) void guard(() => session.swapTuiPanes(selected.id, nextSwapId)); },
     openFind,
+    openTwoHosts,
     openTool: (tool) => tools.openTool(selected, tool),
     openReading,
     toggleTelex: () => setTelex(!telexOn),
@@ -223,6 +225,7 @@ function WorkbenchLive() {
   const { closing, setClosing, renaming, setRenaming, readingOpen, setReadingOpen, telexOn, armed } = useWorkbenchChrome(session, state);
   const { selected, workspaceId, tabs, activeTabId, layout, spaceLabel } = useWorkbenchView(state);
   const [viewMode, setViewMode] = useState<PaneViewMode>("terminal");
+  const [twoHostsOpen, setTwoHostsOpen] = useState(false);
   const [tabMenuId, setTabMenuId] = useState<string | null>(null);
   const [chatDefaultForAgents] = usePrefState<boolean>(SETTINGS_KEYS.chatDefaultForAgents, false);
   const lastPaneKey = useRef<string | null>(null);
@@ -263,6 +266,7 @@ function WorkbenchLive() {
       setViewMode("terminal");
       handles[selected.key]?.openFind?.();
     },
+    openTwoHosts: () => setTwoHostsOpen(true),
     openReading: () => setReadingOpen(true), requestClose: setClosing,
     requestRename: (terminal) => setRenaming({ kind: "pane", current: paneTitle(terminal), submit: (label) => session.renameLevel({ kind: "pane", terminal }, label) }),
   });
@@ -352,7 +356,7 @@ function WorkbenchLive() {
         />
       )}
 
-      <TwoHostSplit phone={chrome.phone} activeId={session.id}>
+      <SecondaryBeside phone={chrome.phone}>
       <PaneArea
           session={session}
           state={state}
@@ -382,9 +386,10 @@ function WorkbenchLive() {
             onFocusTerminal={() => handles[selected.key]?.focus()}
           />
         )}
-      </TwoHostSplit>
+      </SecondaryBeside>
 
       <ReadingTools open={readingOpen} onOpenChange={setReadingOpen} />
+      <TwoHostPicker activeId={session.id} open={twoHostsOpen} onOpenChange={setTwoHostsOpen} />
       <ClosePaneGate terminal={closing} title={closing ? paneTitle(closing) : ""} onDismiss={() => setClosing(null)} />
       <RowActions
         title={menuTab ? (menuTab.label ?? menuTab.id) : null}

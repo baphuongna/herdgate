@@ -19,6 +19,8 @@ export interface PaneMenuInput {
   zoom(): void;
   swapNext?(): void;
   openFind?(): void;
+  /** Ticket 21: open a pane of another machine beside this one (a view action; never disabled by scope). */
+  openTwoHosts?(): void;
   openTool(tool: PaneTool): void;
   openReading(): void;
   toggleTelex(): void;
@@ -37,6 +39,7 @@ export function paneMenuItems(input: PaneMenuInput): DropdownMenuItem[] {
     { label: input.zoomed ? t("pane.unzoom") : t("pane.zoom"), disabled: noNative, onSelect: input.zoom },
     ...(input.swapNext ? [{ label: t("pane.swapNext"), disabled: noNative || !input.canSwap, onSelect: input.swapNext }] : []),
     ...(input.openFind ? [{ label: t("pane.find"), onSelect: input.openFind }] : []),
+    ...(input.openTwoHosts ? [{ label: t("split.twoHosts"), onSelect: input.openTwoHosts }] : []),
     { label: t("git.open"), disabled: noCwd, onSelect: () => input.openTool("git") },
     { label: t("files.open"), disabled: noCwd, onSelect: () => input.openTool("files") },
     { label: t("rt.title"), onSelect: input.openReading },

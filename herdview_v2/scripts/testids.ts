@@ -556,6 +556,7 @@ export const TESTID = {
     delegateSubmit: "agents-delegate-submit",
     laneFilter: "agents-lane-filter",
     doneCard: "agents-done-card",
+    doneRow: "agents-done-row",
   },
   /** Ticket 12: the rename dialog (a pane from the pane menu; a pane, tab or space from the Explorer's row actions). */
   rename: {

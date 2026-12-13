@@ -485,7 +485,7 @@ function IdleLane({ kind, rows, now, openPane, multiHost, localLabel }: { kind: 
             <button
               key={`${entry.hostId}:${entry.terminal.key}`}
               type="button"
-              data-testid={TESTID.agents.runningRow}
+              data-testid={TESTID.agents.doneRow}
               data-key={entry.row.key}
               data-host={entry.hostId}
               data-health={kind}

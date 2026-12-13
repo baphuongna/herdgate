@@ -637,7 +637,6 @@ export function ShellSidebarFooter({ onNavigate }: { readonly onNavigate?: () =>
   return (
     <div data-testid={TESTID.shell.footer} className="hv-side-footer flex min-w-0 flex-1 flex-col gap-1.5">
       <div
-        data-testid={TESTID.shell.statusBar}
         className="flex items-center gap-1.5 px-2 py-0.5 text-(length:--aui-text-11) text-(--aui-muted)"
       >
         <StatusDot tone={statusTone} />
