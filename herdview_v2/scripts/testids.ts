@@ -86,6 +86,7 @@ export const TESTID = {
     agentPanel: "workbench-agent-panel",
     agentPanelToggle: "workbench-agent-panel-toggle",
     agentChoice: "workbench-agent-choice",
+    waitingCard: "workbench-waiting-card",
     /** Kit-first ticket 10: compact phone Workbench bottom row, shared key+1/2/3 scroll, and ⌨ input toggle. */
     phoneBar: "workbench-phone-bar",
     phoneKeyScroll: "workbench-phone-key-scroll",

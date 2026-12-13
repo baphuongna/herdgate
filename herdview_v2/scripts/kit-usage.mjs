@@ -338,14 +338,18 @@ export function scanKitUsage(appRoot = DEFAULT_ROOT) {
  *   two-line pane rows, a lone pane as one row, state words with ages, machine summary, a branch cache.
  * - Kit-first ticket 17 (Settings as one long page): `settings` `maxLines` 1550 -> 1700 (measured 1609): a sticky
  *   index with scroll-spy, a phone chip row, section headings, and two-column rows so controls line up.
+ * - Kit-first ticket 18 (the Chat view over the pane's real session file): `workbench` `maxLines` 5300 -> 5650
+ *   (measured 5525): `ChatTranscript` (prose, bubbles, foldable tool rows), `use-transcript` (read, follow the
+ *   agent settling, poll while a tool runs), the view's two-source body. The protocol and adapter are outside
+ *   `src/components` and count in the total only.
  */
 export const THRESHOLDS = {
   maxTavrixScreens: 0,
   allowedForkedScreens: ["app-shell"],
   minDistinctTavrixComponents: 22,
-  maxTotalHandWrittenLines: 15850,
+  maxTotalHandWrittenLines: 16150,
   views: {
-    workbench: { minTavrixComponents: 9, minKitImports: 76, maxLines: 5300 },
+    workbench: { minTavrixComponents: 9, minKitImports: 76, maxLines: 5650 },
     "needs-you": { minTavrixComponents: 3, minKitImports: 6, maxLines: 750 },
     activity: { minTavrixComponents: 10, minKitImports: 38, maxLines: 2050 },
     machines: { minTavrixComponents: 10, minKitImports: 49, maxLines: 2800 },
