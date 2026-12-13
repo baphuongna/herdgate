@@ -1,6 +1,6 @@
 # 18 — Chat shows the pane's real conversation
 
-**Status:** ready-for-human: built on branch (0b406d03), deployed 2026-12-13 15:50 on main (f73fec03, BUILD_ID hHMKZ1wE); the owner opens Chat on a pi and a Claude Code pane. **Wave:** 6. **Blocked by:** –. **Blocks:** –.
+**Status:** ready-for-human: built on branch (c0a807c0), deployed 2026-12-13 20:40 on main (53353083, BUILD_ID V3w61pEr); the owner opens Chat on a Claude pane, opens a `Read` row that holds a screenshot and sees the thumbnail, clicks it to full size (desktop + phone). The frame fix (2c46d76e) and the images are both on this deploy.
 
 Owner, 2026-12-13: finish the chat feature. Of three levels offered (A — read the real transcript for pi;
 B — A + Claude Code; C — B + a full composer) the recommendation was A + B and the owner took it.
