@@ -320,7 +320,9 @@ function WorkbenchLive() {
         <PaneArea
           session={session}
           state={state}
-          layout={layout}
+          // A phone keeps one pane per screen, as v1 and Herdr's own mobile UI do: a split tab drawn whole
+          // at 390 px cut every pane to a sliver. The drawer and the tabs reach the other panes.
+          layout={chrome.phone ? null : layout}
           selected={selected}
           workspaceId={workspaceId}
           toolOpen={tools.toolOpen}
