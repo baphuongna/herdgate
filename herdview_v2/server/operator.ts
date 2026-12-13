@@ -46,6 +46,15 @@ interface OperatorOptions {
 }
 
 /** The local app behind an authenticated Cloudflare Tunnel origin. Bind only to loopback. */
+/** A top-level page load: the browser says so (`Sec-Fetch-Mode: navigate`), or, without that header, a GET for HTML that is not an App Router fetch. */
+function navigation(req: IncomingMessage): boolean {
+  if (req.method !== "GET" && req.method !== "HEAD") return false;
+  const mode = req.headers["sec-fetch-mode"];
+  if (typeof mode === "string") return mode === "navigate";
+  if (req.headers.rsc !== undefined || req.url?.includes("_rsc=")) return false;
+  return /\btext\/html\b/i.test(req.headers.accept ?? "");
+}
+
 export function createOperator({ core, handler, origin, password, expiresAt, now = Date.now, credentials }: OperatorOptions) {
   const url = new URL(origin);
   if (url.origin !== origin || url.protocol !== "https:") throw new Error("An exact HTTPS origin is required");
@@ -111,7 +120,15 @@ export function createOperator({ core, handler, origin, password, expiresAt, now
     // The same app can pair/reconnect to a user-selected HTTPS Gate. Keep scripts and the
     // shell worker same-origin; `no-store` tells the worker not to cache this session's assets.
     res.setHeader("content-security-policy", "default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data:; connect-src 'self' https: wss:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'");
-    const end = (status: number, body = "") => { res.writeHead(status).end(body); };
+    // Ticket 14: an error never goes out bare. A body with no content type is what Safari (and Chrome, now and then)
+    // saves as a download instead of showing, which is what an expired session looked like on a phone.
+    const end = (status: number, body = "") => {
+      if (status >= 400 && !res.hasHeader("content-type")) {
+        res.setHeader("content-type", "text/plain; charset=utf-8");
+        body ||= `${status}`;
+      }
+      res.writeHead(status).end(body);
+    };
     if (req.headers.host !== url.host) return end(421);
     if (!secure(req)) {
       if (req.method !== "GET" && req.method !== "HEAD") return end(403);
@@ -181,7 +198,14 @@ export function createOperator({ core, handler, origin, password, expiresAt, now
       return end(200, HTML);
     }
     if (!lookup(session(req), true)) {
-      if (pathname !== "/") return end(401);
+      // Ticket 14: a page opened without a session (expired, signed out, or a reload of a deep link) goes to the
+      // sign-in page instead of a blank 401. An App Router fetch (RSC) and every asset keep the 401: the router then
+      // loads the page itself, which lands here as a navigation.
+      if (pathname !== "/" && navigation(req)) {
+        res.setHeader("location", "/");
+        return end(303);
+      }
+      if (pathname !== "/") return end(401, "Sign in required.");
       res.setHeader("content-type", "text/html; charset=utf-8");
       return end(200, HTML);
     }

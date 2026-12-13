@@ -18,6 +18,7 @@ import { useBackLayer, THEME_KEY, themeOf } from "@/lib/client/back-layers";
 import { useHost, useSession } from "@/lib/client/hosts";
 import { getPref, setPref } from "@/lib/client/prefs";
 import { usePhone } from "@/lib/client/use-phone";
+import { useSessionGuard } from "@/lib/client/use-session-guard";
 import { useUsableHeight } from "@/lib/client/use-usable-height";
 import { useLang, useT } from "@/lib/i18n";
 import {
@@ -214,6 +215,8 @@ export function ShellFrame({ children }: { children: ReactNode }) {
   // Ticket 12: on a phone the frame follows the visual viewport, so the soft keyboard lifts the composer.
   const frameRef = useRef<HTMLDivElement>(null);
   useUsableHeight(frameRef, phone);
+  // Ticket 14: an expired operator session sends the tab to the sign-in page.
+  useSessionGuard();
   const waitingCount = useMemo(
     () => board.entries.filter((entry) => entry.waiting && entry.openable).length,
     [board.entries],
