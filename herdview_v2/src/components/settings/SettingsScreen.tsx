@@ -1,11 +1,11 @@
 "use client";
 
 /*
- * Dedicated Sketch-A Settings page (`/settings`, kit-first ticket 05, sketches/a-set.jpg):
+ * Dedicated Sketch-A Settings page (`/settings`, kit-first ticket 05, sketches/a-set.jpg; one long scroll since ticket 17):
  *   - Lives inside the same AppShell frame as Workbench, Needs you, Machines, and Activity.
  *   - Top nav: `Machines · Activity · Settings` (active).
- *   - Left menu (`General / Terminal / Keys / Alerts / Machines & pairing / Quick replies / Data / About`)
- *     + grouped row cards on the right via `SettingsContent`.
+ *   - Every section in turn (General / Terminal / Keys / Alerts / Machines & pairing / Quick replies / Data / About),
+ *     each under its heading; an index on the left (desktop) or a chip row (phone) jumps to one.
  */
 import { useState } from "react";
 import { TESTID } from "../../../scripts/testids.ts";
@@ -27,9 +27,9 @@ export function SettingsScreen() {
     >
       <SecondaryTopNav current="settings" onSettings={() => setSection("appearance")} />
       <main className="min-h-0 w-full flex-1 overflow-x-hidden overflow-y-auto">
-        <div className="mx-auto flex w-full max-w-[920px] flex-col gap-5 px-4 py-6 md:px-6">
+        <div className="mx-auto flex w-full max-w-[1080px] flex-col px-4 py-6 md:px-6">
           <h1 className="sr-only">{t("settings.title")}</h1>
-          <SettingsContent section={section} query={query} onQuery={setQuery} onChoose={setSection} />
+          <SettingsContent mode="page" section={section} query={query} onQuery={setQuery} onChoose={setSection} />
         </div>
       </main>
     </div>
