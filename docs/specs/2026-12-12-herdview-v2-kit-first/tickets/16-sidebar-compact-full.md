@@ -1,6 +1,6 @@
 # 16 — The sidebar says everything and still fits the phone (sketch B)
 
-**Status:** ready-for-human: built on branch (164c478f), not deployed. **Wave:** 6. **Blocked by:** –. **Blocks:** –.
+**Status:** ready-for-human: built on branch (164c478f), deployed 2026-12-13 14:20 on main (e4f669ff, BUILD_ID lzabRJsJ); the owner reads the sidebar on the phone. **Wave:** 6. **Blocked by:** –. **Blocks:** –.
 
 Owner, 2026-12-13: the sidebar is usable now; make it leaner but keep every piece of information. Of the three phone
 frames (A — lean, B — full) the owner picked B.
