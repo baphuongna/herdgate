@@ -357,6 +357,12 @@ const EN = {
   /* S1b shell grid (blueprint §9.3): the pane band menu, the tab menu and the needs-you pill. */
   "nav.needsYou": "Needs you {n}",
   "nav.needsYouLabel": "Needs you",
+  "chat.image.one": "1 image",
+  "chat.image.n": "{n} images",
+  "chat.image.open": "Open image {n}",
+  "chat.image.loading": "Loading image…",
+  "chat.image.failed": "The image could not be loaded",
+  "chat.image.close": "Close",
   "pane.copyId": "Copy pane ID",
   "pane.refresh": "Refresh",
   "pane.rename": "Rename…",

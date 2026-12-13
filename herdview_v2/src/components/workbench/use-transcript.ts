@@ -7,7 +7,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useHost, useSession } from "@/lib/client/hosts";
-import { readTranscript, readTranscriptEntry, type TranscriptEntry, type TranscriptToolBody } from "@/lib/protocol/transcript-read";
+import { readTranscript, readTranscriptEntry, readTranscriptImage, type TranscriptEntry, type TranscriptToolBody } from "@/lib/protocol/transcript-read";
 import type { Terminal } from "@/lib/model";
 
 const RUNNING_POLL_MS = 4_000;
@@ -23,9 +23,11 @@ export interface TranscriptState {
   readonly version: number;
   /** The input and output of one tool entry, as the adapter kept them from the last read (null when gone). */
   readonly bodyOf: (id: string) => Promise<TranscriptToolBody | null>;
+  /** Một ảnh của một mục, thành data URL (null khi không lấy được); nhớ theo id cho pane này. */
+  readonly imageOf: (id: string, n: number) => Promise<string | null>;
 }
 
-const IDLE: TranscriptState = { phase: "idle", entries: [], agent: null, truncated: false, reason: null, version: 0, bodyOf: async () => null };
+const IDLE: TranscriptState = { phase: "idle", entries: [], agent: null, truncated: false, reason: null, version: 0, bodyOf: async () => null, imageOf: async () => null };
 
 export function useTranscript(terminal: Terminal | null, active: boolean): TranscriptState {
   const session = useHost();
@@ -41,6 +43,20 @@ export function useTranscript(terminal: Terminal | null, active: boolean): Trans
   const wanted = useRef<string | null>(null);
 
   const paneRef = useRef<string | null>(null);
+  // The images fetched for this pane, by `id:n`: ids are byte offsets, stable for the pane, so a row that closes
+  // and opens again shows the same image without asking the adapter again. Dropped with the pane.
+  const images = useRef<Map<string, Promise<string | null>>>(new Map());
+  useEffect(() => { images.current = new Map(); }, [paneId]);
+  const imageOf = useCallback((id: string, n: number): Promise<string | null> => {
+    const key = `${id}:${n}`;
+    const hit = images.current.get(key);
+    if (hit) return hit;
+    const pane = paneRef.current;
+    if (!pane) return Promise.resolve(null);
+    const fetched = readTranscriptImage(session, pane, id, n).catch(() => null);
+    images.current.set(key, fetched);
+    return fetched;
+  }, [session]);
   const bodyOf = useCallback(async (id: string): Promise<TranscriptToolBody | null> => {
     const pane = paneRef.current;
     if (!pane) return null;
@@ -60,7 +76,7 @@ export function useTranscript(terminal: Terminal | null, active: boolean): Trans
       const result = await readTranscript(session, pane, TAIL);
       if (wanted.current !== pane) return;
       versionRef.current += 1;
-      setSnapshot({ phase: "ready", entries: result.entries, agent: result.agent, truncated: result.truncated, reason: null, version: versionRef.current, bodyOf });
+      setSnapshot({ phase: "ready", entries: result.entries, agent: result.agent, truncated: result.truncated, reason: null, version: versionRef.current, bodyOf, imageOf });
     } catch (failure) {
       if (wanted.current !== pane) return;
       const code = (failure as { code?: unknown } | null)?.code;
@@ -68,7 +84,7 @@ export function useTranscript(terminal: Terminal | null, active: boolean): Trans
       const phase = code === "transcript_unavailable" ? "unavailable" : "failed";
       setSnapshot({ ...IDLE, phase, reason: typeof code === "string" ? code : message });
     }
-  }, [paneId, canRead, online, session, bodyOf]);
+  }, [paneId, canRead, online, session, bodyOf, imageOf]);
 
   useEffect(() => {
     if (!active || !paneId) { wanted.current = null; setSnapshot(IDLE); return; }

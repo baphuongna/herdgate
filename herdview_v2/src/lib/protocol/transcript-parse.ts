@@ -11,9 +11,28 @@
  * + trạng thái + input/output khi mở). Bỏ thinking, ảnh, system, entry meta (model_change, compaction, …).
  * Lời người là chuỗi hệ thống (`<system-reminder>`, `<local-command-…>`) bị bỏ: đó không phải lời người.
  */
-import type { TranscriptEntry, TranscriptTool, TranscriptToolBody } from "./transcript.ts";
+import { MAX_TRANSCRIPT_IMAGE_BYTES, MAX_TRANSCRIPT_IMAGES, TRANSCRIPT_IMAGE_MIMES, type TranscriptEntry, type TranscriptTool, type TranscriptToolBody } from "./transcript.ts";
 
 const MAX_TEXT = 4_000;
+
+/** Một ảnh trong transcript: pi `{ type: "image", data, mimeType }`, Claude `{ type: "image", source: { type: "base64", data, media_type } }`. */
+export interface TranscriptImage { readonly mime: string; readonly data: string }
+
+/** Các part ảnh của một `content` (chuỗi hay mảng part), đã lọc theo type nhận và cỡ; phần ngoài mảng bỏ. */
+export function imagesOf(content: unknown): TranscriptImage[] {
+  if (!Array.isArray(content)) return [];
+  const out: TranscriptImage[] = [];
+  for (const p of content) {
+    if (!isRec(p) || p["type"] !== "image") continue;
+    const source = isRec(p["source"]) ? p["source"] : null;
+    const data = str(p["data"]) ?? (source && source["type"] === "base64" ? str(source["data"]) : null);
+    const mime = str(p["mimeType"]) ?? (source ? str(source["media_type"]) : null);
+    if (!data || mime === null || !TRANSCRIPT_IMAGE_MIMES.includes(mime) || data.length > MAX_TRANSCRIPT_IMAGE_BYTES) continue;
+    out.push({ mime, data });
+    if (out.length >= MAX_TRANSCRIPT_IMAGES) break;
+  }
+  return out;
+}
 
 const isRec = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 const str = (value: unknown): string | null => (typeof value === "string" ? value : null);
@@ -88,7 +107,11 @@ interface Part {
   readonly role: "user" | "assistant" | "tool";
   readonly text?: string;
   readonly tool?: { id: string | null; name: string; input: Record<string, unknown> | null };
-  readonly result?: { id: string | null; text: string; isError: boolean };
+  readonly result?: { id: string | null; text: string; isError: boolean; images: TranscriptImage[] };
+  /** Ảnh người đính kèm (chỉ `user`). */
+  readonly images?: TranscriptImage[];
+  /** Byte offset của dòng JSONL sinh ra part này. */
+  readonly at_: number;
   readonly at: string | null;
   /** pi's own number for the call; null when the source has none (then the two timestamps give it). */
   readonly durationMs?: number | null;
@@ -100,7 +123,7 @@ const textOf = (content: unknown): string => {
   return "";
 };
 
-function partsOf(line: unknown): Part[] {
+function partsOf(line: unknown, at_: number): Part[] {
   if (!isRec(line)) return [];
   const type = str(line["type"]);
   const at = str(line["timestamp"]);
@@ -111,19 +134,21 @@ function partsOf(line: unknown): Part[] {
     const content = msg["content"];
     if (role === "user") {
       const text = textOf(content);
-      return text.trim() && !isSystemNoise(text) ? [{ role: "user", text, at }] : [];
+      const images = imagesOf(content);
+      if (text.trim() && !isSystemNoise(text)) return [{ role: "user", text, images, at_, at }];
+      return images.length ? [{ role: "user", text: "", images, at_, at }] : [];
     }
     if (role === "assistant" && Array.isArray(content)) {
       return content.filter(isRec).flatMap((p): Part[] => {
-        if (p["type"] === "text") { const t = str(p["text"]) ?? ""; return t.trim() ? [{ role: "assistant", text: t, at }] : []; }
-        if (p["type"] === "toolCall") return [{ role: "tool", tool: { id: str(p["id"]), name: str(p["name"]) ?? "tool", input: isRec(p["arguments"]) ? p["arguments"] : null }, at }];
+        if (p["type"] === "text") { const t = str(p["text"]) ?? ""; return t.trim() ? [{ role: "assistant", text: t, at_, at }] : []; }
+        if (p["type"] === "toolCall") return [{ role: "tool", tool: { id: str(p["id"]), name: str(p["name"]) ?? "tool", input: isRec(p["arguments"]) ? p["arguments"] : null }, at_, at }];
         return [];
       });
     }
     if (role === "toolResult") {
       // pi: `toolCallId`, `isError`, `durationMs` sit on the message; `content` is a list of `{ type: text|image, … }`.
       const durationMs = typeof msg["durationMs"] === "number" ? (msg["durationMs"] as number) : null;
-      return [{ role: "tool", result: { id: str(msg["toolCallId"]), text: textOf(content), isError: msg["isError"] === true }, at, durationMs }];
+      return [{ role: "tool", result: { id: str(msg["toolCallId"]), text: textOf(content), isError: msg["isError"] === true, images: imagesOf(content) }, at_, at, durationMs }];
     }
     return [];
   }
@@ -135,15 +160,15 @@ function partsOf(line: unknown): Part[] {
       if (p["type"] === "text") {
         const t = str(p["text"]) ?? "";
         if (!t.trim() || (role === "user" && isSystemNoise(t))) return [];
-        return [{ role, text: t, at }];
+        return [{ role, text: t, images: role === "user" ? imagesOf(msg["content"]) : undefined, at_, at }];
       }
-      if (p["type"] === "tool_use") return [{ role: "tool", tool: { id: str(p["id"]), name: str(p["name"]) ?? "tool", input: isRec(p["input"]) ? p["input"] : null }, at }];
-      if (p["type"] === "tool_result") return [{ role: "tool", result: { id: str(p["tool_use_id"]), text: textOf(p["content"]), isError: p["is_error"] === true }, at }];
+      if (p["type"] === "tool_use") return [{ role: "tool", tool: { id: str(p["id"]), name: str(p["name"]) ?? "tool", input: isRec(p["input"]) ? p["input"] : null }, at_, at }];
+      if (p["type"] === "tool_result") return [{ role: "tool", result: { id: str(p["tool_use_id"]), text: textOf(p["content"]), isError: p["is_error"] === true, images: imagesOf(p["content"]) }, at_, at }];
       return [];
     });
   }
   if (type === "user" && msg && typeof msg["content"] === "string") {
-    return isSystemNoise(msg["content"]) ? [] : [{ role: "user", text: msg["content"], at }];
+    return isSystemNoise(msg["content"]) ? [] : [{ role: "user", text: msg["content"], at_, at }];
   }
   return [];
 }
@@ -151,6 +176,7 @@ function partsOf(line: unknown): Part[] {
 function toolEntry(id: string, call: Part, out: Part | undefined): { entry: TranscriptTool; body: TranscriptToolBody } {
   const inp = clip(stringifyInput(call.tool!.input));
   const outC = out ? clip(out.result!.text) : null;
+  const imageCount = out?.result?.images.length ?? 0;
   const status: TranscriptTool["status"] = !out ? "running" : out.result!.isError ? "error" : "ok";
   const byClock = out?.at && call.at ? Date.parse(out.at) - Date.parse(call.at) : null;
   const durationMs = out?.durationMs ?? byClock;
@@ -168,7 +194,8 @@ function toolEntry(id: string, call: Part, out: Part | undefined): { entry: Tran
       name: call.tool!.name,
       summary: summarizeTool(call.tool!.name, call.tool!.input),
       status,
-      hasBody: body.input !== null || body.output !== null,
+      hasBody: body.input !== null || body.output !== null || imageCount > 0,
+      imageCount,
       truncated: body.truncated,
       at: call.at,
       durationMs: durationMs !== null && Number.isFinite(durationMs) && durationMs >= 0 ? durationMs : null,
@@ -176,27 +203,50 @@ function toolEntry(id: string, call: Part, out: Part | undefined): { entry: Tran
   };
 }
 
-/** Đuôi file → entries (nhẹ, không thân) và thân theo id, để `transcript.entry` trả một mục khi mở. */
+/**
+ * Đuôi file → entries (nhẹ, không thân) và thân theo id. `text` là các dòng JSONL nối bằng `\n`; `base` là byte
+ * offset của `text[0]` trong file (0 khi đọc từ đầu), để id của mỗi mục là offset dòng đầu của nó. Tool call và
+ * kết quả ghép theo id; call chưa có kết quả là `running`. Dòng cuối không kết thúc bằng `\n` bỏ (agent đang viết).
+ */
 export interface ParsedTranscript {
   readonly entries: TranscriptEntry[];
   readonly agent: "pi" | "claude" | null;
-  /** `t:<n>` (tool) → thân; user/assistant đã đủ trong entry. */
+  /** `t:<offset>` (tool) → thân; user/assistant đã đủ trong entry. */
   readonly bodies: ReadonlyMap<string, TranscriptToolBody>;
 }
 
-/** Các dòng JSONL (thứ tự) → entries. Tool call và kết quả ghép theo id; call chưa có kết quả là `running`. */
-export function parseTranscript(lines: readonly string[]): ParsedTranscript {
+/** `text` → `[dòng, offset]`, bỏ dòng cuối dở. Thuần, dùng chung cho đọc đuôi và đọc một đoạn. */
+export function splitLines(text: string, base: number): { lines: string[]; offsets: number[] } {
+  const lines: string[] = [];
+  const offsets: number[] = [];
+  let start = 0;
+  let bytes = 0; // byte offset của `start`, cộng dồn theo từng dòng (không đo lại cả tiền tố mỗi lần)
+  for (let i = 0; i < text.length; i++) {
+    if (text.charCodeAt(i) !== 10) continue;
+    const line = text.slice(start, i);
+    lines.push(line);
+    offsets.push(base + bytes);
+    bytes += Buffer.byteLength(line) + 1;
+    start = i + 1;
+  }
+  if (start < text.length) { lines.push(text.slice(start)); offsets.push(base + bytes); }
+  return { lines, offsets };
+}
+
+export function parseTranscript(text: string, base = 0): ParsedTranscript {
+  const { lines, offsets } = splitLines(text, base);
+  if (lines.length && !text.endsWith("\n")) lines.pop();
   const parts: Part[] = [];
   let sawPi = false, sawClaude = false;
-  for (const line of lines) {
+  for (let i = 0; i < lines.length; i++) {
     let raw: unknown;
-    try { raw = JSON.parse(line); } catch { continue; }
+    try { raw = JSON.parse(lines[i]!); } catch { continue; }
     if (!isRec(raw)) continue;
     if (str(raw["type"]) === "message" && isRec(raw["message"]) && str(raw["message"]["role"])) sawPi = true;
     else if (raw["parentUuid"] !== undefined || raw["sessionId"] !== undefined || raw["isSidechain"] !== undefined) sawClaude = true;
-    parts.push(...partsOf(raw));
+    parts.push(...partsOf(raw, offsets[i]!));
   }
-  // Ghép tool: call theo id; kết quả đi vào call khớp (nhiều kết quả cùng id thì nối text).
+  // Ghép tool: call theo id; kết quả đi vào call khớp (nhiều kết quả cùng id thì nối text, gộp ảnh).
   const calls = new Map<string, number>();
   const outs: Array<Part | undefined> = [];
   for (let i = 0; i < parts.length; i++) {
@@ -206,26 +256,56 @@ export function parseTranscript(lines: readonly string[]): ParsedTranscript {
     else if (p.result?.id && calls.has(p.result.id)) {
       const j = calls.get(p.result.id)!;
       const prev = outs[j];
-      outs[j] = prev ? { ...prev, result: { ...prev.result!, text: `${prev.result!.text}\n${p.result.text}` } } : p;
+      outs[j] = prev ? { ...prev, result: { ...prev.result!, text: `${prev.result!.text}\n${p.result.text}`, images: [...prev.result!.images, ...p.result.images].slice(0, MAX_TRANSCRIPT_IMAGES) } } : p;
     }
   }
   const entries: TranscriptEntry[] = [];
   const bodies = new Map<string, TranscriptToolBody>();
-  let n = 0;
   for (let i = 0; i < parts.length; i++) {
     const q = parts[i];
-    const id = `${q.role === "tool" ? "t" : q.role === "user" ? "u" : "a"}:${n++}`;
+    const id = `${q.role === "tool" ? "t" : q.role === "user" ? "u" : "a"}:${q.at_}`;
     if (q.role === "tool") {
-      if (q.tool) {
-        const { entry, body } = toolEntry(id, q, outs[i]);
-        entries.push(entry);
-        bodies.set(id, body);
-      } else n--; // toolResult đã ghép: không chiếm một id
+      if (!q.tool) continue; // toolResult đã ghép: không chiếm một id
+      const { entry, body } = toolEntry(id, q, outs[i]);
+      entries.push(entry);
+      bodies.set(id, body);
       continue;
     }
     const c = clip(q.text ?? "");
-    if (c) entries.push(q.role === "user" ? { kind: "user", id, text: c.text, at: q.at } : { kind: "assistant", id, text: c.text, at: q.at });
-    else n--;
+    if (q.role === "user") {
+      const imageCount = q.images?.length ?? 0;
+      if (c) entries.push({ kind: "user", id, text: c.text, at: q.at, imageCount });
+      else if (imageCount > 0) entries.push({ kind: "user", id, text: "", at: q.at, imageCount });
+    } else if (c) entries.push({ kind: "assistant", id, text: c.text, at: q.at });
   }
   return { entries, bodies, agent: sawPi && !sawClaude ? "pi" : sawClaude && !sawPi ? "claude" : sawPi ? "pi" : sawClaude ? "claude" : null };
+}
+
+/**
+ * Ảnh của mục `id` trong đoạn text bắt đầu đúng tại offset của mục ấy (`transcript.image`): `u:` là chính dòng
+ * đầu; `t:` là kết quả của call ở dòng đầu — tìm trong các dòng sau theo `toolCallId`/`tool_use_id`. `a:` không có ảnh.
+ */
+export function findEntryImages(id: string, text: string): TranscriptImage[] {
+  const kind = id[0];
+  if (kind === "a") return [];
+  // Lines are parsed one at a time and the walk stops at the match: a window can be 4 MiB of unrelated lines.
+  let callId: string | null | undefined;
+  let start = 0;
+  while (start < text.length) {
+    const nl = text.indexOf("\n", start);
+    if (nl < 0) break; // the last line has no newline: the agent is writing it, or the window cut it
+    let raw: unknown;
+    try { raw = JSON.parse(text.slice(start, nl)); } catch { raw = null; }
+    const parts = partsOf(raw, 0);
+    if (callId === undefined) {
+      if (kind === "u") return parts.find((p) => p.role === "user")?.images ?? [];
+      callId = parts.find((p) => p.role === "tool" && p.tool)?.tool?.id ?? null;
+      if (!callId) return [];
+    } else {
+      const out = parts.find((p) => p.role === "tool" && !p.tool && p.result?.id === callId);
+      if (out) return out.result!.images;
+    }
+    start = nl + 1;
+  }
+  return [];
 }

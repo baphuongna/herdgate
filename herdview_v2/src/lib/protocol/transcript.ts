@@ -16,17 +16,27 @@
  *
  * Ví dụ: device gửi rpc tui `transcript.read { pane: "wR:p1", tail: 200 }`
  *   → adapter hỏi agent.list → pane wR:p1 là pi, value ~/.pi/.../abc.jsonl
- *   → đọc 200 mục cuối (đã lược: bỏ thinking, image, entry hệ thống), tối đa 4 MiB đọc từ cuối file
+ *   → đọc 200 mục cuối (đã lược: bỏ thinking, entry hệ thống), tối đa 4 MiB đọc từ cuối file
  *   → { agent: "pi", entries: [...], truncated: true, totalLines: 32776 }.
  *
  * Một mục (`TranscriptEntry`) là một trong:
- *   - `user`      { text }
- *   - `assistant` { text }                      một đoạn assistant nói
- *   - `tool`      { name, summary, status, input?, output?, isError? }   MỘT dòng gập được, mở ra xem
+ *   - `user`      { text, imageCount }
+ *   - `assistant` { text }
+ *   - `tool`      { name, summary, status, hasBody, imageCount }   MỘT dòng gập được, mở ra xem
  * status `running` khi kết quả chưa về (assistant mới gọi tool, chưa có toolResult ở đuôi file).
+ *
+ * Ba phần nặng đi riêng, mỗi lần một chút, để không frame nào chạm trần 256 KiB (đo thật: 200 mục kèm thân
+ * là 371 KB; một ảnh PNG của Claude `Read` là 12–526 KB base64):
+ *   - `transcript.entry { pane, id }`              thân text (input/output) của MỘT mục tool
+ *   - `transcript.image  { pane, id, n, offset }`   ảnh thứ n của một mục, từng đoạn base64 ≤ 128 KiB
+ * Danh sách chỉ mang `imageCount`; ảnh lấy khi người đọc mở mục ấy.
+ *
+ * `id` của một mục là BYTE OFFSET của dòng JSONL ĐẦU của nó trong file (`t:1827345`, `u:91`, `a:402`): file
+ * phiên chỉ append, nên id không đổi giữa hai lần đọc — một dòng đang mở không đóng lại khi Chat poll (4 s) —
+ * và adapter đọc lại đúng một đoạn từ offset ấy khi cần, không phải giữ ảnh trong RAM.
  */
 
-export const TRANSCRIPT_METHODS = ["transcript.read", "transcript.entry"] as const;
+export const TRANSCRIPT_METHODS = ["transcript.read", "transcript.entry", "transcript.image"] as const;
 export type TranscriptMethod = (typeof TRANSCRIPT_METHODS)[number];
 
 const METHODS: ReadonlySet<string> = new Set(TRANSCRIPT_METHODS);
@@ -41,19 +51,37 @@ export const MAX_TRANSCRIPT_TEXT = 4_000;
 /** Trần cho MỘT câu trả lời `transcript.read` (frame trên dây là 256 KiB; một mục nhỏ, thân lớn, nên thân
  *  đi riêng). Adapter bớt mục từ đầu cho đến khi vừa; `truncated` nói vậy. */
 export const MAX_TRANSCRIPT_REPLY_BYTES = 200 * 1024;
+/** Một ảnh đi thành các đoạn base64 lớn bấy nhiêu (một frame 256 KiB; một ảnh đo thật tới 526 KB). Bội số của 4
+ *  để mỗi đoạn tự nó là base64 hợp lệ. */
+export const MAX_TRANSCRIPT_IMAGE_CHUNK = 128 * 1024;
+/** Một mục có nhiều ảnh hơn thì chỉ bấy nhiêu ảnh đầu là hỏi được. */
+export const MAX_TRANSCRIPT_IMAGES = 16;
+/** Một ảnh lớn hơn (base64) thì bỏ, không đếm: một dòng JSONL hàng chục MB không đọc mỗi lần bấm được. */
+export const MAX_TRANSCRIPT_IMAGE_BYTES = 8 * 1024 * 1024;
+/** Types ảnh nhận (`<img>` vẽ được, không script). */
+export const TRANSCRIPT_IMAGE_MIMES: readonly string[] = ["image/png", "image/jpeg", "image/gif", "image/webp"];
 
-export interface TranscriptUser { readonly kind: "user"; readonly id: string; readonly text: string; readonly at: string | null }
+export interface TranscriptUser {
+  readonly kind: "user";
+  readonly id: string;
+  readonly text: string;
+  readonly at: string | null;
+  /** Ảnh người đính kèm (một lời người có thể chỉ là ảnh). */
+  readonly imageCount: number;
+}
 export interface TranscriptAssistant { readonly kind: "assistant"; readonly id: string; readonly text: string; readonly at: string | null }
 export interface TranscriptTool {
   readonly kind: "tool";
-  /** Id để hỏi thân (input/output) bằng `transcript.entry`; ổn định trong một lần đọc. */
+  /** Id để hỏi thân (`transcript.entry`) và ảnh (`transcript.image`): byte offset của dòng đầu mục này. */
   readonly id: string;
   readonly name: string;
   /** Một dòng: lệnh hoặc file, đã rút gọn (`Update src/a.ts +14 −9`, `Bash npm test`). */
   readonly summary: string;
   readonly status: "ok" | "error" | "running";
-  /** Có thân để mở hay không (một lượt `running` chưa có output; input luôn có khi tool có tham số). */
+  /** Có thứ để mở hay không: thân text, hoặc ảnh (một `Read` ảnh có output text rỗng). */
   readonly hasBody: boolean;
+  /** Ảnh trong kết quả (0 khi không có). Lấy từng ảnh bằng `transcript.image`. */
+  readonly imageCount: number;
   readonly truncated: boolean;
   readonly at: string | null;
   readonly durationMs: number | null;
@@ -66,6 +94,20 @@ export interface TranscriptToolBody {
   readonly truncated: boolean;
 }
 export type TranscriptEntry = TranscriptUser | TranscriptAssistant | TranscriptTool;
+
+/** Một đoạn của một ảnh: `transcript.image { pane, id, n, offset }`. Ghép các đoạn theo `offset` rồi giải base64. */
+export interface TranscriptImageChunk {
+  readonly id: string;
+  readonly n: number;
+  readonly mime: string;
+  /** Độ dài toàn bộ chuỗi base64. */
+  readonly size: number;
+  readonly offset: number;
+  /** Đoạn `[offset, offset + data.length)` của chuỗi base64. */
+  readonly data: string;
+  /** Offset của đoạn sau, hoặc null khi đây là đoạn cuối. */
+  readonly next: number | null;
+}
 
 export interface TranscriptResult {
   /** `agent.list`'s agent for the pane ("pi", "claude", …), or the one named by the session file's shape. */
@@ -84,7 +126,8 @@ const PANE_ID = /^w[0-9A-Za-z]+:p[0-9A-Za-z]+$/;
 
 export type TranscriptCall =
   | { readonly method: "transcript.read"; readonly pane: string; readonly tail: number }
-  | { readonly method: "transcript.entry"; readonly pane: string; readonly id: string };
+  | { readonly method: "transcript.entry"; readonly pane: string; readonly id: string }
+  | { readonly method: "transcript.image"; readonly pane: string; readonly id: string; readonly n: number; readonly offset: number };
 
 const ENTRY_ID = /^[tua]:[0-9]+$/;
 
@@ -92,10 +135,16 @@ export function parseTranscriptCall(method: string, raw: unknown): TranscriptCal
   const params = (raw ?? {}) as Record<string, unknown>;
   const pane = params["pane"];
   if (typeof pane !== "string" || !PANE_ID.test(pane)) throw new TranscriptParamError("pane must be a pane id (wX:pY)");
-  if (method === "transcript.entry") {
+  if (method === "transcript.entry" || method === "transcript.image") {
     const id = params["id"];
-    if (typeof id !== "string" || !ENTRY_ID.test(id)) throw new TranscriptParamError("id must be an entry id (t:n | u:n | a:n)");
-    return { method, pane, id };
+    if (typeof id !== "string" || !ENTRY_ID.test(id)) throw new TranscriptParamError("id must be an entry id (t:<offset> | u:<offset> | a:<offset>)");
+    if (method === "transcript.entry") return { method, pane, id };
+    const index = (value: unknown, name: string, max: number): number => {
+      if (value === undefined) return 0;
+      if (typeof value !== "number" || !Number.isInteger(value) || (value as number) < 0 || (value as number) > max) throw new TranscriptParamError(`${name} must be an integer between 0 and ${max}`);
+      return value as number;
+    };
+    return { method, pane, id, n: index(params["n"], "n", MAX_TRANSCRIPT_IMAGES - 1), offset: index(params["offset"], "offset", MAX_TRANSCRIPT_IMAGE_BYTES) };
   }
   const tailRaw = params["tail"];
   if (tailRaw !== undefined && typeof tailRaw !== "number") throw new TranscriptParamError("tail must be a number");

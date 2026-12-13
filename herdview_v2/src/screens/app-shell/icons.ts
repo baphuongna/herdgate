@@ -177,6 +177,50 @@ export const File01Icon: HugeIcon = [
     },
   ],
 ];
+/** A picture frame with a hill and a sun (Hugeicons' Image01 stroke set, 1.5 px, rounded). */
+export const Image01Icon: HugeIcon = [
+  [
+    "path",
+    {
+      d: "M20 10V12.8002C20 15.6771 20 17.1156 19.4135 18.2097C18.9866 18.9921 18.3432 19.636 17.5611 20.0632C16.4674 20.65 15.0294 20.65 12.1538 20.65H11.8462C8.97057 20.65 7.53278 20.65 6.43891 20.0632C5.65683 19.636 5.01341 18.9921 4.58651 18.2097C4 17.1156 4 15.6771 4 12.8002V11.2002C4 8.32337 4 6.88491 4.58651 5.79085C5.01341 5.00845 5.65683 4.36452 6.43891 3.9373C7.53278 3.35046 8.97057 3.35046 11.8462 3.35046H12.1538C15.0294 3.35046 16.4674 3.35046 17.5611 3.9373C18.3432 4.36452 18.9866 5.00845 19.4135 5.79085C20 6.88491 20 8.32337 20 11.2002",
+      stroke: "currentColor",
+      strokeLinecap: "round",
+      strokeLinejoin: "round",
+      strokeWidth: "1.5",
+      key: "0",
+    },
+  ],
+  [
+    "path",
+    {
+      d: "M9.5 11C10.3284 11 11 10.3284 11 9.5C11 8.67157 10.3284 8 9.5 8C8.67157 8 8 8.67157 8 9.5C8 10.3284 8.67157 11 9.5 11Z",
+      fill: "currentColor",
+      key: "1",
+    },
+  ],
+  [
+    "path",
+    {
+      d: "M20 16L18.2071 14.2071C17.8166 13.8166 17.1834 13.8166 16.7929 14.2071L13.5 17.5",
+      stroke: "currentColor",
+      strokeLinecap: "round",
+      strokeLinejoin: "round",
+      strokeWidth: "1.5",
+      key: "2",
+    },
+  ],
+  [
+    "path",
+    {
+      d: "M4 17.5L8.29289 13.2071C8.68342 12.8166 9.31658 12.8166 9.70711 13.2071L15.5 19",
+      stroke: "currentColor",
+      strokeLinecap: "round",
+      strokeLinejoin: "round",
+      strokeWidth: "1.5",
+      key: "3",
+    },
+  ],
+];
 export const File02Icon: HugeIcon = [
   [
     "path",

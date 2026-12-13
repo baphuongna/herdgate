@@ -78,6 +78,8 @@ export const TESTID = {
     viewTerminal: "workbench-view-terminal",
     viewChat: "workbench-view-chat",
     chatView: "workbench-chat-view",
+    chatImage: "workbench-chat-image",
+    chatLightbox: "workbench-chat-lightbox",
     chatInput: "workbench-chat-input",
     chatSend: "workbench-chat-send",
     inlineInput: "workbench-inline-input",
