@@ -1,6 +1,6 @@
 # 17 — Settings as one long page, as the approved sketch
 
-**Status:** ready-for-human: built on branch (2165863b), not deployed; the owner's look on desktop and phone. **Wave:** 6. **Blocked by:** –. **Blocks:** –.
+**Status:** ready-for-human: built on branch (2165863b), deployed 2026-12-13 15:25 on main (3fb51868, BUILD_ID p2qPA5k7); the owner's look on desktop and phone. **Wave:** 6. **Blocked by:** –. **Blocks:** –.
 
 Owner, 2026-12-13: the Settings screen is hard to read; design it again. Of the two ways offered (A — one page as
 sketch A; B — eight pages in a wider grid) the owner picked A.
