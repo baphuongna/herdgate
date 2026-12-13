@@ -133,6 +133,31 @@ test("boot opens the local bridge and every saved host, all connected at once", 
   assert.equal(fleet.list[1]!.address, "gate.example");
 });
 
+test("a host coming online or dropping is a fleet change: the fleet's listeners hear it, a plain read does not move them", async (t) => {
+  // 14/12/2026: ticket 21's two-host picker read the fleet's host list through a memo keyed on the fleet version, and a
+  // host's transport never moved that version: a host that connected after the page did was never listed.
+  const { fleet, links } = await fleetOf(t, { saved: [savedA] });
+  const paired = fleet.list[1]!;
+  let heard = 0;
+  const stop = fleet.listen(() => { heard += 1; });
+  t.after(stop);
+  const boot = fleet.version();
+  links.get(paired)!.sendHello();
+  await tick();
+  assert.equal(fleet.version(), boot, "a hello on an already online line is not a fleet change");
+  assert.equal(heard, 0);
+  links.get(paired)!.setStatus("offline");
+  await tick();
+  assert.ok(fleet.version() > boot && heard >= 1, "a host dropping announces the fleet");
+  assert.equal([...fleet.list].filter((host) => host.getState().status === "online").length, 1, "a list read from the fleet no longer counts it");
+  const dropped = fleet.version();
+  links.get(paired)!.setStatus("online");
+  links.get(paired)!.sendHello();
+  await tick();
+  assert.ok(fleet.version() > dropped, "the same host coming back announces the fleet");
+  assert.deepEqual(fleet.list.filter((host) => host.getState().status === "online").map((host) => host.id), [fleet.local.id, paired.id], "and the fleet's list counts it again");
+});
+
 test("a ?offline page knows its saved hosts but opens nothing", async (t) => {
   const { fleet, opened, links } = await fleetOf(t, { saved: [savedA], offline: true });
   assert.equal(opened.length,  0);

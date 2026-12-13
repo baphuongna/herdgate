@@ -335,27 +335,30 @@ export function NeedsYouScreen() {
         <div className="mx-auto flex w-full max-w-[720px] flex-col gap-2.5">
           {board.confirmed && (
             <div className="flex flex-wrap items-center gap-2">
-              <SegmentedControl<LaneFilter>
-                aria-label={t("agents6.modes")}
-                size="sm"
-                value={laneFilter}
-                onChange={setLaneFilter}
-                options={[
-                  { value: "all", label: t("agents6.laneAll") },
-                  { value: "waiting", label: t("pane.lane.waiting") },
-                  { value: "running", label: t("pane.lane.running") },
-                  { value: "done", label: t("pane.lane.done") },
-                  { value: "idle", label: t("pane.lane.idle") },
-                ]}
-              />
-              <TextField
-                aria-label={t("agents7.results.search")}
-                placeholder={t("agents7.results.search")}
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                clearable
-                className="min-w-40 flex-1"
-              />
+              <div data-testid={TESTID.agents.laneFilter}>
+                <SegmentedControl<LaneFilter>
+                  aria-label={t("agents6.modes")}
+                  size="sm"
+                  value={laneFilter}
+                  onChange={setLaneFilter}
+                  options={[
+                    { value: "all", label: t("agents6.laneAll") },
+                    { value: "waiting", label: t("pane.lane.waiting") },
+                    { value: "running", label: t("pane.lane.running") },
+                    { value: "done", label: t("pane.lane.done") },
+                    { value: "idle", label: t("pane.lane.idle") },
+                  ]}
+                />
+              </div>
+              <div className="min-w-44 flex-1">
+                <TextField
+                  aria-label={t("agents7.results.search")}
+                  placeholder={t("agents7.results.search")}
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  clearable
+                />
+              </div>
             </div>
           )}
           {!board.confirmed && !board.offline ? (

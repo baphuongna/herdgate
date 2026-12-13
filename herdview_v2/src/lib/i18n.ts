@@ -1762,6 +1762,7 @@ const EN = {
   "files.searchRun": "Search",
   "files.searchEmpty": "No matches in repository.",
   "files.searchTruncated": "Showing first {n} matches.",
+  "files.copyPath": "Copy path",
   "files.editorFind": "Find in file…",
   "files.editorFindNext": "Next",
   "files.editorFindCount": "{current}/{total}",
@@ -1783,6 +1784,7 @@ const EN = {
   "agents7.delegate.keep": "Keep the checkout after the result",
   "agents7.delegate.model": "Model (provider/model-id, optional)",
   "agents7.delegate.thinking": "Thinking level",
+  "agents7.delegate.thinkingDefault": "Default",
   "agents7.delegate.submit": "Start workflow",
   "agents7.delegate.started": "Workflow started: {n} worker(s)",
   "agents7.results.title": "Answers waiting for you",
@@ -1813,6 +1815,8 @@ const EN = {
   "agents7.results.idle": "Idle",
   "agents7.results.exit": "exit {code}",
   "agents7.results.recalled": "Files & commits it touched",
+  "agents7.results.modified": "Modified",
+  "agents7.results.created": "Created",
   "agents7.results.noCheckout": "This worker has no checkout of its own.",
   "agents7.results.timedOut": "Verification timed out",
   "agents7.results.search": "Search decisions, answers, workers",
@@ -1821,6 +1825,7 @@ const EN = {
   "split.pickHost": "Pick a machine to open beside",
   "split.pickPane": "Pick a pane on {host}",
   "split.clear": "Close split",
+  "split.noOther": "No other machine is connected. Connect one under Machines to open its pane beside this one.",
 } as const;
 
 export type MessageKey = keyof typeof EN;

@@ -68,7 +68,7 @@ function useCopyPath(root: string, file: string): () => Promise<void> {
   return async () => {
     try {
       await navigator.clipboard.writeText(joinPath(root, file));
-      toast({ tone: "ok", message: t("pane.copyId") });
+      toast({ tone: "ok", message: t("files.copyPath") });
     } catch (failure) {
       toast({ tone: "danger", message: messageOf(failure) });
     }
@@ -87,7 +87,7 @@ function EditorToolbar({ editor, dirty, canWrite, onBack, onCrumb, file, copyPat
       <Button size="sm" variant="ghost" className="md:hidden pointer-coarse:min-h-11" data-testid={TESTID.files.back} onClick={onBack}>{t("files.backToTree")}</Button>
       <Breadcrumb file={file} onCrumb={onCrumb} />
       {dirty ? <span data-testid={TESTID.files.unsaved}><Badge>{t("files.unsaved")}</Badge></span> : null}
-      <Button size="sm" variant="ghost" className="pointer-coarse:min-h-11" data-testid={TESTID.files.copyPath} onClick={() => void copyPath()}>{t("pane.copyId")}</Button>
+      <Button size="sm" variant="ghost" className="pointer-coarse:min-h-11" data-testid={TESTID.files.copyPath} onClick={() => void copyPath()}>{t("files.copyPath")}</Button>
       <Button size="sm" disabled={!dirty || !canWrite || editor.saving} data-testid={TESTID.files.save} onClick={() => void editor.save(false)}>{t("files.save")}</Button>
     </div>
   );
@@ -203,7 +203,7 @@ function EditorText({ editor, dirty, canWrite, file }: TextBodyProps) {
       </div>
       <div className="flex items-center justify-between border-t border-(--aui-border) px-3 py-1 text-xs text-(--aui-muted)">
         <span>{t("files.lines", { n: lines })}</span>
-        <Button size="sm" variant="ghost" onClick={() => setFindOpen((open) => !open)}>{t("pane.find")}</Button>
+        <Button size="sm" variant="ghost" onClick={() => setFindOpen((open) => !open)}>{t("files.editorFind")}</Button>
       </div>
     </div>
   );

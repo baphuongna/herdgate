@@ -121,13 +121,18 @@ export function DelegateDialog({ parent, open, onOpenChange, onStarted }: Props)
         <Checkbox label={t("agents7.delegate.space")} checked={space} onChange={(event) => setSpace(event.target.checked)} />
         <Checkbox label={t("agents7.delegate.keep")} checked={keep} onChange={(event) => setKeep(event.target.checked)} />
         <TextField label={t("agents7.delegate.model")} value={model} onChange={(event) => setModel(event.target.value)} placeholder="provider/model-id" />
-        <SegmentedControl
-          aria-label={t("agents7.delegate.thinking")}
-          size="sm"
-          value={thinking || "default"}
-          onChange={(value) => setThinking(value === "default" ? "" : value)}
-          options={[{ value: "default", label: t("agents7.delegate.thinking") }, ...["off", "minimal", "low", "medium", "high", "xhigh", "max"].map((level) => ({ value: level, label: level }))]}
-        />
+        <div className="flex flex-col gap-1">
+          <span className="text-xs font-medium text-(--aui-muted)">{t("agents7.delegate.thinking")}</span>
+          <div className="max-w-full overflow-x-auto">
+            <SegmentedControl
+              aria-label={t("agents7.delegate.thinking")}
+              size="sm"
+              value={thinking || "default"}
+              onChange={(value) => setThinking(value === "default" ? "" : value)}
+              options={[{ value: "default", label: t("agents7.delegate.thinkingDefault") }, ...["off", "minimal", "low", "medium", "high", "xhigh", "max"].map((level) => ({ value: level, label: level }))]}
+            />
+          </div>
+        </div>
         <div className="flex justify-end gap-2">
           <Button type="button" size="sm" variant="ghost" onClick={() => onOpenChange(false)}>{t("kit.confirm.cancel")}</Button>
           <Button type="submit" size="sm" variant="primary" loading={busy} disabled={!ready || brief.trim() === "" || branchProblem !== null || baseProblem !== null} data-testid={TESTID.agents.delegateSubmit}>

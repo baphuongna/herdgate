@@ -87,19 +87,21 @@ export function WorkerResults({ worker, canAct, onChanged }: Props) {
   };
 
   return (
-    <div className="flex flex-col gap-3" data-testid={TESTID.agents.subResults}>
-      <SegmentedControl<View>
-        size="sm"
-        aria-label={t("agents7.results.title")}
-        value={view}
-        onChange={setView}
-        options={[
-          { value: "results", label: t("agents7.results.title") },
-          { value: "recall", label: t("agents7.results.touched") },
-          { value: "diff", label: t("agents7.results.diff") },
-          { value: "log", label: t("agents7.results.log") },
-        ]}
-      />
+    <div className="flex min-w-0 flex-col gap-3" data-testid={TESTID.agents.subResults}>
+      <div className="min-w-0 max-w-full overflow-x-auto">
+        <SegmentedControl<View>
+          size="sm"
+          aria-label={t("agents7.results.title")}
+          value={view}
+          onChange={setView}
+          options={[
+            { value: "results", label: t("agents7.results.title") },
+            { value: "recall", label: t("agents7.results.touched") },
+            { value: "diff", label: t("agents7.results.diff") },
+            { value: "log", label: t("agents7.results.log") },
+          ]}
+        />
+      </div>
       {error && <p role="alert" className="m-0 text-xs text-(--aui-danger)">{error}</p>}
 
       {view === "results" && (
@@ -139,8 +141,8 @@ export function WorkerResults({ worker, canAct, onChanged }: Props) {
         recall?.mode === "touched" ? (
           <div className="flex flex-col gap-2 text-xs">
             <RecallList label={t("agents7.results.recalled")} files={recall.read} />
-            <RecallList label="modified" files={recall.modified} />
-            <RecallList label="created" files={recall.created} />
+            <RecallList label={t("agents7.results.modified")} files={recall.modified} />
+            <RecallList label={t("agents7.results.created")} files={recall.created} />
             {recall.commits.length > 0 ? (
               <ul className="m-0 list-none p-0">
                 {recall.commits.map((c) => <li key={c.n} className="font-mono"><span className="text-(--aui-muted)">#{c.n}</span> {c.sha?.slice(0, 8) ?? "—"} {c.subject}</li>)}

@@ -170,18 +170,20 @@ function DetailFolds({ worker, workerIds, requestId, fold, setFold, canAct, onCh
   const { t } = useT();
   return (
     <>
-      <SegmentedControl<Fold>
-        size="sm"
-        aria-label={t("ux.evidence.tabs.label")}
-        value={fold}
-        onChange={setFold}
-        options={[
-          { value: "evidence", label: t("ux.evidence.tabs.evidence") },
-          { value: "timeline", label: t("ux.evidence.tabs.timeline") },
-          { value: "handoffs", label: t("ux.delegate.lanes") },
-          { value: "results", label: t("agents7.results.title") },
-        ]}
-      />
+      <div className="min-w-0 max-w-full overflow-x-auto">
+        <SegmentedControl<Fold>
+          size="sm"
+          aria-label={t("ux.evidence.tabs.label")}
+          value={fold}
+          onChange={setFold}
+          options={[
+            { value: "evidence", label: t("ux.evidence.tabs.evidence") },
+            { value: "timeline", label: t("ux.evidence.tabs.timeline") },
+            { value: "handoffs", label: t("ux.delegate.lanes") },
+            { value: "results", label: t("agents7.results.title") },
+          ]}
+        />
+      </div>
       {fold === "evidence"
         ? <EvidencePanel worker={worker} requestId={requestId} current />
         : fold === "timeline"
@@ -219,7 +221,7 @@ export function SubagentDetail({ worker, workerIds, canAct, act, onClose }: Deta
   };
 
   return (
-    <section className="flex flex-col gap-3 rounded-lg border border-(--aui-border) bg-(--aui-surface) p-3" data-testid={TESTID.agents.subDetail} data-worker={worker.id}>
+    <section className="flex min-w-0 flex-col gap-3 rounded-lg border border-(--aui-border) bg-(--aui-surface) p-3" data-testid={TESTID.agents.subDetail} data-worker={worker.id}>
       <DetailHeader worker={worker} onClose={onClose} />
       <DetailFacts worker={worker} outcome={outcome} />
       <div className="flex flex-wrap gap-2">

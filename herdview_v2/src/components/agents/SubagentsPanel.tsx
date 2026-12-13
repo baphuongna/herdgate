@@ -88,7 +88,7 @@ export function SubagentsPanel() {
   return (
     <section className="flex flex-col gap-3" data-testid={TESTID.agents.subagents} aria-label={t("agents5.title")}>
       <p className="m-0 text-xs text-(--aui-muted)">{t("agents5.summary", { total: counts.total, running: counts.running, waiting: counts.waiting, failed: counts.failed })}</p>
-      <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
         <ul className="m-0 p-0">{trees.map((tree) => <Node key={tree.root.id} node={tree.root} depth={0} selected={selected} onPick={setSelected} />)}</ul>
         {picked && <SubagentDetail worker={picked} workerIds={workers.map((worker) => worker.id)} canAct={canAct} act={act} onClose={() => setSelected(null)} />}
       </div>

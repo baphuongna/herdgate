@@ -16,22 +16,20 @@ import { Badge } from "@tavrix/components/badge";
 import { Button } from "@tavrix/components/button";
 import { Dialog } from "@tavrix/components/dialog";
 import { TextField } from "@tavrix/components/text-field";
-import { useMemo, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { TESTID } from "../../../scripts/testids.ts";
-import { hostLabelOf, hosts, useSecondary } from "@/lib/client/hosts";
+import { hostLabelOf, hosts, useHosts, useSecondary } from "@/lib/client/hosts";
 import { useT } from "@/lib/i18n";
 import { TerminalView } from "./TerminalView.tsx";
 
-/** The host list minus the one on screen, each with the panes it currently has. */
+/** The host list minus the one on screen, each with the panes it has. Subscribed to the fleet (`useHosts`), which a
+ *  host's coming online or dropping also changes: a list memoized on the fleet version alone stayed empty for a host
+ *  that connected after the page did (found 14/12/2026 with two real pairings). */
 function useOtherHosts(activeId: string) {
-  return useMemo(
-    () => hosts.list
-      .filter((host) => host.id !== activeId && host.getState().status === "online")
-      .map((host) => ({ host, panes: host.getState().terminals.filter((terminal) => terminal.backend === "tui") })),
-    // hosts.version() is read here so the list is recomputed on every fleet change.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [activeId, hosts.version()],
-  );
+  const fleet = useHosts();
+  return fleet.hosts
+    .filter((host) => host.id !== activeId && host.getState().status === "online")
+    .map((host) => ({ host, panes: host.getState().terminals.filter((terminal) => terminal.backend === "tui") }));
 }
 
 interface PickerProps {
@@ -68,7 +66,7 @@ export function TwoHostPicker({ activeId, open, onOpenChange }: PickerProps) {
     <Dialog open={open} onOpenChange={onOpenChange} title={t("split.twoHosts")} size="sm" closeButton closeLabel={t("common.close")} data-testid={TESTID.shell.splitTwoHosts}>
       <div className="flex flex-col gap-2 text-sm">
         <p className="m-0 text-xs text-(--aui-muted)">{t("split.pickHost")}</p>
-        {others.length === 0 ? <p className="m-0 text-xs text-(--aui-muted)">{t("needsYou.offlineDesc")}</p> : null}
+        {others.length === 0 ? <p className="m-0 text-xs text-(--aui-muted)">{t("split.noOther")}</p> : null}
         <div className="flex flex-wrap gap-1">
           {others.map(({ host }) => (
             <Button key={host.id} size="sm" variant={host.id === chosenId ? "primary" : "secondary"} className="pointer-coarse:min-h-11" onClick={() => setHostId(host.id)}>

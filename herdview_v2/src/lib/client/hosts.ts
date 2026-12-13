@@ -290,6 +290,8 @@ export class Hosts {
   #options: FleetOptions | null = null;
   #offline = false;
   #timers = new Set<ReturnType<typeof setTimeout>>();
+  /** Each host's transport status as the fleet last announced it (see #watch). */
+  #announced = new Map<HostId, SessionState["status"]>();
   /** Hosts that have been online in this page's life: the first one to come online may take the screen. */
   #everOnline = new Set<HostId>();
   /** The user (or the remembered choice) picked the host on screen: no automatic switch after that. */
@@ -364,10 +366,24 @@ export class Hosts {
    * already live. A host the user picked (or the one remembered from the last visit) is never replaced.
    */
   #watch(host: HostSession): void {
-    if (host.state.status !== "online") return;
+    const status = host.state.status;
+    // A host coming online or dropping changes which hosts' panes can be shown, summed or opened beside: the fleet's
+    // listeners hear it once per transition, never per event, so a list read from the fleet stays true (14/12/2026:
+    // ticket 21's two-host picker listed nothing for a host that connected after the page did).
+    const announced = this.#announced.get(host.id) !== status;
+    if (announced) this.#announced.set(host.id, status);
+    if (status !== "online") {
+      if (announced) this.#emit();
+      return;
+    }
     const first = !this.#everOnline.has(host.id);
     this.#everOnline.add(host.id);
-    if (first && !this.#chosen && host.id !== this.#active && !this.#everOnline.has(this.#active)) this.setActive(host.id, false);
+    // `setActive` announces the fleet itself.
+    if (first && !this.#chosen && host.id !== this.#active && !this.#everOnline.has(this.#active)) {
+      this.setActive(host.id, false);
+      return;
+    }
+    if (announced) this.#emit();
   }
 
   /**
