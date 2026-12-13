@@ -171,7 +171,8 @@ const contrastOf = (page, root) => page.eval((sel) => {
   const walker = document.createTreeWalker(rootEl, NodeFilter.SHOW_TEXT);
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     const el = node.parentElement;
-    if (!el || !node.textContent.trim() || el.getClientRects().length === 0 || el.closest("[aria-hidden='true'], .hv-sr-only")) continue;
+    // `data-empty` is the kit Select's placeholder (its label until a value is chosen): a hint, not text to read.
+    if (!el || !node.textContent.trim() || el.getClientRects().length === 0 || el.closest("[aria-hidden='true'], .hv-sr-only, [data-empty]")) continue;
     const style = getComputedStyle(el);
     if (style.visibility === "hidden" || Number(style.opacity) === 0 || el.closest("[disabled]")) continue;
     const bg = backdrop(el);

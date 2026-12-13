@@ -28,7 +28,10 @@ export function Group({ title, hint, children }: { title: string; hint?: string;
   );
 }
 
-/** One horizontal row inside a Group card: label + optional hint on the left, control on the right. */
+/** One row inside a Group card: label + optional hint on the left, control on the right.
+ *  A two-column grid, not `justify-between` with `flex-wrap`: a long hint never pushes the control onto its
+ *  own line, and every control in a card lines up on the same right edge (ticket 17). Under 640 px the
+ *  control sits under the label, full width, right-aligned: three segmented options do not fit beside it. */
 export function SettingRow({
   label,
   hint,
@@ -43,13 +46,13 @@ export function SettingRow({
   return (
     <div
       data-testid={testId}
-      className="flex min-h-14 flex-wrap items-center justify-between gap-3 px-4 py-2.5"
+      className="grid min-h-14 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 px-4 py-2.5 max-sm:grid-cols-1 max-sm:items-start"
     >
-      <div className="min-w-[160px] flex-1">
+      <div className="min-w-0">
         <div className="text-(length:--aui-text-13) font-medium text-(--aui-ink)">{label}</div>
         {hint ? <p className="text-(length:--aui-text-12) text-(--aui-text)">{hint}</p> : null}
       </div>
-      <div className="flex shrink-0 flex-wrap items-center gap-2">{children}</div>
+      <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 max-sm:justify-start">{children}</div>
     </div>
   );
 }
@@ -82,7 +85,7 @@ export function PrefSwitch({
   const [value, setValue] = usePrefState<boolean>(prefKey, fallback);
   const saved = useSaved();
   return (
-    <div className="flex min-h-14 items-center justify-between gap-3 px-4 py-2.5">
+    <div className="flex min-h-14 items-center gap-3 px-4 py-2.5">
       <div className="min-w-0 flex-1">
         <Switch
           label={label}
@@ -96,5 +99,16 @@ export function PrefSwitch({
         />
       </div>
     </div>
+  );
+}
+
+/** A section's own heading on the one long Settings page (ticket 17): its name, one line on what it holds, and the
+ *  anchor the left index and the phone chip bar scroll to. */
+export function SectionHeading({ id, title, desc }: { id: string; title: string; desc: string }) {
+  return (
+    <header data-section-heading={id} className="scroll-mt-4">
+      <h2 className="text-lg font-semibold tracking-tight text-(--aui-ink)">{title}</h2>
+      <p className="mt-1 text-(length:--aui-text-13) text-(--aui-text)">{desc}</p>
+    </header>
   );
 }
