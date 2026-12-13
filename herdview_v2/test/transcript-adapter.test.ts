@@ -4,7 +4,8 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
-import { createTranscript, sessionFilesOf } from "../adapter/transcript.ts";
+import { createTranscript, fitReply, sessionFilesOf } from "../adapter/transcript.ts";
+import type { TranscriptEntry } from "../src/lib/protocol/transcript.ts";
 import { AdapterError } from "../adapter/types.ts";
 
 let base = "";
@@ -95,6 +96,38 @@ describe("transcript.read", () => {
     assert.equal(r.entries.at(-1)!.text, "line 599");
     assert.equal(r.truncated, true);
     assert.equal(r.totalLines, 601);
+  });
+
+  test("a tool's body is fetched apart by id, only for a pane just read; an unknown id is not found", async () => {
+    const file = join(sessions, "body.jsonl");
+    writeFileSync(file, [
+      JSON.stringify({ type: "message", timestamp: "2026-12-13T06:00:00Z", message: { role: "assistant", content: [{ type: "toolCall", id: "c1", name: "bash", arguments: { command: "npm test" } }] } }),
+      JSON.stringify({ type: "message", timestamp: "2026-12-13T06:00:02Z", message: { role: "toolResult", toolCallId: "c1", content: [{ type: "text", text: "1429 tests" }], isError: false, durationMs: 2000 } }),
+    ].join("\n") + "\n");
+    const t = createTranscript({ listAgents: agents([row("wR:p1", file)]), roots });
+    const r = await t.call("transcript.read", { pane: "wR:p1" }) as { entries: TranscriptEntry[] };
+    const tool = r.entries[0];
+    assert.equal(tool.kind, "tool");
+    assert.equal(tool.kind === "tool" && tool.hasBody, true);
+    assert.equal("input" in tool, false, "the list carries no body: the frame on the wire is 256 KiB");
+    const body = await t.call("transcript.entry", { pane: "wR:p1", id: tool.id }) as { input: string; output: string };
+    assert.deepEqual(body, { id: tool.id, input: "command: npm test", output: "1429 tests", truncated: false });
+    await assert.rejects(t.call("transcript.entry", { pane: "wR:p1", id: "t:99" }), code("entry_not_found"));
+    await assert.rejects(t.call("transcript.entry", { pane: "wR:p9", id: tool.id }), code("entry_not_found"), "another pane was never read");
+    await assert.rejects(t.call("transcript.entry", { pane: "wR:p1", id: "/etc/passwd" }), code("invalid_params"));
+  });
+
+  test("a reply over the frame budget drops its OLDEST entries until it fits, and says so", () => {
+    const big = (i: number): TranscriptEntry => ({ kind: "assistant", id: `a:${i}`, text: "x".repeat(10_000), at: null });
+    const entries = Array.from({ length: 40 }, (_, i) => big(i)); // 400 KB
+    const fit = fitReply(entries, 200 * 1024);
+    assert.equal(fit.truncated, true);
+    assert.ok(Buffer.byteLength(JSON.stringify(fit.entries)) <= 200 * 1024, "fits the budget");
+    assert.equal(fit.entries.at(-1)!.id, "a:39", "the newest stay");
+    assert.ok(fit.entries.length >= 20 && fit.entries.length < 40, `kept ${fit.entries.length}`);
+    assert.deepEqual(fitReply(entries.slice(0, 3), 200 * 1024), { entries: entries.slice(0, 3), truncated: false }, "a small list is left whole");
+    // One entry alone over the budget is still returned (it is clipped at the parser, never dropped).
+    assert.deepEqual(fitReply([big(0)], 100), { entries: [big(0)], truncated: false });
   });
 
   test("a half-written last line is dropped, not drawn as garbage", async () => {

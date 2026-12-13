@@ -179,7 +179,7 @@ const app = process.env.HERDVIEW_V2_URL ? null : await startApp({
       if (method === "agents.list") return { online: true, workers: subagentWorkers };
       if (method === "agents.timeline") return timelineTrace;
       if (method === "agent.list") return sessionOn ? { agents: [{ agent: "pi", pane_id: "w1:p1", agent_session: { agent: "pi", kind: "path", source: "herdr:pi", value: sessionFile } }] } : null;
-      if (method === "transcript.read") return transcriptAdapter.call(method, params ?? {});
+      if (method === "transcript.read" || method === "transcript.entry") return transcriptAdapter.call(method, params ?? {});
       if (method === "pane.read") return { text: SAMPLE_TERM };
       if (method === "pane.send_keys" || method === "pane.send_input" || method === "pane.send" || method === "pane.keys" || method === "agent.prompt") {
         sentWrites.push({ backend: "tui", method, params });
@@ -457,6 +457,12 @@ try {
     // The device never named a file: the only transcript.read the adapter saw named the pane.
     const reads = app.tui.rpcCalls.filter((c) => c.method === "transcript.read").map((c) => c.params);
     assert.ok(reads.length >= 1 && reads.every((p) => p.pane === "w1:p1" && !("file" in p) && !("path" in p)), `transcript.read params: ${JSON.stringify(reads)}`);
+    // The body came apart, by id, for the same pane: the list itself never carried input/output (the 256 KiB frame).
+    const bodyCalls = app.tui.rpcCalls.filter((c) => c.method === "transcript.entry").map((c) => c.params);
+    assert.equal(bodyCalls.length, 1, "one entry fetch for the one row opened");
+    assert.deepEqual(Object.keys(bodyCalls[0]).sort(), ["id", "pane"], "the fetch names a pane and an entry id, nothing else");
+    assert.equal(bodyCalls[0].pane, "w1:p1");
+    assert.match(bodyCalls[0].id, /^t:\d+$/, "the id is the adapter's own, not a path");
     await page.eval(() => document.querySelector('[data-testid="workbench-view-terminal"]').click());
     await page.until(() => !document.querySelector('[data-testid="workbench-chat-view"]'), "back to terminal", 5000);
     sessionOn = false;

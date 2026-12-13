@@ -19,17 +19,22 @@ test("ticket 18: a pi session reads as user, assistant and one tool row each, re
     piLine({ role: "assistant", content: [{ type: "toolCall", id: "c2", name: "edit", arguments: { path: "/home/bom/source/herdgate/src/a.ts", oldText: "x\n", newText: "x\ny\nz\n" } }] }),
     // the last call has no result yet: the file is still being written
   ];
-  const { entries, agent } = parseTranscript(lines);
+  const { entries, agent, bodies } = parseTranscript(lines);
   assert.equal(agent, "pi");
   assert.deepEqual(entries.map((e) => e.kind), ["user", "assistant", "tool", "tool"]);
+  assert.deepEqual(entries.map((e) => e.id), ["u:0", "a:1", "t:2", "t:3"], "ids count entries, not results");
   const [user, , pull, edit] = entries;
   assert.equal(user.kind === "user" && user.text, "pull code mới nhánh main về");
   assert.deepEqual(pull, {
-    kind: "tool", name: "bash", summary: "Bash git pull", status: "ok", input: "command: git pull", output: "Already up to date.",
+    kind: "tool", id: "t:2", name: "bash", summary: "Bash git pull", status: "ok", hasBody: true,
     truncated: false, at: "2026-12-13T06:00:01.000Z", durationMs: 120,
   });
+  // The body travels apart from the list (the frame on the wire is 256 KiB; 200 full bodies overflow it).
+  assert.deepEqual(bodies.get("t:2"), { id: "t:2", input: "command: git pull", output: "Already up to date.", truncated: false });
   assert.equal(edit.kind === "tool" && edit.status, "running");
   assert.equal(edit.kind === "tool" && edit.summary, "Edit src/a.ts +2");
+  assert.equal(edit.kind === "tool" && edit.hasBody, true, "a running call still has its input to show");
+  assert.equal(bodies.get("t:3")?.output, null);
   assert.equal(edit.kind === "tool" && edit.durationMs, null);
 });
 
@@ -44,7 +49,7 @@ test("ticket 18: a Claude Code session reads the same way; sidechain turns, syst
     claudeLine("assistant", [{ type: "text", text: "from a subagent" }], "2026-12-13T06:00:05.000Z", { isSidechain: true }),
     JSON.stringify({ type: "api-request", sessionId: "s" }),
   ];
-  const { entries, agent } = parseTranscript(lines);
+  const { entries, agent, bodies } = parseTranscript(lines);
   assert.equal(agent, "claude");
   assert.deepEqual(entries.map((e) => e.kind), ["user", "assistant", "tool", "tool"]);
   const [, speech, edit, bash] = entries;
@@ -54,7 +59,7 @@ test("ticket 18: a Claude Code session reads the same way; sidechain turns, syst
   assert.equal(edit.durationMs, 400);
   assert.equal(bash.summary, "Bash Build the app");
   assert.equal(bash.status, "error");
-  assert.equal(bash.output, "error TS2322");
+  assert.equal(bodies.get(bash.id)?.output, "error TS2322");
 });
 
 test("ticket 18: summaries and diff counts", () => {
@@ -79,8 +84,10 @@ test("ticket 18: long text is clipped and flagged; an unreadable line is skipped
   assert.equal(first.kind === "assistant" && first.text.length <= 4_000, true);
 });
 
-test("ticket 18: the call takes a pane id and a tail, never a path", () => {
+test("ticket 18: the call takes a pane id and a tail, never a path; an entry call takes an id", () => {
   assert.deepEqual(parseTranscriptCall("transcript.read", { pane: "wR:p1" }), { method: "transcript.read", pane: "wR:p1", tail: MAX_TRANSCRIPT_ENTRIES });
+  assert.deepEqual(parseTranscriptCall("transcript.entry", { pane: "wR:p1", id: "t:12" }), { method: "transcript.entry", pane: "wR:p1", id: "t:12" });
+  for (const id of ["t:", "x:1", "../t:1", "t:1 ", 3, undefined]) assert.throws(() => parseTranscriptCall("transcript.entry", { pane: "wR:p1", id }), /must/, String(id));
   assert.deepEqual(parseTranscriptCall("transcript.read", { pane: "wR:p1", tail: 50 }), { method: "transcript.read", pane: "wR:p1", tail: 50 });
   for (const params of [{}, { pane: "/home/bom/.pi/agent/sessions/x.jsonl" }, { pane: "wR:p1", tail: 0 }, { pane: "wR:p1", tail: 10_000 }, { pane: "wR:p1", tail: "50" }]) {
     assert.throws(() => parseTranscriptCall("transcript.read", params), /must/, JSON.stringify(params));

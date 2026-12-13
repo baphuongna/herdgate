@@ -11,7 +11,7 @@
  * + trạng thái + input/output khi mở). Bỏ thinking, ảnh, system, entry meta (model_change, compaction, …).
  * Lời người là chuỗi hệ thống (`<system-reminder>`, `<local-command-…>`) bị bỏ: đó không phải lời người.
  */
-import type { TranscriptEntry, TranscriptTool } from "./transcript.ts";
+import type { TranscriptEntry, TranscriptTool, TranscriptToolBody } from "./transcript.ts";
 
 const MAX_TEXT = 4_000;
 
@@ -148,27 +148,44 @@ function partsOf(line: unknown): Part[] {
   return [];
 }
 
-function toolEntry(call: Part, out: Part | undefined): TranscriptTool {
+function toolEntry(id: string, call: Part, out: Part | undefined): { entry: TranscriptTool; body: TranscriptToolBody } {
   const inp = clip(stringifyInput(call.tool!.input));
   const outC = out ? clip(out.result!.text) : null;
   const status: TranscriptTool["status"] = !out ? "running" : out.result!.isError ? "error" : "ok";
   const byClock = out?.at && call.at ? Date.parse(out.at) - Date.parse(call.at) : null;
   const durationMs = out?.durationMs ?? byClock;
-  return {
-    kind: "tool",
-    name: call.tool!.name,
-    summary: summarizeTool(call.tool!.name, call.tool!.input),
-    status,
+  const body: TranscriptToolBody = {
+    id,
     input: inp?.text ?? null,
     output: outC?.text ?? null,
     truncated: (inp?.truncated ?? false) || (outC?.truncated ?? false),
-    at: call.at,
-    durationMs: durationMs !== null && Number.isFinite(durationMs) && durationMs >= 0 ? durationMs : null,
+  };
+  return {
+    body,
+    entry: {
+      kind: "tool",
+      id,
+      name: call.tool!.name,
+      summary: summarizeTool(call.tool!.name, call.tool!.input),
+      status,
+      hasBody: body.input !== null || body.output !== null,
+      truncated: body.truncated,
+      at: call.at,
+      durationMs: durationMs !== null && Number.isFinite(durationMs) && durationMs >= 0 ? durationMs : null,
+    },
   };
 }
 
+/** Đuôi file → entries (nhẹ, không thân) và thân theo id, để `transcript.entry` trả một mục khi mở. */
+export interface ParsedTranscript {
+  readonly entries: TranscriptEntry[];
+  readonly agent: "pi" | "claude" | null;
+  /** `t:<n>` (tool) → thân; user/assistant đã đủ trong entry. */
+  readonly bodies: ReadonlyMap<string, TranscriptToolBody>;
+}
+
 /** Các dòng JSONL (thứ tự) → entries. Tool call và kết quả ghép theo id; call chưa có kết quả là `running`. */
-export function parseTranscript(lines: readonly string[]): { entries: TranscriptEntry[]; agent: "pi" | "claude" | null } {
+export function parseTranscript(lines: readonly string[]): ParsedTranscript {
   const parts: Part[] = [];
   let sawPi = false, sawClaude = false;
   for (const line of lines) {
@@ -193,14 +210,22 @@ export function parseTranscript(lines: readonly string[]): { entries: Transcript
     }
   }
   const entries: TranscriptEntry[] = [];
+  const bodies = new Map<string, TranscriptToolBody>();
+  let n = 0;
   for (let i = 0; i < parts.length; i++) {
     const q = parts[i];
+    const id = `${q.role === "tool" ? "t" : q.role === "user" ? "u" : "a"}:${n++}`;
     if (q.role === "tool") {
-      if (q.tool) entries.push(toolEntry(q, outs[i]));
-      continue; // toolResult đã ghép
+      if (q.tool) {
+        const { entry, body } = toolEntry(id, q, outs[i]);
+        entries.push(entry);
+        bodies.set(id, body);
+      } else n--; // toolResult đã ghép: không chiếm một id
+      continue;
     }
     const c = clip(q.text ?? "");
-    if (c) entries.push(q.role === "user" ? { kind: "user", text: c.text, at: q.at } : { kind: "assistant", text: c.text, at: q.at });
+    if (c) entries.push(q.role === "user" ? { kind: "user", id, text: c.text, at: q.at } : { kind: "assistant", id, text: c.text, at: q.at });
+    else n--;
   }
-  return { entries, agent: sawPi && !sawClaude ? "pi" : sawClaude && !sawPi ? "claude" : sawPi ? "pi" : sawClaude ? "claude" : null };
+  return { entries, bodies, agent: sawPi && !sawClaude ? "pi" : sawClaude && !sawPi ? "claude" : sawPi ? "pi" : sawClaude ? "claude" : null };
 }
