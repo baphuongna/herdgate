@@ -1,6 +1,6 @@
 # 18 — Chat shows the pane's real conversation
 
-**Status:** ready-for-human: built on branch (0b406d03), not deployed; the owner's look on desktop and phone. **Wave:** 6. **Blocked by:** –. **Blocks:** –.
+**Status:** ready-for-human: built on branch (0b406d03), deployed 2026-12-13 15:50 on main (f73fec03, BUILD_ID hHMKZ1wE); the owner opens Chat on a pi and a Claude Code pane. **Wave:** 6. **Blocked by:** –. **Blocks:** –.
 
 Owner, 2026-12-13: finish the chat feature. Of three levels offered (A — read the real transcript for pi;
 B — A + Claude Code; C — B + a full composer) the recommendation was A + B and the owner took it.
