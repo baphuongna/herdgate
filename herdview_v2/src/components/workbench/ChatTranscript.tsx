@@ -9,9 +9,89 @@
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AgentMark } from "@/components/shell/AgentMark";
-import { Icon, PencilEdit02Icon, File01Icon, CommandLineIcon, Search01Icon, Folder01Icon, Tick02Icon } from "@/screens/app-shell";
+import { Icon, PencilEdit02Icon, File01Icon, CommandLineIcon, Search01Icon, Folder01Icon, Tick02Icon, Image01Icon } from "@/screens/app-shell";
+import { useT } from "@/lib/i18n";
 import type { TranscriptEntry, TranscriptToolBody } from "@/lib/protocol/transcript-read";
 import type { TranscriptState } from "./use-transcript";
+import { TESTID } from "../../../scripts/testids.ts";
+
+export type LoadImage = (id: string, n: number) => Promise<string | null>;
+
+/** The image at full size, over everything: Escape or the backdrop closes, the close button is focused on open. */
+function Lightbox({ src, alt, onClose }: { src: string; alt: string; onClose(): void }) {
+  const { t } = useT();
+  const close = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    close.current?.focus();
+    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); onClose(); } };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [onClose]);
+  return (
+    <div role="dialog" aria-modal="true" aria-label={alt} className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-2 bg-black/80 p-4" onClick={onClose} data-testid={TESTID.workbench.chatLightbox}>
+      <img src={src} alt={alt} className="max-h-[88vh] max-w-[94vw] rounded-(--aui-radius-md) object-contain shadow-lg" onClick={(event) => event.stopPropagation()} />
+      <button ref={close} type="button" className="rounded-(--aui-radius-sm) bg-white/15 px-3 py-1.5 text-(length:--aui-text-12) font-medium text-white hover:bg-white/25 focus-visible:outline-2 focus-visible:outline-(--aui-focus)" onClick={onClose}>
+        {t("chat.image.close")}
+      </button>
+    </div>
+  );
+}
+
+/** One image of an entry: a chip naming it; opened, it fetches the image in chunks and shows it at full size.
+ *  A tool row opens its images as thumbnails (fetched when the row opens); a user line shows chips. */
+function ImageChip({ n, thumbnail, onOpen }: { n: number; thumbnail?: string; onOpen(): void }) {
+  const { t } = useT();
+  const label = t("chat.image.open", { n: n + 1 });
+  if (thumbnail) return <button type="button" aria-label={label} className="max-h-40 max-w-[60%] overflow-hidden rounded-(--aui-radius-sm) border border-(--aui-border) focus-visible:outline-2 focus-visible:outline-(--aui-focus)" onClick={onOpen}><img src={thumbnail} alt={label} className="block max-h-40 object-contain" /></button>;
+  return (
+    <button type="button" aria-label={label} data-testid={TESTID.workbench.chatImage} className="inline-flex min-h-7 items-center gap-1 rounded-full border border-(--aui-border) bg-(--aui-subtle) px-2.5 text-(length:--aui-text-12) text-(--aui-text) hover:bg-(--aui-raise) focus-visible:outline-2 focus-visible:outline-(--aui-focus)" onClick={onOpen}>
+      <Icon icon={Image01Icon} size={14} />
+      <span>{t("chat.image.one")}</span>
+    </button>
+  );
+}
+
+/** The images of one entry (none drawn when `count` is 0). `eager`: fetch now (a tool row just opened); else on click. */
+export function TranscriptImages({ id, count, loadImage, eager }: { id: string; count: number; eager?: boolean; loadImage: LoadImage }) {
+  const { t } = useT();
+  const [urls, setUrls] = useState<(string | null)[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [open, setOpen] = useState<string | null>(null);
+  useEffect(() => {
+    if (!eager || count === 0 || urls.length > 0) return;
+    let alive = true;
+    setBusy(true);
+    void (async () => {
+      const got: (string | null)[] = [];
+      for (let n = 0; n < count; n++) got.push(await loadImage(id, n));
+      if (alive) { setUrls(got); setBusy(false); setFailed(got.some((u) => u === null)); }
+    })();
+    return () => { alive = false; };
+  }, [id, count, eager, loadImage]); // urls is deliberately absent: fetch once per entry
+  if (count === 0) return null;
+  const show = async (n: number) => {
+    const have = urls[n];
+    if (have) { setOpen(have); return; }
+    setBusy(true);
+    const url = await loadImage(id, n);
+    setBusy(false);
+    if (url) { setUrls((prev) => { const next = [...prev]; next[n] = url; return next; }); setOpen(url); }
+    else setFailed(true);
+  };
+  return (
+    <>
+      <div className="flex flex-wrap items-center gap-2">
+        {Array.from({ length: count }, (_, n) => (
+          <ImageChip key={n} n={n} thumbnail={urls[n] ?? undefined} onOpen={() => void show(n)} />
+        ))}
+        {busy ? <span className="text-(length:--aui-text-11) text-(--aui-muted)">{t("chat.image.loading")}</span> : null}
+        {!busy && failed ? <span className="text-(length:--aui-text-11) text-(--aui-muted)">{t("chat.image.failed")}</span> : null}
+      </div>
+      {open ? <Lightbox src={open} alt={t("chat.image.open", { n: urls.indexOf(open) + 1 })} onClose={() => setOpen(null)} /> : null}
+    </>
+  );
+}
 
 const MONO = "font-mono text-(length:--aui-text-12)";
 
@@ -65,16 +145,17 @@ export function Prose({ text }: { text: string }) {
   return <div className="flex flex-col gap-1.5">{blocks}</div>;
 }
 
-export function MessageBubble({ text, mine }: { text: string; mine: boolean }) {
+export function MessageBubble({ text, mine, images }: { text: string; mine: boolean; images?: ReactNode }) {
   return (
     <div
       className={
         mine
-          ? "max-w-[78%] self-end whitespace-pre-wrap break-words rounded-xl rounded-br-sm border border-(--aui-border) bg-(--aui-raise) px-3.5 py-2.5 text-(length:--aui-text-13) text-(--aui-ink)"
-          : "max-w-[92%] text-(length:--aui-text-13) leading-relaxed text-(--aui-ink)"
+          ? "flex max-w-[78%] flex-col gap-2 self-end rounded-xl rounded-br-sm border border-(--aui-border) bg-(--aui-raise) px-3.5 py-2.5 text-(length:--aui-text-13) text-(--aui-ink)"
+          : "flex max-w-[92%] flex-col gap-2 text-(length:--aui-text-13) leading-relaxed text-(--aui-ink)"
       }
     >
-      {mine ? text : <Prose text={text} />}
+      {text ? <div className="whitespace-pre-wrap break-words">{mine ? text : <Prose text={text} />}</div> : null}
+      {images}
     </div>
   );
 }
@@ -88,10 +169,11 @@ function iconFor(name: string) {
 }
 
 /** One tool call: a row that opens to its input and output (fetched by id when opened; the list itself is light). */
-export function ToolRow({ entry, last, loadBody }: {
+export function ToolRow({ entry, last, loadBody, loadImage }: {
   entry: Extract<TranscriptEntry, { kind: "tool" }>;
   last: boolean;
   loadBody: (id: string) => Promise<TranscriptToolBody | null>;
+  loadImage: LoadImage;
 }) {
   const [open, setOpen] = useState(false);
   const [body, setBody] = useState<TranscriptToolBody | null>(null);
@@ -140,7 +222,8 @@ export function ToolRow({ entry, last, loadBody }: {
               {body.output ? <pre className={`m-0 max-h-64 overflow-auto rounded-(--aui-radius-sm) bg-(--aui-page) p-2.5 whitespace-pre-wrap break-words ${entry.status === "error" ? "text-(--aui-danger)" : "text-(--aui-text)"}`}>{body.output}</pre> : null}
               {body.truncated ? <p className="m-0 text-(length:--aui-text-11) text-(--aui-muted)">…</p> : null}
             </>
-          ) : <p className="m-0 text-(--aui-muted)">—</p>}
+          ) : entry.imageCount === 0 ? <p className="m-0 text-(--aui-muted)">—</p> : null}
+          <TranscriptImages id={entry.id} count={entry.imageCount} loadImage={loadImage} eager />
         </div>
       ) : null}
     </div>
@@ -154,14 +237,14 @@ function formatDuration(ms: number): string {
 }
 
 /** Groups consecutive tool calls into one card; user and assistant lines stand alone. */
-export function TranscriptList({ entries, seed, program, loadBody }: { entries: readonly TranscriptEntry[]; seed: string; program: string | null; loadBody: (id: string) => Promise<TranscriptToolBody | null> }) {
+export function TranscriptList({ entries, seed, program, loadBody, loadImage }: { entries: readonly TranscriptEntry[]; seed: string; program: string | null; loadBody: (id: string) => Promise<TranscriptToolBody | null>; loadImage: LoadImage }) {
   const rows: ReactNode[] = [];
   let tools: Extract<TranscriptEntry, { kind: "tool" }>[] = [];
   const flush = (key: string) => {
     if (tools.length === 0) return;
     rows.push(
       <div key={key} data-testid="chat-tool-card" className="overflow-hidden rounded-(--aui-radius-md) border border-(--aui-border) bg-(--aui-surface)">
-        {tools.map((t, i) => <ToolRow key={`${key}:${t.id}`} entry={t} last={i === tools.length - 1} loadBody={loadBody} />)}
+        {tools.map((t, i) => <ToolRow key={`${key}:${t.id}`} entry={t} last={i === tools.length - 1} loadBody={loadBody} loadImage={loadImage} />)}
       </div>,
     );
     tools = [];
@@ -169,7 +252,7 @@ export function TranscriptList({ entries, seed, program, loadBody }: { entries: 
   entries.forEach((e, i) => {
     if (e.kind === "tool") { tools.push(e); return; }
     flush(`tools-${i}`);
-    if (e.kind === "user") rows.push(<MessageBubble key={`u-${i}`} text={e.text} mine />);
+    if (e.kind === "user") rows.push(<MessageBubble key={`u-${i}`} text={e.text} mine images={<TranscriptImages id={e.id} count={e.imageCount} loadImage={loadImage} />} />);
     else {
       rows.push(
         <div key={`a-${i}`} className="flex items-start gap-2.5">

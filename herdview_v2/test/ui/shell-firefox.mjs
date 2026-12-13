@@ -133,6 +133,7 @@ const sessionDir = join(transcriptRoot, "sessions", "--herdgate--");
 mkdirSync(sessionDir, { recursive: true });
 const sessionFile = join(sessionDir, "s.jsonl");
 const sessionLine = (message, timestamp) => JSON.stringify({ type: "message", id: "x", timestamp, message });
+const PNG_1X1 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
 writeFileSync(sessionFile, [
   sessionLine({ role: "user", content: [{ type: "text", text: "pull code mới nhánh main về" }] }, "2026-12-11T11:59:08.579Z"),
   sessionLine({ role: "assistant", content: [{ type: "text", text: "Mình pull ngay. Sau đó **chạy test** rồi làm phần còn tồn đọng." }] }, "2026-12-11T11:59:10.000Z"),
@@ -140,6 +141,9 @@ writeFileSync(sessionFile, [
   sessionLine({ role: "toolResult", toolCallId: "c1", toolName: "bash", content: [{ type: "text", text: "Already up to date." }], isError: false, durationMs: 318 }, "2026-12-11T11:59:11.318Z"),
   sessionLine({ role: "assistant", content: [{ type: "toolCall", id: "c2", name: "edit", arguments: { path: "/home/bom/source/herdgate/src/lib/i18n.ts", oldText: "a\n", newText: "a\nb\nc\nd\n" } }] }, "2026-12-11T11:59:20.000Z"),
   sessionLine({ role: "toolResult", toolCallId: "c2", toolName: "edit", content: [{ type: "text", text: "The file has been updated." }], isError: false, durationMs: 41 }, "2026-12-11T11:59:20.041Z"),
+  // A 1×1 PNG the agent `read` (a screenshot): the row opens to a thumbnail, fetched in chunks by id.
+  sessionLine({ role: "assistant", content: [{ type: "toolCall", id: "c3", name: "read", arguments: { path: "/home/bom/source/herdgate/docs/specs/05-shots/settings-1440-light.png" } }] }, "2026-12-11T11:59:30.000Z"),
+  sessionLine({ role: "toolResult", toolCallId: "c3", toolName: "read", content: [{ type: "image", data: PNG_1X1, mimeType: "image/png" }], isError: false, durationMs: 12 }, "2026-12-11T11:59:30.012Z"),
 ].join("\n") + "\n");
 let sessionOn = false;
 // `now` jumps a minute a call: the fixture flips `agent.list` mid-suite, so the adapter's 3 s cache must never serve the old answer.
@@ -179,7 +183,7 @@ const app = process.env.HERDVIEW_V2_URL ? null : await startApp({
       if (method === "agents.list") return { online: true, workers: subagentWorkers };
       if (method === "agents.timeline") return timelineTrace;
       if (method === "agent.list") return sessionOn ? { agents: [{ agent: "pi", pane_id: "w1:p1", agent_session: { agent: "pi", kind: "path", source: "herdr:pi", value: sessionFile } }] } : null;
-      if (method === "transcript.read" || method === "transcript.entry") return transcriptAdapter.call(method, params ?? {});
+      if (method === "transcript.read" || method === "transcript.entry" || method === "transcript.image") return transcriptAdapter.call(method, params ?? {});
       if (method === "pane.read") return { text: SAMPLE_TERM };
       if (method === "pane.send_keys" || method === "pane.send_input" || method === "pane.send" || method === "pane.keys" || method === "agent.prompt") {
         sentWrites.push({ backend: "tui", method, params });
@@ -447,7 +451,7 @@ try {
     assert.match(view.text, /Mình pull ngay/, "the assistant's prose is drawn");
     assert.match(view.text, /chạy test/, "inline **bold** lost its markers");
     assert.equal(view.cards, 1, "consecutive tool calls share one card");
-    assert.deepEqual(view.rows, ["Bash git pull --ff-only 318ms", "Edit lib/i18n.ts +3 41ms"], "one row per call: summary, diff, duration");
+    assert.deepEqual(view.rows, ["Bash git pull --ff-only 318ms", "Edit lib/i18n.ts +3 41ms", "Read 05-shots/settings-1440-light.png 12ms"], "one row per call: summary, diff, duration");
     assert.ok(!/agents\.timeline|No transcript|no agent session/i.test(view.text), "no fallback text while the file answers");
     // A row opens to its input and output; the transcript did not need `agents.timeline` for this pane.
     await page.eval(() => document.querySelector('[data-testid="chat-tool-card"] button[aria-expanded]').click());
@@ -463,6 +467,25 @@ try {
     assert.deepEqual(Object.keys(bodyCalls[0]).sort(), ["id", "pane"], "the fetch names a pane and an entry id, nothing else");
     assert.equal(bodyCalls[0].pane, "w1:p1");
     assert.match(bodyCalls[0].id, /^t:\d+$/, "the id is the adapter's own, not a path");
+    await shot(page, "home-chat-transcript-1440-dark.png");
+    // A tool that read an image: the row opens to a thumbnail, fetched by id in chunks (the list carried only a count).
+    const row = await page.eval(() => [...document.querySelectorAll('[data-testid="chat-tool-card"] button[aria-expanded]')].map((el) => el.innerText.trim().replace(/\s+/g, " ")));
+    assert.match(row.at(-1), /^Read 05-shots\/settings-1440-light\.png 12ms/, `the Read row is drawn: ${JSON.stringify(row)}`);
+    const before = app.tui.rpcCalls.filter((c) => c.method === "transcript.image").length;
+    assert.equal(before, 0, "nothing fetched an image before the row opened: the list carried only the count");
+    await page.eval(() => [...document.querySelectorAll('[data-testid="chat-tool-card"] button[aria-expanded]')].at(-1).click());
+    await page.until(() => !!document.querySelector('[data-testid="workbench-chat-view"] button[aria-label="Open image 1"] img'), "thumbnail drawn", 5000);
+    const img = await page.eval(() => { const i = document.querySelector('[data-testid="workbench-chat-view"] button[aria-label="Open image 1"] img'); return { src: i.src.slice(0, 5), w: i.naturalWidth, h: i.naturalHeight }; });
+    assert.deepEqual(img, { src: "data:", w: 1, h: 1 }, "the thumbnail is a data URL assembled from the chunks, decoded (1×1), and the list never carried it");
+    const imageCalls = app.tui.rpcCalls.filter((c) => c.method === "transcript.image").map((c) => c.params);
+    assert.ok(imageCalls.length >= 1, "chunks were fetched");
+    assert.ok(imageCalls.every((p) => Object.keys(p).sort().join() === "id,n,offset,pane" && p.pane === "w1:p1" && p.offset % 4 === 0), `every chunk names a pane, an entry id, an image number and a 4-aligned offset: ${JSON.stringify(imageCalls)}`);
+    assert.ok(imageCalls.every((p) => /^t:\d+$/.test(p.id)), "ids are the adapter's own, not paths");
+    await page.eval(() => document.querySelector('[data-testid="workbench-chat-view"] button[aria-label="Open image 1"]').click());
+    await page.until(() => !!document.querySelector('[data-testid="workbench-chat-lightbox"] img'), "lightbox open", 3000);
+    await shot(page, "home-chat-lightbox-1440-dark.png");
+    await page.key("\uE00C");
+    await page.until(() => !document.querySelector('[data-testid="workbench-chat-lightbox"]'), "lightbox closed on Escape", 3000);
     await page.eval(() => document.querySelector('[data-testid="workbench-view-terminal"]').click());
     await page.until(() => !document.querySelector('[data-testid="workbench-chat-view"]'), "back to terminal", 5000);
     sessionOn = false;

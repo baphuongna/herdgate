@@ -11,15 +11,19 @@
  * Chỉ host cục bộ: `agent.list` của Herdr 0.9.5 không trả `agent_session` cho pane ở máy SSH — trả
  * `transcript_unavailable` và Chat view nói vậy.
  *
+ * `transcript.image { pane, id, n, offset }`: một đoạn base64 của ảnh thứ n trong mục `id`. Id là byte offset
+ * của dòng đầu mục trong file, nên adapter đọc lại đúng một cửa sổ từ đó — không giữ ảnh trong RAM, qua cùng
+ * hàng rào. Ảnh lớn hơn 8 MB (base64) không đếm; một mục tối đa 16 ảnh.
+ *
  * Lỗi luôn là AdapterError có code: invalid_params · transcript_unavailable (Herdr không biết pane, pane
  * không phải agent, hay host từ chối) · transcript_forbidden (file ngoài thư mục phiên) · transcript_not_found
- * · transcript_too_large · transcript_failed.
+ * · entry_not_found · image_not_found · transcript_failed.
  */
 import { open, realpath, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname } from "node:path";
-import { parseTranscript, type ParsedTranscript } from "../src/lib/protocol/transcript-parse.ts";
-import { MAX_TRANSCRIPT_REPLY_BYTES, MAX_TRANSCRIPT_TAIL_BYTES, parseTranscriptCall, TranscriptParamError, type TranscriptEntry, type TranscriptResult, type TranscriptToolBody } from "../src/lib/protocol/transcript.ts";
+import { findEntryImages, parseTranscript, type ParsedTranscript } from "../src/lib/protocol/transcript-parse.ts";
+import { MAX_TRANSCRIPT_IMAGE_CHUNK, MAX_TRANSCRIPT_REPLY_BYTES, MAX_TRANSCRIPT_TAIL_BYTES, parseTranscriptCall, TranscriptParamError, type TranscriptEntry, type TranscriptImageChunk, type TranscriptResult, type TranscriptToolBody } from "../src/lib/protocol/transcript.ts";
 import { AdapterError } from "./types.ts";
 
 const LIST_TTL_MS = 3_000;
@@ -95,19 +99,33 @@ async function readTail(file: string, agent: string | null, tail: number): Promi
       if (bytesRead === 0) break;
       read += bytesRead;
     }
-    const text = buffer.subarray(0, read).toString("utf8");
-    // A partial first line (we started mid-file) is dropped; so is a partial last line (the agent is writing).
-    const lines = text.split("\n");
-    if (from > 0) lines.shift();
-    if (!text.endsWith("\n")) lines.pop();
+    let text = buffer.subarray(0, read).toString("utf8");
+    // A partial first line (we started mid-file) is dropped; so is a partial last line (the agent is writing,
+    // by the parser). Ids are byte offsets in the FILE, so `base` is where `text` starts.
+    let base = from;
+    if (from > 0) {
+      const nl = text.indexOf("\n");
+      base = from + Buffer.byteLength(text.slice(0, nl + 1));
+      text = text.slice(nl + 1);
+    }
     const totalLines = await countLines(handle, info.size);
-    const parsed: ParsedTranscript = parseTranscript(lines.slice(-tail * 3));
+    // Keep the last `tail * 3` lines (an entry is ≤ 3 lines); `base` follows the cut, in BYTES.
+    const kept = keepLast(text, tail * 3);
+    if (kept.length !== text.length) base += Buffer.byteLength(text.slice(0, text.length - kept.length));
+    const parsed: ParsedTranscript = parseTranscript(kept, base);
     const last = parsed.entries.slice(-tail);
     const fit = fitReply(last, MAX_TRANSCRIPT_REPLY_BYTES);
     return { result: { agent, entries: fit.entries, truncated: from > 0 || parsed.entries.length > tail || fit.truncated, totalLines }, bodies: parsed.bodies };
   } finally {
     await handle.close();
   }
+}
+
+/** Chỉ `n` dòng cuối (mỗi mục ≤ 3 dòng: call, result, …); cắt tại ranh giới dòng. */
+function keepLast(text: string, n: number): string {
+  let seen = 0, i = text.length - 1;
+  for (; i >= 0 && seen <= n; i--) if (text.charCodeAt(i) === 10) seen++;
+  return i < 0 ? text : text.slice(i + 2);
 }
 
 async function countLines(handle: Awaited<ReturnType<typeof open>>, size: number): Promise<number> {
@@ -150,6 +168,24 @@ export function createTranscript({ listAgents, roots = sessionRoots, now = Date.
       if (error instanceof TranscriptParamError) throw new AdapterError(error.code, error.message);
       throw error;
     }
+    const { file: real, agent } = await resolveFile(pane);
+    try {
+      const { result, bodies: kept } = await readTail(real, agent, tail);
+      bodies.delete(pane);
+      bodies.set(pane, { at: now(), bodies: kept });
+      while (bodies.size > BODIES_MAX) bodies.delete(bodies.keys().next().value!);
+      log(`transcript: read ${result.entries.length} entries of ${pane} (${result.totalLines} lines)`);
+      return result;
+    } catch (error) {
+      if (error instanceof AdapterError) throw error;
+      if (errnoOf(error) === "EACCES" || errnoOf(error) === "EPERM") throw new AdapterError("transcript_forbidden", "The host user cannot open the session file");
+      log(`transcript: read failed: ${error instanceof Error ? error.message : String(error)}`);
+      throw new AdapterError("transcript_failed", "The session file could not be read");
+    }
+  }
+
+  /** Hàng rào: file của `pane` do Herdr đặt tên, realpath nằm dưới một thư mục phiên. `read` và `image` cùng đi qua đây. */
+  async function resolveFile(pane: string): Promise<{ file: string; agent: string | null }> {
     const known = await sessions();
     const session = known.get(pane);
     if (!session) throw new AdapterError("transcript_unavailable", "That pane has no agent session on this host");
@@ -166,18 +202,51 @@ export function createTranscript({ listAgents, roots = sessionRoots, now = Date.
     const rootPaths = await Promise.all(roots().map((root) => realpath(root).catch(() => null)));
     const underRoot = folder !== null && rootPaths.some((root) => root !== null && (folder === root || folder.startsWith(`${root}/`)));
     if (!underRoot) throw new AdapterError("transcript_forbidden", "That session file is not under a session folder");
+    return { file: real, agent: session.agent };
+  }
+
+  /**
+   * Một đoạn của ảnh thứ `n` của mục `id`: đọc từ offset của mục ấy (id) một cửa sổ, tìm ảnh, cắt chuỗi base64.
+   * Không giữ ảnh trong RAM — mỗi lần hỏi là một lần đọc đúng đoạn cần, qua cùng hàng rào với `read`.
+   */
+  const IMAGE_WINDOW_BYTES = 4 * 1024 * 1024;
+  async function image(params: Record<string, unknown>): Promise<TranscriptImageChunk> {
+    let call: Extract<ReturnType<typeof parseTranscriptCall>, { method: "transcript.image" }>;
     try {
-      const { result, bodies: kept } = await readTail(real, session.agent, tail);
-      bodies.delete(pane);
-      bodies.set(pane, { at: now(), bodies: kept });
-      while (bodies.size > BODIES_MAX) bodies.delete(bodies.keys().next().value!);
-      log(`transcript: read ${result.entries.length} entries of ${pane} (${result.totalLines} lines)`);
-      return result;
+      const parsed = parseTranscriptCall("transcript.image", params);
+      if (parsed.method !== "transcript.image") throw new TranscriptParamError("not an image call");
+      call = parsed;
+    } catch (error) {
+      if (error instanceof TranscriptParamError) throw new AdapterError(error.code, error.message);
+      throw error;
+    }
+    const { file } = await resolveFile(call.pane);
+    const start = Number(call.id.slice(2));
+    const handle = await open(file, "r");
+    try {
+      const info = await handle.stat();
+      if (start >= info.size) throw new AdapterError("image_not_found", "That entry is no longer in the session file");
+      const length = Math.min(IMAGE_WINDOW_BYTES, info.size - start);
+      const buffer = Buffer.alloc(length);
+      let read = 0;
+      while (read < length) {
+        const { bytesRead } = await handle.read(buffer, read, length - read, start + read);
+        if (bytesRead === 0) break;
+        read += bytesRead;
+      }
+      const images = findEntryImages(call.id, buffer.subarray(0, read).toString("utf8"));
+      const found = images[call.n];
+      if (!found) throw new AdapterError("image_not_found", "That entry has no such image");
+      const end = Math.min(found.data.length, call.offset + MAX_TRANSCRIPT_IMAGE_CHUNK);
+      return { id: call.id, n: call.n, mime: found.mime, size: found.data.length, offset: call.offset, data: found.data.slice(call.offset, end), next: end < found.data.length ? end : null };
     } catch (error) {
       if (error instanceof AdapterError) throw error;
+      if (errnoOf(error) === "ENOENT") throw new AdapterError("transcript_not_found", "The session file is gone");
       if (errnoOf(error) === "EACCES" || errnoOf(error) === "EPERM") throw new AdapterError("transcript_forbidden", "The host user cannot open the session file");
-      log(`transcript: read failed: ${error instanceof Error ? error.message : String(error)}`);
+      log(`transcript: image failed: ${error instanceof Error ? error.message : String(error)}`);
       throw new AdapterError("transcript_failed", "The session file could not be read");
+    } finally {
+      await handle.close();
     }
   }
 
@@ -202,6 +271,7 @@ export function createTranscript({ listAgents, roots = sessionRoots, now = Date.
     async call(method: string, params: Record<string, unknown>): Promise<unknown> {
       if (method === "transcript.read") return read(params);
       if (method === "transcript.entry") return entry(params);
+      if (method === "transcript.image") return image(params);
       throw new AdapterError("unknown_method", method);
     },
   };

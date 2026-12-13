@@ -342,14 +342,18 @@ export function scanKitUsage(appRoot = DEFAULT_ROOT) {
  *   (measured 5525): `ChatTranscript` (prose, bubbles, foldable tool rows), `use-transcript` (read, follow the
  *   agent settling, poll while a tool runs), the view's two-source body. The protocol and adapter are outside
  *   `src/components` and count in the total only.
+ * - Kit-first ticket 18, images (a `Read` of a screenshot is a tool row with an image, served in chunks by id):
+ *   `workbench` `maxLines` 5650 -> 5950 (measured 5654; +5%, rounded up to 50): `TranscriptImages` (chips,
+ *   thumbnails, a lightbox) in `ChatTranscript`, `imageOf` in `use-transcript` (object URLs, revoked on unmount).
+ *   No new dependency: one icon copied into the kit's stroke set. Total 16150 -> 16450 by the same 300.
  */
 export const THRESHOLDS = {
   maxTavrixScreens: 0,
   allowedForkedScreens: ["app-shell"],
   minDistinctTavrixComponents: 22,
-  maxTotalHandWrittenLines: 16150,
+  maxTotalHandWrittenLines: 16450,
   views: {
-    workbench: { minTavrixComponents: 9, minKitImports: 76, maxLines: 5650 },
+    workbench: { minTavrixComponents: 9, minKitImports: 76, maxLines: 5950 },
     "needs-you": { minTavrixComponents: 3, minKitImports: 6, maxLines: 750 },
     activity: { minTavrixComponents: 10, minKitImports: 38, maxLines: 2050 },
     machines: { minTavrixComponents: 10, minKitImports: 49, maxLines: 2800 },

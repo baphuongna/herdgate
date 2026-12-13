@@ -70,6 +70,34 @@ A reply over 200 KB drops its oldest entries and says `truncated`. Measured on t
 75 KB. Two adapter tests (body by id for a pane just read only; `fitReply` keeps the newest), the parser test
 checks ids and that the body is apart, the `shell` step checks the fetch names a pane and an id and nothing else.
 
+### 2026-12-13 — images, and what the performance probe measured (c0a807c0)
+
+The owner asked to check performance and image display of both the terminal and the chat. Findings and what was done:
+
+**Terminal** (`test/ui/_probe-perf.mjs`, real Herdr fixture, Firefox): key → echo median 27 ms (p90 39, n = 8);
+`seq 1 5000` drawn in ~100 ms with no long task; 3 s idle: 0 DOM mutations, 0 style recalcs, 0 layouts; a wheel notch
+into Herdr's scrollback draws in 191 ms and back to live in 82 ms. The pane sleeps when nothing arrives. Images in the
+terminal: none — xterm's DOM renderer has no image addon and Herdr forwards no sixel/kitty APC; such bytes are dropped,
+not drawn (not an error). Not changed here.
+
+**Chat — images were dropped silently.** In the owner's Claude session: 60 PNGs (12–526 KB base64, 1440×900 mostly),
+all in `Read` tool results, lines up to 1 MB. Done (the owner picked "lazy, two tiers"):
+- ids are the byte offset of an entry's first line (`t:41795815`): stable across reads of a file that only grows, so an
+  open row survives the 4 s poll, and the address `transcript.image` reads from.
+- `transcript.image { pane, id, n, offset }` → one base64 chunk ≤ 128 KiB (`{ mime, size, offset, data, next }`), read
+  from the entry's offset through the same fence (`resolveFile`), nothing kept in RAM; types png/jpeg/gif/webp; an
+  image over 8 MB or an entry over 16 images is not counted.
+- client: chunks joined into a `data:` URL — the source both the operator's and the export's CSP already allow for
+  `<img>`, so no policy was loosened. A tool row with images opens to thumbnails (fetched on open); a user line shows
+  chips; a click opens a lightbox (`role="dialog"`, Escape closes).
+- measured (`test/ui/_probe-chat-perf.mjs`, 200 entries + 10 real 1440×900 shots): open 185 ms with 0 long tasks
+  (2287 DOM nodes); one thumbnail decoded and painted 64 ms; ten 261 ms (29 ms each), 0 long tasks; the real session:
+  read 200 entries 178 ms, the largest image 2 chunks 44 ms, ~30 ms an image.
+- tests: parser (offset ids, image counting for pi and Claude, svg and orphans not counted, `findEntryImages` lazy and
+  not misled), adapter (chunks, `image_not_found`, invalid n/offset, the fence on images, ids stay byte offsets after
+  the tail cut — a bug the probe caught), `shell` (row → thumbnail → lightbox → Escape; every chunk names pane, id, n
+  and a 4-aligned offset). `test/csp.test.ts` read v1's operator; it reads this app's now.
+
 ## Open
 
 - **SSH machines**: the session file lives on the far machine and `agent.list` names none for a remote pane, so

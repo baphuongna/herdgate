@@ -5,7 +5,8 @@ import { BASE_CSP } from "../server/csp-base.ts";
 import { APP_CSP, cspFor, inlineScriptHashes, scriptHash } from "../server/csp.ts";
 
 test("BASE_CSP is the operator build's policy, byte for byte", () => {
-  const source = readFileSync(new URL("../../herdview/server/operator.ts", import.meta.url), "utf8");
+  // This app's operator, not v1's: the policy served must be the one defined here, byte for byte.
+  const source = readFileSync(new URL("../server/operator.ts", import.meta.url), "utf8");
   assert.ok(source.includes(`"content-security-policy", ${JSON.stringify(BASE_CSP)}`));
 });
 
