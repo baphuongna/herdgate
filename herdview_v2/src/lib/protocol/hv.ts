@@ -24,6 +24,7 @@ import { MILESTONE_READ_METHODS } from "./milestones.ts";
 import { SERIES_READ_METHODS } from "./series.ts";
 import { GIT_READ_METHODS, GIT_WRITE_METHODS } from "./git.ts";
 import { FS_METHODS } from "./fs.ts";
+import { TRANSCRIPT_METHODS } from "./transcript.ts";
 import { SUBAGENT_READ_METHODS, SUBAGENT_WRITE_METHODS } from "./subagents.ts";
 import { HERDR_MACHINE_METHOD } from "./herdr-machines.ts";
 
@@ -165,6 +166,8 @@ export const TUI_WRITE_METHODS = [
   ...GIT_WRITE_METHODS,
   // Đợt 7: tab Files — đọc cũng cần `act` (worktree có thể chứa .env/khoá; xem protocol/fs.ts).
   ...FS_METHODS,
+  // Ticket 18: transcript của agent — đọc cũng cần `act` (một phiên có thể chứa secret; xem protocol/transcript.ts).
+  ...TRANSCRIPT_METHODS,
 ] as const;
 export type TuiMethod = (typeof TUI_READ_METHODS)[number] | (typeof TUI_WRITE_METHODS)[number];
 

@@ -4,10 +4,13 @@
 //   FIREFOX_BIN=/usr/bin/firefox node test/ui/shell-firefox.mjs
 // Shots saved to docs/specs/2026-12-12-herdview-v2-kit-first/tickets/01-shots/.
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { firefox, PRESETS } from "./firefox.mjs";
 import { bytesOf, startApp } from "../helpers.ts";
+import { createTranscript } from "../../adapter/transcript.ts";
 
 const snapshot = {
   focused_pane_id: "w1:p1",
@@ -122,6 +125,27 @@ const SAMPLE_TERM = renderSampleTerm(100);
 const attachOpens = [];
 const sentWrites = [];
 
+// Ticket 18: a real session file (pi's shape) under a temp session root, named by the fake `agent.list` for w1:p1
+// and read through the REAL transcript adapter (the fence included). `sessionOn` flips the fake between
+// "no session" (the worker timeline case) and this file.
+const transcriptRoot = mkdtempSync(join(tmpdir(), "hv-shell-tr-"));
+const sessionDir = join(transcriptRoot, "sessions", "--herdgate--");
+mkdirSync(sessionDir, { recursive: true });
+const sessionFile = join(sessionDir, "s.jsonl");
+const sessionLine = (message, timestamp) => JSON.stringify({ type: "message", id: "x", timestamp, message });
+writeFileSync(sessionFile, [
+  sessionLine({ role: "user", content: [{ type: "text", text: "pull code mới nhánh main về" }] }, "2026-12-11T11:59:08.579Z"),
+  sessionLine({ role: "assistant", content: [{ type: "text", text: "Mình pull ngay. Sau đó **chạy test** rồi làm phần còn tồn đọng." }] }, "2026-12-11T11:59:10.000Z"),
+  sessionLine({ role: "assistant", content: [{ type: "toolCall", id: "c1", name: "bash", arguments: { command: "git pull --ff-only" } }] }, "2026-12-11T11:59:11.000Z"),
+  sessionLine({ role: "toolResult", toolCallId: "c1", toolName: "bash", content: [{ type: "text", text: "Already up to date." }], isError: false, durationMs: 318 }, "2026-12-11T11:59:11.318Z"),
+  sessionLine({ role: "assistant", content: [{ type: "toolCall", id: "c2", name: "edit", arguments: { path: "/home/bom/source/herdgate/src/lib/i18n.ts", oldText: "a\n", newText: "a\nb\nc\nd\n" } }] }, "2026-12-11T11:59:20.000Z"),
+  sessionLine({ role: "toolResult", toolCallId: "c2", toolName: "edit", content: [{ type: "text", text: "The file has been updated." }], isError: false, durationMs: 41 }, "2026-12-11T11:59:20.041Z"),
+].join("\n") + "\n");
+let sessionOn = false;
+// `now` jumps a minute a call: the fixture flips `agent.list` mid-suite, so the adapter's 3 s cache must never serve the old answer.
+let fakeNow = 0;
+const transcriptAdapter = createTranscript({ listAgents: async () => ({ agents: sessionOn ? [{ agent: "pi", pane_id: "w1:p1", agent_session: { agent: "pi", kind: "path", source: "herdr:pi", value: sessionFile } }] : [] }), roots: () => [join(transcriptRoot, "sessions")], now: () => (fakeNow += 60_000) });
+
 const app = process.env.HERDVIEW_V2_URL ? null : await startApp({
   fixture: "fake",
   seed: (hc) => {
@@ -154,6 +178,8 @@ const app = process.env.HERDVIEW_V2_URL ? null : await startApp({
       if (method === "session.snapshot") return { snapshot };
       if (method === "agents.list") return { online: true, workers: subagentWorkers };
       if (method === "agents.timeline") return timelineTrace;
+      if (method === "agent.list") return sessionOn ? { agents: [{ agent: "pi", pane_id: "w1:p1", agent_session: { agent: "pi", kind: "path", source: "herdr:pi", value: sessionFile } }] } : null;
+      if (method === "transcript.read") return transcriptAdapter.call(method, params ?? {});
       if (method === "pane.read") return { text: SAMPLE_TERM };
       if (method === "pane.send_keys" || method === "pane.send_input" || method === "pane.send" || method === "pane.keys" || method === "agent.prompt") {
         sentWrites.push({ backend: "tui", method, params });
@@ -400,6 +426,40 @@ try {
     await page.until(() => !document.querySelector('[data-testid="workbench-chat-view"]'), "back to terminal", 5000);
     const mountsAfter = await page.eval(() => document.querySelector('[data-testid="workbench-pane-terminal"]')?.dataset.mount);
     assert.equal(mountsAfter, mountsBefore, "Terminal ⇄ Chat did not remount xterm");
+  });
+
+  await step("ticket 18: Chat view draws the pane's real session file through the adapter fence; a tool row opens to input and output", async () => {
+    sessionOn = true;
+    await page.eval(() => document.querySelector('[data-testid="workbench-view-chat"]').click());
+    await page.until(() => !!document.querySelector('[data-testid="workbench-chat-view"]'), "chat view", 5000);
+    await page.until(() => document.querySelector('[data-testid="workbench-chat-view"]')?.dataset.transcript === "ready", "transcript read", 8000);
+    await delay(300);
+    const view = await page.eval(() => {
+      const v = document.querySelector('[data-testid="workbench-chat-view"]');
+      return {
+        bubbles: [...v.querySelectorAll(".self-end")].map((el) => el.textContent.trim()),
+        cards: v.querySelectorAll('[data-testid="chat-tool-card"]').length,
+        rows: [...v.querySelectorAll('[data-testid="chat-tool-card"] button[aria-expanded]')].map((el) => el.innerText.trim().replace(/\s+/g, " ")),
+        text: v.innerText,
+      };
+    });
+    assert.deepEqual(view.bubbles, ["pull code mới nhánh main về"], "the user's line is a bubble on the right");
+    assert.match(view.text, /Mình pull ngay/, "the assistant's prose is drawn");
+    assert.match(view.text, /chạy test/, "inline **bold** lost its markers");
+    assert.equal(view.cards, 1, "consecutive tool calls share one card");
+    assert.deepEqual(view.rows, ["Bash git pull --ff-only 318ms", "Edit lib/i18n.ts +3 41ms"], "one row per call: summary, diff, duration");
+    assert.ok(!/agents\.timeline|No transcript|no agent session/i.test(view.text), "no fallback text while the file answers");
+    // A row opens to its input and output; the transcript did not need `agents.timeline` for this pane.
+    await page.eval(() => document.querySelector('[data-testid="chat-tool-card"] button[aria-expanded]').click());
+    await page.until(() => document.querySelector('[data-testid="workbench-chat-view"] pre')?.textContent?.includes("git pull --ff-only"), "tool input shown", 3000);
+    assert.match(await page.eval(() => document.querySelector('[data-testid="workbench-chat-view"]').innerText), /Already up to date\./, "tool output shown");
+    await shot(page, "home-chat-transcript-1440-dark.png");
+    // The device never named a file: the only transcript.read the adapter saw named the pane.
+    const reads = app.tui.rpcCalls.filter((c) => c.method === "transcript.read").map((c) => c.params);
+    assert.ok(reads.length >= 1 && reads.every((p) => p.pane === "w1:p1" && !("file" in p) && !("path" in p)), `transcript.read params: ${JSON.stringify(reads)}`);
+    await page.eval(() => document.querySelector('[data-testid="workbench-view-terminal"]').click());
+    await page.until(() => !document.querySelector('[data-testid="workbench-chat-view"]'), "back to terminal", 5000);
+    sessionOn = false;
   });
 
   await step("inline Shell / Text / Key composer sends to the pane", async () => {

@@ -1,0 +1,70 @@
+# 18 — Chat shows the pane's real conversation
+
+**Status:** ready-for-human: built on branch (0b406d03), not deployed; the owner's look on desktop and phone. **Wave:** 6. **Blocked by:** –. **Blocks:** –.
+
+Owner, 2026-12-13: finish the chat feature. Of three levels offered (A — read the real transcript for pi;
+B — A + Claude Code; C — B + a full composer) the recommendation was A + B and the owner took it.
+
+## Finding
+
+The Chat view (`WorkbenchChatView`, ticket 01 K11) drew a conversation only for a pane that matched a Herdgate
+Agents worker (`agents.timeline`: tool name + duration). For a plain pi or Claude Code pane — most panes — it
+said "no transcript" and offered Peek screen. Ticket 01's Comments recorded the cause: "a structured chat
+transcript for arbitrary panes: left out, herdview does not have it".
+
+It does. `agent.list` (Herdr 0.9.5) returns, per pane, `agent_session{ source, agent, kind: "path", value }` where
+`value` is the session file: pi `~/.pi/agent/sessions/<dir>/<time>_<id>.jsonl`, Claude Code
+`~/.claude/projects/<dir>/<session>.jsonl`. Measured on the owner's own files: a pi session of 32 776 lines
+(386 user · 15 423 assistant · 16 344 toolResult entries), a Claude Code session of 966 user · 1 799 assistant,
+every tool call with its arguments and result. The adapter already had the pattern for a host-local read
+(`git.*`, `fs.*`): the device names a thing Herdr listed, the adapter does the work on the host.
+
+## Fix
+
+- **Protocol** (`src/lib/protocol/transcript.ts`): one method `transcript.read { pane, tail }`, scope `act` (a
+  session can hold secrets, as a worktree can). The device never sends a path.
+- **Parser** (`transcript-parse.ts`, pure): JSONL lines → `TranscriptEntry[]`: `user`, `assistant`, `tool`
+  `{ name, summary, status ok|error|running, input, output, durationMs }`. Reads pi (`type: "message"`,
+  `message.role`, `toolCallId` on the toolResult message) and Claude Code (`type: "assistant"|"user"`,
+  `tool_use` / `tool_result` by `tool_use_id`, `isSidechain` skipped). Left out: thinking, images, meta entries,
+  and a user turn that is a system string (`<system-reminder>`, `<local-command-…>`).
+- **Adapter** (`adapter/transcript.ts`): asks Herdr `agent.list` (remembered 3 s), finds the pane, and reads only
+  that file — from the end, at most 4 MiB — only if its folder is under a session root (`~/.pi/agent/sessions`,
+  `~/.claude/projects`, codex, opencode, gemini; the realpath, so a symlink out is refused). A half-written last
+  line is dropped. Codes: `transcript_unavailable` (no session for the pane: a plain shell, an SSH machine),
+  `transcript_forbidden`, `transcript_not_found`, `transcript_failed`. Wired in `tui-backend.ts` beside `fs.*`.
+- **Client** (`use-transcript.ts`): reads when the view opens and whenever the agent's state leaves `working`
+  (a turn ended, the file grew); polls every 4 s while the last call is still `running`. `transcript-read.ts`
+  checks the answer's shape.
+- **View** (`ChatTranscript.tsx` + the view): a user line is a bubble on the right; assistant text sits under the
+  agent's mark with `code`, **bold** and `- ` bullets (no HTML, no links, no dependency); consecutive tool calls
+  share one card, each a row that opens to its input and output; the view follows the newest line unless the
+  reader scrolled up. The waiting-question card, the composer and the sent-from-here log are as before; the
+  Herdgate Agents worker's `agents.timeline` rows stay as the second source when there is no session file.
+
+## Acceptance
+
+- [x] `test/transcript.test.ts` 5 tests: pi and Claude Code fixtures → the same entries; results joined to calls;
+      a call without a result is `running`; summaries and diff counts (`Edit src/a.ts +2`, `Bash <description>`,
+      `Read b/README.md`); long text clipped; the call takes a pane id and never a path.
+- [x] `test/transcript-adapter.test.ts` 6 tests: reads the file Herdr named (pi and Claude); unknown pane →
+      `transcript_unavailable`; a file outside the session folders → `transcript_forbidden`, through a symlink too;
+      Herdr down → `transcript_unavailable`; a gone file → `transcript_not_found`; only the tail is read (600 lines
+      → the last 50, `truncated: true`); a half-written last line is dropped; a stray `file` param is ignored.
+- [x] `shell` suite, new step: with a session file named by the fake `agent.list`, the Chat view draws the user
+      bubble, the prose, one card of two rows (`Bash git pull --ff-only 318ms`, `Edit lib/i18n.ts +3 41ms`), a row
+      opens to input and output, and every `transcript.read` the adapter saw named the pane and nothing else.
+- [x] Live Herdr, the owner's own pane (`wR:p1`, read-only): 32 776 lines → the last 12 entries, agent `pi`.
+- [x] `npm test` 1440 (1439 pass, 1 skipped, 0 fail); kit-usage PASSED (`workbench` 5 300 → 5 650, measured
+      5 525; total 15 850 → 16 150; reasons beside the thresholds).
+- [x] `verify --real` 41/41 suites pass. Shots at 1440/390 dark and light in `01-shots/` (`home-chat-*`).
+- [ ] Owner opens Chat on a pi and a Claude Code pane after deploy.
+
+## Open
+
+- **SSH machines**: the session file lives on the far machine and `agent.list` names none for a remote pane, so
+  the view says so. A `transcript.read` over Herdr's machine channel would need Herdr to open one.
+- **Other agents** (codex, opencode, gemini): their folders are in the root list, but no parser was written for
+  their shapes; such a pane reads as `ready` with no entries until one is.
+- The transcript is the file as the agent wrote it: a `/clear` or a compaction leaves the earlier turns in the file,
+  and the view shows the tail of the file, not of the "current" context.

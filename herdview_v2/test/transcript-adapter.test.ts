@@ -1,0 +1,110 @@
+// Ticket 18: the adapter reads the session file of the one pane asked for, and nothing else.
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, before, describe, test } from "node:test";
+import { createTranscript, sessionFilesOf } from "../adapter/transcript.ts";
+import { AdapterError } from "../adapter/types.ts";
+
+let base = "";
+let sessions = "";
+let projects = "";
+let outside = "";
+
+before(() => {
+  base = mkdtempSync(join(tmpdir(), "hv-transcript-"));
+  sessions = join(base, ".pi", "agent", "sessions", "--home-bom-source--");
+  projects = join(base, ".claude", "projects", "-home-bom-source-herdgate");
+  mkdirSync(sessions, { recursive: true });
+  mkdirSync(projects, { recursive: true });
+  outside = join(base, "secret.jsonl");
+  writeFileSync(outside, JSON.stringify({ type: "message", message: { role: "user", content: [{ type: "text", text: "TOKEN" }] } }) + "\n");
+  writeFileSync(join(sessions, "a.jsonl"), [
+    JSON.stringify({ type: "session", id: "a" }),
+    JSON.stringify({ type: "message", timestamp: "2026-12-13T06:00:00Z", message: { role: "user", content: [{ type: "text", text: "hello" }] } }),
+    JSON.stringify({ type: "message", timestamp: "2026-12-13T06:00:01Z", message: { role: "assistant", content: [{ type: "text", text: "hi there" }] } }),
+  ].join("\n") + "\n");
+  writeFileSync(join(projects, "b.jsonl"), JSON.stringify({ parentUuid: null, type: "user", message: { role: "user", content: "claude says" } }) + "\n");
+});
+after(() => rmSync(base, { recursive: true, force: true }));
+
+const roots = () => [join(base, ".pi/agent/sessions"), join(base, ".claude/projects")];
+const agents = (rows: unknown[]) => async () => ({ agents: rows });
+const row = (pane: string, file: string, agent = "pi") => ({ pane_id: pane, agent, agent_session: { source: `herdr:${agent}`, agent, kind: "path", value: file } });
+const code = (expected: string) => (error: unknown) => error instanceof AdapterError && error.code === expected;
+
+describe("transcript: agent.list → session files", () => {
+  test("rows with a path session, keyed by pane; a row without one, or a command session, is skipped", () => {
+    const files = sessionFilesOf({ agents: [
+      row("w1:p1", "/x/a.jsonl"),
+      { pane_id: "w1:p2", agent: "sh" },
+      { pane_id: "w1:p3", agent: "pi", agent_session: { kind: "command", value: "pi --resume" } },
+      { pane_id: "w1:p4", agent: "claude", agent_session: { kind: "path", value: "/x/b.jsonl" } },
+    ] });
+    assert.deepEqual([...files], [["w1:p1", { agent: "pi", file: "/x/a.jsonl" }], ["w1:p4", { agent: "claude", file: "/x/b.jsonl" }]]);
+    // the CLI shape (`{ result: { agents } }`) reads the same
+    assert.equal(sessionFilesOf({ result: { agents: [row("w1:p1", "/x/a.jsonl")] } }).size, 1);
+  });
+});
+
+describe("transcript.read", () => {
+  test("reads the file Herdr named for that pane: pi and Claude Code both come out as entries", async () => {
+    const t = createTranscript({ listAgents: agents([row("wR:p1", join(sessions, "a.jsonl")), row("wR:p2", join(projects, "b.jsonl"), "claude")]), roots });
+    const pi = await t.call("transcript.read", { pane: "wR:p1" }) as { agent: string; entries: unknown[]; totalLines: number; truncated: boolean };
+    assert.equal(pi.agent, "pi");
+    assert.deepEqual(pi.entries.map((e) => (e as { text: string }).text), ["hello", "hi there"]);
+    assert.equal(pi.totalLines, 3);
+    assert.equal(pi.truncated, false);
+    const cl = await t.call("transcript.read", { pane: "wR:p2" }) as { agent: string; entries: { text: string }[] };
+    assert.equal(cl.agent, "claude");
+    assert.deepEqual(cl.entries.map((e) => e.text), ["claude says"]);
+  });
+
+  test("a pane Herdr has no session for is unavailable, never a guess; bad params are invalid; a stray file param is ignored", async () => {
+    const t = createTranscript({ listAgents: agents([row("wR:p1", join(sessions, "a.jsonl"))]), roots });
+    await assert.rejects(t.call("transcript.read", { pane: "wR:p9" }), code("transcript_unavailable"));
+    await assert.rejects(t.call("transcript.read", { pane: "../x" }), code("invalid_params"));
+    await assert.rejects(t.call("transcript.read", { pane: "wR:p1", tail: -1 }), code("invalid_params"));
+    // The device cannot name a file: `file` is not a param the call knows, so the pane's own file is read.
+    const r = await t.call("transcript.read", { pane: "wR:p1", file: outside }) as { entries: { text: string }[] };
+    assert.deepEqual(r.entries.map((e) => e.text), ["hello", "hi there"]);
+  });
+
+  test("a session file outside the session folders is forbidden, through a symlink too; Herdr down is unavailable", async () => {
+    const link = join(sessions, "link.jsonl");
+    symlinkSync(outside, link);
+    const t = createTranscript({ listAgents: agents([row("wR:p1", outside), row("wR:p2", link)]), roots });
+    await assert.rejects(t.call("transcript.read", { pane: "wR:p1" }), code("transcript_forbidden"));
+    await assert.rejects(t.call("transcript.read", { pane: "wR:p2" }), code("transcript_forbidden"), "realpath of the link leaves the folder");
+    const down = createTranscript({ listAgents: async () => { throw new Error("socket down"); }, roots });
+    await assert.rejects(down.call("transcript.read", { pane: "wR:p1" }), code("transcript_unavailable"));
+    const gone = createTranscript({ listAgents: agents([row("wR:p1", join(sessions, "nope.jsonl"))]), roots });
+    await assert.rejects(gone.call("transcript.read", { pane: "wR:p1" }), code("transcript_not_found"));
+  });
+
+  test("only the tail is read: a long session returns the last entries and says so", async () => {
+    const long = join(sessions, "long.jsonl");
+    const lines: string[] = [JSON.stringify({ type: "session" })];
+    for (let i = 0; i < 600; i++) lines.push(JSON.stringify({ type: "message", timestamp: "2026-12-13T06:00:00Z", message: { role: "assistant", content: [{ type: "text", text: `line ${i}` }] } }));
+    writeFileSync(long, lines.join("\n") + "\n");
+    const t = createTranscript({ listAgents: agents([row("wR:p1", long)]), roots });
+    const r = await t.call("transcript.read", { pane: "wR:p1", tail: 50 }) as { entries: { text: string }[]; truncated: boolean; totalLines: number };
+    assert.equal(r.entries.length, 50);
+    assert.equal(r.entries[0].text, "line 550");
+    assert.equal(r.entries.at(-1)!.text, "line 599");
+    assert.equal(r.truncated, true);
+    assert.equal(r.totalLines, 601);
+  });
+
+  test("a half-written last line is dropped, not drawn as garbage", async () => {
+    const partial = join(sessions, "partial.jsonl");
+    writeFileSync(partial, [
+      JSON.stringify({ type: "message", message: { role: "user", content: [{ type: "text", text: "done" }] } }),
+      '{"type":"message","message":{"role":"assistant","content":[{"type":"te',
+    ].join("\n"));
+    const t = createTranscript({ listAgents: agents([row("wR:p1", partial)]), roots });
+    const r = await t.call("transcript.read", { pane: "wR:p1" }) as { entries: { text: string }[] };
+    assert.deepEqual(r.entries.map((e) => e.text), ["done"]);
+  });
+});
