@@ -80,7 +80,7 @@ export function newFileProblem(name: string, taken: readonly string[]): "empty" 
 
 /** Lỗi nào có câu riêng trong i18n (`files.error.<code>`); lỗi khác dùng lời của adapter. */
 const KNOWN_ERRORS = [
-  "fs_forbidden", "fs_not_found", "fs_not_file", "fs_too_large", "fs_binary", "fs_conflict", "fs_exists", "fs_unavailable", "forbidden", "scope",
+  "fs_forbidden", "fs_not_found", "fs_not_file", "fs_too_large", "fs_binary", "fs_conflict", "fs_exists", "fs_not_empty", "fs_unavailable", "forbidden", "scope",
 ] as const;
 export type KnownFsError = (typeof KNOWN_ERRORS)[number];
 export const knownFsError = (code: string | undefined): KnownFsError | null =>

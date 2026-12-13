@@ -19,11 +19,12 @@ import { GitChanges } from "./GitChanges.tsx";
 import { LoadGate, useGitCtx } from "./git-common.tsx";
 import { GitHistory } from "./GitHistory.tsx";
 import { GitRemote } from "./GitRemote.tsx";
+import { GitStashes } from "./GitStashes.tsx";
 
-type GitTab = "changes" | "history" | "branches" | "sync" | "worktrees";
-const TABS: readonly GitTab[] = ["changes", "history", "branches", "sync", "worktrees"];
+type GitTab = "changes" | "history" | "branches" | "stashes" | "sync" | "worktrees";
+const TABS: readonly GitTab[] = ["changes", "history", "branches", "stashes", "sync", "worktrees"];
 
-function GitBody({ path, repos }: { path: string; repos: Parameters<typeof GitWorktrees>[0]["repos"] }) {
+function GitBody({ path, repos, onReposChanged }: { path: string; repos: Parameters<typeof GitWorktrees>[0]["repos"]; onReposChanged: () => void }) {
   const { t } = useT();
   const ctx = useGitCtx(path);
   const [tab, setTab] = useState<GitTab>("changes");
@@ -42,15 +43,16 @@ function GitBody({ path, repos }: { path: string; repos: Parameters<typeof GitWo
           aria-label={t("git.tabs")}
           value={tab}
           onChange={(value) => setTab(value as GitTab)}
-          options={TABS.map((id) => ({ value: id, label: t(`git.tab.${id === "sync" ? "sync" : id}` as "git.tab.sync") }))}
+          options={TABS.map((id) => ({ value: id, label: t(`git.tab.${id}` as "git.tab.sync") }))}
         />
       </div>
       <div className="min-h-0 flex-1 overflow-auto">
         {tab === "changes" ? <GitChanges ctx={ctx} /> : null}
         {tab === "history" ? <GitHistory ctx={ctx} /> : null}
         {tab === "branches" ? <GitBranches ctx={ctx} /> : null}
+        {tab === "stashes" ? <GitStashes ctx={ctx} /> : null}
         {tab === "sync" ? <GitRemote ctx={ctx} /> : null}
-        {tab === "worktrees" ? <GitWorktrees repos={repos} current={path} /> : null}
+        {tab === "worktrees" ? <GitWorktrees ctx={ctx} repos={repos} current={path} onChanged={onReposChanged} /> : null}
       </div>
     </div>
   );
@@ -61,7 +63,8 @@ export function GitTool({ cwd }: { cwd: string }) {
   const state = useSession();
   const online = state.status === "online";
   useHost();
-  const repos = useGitRepos(online, 0);
+  const [repoVersion, setRepoVersion] = useState(0);
+  const repos = useGitRepos(online, repoVersion);
   const notice = useMemo(() => (online ? null : t("git.offline")), [online, t]);
   if (notice) return <p role="status" className="p-3 text-sm text-(--aui-muted)">{notice}</p>;
   return (
@@ -69,7 +72,7 @@ export function GitTool({ cwd }: { cwd: string }) {
       {(list) => {
         const path = repoForCwd(list, cwd);
         if (path === null) return <div role="status" className="p-3 text-sm"><p className="font-medium">{t("git.notRepo")}</p><p className="text-(--aui-muted)">{t("git.notRepoHint")}</p></div>;
-        return <GitBody path={path} repos={list} />;
+        return <GitBody path={path} repos={list} onReposChanged={() => setRepoVersion((n) => n + 1)} />;
       }}
     </LoadGate>
   );

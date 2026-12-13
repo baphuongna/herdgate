@@ -354,14 +354,19 @@ export function scanKitUsage(appRoot = DEFAULT_ROOT) {
  *   - `shell` `maxLines` 3200 -> 3500 (measured 3325): ExpiryBanner, useNotifier + wake-lock mount, sidebar
  *     row context/⋯ menu + filter + close space/pane ConfirmGate + compact status strip, NewDialog worktree.
  *   - `maxTotalHandWrittenLines` 16450 -> 18050 (measured 17147; +5% rounded up to 50).
+ * - Kit-first ticket 20 (Batch 2 — Git stashes/merge/worktrees/PR links + Files mkdir/rename/delete/search/editor):
+ *   - `workbench` `maxLines` 5950 -> 6750 (measured 6403; +5% rounded up to 50): GitStashes tab, branch merge gate,
+ *     worktree create/remove, PR external links, Files mkdir/rename/delete/repo-search, editor line-number gutter +
+ *     in-file find + Tab indent + open-file tab strip.
+ *   - `maxTotalHandWrittenLines` 18050 -> 18650 (measured 17730; +5% rounded up to 50).
  */
 export const THRESHOLDS = {
   maxTavrixScreens: 0,
   allowedForkedScreens: ["app-shell"],
   minDistinctTavrixComponents: 22,
-  maxTotalHandWrittenLines: 18050,
+  maxTotalHandWrittenLines: 18650,
   views: {
-    workbench: { minTavrixComponents: 9, minKitImports: 76, maxLines: 5950 },
+    workbench: { minTavrixComponents: 9, minKitImports: 76, maxLines: 6750 },
     "needs-you": { minTavrixComponents: 3, minKitImports: 6, maxLines: 750 },
     activity: { minTavrixComponents: 11, minKitImports: 38, maxLines: 2450 },
     machines: { minTavrixComponents: 10, minKitImports: 49, maxLines: 2800 },

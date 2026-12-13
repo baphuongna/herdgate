@@ -39,6 +39,7 @@ function useFilesToolState(workspaceId: string, root: string) {
   const [folder, setFolder] = useState(remembered?.folder ?? "");
   const [version, setVersion] = useState(0);
   const [discarding, setDiscarding] = useState<string | null>(null);
+  const [openTabs, setOpenTabs] = useState<string[]>(() => (remembered?.file ? [remembered.file] : []));
   const editor = useOpenFile(root, { file: remembered?.file ?? null, opened: remembered?.opened ?? null, text: remembered?.text ?? "" });
   const listings = useListings(root, expanded, version);
   const dirty = isDirty(editor.opened, editor.text);
@@ -48,6 +49,9 @@ function useFilesToolState(workspaceId: string, root: string) {
     filesMemory.set(hostId, workspaceId, root, { expanded, folder, file: editor.file, opened: editor.opened, text: editor.text });
   }, [hostId, workspaceId, root, expanded, folder, editor.file, editor.opened, editor.text]);
 
+  const rememberTab = (rel: string): void => {
+    setOpenTabs((now) => (now.includes(rel) ? now : [...now.slice(-7), rel]));
+  };
   const openFolder = (dir: string): void => setExpanded((now) => (now.includes(dir) ? now : [...now, dir]));
   const toggle = (dir: string): void => {
     setFolder(dir);
@@ -55,16 +59,42 @@ function useFilesToolState(workspaceId: string, root: string) {
   };
   const openFile = (rel: string): void => {
     if (dirty && editor.file !== rel) { setDiscarding(rel); return; }
+    rememberTab(rel);
     void editor.open(rel);
+  };
+  const closeTab = (rel: string): void => {
+    setOpenTabs((now) => {
+      const rest = now.filter((item) => item !== rel);
+      if (editor.file === rel) {
+        if (rest.length > 0) void editor.open(rest[rest.length - 1]!);
+        else editor.close();
+      }
+      return rest;
+    });
   };
   const refresh = (): void => setVersion((n) => n + 1);
   const created = async (rel: string): Promise<void> => {
     refresh();
+    rememberTab(rel);
     await editor.open(rel);
+  };
+  const onMutated = (event: { kind: "rename"; from: string; to: string } | { kind: "delete"; target: string }): void => {
+    if (event.kind === "delete") {
+      const matches = (p: string) => p === event.target || p.startsWith(`${event.target}/`);
+      setOpenTabs((now) => now.filter((p) => !matches(p)));
+      if (editor.file && matches(editor.file)) editor.close();
+      return;
+    }
+    const remap = (p: string) => (p === event.from ? event.to : p.startsWith(`${event.from}/`) ? `${event.to}${p.slice(event.from.length)}` : p);
+    setOpenTabs((now) => now.map(remap));
+    if (editor.file) {
+      const next = remap(editor.file);
+      if (next !== editor.file) void editor.open(next);
+    }
   };
   const onCrumb = (dir: string, open: boolean): void => { setFolder(dir); if (open) openFolder(dir); };
 
-  return { canWrite: session.canAct, expanded, folder, discarding, setDiscarding, editor, listings, dirty, toggle, openFile, refresh, created, onCrumb };
+  return { canWrite: session.canAct, expanded, folder, openTabs, discarding, setDiscarding, editor, listings, dirty, toggle, openFile, closeTab, refresh, created, onMutated, onCrumb };
 }
 
 /** The two confirmations: overwrite after a lost save race, and discard unsaved edits. */
@@ -104,13 +134,16 @@ export function FilesTool({ workspaceId, root }: Props) {
       <section aria-label={t("files.tree")} className={`flex min-h-0 flex-col border-(--aui-border) md:w-72 md:border-r ${editor.file ? "hidden md:flex" : "flex-1"}`}>
         <FilesTree
           root={root} listings={state.listings} expanded={state.expanded} folder={state.folder} selectedFile={editor.file} canWrite={canWrite}
-          onToggle={state.toggle} onOpenFile={state.openFile} onRefresh={state.refresh} onCreated={state.created}
+          onToggle={state.toggle} onOpenFile={state.openFile} onRefresh={state.refresh} onCreated={state.created} onMutated={state.onMutated}
         />
       </section>
 
       <section aria-label={t("files.editor", { file: editor.file ?? "" })} className={`min-h-0 min-w-0 flex-1 flex-col ${editor.file ? "flex" : "hidden md:flex"}`}>
         <FilesEditor
           root={root} editor={editor} dirty={dirty} canWrite={canWrite}
+          openTabs={state.openTabs}
+          onSelectTab={state.openFile}
+          onCloseTab={state.closeTab}
           onBack={() => (dirty ? state.setDiscarding("") : editor.close())}
           onCrumb={state.onCrumb}
         />

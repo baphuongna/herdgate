@@ -15,7 +15,7 @@
  */
 import { isRepoFile } from "./git.ts";
 
-export const FS_METHODS = ["fs.list", "fs.read", "fs.write"] as const;
+export const FS_METHODS = ["fs.list", "fs.read", "fs.write", "fs.mkdir", "fs.rename", "fs.delete", "fs.search"] as const;
 export type FsMethod = (typeof FS_METHODS)[number];
 
 const METHODS: ReadonlySet<string> = new Set(FS_METHODS);
@@ -25,6 +25,9 @@ export const isFsMethod = (method: string): method is FsMethod => METHODS.has(me
 export const MAX_FS_FILE_BYTES = 1024 * 1024;
 /** Một thư mục trả tối đa chừng này mục; quá thì `truncated`. */
 export const MAX_FS_ENTRIES = 2_000;
+/** Số kết quả tìm kiếm tối đa mỗi lượt `fs.search`. */
+export const MAX_FS_SEARCH_RESULTS = 100;
+export const MAX_FS_SEARCH_QUERY = 200;
 
 export class FsParamError extends Error {
   readonly code = "invalid_params";
@@ -42,7 +45,11 @@ export type FsCall =
    * `baseMtimeMs`: mtime lúc đọc — file đã đổi trên đĩa thì `fs_conflict`; null = tạo file mới
    * (đã có thì `fs_exists`). `force` bỏ qua cả hai (người dùng chọn ghi đè sau khi được hỏi).
    */
-  | { method: "fs.write"; path: string; file: string; text: string; baseMtimeMs: number | null; force: boolean };
+  | { method: "fs.write"; path: string; file: string; text: string; baseMtimeMs: number | null; force: boolean }
+  | { method: "fs.mkdir"; path: string; dir: string }
+  | { method: "fs.rename"; path: string; from: string; to: string }
+  | { method: "fs.delete"; path: string; target: string; recursive: boolean }
+  | { method: "fs.search"; path: string; query: string; content: boolean; limit: number };
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -52,9 +59,9 @@ function repoPath(params: Record<string, unknown>): string {
   return path;
 }
 
-function relative(params: Record<string, unknown>, key: "dir" | "file"): string {
+function relative(params: Record<string, unknown>, key: "dir" | "file" | "from" | "to" | "target", allowEmpty = key === "dir"): string {
   const value = params[key];
-  if (key === "dir" && (value === undefined || value === "")) return "";
+  if (allowEmpty && (value === undefined || value === "")) return "";
   if (!isRepoFile(value)) throw new FsParamError(`${key} must be a path inside the worktree`);
   if (touchesGitDir(value)) throw new FsParamError(`${key} must not be inside .git`);
   return value.replace(/[\\/]+$/, "");
@@ -67,16 +74,37 @@ export function parseFsCall(method: string, raw: unknown): FsCall {
   const path = repoPath(params);
   switch (method) {
     case "fs.list":
-      return { method, path, dir: relative(params, "dir") };
+      return { method, path, dir: relative(params, "dir", true) };
     case "fs.read":
-      return { method, path, file: relative(params, "file") };
+      return { method, path, file: relative(params, "file", false) };
     case "fs.write": {
       const text = params["text"];
       if (typeof text !== "string") throw new FsParamError("text must be a string");
       if (new TextEncoder().encode(text).byteLength > MAX_FS_FILE_BYTES) throw new FsParamError("text is over 1 MiB");
       const base = params["baseMtimeMs"];
       if (base !== undefined && base !== null && (typeof base !== "number" || !Number.isFinite(base) || base < 0)) throw new FsParamError("baseMtimeMs must be a time");
-      return { method, path, file: relative(params, "file"), text, baseMtimeMs: typeof base === "number" ? base : null, force: params["force"] === true };
+      return { method, path, file: relative(params, "file", false), text, baseMtimeMs: typeof base === "number" ? base : null, force: params["force"] === true };
+    }
+    case "fs.mkdir":
+      return { method, path, dir: relative(params, "dir", false) };
+    case "fs.rename": {
+      const from = relative(params, "from", false);
+      const to = relative(params, "to", false);
+      if (from === to) throw new FsParamError("to must differ from from");
+      return { method, path, from, to };
+    }
+    case "fs.delete":
+      return { method, path, target: relative(params, "target", false), recursive: params["recursive"] === true };
+    case "fs.search": {
+      const query = params["query"];
+      if (typeof query !== "string" || query.trim() === "" || query.length > MAX_FS_SEARCH_QUERY || CONTROL.test(query)) {
+        throw new FsParamError("query must be non-empty text");
+      }
+      const rawLimit = params["limit"];
+      const limit = typeof rawLimit === "number" && Number.isInteger(rawLimit) && rawLimit >= 1 && rawLimit <= MAX_FS_SEARCH_RESULTS
+        ? rawLimit
+        : MAX_FS_SEARCH_RESULTS;
+      return { method, path, query: query.trim(), content: params["content"] === true, limit };
     }
   }
 }
@@ -106,6 +134,19 @@ export interface FsWritten {
   mtimeMs: number;
 }
 
+export interface FsSearchHit {
+  file: string;
+  kind: "file" | "dir";
+  /** 1-based line number when `content` search matched inside the file. */
+  line?: number;
+  snippet?: string;
+}
+
+export interface FsSearchResult {
+  hits: FsSearchHit[];
+  truncated: boolean;
+}
+
 const KINDS: ReadonlySet<string> = new Set(["dir", "file", "other"]);
 const finite = (value: unknown): number => (typeof value === "number" && Number.isFinite(value) ? value : 0);
 
@@ -128,4 +169,17 @@ export function readFsFile(raw: unknown): FsFile {
 export function readFsWritten(raw: unknown): FsWritten {
   const record = isRecord(raw) ? raw : {};
   return { size: finite(record["size"]), mtimeMs: finite(record["mtimeMs"]) };
+}
+
+export function readFsSearch(raw: unknown): FsSearchResult {
+  const record = isRecord(raw) ? raw : {};
+  const rows = Array.isArray(record["hits"]) ? record["hits"] : [];
+  const hits = rows.flatMap((row): FsSearchHit[] => {
+    if (!isRecord(row) || typeof row["file"] !== "string" || row["file"] === "" || CONTROL.test(row["file"])) return [];
+    const kind = row["kind"] === "dir" ? "dir" : "file";
+    const line = typeof row["line"] === "number" && Number.isInteger(row["line"]) && row["line"] > 0 ? row["line"] : undefined;
+    const snippet = typeof row["snippet"] === "string" ? row["snippet"].replace(/[\x00-\x1F\x7F-\x9F]/g, " ").slice(0, 200) : undefined;
+    return [{ file: row["file"], kind, ...(line ? { line } : {}), ...(snippet !== undefined ? { snippet } : {}) }];
+  });
+  return { hits, truncated: record["truncated"] === true };
 }
