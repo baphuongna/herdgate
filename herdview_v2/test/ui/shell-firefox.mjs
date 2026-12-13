@@ -272,7 +272,10 @@ try {
 
   await step("sidebar shows Needs you · N with answer hints, Machine → Space → Pane tree, offline machine, footer", async () => {
     const info = await page.eval(() => ({
-      needsHeader: document.querySelector('[data-testid="shell-needs-you"]')?.textContent?.trim(),
+      // Ticket 16: Needs you is a footer button whose name carries the count, and a block that shows only when someone waits.
+      needsHeader: document.querySelector('[data-testid="shell-needs-you"]')?.getAttribute("aria-label"),
+      needsBlock: document.querySelector('[data-testid="shell-needs-you-block"]')?.textContent?.trim().replace(/\s+/g, " "),
+      paneSubs: [...document.querySelectorAll('[data-testid="shell-pane-row"] [data-part="sub"]')].map((e) => e.textContent.trim()),
       needsRows: [...document.querySelectorAll('[data-testid="shell-needs-you-row"]')].map((e) => e.textContent.trim().replace(/\s+/g, " ")),
       machines: [...document.querySelectorAll('[data-testid="shell-machine-row"]')].map((e) => ({ text: e.textContent.trim().replace(/\s+/g, " "), state: e.dataset.state })),
       spaces: [...document.querySelectorAll('[data-testid="shell-space-row"]')].map((e) => e.textContent.trim().replace(/\s+/g, " ")),
@@ -284,8 +287,13 @@ try {
     assert.ok(info.needsRows.some((r) => /y\/n/i.test(r)), `expected y/n hint in ${JSON.stringify(info.needsRows)}`);
     assert.ok(info.needsRows.some((r) => /choose/i.test(r)), `expected choose hint in ${JSON.stringify(info.needsRows)}`);
     assert.ok(info.machines.some((m) => m.state === "offline" && /gpu-01/i.test(m.text)), `expected offline gpu-01 in ${JSON.stringify(info.machines)}`);
-    assert.ok(info.spaces.length >= 2, `expected spaces, got ${JSON.stringify(info.spaces)}`);
+    // Ticket 16: herdgate (3 panes) keeps its header; herdview_v2 (1 pane) is a single row named after the space.
+    assert.ok(info.spaces.some((s) => s.startsWith("herdgate")), `expected the herdgate space, got ${JSON.stringify(info.spaces)}`);
+    assert.ok(!info.spaces.some((s) => s.startsWith("herdview_v2")), `a one-pane space has no header row: ${JSON.stringify(info.spaces)}`);
+    assert.ok(info.panes.some((p) => p.startsWith("herdview_v2")), `the lone pane takes its space's name: ${JSON.stringify(info.panes)}`);
     assert.ok(info.panes.length >= 4, `expected panes, got ${JSON.stringify(info.panes)}`);
+    assert.match(info.needsBlock ?? "", /Needs you/i, `needs block: ${info.needsBlock}`);
+    assert.ok(info.paneSubs.some((sub) => sub.includes("…/herdgate/herdview_v2")), `pane second lines show the folder: ${JSON.stringify(info.paneSubs)}`);
     assert.ok(info.activity && info.settings, "footer Activity and Settings present");
   });
 
@@ -444,7 +452,7 @@ try {
     // Select plain shell pane ("shell"): right agent panel hides
     await page.eval(() => {
       const rows = [...document.querySelectorAll('[data-testid="shell-pane-row"]')];
-      rows.find((r) => r.textContent.trim() === "shell")?.click();
+      rows.find((r) => r.querySelector('[data-part="title"]')?.textContent.trim() === "shell")?.click();
     });
     await page.until(() => !document.querySelector('[data-testid="workbench-agent-panel"]'), "agent panel hidden for plain shell", 5000);
 

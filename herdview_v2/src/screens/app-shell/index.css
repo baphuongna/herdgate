@@ -605,6 +605,46 @@ a.ui-as-side__item {
   gap: 8px;
   margin-top: auto;
 }
+/* herdview ticket 16: the open sidebar's foot is one row (Activity · Needs you · Settings · the
+   preferences menu as its avatar), under one rule; the update row, when shown, sits above it. */
+.ui-as-app:not([data-collapsed]) .ui-as-side__foot {
+  flex-direction: row;
+  align-items: flex-end;
+  gap: 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--aui-border);
+}
+.ui-as-app:not([data-collapsed]) .ui-as-side__foot > .ui-as-user-menu > .ui-as-user {
+  flex: none;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+}
+.ui-as-app:not([data-collapsed]) .ui-as-side__foot > .ui-as-user-menu > .ui-as-user > svg {
+  display: none;
+}
+/* The name leaves the row but stays the button's accessible name. */
+.ui-as-app:not([data-collapsed]) .ui-as-side__foot > .ui-as-user-menu > .ui-as-user .ui-as-user__name {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.ui-as-app:not([data-collapsed]) .ui-as-side__foot > .ui-as-user-menu .ui-as-menu {
+  width: max-content;
+  min-width: 220px;
+  right: 0;
+  left: auto;
+}
+@media (pointer: coarse) {
+  .ui-as-app:not([data-collapsed]) .ui-as-side__foot > .ui-as-user-menu > .ui-as-user {
+    width: 44px;
+    height: 44px;
+  }
+}
 /* Trimmed unused upstream demo news & setup-guide side-card CSS. */
 .ui-as-user {
   display: flex;

@@ -118,7 +118,8 @@ try {
   });
 
   await step("a pane row opens the Workbench on that pane", async () => {
-    await page.eval(() => [...document.querySelectorAll('[data-testid="explorer-tree"] [role=treeitem][data-id^="p:"]')].find((el) => el.textContent.includes("Pane 4")).querySelector("button, .ui-tvc__row").click());
+    // Ticket 16: Space 4 holds one pane, so its row is the space's and "Pane 4" is its second line.
+    await page.eval(() => [...document.querySelectorAll('[data-testid="shell-pane-row"]')].find((el) => el.textContent.includes("Pane 4")).click());
     await page.until(() => location.pathname.startsWith("/w"), "workbench opened", 10000);
     assert.match(await page.eval(() => location.hash), /pane=/, "the link names the pane");
   });

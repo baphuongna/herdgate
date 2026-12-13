@@ -10,7 +10,7 @@
  * All data comes from herdview's existing stores (`useBoardRows`, `useMachineSources`, `hosts`).
  */
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { TESTID } from "../../../scripts/testids.ts";
 import { updateNow, useUpdateState } from "@/app/providers/UpdateProvider";
 import { useBoardRows, type BoardEntry } from "@/components/agents/useBoardRows";
@@ -40,7 +40,9 @@ import {
   SettingsIcon,
 } from "@/screens/app-shell";
 import { useMachineSources } from "@/ui/explorer/useMachineSources";
-import { AgentMark, StatusDot, answerHintKeyOf, compactAge, paneToneOf } from "./AgentMark";
+import { branchOf, branchesVersion, subscribeBranches } from "./branch-cache";
+import { AgentMark, answerHintKeyOf, compactAge, paneToneOf, type MarkTone } from "./AgentMark";
+import { paneLinesOf, paneStateOf } from "./shell-format";
 import { afterLayerClosed } from "./after-layer";
 import { viewPathOf } from "./shell-model";
 
@@ -56,45 +58,63 @@ function useMinuteTick(): number {
   return now;
 }
 
-function paneDisplayName(leaf: PaneLeaf, terminal: Terminal | undefined, meta: TerminalMeta | undefined): string {
-  const entry = terminal ? agentEntryOf(terminal, meta) : null;
-  if (entry?.program) {
-    const lower = leaf.label.toLowerCase();
-    if (!lower.includes(entry.program.toLowerCase())) return `${entry.program} · ${leaf.label}`;
-  }
-  return leaf.label;
+const TONE_TEXT: Readonly<Record<MarkTone, string>> = {
+  waiting: "text-(--aui-warning)",
+  running: "text-(--aui-info)",
+  done: "text-(--aui-success)",
+  idle: "text-(--aui-muted)",
+};
+
+/** Ticket 16: the branch of each pane's folder (branch-cache.ts), re-read at most once a minute. */
+function useBranchOf(host: HostSession, now: number): (cwd: string | null) => string | null {
+  const subscribe = useCallback((listener: () => void) => subscribeBranches(host, listener), [host]);
+  const read = useCallback(() => branchesVersion(host), [host]);
+  const version = useSyncExternalStore(subscribe, read, read);
+  // `version` (a branch arrived) and `now` (the minute tick) make a new reader, so rows re-read.
+  return useCallback((cwd: string | null) => (cwd ? branchOf(host, cwd) : null), [host, version, now]);
+}
+
+function StateWord({ tone, sinceMs, now }: { tone: MarkTone; sinceMs: number | undefined; now: number }) {
+  const { t } = useT();
+  const state = paneStateOf(tone, sinceMs, now);
+  const word = t(state.key);
+  return (
+    <span className={`shrink-0 text-(length:--aui-text-11) font-medium tabular-nums ${TONE_TEXT[tone]}`}>
+      {state.age ? t("shell.stateAge", { state: word, age: state.age }) : word}
+    </span>
+  );
 }
 
 interface NeedsYouProps {
   readonly waiting: readonly BoardEntry[];
-  readonly active: boolean;
+  readonly now: number;
   readonly onOpenPane: (host: HostSession, paneKey: string) => void;
   readonly onOpenAgents: () => void;
 }
 
-function NeedsYouSection({ waiting, active, onOpenPane, onOpenAgents }: NeedsYouProps) {
+/** Ticket 16: only drawn while an agent waits; the footer's Needs-you button reaches the view otherwise. */
+function NeedsYouSection({ waiting, now, onOpenPane, onOpenAgents }: NeedsYouProps) {
   const { t } = useT();
+  const phone = usePhone();
+  if (waiting.length === 0) return null;
   return (
-    <section className="flex flex-col gap-0.5 pb-2" aria-label={t("pane.lane.waiting")}>
+    <section
+      data-testid={TESTID.shell.needsYouBlock}
+      className="mb-1 flex flex-col gap-0.5 rounded-(--aui-radius-md) bg-(--aui-warning-soft) p-1"
+      aria-label={t("pane.lane.waiting")}
+    >
       <button
         type="button"
-        data-testid={TESTID.shell.needsYou}
-        aria-current={active ? "page" : undefined}
         onClick={onOpenAgents}
-        className={`flex items-center gap-1.5 rounded-(--aui-radius-sm) px-2 py-1 text-left text-(length:--aui-text-11) font-medium tracking-[0.02em] transition-colors ${
-          active
-            ? "bg-(--aui-subtle) text-(--aui-ink)"
-            : "text-(--aui-muted) hover:bg-(--aui-subtle) hover:text-(--aui-ink)"
-        }`}
+        className="flex items-center gap-1.5 rounded-(--aui-radius-sm) px-2 py-1 text-left text-(length:--aui-text-11) font-semibold text-(--aui-warning) hover:bg-(--aui-subtle)"
       >
         <span>{t("pane.lane.waiting")}</span>
         <span aria-hidden="true">·</span>
-        <span className={`tabular-nums ${waiting.length > 0 ? "text-(--aui-warning)" : "text-(--aui-muted)"}`}>
-          {waiting.length}
-        </span>
+        <span className="tabular-nums">{waiting.length}</span>
       </button>
       {waiting.map((entry) => {
         const hostName = hostLabelOf(entry.host, t("explorer4.localHost"));
+        const age = compactAge(entry.row.since, now);
         return (
           <button
             key={`${entry.hostId}:${entry.terminal.key}`}
@@ -102,16 +122,21 @@ function NeedsYouSection({ waiting, active, onOpenPane, onOpenAgents }: NeedsYou
             data-testid={TESTID.shell.needsYouRow}
             data-key={entry.terminal.key}
             onClick={() => onOpenPane(entry.host, entry.terminal.key)}
-            className="flex min-h-8 w-full items-center gap-2 rounded-(--aui-radius-sm) px-2 text-left text-(length:--aui-text-13) text-(--aui-ink) transition-colors hover:bg-(--aui-subtle)"
+            className={`flex ${phone ? "min-h-13" : "min-h-9"} w-full flex-col justify-center gap-0.5 rounded-(--aui-radius-sm) px-2 py-1 text-left transition-colors hover:bg-(--aui-subtle)`}
           >
-            <AgentMark tone="waiting" seed={entry.row.agent ?? entry.row.title} />
-            <span className="min-w-0 flex-1 truncate">
-              <span className="font-medium">{entry.row.title}</span>
-              <span className="text-(--aui-muted)">{` · ${hostName}`}</span>
+            <span className="flex w-full items-center gap-2 text-(length:--aui-text-13)">
+              <AgentMark tone="waiting" seed={entry.row.agent ?? entry.row.title} />
+              <span className="min-w-0 flex-1 truncate">
+                <span className="font-medium text-(--aui-ink)">{entry.row.title}</span>
+                <span className="text-(--aui-muted)">{` · ${hostName}`}</span>
+              </span>
+              <span className="shrink-0 text-(length:--aui-text-11) font-semibold tabular-nums text-(--aui-warning)">
+                {age ? `${t(answerHintKeyOf(entry.row.msg))} · ${age}` : t(answerHintKeyOf(entry.row.msg))}
+              </span>
             </span>
-            <span className="shrink-0 text-(length:--aui-text-11) font-medium text-(--aui-warning)">
-              {t(answerHintKeyOf(entry.row.msg))}
-            </span>
+            {entry.row.msg ? (
+              <span className="w-full truncate pl-5 text-(length:--aui-text-11) text-(--aui-text)">{entry.row.msg}</span>
+            ) : null}
           </button>
         );
       })}
@@ -120,50 +145,65 @@ function NeedsYouSection({ waiting, active, onOpenPane, onOpenAgents }: NeedsYou
 }
 
 interface PaneRowProps {
-  readonly machineId: string;
   readonly leaf: PaneLeaf;
   readonly host: HostSession;
+  readonly space: string | null;
+  /** The only pane of its space: one row stands for both (ticket 16). */
+  readonly lone: boolean;
+  /** 1-based place in its space, to tell apart shells that would read the same. */
+  readonly paneIndex: number;
+  /** The tree id the row answers to: a lone pane's row is its space's (Shift+F10 opens the space's actions). */
+  readonly rowId: string;
   readonly active: boolean;
   readonly sinceMs: number | undefined;
   readonly now: number;
   readonly phone: boolean;
   readonly indent: "space" | "host";
+  readonly branchOf: (cwd: string | null) => string | null;
   readonly onOpenPane: (host: HostSession, paneKey: string) => void;
 }
 
-function PaneTreeRow({ machineId, leaf, host, active, sinceMs, now, phone, indent, onOpenPane }: PaneRowProps) {
+function PaneTreeRow({ rowId, leaf, host, space, lone, paneIndex, active, sinceMs, now, phone, indent, branchOf, onOpenPane }: PaneRowProps) {
+  const { t } = useT();
   const state = host.getState();
   const terminal = state.terminals.find((item) => item.key === leaf.key);
   const meta = state.metaByKey[leaf.key];
   const entry = terminal ? agentEntryOf(terminal, meta) : null;
   const tone = paneToneOf(leaf.state, leaf.waiting);
-  const label = paneDisplayName(leaf, terminal, meta);
-  const waitAge = leaf.waiting ? compactAge(sinceMs, now) : null;
-  const pad = indent === "space" ? "pl-9 pr-2" : "pl-6 pr-2";
-  const height = phone ? "min-h-11" : "min-h-7";
+  const cwd = meta?.foregroundCwd?.trim() || terminal?.cwd?.trim() || null;
+  const branch = terminal?.backend === "tui" ? branchOf(cwd) : null;
+  const lines = paneLinesOf({ label: leaf.label, program: entry?.program ?? null, space, cwd, branch, lone, untitled: leaf.untitled, index: paneIndex });
+  const pad = indent === "space" ? "pl-7 pr-2" : "pl-2 pr-2";
+  const height = phone ? "min-h-13" : "min-h-9";
 
   return (
-    <div role="treeitem" tabIndex={-1} aria-selected={active} data-id={treeId.pane(machineId, leaf.key)} data-key={leaf.key}>
+    <div role="treeitem" tabIndex={-1} aria-selected={active} data-id={rowId} data-key={leaf.key}>
       <button
         type="button"
         data-testid={TESTID.shell.paneRow}
         data-key={leaf.key}
+        data-lone={lone || undefined}
         data-active={active || undefined}
         onClick={() => onOpenPane(host, leaf.key)}
-        className={`flex ${height} w-full items-center gap-2 rounded-(--aui-radius-sm) ${pad} text-left text-(length:--aui-text-13) transition-colors ${
-          active
-            ? "bg-(--aui-subtle) font-medium text-(--aui-ink)"
-            : "text-(--aui-text) hover:bg-(--aui-subtle) hover:text-(--aui-ink)"
+        className={`flex ${height} w-full items-center gap-2 rounded-(--aui-radius-sm) ${pad} py-1 text-left transition-colors ${
+          active ? "bg-(--aui-subtle)" : "hover:bg-(--aui-subtle)"
         }`}
       >
         <AgentMark tone={tone} seed={entry?.program ?? (leaf.state ? leaf.label : null)} />
-        <span className="min-w-0 flex-1 truncate">{label}</span>
-        {waitAge && (
-          <span className="shrink-0 rounded-full bg-(--aui-warning-soft) px-1.5 py-0.5 text-(length:--aui-text-11) leading-none font-medium tabular-nums text-(--aui-warning)">
-            {waitAge}
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="flex min-w-0 items-center gap-2">
+            <span
+              data-part="title"
+              className={`min-w-0 flex-1 truncate text-(length:--aui-text-13) ${active ? "font-medium text-(--aui-ink)" : "text-(--aui-text)"}`}
+            >
+              {lines.numbered !== null ? t("explorer.untitledPane", { n: lines.numbered }) : lines.title}
+            </span>
+            <StateWord tone={tone} sinceMs={sinceMs} now={now} />
           </span>
-        )}
-        <StatusDot tone={tone} />
+          {lines.sub ? (
+            <span data-part="sub" className="truncate font-mono text-(length:--aui-text-11) text-(--aui-muted)">{lines.sub}</span>
+          ) : null}
+        </span>
       </button>
     </div>
   );
@@ -185,15 +225,35 @@ interface MachineBranchProps {
   readonly onOpenMachines: () => void;
 }
 
+/** "1 working · 2 waiting" for a set of panes; empty when nothing runs or waits. */
+function useStateCounts(leaves: readonly PaneLeaf[]): { text: string; tone: MarkTone } | null {
+  const { t } = useT();
+  let running = 0;
+  let waiting = 0;
+  for (const leaf of leaves) {
+    const tone = paneToneOf(leaf.state, leaf.waiting);
+    if (tone === "running") running++;
+    else if (tone === "waiting") waiting++;
+  }
+  const parts = [
+    ...(running > 0 ? [t("shell.countRunning", { n: running })] : []),
+    ...(waiting > 0 ? [t("shell.countWaiting", { n: waiting })] : []),
+  ];
+  if (parts.length === 0) return null;
+  return { text: parts.join(" · "), tone: waiting > 0 ? "waiting" : "running" };
+}
+
 function MachineBranch(props: MachineBranchProps) {
   const { t } = useT();
-  const { node, moreCount, hostMap, activeHostId, selectedPaneKey, sinceByHostPane, now, phone, collapsed, onToggle, onExpandMore, onOpenPane, onOpenMachines } = props;
+  const { node, hostMap, now, phone, collapsed, onOpenMachines } = props;
   const offline = node.state === "offline" || node.state === "saved";
   const host = node.hostId ? hostMap.get(node.hostId) : undefined;
   const label = node.name || t("explorer4.localHost");
   const isOpen = !offline && !collapsed.has(node.id);
   const offlineAge = offline ? compactAge(node.lastSeenAt, now) : null;
   const height = phone ? "min-h-11" : "min-h-7";
+  const allPanes = useMemo(() => [...node.spaces.flatMap((space) => space.panes), ...node.terminals], [node]);
+  const counts = useStateCounts(allPanes);
 
   if (offline || !host) {
     return (
@@ -224,85 +284,101 @@ function MachineBranch(props: MachineBranchProps) {
         data-testid={TESTID.shell.machineRow}
         data-kind={node.kind}
         data-state={node.state}
-        onClick={() => onToggle(node.id)}
-        className={`flex ${height} w-full items-center gap-1.5 rounded-(--aui-radius-sm) px-2 text-left text-(length:--aui-text-13) font-medium text-(--aui-ink) transition-colors hover:bg-(--aui-subtle)`}
+        onClick={() => props.onToggle(node.id)}
+        className={`flex ${phone ? "min-h-13" : "min-h-9"} w-full items-center gap-1.5 rounded-(--aui-radius-sm) px-2 py-1 text-left transition-colors hover:bg-(--aui-subtle)`}
       >
         <Icon icon={isOpen ? ArrowDown01Icon : ArrowRight01Icon} size={12} />
-        <Icon icon={ComputerIcon} size={14} />
-        <span className="min-w-0 flex-1 truncate">{label}</span>
-        {node.transport === "local" ? (
-          <span className="shrink-0 text-(length:--aui-text-11) font-normal text-(--aui-muted)">{t("shell.local")}</span>
-        ) : (
-          <StatusDot tone={node.state === "online" ? "done" : "idle"} />
-        )}
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="flex min-w-0 items-center gap-1.5">
+            <span className="min-w-0 flex-1 truncate text-(length:--aui-text-13) font-semibold text-(--aui-ink)">{label}</span>
+            {node.transport === "local" ? <span className="shrink-0 text-(length:--aui-text-11) text-(--aui-muted)">{t("shell.local")}</span> : null}
+          </span>
+          <span data-part="summary" className="truncate text-(length:--aui-text-11) text-(--aui-muted)">
+            {t("shell.machineSummary", { spaces: node.spaces.length, panes: allPanes.length })}
+            {counts ? <span className={TONE_TEXT[counts.tone]}>{` · ${counts.text}`}</span> : null}
+          </span>
+        </span>
       </button>
-      {isOpen && (
-        <div role="group" className="flex flex-col gap-0.5">
-          {node.spaces.map((space) => {
-            const spaceId = `${node.id}:${space.id}`;
-            const spaceOpen = !collapsed.has(spaceId);
-            return (
-              <div key={space.id} role="treeitem" tabIndex={-1} aria-expanded={spaceOpen} data-id={treeId.space(node.id, space.id)}>
-                <button
-                  type="button"
-                  data-testid={TESTID.shell.spaceRow}
-                  onClick={() => onToggle(spaceId)}
-                  className={`flex ${height} w-full items-center gap-1.5 rounded-(--aui-radius-sm) pl-5 pr-2 text-left text-(length:--aui-text-13) text-(--aui-text) transition-colors hover:bg-(--aui-subtle) hover:text-(--aui-ink)`}
-                >
-                  <Icon icon={spaceOpen ? ArrowDown01Icon : ArrowRight01Icon} size={12} />
-                  <Icon icon={Folder01Icon} size={14} />
-                  <span className="min-w-0 flex-1 truncate">{space.label}</span>
-                  <span className="shrink-0 text-(length:--aui-text-11) tabular-nums text-(--aui-muted)">{space.panes.length}</span>
-                </button>
-                {spaceOpen && (
-                  <div role="group" className="flex flex-col gap-0.5">
-                    {space.panes.map((leaf) => (
-                      <PaneTreeRow
-                        key={leaf.key}
-                        machineId={node.id}
-                        leaf={leaf}
-                        host={host}
-                        active={host.id === activeHostId && leaf.key === selectedPaneKey}
-                        sinceMs={sinceByHostPane.get(`${host.id}:${leaf.key}`)}
-                        now={now}
-                        phone={phone}
-                        indent="space"
-                        onOpenPane={onOpenPane}
-                      />
-                    ))}
-                  </div>
-                )}
-              </div>
-            );
-          })}
-          {moreCount > 0 && (
-            <button
-              type="button"
-              data-testid={TESTID.explorer.more}
-              aria-label={t("explorer.moreSpacesAria", { n: moreCount })}
-              onClick={() => onExpandMore(node.id)}
-              className={`${height} rounded-(--aui-radius-sm) pl-9 pr-2 text-left text-(length:--aui-text-12) text-(--aui-muted) hover:bg-(--aui-subtle) hover:text-(--aui-ink)`}
-            >
-              {t("explorer.moreSpaces", { n: moreCount })}
-            </button>
-          )}
-          {node.terminals.map((leaf) => (
-            <PaneTreeRow
-              key={leaf.key}
-              machineId={node.id}
-              leaf={leaf}
-              host={host}
-              active={host.id === activeHostId && leaf.key === selectedPaneKey}
-              sinceMs={sinceByHostPane.get(`${host.id}:${leaf.key}`)}
-              now={now}
-              phone={phone}
-              indent="host"
-              onOpenPane={onOpenPane}
-            />
-          ))}
-        </div>
-      )}
+      {isOpen && <MachineChildren {...props} host={host} />}
     </div>
+  );
+}
+
+/** Spaces (a lone pane is one row: ticket 16), the "more spaces" button, then the host's loose terminals. */
+function MachineChildren(props: MachineBranchProps & { host: HostSession }) {
+  const { t } = useT();
+  const { node, host, moreCount, activeHostId, selectedPaneKey, sinceByHostPane, now, phone, collapsed, onToggle, onExpandMore, onOpenPane } = props;
+  const branchOf = useBranchOf(host, now);
+  const rowOf = (leaf: PaneLeaf, space: string | null, lone: boolean, paneIndex: number, rowId = treeId.pane(node.id, leaf.key)) => (
+    <PaneTreeRow
+      key={leaf.key}
+      rowId={rowId}
+      leaf={leaf}
+      host={host}
+      space={space}
+      lone={lone}
+      paneIndex={paneIndex}
+      active={host.id === activeHostId && leaf.key === selectedPaneKey}
+      sinceMs={sinceByHostPane.get(`${host.id}:${leaf.key}`)}
+      now={now}
+      phone={phone}
+      indent={lone || space === null ? "host" : "space"}
+      branchOf={branchOf}
+      onOpenPane={onOpenPane}
+    />
+  );
+  return (
+    <div role="group" className="flex flex-col gap-0.5">
+      {node.spaces.map((space) => {
+        if (space.panes.length === 1) {
+          return rowOf(space.panes[0]!, space.label, true, 1, treeId.space(node.id, space.id));
+        }
+        const spaceId = `${node.id}:${space.id}`;
+        const spaceOpen = !collapsed.has(spaceId);
+        return (
+          <div key={space.id} role="treeitem" tabIndex={-1} aria-expanded={spaceOpen} data-id={treeId.space(node.id, space.id)}>
+            <SpaceHeader label={space.label} panes={space.panes} open={spaceOpen} phone={phone} onToggle={() => onToggle(spaceId)} />
+            {spaceOpen && (
+              <div role="group" className="flex flex-col gap-0.5">
+                {space.panes.map((leaf, index) => rowOf(leaf, space.label, false, index + 1))}
+              </div>
+            )}
+          </div>
+        );
+      })}
+      {moreCount > 0 && (
+        <button
+          type="button"
+          data-testid={TESTID.explorer.more}
+          aria-label={t("explorer.moreSpacesAria", { n: moreCount })}
+          onClick={() => onExpandMore(node.id)}
+          className={`${phone ? "min-h-11" : "min-h-7"} w-full rounded-(--aui-radius-sm) pl-7 pr-2 text-left text-(length:--aui-text-12) text-(--aui-muted) hover:bg-(--aui-subtle) hover:text-(--aui-ink)`}
+        >
+          {t("explorer.moreSpaces", { n: moreCount })}
+        </button>
+      )}
+      {node.terminals.map((leaf, index) => rowOf(leaf, null, false, index + 1))}
+    </div>
+  );
+}
+
+function SpaceHeader({ label, panes, open, phone, onToggle }: { label: string; panes: readonly PaneLeaf[]; open: boolean; phone: boolean; onToggle: () => void }) {
+  const counts = useStateCounts(panes);
+  return (
+    <button
+      type="button"
+      data-testid={TESTID.shell.spaceRow}
+      onClick={onToggle}
+      className={`flex ${phone ? "min-h-11" : "min-h-7"} w-full items-center gap-1.5 rounded-(--aui-radius-sm) pl-2 pr-2 text-left text-(length:--aui-text-13) font-medium text-(--aui-ink) transition-colors hover:bg-(--aui-subtle)`}
+    >
+      <Icon icon={open ? ArrowDown01Icon : ArrowRight01Icon} size={12} />
+      <Icon icon={Folder01Icon} size={14} />
+      <span className="min-w-0 flex-1 truncate">{label}</span>
+      {counts ? (
+        <span className={`shrink-0 text-(length:--aui-text-11) font-medium ${TONE_TEXT[counts.tone]}`}>{counts.text}</span>
+      ) : null}
+      <span className="shrink-0 text-(length:--aui-text-11) font-normal tabular-nums text-(--aui-muted)">{panes.length}</span>
+    </button>
   );
 }
 
@@ -347,7 +423,6 @@ export function ShellSidebarContent({ onNavigate }: { readonly onNavigate?: () =
     onNavigate?.();
   };
 
-  const current = viewPathOf(usePathname());
   const openAgents = (): void => { afterLayerClosed(() => router.push("/needs-you")); onNavigate?.(); };
   const openMachines = (): void => { afterLayerClosed(() => router.push("/machines")); onNavigate?.(); };
   const addHost = sources.hosts.find((item) => item.host.active)?.host ?? sources.hosts[0]?.host ?? null;
@@ -357,9 +432,7 @@ export function ShellSidebarContent({ onNavigate }: { readonly onNavigate?: () =
   return (
     <div data-testid={TESTID.explorer.panel} className="flex flex-col gap-1">
       <div data-testid={TESTID.shell.sidebar} className="flex flex-col gap-1">
-        {!emptyFleet ? (
-          <NeedsYouSection waiting={waiting} active={current === "/needs-you"} onOpenPane={openPane} onOpenAgents={openAgents} />
-        ) : null}
+        {!emptyFleet ? <NeedsYouSection waiting={waiting} now={now} onOpenPane={openPane} onOpenAgents={openAgents} /> : null}
         <section className="flex flex-col gap-0.5" aria-label={t("view.machines")}>
           <div className="flex items-center justify-between gap-1">
             <button
@@ -459,9 +532,12 @@ export function ShellSidebarFooter({ onNavigate }: { readonly onNavigate?: () =>
   const router = useRouter();
   const current = viewPathOf(usePathname());
   const update = useUpdateState();
+  const phone = usePhone();
+  const board = useBoardRows();
+  const waiting = board.entries.filter((entry) => entry.waiting && entry.openable).length;
 
   return (
-    <div className="flex flex-col gap-1.5 border-t border-(--aui-border) pt-2">
+    <div data-testid={TESTID.shell.footer} className="hv-side-footer flex min-w-0 flex-1 flex-col gap-1.5">
       {update.ready && (
         <div
           data-testid={TESTID.shell.updateRow}
@@ -484,7 +560,7 @@ export function ShellSidebarFooter({ onNavigate }: { readonly onNavigate?: () =>
           data-testid={TESTID.shell.activityLink}
           aria-current={current === "/activity" ? "page" : undefined}
           onClick={() => { afterLayerClosed(() => router.push("/activity")); onNavigate?.(); }}
-          className={`flex h-8 min-w-0 flex-1 items-center gap-2 rounded-(--aui-radius-sm) px-2 text-(length:--aui-text-13) transition-colors ${
+          className={`flex ${phone ? "h-11" : "h-8"} min-w-0 flex-1 items-center gap-2 rounded-(--aui-radius-sm) px-2 text-(length:--aui-text-13) transition-colors ${
             current === "/activity"
               ? "bg-(--aui-subtle) font-medium text-(--aui-ink)"
               : "text-(--aui-muted) hover:bg-(--aui-subtle) hover:text-(--aui-ink)"
@@ -495,12 +571,26 @@ export function ShellSidebarFooter({ onNavigate }: { readonly onNavigate?: () =>
         </button>
         <button
           type="button"
+          data-testid={TESTID.shell.needsYou}
+          aria-label={`${t("pane.lane.waiting")} · ${waiting}`}
+          title={t("pane.lane.waiting")}
+          aria-current={current === "/needs-you" ? "page" : undefined}
+          onClick={() => { afterLayerClosed(() => router.push("/needs-you")); onNavigate?.(); }}
+          className={`flex ${phone ? "h-11 min-w-11" : "h-8 min-w-8"} shrink-0 items-center justify-center gap-1 rounded-(--aui-radius-sm) px-1.5 transition-colors ${
+            current === "/needs-you" ? "bg-(--aui-subtle)" : "hover:bg-(--aui-subtle)"
+          }`}
+        >
+          <AgentMark tone={waiting > 0 ? "waiting" : "idle"} />
+          <span className={`text-(length:--aui-text-11) font-semibold tabular-nums ${waiting > 0 ? "text-(--aui-warning)" : "text-(--aui-muted)"}`}>{waiting}</span>
+        </button>
+        <button
+          type="button"
           data-testid={TESTID.shell.settingsOpen}
           aria-label={t("settings.title")}
           title={t("settings.title")}
           aria-current={current === "/settings" ? "page" : undefined}
           onClick={() => { afterLayerClosed(() => router.push("/settings")); onNavigate?.(); }}
-          className={`grid size-8 shrink-0 place-items-center rounded-(--aui-radius-sm) transition-colors ${
+          className={`grid ${phone ? "size-11" : "size-8"} shrink-0 place-items-center rounded-(--aui-radius-sm) transition-colors ${
             current === "/settings"
               ? "bg-(--aui-subtle) text-(--aui-ink)"
               : "text-(--aui-muted) hover:bg-(--aui-subtle) hover:text-(--aui-ink)"
