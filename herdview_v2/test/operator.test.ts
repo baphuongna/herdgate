@@ -404,3 +404,41 @@ test("one client's failed logins do not lock the operator out: the budget is per
   assert.equal(await login("198.51.100.9", "wrong-password"), 429);
   assert.equal(await login("203.0.113.7", password), 303);
 });
+
+test("ticket 14: without a session a page load goes to the sign-in page; anything else is a typed 401, never a bare one", { timeout: 6000 }, async (t) => {
+  const operator = createOperator({ core: new HerdviewCore({ backends: [new FakeBackend("tui")] }), handler: stubHandler, origin, password, expiresAt: null });
+  t.after(() => operator.close());
+  operator.server.listen(0, "127.0.0.1");
+  await once(operator.server, "listening");
+  const url = `127.0.0.1:${(operator.server.address() as AddressInfo).port}`;
+  const http = (path: string, headers: Record<string, string> = {}) => new Promise<{ status: number; body: string; type?: string; location?: string }>((resolve, reject) => {
+    const req = request(`http://${url}${path}`, { method: "GET", headers: { ...forwarded, ...headers } }, (res) => {
+      let body = "";
+      res.setEncoding("utf8");
+      res.on("data", (chunk) => { body += chunk; });
+      res.on("end", () => resolve({ status: res.statusCode!, body, type: res.headers["content-type"], location: res.headers.location }));
+    });
+    req.on("error", reject);
+    req.end();
+  });
+  for (const path of ["/needs-you", "/w?pane=x", "/machines/abc", "/settings"]) {
+    const nav = await http(path, { "sec-fetch-mode": "navigate", accept: "text/html" });
+    assert.deepEqual([nav.status, nav.location], [303, "/"], `${path}: a page load goes to sign-in`);
+    const old = await http(path, { accept: "text/html,application/xhtml+xml" });
+    assert.deepEqual([old.status, old.location], [303, "/"], `${path}: a browser without Sec-Fetch headers too`);
+  }
+  for (const [path, headers] of [
+    ["/needs-you", { "sec-fetch-mode": "cors", rsc: "1", accept: "*/*" }],
+    ["/needs-you?_rsc=abc", { accept: "text/html" }],
+    ["/_next/static/chunks/x.js", { "sec-fetch-mode": "no-cors" }],
+    ["/sw.js", {}],
+  ] as const) {
+    const res = await http(path, headers);
+    assert.equal(res.status, 401, `${path}: not a page load, still 401`);
+    assert.match(res.type ?? "", /^text\/plain/, `${path}: the 401 says what it is`);
+    assert.ok(res.body.length > 0, `${path}: the 401 has a body`);
+  }
+  const root = await http("/", { "sec-fetch-mode": "navigate", accept: "text/html" });
+  assert.equal(root.status, 200, "the sign-in page itself");
+  assert.match(root.type ?? "", /^text\/html/);
+});
