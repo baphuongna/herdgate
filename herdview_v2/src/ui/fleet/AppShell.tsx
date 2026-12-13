@@ -12,6 +12,7 @@ import { useEffect } from "react";
 import { watchChrome } from "@/lib/client/back-layers";
 import { adoptMachineCredentials } from "@/lib/client/credential-sync";
 import { bootFleet, syncFleet } from "@/lib/client/fleet-boot";
+import { watchInstallPrompt } from "@/lib/client/install-prompt";
 import { setToastSink } from "@/lib/client/notify";
 import { toast } from "@/components/kit/toast";
 import { subscribePrefs } from "@/lib/client/prefs";
@@ -28,10 +29,12 @@ export function AppShell() {
     bootFleet({ offline });
     if (!offline) void adoptMachineCredentials().catch(() => { /* machine mode off or unreachable: the browser's own copy stays */ });
     const stopPrefs = subscribePrefs(syncFleet);
+    const stopInstall = watchInstallPrompt();
     globalThis.addEventListener("storage", syncFleet);
     return () => {
       setToastSink(null);
       stopPrefs();
+      stopInstall();
       globalThis.removeEventListener("storage", syncFleet);
     };
   }, []);

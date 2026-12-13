@@ -51,6 +51,8 @@ import { MilestonesTab } from "./MilestonesTab.tsx";
 import { NotesTab } from "./NotesTab.tsx";
 import { SkeletonRows } from "./parts.tsx";
 import { TrendsTab } from "./TrendsTab.tsx";
+import { LoopStatusCard } from "./LoopStatusCard.tsx";
+import { WorthALook } from "./WorthALook.tsx";
 
 const SubagentsPanel = dynamic(
   () => import("@/components/agents/SubagentsPanel").then((m) => m.SubagentsPanel),
@@ -65,7 +67,7 @@ const ReleasePanel = dynamic(
   { ssr: false },
 );
 
-export type ActivitySubView = "timeline" | "notes" | "milestones" | "trends" | "subagents" | "review" | "releases";
+export type ActivitySubView = "timeline" | "notes" | "milestones" | "trends" | "subagents" | "review" | "releases" | "loop" | "worth";
 
 const HASH_TO_SUBVIEW: Readonly<Record<string, ActivitySubView>> = {
   "#notes": "notes",
@@ -74,6 +76,8 @@ const HASH_TO_SUBVIEW: Readonly<Record<string, ActivitySubView>> = {
   "#subagents": "subagents",
   "#review": "review",
   "#releases": "releases",
+  "#loop": "loop",
+  "#worth": "worth",
 };
 
 function readHashSubView(): ActivitySubView {
@@ -318,6 +322,12 @@ function MoreToolsRow({ onSelect }: { readonly onSelect: (view: Exclude<Activity
       <Button size="sm" variant="secondary" onClick={() => onSelect("releases")}>
         {t("ux.release.history")}
       </Button>
+      <Button size="sm" variant="secondary" data-testid={TESTID.insights.activityLoopBtn} onClick={() => onSelect("loop")}>
+        {t("activity.loopTitle")}
+      </Button>
+      <Button size="sm" variant="secondary" data-testid={TESTID.insights.activityWorthBtn} onClick={() => onSelect("worth")}>
+        {t("activity.worthTitle")}
+      </Button>
     </section>
   );
 }
@@ -469,6 +479,14 @@ export function ActivityScreen() {
           <SubViewFrame title={t("ux.release.history")} subView="releases" onBack={() => chooseSubView("timeline")}>
             <ReleasePanel />
           </SubViewFrame>
+        ) : subView === "loop" ? (
+          <SubViewFrame title={t("activity.loopTitle")} subView="loop" onBack={() => chooseSubView("timeline")}>
+            <LoopStatusCard />
+          </SubViewFrame>
+        ) : subView === "worth" ? (
+          <SubViewFrame title={t("activity.worthTitle")} subView="worth" onBack={() => chooseSubView("timeline")}>
+            <WorthALook data={data} showWhenEmpty />
+          </SubViewFrame>
         ) : (
           <section
             id={TESTID.insights.panel}
@@ -486,6 +504,7 @@ export function ActivityScreen() {
               </div>
             ) : (
               <>
+                <WorthALook data={data} />
                 <TodaySummaryLine
                   counts={todayCounts}
                   paneCount={data.counts.panes}

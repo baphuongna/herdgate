@@ -15,9 +15,10 @@ import type { MoveTarget } from "./explorer-arrange.ts";
 import { useT } from "@/lib/i18n";
 
 export interface RowAction {
-  id: "open" | "pin" | "hide" | "up" | "down" | "move" | "rename";
+  id: "open" | "pin" | "hide" | "up" | "down" | "move" | "rename" | "close";
   label: string;
   testid: string;
+  danger?: boolean;
   run(): void;
 }
 
@@ -29,6 +30,7 @@ export const ACTION_TESTID: Readonly<Record<RowAction["id"], string>> = {
   down: TESTID.explorer.actionDown,
   move: TESTID.explorer.actionMove,
   rename: TESTID.rename.explorerAction,
+  close: TESTID.explorer.actionClose,
 };
 
 export interface RowActionsProps {
@@ -75,7 +77,13 @@ export function RowActions({ title, actions, targets, targetLabel, onMove, onClo
           {shown.length === 0 ? <li className="text-sm text-(--aui-muted)">{t("shell.explorer.noActions")}</li> : null}
           {shown.map((action) => (
             <li key={action.id}>
-              <Button variant="ghost" size="sm" className="w-full justify-start pointer-coarse:min-h-11" data-testid={action.testid} onClick={action.run}>
+              <Button
+                variant={action.danger ? "destructive" : "ghost"}
+                size="sm"
+                className="w-full justify-start pointer-coarse:min-h-11"
+                data-testid={action.testid}
+                onClick={action.run}
+              >
                 {action.label}
               </Button>
             </li>

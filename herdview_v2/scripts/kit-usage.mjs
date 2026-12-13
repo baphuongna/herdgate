@@ -52,6 +52,7 @@ const ACTIVITY_AGENT_PANELS = new Set([
   "src/components/agents/ListSkeleton.tsx",
   "src/components/agents/ReleasePanel.tsx",
   "src/components/agents/ReviewPanel.tsx",
+  "src/components/agents/RunTimelinePanel.tsx",
   "src/components/agents/SubagentDetail.tsx",
   "src/components/agents/SubagentsPanel.tsx",
   "src/components/agents/useWorkerDetail.ts",
@@ -346,20 +347,27 @@ export function scanKitUsage(appRoot = DEFAULT_ROOT) {
  *   `workbench` `maxLines` 5650 -> 5950 (measured 5654; +5%, rounded up to 50): `TranscriptImages` (chips,
  *   thumbnails, a lightbox) in `ChatTranscript`, `imageOf` in `use-transcript` (object URLs, revoked on unmount).
  *   No new dependency: one icon copied into the kit's stroke set. Total 16150 -> 16450 by the same 300.
+ * - Kit-first ticket 19 (Batch 1 — reconnect unwired v1 features & ready APIs):
+ *   - `activity` `maxLines` 2050 -> 2450 (measured 2326; `minTavrixComponents` 10 -> 11): RunTimelinePanel,
+ *     SubagentDetail `agents.read` screen snapshot, ReviewPanel request detail Dialog, LoopStatusCard, WorthALook.
+ *   - `settings` `maxLines` 1700 -> 1900 (measured 1775): BindingRecorder, Wake lock switch, PWA InstallRow.
+ *   - `shell` `maxLines` 3200 -> 3500 (measured 3325): ExpiryBanner, useNotifier + wake-lock mount, sidebar
+ *     row context/⋯ menu + filter + close space/pane ConfirmGate + compact status strip, NewDialog worktree.
+ *   - `maxTotalHandWrittenLines` 16450 -> 18050 (measured 17147; +5% rounded up to 50).
  */
 export const THRESHOLDS = {
   maxTavrixScreens: 0,
   allowedForkedScreens: ["app-shell"],
   minDistinctTavrixComponents: 22,
-  maxTotalHandWrittenLines: 16450,
+  maxTotalHandWrittenLines: 18050,
   views: {
     workbench: { minTavrixComponents: 9, minKitImports: 76, maxLines: 5950 },
     "needs-you": { minTavrixComponents: 3, minKitImports: 6, maxLines: 750 },
-    activity: { minTavrixComponents: 10, minKitImports: 38, maxLines: 2050 },
+    activity: { minTavrixComponents: 11, minKitImports: 38, maxLines: 2450 },
     machines: { minTavrixComponents: 10, minKitImports: 49, maxLines: 2800 },
-    settings: { minTavrixComponents: 11, minKitImports: 32, maxLines: 1700 },
+    settings: { minTavrixComponents: 11, minKitImports: 32, maxLines: 1900 },
     "first-run": { minTavrixComponents: 5, minKitImports: 6, maxLines: 550 },
-    shell: { minTavrixComponents: 7, minKitImports: 49, maxLines: 3200 },
+    shell: { minTavrixComponents: 7, minKitImports: 49, maxLines: 3500 },
   },
 };
 

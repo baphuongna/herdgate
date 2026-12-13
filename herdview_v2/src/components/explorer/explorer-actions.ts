@@ -56,6 +56,12 @@ export function paneTitle(machine: MachineNode | null, paneKey: string, naming: 
   return leaf ? naming.paneLabel(leaf) : paneKey;
 }
 
+export interface CloseRequest {
+  readonly kind: "space" | "pane";
+  readonly label: string;
+  submit(): Promise<void>;
+}
+
 export interface ActionDeps {
   readonly t: Translate;
   readonly target: ResolvedTarget;
@@ -67,11 +73,13 @@ export interface ActionDeps {
   readonly close: () => void;
   /** Opens the rename dialog (the row-actions dialog is closed first by the caller's `close`). */
   readonly requestRename: (request: RenameRequest) => void;
+  /** Opens a ConfirmGate for closing a space or pane. */
+  readonly requestClose?: (request: CloseRequest) => void;
   /** The drawn name of a pane row, the rename dialog's starting value. */
   readonly paneName: (paneKey: string) => string;
 }
 
-type AddAction = (id: RowAction["id"], label: string, run: () => void) => void;
+type AddAction = (id: RowAction["id"], label: string, run: () => void, danger?: boolean) => void;
 
 /** "Rename…" closes this dialog and opens the rename dialog; the write is the rename dialog's, its refusal shown there. */
 function addRename(add: AddAction, deps: ActionDeps, label: string, request: RenameRequest): void {
@@ -84,7 +92,15 @@ function addPaneActions(add: AddAction, deps: ActionDeps, machineId: string, pan
   if (deps.live && pane.startsWith("tui:")) add("move", deps.t("explorer.movePaneMenu"), () => {});
   const host = deps.live?.host;
   const terminal = deps.live?.state.terminals.find((item) => item.key === pane);
-  if (host && terminal) addRename(add, deps, deps.t("pane.rename"), { kind: "pane", current: deps.paneName(pane), submit: (label) => host.renameLevel({ kind: "pane", terminal }, label) });
+  if (host && terminal) {
+    addRename(add, deps, deps.t("pane.rename"), { kind: "pane", current: deps.paneName(pane), submit: (label) => host.renameLevel({ kind: "pane", terminal }, label) });
+    if (host.canAct && deps.requestClose) {
+      add("close", deps.t("pane.close"), () => {
+        deps.close();
+        deps.requestClose!({ kind: "pane", label: deps.paneName(pane), submit: () => host.closeTerminal(terminal) });
+      }, true);
+    }
+  }
 }
 
 /** A Herdr space or tab is renamed only on a connected host whose live session lists it (never from the cache). */
@@ -96,6 +112,12 @@ function addLevelRename(add: AddAction, deps: ActionDeps, kind: "space" | "tab",
   addRename(add, deps, deps.t(kind === "space" ? "space.rename" : "tab.rename"), {
     kind, current, submit: (label) => live.host.renameLevel({ kind: kind === "space" ? "workspace" : "tab", id }, label),
   });
+  if (kind === "space" && live.host.canAct && deps.requestClose) {
+    add("close", deps.t("space.close"), () => {
+      deps.close();
+      deps.requestClose!({ kind: "space", label: current, submit: () => live.host.closeTuiWorkspace(id) });
+    }, true);
+  }
 }
 
 function addSpaceActions(add: AddAction, deps: ActionDeps, machineId: string, key: string): void {
@@ -110,7 +132,7 @@ function addSpaceActions(add: AddAction, deps: ActionDeps, machineId: string, ke
 export function buildActions(deps: ActionDeps): RowAction[] {
   const { target } = deps;
   const actions: RowAction[] = [];
-  const add: AddAction = (id, label, run) => { actions.push({ id, label, testid: ACTION_TESTID[id], run }); };
+  const add: AddAction = (id, label, run, danger) => { actions.push({ id, label, testid: ACTION_TESTID[id], ...(danger ? { danger } : {}), run }); };
   if (target.parsed && target.pane) addPaneActions(add, deps, target.parsed.keys[0]!, target.pane);
   if (target.spaceKey && target.machine) addSpaceActions(add, deps, target.machine.id, target.spaceKey);
   if (target.space) addLevelRename(add, deps, "space", target.space.id, target.space.label);

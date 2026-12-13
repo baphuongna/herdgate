@@ -139,7 +139,7 @@ function MetricsBlock({ metrics }: { metrics: Metrics }) {
   );
 }
 
-export function EvidencePanel({ worker, requestId, current }: { worker: Subagent; requestId: string; current: boolean }) {
+export function EvidencePanel({ worker, requestId, current }: { worker: Pick<Subagent, "id" | "request">; requestId: string; current: boolean }) {
   const { t } = useT();
   const load = useWorkerReport(worker.id, requestId);
   const report = load.phase === "ready" ? load.data : null;

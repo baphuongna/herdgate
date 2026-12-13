@@ -18,13 +18,14 @@ import { RowActions } from "@/components/explorer/RowActions";
 import { useOpenPane, useRowActions, useRowFocus } from "@/components/explorer/useExplorerActions";
 import { useExplorerPrefs } from "@/components/explorer/useExplorerPrefs";
 import { useExplorerTree } from "@/components/explorer/useExplorerTree";
+import { ConfirmGate } from "@/components/kit";
 import { treeId } from "@/components/kit/model";
 import { MachineDialog } from "@/components/machines/MachineDialog";
 import { RenameDialog } from "@/components/workbench/RenameDialog";
 import { agentEntryOf } from "@/lib/client/agent-roster";
 import { paneLink } from "@/lib/client/back-layers";
 import type { MachineNode, PaneLeaf } from "@/lib/client/explorer-model";
-import { hostLabelOf, hosts, useHosts, type HostSession } from "@/lib/client/hosts";
+import { hostLabelOf, hosts, useHosts, useSession, type HostSession } from "@/lib/client/hosts";
 import { notifyError } from "@/lib/client/notify";
 import { usePhone } from "@/lib/client/use-phone";
 import { useT } from "@/lib/i18n";
@@ -36,12 +37,13 @@ import {
   ComputerIcon,
   Folder01Icon,
   Icon,
+  MoreHorizontalIcon,
   PlusSignIcon,
   SettingsIcon,
 } from "@/screens/app-shell";
 import { useMachineSources } from "@/ui/explorer/useMachineSources";
 import { branchOf, branchesVersion, subscribeBranches } from "./branch-cache";
-import { AgentMark, answerHintKeyOf, compactAge, paneToneOf, type MarkTone } from "./AgentMark";
+import { AgentMark, StatusDot, answerHintKeyOf, compactAge, paneToneOf, type MarkTone } from "./AgentMark";
 import { paneLinesOf, paneStateOf } from "./shell-format";
 import { afterLayerClosed } from "./after-layer";
 import { viewPathOf } from "./shell-model";
@@ -161,9 +163,10 @@ interface PaneRowProps {
   readonly indent: "space" | "host";
   readonly branchOf: (cwd: string | null) => string | null;
   readonly onOpenPane: (host: HostSession, paneKey: string) => void;
+  readonly onRowMenu: (rowId: string) => void;
 }
 
-function PaneTreeRow({ rowId, leaf, host, space, lone, paneIndex, active, sinceMs, now, phone, indent, branchOf, onOpenPane }: PaneRowProps) {
+function PaneTreeRow({ rowId, leaf, host, space, lone, paneIndex, active, sinceMs, now, phone, indent, branchOf, onOpenPane, onRowMenu }: PaneRowProps) {
   const { t } = useT();
   const state = host.getState();
   const terminal = state.terminals.find((item) => item.key === leaf.key);
@@ -173,11 +176,21 @@ function PaneTreeRow({ rowId, leaf, host, space, lone, paneIndex, active, sinceM
   const cwd = meta?.foregroundCwd?.trim() || terminal?.cwd?.trim() || null;
   const branch = terminal?.backend === "tui" ? branchOf(cwd) : null;
   const lines = paneLinesOf({ label: leaf.label, program: entry?.program ?? null, space, cwd, branch, lone, untitled: leaf.untitled, index: paneIndex });
-  const pad = indent === "space" ? "pl-7 pr-2" : "pl-2 pr-2";
+  const pad = indent === "space" ? "pl-7 pr-1" : "pl-2 pr-1";
   const height = phone ? "min-h-13" : "min-h-9";
 
   return (
-    <div role="treeitem" tabIndex={-1} aria-selected={active} data-id={rowId} data-key={leaf.key}>
+    <div
+      role="treeitem"
+      tabIndex={-1}
+      aria-selected={active}
+      data-id={rowId}
+      data-key={leaf.key}
+      onContextMenu={(event) => { event.preventDefault(); onRowMenu(rowId); }}
+      className={`group flex ${height} w-full items-center rounded-(--aui-radius-sm) transition-colors ${
+        active ? "bg-(--aui-subtle)" : "hover:bg-(--aui-subtle)"
+      }`}
+    >
       <button
         type="button"
         data-testid={TESTID.shell.paneRow}
@@ -185,9 +198,7 @@ function PaneTreeRow({ rowId, leaf, host, space, lone, paneIndex, active, sinceM
         data-lone={lone || undefined}
         data-active={active || undefined}
         onClick={() => onOpenPane(host, leaf.key)}
-        className={`flex ${height} w-full items-center gap-2 rounded-(--aui-radius-sm) ${pad} py-1 text-left transition-colors ${
-          active ? "bg-(--aui-subtle)" : "hover:bg-(--aui-subtle)"
-        }`}
+        className={`flex min-w-0 flex-1 items-center gap-2 ${pad} py-1 text-left`}
       >
         <AgentMark tone={tone} seed={entry?.program ?? (leaf.state ? leaf.label : null)} />
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -204,6 +215,17 @@ function PaneTreeRow({ rowId, leaf, host, space, lone, paneIndex, active, sinceM
             <span data-part="sub" className="truncate font-mono text-(length:--aui-text-11) text-(--aui-muted)">{lines.sub}</span>
           ) : null}
         </span>
+      </button>
+      <button
+        type="button"
+        data-testid={TESTID.explorer.rowMenu}
+        aria-label={t("pane.menu")}
+        onClick={(event) => { event.stopPropagation(); onRowMenu(rowId); }}
+        className={`grid shrink-0 place-items-center rounded-(--aui-radius-sm) text-(--aui-muted) transition-opacity hover:bg-(--aui-surface) hover:text-(--aui-ink) ${
+          phone ? "size-9 opacity-85" : "mr-1 size-6 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+        }`}
+      >
+        <Icon icon={MoreHorizontalIcon} size={14} />
       </button>
     </div>
   );
@@ -223,6 +245,8 @@ interface MachineBranchProps {
   readonly onExpandMore: (id: string) => void;
   readonly onOpenPane: (host: HostSession, paneKey: string) => void;
   readonly onOpenMachines: () => void;
+  readonly onRowMenu: (rowId: string) => void;
+  readonly filterQuery: string;
 }
 
 /** "1 working · 2 waiting" for a set of panes; empty when nothing runs or waits. */
@@ -307,8 +331,17 @@ function MachineBranch(props: MachineBranchProps) {
 /** Spaces (a lone pane is one row: ticket 16), the "more spaces" button, then the host's loose terminals. */
 function MachineChildren(props: MachineBranchProps & { host: HostSession }) {
   const { t } = useT();
-  const { node, host, moreCount, activeHostId, selectedPaneKey, sinceByHostPane, now, phone, collapsed, onToggle, onExpandMore, onOpenPane } = props;
+  const { node, host, moreCount, activeHostId, selectedPaneKey, sinceByHostPane, now, phone, collapsed, onToggle, onExpandMore, onOpenPane, onRowMenu, filterQuery } = props;
   const branchOf = useBranchOf(host, now);
+  const needle = filterQuery.trim().toLowerCase();
+  const leafMatches = (leaf: PaneLeaf, spaceLabel: string | null): boolean => {
+    if (!needle) return true;
+    const state = host.getState();
+    const term = state.terminals.find((item) => item.key === leaf.key);
+    const meta = state.metaByKey[leaf.key];
+    const hay = [leaf.label, spaceLabel, term?.cwd, meta?.foregroundCwd, meta?.agentName, node.name].filter(Boolean).join(" ").toLowerCase();
+    return hay.includes(needle);
+  };
   const rowOf = (leaf: PaneLeaf, space: string | null, lone: boolean, paneIndex: number, rowId = treeId.pane(node.id, leaf.key)) => (
     <PaneTreeRow
       key={leaf.key}
@@ -325,19 +358,32 @@ function MachineChildren(props: MachineBranchProps & { host: HostSession }) {
       indent={lone || space === null ? "host" : "space"}
       branchOf={branchOf}
       onOpenPane={onOpenPane}
+      onRowMenu={onRowMenu}
     />
   );
+  const spaces = needle
+    ? node.spaces.map((space) => ({ ...space, panes: space.panes.filter((leaf) => leafMatches(leaf, space.label)) })).filter((space) => space.panes.length > 0 || space.label.toLowerCase().includes(needle))
+    : node.spaces;
+  const looseTerminals = needle ? node.terminals.filter((leaf) => leafMatches(leaf, null)) : node.terminals;
   return (
     <div role="group" className="flex flex-col gap-0.5">
-      {node.spaces.map((space) => {
+      {spaces.map((space) => {
         if (space.panes.length === 1) {
           return rowOf(space.panes[0]!, space.label, true, 1, treeId.space(node.id, space.id));
         }
         const spaceId = `${node.id}:${space.id}`;
-        const spaceOpen = !collapsed.has(spaceId);
+        const spaceRowId = treeId.space(node.id, space.id);
+        const spaceOpen = needle ? true : !collapsed.has(spaceId);
         return (
-          <div key={space.id} role="treeitem" tabIndex={-1} aria-expanded={spaceOpen} data-id={treeId.space(node.id, space.id)}>
-            <SpaceHeader label={space.label} panes={space.panes} open={spaceOpen} phone={phone} onToggle={() => onToggle(spaceId)} />
+          <div key={space.id} role="treeitem" tabIndex={-1} aria-expanded={spaceOpen} data-id={spaceRowId}>
+            <SpaceHeader
+              label={space.label}
+              panes={space.panes}
+              open={spaceOpen}
+              phone={phone}
+              onToggle={() => onToggle(spaceId)}
+              onRowMenu={() => onRowMenu(spaceRowId)}
+            />
             {spaceOpen && (
               <div role="group" className="flex flex-col gap-0.5">
                 {space.panes.map((leaf, index) => rowOf(leaf, space.label, false, index + 1))}
@@ -346,7 +392,7 @@ function MachineChildren(props: MachineBranchProps & { host: HostSession }) {
           </div>
         );
       })}
-      {moreCount > 0 && (
+      {!needle && moreCount > 0 && (
         <button
           type="button"
           data-testid={TESTID.explorer.more}
@@ -357,28 +403,52 @@ function MachineChildren(props: MachineBranchProps & { host: HostSession }) {
           {t("explorer.moreSpaces", { n: moreCount })}
         </button>
       )}
-      {node.terminals.map((leaf, index) => rowOf(leaf, null, false, index + 1))}
+      {looseTerminals.map((leaf, index) => rowOf(leaf, null, false, index + 1))}
     </div>
   );
 }
 
-function SpaceHeader({ label, panes, open, phone, onToggle }: { label: string; panes: readonly PaneLeaf[]; open: boolean; phone: boolean; onToggle: () => void }) {
+function SpaceHeader({ label, panes, open, phone, onToggle, onRowMenu }: {
+  label: string;
+  panes: readonly PaneLeaf[];
+  open: boolean;
+  phone: boolean;
+  onToggle: () => void;
+  onRowMenu: () => void;
+}) {
+  const { t } = useT();
   const counts = useStateCounts(panes);
   return (
-    <button
-      type="button"
-      data-testid={TESTID.shell.spaceRow}
-      onClick={onToggle}
-      className={`flex ${phone ? "min-h-11" : "min-h-7"} w-full items-center gap-1.5 rounded-(--aui-radius-sm) pl-2 pr-2 text-left text-(length:--aui-text-13) font-medium text-(--aui-ink) transition-colors hover:bg-(--aui-subtle)`}
+    <div
+      onContextMenu={(event) => { event.preventDefault(); onRowMenu(); }}
+      className={`group flex ${phone ? "min-h-11" : "min-h-7"} w-full items-center rounded-(--aui-radius-sm) transition-colors hover:bg-(--aui-subtle)`}
     >
-      <Icon icon={open ? ArrowDown01Icon : ArrowRight01Icon} size={12} />
-      <Icon icon={Folder01Icon} size={14} />
-      <span className="min-w-0 flex-1 truncate">{label}</span>
-      {counts ? (
-        <span className={`shrink-0 text-(length:--aui-text-11) font-medium ${TONE_TEXT[counts.tone]}`}>{counts.text}</span>
-      ) : null}
-      <span className="shrink-0 text-(length:--aui-text-11) font-normal tabular-nums text-(--aui-muted)">{panes.length}</span>
-    </button>
+      <button
+        type="button"
+        data-testid={TESTID.shell.spaceRow}
+        onClick={onToggle}
+        className="flex min-w-0 flex-1 items-center gap-1.5 pl-2 pr-1 text-left text-(length:--aui-text-13) font-medium text-(--aui-ink)"
+      >
+        <Icon icon={open ? ArrowDown01Icon : ArrowRight01Icon} size={12} />
+        <Icon icon={Folder01Icon} size={14} />
+        <span className="min-w-0 flex-1 truncate">{label}</span>
+        {counts ? (
+          <span className={`shrink-0 text-(length:--aui-text-11) font-medium ${TONE_TEXT[counts.tone]}`}>{counts.text}</span>
+        ) : null}
+        <span className="shrink-0 text-(length:--aui-text-11) font-normal tabular-nums text-(--aui-muted)">{panes.length}</span>
+      </button>
+      <button
+        type="button"
+        data-testid={TESTID.explorer.rowMenu}
+        aria-label={t("pane.menu")}
+        onClick={(event) => { event.stopPropagation(); onRowMenu(); }}
+        className={`grid shrink-0 place-items-center rounded-(--aui-radius-sm) text-(--aui-muted) transition-opacity hover:bg-(--aui-surface) hover:text-(--aui-ink) ${
+          phone ? "size-9 opacity-85" : "mr-1 size-6 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+        }`}
+      >
+        <Icon icon={MoreHorizontalIcon} size={14} />
+      </button>
+    </div>
   );
 }
 
@@ -397,6 +467,7 @@ export function ShellSidebarContent({ onNavigate }: { readonly onNavigate?: () =
   const now = useMinuteTick();
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
   const [adding, setAdding] = useState(false);
+  const [filterQuery, setFilterQuery] = useState("");
 
   const waiting = useMemo(() => board.entries.filter((entry) => entry.waiting && entry.openable), [board.entries]);
   const hostMap = useMemo(() => new Map(fleet.hosts.map((host) => [host.id, host] as const)), [fleet.hosts]);
@@ -463,6 +534,17 @@ export function ShellSidebarContent({ onNavigate }: { readonly onNavigate?: () =
             </p>
           ) : (
             <>
+              <div className="px-1.5 pb-1">
+                <input
+                  type="search"
+                  value={filterQuery}
+                  onChange={(event) => setFilterQuery(event.target.value)}
+                  data-testid={TESTID.explorer.filter}
+                  aria-label={t("explorer.filterPlaceholder")}
+                  placeholder={t("explorer.filterPlaceholder")}
+                  className="h-7 w-full rounded-(--aui-radius-sm) border border-(--aui-border) bg-(--aui-page) px-2 text-(length:--aui-text-12) text-(--aui-ink) placeholder:text-(--aui-placeholder) focus:border-(--aui-border-strong) focus:outline-none"
+                />
+              </div>
               <div
                 role="tree"
                 aria-label={t("view.machines")}
@@ -487,6 +569,8 @@ export function ShellSidebarContent({ onNavigate }: { readonly onNavigate?: () =
                     onExpandMore={tree.revealMore}
                     onOpenPane={openPane}
                     onOpenMachines={openMachines}
+                    onRowMenu={rows.openFor}
+                    filterQuery={filterQuery}
                   />
                 ))}
               </div>
@@ -514,6 +598,15 @@ export function ShellSidebarContent({ onNavigate }: { readonly onNavigate?: () =
         onClose={rows.close}
       />
       <RenameDialog request={rows.renaming} onClose={rows.closeRename} />
+      <ConfirmGate
+        open={rows.closing !== null}
+        onOpenChange={(next) => { if (!next) rows.closeClosing(); }}
+        title={rows.closing?.kind === "space" ? t("space.close") : t("pane.close")}
+        description={rows.closing ? t(rows.closing.kind === "space" ? "space.closeConfirm" : "pane.closeConfirm", rows.closing.kind === "space" ? { space: rows.closing.label } : { pane: rows.closing.label }) : undefined}
+        confirmLabel={rows.closing?.kind === "space" ? t("space.close") : t("pane.close")}
+        danger
+        onConfirm={() => rows.closing?.submit()}
+      />
       {addHost ? (
         <MachineDialog
           host={addHost}
@@ -534,10 +627,28 @@ export function ShellSidebarFooter({ onNavigate }: { readonly onNavigate?: () =>
   const update = useUpdateState();
   const phone = usePhone();
   const board = useBoardRows();
+  const state = useSession();
   const waiting = board.entries.filter((entry) => entry.waiting && entry.openable).length;
+  const statusTone: MarkTone = state.status === "online" ? "done" : state.status === "reconnecting" || state.status === "connecting" ? "waiting" : "idle";
+  const statusWord = state.status === "online"
+    ? t("set4.machines.connected")
+    : t(`status.${state.status === "connecting" || state.status === "reconnecting" ? state.status : "offline"}` as "status.offline");
 
   return (
     <div data-testid={TESTID.shell.footer} className="hv-side-footer flex min-w-0 flex-1 flex-col gap-1.5">
+      <div
+        data-testid={TESTID.shell.statusBar}
+        className="flex items-center gap-1.5 px-2 py-0.5 text-(length:--aui-text-11) text-(--aui-muted)"
+      >
+        <StatusDot tone={statusTone} />
+        <span className="min-w-0 truncate">{statusWord}</span>
+        {state.hello?.scope && (
+          <span className="shrink-0 rounded-(--aui-radius-sm) bg-(--aui-subtle) px-1 py-0.5 font-mono leading-none text-(--aui-text)">
+            {state.hello.scope === "act" ? t("shell.status.scopeAct") : t("shell.status.scopeRead")}
+          </span>
+        )}
+        <span className="ml-auto shrink-0 tabular-nums">{t("shell.status.panes", { n: state.terminals.length })}</span>
+      </div>
       {update.ready && (
         <div
           data-testid={TESTID.shell.updateRow}

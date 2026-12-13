@@ -19,12 +19,14 @@ import { outcomeOf } from "@/lib/client/request-outcome";
 import { outcomeWord, phaseWord, verdictLine } from "@/lib/client/request-words";
 import { subagentAbilities, treeStatus } from "@/lib/client/subagents";
 import { useT, type MessageKey } from "@/lib/i18n";
+import { useHost } from "@/lib/client/hosts";
 import type { Subagent, SubagentMethod } from "@/lib/protocol/subagents";
 import { EvidencePanel } from "./EvidencePanel.tsx";
 import { HandoffsPanel } from "./HandoffsPanel.tsx";
+import { RunTimelinePanel } from "./RunTimelinePanel.tsx";
 import { useWorkerReport } from "./useWorkerDetail.ts";
 
-type Fold = "evidence" | "handoffs";
+type Fold = "evidence" | "timeline" | "handoffs";
 type Act = (method: SubagentMethod, params: Record<string, unknown>) => Promise<unknown>;
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
@@ -172,27 +174,66 @@ function DetailFolds({ worker, workerIds, requestId, fold, setFold }: FoldsProps
         aria-label={t("ux.evidence.tabs.label")}
         value={fold}
         onChange={setFold}
-        options={[{ value: "evidence", label: t("ux.evidence.tabs.evidence") }, { value: "handoffs", label: t("ux.delegate.lanes") }]}
+        options={[
+          { value: "evidence", label: t("ux.evidence.tabs.evidence") },
+          { value: "timeline", label: t("ux.evidence.tabs.timeline") },
+          { value: "handoffs", label: t("ux.delegate.lanes") },
+        ]}
       />
-      {fold === "evidence" ? <EvidencePanel worker={worker} requestId={requestId} current /> : <HandoffsPanel worker={worker} workerIds={workerIds} requestId={requestId} />}
+      {fold === "evidence"
+        ? <EvidencePanel worker={worker} requestId={requestId} current />
+        : fold === "timeline"
+          ? <RunTimelinePanel workerId={worker.id} requestId={requestId} />
+          : <HandoffsPanel worker={worker} workerIds={workerIds} requestId={requestId} />}
     </>
   );
 }
 
 export function SubagentDetail({ worker, workerIds, canAct, act, onClose }: DetailProps) {
   const { t } = useT();
+  const host = useHost();
   const [confirmClose, setConfirmClose] = useState(false);
   const [brief, setBrief] = useState("");
   const [fold, setFold] = useState<Fold>("evidence");
+  const [screenText, setScreenText] = useState<string | null>(null);
+  const [readingScreen, setReadingScreen] = useState(false);
   const request = worker.request;
   const report = useWorkerReport(worker.id, request?.id ?? null);
   const outcome = outcomeOf(worker, report.phase === "ready" ? report.data : null);
   const run = useWorkerRun(worker, act);
 
+  const readScreen = async (): Promise<void> => {
+    setReadingScreen(true);
+    try {
+      const raw = await host.rpc("tui", "agents.read", { id: worker.id }) as { text?: unknown } | null;
+      setScreenText(typeof raw?.text === "string" ? raw.text : "");
+    } catch (failure) {
+      toast({ tone: "danger", message: messageOf(failure) });
+    } finally {
+      setReadingScreen(false);
+    }
+  };
+
   return (
     <section className="flex flex-col gap-3 rounded-lg border border-(--aui-border) bg-(--aui-surface) p-3" data-testid={TESTID.agents.subDetail} data-worker={worker.id}>
       <DetailHeader worker={worker} onClose={onClose} />
       <DetailFacts worker={worker} outcome={outcome} />
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" variant="secondary" loading={readingScreen} data-testid={TESTID.agents.subRead} onClick={() => void readScreen()}>
+          {t("agents5.action.readScreen")}
+        </Button>
+      </div>
+      {screenText !== null && (
+        <div className="flex flex-col gap-1 rounded-(--aui-radius-sm) border border-(--aui-border) bg-(--aui-page) p-2">
+          <div className="flex items-center justify-between gap-2 text-xs text-(--aui-muted)">
+            <span>{t("agents5.readScreenTitle")}</span>
+            <Button size="sm" variant="ghost" onClick={() => setScreenText(null)}>{t("common.close")}</Button>
+          </div>
+          <pre className="m-0 max-h-48 overflow-auto whitespace-pre-wrap font-mono text-xs text-(--aui-ink)">
+            {screenText || t("agents5.readScreenEmpty")}
+          </pre>
+        </div>
+      )}
       {canAct ? <DetailControls worker={worker} run={run} onAskClose={() => setConfirmClose(true)} brief={brief} setBrief={setBrief} /> : <p className="m-0 text-xs text-(--aui-muted)">{t("agents5.readOnly")}</p>}
       <ConfirmGate
         open={confirmClose}

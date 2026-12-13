@@ -12,12 +12,24 @@ import { Button } from "@tavrix/components/button";
 import { Kbd } from "@tavrix/components/kbd";
 import { Select } from "@tavrix/components/select";
 import { TextField } from "@tavrix/components/text-field";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { TESTID } from "../../../scripts/testids.ts";
 import { ConfirmGate, toast } from "@/components/kit";
 import { hostLabelOf, useHosts, useHostState } from "@/lib/client/hosts";
 import type { HostSession } from "@/lib/client/hosts";
-import { chordText, loadBindings, parseChord } from "@/lib/client/key-bindings";
+import {
+  chordFromEvent,
+  chordText,
+  clearBinding,
+  DEFAULT_BINDINGS,
+  loadBindings,
+  parseChord,
+  reservedReason,
+  saveBindings,
+  setBinding,
+  type BindAction,
+  type Binding,
+} from "@/lib/client/key-bindings";
 import { DEFAULT_KEY_BAR, KEY_BAR_PREF, KEY_SPECS, keyAriaName, moveKeyBar, readKeyBar, toggleKeyBar } from "@/lib/client/keys";
 import { clearPref, getPref, setPref } from "@/lib/client/prefs";
 import { cleanQuickReplies, DEFAULT_QUICK_REPLIES, QUICK_REPLY_LIMIT, QUICK_REPLY_MAX, readQuickReplies, writeQuickReplies } from "@/lib/client/s7-prefs";
@@ -124,7 +136,83 @@ function shortcutKeys(shortcut: (typeof SHORTCUTS)[number], bindings: ReturnType
   return chord ? chordText(chord).split(" ") : [];
 }
 
-function ShortcutGroup({ group, bindings }: { group: (typeof SHORTCUT_GROUPS)[number]; bindings: ReturnType<typeof loadBindings> }) {
+function BindingRecorder({
+  action,
+  bindings,
+  onBindings,
+  onNote,
+}: {
+  action: BindAction;
+  bindings: readonly Binding[];
+  onBindings: (next: Binding[]) => void;
+  onNote: (note: string | null) => void;
+}) {
+  const { t } = useT();
+  const [recording, setRecording] = useState(false);
+
+  useEffect(() => {
+    if (!recording) return;
+    const onKeyDown = (event: KeyboardEvent): void => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.key === "Escape") { setRecording(false); onNote(null); return; }
+      const chord = chordFromEvent(event);
+      if (!chord) return;
+      const refusal = reservedReason(chord);
+      if (refusal) { onNote(refusal); return; }
+      onBindings(setBinding(bindings, action, chord));
+      setRecording(false);
+      onNote(null);
+    };
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => document.removeEventListener("keydown", onKeyDown, true);
+  }, [recording, bindings, action, onBindings, onNote]);
+
+  const reset = (): void => {
+    const preset = DEFAULT_BINDINGS.find((item) => item.action === action);
+    onBindings(preset ? setBinding(bindings, action, preset.chord) : clearBinding(bindings, action));
+    setRecording(false);
+    onNote(null);
+  };
+
+  return (
+    <span className="flex shrink-0 items-center gap-1">
+      <Button
+        type="button"
+        size="sm"
+        variant={recording ? "primary" : "secondary"}
+        aria-pressed={recording || undefined}
+        data-testid={TESTID.settings.kbChange}
+        data-action={action}
+        onClick={() => { setRecording((was) => !was); onNote(null); }}
+      >
+        {recording ? t("kb.recording") : t("kb.change")}
+      </Button>
+      <Button
+        type="button"
+        size="sm"
+        variant="ghost"
+        data-testid={TESTID.settings.kbReset}
+        data-action={action}
+        onClick={reset}
+      >
+        {t("kb.reset")}
+      </Button>
+    </span>
+  );
+}
+
+function ShortcutGroup({
+  group,
+  bindings,
+  onBindings,
+  onNote,
+}: {
+  group: (typeof SHORTCUT_GROUPS)[number];
+  bindings: ReturnType<typeof loadBindings>;
+  onBindings: (next: Binding[]) => void;
+  onNote: (note: string | null) => void;
+}) {
   const { t } = useT();
   return (
     <Group title={t(group.labelKey)}>
@@ -132,9 +220,14 @@ function ShortcutGroup({ group, bindings }: { group: (typeof SHORTCUT_GROUPS)[nu
         {SHORTCUTS.filter((shortcut) => group.where.includes(shortcut.where)).map((shortcut) => {
           const keys = shortcutKeys(shortcut, bindings);
           return (
-            <li key={shortcut.id} className="flex items-center justify-between gap-3 px-4 py-2 text-sm">
-              <span className="text-(--aui-ink)">{t(shortcut.labelKey)}</span>
-              {keys.length > 0 ? <Kbd keys={[...keys]} /> : <span className="text-xs text-(--aui-text)">{t("kb.unset")}</span>}
+            <li key={shortcut.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-sm">
+              <span className="min-w-0 flex-1 text-(--aui-ink)">{t(shortcut.labelKey)}</span>
+              <span className="flex items-center gap-2">
+                {keys.length > 0 ? <Kbd keys={[...keys]} /> : <span className="text-xs text-(--aui-text)">{t("kb.unset")}</span>}
+                {shortcut.bound ? (
+                  <BindingRecorder action={shortcut.bound} bindings={bindings} onBindings={onBindings} onNote={onNote} />
+                ) : null}
+              </span>
             </li>
           );
         })}
@@ -145,12 +238,21 @@ function ShortcutGroup({ group, bindings }: { group: (typeof SHORTCUT_GROUPS)[nu
 
 export function ShortcutsSection() {
   const { t } = useT();
+  const saved = useSaved();
   usePrefsVersion();
   const bindings = loadBindings();
+  const [note, setNote] = useState<string | null>(null);
+  const updateBindings = (next: Binding[]): void => {
+    saveBindings(next);
+    saved("set4.keys.row");
+  };
   return (
     <div className="flex flex-col gap-5" data-testid={TESTID.settings.shortcuts}>
       <KeyRowGroup />
-      {SHORTCUT_GROUPS.map((group) => <ShortcutGroup key={group.id} group={group} bindings={bindings} />)}
+      {note ? <p role="status" className="text-xs text-(--aui-warning)">{note}</p> : null}
+      {SHORTCUT_GROUPS.map((group) => (
+        <ShortcutGroup key={group.id} group={group} bindings={bindings} onBindings={updateBindings} onNote={setNote} />
+      ))}
       <p className="text-xs text-(--aui-text)">{t("kb.hint")}</p>
     </div>
   );

@@ -9,6 +9,7 @@
  *   - When the host has no session file for the pane (a plain shell, an SSH machine, a read-only scope) the
  *     view says so and offers Peek screen + Back to Terminal rather than inventing messages.
  */
+import { Button } from "@tavrix/components/button";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { TESTID } from "../../../scripts/testids.ts";
 import { toast } from "@/components/kit";
@@ -17,12 +18,13 @@ import { useShellChrome } from "@/components/shell/shell-chrome";
 import { agentEntryOf } from "@/lib/client/agent-roster";
 import { useHost, useSession } from "@/lib/client/hosts";
 import type { AnswerOption } from "@/lib/client/prompt-choices";
-import { outcomeWordKeyOf } from "@/lib/client/s7-prefs";
+import { insertIntoDraft, readQuickReplies } from "@/lib/client/s7-prefs";
 import { readRunTrace, type Subagent, type SubagentRunEvent } from "@/lib/protocol/subagents";
 import { useT } from "@/lib/i18n";
 import type { Terminal, TerminalMeta } from "@/lib/model";
-import { Icon, PencilEdit02Icon, File01Icon, CommandLineIcon, Tick02Icon } from "@/screens/app-shell";
+import { Icon, PencilEdit02Icon, File01Icon, CommandLineIcon, MoreHorizontalIcon, Tick02Icon } from "@/screens/app-shell";
 import { useSubagents } from "@/ui/agents/useSubagents";
+import { AttachButton, DictationButton, MentionSection, RolesSection } from "./ComposerExtras";
 import { MessageBubble, TranscriptList, useFollowBottom } from "./ChatTranscript";
 import type { ChatState } from "./use-chat-state";
 import { useTranscript } from "./use-transcript";
@@ -112,6 +114,8 @@ export function WorkbenchChatView({
   const toolEvents = usePaneToolEvents(matchedWorker, online, noFile);
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const [secret, setSecret] = useState(false);
   const entry = agentEntryOf(terminal, meta);
   const tone = paneToneOf(terminal.status?.state, terminal.status?.state === "blocked");
   const waiting = terminal.status?.state === "blocked";
@@ -120,13 +124,13 @@ export function WorkbenchChatView({
   const follow = useFollowBottom(`${transcript.version}:${sentMessages.length}:${waiting}:${toolEvents.length}`);
   const live = transcript.phase === "ready" && (transcript.entries.length > 0 || sentMessages.length > 0) || toolEvents.length > 0;
 
-  const sendLine = async (text: string): Promise<void> => {
+  const sendLine = async (text: string, submit = true): Promise<void> => {
     const trimmed = text.replace(/\n+$/, "");
     if (!trimmed.trim() || !canAct || sending) return;
     setSending(true);
     try {
-      await session.sendPromptOrText(terminal, trimmed, { asAgentPrompt: false, submit: true });
-      onRecordSent(trimmed);
+      await session.sendPromptOrText(terminal, trimmed, { asAgentPrompt: false, submit });
+      if (!secret) onRecordSent(trimmed);
       setDraft("");
     } catch (failure) {
       toast({ tone: "danger", message: `${t("agents.replyFailed")}: ${errorText(failure)}` });
@@ -134,6 +138,15 @@ export function WorkbenchChatView({
       setSending(false);
     }
   };
+  const insertDraft = (text: string): void => {
+    setDraft((prev) => insertIntoDraft(prev, text));
+    inputRef.current?.focus();
+  };
+  const slashMatches = useMemo(() => {
+    if (!draft.startsWith("/")) return [];
+    const q = draft.slice(1).trim().toLowerCase();
+    return readQuickReplies().filter((item) => !q || item.toLowerCase().includes(q));
+  }, [draft]);
 
   const sendChoice = async (option: AnswerOption): Promise<void> => {
     if (!canAct || sending) return;
@@ -301,6 +314,61 @@ export function WorkbenchChatView({
       </div>
 
       <div className={chrome.phone ? "shrink-0 border-t border-(--aui-border) bg-(--aui-page) px-2 py-1" : "shrink-0 border-t border-(--aui-border) bg-(--aui-page) px-3.5 py-2.5"}>
+        {slashMatches.length > 0 ? (
+          <div className="mb-1.5 flex flex-wrap gap-1">
+            {slashMatches.map((item) => (
+              <Button key={item} type="button" size="sm" variant="secondary" onClick={() => { setDraft(item); inputRef.current?.focus(); }}>
+                {item}
+              </Button>
+            ))}
+          </div>
+        ) : null}
+        {toolsOpen ? (
+          <div
+            data-testid={TESTID.workbench.chatToolsBar}
+            className="mb-2 flex flex-col gap-2 rounded-(--aui-radius-md) border border-(--aui-border) bg-(--aui-surface) p-2.5 text-(length:--aui-text-12)"
+          >
+            <div className="flex flex-wrap items-center gap-1.5">
+              <AttachButton terminal={terminal} onInsert={insertDraft} />
+              <DictationButton scope={chat.state.hello?.scope ?? null} disabled={!canAct || chat.blockedReason !== null} onInsert={insertDraft} />
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                aria-pressed={secret}
+                disabled={!canAct || chat.blockedReason !== null}
+                onClick={() => setSecret((was) => !was)}
+              >
+                {secret ? t("composer.secretOn") : t("composer.secretOff")}
+              </Button>
+              {terminal.backend === "tui" ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  disabled={!canAct || sending || draft.trim() === ""}
+                  onClick={() => void sendLine(draft, false)}
+                >
+                  {t("workbench.chatPaste")}
+                </Button>
+              ) : null}
+              <Button type="button" size="sm" variant="secondary" disabled={chat.busy} onClick={() => void chat.readPeek()}>
+                {t("workbench.chatPeek")}
+              </Button>
+            </div>
+            <div className="flex flex-wrap gap-1">
+              {readQuickReplies().map((reply) => (
+                <Button key={reply} type="button" size="sm" variant="ghost" onClick={() => insertDraft(reply)}>
+                  {reply}
+                </Button>
+              ))}
+            </div>
+            <div className="grid gap-1.5 sm:grid-cols-2">
+              <RolesSection onInsert={insertDraft} />
+              <MentionSection terminal={terminal} onInsert={insertDraft} />
+            </div>
+          </div>
+        ) : null}
         <form
           onSubmit={(event) => { event.preventDefault(); void sendLine(draft); }}
           className={chrome.phone
@@ -309,15 +377,28 @@ export function WorkbenchChatView({
         >
           <input
             ref={inputRef}
-            type="text"
+            type={secret ? "password" : "text"}
             value={draft}
             disabled={!canAct || sending}
             onChange={(event) => setDraft(event.target.value)}
             data-testid={TESTID.workbench.chatInput}
             aria-label={t("workbench.chatPlaceholder", { pane: paneTitle })}
-            placeholder={chat.blockedReason ?? t(chrome.phone ? "workbench.typeShort" : "workbench.chatPlaceholder", { pane: paneTitle })}
+            placeholder={secret ? t("composer.secretPlaceholder") : (chat.blockedReason ?? t(chrome.phone ? "workbench.typeShort" : "workbench.chatPlaceholder", { pane: paneTitle }))}
             className="min-w-0 flex-1 bg-transparent text-(length:--aui-text-13) text-(--aui-ink) placeholder:text-(--aui-placeholder) focus:outline-none disabled:opacity-55"
           />
+          <button
+            type="button"
+            data-testid={TESTID.workbench.chatToolsToggle}
+            aria-expanded={toolsOpen}
+            aria-label={t("workbench.chatTools")}
+            title={t("workbench.chatTools")}
+            onClick={() => setToolsOpen((was) => !was)}
+            className={`grid size-7 shrink-0 place-items-center rounded-(--aui-radius-sm) transition-colors ${
+              toolsOpen ? "bg-(--aui-subtle) text-(--aui-ink)" : "text-(--aui-muted) hover:bg-(--aui-subtle) hover:text-(--aui-ink)"
+            }`}
+          >
+            <Icon icon={MoreHorizontalIcon} size={15} />
+          </button>
           <button
             type="submit"
             disabled={!canAct || sending || draft.trim() === ""}

@@ -23,7 +23,7 @@ export interface MountedView {
   applyReading(): void;
 }
 
-export interface TerminalHandle { focus: () => void; copy: () => string }
+export interface TerminalHandle { focus: () => void; copy: () => string; openFind?: () => void }
 
 export interface TerminalMountOptions {
   terminal: Terminal;

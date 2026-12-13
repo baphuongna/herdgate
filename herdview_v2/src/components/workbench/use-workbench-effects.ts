@@ -8,6 +8,7 @@ import { useEffect, useState } from "react";
 import { followDeepLink, parseDeepLink } from "@/lib/client/back-layers";
 import type { HostSession } from "@/lib/client/hosts";
 import { loadBindings, stepPrefix, terminalHasFocus } from "@/lib/client/key-bindings";
+import { subscribePrefs } from "@/lib/client/prefs";
 import type { SessionState } from "@/lib/client/session";
 import { firstAttachable } from "./workbench-model.ts";
 
@@ -26,7 +27,8 @@ export function usePanePrefixKeys(session: HostSession, state: SessionState, onO
   const { canAct } = session;
   useEffect(() => {
     if (!canAct) return;
-    const bindings = loadBindings();
+    let bindings = loadBindings();
+    const offPrefs = subscribePrefs(() => { bindings = loadBindings(); });
     let prefix = { armed: false };
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.defaultPrevented || event.repeat || !terminalHasFocus(document.activeElement)) return;
@@ -44,7 +46,10 @@ export function usePanePrefixKeys(session: HostSession, state: SessionState, onO
       session.select(order[(index + (step.action === NEXT_PANE_ACTION ? 1 : order.length - 1)) % order.length]!.key);
     };
     document.addEventListener("keydown", onKeyDown, true);
-    return () => document.removeEventListener("keydown", onKeyDown, true);
+    return () => {
+      offPrefs();
+      document.removeEventListener("keydown", onKeyDown, true);
+    };
   }, [canAct, state.terminals, state.selected, session, onOpenSettings]);
   return armed;
 }

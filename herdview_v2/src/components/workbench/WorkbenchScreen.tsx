@@ -101,6 +101,8 @@ interface PaneMenuDeps {
   tools: PaneTools;
   selected: Terminal | null;
   zoomed: boolean;
+  nextSwapId: string | null;
+  openFind(): void;
   telexOn: boolean;
   canAct: boolean;
   openReading(): void;
@@ -108,13 +110,15 @@ interface PaneMenuDeps {
   requestClose(terminal: Terminal): void;
 }
 
-function usePaneMenuItems({ session, tools, selected, zoomed, telexOn, canAct, openReading, requestRename, requestClose }: PaneMenuDeps) {
+function usePaneMenuItems({ session, tools, selected, zoomed, nextSwapId, openFind, telexOn, canAct, openReading, requestRename, requestClose }: PaneMenuDeps) {
   const { t } = useT();
   if (!selected) return null;
   return paneMenuItems({
-    t, terminal: selected, canAct, zoomed, telexOn,
+    t, terminal: selected, canAct, zoomed, canSwap: nextSwapId !== null, telexOn,
     split: (direction) => void guard(() => session.splitTuiPane(selected, direction)),
     zoom: () => void guard(() => session.zoomTuiPane(selected.id)),
+    swapNext: () => { if (nextSwapId) void guard(() => session.swapTuiPanes(selected.id, nextSwapId)); },
+    openFind,
     openTool: (tool) => tools.openTool(selected, tool),
     openReading,
     toggleTelex: () => setTelex(!telexOn),
@@ -243,9 +247,21 @@ function WorkbenchLive() {
     return board.entries.find((entry) => entry.hostId === session.id && entry.terminal.key === selected.key)?.row.since;
   }, [board.entries, session.id, selected]);
 
+  const nextSwapId = useMemo(() => {
+    if (!selected || !layout || layout.panes.length < 2) return null;
+    const at = layout.panes.findIndex((pane) => pane.paneId === selected.id);
+    if (at < 0) return null;
+    return layout.panes[(at + 1) % layout.panes.length]?.paneId ?? null;
+  }, [selected, layout]);
+
   const { tabItems, selectTab } = useTabNavigation(session, state, tools, tabs);
   const menuItems = usePaneMenuItems({
-    session, tools, selected, zoomed: Boolean(layout?.zoomed), telexOn, canAct,
+    session, tools, selected, zoomed: Boolean(layout?.zoomed), nextSwapId, telexOn, canAct,
+    openFind: () => {
+      if (!selected) return;
+      setViewMode("terminal");
+      handles[selected.key]?.openFind?.();
+    },
     openReading: () => setReadingOpen(true), requestClose: setClosing,
     requestRename: (terminal) => setRenaming({ kind: "pane", current: paneTitle(terminal), submit: (label) => session.renameLevel({ kind: "pane", terminal }, label) }),
   });
@@ -264,7 +280,9 @@ function WorkbenchLive() {
   const tabMenuActions = useMemo<RowAction[]>(() => {
     if (!menuTab || !canAct) return [];
     const currentLabel = menuTab.label ?? "";
-    return [{
+    const spaceTabs = tabs;
+    const at = spaceTabs.findIndex((tab) => tab.id === menuTab.id);
+    const out: RowAction[] = [{
       id: "rename",
       label: t("tab.rename"),
       testid: TESTID.rename.explorerAction,
@@ -277,7 +295,24 @@ function WorkbenchLive() {
         });
       },
     }];
-  }, [menuTab, canAct, t, session, setRenaming]);
+    if (at > 0) {
+      out.push({
+        id: "up",
+        label: t("tab.moveLeft"),
+        testid: TESTID.explorer.actionUp,
+        run: () => { setTabMenuId(null); void guard(() => session.moveTuiTab(menuTab.id, at - 1)); },
+      });
+    }
+    if (at >= 0 && at < spaceTabs.length - 1) {
+      out.push({
+        id: "down",
+        label: t("tab.moveRight"),
+        testid: TESTID.explorer.actionDown,
+        run: () => { setTabMenuId(null); void guard(() => session.moveTuiTab(menuTab.id, at + 1)); },
+      });
+    }
+    return out;
+  }, [menuTab, canAct, t, session, setRenaming, tabs]);
 
   const showTabBar = !chrome.phone || tools.toolOpen !== null;
 

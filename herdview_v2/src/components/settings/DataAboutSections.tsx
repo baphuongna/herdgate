@@ -9,11 +9,13 @@
  */
 import { Badge } from "@tavrix/components/badge";
 import { Button } from "@tavrix/components/button";
-import { useRef, useState } from "react";
+import { useRef, useState, useSyncExternalStore } from "react";
 import { TESTID } from "../../../scripts/testids.ts";
 import { ConfirmGate, toast } from "@/components/kit";
+import { installHintKey } from "@/lib/client/back-layers";
 import { clearSavedBridgeUrl } from "@/lib/client/bridge-url";
 import { useSession } from "@/lib/client/hosts";
+import { clearInstallOffer, getInstallOffer, subscribeInstallOffer } from "@/lib/client/install-prompt";
 import { clearPref, prefKeys, setPref } from "@/lib/client/prefs";
 import { buildPrefsExport, CACHE_PREF_KEYS, collectPrefs, IMPORTABLE_KEY, parsePrefsImport, PREF_PREFIX } from "@/lib/client/settings-data";
 import { useT } from "@/lib/i18n";
@@ -138,6 +140,48 @@ export function DataSection() {
   );
 }
 
+function InstallRow() {
+  const { t } = useT();
+  const offer = useSyncExternalStore(subscribeInstallOffer, getInstallOffer, getInstallOffer);
+  const [installed, setInstalled] = useState(false);
+  const ua = typeof navigator === "undefined" ? "" : navigator.userAgent;
+  const platform = /iPhone|iPad|iPod/i.test(ua) ? "ios" : /Android/i.test(ua) ? "android" : "desktop";
+  const standalone = typeof window !== "undefined"
+    && (window.matchMedia("(display-mode: standalone)").matches || (navigator as { standalone?: boolean }).standalone === true);
+  const done = standalone || installed;
+
+  const runInstall = async (): Promise<void> => {
+    if (!offer.prompt) return;
+    try {
+      await offer.prompt.prompt();
+      const choice = await offer.prompt.userChoice?.catch(() => null) as { outcome?: string } | null | undefined;
+      if (choice?.outcome === "accepted") {
+        setInstalled(true);
+        clearInstallOffer();
+      }
+    } catch (error) {
+      toast({ tone: "danger", message: t("set4.about.installFailed", { reason: errorText(error) }) });
+    }
+  };
+
+  return (
+    <div data-testid={TESTID.shell.installRow}>
+      <SettingRow
+        label={t("install.title")}
+        hint={done ? t("install.done") : t(installHintKey(platform))}
+      >
+        {!done && offer.ready && offer.prompt ? (
+          <Button size="sm" variant="primary" data-testid={TESTID.shell.installButton} onClick={() => void runInstall()}>
+            {t("install.button")}
+          </Button>
+        ) : (
+          <span className="text-xs text-(--aui-muted)">{done ? "" : t("set4.about.installNone")}</span>
+        )}
+      </SettingRow>
+    </div>
+  );
+}
+
 export function AboutSection() {
   const { t } = useT();
   const state = useSession();
@@ -152,6 +196,7 @@ export function AboutSection() {
         <SettingRow label={t("set4.about.herdview")}>
           <span className="text-sm text-(--aui-ink)">Herdview</span>
         </SettingRow>
+        <InstallRow />
       </Group>
       <Group title={t("set4.about.state")}>
         <SettingBlockRow>

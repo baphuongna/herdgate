@@ -19,9 +19,12 @@ import { NumberInput } from "@tavrix/components/number-input";
 import { SegmentedControl } from "@tavrix/components/segmented-control";
 import { Select } from "@tavrix/components/select";
 import { TextField } from "@tavrix/components/text-field";
+import { useEffect, useState } from "react";
 import { TESTID } from "../../../scripts/testids.ts";
 import { toast } from "@/components/kit";
 import { chime, unlockSound } from "@/lib/client/alerts";
+import { WAKE_LOCK_PREF } from "@/lib/client/input-mode";
+import { probeWakeLock } from "@/lib/client/wake-lock";
 import {
   clampFontSize,
   FONT_FAMILIES,
@@ -116,6 +119,12 @@ function FontGroup() {
 function BehaviourGroup() {
   const { t } = useT();
   const saved = useSaved();
+  const [wakeSupported, setWakeSupported] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    void probeWakeLock().then((ok) => { if (alive) setWakeSupported(ok); });
+    return () => { alive = false; };
+  }, []);
   return (
     <Group title={t("set4.term.behaviour")}>
       <PrefSwitch
@@ -141,6 +150,16 @@ function BehaviourGroup() {
         hint={t("set4.term.touchKeysHint")}
         what="set4.term.touchKeys"
       />
+      {wakeSupported ? (
+        <PrefSwitch
+          prefKey={WAKE_LOCK_PREF}
+          fallback
+          label={t("set4.term.wakeLock")}
+          hint={t("set4.term.wakeLockHint")}
+          what="set4.term.wakeLock"
+          testId={TESTID.settings.wakeLock}
+        />
+      ) : null}
 
       <SettingRow label={t("set4.term.scrollback")} hint={t("set4.term.scrollbackHint")}>
         <div data-testid={TESTID.settings.scrollback}>
