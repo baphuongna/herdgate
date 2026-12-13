@@ -128,3 +128,14 @@
 /* The small segmented control's count badge is 10px in the base (the Agents board's filter); same 11px floor, found by
    shell-contrast once a failed assertion could no longer exit 0 (ticket 12). The badge grows by one pixel to fit it. */
 .ui-segc[data-size="sm"] .ui-segc__count { font-size: 11px; min-width: 15px; height: 15px; line-height: 15px; }
+
+/* Ticket 13: iOS zooms the page in when a focused field's computed font size is under 16px, and does not zoom back,
+   so the page grew past the phone's screen after a tap on the composer, the terminal (xterm's hidden helper textarea)
+   or a search field. v1 sets its phone composer to 16px for the same reason (herdview workbench.css). On a touch
+   screen every text field is 16px; the helper textarea is invisible, so the terminal's own size is unchanged. */
+@media (pointer: coarse) {
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="button"], [type="submit"], [type="reset"], [type="color"], [type="file"]),
+  textarea,
+  select,
+  [contenteditable="true"] { font-size: 16px; }
+}

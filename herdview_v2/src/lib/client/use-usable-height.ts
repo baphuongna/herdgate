@@ -28,7 +28,8 @@ export function useUsableHeight(frame: RefObject<HTMLElement | null>, phone: boo
       if (viewport.width !== tallest.width) tallest = { width: viewport.width, height: viewport.height };
       else if (viewport.height > tallest.height) tallest = { ...tallest, height: viewport.height };
       for (const host of [el, document.body]) {
-        if (viewport.scale === 1) host.style.setProperty("--hv-usable-height", `${viewport.height}px`);
+        // Never taller than the window: a stale or toolbar-grown visual viewport must not push the frame past the screen.
+        if (viewport.scale === 1) host.style.setProperty("--hv-usable-height", `${Math.min(viewport.height, window.innerHeight)}px`);
         else host.style.removeProperty("--hv-usable-height");
       }
       const keyboard = viewport.scale === 1 && isTextEntry(document.activeElement) && viewport.height < tallest.height * KEYBOARD_SHARE;
