@@ -359,15 +359,20 @@ export function scanKitUsage(appRoot = DEFAULT_ROOT) {
  *     worktree create/remove, PR external links, Files mkdir/rename/delete/repo-search, editor line-number gutter +
  *     in-file find + Tab indent + open-file tab strip.
  *   - `maxTotalHandWrittenLines` 18050 -> 18650 (measured 17730; +5% rounded up to 50).
+ * - Kit-first ticket 21 (Batch 3 — agent control from the web + two-host split):
+ *   - `needs-you` `maxLines` 750 -> 1300 (measured 1183; `minTavrixComponents` 3 -> 7): DelegateDialog (workflow from a
+ *     pane), WorkerResults (results/reply, verdict, forget, retire, verify, diff/log, recall), Done/Idle lanes + lane
+ *     filter + search. `workbench` `maxLines` 6750 -> 6900 (measured 6536): TwoHostSplit.
+ *   - `maxTotalHandWrittenLines` 18650 -> 19300 (measured 18339; +5% rounded up to 50).
  */
 export const THRESHOLDS = {
   maxTavrixScreens: 0,
   allowedForkedScreens: ["app-shell"],
   minDistinctTavrixComponents: 22,
-  maxTotalHandWrittenLines: 18650,
+  maxTotalHandWrittenLines: 19300,
   views: {
-    workbench: { minTavrixComponents: 9, minKitImports: 76, maxLines: 6750 },
-    "needs-you": { minTavrixComponents: 3, minKitImports: 6, maxLines: 750 },
+    workbench: { minTavrixComponents: 9, minKitImports: 76, maxLines: 6900 },
+    "needs-you": { minTavrixComponents: 7, minKitImports: 6, maxLines: 1300 },
     activity: { minTavrixComponents: 11, minKitImports: 38, maxLines: 2450 },
     machines: { minTavrixComponents: 10, minKitImports: 49, maxLines: 2800 },
     settings: { minTavrixComponents: 11, minKitImports: 32, maxLines: 1900 },

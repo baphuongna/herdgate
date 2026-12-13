@@ -425,6 +425,8 @@ export const TESTID = {
     secondaryNav: "shell-secondary-nav",
     expiry: "shell-expiry",
     expiryLogout: "shell-expiry-logout",
+    /** Ticket 21: two-host split. */
+    splitTwoHosts: "shell-split-two-hosts",
   },
   explorer: {
     panel: "explorer-panel",
@@ -541,6 +543,19 @@ export const TESTID = {
     timelineMore: "agents-timeline-more",
     subRead: "agents-sub-read",
     reviewDetail: "agents-review-detail",
+    /** Ticket 21: agent control from the web — results, verdict, forget, retire, verify, diff/log, recall, delegate. */
+    subResults: "agents-sub-results",
+    subForget: "agents-sub-forget",
+    subRetire: "agents-sub-retire",
+    subVerify: "agents-sub-verify",
+    subDiff: "agents-sub-diff",
+    subLog: "agents-sub-log",
+    subRecall: "agents-sub-recall",
+    delegateOpen: "agents-delegate-open",
+    delegateDialog: "agents-delegate-dialog",
+    delegateSubmit: "agents-delegate-submit",
+    laneFilter: "agents-lane-filter",
+    doneCard: "agents-done-card",
   },
   /** Ticket 12: the rename dialog (a pane from the pane menu; a pane, tab or space from the Explorer's row actions). */
   rename: {

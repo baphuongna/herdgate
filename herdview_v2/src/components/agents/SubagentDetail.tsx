@@ -25,8 +25,9 @@ import { EvidencePanel } from "./EvidencePanel.tsx";
 import { HandoffsPanel } from "./HandoffsPanel.tsx";
 import { RunTimelinePanel } from "./RunTimelinePanel.tsx";
 import { useWorkerReport } from "./useWorkerDetail.ts";
+import { WorkerResults } from "./WorkerResults.tsx";
 
-type Fold = "evidence" | "timeline" | "handoffs";
+type Fold = "evidence" | "timeline" | "handoffs" | "results";
 type Act = (method: SubagentMethod, params: Record<string, unknown>) => Promise<unknown>;
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
@@ -161,11 +162,11 @@ function DetailControls({ worker, run, onAskClose, brief, setBrief }: ControlsPr
   );
 }
 
-interface FoldsProps { worker: Subagent; workerIds: readonly string[]; requestId: string; fold: Fold; setFold: (fold: Fold) => void }
+interface FoldsProps { worker: Subagent; workerIds: readonly string[]; requestId: string; fold: Fold; setFold: (fold: Fold) => void; canAct: boolean; onChanged: () => void }
 
 /** The open fold lives in `SubagentDetail`: these folds unmount while the worker has no request (between two requests),
  *  and a fold held here went back to evidence when the next request arrived. */
-function DetailFolds({ worker, workerIds, requestId, fold, setFold }: FoldsProps) {
+function DetailFolds({ worker, workerIds, requestId, fold, setFold, canAct, onChanged }: FoldsProps) {
   const { t } = useT();
   return (
     <>
@@ -178,13 +179,16 @@ function DetailFolds({ worker, workerIds, requestId, fold, setFold }: FoldsProps
           { value: "evidence", label: t("ux.evidence.tabs.evidence") },
           { value: "timeline", label: t("ux.evidence.tabs.timeline") },
           { value: "handoffs", label: t("ux.delegate.lanes") },
+          { value: "results", label: t("agents7.results.title") },
         ]}
       />
       {fold === "evidence"
         ? <EvidencePanel worker={worker} requestId={requestId} current />
         : fold === "timeline"
           ? <RunTimelinePanel workerId={worker.id} requestId={requestId} />
-          : <HandoffsPanel worker={worker} workerIds={workerIds} requestId={requestId} />}
+          : fold === "results"
+            ? <WorkerResults worker={worker} canAct={canAct} onChanged={onChanged} />
+            : <HandoffsPanel worker={worker} workerIds={workerIds} requestId={requestId} />}
     </>
   );
 }
@@ -244,7 +248,12 @@ export function SubagentDetail({ worker, workerIds, canAct, act, onClose }: Deta
         danger
         onConfirm={() => run("agents.close", { yes: false })}
       />
-      {request === null ? <p className="m-0 text-xs text-(--aui-muted)">{t("agents5.detail.noRequest")}</p> : <DetailFolds worker={worker} workerIds={workerIds} requestId={request.id} fold={fold} setFold={setFold} />}
+      {request === null ? (
+        <>
+          <p className="m-0 text-xs text-(--aui-muted)">{t("agents5.detail.noRequest")}</p>
+          {canAct ? <WorkerResults worker={worker} canAct={canAct} onChanged={() => void act("agents.list", {})} /> : null}
+        </>
+      ) : <DetailFolds worker={worker} workerIds={workerIds} requestId={request.id} fold={fold} setFold={setFold} canAct={canAct} onChanged={() => void act("agents.list", {})} />}
     </section>
   );
 }

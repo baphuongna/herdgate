@@ -348,6 +348,8 @@ export interface TerminalMeta {
   createdMs?: number;
   viewportRows?: number;
   scrollOffset?: number;
+  /** Herdr's `terminal_id` of the pane: the parent a workflow is delegated from (ticket 21). */
+  terminalId?: string;
 }
 
 const num = (value: unknown): number | undefined => (typeof value === "number" && Number.isFinite(value) ? value : undefined);
@@ -555,6 +557,7 @@ export function fromTuiSnapshotDetails(result: unknown): {
     meta[key] = {
       key,
       ...(name ? { name } : {}),
+      ...(str(pane["terminal_id"]) ? { terminalId: str(pane["terminal_id"]) } : {}),
       ...(terminalTitle ? { terminalTitle } : {}),
       ...(agentName ? { agentName } : {}),
       ...(sessionObj && str(sessionObj["source"]) ? { agentSessionSource: str(sessionObj["source"]) } : {}),

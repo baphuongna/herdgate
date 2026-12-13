@@ -148,7 +148,7 @@ describe("createSubagents", () => {
     // The names come from the adapter's own source, so a rename on either side fails here rather than on a real host.
     const source = (await readFile(fileURLToPath(new URL("../adapter/subagents.ts", import.meta.url)), "utf8")).replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
     const probed = [...new Set([...source.matchAll(/\bcontrol\.([A-Za-z]+)\b/g)].map((m) => m[1]!))].filter((name) => !["controller", "mjs"].includes(name)).sort();
-    assert.deepEqual(probed, ["history", "milestoneIndex", "report", "reviewIndex", "run", "status", "trace"], "the names the adapter probes");
+    assert.deepEqual(probed, ["forget", "history", "milestoneIndex", "recall", "reply", "report", "results", "reviewIndex", "run", "start", "status", "trace", "verdict", "verify", "view"], "the names the adapter probes");
     for (const name of probed) assert.equal(typeof control[name], "function", `the plugin controller must expose ${name}`);
   });
 

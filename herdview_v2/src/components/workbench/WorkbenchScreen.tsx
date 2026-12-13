@@ -35,6 +35,7 @@ import { WorkbenchChatView, type SentMessage } from "./WorkbenchChatView.tsx";
 import { WorkbenchComposer } from "./WorkbenchComposer.tsx";
 import { WorkbenchHeader, type PaneViewMode } from "./WorkbenchHeader.tsx";
 import { WorkbenchTabs } from "./WorkbenchTabs.tsx";
+import { TwoHostSplit } from "./TwoHostSplit.tsx";
 import { paneMenuItems } from "./pane-menu.ts";
 import { useChatState } from "./use-chat-state.ts";
 import type { TerminalHandle } from "./use-terminal-mount";
@@ -351,8 +352,8 @@ function WorkbenchLive() {
         />
       )}
 
-      <div className="relative flex min-h-0 flex-1 flex-col">
-        <PaneArea
+      <TwoHostSplit phone={chrome.phone} activeId={session.id}>
+      <PaneArea
           session={session}
           state={state}
           // A phone keeps one pane per screen, as v1 and Herdr's own mobile UI do: a split tab drawn whole
@@ -381,7 +382,7 @@ function WorkbenchLive() {
             onFocusTerminal={() => handles[selected.key]?.focus()}
           />
         )}
-      </div>
+      </TwoHostSplit>
 
       <ReadingTools open={readingOpen} onOpenChange={setReadingOpen} />
       <ClosePaneGate terminal={closing} title={closing ? paneTitle(closing) : ""} onDismiss={() => setClosing(null)} />

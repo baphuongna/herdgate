@@ -32,11 +32,14 @@ import type { AnswerOption } from "@/lib/client/prompt-choices";
 import { usePhone } from "@/lib/client/use-phone";
 import { useT } from "@/lib/i18n";
 import { EmptyState, Skeleton } from "@/screens/app-shell";
+import { DelegateDialog } from "./DelegateDialog.tsx";
 import { planReply } from "./agents-model";
 import { useBoardRows, type BoardEntry } from "./useBoardRows";
 
 const TICK_MS = 30_000;
 const errorText = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+
+type LaneFilter = "all" | "waiting" | "running" | "done" | "idle";
 
 function useMinuteTick(): number {
   const [now, setNow] = useState(() => Date.now());
@@ -228,26 +231,37 @@ export function NeedsYouScreen() {
   const board = useBoardRows();
   const now = useMinuteTick();
   const [hostFilter, setHostFilter] = useState<string>("all");
+  const [laneFilter, setLaneFilter] = useState<LaneFilter>("all");
+  const [query, setQuery] = useState("");
+  const [delegateOpen, setDelegateOpen] = useState(false);
   const [parked, setParked] = useState<readonly string[]>([]);
   // Kept on the screen so a typed reply survives a card unmounting across an hc events_lost resync.
   const [drafts, setDrafts] = useState<Record<string, string>>({});
 
   const activeHostFilter = hostFilter === "all" || board.hosts.some((host) => host.id === hostFilter) ? hostFilter : "all";
 
-  const { waiting, running } = useMemo(() => {
+  const { waiting, running, done, idle } = useMemo(() => {
     const w: BoardEntry[] = [];
     const r: BoardEntry[] = [];
+    const d: BoardEntry[] = [];
+    const i: BoardEntry[] = [];
+    const q = query.trim().toLowerCase();
     for (const entry of board.entries) {
       if (activeHostFilter !== "all" && entry.hostId !== activeHostFilter) continue;
       const lane = laneOf(boardStateOf(entry.row.state, entry.row.rechecking), entry.row.knownState);
+      if (q && !`${entry.row.title} ${entry.terminal.label} ${entry.row.space} ${entry.row.agent ?? ""}`.toLowerCase().includes(q)) continue;
       if (lane === "waiting") {
         if (!parked.includes(`${entry.hostId}:${entry.terminal.key}`)) w.push(entry);
       } else if (lane === "running") {
         r.push(entry);
+      } else if (lane === "done") {
+        d.push(entry);
+      } else if (lane === "idle") {
+        i.push(entry);
       }
     }
-    return { waiting: w, running: r };
-  }, [board.entries, activeHostFilter, parked]);
+    return { waiting: w, running: r, done: d, idle: i };
+  }, [board.entries, activeHostFilter, parked, query]);
 
   const openPane = (entry: BoardEntry): void => {
     if (hosts.active.id !== entry.hostId) hosts.setActive(entry.hostId);
@@ -296,6 +310,9 @@ export function NeedsYouScreen() {
           >
             {waiting.length}
           </span>
+          <Button size="sm" variant="secondary" className="pointer-coarse:min-h-11" data-testid={TESTID.agents.delegateOpen} onClick={() => setDelegateOpen(true)}>
+            {t("agents7.delegate.open")}
+          </Button>
           {phone && <PhoneMoreMenu current="needs-you" />}
         </div>
         {phone && board.hosts.length > 1 && (
@@ -316,6 +333,31 @@ export function NeedsYouScreen() {
 
       <div className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-4">
         <div className="mx-auto flex w-full max-w-[720px] flex-col gap-2.5">
+          {board.confirmed && (
+            <div className="flex flex-wrap items-center gap-2">
+              <SegmentedControl<LaneFilter>
+                aria-label={t("agents6.modes")}
+                size="sm"
+                value={laneFilter}
+                onChange={setLaneFilter}
+                options={[
+                  { value: "all", label: t("agents6.laneAll") },
+                  { value: "waiting", label: t("pane.lane.waiting") },
+                  { value: "running", label: t("pane.lane.running") },
+                  { value: "done", label: t("pane.lane.done") },
+                  { value: "idle", label: t("pane.lane.idle") },
+                ]}
+              />
+              <TextField
+                aria-label={t("agents7.results.search")}
+                placeholder={t("agents7.results.search")}
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                clearable
+                className="min-w-40 flex-1"
+              />
+            </div>
+          )}
           {!board.confirmed && !board.offline ? (
             <div data-testid={TESTID.agents.loading} className="flex flex-col gap-2.5">
               <Skeleton width="100%" height={116} />
@@ -335,7 +377,7 @@ export function NeedsYouScreen() {
             </div>
           ) : (
             <>
-              {waiting.length > 0 ? (
+              {(laneFilter === "all" || laneFilter === "waiting") && (waiting.length > 0 ? (
                 <section aria-label={t("needsYou.title")} className="flex flex-col gap-2.5">
                   {waiting.map((entry) => {
                     const cardKey = `${entry.hostId}:${entry.terminal.key}`;
@@ -365,9 +407,9 @@ export function NeedsYouScreen() {
                     }
                   />
                 </div>
-              )}
+              ))}
 
-              {running.length > 0 && (
+              {(laneFilter === "all" || laneFilter === "running") && running.length > 0 && (
                 <section aria-label={t("pane.lane.running")} className="mt-2 flex flex-col gap-1">
                   <div
                     data-testid={TESTID.agents.runningHeader}
@@ -410,6 +452,9 @@ export function NeedsYouScreen() {
                 </section>
               )}
 
+              {laneFilter === "all" || laneFilter === "done" ? <IdleLane kind="done" rows={done} now={now} openPane={openPane} multiHost={board.hosts.length > 1} localLabel={t("explorer4.localHost")} /> : null}
+              {laneFilter === "all" || laneFilter === "idle" ? <IdleLane kind="idle" rows={idle} now={now} openPane={openPane} multiHost={board.hosts.length > 1} localLabel={t("explorer4.localHost")} /> : null}
+
               {(waiting.length > 0 || running.length > 0) && (
                 <p className="m-0 px-2 pt-1 text-(length:--aui-text-11) text-(--aui-muted)">
                   {t("needsYou.tapHint")}
@@ -419,6 +464,44 @@ export function NeedsYouScreen() {
           )}
         </div>
       </div>
+      <DelegateDialog parent={hosts.active.getState().selected ? hosts.active.terminal(hosts.active.getState().selected) : null} open={delegateOpen} onOpenChange={setDelegateOpen} />
     </div>
+  );
+}
+
+/** The Finished and Idle lanes: a quiet row per pane, opening it on click (ticket 21). */
+function IdleLane({ kind, rows, now, openPane, multiHost, localLabel }: { kind: "done" | "idle"; rows: readonly BoardEntry[]; now: number; openPane: (entry: BoardEntry) => void; multiHost: boolean; localLabel: string }) {
+  const { t } = useT();
+  if (rows.length === 0) return null;
+  const title = kind === "done" ? t("pane.lane.done") : t("pane.lane.idle");
+  return (
+    <section aria-label={title} className="mt-2 flex flex-col gap-1" data-testid={TESTID.agents.doneCard} data-lane={kind}>
+      <div className="px-2 text-(length:--aui-text-11) font-medium uppercase tracking-[0.04em] text-(--aui-muted)">{`${title} · ${rows.length}`}</div>
+      <div className="flex flex-col gap-0.5">
+        {rows.map((entry) => {
+          const age = compactAge(entry.row.since, now);
+          const loc = locationLabel(entry, localLabel);
+          return (
+            <button
+              key={`${entry.hostId}:${entry.terminal.key}`}
+              type="button"
+              data-testid={TESTID.agents.runningRow}
+              data-key={entry.row.key}
+              data-host={entry.hostId}
+              data-health={kind}
+              onClick={() => openPane(entry)}
+              className="flex min-h-10 w-full items-center gap-2 rounded-(--aui-radius) px-2 text-left text-(length:--aui-text-12) text-(--aui-ink) transition-colors hover:bg-(--aui-subtle)"
+            >
+              <AgentMark tone={kind} seed={entry.row.agent ?? entry.terminal.label} />
+              <span className="min-w-0 flex-1 truncate">
+                <span className="font-medium">{entry.row.title}</span>
+                {multiHost && <span className="text-(--aui-muted)">{` · ${loc}`}</span>}
+              </span>
+              {age && <span className="shrink-0 text-(length:--aui-text-11) tabular-nums text-(--aui-muted)">{age}</span>}
+            </button>
+          );
+        })}
+      </div>
+    </section>
   );
 }

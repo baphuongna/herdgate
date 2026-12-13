@@ -14,13 +14,21 @@
  *   → hàng "rca · đang chạy · đã gửi" dưới workflow committee của pane cha w1:p1.
  */
 
-/** Lệnh chỉ đọc (scope `read` dùng được). */
-export const SUBAGENT_READ_METHODS = ["agents.list", "agents.report", "agents.history", "agents.read", "agents.timeline", "agents.review"] as const;
-/**
- * Lệnh điều khiển (cần scope `act`). Đúng tập panel người vận hành có — không có `verdict`/`retire`
+/** Lệnh điều khiển (cần scope `act`). Đúng tập panel người vận hành có — không có `verdict`/`retire`
  * (chỉ Pi cha gốc được làm), không có `restore`/`start` (cần chỗ đặt pane từ một pane cha cụ thể).
+ *
+ * Ticket 21 (Batch 3 — agent control from the web): thêm các lệnh cha Pi được làm qua CLI, với cùng luật:
+ * `delegate` (start workflow từ một pane cha đang mở), `results`/`reply`/`recall` (đọc bằng chứng), `verdict`, `forget`,
+ * `retire`, `verify`, `diff`/`log` (checkout của worker). Tất cả đều cần `act`.
  */
-export const SUBAGENT_WRITE_METHODS = ["agents.send", "agents.interrupt", "agents.close", "agents.hold", "agents.unhold"] as const;
+export const SUBAGENT_WRITE_METHODS = [
+  "agents.send", "agents.interrupt", "agents.close", "agents.hold", "agents.unhold",
+  "agents.delegate", "agents.verdict", "agents.forget", "agents.retire", "agents.verify",
+] as const;
+export const SUBAGENT_READ_METHODS = [
+  "agents.list", "agents.report", "agents.history", "agents.read", "agents.timeline", "agents.review",
+  "agents.results", "agents.reply", "agents.recall", "agents.view",
+] as const;
 export type SubagentMethod = (typeof SUBAGENT_READ_METHODS)[number] | (typeof SUBAGENT_WRITE_METHODS)[number];
 
 const METHODS: ReadonlySet<string> = new Set([...SUBAGENT_READ_METHODS, ...SUBAGENT_WRITE_METHODS]);
@@ -42,9 +50,27 @@ export const HOLD_MODES = ["manual", "next-result", "until"] as const;
 export type HoldMode = (typeof HOLD_MODES)[number];
 /** `hold … until`: các dạng plugin nhận (`+90m`, `13:30`, `2026-12-03 13:30`), không có ký tự lạ. */
 const HOLD_UNTIL = /^(\+\d{1,4}[mhd]|\d{1,2}:\d{2}|\d{4}-\d{2}-\d{2} \d{1,2}:\d{2})$/;
+/** Workflow plugin nhận (`control.mjs` `workflows`). */
+export const DELEGATE_MODES = ["advisor", "committee", "handoff"] as const;
+export type DelegateMode = (typeof DELEGATE_MODES)[number];
+/** Tên nhánh an toàn như plugin (`BRANCH`): chữ/số đầu, rồi chữ số `_./-`, tối đa 120. */
+const BRANCH = /^[a-zA-Z0-9][a-zA-Z0-9_./-]{0,119}$/;
+/** Model `provider/model-id` như plugin `MODEL`. */
+const MODEL = /^[A-Za-z0-9][A-Za-z0-9._-]{0,80}\/[A-Za-z0-9][A-Za-z0-9._-]{0,80}$/;
+const THINKING = new Set(["off", "minimal", "low", "medium", "high", "xhigh", "max"]);
+const RECALL_MODES = ["touched", "range", "expand", "query"] as const;
+export type RecallMode = (typeof RECALL_MODES)[number];
 
 export class SubagentParamError extends Error {
   readonly code = "invalid_params";
+}
+
+/** Pane cha mà một workflow mới được đặt từ: đúng 4 id Herdr của một pane đang mở (không bao giờ là thiết bị tự chọn đường dẫn). */
+export interface DelegateParent {
+  pane: string;
+  workspace: string;
+  terminal: string;
+  tab: string;
 }
 
 export type SubagentCall =
@@ -54,13 +80,26 @@ export type SubagentCall =
   | { method: "agents.history"; id: string }
   | { method: "agents.read"; id: string }
   | { method: "agents.review"; cursor?: string; limit?: number }
+  | { method: "agents.results"; id?: string; all?: boolean; verify?: boolean }
+  | { method: "agents.reply"; id: string; requestId?: string; full?: boolean }
+  | { method: "agents.recall"; id: string; mode: RecallMode; from?: number; to?: number; page?: number; ids?: number[]; text?: string }
+  | { method: "agents.view"; id: string; view: "diff" | "log"; stat?: boolean; base?: string; n?: number }
   | { method: "agents.send"; id: string; text: string; replace: boolean }
   | { method: "agents.interrupt"; id: string }
   | { method: "agents.close"; id: string; yes: boolean }
   | { method: "agents.hold"; id: string; mode: HoldMode; until?: string }
-  | { method: "agents.unhold"; id: string };
+  | { method: "agents.unhold"; id: string }
+  | {
+      method: "agents.delegate"; parent: DelegateParent; mode: DelegateMode; text: string;
+      model?: string; thinking?: string; branch?: string; base?: string; setup?: string; space?: boolean; keep?: boolean;
+    }
+  | { method: "agents.verdict"; id: string; decision: (typeof REVIEW_DECISIONS)[number]; note: string; requestId?: string }
+  | { method: "agents.forget"; id: string; requestId?: string; note?: string; dryRun?: boolean }
+  | { method: "agents.retire"; id: string; requestId?: string }
+  | { method: "agents.verify"; id: string; command?: string[]; attach?: string; requestId?: string };
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
+const CONTROL = /[\x00-\x08\x0B-\x1F\x7F-\x9F‪-‮⁦-⁩]/;
 
 function workerId(params: Record<string, unknown>): string {
   const id = params["id"];
@@ -96,6 +135,53 @@ export function parseSubagentCall(method: string, raw: unknown): SubagentCall {
       if (limit !== undefined && !(typeof limit === "number" && Number.isInteger(limit) && limit >= 1 && limit <= 200)) throw new SubagentParamError("limit must be a whole number from 1 to 200");
       return { method, ...(typeof cursor === "string" ? { cursor } : {}), ...(typeof limit === "number" ? { limit } : {}) };
     }
+    case "agents.results": {
+      const id = params["id"];
+      if (id !== undefined && (typeof id !== "string" || !WORKER_ID.test(id))) throw new SubagentParamError("id must be a worker ID (at least 4 hex characters)");
+      return { method, ...(typeof id === "string" ? { id } : {}), all: params["all"] === true, verify: params["verify"] === true };
+    }
+    case "agents.reply": {
+      const requestId = params["requestId"];
+      if (requestId !== undefined && (typeof requestId !== "string" || !REQUEST_ID.test(requestId))) throw new SubagentParamError("requestId must be a request ID");
+      return { method, id: workerId(params), ...(typeof requestId === "string" ? { requestId } : {}), full: params["full"] === true };
+    }
+    case "agents.recall": {
+      const rawMode = params["mode"] ?? "touched";
+      if (typeof rawMode !== "string" || !(RECALL_MODES as readonly string[]).includes(rawMode)) throw new SubagentParamError("mode must be touched, range, expand or query");
+      const mode = rawMode as RecallMode;
+      const positive = (key: "from" | "to" | "page"): number | undefined => {
+        const value = params[key];
+        if (value === undefined) return undefined;
+        if (typeof value !== "number" || !Number.isInteger(value) || value < 1 || value > 1_000_000) throw new SubagentParamError(`${key} must be a positive whole number`);
+        return value;
+      };
+      const from = positive("from");
+      const to = positive("to");
+      if ((from === undefined) !== (to === undefined)) throw new SubagentParamError("range needs both from and to");
+      if (from !== undefined && to !== undefined && to < from) throw new SubagentParamError("to must not be before from");
+      const ids = params["ids"];
+      if (ids !== undefined && (!Array.isArray(ids) || ids.length === 0 || ids.length > 16 || !ids.every((n) => typeof n === "number" && Number.isInteger(n) && n >= 0))) {
+        throw new SubagentParamError("ids must be 1..16 entry numbers");
+      }
+      const text = params["text"];
+      if (mode === "query" && (typeof text !== "string" || text.trim() === "" || text.length > 200)) throw new SubagentParamError("query needs text of at most 200 characters");
+      return {
+        method, id: workerId(params), mode,
+        ...(from !== undefined ? { from } : {}), ...(to !== undefined ? { to } : {}),
+        ...(positive("page") !== undefined ? { page: positive("page") } : {}),
+        ...(Array.isArray(ids) ? { ids: ids as number[] } : {}),
+        ...(typeof text === "string" ? { text } : {}),
+      };
+    }
+    case "agents.view": {
+      const view = params["view"] ?? "diff";
+      if (view !== "diff" && view !== "log") throw new SubagentParamError("view must be diff or log");
+      const base = params["base"];
+      if (base !== undefined && (typeof base !== "string" || !/^[A-Za-z0-9_./@^-]{1,120}$/.test(base))) throw new SubagentParamError("base must be a Git ref");
+      const n = params["n"];
+      if (n !== undefined && !(typeof n === "number" && Number.isInteger(n) && n >= 1 && n <= 500)) throw new SubagentParamError("n must be 1..500");
+      return { method, id: workerId(params), view, stat: params["stat"] === true, ...(typeof base === "string" ? { base } : {}), ...(typeof n === "number" ? { n } : {}) };
+    }
     case "agents.history":
     case "agents.read":
     case "agents.interrupt":
@@ -116,6 +202,70 @@ export function parseSubagentCall(method: string, raw: unknown): SubagentCall {
       const until = params["until"];
       if (typeof until !== "string" || !HOLD_UNTIL.test(until)) throw new SubagentParamError("until must be +<n>m|h|d, HH:MM or YYYY-MM-DD HH:MM");
       return { method, id: workerId(params), mode, until };
+    }
+    case "agents.delegate": {
+      const parent = params["parent"];
+      const idOf = (key: keyof DelegateParent): string => {
+        const value = isRecord(parent) ? parent[key] : undefined;
+        if (typeof value !== "string" || value === "" || value.length > 128 || CONTROL.test(value)) throw new SubagentParamError(`parent.${key} must be a Herdr id`);
+        return value;
+      };
+      const mode = params["mode"];
+      if (typeof mode !== "string" || !(DELEGATE_MODES as readonly string[]).includes(mode)) throw new SubagentParamError("mode must be advisor, committee or handoff");
+      const text = params["text"];
+      if (typeof text !== "string" || text.trim() === "") throw new SubagentParamError("text must be a nonempty brief");
+      if (new TextEncoder().encode(text).byteLength > MAX_SUBAGENT_TEXT_BYTES) throw new SubagentParamError("text is over 12 KiB");
+      const model = params["model"];
+      if (model !== undefined && (typeof model !== "string" || !MODEL.test(model))) throw new SubagentParamError("model must be provider/model-id");
+      const thinking = params["thinking"];
+      if (thinking !== undefined && (typeof thinking !== "string" || !THINKING.has(thinking))) throw new SubagentParamError("thinking must be off, minimal, low, medium, high, xhigh or max");
+      const branch = params["branch"];
+      if (branch !== undefined && (typeof branch !== "string" || !BRANCH.test(branch))) throw new SubagentParamError("branch must be a safe Git name");
+      const base = params["base"];
+      if (base !== undefined && (typeof base !== "string" || branch === undefined || !BRANCH.test(base))) throw new SubagentParamError("base needs branch and must be a safe Git ref");
+      const setup = params["setup"];
+      if (setup !== undefined && (typeof setup !== "string" || setup.trim() === "" || setup.length > 1_000 || CONTROL.test(setup))) throw new SubagentParamError("setup must be one shell command of at most 1000 characters");
+      if (setup !== undefined && branch === undefined) throw new SubagentParamError("setup prepares a --worktree checkout; give branch too");
+      return {
+        method, parent: { pane: idOf("pane"), workspace: idOf("workspace"), terminal: idOf("terminal"), tab: idOf("tab") },
+        mode: mode as DelegateMode, text,
+        ...(typeof model === "string" ? { model } : {}), ...(typeof thinking === "string" ? { thinking } : {}),
+        ...(typeof branch === "string" ? { branch } : {}), ...(typeof base === "string" ? { base } : {}),
+        ...(typeof setup === "string" ? { setup: setup.trim() } : {}),
+        space: params["space"] === true, keep: params["keep"] === true,
+      };
+    }
+    case "agents.verdict": {
+      const decision = params["decision"];
+      if (typeof decision !== "string" || !(REVIEW_DECISIONS as readonly string[]).includes(decision)) throw new SubagentParamError("decision must be accept, reject, need evidence or defer");
+      const note = params["note"];
+      if (typeof note !== "string" || note.length > 2_000 || CONTROL.test(note.replace(/\n/g, ""))) throw new SubagentParamError("note must be text of at most 2000 characters");
+      const requestId = params["requestId"];
+      if (requestId !== undefined && (typeof requestId !== "string" || !REQUEST_ID.test(requestId))) throw new SubagentParamError("requestId must be a request ID");
+      return { method, id: workerId(params), decision: decision as (typeof REVIEW_DECISIONS)[number], note, ...(typeof requestId === "string" ? { requestId } : {}) };
+    }
+    case "agents.forget": {
+      const requestId = params["requestId"];
+      if (requestId !== undefined && (typeof requestId !== "string" || !REQUEST_ID.test(requestId))) throw new SubagentParamError("requestId must be a request ID");
+      const note = params["note"];
+      if (note !== undefined && (typeof note !== "string" || note.length > 400)) throw new SubagentParamError("note must be text of at most 400 characters");
+      return { method, id: workerId(params), ...(typeof requestId === "string" ? { requestId } : {}), ...(typeof note === "string" ? { note } : {}), dryRun: params["dryRun"] === true };
+    }
+    case "agents.retire": {
+      const requestId = params["requestId"];
+      if (requestId !== undefined && (typeof requestId !== "string" || !REQUEST_ID.test(requestId))) throw new SubagentParamError("requestId must be a request ID");
+      return { method, id: workerId(params), ...(typeof requestId === "string" ? { requestId } : {}) };
+    }
+    case "agents.verify": {
+      const command = params["command"];
+      if (command !== undefined && (!Array.isArray(command) || command.length === 0 || command.length > 32 || !command.every((part) => typeof part === "string" && part !== ""))) {
+        throw new SubagentParamError("command must be 1..32 arguments, {out} for its report directory");
+      }
+      const attach = params["attach"];
+      if (attach !== undefined && (typeof attach !== "string" || !attach.startsWith("/") || attach.length > 512 || CONTROL.test(attach))) throw new SubagentParamError("attach must be an absolute local directory");
+      const requestId = params["requestId"];
+      if (requestId !== undefined && (typeof requestId !== "string" || !REQUEST_ID.test(requestId))) throw new SubagentParamError("requestId must be a request ID");
+      return { method, id: workerId(params), ...(Array.isArray(command) ? { command: command as string[] } : {}), ...(typeof attach === "string" ? { attach } : {}), ...(typeof requestId === "string" ? { requestId } : {}) };
     }
   }
 }
@@ -984,3 +1134,234 @@ export function readSubagentHandoffs(raw: unknown): SubagentHandoff[] {
 
 /** O9-2: trang chỉ mục duyệt đã gửi qua mạng — hình đã phẳng, cùng một bộ luật. */
 export const readReviewPage = toReviewPage;
+
+// ---- Ticket 21 (Batch 3): các lệnh cha Pi được làm từ web — bản ghi đã lọc ----
+//
+// Cùng luật whitelist như trên: không đường dẫn máy host (reportPath/transcriptPath/out/worktree.path),
+// không text lỗi gốc của provider; chuỗi cắt ngắn, số nguyên hoặc null, sai dạng bỏ.
+
+
+const verdictOf = (value: unknown): { decision: string; note: string | null } | null => {
+  if (!isRecord(value) || typeof value["decision"] !== "string") return null;
+  const decision = text(value["decision"], 40);
+  return decision ? { decision, note: text(value["note"], 400) } : null;
+};
+
+/** Một câu trả lời đang chờ cha (`results`): đã lọc bỏ đường dẫn; `verification` dạng gọn. */
+export interface SubagentAnswer {
+  workerId: string | null;
+  requestId: string | null;
+  role: string | null;
+  status: string | null;
+  phase: string | null;
+  outcome: string | null;
+  reply: string | null;
+  truncated: boolean;
+  progress: string | null;
+  verdict: { decision: string; note: string | null } | null;
+  proof: SubagentVerification | null;
+  retired: boolean;
+  delivery: { phase: string | null; outcome: string | null; waiting: string | null } | null;
+}
+export interface SubagentResults {
+  online: boolean;
+  reason: string | null;
+  waiting: number;
+  answers: SubagentAnswer[];
+}
+
+export function toSubagentResults(raw: unknown): SubagentResults {
+  const value = isRecord(raw) ? raw : {};
+  const rows = Array.isArray(value["workers"]) ? value["workers"].slice(0, 50) : [];
+  const answers = rows.flatMap((row): SubagentAnswer[] => {
+    if (!isRecord(row)) return [];
+    const request = isRecord(row["request"]) ? row["request"] : null;
+    const delivery = isRecord(request?.["delivery"]) ? request!["delivery"] as Record<string, unknown> : null;
+    const verification = request?.["verification"];
+    // The plugin's `results` puts the answer in `request.result` as an object (`{ reply, truncated, replyPath }`); only
+    // `reply` and `truncated` travel, never `replyPath`. An adapter already flattened to a string is read the same.
+    const result = request?.["result"];
+    const resultObj = isRecord(result) ? result : null;
+    const replyText = typeof result === "string" ? result : text(resultObj?.["reply"], REPLY_MAX);
+    return [{
+      workerId: text(row["id"], 64),
+      requestId: text(request?.["requestId"], 64),
+      role: text(row["role"], 40),
+      status: text(row["status"], 40),
+      phase: text(request?.["phase"], 40),
+      outcome: text(request?.["outcome"], 40),
+      reply: replyText,
+      truncated: flagOrNull(resultObj?.["truncated"]) === true,
+      progress: text(request?.["progress"], PROGRESS_MAX),
+      verdict: verdictOf(request?.["verdict"]),
+      proof: isRecord(verification) ? toVerification(verification) : null,
+      retired: flagOrNull(request?.["retirement"]) === true,
+      delivery: delivery ? { phase: text(delivery["phase"], 40), outcome: text(delivery["outcome"], 40), waiting: text(delivery["waiting"], 40) } : null,
+    }];
+  });
+  return {
+    online: value["online"] !== false,
+    reason: text(value["reason"], 160),
+    waiting: num(value["waiting"]) ?? answers.length,
+    answers,
+  };
+}
+
+/** `reply`: câu trả lời cuối của một request, nguyên văn (tối đa 16 KiB). */
+export interface SubagentReply {
+  workerId: string | null;
+  requestId: string | null;
+  phase: string | null;
+  status: string | null;
+  source: string | null;
+  verified: boolean | null;
+  reply: string | null;
+  truncated: boolean;
+  reason: string | null;
+}
+export function toSubagentReply(raw: unknown): SubagentReply {
+  const value = isRecord(raw) ? raw : {};
+  return {
+    workerId: text(value["workerId"], 64),
+    requestId: text(value["requestId"], 64),
+    phase: text(value["phase"], 40),
+    status: text(value["status"], 40),
+    source: text(value["source"], 40),
+    verified: flagOrNull(value["verified"]),
+    reply: text(value["reply"], 16 * 1024),
+    truncated: flag(value["truncated"]),
+    reason: text(value["reason"], 240),
+  };
+}
+
+/** `recall touched`: file mà các tool call của worker nêu và commit nó tạo (không đường dẫn tuyệt đối ra ngoài repo). */
+export interface RecallFile { n: number; path: string; tool: string | null }
+export interface RecallCommit { n: number; sha: string | null; subject: string | null }
+export interface SubagentRecallTouched {
+  workerId: string | null;
+  mode: "touched";
+  entryCount: number | null;
+  read: RecallFile[];
+  modified: RecallFile[];
+  created: RecallFile[];
+  commits: RecallCommit[];
+}
+export interface RecallEntry { n: number; role: string | null; summary: string | null }
+export interface SubagentRecallPage {
+  workerId: string | null;
+  mode: "range" | "expand" | "query";
+  entryCount: number | null;
+  total: number | null;
+  page: number | null;
+  pages: number | null;
+  entries: RecallEntry[];
+}
+export type SubagentRecall = SubagentRecallTouched | SubagentRecallPage;
+
+const relPath = (value: unknown): string => {
+  const p = text(value, 400) ?? "";
+  // Only repo-relative paths travel; an absolute path is reduced to its last two segments.
+  return p.startsWith("/") ? p.split("/").slice(-2).join("/") : p;
+};
+const recallFile = (value: unknown): RecallFile | null => {
+  if (!isRecord(value)) return null;
+  const n = num(value["n"]);
+  const path = value["path"] ?? value["file"];
+  if (n === null || typeof path !== "string" || path === "") return null;
+  return { n, path: relPath(path), tool: text(value["tool"], 40) };
+};
+const list = (value: unknown, max: number): RecallFile[] => (Array.isArray(value) ? value.slice(0, max).flatMap((row) => { const f = recallFile(row); return f ? [f] : []; }) : []);
+
+export function toSubagentRecall(raw: unknown): SubagentRecall {
+  const value = isRecord(raw) ? raw : {};
+  const workerId = text(value["workerId"], 64);
+  const entryCount = num(value["entryCount"]);
+  if (value["mode"] === "touched" || value["mode"] === undefined) {
+    const commits = Array.isArray(value["commits"]) ? value["commits"].slice(0, 12).flatMap((row): RecallCommit[] => {
+      if (!isRecord(row)) return [];
+      return [{ n: num(row["n"]) ?? 0, sha: text(row["sha"], 40), subject: text(row["subject"], 240) }];
+    }) : [];
+    return { workerId, mode: "touched", entryCount, read: list(value["read"], 60), modified: list(value["modified"], 60), created: list(value["created"], 60), commits };
+  }
+  const mode = value["mode"] === "range" || value["mode"] === "expand" || value["mode"] === "query" ? value["mode"] : "query";
+  const entries = Array.isArray(value["entries"]) ? value["entries"].slice(0, 20).flatMap((row): RecallEntry[] => {
+    if (!isRecord(row)) return [];
+    return [{ n: num(row["n"]) ?? 0, role: text(row["role"], 40), summary: text(row["text"] ?? row["summary"], 16 * 1024) }];
+  }) : [];
+  return { workerId, mode, entryCount, total: num(value["total"]), page: num(value["page"]), pages: num(value["pages"]), entries };
+}
+
+/** `view diff|log`: văn bản git của checkout worker (cắt 64 KiB) — không đường dẫn. */
+export interface SubagentView {
+  workerId: string | null;
+  view: "diff" | "log";
+  branch: string | null;
+  base: string | null;
+  text: string;
+  truncated: boolean;
+}
+export function toSubagentView(raw: unknown, view: "diff" | "log"): SubagentView {
+  const value = isRecord(raw) ? raw : {};
+  const full = typeof value["text"] === "string" ? stripControls(value["text"]) : "";
+  const cap = 64 * 1024;
+  return {
+    workerId: text(value["workerId"], 64),
+    view,
+    branch: text(value["branch"], 120),
+    base: text(value["base"], 120),
+    text: full.slice(0, cap),
+    truncated: full.length > cap,
+  };
+}
+
+/** Kết quả một lệnh ghi (`verdict`/`forget`/`retire`/`verify`): chỉ `ok`, các cờ và con số; không đường dẫn. */
+export interface SubagentDone {
+  ok: boolean;
+  changed: boolean | null;
+  already: boolean | null;
+  dryRun: boolean | null;
+  exit: number | null;
+  timedOut: boolean | null;
+  durationMs: number | null;
+  status: string | null;
+  reason: string | null;
+  worker: Subagent | null;
+  verification: SubagentVerification | null;
+}
+export function toSubagentDone(raw: unknown): SubagentDone {
+  const value = isRecord(raw) ? raw : {};
+  const verification = isRecord(value["verification"]) ? toVerification(value["verification"]) : null;
+  return {
+    ok: !(value["ok"] === false),
+    changed: flagOrNull(value["changed"]),
+    already: flagOrNull(value["already"]),
+    dryRun: flagOrNull(value["dryRun"]),
+    exit: num(value["exit"]),
+    timedOut: flagOrNull(value["timedOut"]),
+    durationMs: num(value["durationMs"]),
+    status: text(value["status"], 40),
+    reason: text(value["reason"], 240),
+    worker: isRecord(value["worker"]) ? toSubagent(value["worker"]) : null,
+    verification,
+  };
+}
+
+/** Kết quả `delegate`: workflow mới và các worker của nó. */
+export interface SubagentDelegated {
+  ok: boolean;
+  workflowId: string | null;
+  workers: Subagent[];
+}
+export function toSubagentDelegated(raw: unknown): SubagentDelegated {
+  const value = isRecord(raw) ? raw : {};
+  const workers = Array.isArray(value["workers"]) ? value["workers"].map(toSubagent).filter((w): w is Subagent => w !== null).slice(0, 6) : [];
+  return { ok: !(value["ok"] === false), workflowId: text(value["workflowId"], 64), workers };
+}
+
+/** Phía thiết bị đọc lại bản adapter đã lọc (hình đã phẳng). */
+export const readSubagentResults = toSubagentResults;
+export const readSubagentReply = toSubagentReply;
+export const readSubagentRecall = toSubagentRecall;
+export const readSubagentView = toSubagentView;
+export const readSubagentDone = toSubagentDone;
+export const readSubagentDelegated = toSubagentDelegated;
