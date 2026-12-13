@@ -1,6 +1,6 @@
 # 14 — An expired session goes to sign-in, not a download
 
-**Status:** ready-for-human: built on branch (cc32f7c0), not deployed. **Wave:** 6. **Blocked by:** –. **Blocks:** –.
+**Status:** ready-for-human: built on branch (cc32f7c0), deployed 2026-12-13 11:56 on main (32ef5798). **Wave:** 6. **Blocked by:** –. **Blocks:** –.
 
 Owner, 2026-12-13: when the auth ends, the browser downloads the page by default; block all of that and send the user to
 the right place.

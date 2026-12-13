@@ -1,6 +1,6 @@
 # 15 — Typing in the live terminal is as quick as v1
 
-**Status:** ready-for-human: built on branch (cb572f0b), not deployed. **Wave:** 6. **Blocked by:** –. **Blocks:** –.
+**Status:** ready-for-human: built on branch (cb572f0b), deployed 2026-12-13 11:56 on main (32ef5798). **Wave:** 6. **Blocked by:** –. **Blocks:** –.
 
 Owner, 2026-12-13: typing Vietnamese straight into the terminal is not smooth, quite delayed; v1 does not lag.
 

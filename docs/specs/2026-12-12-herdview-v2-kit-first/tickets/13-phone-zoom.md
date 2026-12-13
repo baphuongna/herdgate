@@ -1,6 +1,6 @@
 # 13 — Phone: the page grows past the screen after a while
 
-**Status:** ready-for-human: built on branch (2f05ab8c), not deployed. **Wave:** 6. **Blocked by:** –. **Blocks:** –.
+**Status:** ready-for-human: built on branch (2f05ab8c), deployed 2026-12-13 11:56 on main (32ef5798). **Wave:** 6. **Blocked by:** –. **Blocks:** –.
 
 Owner, 2026-12-13, after the deploy of 7da0834a: after using it for a while on the phone, the page suddenly gets bigger
 than the phone's screen.
