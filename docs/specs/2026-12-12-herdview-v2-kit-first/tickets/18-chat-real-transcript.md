@@ -60,6 +60,16 @@ every tool call with its arguments and result. The adapter already had the patte
 - [x] `verify --real` 41/41 suites pass. Shots at 1440/390 dark and light in `01-shots/` (`home-chat-*`).
 - [ ] Owner opens Chat on a pi and a Claude Code pane after deploy.
 
+### 2026-12-13 — frame too large, fixed (2c46d76e)
+
+The owner hit "frame too large" on the deploy. `transcript.read` carried every tool call's input and output: 200
+entries were 371 KB, and the core refuses a frame over 256 KiB (`frame_too_large`). The list now carries the row
+only (`summary`, `status`, `durationMs`, `hasBody`, an `id`); the body is a second call, `transcript.entry
+{ pane, id }`, answered from what the adapter kept of the last read (60 s, 4 panes), fetched when a row is opened.
+A reply over 200 KB drops its oldest entries and says `truncated`. Measured on the owner's three panes: 52, 68 and
+75 KB. Two adapter tests (body by id for a pane just read only; `fitReply` keeps the newest), the parser test
+checks ids and that the body is apart, the `shell` step checks the fetch names a pane and an id and nothing else.
+
 ## Open
 
 - **SSH machines**: the session file lives on the far machine and `agent.list` names none for a remote pane, so

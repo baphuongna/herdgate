@@ -202,7 +202,7 @@ export function WorkbenchChatView({
               {transcript.truncated ? (
                 <p className="m-0 text-center text-(length:--aui-text-11) text-(--aui-muted)">{t("workbench.chatEarlier")}</p>
               ) : null}
-              <TranscriptList entries={transcript.entries} seed={entry?.program ?? paneTitle} program={entry?.program ?? transcript.agent} />
+              <TranscriptList entries={transcript.entries} seed={entry?.program ?? paneTitle} program={entry?.program ?? transcript.agent} loadBody={transcript.bodyOf} />
             </>
           ) : null}
 

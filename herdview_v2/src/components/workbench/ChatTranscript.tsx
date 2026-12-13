@@ -10,7 +10,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AgentMark } from "@/components/shell/AgentMark";
 import { Icon, PencilEdit02Icon, File01Icon, CommandLineIcon, Search01Icon, Folder01Icon, Tick02Icon } from "@/screens/app-shell";
-import type { TranscriptEntry } from "@/lib/protocol/transcript-read";
+import type { TranscriptEntry, TranscriptToolBody } from "@/lib/protocol/transcript-read";
 import type { TranscriptState } from "./use-transcript";
 
 const MONO = "font-mono text-(length:--aui-text-12)";
@@ -87,17 +87,34 @@ function iconFor(name: string) {
   return CommandLineIcon;
 }
 
-/** One tool call: a row that opens to its input and output. Consecutive rows share one card (the parent). */
-export function ToolRow({ entry, last }: { entry: Extract<TranscriptEntry, { kind: "tool" }>; last: boolean }) {
+/** One tool call: a row that opens to its input and output (fetched by id when opened; the list itself is light). */
+export function ToolRow({ entry, last, loadBody }: {
+  entry: Extract<TranscriptEntry, { kind: "tool" }>;
+  last: boolean;
+  loadBody: (id: string) => Promise<TranscriptToolBody | null>;
+}) {
   const [open, setOpen] = useState(false);
+  const [body, setBody] = useState<TranscriptToolBody | null>(null);
+  const [loading, setLoading] = useState(false);
   const tone = entry.status === "error" ? "text-(--aui-danger)" : entry.status === "running" ? "text-(--aui-info)" : "text-(--aui-success)";
+  const toggle = async () => {
+    const next = !open;
+    setOpen(next);
+    if (next && body === null && entry.hasBody) {
+      setLoading(true);
+      try { setBody(await loadBody(entry.id)); } finally { setLoading(false); }
+    }
+  };
+  const rowClass = "flex min-h-8 w-full items-center gap-2 px-3 py-1.5 text-left text-(length:--aui-text-12) text-(--aui-text) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--aui-focus)";
+  const openable = entry.hasBody ? "hover:bg-(--aui-subtle)" : "cursor-default";
   return (
     <div className={last ? "" : "border-b border-(--aui-border)"}>
       <button
         type="button"
         aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
-        className="flex min-h-8 w-full items-center gap-2 px-3 py-1.5 text-left text-(length:--aui-text-12) text-(--aui-text) hover:bg-(--aui-subtle) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--aui-focus)"
+        disabled={!entry.hasBody}
+        onClick={() => void toggle()}
+        className={`${rowClass} ${openable}`}
       >
         <Icon icon={iconFor(entry.name)} size={14} />
         <span className="min-w-0 flex-1 truncate">
@@ -117,14 +134,13 @@ export function ToolRow({ entry, last }: { entry: Extract<TranscriptEntry, { kin
       </button>
       {open ? (
         <div className="flex flex-col gap-2 px-3 pb-3 text-(length:--aui-text-12)">
-          {entry.input ? (
-            <pre className="m-0 max-h-48 overflow-auto rounded-(--aui-radius-sm) bg-(--aui-subtle) p-2.5 whitespace-pre-wrap break-words text-(--aui-ink)">{entry.input}</pre>
-          ) : null}
-          {entry.output ? (
-            <pre className={`m-0 max-h-64 overflow-auto rounded-(--aui-radius-sm) bg-(--aui-page) p-2.5 whitespace-pre-wrap break-words ${entry.status === "error" ? "text-(--aui-danger)" : "text-(--aui-text)"}`}>{entry.output}</pre>
-          ) : entry.status === "running" ? (
-            <p className="m-0 text-(--aui-muted)">…</p>
-          ) : null}
+          {loading ? <p className="m-0 text-(--aui-muted)">…</p> : body ? (
+            <>
+              {body.input ? <pre className="m-0 max-h-48 overflow-auto rounded-(--aui-radius-sm) bg-(--aui-subtle) p-2.5 whitespace-pre-wrap break-words text-(--aui-ink)">{body.input}</pre> : null}
+              {body.output ? <pre className={`m-0 max-h-64 overflow-auto rounded-(--aui-radius-sm) bg-(--aui-page) p-2.5 whitespace-pre-wrap break-words ${entry.status === "error" ? "text-(--aui-danger)" : "text-(--aui-text)"}`}>{body.output}</pre> : null}
+              {body.truncated ? <p className="m-0 text-(length:--aui-text-11) text-(--aui-muted)">…</p> : null}
+            </>
+          ) : <p className="m-0 text-(--aui-muted)">—</p>}
         </div>
       ) : null}
     </div>
@@ -138,14 +154,14 @@ function formatDuration(ms: number): string {
 }
 
 /** Groups consecutive tool calls into one card; user and assistant lines stand alone. */
-export function TranscriptList({ entries, seed, program }: { entries: readonly TranscriptEntry[]; seed: string; program: string | null }) {
+export function TranscriptList({ entries, seed, program, loadBody }: { entries: readonly TranscriptEntry[]; seed: string; program: string | null; loadBody: (id: string) => Promise<TranscriptToolBody | null> }) {
   const rows: ReactNode[] = [];
   let tools: Extract<TranscriptEntry, { kind: "tool" }>[] = [];
   const flush = (key: string) => {
     if (tools.length === 0) return;
     rows.push(
       <div key={key} data-testid="chat-tool-card" className="overflow-hidden rounded-(--aui-radius-md) border border-(--aui-border) bg-(--aui-surface)">
-        {tools.map((t, i) => <ToolRow key={`${key}:${i}`} entry={t} last={i === tools.length - 1} />)}
+        {tools.map((t, i) => <ToolRow key={`${key}:${t.id}`} entry={t} last={i === tools.length - 1} loadBody={loadBody} />)}
       </div>,
     );
     tools = [];

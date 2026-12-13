@@ -7,7 +7,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useHost, useSession } from "@/lib/client/hosts";
-import { readTranscript, type TranscriptEntry } from "@/lib/protocol/transcript-read";
+import { readTranscript, readTranscriptEntry, type TranscriptEntry, type TranscriptToolBody } from "@/lib/protocol/transcript-read";
 import type { Terminal } from "@/lib/model";
 
 const RUNNING_POLL_MS = 4_000;
@@ -21,9 +21,11 @@ export interface TranscriptState {
   readonly reason: string | null;
   /** Bumped on every successful read, so the view can follow a growing transcript. */
   readonly version: number;
+  /** The input and output of one tool entry, as the adapter kept them from the last read (null when gone). */
+  readonly bodyOf: (id: string) => Promise<TranscriptToolBody | null>;
 }
 
-const IDLE: TranscriptState = { phase: "idle", entries: [], agent: null, truncated: false, reason: null, version: 0 };
+const IDLE: TranscriptState = { phase: "idle", entries: [], agent: null, truncated: false, reason: null, version: 0, bodyOf: async () => null };
 
 export function useTranscript(terminal: Terminal | null, active: boolean): TranscriptState {
   const session = useHost();
@@ -38,16 +40,27 @@ export function useTranscript(terminal: Terminal | null, active: boolean): Trans
   // The pane the latest read belongs to; a late answer for a pane the reader left is dropped.
   const wanted = useRef<string | null>(null);
 
+  const paneRef = useRef<string | null>(null);
+  const bodyOf = useCallback(async (id: string): Promise<TranscriptToolBody | null> => {
+    const pane = paneRef.current;
+    if (!pane) return null;
+    try {
+      return await readTranscriptEntry(session, pane, id);
+    } catch {
+      return null;
+    }
+  }, [session]);
   const load = useCallback(async () => {
     if (!paneId || !canRead || !online) return;
     const pane = paneId;
     wanted.current = pane;
+    paneRef.current = pane;
     setSnapshot((prev) => (prev.phase === "ready" ? prev : { ...IDLE, phase: "loading" }));
     try {
       const result = await readTranscript(session, pane, TAIL);
       if (wanted.current !== pane) return;
       versionRef.current += 1;
-      setSnapshot({ phase: "ready", entries: result.entries, agent: result.agent, truncated: result.truncated, reason: null, version: versionRef.current });
+      setSnapshot({ phase: "ready", entries: result.entries, agent: result.agent, truncated: result.truncated, reason: null, version: versionRef.current, bodyOf });
     } catch (failure) {
       if (wanted.current !== pane) return;
       const code = (failure as { code?: unknown } | null)?.code;
@@ -55,7 +68,7 @@ export function useTranscript(terminal: Terminal | null, active: boolean): Trans
       const phase = code === "transcript_unavailable" ? "unavailable" : "failed";
       setSnapshot({ ...IDLE, phase, reason: typeof code === "string" ? code : message });
     }
-  }, [paneId, canRead, online, session]);
+  }, [paneId, canRead, online, session, bodyOf]);
 
   useEffect(() => {
     if (!active || !paneId) { wanted.current = null; setSnapshot(IDLE); return; }

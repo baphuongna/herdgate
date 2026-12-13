@@ -18,8 +18,8 @@
 import { open, realpath, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname } from "node:path";
-import { parseTranscript } from "../src/lib/protocol/transcript-parse.ts";
-import { MAX_TRANSCRIPT_TAIL_BYTES, parseTranscriptCall, TranscriptParamError, type TranscriptResult } from "../src/lib/protocol/transcript.ts";
+import { parseTranscript, type ParsedTranscript } from "../src/lib/protocol/transcript-parse.ts";
+import { MAX_TRANSCRIPT_REPLY_BYTES, MAX_TRANSCRIPT_TAIL_BYTES, parseTranscriptCall, TranscriptParamError, type TranscriptEntry, type TranscriptResult, type TranscriptToolBody } from "../src/lib/protocol/transcript.ts";
 import { AdapterError } from "./types.ts";
 
 const LIST_TTL_MS = 3_000;
@@ -65,12 +65,27 @@ export function sessionFilesOf(raw: unknown): Map<string, { agent: string | null
 
 const errnoOf = (error: unknown): string | undefined => (error as { code?: unknown } | null)?.code as string | undefined;
 
-async function readTail(file: string, agent: string | null, tail: number): Promise<TranscriptResult> {
+/** Cắt từ ĐẦU danh sách (giữ mới nhất) cho đến khi reply vừa trần; `truncated` nói vậy. */
+export function fitReply(entries: readonly TranscriptEntry[], maxBytes: number): { entries: readonly TranscriptEntry[]; truncated: boolean } {
+  let bytes = Buffer.byteLength(JSON.stringify(entries));
+  let start = 0;
+  while (bytes > maxBytes && start < entries.length - 1) {
+    start += 1;
+    bytes -= Buffer.byteLength(JSON.stringify(entries[start - 1])) + 1;
+  }
+  return { entries: entries.slice(start), truncated: start > 0 };
+}
+
+/** Giữ thân của các mục vừa trả, để `transcript.entry` mở một mục mà không đọc lại file. */
+const BODIES_TTL_MS = 60_000;
+const BODIES_MAX = 4;
+
+async function readTail(file: string, agent: string | null, tail: number): Promise<{ result: TranscriptResult; bodies: ReadonlyMap<string, TranscriptToolBody> }> {
   const handle = await open(file, "r");
   try {
     const info = await handle.stat();
     if (!info.isFile()) throw new AdapterError("transcript_not_found", "That is not a transcript file");
-    if (info.size === 0) return { agent, entries: [], truncated: false, totalLines: 0 };
+    if (info.size === 0) return { result: { agent, entries: [], truncated: false, totalLines: 0 }, bodies: new Map() };
     const from = Math.max(0, info.size - MAX_TRANSCRIPT_TAIL_BYTES);
     const length = info.size - from;
     const buffer = Buffer.alloc(length);
@@ -86,8 +101,10 @@ async function readTail(file: string, agent: string | null, tail: number): Promi
     if (from > 0) lines.shift();
     if (!text.endsWith("\n")) lines.pop();
     const totalLines = await countLines(handle, info.size);
-    const { entries } = parseTranscript(lines.slice(-tail * 3));
-    return { agent, entries: entries.slice(-tail), truncated: from > 0 || entries.length > tail, totalLines };
+    const parsed: ParsedTranscript = parseTranscript(lines.slice(-tail * 3));
+    const last = parsed.entries.slice(-tail);
+    const fit = fitReply(last, MAX_TRANSCRIPT_REPLY_BYTES);
+    return { result: { agent, entries: fit.entries, truncated: from > 0 || parsed.entries.length > tail || fit.truncated, totalLines }, bodies: parsed.bodies };
   } finally {
     await handle.close();
   }
@@ -108,6 +125,8 @@ async function countLines(handle: Awaited<ReturnType<typeof open>>, size: number
 
 export function createTranscript({ listAgents, roots = sessionRoots, now = Date.now, log = () => {} }: TranscriptOptions) {
   let cached: { at: number; files: Map<string, { agent: string | null; file: string }> } | null = null;
+  // Bodies of the last reads, per pane, newest first; `transcript.entry` reads from here.
+  const bodies = new Map<string, { at: number; bodies: ReadonlyMap<string, TranscriptToolBody> }>();
   async function sessions(): Promise<Map<string, { agent: string | null; file: string }>> {
     if (cached && now() - cached.at < LIST_TTL_MS) return cached.files;
     let raw: unknown;
@@ -124,7 +143,9 @@ export function createTranscript({ listAgents, roots = sessionRoots, now = Date.
   async function read(params: Record<string, unknown>): Promise<TranscriptResult> {
     let pane: string, tail: number;
     try {
-      ({ pane, tail } = parseTranscriptCall("transcript.read", params));
+      const call = parseTranscriptCall("transcript.read", params);
+      if (call.method !== "transcript.read") throw new TranscriptParamError("not a read call");
+      pane = call.pane; tail = call.tail;
     } catch (error) {
       if (error instanceof TranscriptParamError) throw new AdapterError(error.code, error.message);
       throw error;
@@ -146,7 +167,10 @@ export function createTranscript({ listAgents, roots = sessionRoots, now = Date.
     const underRoot = folder !== null && rootPaths.some((root) => root !== null && (folder === root || folder.startsWith(`${root}/`)));
     if (!underRoot) throw new AdapterError("transcript_forbidden", "That session file is not under a session folder");
     try {
-      const result = await readTail(real, session.agent, tail);
+      const { result, bodies: kept } = await readTail(real, session.agent, tail);
+      bodies.delete(pane);
+      bodies.set(pane, { at: now(), bodies: kept });
+      while (bodies.size > BODIES_MAX) bodies.delete(bodies.keys().next().value!);
       log(`transcript: read ${result.entries.length} entries of ${pane} (${result.totalLines} lines)`);
       return result;
     } catch (error) {
@@ -157,9 +181,27 @@ export function createTranscript({ listAgents, roots = sessionRoots, now = Date.
     }
   }
 
+  /** Thân một mục vừa trả cho pane đó (60 s). Không đọc lại file: một id lạ, hoặc đã cũ, là `entry_not_found`. */
+  async function entry(params: Record<string, unknown>): Promise<TranscriptToolBody> {
+    let call: ReturnType<typeof parseTranscriptCall>;
+    try {
+      call = parseTranscriptCall("transcript.entry", params);
+    } catch (error) {
+      if (error instanceof TranscriptParamError) throw new AdapterError(error.code, error.message);
+      throw error;
+    }
+    if (call.method !== "transcript.entry") throw new AdapterError("invalid_params", "not an entry call");
+    const kept = bodies.get(call.pane);
+    if (!kept || now() - kept.at > BODIES_TTL_MS) throw new AdapterError("entry_not_found", "Read the transcript again; that entry is no longer at hand");
+    const body = kept.bodies.get(call.id);
+    if (!body) throw new AdapterError("entry_not_found", "That entry has no body");
+    return body;
+  }
+
   return {
     async call(method: string, params: Record<string, unknown>): Promise<unknown> {
       if (method === "transcript.read") return read(params);
+      if (method === "transcript.entry") return entry(params);
       throw new AdapterError("unknown_method", method);
     },
   };
