@@ -9,7 +9,7 @@
  * and the view-level error boundary.
  */
 import { usePathname, useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { TESTID } from "../../../scripts/testids.ts";
 import { useBoardRows } from "@/components/agents/useBoardRows";
 import { toast } from "@/components/kit";
@@ -18,6 +18,7 @@ import { useBackLayer, THEME_KEY, themeOf } from "@/lib/client/back-layers";
 import { useHost, useSession } from "@/lib/client/hosts";
 import { getPref, setPref } from "@/lib/client/prefs";
 import { usePhone } from "@/lib/client/use-phone";
+import { useUsableHeight } from "@/lib/client/use-usable-height";
 import { useLang, useT } from "@/lib/i18n";
 import {
   AppShell,
@@ -210,6 +211,9 @@ export function ShellFrame({ children }: { children: ReactNode }) {
       onClose={closePanelByUser}
     />
   ) : undefined;
+  // Ticket 12: on a phone the frame follows the visual viewport, so the soft keyboard lifts the composer.
+  const frameRef = useRef<HTMLDivElement>(null);
+  useUsableHeight(frameRef, phone);
   const waitingCount = useMemo(
     () => board.entries.filter((entry) => entry.waiting && entry.openable).length,
     [board.entries],
@@ -218,10 +222,11 @@ export function ShellFrame({ children }: { children: ReactNode }) {
   return (
     <ShellChromeContext.Provider value={chromeValue}>
       <div
+        ref={frameRef}
         data-testid={TESTID.shell.frame}
         data-frame="app-shell"
         data-waiting={waitingCount}
-        className="flex h-dvh min-h-0 flex-col bg-(--aui-page) text-(--aui-text)"
+        className="flex h-[var(--hv-usable-height,100dvh)] min-h-0 flex-col bg-(--aui-page) text-(--aui-text)"
       >
         <div className="min-h-0 flex-1">
           <AppShell
