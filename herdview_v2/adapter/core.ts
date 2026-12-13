@@ -77,6 +77,8 @@ class Pump {
   private buffered = 0;
   private inFlight = 0;
   private timer: ReturnType<typeof setTimeout> | undefined;
+  /** when the last chunk left (performance.now), so the tick throttles a burst from its leading edge */
+  private lastFlush = -Infinity;
   private ended = false;
 
   constructor(device: string, target: AttachTarget, outbox: Outbox, windowBytes: number, chunkBytes: number, tickMs: number, acknowledged: (bytes: number) => void) {
@@ -105,9 +107,15 @@ class Pump {
     if (this.ended || bytes.length === 0) return;
     this.parts.push(bytes);
     this.buffered += bytes.length;
-    // An idle pump (nothing acknowledged as in flight) flushes at once: an interactive echo must not
-    // wait for the coalescing tick. While a chunk is in flight the tick still batches a burst.
-    if (this.timer === undefined && this.inFlight < this.windowBytes) this.timer = setTimeout(this.flush, this.inFlight > 0 ? this.tickMs : 0);
+    // An idle pump (nothing in flight) flushes at once: an interactive echo must not wait for the coalescing
+    // tick. While a chunk is in flight the tick batches a burst, counted from the last chunk that left: the
+    // client gathers its acks for up to 100 ms (ACK_COALESCE_MS), so a keystroke's echo after a pause nearly
+    // always finds a chunk unacknowledged, and a full tick then made every key wait (measured: 49 ms a key,
+    // against 14 ms with per-chunk acks). At most one chunk per tick still leaves while the device lags.
+    if (this.timer === undefined && this.inFlight < this.windowBytes) {
+      const wait = this.inFlight > 0 ? Math.max(0, this.lastFlush + this.tickMs - performance.now()) : 0;
+      this.timer = setTimeout(this.flush, wait);
+    }
   }
 
   /** The device wrote everything up to `seq`. */
@@ -152,6 +160,7 @@ class Pump {
     }
     this.buffered -= length;
     this.inFlight += length;
+    this.lastFlush = performance.now();
     const seq = this.seq++;
     this.sizes.set(seq, length);
     this.outbox.push({ hv: HV, kind: "attach.data", ...this.target, seq, chunk: bytes.toString("base64") });

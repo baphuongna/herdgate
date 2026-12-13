@@ -387,6 +387,33 @@ test("attach data leaves in order, numbered, and never more than the window unac
   assert.equal(unackedAfter(1), 16); // still under the window
 });
 
+test("an echo after a quiet spell leaves at once, even while an earlier chunk awaits its coalesced ack", async (t) => {
+  // The client gathers acks for ACK_COALESCE_MS (100 ms, session.ts), so a typed key's echo nearly always finds the
+  // previous chunk unacknowledged. The tick batches a burst; it must not hold a keystroke that follows a pause.
+  const hc = new FakeBackend("hc");
+  const core = coreOf([hc], { tickMs: 200 });
+  t.after(() => core.close());
+  const device = new FakeDevice("d1", "act");
+  core.handle(device.channel, { hv: HV, kind: "attach.open", backend: "hc", terminal: "t1", cols: 80, rows: 24 });
+  await until(() => hc.attachOpens.length === 1);
+  const stream = hc.streamOf("d1", "t1")!;
+
+  stream.push(bytesOf("a"));
+  await until(() => dataOf(device.sent, "t1").length === 1); // idle: at once
+  await wait(230); // a pause longer than the tick, the chunk still unacknowledged
+  const pushed = Date.now();
+  stream.push(bytesOf("b"));
+  await until(() => dataOf(device.sent, "t1").length === 2);
+  assert.ok(Date.now() - pushed < 100, `the echo after a pause waited ${Date.now() - pushed} ms`);
+
+  stream.push(bytesOf("c")); // a burst right behind it still coalesces on the tick
+  stream.push(bytesOf("d"));
+  await wait(60);
+  assert.equal(dataOf(device.sent, "t1").length, 2);
+  await until(() => dataOf(device.sent, "t1").length === 3);
+  assert.deepEqual([...dataOf(device.sent, "t1")[2]!.bytes], [...bytesOf("cd")]);
+});
+
 test("attach slices a chunk to the remaining credit, then coalesces and drains in order", async (t) => {
   const hc = new FakeBackend("hc");
   const core = coreOf([hc], { windowBytes: 20, chunkBytes: 10 });
