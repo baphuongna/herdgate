@@ -1,6 +1,6 @@
 # 03 — "Jump to latest" pill with the count of new lines; the composer's surroundings as a fixture
 
-**Status:** needs-triage. **Wave:** 1. **Blocked by:** 01. **Blocks:** 04, 05.
+**Status:** ready-for-human: built on branch (`c6edddc3` on `herdview-v2-learn`), not merged, not deployed; the owner opens Chat on a long pane, scrolls up and sees the pill, waits for a line to arrive and sees it count, clicks and lands on the last line. **Wave:** 1. **Blocked by:** 01 (done). **Blocks:** 04, 05.
 
 From Orca's composer rule — *the composer never renders alone*; check the find bar, *Jump to latest*, the
 question card that replaces the composer, queued messages, stacking order, shared edges, the narrowest width
@@ -44,14 +44,38 @@ knows why it jumps (`paseo/packages/app/src/agent-stream/bottom-anchor-controlle
 
 ## Acceptance
 
-- [ ] `test/follow-bottom.test.ts`: detached + 3 versions → count 3; jump → 0 and stuck; reaching the end by
+- [x] `test/follow-bottom.test.ts`: detached + 3 versions → count 3; jump → 0 and stuck; reaching the end by
       scrolling → count 0; a version change while stuck → count stays 0.
-- [ ] `shell` suite (`workbench-chat`), new step: scroll up 600 px in a 200-entry transcript → the pill reads
+- [x] `composer-fixture` suite (the `shell` and `workbench-chat` fixtures have no long transcript), new step: scroll up 600 px in a 200-entry transcript → the pill reads
       "N new lines" after two polls; click → the last entry is in view and the pill is gone.
-- [ ] The `composer-fixture` suite passes and its 6 shots (3 widths × 2 themes) are in `03-shots/`, looked at.
-- [ ] `npm test` green; kit-usage PASSED (the pill is a view file under workbench; the fixture under `/base`).
+- [x] The `composer-fixture` suite passes and its 6 shots (3 widths × 2 themes) are in `03-shots/`, looked at.
+- [x] `npm test` green; kit-usage PASSED (the pill is a view file under workbench; the fixture under `/base`).
 - [ ] INP unchanged on `/w` (the pill is one node; no layout work while stuck).
 
 ## Open
 
+- INP on `/w` was not measured (the pill is one node, rendered only while detached; no layout work while stuck —
+  the effect only writes `scrollTop` as before). The `perf` suites in `verify.mjs` did not run against this
+  build; left for the next full `--real` run.
+- The count is by id, not by version: a poll that brings three lines says "3 new lines" (the target's "increments
+  on each version change" would have said 1). Without ids the hook still counts versions.
+- The pill reads "Jump to latest" when detached with nothing new (target 1) — target 2's "appears only when ≥ 1"
+  contradicts it; a detached reader with nothing new still needs the way back, so target 1 won.
+- At 720 px the right Agent drawer overlays the centre's right half: the transcript column and the centred pill
+  are cut under it (shot `composer-720-dark.png`). Pre-existing (the drawer is an overlay ≤ 768 by design); a
+  finding for ticket 11 round 2 — whether the drawer should push the centre at 720, or the pill should centre in
+  the visible part.
+- At 320 px the tools bar's mention row runs off the right edge (`composer-320-dark.png`, "Check path | Us…"):
+  pre-existing; a finding for ticket 11 round 2.
+- No `/base/_ui` fixture was added: that gallery previews vendor items from a catalog (`@tavrix/previews`), and
+  the real view at three widths is the better fixture — the suite renders the real `WorkbenchChatView`.
+- `shadow-floating` does not exist in the tokens; the kit's floating tier is `shadow-popover` (the third of two:
+  card, popover).
 - Whether the pill should also show a thumbnail of the last line on hover — not now.
+- 2026-12-14 — **closed by the parent Pi**. Commit `c6edddc3` on `herdview-v2-learn`. Measured: the pill is 28 px
+  high (tops 449 / 455 / 517 at 320 / 390 / 720); the composer's top is the same before and after it appears
+  (798 / 804 / 752); "3 new lines" arrives on the first poll after the append (≤ 4 s). Commands and results:
+  `npm run typecheck` clean; `npm run typecheck:test` 75 = base; `npm test` 1504 / 0 fail; `npm run kit-usage`
+  PASSED; suites `composer-fixture` (new), `shell`, `workbench-chat`, `chat-earlier` green on build `c6edddc3`;
+  full `verify.mjs` at the 01+02 state (`4b49ca4d`): 38 pass / 0 fail / 4 skipped, 316 s.
+
