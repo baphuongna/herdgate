@@ -92,6 +92,17 @@ export async function readFileText(session: HostSession, root: string, file: str
 
 const makeUploadId = (): string => `u${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 
+/** Trần an toàn khi lùi về `fs.write` trên adapter cũ (dưới trần frame 256 KiB, không bao giờ sập socket 1009). */
+export const OLD_ADAPTER_MAX_WIRE_BYTES = 240 * 1024;
+
+const isUnknownMethodError = (failure: unknown): boolean => failureOf(failure).code === "unknown_method";
+
+function makeCodedError(code: string, message: string): Error & { code: string } {
+  const err = new Error(message) as Error & { code: string };
+  err.code = code;
+  return err;
+}
+
 /** Ghi file văn bản: tự chọn `fs.write` cho file nhỏ hoặc `fs.writeChunk` cho file lớn để không sập socket 1009. */
 export async function writeFileText(
   session: HostSession,
@@ -103,11 +114,10 @@ export async function writeFileText(
 ): Promise<FsWritten> {
   const utf8Bytes = new TextEncoder().encode(text).byteLength;
   if (utf8Bytes > MAX_FS_FILE_BYTES) {
-    const err = new Error("The file is over 4 MiB") as Error & { code?: string };
-    err.code = "fs_too_large";
-    throw err;
+    throw makeCodedError("fs_too_large", "The file is over 4 MiB");
   }
-  if (jsonStringBytes(text) <= MAX_FS_WRITE_INLINE_BYTES) {
+  const wireBytes = jsonStringBytes(text);
+  if (wireBytes <= MAX_FS_WRITE_INLINE_BYTES) {
     return readFsWritten(await fsCall(session, "fs.write", root, { file, text, baseMtimeMs, force }));
   }
 
@@ -116,14 +126,25 @@ export async function writeFileText(
   let lastRaw: unknown;
   for (let index = 0; index < chunks.length; index += 1) {
     const done = index === chunks.length - 1;
-    lastRaw = await fsCall(session, "fs.writeChunk", root, {
-      file,
-      uploadId,
-      index,
-      chunk: chunks[index]!,
-      done,
-      ...(done ? { baseMtimeMs, force } : {}),
-    });
+    try {
+      lastRaw = await fsCall(session, "fs.writeChunk", root, {
+        file,
+        uploadId,
+        index,
+        chunk: chunks[index]!,
+        done,
+        ...(done ? { baseMtimeMs, force } : {}),
+      });
+    } catch (error) {
+      if (index === 0 && isUnknownMethodError(error)) {
+        // Adapter bản cũ chưa có `fs.writeChunk`: lùi về `fs.write` nếu lọt dưới 240 KiB, còn vượt trần thì chặn trước khi gửi để không bao giờ sập WebSocket 1009.
+        if (wireBytes <= OLD_ADAPTER_MAX_WIRE_BYTES) {
+          return readFsWritten(await fsCall(session, "fs.write", root, { file, text, baseMtimeMs, force }));
+        }
+        throw makeCodedError("fs_old_adapter", "Remote host runs an older adapter and cannot receive writes over 240 KiB");
+      }
+      throw error;
+    }
   }
   return readFsWritten(lastRaw);
 }
@@ -157,9 +178,16 @@ export async function readFileBinary(
       break;
     }
     const want = Math.min(FS_BINARY_CHUNK_RAW_BYTES, remaining);
-    const chunk = readFsBinaryChunk(
-      await fsCall(session, "fs.readBinary", root, offset === 0 && want === FS_BINARY_CHUNK_RAW_BYTES ? { file } : { file, offset, maxBytes: want }),
-    );
+    let rawChunk: unknown;
+    try {
+      rawChunk = await fsCall(session, "fs.readBinary", root, offset === 0 && want === FS_BINARY_CHUNK_RAW_BYTES ? { file } : { file, offset, maxBytes: want });
+    } catch (error) {
+      if (offset === 0 && isUnknownMethodError(error)) {
+        throw makeCodedError("fs_old_adapter", "Remote host runs an older adapter without binary file preview");
+      }
+      throw error;
+    }
+    const chunk = readFsBinaryChunk(rawChunk);
     parts.push(chunk.data);
     mime = chunk.mime;
     size = chunk.size;

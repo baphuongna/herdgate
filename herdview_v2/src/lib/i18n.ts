@@ -614,6 +614,7 @@ const EN = {
   "files.error.fs_not_found": "That file or folder no longer exists.",
   "files.error.fs_not_file": "That is a folder, not a file.",
   "files.error.fs_too_large": "The file exceeds the size limit (4 MiB for text, 8 MiB for binary).",
+  "files.error.fs_old_adapter": "This host runs an older herdgate adapter: files over 240 KiB and binary previews need an updated host.",
   "files.error.fs_binary": "This is not a UTF-8 text file.",
   "files.error.fs_conflict": "The file changed on the host since you opened it.",
   "files.error.fs_exists": "A file with that name already exists.",

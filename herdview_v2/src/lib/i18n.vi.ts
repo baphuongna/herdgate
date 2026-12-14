@@ -591,6 +591,7 @@ export const VI = {
   "files.error.fs_not_found": "Tệp hay thư mục đó không còn nữa.",
   "files.error.fs_not_file": "Đó là thư mục, không phải tệp.",
   "files.error.fs_too_large": "Tệp vượt quá giới hạn dung lượng (4 MiB cho văn bản, 8 MiB cho nhị phân).",
+  "files.error.fs_old_adapter": "Máy này đang chạy herdgate bản cũ: tệp trên 240 KiB và xem ảnh/nhị phân cần cập nhật herdgate trên máy đó.",
   "files.error.fs_binary": "Đây không phải tệp văn bản UTF-8.",
   "files.error.fs_conflict": "Tệp đã đổi trên host từ lúc bạn mở.",
   "files.error.fs_exists": "Đã có tệp trùng tên.",
