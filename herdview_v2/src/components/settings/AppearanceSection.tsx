@@ -28,11 +28,18 @@ import {
   uiScaleOf,
 } from "@/lib/client/back-layers";
 import { useLang, useT, type LangPref, LANG_KEY } from "@/lib/i18n";
+import { CHAT_DISPLAY_LEVELS, chatDisplayOf, CHAT_DISPLAY_DEFAULT, CHAT_DISPLAY_PREF, type ChatDisplay } from "@/lib/client/chat-display";
 import { switchLang } from "@/ui/settings/lang-switch";
 import { paintChrome, usePrefState, useSaved } from "@/ui/settings/shared";
 import { Group, SettingRow } from "./settings-ui.tsx";
 
 const SIZE_STEP = 5;
+
+const CHAT_DISPLAY_LABEL: Record<ChatDisplay, "chatDisplay.full" | "chatDisplay.collapseTools" | "chatDisplay.collapseTurns"> = {
+  full: "chatDisplay.full",
+  "collapse-tools": "chatDisplay.collapseTools",
+  "collapse-turns": "chatDisplay.collapseTurns",
+};
 
 export function AppearanceSection() {
   const { t } = useT();
@@ -42,6 +49,8 @@ export function AppearanceSection() {
   const [busy, setBusy] = useState(false);
   const [theme, setTheme] = usePrefState<string>(THEME_KEY, "dark");
   const [density, setDensity] = usePrefState<string>(DENSITY_KEY, "cozy");
+  const [displayRaw, setDisplay] = usePrefState<string>(CHAT_DISPLAY_PREF, CHAT_DISPLAY_DEFAULT);
+  const display = chatDisplayOf(displayRaw);
   const [style, setStyle] = usePrefState<string>(STYLE_KEY, "tavrix");
   const [scale, setScale] = usePrefState<number>(UI_SCALE_KEY, 100);
 
@@ -101,6 +110,20 @@ export function AppearanceSection() {
               saved("density.label");
             }}
             options={DENSITIES.map((id) => ({ value: id, label: t(`density.${id}`) }))}
+          />
+        </SettingRow>
+
+        {/* learn-04: what the chat shows of each turn; the default is the look before this setting existed. */}
+        <SettingRow label={t("chatDisplay.label")} hint={t("chatDisplay.hint")} testId={TESTID.settings.displayLevel}>
+          <SegmentedControl
+            aria-label={t("chatDisplay.label")}
+            size="sm"
+            value={display}
+            onChange={(value) => {
+              setDisplay(value);
+              saved("chatDisplay.label");
+            }}
+            options={CHAT_DISPLAY_LEVELS.map((id) => ({ value: id, label: t(CHAT_DISPLAY_LABEL[id]) }))}
           />
         </SettingRow>
       </Group>

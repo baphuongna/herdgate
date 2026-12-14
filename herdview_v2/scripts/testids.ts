@@ -85,6 +85,8 @@ export const TESTID = {
     sendMode: "workbench-send-mode",
     /** learn-03: the "Jump to latest / N new lines" pill above the chat view's composer, while detached. */
     jumpLatest: "workbench-jump-latest",
+    /** learn-04: a folded turn's summary row under Collapse turns (with `aria-expanded`); the ticket's `chat.turnSummary`. */
+    turnSummary: "workbench-turn-summary",
     chatSend: "workbench-chat-send",
     inlineInput: "workbench-inline-input",
     inlineSend: "workbench-inline-send",
@@ -407,6 +409,8 @@ export const TESTID = {
     wakeLock: "settings-wake-lock",
     kbChange: "settings-kb-change",
     kbReset: "settings-kb-reset",
+    /** learn-04: the Appearance "Chat display" segmented row (Full / Collapse tool calls / Collapse turns); the ticket's `chat.displayLevel`. */
+    displayLevel: "settings-chat-display",
   },
   // Ticket 11: shell chrome and the Explorer. Append-only.
   shell: {

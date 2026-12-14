@@ -29,10 +29,12 @@ import { Icon, PencilEdit02Icon, File01Icon, CommandLineIcon, MoreHorizontalIcon
 import { useSubagents } from "@/ui/agents/useSubagents";
 import { earlierRow } from "@/ui/chat/earlier-pages";
 import { jumpLabel } from "@/ui/chat/follow-bottom";
+import { useChatDisplay } from "@/ui/chat/use-chat-display";
 import { AttachButton, DictationButton, MentionSection, RolesSection } from "./ComposerExtras";
 import { ChatDraftField, useComposerModeContext } from "./ChatDraftField";
 import { ComposerModeChip } from "./ComposerModeChip";
-import { MessageBubble, TranscriptList, useFollowBottom } from "./ChatTranscript";
+import { MessageBubble, useFollowBottom } from "./ChatTranscript";
+import { TranscriptList } from "@/ui/chat/TranscriptList";
 import type { ChatState } from "./use-chat-state";
 import { useTranscript } from "./use-transcript";
 
@@ -140,6 +142,10 @@ export function WorkbenchChatView({
   // learn-03: the pill above the composer — detached says how to get back, and how many lines arrived since (by id: the tail is a sliding window).
   const shownIds = useMemo(() => [...transcript.entries.map((entry) => entry.id), ...toolEvents.map((ev) => `t:${ev.eventId}`), ...sentMessages.map((msg) => `s:${msg.id}`)], [transcript.entries, toolEvents, sentMessages]);
   const follow = useFollowBottom(`${transcript.version}:${sentMessages.length}:${waiting}:${toolEvents.length}`, shownIds);
+  // learn-04: the display level is a pref; the turns the reader opened are this view's own (by id: stable across polls).
+  const display = useChatDisplay();
+  const [openTurns, setOpenTurns] = useState<ReadonlySet<string>>(() => new Set());
+  const toggleTurn = (id: string): void => setOpenTurns((prev) => { const next = new Set(prev); if (next.has(id)) next.delete(id); else next.add(id); return next; });
   const jump = jumpLabel(follow.stuck, follow.newCount);
   const topRow = earlierRow(transcript.earlier, transcript.truncated);
   const onScroll = (): void => {
@@ -256,7 +262,7 @@ export function WorkbenchChatView({
               {transcript.truncated && topRow === "none" ? (
                 <p className="m-0 text-center text-(length:--aui-text-11) text-(--aui-muted)">{t("workbench.chatEarlier")}</p>
               ) : null}
-              <TranscriptList entries={allEntries} seed={entry?.program ?? paneTitle} program={entry?.program ?? transcript.agent} loadBody={transcript.bodyOf} loadImage={transcript.imageOf} />
+              <TranscriptList entries={allEntries} seed={entry?.program ?? paneTitle} program={entry?.program ?? transcript.agent} loadBody={transcript.bodyOf} loadImage={transcript.imageOf} display={display} openTurns={openTurns} onToggleTurn={toggleTurn} scrollRef={follow.ref} />
             </>
           ) : null}
 

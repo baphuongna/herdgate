@@ -4,7 +4,7 @@
 //   FIREFOX_BIN=/usr/bin/firefox node test/ui/shell-firefox.mjs
 // Shots saved to docs/specs/2026-12-12-herdview-v2-kit-first/tickets/01-shots/.
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -205,10 +205,13 @@ const app = process.env.HERDVIEW_V2_URL ? null : await startApp({
 const origin = process.env.HERDVIEW_V2_URL ?? app.url;
 const SHOTS = new URL("../../../docs/specs/2026-12-12-herdview-v2-kit-first/tickets/01-shots/", import.meta.url);
 const SHOTS_10 = new URL("../../../docs/specs/2026-12-12-herdview-v2-kit-first/tickets/10-shots/", import.meta.url);
+const SHOTS_04 = new URL("../../../docs/specs/2026-12-14-herdview-v2-learn-orca-paseo/tickets/04-shots/", import.meta.url);
 mkdirSync(SHOTS, { recursive: true });
 mkdirSync(SHOTS_10, { recursive: true });
+mkdirSync(SHOTS_04, { recursive: true });
 const shot = async (page, name) => writeFileSync(new URL(name, SHOTS), await page.screenshot());
 const shot10 = async (page, name) => writeFileSync(new URL(name, SHOTS_10), await page.screenshot());
+const shot04 = async (page, name) => writeFileSync(new URL(name, SHOTS_04), await page.screenshot());
 
 /** The fit rule: nothing scrolls sideways and every visible interactive box lies inside the viewport. */
 async function fit(page, where) {
@@ -489,6 +492,181 @@ try {
     await page.eval(() => document.querySelector('[data-testid="workbench-view-terminal"]').click());
     await page.until(() => !document.querySelector('[data-testid="workbench-chat-view"]'), "back to terminal", 5000);
     sessionOn = false;
+  });
+
+  // ---- learn-04: chat display levels (Full / Collapse tool calls / Collapse turns) over a three-turn session; the last turn live ----
+  // page functions are serialized: selectors and regexes travel as arguments (the harness law)
+  const CHAT_VIEW = '[data-testid="workbench-chat-view"]', SUMMARY = '[data-testid="workbench-turn-summary"]', LEVEL_ROW = '[data-testid="settings-chat-display"]';
+  const levelShape = (p) => p.eval((viewSel, sumSel, cardSel) => {
+    const v = document.querySelector(viewSel);
+    const summaries = [...v.querySelectorAll(sumSel)].map((el) => ({ text: el.innerText.trim().replace(/\s+/g, " "), expanded: el.getAttribute("aria-expanded"), failed: !!el.querySelector('[data-tone="danger"]') }));
+    const cards = [...v.querySelectorAll(cardSel)];
+    return {
+      summaries,
+      cards: cards.length,
+      rows: cards.flatMap((c) => [...c.querySelectorAll("button[aria-expanded]")].map((el) => el.innerText.trim().replace(/\s+/g, " "))),
+    };
+  }, CHAT_VIEW, SUMMARY, '[data-testid="chat-tool-card"]');
+  const setLevel = async (p, label) => {
+    await p.eval(() => { location.hash = "#settings/appearance"; });
+    await p.until((sel) => !!document.querySelector(sel), "settings layer", 6000, '[data-testid="settings-layer"]');
+    await delay(250);
+    await p.eval((sel, re) => { const el = [...document.querySelectorAll(`${sel} [role="radio"]`)].find((el) => new RegExp(re).test(el.innerText)); el?.click(); }, LEVEL_ROW, label);
+    await p.until((sel, re) => [...document.querySelectorAll(`${sel} [role="radio"]`)].some((el) => new RegExp(re).test(el.innerText) && el.getAttribute("aria-checked") === "true"), `level ${label}`, 4000, LEVEL_ROW, label);
+    await p.eval(() => { history.replaceState(null, "", location.pathname + location.search); window.dispatchEvent(new HashChangeEvent("hashchange")); });
+    await p.until((sel) => !document.querySelector(sel), "settings closed", 4000, '[data-testid="settings-layer"]');
+    // the "Saved" toast covers the composer for a few seconds; the shots are of the transcript, so let it go
+    await p.until(() => !/Saved: Chat display|Đã lưu: Hiển thị chat/.test(document.body.innerText), "the saved toast gone", 8000);
+    await delay(200);
+  };
+  // the scroller's first visible row: its stable key and where it sits on screen
+  const firstVisible = (p) => p.eval((viewSel) => {
+    const v = document.querySelector(viewSel);
+    const anyRow = v.querySelector("[data-row-key]");
+    const list = anyRow.parentElement;
+    const scroller = list.closest(".overflow-y-auto");
+    const edge = scroller.getBoundingClientRect().top;
+    const first = [...list.children].find((el) => el.getBoundingClientRect().bottom > edge);
+    return { scrollTop: Math.round(scroller.scrollTop), key: first?.dataset.rowKey ?? null, turn: first?.dataset.turn ?? null, top: Math.round(first?.getBoundingClientRect().top ?? -1), edge: Math.round(edge) };
+  }, CHAT_VIEW);
+  // scroll so the card of a turn (its summary's `data-turn`) is the first visible row
+  const parkOn = async (p, nth) => p.eval((viewSel, sumSel, n) => {
+    const v = document.querySelector(viewSel);
+    const summary = [...v.querySelectorAll(sumSel)][n].closest("[data-row-key]");
+    const card = [...v.querySelectorAll('[data-row-key^="tools-"]')].find((el) => el.dataset.turn === summary.dataset.turn);
+    const scroller = card.closest(".overflow-y-auto");
+    scroller.scrollTop += card.getBoundingClientRect().top - scroller.getBoundingClientRect().top + 1;
+    return { key: card.dataset.rowKey, turn: card.dataset.turn };
+  }, CHAT_VIEW, SUMMARY, nth);
+  let clock04 = Date.parse("2026-12-11T11:59:08.000Z");
+  const stamp04 = (ms = 1000) => new Date((clock04 += ms)).toISOString();
+  const line04 = (message) => JSON.stringify({ type: "message", id: "x", timestamp: stamp04(), message });
+  const user04 = (text) => line04({ role: "user", content: [{ type: "text", text }] });
+  const say04 = (text) => line04({ role: "assistant", content: [{ type: "text", text }] });
+  /** a finished call: toolCall + toolResult, `durationMs` real */
+  const call04 = (id, name, args, durationMs, output, isError = false) => [
+    line04({ role: "assistant", content: [{ type: "toolCall", id, name, arguments: args }] }),
+    line04({ role: "toolResult", toolCallId: id, toolName: name, content: [{ type: "text", text: output }], isError, durationMs }),
+  ];
+  // Three turns: the first with two calls (318 + 41 ms), the second with sixteen (12 + 1500 error + 14 × 100 ms; tall enough to scroll),
+  // the third live — its last call has no result, so the view polls (every 4 s) until it ends.
+  const session04 = [
+    user04("pull code mới nhánh main về"), say04("Mình pull ngay."),
+    ...call04("c1", "bash", { command: "git pull --ff-only" }, 318, "Already up to date."),
+    ...call04("c2", "edit", { path: "/home/bom/source/herdgate/src/lib/i18n.ts", oldText: "a\n", newText: "a\nb\n" }, 41, "The file has been updated."),
+    say04("Xong bước một."),
+    user04("chạy test"),
+    ...call04("c9", "bash", { command: "npm test" }, 12, "1504 pass"),
+    ...Array.from({ length: 14 }, (_, i) => call04(`c${11 + i}`, "bash", { command: `npm test -- shard ${i + 1}` }, 100, "ok")).flat(),
+    ...call04("c10", "bash", { command: "npm run typecheck" }, 1500, "error TS2322", true), // the turn's last call fails: the summary carries the error
+    user04("sửa lại test"), say04("Đang sửa."),
+    line04({ role: "assistant", content: [{ type: "toolCall", id: "c5", name: "bash", arguments: { command: "npm test -- chat-display" } }] }),
+  ];
+  const result04 = {};
+
+  await step("learn-04: Full / Collapse tool calls / Collapse turns from Settings › Appearance; a summary row per ended turn; the live turn stays flat", async () => {
+    writeFileSync(sessionFile, session04.join("\n") + "\n");
+    assert.equal(await page.eval(() => localStorage.getItem("herdview.pref.chat.display")), null, "nothing stored: the default level");
+    sessionOn = true;
+    await page.eval(() => document.querySelector('[data-testid="workbench-view-chat"]').click());
+    await page.until((sel) => document.querySelector(sel)?.dataset.transcript === "ready", "transcript read", 8000, CHAT_VIEW);
+    await delay(300);
+    // default = Collapse tool calls = today's look: a card per run, no summary
+    const tools = await levelShape(page);
+    assert.deepEqual(tools.summaries, [], "no summary rows at the default level");
+    assert.equal(tools.cards, 3, "a card per run: two calls, sixteen calls, the running one");
+    assert.equal(tools.rows.length, 19, `one row per call: ${JSON.stringify(tools.rows)}`);
+    assert.deepEqual(tools.rows.slice(0, 4).map((r) => r.split(" ").slice(0, 2).join(" ")), ["Bash git", "Edit lib/i18n.ts", "Bash npm", "Bash npm"], `rows: ${JSON.stringify(tools.rows)}`);
+    await shot04(page, "chat-level-tools-1440-dark.png");
+    await page.eval(() => { document.documentElement.dataset.theme = "light"; });
+    await delay(300);
+    await shot04(page, "chat-level-tools-1440-light.png");
+    await page.eval(() => { document.documentElement.dataset.theme = "dark"; });
+    await delay(200);
+
+    // Full: a card per call
+    await setLevel(page, "^Full$");
+    const full = await levelShape(page);
+    assert.equal(await page.eval(() => JSON.parse(localStorage.getItem("herdview.pref.chat.display"))), "full", "the level is the chat.display pref");
+    assert.deepEqual(full.summaries, []);
+    assert.equal(full.cards, 19, "Full: every call its own card");
+    await shot04(page, "chat-level-full-1440-dark.png");
+    await page.eval(() => { document.documentElement.dataset.theme = "light"; });
+    await delay(300);
+    await shot04(page, "chat-level-full-1440-light.png");
+    await page.eval(() => { document.documentElement.dataset.theme = "dark"; });
+    await delay(200);
+
+    // Collapse turns: the two ended turns are summary rows; the live one is flat
+    await setLevel(page, "Collapse turns");
+    const turns = await levelShape(page);
+    assert.deepEqual(turns.summaries, [
+      { text: "2 tools · 359ms", expanded: "false", failed: false },
+      { text: "16 tools · 2.9s Error", expanded: "false", failed: true },
+    ], `summaries: ${JSON.stringify(turns.summaries)}`);
+    assert.equal(turns.cards, 1, "only the live turn's call is a card");
+    assert.match(turns.rows[0], /^Bash npm test -- chat-display/, `the live call: ${JSON.stringify(turns.rows)}`);
+    await shot04(page, "chat-level-turns-1440-dark.png");
+    await page.eval(() => { document.documentElement.dataset.theme = "light"; });
+    await delay(300);
+    await shot04(page, "chat-level-turns-1440-light.png");
+    await page.eval(() => { document.documentElement.dataset.theme = "dark"; });
+    await delay(200);
+
+    // click a summary: its rows under it; click again: folded
+    await page.eval((sel) => document.querySelectorAll(sel)[0].click(), SUMMARY);
+    await page.until((sel) => document.querySelectorAll(sel)[0]?.getAttribute("aria-expanded") === "true", "summary 1 expanded", 3000, SUMMARY);
+    const opened = await levelShape(page);
+    assert.equal(opened.summaries[0].expanded, "true");
+    assert.equal(opened.summaries[1].expanded, "false", "the other turn stays folded");
+    assert.equal(opened.cards, 2, "turn 1's run as one card under its summary, plus the live call");
+    assert.deepEqual(opened.rows.slice(0, 2), ["Bash git pull --ff-only 318ms", "Edit lib/i18n.ts +1 41ms"], `rows under the summary: ${JSON.stringify(opened.rows)}`);
+    await shot04(page, "chat-level-turns-open-1440-dark.png");
+    await page.eval((sel) => document.querySelectorAll(sel)[0].click(), SUMMARY);
+    await page.until((sel) => document.querySelectorAll(sel)[0]?.getAttribute("aria-expanded") === "false", "summary 1 folded", 3000, SUMMARY);
+    assert.equal((await levelShape(page)).cards, 1, "folded again");
+
+    // the reader's place across a fold: both turns open, parked on turn 2's card (detached from the end), the level changes above it
+    await page.eval((sel) => document.querySelectorAll(sel)[0].click(), SUMMARY);
+    await page.eval((sel) => document.querySelectorAll(sel)[1].click(), SUMMARY);
+    await page.until((sel) => [...document.querySelectorAll(sel)].every((el) => el.getAttribute("aria-expanded") === "true"), "both summaries expanded", 3000, SUMMARY);
+    const parked = await parkOn(page, 1);
+    await delay(250);
+    const before = await firstVisible(page);
+    assert.equal(before.key, parked.key, `parked on turn 2's card (${JSON.stringify({ parked, before })}})`);
+    assert.ok(before.top - before.edge <= 2, `the card is the first visible row (${JSON.stringify(before)})`);
+    const summaryHeights = await page.eval((sel) => [...document.querySelectorAll(sel)].map((el) => Math.round(el.closest("[data-row-key]").getBoundingClientRect().height)), SUMMARY);
+    await setLevel(page, "^Full$");
+    const after = await firstVisible(page);
+    assert.equal(after.key, before.key, "Full keeps the run's first call as the card key");
+    assert.ok(Math.abs(after.top - before.top) <= 2, `the fold above (two summary rows, ${summaryHeights.reduce((a, b) => a + b, 0)} px) did not move the reading position: ${JSON.stringify({ before, after })}`);
+    result04.position = { summaryHeights, before: before.top, after: after.top };
+    await setLevel(page, "Collapse turns");
+    await page.until((sel) => document.querySelectorAll(sel).length === 2, "two summaries again", 4000, SUMMARY);
+
+    // the live turn ends (the file grows a result): the poll folds it; the reader, parked above, stays put
+    const beforeEnd = await firstVisible(page);
+    const readsBefore = app.tui.rpcCalls.filter((c) => c.method === "transcript.read").length;
+    appendFileSync(sessionFile, line04({ role: "toolResult", toolCallId: "c5", toolName: "bash", content: [{ type: "text", text: "4 pass" }], isError: false, durationMs: 2200 }) + "\n");
+    await page.until((sel) => document.querySelectorAll(sel).length === 3, "the live turn folded when its call ended", 15000, SUMMARY);
+    assert.ok(app.tui.rpcCalls.filter((c) => c.method === "transcript.read").length > readsBefore, "the running poll re-read the file");
+    const afterEnd = await firstVisible(page);
+    assert.equal(afterEnd.key, beforeEnd.key, "the row under the reader's eyes is the same");
+    assert.ok(Math.abs(afterEnd.top - beforeEnd.top) <= 2 && Math.abs(afterEnd.scrollTop - beforeEnd.scrollTop) <= 2, `a fold below the reader moves nothing: ${JSON.stringify({ beforeEnd, afterEnd })}`);
+    const ended = await levelShape(page);
+    assert.deepEqual(ended.summaries.map((s) => s.text), ["2 tools · 359ms", "16 tools · 2.9s Error", "1 tool · 2.2s"], `after the fold: ${JSON.stringify(ended.summaries)}`);
+    assert.equal(ended.cards, 2, "turns 1 and 2 still open (their cards), the live call folded away");
+    await page.eval(() => document.querySelector('[data-testid="workbench-jump-latest"]').click());
+    await page.until(() => !document.querySelector('[data-testid="workbench-jump-latest"]'), "back at the end", 4000);
+    await page.eval((sel) => document.querySelectorAll(sel)[2].click(), SUMMARY);
+    await page.until((sel) => document.querySelectorAll(sel)[2]?.getAttribute("aria-expanded") === "true", "summary 3 expanded", 3000, SUMMARY);
+    const third = await levelShape(page);
+    assert.deepEqual(third.rows.filter((r) => /chat-display/.test(r)), ["Bash npm test -- chat-display 2.2s"], `the ended call's row: ${JSON.stringify(third.rows)}`);
+    await shot04(page, "chat-level-turns-ended-1440-dark.png");
+    await page.eval((sel) => document.querySelectorAll(sel)[2].click(), SUMMARY);
+    await page.eval(() => document.querySelector('[data-testid="workbench-view-terminal"]').click());
+    await page.until((sel) => !document.querySelector(sel), "back to terminal", 5000, CHAT_VIEW);
+    console.log("learn-04 desktop:", JSON.stringify(result04));
   });
 
   await step("inline Shell / Text / Key composer sends to the pane", async () => {
@@ -848,9 +1026,31 @@ try {
     await phone.eval(() => { document.documentElement.dataset.theme = "light"; });
     await delay(200);
     await shot10(phone, "chat-390-light.png");
+
+    // learn-04: the three levels on the phone, over the same three-turn session (its live call has ended by now)
+    sessionOn = true;
     await phone.eval(() => { document.documentElement.dataset.theme = "dark"; });
-    await delay(150);
     await phone.eval(() => document.querySelector('[data-testid="workbench-view-terminal"]').click());
+    await delay(200);
+    await phone.eval(() => document.querySelector('[data-testid="workbench-view-chat"]').click());
+    await phone.until((sel) => document.querySelector(sel)?.dataset.transcript === "ready", "phone transcript", 8000, CHAT_VIEW);
+    await delay(300);
+    for (const [label, name] of [["^Full$", "full"], ["Collapse tools", "tools"], ["Collapse turns", "turns"]]) {
+      await setLevel(phone, label);
+      const shape = await levelShape(phone);
+      assert.equal(shape.summaries.length, name === "turns" ? 3 : 0, `${name} on the phone: ${JSON.stringify(shape.summaries)}`);
+      assert.equal(shape.cards, name === "full" ? 19 : name === "tools" ? 3 : 0, `${name} on the phone: cards`);
+      for (const theme of ["dark", "light"]) {
+        await phone.eval((value) => { document.documentElement.dataset.theme = value; }, theme);
+        await delay(300);
+        await shot04(phone, `chat-level-${name}-390-${theme}.png`);
+      }
+    }
+    await phone.eval(() => { document.documentElement.dataset.theme = "dark"; });
+    await setLevel(phone, "Collapse tools");
+    await phone.eval(() => document.querySelector('[data-testid="workbench-view-terminal"]').click());
+    await delay(150);
+    sessionOn = false;
     await delay(200);
 
     // Phone sidebar drawer opens from header button and lists Needs you, Machines, Activity, Settings
