@@ -130,5 +130,9 @@ refused at `:74`); auto-ack by presence; a count with a lineage (`attention/unre
   "Unmute Local host" restores; the phone badge 2 → 3 → 2. Commands and results: `npm run typecheck` clean;
   `npm run typecheck:test` 75 = base; `npm test` 1528 / 0 fail / 1 skipped; `node scripts/kit-usage.mjs` exit 0;
   suites `shell` (17 ok), `s4-agents`, `explorer` (8 ok), `shell-contrast` green on build
-  `2X36dJq4gTq8KSMGXs9Nw`; 0 shared 8-word runs against the orca/paseo docs. The full `verify.mjs --real` at this
-  commit is run after the docs commit and recorded below.
+  `2X36dJq4gTq8KSMGXs9Nw`; 0 shared 8-word runs against the orca/paseo docs.
+- 2026-12-14 — **full verify at `c5bbce98` with `--real`** (`node scripts/verify.mjs --out /tmp/hv-learn-01-07-full
+  --real`, 438 s, report sha256:7b9e448ed5522f394a3d887a1ed66dca40b162328fd4c3d1f6eea0d5a84eb0bd): **PASS — 43 pass, 0 fail,
+  0 timeout, 0 refused, 0 skipped**; every suite, the four real-fixture ones included (terminal-real 34 s,
+  terminal-native 17 s, insights-real 6 s, terminal-pi 8 s); `s6c-machines` 11 s (the learn-05 run's launch hiccup
+  did not recur). This is the merge candidate for tickets 01–07; merge, push and deploy await the owner's word.
