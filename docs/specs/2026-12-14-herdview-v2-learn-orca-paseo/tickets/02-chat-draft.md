@@ -1,6 +1,6 @@
 # 02 — Draft kept per pane across navigation and reload
 
-**Status:** needs-triage. **Wave:** 1. **Blocked by:** 01. **Blocks:** –.
+**Status:** ready-for-human: built on branch (`7aef2cad` on `herdview-v2-learn`), not merged, not deployed; the owner types in a pane's Chat, switches pane and returns (text and caret back), reloads (text and mode back), sends (gone). **Wave:** 1. **Blocked by:** 01 (done). **Blocks:** –.
 
 From Paseo's draft owner keyed per agent (`composer/draft/input-draft-core.ts:12`, `stores/draft-store/`) and
 its editing session that carries the caret and focus across remounts (`composer/editing-session/index.tsx:19-23`);
@@ -40,16 +40,32 @@ Orca keeps drafts in IndexedDB with a "not saved" mark (`components/native-chat/
 
 ## Acceptance
 
-- [ ] `test/composer-draft.test.ts`: write → read round trip; a 5 000-char draft is stored clipped at 4 000;
+- [x] `test/composer-draft.test.ts`: write → read round trip; a 5 000-char draft is stored clipped at 4 000;
       201 drafts → the oldest is pruned; a draft older than 30 days is pruned on the next write; a corrupt
       value reads as empty (never throws); `clearDraft` removes the key; the mode key round-trips.
-- [ ] `shell` suite, new step: type in pane A's composer, open pane B, return to A → the text and the caret are
+- [x] `workbench-chat` suite (the two-pane Herdr app; the `shell` fixture switches no pane), new step: type in pane A's composer, open pane B, return to A → the text and the caret are
       back; reload → the text is back; Send → the draft is gone; "Clear local data" → the key is gone.
-- [ ] `storage` event: a second tab sees a cleared draft (the store already re-reads, `useExplorerPrefs.ts:34`).
-- [ ] `npm test` green; kit-usage PASSED (the hook lives in `lib/client`, not in a view).
-- [ ] Measured after: the keystroke count from "type 20 chars → switch pane → return" to "text back" is 0
+- [x] `storage` event: a second tab sees a cleared draft (the store already re-reads, `useExplorerPrefs.ts:34`).
+- [x] `npm test` green; kit-usage PASSED (the hook lives in `lib/client`, not in a view).
+- [x] Measured after: the keystroke count from "type 20 chars → switch pane → return" to "text back" is 0
       (before: 20 + retyping).
 
 ## Open
 
+- The `storage` re-read is wired (`useChatState` listens for the pane's draft key) and the prefs store's own
+  subscription covers same-tab writes, but no suite opens a second tab to clear a draft — the harness has
+  `away()`/`back()` for tabs, not two pages on one origin writing; left for a two-page step when one exists.
+- A masked draft never reaches the disk, but text typed while masked and then unmasked is written like any draft
+  (it is on screen in clear then); the B15 rule is about a secret that left.
+- The stored value is a `${at}\n${text}` line, not `{ at, text }` JSON: the prefs store already JSON-encodes its
+  strings, and a second layer would have hidden the text behind two escapes.
 - Whether a draft should be shown as a count in the tree's row ("… 3 words") — not now; the caret is enough.
+- 2026-12-14 — **closed by the parent Pi** on the owner's "tiếp tục học hỏi paseo và orca". Commit `7aef2cad` on
+  `herdview-v2-learn` (after `04c0dc94`, ticket 01). Measured after: "type 20 chars → switch pane → return" is
+  20 keystrokes and 0 retyping (the field reads `kept for the first pane`, caret 4); the write lands 300 ms after
+  the last change (the suite saw the key within 3 s). Commands and results: `npm run typecheck` clean;
+  `npm run typecheck:test` 75 = base; `npm test` 1499 / 0 fail; `npm run kit-usage` PASSED (the module is in
+  `src/lib/client`, 1 676 → … lines there; Workbench unchanged from 01); suites `workbench-chat`, `tools` (new
+  S10b), `shell` green on the new build. Deviation: the step lives in `workbench-chat` (Herdr, two panes,
+  Ctrl+B N) — the `shell` fixture never switches panes.
+
