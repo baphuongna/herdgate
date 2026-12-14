@@ -5,7 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { createTranscript, fitReply, sessionFilesOf } from "../adapter/transcript.ts";
-import type { TranscriptEntry } from "../src/lib/protocol/transcript.ts";
+import { MAX_TRANSCRIPT_REPLY_BYTES, parseTranscriptCall, type TranscriptEntry, type TranscriptResult } from "../src/lib/protocol/transcript.ts";
+import { encode, MAX_FRAME_BYTES } from "../src/lib/protocol/envelope.ts";
 import { AdapterError } from "../adapter/types.ts";
 
 let base = "";
@@ -98,13 +99,15 @@ describe("transcript.read", () => {
     assert.equal(r.totalLines, 601);
   });
 
-  test("a tool's body is fetched apart by id, only for a pane just read; an unknown id is not found", async () => {
+  test("a tool's body is fetched apart by id: from the last read's cache, else from the entry's own offset; a bad id is not found", async () => {
     const file = join(sessions, "body.jsonl");
     writeFileSync(file, [
       JSON.stringify({ type: "message", timestamp: "2026-12-13T06:00:00Z", message: { role: "assistant", content: [{ type: "toolCall", id: "c1", name: "bash", arguments: { command: "npm test" } }] } }),
       JSON.stringify({ type: "message", timestamp: "2026-12-13T06:00:02Z", message: { role: "toolResult", toolCallId: "c1", content: [{ type: "text", text: "1429 tests" }], isError: false, durationMs: 2000 } }),
     ].join("\n") + "\n");
-    const t = createTranscript({ listAgents: agents([row("wR:p1", file)]), roots });
+    let clock = 1_000_000;
+    const logs: string[] = [];
+    const t = createTranscript({ listAgents: agents([row("wR:p1", file)]), roots, now: () => clock, log: (line) => logs.push(line) });
     const r = await t.call("transcript.read", { pane: "wR:p1" }) as { entries: TranscriptEntry[] };
     const tool = r.entries[0];
     assert.equal(tool.kind, "tool");
@@ -112,9 +115,15 @@ describe("transcript.read", () => {
     assert.equal("input" in tool, false, "the list carries no body: the frame on the wire is 256 KiB");
     const body = await t.call("transcript.entry", { pane: "wR:p1", id: tool.id }) as { input: string; output: string };
     assert.deepEqual(body, { id: tool.id, input: "command: npm test", output: "1429 tests", truncated: false });
-    await assert.rejects(t.call("transcript.entry", { pane: "wR:p1", id: "t:999999" }), code("entry_not_found"));
-    await assert.rejects(t.call("transcript.entry", { pane: "wR:p9", id: tool.id }), code("entry_not_found"), "another pane was never read");
+    await assert.rejects(t.call("transcript.entry", { pane: "wR:p1", id: "t:999999" }), code("entry_not_found"), "past the end of the file");
+    await assert.rejects(t.call("transcript.entry", { pane: "wR:p1", id: "t:1" }), code("entry_not_found"), "not the start of an entry");
+    await assert.rejects(t.call("transcript.entry", { pane: "wR:p9", id: tool.id }), code("transcript_unavailable"), "a pane Herdr has no session for is never guessed, cache or not");
     await assert.rejects(t.call("transcript.entry", { pane: "wR:p1", id: "/etc/passwd" }), code("invalid_params"));
+    // learn-06: once the cache is stale (60 s), the body is read again from the entry's own offset.
+    clock += 61_000;
+    const again = await t.call("transcript.entry", { pane: "wR:p1", id: tool.id }) as { input: string; output: string };
+    assert.deepEqual(again, body);
+    assert.equal(logs.filter((line) => line.includes("read from the file")).length, 1, "the fallback is visible in the log");
   });
 
   test("ids stay byte offsets after the tail cut and the file cut: a multi-byte line before, more lines than the tail", async () => {
@@ -201,5 +210,120 @@ describe("transcript.read", () => {
     const t = createTranscript({ listAgents: agents([row("wR:p1", partial)]), roots });
     const r = await t.call("transcript.read", { pane: "wR:p1" }) as { entries: { text: string }[] };
     assert.deepEqual(r.entries.map((e) => e.text), ["done"]);
+  });
+});
+
+describe("transcript.read { before } (learn-06): earlier pages, nextBefore, the file fallback for entry", () => {
+  const line = (role: "user" | "assistant", text: string, t = "2026-12-13T06:00:00Z") =>
+    JSON.stringify({ type: "message", timestamp: t, message: { role, content: [{ type: "text", text }] } });
+  const textOf = (entry: TranscriptEntry): string => ("text" in entry ? entry.text : "");
+  const offset = (entry: TranscriptEntry): number => Number(entry.id.slice(2));
+  const frameLegs = (result: unknown): number => Math.max(
+    Buffer.byteLength(encode({ t: "frame", device: "device-0123456789abcdef0123456789", payload: { ok: true, result } })),
+    Buffer.byteLength(encode({ t: "frame", payload: { ok: true, result }, seq: Number.MAX_SAFE_INTEGER })),
+  );
+
+  test("the call: `before` is optional and must be an entry id; tail and before go together", () => {
+    assert.deepEqual(parseTranscriptCall("transcript.read", { pane: "w1:p1" }), { method: "transcript.read", pane: "w1:p1", tail: 400 });
+    assert.deepEqual(parseTranscriptCall("transcript.read", { pane: "w1:p1", tail: 50, before: "u:120" }), { method: "transcript.read", pane: "w1:p1", tail: 50, before: "u:120" });
+    for (const bad of ["", "x:1", "t:", "120", 120, null, "../t:1"]) {
+      assert.throws(() => parseTranscriptCall("transcript.read", { pane: "w1:p1", before: bad }), /before must be an entry id/, String(bad));
+    }
+  });
+
+  test("a 600-entry session: the tail says where to ask, each earlier page sits strictly above the id asked, the walk ends at null with every entry seen once", async () => {
+    const file = join(sessions, "long.jsonl");
+    const lines: string[] = [];
+    for (let i = 0; i < 300; i++) {
+      lines.push(line("user", `câu hỏi ${i}`));
+      lines.push(line("assistant", `trả lời ${i} nhiều chữ UTF-8: đoạn văn có dấu tiếng Việt`));
+    }
+    writeFileSync(file, lines.join("\n") + "\n");
+    const t = createTranscript({ listAgents: agents([row("w1:p9", file)]), roots });
+    const read = (params: Record<string, unknown>) => t.call("transcript.read", { pane: "w1:p9", ...params }) as Promise<TranscriptResult>;
+
+    const tail = await read({ tail: 50 });
+    assert.equal(tail.entries.length, 50);
+    assert.equal(textOf(tail.entries.at(-1)!), "trả lời 299 nhiều chữ UTF-8: đoạn văn có dấu tiếng Việt");
+    assert.equal(tail.truncated, true);
+    assert.equal(tail.nextBefore, tail.entries[0].id, "nextBefore is the first kept entry's id");
+
+    const seen = new Set(tail.entries.map((entry) => entry.id));
+    // The walk as a list of cursors: each page's `nextBefore` is the next ask; `null` ends it.
+    const cursors: (string | null)[] = [tail.nextBefore ?? null];
+    let pages = 1;
+    while (cursors.at(-1) !== null) {
+      const cursor = cursors.at(-1)!;
+      const page = await read({ tail: 50, before: cursor });
+      pages += 1;
+      assert.ok(page.entries.length > 0 && page.entries.length <= 50, `page ${pages}: ${page.entries.length} entries`);
+      assert.ok(offset(page.entries.at(-1)!) < Number(cursor.slice(2)), "the page ends strictly above the id asked");
+      for (let i = 1; i < page.entries.length; i++) assert.ok(offset(page.entries[i]) > offset(page.entries[i - 1]), "oldest first");
+      if (page.nextBefore !== null) assert.equal(page.nextBefore, page.entries[0].id, "nextBefore walks down one page at a time");
+      for (const entry of page.entries) {
+        assert.equal(seen.has(entry.id), false, `entry ${entry.id} returned twice`);
+        seen.add(entry.id);
+      }
+      cursors.push(page.nextBefore ?? null);
+      assert.ok(pages < 20, "the walk terminates");
+    }
+    assert.equal(pages, 12, "600 entries, 50 a page");
+    assert.equal(seen.size, 600, "every entry once");
+    const first = await read({ tail: 50, before: tail.nextBefore! });
+    assert.equal(first.truncated, true, "more lies above the first earlier page");
+  });
+
+  test("a page over the byte budget is cut at an entry boundary, fits the frame on every leg, and its nextBefore returns the dropped entries with no gap", async () => {
+    const file = join(sessions, "wide.jsonl");
+    const lines: string[] = [];
+    for (let i = 0; i < 60; i++) lines.push(line("assistant", `mục ${i} ` + "x".repeat(9_000) + ' " \\ \n'));
+    writeFileSync(file, lines.join("\n") + "\n");
+    const t = createTranscript({ listAgents: agents([row("w1:p8", file)]), roots });
+    const read = (params: Record<string, unknown>) => t.call("transcript.read", { pane: "w1:p8", ...params }) as Promise<TranscriptResult>;
+    const page = await read({ tail: 60, before: "a:" + Buffer.byteLength(lines.slice(0, 60).join("\n") + "\n") });
+    assert.equal(page.truncated, true);
+    assert.ok(page.entries.length < 60, `cut: kept ${page.entries.length}`);
+    assert.ok(Buffer.byteLength(JSON.stringify(page)) <= MAX_TRANSCRIPT_REPLY_BYTES, "the reply fits the JSON budget");
+    assert.ok(frameLegs(page) <= MAX_FRAME_BYTES, `frame ${frameLegs(page)} ≤ ${MAX_FRAME_BYTES}`);
+    assert.equal(page.nextBefore, page.entries[0].id);
+    const dropped = await read({ tail: 60, before: page.nextBefore! });
+    assert.ok(dropped.entries.length >= 1, "the entries the budget dropped come back");
+    const ids = new Set([...dropped.entries, ...page.entries].map((entry) => entry.id));
+    assert.equal(ids.size, dropped.entries.length + page.entries.length, "no overlap, no gap");
+  });
+
+  test("a `before` past the end answers an empty page with null; the id is never a path", async () => {
+    const file = join(sessions, "long.jsonl");
+    const t = createTranscript({ listAgents: agents([row("w1:p7", file)]), roots });
+    const late = await t.call("transcript.read", { pane: "w1:p7", tail: 50, before: "u:999999999" }) as TranscriptResult;
+    assert.deepEqual(late.entries, []);
+    assert.equal(late.nextBefore, null);
+    assert.equal(late.truncated, false, "nothing is above an id past the end: no second ask");
+    await assert.rejects(t.call("transcript.read", { pane: "w1:p7", before: "/etc/passwd" }), code("invalid_params"));
+  });
+
+  test("the body of a tool call from an earlier page still opens after the tail was read again (the file fallback), with ids that are byte offsets", async () => {
+    const file = join(sessions, "tools.jsonl");
+    const viet = "dòng có dấu tiếng Việt trước cửa sổ — kích thước byte khác số ký tự";
+    writeFileSync(file, [
+      JSON.stringify({ type: "message", timestamp: "2026-12-13T06:00:00Z", message: { role: "assistant", content: [{ type: "toolCall", id: "c1", name: "bash", arguments: { command: "npm test" } }] } }),
+      JSON.stringify({ type: "message", timestamp: "2026-12-13T06:00:02Z", message: { role: "toolResult", toolCallId: "c1", content: [{ type: "text", text: viet }], isError: false, durationMs: 2000 } }),
+      ...Array.from({ length: 60 }, (_, i) => line(i % 2 ? "assistant" : "user", `filler ${i} ${viet}`)),
+    ].join("\n") + "\n");
+    let clock = 1_000_000;
+    const t = createTranscript({ listAgents: agents([row("w1:p6", file)]), roots, now: () => clock });
+    const first = await t.call("transcript.read", { pane: "w1:p6", tail: 400 }) as TranscriptResult;
+    const tool = first.entries[0];
+    assert.equal(tool.kind, "tool");
+    assert.equal(tool.id, "t:0", "the first entry starts at byte 0");
+    // Another page is read for the same pane: the cache now holds that page, not the one with the tool.
+    const tail = await t.call("transcript.read", { pane: "w1:p6", tail: 5 }) as TranscriptResult;
+    assert.ok(tail.entries.length > 0);
+    const body = await t.call("transcript.entry", { pane: "w1:p6", id: tool.id }) as { id: string; output: string };
+    assert.equal(body.id, "t:0");
+    assert.equal(body.output, viet);
+    clock += 61_000;
+    const stale = await t.call("transcript.entry", { pane: "w1:p6", id: tool.id }) as { output: string };
+    assert.equal(stale.output, viet, "and after the cache expired");
   });
 });

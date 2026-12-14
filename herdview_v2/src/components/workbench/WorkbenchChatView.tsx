@@ -10,7 +10,7 @@
  *     view says so and offers Peek screen + Back to Terminal rather than inventing messages.
  */
 import { Button } from "@tavrix/components/button";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { TESTID } from "../../../scripts/testids.ts";
 import { toast } from "@/components/kit";
 import { AgentMark, compactAge, paneToneOf } from "@/components/shell/AgentMark";
@@ -24,10 +24,14 @@ import { useT } from "@/lib/i18n";
 import type { Terminal, TerminalMeta } from "@/lib/model";
 import { Icon, PencilEdit02Icon, File01Icon, CommandLineIcon, MoreHorizontalIcon, Tick02Icon } from "@/screens/app-shell";
 import { useSubagents } from "@/ui/agents/useSubagents";
+import { earlierRow } from "@/ui/chat/earlier-pages";
 import { AttachButton, DictationButton, MentionSection, RolesSection } from "./ComposerExtras";
 import { MessageBubble, TranscriptList, useFollowBottom } from "./ChatTranscript";
 import type { ChatState } from "./use-chat-state";
 import { useTranscript } from "./use-transcript";
+
+/** learn-06: the reader this close to the top of the transcript asks for the page above (Paseo's 96 px). */
+const EARLIER_TRIGGER_PX = 96;
 import { useWaitingChoices } from "./use-waiting-choices";
 
 const errorText = (error: unknown): string => (error instanceof Error ? error.message : String(error));
@@ -124,6 +128,26 @@ export function WorkbenchChatView({
   const follow = useFollowBottom(`${transcript.version}:${sentMessages.length}:${waiting}:${toolEvents.length}`);
   const live = transcript.phase === "ready" && (transcript.entries.length > 0 || sentMessages.length > 0) || toolEvents.length > 0;
 
+  // learn-06: earlier pages sit above the tail; the row at the top says whether more is coming, can be asked for, or is over.
+  const allEntries = useMemo(() => [...transcript.earlier.entries, ...transcript.entries], [transcript.earlier.entries, transcript.entries]);
+  const topRow = earlierRow(transcript.earlier, transcript.truncated);
+  const onScroll = (): void => {
+    follow.onScroll();
+    const el = follow.ref.current;
+    if (el && el.scrollTop < EARLIER_TRIGGER_PX) void transcript.loadEarlier();
+  };
+  // When a page is prepended, the scroller's content grows above the reader: move scrollTop by the same height, so the
+  // line under the reader's eyes stays there (measured before the browser paints).
+  const geometry = useRef({ earlier: transcript.earlier.entries.length, height: 0 });
+  useLayoutEffect(() => {
+    const el = follow.ref.current;
+    if (!el) return;
+    const was = geometry.current;
+    const grew = transcript.earlier.entries.length > was.earlier && was.height > 0;
+    geometry.current = { earlier: transcript.earlier.entries.length, height: el.scrollHeight };
+    if (grew) el.scrollTop += el.scrollHeight - was.height;
+  }, [allEntries.length, transcript.earlier.entries.length]);
+
   const sendLine = async (text: string, submit = true): Promise<void> => {
     const trimmed = text.replace(/\n+$/, "");
     if (!trimmed.trim() || !canAct || sending) return;
@@ -184,13 +208,31 @@ export function WorkbenchChatView({
       data-transcript={transcript.phase}
       className="absolute inset-0 z-10 flex min-h-0 flex-col bg-(--aui-page) text-(--aui-text)"
     >
-      <div ref={follow.ref} onScroll={follow.onScroll} className="min-h-0 flex-1 overflow-y-auto px-4 py-5">
+      <div ref={follow.ref} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto px-4 py-5">
         <div className="mx-auto flex w-full max-w-[720px] flex-col gap-3.5">
           {transcript.phase === "loading" ? (
             <div className="flex items-center gap-2 text-(length:--aui-text-12) text-(--aui-muted)">
               <span className="inline-block h-2 w-2 animate-pulse rounded-full bg-(--aui-muted)" />
               {t("workbench.chatLoading")}
             </div>
+          ) : null}
+          {topRow === "loading" ? (
+            <p data-testid={TESTID.workbench.chatLoadEarlier} aria-busy="true" className="m-0 text-center text-(length:--aui-text-11) text-(--aui-muted)">
+              {t("workbench.chatLoading")}
+            </p>
+          ) : topRow === "button" ? (
+            <button
+              type="button"
+              data-testid={TESTID.workbench.chatLoadEarlier}
+              onClick={() => void transcript.loadEarlier()}
+              className="self-center rounded-(--aui-radius-sm) border border-(--aui-border) bg-(--aui-surface) px-2.5 py-1 text-(length:--aui-text-11) text-(--aui-muted) hover:bg-(--aui-subtle) hover:text-(--aui-ink)"
+            >
+              {t("chat.loadEarlier")}
+            </button>
+          ) : topRow === "end" ? (
+            <p data-testid={TESTID.workbench.chatNoEarlier} className="m-0 text-center text-(length:--aui-text-11) text-(--aui-muted)">
+              {t("chat.noEarlier")}
+            </p>
           ) : null}
 
           {/* Herdgate Agents worker: the timeline's tool rows, one card (no session file exists for a worker). */}
@@ -212,10 +254,10 @@ export function WorkbenchChatView({
 
           {transcript.phase === "ready" && transcript.entries.length > 0 ? (
             <>
-              {transcript.truncated ? (
+              {transcript.truncated && topRow === "none" ? (
                 <p className="m-0 text-center text-(length:--aui-text-11) text-(--aui-muted)">{t("workbench.chatEarlier")}</p>
               ) : null}
-              <TranscriptList entries={transcript.entries} seed={entry?.program ?? paneTitle} program={entry?.program ?? transcript.agent} loadBody={transcript.bodyOf} loadImage={transcript.imageOf} />
+              <TranscriptList entries={allEntries} seed={entry?.program ?? paneTitle} program={entry?.program ?? transcript.agent} loadBody={transcript.bodyOf} loadImage={transcript.imageOf} />
             </>
           ) : null}
 

@@ -1545,6 +1545,8 @@ const EN = {
   "workbench.chatNoSession": "This pane has no agent session file on the host, so there is no conversation to show: a plain shell, a machine reached over SSH, or an agent Herdr does not list yet. What you send from here is typed into the pane and listed above.",
   "workbench.chatLoading": "Reading the session…",
   "workbench.chatEarlier": "Earlier turns are in the session file; the tail is shown.",
+  "chat.loadEarlier": "Load earlier",
+  "chat.noEarlier": "No earlier entries",
   "workbench.chatSentFromHere": "Sent from this view",
   "workbench.chatFailed": "The session file could not be read ({reason}).",
   "workbench.chatPeek": "Peek screen",

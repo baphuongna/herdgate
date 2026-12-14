@@ -242,6 +242,7 @@ export function TranscriptList({ entries, seed, program, loadBody, loadImage }: 
   let tools: Extract<TranscriptEntry, { kind: "tool" }>[] = [];
   const flush = (key: string) => {
     if (tools.length === 0) return;
+    key = `tools-${tools[0]!.id}`; // the card's key is its first call's id, not its index in the list
     rows.push(
       <div key={key} data-testid="chat-tool-card" className="overflow-hidden rounded-(--aui-radius-md) border border-(--aui-border) bg-(--aui-surface)">
         {tools.map((t, i) => <ToolRow key={`${key}:${t.id}`} entry={t} last={i === tools.length - 1} loadBody={loadBody} loadImage={loadImage} />)}
@@ -252,10 +253,11 @@ export function TranscriptList({ entries, seed, program, loadBody, loadImage }: 
   entries.forEach((e, i) => {
     if (e.kind === "tool") { tools.push(e); return; }
     flush(`tools-${i}`);
-    if (e.kind === "user") rows.push(<MessageBubble key={`u-${i}`} text={e.text} mine images={<TranscriptImages id={e.id} count={e.imageCount} loadImage={loadImage} />} />);
+    // Keys are ids (byte offsets): stable across the 4 s polls and when earlier pages are prepended (learn-06).
+    if (e.kind === "user") rows.push(<MessageBubble key={e.id} text={e.text} mine images={<TranscriptImages id={e.id} count={e.imageCount} loadImage={loadImage} />} />);
     else {
       rows.push(
-        <div key={`a-${i}`} className="flex items-start gap-2.5">
+        <div key={e.id} className="flex items-start gap-2.5">
           <div className="pt-1"><AgentMark tone="idle" seed={program ?? seed} /></div>
           <div className="min-w-0 flex-1"><MessageBubble text={e.text} mine={false} /></div>
         </div>,

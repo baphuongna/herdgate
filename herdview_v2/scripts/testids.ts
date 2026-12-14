@@ -99,6 +99,9 @@ export const TESTID = {
     jumpBottom: "workbench-jump-bottom",
     chatToolsToggle: "workbench-chat-tools-toggle",
     chatToolsBar: "workbench-chat-tools-bar",
+    /** learn-06: the earlier-pages control at the top of the chat transcript (button, or the same row busy while loading) and its end line. */
+    chatLoadEarlier: "workbench-chat-load-earlier",
+    chatNoEarlier: "workbench-chat-no-earlier",
     /** VS Code-style right dock + header tool toggles. */
     rightPanel: "workbench-right-panel",
     rightTabAgent: "workbench-right-tab-agent",

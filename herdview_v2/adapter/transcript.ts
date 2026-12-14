@@ -7,6 +7,8 @@
  * file phải nằm dưới một trong các thư mục phiên được phép (`~/.pi/agent/sessions`, `~/.claude/projects`,
  * `~/.codex/sessions`, `~/.config/opencode`, …) để một `agent_session` bị giả mạo cũng không mở `/etc/shadow`.
  * Chỉ đọc CUỐI file (tối đa MAX_TRANSCRIPT_TAIL_BYTES): phiên dài hàng chục nghìn dòng, người đọc cần đuôi.
+ * `transcript.read { pane, tail, before }` (ticket learn-06): `before` là id của một mục thiết bị đã có — cửa sổ
+ * kết thúc đúng tại offset của mục đó, trả các mục nằm trên nó, `nextBefore` chỉ chỗ hỏi tiếp, `null` khi đã từ đầu file.
  *
  * Chỉ host cục bộ: `agent.list` của Herdr 0.9.5 không trả `agent_session` cho pane ở máy SSH — trả
  * `transcript_unavailable` và Chat view nói vậy.
@@ -84,14 +86,19 @@ export function fitReply(entries: readonly TranscriptEntry[], maxBytes: number):
 const BODIES_TTL_MS = 60_000;
 const BODIES_MAX = 4;
 
-async function readTail(file: string, agent: string | null, tail: number): Promise<{ result: TranscriptResult; bodies: ReadonlyMap<string, TranscriptToolBody> }> {
+/** `end` (tuỳ chọn): offset byte mà một trang cũ hơn kết thúc tại — offset của id `before`. Thiếu: cuối file. */
+async function readWindow(file: string, agent: string | null, tail: number, end?: number): Promise<{ result: TranscriptResult; bodies: ReadonlyMap<string, TranscriptToolBody> }> {
   const handle = await open(file, "r");
   try {
     const info = await handle.stat();
     if (!info.isFile()) throw new AdapterError("transcript_not_found", "That is not a transcript file");
-    if (info.size === 0) return { result: { agent, entries: [], truncated: false, totalLines: 0 }, bodies: new Map() };
-    const from = Math.max(0, info.size - MAX_TRANSCRIPT_TAIL_BYTES);
-    const length = info.size - from;
+    const totalLines = info.size === 0 ? 0 : await countLines(handle, info.size);
+    // An id past the end of the file (the file was replaced or shortened): nothing is above it — an empty page, not the tail again.
+    if (end !== undefined && end > info.size) return { result: { agent, entries: [], truncated: false, nextBefore: null, totalLines }, bodies: new Map() };
+    const stop = end ?? info.size;
+    if (stop === 0) return { result: { agent, entries: [], truncated: false, nextBefore: null, totalLines }, bodies: new Map() };
+    const from = Math.max(0, stop - MAX_TRANSCRIPT_TAIL_BYTES);
+    const length = stop - from;
     const buffer = Buffer.alloc(length);
     let read = 0;
     while (read < length) {
@@ -108,14 +115,21 @@ async function readTail(file: string, agent: string | null, tail: number): Promi
       base = from + Buffer.byteLength(text.slice(0, nl + 1));
       text = text.slice(nl + 1);
     }
-    const totalLines = await countLines(handle, info.size);
     // Keep the last `tail * 3` lines (an entry is ≤ 3 lines); `base` follows the cut, in BYTES.
     const kept = keepLast(text, tail * 3);
     if (kept.length !== text.length) base += Buffer.byteLength(text.slice(0, text.length - kept.length));
     const parsed: ParsedTranscript = parseTranscript(kept, base);
-    const last = parsed.entries.slice(-tail);
-    const fit = fitReply(last, MAX_TRANSCRIPT_REPLY_BYTES);
-    return { result: { agent, entries: fit.entries, truncated: from > 0 || parsed.entries.length > tail || fit.truncated, totalLines }, bodies: parsed.bodies };
+    const recent = parsed.entries.slice(-tail);
+    const fit = fitReply(recent, MAX_TRANSCRIPT_REPLY_BYTES);
+    // `nextBefore`: hỏi lại với nó làm `before` để lấy phần nằm trên mục đầu tiên được giữ; `null` chỉ khi reply
+    // bắt đầu đúng từ mục đầu file. Cửa sổ không có mục nào thì trỏ vào chính đầu cửa sổ, lần hỏi sau đi xa hơn lên trên.
+    const first: TranscriptEntry | undefined = fit.entries[0];
+    const atFileStart = from === 0 && parsed.entries.length > 0 && first !== undefined && first.id === parsed.entries[0].id;
+    const nextBefore = atFileStart ? null : first !== undefined ? first.id : from > 0 ? `t:${from}` : null;
+    return {
+      result: { agent, entries: fit.entries, truncated: from > 0 || parsed.entries.length > tail || fit.truncated, nextBefore, totalLines },
+      bodies: parsed.bodies,
+    };
   } finally {
     await handle.close();
   }
@@ -159,22 +173,23 @@ export function createTranscript({ listAgents, roots = sessionRoots, now = Date.
   }
 
   async function read(params: Record<string, unknown>): Promise<TranscriptResult> {
-    let pane: string, tail: number;
+    let pane: string, tail: number, before: string | undefined;
     try {
       const call = parseTranscriptCall("transcript.read", params);
       if (call.method !== "transcript.read") throw new TranscriptParamError("not a read call");
-      pane = call.pane; tail = call.tail;
+      pane = call.pane; tail = call.tail; before = call.before;
     } catch (error) {
       if (error instanceof TranscriptParamError) throw new AdapterError(error.code, error.message);
       throw error;
     }
     const { file: real, agent } = await resolveFile(pane);
     try {
-      const { result, bodies: kept } = await readTail(real, agent, tail);
+      // An earlier page ends at the `before` id's own offset (the prefix only says which parser made the id).
+      const { result, bodies: kept } = await readWindow(real, agent, tail, before === undefined ? undefined : Number(before.slice(2)));
       bodies.delete(pane);
       bodies.set(pane, { at: now(), bodies: kept });
       while (bodies.size > BODIES_MAX) bodies.delete(bodies.keys().next().value!);
-      log(`transcript: read ${result.entries.length} entries of ${pane} (${result.totalLines} lines)`);
+      log(`transcript: read ${result.entries.length} entries of ${pane} (${result.totalLines} lines)${before === undefined ? "" : ` before ${before}`}`);
       return result;
     } catch (error) {
       if (error instanceof AdapterError) throw error;
@@ -250,7 +265,35 @@ export function createTranscript({ listAgents, roots = sessionRoots, now = Date.
     }
   }
 
-  /** Thân một mục vừa trả cho pane đó (60 s). Không đọc lại file: một id lạ, hoặc đã cũ, là `entry_not_found`. */
+  /** Cửa sổ đọc một mục từ offset của nó: thân của một tool call thường ≤ 3 dòng; lớn hơn thì parser đã cắt sẵn. */
+  const ENTRY_WINDOW_BYTES = 1024 * 1024;
+
+  /** Thân của mục bắt đầu đúng tại offset của `id`: đọc một cửa sổ từ đó, parse, lấy thân theo id; `null` khi không có mục nào bắt đầu ở đó. */
+  async function readBodyAt(file: string, id: string): Promise<TranscriptToolBody | null> {
+    const start = Number(id.slice(2));
+    const handle = await open(file, "r");
+    try {
+      const info = await handle.stat();
+      if (start >= info.size) return null;
+      const length = Math.min(ENTRY_WINDOW_BYTES, info.size - start);
+      const buffer = Buffer.alloc(length);
+      let read = 0;
+      while (read < length) {
+        const { bytesRead } = await handle.read(buffer, read, length - read, start + read);
+        if (bytesRead === 0) break;
+        read += bytesRead;
+      }
+      return parseTranscript(buffer.subarray(0, read).toString("utf8"), start).bodies.get(id) ?? null;
+    } finally {
+      await handle.close();
+    }
+  }
+
+  /**
+   * Thân một mục: từ cache của lần đọc gần nhất của pane đó (60 s); không có ở đó — một trang khác vừa được đọc
+   * sau lượt đọc đuôi, hoặc đã quá 60 s — thì đọc lại từ offset của chính mục đó, qua cùng hàng rào với `read`.
+   * Không giữ mọi trang trong RAM; một id không phải điểm bắt đầu của mục nào là `entry_not_found`.
+   */
   async function entry(params: Record<string, unknown>): Promise<TranscriptToolBody> {
     let call: ReturnType<typeof parseTranscriptCall>;
     try {
@@ -260,11 +303,22 @@ export function createTranscript({ listAgents, roots = sessionRoots, now = Date.
       throw error;
     }
     if (call.method !== "transcript.entry") throw new AdapterError("invalid_params", "not an entry call");
-    const kept = bodies.get(call.pane);
-    if (!kept || now() - kept.at > BODIES_TTL_MS) throw new AdapterError("entry_not_found", "Read the transcript again; that entry is no longer at hand");
-    const body = kept.bodies.get(call.id);
-    if (!body) throw new AdapterError("entry_not_found", "That entry has no body");
-    return body;
+    const held = bodies.get(call.pane);
+    const cached = held && now() - held.at <= BODIES_TTL_MS ? held.bodies.get(call.id) : undefined;
+    if (cached) return cached;
+    const { file } = await resolveFile(call.pane);
+    try {
+      const body = await readBodyAt(file, call.id);
+      if (!body) throw new AdapterError("entry_not_found", "That entry has no body here any more");
+      log(`transcript: entry ${call.id} of ${call.pane} read from the file`);
+      return body;
+    } catch (error) {
+      if (error instanceof AdapterError) throw error;
+      if (errnoOf(error) === "ENOENT") throw new AdapterError("transcript_not_found", "The session file is gone");
+      if (errnoOf(error) === "EACCES" || errnoOf(error) === "EPERM") throw new AdapterError("transcript_forbidden", "The host user cannot open the session file");
+      log(`transcript: entry failed: ${error instanceof Error ? error.message : String(error)}`);
+      throw new AdapterError("transcript_failed", "The session file could not be read");
+    }
   }
 
   return {
