@@ -49,6 +49,7 @@ import { useChatState } from "./use-chat-state.ts";
 import type { TerminalHandle } from "./use-terminal-mount";
 import { useDeepLinkFollow, useOpenFirstPane, usePanePrefixKeys } from "./use-workbench-effects.ts";
 import { useWorkbenchView } from "./use-workbench-view.ts";
+import { usePaneViewer } from "@/ui/attention/useAttention";
 
 const errorText = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
@@ -223,6 +224,8 @@ function WorkbenchLive() {
   const { closing, setClosing, renaming, setRenaming, readingOpen, setReadingOpen, telexOn, armed } = useWorkbenchChrome(session, state);
   const { selected, workspaceId, tabs, activeTabId, layout, spaceLabel } = useWorkbenchView(state);
   const [viewMode, setViewMode] = useState<PaneViewMode>("terminal");
+  // learn-07: the selected pane is being seen (after a stay, at once in Chat view) — what clears a finished mark.
+  usePaneViewer(session.id, selected?.key ?? null, viewMode === "chat");
   const [chatFindSignal, setChatFindSignal] = useState(0);
   const [twoHostsOpen, setTwoHostsOpen] = useState(false);
   const [tabMenuId, setTabMenuId] = useState<string | null>(null);

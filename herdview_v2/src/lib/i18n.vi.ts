@@ -1847,4 +1847,13 @@ export const VI = {
   "git.diff.loadMoreUnknown": "Tải thêm",
   "git.diff.loadingMore": "Đang tải thêm…",
   "git.history.openCommit": "Xem diff commit",
+  "needs.finished": "Đã xong · {n}",
+  "needs.finishedHint": "Trong lúc bạn vắng mặt",
+  "needs.finishedAgo": "Đã xong {age} trước",
+  "needs.finishedJustNow": "Vừa xong",
+  "attention.muteMachine": "Tắt thông báo {name}",
+  "attention.unmuteMachine": "Bật thông báo {name}",
+  "attention.muteSpace": "Tắt thông báo {space}",
+  "attention.unmuteSpace": "Bật thông báo {space}",
+  "attention.muted": "Đã tắt thông báo: lượt xong trên máy hoặc Space này không được báo",
 } satisfies Record<MessageKey, string>;

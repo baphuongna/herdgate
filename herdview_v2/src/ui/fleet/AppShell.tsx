@@ -16,6 +16,7 @@ import { watchInstallPrompt } from "@/lib/client/install-prompt";
 import { setToastSink } from "@/lib/client/notify";
 import { toast } from "@/components/kit/toast";
 import { subscribePrefs } from "@/lib/client/prefs";
+import { startAttention, stopAttention } from "@/lib/client/attention-store";
 
 /** `?offline` keeps the page from dialling the local bridge and saved hosts (a shot of the cached state). */
 const OFFLINE_QUERY = "offline";
@@ -27,12 +28,15 @@ export function AppShell() {
     setToastSink((next) => toast(next));
     const offline = new URLSearchParams(globalThis.location?.search ?? "").has(OFFLINE_QUERY);
     bootFleet({ offline });
+    // learn-07: the attention store reads the fleet's statuses itself; started once with the fleet.
+    startAttention();
     if (!offline) void adoptMachineCredentials().catch(() => { /* machine mode off or unreachable: the browser's own copy stays */ });
     const stopPrefs = subscribePrefs(syncFleet);
     const stopInstall = watchInstallPrompt();
     globalThis.addEventListener("storage", syncFleet);
     return () => {
       setToastSink(null);
+      stopAttention();
       stopPrefs();
       stopInstall();
       globalThis.removeEventListener("storage", syncFleet);

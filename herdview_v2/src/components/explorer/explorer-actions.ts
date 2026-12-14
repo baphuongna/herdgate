@@ -5,6 +5,7 @@ import { toast, type ParsedTreeId, type TreeNaming } from "@/components/kit";
 import { parseTreeId, treeId } from "@/components/kit/model";
 import type { MachineNode } from "@/lib/client/explorer-model";
 import { notifyError } from "@/lib/client/notify";
+import { spaceIdOf } from "@/lib/client/attention-store";
 import type { useT } from "@/lib/i18n";
 import type { LiveSource } from "@/ui/explorer/useMachineSources";
 import { type Arranged, type MoveTarget, movedInOrder, spaceKey, toggled } from "./explorer-arrange";
@@ -77,6 +78,39 @@ export interface ActionDeps {
   readonly requestClose?: (request: CloseRequest) => void;
   /** The drawn name of a pane row, the rename dialog's starting value. */
   readonly paneName: (paneKey: string) => string;
+  /** learn-07: the mute lists and how to change them; absent, the row menu offers no mute. */
+  readonly attention?: AttentionMuteDeps;
+}
+
+export interface AttentionMuteDeps {
+  readonly mutedMachines: readonly string[];
+  readonly mutedSpaces: readonly string[];
+  readonly toggleMachine: (machineId: string, on: boolean) => void;
+  readonly toggleSpace: (spaceId: string, on: boolean) => void;
+}
+
+/** "Mute {machine}" and "Mute {space}" (or Unmute) on a pane or space row of a connected host: a mute hides finished turns there. */
+function addMuteActions(add: AddAction, deps: ActionDeps, machineId: string, pane: string | null, space: { id: string; label: string } | null): void {
+  const { t, target, live, attention } = deps;
+  if (!attention || !target.machine || !target.machine.hostId) return;
+  const hostId = target.machine.hostId;
+  const machineName = target.machine.name || t("explorer4.localHost");
+  const machineMuted = attention.mutedMachines.includes(machineId);
+  add("muteMachine", machineMuted ? t("attention.unmuteMachine", { name: machineName }) : t("attention.muteMachine", { name: machineName }), () => {
+    attention.toggleMachine(machineId, !machineMuted);
+    deps.close();
+  });
+  // A pane inside a space knows its space by its terminal; a space row (or a lone pane's) by the target.
+  const terminal = pane ? live?.state.terminals.find((item) => item.key === pane) : undefined;
+  const workspaceId = space?.id ?? terminal?.workspaceId ?? null;
+  if (!workspaceId) return;
+  const label = space?.label ?? live?.state.metaByKey[pane ?? ""]?.workspaceLabel ?? terminal?.workspaceId ?? workspaceId;
+  const spaceKey = spaceIdOf(hostId, workspaceId);
+  const spaceMuted = attention.mutedSpaces.includes(spaceKey);
+  add("muteSpace", spaceMuted ? t("attention.unmuteSpace", { space: label }) : t("attention.muteSpace", { space: label }), () => {
+    attention.toggleSpace(spaceKey, !spaceMuted);
+    deps.close();
+  });
 }
 
 type AddAction = (id: RowAction["id"], label: string, run: () => void, danger?: boolean) => void;
@@ -135,6 +169,7 @@ export function buildActions(deps: ActionDeps): RowAction[] {
   const add: AddAction = (id, label, run, danger) => { actions.push({ id, label, testid: ACTION_TESTID[id], ...(danger ? { danger } : {}), run }); };
   if (target.parsed && target.pane) addPaneActions(add, deps, target.parsed.keys[0]!, target.pane);
   if (target.spaceKey && target.machine) addSpaceActions(add, deps, target.machine.id, target.spaceKey);
+  if (target.machine && (target.pane || target.space)) addMuteActions(add, deps, target.machine.id, target.pane, target.space);
   if (target.space) addLevelRename(add, deps, "space", target.space.id, target.space.label);
   if (target.tab) addLevelRename(add, deps, "tab", target.tab.id, target.tab.label);
   return actions;

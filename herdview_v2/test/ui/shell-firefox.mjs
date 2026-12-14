@@ -215,6 +215,9 @@ const shot = async (page, name) => writeFileSync(new URL(name, SHOTS), await pag
 const shot10 = async (page, name) => writeFileSync(new URL(name, SHOTS_10), await page.screenshot());
 const shot04 = async (page, name) => writeFileSync(new URL(name, SHOTS_04), await page.screenshot());
 const shot05 = async (page, name) => writeFileSync(new URL(name, SHOTS_05), await page.screenshot());
+const SHOTS_07 = new URL("../../../docs/specs/2026-12-14-herdview-v2-learn-orca-paseo/tickets/07-shots/", import.meta.url);
+mkdirSync(SHOTS_07, { recursive: true });
+const shot07 = async (page, name) => writeFileSync(new URL(name, SHOTS_07), await page.screenshot());
 
 /** The fit rule: nothing scrolls sideways and every visible interactive box lies inside the viewport. */
 async function fit(page, where) {
@@ -845,6 +848,108 @@ try {
     sessionOn = false;
   });
 
+  await step("learn-07: a pane finishes while another is selected — Finished · 1 in the sidebar, the row's dot, the card on Needs you; opening the pane clears it; Mute {machine} hides the next finish and never a wait", async () => {
+    // The fixture: w1:p2 (codex) is working; w1:p1 (claude, selected) is blocked. A status changes only on a reconnect.
+    const P2 = '[data-testid="shell-pane-row"][data-key="tui:w1:p2"]', P1 = '[data-testid="shell-pane-row"][data-key="tui:w1:p1"]';
+    const FINISHED = '[data-testid="shell-needs-finished"]', DOT = '[data-testid="attention-finished-dot"]', NEEDS = '[data-testid="shell-needs-you"]';
+    const codex = () => snapshot.agents.find((agent) => agent.pane_id === "w1:p2");
+    const flip = async (status, msg) => {
+      codex().agent_status = status;
+      codex().msg = msg;
+      app.dropConnections();
+    };
+    const sidebarState = () => page.eval(([finishedSel, needsSel, p2Sel]) => ({
+      finished: document.querySelector(finishedSel)?.textContent?.trim().replace(/\s+/g, " ") ?? null,
+      needs: document.querySelector(needsSel)?.getAttribute("aria-label") ?? null,
+      dot: !!document.querySelector(p2Sel)?.closest('[role="treeitem"]')?.querySelector('[data-testid="attention-finished-dot"]'),
+      bell: document.querySelector(p2Sel)?.closest('[role="treeitem"]')?.querySelector('[data-testid="attention-finished-dot"], [data-muted]') !== null,
+      muted: document.querySelector(p2Sel)?.closest('[role="treeitem"]')?.querySelector('[data-muted]')?.getAttribute("data-muted") ?? null,
+    }), [FINISHED, NEEDS, P2]);
+    // Back on the workbench with p1 selected (Terminal view), the sidebar open.
+    await page.eval(() => document.querySelector('[data-testid="workbench-view-terminal"]')?.click());
+    await page.until((sel) => !!document.querySelector(sel), "the pane rows", 8000, P2);
+    await delay(300);
+    const before = await sidebarState();
+    assert.equal(before.finished, null, `no Finished header while codex works: ${JSON.stringify(before)}`);
+    assert.equal(before.dot, false);
+
+    // working → done while p1 is selected
+    await flip("done", "Unit tests passed");
+    await page.until((sel) => !!document.querySelector(sel), "Finished · 1 in the sidebar", 20000, FINISHED);
+    await delay(300);
+    const after = await sidebarState();
+    assert.equal(after.finished, "Finished · 1", `the header: ${after.finished}`);
+    assert.equal(after.dot, true, "the p2 row carries the finished dot");
+    assert.equal(after.needs, before.needs, `the waiting count did not move: ${before.needs} → ${after.needs}`);
+    assert.equal(after.muted, null, "nothing is muted");
+    await shot07(page, "sidebar-finished-1440-dark.png");
+    await page.eval(() => { document.documentElement.dataset.theme = "light"; });
+    await delay(300);
+    await shot07(page, "sidebar-finished-1440-light.png");
+    await page.eval(() => { document.documentElement.dataset.theme = "dark"; });
+    await delay(200);
+
+    // Needs you: the header opens the view (a client navigation keeps the store); the card under Running, the quiet Done lane without p2
+    await page.click(FINISHED);
+    await page.until(() => !!document.querySelector('[data-testid="agents-finished-card"]'), "the finished card", 8000);
+    const lane = await page.eval(() => ({
+      header: document.querySelector('[data-testid="agents-finished-header"]')?.textContent?.trim().replace(/\s+/g, " "),
+      card: document.querySelector('[data-testid="agents-finished-card"]')?.textContent?.trim().replace(/\s+/g, " "),
+      cardKey: document.querySelector('[data-testid="agents-finished-card"]')?.dataset.key,
+      doneKeys: [...document.querySelectorAll('[data-testid="agents-done-row"]')].map((row) => row.dataset.key),
+      running: document.querySelectorAll('[data-testid="agents-running-row"]').length,
+    }));
+    assert.match(lane.header ?? "", /^Finished · 1\s+While you were away/, `the lane header: ${lane.header}`);
+    assert.equal(lane.cardKey, "tui:w1:p2", "the card is codex's");
+    assert.match(lane.card ?? "", /tests.*Finished (just now|\d+s? ago|\d+m ago)/, `the card: ${lane.card}`);
+    assert.equal(await page.eval(() => document.querySelector('[data-testid="agents-finished-line"]')?.textContent?.trim()), "Unit tests passed", "no session file for codex: the status's own message is the line");
+    assert.ok(!lane.doneKeys.includes("tui:w1:p2"), `p2 left the quiet Done lane: ${lane.doneKeys}`);
+    assert.equal(lane.running, 0, "nothing runs now");
+    await shot07(page, "needs-you-finished-1440-dark.png");
+    // Opening the card opens the pane: after the stay the finish is seen — header and dot go.
+    await page.click('[data-testid="agents-finished-card"] button');
+    await page.until((sel) => !document.querySelector(sel), "the finish cleared by viewing", 8000, FINISHED);
+    await page.until((sel) => !document.querySelector(sel), "the dot gone", 8000, DOT);
+    assert.equal(await page.eval(() => location.pathname.startsWith("/w")), true, "the pane opened in the workbench");
+    assert.equal((await sidebarState()).dot, false);
+
+    // Mute: select p1 again (a client navigation), make codex finish again, mute the machine from p1's row menu.
+    await page.click(P1);
+    await page.until(() => document.querySelector('[data-testid="workbench-header"]')?.textContent?.includes("kit-first"), "p1 selected", 8000);
+    await flip("working", "Running unit tests");
+    // A positive wait: the row itself says codex works (the dot was already gone after the visit).
+    await page.until((sel) => /working/.test(document.querySelector(sel)?.textContent ?? ""), "codex working again", 20000, P2);
+    await delay(500);
+    await flip("done", "Unit tests passed");
+    await page.until((sel) => !!document.querySelector(sel), "Finished · 1 again", 20000, FINISHED);
+    await page.eval((sel) => document.querySelector(sel).closest('[role="treeitem"]').querySelector('[data-testid="explorer-row-menu"]').click(), P1);
+    await page.until(() => !!document.querySelector('[data-testid="explorer-actions"]'), "the row menu", 5000);
+    const items = await page.eval(() => [...document.querySelectorAll('[data-testid="explorer-actions"] button')].map((b) => `${b.dataset.testid}:${b.textContent.trim()}`));
+    assert.ok(items.some((item) => item.startsWith("attention-mute-machine:Mute ")), `a Mute {machine} item: ${JSON.stringify(items)}`);
+    assert.ok(items.some((item) => item.startsWith("attention-mute-space:Mute ")), `a Mute {space} item: ${JSON.stringify(items)}`);
+    await delay(600); // the dialog's enter animation: the items fade in
+    await shot07(page, "row-menu-mute-1440-dark.png");
+    await page.click('[data-testid="attention-mute-machine"]');
+    await page.until((sel) => !document.querySelector(sel), "the finish hidden by the mute", 5000, FINISHED);
+    const muted = await sidebarState();
+    assert.equal(muted.needs, before.needs, `the wait on the same machine still shows: ${muted.needs}`);
+    assert.equal(muted.muted, "true", "the p2 row shows the muted bell");
+    assert.equal(await page.eval((sel) => document.querySelector(sel)?.closest('[role="treeitem"]')?.querySelector('[data-muted]') !== null, P1), true, "the p1 row too (same machine)");
+    // Unmute from the same menu: the finish is news again.
+    await page.eval((sel) => document.querySelector(sel).closest('[role="treeitem"]').querySelector('[data-testid="explorer-row-menu"]').click(), P1);
+    await page.until(() => !!document.querySelector('[data-testid="explorer-actions"]'), "the row menu again", 5000);
+    assert.match(await page.eval(() => document.querySelector('[data-testid="attention-mute-machine"]')?.textContent ?? ""), /^Unmute /);
+    await page.click('[data-testid="attention-mute-machine"]');
+    await page.until((sel) => !!document.querySelector(sel), "the finish back", 5000, FINISHED);
+    assert.equal((await sidebarState()).muted, null, "no bell after the unmute");
+
+    // Restore the fixture: codex works again (the mark clears).
+    await flip("working", "Running unit tests");
+    await page.until((sel) => /working/.test(document.querySelector(sel)?.textContent ?? ""), "codex working at the end", 20000, P2);
+    await page.until((sel) => !document.querySelector(sel), "no Finished header at the end", 8000, FINISHED);
+    await page.until((sel) => !document.querySelector(sel), "no dot at the end", 8000, DOT);
+  });
+
   await step("inline Shell / Text / Key composer sends to the pane", async () => {
     const beforeWrites = sentWrites.length;
     await page.eval(() => {
@@ -1041,6 +1146,29 @@ try {
     assert.ok(idleChrome.barHeight <= 47, `idle phone bottom row height ${idleChrome.barHeight}px <= 47px (v1)`);
     assert.ok(idleChrome.kbRect && idleChrome.kbRect.w >= 44 && idleChrome.kbRect.h >= 44 && idleChrome.kbRect.r <= 390, `⌨ button at row end: ${JSON.stringify(idleChrome.kbRect)}`);
     assert.equal(idleChrome.badge, "2", "top-left drawer button carries Needs-you count badge 2");
+
+    // learn-07: the badge counts a finish too (waiting + finished, a muted machine's excluded): codex ends while p1 is on screen.
+    {
+      const codex = snapshot.agents.find((agent) => agent.pane_id === "w1:p2");
+      codex.agent_status = "done";
+      codex.msg = "Unit tests passed";
+      app.dropConnections();
+      await phone.until(() => document.querySelector('[data-testid="shell-drawer-badge"]')?.textContent?.trim() === "3", "badge 2 + 1 finished", 20000);
+      await phone.eval(() => document.querySelector('[data-testid="shell-sidebar-toggle"]').click());
+      await phone.until(() => !!document.querySelector('[data-testid="shell-needs-finished"]'), "Finished · 1 in the drawer", 5000);
+      const drawerFinished = await phone.eval(() => document.querySelector('[data-testid="shell-needs-finished"]')?.textContent?.trim().replace(/\s+/g, " "));
+      assert.equal(drawerFinished, "Finished · 1", `the drawer's header: ${drawerFinished}`);
+      await delay(300);
+      await shot07(phone, "drawer-finished-390-dark.png");
+      await phone.key("\uE00C");
+      await phone.until(() => !document.querySelector('.ui-as-app')?.hasAttribute("data-drawer"), "phone drawer closed", 5000);
+      codex.agent_status = "working";
+      codex.msg = "Running unit tests";
+      app.dropConnections();
+      await phone.until(() => document.querySelector('[data-testid="shell-drawer-badge"]')?.textContent?.trim() === "2", "badge back to 2 (codex works)", 20000);
+      // Each reconnect re-attaches the pane: the sample screen is pushed again; wait for the repaint.
+      await phone.until(() => document.querySelector(".xterm-rows")?.textContent?.includes("then run the suite."), "phone terminal repainted after the reconnects", 20000);
+    }
 
     // Terminal cols fitted to 390px viewport and no mid-word wrap
     const phoneOpen = attachOpens.slice(opensBefore).at(-1);
@@ -1261,7 +1389,8 @@ try {
   });
 
   const errs = page.err();
-  assert.deepEqual(errs.filter((text) => !/manifest|favicon|Test error thrown by the palette/i.test(text)), [], `page errors: ${errs.join("; ")}`);
+  // Firefox's own line for a socket the suite cut on purpose (learn-07 drops the connections to deliver a new status).
+  assert.deepEqual(errs.filter((text) => !/manifest|favicon|Test error thrown by the palette|interrupted while the page was loading/i.test(text)), [], `page errors: ${errs.join("; ")}`);
 } catch (error) {
   failures += 1;
   console.log(`FAIL ${error.stack}`);

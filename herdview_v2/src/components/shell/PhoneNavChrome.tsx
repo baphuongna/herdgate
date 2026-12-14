@@ -22,6 +22,7 @@ import {
   SidebarLeftIcon,
 } from "@/screens/app-shell";
 import { useFleetWaiting } from "@/ui/explorer/useMachineSources";
+import { useFinishedCount } from "@/ui/attention/useAttention";
 import { useShellChrome } from "./shell-chrome";
 
 export type PhoneNavRoute = "workbench" | "needs-you" | "machines" | "activity" | "settings" | "other";
@@ -29,7 +30,8 @@ export type PhoneNavRoute = "workbench" | "needs-you" | "machines" | "activity" 
 export function PhoneDrawerButton() {
   const { t } = useT();
   const chrome = useShellChrome();
-  const waiting = useFleetWaiting();
+  // learn-07: the badge counts who waits and who finished unseen (a muted machine's finishes are not news).
+  const badge = useFleetWaiting() + useFinishedCount();
 
   return (
     <button
@@ -40,12 +42,12 @@ export function PhoneDrawerButton() {
       className="relative grid size-11 shrink-0 place-items-center rounded-(--aui-radius-sm) text-(--aui-muted) transition-colors hover:bg-(--aui-subtle) hover:text-(--aui-ink)"
     >
       <Icon icon={SidebarLeftIcon} size={17} />
-      {waiting > 0 && (
+      {badge > 0 && (
         <span
           data-testid={TESTID.shell.drawerBadge}
           className="absolute top-1.5 right-1 min-w-4 rounded-full bg-(--aui-warning) px-1 text-center text-(length:--aui-text-11) leading-4 font-bold tabular-nums text-(--aui-on-primary)"
         >
-          {waiting}
+          {badge}
         </span>
       )}
     </button>

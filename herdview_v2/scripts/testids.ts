@@ -455,6 +455,7 @@ export const TESTID = {
     needsYou: "shell-needs-you",
     needsYouRow: "shell-needs-you-row",
     needsYouBlock: "shell-needs-you-block",
+    needsFinished: "shell-needs-finished",
     footer: "shell-sidebar-footer",
     machinesList: "shell-machines-list",
     machineRow: "shell-machine-row",
@@ -600,9 +601,19 @@ export const TESTID = {
     laneFilter: "agents-lane-filter",
     doneCard: "agents-done-card",
     doneRow: "agents-done-row",
+    /** learn-07: the finished lane on Needs you. */
+    finishedSection: "agents-finished-section",
+    finishedHeader: "agents-finished-header",
+    finishedCard: "agents-finished-card",
+    finishedLine: "agents-finished-line",
   },
   /** Ticket 12: the rename dialog (a pane from the pane menu; a pane, tab or space from the Explorer's row actions). */
-  rename: {
+  attention: {
+    muteMachine: "attention-mute-machine",
+    muteSpace: "attention-mute-space",
+    finishedDot: "attention-finished-dot",
+  },
+rename: {
     dialog: "rename-dialog",
     field: "rename-field",
     save: "rename-save",

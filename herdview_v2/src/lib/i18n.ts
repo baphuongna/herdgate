@@ -1890,6 +1890,16 @@ const EN = {
   "git.diff.loadMoreUnknown": "Load more",
   "git.diff.loadingMore": "Loading more…",
   "git.history.openCommit": "View commit diff",
+  // learn-07: attention — finished turns unseen, cleared by viewing; mute per machine or space.
+  "needs.finished": "Finished · {n}",
+  "needs.finishedHint": "While you were away",
+  "needs.finishedAgo": "Finished {age} ago",
+  "needs.finishedJustNow": "Finished just now",
+  "attention.muteMachine": "Mute {name}",
+  "attention.unmuteMachine": "Unmute {name}",
+  "attention.muteSpace": "Mute {space}",
+  "attention.unmuteSpace": "Unmute {space}",
+  "attention.muted": "Muted: finished turns on this machine or space are not announced",
 } as const;
 
 export type MessageKey = keyof typeof EN;

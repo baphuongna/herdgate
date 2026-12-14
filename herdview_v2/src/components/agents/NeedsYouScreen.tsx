@@ -26,12 +26,15 @@ import { AgentMark, compactAge } from "@/components/shell/AgentMark";
 import { PhoneDrawerButton, PhoneMoreMenu } from "@/components/shell/PhoneNavChrome";
 import { useWaitingChoices } from "@/components/workbench/use-waiting-choices";
 import { boardStateOf, laneOf } from "@/lib/client/agents-board";
+import { paneIdOf, reasonFor } from "@/lib/client/attention-store";
 import { paneLink } from "@/lib/client/back-layers";
 import { hostLabelOf, hosts } from "@/lib/client/hosts";
 import type { AnswerOption } from "@/lib/client/prompt-choices";
 import { usePhone } from "@/lib/client/use-phone";
 import { useT } from "@/lib/i18n";
 import { EmptyState, Skeleton } from "@/screens/app-shell";
+import { FinishedCard } from "@/ui/attention/FinishedCard";
+import { useAcknowledgeFinished, useAttention } from "@/ui/attention/useAttention";
 import { DelegateDialog } from "./DelegateDialog.tsx";
 import { planReply } from "./agents-model";
 import { useBoardRows, type BoardEntry } from "./useBoardRows";
@@ -229,6 +232,7 @@ export function NeedsYouScreen() {
   const router = useRouter();
   const phone = usePhone();
   const board = useBoardRows();
+  const attention = useAttention();
   const now = useMinuteTick();
   const [hostFilter, setHostFilter] = useState<string>("all");
   const [laneFilter, setLaneFilter] = useState<LaneFilter>("all");
@@ -240,9 +244,12 @@ export function NeedsYouScreen() {
 
   const activeHostFilter = hostFilter === "all" || board.hosts.some((host) => host.id === hostFilter) ? hostFilter : "all";
 
-  const { waiting, running, done, idle } = useMemo(() => {
+  // learn-07: a pane whose turn ended unseen is a finished card here, not a quiet Done row; leaving this page
+  // after a look acknowledges the cards that were shown.
+  const { waiting, running, finished, done, idle } = useMemo(() => {
     const w: BoardEntry[] = [];
     const r: BoardEntry[] = [];
+    const f: BoardEntry[] = [];
     const d: BoardEntry[] = [];
     const i: BoardEntry[] = [];
     const q = query.trim().toLowerCase();
@@ -254,14 +261,17 @@ export function NeedsYouScreen() {
         if (!parked.includes(`${entry.hostId}:${entry.terminal.key}`)) w.push(entry);
       } else if (lane === "running") {
         r.push(entry);
+      } else if (reasonFor(attention, entry.hostId, entry.terminal.key) === "finished") {
+        f.push(entry);
       } else if (lane === "done") {
         d.push(entry);
       } else if (lane === "idle") {
         i.push(entry);
       }
     }
-    return { waiting: w, running: r, done: d, idle: i };
-  }, [board.entries, activeHostFilter, parked, query]);
+    return { waiting: w, running: r, finished: f, done: d, idle: i };
+  }, [board.entries, activeHostFilter, parked, query, attention]);
+  useAcknowledgeFinished(finished.map((entry) => ({ hostId: entry.hostId, paneKey: entry.terminal.key })));
 
   const openPane = (entry: BoardEntry): void => {
     if (hosts.active.id !== entry.hostId) hosts.setActive(entry.hostId);
@@ -452,6 +462,26 @@ export function NeedsYouScreen() {
                       );
                     })}
                   </div>
+                </section>
+              )}
+
+              {(laneFilter === "all" || laneFilter === "done") && finished.length > 0 && (
+                <section aria-label={t("needs.finished", { n: finished.length })} data-testid={TESTID.agents.finishedSection} className="mt-2 flex flex-col gap-2.5">
+                  <div data-testid={TESTID.agents.finishedHeader} className="flex flex-wrap items-baseline gap-x-2 px-2 text-(length:--aui-text-11) font-medium uppercase tracking-[0.04em] text-(--aui-muted)">
+                    <span className="text-(--aui-success)">{t("needs.finished", { n: finished.length })}</span>{" "}
+                    <span className="font-normal normal-case tracking-normal">{t("needs.finishedHint")}</span>
+                  </div>
+                  {finished.map((entry) => (
+                    <FinishedCard
+                      key={`${entry.hostId}:${entry.terminal.key}`}
+                      entry={entry}
+                      since={attention.panes.get(paneIdOf(entry.hostId, entry.terminal.key))?.mark?.since ?? now}
+                      now={now}
+                      multiHost={board.hosts.length > 1}
+                      localLabel={t("explorer4.localHost")}
+                      onOpen={openPane}
+                    />
+                  ))}
                 </section>
               )}
 
