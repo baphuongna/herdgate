@@ -108,6 +108,8 @@ export function readTranscriptResult(raw: unknown): TranscriptResult {
     agent: str(raw["agent"]),
     entries,
     truncated: raw["truncated"] === true,
+    // An old adapter sends no `nextBefore`: the device sees `undefined` and never asks for an earlier page.
+    nextBefore: typeof raw["nextBefore"] === "string" ? raw["nextBefore"] : raw["nextBefore"] === null ? null : undefined,
     totalLines: typeof raw["totalLines"] === "number" ? (raw["totalLines"] as number) : 0,
   };
 }

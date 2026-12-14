@@ -14,7 +14,8 @@
  *
  * Cần scope `act` (cùng lý do fs.read: một transcript có thể chứa secret).
  *
- * Ví dụ: device gửi rpc tui `transcript.read { pane: "wR:p1", tail: 200 }`
+ * Ví dụ: device gửi rpc tui `transcript.read { pane: "wR:p1", tail: 200 }`; một trang cũ hơn:
+ *   `transcript.read { pane: "wR:p1", tail: 200, before: "u:18304" }` (`before` = `nextBefore` của reply trước).
  *   → adapter hỏi agent.list → pane wR:p1 là pi, value ~/.pi/.../abc.jsonl
  *   → đọc 200 mục cuối (đã lược: bỏ thinking, entry hệ thống), tối đa 4 MiB đọc từ cuối file
  *   → { agent: "pi", entries: [...], truncated: true, totalLines: 32776 }.
@@ -115,6 +116,11 @@ export interface TranscriptResult {
   readonly entries: readonly TranscriptEntry[];
   /** File dài hơn phần đã đọc, nhiều mục hơn `tail`, hoặc reply chạm trần byte nên bớt mục. */
   readonly truncated: boolean;
+  /**
+   * Id của mục ĐẦU TIÊN trong reply: hỏi lại với nó làm `before` để lấy các mục nằm trên đó. `null` khi reply
+   * bắt đầu đúng từ mục đầu tiên của file. Adapter cũ không gửi trường này (thiết bị thấy `undefined`).
+   */
+  readonly nextBefore?: string | null;
   readonly totalLines: number;
 }
 
@@ -125,7 +131,7 @@ export class TranscriptParamError extends Error {
 const PANE_ID = /^w[0-9A-Za-z]+:p[0-9A-Za-z]+$/;
 
 export type TranscriptCall =
-  | { readonly method: "transcript.read"; readonly pane: string; readonly tail: number }
+  | { readonly method: "transcript.read"; readonly pane: string; readonly tail: number; readonly before?: string }
   | { readonly method: "transcript.entry"; readonly pane: string; readonly id: string }
   | { readonly method: "transcript.image"; readonly pane: string; readonly id: string; readonly n: number; readonly offset: number };
 
@@ -150,5 +156,8 @@ export function parseTranscriptCall(method: string, raw: unknown): TranscriptCal
   if (tailRaw !== undefined && typeof tailRaw !== "number") throw new TranscriptParamError("tail must be a number");
   const tail = tailRaw === undefined ? MAX_TRANSCRIPT_ENTRIES : (tailRaw as number);
   if (!Number.isInteger(tail) || tail < 1 || tail > MAX_TRANSCRIPT_ENTRIES) throw new TranscriptParamError(`tail must be between 1 and ${MAX_TRANSCRIPT_ENTRIES}`);
-  return { method: "transcript.read", pane, tail };
+  const beforeRaw = params["before"];
+  if (beforeRaw === undefined) return { method: "transcript.read", pane, tail };
+  if (typeof beforeRaw !== "string" || !ENTRY_ID.test(beforeRaw)) throw new TranscriptParamError("before must be an entry id (t:<offset> | u:<offset> | a:<offset>)");
+  return { method: "transcript.read", pane, tail, before: beforeRaw };
 }
