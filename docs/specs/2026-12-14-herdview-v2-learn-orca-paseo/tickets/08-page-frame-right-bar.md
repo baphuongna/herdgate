@@ -1,6 +1,7 @@
 # 08 — One page frame for Needs you, Machines and Activity; right-bar counts and per-view visibility
 
-**Status:** needs-triage. **Wave:** 3. **Blocked by:** 07. **Blocks:** –.
+**Status:** ready-for-agent — step 1 (measure first) is done by the parent Pi and recorded under Comments; nothing
+is built yet. **Wave:** 3. **Blocked by:** 07 ✓ (`386d35df`). **Blocks:** –.
 
 From Orca's rail page (`orca/src/renderer/src/components/rail-page/RailPage.tsx:7-22`: a flush surface with a
 52 px header band, an optional 42 px toolbar band, an optional notice band and the page's own body; narrow is a
@@ -66,3 +67,32 @@ container query only; one gutter variable; scrollers never padded), its right si
 
 - Whether the page header should hold the needs-you **popover** (07's list of who waits) on every page or only
   on the workbench — the owner's call after seeing the shots.
+
+## Comments
+
+- 2026-12-14 — **step 1, measured before any change** (one-off `/tmp/hv-learn-08-measure.mjs` on the fake fixture:
+  one local host, two spaces, three panes, one agent blocked and one working; build `_4Z0FcpgrjfuLVIPs_ANc` of
+  `c5bbce98`; the full verify of that commit is PASS 43 / 0 / 0 / 0 / 0).
+  **The tree does not remount on a route change** — Walk Workbench → Needs you → Machines → Activity → Workbench at
+  1440×900 and at 390×844 (the drawer opened from the toggle each time on the phone): the tree's DOM node carried an
+  expando through the whole walk on both (`probe: "kept"`), and the filter text typed before it ("p") was still there
+  after. So step 5 (a keyed slot in the fork) is **not needed**; the Orca rule already holds. Not measured: a scroll
+  position (the tree was not scrollable at 900 px with three panes) and a collapsed space (the probe's space header
+  was not found under the filter; to redo with a bigger fixture when the frame's suite step exists).
+  **Bands today** (px; "header" = the `<h1>`'s closest `header`, else its parent; "toolbar" = the lane/filter
+  `SegmentedControl` itself, so a 24 px control inside a taller row; "body" = the first scroll container over 200 px
+  high, or the page when none; gutter = the first card's left edge minus the scroller's):
+
+  | page | 1440×900 | 390×844 |
+  |---|---|---|
+  | Needs you | header 44 (`<header>`), toolbar 24, body 856 with padding 16 / 16, gutter 228 (the 720 px column centred) | header 45, toolbar 24, body 799 with padding 12 / 12, gutter 12 |
+  | Machines | no `<header>` element (the `<h1>` sits in `<main>` 852 tall), toolbar 24, body 852 with padding 24 / 24, gutter 641 (centred column) | no `<header>`, no scroll container of its own (the page scrolls), nothing to read as a band |
+  | Activity | no `<header>` (the `<h1>`'s `<section>` is 345 tall), no toolbar found, the page itself is the scroller (900) with padding 0, gutter 906 (a two-column body) | `<section>` 407, the page scrolls (844), padding 0, gutter 6 |
+
+  What this says for the frame: the three pages share no band structure today — Needs you has a real header and its
+  own scroller with a padded column, Machines a padded `<main>` without a header element, Activity a page-level
+  scroll with no padding — so "the frame's after" will be measured with the frame's own testids, not these selectors.
+  **A blocker for the K2a plan**: this fork's `app-shell` exports no `SectionHead`, `SearchField`, `SortButton` or
+  `FilterButton` (`src/screens/app-shell/index.tsx` exports `AppShell`, `EmptyState`, `Skeleton`, `Icon`, `ShellMenu`
+  and icons only); `PageFrame` will be composed from the kit's own items (text-field, segmented-control, badge,
+  icon-button) with Orca's `RailPage` named as the reference in its K4 comment.
