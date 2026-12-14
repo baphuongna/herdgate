@@ -9,7 +9,7 @@
 //  Settings (11): S1 search, S2 theme without a flash (first frame with light stored), S3 legacy #settings/<section>,
 //             S4 language, S5 persistence across reload, S6 About shows the build version, S7 terminal options,
 //             S7b learn-01 Send shortcut (Ctrl+Enter) → the /w chat field, S8 notifications and quiet hours,
-//             S9 machines + keyboard + replies, S10 data export/import/reset + diagnostics.
+//             S9 machines + keyboard + replies, S10 data export/import/reset + diagnostics, S10b learn-02 reset clears drafts.
 // Shots (1440x900 and 390x844, dark and light) go to tickets/09-shots/.
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -642,6 +642,19 @@ try {
     await page.navigate(`${app.url}/`);
     const after = await page.eval(() => Object.fromEntries(Object.keys(localStorage).filter((k) => /s8\.theme|s8\.lang|notify|quickReplies|s7/.test(k)).map((k) => [k, localStorage.getItem(k)])));
     assert.deepEqual(after, before);
+  });
+
+  await job("S10b learn-02: Reset all also clears the kept chat drafts", async () => {
+    await page.eval(() => localStorage.setItem("herdview.pref.s7.composer.draft.tui:w1:p1", JSON.stringify(`${Date.now()}\nkept`)));
+    await settings("#settings/data");
+    await page.click(id(S.dataReset));
+    await page.until((sel) => !!document.querySelector(sel), "typed gate", 4000, id(TESTID.kit.confirmType));
+    await fill(page, id(TESTID.kit.confirmType), "RESET");
+    await delay(100); // the gate unlocks a tick after the word lands
+    await page.eval((sel) => document.querySelector(sel).click(), id(TESTID.kit.confirmAction));
+    await delay(400);
+    assert.equal(await page.eval(() => localStorage.getItem("herdview.pref.s7.composer.draft.tui:w1:p1")), null, "the kept draft is gone with Reset all");
+    await closeSettings();
   });
 
   // ---------- shots: Sketch-A /settings page (ticket 05) + phone/desktop dark/light + pane tools ----------

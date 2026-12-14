@@ -415,7 +415,7 @@ export function WorkbenchChatView({
         >
           <ComposerModeChip chat={chat} native={terminal.backend === "tui"} agentName={agentName} compact={chrome.phone} className={chrome.phone ? "mb-[3px]" : "mb-[5px]"} />
           <ChatDraftField
-            chat={chat} paneName={paneTitle} field={inputRef} ctx={ctx} testId={TESTID.workbench.chatInput} flat disabled={!canAct}
+            chat={chat} paneName={paneTitle} paneKey={terminal.key} field={inputRef} ctx={ctx} testId={TESTID.workbench.chatInput} flat disabled={!canAct}
             className="min-w-0 flex-1"
           />
           <button

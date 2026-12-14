@@ -17,6 +17,7 @@ import { clearSavedBridgeUrl } from "@/lib/client/bridge-url";
 import { useSession } from "@/lib/client/hosts";
 import { clearInstallOffer, getInstallOffer, subscribeInstallOffer } from "@/lib/client/install-prompt";
 import { clearPref, prefKeys, setPref } from "@/lib/client/prefs";
+import { clearAllDrafts } from "@/lib/client/composer-draft";
 import { buildPrefsExport, CACHE_PREF_KEYS, collectPrefs, IMPORTABLE_KEY, parsePrefsImport, PREF_PREFIX } from "@/lib/client/settings-data";
 import { useT } from "@/lib/i18n";
 import { countCached, errorText, usePrefsVersion } from "@/ui/settings/shared";
@@ -134,7 +135,7 @@ export function DataSection() {
         confirmLabel={t("set4.data.resetAll")}
         danger
         typedIntent={t("set4.data.resetWord")}
-        onConfirm={() => { ownKeys().forEach(clearPref); CACHE_PREF_KEYS.forEach(clearPref); clearSavedBridgeUrl(); toast({ tone: "ok", message: t("set4.data.resetDone") }); }}
+        onConfirm={() => { ownKeys().forEach(clearPref); CACHE_PREF_KEYS.forEach(clearPref); clearAllDrafts(); clearSavedBridgeUrl(); toast({ tone: "ok", message: t("set4.data.resetDone") }); }}
       />
     </div>
   );

@@ -8,7 +8,7 @@
  * before. Base: text-area. Kit: none.
  */
 import { TextArea } from "@tavrix/components/text-area";
-import type { CSSProperties, RefObject } from "react";
+import { useLayoutEffect, type CSSProperties, type RefObject } from "react";
 import { TESTID } from "../../../scripts/testids.ts";
 import { useShellChrome } from "@/components/shell/shell-chrome";
 import { composerModePresentation, enterSends, singleLineText, type ChatMode, type ComposerModeContext } from "@/lib/client/composer-mode";
@@ -39,9 +39,14 @@ export function useComposerModeContext(native: boolean): ComposerModeContext {
   return { phone: chrome.phone, native, sendShortcut: stored === "mod-enter" ? "mod-enter" : "enter" };
 }
 
-export function ChatDraftField({ chat, paneName, field, ctx, testId, disabled, flat, className }: {
+/** learn-02: the caret each pane's draft was left at (in memory only; Paseo's editing session, one step short). */
+const carets = new Map<string, [number, number]>();
+
+export function ChatDraftField({ chat, paneName, paneKey, field, ctx, testId, disabled, flat, className }: {
   chat: ChatState;
   paneName: string;
+  /** The pane's key: with it the field puts the caret back where this pane's draft was left (a pane switch). */
+  paneKey?: string;
   /** The sheet's `initialFocus` target; the view focuses it after an insertion. */
   field: RefObject<HTMLTextAreaElement | null>;
   ctx: ComposerModeContext;
@@ -61,6 +66,18 @@ export function ChatDraftField({ chat, paneName, field, ctx, testId, disabled, f
     ...(flat ? { "--lh": "20px" } : {}),
     ...(secret ? { color: "transparent", caretColor: "var(--aui-ink)" } : {}),
   } as CSSProperties;
+  // learn-02: a pane switch swaps the text under the same element; the caret goes back to where this pane left it.
+  useLayoutEffect(() => {
+    const el = field.current;
+    const at = paneKey ? carets.get(paneKey) : undefined;
+    if (!el || !draft || !at) return;
+    const end = Math.min(at[1], draft.length);
+    el.setSelectionRange(Math.min(at[0], end), end);
+  }, [paneKey, field]); // eslint-disable-line react-hooks/exhaustive-deps -- on a pane switch only
+  const rememberCaret = (): void => {
+    const el = field.current;
+    if (paneKey && el) carets.set(paneKey, [el.selectionStart, el.selectionEnd]);
+  };
   return (
     <div className={["relative", className].filter(Boolean).join(" ")} data-on={secret || undefined}>
       <TextArea
@@ -72,6 +89,8 @@ export function ChatDraftField({ chat, paneName, field, ctx, testId, disabled, f
         autoComplete={secret ? "off" : undefined} spellCheck={presentation.spellcheck && !secret}
         disabled={disabled}
         data-testid={testId}
+        onSelect={rememberCaret}
+        onBlur={rememberCaret}
         onChange={(event) => chat.setDraft(presentation.multiline ? event.target.value : singleLineText(event.target.value))}
         onKeyDown={(event) => {
           if (event.key !== "Enter" || event.nativeEvent.isComposing || event.keyCode === 229) return;

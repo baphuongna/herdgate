@@ -112,7 +112,7 @@ export function ComposerSection({ chat, terminal, meta, field }: {
     <section className={sectionClass} data-testid={TESTID.workbench.composer} aria-label={t("composer.region")}>
       <h3 className={headingClass}>{t("composer.controls")}</h3>
       <ModeButtons chat={chat} native={native} agentName={meta?.agentName} />
-      <ChatDraftField chat={chat} paneName={meta?.name ?? terminal.label} field={field} ctx={ctx} testId={TESTID.workbench.composerDraft} />
+      <ChatDraftField chat={chat} paneName={meta?.name ?? terminal.label} paneKey={terminal.key} field={field} ctx={ctx} testId={TESTID.workbench.composerDraft} />
       <ComposerTools chat={chat} terminal={terminal} />
       <SendRow chat={chat} ctx={ctx} />
       {chat.error && <p role="alert" className="m-0 text-xs text-(--aui-danger)">{chat.error}</p>}

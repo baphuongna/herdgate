@@ -7,7 +7,8 @@
 // the press is not typed; a cut socket reconnects, the pane re-attaches and paints; light-mode contrast of the sheet in
 // numbers; learn-01: the chat view's composer is the shared field — a TEXTAREA, the mode chip's menu, Key's key-name
 // placeholder, Agent on desktop grows and Shift+Enter makes a line (Enter sends both lines as one prompt), Terminal ⇄ Chat
-// keeps the draft, Shell sends on Shift+Enter, the phone stays one line. Shots (1440x900 and 390x844) go to tickets/07-shots/.
+// keeps the draft, Shell sends on Shift+Enter, the phone stays one line; learn-02: the draft is kept per pane (300 ms debounce), the caret
+// comes back on a pane switch, a reload brings draft and mode back, a send clears it. Shots (1440x900 and 390x844) go to tickets/07-shots/.
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
@@ -250,6 +251,20 @@ try {
   await until(async () => (await hp.eval(() => document.querySelector('[data-testid="workbench-pane"][data-selected]')?.getAttribute("data-key"))) === "tui:w1:p4", "Ctrl+B N moved to the next pane");
   assert.equal(herdr.tui.inputs.length, typedBefore, "the prefix presses were not typed into the pane");
   // agent mode (Herdr only): the prompt goes through agent.prompt once, to the selected pane
+  const selectedPane = () => hp.eval(() => document.querySelector('[data-testid="workbench-pane"][data-selected]')?.getAttribute("data-key") ?? null);
+  const nextPane = async () => {
+    await hp.eval(() => document.querySelector('[data-testid="workbench-pane"][data-selected] .xterm-helper-textarea')?.focus());
+    await hp.eval(() => {
+      const target = document.activeElement;
+      for (const [key, ctrlKey] of [["b", true], ["n", false]]) target.dispatchEvent(new KeyboardEvent("keydown", { key, ctrlKey, bubbles: true, cancelable: true }));
+    });
+  };
+  const sheetPane = await selectedPane();
+  // page functions are serialized: the pane wait polls from Node
+  const awaitPane = async (key, label) => {
+    for (let waited = 0; waited < 6000; waited += 50) { if ((await selectedPane()) === key) return; await delay(50); }
+    throw new Error(`timed out: ${label} (${key}); selected ${await selectedPane()}`);
+  };
   await hp.click(`${id(W.chatRow)} button`);
   await hp.until(() => !!document.querySelector("dialog[open]"), "the Herdr sheet opened");
   await delay(700);
@@ -299,6 +314,9 @@ try {
   const noField = (p) => p.until((sel) => !document.querySelector(sel), "back to the terminal", 6000, CHAT_INPUT);
   const modeIs = (p, mode) => p.until((sel, m) => document.querySelector(sel)?.dataset.mode === m, `mode ${mode}`, 6000, SEND_MODE, mode);
 
+  // the fake's snapshot keeps saying p1 is focused, so a re-sync may have moved the selection back: return to the sheet's pane
+  for (let i = 0; i < 3 && (await selectedPane()) !== sheetPane; i++) { await nextPane(); await delay(150); }
+  assert.equal(await selectedPane(), sheetPane, "back on the pane the sheet ran on");
   await hp.click(id(W.viewChat));
   await seeField(hp);
   const carried = await chatField(hp);
@@ -346,6 +364,51 @@ try {
   const kept = await chatField(hp);
   assert.equal(kept.value, "keep me", "the draft survived Terminal ⇄ Chat");
   assert.equal(kept.mode, "agent", "the mode survived too");
+
+  // ---- learn-02: the draft is kept per pane (debounced 300 ms), the caret comes back, a reload brings both back, a send clears ----
+  const first = sheetPane;
+  const sibling = sheetPane === "tui:w1:p1" ? "tui:w1:p4" : "tui:w1:p1";
+  const keptKey = (pane) => `herdview.pref.s7.composer.draft.${pane}`;
+  const stored = (pane) => hp.eval((k) => localStorage.getItem(k), keptKey(pane));
+  // the pref store's one JSON layer, then the stamp line, then the text
+  const storedText = async (pane) => { const raw = await stored(pane); return raw === null ? null : JSON.parse(raw).split("\n").slice(1).join("\n"); };
+  await setChatDraft(hp, "kept for the first pane");
+  await hp.eval(() => { const el = document.querySelector('[data-testid="workbench-chat-input"]'); el.setSelectionRange(4, 4); el.dispatchEvent(new Event("select", { bubbles: true })); });
+  await until(async () => (await stored(first)) !== null, "the draft was written after the debounce", 3000);
+  assert.equal(await storedText(first), "kept for the first pane");
+  assert.equal(await hp.eval((k) => localStorage.getItem(k), `herdview.pref.s7.composer.mode.${first}`), JSON.stringify("agent"), "the mode is kept for the pane");
+  // to the sibling pane (Ctrl+B N, as above): its field is empty; type there; back: the first pane's text and caret
+  // (a pane switch opens the new pane in Terminal, as before; Chat is opened again on it)
+  await nextPane();
+  await awaitPane(sibling, "the sibling pane selected");
+  await hp.click(id(W.viewChat));
+  await seeField(hp, "the sibling's chat field");
+  assert.equal(await hp.eval(() => document.querySelector('[data-testid="workbench-chat-input"]').value), "", "the sibling's field is empty");
+  await setChatDraft(hp, "second pane");
+  await until(async () => (await stored(sibling)) !== null, "the sibling's draft written", 3000);
+  await nextPane();
+  await awaitPane(first, "back to the first pane");
+  await hp.click(id(W.viewChat));
+  await seeField(hp, "the first pane's chat field again");
+  const back = await hp.eval(() => { const el = document.querySelector('[data-testid="workbench-chat-input"]'); return { value: el.value, start: el.selectionStart, end: el.selectionEnd }; });
+  assert.equal(back.value, "kept for the first pane", "the first pane's draft is back");
+  assert.equal(back.start, 4, `the caret is back where it was left (${back.start})`);
+  // reload: both come back from the store, then a send clears the kept draft
+  await hp.navigate(`${herdr.url}/`);
+  await hp.until((sel) => !!document.querySelector(sel), "chat toggle after reload", 12000, id(W.viewChat));
+  await hp.until((sel) => document.querySelector(sel)?.getAttribute("data-selected") !== null || !!document.querySelector(sel), "a pane after reload", 12000, id(W.chatRow));
+  for (let i = 0; i < 3 && (await selectedPane()) !== first; i++) { await nextPane(); await delay(150); }
+  assert.equal(await selectedPane(), first, "back on the pane after the reload");
+  await hp.click(id(W.viewChat));
+  await seeField(hp, "the field after reload");
+  await hp.until(() => document.querySelector('[data-testid="workbench-chat-input"]')?.value === "kept for the first pane", "the draft came back after the reload", 6000);
+  assert.equal((await chatField(hp)).mode, "agent", "the mode came back after the reload");
+  await hp.eval(() => { const el = document.querySelector('[data-testid="workbench-chat-input"]'); el.focus(); el.setSelectionRange(el.value.length, el.value.length); });
+  const beforeSend = count("agent.prompt");
+  await hp.key("\uE006");
+  await until(() => count("agent.prompt") === beforeSend + 1, "Enter sent the kept draft");
+  await until(async () => (await stored(first)) === null, "the kept draft is gone after the send", 3000);
+  assert.equal(await storedText(sibling), "second pane", "the sibling's draft stays");
 
   // Shell: Shift+Enter sends (one line has no line break to make)
   await pickMode("Shell Text", "shell");
