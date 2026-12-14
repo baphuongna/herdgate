@@ -6,7 +6,7 @@
  * reports whether it worked. Built from kit toast. Reads go through the unchanged `ui/git/useGit.ts`.
  */
 import { Button } from "@tavrix/components/button";
-import { useCallback, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useMemo, useSyncExternalStore, type ReactNode } from "react";
 import { toast } from "@/components/kit";
 import { useHost } from "@/lib/client/hosts";
 import { knownGitError } from "@/lib/client/git";
@@ -33,11 +33,23 @@ export interface GitCtx {
   act: (label: string, method: GitMethod, params?: Record<string, unknown>, done?: string) => Promise<boolean>;
 }
 
+const gitVersions = new Map<string, number>();
+const gitListeners = new Set<() => void>();
+const subscribeGitVersion = (fn: () => void) => { gitListeners.add(fn); return () => { gitListeners.delete(fn); }; };
+const bumpGitPath = (path: string) => {
+  gitVersions.set(path, (gitVersions.get(path) ?? 0) + 1);
+  for (const fn of gitListeners) fn();
+};
+
 export function useGitCtx(path: string): GitCtx {
   const { t } = useT();
   const session = useHost();
-  const [version, setVersion] = useState(0);
-  const bump = useCallback(() => setVersion((n) => n + 1), []);
+  const version = useSyncExternalStore(
+    subscribeGitVersion,
+    () => gitVersions.get(path) ?? 0,
+    () => 0,
+  );
+  const bump = useCallback(() => bumpGitPath(path), [path]);
   const { busy, run } = useGitAction(bump);
   const call = useCallback((method: GitMethod, params: Record<string, unknown> = {}) => gitCall(session, method, path, params), [session, path]);
   const act = useCallback(async (label: string, method: GitMethod, params: Record<string, unknown> = {}, done?: string): Promise<boolean> => {

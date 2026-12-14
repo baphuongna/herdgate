@@ -6,7 +6,11 @@ import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { createFs } from "../adapter/fs.ts";
 import { AdapterError } from "../adapter/types.ts";
-import { parseFsCall, readFsListing } from "../src/lib/protocol/fs.ts";
+import { MAX_FRAME_BYTES } from "../src/lib/protocol/envelope.ts";
+import { parseFsCall, readFsBinaryChunk, readFsFile, readFsListing } from "../src/lib/protocol/fs.ts";
+import { filesRootForCwd, hexDump, splitTextForWire } from "../src/lib/client/files.ts";
+import { listDirectory, readFileBinary, readFileText, writeFileText } from "../src/ui/files/useFiles.ts";
+import type { HostSession } from "../src/lib/client/hosts.ts";
 
 let base = "";
 let repo = "";
@@ -118,5 +122,144 @@ describe("fs adapter", () => {
     await assert.rejects(fs().call("fs.delete", { path: repo, target: "nested" }), code("fs_not_empty"));
     await fs().call("fs.delete", { path: repo, target: "nested", recursive: true });
     await assert.rejects(fs().call("fs.read", { path: repo, file: "nested/sub/renamed.ts" }), code("fs_not_found"));
+  });
+
+  test("chunked fs.read and fs.writeChunk round-trip 600 KiB UTF-8 text without exceeding MAX_FRAME_BYTES", async () => {
+    // Include multi-byte Vietnamese + emoji + newlines to exercise UTF-8 boundary alignment & JSON escaping.
+    const line = "xin chào tiếng Việt 🚀 \"quoted\" \\\\ path\n";
+    const big = line.repeat(12_000); // ~550 KiB UTF-8
+    const bigPath = join(repo, "big.txt");
+    writeFileSync(bigPath, big, "utf8");
+
+    const adapter = fs();
+    const calls: string[] = [];
+    const fakeSession = {
+      rpc: async (_backend: string, method: string, params: Record<string, unknown>) => {
+        calls.push(method);
+        const reqBytes = Buffer.byteLength(JSON.stringify({ v: 1, t: "rpc", id: 1, backend: "tui", method, params }), "utf8");
+        assert.ok(reqBytes < MAX_FRAME_BYTES, `${method} request frame ${reqBytes} >= ${MAX_FRAME_BYTES}`);
+        const result = await adapter.call(method, params);
+        const resBytes = Buffer.byteLength(JSON.stringify({ v: 1, t: "res", id: 1, ok: true, result }), "utf8");
+        assert.ok(resBytes < MAX_FRAME_BYTES, `${method} reply frame ${resBytes} >= ${MAX_FRAME_BYTES}`);
+        return result;
+      },
+    } as unknown as HostSession;
+
+    const loaded = await readFileText(fakeSession, repo, "big.txt");
+    assert.equal(loaded.text, big);
+    assert.ok(calls.filter((m) => m === "fs.read").length >= 5, `expected chunked reads, got ${calls.length}`);
+
+    const updated = `${big}// tail edit\n`;
+    const written = await writeFileText(fakeSession, repo, "big.txt", updated, loaded.mtimeMs, false);
+    assert.equal(readFileSync(bigPath, "utf8"), updated);
+    assert.ok(written.size > 500_000);
+    assert.ok(calls.some((m) => m === "fs.writeChunk"), "large write used fs.writeChunk");
+    assert.ok(!calls.includes("fs.write"), "large write never sent oversized fs.write");
+
+    // Stale mtime on chunked write still detects fs_conflict and leaves disk untouched.
+    await assert.rejects(
+      writeFileText(fakeSession, repo, "big.txt", `${updated}extra`, loaded.mtimeMs - 5_000, false),
+      code("fs_conflict"),
+    );
+    assert.equal(readFileSync(bigPath, "utf8"), updated);
+  });
+
+  test("chunked fs.readBinary detects PNG MIME and round-trips 350 KiB binary under MAX_FRAME_BYTES", async () => {
+    const pngHeader = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const payload = Buffer.concat([pngHeader, Buffer.alloc(350_000, 0xab)]);
+    writeFileSync(join(repo, "shot.png"), payload);
+
+    const adapter = fs();
+    const fakeSession = {
+      rpc: async (_backend: string, method: string, params: Record<string, unknown>) => {
+        const result = await adapter.call(method, params);
+        const resBytes = Buffer.byteLength(JSON.stringify({ v: 1, t: "res", id: 1, ok: true, result }), "utf8");
+        assert.ok(resBytes < MAX_FRAME_BYTES, `${method} reply frame ${resBytes} >= ${MAX_FRAME_BYTES}`);
+        return result;
+      },
+    } as unknown as HostSession;
+
+    const bin = await readFileBinary(fakeSession, repo, "shot.png");
+    assert.equal(bin.mime, "image/png");
+    assert.equal(bin.size, payload.length);
+    assert.equal(bin.truncated, false);
+    assert.deepEqual(Buffer.from(bin.base64, "base64"), payload);
+
+    const firstChunk = readFsBinaryChunk(await adapter.call("fs.readBinary", { path: repo, file: "shot.png" }));
+    assert.equal(firstChunk.offset, 0);
+    assert.ok(firstChunk.nextOffset !== null && firstChunk.nextOffset > 0);
+  });
+
+  test("fs.list paginates large directories with long filenames so reply frames stay under MAX_FRAME_BYTES", async () => {
+    const manyDir = join(repo, "many-long");
+    mkdirSync(manyDir, { recursive: true });
+    for (let i = 0; i < 1_800; i += 1) {
+      writeFileSync(join(manyDir, `file_${String(i).padStart(4, "0")}_${"x".repeat(110)}.txt`), "");
+    }
+    const adapter = fs();
+    let pages = 0;
+    const fakeSession = {
+      rpc: async (_backend: string, method: string, params: Record<string, unknown>) => {
+        pages += 1;
+        const result = await adapter.call(method, params);
+        const resBytes = Buffer.byteLength(JSON.stringify({ v: 1, t: "res", id: 1, ok: true, result }), "utf8");
+        assert.ok(resBytes < MAX_FRAME_BYTES, `fs.list reply frame ${resBytes} >= ${MAX_FRAME_BYTES}`);
+        return result;
+      },
+    } as unknown as HostSession;
+
+    const listing = await listDirectory(fakeSession, repo, "many-long");
+    assert.equal(listing.entries.length, 1_800);
+    assert.equal(listing.truncated, false);
+    assert.ok(pages >= 2, `expected multi-page fs.list, got ${pages}`);
+  });
+
+  test("allows browsing non-Git workspace/pane cwd from session.snapshot while keeping symlink & .git fences", async (t) => {
+    const plainDir = join(base, "plain-folder");
+    mkdirSync(plainDir, { recursive: true });
+    writeFileSync(join(plainDir, "notes.md"), "# outside git\n");
+
+    const adapter = createFs({
+      listWorktrees: async () => [],
+      listSession: async () => ({
+        snapshot: {
+          workspaces: [{ workspace_id: "w2", cwd: plainDir }],
+          panes: [{ pane_id: "w2:p1", cwd: plainDir }],
+        },
+      }),
+    });
+
+    const listing = readFsListing(await adapter.call("fs.list", { path: plainDir }));
+    assert.deepEqual(listing.entries, [{ name: "notes.md", kind: "file" }]);
+    const file = readFsFile(await adapter.call("fs.read", { path: plainDir, file: "notes.md" }));
+    assert.equal(file.text, "# outside git\n");
+
+    // Unlisted sibling directory is still forbidden.
+    await assert.rejects(adapter.call("fs.list", { path: base }), code("fs_forbidden"));
+
+    try {
+      symlinkSync(outside, join(plainDir, "escape.txt"));
+    } catch {
+      t.skip("symlinks unavailable");
+      return;
+    }
+    await assert.rejects(adapter.call("fs.read", { path: plainDir, file: "escape.txt" }), code("fs_forbidden"));
+  });
+
+  test("client helpers: filesRootForCwd, splitTextForWire, hexDump", () => {
+    const repos = [{ path: "/work/alpha", label: "alpha", branch: "main", repoKey: "/work/alpha", repoName: "alpha", isLinked: false }];
+    assert.deepEqual(filesRootForCwd(repos, "/work/alpha/src"), { root: "/work/alpha", isRepo: true, initialDir: "src" });
+    assert.deepEqual(filesRootForCwd(repos, "/tmp/scratch"), { root: "/tmp/scratch", isRepo: false, initialDir: "" });
+    assert.equal(filesRootForCwd(repos, ""), null);
+
+    const emojiText = "😀".repeat(30_000);
+    const chunks = splitTextForWire(emojiText, 16_000);
+    assert.ok(chunks.length > 1);
+    assert.equal(chunks.join(""), emojiText);
+    for (const c of chunks) assert.ok(Buffer.byteLength(JSON.stringify(c), "utf8") <= 16_000);
+
+    const dump = hexDump(new Uint8Array([0x48, 0x69, 0x00, 0x21]));
+    assert.match(dump, /00000000  48 69 00 21/);
+    assert.match(dump, /\|Hi\.!\|/);
   });
 });

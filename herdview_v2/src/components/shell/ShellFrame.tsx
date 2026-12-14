@@ -13,15 +13,17 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { TESTID } from "../../../scripts/testids.ts";
 import { useBoardRows } from "@/components/agents/useBoardRows";
 import { toast } from "@/components/kit";
-import { AgentSidePanel, isAgentPane } from "@/components/workbench/AgentSidePanel";
+import { isAgentPane } from "@/components/workbench/AgentSidePanel";
+import { RightSidePanel } from "@/components/workbench/RightSidePanel";
 import { useBackLayer, THEME_KEY, themeOf, paneLink } from "@/lib/client/back-layers";
-import { hosts, useHost, useSession, type HostId } from "@/lib/client/hosts";
+import { hosts, useHost, useSecondary, useSession, type HostId } from "@/lib/client/hosts";
 import { WAKE_LOCK_PREF } from "@/lib/client/input-mode";
 import { getPref, setPref, subscribePrefs } from "@/lib/client/prefs";
 import { usePhone } from "@/lib/client/use-phone";
 import { useSessionGuard } from "@/lib/client/use-session-guard";
 import { useUsableHeight } from "@/lib/client/use-usable-height";
 import { holdWakeLock, interactionClock, wakeWanted } from "@/lib/client/wake-lock";
+import { useWorkbenchDock, workbenchDock, type RightSidebarTab } from "@/lib/client/workbench-dock";
 import { useLang, useT } from "@/lib/i18n";
 import {
   AppShell,
@@ -86,26 +88,43 @@ export function ShellFrame({ children }: { children: ReactNode }) {
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [panelOpen, setPanelOpen] = useState(true);
+  const dock = useWorkbenchDock();
+  const secondary = useSecondary();
+  const prevSecondary = useRef(secondary);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [newOpen, setNewOpen] = useState(false);
   const [boom, setBoom] = useState(false);
 
-  // Restore saved sidebar & agent panel states after mount (static HTML cannot read localStorage).
+  // Restore saved sidebar & right panel states after mount (static HTML cannot read localStorage).
   useEffect(() => {
     setSidebarCollapsed(!getPref(EXPLORER_OPEN_KEY, true));
-    setPanelOpen(phone ? false : getPref(PANEL_OPEN_KEY, true));
+    workbenchDock.setRightOpen(phone ? false : getPref(PANEL_OPEN_KEY, true));
   }, [phone]);
+
+  // Auto-collapse right sidebar when two-host split opens on narrow desktops (< 1600 px) to keep both terminals wide.
+  useEffect(() => {
+    const openedSplit = prevSecondary.current === null && secondary !== null;
+    prevSecondary.current = secondary;
+    if (openedSplit && typeof window !== "undefined" && window.innerWidth < 1600) {
+      workbenchDock.setRightOpen(false);
+    }
+  }, [secondary]);
 
   const onCollapsedChange = useCallback((next: boolean) => {
     setSidebarCollapsed(next);
     if (window.innerWidth > 900) setPref(EXPLORER_OPEN_KEY, !next);
   }, []);
 
+  const setPanelOpen = useCallback((next: boolean) => {
+    workbenchDock.setRightOpen(next);
+    if (!phone && window.innerWidth > 900 && workbenchDock.getSnapshot().rightTab === "agent") {
+      setPref(PANEL_OPEN_KEY, next);
+    }
+  }, [phone]);
+
   const closePanelByUser = useCallback(() => {
     setPanelOpen(false);
-    if (!phone && window.innerWidth > 900) setPref(PANEL_OPEN_KEY, false);
-  }, [phone]);
+  }, [setPanelOpen]);
 
   const toggleSidebar = useCallback(() => {
     if (phone) {
@@ -120,12 +139,22 @@ export function ShellFrame({ children }: { children: ReactNode }) {
   }, [phone]);
 
   const togglePanel = useCallback(() => {
-    setPanelOpen((was) => {
-      const next = !was;
-      if (!phone) setPref(PANEL_OPEN_KEY, next);
-      return next;
-    });
-  }, [phone]);
+    const snap = workbenchDock.getSnapshot();
+    if (snap.rightOpen && snap.rightTab === "agent") {
+      setPanelOpen(false);
+    } else {
+      workbenchDock.openRight("agent");
+      if (!phone && window.innerWidth > 900) setPref(PANEL_OPEN_KEY, true);
+    }
+  }, [phone, setPanelOpen]);
+
+  const openRightTab = useCallback((tab: RightSidebarTab) => {
+    workbenchDock.openRight(tab);
+  }, []);
+
+  const toggleRightTab = useCallback((tab: RightSidebarTab) => {
+    workbenchDock.toggleRight(tab);
+  }, []);
 
   const openDrawer = useCallback(() => setDrawerOpen(true), []);
   const closeDrawer = useCallback(() => setDrawerOpen(false), []);
@@ -141,7 +170,7 @@ export function ShellFrame({ children }: { children: ReactNode }) {
 
   const commands = useShellCommands(paletteOpen);
 
-  // Right Agent panel is only available on Workbench when the selected pane is an agent pane.
+  // Right Agent panel is available for agent panes; Files & Git side panels work for any pane with a workspace.
   const selected = useMemo(
     () => (current === "/w" && state.selected ? state.terminals.find((item) => item.key === state.selected) ?? null : null),
     [current, state.selected, state.terminals],
@@ -149,7 +178,13 @@ export function ShellFrame({ children }: { children: ReactNode }) {
   const selectedMeta = selected ? state.metaByKey[selected.key] : undefined;
   const subagents = useSubagents(current === "/w" && state.status === "online" && selected?.backend === "tui");
   const workers = subagents.load.phase === "ready" ? subagents.load.list.workers : [];
-  const panelAvailable = ready && current === "/w" && isAgentPane(selected, selectedMeta, workers);
+  const agentAvailable = ready && current === "/w" && isAgentPane(selected, selectedMeta, workers);
+  const toolsAvailable = ready && current === "/w" && Boolean(selected && selected.workspaceId);
+  const rightPanelEligible = Boolean(
+    selected && (dock.rightTab === "agent" ? agentAvailable : toolsAvailable),
+  );
+  const panelAvailable = agentAvailable;
+  const panelOpen = dock.rightOpen;
   const selectedSince = useMemo(() => {
     if (!selected) return undefined;
     return board.entries.find((entry) => entry.hostId === session.id && entry.terminal.key === selected.key)?.row.since;
@@ -200,19 +235,43 @@ export function ShellFrame({ children }: { children: ReactNode }) {
       toggleSidebar,
       openDrawer,
       panelAvailable,
-      panelOpen: panelAvailable && panelOpen,
+      panelOpen: rightPanelEligible && panelOpen,
+      rightTab: dock.rightTab,
       togglePanel,
+      openRightTab,
+      toggleRightTab,
+      closeRightPanel: closePanelByUser,
       openPalette,
       openNew,
     }),
-    [phone, sidebarCollapsed, toggleSidebar, openDrawer, panelAvailable, panelOpen, togglePanel, openPalette, openNew],
+    [
+      phone,
+      sidebarCollapsed,
+      toggleSidebar,
+      openDrawer,
+      panelAvailable,
+      rightPanelEligible,
+      panelOpen,
+      dock.rightTab,
+      togglePanel,
+      openRightTab,
+      toggleRightTab,
+      closePanelByUser,
+      openPalette,
+      openNew,
+    ],
   );
 
-  const rightPanel = panelAvailable && selected ? (
-    <AgentSidePanel
+  const rightPanel = rightPanelEligible && selected ? (
+    <RightSidePanel
+      tab={dock.rightTab}
+      agentAvailable={agentAvailable}
+      toolsAvailable={toolsAvailable}
+      phone={phone}
       terminal={selected}
       meta={selectedMeta}
       sinceMs={selectedSince}
+      onSelectTab={(nextTab) => workbenchDock.setRightTab(nextTab)}
       onClose={closePanelByUser}
     />
   ) : undefined;

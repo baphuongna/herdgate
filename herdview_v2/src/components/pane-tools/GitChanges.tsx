@@ -13,58 +13,12 @@ import { TextArea } from "@tavrix/components/text-area";
 import { useState } from "react";
 import { TESTID } from "../../../scripts/testids.ts";
 import { ConfirmGate } from "@/components/kit";
-import { type ChangeRow, changeGroups, commitProblem, diffStat, splitPath } from "@/lib/client/git";
+import { type ChangeRow, changeGroups, commitProblem, splitPath } from "@/lib/client/git";
+import type { DiffTarget } from "@/lib/client/workbench-dock";
 import { useT } from "@/lib/i18n";
-import { readGitStatus, readGitText } from "@/lib/protocol/git";
+import { readGitStatus } from "@/lib/protocol/git";
 import { useGitQuery } from "@/ui/git/useGit";
 import { ActButton, type GitCtx, LoadGate } from "./git-common.tsx";
-
-/** One text diff, line by line: added lines carry weight, removed lines the danger colour. */
-function DiffText({ text, truncated }: { text: string; truncated: boolean }) {
-  const { t } = useT();
-  if (text.trim() === "") return <p className="px-3 py-2 text-xs text-(--aui-muted)">{t("git.changes.noDiff")}</p>;
-  return (
-    <div>
-      <pre data-testid={TESTID.git.diff} className="max-h-72 overflow-auto px-3 py-2 font-mono text-xs leading-5">
-        {text.replace(/\n$/, "").split("\n").map((line, index) => (
-          <span key={index} className={`block whitespace-pre ${line.startsWith("+") && !line.startsWith("+++") ? "bg-(--aui-subtle) font-medium" : line.startsWith("-") && !line.startsWith("---") ? "text-(--aui-danger)" : "text-(--aui-muted)"}`}>{line || " "}</span>
-        ))}
-      </pre>
-      {truncated ? <p className="px-3 pb-2 text-xs text-(--aui-muted)">{t("git.diffTruncated")}</p> : null}
-    </div>
-  );
-}
-
-function FileDetail({ ctx, file }: { ctx: GitCtx; file: string }) {
-  const { t } = useT();
-  const staged = useGitQuery(ctx.path, "git.diff", { file, staged: true }, readGitText, ctx.version);
-  const work = useGitQuery(ctx.path, "git.diff", { file, staged: false }, readGitText, ctx.version);
-  const side = (label: string, load: typeof staged, id: string) => (
-    <section data-testid={TESTID.git.fileDetailSide} data-side={id} className="border-t border-(--aui-border)">
-      <LoadGate load={load}>
-        {(data) => {
-          const stat = diffStat(data.text);
-          return (
-            <>
-              <p className="flex items-center gap-2 px-3 pt-2 text-xs text-(--aui-muted)">
-                <span>{label}</span>
-                <span data-testid={TESTID.git.fileStat}><Badge>{`+${stat.added} −${stat.removed}`}</Badge></span>
-              </p>
-              <DiffText text={data.text} truncated={data.truncated} />
-            </>
-          );
-        }}
-      </LoadGate>
-    </section>
-  );
-  return (
-    <div data-testid={TESTID.git.fileDetail} data-key={file}>
-      <p className="px-3 pt-2 text-xs font-medium text-(--aui-muted)">{t("git.changes.stat")}</p>
-      {side(t("git.changes.statStaged"), staged, "staged")}
-      {side(t("git.changes.statWork"), work, "work")}
-    </div>
-  );
-}
 
 /** Banner shown while a merge is in progress, with the abort action. */
 function MergingBanner({ ctx }: { ctx: GitCtx }) {
@@ -80,19 +34,19 @@ function MergingBanner({ ctx }: { ctx: GitCtx }) {
 interface FileRowProps {
   ctx: GitCtx;
   row: ChangeRow;
-  open: boolean;
-  onToggle: () => void;
+  active: boolean;
+  onOpenDiff: () => void;
   onDiscard: () => void;
 }
 
-function FileRow({ ctx, row, open, onToggle, onDiscard }: FileRowProps) {
+function FileRow({ ctx, row, active, onOpenDiff, onDiscard }: FileRowProps) {
   const { t } = useT();
   const { name, dir } = splitPath(row.file);
   const staged = row.side === "staged";
   return (
     <li data-testid={TESTID.git.fileRow} data-key={row.file} data-kind={row.side} data-health={row.code}>
-      <div className="flex items-center gap-2 px-3 py-1.5 text-sm">
-        <button type="button" aria-expanded={open} onClick={onToggle}
+      <div className={`flex items-center gap-2 px-3 py-1.5 text-sm ${active ? "bg-(--aui-subtle)" : ""}`}>
+        <button type="button" aria-pressed={active} onClick={onOpenDiff}
           className="flex min-w-0 flex-1 items-baseline gap-2 text-left pointer-coarse:min-h-11 focus-visible:outline-2 focus-visible:outline-(--aui-focus)">
           <Badge title={row.code === "?" ? t("git.code.untracked") : t(`git.code.${row.code}`)}>{row.code}</Badge>
           <span className="truncate font-medium">{name}</span>
@@ -107,7 +61,6 @@ function FileRow({ ctx, row, open, onToggle, onDiscard }: FileRowProps) {
             onPress={() => void ctx.act(row.file, staged ? "git.unstage" : "git.stage", { files: [row.file] })} />
         ) : null}
       </div>
-      {open ? <FileDetail ctx={ctx} file={row.file} /> : null}
     </li>
   );
 }
@@ -117,12 +70,12 @@ type ChangeGroupData = ReturnType<typeof changeGroups>[number];
 interface ChangeGroupProps {
   ctx: GitCtx;
   group: ChangeGroupData;
-  chosen: string | null;
-  onChoose: (id: string | null) => void;
+  activeFile: string | null;
+  onOpenDiff: (row: ChangeRow) => void;
   onDiscard: (row: ChangeRow) => void;
 }
 
-function ChangeGroup({ ctx, group, chosen, onChoose, onDiscard }: ChangeGroupProps) {
+function ChangeGroup({ ctx, group, activeFile, onOpenDiff, onDiscard }: ChangeGroupProps) {
   const { t } = useT();
   const staged = group.side === "staged";
   return (
@@ -136,8 +89,8 @@ function ChangeGroup({ ctx, group, chosen, onChoose, onDiscard }: ChangeGroupPro
       </header>
       <ul className="divide-y divide-(--aui-border)">
         {group.rows.map((row) => (
-          <FileRow key={row.id} ctx={ctx} row={row} open={chosen === row.id}
-            onToggle={() => onChoose(chosen === row.id ? null : row.id)} onDiscard={() => onDiscard(row)} />
+          <FileRow key={row.id} ctx={ctx} row={row} active={activeFile === row.file}
+            onOpenDiff={() => onOpenDiff(row)} onDiscard={() => onDiscard(row)} />
         ))}
       </ul>
     </section>
@@ -213,10 +166,10 @@ function DiscardGate({ ctx, target, onClose }: DiscardGateProps) {
   );
 }
 
-export function GitChanges({ ctx }: { ctx: GitCtx }) {
+export function GitChanges({ ctx, onOpenDiff }: { ctx: GitCtx; onOpenDiff?: (target: DiffTarget) => void }) {
   const { t } = useT();
   const status = useGitQuery(ctx.path, "git.status", {}, readGitStatus, ctx.version);
-  const [chosen, setChosen] = useState<string | null>(null);
+  const [activeFile, setActiveFile] = useState<string | null>(null);
   const [discarding, setDiscarding] = useState<ChangeRow | null>(null);
   const draft = useCommitDraft();
 
@@ -231,7 +184,17 @@ export function GitChanges({ ctx }: { ctx: GitCtx }) {
             {groups.length === 0 ? <p data-testid={TESTID.git.clean} className="p-3 text-sm text-(--aui-muted)">{t("git.changes.clean")}</p> : null}
             {data.truncated ? <p className="px-3 py-2 text-xs text-(--aui-muted)">{t("git.changes.truncated")}</p> : null}
             {groups.map((group) => (
-              <ChangeGroup key={group.side} ctx={ctx} group={group} chosen={chosen} onChoose={setChosen} onDiscard={setDiscarding} />
+              <ChangeGroup
+                key={group.side}
+                ctx={ctx}
+                group={group}
+                activeFile={activeFile}
+                onOpenDiff={(row) => {
+                  setActiveFile(row.file);
+                  onOpenDiff?.({ kind: "file", file: row.file, side: row.side === "staged" ? "staged" : "work" });
+                }}
+                onDiscard={setDiscarding}
+              />
             ))}
             <CommitForm ctx={ctx} stagedCount={stagedCount} draft={draft} />
             <DiscardGate ctx={ctx} target={discarding} onClose={() => setDiscarding(null)} />

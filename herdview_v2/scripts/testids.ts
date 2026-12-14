@@ -99,6 +99,13 @@ export const TESTID = {
     jumpBottom: "workbench-jump-bottom",
     chatToolsToggle: "workbench-chat-tools-toggle",
     chatToolsBar: "workbench-chat-tools-bar",
+    /** VS Code-style right dock + header tool toggles. */
+    rightPanel: "workbench-right-panel",
+    rightTabAgent: "workbench-right-tab-agent",
+    rightTabFiles: "workbench-right-tab-files",
+    rightTabGit: "workbench-right-tab-git",
+    headerGit: "workbench-header-git",
+    headerFiles: "workbench-header-files",
   },
   /** Ticket 06: the Machines screen. Rows carry `data-kind`, `data-health` and `data-key` beside the testid. */
   machines: {
@@ -306,6 +313,9 @@ export const TESTID = {
     prRow: "git-pr-row",
     prTitle: "git-pr-title",
     prCreate: "git-pr-create",
+    diffTab: "git-diff-tab",
+    diffMode: "git-diff-mode",
+    diffOpenFile: "git-diff-open-file",
   },
   files: {
     tool: "files-tool",
@@ -337,6 +347,17 @@ export const TESTID = {
     searchResults: "files-search-results",
     editorFind: "files-editor-find",
     editorTabs: "files-editor-tabs",
+    reload: "files-reload",
+    wrapToggle: "files-wrap-toggle",
+    modeToggle: "files-mode-toggle",
+    replaceInput: "files-replace-input",
+    replaceOne: "files-replace-one",
+    replaceAll: "files-replace-all",
+    statusBar: "files-status-bar",
+    preview: "files-preview",
+    previewImage: "files-preview-image",
+    previewDownload: "files-preview-download",
+    truncatedNote: "files-truncated-note",
   },
   settings: {
     layer: "settings-layer",

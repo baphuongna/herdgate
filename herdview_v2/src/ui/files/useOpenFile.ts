@@ -9,8 +9,7 @@ import { useCallback, useRef, useState } from "react";
 import { toast } from "@/components/kit";
 import { useT } from "@/lib/i18n";
 import { diskText, openedFile, type OpenedFile } from "@/lib/client/files";
-import { readFsFile, readFsWritten } from "@/lib/protocol/fs";
-import { failureOf, fsCall, fsFailureText, type FsFailure } from "./useFiles";
+import { failureOf, fsFailureText, readFileText, writeFileText, type FsFailure } from "./useFiles";
 import { useHost } from "@/lib/client/hosts";
 
 export interface OpenFileStart {
@@ -39,7 +38,7 @@ export function useOpenFile(root: string, start: OpenFileStart) {
     setError(null);
     setConflict(false);
     try {
-      const read = readFsFile(await fsCall(session, "fs.read", root, { file: next }));
+      const read = await readFileText(session, root, next);
       if (mine !== turn.current) return;
       const fresh = openedFile(read.text, read.mtimeMs);
       setOpened(fresh);
@@ -71,8 +70,8 @@ export function useOpenFile(root: string, start: OpenFileStart) {
     const snapshot = text;
     setSaving(true);
     try {
-      const raw = await fsCall(session, "fs.write", root, { file, text: diskText(opened, snapshot), baseMtimeMs: opened.mtimeMs, force });
-      setOpened({ ...opened, text: snapshot, mtimeMs: readFsWritten(raw).mtimeMs });
+      const written = await writeFileText(session, root, file, diskText(opened, snapshot), opened.mtimeMs, force);
+      setOpened({ ...opened, text: snapshot, mtimeMs: written.mtimeMs });
       setConflict(false);
       toast({ tone: "ok", message: t("files.saved", { file }) });
     } catch (failure) {

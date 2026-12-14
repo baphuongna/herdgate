@@ -193,7 +193,11 @@ export class TuiBackend implements BackendHandler {
     this.#socketOptions = { platform: options.platform ?? process.platform, pipes: options.pipes };
     this.#subagents = options.subagents ?? createSubagents({ socketPath: this.#socketPath, herdrBin: this.#terminalBin, log: this.#log });
     this.#git = options.git ?? createGit({ listWorktrees: () => this.rpc("worktree.list", {}), log: this.#log });
-    this.#fs = options.fs ?? createFs({ listWorktrees: () => this.rpc("worktree.list", {}), log: this.#log });
+    this.#fs = options.fs ?? createFs({
+      listWorktrees: () => this.rpc("worktree.list", {}),
+      listSession: () => this.rpc("session.snapshot", {}),
+      log: this.#log,
+    });
     // Ticket 18: the session file of the one pane asked for, as Herdr's agent.list names it.
     this.#transcript = options.transcript ?? createTranscript({ listAgents: () => this.rpc("agent.list", {}), log: this.#log });
     this.#herdrMachines = options.herdrMachines ?? createHerdrMachines({ herdrBin: this.#terminalBin, log: this.#log });

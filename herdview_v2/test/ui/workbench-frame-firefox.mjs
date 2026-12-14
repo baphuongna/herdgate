@@ -135,15 +135,16 @@ async function capture(label, url, viewport, pointer, fresh, paint, checkLight =
   } finally { await browser.close(); }
 }
 
-async function checkSystemTheme(url, pushV2) {
+async function checkSystemTheme(url, pushV2, openCount) {
   const browser = await firefox({ pointer: "fine", colorScheme: "light" });
   try {
     const page = await browser.page(url, { width: 1440, height: 900 }, { dpr: 1 });
     // Set Theme preference to System, then reload so lang-boot + watchChrome resolve OS light before paint.
     await page.eval(() => { localStorage.setItem("herdview.pref.s8.theme", JSON.stringify("system")); });
+    const beforeReload = openCount();
     await page.navigate(url);
     await page.until(() => !!document.querySelector(".xterm-rows"), "v2 system-light terminal mounted", 15000);
-    await pushV2();
+    await pushV2(beforeReload);
     await page.until(() => document.querySelector(".xterm-rows")?.textContent.includes("frame fixture line"), "v2 system-light painted", 10000);
     await delay(500);
     const systemLight = await measure(page);
@@ -208,14 +209,16 @@ const bridge = (() => {
 })();
 await once(bridge.server, "listening");
 const v2 = await startApp({ fixture: "fake", seed: (backend) => { backend.rpcHandler = (method) => (method === "terminal.list" ? listing : null); } });
-const pushV1 = async () => { for (const end = Date.now() + 8000; bridge.hc.attachOpens.length === 0 && Date.now() < end;) await delay(50); const open = bridge.hc.attachOpens.at(-1); bridge.hc.streamOf(open.device, open.params.terminal)?.push(PAINT); };
-const pushV2 = async () => { for (const end = Date.now() + 8000; v2.hc.attachOpens.length === 0 && Date.now() < end;) await delay(50); const open = v2.hc.attachOpens.at(-1); v2.hc.streamOf(open.device, open.params.terminal)?.push(PAINT); };
+const pushV1 = async (after = 0) => { for (const end = Date.now() + 8000; bridge.hc.attachOpens.length <= after && Date.now() < end;) await delay(50); const open = bridge.hc.attachOpens.at(-1); bridge.hc.streamOf(open.device, open.params.terminal)?.push(PAINT); };
+const pushV2 = async (after = 0) => { for (const end = Date.now() + 8000; v2.hc.attachOpens.length <= after && Date.now() < end;) await delay(50); const open = v2.hc.attachOpens.at(-1); v2.hc.streamOf(open.device, open.params.terminal)?.push(PAINT); };
 
 let failures = 0;
 try {
   for (const [viewport, pointer] of [[{ width: 390, height: 844 }, "coarse"], [{ width: 1440, height: 900 }, "fine"]]) {
-    const a = await capture("v1", `http://127.0.0.1:${bridge.server.address().port}/`, viewport, pointer, true, pushV1, viewport.width === 390);
-    const b = await capture("v2", `${v2.url}/`, viewport, pointer, false, pushV2, true);
+    const v1Before = bridge.hc.attachOpens.length;
+    const a = await capture("v1", `http://127.0.0.1:${bridge.server.address().port}/`, viewport, pointer, true, () => pushV1(v1Before), viewport.width === 390);
+    const v2Before = v2.hc.attachOpens.length;
+    const b = await capture("v2", `${v2.url}/`, viewport, pointer, false, () => pushV2(v2Before), true);
     console.log(`--- ${viewport.width}x${viewport.height} ${pointer}`);
     for (const key of Object.keys(a.typography)) {
       const same = a.typography[key] === b.typography[key];
@@ -255,7 +258,7 @@ try {
       assert.ok(b.keyLabels.length > 0, "v2 Sketch A renders the key row on desktop");
     }
   }
-  await checkSystemTheme(`${v2.url}/`, pushV2);
+  await checkSystemTheme(`${v2.url}/`, pushV2, () => v2.hc.attachOpens.length);
   assert.equal(failures, 0, `${failures} frame properties differ`);
   console.log("workbench-frame ok");
 } finally {

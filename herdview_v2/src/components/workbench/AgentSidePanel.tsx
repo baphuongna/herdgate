@@ -50,9 +50,10 @@ interface AgentSidePanelProps {
   readonly meta?: TerminalMeta;
   readonly sinceMs?: number;
   readonly onClose: () => void;
+  readonly embedded?: boolean;
 }
 
-export function AgentSidePanel({ terminal, meta, sinceMs, onClose }: AgentSidePanelProps) {
+export function AgentSidePanel({ terminal, meta, sinceMs, onClose, embedded = false }: AgentSidePanelProps) {
   const { t } = useT();
   const session = useHost();
   const state = useSession();
@@ -126,21 +127,23 @@ export function AgentSidePanel({ terminal, meta, sinceMs, onClose }: AgentSidePa
   return (
     <div
       data-testid={TESTID.workbench.agentPanel}
-      className="flex h-full min-h-0 flex-col gap-4 bg-(--aui-side) p-3.5 text-(length:--aui-text-13) text-(--aui-text)"
+      className="flex h-full min-h-0 flex-col gap-4 overflow-y-auto bg-(--aui-side) p-3.5 text-(length:--aui-text-13) text-(--aui-text)"
     >
-      <header className="flex items-center justify-between gap-2">
-        <span className="text-(length:--aui-text-11) font-medium tracking-[0.02em] text-(--aui-muted)">
-          {t("workbench.agentPanel")}
-        </span>
-        <button
-          type="button"
-          aria-label={t("shell.closeAgentPanel")}
-          onClick={onClose}
-          className="grid size-7 place-items-center rounded-(--aui-radius-sm) text-(--aui-muted) transition-colors hover:bg-(--aui-subtle) hover:text-(--aui-ink)"
-        >
-          <Icon icon={SidebarRightIcon} size={15} />
-        </button>
-      </header>
+      {!embedded && (
+        <header className="flex items-center justify-between gap-2">
+          <span className="text-(length:--aui-text-11) font-medium tracking-[0.02em] text-(--aui-muted)">
+            {t("workbench.agentPanel")}
+          </span>
+          <button
+            type="button"
+            aria-label={t("shell.closeAgentPanel")}
+            onClick={onClose}
+            className="grid size-7 place-items-center rounded-(--aui-radius-sm) text-(--aui-muted) transition-colors hover:bg-(--aui-subtle) hover:text-(--aui-ink)"
+          >
+            <Icon icon={SidebarRightIcon} size={15} />
+          </button>
+        </header>
+      )}
 
       {waiting && (
         <section

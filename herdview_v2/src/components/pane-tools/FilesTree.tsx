@@ -5,6 +5,7 @@
  * file, refresh, count), the new-file form, and the lazy tree. The filter, the sort and the new-file form are this side's
  * own state; which folders are open, the selected file and every read are the tool's, passed in.
  */
+import { Badge } from "@tavrix/components/badge";
 import { Button } from "@tavrix/components/button";
 import { Checkbox } from "@tavrix/components/checkbox";
 import { Dialog } from "@tavrix/components/dialog";
@@ -27,13 +28,15 @@ const NOTE_ROW = "px-3 py-1 text-xs";
 
 export interface FilesTreeProps {
   root: string;
+  rootLabel?: string;
+  isRepo?: boolean;
   listings: Readonly<Record<string, Listing>>;
   expanded: readonly string[];
   folder: string;
   selectedFile: string | null;
   canWrite: boolean;
   onToggle(dir: string): void;
-  onOpenFile(rel: string): void;
+  onOpenFile(rel: string, line?: number): void;
   onRefresh(): void;
   /** A new file was written: the tool refreshes the listings and opens it. */
   onCreated(rel: string): Promise<void>;
@@ -163,7 +166,7 @@ function CreateEntryForm({ mode, props, taken, onDone }: { mode: "file" | "folde
 }
 
 /** Repo-wide search (by path or inside text files) via `fs.search`. */
-function RepoSearch({ root, onOpenFile }: { root: string; onOpenFile: (rel: string) => void }) {
+function RepoSearch({ root, onOpenFile }: { root: string; onOpenFile: (rel: string, line?: number) => void }) {
   const { t } = useT();
   const session = useHost();
   const [query, setQuery] = useState("");
@@ -211,7 +214,7 @@ function RepoSearch({ root, onOpenFile }: { root: string; onOpenFile: (rel: stri
                   <button
                     type="button"
                     disabled={hit.kind !== "file"}
-                    onClick={() => onOpenFile(hit.file)}
+                    onClick={() => onOpenFile(hit.file, hit.line)}
                     className="flex w-full flex-col px-2 py-1 text-left text-xs hover:bg-(--aui-subtle)"
                   >
                     <span className="truncate font-mono text-(--aui-ink)">{hit.file}{hit.line ? `:${hit.line}` : ""}</span>
@@ -279,6 +282,12 @@ export function FilesTree(props: FilesTreeProps) {
 
   return (
     <>
+      {props.rootLabel ? (
+        <header className="flex items-center gap-2 border-b border-(--aui-border) px-3 py-1.5 text-xs">
+          <span className="min-w-0 flex-1 truncate font-medium text-(--aui-ink)" title={props.root}>{props.rootLabel}</span>
+          {props.isRepo === false ? <Badge>{t("files.nonGitBadge")}</Badge> : null}
+        </header>
+      ) : null}
       <div className="flex flex-col gap-2 border-b border-(--aui-border) p-2">
         <TextField label={t("files.filter")} placeholder={t("files.filterHint")} value={filter} onChange={(event) => setFilter(event.target.value)} data-testid={TESTID.files.filter} />
         <div className="flex flex-wrap items-center gap-1.5">
@@ -306,7 +315,11 @@ export function FilesTree(props: FilesTreeProps) {
           }}
         />
       </ul>
-      {rootListing?.phase === "ready" && rootListing.data.truncated ? <p className="p-2 text-xs text-(--aui-muted)">{t("files.truncated")}</p> : null}
+      {rootListing?.phase === "ready" && rootListing.data.truncated ? (
+        <p data-testid={TESTID.files.truncatedNote} className="border-t border-(--aui-border) p-2 text-xs text-(--aui-muted)">
+          {t("files.truncated", { n: rootListing.data.entries.length })}
+        </p>
+      ) : null}
 
       <Dialog open={renaming !== null} onOpenChange={(open) => { if (!open) setRenaming(null); }} title={t("files.renameTitle", { path: renaming?.from ?? "" })} size="sm">
         {renaming && (
