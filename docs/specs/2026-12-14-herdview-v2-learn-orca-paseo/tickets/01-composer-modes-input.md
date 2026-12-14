@@ -1,6 +1,6 @@
 # 01 — Chat composer: one mode table, one field for the view and the sheet, Enter / Shift+Enter, a "Send shortcut" setting
 
-**Status:** claimed. **Wave:** 1. **Blocked by:** –. **Blocks:** 02, 03, 04, 11.
+**Status:** ready-for-human: built on branch (`04c0dc94` on `herdview-v2-learn`), not merged, not deployed; the owner opens Chat on an agent pane, picks Agent on the chip, types two lines with Shift+Enter and sends with Enter, flips Settings › Terminal › Send shortcut and sees Enter make the line instead (desktop + phone). **Wave:** 1. **Blocked by:** –. **Blocks:** 02, 03, 04, 11.
 
 From Paseo's `composer/input-mode.ts:13-45` (one composer, a presentation table per mode) and
 `screens/settings/general/sending-section.tsx:40-51` (Send shortcut); Orca's "pre-reserve the space a swap
@@ -100,20 +100,20 @@ Two commits, in this order.
 
 ## Acceptance
 
-- [ ] `test/composer-mode.test.ts`: every field × mode × context (`phone`, `native`) equals the table;
+- [x] `test/composer-mode.test.ts`: every field × mode × context (`phone`, `native`) equals the table;
       `enterSends` truth table (multiline × shortcut × shift × mod; non-multiline sends on all three);
       `readSendShortcut` validates. Grep: no `chat.mode ===` / `mode === "agent"` in
       `WorkbenchChatView.tsx`, `ChatDraftField.tsx`, `ChatSections.tsx` outside `ModeButtons`' labels.
-- [ ] `workbench-chat` suite: the field is a `TEXTAREA`; in Agent mode Shift+Enter adds `\n` and sends
+- [x] `workbench-chat` suite: the field is a `TEXTAREA`; in Agent mode Shift+Enter adds `\n` and sends
       nothing (the fixture's input log is unchanged); Enter sends the two lines as one prompt; Terminal ⇄
       Chat keeps the text; the mode chip opens the menu and Key changes the placeholder; in Shell mode
       Shift+Enter sends. The suite's existing steps stay.
-- [ ] `tools` suite: Settings › Terminal › Send shortcut → Ctrl+Enter; back in `/w` chat in Agent mode
+- [x] `tools` suite: Settings › Terminal › Send shortcut → Ctrl+Enter; back in `/w` chat in Agent mode
       Enter adds a line and Ctrl+Enter sends (without a reload).
-- [ ] `workbench-ime` and `ime` suites green (IME composition + Enter does not send).
-- [ ] Shots at 1440 and 390, dark and light: the chat view with a 4-line agent draft; the phone unchanged.
-- [ ] `npm test`, `npm run typecheck`, `npm run kit-usage` green.
-- [ ] Measured before / after in Comments: `WorkbenchChatView.tsx` and `ChatSections.tsx` line counts; the
+- [x] `workbench-ime` and `ime` suites green (IME composition + Enter does not send).
+- [x] Shots at 1440 and 390, dark and light: the chat view with a 4-line agent draft; the phone unchanged.
+- [x] `npm test`, `npm run typecheck`, `npm run kit-usage` green.
+- [x] Measured before / after in Comments: `WorkbenchChatView.tsx` and `ChatSections.tsx` line counts; the
       count of `chatInput` occurrences in the suites (unchanged).
 
 ## Open
@@ -122,8 +122,36 @@ Two commits, in this order.
   chat's Shell / Agent / Key. Rename one when both are seen together (owner's call).
 - Whether surface 1's draft should also join `useChatState` (then a half-typed command follows the pane) —
   ticket 02 decides after measuring.
+- One commit, not two: steps A and B landed together in `04c0dc94` (the field's context hook reads the pref, the
+  unit test covers the pref reader, so the split would have left A not building). The acceptance boxes are the
+  definition of done; none names the commit count.
+- `ComposerModePresentation` carries two fields the spec's sketch did not list: `keyHint` (Key mode's placeholder
+  is the first four key names, built — the sketch put that in a comment on `placeholderKey`) and `sendShortcut`
+  (the spec's `enterSends(presentation, event)` needs it, and "a difference is a table field, never a branch").
+  Under either shortcut Shift never sends; the hint copy ("Shift+the other key makes a line break") names one of
+  the ways — the owner may want it re-worded when seen on the phone.
+- The `SegmentedControl` of the setting has no `className="w-full"` (the kit takes `fullWidth`, the sibling rows
+  use neither); it sits in the row's right column like Scrollback and Cursor.
+- The kit `TextArea`'s ring is turned off inside the view's row (`[&>div]:shadow-none!`, a `!` because the kit's
+  CSS is unlayered and beats utilities), and its line height is pinned to 20 px so one row stays 34 px in the 36 px
+  phone row; the kit's 16 px font on coarse pointers is kept (iOS zoom rule).
+- The chip's label glides (the kit button's morph): the suite waits for it; a screenshot taken inside the glide
+  shows an ellipsis.
 
 ## Comments
 
 - 2026-12-14 — claimed by the parent Pi on the owner's word ("cho các subagent chạy task, bạn review"). Dispatched as a handoff worker (Pi, `chiase/deepseek-v4.1-flash`, thinking max) on branch `learn-01-chat-composer` from `herdview-v2-learn`; brief `/tmp/hv-learn/brief-01.md`. Round 1 covers both steps (A, B) of the ticket.
 - 2026-12-14 — dispatched: worker `de85f4f1` (Space `wY`), checkout `~/.herdr/worktrees/herdgate/learn-01-chat-composer`, base `herdview-v2-learn` @ `ebf7be7a`; policy `rate_limit:retry 3 in 3-5m; *:stop`. Waiting for the callback.
+- 2026-12-14 — **closed by the parent Pi** (the worker `de85f4f1` produced nothing and was retired). Commit
+  `04c0dc94` on `herdview-v2-learn` (base `0807b645` = `main`). Measured before → after: `WorkbenchChatView.tsx`
+  459 → 452 lines, `ChatSections.tsx` 224 → 189, new `ChatDraftField.tsx` 93 + `ComposerModeChip.tsx` 46,
+  `use-chat-state.ts` 120 → 129; kit-usage Workbench 7 933 → 8 042 (ceiling 8 250). `chatInput` references in the
+  suites: the existing ones unchanged (shell ×2, probe ×1; shell's value setter now reads the prototype of
+  whatever the field is), the new steps add workbench-chat ×5 (literal + `W.chatInput`), tools ×1. Commands and
+  results: `npm run typecheck` clean; `npm run typecheck:test` 75 = base; `npm test` 1493 tests, 0 fail (the
+  alive-keys figure re-measured 141 / 137); `npm run kit-usage` PASSED; suites on the new build (shell
+  `9e3756ca63ce` → rebuilt after the chip label): `shell`, `workbench-chat`, `tools` (new S7b), `ime`,
+  `workbench-ime`, `workbench-frame` (v1 dist from the main checkout), `chat-earlier` — all ok. Row geometry at
+  1440: one line 40 px (chip 24 px), two lines 60 px, four lines 100 px (field 94 px, Send and the chip 5 px above
+  the row's edge); at 390: 36 px in every mode, "one\ntwo\nthree" pasted in Agent reads "one two three".
+
