@@ -249,9 +249,11 @@ describe("transcript.read { before } (learn-06): earlier pages, nextBefore, the 
     assert.equal(tail.nextBefore, tail.entries[0].id, "nextBefore is the first kept entry's id");
 
     const seen = new Set(tail.entries.map((entry) => entry.id));
-    let cursor = tail.nextBefore ?? null;
+    // The walk as a list of cursors: each page's `nextBefore` is the next ask; `null` ends it.
+    const cursors: (string | null)[] = [tail.nextBefore ?? null];
     let pages = 1;
-    while (cursor !== null) {
+    while (cursors.at(-1) !== null) {
+      const cursor = cursors.at(-1)!;
       const page = await read({ tail: 50, before: cursor });
       pages += 1;
       assert.ok(page.entries.length > 0 && page.entries.length <= 50, `page ${pages}: ${page.entries.length} entries`);
@@ -262,7 +264,7 @@ describe("transcript.read { before } (learn-06): earlier pages, nextBefore, the 
         assert.equal(seen.has(entry.id), false, `entry ${entry.id} returned twice`);
         seen.add(entry.id);
       }
-      cursor = page.nextBefore ?? null;
+      cursors.push(page.nextBefore ?? null);
       assert.ok(pages < 20, "the walk terminates");
     }
     assert.equal(pages, 12, "600 entries, 50 a page");

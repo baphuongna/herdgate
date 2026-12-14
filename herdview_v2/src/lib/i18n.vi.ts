@@ -1502,6 +1502,8 @@ export const VI = {
   "workbench.chatNoSession": "Pane này không có file phiên agent trên máy chủ nên không có hội thoại để hiện: shell thường, máy qua SSH, hoặc agent Herdr chưa liệt kê. Tin bạn gửi từ đây được gõ vào pane và ghi ở trên.",
   "workbench.chatLoading": "Đang đọc phiên…",
   "workbench.chatEarlier": "Các lượt trước nằm trong file phiên; đây là phần cuối.",
+  "chat.loadEarlier": "Tải trước đó",
+  "chat.noEarlier": "Không còn mục nào trước",
   "workbench.chatSentFromHere": "Gửi từ giao diện này",
   "workbench.chatFailed": "Không đọc được file phiên ({reason}).",
   "workbench.chatPeek": "Xem màn hình",

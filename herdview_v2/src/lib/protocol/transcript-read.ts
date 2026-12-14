@@ -114,14 +114,16 @@ export function readTranscriptResult(raw: unknown): TranscriptResult {
   };
 }
 
+/** The tail, or — with `before` (an entry id the device already holds, learn-06) — the page that lies above it. */
 export async function readTranscript(
   session: { rpc(backend: "tui", method: string, params: Record<string, unknown>): Promise<unknown> },
   pane: string,
   tail: number,
+  before?: string,
 ): Promise<TranscriptResult> {
   let raw: unknown;
   try {
-    raw = await session.rpc("tui", "transcript.read", { pane, tail });
+    raw = await session.rpc("tui", "transcript.read", before === undefined ? { pane, tail } : { pane, tail, before });
   } catch (failure) {
     const code = str((failure as { code?: unknown } | null)?.code) ?? "transcript_failed";
     throw new TranscriptReadError(code, failure instanceof Error ? failure.message : String(failure));
