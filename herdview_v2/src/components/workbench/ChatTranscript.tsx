@@ -14,6 +14,7 @@ import { useT } from "@/lib/i18n";
 import type { TranscriptEntry, TranscriptToolBody } from "@/lib/protocol/transcript-read";
 import type { TranscriptState } from "./use-transcript";
 import { TESTID } from "../../../scripts/testids.ts";
+import { arrivedSince, atEnd, followCount, jumpBehavior } from "@/ui/chat/follow-bottom";
 
 export type LoadImage = (id: string, n: number) => Promise<string | null>;
 
@@ -268,19 +269,49 @@ export function TranscriptList({ entries, seed, program, loadBody, loadImage }: 
   return <>{rows}</>;
 }
 
-/** Keeps the newest line in view while the transcript grows, unless the reader scrolled up to read. */
-export function useFollowBottom(dep: unknown) {
+/**
+ * Keeps the newest line in view while the transcript grows, unless the reader scrolled up to read. learn-03: it also
+ * counts the lines that arrived since the reader detached (`newCount`; 0 while stuck; by id when the caller passes the
+ * ids of what is shown), and `stuck` is state so the view can draw the "Jump to latest" pill. The rules are pure (`ui/chat/follow-bottom.ts`); this hook only reads the
+ * scroller and writes it. A jump is stuck by intent until the scroller reaches the end.
+ */
+export function useFollowBottom(dep: unknown, ids?: readonly string[]) {
   const ref = useRef<HTMLDivElement | null>(null);
   const stick = useRef(true);
+  const jumping = useRef(false);
+  const seen = useRef<ReadonlySet<string> | null>(null);
+  const [state, setState] = useState<{ stuck: boolean; newCount: number }>({ stuck: true, newCount: 0 });
   useEffect(() => {
     const el = ref.current;
     if (el && stick.current) el.scrollTop = el.scrollHeight;
-  }, [dep]);
+    // how many lines this change brought: the ids not seen at the last change when the caller names them, else one (a version)
+    const arrived = ids === undefined ? 1 : arrivedSince(seen.current, ids);
+    if (ids !== undefined) seen.current = new Set(ids);
+    setState((prev) => (stick.current && prev.newCount === 0 ? prev : { stuck: stick.current, newCount: followCount(prev.newCount, stick.current, arrived) }));
+  }, [dep]); // eslint-disable-line react-hooks/exhaustive-deps -- `ids` is read, not a trigger
+  const settle = (): void => {
+    const el = ref.current;
+    if (!el) return;
+    const end = atEnd(el.scrollTop, el.scrollHeight, el.clientHeight);
+    if (jumping.current && !end) return;
+    jumping.current = false;
+    stick.current = end;
+    setState((prev) => (prev.stuck === end && (end || prev.newCount === 0) ? prev : { stuck: end, newCount: end ? 0 : prev.newCount }));
+  };
   return {
     ref,
-    onScroll: () => { const el = ref.current; if (el) stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48; },
-    jump: () => { const el = ref.current; if (el) { stick.current = true; el.scrollTop = el.scrollHeight; } },
-    stuck: () => stick.current,
+    stuck: state.stuck,
+    newCount: state.newCount,
+    onScroll: settle,
+    jump: () => {
+      const el = ref.current;
+      if (!el) return;
+      stick.current = true;
+      jumping.current = true;
+      const reduced = typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      el.scrollTo({ top: el.scrollHeight, behavior: jumpBehavior(reduced) });
+      setState((prev) => (prev.stuck && prev.newCount === 0 ? prev : { stuck: true, newCount: 0 }));
+    },
   };
 }
 

@@ -28,6 +28,7 @@ import type { Terminal, TerminalMeta } from "@/lib/model";
 import { Icon, PencilEdit02Icon, File01Icon, CommandLineIcon, MoreHorizontalIcon, Tick02Icon } from "@/screens/app-shell";
 import { useSubagents } from "@/ui/agents/useSubagents";
 import { earlierRow } from "@/ui/chat/earlier-pages";
+import { jumpLabel } from "@/ui/chat/follow-bottom";
 import { AttachButton, DictationButton, MentionSection, RolesSection } from "./ComposerExtras";
 import { ChatDraftField, useComposerModeContext } from "./ChatDraftField";
 import { ComposerModeChip } from "./ComposerModeChip";
@@ -132,11 +133,14 @@ export function WorkbenchChatView({
   const waiting = terminal.status?.state === "blocked";
   const resolvedChoices = useWaitingChoices(terminal, online);
   const age = compactAge(sinceMs);
-  const follow = useFollowBottom(`${transcript.version}:${sentMessages.length}:${waiting}:${toolEvents.length}`);
   const live = transcript.phase === "ready" && (transcript.entries.length > 0 || sentMessages.length > 0) || toolEvents.length > 0;
 
   // learn-06: earlier pages sit above the tail; the row at the top says whether more is coming, can be asked for, or is over.
   const allEntries = useMemo(() => [...transcript.earlier.entries, ...transcript.entries], [transcript.earlier.entries, transcript.entries]);
+  // learn-03: the pill above the composer — detached says how to get back, and how many lines arrived since (by id: the tail is a sliding window).
+  const shownIds = useMemo(() => [...transcript.entries.map((entry) => entry.id), ...toolEvents.map((ev) => `t:${ev.eventId}`), ...sentMessages.map((msg) => `s:${msg.id}`)], [transcript.entries, toolEvents, sentMessages]);
+  const follow = useFollowBottom(`${transcript.version}:${sentMessages.length}:${waiting}:${toolEvents.length}`, shownIds);
+  const jump = jumpLabel(follow.stuck, follow.newCount);
   const topRow = earlierRow(transcript.earlier, transcript.truncated);
   const onScroll = (): void => {
     follow.onScroll();
@@ -202,7 +206,8 @@ export function WorkbenchChatView({
       data-transcript={transcript.phase}
       className="absolute inset-0 z-10 flex min-h-0 flex-col bg-(--aui-page) text-(--aui-text)"
     >
-      <div ref={follow.ref} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto px-4 py-5">
+      <div className="relative min-h-0 flex-1">
+      <div ref={follow.ref} onScroll={onScroll} className="absolute inset-0 overflow-y-auto px-4 py-5">
         <div className="mx-auto flex w-full max-w-[720px] flex-col gap-3.5">
           {transcript.phase === "loading" ? (
             <div className="flex items-center gap-2 text-(length:--aui-text-12) text-(--aui-muted)">
@@ -347,6 +352,19 @@ export function WorkbenchChatView({
             </pre>
           ) : null}
         </div>
+      </div>
+      {jump.kind !== "hidden" ? (
+        <button
+          type="button"
+          data-testid={TESTID.workbench.jumpLatest}
+          onClick={follow.jump}
+          className="absolute bottom-2 left-1/2 z-10 flex h-7 -translate-x-1/2 items-center rounded-full border border-(--aui-border) bg-(--aui-surface) px-1 shadow-popover transition-colors hover:bg-(--aui-subtle)"
+        >
+          <span aria-live="polite" className="rounded-full px-2 py-0.5 text-(length:--aui-text-11) font-medium text-(--aui-ink)">
+            {jump.kind === "count" ? t("chat.jumpLatest", { n: jump.count }) : t("chat.jumpLatest.none")}
+          </span>
+        </button>
+      ) : null}
       </div>
 
       <div className={chrome.phone ? "shrink-0 border-t border-(--aui-border) bg-(--aui-page) px-2 py-1" : "shrink-0 border-t border-(--aui-border) bg-(--aui-page) px-3.5 py-2.5"}>

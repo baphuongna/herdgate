@@ -83,6 +83,8 @@ export const TESTID = {
     chatInput: "workbench-chat-input",
     /** learn-01: the mode chip at the chat view's field (Shell / Agent / Key), with `data-mode`. */
     sendMode: "workbench-send-mode",
+    /** learn-03: the "Jump to latest / N new lines" pill above the chat view's composer, while detached. */
+    jumpLatest: "workbench-jump-latest",
     chatSend: "workbench-chat-send",
     inlineInput: "workbench-inline-input",
     inlineSend: "workbench-inline-send",

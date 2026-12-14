@@ -435,6 +435,8 @@ export const VI = {
   "composer.sendShortcut.enter": "Enter",
   "composer.sendShortcut.modEnter": "Ctrl+Enter",
   "composer.agentRunning": "{agent} đang chạy — gửi thẳng vào pane",
+  "chat.jumpLatest": "↓ {n} dòng mới",
+  "chat.jumpLatest.none": "↓ Về cuối",
   "composer.readOnly": "Phiên chỉ đọc (`scope: read`) — không đổi kích thước hay tiêu điểm của terminal.",
   "composer.paused": "Tạm dừng nhập cho tới khi phiên được đồng bộ",
   "composer.deliveryMode": "Cách gửi nhập liệu",

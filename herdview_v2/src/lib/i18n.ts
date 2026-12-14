@@ -453,6 +453,8 @@ const EN = {
   "composer.sendShortcut.enter": "Enter",
   "composer.sendShortcut.modEnter": "Ctrl+Enter",
   "composer.agentRunning": "{agent} is running — this is typed into the pane",
+  "chat.jumpLatest": "↓ {n} new lines",
+  "chat.jumpLatest.none": "↓ Jump to latest",
   "composer.readOnly": "Read-only session (`scope: read`) — terminal size and focus stay untouched.",
   "composer.paused": "Input paused until the session is synchronized",
   "composer.deliveryMode": "Input delivery mode",
