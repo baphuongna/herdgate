@@ -303,6 +303,18 @@ try {
   await openPaneTool(page, "Files…");
   await page.until((sel) => !!document.querySelector(sel), "files tool", 8000, id(F.tool));
 
+  // 14/12/2026: from kit-first's token restore (368e9220) until e3f46b85 the tool slot lost its z-index and the
+  // terminal painted over it: every job below still passed on the DOM while the shots were blank. The pointer is
+  // the proof: at three points of the tool's own box, what is on top belongs to the tool.
+  await job("F0 the Files tool is what the pointer meets over its own box (nothing paints over it)", async () => {
+    const onTop = await page.eval((sel) => {
+      const el = document.querySelector(sel); const r = el.getBoundingClientRect();
+      const points = [[0.5, 0.5], [0.2, 0.2], [0.8, 0.8]].map(([fx, fy]) => [r.left + r.width * fx, r.top + r.height * fy]);
+      return points.map(([x, y]) => el.contains(document.elementFromPoint(x, y)));
+    }, id(F.tool));
+    assert.deepEqual(onTop, [true, true, true], "the Files tool is on top over its own area");
+  });
+
   await job("F1 browse, filter and sort", async () => {
     await page.until((sel) => document.querySelectorAll(sel).length >= 3, "root rows", 8000, id(F.row));
     const names = () => page.eval((sel) => [...document.querySelectorAll(sel)].map((el) => el.dataset.key), id(F.row));

@@ -25,8 +25,9 @@ try {
   await p.goto(`${app.url}/`);
   await delay(800);
   await p.eval(() => { localStorage.setItem("herdview.pref.s8.guideDone", "true"); localStorage.setItem("herdview.pref.s8.tipsDone", "true"); });
+  const before = app.hc.attachOpens.length;
   await p.goto(`${app.url}/`);
-  for (const end = Date.now() + 12000; app.hc.attachOpens.length === 0;) { assert.ok(Date.now() < end, "the native terminal attached"); await delay(50); }
+  for (const end = Date.now() + 12000; app.hc.attachOpens.length <= before;) { assert.ok(Date.now() < end, "the native terminal attached"); await delay(50); }
   await delay(500);
   const open = app.hc.attachOpens.at(-1);
   app.hc.streamOf(open.device, open.params.terminal)?.push(bytesOf("\x1b[?2004h\x1b[33mREADY\x1b[0m\r\n$ "));

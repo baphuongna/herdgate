@@ -14,12 +14,14 @@ import { TESTID } from "../../../scripts/testids.ts";
 import { useBoardRows } from "@/components/agents/useBoardRows";
 import { toast } from "@/components/kit";
 import { AgentSidePanel, isAgentPane } from "@/components/workbench/AgentSidePanel";
-import { useBackLayer, THEME_KEY, themeOf } from "@/lib/client/back-layers";
-import { useHost, useSession } from "@/lib/client/hosts";
-import { getPref, setPref } from "@/lib/client/prefs";
+import { useBackLayer, THEME_KEY, themeOf, paneLink } from "@/lib/client/back-layers";
+import { hosts, useHost, useSession, type HostId } from "@/lib/client/hosts";
+import { WAKE_LOCK_PREF } from "@/lib/client/input-mode";
+import { getPref, setPref, subscribePrefs } from "@/lib/client/prefs";
 import { usePhone } from "@/lib/client/use-phone";
 import { useSessionGuard } from "@/lib/client/use-session-guard";
 import { useUsableHeight } from "@/lib/client/use-usable-height";
+import { holdWakeLock, interactionClock, wakeWanted } from "@/lib/client/wake-lock";
 import { useLang, useT } from "@/lib/i18n";
 import {
   AppShell,
@@ -33,12 +35,14 @@ import {
   TranslateIcon,
 } from "@/screens/app-shell";
 import { useSubagents } from "@/ui/agents/useSubagents";
+import { useNotifier } from "@/ui/useNotifier";
 import { langSettled, langSettledOnServer, subscribeLangReady } from "@/ui/route/lang-ready";
 import { switchLang } from "@/ui/settings/lang-switch";
 import { paintChrome, usePrefState } from "@/ui/settings/shared";
 import { AwayNotice } from "./AwayNotice";
 import { afterLayerClosed } from "./after-layer";
 import { DeepLinkChooser } from "./DeepLinkChooser";
+import { ExpiryBanner } from "./ExpiryBanner";
 import { NewDialog } from "./NewDialog";
 import { ShellChromeContext, type ShellChromeValue } from "./shell-chrome";
 import { ShellSidebarContent, ShellSidebarFooter } from "./ShellSidebar";
@@ -217,6 +221,48 @@ export function ShellFrame({ children }: { children: ReactNode }) {
   useUsableHeight(frameRef, phone);
   // Ticket 14: an expired operator session sends the tab to the sign-in page.
   useSessionGuard();
+  // Ticket 19: deliver fleet alerts (OS notifications + chime respecting quiet hours and mute prefs).
+  const openNotifiedPane = useCallback((key: string) => {
+    session.select(key);
+    router.push(`/w${paneLink({ host: session.id, key })}`);
+  }, [router, session]);
+  const openNotifiedPaneAt = useCallback((hostId: HostId, key: string) => {
+    const target = hosts.get(hostId);
+    if (!target) return;
+    if (hosts.active.id !== hostId) hosts.setActive(hostId);
+    target.select(key);
+    router.push(`/w${paneLink({ host: hostId, key })}`);
+  }, [router]);
+  useNotifier({ chimeHere: current !== "/needs-you", onOpenPane: openNotifiedPane, onOpenPaneAt: openNotifiedPaneAt });
+  // Ticket 19: hold a screen wake lock while actively using a Workbench terminal (releases after 5 min idle).
+  useEffect(() => {
+    if (current !== "/w") return;
+    const clock = interactionClock();
+    const note = (): void => clock.note();
+    note();
+    window.addEventListener("pointerdown", note, { passive: true });
+    window.addEventListener("keydown", note, { passive: true });
+    const onVisibleChange = (listener: () => void): (() => void) => {
+      document.addEventListener("visibilitychange", listener);
+      return () => document.removeEventListener("visibilitychange", listener);
+    };
+    const onWantedChange = (listener: () => void): (() => void) => {
+      const offClock = clock.subscribe(listener);
+      const offPrefs = subscribePrefs(listener);
+      return () => { offClock(); offPrefs(); };
+    };
+    const release = holdWakeLock(
+      onVisibleChange,
+      () => document.visibilityState === "visible" && wakeWanted(clock.last(), Date.now(), getPref<boolean>(WAKE_LOCK_PREF, true)),
+      globalThis.navigator?.wakeLock,
+      onWantedChange,
+    );
+    return () => {
+      window.removeEventListener("pointerdown", note);
+      window.removeEventListener("keydown", note);
+      release();
+    };
+  }, [current]);
   const waitingCount = useMemo(
     () => board.entries.filter((entry) => entry.waiting && entry.openable).length,
     [board.entries],
@@ -231,6 +277,7 @@ export function ShellFrame({ children }: { children: ReactNode }) {
         data-waiting={waitingCount}
         className="flex h-[var(--hv-usable-height,100dvh)] min-h-0 flex-col bg-(--aui-page) text-(--aui-text)"
       >
+        {ready && <ExpiryBanner />}
         <div className="min-h-0 flex-1">
           <AppShell
             layout="flat"

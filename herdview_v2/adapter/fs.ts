@@ -15,9 +15,9 @@
  *   (Herdr không liệt kê worktree) · fs_not_found · fs_not_file · fs_not_dir · fs_too_large ·
  *   fs_binary (không phải văn bản UTF-8) · fs_conflict · fs_exists · fs_failed.
  */
-import { readdir, readFile, realpath, stat, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readdir, readFile, realpath, rename as fsRename, rm, stat, writeFile } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
-import { FsParamError, MAX_FS_ENTRIES, MAX_FS_FILE_BYTES, parseFsCall, touchesGitDir, type FsCall, type FsEntry } from "../src/lib/protocol/fs.ts";
+import { FsParamError, MAX_FS_ENTRIES, MAX_FS_FILE_BYTES, parseFsCall, touchesGitDir, type FsCall, type FsEntry, type FsSearchHit } from "../src/lib/protocol/fs.ts";
 import { worktreeRows } from "./git.ts";
 import { AdapterError } from "./types.ts";
 
@@ -43,6 +43,8 @@ function mapFsError(error: unknown): AdapterError {
     case "EPERM": return new AdapterError("fs_forbidden", "The host user cannot open that");
     case "EISDIR": return new AdapterError("fs_not_file", "That is a folder, not a file");
     case "ENOTDIR": return new AdapterError("fs_not_dir", "That is not a folder");
+    case "EEXIST": return new AdapterError("fs_exists", "That file or folder already exists");
+    case "ENOTEMPTY": return new AdapterError("fs_not_empty", "That folder is not empty");
     default: return new AdapterError("fs_failed", "The file operation failed");
   }
 }
@@ -130,6 +132,136 @@ async function write(root: string, call: Extract<FsCall, { method: "fs.write" }>
   return { size: info.size, mtimeMs: info.mtimeMs };
 }
 
+const SKIP_SEARCH_DIRS = new Set([".git", "node_modules", ".next", "dist", "build", "target", ".turbo"]);
+const MAX_SEARCH_VISITED = 4_000;
+const MAX_SEARCH_CONTENT_BYTES = 256 * 1024;
+
+/** Walk up until an existing parent is found, verify it stays inside realRoot (and not inside .git). */
+async function locateAllowNestedNew(root: string, rel: string): Promise<string> {
+  const realRoot = await realpath(root);
+  const candidate = resolve(realRoot, rel);
+  let probe = candidate;
+  const tail: string[] = [];
+  while (true) {
+    try {
+      const existing = await realpath(probe);
+      const finalPath = tail.length === 0 ? existing : join(existing, ...tail.reverse());
+      if (!isInside(realRoot, finalPath) || touchesGitDir(relative(realRoot, finalPath))) {
+        throw new AdapterError("fs_forbidden", "That path leaves the worktree");
+      }
+      return finalPath;
+    } catch (error) {
+      if (errnoOf(error) !== "ENOENT") throw error;
+      const parent = dirname(probe);
+      if (parent === probe) throw new AdapterError("fs_forbidden", "That path leaves the worktree");
+      tail.push(basename(probe));
+      probe = parent;
+    }
+  }
+}
+
+async function mkdirAt(root: string, dir: string) {
+  const real = await locateAllowNestedNew(root, dir);
+  const existing = await lstat(real).catch((error: unknown) => {
+    if (errnoOf(error) === "ENOENT") return null;
+    throw error;
+  });
+  if (existing) throw new AdapterError("fs_exists", "A file or folder with that name already exists");
+  await mkdir(real, { recursive: true });
+  return { ok: true as const };
+}
+
+async function renameAt(root: string, from: string, to: string) {
+  const realFrom = await locate(root, from, true);
+  const realTo = await locateAllowNestedNew(root, to);
+  if (realFrom === await realpath(root)) throw new AdapterError("fs_forbidden", "Cannot rename the worktree root");
+  const existing = await lstat(realTo).catch((error: unknown) => {
+    if (errnoOf(error) === "ENOENT") return null;
+    throw error;
+  });
+  if (existing) throw new AdapterError("fs_exists", "A file or folder with that name already exists");
+  await mkdir(dirname(realTo), { recursive: true });
+  await fsRename(realFrom, realTo);
+  return { ok: true as const };
+}
+
+async function deleteAt(root: string, target: string, recursive: boolean) {
+  const realRoot = await realpath(root);
+  const rawTarget = resolve(realRoot, target);
+  // Check lstat first so deleting a symlink removes the link (inside worktree) rather than following it out.
+  const parentReal = await realpath(dirname(rawTarget));
+  const safePath = join(parentReal, basename(rawTarget));
+  if (!isInside(realRoot, safePath) || safePath === realRoot || touchesGitDir(relative(realRoot, safePath))) {
+    throw new AdapterError("fs_forbidden", "That path leaves the worktree");
+  }
+  const info = await lstat(safePath);
+  if (info.isDirectory() && !recursive) {
+    const inside = await readdir(safePath);
+    if (inside.length > 0) throw new AdapterError("fs_not_empty", "That folder is not empty");
+  }
+  await rm(safePath, { recursive, force: false });
+  return { ok: true as const };
+}
+
+async function searchAt(root: string, query: string, content: boolean, limit: number) {
+  const realRoot = await realpath(root);
+  const needle = query.toLowerCase();
+  const hits: FsSearchHit[] = [];
+  let visited = 0;
+  let truncated = false;
+  const queue: string[] = [""];
+
+  while (queue.length > 0 && hits.length < limit) {
+    const relDir = queue.shift()!;
+    const absDir = relDir === "" ? realRoot : join(realRoot, relDir);
+    let entries;
+    try {
+      entries = await readdir(absDir, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const entry of entries) {
+      if (hits.length >= limit) { truncated = true; break; }
+      if (entry.isSymbolicLink()) continue;
+      if (entry.isDirectory() && SKIP_SEARCH_DIRS.has(entry.name)) continue;
+      if (++visited > MAX_SEARCH_VISITED) { truncated = true; break; }
+      const rel = relDir === "" ? entry.name : `${relDir}/${entry.name}`;
+      if (touchesGitDir(rel)) continue;
+      if (entry.isDirectory()) {
+        if (!content && rel.toLowerCase().includes(needle)) {
+          hits.push({ file: rel, kind: "dir" });
+        }
+        queue.push(rel);
+        continue;
+      }
+      if (!entry.isFile()) continue;
+      if (!content) {
+        if (rel.toLowerCase().includes(needle)) hits.push({ file: rel, kind: "file" });
+        continue;
+      }
+      const absFile = join(realRoot, rel);
+      try {
+        const info = await stat(absFile);
+        if (info.size > MAX_SEARCH_CONTENT_BYTES) continue;
+        const bytes = await readFile(absFile);
+        if (bytes.includes(0)) continue;
+        const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+        const lines = text.split(/\r?\n/);
+        for (let i = 0; i < lines.length; i++) {
+          if (lines[i]!.toLowerCase().includes(needle)) {
+            hits.push({ file: rel, kind: "file", line: i + 1, snippet: lines[i]!.trim().slice(0, 180) });
+            break;
+          }
+        }
+      } catch {
+        continue;
+      }
+    }
+    if (truncated) break;
+  }
+  return { hits, truncated };
+}
+
 export function createFs({ listWorktrees, now = Date.now, log = () => {} }: FsOptions) {
   let cached: { at: number; paths: string[] } | null = null;
   async function worktrees(): Promise<string[]> {
@@ -162,6 +294,10 @@ export function createFs({ listWorktrees, now = Date.now, log = () => {} }: FsOp
           case "fs.list": return await list(root, call.dir);
           case "fs.read": return await read(root, call.file);
           case "fs.write": return await write(root, call);
+          case "fs.mkdir": return await mkdirAt(root, call.dir);
+          case "fs.rename": return await renameAt(root, call.from, call.to);
+          case "fs.delete": return await deleteAt(root, call.target, call.recursive);
+          case "fs.search": return await searchAt(root, call.query, call.content, call.limit);
         }
       } catch (error) {
         const mapped = mapFsError(error);

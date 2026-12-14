@@ -256,19 +256,21 @@ const text = (value: unknown): string | undefined => (typeof value === "string" 
  */
 export function worktreesFrom(result: unknown): WorktreeRef[] {
   const root = record(result);
+  // Herdr 0.9.5 puts repo_key / repo_name / repo_root on `source`, not on each row inside `worktrees`.
+  const source = record(root?.["source"]);
   const rows = Array.isArray(result) ? result : Array.isArray(root?.["worktrees"]) ? root!["worktrees"] as unknown[] : [];
   const out: WorktreeRef[] = [];
   for (const row of rows) {
     const item = record(row);
     const path = item && text(item["path"]);
     if (!item || !path) continue;
-    const repoRoot = text(item["repo_root"]) ?? path;
+    const repoRoot = text(item["repo_root"]) ?? text(source?.["repo_root"]) ?? path;
     out.push({
       path,
       label: text(item["label"]) ?? path,
       branch: text(item["branch"]) ?? null,
-      repoKey: text(item["repo_key"]) ?? repoRoot,
-      repoName: text(item["repo_name"]) ?? repoRoot.split(/[\\/]/).filter(Boolean).at(-1) ?? repoRoot,
+      repoKey: text(item["repo_key"]) ?? text(source?.["repo_key"]) ?? repoRoot,
+      repoName: text(item["repo_name"]) ?? text(source?.["repo_name"]) ?? repoRoot.split(/[\\/]/).filter(Boolean).at(-1) ?? repoRoot,
       isLinked: item["is_linked_worktree"] === true,
       workspaceId: text(item["open_workspace_id"]) ?? null,
     });

@@ -304,6 +304,19 @@ test("S5 worktrees: rows are read defensively and grouped by repository, without
   assert.equal(branchOf("w3", rows), null);
   assert.deepEqual(worktreesFrom({ unexpected: 1 }), []);
   assert.deepEqual(worktreesFrom(null), []);
+  // Herdr 0.9.5 puts repo_key/repo_name/repo_root on `source`, not on each worktree row.
+  const herdr095 = worktreesFrom({
+    type: "worktree_list",
+    source: { repo_key: "/src/repo/.git", repo_name: "repo", repo_root: "/src/repo" },
+    worktrees: [
+      { path: "/src/repo", label: "repo", branch: "main", is_linked_worktree: false, open_workspace_id: "w1" },
+      { path: "/src/wt-a", label: "repo", branch: "wt/a", is_linked_worktree: true, open_workspace_id: "w2" },
+    ],
+  });
+  assert.deepEqual(herdr095.map((r) => [r.repoKey, r.repoName, r.isLinked]), [
+    ["/src/repo/.git", "repo", false],
+    ["/src/repo/.git", "repo", true],
+  ]);
 });
 
 // ---- E17: the runtime gate, per method, with the schema's own names ----

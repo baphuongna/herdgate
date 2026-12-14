@@ -95,6 +95,10 @@ export const TESTID = {
     phoneKeyboard: "workbench-phone-keyboard",
     phoneInputBar: "workbench-phone-input-bar",
     quickKey: "workbench-quick-key",
+    /** Ticket 19: jump to bottom in terminal scrollback, and Chat view inline tools toggle. */
+    jumpBottom: "workbench-jump-bottom",
+    chatToolsToggle: "workbench-chat-tools-toggle",
+    chatToolsBar: "workbench-chat-tools-bar",
   },
   /** Ticket 06: the Machines screen. Rows carry `data-kind`, `data-health` and `data-key` beside the testid. */
   machines: {
@@ -249,6 +253,9 @@ export const TESTID = {
     activityMilestonesBtn: "activity-milestones-btn",
     activityTrendsBtn: "activity-trends-btn",
     activityBack: "activity-back",
+    activityLoopBtn: "activity-loop-btn",
+    activityWorthBtn: "activity-worth-btn",
+    worth: "insights-worth",
   },
   git: {
     tool: "git-tool",
@@ -277,8 +284,18 @@ export const TESTID = {
     branchDelete: "git-branch-delete",
     branchName: "git-branch-name",
     branchCreate: "git-branch-create",
+    branchMerge: "git-branch-merge",
+    stashes: "git-stashes",
+    stashMessage: "git-stash-message",
+    stashPush: "git-stash-push",
+    stashRow: "git-stash-row",
+    stashApply: "git-stash-apply",
+    stashPop: "git-stash-pop",
+    stashDrop: "git-stash-drop",
     worktrees: "git-worktrees",
     worktreeRow: "git-worktree-row",
+    worktreeRemove: "git-worktree-remove",
+    worktreeCreate: "git-worktree-create",
     remote: "git-remote",
     syncLine: "git-sync-line",
     fetch: "git-fetch",
@@ -309,10 +326,17 @@ export const TESTID = {
     overwrite: "files-overwrite",
     discard: "files-discard",
     newFile: "files-new",
+    newFolder: "files-new-folder",
     newName: "files-new-name",
     create: "files-create",
     problem: "files-problem",
     readOnly: "files-read-only",
+    rowRename: "files-row-rename",
+    rowDelete: "files-row-delete",
+    searchInput: "files-search-input",
+    searchResults: "files-search-results",
+    editorFind: "files-editor-find",
+    editorTabs: "files-editor-tabs",
   },
   settings: {
     layer: "settings-layer",
@@ -349,6 +373,9 @@ export const TESTID = {
     screen: "settings-screen",
     chatDefault: "settings-chat-default",
     desktopKeyBar: "settings-desktop-key-bar",
+    wakeLock: "settings-wake-lock",
+    kbChange: "settings-kb-change",
+    kbReset: "settings-kb-reset",
   },
   // Ticket 11: shell chrome and the Explorer. Append-only.
   shell: {
@@ -396,6 +423,10 @@ export const TESTID = {
     sidebarToggle: "shell-sidebar-toggle",
     drawerBadge: "shell-drawer-badge",
     secondaryNav: "shell-secondary-nav",
+    expiry: "shell-expiry",
+    expiryLogout: "shell-expiry-logout",
+    /** Ticket 21: two-host split. */
+    splitTwoHosts: "shell-split-two-hosts",
   },
   explorer: {
     panel: "explorer-panel",
@@ -420,6 +451,9 @@ export const TESTID = {
     herdr: "explorer-herdr",
     herdrRow: "explorer-herdr-row",
     pinned: "explorer-pinned",
+    actionClose: "explorer-action-close",
+    rowMenu: "explorer-row-menu",
+    filter: "explorer-filter",
   },
   catalog: {
     screen: "catalog-screen",
@@ -503,6 +537,24 @@ export const TESTID = {
     needsChoice: "agents-needs-choice",
     runningHeader: "agents-running-header",
     runningRow: "agents-running-row",
+    /** Ticket 19: subagent run timeline, worker screen read, and review detail dialog. */
+    timeline: "agents-timeline",
+    timelineRow: "agents-timeline-row",
+    timelineMore: "agents-timeline-more",
+    subRead: "agents-sub-read",
+    reviewDetail: "agents-review-detail",
+    /** Ticket 21: agent control from the web — results, verdict, verify, diff/log, recall, delegate (`forget`/`retire` stay parent-Pi-only). */
+    subResults: "agents-sub-results",
+    subVerify: "agents-sub-verify",
+    subDiff: "agents-sub-diff",
+    subLog: "agents-sub-log",
+    subRecall: "agents-sub-recall",
+    delegateOpen: "agents-delegate-open",
+    delegateDialog: "agents-delegate-dialog",
+    delegateSubmit: "agents-delegate-submit",
+    laneFilter: "agents-lane-filter",
+    doneCard: "agents-done-card",
+    doneRow: "agents-done-row",
   },
   /** Ticket 12: the rename dialog (a pane from the pane menu; a pane, tab or space from the Explorer's row actions). */
   rename: {

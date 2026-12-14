@@ -19,27 +19,32 @@ import { createTargetAllowed } from "@/lib/client/create-target";
 import { defaultKind, type NewKind } from "@/lib/client/new-defaults";
 import { useT, type MessageKey } from "@/lib/i18n";
 
-const KIND_LABEL: Readonly<Record<NewKind, MessageKey>> = {
+type DialogKind = NewKind | "worktree";
+
+const KIND_LABEL: Readonly<Record<DialogKind, MessageKey>> = {
   space: "shell.new.space",
   tab: "shell.new.tab",
   pane: "shell.new.pane",
+  worktree: "shell.new.worktree",
   terminal: "shell.new.terminal",
 };
 
 const message = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 type NewView = "workbench" | "agents" | "machines" | "insights" | "catalog";
-const NEW_KINDS = ["space", "tab", "pane", "terminal"] as const;
+const NEW_KINDS = ["space", "tab", "pane", "worktree", "terminal"] as const;
 
 interface CreateInput {
-  readonly kind: NewKind;
+  readonly kind: DialogKind;
   readonly name: string;
   readonly dir: string;
+  readonly branch: string;
+  readonly base: string;
 }
 
 /** Gọi đúng lệnh tạo của máy theo loại đã chọn; ném lỗi có chữ khi thiếu tab/pane để tạo trên đó. */
 async function createOnHost(host: HostSession, input: CreateInput, t: (key: MessageKey) => string): Promise<void> {
-  const { kind, name, dir } = input;
+  const { kind, name, dir, branch, base } = input;
   const state = host.state;
   const focused = state.selected ? host.terminal(state.selected) : null;
   if (kind === "space") return void (await host.createTuiWorkspace({ ...(name ? { label: name } : {}), ...(dir ? { cwd: dir } : {}) }));
@@ -52,6 +57,15 @@ async function createOnHost(host: HostSession, input: CreateInput, t: (key: Mess
     if (!focused) throw new Error(t("status.noPane"));
     return void (await host.splitTuiPane(focused, "right"));
   }
+  if (kind === "worktree") {
+    await host.createTuiWorktree({
+      ...(name ? { label: name } : {}),
+      ...(branch ? { branch } : {}),
+      ...(base ? { base } : {}),
+      ...(dir ? { cwd: dir } : focused?.workspaceId ? { workspaceId: focused.workspaceId } : {}),
+    });
+    return;
+  }
   await host.createHcTerminal({ ...(name ? { name } : {}), ...(dir ? { cwd: dir } : {}) });
 }
 
@@ -62,13 +76,16 @@ function useNewDialogForm(open: boolean, view: NewView, onClose: () => void) {
   const state = host.state;
   // Máy đang hiện lúc hộp thoại mở: submit chỉ được tới đúng máy này.
   const openedHost = useRef(host.id);
-  const [kind, setKind] = useState<NewKind>("tab");
+  const [kind, setKind] = useState<DialogKind>("tab");
   const [label, setLabel] = useState("");
   const [cwd, setCwd] = useState("");
+  const [branch, setBranch] = useState("");
+  const [base, setBase] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const focused = state.selected ? host.terminal(state.selected) : null;
+  const tuiOnline = state.hello?.backends.some((backend) => backend.backend === "tui" && backend.online) === true;
   const hcOnline = state.hello?.backends.some((backend) => backend.backend === "hc" && backend.online) === true;
   const canSplit = focused?.backend === "tui" && host.canAct;
 
@@ -76,25 +93,25 @@ function useNewDialogForm(open: boolean, view: NewView, onClose: () => void) {
     if (!open) return;
     openedHost.current = host.id;
     setKind(defaultKind({ view, spaces: state.workspaces.length, canSplit, hcOnline }));
-    setLabel(""); setCwd(""); setError(null); setBusy(false);
+    setLabel(""); setCwd(""); setBranch(""); setBase(""); setError(null); setBusy(false);
     // Chỉ tính lại khi hộp thoại mở: các giá trị khác đổi theo thời gian không được làm đổi loại đang chọn.
   }, [open]);
 
-  const kinds = NEW_KINDS.filter((item) => (item !== "pane" || canSplit) && (item !== "terminal" || hcOnline));
+  const kinds = NEW_KINDS.filter((item) => (item !== "pane" || canSplit) && (item !== "worktree" || (tuiOnline && host.canAct)) && (item !== "terminal" || hcOnline));
 
   const submit = async (): Promise<void> => {
     if (!createTargetAllowed(openedHost.current, host.id, state.status, host.canAct)) { setError(t("explorer.creationStale")); return; }
     setBusy(true);
     setError(null);
     try {
-      await createOnHost(host, { kind, name: label.trim(), dir: cwd.trim() }, t);
+      await createOnHost(host, { kind, name: label.trim(), dir: cwd.trim(), branch: branch.trim(), base: base.trim() }, t);
       onClose();
     } catch (failure) {
       setError(message(failure));
       setBusy(false);
     }
   };
-  return { kind, setKind, label, setLabel, cwd, setCwd, busy, error, kinds, submit };
+  return { kind, setKind, label, setLabel, cwd, setCwd, branch, setBranch, base, setBase, busy, error, kinds, submit };
 }
 
 export function NewDialog({ open, view, onClose }: { open: boolean; view: NewView; onClose: () => void }) {
@@ -119,8 +136,15 @@ export function NewDialog({ open, view, onClose }: { open: boolean; view: NewVie
       )}
     >
       <div className="flex flex-col gap-3 text-sm">
-        <SegmentedControl<NewKind> aria-label={t("palette.new")} size="sm" options={form.kinds.map((value) => ({ value, label: t(KIND_LABEL[value]) }))} value={kind} onChange={form.setKind} />
-        {kind !== "pane" ? (
+        <SegmentedControl<DialogKind> aria-label={t("palette.new")} size="sm" options={form.kinds.map((value) => ({ value, label: t(KIND_LABEL[value]) }))} value={kind} onChange={form.setKind} />
+        {kind === "worktree" ? (
+          <>
+            <TextField label={t("shell.new.branch")} value={form.branch} disabled={busy} onChange={(event: { target: { value: string } }) => form.setBranch(event.target.value)} />
+            <TextField label={t("shell.new.baseBranch")} optional value={form.base} disabled={busy} onChange={(event: { target: { value: string } }) => form.setBase(event.target.value)} />
+            <TextField label={t("shell.new.name")} optional value={form.label} disabled={busy} onChange={(event: { target: { value: string } }) => form.setLabel(event.target.value)} />
+            <TextField label={t("shell.new.cwd")} optional value={form.cwd} disabled={busy} onChange={(event: { target: { value: string } }) => form.setCwd(event.target.value)} />
+          </>
+        ) : kind !== "pane" ? (
           <>
             <TextField label={t("shell.new.name")} optional value={form.label} disabled={busy} onChange={(event: { target: { value: string } }) => form.setLabel(event.target.value)} />
             <TextField label={t("shell.new.cwd")} optional value={form.cwd} disabled={busy} onChange={(event: { target: { value: string } }) => form.setCwd(event.target.value)} />

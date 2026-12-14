@@ -17,8 +17,8 @@ import { isAbsolute, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import {
-  parseSubagentCall, toReviewPage, stripControls, SubagentParamError, toRunTrace, toSubagent, toSubagentHandoffs, toSubagentHistory, toSubagentList, toSubagentReport, toSubagentScreen,
-  type SubagentCall,
+  parseSubagentCall, toReviewPage, stripControls, SubagentParamError, toRunTrace, toSubagent, toSubagentDelegated, toSubagentDone, toSubagentHandoffs, toSubagentHistory, toSubagentList, toSubagentRecall, toSubagentReply, toSubagentReport, toSubagentResults, toSubagentScreen, toSubagentView,
+  type DelegateParent, type SubagentCall,
 } from "../src/lib/protocol/subagents.ts";
 import { AdapterError } from "./types.ts";
 
@@ -40,6 +40,15 @@ interface PluginControl {
   reviewIndex?(options?: { cursor?: string; limit?: number }): Promise<unknown>;
   /** O9-5 (Agents ≥ 0.13): chỉ mục mốc của host — cùng luật: vắng thì nói thiếu, không trả trang rỗng. */
   milestoneIndex?(): unknown;
+  /** Ticket 21 (Batch 3): các lệnh cha Pi — vắng ở bundle cũ thì `subagents_unavailable`. */
+  start?(mode: string, text: string, options?: Record<string, unknown>): Promise<unknown>;
+  results?(options?: { all?: boolean; verify?: boolean; worker?: string; request?: string }): Promise<unknown>;
+  reply?(ref: string, requestId?: string, options?: { full?: boolean }): Promise<unknown>;
+  recall?(ref: string, options?: Record<string, unknown>): Promise<unknown>;
+  verdict?(ref: string, value: string, options?: { requestId?: string }): Promise<unknown>;
+  view?(command: string, ref: string, options?: { stat?: boolean; base?: string; n?: number }): Promise<unknown>;
+  verify?(ref: string, command?: string[], options?: { attach?: string; request?: string }): Promise<unknown>;
+  forget?(ref: string, options?: { requestId?: string; note?: string; dryRun?: boolean }): Promise<unknown>;
 }
 interface PluginStore { close(): void }
 export interface PluginModules {
@@ -118,6 +127,7 @@ export function pluginEnv(base: NodeJS.ProcessEnv, socketPath: string, herdrBin?
 /** Một lệnh đã kiểm tham số → lời gọi plugin → kết quả đã lọc. */
 async function dispatch(control: PluginControl, call: SubagentCall): Promise<unknown> {
   const done = (result: unknown) => ({ ok: !(isRecord(result) && result["ok"] === false), worker: isRecord(result) ? toSubagent(result["worker"]) : null });
+  const missing = (what: string): AdapterError => new AdapterError("subagents_unavailable", `The installed Herdgate Agents plugin has no ${what} yet: install the new bundle (herdgate agents install)`);
   switch (call.method) {
     case "agents.list": return toSubagentList(await control.status());
     case "agents.report": return toSubagentReport(await control.report(call.id, call.requestId));
@@ -138,15 +148,60 @@ async function dispatch(control: PluginControl, call: SubagentCall): Promise<unk
     case "agents.close": return done(await control.run("close", call.id, undefined, { yes: call.yes }));
     case "agents.hold": return done(await control.run("hold", call.id, undefined, { args: call.mode === "until" ? ["until", call.until] : [call.mode] }));
     case "agents.unhold": return done(await control.run("unhold", call.id));
+    case "agents.results": {
+      if (typeof control.results !== "function") throw missing("results");
+      return toSubagentResults(await control.results({ all: call.all, verify: call.verify, ...(call.id ? { worker: call.id } : {}) }));
+    }
+    case "agents.reply": {
+      if (typeof control.reply !== "function") throw missing("reply");
+      return toSubagentReply(await control.reply(call.id, call.requestId, { full: call.full }));
+    }
+    case "agents.recall": {
+      if (typeof control.recall !== "function") throw missing("recall");
+      const { mode, ...rest } = call;
+      return toSubagentRecall(await control.recall(call.id, { mode, ...rest }));
+    }
+    case "agents.view": {
+      if (typeof control.view !== "function") throw missing("diff/log");
+      return toSubagentView(await control.view(call.view, call.id, { stat: call.stat, ...(call.base ? { base: call.base } : {}), ...(call.n ? { n: call.n } : {}) }), call.view);
+    }
+    case "agents.verdict": {
+      if (typeof control.verdict !== "function") throw missing("verdict");
+      return toSubagentDone(await control.verdict(call.id, `${call.decision} — ${call.note}`, { ...(call.requestId ? { requestId: call.requestId } : {}) }));
+    }
+    case "agents.forget": {
+      if (typeof control.forget !== "function") throw missing("forget");
+      return toSubagentDone(await control.forget(call.id, { ...(call.requestId ? { requestId: call.requestId } : {}), ...(call.note ? { note: call.note } : {}), dryRun: call.dryRun }));
+    }
+    case "agents.retire": return toSubagentDone(await control.run("retire", call.id, call.requestId));
+    case "agents.verify": {
+      if (typeof control.verify !== "function") throw missing("verify");
+      return toSubagentDone(await control.verify(call.id, call.command ?? [], { ...(call.attach ? { attach: call.attach } : {}), ...(call.requestId ? { request: call.requestId } : {}) }));
+    }
+    case "agents.delegate": {
+      if (typeof control.start !== "function") throw missing("start");
+      return toSubagentDelegated(await control.start(call.mode, call.text, {
+        ...(call.model ? { model: call.model } : {}), ...(call.thinking ? { thinking: call.thinking } : {}),
+        ...(call.branch ? { branch: call.branch } : {}), ...(call.base ? { base: call.base } : {}),
+        ...(call.setup ? { setup: call.setup } : {}), ...(call.space ? { space: true } : {}), ...(call.keep ? { keep: true } : {}),
+      }));
+    }
   }
 }
+
+/** `selection` của controller: pane cha của `agents.delegate` (4 id Herdr), còn `{}` cho mọi lệnh khác (toàn máy, như panel người vận hành). */
+const selectionOf = (call: SubagentCall): Record<string, unknown> => {
+  if (call.method !== "agents.delegate") return {};
+  const parent: DelegateParent = call.parent;
+  return { pane: parent.pane, workspace: parent.workspace, terminal: parent.terminal, tab: parent.tab };
+};
 
 export function createSubagents({ socketPath, herdrBin, env = process.env, load = loadInstalledPlugin, log = () => {} }: SubagentsOptions) {
   // Một lời gọi một lúc: registry là SQLite có khóa riêng, nhưng mỗi lời gọi còn chạy vài lệnh
   // `herdr`; xếp hàng giữ tải nhẹ khi nhiều thiết bị cùng mở màn Subagents.
   let queue: Promise<unknown> = Promise.resolve();
   /** Nạp bản plugin đang bật, mở registry, chạy `use`, rồi đóng — phần chung của mọi lệnh. */
-  async function withControl<T>(use: (control: PluginControl) => T | Promise<T>): Promise<T> {
+  async function withControl<T>(use: (control: PluginControl) => T | Promise<T>, selection: Record<string, unknown> = {}): Promise<T> {
     if (!socketPath) throw new AdapterError("subagents_unavailable", "No Herdr TUI socket");
     const scoped = pluginEnv(env, socketPath, herdrBin);
     const plugin = await load(scoped);
@@ -160,12 +215,12 @@ export function createSubagents({ socketPath, herdrBin, env = process.env, load 
     }
     const store = new plugin.Store(plugin.databasePath(dirs.state));
     try {
-      return await use(plugin.controller(herdr, store, dirs, {}));
+      return await use(plugin.controller(herdr, store, dirs, selection));
     } finally {
       store.close();
     }
   }
-  const run = (call: SubagentCall): Promise<unknown> => withControl((control) => dispatch(control, call));
+  const run = (call: SubagentCall): Promise<unknown> => withControl((control) => dispatch(control, call), selectionOf(call));
   /** Xếp hàng một lượt đọc và biến lỗi lạ thành câu từ chối có code, như `call`. */
   async function queued<T>(what: string, run: () => Promise<T>): Promise<T> {
     const next = queue.then(run);

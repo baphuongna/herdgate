@@ -94,4 +94,29 @@ describe("fs adapter", () => {
     await assert.rejects(fs().call("fs.write", { path: repo, file: "src/new.ts", text: "m\n" }), code("fs_exists"));
     await assert.rejects(fs().call("fs.write", { path: repo, file: "missing/dir.ts", text: "m\n" }), code("fs_not_found"));
   });
+
+  test("mkdir, rename, delete, and search respect worktree and .git boundaries", async () => {
+    await fs().call("fs.mkdir", { path: repo, dir: "nested/sub" });
+    await assert.rejects(fs().call("fs.mkdir", { path: repo, dir: "nested/sub" }), code("fs_exists"));
+    await assert.rejects(fs().call("fs.mkdir", { path: repo, dir: "../escape" }), /dir must/);
+    await assert.rejects(fs().call("fs.mkdir", { path: repo, dir: ".git/sub" }), /dir must/);
+
+    await fs().call("fs.write", { path: repo, file: "nested/sub/findme.ts", text: "const uniqueNeedle = 42;\n" });
+    const byName = (await fs().call("fs.search", { path: repo, query: "findme", content: false })) as { hits: Array<{ file: string; kind: string }> };
+    assert.ok(byName.hits.some((h) => h.file === "nested/sub/findme.ts" && h.kind === "file"));
+
+    const byContent = (await fs().call("fs.search", { path: repo, query: "uniqueneedle", content: true })) as { hits: Array<{ file: string; line?: number; snippet?: string }> };
+    assert.equal(byContent.hits.length, 1);
+    assert.equal(byContent.hits[0]!.file, "nested/sub/findme.ts");
+    assert.equal(byContent.hits[0]!.line, 1);
+
+    await fs().call("fs.rename", { path: repo, from: "nested/sub/findme.ts", to: "nested/sub/renamed.ts" });
+    assert.equal(readFileSync(join(repo, "nested/sub/renamed.ts"), "utf8"), "const uniqueNeedle = 42;\n");
+    await assert.rejects(fs().call("fs.rename", { path: repo, from: "nested/sub/renamed.ts", to: "README.md" }), code("fs_exists"));
+
+    // Non-empty directory refuses non-recursive delete, succeeds when recursive: true.
+    await assert.rejects(fs().call("fs.delete", { path: repo, target: "nested" }), code("fs_not_empty"));
+    await fs().call("fs.delete", { path: repo, target: "nested", recursive: true });
+    await assert.rejects(fs().call("fs.read", { path: repo, file: "nested/sub/renamed.ts" }), code("fs_not_found"));
+  });
 });

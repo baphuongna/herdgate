@@ -70,7 +70,9 @@ describe("parseSubagentCall", () => {
   });
 
   test("unknown methods are refused", () => {
-    assert.throws(() => parseSubagentCall("agents.retire", { id: "3f2a" }), SubagentParamError);
+    // `agents.retire` became a real method in ticket 21; a name the protocol never had is still refused.
+    assert.throws(() => parseSubagentCall("agents.restore", { id: "3f2a91c1" }), SubagentParamError);
+    assert.throws(() => parseSubagentCall("agents.gc", {}), SubagentParamError);
   });
 });
 

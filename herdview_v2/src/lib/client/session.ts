@@ -1288,17 +1288,19 @@ export class Session {
     return this.rpc("tui", "worktree.list", {});
   }
 
-  async createTuiWorktree(options: { label?: string; branch?: string; base?: string; path?: string; workspaceId?: string }): Promise<void> {
+  async createTuiWorktree(options: { label?: string; branch?: string; base?: string; cwd?: string; path?: string; workspaceId?: string; select?: boolean }): Promise<void> {
     const generation = this.#tuiGeneration();
     const label = options.label?.trim();
     const branch = options.branch?.trim();
     const base = options.base?.trim();
+    const cwd = options.cwd?.trim();
     const path = options.path?.trim();
     const result = await this.rpc("tui", "worktree.create", {
       focus: false,
       ...(label ? { label } : {}),
       ...(branch ? { branch } : {}),
       ...(base ? { base } : {}),
+      ...(cwd ? { cwd } : {}),
       ...(path ? { path } : {}),
       ...(options.workspaceId ? { workspace_id: options.workspaceId } : {}),
     });
@@ -1308,7 +1310,7 @@ export class Session {
     await this.#refreshBackend("tui");
     const root = record && typeof record["root_pane"] === "object" ? record["root_pane"] as Record<string, unknown> : null;
     const paneId = typeof root?.["pane_id"] === "string" ? root["pane_id"] as string : undefined;
-    if (generation === this.#generation && paneId && this.terminal(`tui:${paneId}`)) this.select(`tui:${paneId}`);
+    if (options.select !== false && generation === this.#generation && paneId && this.terminal(`tui:${paneId}`)) this.select(`tui:${paneId}`);
     else if (generation === this.#generation && workspaceId) this.#log(`worktree created (${workspaceId})`);
   }
 

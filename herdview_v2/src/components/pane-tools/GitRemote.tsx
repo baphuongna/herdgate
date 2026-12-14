@@ -121,7 +121,16 @@ export function GitRemote({ ctx }: { ctx: GitCtx }) {
           {(list) => list.length === 0
             ? <p className="text-sm text-(--aui-muted)">{t("git.pr.empty")}</p>
             : <ul data-testid={TESTID.git.prList} className="divide-y divide-(--aui-border) text-sm">{list.map((pr) => (
-              <li key={pr.number} data-testid={TESTID.git.prRow} data-key={String(pr.number)} data-kind="pr" data-health={pr.state} className="py-1.5">#{pr.number} {pr.title}{pr.draft ? ` (${t("git.pr.draft")})` : ""} · {pr.branch}</li>
+              <li key={pr.number} data-testid={TESTID.git.prRow} data-key={String(pr.number)} data-kind="pr" data-health={pr.state} className="flex flex-wrap items-center gap-2 py-1.5">
+                <span className="min-w-0 flex-1 truncate">
+                  #{pr.number} {pr.title}{pr.draft ? ` (${t("git.pr.draft")})` : ""} · {pr.branch}
+                </span>
+                {pr.url && /^https?:\/\//i.test(pr.url) ? (
+                  <a href={pr.url} target="_blank" rel="noopener noreferrer" className="text-xs text-(--aui-accent) underline underline-offset-2">
+                    {t("git.pr.open")}
+                  </a>
+                ) : null}
+              </li>
             ))}</ul>}
         </LoadGate>
         <NewPrForm ctx={ctx} form={form} />

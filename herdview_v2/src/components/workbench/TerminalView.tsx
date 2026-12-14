@@ -18,7 +18,7 @@
 import { Badge } from "@tavrix/components/badge";
 import { Button } from "@tavrix/components/button";
 import { TextField } from "@tavrix/components/text-field";
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { TESTID } from "../../../scripts/testids.ts";
 import { isFindShortcut, type FindResults, type TerminalFinder } from "@/lib/client/find-keys";
 import { useSession } from "@/lib/client/hosts";
@@ -124,10 +124,34 @@ interface TerminalBodyProps {
   mount: TerminalMount;
 }
 
-/** The padded box xterm mounts in, with the selection copy button and the ended bar over it. */
+/** Watches xterm's scroll viewport so a Jump-to-bottom button appears when scrolled into history. */
+function useScrollBottom(box: RefObject<HTMLDivElement | null>, mounts: number, view: TerminalMount["view"]) {
+  const [scrolledUp, setScrolledUp] = useState(false);
+  useEffect(() => {
+    const vp = box.current?.querySelector<HTMLElement>(".xterm-viewport");
+    if (!vp) { setScrolledUp(false); return; }
+    const sync = (): void => {
+      const gap = vp.scrollHeight - vp.scrollTop - vp.clientHeight;
+      setScrolledUp(gap > 64);
+    };
+    sync();
+    vp.addEventListener("scroll", sync, { passive: true });
+    return () => vp.removeEventListener("scroll", sync);
+  }, [box, mounts]);
+  const jumpBottom = (): void => {
+    const vp = box.current?.querySelector<HTMLElement>(".xterm-viewport");
+    if (vp) vp.scrollTop = vp.scrollHeight;
+    setScrolledUp(false);
+    view.current?.focus();
+  };
+  return { scrolledUp, jumpBottom };
+}
+
+/** The padded box xterm mounts in, with the selection copy button, jump-to-bottom and the ended bar over it. */
 function TerminalBody({ box, backend, mount }: TerminalBodyProps) {
   const { t } = useT();
   const { copyNote, copySelection } = useCopySelection(mount.view);
+  const { scrolledUp, jumpBottom } = useScrollBottom(box, mount.mounts, mount.view);
   return (
     <div className="relative min-h-0 flex-1">
       <div className="h-full overflow-hidden px-1.5 py-1">
@@ -136,6 +160,18 @@ function TerminalBody({ box, backend, mount }: TerminalBodyProps) {
       {mount.selected && (
         <Button type="button" size="sm" variant="secondary" className="absolute right-2 top-2" onClick={() => void copySelection()}>
           {copyNote ?? t("pane.copySelection")}
+        </Button>
+      )}
+      {scrolledUp && !mount.ended && (
+        <Button
+          type="button"
+          size="sm"
+          variant="secondary"
+          data-testid={TESTID.workbench.jumpBottom}
+          className="absolute right-2 bottom-2"
+          onClick={jumpBottom}
+        >
+          {t("pane.jumpBottom")}
         </Button>
       )}
       {mount.ended && <EndedBar reason={mount.ended} onReopen={mount.reopen} />}
@@ -147,9 +183,14 @@ export function TerminalView({ terminal, meta, autoFocus, onFocused, onLive, onH
   const { t } = useT();
   const { hello } = useSession();
   const box = useRef<HTMLDivElement>(null);
-  const mount = useTerminalMount(box, { terminal, meta, autoFocus, onFocused, onLive, onHandle });
+  const openFindRef = useRef<() => void>(() => {});
+  const wrapHandle = useCallback((handle: TerminalHandle | null) => {
+    onHandle?.(handle ? { ...handle, openFind: () => openFindRef.current() } : null);
+  }, [onHandle]);
+  const mount = useTerminalMount(box, { terminal, meta, autoFocus, onFocused, onLive, onHandle: wrapHandle });
   const { finder } = mount;
   const { findOpen, openFind, closeFind, query, setQuery } = useFindToggle(mount);
+  openFindRef.current = openFind;
   usePinchFont(box, mount.view);
   useEffect(() => () => finder?.clear(), [finder]);
   const readOnly = hello?.scope !== undefined && hello.scope !== "act";

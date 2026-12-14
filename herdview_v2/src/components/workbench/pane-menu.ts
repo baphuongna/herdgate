@@ -13,9 +13,14 @@ export interface PaneMenuInput {
   terminal: Terminal;
   canAct: boolean;
   zoomed: boolean;
+  canSwap?: boolean;
   telexOn: boolean;
   split(direction: "right" | "down"): void;
   zoom(): void;
+  swapNext?(): void;
+  openFind?(): void;
+  /** Ticket 21: open a pane of another machine beside this one (a view action; never disabled by scope). */
+  openTwoHosts?(): void;
   openTool(tool: PaneTool): void;
   openReading(): void;
   toggleTelex(): void;
@@ -32,6 +37,9 @@ export function paneMenuItems(input: PaneMenuInput): DropdownMenuItem[] {
     { label: t("pane.splitRight"), disabled: noNative, onSelect: () => input.split("right") },
     { label: t("pane.splitDown"), disabled: noNative, onSelect: () => input.split("down") },
     { label: input.zoomed ? t("pane.unzoom") : t("pane.zoom"), disabled: noNative, onSelect: input.zoom },
+    ...(input.swapNext ? [{ label: t("pane.swapNext"), disabled: noNative || !input.canSwap, onSelect: input.swapNext }] : []),
+    ...(input.openFind ? [{ label: t("pane.find"), onSelect: input.openFind }] : []),
+    ...(input.openTwoHosts ? [{ label: t("split.twoHosts"), onSelect: input.openTwoHosts }] : []),
     { label: t("git.open"), disabled: noCwd, onSelect: () => input.openTool("git") },
     { label: t("files.open"), disabled: noCwd, onSelect: () => input.openTool("files") },
     { label: t("rt.title"), onSelect: input.openReading },
