@@ -1,0 +1,60 @@
+# 11 — UX rubric for herdview, applied to Chat, Settings and Needs you
+
+**Status:** needs-triage. **Wave:** 3. **Blocked by:** 01, 09. **Blocks:** –. **Type:** research + fixes.
+
+From Orca's rubric (`orca/docs/styleguide/ux-review-rubric.md:11-32`) and UX rules (`orca/docs/STYLEGUIDE.md:81-88`),
+Paseo's copy (`paseo/docs/design.md:192-212`), states (`:214-236`) and space budgets (`:180`, `:186`).
+Decisions L1, L9, L10. Spec: [04-spec.md §4](../04-spec.md).
+
+## Today (measured on `537b26f8`)
+
+- herdview has a look law (K8: tokens, sizes, icons, motion) and a kit law (K1–K5); it has **no written UX
+  rubric** a review can read (`docs/specs/2026-12-12-herdview-v2-kit-first/README.md`, the K table; the
+  tickets' "Open" sections note findings one at a time — e.g. ticket 17's "the phone chip row ends in a fade;
+  the last chip is cut").
+- Layout budgets: the shell's drawers at ≤ 900 px (app-shell fork), the right panel 280–460 px
+  (`components/workbench/RightSidePanel.tsx:4-5`), the settings column 760 px in a 1 080 px frame (ticket 17).
+  No table records the centre minimum, the composer's compact width, or the phone boundaries per region.
+- Copy: EN + VI in one commit is enforced (`test/i18n-leak.test.ts`); no rule checks trailing periods,
+  title-case buttons, or in-flight labels.
+
+## Target
+
+1. **`05-ux-rubric.md`** beside this spec's files: Orca's 18 judging points re-worded for a terminal-centred
+   dev tool, each with (a) the rule in one line, (b) the herdview file(s) that must satisfy it, (c) how to
+   check it in a review (a shot, a measurement, a grep). Points, in the rubric's order: progressive
+   disclosure; action hierarchy; click count; default focus and Enter / Esc; keyboard navigation (the
+   palette); shortcut labels (kbd only for real bindings — `components/kit/KeyBar.tsx`,
+   `lib/client/key-bindings.ts`); alignment to the rails; copy quality (L10); settings subtext (one line);
+   dialog size; empty and error states (the kit `EmptyState` + one action; `frame_too_large` as the test case);
+   external links (the setup guide); affordance; density; cards; side-by-side; animation and reduced motion
+   (`prefers-reduced-motion`: 1 file today — `grep` it, name it); SSH latency (the TUI backend's remote
+   panes: disable at once, show loading after 200 ms).
+2. **Layout budgets table** filled in [04-spec §4](../04-spec.md#4-layout-budgets-to-measure-in-ticket-11-and-record-here):
+   measure at 1440 / 1024 / 768 / 390 the left sidebar width, the right bar's width and when it becomes a
+   drawer, the centre's minimum before the key bar wraps, the composer's tools-bar wrap width, the settings
+   column and gutters, the page headers' heights. Today → Target per row; where a page disagrees with its
+   budget, a ticket.
+3. **Apply once**: review Chat (the composer and the transcript), Settings (the page and the layer) and
+   Needs you against the rubric on shots at 1440 and 390, dark and light; write the findings as a numbered
+   list in `05-ux-rubric.md` § Findings with the shot and the element named; the top three per screen become
+   tickets (numbered after 12) or are fixed in this ticket when they are one line each.
+4. **Copy pass** over the strings the three screens show (`herdview_v2/src/lib/i18n.ts`, `i18n.vi.ts`):
+   sentence case; no trailing period on labels and single-clause hints; imperative buttons; in-flight
+   "Saving…"; result verbs only after a result. `test/i18n-leak.test.ts` (or a new `i18n-copy.test.ts`) flags
+   a label ending in "." and a Title Case button in EN (VI is checked by eye: Vietnamese has no case rule).
+
+## Acceptance
+
+- [ ] `05-ux-rubric.md` exists with 18 rules, each naming a file and a check.
+- [ ] The budgets table has Today → Target for ≥ 7 rows, measured (the probe script kept under
+      `herdview_v2/test/ui/_probe-budgets.mjs`).
+- [ ] Findings: ≥ 10 named across the three screens, each with the shot file; the three per screen that are
+      not fixed here are tickets or `wontfix` with a reason.
+- [ ] The copy test runs in `npm test` and passes after the pass (count the strings changed in Comments).
+- [ ] `npm test` green.
+
+## Open
+
+- Whether the rubric should become a lint (Orca enforces its chat type scale with `ast-grep`) — after the
+  findings show which rule drifts most.

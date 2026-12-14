@@ -1,0 +1,68 @@
+# 08 — One page frame for Needs you, Machines and Activity; right-bar counts and per-view visibility
+
+**Status:** needs-triage. **Wave:** 3. **Blocked by:** 07. **Blocks:** –.
+
+From Orca's rail page (`orca/src/renderer/src/components/rail-page/RailPage.tsx:7-22`: a flush surface with a
+52 px header band, an optional 42 px toolbar band, an optional notice band and the page's own body; narrow is a
+container query only; one gutter variable; scrollers never padded), its right sidebar's **counts** and
+**per-view visibility** (`right-sidebar/activity-bar/right-sidebar-default-activity-items.ts:60-62`,
+`visibility/right-sidebar-visibility.ts`), and its left column that never remounts the list
+(`app-shell/chrome/AppShellLeftColumn.tsx:11-21`). Spec: [04-spec.md §3.3, §6](../04-spec.md).
+
+## Today (measured on `537b26f8`, `herdview_v2/src/`)
+
+- Right sidebar tabs: `"agent" | "files" | "git"` (`lib/client/workbench-dock.ts:11`); the host is 280–460 px
+  on desktop, a drawer on the phone (`components/workbench/RightSidePanel.tsx:4-5`). No counts on the tabs;
+  the bar opens on every workbench state alike.
+- Needs you (`components/agents/NeedsYouScreen.tsx`, 510 lines), Machines (`components/machines/MachinesScreen.tsx`)
+  and Activity (`components/insights/ActivityScreen.tsx`) each compose their own header / toolbar / body.
+- Whether the sidebar's tree survives a route change has not been measured (`components/shell/ShellSidebar.tsx`
+  sits in the `AppShell` fork, `components/shell/ShellFrame.tsx`, 405 lines).
+
+## Target
+
+1. **Measure first** (recorded in Comments before any change): with a mount counter in a test build (or
+   `data-mount-count` written from a `useEffect`), go Workbench → Needs you → Machines → Activity → Workbench
+   at 1440 and 390: does the tree (and its scroll position, open spaces, the filter text) remount? Record the
+   header / toolbar / body heights of the three pages and their gutters.
+2. `components/kit/PageFrame.tsx` ([04-spec §3.3](../04-spec.md)): `header` (title; `back` on the phone; actions;
+   48 px phone / 52 px desktop), `toolbar` (42 px; `SearchField`, `SortButton`, `FilterButton` from the fork),
+   `notice` (one line; kit `badge` + text + one action), `body` (the page's own scroller). `--page-gutter`
+   24 / 16 px; scrollers carry no padding; rows pad themselves. Built from the fork's exports — K2a import, not
+   a new primitive (K4 header comment names `app-shell`'s `SectionHead` as the reference).
+3. The three pages move onto `PageFrame` without losing a job: Needs you (header: counts from ticket 07; body:
+   waiting cards, finished cards, running), Machines (header: "Add machine"; toolbar: tabs All / Online /
+   Offline, search, sort; body: rows), Activity (toolbar: range; body: the existing cards). Their current
+   heights and gutters are recorded before, the frame's after.
+4. **Right bar**: a count on each tab — Git: changed files (`git.status` is already read by the Changes tab;
+   reuse its store, read when the bar is open), Agent: waiting count (07); Files: none. Shown as the kit
+   `badge`, hidden at 0. **Per-view visibility**: the bar's toggle is hidden on the pages where none of the
+   three has content (Needs you, Machines, Activity, Settings); on the workbench it is always available.
+5. If (1) shows a remount: give the sidebar body a keyed slot in the fork so a route change keeps it mounted
+   (the Orca rule), and prove it with the counter (0 remounts across the same walk).
+6. `data-testid`: `pageFrame.header`, `pageFrame.toolbar`, `pageFrame.notice`; `rightbar.tab.agent|files|git`
+   with `data-count`.
+
+## Rules it must keep
+
+- K1: the frame follows the fork's `app-shell` exports; K5: kit-usage counts stay on the right side (the three
+  pages **lose** hand-written header lines).
+- The phone: Needs you and Machines keep their ticket-10 shapes; the frame's phone header is the 48 px one.
+- L9: counts arrive late → the badge's box is reserved (`min-width`) so the tab does not shift.
+
+## Acceptance
+
+- [ ] Measurements table in Comments: before / after heights of header, toolbar, body and gutter for the three
+      pages at 1440 and 390; the mount counts before / after.
+- [ ] `test/page-frame.test.ts` (jsdom): the bands render in order; a missing `toolbar` collapses its band;
+      `--page-gutter` is the only horizontal padding on bands; the `notice` band takes one action.
+- [ ] `tools` / `agents` / `insights-screen` suites stay green (every job still reachable).
+- [ ] `shell` suite, new step: the Git tab shows the changed-files badge on the fixture repo; on Needs you the
+      right-bar toggle is absent; back on the workbench it is present.
+- [ ] Shots at 1440 and 390, dark / light, for the three pages; eye-checked against the before shots.
+- [ ] `npm test` green; kit-usage PASSED (the three views' `maxLines` may go **down**; raise nothing).
+
+## Open
+
+- Whether the page header should hold the needs-you **popover** (07's list of who waits) on every page or only
+  on the workbench — the owner's call after seeing the shots.
