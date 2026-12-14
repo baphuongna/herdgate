@@ -104,3 +104,11 @@ and honest stop reasons (`agent-stream/chat-find/model.ts:4-21`). Spec: [04-spec
   `composer-fixture` green on build `8OGD8KqQBPZkpV5LXI6Wn`; 0 shared 8-word runs against the orca/paseo docs (the
   paseo outline / find sources are not in the local source-refs; the docs are). Not run: the full `verify.mjs` and the
   `--real` suites — both await the merge.
+- 2026-12-14 — **full verify at `44a8d07c` with `--real`** (`node scripts/verify.mjs --out /tmp/hv-learn-01-05-full
+  --real`, 1 140 s, report sha256:989dd3016828…): 42 pass, 0 fail, 1 timeout, 0 skipped — the four real-fixture suites
+  included (terminal-real, terminal-native, insights-real, terminal-pi). The one timeout is `s6c-machines`: its log
+  holds only "Firefox BiDi did not start" (the browser's launch, before any step) and the process then sat out its
+  900 s; run alone on the same build (`node test/ui/s6c-machines-firefox.mjs /tmp/hv-learn-01-05-full/build/web`) it is
+  `s6c-machines ok` in 11 s. A second full run with `--at 44a8d07c` failed in its own build lane ("Could not find the
+  Next.js package" from a detached checkout with linked node_modules) — a harness limit, recorded; the clean full run
+  is repeated in-tree at the learn-07 commit.
