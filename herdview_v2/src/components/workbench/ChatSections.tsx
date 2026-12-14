@@ -3,23 +3,19 @@
 /*
  * The chat sheet's sections (split out of `ChatSheet.tsx`, markup and test ids unchanged): Outcome, Composer, Replies,
  * Roles and @ mention, Peek, New session, Agent manifests. Each is a small component over the one `ChatState`; every
- * insert goes into the draft and never sends. Base: button, text-area. Kit: none.
+ * insert goes into the draft and never sends. learn-01: the draft field is the shared `ChatDraftField` (the composer
+ * mode table decides font, growth and the Enter rule). Base: button, text-area. Kit: none.
  */
 import { Button } from "@tavrix/components/button";
-import { TextArea } from "@tavrix/components/text-area";
 import type { ReactNode, RefObject } from "react";
 import { TESTID } from "../../../scripts/testids.ts";
-import { KEY_SPECS } from "@/lib/client/keys";
+import { composerModePresentation, type ComposerModeContext } from "@/lib/client/composer-mode";
 import { insertIntoDraft, readQuickReplies } from "@/lib/client/s7-prefs";
 import { useT } from "@/lib/i18n";
 import type { Terminal, TerminalMeta } from "@/lib/model";
 import { AttachButton, DictationButton, MentionSection, OutcomeRow, RolesSection, useQueuedCount } from "./ComposerExtras";
-import type { ChatMode, ChatState } from "./use-chat-state";
-
-const SECRET_MASK_MAX = 120;
-const DRAFT_MAX_BYTES = 32 * 1024;
-const KEY_PLACEHOLDER_COUNT = 4;
-const MODES: readonly ChatMode[] = ["shell", "agent", "key"];
+import { CHAT_MODE_ORDER, ChatDraftField, chatModeLabel, useComposerModeContext } from "./ChatDraftField";
+import type { ChatState } from "./use-chat-state";
 
 const sectionClass = "grid gap-1.5 border-b border-(--aui-border) pb-3 last:border-0";
 const headingClass = "m-0 text-xs font-medium text-(--aui-muted)";
@@ -48,51 +44,17 @@ export function OutcomeSection({ terminal, live }: { terminal: Terminal; live: b
 
 function ModeButtons({ chat, native, agentName }: { chat: ChatState; native: boolean; agentName: string | undefined }) {
   const { t } = useT();
-  const label = (value: ChatMode): string => (value === "shell" ? t("composer.shellText")
-    : value === "agent" ? t("composer.agentMode", { name: agentName ?? t("composer.agentFallback") }) : t("composer.keyboard"));
   return (
     <div role="group" aria-label={t("composer.deliveryMode")} className="flex flex-wrap gap-1">
-      {MODES.map((value) => (
+      {CHAT_MODE_ORDER.map((value) => (
         <Button
           key={value} type="button" size="sm" variant={chat.mode === value ? "primary" : "secondary"}
           aria-pressed={chat.mode === value} disabled={value === "agent" && !native}
           data-testid={TESTID.workbench.composerMode} data-mode={value} onClick={() => chat.setMode(value)}
         >
-          {label(value)}
+          {chatModeLabel(t, value, agentName)}
         </Button>
       ))}
-    </div>
-  );
-}
-
-function DraftField({ chat, paneName, field }: { chat: ChatState; paneName: string; field: RefObject<HTMLTextAreaElement | null> }) {
-  const { t } = useT();
-  const { secret, draft, mode } = chat;
-  const placeholder = secret ? t("composer.secretPlaceholder")
-    : mode === "key" ? Object.keys(KEY_SPECS).slice(0, KEY_PLACEHOLDER_COUNT).join(" ") : t("composer.write", { pane: paneName });
-  return (
-    <div className="relative" data-on={secret || undefined}>
-      <TextArea
-        ref={field} aria-label={t("composer.terminalInput")} placeholder={placeholder} value={draft}
-        minRows={2} maxRows={8} maxLength={DRAFT_MAX_BYTES}
-        style={secret ? { color: "transparent", caretColor: "var(--aui-ink)" } : undefined}
-        autoComplete={secret ? "off" : undefined} spellCheck={mode === "agent" && !secret}
-        data-testid={TESTID.workbench.composerDraft}
-        onChange={(event) => chat.setDraft(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing || event.keyCode === 229) return;
-          event.preventDefault();
-          void chat.send(true);
-        }}
-      />
-      {secret && draft && (
-        <span
-          aria-hidden="true" data-testid={TESTID.workbench.secretMask}
-          className="pointer-events-none absolute inset-0 flex items-start overflow-hidden whitespace-nowrap px-3 py-2 font-mono text-sm text-(--aui-ink)"
-        >
-          {"•".repeat(Math.min(draft.length, SECRET_MASK_MAX))}
-        </span>
-      )}
     </div>
   );
 }
@@ -118,15 +80,16 @@ function ComposerTools({ chat, terminal }: { chat: ChatState; terminal: Terminal
   );
 }
 
-function SendRow({ chat, native }: { chat: ChatState; native: boolean }) {
+function SendRow({ chat, ctx }: { chat: ChatState; ctx: ComposerModeContext }) {
   const { t } = useT();
+  const presentation = composerModePresentation(chat.mode, ctx);
   const cannotSend = chat.busy || chat.blockedReason !== null || !chat.draft.trim();
   return (
     <div className="flex flex-wrap items-center gap-2">
       <Button type="button" size="sm" disabled={cannotSend} data-testid={TESTID.workbench.composerSend} onClick={() => void chat.send(true)}>
-        {chat.mode === "agent" ? t("composer.sendPrompt") : t("composer.send")}
+        {t(presentation.sendLabelKey)}
       </Button>
-      {native && chat.mode === "shell" && (
+      {presentation.showPasteOnly && (
         <Button
           type="button" size="sm" variant="secondary" disabled={cannotSend} title={t("composer.pasteOnlyTip")}
           data-testid={TESTID.workbench.composerPaste} onClick={() => void chat.send(false)}
@@ -143,13 +106,15 @@ export function ComposerSection({ chat, terminal, meta, field }: {
   chat: ChatState; terminal: Terminal; meta: TerminalMeta | undefined; field: RefObject<HTMLTextAreaElement | null>;
 }) {
   const { t } = useT();
+  const native = terminal.backend === "tui";
+  const ctx = useComposerModeContext(native);
   return (
     <section className={sectionClass} data-testid={TESTID.workbench.composer} aria-label={t("composer.region")}>
       <h3 className={headingClass}>{t("composer.controls")}</h3>
-      <ModeButtons chat={chat} native={terminal.backend === "tui"} agentName={meta?.agentName} />
-      <DraftField chat={chat} paneName={meta?.name ?? terminal.label} field={field} />
+      <ModeButtons chat={chat} native={native} agentName={meta?.agentName} />
+      <ChatDraftField chat={chat} paneName={meta?.name ?? terminal.label} field={field} ctx={ctx} testId={TESTID.workbench.composerDraft} />
       <ComposerTools chat={chat} terminal={terminal} />
-      <SendRow chat={chat} native={terminal.backend === "tui"} />
+      <SendRow chat={chat} ctx={ctx} />
       {chat.error && <p role="alert" className="m-0 text-xs text-(--aui-danger)">{chat.error}</p>}
     </section>
   );

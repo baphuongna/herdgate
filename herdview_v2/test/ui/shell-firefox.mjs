@@ -416,8 +416,8 @@ try {
     // Send a message from Chat view -> types into the pane
     const beforeWrites = sentWrites.length;
     await page.eval(() => {
-      const input = document.querySelector('[data-testid="workbench-chat-input"]');
-      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
+      const input = document.querySelector('[data-testid="workbench-chat-input"]'); // learn-01: the shared field is a textarea
+      const set = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), "value").set;
       set.call(input, "run the suite");
       input.dispatchEvent(new Event("input", { bubbles: true }));
     });

@@ -48,6 +48,7 @@ import {
   writeHistoryLines,
   writeLineHeight,
 } from "@/lib/client/read-options";
+import { SEND_SHORTCUT_PREF } from "@/lib/client/s7-prefs";
 import { NOTIFY_DEFAULTS, NOTIFY_KEYS, parseClock, permissionWord, SETTINGS_KEYS } from "@/lib/client/settings-data";
 import { useT } from "@/lib/i18n";
 import { errorText, usePrefsVersion, usePrefState, useSaved } from "@/ui/settings/shared";
@@ -55,6 +56,8 @@ import { Group, PrefSwitch, SettingBlockRow, SettingRow } from "./settings-ui.ts
 
 const CURSOR_STYLES = ["block", "bar", "underline"] as const;
 const LINE_HEIGHT_STEP = 0.1;
+/** learn-01: the Send shortcut choices, the order the segmented control shows them in. */
+const SEND_SHORTCUTS = ["enter", "mod-enter"] as const;
 
 function FontGroup() {
   const { t } = useT();
@@ -119,6 +122,8 @@ function FontGroup() {
 function BehaviourGroup() {
   const { t } = useT();
   const saved = useSaved();
+  const [storedShortcut, writeShortcut] = usePrefState<string>(SEND_SHORTCUT_PREF, "enter");
+  const sendShortcut = storedShortcut === "mod-enter" ? "mod-enter" : "enter";
   const [wakeSupported, setWakeSupported] = useState(false);
   useEffect(() => {
     let alive = true;
@@ -135,6 +140,20 @@ function BehaviourGroup() {
         what="settings.term.chatDefault"
         testId={TESTID.settings.chatDefault}
       />
+      <SettingRow label={t("composer.sendShortcut")} hint={t("composer.sendShortcut.hint")}>
+        <div data-testid={TESTID.settings.sendShortcut}>
+          <SegmentedControl
+            aria-label={t("composer.sendShortcut")}
+            size="sm"
+            value={sendShortcut}
+            onChange={(value) => {
+              writeShortcut(value === "mod-enter" ? "mod-enter" : "enter");
+              saved("composer.sendShortcut");
+            }}
+            options={SEND_SHORTCUTS.map((shortcut) => ({ value: shortcut, label: t(shortcut === "enter" ? "composer.sendShortcut.enter" : "composer.sendShortcut.modEnter") }))}
+          />
+        </div>
+      </SettingRow>
       <PrefSwitch
         prefKey={SETTINGS_KEYS.desktopKeyBar}
         fallback

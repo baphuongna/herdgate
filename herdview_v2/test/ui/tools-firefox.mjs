@@ -6,9 +6,10 @@
 //             G6 each failure names its cause.
 //  Files (6): F1 browse/filter/sort, F2 open and read, F3 breadcrumb and back, F4 copy path, F5 edit + Ctrl+S, unsaved marker,
 //             a lost race says so, nothing written on cancel, F6 a new file is refused when empty, invalid or taken.
-//  Settings (10): S1 search, S2 theme without a flash (first frame with light stored), S3 legacy #settings/<section>,
+//  Settings (11): S1 search, S2 theme without a flash (first frame with light stored), S3 legacy #settings/<section>,
 //             S4 language, S5 persistence across reload, S6 About shows the build version, S7 terminal options,
-//             S8 notifications and quiet hours, S9 machines + keyboard + replies, S10 data export/import/reset + diagnostics.
+//             S7b learn-01 Send shortcut (Ctrl+Enter) → the /w chat field, S8 notifications and quiet hours,
+//             S9 machines + keyboard + replies, S10 data export/import/reset + diagnostics.
 // Shots (1440x900 and 390x844, dark and light) go to tickets/09-shots/.
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -524,6 +525,48 @@ try {
     await page.eval((sel) => document.querySelector(`${sel} input[type="checkbox"], ${sel}`)?.click(), id(S.chatDefault));
     await page.eval((sel) => document.querySelector(`${sel} input[type="checkbox"], ${sel}`)?.click(), id(S.desktopKeyBar));
     await shot(page, "settings-terminal-1440-dark.png");
+    await closeSettings();
+  });
+
+  await job("S7b learn-01: Send shortcut Ctrl+Enter persists; the /w chat in Agent mode adds a line on Enter and sends on Ctrl+Enter, no reload", async () => {
+    const CHAT_INPUT = id(W.chatInput), SEND_MODE = id(W.sendMode);
+    await settings("#settings/terminal");
+    await page.eval((sel) => [...document.querySelectorAll(`${sel} button, ${sel} [role="radio"]`)].find((el) => /Ctrl\+Enter/.test(el.innerText))?.click(), id(S.sendShortcut));
+    await delay(300);
+    assert.equal(await prefOf(page, "s7.composer.sendShortcut"), JSON.stringify("mod-enter"), "the shortcut persisted");
+    await closeSettings();
+    // the Workbench chat view on the fake tui pane (Agent exists there); no reload between the setting and the field
+    await page.navigate(`${app.url}/w`);
+    await page.until((sel) => !!document.querySelector(sel), "chat toggle", 12000, id(W.viewChat));
+    await page.click(id(W.viewChat));
+    await page.until((sel) => !!document.querySelector(sel), "the chat field", 8000, CHAT_INPUT);
+    await page.click(SEND_MODE);
+    await page.until(() => !!document.querySelector('[role="menu"] [role="menuitemradio"]'), "the mode menu", 4000);
+    await page.textClick("Agent (prompt)", '[role="menuitemradio"]');
+    await page.until((sel) => document.querySelector(sel)?.dataset.mode === "agent", "agent mode", 4000, SEND_MODE);
+    const setDraft = (text) => page.eval((sel, value) => {
+      const el = document.querySelector(sel);
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(el, value);
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+      el.focus();
+      el.setSelectionRange(el.value.length, el.value.length);
+    }, CHAT_INPUT, text);
+    const value = () => page.eval((sel) => document.querySelector(sel).value, CHAT_INPUT);
+    const prompts = () => app.tui.rpcCalls.filter((call) => call.method === "agent.prompt");
+    await setDraft("first");
+    await page.key("\uE006"); // Enter
+    await delay(250);
+    assert.equal(await value(), "first\n", "Enter adds a line under the Ctrl+Enter shortcut");
+    assert.equal(prompts().length, 0, "Enter sent nothing");
+    await page.chord("\uE009", "\uE006"); // Ctrl+Enter
+    for (let waited = 0; prompts().length < 1 && waited < 6000; waited += 50) await delay(50);
+    assert.equal(prompts().length, 1, "Ctrl+Enter sent the prompt once");
+    assert.equal(prompts()[0].params.text, "first", "the line left as typed");
+    // back to Enter
+    await settings("#settings/terminal");
+    await page.eval((sel) => [...document.querySelectorAll(`${sel} button, ${sel} [role="radio"]`)].find((el) => el.innerText.trim() === "Enter")?.click(), id(S.sendShortcut));
+    await delay(300);
+    assert.equal(await prefOf(page, "s7.composer.sendShortcut"), JSON.stringify("enter"), "restored to Enter");
     await closeSettings();
   });
 

@@ -162,7 +162,8 @@ function SelectedPaneChatAndComposer({
   onSendKeys: (keys: string[]) => void;
   onFocusTerminal: () => void;
 }) {
-  const chat = useChatState(terminal);
+  // learn-01: the view's composer is this one state (draft per pane, mode, secret); a sent line is recorded for panes without a transcript.
+  const chat = useChatState(terminal, { onSent: onRecordSent });
   return (
     <>
       {viewMode === "chat" && (

@@ -35,10 +35,12 @@ test("a family reaches the declared keys it spells, and only those", () => {
   assert.deepEqual(declared.filter((key) => family!.test(key)), ["agents5.phase.working", "agents5.phase.blocked"]);
 });
 
-test("src/lib reaches 139 keys by plain match, of which 135 have a dotted name (the 06-copy.md figure) and 21 only via families", () => {
+// Re-measured at learn-01 (2026-12-14): the composer mode table (`src/lib/client/composer-mode.ts`) names three message
+// keys as table rows (`composer.send`, `composer.sendPrompt`, `composer.write`), so `src/lib` reaches 141, 137 dotted.
+test("src/lib reaches 141 keys by plain match, of which 137 have a dotted name (the 06-copy.md figure, +2 at learn-01) and 21 only via families", () => {
   const { reachable, familyOnly } = aliveKeys(lib, declaredKeys(dictionary));
-  assert.equal(reachable.length, 139);
+  assert.equal(reachable.length, 141);
   assert.deepEqual(reachable.filter((key) => !key.includes(".")).sort(), ["attach", "outcome", "replies", "unverified"]);
-  assert.equal(reachable.filter((key) => key.includes(".")).length, 135);
+  assert.equal(reachable.filter((key) => key.includes(".")).length, 137);
   assert.equal(familyOnly.length, 21);
 });

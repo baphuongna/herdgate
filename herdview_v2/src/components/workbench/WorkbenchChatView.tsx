@@ -8,6 +8,8 @@
  *     straight into the pane. Lines sent from here are recorded too, so a plain shell keeps a log.
  *   - When the host has no session file for the pane (a plain shell, an SSH machine, a read-only scope) the
  *     view says so and offers Peek screen + Back to Terminal rather than inventing messages.
+ *   - learn-01: the composer is the shared `ChatDraftField` over the pane's one `ChatState` (draft kept across
+ *     Terminal ⇄ Chat and pane switches, Shell / Agent / Key from the composer mode table, the Send shortcut pref).
  */
 import { Button } from "@tavrix/components/button";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -16,6 +18,7 @@ import { toast } from "@/components/kit";
 import { AgentMark, compactAge, paneToneOf } from "@/components/shell/AgentMark";
 import { useShellChrome } from "@/components/shell/shell-chrome";
 import { agentEntryOf } from "@/lib/client/agent-roster";
+import { composerModePresentation } from "@/lib/client/composer-mode";
 import { useHost, useSession } from "@/lib/client/hosts";
 import type { AnswerOption } from "@/lib/client/prompt-choices";
 import { insertIntoDraft, readQuickReplies } from "@/lib/client/s7-prefs";
@@ -26,6 +29,8 @@ import { Icon, PencilEdit02Icon, File01Icon, CommandLineIcon, MoreHorizontalIcon
 import { useSubagents } from "@/ui/agents/useSubagents";
 import { earlierRow } from "@/ui/chat/earlier-pages";
 import { AttachButton, DictationButton, MentionSection, RolesSection } from "./ComposerExtras";
+import { ChatDraftField, useComposerModeContext } from "./ChatDraftField";
+import { ComposerModeChip } from "./ComposerModeChip";
 import { MessageBubble, TranscriptList, useFollowBottom } from "./ChatTranscript";
 import type { ChatState } from "./use-chat-state";
 import { useTranscript } from "./use-transcript";
@@ -87,6 +92,7 @@ interface WorkbenchChatViewProps {
   readonly sinceMs?: number;
   readonly chat: ChatState;
   readonly sentMessages: readonly SentMessage[];
+  /** A numbered choice's key press, recorded for a pane without a transcript (text sends record themselves). */
   readonly onRecordSent: (text: string) => void;
   readonly onSwitchToTerminal: () => void;
 }
@@ -116,11 +122,12 @@ export function WorkbenchChatView({
     [subagents.load, terminal.id],
   );
   const toolEvents = usePaneToolEvents(matchedWorker, online, noFile);
-  const [draft, setDraft] = useState("");
-  const [sending, setSending] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
-  const [secret, setSecret] = useState(false);
   const entry = agentEntryOf(terminal, meta);
+  const agentName = meta?.agentName;
+  const ctx = useComposerModeContext(terminal.backend === "tui");
+  const presentation = composerModePresentation(chat.mode, ctx);
+  const sending = chat.busy;
   const tone = paneToneOf(terminal.status?.state, terminal.status?.state === "blocked");
   const waiting = terminal.status?.state === "blocked";
   const resolvedChoices = useWaitingChoices(terminal, online);
@@ -148,59 +155,46 @@ export function WorkbenchChatView({
     if (grew) el.scrollTop += el.scrollHeight - was.height;
   }, [allEntries.length, transcript.earlier.entries.length]);
 
-  const sendLine = async (text: string, submit = true): Promise<void> => {
-    const trimmed = text.replace(/\n+$/, "");
-    if (!trimmed.trim() || !canAct || sending) return;
-    setSending(true);
-    try {
-      await session.sendPromptOrText(terminal, trimmed, { asAgentPrompt: false, submit });
-      if (!secret) onRecordSent(trimmed);
-      setDraft("");
-    } catch (failure) {
-      toast({ tone: "danger", message: `${t("agents.replyFailed")}: ${errorText(failure)}` });
-    } finally {
-      setSending(false);
-    }
-  };
   const insertDraft = (text: string): void => {
-    setDraft((prev) => insertIntoDraft(prev, text));
+    chat.setDraft(insertIntoDraft(chat.draft, text));
     inputRef.current?.focus();
   };
   const slashMatches = useMemo(() => {
-    if (!draft.startsWith("/")) return [];
-    const q = draft.slice(1).trim().toLowerCase();
+    if (!chat.draft.startsWith("/")) return [];
+    const q = chat.draft.slice(1).trim().toLowerCase();
     return readQuickReplies().filter((item) => !q || item.toLowerCase().includes(q));
-  }, [draft]);
+  }, [chat.draft]);
+  // learn-01 B: while the agent works, the note under the field names it (O4: Send stays enabled).
+  const note = terminal.status?.state === "working"
+    ? t("composer.agentRunning", { agent: agentName ?? entry?.program ?? t("composer.agentFallback") })
+    : t("workbench.chatNote");
 
   const sendChoice = async (option: AnswerOption): Promise<void> => {
     if (!canAct || sending) return;
     if (option.kind === "quick") {
-      await sendLine(option.text);
+      await chat.send(true, option.text);
       return;
     }
-    setSending(true);
     try {
       await session.sendKeys(terminal, [option.key]);
       onRecordSent(`${option.key}. ${option.label}`);
     } catch (failure) {
       toast({ tone: "danger", message: `${t("agents.replyFailed")}: ${errorText(failure)}` });
-    } finally {
-      setSending(false);
     }
   };
 
   // Escape goes back to the terminal when the input is empty (as the sheet closes on Escape).
-  const inputRef = useRef<HTMLInputElement | null>(null);
+  const inputRef = useRef<HTMLTextAreaElement | null>(null);
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
-      if (event.key !== "Escape" || event.defaultPrevented || draft !== "") return;
+      if (event.key !== "Escape" || event.defaultPrevented || chat.draft !== "") return;
       if (document.activeElement !== inputRef.current) return;
       event.preventDefault();
       onSwitchToTerminal();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [draft, onSwitchToTerminal]);
+  }, [chat.draft, onSwitchToTerminal]);
 
   return (
     <div
@@ -359,7 +353,7 @@ export function WorkbenchChatView({
         {slashMatches.length > 0 ? (
           <div className="mb-1.5 flex flex-wrap gap-1">
             {slashMatches.map((item) => (
-              <Button key={item} type="button" size="sm" variant="secondary" onClick={() => { setDraft(item); inputRef.current?.focus(); }}>
+              <Button key={item} type="button" size="sm" variant="secondary" onClick={() => { chat.setDraft(item); inputRef.current?.focus(); }}>
                 {item}
               </Button>
             ))}
@@ -377,19 +371,20 @@ export function WorkbenchChatView({
                 type="button"
                 size="sm"
                 variant="secondary"
-                aria-pressed={secret}
+                aria-pressed={chat.secret}
                 disabled={!canAct || chat.blockedReason !== null}
-                onClick={() => setSecret((was) => !was)}
+                data-testid={TESTID.workbench.secretToggle}
+                onClick={() => chat.setSecret((was) => !was)}
               >
-                {secret ? t("composer.secretOn") : t("composer.secretOff")}
+                {chat.secret ? t("composer.secretOn") : t("composer.secretOff")}
               </Button>
-              {terminal.backend === "tui" ? (
+              {presentation.showPasteOnly ? (
                 <Button
                   type="button"
                   size="sm"
                   variant="secondary"
-                  disabled={!canAct || sending || draft.trim() === ""}
-                  onClick={() => void sendLine(draft, false)}
+                  disabled={!canAct || chat.busy || chat.draft.trim() === ""}
+                  onClick={() => void chat.send(false)}
                 >
                   {t("workbench.chatPaste")}
                 </Button>
@@ -411,22 +406,17 @@ export function WorkbenchChatView({
             </div>
           </div>
         ) : null}
+        {/* learn-01: one bordered row — the mode chip, the shared field (the kit box's ring off inside the row), the tools toggle, Send. */}
         <form
-          onSubmit={(event) => { event.preventDefault(); void sendLine(draft); }}
+          onSubmit={(event) => { event.preventDefault(); void chat.send(true); }}
           className={chrome.phone
-            ? "flex h-9 items-center gap-1.5 rounded-[9px] border border-(--aui-border-strong) bg-(--aui-surface) pl-2.5 pr-1"
-            : "flex h-10 items-center gap-2 rounded-[10px] border border-(--aui-border-strong) bg-(--aui-surface) pl-3 pr-1.5"}
+            ? "flex h-9 items-end gap-1.5 rounded-[9px] border border-(--aui-border-strong) bg-(--aui-surface) pl-1 pr-1"
+            : "flex min-h-10 items-end gap-2 rounded-[10px] border border-(--aui-border-strong) bg-(--aui-surface) py-0.5 pl-1.5 pr-1.5"}
         >
-          <input
-            ref={inputRef}
-            type={secret ? "password" : "text"}
-            value={draft}
-            disabled={!canAct || sending}
-            onChange={(event) => setDraft(event.target.value)}
-            data-testid={TESTID.workbench.chatInput}
-            aria-label={t("workbench.chatPlaceholder", { pane: paneTitle })}
-            placeholder={secret ? t("composer.secretPlaceholder") : (chat.blockedReason ?? t(chrome.phone ? "workbench.typeShort" : "workbench.chatPlaceholder", { pane: paneTitle }))}
-            className="min-w-0 flex-1 bg-transparent text-(length:--aui-text-13) text-(--aui-ink) placeholder:text-(--aui-placeholder) focus:outline-none disabled:opacity-55"
+          <ComposerModeChip chat={chat} native={terminal.backend === "tui"} agentName={agentName} compact={chrome.phone} className={chrome.phone ? "mb-[3px]" : "mb-[5px]"} />
+          <ChatDraftField
+            chat={chat} paneName={paneTitle} field={inputRef} ctx={ctx} testId={TESTID.workbench.chatInput} flat disabled={!canAct}
+            className="min-w-0 flex-1"
           />
           <button
             type="button"
@@ -435,7 +425,7 @@ export function WorkbenchChatView({
             aria-label={t("workbench.chatTools")}
             title={t("workbench.chatTools")}
             onClick={() => setToolsOpen((was) => !was)}
-            className={`grid size-7 shrink-0 place-items-center rounded-(--aui-radius-sm) transition-colors ${
+            className={`grid size-7 shrink-0 place-items-center rounded-(--aui-radius-sm) transition-colors ${chrome.phone ? "mb-[3px]" : "mb-[5px]"} ${
               toolsOpen ? "bg-(--aui-subtle) text-(--aui-ink)" : "text-(--aui-muted) hover:bg-(--aui-subtle) hover:text-(--aui-ink)"
             }`}
           >
@@ -443,15 +433,18 @@ export function WorkbenchChatView({
           </button>
           <button
             type="submit"
-            disabled={!canAct || sending || draft.trim() === ""}
+            disabled={!canAct || chat.busy || chat.draft.trim() === ""}
             data-testid={TESTID.workbench.chatSend}
-            className={`h-7 shrink-0 rounded-(--aui-radius) bg-(--aui-primary) text-(length:--aui-text-12) font-medium text-(--aui-on-primary) disabled:opacity-45 ${chrome.phone ? "px-2.5" : "px-3"}`}
+            className={`h-7 shrink-0 rounded-(--aui-radius) bg-(--aui-primary) text-(length:--aui-text-12) font-medium text-(--aui-on-primary) disabled:opacity-45 ${chrome.phone ? "mb-[3px] min-w-[72px] px-2.5" : "mb-[5px] min-w-[124px] px-3"}`}
           >
-            {chrome.phone ? t("workbench.sendToPane") : `${t("workbench.sendToPane")} ⏎`}
+            {chrome.phone ? t(presentation.sendLabelKey) : `${t(presentation.sendLabelKey)} ⏎`}
           </button>
         </form>
+        {chat.error ? (
+          <p role="alert" className="mt-1.5 mb-0 text-(length:--aui-text-12) text-(--aui-danger)">{chat.error}</p>
+        ) : null}
         {!chrome.phone ? (
-          <p className="mt-1.5 mb-0 text-(length:--aui-text-11) text-(--aui-muted)">{t("workbench.chatNote")}</p>
+          <p className="mt-1.5 mb-0 text-(length:--aui-text-11) text-(--aui-muted)">{note}</p>
         ) : null}
       </div>
     </div>

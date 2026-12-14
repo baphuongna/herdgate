@@ -81,6 +81,8 @@ export const TESTID = {
     chatImage: "workbench-chat-image",
     chatLightbox: "workbench-chat-lightbox",
     chatInput: "workbench-chat-input",
+    /** learn-01: the mode chip at the chat view's field (Shell / Agent / Key), with `data-mode`. */
+    sendMode: "workbench-send-mode",
     chatSend: "workbench-chat-send",
     inlineInput: "workbench-inline-input",
     inlineSend: "workbench-inline-send",
@@ -398,6 +400,8 @@ export const TESTID = {
     screen: "settings-screen",
     chatDefault: "settings-chat-default",
     desktopKeyBar: "settings-desktop-key-bar",
+    /** learn-01: Settings › Terminal › Send shortcut (Enter / Ctrl+Enter). */
+    sendShortcut: "settings-send-shortcut",
     wakeLock: "settings-wake-lock",
     kbChange: "settings-kb-change",
     kbReset: "settings-kb-reset",

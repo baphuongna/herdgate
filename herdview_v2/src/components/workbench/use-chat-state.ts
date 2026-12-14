@@ -6,13 +6,15 @@
  * and the new session. `run` is the one gate: nothing is sent while busy or while a read scope / unsynced session blocks it.
  */
 import { useCallback, useEffect, useState } from "react";
+import type { ChatMode } from "@/lib/client/composer-mode";
 import { type HostSession, useHost, useSession } from "@/lib/client/hosts";
 import { keyForLabel } from "@/lib/client/keys";
 import { peekReadParams } from "@/lib/client/s7-prefs";
 import { useT } from "@/lib/i18n";
 import type { Terminal } from "@/lib/model";
 
-export type ChatMode = "shell" | "agent" | "key";
+/** learn-01: the modes moved to the composer mode table; re-exported for the sheet's and the view's callers. */
+export type { ChatMode };
 
 const PEEK_LINES = 40;
 const MOD_J = "j";
@@ -63,22 +65,28 @@ interface SendDeps {
   setDraft(value: string): void;
   setSecret(value: boolean): void;
   setPeek(value: string | null): void;
+  secret: boolean;
+  /** learn-01: told what left the field as text (never a key row, never a masked secret). */
+  onSent(text: string): void;
   run(action: () => Promise<void>): Promise<void>;
 }
 
 /** The sends the composer owns: shell text / agent prompt / key row, the peek read, and a new session. */
-function useChatSends({ session, terminal, mode, draft, setDraft, setSecret, setPeek, run }: SendDeps) {
-  const send = (submit: boolean): Promise<void> => run(async () => {
+function useChatSends({ session, terminal, mode, draft, setDraft, setSecret, setPeek, secret, onSent, run }: SendDeps) {
+  /** `override` sends that text instead of the draft (the waiting card's quick choices); the draft is cleared either way. */
+  const send = (submit: boolean, override?: string): Promise<void> => run(async () => {
+    const content = override ?? draft;
     if (mode === "key") {
-      const keys = draft.trim().split(/\s+/).flatMap((label) => keyForLabel(label) ?? [label]);
+      const keys = content.trim().split(/\s+/).flatMap((label) => keyForLabel(label) ?? [label]);
       if (keys.length === 0) return;
       await session.sendKeys(terminal, keys);
       setDraft("");
       return;
     }
-    const text = draft.replace(/\n+$/, "");
+    const text = content.replace(/\n+$/, "");
     if (!text) return;
     await session.sendPromptOrText(terminal, text, { asAgentPrompt: mode === "agent", submit });
+    if (!secret) onSent(text);
     setDraft("");
     setSecret(false); // B15: a secret is not kept as a draft once it left, and the mask does not outlive it
   });
@@ -93,7 +101,7 @@ function useChatSends({ session, terminal, mode, draft, setDraft, setSecret, set
   return { send, readPeek, newSession };
 }
 
-export function useChatState(terminal: Terminal) {
+export function useChatState(terminal: Terminal, { onSent }: { onSent?: (text: string) => void } = {}) {
   const { t } = useT();
   const session = useHost();
   const state = useSession();
@@ -101,6 +109,7 @@ export function useChatState(terminal: Terminal) {
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [peek, setPeek] = useState<string | null>(null);
   const [secret, setSecret] = useState(false);
+  const tellSent = onSent ?? (() => {});
   const key = terminal.key;
   const draft = drafts[key] ?? "";
   const readOnly = state.hello?.scope !== undefined && state.hello.scope !== "act";
@@ -112,7 +121,7 @@ export function useChatState(terminal: Terminal) {
   useEffect(() => { setPeek(null); setError(null); }, [key, setError]);
 
   const setDraft = useCallback((value: string): void => setDrafts((current) => ({ ...current, [key]: value })), [key]);
-  const sends = useChatSends({ session, terminal, mode, draft, setDraft, setSecret, setPeek, run });
+  const sends = useChatSends({ session, terminal, mode, draft, setDraft, setSecret, setPeek, secret, onSent: tellSent, run });
 
   return { state, mode, setMode, draft, setDraft, busy, error, peek, sent, secret, setSecret, blockedReason, ...sends };
 }
