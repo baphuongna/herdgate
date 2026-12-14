@@ -543,10 +543,8 @@ export const TESTID = {
     timelineMore: "agents-timeline-more",
     subRead: "agents-sub-read",
     reviewDetail: "agents-review-detail",
-    /** Ticket 21: agent control from the web — results, verdict, forget, retire, verify, diff/log, recall, delegate. */
+    /** Ticket 21: agent control from the web — results, verdict, verify, diff/log, recall, delegate (`forget`/`retire` stay parent-Pi-only). */
     subResults: "agents-sub-results",
-    subForget: "agents-sub-forget",
-    subRetire: "agents-sub-retire",
     subVerify: "agents-sub-verify",
     subDiff: "agents-sub-diff",
     subLog: "agents-sub-log",

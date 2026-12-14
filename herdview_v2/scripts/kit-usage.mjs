@@ -360,10 +360,10 @@ export function scanKitUsage(appRoot = DEFAULT_ROOT) {
  *     in-file find + Tab indent + open-file tab strip.
  *   - `maxTotalHandWrittenLines` 18050 -> 18650 (measured 17730; +5% rounded up to 50).
  * - Kit-first ticket 21 (Batch 3 — agent control from the web + two-host split):
- *   - `needs-you` `maxLines` 750 -> 1300 (measured 1183; `minTavrixComponents` 3 -> 7): DelegateDialog (workflow from a
- *     pane), WorkerResults (results/reply, verdict, forget, retire, verify, diff/log, recall), Done/Idle lanes + lane
- *     filter + search. `workbench` `maxLines` 6750 -> 6900 (measured 6536): TwoHostSplit.
- *   - `maxTotalHandWrittenLines` 18650 -> 19300 (measured 18339; +5% rounded up to 50).
+ *   - `needs-you` `maxLines` 750 -> 1300 (measured 1144; `minTavrixComponents` 3 -> 7): DelegateDialog (workflow from a
+ *     pane), WorkerResults (results/reply, verdict, verify, diff/log, recall), Done/Idle lanes + lane
+ *     filter + search. `workbench` `maxLines` 6750 -> 6900 (measured 6546): TwoHostSplit.
+ *   - `maxTotalHandWrittenLines` 18650 -> 19300 (measured 18311; approved by owner).
  */
 export const THRESHOLDS = {
   maxTavrixScreens: 0,

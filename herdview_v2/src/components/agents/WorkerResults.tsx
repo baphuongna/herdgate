@@ -1,28 +1,27 @@
 "use client";
 
 /*
- * What the parent Pi does with a worker's answer, from the web (ticket 21, Batch 3): read the waiting answer
- * (`agents.results` / `agents.reply`), record a verdict (`agents.verdict`), forget an answer that will never be
- * handled (`agents.forget`), retire an idle worker (`agents.retire`), run the project's verification in the
- * worker's checkout (`agents.verify`), and read what it touched (`agents.recall`, `agents.view` diff/log).
- * Same laws as the plugin CLI: every write is a ConfirmGate or an explicit submit; `forget` keeps result, verdict,
- * report and transcript; `retire` closes an idle worker only. Words are i18n; the record is read back through the
- * protocol's whitelist readers (no host paths travel).
- * Base: badge, button, text-field, text-area, segmented-control, dialog; kit ConfirmGate.
+ * What the web operator does with a worker's answer (ticket 21, Batch 3): read the waiting answer
+ * (`agents.results` / `agents.reply`), record a verdict (`agents.verdict`), run the project's verification in
+ * the worker's checkout (`agents.verify`), and read what it touched (`agents.recall`, `agents.view` diff/log).
+ * `forget` and `retire` stay with the original parent Pi conversation per `plugin/agents/README.md` fixed law
+ * (`control.mjs` enforces `scope === selection.terminal` + matching session); from the web, explicit operator
+ * pane shutdown lives in `SubagentDetail`'s `Close` ConfirmGate. Words are i18n; records are read back through
+ * the protocol's whitelist readers (no host paths travel).
+ * Base: badge, button, text-field, segmented-control.
  */
 import { Badge } from "@tavrix/components/badge";
 import { Button } from "@tavrix/components/button";
 import { SegmentedControl } from "@tavrix/components/segmented-control";
-import { TextArea } from "@tavrix/components/text-area";
 import { TextField } from "@tavrix/components/text-field";
 import { useCallback, useEffect, useState } from "react";
 import { TESTID } from "../../../scripts/testids.ts";
-import { ConfirmGate, toast } from "@/components/kit";
+import { toast } from "@/components/kit";
 import { useHost } from "@/lib/client/hosts";
 import { useT, type MessageKey } from "@/lib/i18n";
 import {
   readSubagentDone, readSubagentRecall, readSubagentReply, readSubagentResults, readSubagentView,
-  type RecallMode, type Subagent, type SubagentAnswer, type SubagentRecall, type SubagentReply, type SubagentView,
+  type Subagent, type SubagentAnswer, type SubagentRecall, type SubagentReply, type SubagentView,
 } from "@/lib/protocol/subagents";
 
 const DECISIONS = ["accept", "reject", "need evidence", "defer"] as const;
@@ -128,12 +127,10 @@ export function WorkerResults({ worker, canAct, onChanged }: Props) {
                     <Button size="sm" variant="secondary" loading={busy} disabled={!worker.worktree} data-testid={TESTID.agents.subRecall} onClick={() => setView("recall")}>{t("agents7.results.touched")}</Button>
                   </div>
                   {!worker.worktree ? <p className="m-0 text-xs text-(--aui-muted)">{t("agents7.results.noCheckout")}</p> : <p className="m-0 text-xs text-(--aui-muted)">{t("agents7.results.verifyHint")}</p>}
-                  <ForgetGate worker={worker} requestId={answer.requestId} disabled={busy} onRun={run} />
                 </>
               )}
             </div>
           ))}
-          {canAct && <RetireGate worker={worker} disabled={busy} onRun={run} />}
         </div>
       )}
 
@@ -198,49 +195,3 @@ function VerdictForm({ worker, requestId, disabled, onRun }: { worker: Subagent;
     </form>
   );
 }
-
-function ForgetGate({ worker, requestId, disabled, onRun }: { worker: Subagent; requestId: string | null; disabled: boolean; onRun: Run }) {
-  const { t } = useT();
-  const host = useHost();
-  const [open, setOpen] = useState(false);
-  const [note, setNote] = useState("");
-  return (
-    <>
-      <div><Button size="sm" variant="ghost" disabled={disabled} data-testid={TESTID.agents.subForget} onClick={() => setOpen(true)}>{t("agents7.results.forget")}</Button></div>
-      <ConfirmGate
-        open={open}
-        onOpenChange={(next) => { if (!next) setOpen(false); }}
-        title={t("agents7.results.forgetTitle")}
-        description={t("agents7.results.forgetBody")}
-        confirmLabel={t("agents7.results.forget")}
-        danger
-        onConfirm={async () => { setOpen(false); await onRun(t("agents7.results.forget"), () => host.rpc("tui", "agents.forget", { id: worker.id, ...(requestId ? { requestId } : {}), ...(note.trim() ? { note: note.trim() } : {}) }), "agents7.results.forgetDone"); }}
-      >
-        <TextField aria-label={t("agents7.results.forgetNote")} placeholder={t("agents7.results.forgetNote")} value={note} onChange={(e) => setNote(e.target.value)} />
-      </ConfirmGate>
-    </>
-  );
-}
-
-function RetireGate({ worker, disabled, onRun }: { worker: Subagent; disabled: boolean; onRun: Run }) {
-  const { t } = useT();
-  const host = useHost();
-  const [open, setOpen] = useState(false);
-  const idle = worker.status === "idle" || worker.status === "done";
-  return (
-    <>
-      <div><Button size="sm" variant="ghost" disabled={disabled || !idle} data-testid={TESTID.agents.subRetire} onClick={() => setOpen(true)}>{t("agents7.results.retire")}</Button></div>
-      <ConfirmGate
-        open={open}
-        onOpenChange={(next) => { if (!next) setOpen(false); }}
-        title={t("agents7.results.retireTitle")}
-        description={t("agents7.results.retireBody")}
-        confirmLabel={t("agents7.results.retire")}
-        danger
-        onConfirm={async () => { setOpen(false); await onRun(t("agents7.results.retire"), () => host.rpc("tui", "agents.retire", { id: worker.id }), "agents7.results.retireDone"); }}
-      />
-    </>
-  );
-}
-
-export type { RecallMode };
