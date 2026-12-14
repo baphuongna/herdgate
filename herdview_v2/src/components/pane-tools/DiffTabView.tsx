@@ -11,12 +11,11 @@ import { SegmentedControl } from "@tavrix/components/segmented-control";
 import { useMemo, useState } from "react";
 import { TESTID } from "../../../scripts/testids.ts";
 import { buildSplitRows, parseUnifiedDiff, splitCommitShow, type DiffLine } from "@/lib/client/diff-model";
-import { diffStat, shortHash } from "@/lib/client/git";
+import { diffStat, formatDiffBytes, shortHash } from "@/lib/client/git";
 import { usePhone } from "@/lib/client/use-phone";
 import type { DiffTarget } from "@/lib/client/workbench-dock";
 import { useT } from "@/lib/i18n";
-import { readGitText } from "@/lib/protocol/git";
-import { useGitQuery } from "@/ui/git/useGit";
+import { useGitText, type GitTextData } from "@/ui/git/useGit";
 import { ActButton, LoadGate, useGitCtx } from "./git-common.tsx";
 
 type DiffViewMode = "unified" | "split";
@@ -31,67 +30,80 @@ function lineBg(kind: DiffLine["kind"]): string {
   }
 }
 
-function UnifiedDiffBody({ text, truncated }: { readonly text: string; readonly truncated: boolean }) {
+function DiffFooter({ data }: { readonly data: GitTextData }) {
+  const { t } = useT();
+  if (data.hasMore) {
+    const label = data.loadingMore
+      ? t("git.diff.loadingMore")
+      : data.totalBytes !== null
+        ? t("git.diff.loadMore", { loaded: formatDiffBytes(data.loadedBytes), total: formatDiffBytes(data.totalBytes) })
+        : t("git.diff.loadMoreUnknown");
+    return (
+      <div className="border-t border-(--aui-border) px-4 py-2">
+        <Button size="sm" variant="secondary" data-testid={TESTID.git.diffMore} disabled={data.loadingMore} onClick={data.loadMore}>
+          {label}
+        </Button>
+      </div>
+    );
+  }
+  return data.truncated ? <p className="px-4 py-2 text-xs text-(--aui-muted)">{t("git.diffTruncated")}</p> : null;
+}
+
+function UnifiedDiffBody({ text }: { readonly text: string }) {
   const { t } = useT();
   const lines = useMemo(() => parseUnifiedDiff(text), [text]);
   if (text.trim() === "") return <p className="px-4 py-3 text-xs text-(--aui-muted)">{t("git.changes.noDiff")}</p>;
   return (
-    <div>
-      <div data-testid={TESTID.git.diff} className="overflow-x-auto font-mono text-xs leading-5">
-        {lines.map((line, i) => (
-          <div key={i} data-kind={line.kind} className={`flex min-w-max ${lineBg(line.kind)}`}>
-            <span className="w-11 shrink-0 select-none border-r border-(--aui-border) px-1.5 text-right tabular-nums text-(--aui-muted)">
-              {line.oldLine ?? ""}
-            </span>
-            <span className="w-11 shrink-0 select-none border-r border-(--aui-border) px-1.5 text-right tabular-nums text-(--aui-muted)">
-              {line.newLine ?? ""}
-            </span>
-            <span className="w-5 shrink-0 select-none text-center text-(--aui-muted)">
-              {line.kind === "add" ? "+" : line.kind === "del" ? "-" : " "}
-            </span>
-            <span className="flex-1 whitespace-pre pr-4">{line.text || " "}</span>
-          </div>
-        ))}
-      </div>
-      {truncated ? <p className="px-4 py-2 text-xs text-(--aui-muted)">{t("git.diffTruncated")}</p> : null}
+    <div data-testid={TESTID.git.diff} className="overflow-x-auto font-mono text-xs leading-5">
+      {lines.map((line, i) => (
+        <div key={i} data-kind={line.kind} className={`flex min-w-max ${lineBg(line.kind)}`}>
+          <span className="w-11 shrink-0 select-none border-r border-(--aui-border) px-1.5 text-right tabular-nums text-(--aui-muted)">
+            {line.oldLine ?? ""}
+          </span>
+          <span className="w-11 shrink-0 select-none border-r border-(--aui-border) px-1.5 text-right tabular-nums text-(--aui-muted)">
+            {line.newLine ?? ""}
+          </span>
+          <span className="w-5 shrink-0 select-none text-center text-(--aui-muted)">
+            {line.kind === "add" ? "+" : line.kind === "del" ? "-" : " "}
+          </span>
+          <span className="flex-1 whitespace-pre pr-4">{line.text || " "}</span>
+        </div>
+      ))}
     </div>
   );
 }
 
-function SplitDiffBody({ text, truncated }: { readonly text: string; readonly truncated: boolean }) {
+function SplitDiffBody({ text }: { readonly text: string }) {
   const { t } = useT();
   const rows = useMemo(() => buildSplitRows(parseUnifiedDiff(text)), [text]);
   if (text.trim() === "") return <p className="px-4 py-3 text-xs text-(--aui-muted)">{t("git.changes.noDiff")}</p>;
   return (
-    <div>
-      <div data-testid={TESTID.git.diff} className="overflow-x-auto font-mono text-xs leading-5">
-        {rows.map((row, i) => {
-          if (row.kind === "meta" || row.kind === "hunk") {
-            return (
-              <div key={i} className={`px-3 py-0.5 whitespace-pre ${lineBg(row.kind)}`}>
-                {row.text}
-              </div>
-            );
-          }
-          const l = row.left!;
-          const r = row.right!;
-          const lCls = l.kind === "del" ? "bg-(--aui-danger-soft) text-(--aui-danger)" : l.kind === "empty" ? "bg-(--aui-side)" : "text-(--aui-text)";
-          const rCls = r.kind === "add" ? "bg-(--aui-success-soft) text-(--aui-ink)" : r.kind === "empty" ? "bg-(--aui-side)" : "text-(--aui-text)";
+    <div data-testid={TESTID.git.diff} className="overflow-x-auto font-mono text-xs leading-5">
+      {rows.map((row, i) => {
+        if (row.kind === "meta" || row.kind === "hunk") {
           return (
-            <div key={i} className="grid grid-cols-2 divide-x divide-(--aui-border)">
-              <div className={`flex min-w-0 ${lCls}`}>
-                <span className="w-10 shrink-0 select-none border-r border-(--aui-border) px-1 text-right tabular-nums text-(--aui-muted)">{l.line ?? ""}</span>
-                <span className="min-w-0 flex-1 whitespace-pre-wrap break-words px-2">{l.text || " "}</span>
-              </div>
-              <div className={`flex min-w-0 ${rCls}`}>
-                <span className="w-10 shrink-0 select-none border-r border-(--aui-border) px-1 text-right tabular-nums text-(--aui-muted)">{r.line ?? ""}</span>
-                <span className="min-w-0 flex-1 whitespace-pre-wrap break-words px-2">{r.text || " "}</span>
-              </div>
+            <div key={i} className={`px-3 py-0.5 whitespace-pre ${lineBg(row.kind)}`}>
+              {row.text}
             </div>
           );
-        })}
-      </div>
-      {truncated ? <p className="px-4 py-2 text-xs text-(--aui-muted)">{t("git.diffTruncated")}</p> : null}
+        }
+        const l = row.left!;
+        const r = row.right!;
+        const lCls = l.kind === "del" ? "bg-(--aui-danger-soft) text-(--aui-danger)" : l.kind === "empty" ? "bg-(--aui-side)" : "text-(--aui-text)";
+        const rCls = r.kind === "add" ? "bg-(--aui-success-soft) text-(--aui-ink)" : r.kind === "empty" ? "bg-(--aui-side)" : "text-(--aui-text)";
+        return (
+          <div key={i} className="grid grid-cols-2 divide-x divide-(--aui-border)">
+            <div className={`flex min-w-0 ${lCls}`}>
+              <span className="w-10 shrink-0 select-none border-r border-(--aui-border) px-1 text-right tabular-nums text-(--aui-muted)">{l.line ?? ""}</span>
+              <span className="min-w-0 flex-1 whitespace-pre-wrap break-words px-2">{l.text || " "}</span>
+            </div>
+            <div className={`flex min-w-0 ${rCls}`}>
+              <span className="w-10 shrink-0 select-none border-r border-(--aui-border) px-1 text-right tabular-nums text-(--aui-muted)">{r.line ?? ""}</span>
+              <span className="min-w-0 flex-1 whitespace-pre-wrap break-words px-2">{r.text || " "}</span>
+            </div>
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -109,8 +121,8 @@ function FileDiffContent({
 }) {
   const { t } = useT();
   const ctx = useGitCtx(root);
-  const staged = useGitQuery(ctx.path, "git.diff", { file, staged: true }, readGitText, ctx.version);
-  const work = useGitQuery(ctx.path, "git.diff", { file, staged: false }, readGitText, ctx.version);
+  const staged = useGitText(ctx.path, "git.diff", { file, staged: true }, ctx.version);
+  const work = useGitText(ctx.path, "git.diff", { file, staged: false }, ctx.version);
 
   const renderSide = (label: string, load: typeof staged, id: "staged" | "work") => (
     <section data-testid={TESTID.git.fileDetailSide} data-side={id} className="border-b border-(--aui-border)">
@@ -133,7 +145,8 @@ function FileDiffContent({
                   </div>
                 ) : null}
               </div>
-              {mode === "split" ? <SplitDiffBody text={data.text} truncated={data.truncated} /> : <UnifiedDiffBody text={data.text} truncated={data.truncated} />}
+              {mode === "split" ? <SplitDiffBody text={data.text} /> : <UnifiedDiffBody text={data.text} />}
+              <DiffFooter data={data} />
             </>
           );
         }}
@@ -163,7 +176,7 @@ function FileDiffContent({
 function CommitDiffContent({ root, hash, mode }: { readonly root: string; readonly hash: string; readonly mode: DiffViewMode }) {
   const { t } = useT();
   const ctx = useGitCtx(root);
-  const show = useGitQuery(ctx.path, "git.show", { commit: hash }, readGitText, ctx.version);
+  const show = useGitText(ctx.path, "git.show", { commit: hash }, ctx.version);
   return (
     <div className="min-h-0 flex-1 overflow-auto">
       <LoadGate load={show}>
@@ -177,10 +190,11 @@ function CommitDiffContent({ root, hash, mode }: { readonly root: string; readon
                 </pre>
               ) : null}
               {patch ? (
-                mode === "split" ? <SplitDiffBody text={patch} truncated={data.truncated} /> : <UnifiedDiffBody text={patch} truncated={data.truncated} />
+                mode === "split" ? <SplitDiffBody text={patch} /> : <UnifiedDiffBody text={patch} />
               ) : (
                 <p className="p-4 text-xs text-(--aui-muted)">{t("git.diff.empty")}</p>
               )}
+              <DiffFooter data={data} />
             </div>
           );
         }}

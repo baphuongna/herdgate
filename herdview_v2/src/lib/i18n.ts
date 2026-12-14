@@ -646,7 +646,7 @@ const EN = {
   "git.loadFailed": "Could not read the repository",
   "git.readOnly": "This device can only watch. Pair it with act scope to stage, commit, push or change branches.",
   "git.aheadBehind": "↑{ahead} ↓{behind}",
-  "git.diffTruncated": "The diff is longer than 256 KB; only the start is shown.",
+  "git.diffTruncated": "This diff was truncated; only the start is shown.",
   "git.age.now": "just now",
   "git.age.m": "{n} min ago",
   "git.age.h": "{n} h ago",
@@ -667,6 +667,7 @@ const EN = {
   "git.error.invalid_params": "Git refused those values.",
   "git.error.forbidden": "This device is not allowed to do that.",
   "git.error.scope": "This device needs act scope for that.",
+  "git.error.frame_too_large": "This host runs an older herdgate adapter and cannot send diffs over 256 KB. Update the host to view large diffs.",
   "git.changes.aria": "Changed files",
   "git.changes.conflict": "Conflicts",
   "git.changes.staged": "Staged",
@@ -1859,6 +1860,9 @@ const EN = {
   "git.diff.openFile": "Open file",
   "git.diff.refresh": "Refresh",
   "git.diff.empty": "No diff to display.",
+  "git.diff.loadMore": "Load more ({loaded} / {total})",
+  "git.diff.loadMoreUnknown": "Load more",
+  "git.diff.loadingMore": "Loading more…",
   "git.history.openCommit": "View commit diff",
 } as const;
 

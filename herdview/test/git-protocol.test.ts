@@ -4,8 +4,8 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { classify, TUI_READ_METHODS, TUI_WRITE_METHODS } from "../src/lib/protocol/hv.ts";
 import {
-  GIT_REMOTE_METHODS, GitParamError, isBranchName, isGitMethod, isRepoFile, MAX_DIFF_BYTES, parseGitCall, readDiffRange, readGitBranches, readGitCommits, readGitOutcome,
-  readGitPullRequests, readGitRemotes, readGitStatus, readGitText, redactCredentials,
+  GIT_REMOTE_METHODS, GitParamError, isBranchName, isGitMethod, isRepoFile, MAX_DIFF_BYTES, MAX_GIT_REPLY_BYTES, MAX_GIT_TOTAL_DIFF_BYTES, parseGitCall, readDiffRange, readGitBranches, readGitCommits, readGitOutcome,
+  readGitPullRequests, readGitRemotes, readGitStatus, readGitText, readGitTextChunk, redactCredentials,
 } from "../src/lib/protocol/git.ts";
 import { gitMessage, parseBranches, parseLog, parsePullRequests, parseRemotes, parseStashes, parseStatus } from "../adapter/git-parse.ts";
 
@@ -209,5 +209,19 @@ describe("device readers round-trip what the adapter sends", () => {
     assert.equal(huge?.text.length, MAX_DIFF_BYTES);
     assert.equal(huge?.truncated, true, "a patch the reader had to cut is said to be cut");
     assert.equal(readDiffRange({ baseSha: base, candidateSha: cand, text: 7, truncated: "yes" }), null, "text must be a string");
+  });
+
+  test("chunked git.show / git.diff params and readGitTextChunk reader", () => {
+    assert.deepEqual(parseGitCall("git.show", { path: P, commit: "deadbeef" }), { method: "git.show", path: P, commit: "deadbeef" });
+    assert.deepEqual(parseGitCall("git.show", { path: P, commit: "deadbeef", offset: 163840, maxBytes: 100_000 }), { method: "git.show", path: P, commit: "deadbeef", offset: 163840, maxBytes: 100_000 });
+    assert.throws(() => parseGitCall("git.show", { path: P, commit: "deadbeef", offset: -1 }), GitParamError);
+    assert.throws(() => parseGitCall("git.show", { path: P, commit: "deadbeef", offset: MAX_GIT_TOTAL_DIFF_BYTES + 1 }), GitParamError);
+    assert.throws(() => parseGitCall("git.diff", { path: P, maxBytes: MAX_GIT_REPLY_BYTES + 1 }), GitParamError);
+    assert.deepEqual(readGitTextChunk({ text: "+hi\n", truncated: true, nextOffset: 1000, totalBytes: 3000 }), {
+      text: "+hi\n", truncated: true, nextOffset: 1000, totalBytes: 3000,
+    });
+    assert.deepEqual(readGitTextChunk({ text: "+hi\n", truncated: false }), {
+      text: "+hi\n", truncated: false, nextOffset: null, totalBytes: null,
+    });
   });
 });
