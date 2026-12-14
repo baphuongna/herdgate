@@ -150,11 +150,31 @@ function stashIndex(params: Record<string, unknown>): number {
 
 const flag = (params: Record<string, unknown>, key: string): boolean => params[key] === true;
 
+/** Tùy chọn đọc phân mảnh cho `git.diff` / `git.show` (bỏ qua khi không gửi để tương thích adapter cũ). */
+function chunkRange(params: Record<string, unknown>): { offset?: number; maxBytes?: number } {
+  const out: { offset?: number; maxBytes?: number } = {};
+  if (params["offset"] !== undefined) {
+    const offset = params["offset"];
+    if (typeof offset !== "number" || !Number.isInteger(offset) || offset < 0 || offset > MAX_GIT_TOTAL_DIFF_BYTES) {
+      throw new GitParamError(`offset must be 0..${MAX_GIT_TOTAL_DIFF_BYTES}`);
+    }
+    out.offset = offset;
+  }
+  if (params["maxBytes"] !== undefined) {
+    const maxBytes = params["maxBytes"];
+    if (typeof maxBytes !== "number" || !Number.isInteger(maxBytes) || maxBytes < 1 || maxBytes > MAX_GIT_REPLY_BYTES) {
+      throw new GitParamError(`maxBytes must be 1..${MAX_GIT_REPLY_BYTES}`);
+    }
+    out.maxBytes = maxBytes;
+  }
+  return out;
+}
+
 export type GitCall =
   | { method: "git.status" | "git.branches" | "git.stashes" | "git.remotes" | "git.prs" | "git.mergeAbort"; path: string }
-  | { method: "git.diff"; path: string; file?: string; staged: boolean }
+  | { method: "git.diff"; path: string; file?: string; staged: boolean; offset?: number; maxBytes?: number }
   | { method: "git.log"; path: string; ref?: string; limit: number; skip: number }
-  | { method: "git.show"; path: string; commit: string }
+  | { method: "git.show"; path: string; commit: string; offset?: number; maxBytes?: number }
   | { method: "git.diffRange"; path: string; baseSha: string; candidateSha: string }
   | { method: "git.stage" | "git.unstage"; path: string; files: string[] | "all" }
   | { method: "git.discard"; path: string; files: string[] }
@@ -184,7 +204,7 @@ export function parseGitCall(method: string, raw: unknown): GitCall {
     case "git.diff": {
       const file = params["file"];
       if (file !== undefined && !isRepoFile(file)) throw new GitParamError("file must be a repo-relative path");
-      return { method, path, ...(typeof file === "string" ? { file } : {}), staged: flag(params, "staged") };
+      return { method, path, ...(typeof file === "string" ? { file } : {}), staged: flag(params, "staged"), ...chunkRange(params) };
     }
     case "git.log": {
       const limit = params["limit"] ?? 50;
@@ -195,7 +215,7 @@ export function parseGitCall(method: string, raw: unknown): GitCall {
       return { method, path, ...(ref ? { ref } : {}), limit, skip };
     }
     case "git.show":
-      return { method, path, commit: hash(params) };
+      return { method, path, commit: hash(params), ...chunkRange(params) };
     case "git.diffRange":
       return { method, path, baseSha: rangeSha(params, "baseSha"), candidateSha: rangeSha(params, "candidateSha") };
     case "git.stage": case "git.unstage":
@@ -336,6 +356,12 @@ export interface GitText {
   truncated: boolean;
 }
 
+/** Một lát phân mảnh của `git.diff` / `git.show` (mọi lát đều ≤ `MAX_GIT_REPLY_BYTES` sau khi mã hoá JSON). */
+export interface GitTextChunk extends GitText {
+  nextOffset: number | null;
+  totalBytes: number | null;
+}
+
 /**
  * O9-1: kết quả `git.diffRange` — khác biệt giữa HAI COMMIT (`baseSha..candidateSha`, không phải cây làm việc). Hai SHA ở
  * đây là SHA đã resolve (đầy đủ) từ adapter: thiết bị so với cặp đã ghim, khác thì không vẽ. `truncated` nghĩa đã cắt ở
@@ -353,8 +379,14 @@ export interface GitOutcome {
 }
 
 export const MAX_STATUS_FILES = 2_000;
-/** Diff gửi ra thiết bị tối đa 256 KiB — đủ đọc, không làm treo trình duyệt. */
+/** Trần tối đa một lát `readGitText` / `readDiffRange` phía thiết bị (O9-1 giữ hằng này = 256 KiB). */
 export const MAX_DIFF_BYTES = 256 * 1024;
+/** Trần byte JSON cứng trong adapter để MỌI câu trả lời `git.*` luôn ≤ MAX_FRAME_BYTES (256 KiB) trên mọi chặng. */
+export const MAX_GIT_REPLY_BYTES = 200 * 1024;
+/** Trần tổng kích thước diff/commit đọc phân mảnh qua nhiều khung (4 MiB, khớp với `MAX_FS_FILE_BYTES`). */
+export const MAX_GIT_TOTAL_DIFF_BYTES = 4 * 1024 * 1024;
+/** Kích thước lát UTF-8 mục tiêu mỗi khung `git.diff` / `git.show` (còn bị siết tiếp theo `MAX_GIT_REPLY_BYTES`). */
+export const GIT_TEXT_CHUNK_BYTES = 160 * 1024;
 
 /** Che `user:token@` trong URL và đoạn văn có URL (thông điệp lỗi push/fetch). */
 export const redactCredentials = (value: string): string => value.replace(/([a-z][a-z0-9+.-]*:\/\/)[^@/\s]+@/gi, "$1");
@@ -389,6 +421,23 @@ export function readGitText(raw: unknown): GitText {
   const value = isRecord(raw) ? raw : {};
   const body = typeof value["text"] === "string" ? stripGitControlsKeepTabs(value["text"]).slice(0, MAX_DIFF_BYTES) : "";
   return { text: body, truncated: value["truncated"] === true };
+}
+
+/** Đọc một lát `git.diff` / `git.show`; adapter cũ (không có `nextOffset`) trả `nextOffset: null`. */
+export function readGitTextChunk(raw: unknown): GitTextChunk {
+  const value = isRecord(raw) ? raw : {};
+  const base = readGitText(value);
+  const nextRaw = value["nextOffset"];
+  const totalRaw = value["totalBytes"];
+  const nextOffset =
+    typeof nextRaw === "number" && Number.isInteger(nextRaw) && nextRaw > 0 && nextRaw <= MAX_GIT_TOTAL_DIFF_BYTES
+      ? nextRaw
+      : null;
+  const totalBytes =
+    typeof totalRaw === "number" && Number.isInteger(totalRaw) && totalRaw >= 0 && totalRaw <= MAX_GIT_TOTAL_DIFF_BYTES
+      ? totalRaw
+      : null;
+  return { ...base, nextOffset, totalBytes };
 }
 
 /** Diff cần tab; chỉ bỏ ký tự điều khiển khác. */

@@ -18,7 +18,7 @@ import { type GitFailure, type GitLoad, gitCall, useGitAction } from "@/ui/git/u
 export function gitFailureText(t: Translator["t"], failure: GitFailure): string {
   const known = knownGitError(failure.code);
   const said = failure.message.trim();
-  if (known) return said && known !== "forbidden" && known !== "scope" ? `${t(`git.error.${known}`)} ${said}` : t(`git.error.${known}`);
+  if (known) return said && known !== "forbidden" && known !== "scope" && known !== "frame_too_large" ? `${t(`git.error.${known}`)} ${said}` : t(`git.error.${known}`);
   return said || t("git.error.generic");
 }
 

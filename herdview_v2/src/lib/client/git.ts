@@ -6,7 +6,7 @@
  *   changeGroups → [Conflicts (c.ts), Staged (a.ts), Changes (b.ts)] — xung đột luôn đứng đầu, nhóm
  *   rỗng bị bỏ; mỗi dòng mang id "staged:a.ts" / "work:b.ts" để màn biết mở diff nào.
  */
-import type { GitBranch, GitFileChange, GitFileCode, GitStatus } from "../protocol/git.ts";
+import { MAX_GIT_TOTAL_DIFF_BYTES, readGitTextChunk, type GitBranch, type GitFileChange, type GitFileCode, type GitStatus } from "../protocol/git.ts";
 
 /** Hàng worktree mà màn chọn repo cần (cắt từ `WorktreeRef` của workbench/s5.ts). */
 export interface RepoRef {
@@ -176,10 +176,18 @@ const UNAVAILABLE: ReadonlySet<string> = new Set(["git_unavailable", "unknown_me
 export const isGitUnavailable = (code: string | undefined): boolean => code !== undefined && UNAVAILABLE.has(code);
 
 /** Lỗi nào có câu riêng trong i18n (`git.error.<code>`); lỗi khác dùng lời git. */
-const KNOWN_ERRORS = ["git_forbidden", "git_timeout", "git_tool_missing", "invalid_params", "forbidden", "scope"] as const;
+const KNOWN_ERRORS = ["git_forbidden", "git_timeout", "git_tool_missing", "invalid_params", "forbidden", "scope", "frame_too_large"] as const;
 export type KnownGitError = (typeof KNOWN_ERRORS)[number];
 export const knownGitError = (code: string | undefined): KnownGitError | null =>
   (KNOWN_ERRORS as readonly string[]).includes(code ?? "") ? code as KnownGitError : null;
+
+/** Định dạng kích thước byte ngắn gọn cho nút tải thêm diff (`512 KB`, `1.4 MB`). */
+export function formatDiffBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes < 0) return "0 B";
+  if (bytes < 1024) return `${Math.round(bytes)} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
 
 /** "3 phút trước" cần đơn vị và số: giây Unix → đơn vị lớn nhất phù hợp. */
 export function ageOf(at: number, nowMs: number): { unit: "now" | "m" | "h" | "d" | "y"; n: number } {
@@ -193,3 +201,65 @@ export function ageOf(at: number, nowMs: number): { unit: "now" | "m" | "h" | "d
 
 /** Hash ngắn để hiển thị. */
 export const shortHash = (hash: string): string => hash.slice(0, 7);
+
+/** Tự nối tự động tối đa 512 KiB mỗi lượt (đủ trọn hầu hết commit lớn, tránh đơ DOM khi commit dài nhiều MB). */
+export const GIT_DIFF_BATCH_BYTES = 512 * 1024;
+
+export interface GitTextBatch {
+  text: string;
+  truncated: boolean;
+  nextOffset: number | null;
+  loadedBytes: number;
+  totalBytes: number | null;
+}
+
+export interface GitRpcCaller {
+  rpc(backend: "tui", method: string, params?: Record<string, unknown>): Promise<unknown>;
+}
+
+/**
+ * Đọc `git.diff` / `git.show` theo lát phân mảnh (tối đa `batchBytes` mỗi lượt, mỗi khung ≤ 200 KiB JSON).
+ * Khi `startOffset === undefined` (lượt đầu), KHÔNG gửi trường `offset` để tương thích tuyệt đối với adapter cũ.
+ */
+export async function gitReadTextBatch(
+  caller: GitRpcCaller,
+  method: "git.diff" | "git.show",
+  path: string,
+  params: Record<string, unknown> = {},
+  startOffset?: number,
+  batchBytes = GIT_DIFF_BATCH_BYTES,
+): Promise<GitTextBatch> {
+  let cursor = startOffset;
+  const baseBytes = startOffset ?? 0;
+  let loadedBytes = baseBytes;
+  let totalBytes: number | null = null;
+  let nextOffset: number | null = null;
+  let truncated = false;
+  const parts: string[] = [];
+  for (let i = 0; i < 32; i += 1) {
+    const req = cursor === undefined ? { ...params, path } : { ...params, path, offset: cursor };
+    const chunk = readGitTextChunk(await caller.rpc("tui", method, req));
+    if (chunk.text.length > 0) parts.push(chunk.text);
+    if (chunk.totalBytes !== null) totalBytes = chunk.totalBytes;
+    if (chunk.nextOffset !== null && chunk.nextOffset > loadedBytes) {
+      loadedBytes = chunk.nextOffset;
+    } else if (chunk.nextOffset === null && chunk.totalBytes !== null) {
+      loadedBytes = chunk.totalBytes;
+    } else {
+      loadedBytes += new TextEncoder().encode(chunk.text).byteLength;
+    }
+    const progressed = chunk.nextOffset !== null && (cursor === undefined ? chunk.nextOffset > 0 : chunk.nextOffset > cursor);
+    if (!progressed || loadedBytes >= MAX_GIT_TOTAL_DIFF_BYTES) {
+      nextOffset = null;
+      truncated = chunk.truncated || (chunk.nextOffset !== null && loadedBytes >= MAX_GIT_TOTAL_DIFF_BYTES);
+      break;
+    }
+    nextOffset = chunk.nextOffset;
+    if (loadedBytes - baseBytes >= batchBytes) {
+      truncated = false;
+      break;
+    }
+    cursor = chunk.nextOffset!;
+  }
+  return { text: parts.join(""), truncated, nextOffset, loadedBytes, totalBytes };
+}

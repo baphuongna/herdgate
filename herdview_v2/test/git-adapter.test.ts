@@ -3,11 +3,16 @@ import assert from "node:assert/strict";
 import { resolve } from "node:path";
 import { describe, test } from "node:test";
 import { createGit } from "../adapter/git.ts";
+import { HerdviewCore } from "../adapter/core.ts";
 import type { RunOptions, RunResult, Runner } from "../adapter/git-run.ts";
-import { gitArgv, gitEnv } from "../adapter/git-run.ts";
+import { gitArgv, gitEnv, trimIncompleteUtf8 } from "../adapter/git-run.ts";
 import { TuiBackend } from "../adapter/tui-backend.ts";
 import { AdapterError } from "../adapter/types.ts";
-import { MAX_DIFF_BYTES, type GitDiffRange } from "../src/lib/protocol/git.ts";
+import { gitReadTextBatch, knownGitError } from "../src/lib/client/git.ts";
+import { encode, MAX_FRAME_BYTES } from "../src/lib/protocol/envelope.ts";
+import { MAX_DIFF_BYTES, type GitDiffRange, type GitTextChunk } from "../src/lib/protocol/git.ts";
+import { frame, HV } from "../src/lib/protocol/hv.ts";
+import { FAST_PACE, FakeDevice, rpcResultOf, until } from "./helpers.ts";
 
 const MAIN = resolve("/repo/app");
 const LINKED = resolve("/repo/app-feat");
@@ -397,5 +402,224 @@ describe("real git (integration)", () => {
     });
     await git.call("git.worktreeRemove", { path: "/repo", target: "/wt/probe", force: false });
     assert.deepEqual(seen, [["worktree", "remove", "/wt/probe"]]);
+  });
+});
+
+describe("frame budget and chunked git.show / git.diff through HerdviewCore", () => {
+  function worstLegBytes(payload: unknown): number {
+    const ok = payload as Parameters<typeof frame>[0];
+    return Math.max(
+      Buffer.byteLength(frame(ok)),
+      Buffer.byteLength(encode({ t: "frame", device: "device-0123456789abcdef0123456789", payload: ok })),
+      Buffer.byteLength(encode({ t: "frame", payload: ok, seq: Number.MAX_SAFE_INTEGER })),
+    );
+  }
+
+  async function coreRpc(core: HerdviewCore, device: FakeDevice, id: string, method: string, params: Record<string, unknown>) {
+    const before = device.sent.length;
+    core.handle(device.channel, { hv: HV, kind: "rpc", backend: "tui", id, method, params });
+    await until(() => device.sent.length > before);
+    const reply = rpcResultOf(device.sent, id);
+    assert.ok(worstLegBytes(reply) <= MAX_FRAME_BYTES, `${method} frame ${worstLegBytes(reply)} > ${MAX_FRAME_BYTES}`);
+    return reply;
+  }
+
+  test("trimIncompleteUtf8 removes partial multi-byte UTF-8 tails without corrupting complete text", () => {
+    const buf = Buffer.from("Xin chào ệ 🚀", "utf8");
+    assert.equal(trimIncompleteUtf8(buf).toString("utf8"), "Xin chào ệ 🚀");
+    // Cut inside 3-byte 'ệ' and 4-byte '🚀'
+    const cutRocket = trimIncompleteUtf8(buf.subarray(0, buf.length - 1));
+    assert.equal(cutRocket.toString("utf8"), "Xin chào ệ ");
+    assert.ok(!cutRocket.toString("utf8").includes("\uFFFD"));
+    const cutE = trimIncompleteUtf8(Buffer.from("aệ", "utf8").subarray(0, 3));
+    assert.equal(cutE.toString("utf8"), "a");
+  });
+
+  test("350+ KiB commit with quotes, backslashes, and Vietnamese UTF-8 streams cleanly through HerdviewCore in chunks <= MAX_FRAME_BYTES", async (t) => {
+    const { spawnSync } = await import("node:child_process");
+    if (spawnSync("git", ["--version"]).status !== 0) { t.skip("git is not installed"); return; }
+    const { mkdtempSync, writeFileSync, rmSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const dir = mkdtempSync(resolve(tmpdir(), "hv-git-chunk-"));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    const sh = (...args: string[]) => {
+      const result = spawnSync("git", ["-C", dir, ...args], { encoding: "utf8", maxBuffer: 8 * 1024 * 1024 });
+      assert.equal(result.status, 0, result.stderr);
+      return result.stdout;
+    };
+    sh("init", "-q", "-b", "main");
+    sh("config", "user.name", "Test");
+    sh("config", "user.email", "test@example.invalid");
+    sh("config", "commit.gpgsign", "false");
+    writeFileSync(resolve(dir, "base.txt"), "init\n");
+    sh("add", ".");
+    sh("commit", "-qm", "base");
+    const baseSha = sh("rev-parse", "HEAD").trim();
+
+    // ~390 KiB file full of JSON-escaped characters (" \ \t) and multi-byte Vietnamese UTF-8.
+    const bigBody = Array.from(
+      { length: 5_500 },
+      (_, i) => `const row_${i} = "Xin chào Việt Nam \\"dòng ${i}\\"\\t\\\\path";`,
+    ).join("\n") + "\n";
+    writeFileSync(resolve(dir, "big.ts"), bigBody);
+    sh("add", ".");
+    sh("commit", "-qm", "feat: huge commit over 256 KiB");
+    const bigSha = sh("rev-parse", "HEAD").trim();
+    const expectedShow = sh("show", "--no-ext-diff", "--no-textconv", "--stat", "--patch", "--format=fuller", bigSha, "--");
+    assert.ok(Buffer.byteLength(expectedShow, "utf8") > 320 * 1024, "fixture must exceed 256 KiB frame limit");
+
+    let gitSpawns = 0;
+    const realRunner = (await import("../adapter/git-run.ts")).createRunner();
+    const git = createGit({
+      listWorktrees: async () => [{ path: dir, repo_key: "chunk", is_linked_worktree: false }],
+      run: (bin, args, opts) => { gitSpawns += 1; return realRunner(bin, args, opts); },
+    });
+    const tui = new TuiBackend({ socketPath: null, git });
+    const core = new HerdviewCore({ backends: [tui], ...FAST_PACE });
+    const device = new FakeDevice("device-chunk-test", "read");
+
+    // 1. Stream full git.show through HerdviewCore (Rule 8 active) and reassemble byte-for-byte.
+    let offset: number | undefined = undefined;
+    const chunks: string[] = [];
+    let finalTruncated = true;
+    let id = 0;
+    while (true) {
+      const params: Record<string, unknown> = offset === undefined ? { path: dir, commit: bigSha } : { path: dir, commit: bigSha, offset };
+      const reply = await coreRpc(core, device, `show-${++id}`, "git.show", params);
+      assert.equal(reply.ok, true, `chunk ${id} must never fail with frame_too_large`);
+      const res = reply.result as GitTextChunk;
+      chunks.push(res.text);
+      if (res.nextOffset === null || res.nextOffset === undefined) {
+        finalTruncated = res.truncated;
+        break;
+      }
+      offset = res.nextOffset;
+    }
+    assert.ok(chunks.length >= 2, `expected multi-chunk transfer, got ${chunks.length}`);
+    assert.equal(finalTruncated, false, "entire 360 KiB commit transferred without truncation");
+    assert.equal(chunks.join(""), expectedShow, "reassembled git.show matches raw git show byte-for-byte");
+    assert.equal(gitSpawns, 1, "subsequent chunks served from short diff cache without re-spawning git");
+
+    // 2. git.diffRange on the same 360 KiB commit succeeds through HerdviewCore with truncated: true (never frame_too_large).
+    const rangeReply = await coreRpc(core, device, "range-1", "git.diffRange", { path: dir, baseSha, candidateSha: bigSha });
+    assert.equal(rangeReply.ok, true, "git.diffRange must never trip frame_too_large");
+    const range = rangeReply.result as GitDiffRange;
+    assert.equal(range.baseSha, baseSha);
+    assert.equal(range.candidateSha, bigSha);
+    assert.equal(range.truncated, true);
+    assert.match(range.text, /^diff --git a\/big\.ts b\/big\.ts$/m);
+
+    // 3. Large untracked file (>300 KiB) streams cleanly via git.diff through HerdviewCore.
+    writeFileSync(resolve(dir, "fresh.ts"), bigBody);
+    let diffOffset: number | undefined = undefined;
+    const diffParts: string[] = [];
+    let diffId = 0;
+    while (true) {
+      const params: Record<string, unknown> = diffOffset === undefined
+        ? { path: dir, file: "fresh.ts", staged: false }
+        : { path: dir, file: "fresh.ts", staged: false, offset: diffOffset };
+      const reply = await coreRpc(core, device, `diff-${++diffId}`, "git.diff", params);
+      assert.equal(reply.ok, true);
+      const res = reply.result as GitTextChunk;
+      diffParts.push(res.text);
+      if (res.nextOffset === null || res.nextOffset === undefined) {
+        assert.equal(res.truncated, false);
+        break;
+      }
+      diffOffset = res.nextOffset;
+    }
+    assert.ok(diffParts.length >= 2);
+    assert.ok(diffParts.join("").includes("const row_5499 ="), "full untracked file diff reassembled");
+  });
+
+  test("pathological escape-heavy diff, huge git.status, and huge git.branches stay <= MAX_FRAME_BYTES in HerdviewCore", async () => {
+    const nastyDiff = '"\x01\\\n\t'.repeat(50_000); // 250 KB raw → >600 KB JSON escaped!
+    const manyStatus = "# branch.head main\0" + Array.from({ length: 2_000 }, (_, i) => `? very/long/nested/directory/path/number_${i}/component_${i}.tsx`).join("\0") + "\0";
+    const manyBranches = Array.from(
+      { length: 1_500 },
+      (_, i) => `refs/heads/feat/branch-${i}\x1f${i === 1_400 ? "*" : " "}\x1f\x1f\x1f${"a".repeat(40)}\x1f1700000000\x1f${"s".repeat(160)}\x1e`,
+    ).join("\n");
+
+    const git = createGit({
+      listWorktrees: async () => WORKTREES,
+      run: async (_bin, args) => {
+        if (args[0] === "show") return { code: 0, stdout: nastyDiff, stderr: "", truncated: false };
+        if (args[0] === "rev-parse" && args.includes("MERGE_HEAD")) return { code: 1, stdout: "", stderr: "", truncated: false };
+        if (args[0] === "rev-parse") return { code: 0, stdout: `${"a".repeat(40)}\n${"b".repeat(40)}\n`, stderr: "", truncated: false };
+        if (args[0] === "diff") return { code: 0, stdout: nastyDiff, stderr: "", truncated: true };
+        if (args[0] === "status") return { code: 0, stdout: manyStatus, stderr: "", truncated: false };
+        if (args[0] === "for-each-ref") return { code: 0, stdout: manyBranches, stderr: "", truncated: false };
+        return { code: 0, stdout: "", stderr: "", truncated: false };
+      },
+    });
+    const tui = new TuiBackend({ socketPath: null, git });
+    const core = new HerdviewCore({ backends: [tui], ...FAST_PACE });
+    const device = new FakeDevice("device-nasty", "read");
+
+    const showReply = await coreRpc(core, device, "n1", "git.show", { path: MAIN, commit: "deadbeef" });
+    assert.equal(showReply.ok, true);
+    assert.equal(typeof (showReply.result as GitTextChunk).nextOffset, "number");
+
+    const rangeReply = await coreRpc(core, device, "n2", "git.diffRange", { path: MAIN, baseSha: "a".repeat(40), candidateSha: "b".repeat(40) });
+    assert.equal(rangeReply.ok, true);
+    assert.equal((rangeReply.result as GitDiffRange).truncated, true);
+
+    const statusReply = await coreRpc(core, device, "n3", "git.status", { path: MAIN });
+    assert.equal(statusReply.ok, true);
+    const status = statusReply.result as { files: unknown[]; truncated: boolean };
+    assert.equal(status.truncated, true);
+    assert.ok(status.files.length > 0 && status.files.length < 2_000);
+
+    const branchReply = await coreRpc(core, device, "n4", "git.branches", { path: MAIN });
+    assert.equal(branchReply.ok, true);
+    const branches = (branchReply.result as { branches: { name: string; current: boolean }[] }).branches;
+    assert.ok(branches.length > 0 && branches.length < 1_500);
+    assert.ok(branches.some((b) => b.current && b.name === "feat/branch-1400"), "current branch is kept even when branch list is trimmed");
+
+    assert.equal(knownGitError("frame_too_large"), "frame_too_large");
+  });
+
+  test("gitReadTextBatch auto-loads up to batchBytes, pauses with nextOffset for Load more, and stays compatible with old adapters", async () => {
+    // 700 KiB payload across chunks (~160 KiB each): first batch (512 KiB) pauses cleanly, second batch finishes it.
+    const full = Array.from({ length: 10_000 }, (_, i) => `+line ${i} ${"x".repeat(55)}`).join("\n") + "\n";
+    const fullBytes = Buffer.byteLength(full, "utf8");
+    assert.ok(fullBytes > 650 * 1024);
+
+    const git = createGit({
+      listWorktrees: async () => WORKTREES,
+      run: async () => ({ code: 0, stdout: full, stderr: "", truncated: false }),
+    });
+    const sentParams: Record<string, unknown>[] = [];
+    const caller = {
+      rpc: async (_backend: "tui", method: string, params: Record<string, unknown> = {}) => {
+        sentParams.push(params);
+        return git.call(method, params);
+      },
+    };
+
+    const b1 = await gitReadTextBatch(caller, "git.show", MAIN, { commit: "deadbeef" });
+    assert.equal("offset" in sentParams[0]!, false, "first request omits offset for old-adapter compatibility");
+    assert.equal(b1.truncated, false, "more chunks exist, not truncated");
+    assert.equal(typeof b1.nextOffset, "number", "pauses at batch limit with nextOffset");
+    assert.equal(b1.totalBytes, fullBytes);
+    assert.ok(b1.loadedBytes >= 512 * 1024 && b1.loadedBytes < fullBytes);
+
+    const b2 = await gitReadTextBatch(caller, "git.show", MAIN, { commit: "deadbeef" }, b1.nextOffset!);
+    assert.equal(b2.nextOffset, null, "second batch reaches the end");
+    assert.equal(b2.truncated, false);
+    assert.equal(b1.text + b2.text, full, "progressive batches concatenate cleanly to full diff");
+
+    // Old adapter returning { text, truncated: false } with no nextOffset completes in 1 call.
+    const oldCalls: Record<string, unknown>[] = [];
+    const oldCaller = {
+      rpc: async (_b: "tui", _m: string, params: Record<string, unknown> = {}) => {
+        oldCalls.push(params);
+        return { text: "+legacy\n", truncated: true };
+      },
+    };
+    const oldRes = await gitReadTextBatch(oldCaller, "git.show", MAIN, { commit: "deadbeef" });
+    assert.equal(oldCalls.length, 1);
+    assert.equal("offset" in oldCalls[0]!, false);
+    assert.deepEqual(oldRes, { text: "+legacy\n", truncated: true, nextOffset: null, loadedBytes: 8, totalBytes: null });
   });
 });

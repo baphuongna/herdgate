@@ -316,6 +316,7 @@ export const TESTID = {
     diffTab: "git-diff-tab",
     diffMode: "git-diff-mode",
     diffOpenFile: "git-diff-open-file",
+    diffMore: "git-diff-more",
   },
   files: {
     tool: "files-tool",

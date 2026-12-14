@@ -8,8 +8,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useHost, type HostSession } from "@/lib/client/hosts";
 import { worktreesFrom } from "@/ui/workbench/s5";
-import { isGitUnavailable, type RepoRef } from "@/lib/client/git";
-import type { GitMethod } from "@/lib/protocol/git";
+import { gitReadTextBatch, isGitUnavailable, type RepoRef } from "@/lib/client/git";
+import type { GitMethod, GitText } from "@/lib/protocol/git";
 
 export interface GitFailure {
   code: string | undefined;
@@ -52,6 +52,118 @@ export function useGitRepos(online: boolean, version: number): GitLoad<RepoRef[]
 /** Một lời gọi `git.*` thô (thiết bị tự đọc lại kết quả bằng `readGit*`). */
 export async function gitCall(session: HostSession, method: GitMethod, path: string, params: Record<string, unknown> = {}): Promise<unknown> {
   return session.rpc("tui", method, { ...params, path });
+}
+
+export interface GitTextData extends GitText {
+  hasMore: boolean;
+  loadedBytes: number;
+  totalBytes: number | null;
+  loadingMore: boolean;
+  loadMore: () => void;
+}
+
+/**
+ * Đọc diff / commit phân mảnh cho DiffTabView: tự nạp trọn tới 512 KiB đầu rồi cho bấm "Tải thêm"
+ * (mỗi lần +512 KiB, tới trần 4 MiB) để không vượt khung 256 KiB và không làm treo trình duyệt.
+ */
+export function useGitText(
+  path: string | null,
+  method: "git.diff" | "git.show",
+  params: Record<string, unknown>,
+  version: number,
+): GitLoad<GitTextData> {
+  const session = useHost();
+  const query = JSON.stringify(params);
+  const shown = JSON.stringify([path, method, query]);
+  const runIdRef = useRef(0);
+  const loadingMoreRef = useRef(false);
+  const nextOffsetRef = useRef<number | null>(null);
+  const [state, setState] = useState<{ query: string; load: GitLoad<Omit<GitTextData, "loadMore">> }>({
+    query: shown,
+    load: { phase: "loading" },
+  });
+
+  useEffect(() => {
+    if (path === null) return;
+    const runId = ++runIdRef.current;
+    loadingMoreRef.current = false;
+    nextOffsetRef.current = null;
+    void (async () => {
+      try {
+        const batch = await gitReadTextBatch(session, method, path, JSON.parse(query) as Record<string, unknown>);
+        if (runIdRef.current !== runId) return;
+        nextOffsetRef.current = batch.nextOffset;
+        setState({
+          query: shown,
+          load: {
+            phase: "ready",
+            data: {
+              text: batch.text,
+              truncated: batch.truncated,
+              hasMore: batch.nextOffset !== null,
+              loadedBytes: batch.loadedBytes,
+              totalBytes: batch.totalBytes,
+              loadingMore: false,
+            },
+          },
+        });
+      } catch (error) {
+        if (runIdRef.current !== runId) return;
+        const failure = failureOf(error);
+        setState({ query: shown, load: isGitUnavailable(failure.code) ? { phase: "unavailable" } : { phase: "error", failure } });
+      }
+    })();
+    return () => { runIdRef.current += 1; };
+  }, [session, path, method, query, shown, version]);
+
+  const loadMore = useCallback(() => {
+    const startOffset = nextOffsetRef.current;
+    if (path === null || startOffset === null || loadingMoreRef.current) return;
+    const runId = runIdRef.current;
+    loadingMoreRef.current = true;
+    setState((prev) =>
+      prev.query === shown && prev.load.phase === "ready"
+        ? { ...prev, load: { phase: "ready", data: { ...prev.load.data, loadingMore: true } } }
+        : prev,
+    );
+    void (async () => {
+      try {
+        const batch = await gitReadTextBatch(session, method, path, JSON.parse(query) as Record<string, unknown>, startOffset);
+        if (runIdRef.current !== runId) return;
+        nextOffsetRef.current = batch.nextOffset;
+        setState((prev) => {
+          if (prev.query !== shown || prev.load.phase !== "ready") return prev;
+          return {
+            query: shown,
+            load: {
+              phase: "ready",
+              data: {
+                text: prev.load.data.text + batch.text,
+                truncated: batch.truncated,
+                hasMore: batch.nextOffset !== null,
+                loadedBytes: batch.loadedBytes,
+                totalBytes: batch.totalBytes ?? prev.load.data.totalBytes,
+                loadingMore: false,
+              },
+            },
+          };
+        });
+      } catch {
+        if (runIdRef.current !== runId) return;
+        setState((prev) =>
+          prev.query === shown && prev.load.phase === "ready"
+            ? { ...prev, load: { phase: "ready", data: { ...prev.load.data, loadingMore: false } } }
+            : prev,
+        );
+      } finally {
+        if (runIdRef.current === runId) loadingMoreRef.current = false;
+      }
+    })();
+  }, [session, path, method, query, shown]);
+
+  if (state.query !== shown) return { phase: "loading" };
+  if (state.load.phase !== "ready") return state.load;
+  return { phase: "ready", data: { ...state.load.data, loadMore } };
 }
 
 /**

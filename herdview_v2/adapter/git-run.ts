@@ -61,6 +61,23 @@ export function gitArgv(args: readonly string[], read: boolean): string[] {
   return [...(read ? READ_CONFIG : WRITE_CONFIG), ...args];
 }
 
+/** Bỏ chuỗi byte UTF-8 dở dang ở cuối Buffer khi `stdout` bị cắt ở `maxBytes` (tránh `\uFFFD`). */
+export function trimIncompleteUtf8(buf: Buffer): Buffer {
+  if (buf.length === 0) return buf;
+  let i = buf.length - 1;
+  const floor = Math.max(0, buf.length - 4);
+  while (i > floor && (buf[i]! & 0xc0) === 0x80) i -= 1;
+  const lead = buf[i]!;
+  const rem = buf.length - i;
+  const expected =
+    (lead & 0x80) === 0 ? 1
+      : (lead & 0xe0) === 0xc0 ? 2
+        : (lead & 0xf0) === 0xe0 ? 3
+          : (lead & 0xf8) === 0xf0 ? 4
+            : 0;
+  return expected === 0 || rem < expected ? buf.subarray(0, i) : buf;
+}
+
 export function createRunner(base: NodeJS.ProcessEnv = process.env): Runner {
   return (bin, args, options) => new Promise<RunResult>((resolve, reject) => {
     const argv = bin === "git" ? gitArgv(args, options.read) : [...args];
@@ -94,7 +111,9 @@ export function createRunner(base: NodeJS.ProcessEnv = process.env): Runner {
     child.on("close", (code) => {
       clearTimeout(timer);
       if (timedOut) { reject(new AdapterError("git_timeout", `${bin} took longer than ${Math.round(options.timeoutMs / 1000)}s`)); return; }
-      resolve({ stdout: Buffer.concat(out).toString("utf8"), stderr: err.slice(0, STDERR_MAX), code: code ?? -1, truncated });
+      const raw = Buffer.concat(out);
+      const stdout = (truncated ? trimIncompleteUtf8(raw) : raw).toString("utf8");
+      resolve({ stdout, stderr: err.slice(0, STDERR_MAX), code: code ?? -1, truncated });
     });
     child.stdin.on("error", () => { /* tiến trình đóng stdin sớm: lỗi thật sẽ đến qua mã thoát */ });
     child.stdin.end(options.input ?? "");

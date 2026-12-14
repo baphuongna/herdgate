@@ -3,11 +3,15 @@ import assert from "node:assert/strict";
 import { resolve } from "node:path";
 import { describe, test } from "node:test";
 import { createGit } from "../adapter/git.ts";
+import { HerdviewCore } from "../adapter/core.ts";
 import type { RunOptions, RunResult, Runner } from "../adapter/git-run.ts";
 import { gitArgv, gitEnv } from "../adapter/git-run.ts";
 import { TuiBackend } from "../adapter/tui-backend.ts";
 import { AdapterError } from "../adapter/types.ts";
-import { MAX_DIFF_BYTES, type GitDiffRange } from "../src/lib/protocol/git.ts";
+import { encode, MAX_FRAME_BYTES } from "../src/lib/protocol/envelope.ts";
+import { MAX_DIFF_BYTES, type GitDiffRange, type GitTextChunk } from "../src/lib/protocol/git.ts";
+import { frame, HV } from "../src/lib/protocol/hv.ts";
+import { FAST_PACE, FakeDevice, rpcResultOf, until } from "./helpers.ts";
 
 const MAIN = resolve("/repo/app");
 const LINKED = resolve("/repo/app-feat");
@@ -380,5 +384,37 @@ describe("real git (integration)", () => {
     // Unknown and ambiguous: git's own refusal.
     await failedWith(git.call("git.diffRange", { path: dir, baseSha: "0".repeat(40), candidateSha: tip }), /unknown revision|ambiguous/);
     await failedWith(git.call("git.diffRange", { path: dir, baseSha: tip, candidateSha: "f".repeat(40) }), /unknown revision|ambiguous/);
+  });
+
+  test("HerdviewCore frame budget: large escape-heavy git.show and git.diffRange stay <= MAX_FRAME_BYTES", async () => {
+    const nastyDiff = '"\x01\\\n\t'.repeat(50_000);
+    const git = createGit({
+      listWorktrees: async () => WORKTREES,
+      run: async (_bin, args) => {
+        if (args[0] === "rev-parse") return { code: 0, stdout: `${"a".repeat(40)}\n${"b".repeat(40)}\n`, stderr: "", truncated: false };
+        return { code: 0, stdout: nastyDiff, stderr: "", truncated: args[0] === "diff" };
+      },
+    });
+    const core = new HerdviewCore({ backends: [new TuiBackend({ socketPath: null, git })], ...FAST_PACE });
+    const device = new FakeDevice("device-v1-nasty", "read");
+    const call = async (id: string, method: string, params: Record<string, unknown>) => {
+      const before = device.sent.length;
+      core.handle(device.channel, { hv: HV, kind: "rpc", backend: "tui", id, method, params });
+      await until(() => device.sent.length > before);
+      const reply = rpcResultOf(device.sent, id);
+      const worst = Math.max(
+        Buffer.byteLength(frame(reply)),
+        Buffer.byteLength(encode({ t: "frame", device: "device-v1-nasty", payload: reply })),
+        Buffer.byteLength(encode({ t: "frame", payload: reply, seq: Number.MAX_SAFE_INTEGER })),
+      );
+      assert.ok(worst <= MAX_FRAME_BYTES, `${method} frame ${worst} > ${MAX_FRAME_BYTES}`);
+      return reply;
+    };
+    const r1 = await call("s1", "git.show", { path: MAIN, commit: "deadbeef" });
+    assert.equal(r1.ok, true);
+    assert.equal(typeof (r1.result as GitTextChunk).nextOffset, "number");
+    const r2 = await call("r1", "git.diffRange", { path: MAIN, baseSha: "a".repeat(40), candidateSha: "b".repeat(40) });
+    assert.equal(r2.ok, true);
+    assert.equal((r2.result as GitDiffRange).truncated, true);
   });
 });
