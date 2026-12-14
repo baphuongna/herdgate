@@ -64,8 +64,9 @@ Orca keeps drafts in IndexedDB with a "not saved" mark (`components/native-chat/
   `herdview-v2-learn` (after `04c0dc94`, ticket 01). Measured after: "type 20 chars → switch pane → return" is
   20 keystrokes and 0 retyping (the field reads `kept for the first pane`, caret 4); the write lands 300 ms after
   the last change (the suite saw the key within 3 s). Commands and results: `npm run typecheck` clean;
-  `npm run typecheck:test` 75 = base; `npm test` 1499 / 0 fail; `npm run kit-usage` PASSED (the module is in
-  `src/lib/client`, 1 676 → … lines there; Workbench unchanged from 01); suites `workbench-chat`, `tools` (new
+  `npm run typecheck:test` 75 = base; `npm test` 1499 / 0 fail; `npm run kit-usage` PASSED (the store module is in
+  `src/lib/client`, not counted; Workbench 8 042 → 8 098 of 8 250: the hook, the field's caret, the reset line);
+  suites `workbench-chat`, `tools` (new
   S10b), `shell` green on the new build. Deviation: the step lives in `workbench-chat` (Herdr, two panes,
   Ctrl+B N) — the `shell` fixture never switches panes.
 
