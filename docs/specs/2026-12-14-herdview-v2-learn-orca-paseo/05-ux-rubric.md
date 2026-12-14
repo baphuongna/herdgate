@@ -44,8 +44,8 @@ and rare actions never compete with it.
 (the send button, `h-7`, disabled at rest), 0 on Settings, 0 on Needs you. On the shot, exactly one filled control per
 region, and it is the one the workflow needs.
 
-**R3 — Click count:** the common workflow completes in 1–2 actions when the app already knows the target; no chooser
-in front of a known pane.
+**R3 — Click count:** a workflow the app can already resolve takes one or two actions from where the operator
+stands; never put a chooser in front of a pane the app knows.
 *Files:* `src/components/agents/NeedsYouScreen.tsx` (Open Workbench), `src/components/workbench/use-chat-state.ts`,
 `src/lib/client/shortcuts.ts`.
 *Check:* walk it on the shot and count. Palette → pane is Ctrl+K, type, Enter (2 keys). Needs you → its waiting pane is
@@ -87,8 +87,8 @@ column at x 492.5; Settings' title is at x 334 and its column at x 549.5. Compar
 *Check:* `grep -nE '"[^"]*\.",$' src/lib/i18n.ts` for labels ending in a period; read every string the three screens
 paint (EN and VI); a truncated path must keep its leaf, not its root.
 
-**R9 — Settings subtext:** at most one line per section, row or card, aimed at ≤ 80 characters; say what the thing is,
-not how it works.
+**R9 — Settings subtext:** one line of description per section, row or card, 80 characters as the ceiling; it names
+the thing, not its mechanism.
 *Files:* `src/components/settings/AppearanceSection.tsx`, `TerminalAlertsSections.tsx`,
 `MachinesKeysRepliesSections.tsx`, `DataAboutSections.tsx`.
 *Check:* per description element, `Math.round(h/lineHeight) === 1` and `text.length <= 80`. Today at 1440: 1 of 32
@@ -136,8 +136,8 @@ no card nests inside a card.
 *Check:* for each card, compare `background-color` and `border-color` with the parent's, in both themes on the shot.
 A repeated row that is not a card should not be framed like one.
 
-**R16 — Side-by-side layouts:** row-by-row by default; side-by-side only when space is constrained or comparison is
-the point, and then the columns' widths, baselines and wrap states are polished.
+**R16 — Side-by-side layouts:** rows by default; two columns only to save space or to let the eye compare, and then
+with the column widths, baselines and wrap states settled.
 *Files:* `src/components/settings/SettingsContent.tsx` (index + column grid),
 `src/components/workbench/WorkbenchChatView.tsx` (the tools bar), `src/components/shell/ShellFrame.tsx`.
 *Check:* shrink in 8 px steps and record where a row wraps. The tools bar's first row is 1 line at 1440, 2 lines from
@@ -167,6 +167,10 @@ a rect is a pixel position in the shot), not from reading the picture: this mode
 `read` returned `model does not support images` for all twelve files. The twelve shots are
 `/tmp/hv-learn-11/shots/{chat,settings-page,settings-layer,needs-you}-{1440,390}-{dark,light}.png`.
 
+Parent review (merge `0ed1c582`) opened `chat-1440-dark.png`, `settings-layer-390-dark.png` and
+`needs-you-390-dark.png`: F1, F4 and F9–F13 are on their shots as written. F2 is not on `chat-1440-dark.png` — the
+chat view has no key row — and is re-anchored below to the Terminal frame, where a kit-first shot shows it.
+
 ★ marks the three per screen that matter most.
 
 ### Chat — `chat-1440-dark.png`, `chat-1440-light.png`, `chat-390-dark.png`, `chat-390-light.png`
@@ -181,13 +185,18 @@ y 50–80. Same position in `chat-1440-light.png`.
 · *Smallest fix:* `<Kbd keys={["mod","k"]} />` in that button and drop the hardcoded glyph and title, so the chip and
 the `aria-keyshortcuts` both come from `SHORTCUTS`' `palette.open` and the detected platform.
 
-**F2 ★ · R14 ·** The key row is clipped at the widest layout: thirteen keys need 620 px and the row is given 531 px in
-an 836 px centre, so 89 px sit behind a single right-scroll arrow (no left arrow — it is already at the left edge).
-The row is `overflow-x: auto` with conditional edge buttons (`WorkbenchComposer.tsx:171,189`), and it is in that
-scrolled state from 1440 all the way down. At 1024 it is worse: 115 px of host for 620 px of keys.
-· *Where:* the key row at the foot of the centre column, x 277–808, y 802–848 at 1440 (`workbench["1440"]` in
-`budgets.json`).
-· *Severity:* **medium** — Enter and the arrows, the two keys a chat needs most, are the ones that fall off.
+**F2 ★ · R14 ·** The Terminal frame's key row is clipped at the widest layout once the right bar is open: thirteen
+keys need 620 px and the row is given 531 px in an 836 px centre, so the last keys sit behind a single right-scroll
+arrow (no left arrow — the row is already at its left edge). The row is `overflow-x: auto` with conditional edge
+buttons (`WorkbenchComposer.tsx:171,189`), and it is in that scrolled state from 1440 all the way down. At 1024 it is
+worse: 115 px of host for 620 px of keys. The chat view has no key row (its composer is the input and Send), so this
+finding belongs to the Terminal frame; the probe measured the terminal pane's composer while the page showed Chat
+— same 836 px centre, so the numbers carry over.
+· *Where:* Terminal mode with the Agent panel open at 1440 —
+`docs/specs/2026-12-12-herdview-v2-kit-first/tickets/01-shots/home-1440-dark.png`, the key row at the foot of the
+centre column (x 277–808): Esc … PgDn visible, Home and End behind the › arrow. Not on `chat-1440-dark.png`; the
+rect in `budgets.json` → `workbench["1440"].keyRow` is the hidden terminal composer's.
+· *Severity:* **medium** — at 1440 Home and End are the two that fall off; at 1024 roughly ten do.
 · *Smallest fix:* let the row take the composer's full width before the send button (the row is `flex-1 min-w-0`
 already; the constraint is the row of extras beside it), or keep only the keys the chat view uses (Esc, Tab, Ctrl,
 Enter, ↑↓) and move the rest behind the existing `dropdown-menu`.
@@ -330,7 +339,7 @@ Measured on `ebf7be7a` by `herdview_v2/test/ui/_probe-budgets.mjs` at 1440 × 90
 | Right bar | 340 docked | 340 docked | 340 docked at x 428 | closed | 280–460 | width **ok**; **disagrees** at 768, where it stays docked over the centre instead of becoming a drawer |
 | Workbench centre | 836 | 420 | 428 usable (grid track reads 164, main spans 1/-1) | 390 | ≥ 400, below which the right bar drawers | **passes by 20 px** at 1024 and 28 px at 768 — the guard that fires is the 900 px container query, not the 400 px budget |
 | Chat composer / tools bar | bar 806, first row 1 line | 2 lines | 2 lines | phone bar | wraps under 500 px | **disagrees**: first wrap at viewport 1408 (bar 774), ~274 px early, and it un-wraps again at 864–896 |
-| Key row | 620 content in 531 host (89 clipped, right arrow only) | 620 in 115 (505 clipped) | 620 in 465 (155 clipped) | 620 in 620, phone scroller, no buttons | "centre minimum before the key bar wraps" | **disagrees with the question**: the row never wraps — it is `overflow-x: auto` — and it already clips at 1440 |
+| Key row (Terminal frame, right bar open; the chat view has none) | 620 content in 531 host (89 clipped, right arrow only) | 620 in 115 (505 clipped) | 620 in 465 (155 clipped) | 620 in 620, phone scroller, no buttons | "centre minimum before the key bar wraps" | **disagrees with the question**: the row never wraps — it is `overflow-x: auto` — and it already clips at 1440 |
 | Settings column + gutters | 760 in a 1 080 frame, gutters 24 | 489, gutters 24 | 714, gutters 24 | 352, gutters 16 | 760 in 1 080; phone full width − 16 | 1440 **ok**, 390 **ok** (352 = 384 − 32); 1024 and 768 fall short because the two-column grid, not because of the cap |
 | Page headers | Needs you 44, Machines 48, Activity 48 | 44 / 48 / 48 | 44 / 48 / 48 | 45 / 45 / **82** | not budgeted in §4 | **disagrees with itself**: three heights, two title sizes, and Activity's phone header doubles to hold its filters |
 | Compact boundary | shell drawers ≤ 900 | ≤ 900 | ≤ 900 | shell drawers, phone composer | one boundary per region; the composer's phone shape under 640 | **disagrees**: the phone shape arrives at 560 (`use-phone.ts`), not 640 |

@@ -1,6 +1,6 @@
 # 11 — UX rubric for herdview, applied to Chat, Settings and Needs you
 
-**Status:** claimed. **Wave:** 3. **Blocked by:** 01, 09. **Blocks:** –. **Type:** research + fixes.
+**Status:** ready-for-agent (round 2). **Wave:** 3. **Blocked by:** 01, 09. **Blocks:** –. **Type:** research + fixes.
 
 From Orca's rubric (`orca/docs/styleguide/ux-review-rubric.md:11-32`) and UX rules (`orca/docs/STYLEGUIDE.md:81-88`),
 Paseo's copy (`paseo/docs/design.md:192-212`), states (`:214-236`) and space budgets (`:180`, `:186`).
@@ -46,9 +46,9 @@ Decisions L1, L9, L10. Spec: [04-spec.md §4](../04-spec.md).
 
 ## Acceptance
 
-- [ ] `05-ux-rubric.md` exists with 18 rules, each naming a file and a check.
-- [ ] The budgets table has Today → Target for ≥ 7 rows, measured (the probe script kept under
-      `herdview_v2/test/ui/_probe-budgets.mjs`).
+- [x] `05-ux-rubric.md` exists with 18 rules, each naming a file and a check. — round 1, `988a1c86`, merged `0ed1c582`
+- [x] The budgets table has Today → Target for ≥ 7 rows, measured (the probe script kept under
+      `herdview_v2/test/ui/_probe-budgets.mjs`). — 8 rows, `budgets.json` at 4 viewports
 - [ ] Findings: ≥ 10 named across the three screens, each with the shot file; the three per screen that are
       not fixed here are tickets or `wontfix` with a reason.
 - [ ] The copy test runs in `npm test` and passes after the pass (count the strings changed in Comments).
@@ -62,3 +62,16 @@ Decisions L1, L9, L10. Spec: [04-spec.md §4](../04-spec.md).
 ## Comments
 
 - 2026-12-14 — claimed by the parent Pi on the owner's word ("cho các subagent chạy task, bạn review"). Dispatched as a handoff worker (Pi, `chiase/deepseek-v4.1-flash`, thinking max) on branch `learn/11-ux-rubric` from `herdview-v2-learn`; brief `/tmp/hv-learn/brief-11.md`. **Round 1 is research only**: the rubric file, the measured budgets table and the findings with shots (steps 1–3). No copy pass, no component fix in this round — the parent turns the top findings into fixes after review. The research round is not blocked by 01 / 09 (the fixes are).
+- 2026-12-14 — **round 1 accepted** (parent review): worker `026ce136` commit `988a1c86` on `learn-11-ux-rubric`,
+  merged into `herdview-v2-learn` as `0ed1c582` + parent fix commit (R3/R9/R16 re-worded — three rule sentences
+  still carried Orca's wording; F2 re-anchored to the Terminal frame — the chat view has no key row, the probe
+  measured the hidden terminal composer; the worker's model cannot open images, the parent opened three shots:
+  `chat-1440-dark`, `settings-layer-390-dark`, `needs-you-390-dark` — F1, F4, F9–F13 confirmed as written).
+  Measured and kept: sidebar 264 / right bar 340 / centre 836–420–428 / settings column 760–489–714–352 /
+  headers 44–48–48 (82 on Activity's phone); phone breakpoint 560 (`use-phone.ts:7`), not 640; reduced-motion
+  CSS in 3 files; `frame_too_large` copy says "256 KB" against Law 8's 262 144 B. Not verified: the 2 `npm test`
+  failures (`ws` missing in the worker's root — the worktree was auto-retired before the parent could re-run
+  them; the change is docs + a `_probe` file only), the other nine shots, the 768 overlay intent.
+  **Round 2 (step 4 + ★ → tickets after 12 or one-line fixes) awaits the owner's model/level choice**; it starts
+  on a fresh worker (this one ended at 206 k of 260 k context) with the micro-step brief law.
+
