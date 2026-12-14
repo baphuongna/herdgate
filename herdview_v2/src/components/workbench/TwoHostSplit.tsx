@@ -18,7 +18,7 @@ import { Dialog } from "@tavrix/components/dialog";
 import { TextField } from "@tavrix/components/text-field";
 import { useState, type ReactNode } from "react";
 import { TESTID } from "../../../scripts/testids.ts";
-import { hostLabelOf, hosts, useHosts, useSecondary } from "@/lib/client/hosts";
+import { hostLabelOf, HostProvider, hosts, useHosts, useSecondary } from "@/lib/client/hosts";
 import { useT } from "@/lib/i18n";
 import { TerminalView } from "./TerminalView.tsx";
 
@@ -103,7 +103,9 @@ function SecondaryPane() {
   const { host, terminal } = resolved;
   const state = host.getState();
   return (
-    <TerminalView terminal={terminal} meta={state.metaByKey[terminal.key]} autoFocus={false} />
+    <HostProvider host={host}>
+      <TerminalView key={`${host.id}:${terminal.key}`} terminal={terminal} meta={state.metaByKey[terminal.key]} autoFocus={false} />
+    </HostProvider>
   );
 }
 

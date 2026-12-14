@@ -1183,19 +1183,52 @@ export function toSubagentResults(raw: unknown): SubagentResults {
     const result = request?.["result"];
     const resultObj = isRecord(result) ? result : null;
     const replyText = typeof result === "string" ? result : text(resultObj?.["reply"], REPLY_MAX);
+    const progressRaw = request?.["progress"];
+    const progressText = isRecord(progressRaw) ? text(progressRaw["lastAssistantText"], PROGRESS_MAX) : text(progressRaw, PROGRESS_MAX);
     return [{
       workerId: text(row["id"], 64),
-      requestId: text(request?.["requestId"], 64),
+      requestId: text(request?.["requestId"] ?? request?.["id"], 64),
       role: text(row["role"], 40),
       status: text(row["status"], 40),
       phase: text(request?.["phase"], 40),
-      outcome: text(request?.["outcome"], 40),
+      outcome: text(request?.["outcome"] ?? resultObj?.["status"], 40),
       reply: replyText,
       truncated: flagOrNull(resultObj?.["truncated"]) === true,
-      progress: text(request?.["progress"], PROGRESS_MAX),
+      progress: progressText,
       verdict: verdictOf(request?.["verdict"]),
       proof: isRecord(verification) ? toVerification(verification) : null,
-      retired: flagOrNull(request?.["retirement"]) === true,
+      retired: Boolean(request?.["retirement"]),
+      delivery: delivery ? { phase: text(delivery["phase"], 40), outcome: text(delivery["outcome"], 40), waiting: text(delivery["waiting"], 40) } : null,
+    }];
+  });
+  return {
+    online: value["online"] !== false,
+    reason: text(value["reason"], 160),
+    waiting: num(value["waiting"]) ?? answers.length,
+    answers,
+  };
+}
+
+/** Phía thiết bị đọc lại kết quả `agents.results` đã lọc (`answers`); vẫn chấp nhận hình plugin thô (`workers`) trong test. */
+export function readSubagentResults(raw: unknown): SubagentResults {
+  const value = isRecord(raw) ? raw : {};
+  if (!Array.isArray(value["answers"])) return toSubagentResults(raw);
+  const answers = value["answers"].slice(0, 50).flatMap((row): SubagentAnswer[] => {
+    if (!isRecord(row)) return [];
+    const delivery = isRecord(row["delivery"]) ? row["delivery"] : null;
+    return [{
+      workerId: text(row["workerId"], 64),
+      requestId: text(row["requestId"], 64),
+      role: text(row["role"], 40),
+      status: text(row["status"], 40),
+      phase: text(row["phase"], 40),
+      outcome: text(row["outcome"], 40),
+      reply: text(row["reply"], REPLY_MAX),
+      truncated: flag(row["truncated"]),
+      progress: text(row["progress"], PROGRESS_MAX),
+      verdict: verdictOf(row["verdict"]),
+      proof: isRecord(row["proof"]) ? toVerification(row["proof"]) : null,
+      retired: flag(row["retired"]),
       delivery: delivery ? { phase: text(delivery["phase"], 40), outcome: text(delivery["outcome"], 40), waiting: text(delivery["waiting"], 40) } : null,
     }];
   });
@@ -1270,16 +1303,20 @@ const recallFile = (value: unknown): RecallFile | null => {
   if (n === null || typeof path !== "string" || path === "") return null;
   return { n, path: relPath(path), tool: text(value["tool"], 40) };
 };
-const list = (value: unknown, max: number): RecallFile[] => (Array.isArray(value) ? value.slice(0, max).flatMap((row) => { const f = recallFile(row); return f ? [f] : []; }) : []);
+/** Real `recall.mjs` wraps each file list in `{ files, more? }`; the flattened wire form is a bare array. */
+const list = (value: unknown, max: number): RecallFile[] => {
+  const raw = Array.isArray(value) ? value : isRecord(value) && Array.isArray(value["files"]) ? value["files"] : [];
+  return raw.slice(0, max).flatMap((row) => { const f = recallFile(row); return f ? [f] : []; });
+};
 
 export function toSubagentRecall(raw: unknown): SubagentRecall {
   const value = isRecord(raw) ? raw : {};
-  const workerId = text(value["workerId"], 64);
+  const workerId = text(value["workerId"] ?? (isRecord(value["worker"]) ? value["worker"]["id"] : null), 64);
   const entryCount = num(value["entryCount"]);
   if (value["mode"] === "touched" || value["mode"] === undefined) {
     const commits = Array.isArray(value["commits"]) ? value["commits"].slice(0, 12).flatMap((row): RecallCommit[] => {
       if (!isRecord(row)) return [];
-      return [{ n: num(row["n"]) ?? 0, sha: text(row["sha"], 40), subject: text(row["subject"], 240) }];
+      return [{ n: num(row["n"]) ?? 0, sha: text(row["sha"] ?? row["hash"], 40), subject: text(row["subject"], 240) }];
     }) : [];
     return { workerId, mode: "touched", entryCount, read: list(value["read"], 60), modified: list(value["modified"], 60), created: list(value["created"], 60), commits };
   }
@@ -1305,7 +1342,7 @@ export function toSubagentView(raw: unknown, view: "diff" | "log"): SubagentView
   const full = typeof value["text"] === "string" ? stripControls(value["text"]) : "";
   const cap = 64 * 1024;
   return {
-    workerId: text(value["workerId"], 64),
+    workerId: text(value["workerId"] ?? (isRecord(value["worker"]) ? value["worker"]["id"] : null), 64),
     view,
     branch: text(value["branch"], 120),
     base: text(value["base"], 120),
@@ -1359,9 +1396,20 @@ export function toSubagentDelegated(raw: unknown): SubagentDelegated {
 }
 
 /** Phía thiết bị đọc lại bản adapter đã lọc (hình đã phẳng). */
-export const readSubagentResults = toSubagentResults;
 export const readSubagentReply = toSubagentReply;
 export const readSubagentRecall = toSubagentRecall;
 export const readSubagentView = toSubagentView;
-export const readSubagentDone = toSubagentDone;
-export const readSubagentDelegated = toSubagentDelegated;
+export function readSubagentDone(raw: unknown): SubagentDone {
+  const done = toSubagentDone(raw);
+  if (!isRecord(raw) || !isRecord(raw["worker"])) return done;
+  // Already flattened by the adapter (`parentPaneId` in worker) → readSubagent; raw plugin shape → toSubagent.
+  const worker = "parentPaneId" in raw["worker"] ? readSubagent(raw["worker"]) : toSubagent(raw["worker"]);
+  return { ...done, worker };
+}
+export function readSubagentDelegated(raw: unknown): SubagentDelegated {
+  const value = isRecord(raw) ? raw : {};
+  const workers = Array.isArray(value["workers"])
+    ? value["workers"].map((item) => (isRecord(item) && "parentPaneId" in item ? readSubagent(item) : toSubagent(item))).filter((w): w is Subagent => w !== null).slice(0, 6)
+    : [];
+  return { ok: !(value["ok"] === false), workflowId: text(value["workflowId"], 64), workers };
+}

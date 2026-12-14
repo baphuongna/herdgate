@@ -381,4 +381,21 @@ describe("real git (integration)", () => {
     await failedWith(git.call("git.diffRange", { path: dir, baseSha: "0".repeat(40), candidateSha: tip }), /unknown revision|ambiguous/);
     await failedWith(git.call("git.diffRange", { path: dir, baseSha: tip, candidateSha: "f".repeat(40) }), /unknown revision|ambiguous/);
   });
+
+  test("worktreeRemove honors Herdr 0.9.5 source.repo_key when rows omit repo_key", async () => {
+    const seen: string[][] = [];
+    const git = createGit({
+      listWorktrees: async () => ({
+        type: "worktree_list",
+        source: { repo_key: "/repo/.git", repo_name: "repo", repo_root: "/repo" },
+        worktrees: [
+          { path: "/repo", branch: "main", is_linked_worktree: false },
+          { path: "/wt/probe", branch: "wt/probe", is_linked_worktree: true },
+        ],
+      }),
+      run: async (_bin, args) => { seen.push([...args]); return { code: 0, stdout: "", stderr: "", truncated: false }; },
+    });
+    await git.call("git.worktreeRemove", { path: "/repo", target: "/wt/probe", force: false });
+    assert.deepEqual(seen, [["worktree", "remove", "/wt/probe"]]);
+  });
 });

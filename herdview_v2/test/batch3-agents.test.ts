@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   parseSubagentCall, readSubagentDelegated, readSubagentDone, readSubagentRecall, readSubagentReply, readSubagentResults, readSubagentView,
+  toSubagentDelegated, toSubagentDone, toSubagentRecall, toSubagentResults, toSubagentView,
   SubagentParamError, isSubagentMethod,
 } from "../src/lib/protocol/subagents.ts";
 
@@ -87,4 +88,69 @@ test("results, reply, recall, view and done records are read back through the wh
   const delegated = readSubagentDelegated({ ok: true, workflowId: "wf-1", workers: [{ id: "3f2a91c1", role: "rca", status: "planned", createdAt: 1, cwd: "/home/u/wt", parent: { paneId: "w1:p1" }, profile: {}, request: null, log: [] }] });
   assert.equal(delegated.workers.length, 1);
   assert.equal(JSON.stringify(delegated).includes("/home/u"), false);
+});
+
+test("real plugin shapes survive the two-step adapter -> wire -> device roundtrip", () => {
+  const wire = <T>(v: T): unknown => JSON.parse(JSON.stringify(v));
+
+  // Real `control.results()` returns `{ workers: [...] }` with object `retirement` and `progress`;
+  // adapter sends `{ answers: [...] }`; device reads `answers` back intact.
+  const pluginResults = {
+    online: true, waiting: 1,
+    workers: [{
+      id: "3f2a91c1", role: "handoff", status: "idle",
+      request: {
+        requestId: "req-1", phase: "settled",
+        result: { status: "reply", reply: "REAL_REPLY", truncated: false, replyPath: "/tmp/secret" },
+        progress: { lastAssistantText: "partial" },
+        retirement: { phase: "closed", by: "parent", reason: "forgotten" },
+        delivery: { phase: "accepted" },
+      },
+    }],
+  };
+  const onWireResults = toSubagentResults(pluginResults);
+  const onDeviceResults = readSubagentResults(wire(onWireResults));
+  assert.deepEqual(onDeviceResults, onWireResults);
+  assert.equal(onDeviceResults.answers.length, 1);
+  assert.equal(onDeviceResults.answers[0]!.reply, "REAL_REPLY");
+  assert.equal(onDeviceResults.answers[0]!.outcome, "reply");
+  assert.equal(onDeviceResults.answers[0]!.retired, true);
+  assert.equal(onDeviceResults.answers[0]!.progress, "partial");
+  assert.equal(JSON.stringify(onDeviceResults).includes("/tmp/secret"), false);
+
+  // Real `recall.mjs` wraps file lists in `{ files: [...] }`, names commit hashes `hash`, and puts worker in `worker.id`.
+  const pluginRecall = {
+    worker: { id: "3f2a91c1", role: "handoff" },
+    mode: "touched", entryCount: 4,
+    read: { files: [{ n: 2, path: "/home/u/wt/src/a.ts" }] },
+    modified: { files: [{ n: 3, path: "/home/u/wt/src/b.ts" }] },
+    created: { files: [{ n: 4, path: "/home/u/wt/src/c.ts" }] },
+    commits: [{ n: 4, hash: "101a719", subject: "fix: wire" }],
+  };
+  const onWireRecall = toSubagentRecall(pluginRecall);
+  const onDeviceRecall = readSubagentRecall(wire(onWireRecall));
+  assert.deepEqual(onDeviceRecall, onWireRecall);
+  assert.equal(onDeviceRecall.workerId, "3f2a91c1");
+  if (onDeviceRecall.mode === "touched") {
+    assert.equal(onDeviceRecall.read[0]!.path, "src/a.ts");
+    assert.equal(onDeviceRecall.modified[0]!.path, "src/b.ts");
+    assert.equal(onDeviceRecall.created[0]!.path, "src/c.ts");
+    assert.equal(onDeviceRecall.commits[0]!.sha, "101a719");
+  }
+
+  // Real `control.view` puts `worker.id` (not `workerId`).
+  const onWireView = toSubagentView({ worker: { id: "3f2a91c1" }, path: "/home/u/wt", branch: "main", base: "HEAD", text: "+ok\n" }, "diff");
+  assert.deepEqual(readSubagentView(wire(onWireView), "diff"), onWireView);
+  assert.equal(onWireView.workerId, "3f2a91c1");
+
+  // Flattened `worker` in done / delegated keeps `parentPaneId` and `model` across the second read.
+  const pluginWorker = { id: "3f2a91c1", role: "handoff", status: "idle", parent: { paneId: "w1:p1", tabId: "t1" }, sessionModel: { model: "zai/glm-5.4" }, request: null };
+  const onWireDone = toSubagentDone({ ok: true, changed: true, worker: pluginWorker });
+  const onDeviceDone = readSubagentDone(wire(onWireDone));
+  assert.equal(onDeviceDone.worker?.parentPaneId, "w1:p1");
+  assert.equal(onDeviceDone.worker?.model, "zai/glm-5.4");
+  const onWireDelegated = toSubagentDelegated({ ok: true, workflowId: "wf-1", workers: [pluginWorker] });
+  const onDeviceDelegated = readSubagentDelegated(wire(onWireDelegated));
+  assert.equal(onDeviceDelegated.workers[0]?.parentPaneId, "w1:p1");
+  assert.equal(onDeviceDelegated.workers[0]?.model, "zai/glm-5.4");
 });

@@ -203,9 +203,10 @@ export function GitWorktrees({ ctx, repos, current, onChanged }: { ctx: GitCtx; 
     setCreating(true);
     try {
       await host.createTuiWorktree({
-        path: current,
+        cwd: current,
         branch: branch.trim(),
         ...(base.trim() ? { base: base.trim() } : {}),
+        select: false,
       });
       toast({ tone: "ok", message: t("git.worktrees.created") });
       setBranch("");

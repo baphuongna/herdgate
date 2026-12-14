@@ -59,7 +59,7 @@ export function WorkerResults({ worker, canAct, onChanged }: Props) {
       } else if (view === "recall") {
         setRecall(readSubagentRecall(await host.rpc("tui", "agents.recall", { id: worker.id, mode: "touched" })));
       } else if (view === "diff") {
-        setText(readSubagentView(await host.rpc("tui", "agents.view", { id: worker.id, view: "diff", stat: true }), "diff"));
+        setText(readSubagentView(await host.rpc("tui", "agents.view", { id: worker.id, view: "diff" }), "diff"));
       } else {
         setText(readSubagentView(await host.rpc("tui", "agents.view", { id: worker.id, view: "log", n: 50 }), "log"));
       }

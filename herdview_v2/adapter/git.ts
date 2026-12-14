@@ -53,12 +53,16 @@ const samePath = (a: string, b: string): boolean => {
   return process.platform === "win32" ? norm(a).toLowerCase() === norm(b).toLowerCase() : norm(a) === norm(b);
 };
 
-/** Hàng `worktree.list` (mảng trần hoặc `{worktrees}`) → path + repo + là worktree phụ. */
+/** Hàng `worktree.list` (mảng trần hoặc `{worktrees, source?}`) → path + repo + là worktree phụ. */
 export function worktreeRows(raw: unknown): WorktreeRow[] {
   const rows = Array.isArray(raw) ? raw : isRecord(raw) && Array.isArray(raw["worktrees"]) ? raw["worktrees"] : [];
+  // Herdr 0.9.5 puts `repo_key` on `source` rather than repeating it on every row in `worktrees`.
+  const source = isRecord(raw) && isRecord(raw["source"]) ? raw["source"] : null;
+  const sourceKey = typeof source?.["repo_key"] === "string" && source["repo_key"] !== "" ? source["repo_key"] : null;
   return rows.flatMap((row): WorktreeRow[] => {
     if (!isRecord(row) || typeof row["path"] !== "string" || row["path"] === "") return [];
-    return [{ path: row["path"], repoKey: typeof row["repo_key"] === "string" ? row["repo_key"] : null, linked: row["is_linked_worktree"] === true }];
+    const key = typeof row["repo_key"] === "string" && row["repo_key"] !== "" ? row["repo_key"] : sourceKey;
+    return [{ path: row["path"], repoKey: key, linked: row["is_linked_worktree"] === true }];
   });
 }
 
@@ -228,7 +232,12 @@ export function createGit({ listWorktrees, run = createRunner(), now = Date.now,
         if (error instanceof GitParamError) throw new AdapterError(error.code, error.message);
         throw error;
       }
-      const listed = await rows();
+      let listed = await rows();
+      // `worktree.create` goes straight to Herdr, so re-read once if a freshly created target is not in the 3 s cache yet.
+      if (call.method === "git.worktreeRemove" && !listed.some((row) => samePath(row.path, call.target))) {
+        cached = null;
+        listed = await rows();
+      }
       const repo = listed.find((row) => samePath(row.path, call.path));
       if (!repo) throw new AdapterError("git_forbidden", "That folder is not a worktree Herdr knows");
       const remote = GIT_REMOTE_METHODS.has(call.method);

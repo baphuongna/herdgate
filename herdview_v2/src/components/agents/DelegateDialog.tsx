@@ -49,7 +49,7 @@ export function DelegateDialog({ parent, open, onOpenChange, onStarted }: Props)
 
   const meta = parent ? host.meta(parent.key) : undefined;
   const ready = parent !== null && parent.workspaceId !== undefined && parent.tabId !== undefined && meta?.terminalId !== undefined;
-  const branchProblem = !worktree || branch === "" ? null : BRANCH.test(branch) ? null : "invalid";
+  const branchProblem = !worktree ? null : BRANCH.test(branch) ? null : "invalid";
   const baseProblem = !worktree || base === "" ? null : BRANCH.test(base) ? null : "invalid";
 
   const submit = async (event: FormEvent): Promise<void> => {

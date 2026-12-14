@@ -62,7 +62,7 @@ async function createOnHost(host: HostSession, input: CreateInput, t: (key: Mess
       ...(name ? { label: name } : {}),
       ...(branch ? { branch } : {}),
       ...(base ? { base } : {}),
-      ...(dir ? { path: dir } : {}),
+      ...(dir ? { cwd: dir } : focused?.workspaceId ? { workspaceId: focused.workspaceId } : {}),
     });
     return;
   }
