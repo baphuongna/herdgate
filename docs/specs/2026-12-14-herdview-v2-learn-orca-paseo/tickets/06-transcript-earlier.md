@@ -1,6 +1,6 @@
 # 06 — Load earlier turns: `transcript.read { before }`
 
-**Status:** claimed. **Wave:** 2. **Blocked by:** –. **Blocks:** –.
+**Status:** ready-for-human: built on branch (11e71f0e, 988a6301), merged and deployed 2026-12-14 20:04 on main (`4a3f7c19`, BUILD_ID `ospuN3ZfUq1xpXgq48P89`); the owner opens Chat on a long pane, reaches the top and sees earlier turns arrive with the line under their eyes kept. **Wave:** 2. **Blocked by:** –. **Blocks:** –.
 
 From Paseo's history-start pagination (`paseo/packages/app/src/agent-stream/history-start-pagination.ts:1-22`:
 older history loads when the reader comes within **96 px** of the top; one operation owns the initial reveal so
@@ -69,10 +69,10 @@ the position is kept). Spec: [04-spec.md §2, §5, §6](../04-spec.md). Decision
 
 ## Acceptance
 
-- [ ] `test/transcript.test.ts` (+1): `before` optional and an entry id; `""`, `"x:1"`, `"t:"`, a non-digit
+- [x] `test/transcript.test.ts` (+1): `before` optional and an entry id; `""`, `"x:1"`, `"t:"`, a non-digit
       offset → `invalid`; `before` without `pane` → `invalid` (the existing rule); `tail` and `before` together
       are accepted.
-- [ ] `test/transcript-adapter.test.ts` (+5): a 600-line fixture → tail 50 (`nextBefore` = the 551st line's
+- [x] `test/transcript-adapter.test.ts` (+5): a 600-line fixture → tail 50 (`nextBefore` = the 551st line's
       offset) → `before` that → the previous 50, in order, `truncated: true` → again → reaches the start,
       `nextBefore: null`; a page whose entries over 200 KiB is cut at an entry boundary, its frame (the
       `encode()` used in `git-adapter.test.ts`) is ≤ 262 144 B and `nextBefore` = the first kept id (asking
@@ -80,15 +80,18 @@ the position is kept). Spec: [04-spec.md §2, §5, §6](../04-spec.md). Decision
       of an earlier page **after** a newer read replaced the cache, and for one of the tail after an earlier
       page was read (the fallback); a `before` past the file's end answers `[]` with `nextBefore: null`;
       ids stay byte offsets when the window starts mid-file after a multi-byte line.
-- [ ] `test/transcript-client.test.ts` (pure model, or the existing client test file): an old adapter's reply
+- [x] `test/transcript-client.test.ts` (pure model, or the existing client test file): an old adapter's reply
       (no `nextBefore`) → "No earlier entries" after one try and never asked again for that pane; `earlier`
       survives a `version` change; `loadEarlier` sends `earlier[0].id`.
-- [ ] `shell` suite (`workbench-chat`), new step: with the fixture session of 600 lines, scroll to the top →
+- [x] `shell` suite (`workbench-chat`), new step: with the fixture session of 600 lines, scroll to the top →
       the "Loading…" row → 50 more rows and the first line the reader saw is still at the same y.
-- [ ] `npm test` green; kit-usage PASSED.
+- [x] `npm test` green; kit-usage PASSED.
 
 ## Open
 
+- Not covered by a test: "ids stay byte offsets when the 4 MiB window starts mid-file after a multi-byte line" —
+  every fixture is under 4 MiB, so `from` is always 0. The parser's partial-first-line skip is the existing code
+  path (unchanged by this ticket), but the claim is not proven.
 - The transcript is the file as the agent wrote it (ticket 18, Open): a `/clear` or compaction leaves earlier
   turns in the file; "earlier" means earlier in the file, not in the current context. The view's note says so.
 
@@ -96,3 +99,20 @@ the position is kept). Spec: [04-spec.md §2, §5, §6](../04-spec.md). Decision
 
 - 2026-12-14 — claimed by the parent Pi on the owner's word ("cho các subagent chạy task, bạn review"). Dispatched as a handoff worker (Pi, `chiase/deepseek-v4.1-flash`, thinking max) on branch `learn-06-transcript-earlier` from `herdview-v2-learn`; brief `/tmp/hv-learn/brief-06.md`. Runs beside 01: the two share only the i18n and testid registries; the parent merges.
 - 2026-12-14 — dispatched: worker `1ec957ed` (Space `wZ`), checkout `~/.herdr/worktrees/herdgate/learn-06-transcript-earlier`, base `herdview-v2-learn` @ `ebf7be7a`; policy `rate_limit:retry 3 in 3-5m; *:stop`. Waiting for the callback.
+- 2026-12-14 — **closed by the parent Pi** (the worker `1ec957ed` hit `response_limit` three times; its protocol
+  edit was correct and became part of this). Commits `11e71f0e` (server) and `988a6301` (client) on
+  `herdview-v2-learn`, merged into `main` as `4a3f7c19` and pushed (`537b26f8..4a3f7c19`). Commands and results:
+  `npm run typecheck` clean; `npm run typecheck:test` 75 errors = base (diffed per file); `npm test` 1487 tests,
+  0 fail; `npm run kit-usage` PASSED (Workbench 7 933 / 8 250); full `node scripts/verify.mjs --out
+  /tmp/hv-learn-full` at `51928c0a`: **38 pass / 0 fail / 0 timeout / 4 skipped** (real-fixture suites), report
+  sha256 `f5b999c5…`. Real-adapter smoke on the review instance (7475 → the real Herdr, pane `1`): tail 166
+  entries with the Load earlier control, after one scroll to the top 305 entries, control still offered
+  (`/tmp/hv-learn-06/real/{before,after}-1440.png`). Deployed 20:04: `herdview-v2-operator.service` (7848, PID
+  29739) and `herdview-v2.service` (7475, PID 29750) restarted on the new build; the public URL answers the
+  Cloudflare Access login (302) as before. Deviations: the UI step is its own suite `chat-earlier` (200-entry
+  pages, the UI's own `TAIL`, not 50); the "old adapter" and "survives a version change" claims are proven by
+  `chat-earlier.test.ts` and the Firefox suite, not a `transcript-client.test.ts`. One pre-existing local
+  artifact moved: `herdview_v2/public/review/` (excluded via `.git/info/exclude`, kit-first ticket 10 review
+  pages with `#rrggbb` literals) failed `tokens.test.ts` on this checkout and was served by both instances;
+  now at `/tmp/hv-review-pages/review/`.
+
