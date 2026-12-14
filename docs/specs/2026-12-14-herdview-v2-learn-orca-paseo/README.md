@@ -18,7 +18,15 @@ dependencies*).
 | [02-learn-paseo.md](02-learn-paseo.md) | Paseo's design law, form law, chat stream (collapse, outline, find, drafts, bottom anchor) and two-level Settings, cited at `paseo/<path>:<line>` @ `9975a771f` |
 | [03-gap-analysis.md](03-gap-analysis.md) | herdview v2 today, measured at `537b26f8` with `herdview_v2/src/<path>:<line>`, beside each learning: keep, upgrade, add, or not taken — and why |
 | [04-spec.md](04-spec.md) | The cross-cutting contracts the tickets share: prefs keys, protocol additions, i18n and testid registries, layout budgets, test plan |
+| [05-worker-agreement.md](05-worker-agreement.md) | How a dispatched worker (Pi, `chiase/deepseek-v4.1-flash`, thinking max, one worktree per ticket off `herdview-v2-learn`) works, verifies, commits and answers; what the parent checks before a verdict |
 | `tickets/` | One file per ticket, numbered from `01` |
+
+**Correction, 2026-12-14 (before the first dispatch):** the workbench has **three** input surfaces — the
+terminal inline composer (`WorkbenchComposer.tsx`, Shell / Text / Key = delivery kind, one line by design),
+the chat sheet (`ChatSections.tsx`, kit `TextArea`, Shell / Agent / Key) and the chat view's own `<input>`
+(`WorkbenchChatView.tsx:372-407`, no mode, draft lost on every toggle). Tickets 01–02 and rows A1, A2, A4 of
+03 were re-measured and rewritten around them; 06 was corrected too (`before` is an entry id, and
+`transcript.entry` needs a file fallback because the body cache holds only the pane's last read).
 
 Decisions here are **L**-numbered. They add to the K-series of `2026-12-12-herdview-v2-kit-first`, which
 stays in force (kit components only, testids once, EN + VI in one commit, the 46 suites as a floor, the

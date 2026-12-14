@@ -25,39 +25,45 @@ read (`cleanQuickReplies` is the model, `s7-prefs.ts:57-72`); a `storage` event 
 
 | Method | Params | Reply | Ticket |
 |---|---|---|---|
-| `transcript.read` (extended, backward compatible) | `{ pane, tail?, before? }` — `before` is an **id the client already holds** (a byte offset, `herdview_v2/src/lib/protocol/transcript.ts:75`), `0 < before ≤ 4 MiB` (`MAX_TRANSCRIPT_TAIL_BYTES`, `:46`) | the same `TranscriptEntry[]` shape, entries **older than** `before`, `truncated: true` when more exist, `nextBefore` = the first entry's id or `null` | 06 |
+| `transcript.read` (extended, backward compatible) | `{ pane, tail?, before? }` — `before` is an **entry id the client already holds** (`t:<offset>` \| `u:<offset>` \| `a:<offset>`, the `ENTRY_ID` rule `herdview_v2/src/lib/protocol/transcript.ts:131`; the offset is a byte position in the session file) | the same `TranscriptEntry[]` shape, entries **older than** `before`, `truncated: true` when more exist, `nextBefore` = the first entry **kept**'s id or `null` when the reply starts at the file's first entry | 06 |
 | `transcript.read` on an **old adapter** | — | ignores `before`, answers the tail as today; the client sees `nextBefore === undefined` and hides "Load earlier" after the first try | 06 |
 
-`parseTranscriptCall` (the server-edge parser) gets `before` as an optional field; a reply is cut at an entry
+`parseTranscriptCall` (the server-edge parser) gets `before` as an optional entry id; a reply is cut at an entry
 boundary to ≤ `MAX_TRANSCRIPT_REPLY_BYTES` (`transcript.ts:53`), exactly as `4af28bb4` does for `git.*`.
-Nothing else in the protocol changes in this spec; attention is computed on the device from `terminal.status`
-(`herdview_v2/src/lib/model.ts:13`) and the Agents roster.
+`transcript.entry` gains a file fallback (ticket 06 §3): a body the pane's last read did not cache is read
+from the entry's own offset, as `transcript.image` already does. Nothing else in the protocol changes in this
+spec; attention is computed on the device from `terminal.status` (`herdview_v2/src/lib/model.ts:13`) and the
+Agents roster.
 
 ## 3. Component contracts
 
 ### 3.1 Composer mode table (ticket 01)
 
 ```ts
-// herdview_v2/src/components/workbench/composer-mode.ts (pure; no React)
-export type ComposerMode = "shell" | "agent" | "key";
+// herdview_v2/src/lib/client/composer-mode.ts (pure; no React; not counted by kit-usage)
+export type ChatMode = "shell" | "agent" | "key";              // moved from use-chat-state.ts, re-exported there
+export type SendShortcut = "enter" | "mod-enter";
+export interface ComposerModeContext { phone: boolean; native: boolean; sendShortcut: SendShortcut }
 export interface ComposerModePresentation {
   monospace: boolean;          // shell, key: the pane's font; agent: the UI font
-  multiline: boolean;          // agent only on desktop (grows to 8 lines); shell / key: one line
-  sendOnEnter: SendShortcut;   // from prefs; shell / key ignore Shift (no line break)
-  showAttach: boolean;         // agent
-  showMention: boolean;        // agent
-  showDictation: boolean;      // agent
-  showQuickNumbers: boolean;   // key (1–9), and agent when the pane waits on numbered choices
-  placeholderKey: MessageKey;
-  ariaLabelKey: MessageKey;
+  multiline: boolean;          // agent on desktop only (grows to 8 rows); false on the phone; false for shell / key
+  spellcheck: boolean;         // agent
+  sendAsAgentPrompt: boolean;  // agent
+  sendLabelKey: MessageKey;    // composer.send | composer.sendPrompt
+  placeholderKey: MessageKey;  // composer.write | workbench.chatPlaceholder (key mode: the key-name hint, built)
+  showPasteOnly: boolean;      // shell on the tui backend
 }
-export const COMPOSER_MODE_PRESENTATION: Record<ComposerMode, (prefs) => ComposerModePresentation>
+export function composerModePresentation(mode: ChatMode, ctx: ComposerModeContext): ComposerModePresentation;
+export function enterSends(presentation: ComposerModePresentation, key: { shiftKey: boolean; modKey: boolean }): boolean;
 ```
 
-The composer renders from the table; a difference between two modes that is not in the table is a bug (K4
-applies: the file says why the kit's `text-area` fits — it does: `TextArea` grows with the text between
-`minRows` and `maxRows`, then scrolls, `herdview/vendor/tavrix/code/components/text-area/index.tsx:9-27`, reached
-through `herdview_v2/.tavrix/components/text-area.tsx`).
+The chat view and the chat sheet render the same `ChatDraftField` from the table (ticket 01); a difference
+between two modes that is not in the table is a bug. The attach / dictation / roles / mention / secret / peek
+tools are offered in every mode. The kit's `text-area` fits (K4): `TextArea` grows with the text between
+`minRows` and `maxRows`, then scrolls (`herdview/vendor/tavrix/code/components/text-area/index.tsx:9-27`,
+reached through `herdview_v2/.tavrix/components/text-area.tsx`). The terminal inline composer under the
+terminal (`WorkbenchComposer.tsx`: Shell / Text / Key = delivery kind, one line by design) is a different
+control and is not changed by this spec.
 
 ### 3.2 Attention (ticket 07)
 
@@ -136,8 +142,10 @@ Copy rules (L10): sentence case, no trailing period on labels and single-clause 
 
 ## 6. Testids (added once to `herdview_v2/scripts/testids.ts`)
 
-`composer.input` (replaces `workbench.inlineInput` for the single input; the old id kept as an alias for the
-suites), `composer.sendMode`, `chat.jumpLatest`, `chat.turnSummary`, `chat.outline`, `chat.outlineList`,
+`composer.sendMode` (the mode chip at the chat view's field, with `data-mode`), `settings.sendShortcut` (the
+Settings › Terminal control). The ids the suites already use stay on their controls: `workbench.chatInput`
+(now a `<textarea>`), `workbench.chatSend`, `workbench.composerDraft`, `workbench.composerMode`,
+`workbench.composerSend`, `workbench.composerPaste`, `workbench.secretToggle`. `chat.jumpLatest`, `chat.turnSummary`, `chat.outline`, `chat.outlineList`,
 `chat.find`, `chat.findNext`, `chat.findPrev`, `chat.loadEarlier`, `needs.finished`, `attention.muteMachine`,
 `attention.muteSpace`, `settings.result` (one search result row), `settings.row` (every `SettingRow`, with
 `data-setting-id`), `settings.machineRow`, `settings.machinePage`, `pageFrame.header`, `pageFrame.toolbar`,

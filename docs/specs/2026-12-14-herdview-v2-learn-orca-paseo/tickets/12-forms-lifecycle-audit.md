@@ -1,6 +1,6 @@
 # 12 — Forms: lifecycle audit of the dialogs
 
-**Status:** needs-triage. **Wave:** 3. **Blocked by:** –. **Blocks:** –. **Type:** audit + fixes.
+**Status:** claimed. **Wave:** 3. **Blocked by:** –. **Blocks:** –. **Type:** audit + fixes.
 
 From Paseo's form law (`paseo/docs/forms.md`): a plain TypeScript model per form with commands and derived
 state (`:16-29`), six lifecycle rules *each one killed a real shipped bug* (`:31-58`), the form kit and data
@@ -57,3 +57,7 @@ serves two modes with one instance (rule 1), or derives a selected label from a 
 
 - Whether the pairing stepper should also adopt Paseo's "resolution is explicit per host" (`idle | pending |
   complete`) — it already shows a verifying step; the audit decides.
+
+## Comments
+
+- 2026-12-14 — claimed by the parent Pi on the owner's word ("cho các subagent chạy task, bạn review"). Dispatched as a handoff worker (Pi, `chiase/deepseek-v4.1-flash`, thinking max) on branch `learn/12-forms-audit` from `herdview-v2-learn`; brief `/tmp/hv-learn/brief-12.md`. **Round 1 is the audit table only** (step 1, 30 cells with `file:line`); fixes (steps 2–5) come as separate requests after the parent has checked the table.

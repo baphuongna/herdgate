@@ -1,6 +1,6 @@
 # 11 — UX rubric for herdview, applied to Chat, Settings and Needs you
 
-**Status:** needs-triage. **Wave:** 3. **Blocked by:** 01, 09. **Blocks:** –. **Type:** research + fixes.
+**Status:** claimed. **Wave:** 3. **Blocked by:** 01, 09. **Blocks:** –. **Type:** research + fixes.
 
 From Orca's rubric (`orca/docs/styleguide/ux-review-rubric.md:11-32`) and UX rules (`orca/docs/STYLEGUIDE.md:81-88`),
 Paseo's copy (`paseo/docs/design.md:192-212`), states (`:214-236`) and space budgets (`:180`, `:186`).
@@ -58,3 +58,7 @@ Decisions L1, L9, L10. Spec: [04-spec.md §4](../04-spec.md).
 
 - Whether the rubric should become a lint (Orca enforces its chat type scale with `ast-grep`) — after the
   findings show which rule drifts most.
+
+## Comments
+
+- 2026-12-14 — claimed by the parent Pi on the owner's word ("cho các subagent chạy task, bạn review"). Dispatched as a handoff worker (Pi, `chiase/deepseek-v4.1-flash`, thinking max) on branch `learn/11-ux-rubric` from `herdview-v2-learn`; brief `/tmp/hv-learn/brief-11.md`. **Round 1 is research only**: the rubric file, the measured budgets table and the findings with shots (steps 1–3). No copy pass, no component fix in this round — the parent turns the top findings into fixes after review. The research round is not blocked by 01 / 09 (the fixes are).

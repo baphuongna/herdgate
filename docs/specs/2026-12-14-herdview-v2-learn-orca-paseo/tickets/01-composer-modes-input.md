@@ -1,63 +1,128 @@
-# 01 — Composer: one mode table, a growing input, Enter / Shift+Enter and a "Send shortcut" setting
+# 01 — Chat composer: one mode table, one field for the view and the sheet, Enter / Shift+Enter, a "Send shortcut" setting
 
-**Status:** needs-triage. **Wave:** 1. **Blocked by:** –. **Blocks:** 02, 03, 04, 11.
+**Status:** claimed. **Wave:** 1. **Blocked by:** –. **Blocks:** 02, 03, 04, 11.
 
 From Paseo's `composer/input-mode.ts:13-45` (one composer, a presentation table per mode) and
 `screens/settings/general/sending-section.tsx:40-51` (Send shortcut); Orca's "pre-reserve the space a swap
-will occupy" (`docs/STYLEGUIDE.md:82`). Spec: [04-spec.md §3.1, §1, §5](../04-spec.md).
+will occupy" (`docs/STYLEGUIDE.md:82`). Spec: [04-spec.md §3.1, §1, §5, §6](../04-spec.md).
+*Corrected 2026-12-14 after re-measuring: the workbench has three input surfaces, not one (table below).*
 
-## Today (measured on `537b26f8`, `herdview_v2/src/`)
+## Today (measured on `537b26f8`, `herdview_v2/src/components/workbench/`)
 
-- Three modes, `ChatMode = "shell" | "agent" | "key"` (`components/workbench/use-chat-state.ts:14`); what
-  differs between them is decided by props and branches in `components/workbench/WorkbenchComposer.tsx`
-  (570 lines): the desktop input at `:361-372`, a second one for the phone at `:527-537`.
-- Both are `<input type="text">`: Enter sends, a line break cannot be typed, there is no setting.
-- The draft is `useState("")` (`:229`) — ticket 02.
-- The send gate: `busy` + `blockedReason` (`use-chat-state.ts:40-56`); Mod+J toggles the view with IME
-  guards (`isComposing`, keyCode 229, `:28`).
-- Attachments, mentions and dictation exist (`components/workbench/ComposerExtras.tsx`), quick numbers
-  (`WorkbenchComposer.tsx:460-467`), the mode switch Shell / Text / Key.
+| # | Surface | Input | Draft owner | Modes | Enter |
+|---|---|---|---|---|---|
+| 1 | **Terminal inline composer** (under the terminal; key bar + quick 1/2/3 + switch) `WorkbenchComposer.tsx` (570 lines) | `<input type="text">`, desktop `:361-372`, phone `:527-537` | local `useState("")` `:229` — one for every pane | `ReplyKind` shell / text / key = **how the text is delivered** (`components/agents/agents-model.ts:14-31`: `line` = text + Enter, `paste` = text only, `keys` = key labels) | submits the form |
+| 2 | **Chat sheet** (dialog: Mod+J `use-chat-state.ts:24-35` or the ⋯ button `WorkbenchComposer.tsx:394-402`) `ChatSections.tsx` | kit `TextArea`, `minRows 2 maxRows 8` (`DraftField` `:68-97`) | `useChatState` → `drafts[paneKey]` `:99`, in memory inside `SelectedPaneChatAndComposer` (`WorkbenchScreen.tsx:165`, no `key` → survives a pane switch and Terminal ⇄ Chat; gone on reload) | `ChatMode` shell / agent / key (`use-chat-state.ts:14`; `ModeButtons` `ChatSections.tsx:50-64`, Agent only on the `tui` backend) | Enter sends, Shift+Enter breaks, IME guards `:83` |
+| 3 | **Chat view composer** (bottom of the Terminal ⇄ Chat view) `WorkbenchChatView.tsx:372-407` | `<input type={secret ? "password" : "text"}>` `:378-388` — **one line** | local `useState("")` `:115` → **lost on every Terminal ⇄ Chat toggle** (the view unmounts, `WorkbenchScreen.tsx:168`) and on a pane switch (the effect `:231-244` returns to the terminal) | **none**: always `sendPromptOrText(…, { asAgentPrompt: false, submit })` `:127-139` | submits the form |
+
+Also on surface 3: the tools bar behind the ⋯ toggle (`:326-371`: attach, dictation, secret, paste on `tui`,
+peek, quick replies, roles, mention — all from `ComposerExtras.tsx`), slash quick-replies (`:145-150`),
+Escape with an empty input → back to the terminal (`:167-179`), the note line (`:409-411`).
+
+So the chat the user sees most (3) is the weakest: one line, no mode, draft lost on toggle; the sheet (2)
+already has the better field. Surface 1 is the terminal's type-ahead line — one line **by design**; it is
+not changed by this ticket.
 
 ## Target
 
-1. `components/workbench/composer-mode.ts` (pure): `ComposerMode`, `ComposerModePresentation`,
-   `COMPOSER_MODE_PRESENTATION` as in [04-spec §3.1](../04-spec.md#31-composer-mode-table-ticket-01). Every
-   difference between the modes is one row of that table; `WorkbenchComposer` reads it and keeps no mode
-   branch of its own.
-2. One input component for desktop and phone: the kit `TextArea` (`minRows = 1`, `maxRows = 8` in agent
-   mode on desktop; `maxRows = 1` in shell / key mode and everywhere on the phone, so the phone keeps today's
-   single line). It keeps the terminal's IME guards and `inputmode`.
-3. **Send shortcut**: `s7.composer.sendShortcut` = `enter` (default) | `mod-enter`. Enter sends and
-   Shift+Enter breaks the line (agent mode only); with `mod-enter`, Ctrl/⌘+Enter sends and Enter breaks the
-   line. Shell and key modes never break lines (the pane would read them as commands).
-4. The pane's `working` state shows in the composer as one line under the input: "{agent} is running — this
-   is typed into the pane" (`model.ts:13`), with the send button enabled (O4: send now).
-5. Settings › Terminal gets a `SegmentedControl` row "Send shortcut" with the hint from §5.
-6. `data-testid`: `composer.input` on the single input (the suites' `workbench.inlineInput` stays as an
-   alias on the same element); `composer.sendMode` on the setting.
+Two commits, in this order.
+
+### Step A — one field, one state owner, the mode table (behaviour-preserving except where said)
+
+1. `src/lib/client/composer-mode.ts` (pure; no React; not counted by kit-usage):
+
+   ```ts
+   export type ChatMode = "shell" | "agent" | "key";              // moved from use-chat-state.ts, re-exported there
+   export type SendShortcut = "enter" | "mod-enter";
+   export interface ComposerModeContext { phone: boolean; native: boolean; sendShortcut: SendShortcut }
+   export interface ComposerModePresentation {
+     monospace: boolean;          // shell, key
+     multiline: boolean;          // agent on desktop only (grows to 8 rows); false on the phone; false for shell / key
+     spellcheck: boolean;         // agent
+     sendAsAgentPrompt: boolean;  // agent
+     sendLabelKey: MessageKey;    // composer.send | composer.sendPrompt
+     placeholderKey: MessageKey;  // composer.write | workbench.chatPlaceholder (key mode: the key-name hint, built)
+     showPasteOnly: boolean;      // shell on the tui backend
+   }
+   export function composerModePresentation(mode: ChatMode, ctx: ComposerModeContext): ComposerModePresentation;
+   export function enterSends(presentation, event: { shiftKey: boolean; modKey: boolean }): boolean;
+   ```
+
+   `enterSends`: a composing event never sends (the caller checks `isComposing` / 229 first). When
+   `multiline`: plain Enter sends iff `sendShortcut === "enter"`; Mod+Enter sends iff `"mod-enter"`; any other
+   Enter is left alone (a line break). When not `multiline`: Enter, Shift+Enter and Mod+Enter all send. The
+   attach / dictation / roles / mention / secret / peek tools are offered in **every** mode; a future
+   difference must be added as a table field, never as a branch.
+2. `ChatDraftField.tsx` (split out of `ChatSections.tsx` `DraftField`): the kit `TextArea` (`minRows 1`,
+   `maxRows` 8 or 1 from the table), `font-mono` when `monospace`, `spellCheck` from the table, placeholder
+   from the table, the secret mask as today (`:88-95`); `onKeyDown` reads
+   `enterSends` after the IME guards. It takes `chat: ChatState` and `field: RefObject<HTMLTextAreaElement>`
+   (the sheet's `initialFocus`) and writes `chat.setDraft`; `maxLength = DRAFT_MAX_BYTES` (`ChatSections.tsx:20`,
+   32 KiB, kept).
+3. **The chat view uses it**: surface 3's `<input>` becomes `ChatDraftField` bound to `chat.draft` /
+   `chat.mode` / `chat.secret` (the `chat` prop it already receives, `WorkbenchChatView.tsx:84, 95`); its local
+   `draft`, `secret`, `sending` and `sendLine` go; sends go through `chat.send(submit)` (the paste button →
+   `chat.send(false)`; the secret button → `chat.setSecret`; errors → `chat.error` line as in the sheet).
+   `inputRef` becomes the `TextArea` ref (Escape rule unchanged). `data-testid` stays `workbench.chatInput`
+   on the field (now a `<textarea>`); the send button keeps `workbench.chatSend` and calls `chat.send(true)`.
+4. **The mode switch comes to the view**: a small chip at the field's left edge (the phone composer's
+   pattern, `WorkbenchComposer.tsx:539-545`): `data-testid={TESTID.composer.sendMode}` with `data-mode`,
+   label = the sheet's (`composer.shellText` / `composer.agentMode` / `composer.keyboard`), a kit
+   `DropdownMenu` of three radio items (Agent disabled when `!native`, as `ModeButtons` does). The sheet keeps
+   its `ModeButtons` (`workbench.composerMode`) and both call `chat.setMode`. Default mode stays `"shell"`.
+5. The tools bar, slash chips, waiting card, peek panel, the note line: unchanged.
+
+### Step B — Send shortcut setting, agent-running hint
+
+6. `lib/client/s7-prefs.ts`: `SEND_SHORTCUT_PREF = "s7.composer.sendShortcut"`, `readSendShortcut()`
+   (validates: anything but `"mod-enter"` reads as `"enter"`), `writeSendShortcut()`; the composer reads it
+   with `usePrefState` so the change applies without a reload.
+7. Settings › Terminal (`components/settings/TerminalAlertsSections.tsx`, `TerminalSection`): after the
+   "Open chat view by default" row (`settings.term.chatDefault`, `:131-136`, a `PrefSwitch`) a `SettingRow`
+   "Send shortcut" with the hint, a kit `SegmentedControl` (`className="w-full"`; the file already uses it at
+   `:166, 181`) with two options; `data-testid={TESTID.settings.sendShortcut}` (added to the registry, §6).
+8. The note line under the field on desktop shows `composer.agentRunning` ({agent} = `meta?.agentName` ??
+   the agent mark's program ?? `composer.agentFallback`) while `terminal.status?.state === "working"`
+   (`lib/model.ts:13`), else today's `workbench.chatNote`. The send button stays enabled while the agent
+   runs (O4) and has a fixed `min-width` so its label never moves (L9).
 
 ## Rules it must keep
 
-- K11: what is sent from Chat is typed into the pane; the Shell / Text / Key semantics are unchanged.
-- IME: `isComposing` / 229 guards before Enter is read (`use-chat-state.ts:28`); the `ime` suite stays green.
-- The phone composer (ticket 10: 44 px cells, quick numbers) is unchanged in look.
-- L9: the send button is disabled at once; its label does not change width when busy (a fixed `width`).
+- K11: what is sent from Chat is typed into the pane; Shell / Agent / Key semantics of `useChatState.send`
+  (`use-chat-state.ts:77-93`) are unchanged; surface 1 is untouched.
+- IME: `isComposing` / keyCode 229 are checked **before** `enterSends`; the `ime` and `workbench-ime`
+  suites stay green.
+- The phone chat view keeps its 36 px row (`h-9`) and one-line field (`multiline` is false on the phone).
+- `data-testid`s that suites use stay on the same control (`chatInput`, `chatSend`, `chatToolsToggle`,
+  `chatToolsBar`, `composerDraft`, `composerMode`, `composerSend`, `composerPaste`, `secretToggle`).
+- kit-usage: new logic lives in `src/lib/client` (not counted); `src/components/workbench` does not grow
+  (measure before / after: the ceiling is 8 250, measured 7 850 at `537b26f8`).
 
 ## Acceptance
 
-- [ ] `test/composer-mode.test.ts`: for every field of `ComposerModePresentation`, the three modes' values
-      are the ones in the table; a mode without a branch in the component (grep: no `mode ===` in
-      `WorkbenchComposer.tsx` outside the table read).
-- [ ] `shell` suite: in agent mode Shift+Enter inserts `\n` and does not send; Enter sends; with the pref
-      `mod-enter`, Enter inserts `\n` and Ctrl+Enter sends; in shell mode Shift+Enter sends. IME composition
-      + Enter does not send (the existing step).
-- [ ] `tools` suite: the Settings row changes the pref and the composer follows without a reload.
-- [ ] Shots at 1440 and 390, dark and light: the grown input with 4 lines in agent mode; the phone unchanged.
-- [ ] `npm test` green; `kit-usage --check` PASSED (workbench: `WorkbenchComposer.tsx` shrinks; the new
-      `composer-mode.ts` is counted under workbench).
-- [ ] Measured after: `WorkbenchComposer.tsx` line count and the number of `mode ===` branches (before: 570
-      lines; count recorded in Comments).
+- [ ] `test/composer-mode.test.ts`: every field × mode × context (`phone`, `native`) equals the table;
+      `enterSends` truth table (multiline × shortcut × shift × mod; non-multiline sends on all three);
+      `readSendShortcut` validates. Grep: no `chat.mode ===` / `mode === "agent"` in
+      `WorkbenchChatView.tsx`, `ChatDraftField.tsx`, `ChatSections.tsx` outside `ModeButtons`' labels.
+- [ ] `workbench-chat` suite: the field is a `TEXTAREA`; in Agent mode Shift+Enter adds `\n` and sends
+      nothing (the fixture's input log is unchanged); Enter sends the two lines as one prompt; Terminal ⇄
+      Chat keeps the text; the mode chip opens the menu and Key changes the placeholder; in Shell mode
+      Shift+Enter sends. The suite's existing steps stay.
+- [ ] `tools` suite: Settings › Terminal › Send shortcut → Ctrl+Enter; back in `/w` chat in Agent mode
+      Enter adds a line and Ctrl+Enter sends (without a reload).
+- [ ] `workbench-ime` and `ime` suites green (IME composition + Enter does not send).
+- [ ] Shots at 1440 and 390, dark and light: the chat view with a 4-line agent draft; the phone unchanged.
+- [ ] `npm test`, `npm run typecheck`, `npm run kit-usage` green.
+- [ ] Measured before / after in Comments: `WorkbenchChatView.tsx` and `ChatSections.tsx` line counts; the
+      count of `chatInput` occurrences in the suites (unchanged).
 
 ## Open
 
-- Whether the hint under the input should also offer "Open Agents" when the pane is a worker (not now).
+- Two mode sets with overlapping names: the terminal inline composer's Shell / Text / Key (delivery) and the
+  chat's Shell / Agent / Key. Rename one when both are seen together (owner's call).
+- Whether surface 1's draft should also join `useChatState` (then a half-typed command follows the pane) —
+  ticket 02 decides after measuring.
+
+## Comments
+
+- 2026-12-14 — claimed by the parent Pi on the owner's word ("cho các subagent chạy task, bạn review"). Dispatched as a handoff worker (Pi, `chiase/deepseek-v4.1-flash`, thinking max) on branch `learn/01-chat-composer` from `herdview-v2-learn`; brief `/tmp/hv-learn/brief-01.md`. Round 1 covers both steps (A, B) of the ticket.
