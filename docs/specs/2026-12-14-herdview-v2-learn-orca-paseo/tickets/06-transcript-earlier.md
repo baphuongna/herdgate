@@ -94,4 +94,5 @@ the position is kept). Spec: [04-spec.md §2, §5, §6](../04-spec.md). Decision
 
 ## Comments
 
-- 2026-12-14 — claimed by the parent Pi on the owner's word ("cho các subagent chạy task, bạn review"). Dispatched as a handoff worker (Pi, `chiase/deepseek-v4.1-flash`, thinking max) on branch `learn/06-transcript-earlier` from `herdview-v2-learn`; brief `/tmp/hv-learn/brief-06.md`. Runs beside 01: the two share only the i18n and testid registries; the parent merges.
+- 2026-12-14 — claimed by the parent Pi on the owner's word ("cho các subagent chạy task, bạn review"). Dispatched as a handoff worker (Pi, `chiase/deepseek-v4.1-flash`, thinking max) on branch `learn-06-transcript-earlier` from `herdview-v2-learn`; brief `/tmp/hv-learn/brief-06.md`. Runs beside 01: the two share only the i18n and testid registries; the parent merges.
+- 2026-12-14 — dispatched: worker `1ec957ed` (Space `wZ`), checkout `~/.herdr/worktrees/herdgate/learn-06-transcript-earlier`, base `herdview-v2-learn` @ `ebf7be7a`; policy `rate_limit:retry 3 in 3-5m; *:stop`. Waiting for the callback.

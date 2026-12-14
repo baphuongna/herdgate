@@ -60,4 +60,5 @@ serves two modes with one instance (rule 1), or derives a selected label from a 
 
 ## Comments
 
-- 2026-12-14 — claimed by the parent Pi on the owner's word ("cho các subagent chạy task, bạn review"). Dispatched as a handoff worker (Pi, `chiase/deepseek-v4.1-flash`, thinking max) on branch `learn/12-forms-audit` from `herdview-v2-learn`; brief `/tmp/hv-learn/brief-12.md`. **Round 1 is the audit table only** (step 1, 30 cells with `file:line`); fixes (steps 2–5) come as separate requests after the parent has checked the table.
+- 2026-12-14 — claimed by the parent Pi on the owner's word ("cho các subagent chạy task, bạn review"). Dispatched as a handoff worker (Pi, `chiase/deepseek-v4.1-flash`, thinking max) on branch `learn-12-forms-audit` from `herdview-v2-learn`; brief `/tmp/hv-learn/brief-12.md`. **Round 1 is the audit table only** (step 1, 30 cells with `file:line`); fixes (steps 2–5) come as separate requests after the parent has checked the table.
+- 2026-12-14 — dispatched: worker `48d1cdff` (Space `w11`), checkout `~/.herdr/worktrees/herdgate/learn-12-forms-audit`, base `herdview-v2-learn` @ `ebf7be7a`; policy `rate_limit:retry 3 in 3-5m; *:stop`. Waiting for the callback.
