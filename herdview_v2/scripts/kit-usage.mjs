@@ -364,14 +364,20 @@ export function scanKitUsage(appRoot = DEFAULT_ROOT) {
  *     pane), WorkerResults (results/reply, verdict, verify, diff/log, recall), Done/Idle lanes + lane
  *     filter + search. `workbench` `maxLines` 6750 -> 6900 (measured 6546): TwoHostSplit.
  *   - `maxTotalHandWrittenLines` 18650 -> 19300 (measured 18311; approved by owner).
+ * - Kit-first ticket 22 (VS Code right sidebar + Level 2 CodeMirror editor + Diff/Preview tabs):
+ *   - `workbench` `maxLines` 6900 -> 8250 (measured 7836; +5% rounded up to 50): RightSidePanel
+ *     (Agent | Files | Git dock in AppShell's right slot), lazy-loaded CodeMirrorEditor (syntax
+ *     highlighting, search/replace, fold/wrap/status bar), FilePreview (image/markdown/binary),
+ *     DiffTabView (unified & split file/commit diff tabs).
+ *   - `maxTotalHandWrittenLines` 19300 -> 20650 (measured 19669; +5% rounded up to 50).
  */
 export const THRESHOLDS = {
   maxTavrixScreens: 0,
   allowedForkedScreens: ["app-shell"],
   minDistinctTavrixComponents: 22,
-  maxTotalHandWrittenLines: 19300,
+  maxTotalHandWrittenLines: 20650,
   views: {
-    workbench: { minTavrixComponents: 9, minKitImports: 76, maxLines: 6900 },
+    workbench: { minTavrixComponents: 9, minKitImports: 76, maxLines: 8250 },
     "needs-you": { minTavrixComponents: 7, minKitImports: 6, maxLines: 1300 },
     activity: { minTavrixComponents: 11, minKitImports: 38, maxLines: 2450 },
     machines: { minTavrixComponents: 10, minKitImports: 49, maxLines: 2800 },

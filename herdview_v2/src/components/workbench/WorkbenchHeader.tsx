@@ -241,10 +241,10 @@ export function WorkbenchHeader(props: WorkbenchHeaderProps) {
           <button
             type="button"
             data-testid={TESTID.workbench.agentPanelToggle}
-            aria-label={chrome.panelOpen ? t("shell.closeAgentPanel") : t("shell.openAgentPanel")}
-            aria-pressed={chrome.panelOpen}
+            aria-label={chrome.panelOpen && chrome.rightTab === "agent" ? t("shell.closeAgentPanel") : t("shell.openAgentPanel")}
+            aria-pressed={chrome.panelOpen && chrome.rightTab === "agent"}
             onClick={chrome.togglePanel}
-            className={`${iconBtn} ${chrome.panelOpen ? "bg-(--aui-subtle) text-(--aui-ink)" : ""}`}
+            className={`${iconBtn} ${chrome.panelOpen && chrome.rightTab === "agent" ? "bg-(--aui-subtle) text-(--aui-ink)" : ""}`}
           >
             <Icon icon={SidebarRightIcon} size={16} />
           </button>
@@ -253,19 +253,23 @@ export function WorkbenchHeader(props: WorkbenchHeaderProps) {
           <>
             <button
               type="button"
+              data-testid={TESTID.workbench.headerGit}
               aria-label={t("workbench.gitTool")}
+              aria-pressed={chrome.panelOpen && chrome.rightTab === "git"}
               title={t("workbench.gitTool")}
               onClick={onOpenGit}
-              className={iconBtn}
+              className={`${iconBtn} ${chrome.panelOpen && chrome.rightTab === "git" ? "bg-(--aui-subtle) text-(--aui-ink)" : ""}`}
             >
               <Icon icon={FileCodeIcon} size={16} />
             </button>
             <button
               type="button"
+              data-testid={TESTID.workbench.headerFiles}
               aria-label={t("workbench.filesTool")}
+              aria-pressed={chrome.panelOpen && chrome.rightTab === "files"}
               title={t("workbench.filesTool")}
               onClick={onOpenFiles}
-              className={iconBtn}
+              className={`${iconBtn} ${chrome.panelOpen && chrome.rightTab === "files" ? "bg-(--aui-subtle) text-(--aui-ink)" : ""}`}
             >
               <Icon icon={File01Icon} size={16} />
             </button>

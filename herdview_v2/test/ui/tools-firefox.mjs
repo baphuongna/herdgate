@@ -13,7 +13,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
-import { firefox } from "./firefox.mjs";
+import { firefox, typeText } from "./firefox.mjs";
 import { TESTID } from "../../scripts/testids.ts";
 import { AdapterError } from "../../adapter/types.ts";
 import { SHORTCUTS } from "../../src/lib/client/shortcuts.ts";
@@ -203,18 +203,26 @@ try {
     await page.until((sel) => document.querySelectorAll(sel).length >= 3, "three change rows", 8000, id(G.fileRow));
     const kinds = await page.eval((sel) => [...document.querySelectorAll(sel)].map((el) => `${el.dataset.key}:${el.dataset.kind}`), id(G.fileRow));
     assert.deepEqual(kinds.sort(), ["README.md:work", "notes.txt:work", "src/a.ts:staged", "src/a.ts:work"].sort(), `staged and unstaged are separate rows: ${kinds}`);
-    // the same file is listed on both sides, each with its own +N -M stat once opened
-    await page.eval((sel) => document.querySelector(`${sel}[data-key="src/a.ts"][data-kind="staged"] button[aria-expanded]`).click(), id(G.fileRow));
+    // clicking a changed file in the Git sidebar opens a center Diff tab showing both staged & working sides with +N -M stats
+    await page.eval((sel) => document.querySelector(`${sel}[data-key="src/a.ts"][data-kind="staged"] button`).click(), id(G.fileRow));
     await page.until((sel) => document.querySelectorAll(sel).length === 2, "both diff sides", 6000, id(G.fileStat));
     const stats = await page.eval((sel) => [...document.querySelectorAll(sel)].map((el) => el.innerText), id(G.fileStat));
     assert.ok(stats.every((s) => /\+2/.test(s) && /1/.test(s)), `stat shows +2 and one removal: ${stats}`);
+    assert.equal(await count(page, id(W.composer)), 0, "terminal composer is hidden on Diff tab");
     await shot(page, "git-changes-1440-dark.png");
   });
 
-  await job("G3 inline diff is the real text with added and removed lines", async () => {
-    const diff = await text(page, id(G.diff));
-    assert.match(diff, /\+new line one/);
-    assert.match(diff, /-old staged|-old work/);
+  await job("G3 center diff tab shows real added/removed lines and staging updates the sidebar", async () => {
+    const diffInfo = await page.eval((sel) => {
+      const root = document.querySelector(sel);
+      if (!root) return null;
+      return {
+        adds: [...root.querySelectorAll('[data-kind="add"]')].map((el) => el.textContent),
+        dels: [...root.querySelectorAll('[data-kind="del"]')].map((el) => el.textContent),
+      };
+    }, id(G.diff));
+    assert.ok(diffInfo?.adds.some((t) => /new line one/.test(t)), `added line visible: ${JSON.stringify(diffInfo)}`);
+    assert.ok(diffInfo?.dels.some((t) => /old staged|old work/.test(t)), `removed line visible: ${JSON.stringify(diffInfo)}`);
     // stage the work side: the row moves under Staged (git.stage was called once)
     const before = repo.calls.filter((c) => c.method === "git.stage").length;
     await page.eval((sel) => document.querySelector(`${sel}[data-key="README.md"] ${"[data-testid=\"git-stage\"]"}`).click(), id(G.fileRow));
@@ -333,11 +341,19 @@ try {
     await page.click(id(F.sort));
   });
 
-  await job("F2 open and read a file", async () => {
+  await job("F2 open and read a file in full-height CodeMirror center tab", async () => {
     await page.eval((sel) => document.querySelector(`${sel}[data-key="README.md"]`).click(), id(F.row));
-    await page.until((sel) => !!document.querySelector(sel), "editor", 6000, id(F.editor));
-    const value = await page.eval((sel) => document.querySelector(sel).value ?? document.querySelector(sel).querySelector("textarea")?.value, id(F.editor));
-    assert.match(value, /# alpha/);
+    await page.until((sel) => !!document.querySelector(`${sel} .cm-content`), "CodeMirror editor", 8000, id(F.editor));
+    const info = await page.eval((sel) => {
+      const box = document.querySelector(sel);
+      const content = box?.querySelector(".cm-content");
+      const r = box?.getBoundingClientRect();
+      return { text: content?.innerText ?? "", height: r?.height ?? 0, width: r?.width ?? 0 };
+    }, id(F.editor));
+    assert.match(info.text, /# alpha/);
+    assert.ok(info.height >= 450, `CodeMirror fills center height (not capped at 254px): ${info.height}px`);
+    assert.ok(info.width >= 600, `CodeMirror gets full center width: ${info.width}px`);
+    assert.equal(await count(page, id(W.composer)), 0, "terminal composer is hidden on File tab");
   });
 
   await job("F3 breadcrumb and back", async () => {
@@ -355,24 +371,50 @@ try {
   await job("F4 copy path puts the full path on the clipboard", async () => {
     await page.eval(() => { window.__clip = null; navigator.clipboard.writeText = async (value) => { window.__clip = value; }; });
     await page.eval((sel) => document.querySelector(`${sel}[data-key="src/a.ts"]`).click(), id(F.row));
-    await page.until((sel) => !!document.querySelector(sel), "editor", 4000, id(F.editor));
+    await page.until((sel) => !!document.querySelector(`${sel} .cm-content`), "CodeMirror editor", 6000, id(F.editor));
     await page.click(id(F.copyPath));
     await page.until(() => window.__clip !== null, "clipboard written", 3000);
     assert.equal(await page.eval(() => window.__clip), "/work/alpha/src/a.ts");
   });
 
-  await job("F5 edit and save with Ctrl+S; unsaved marker; a lost race says so; cancel writes nothing", async () => {
+  const focusEditor = async () => {
+    const pt = await page.eval((sel) => {
+      const el = document.querySelector(`${sel} .cm-content`);
+      if (!el) throw new Error("no .cm-content");
+      const r = el.getBoundingClientRect();
+      return { x: r.left + Math.min(40, r.width / 2), y: r.top + Math.min(20, r.height / 2) };
+    }, id(F.editor));
+    await page.clickAt(pt);
+    await page.until((sel) => document.querySelector(`${sel} .cm-content`) === document.activeElement, "CodeMirror focused", 4000, id(F.editor));
+  };
+  const replaceEditorText = async (nextText) => {
+    await focusEditor();
+    await page.chord("\uE009", "a");
+    await page.key("\uE003");
+    await typeText(page, nextText);
+  };
+
+  await job("F5 edit and save with Ctrl+S; unsaved marker persists across tab switch; a lost race says so; cancel writes nothing", async () => {
     assert.equal(await count(page, id(F.unsaved)), 0, "clean at first");
-    await fill(page, id(F.editor), "export const a = 99;\n");
-    await page.until((sel) => !!document.querySelector(sel), "unsaved marker", 3000, id(F.unsaved));
-    await page.eval((sel) => document.querySelector(sel).focus(), id(F.editor));
-    await page.eval(() => document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "s", ctrlKey: true, bubbles: true, cancelable: true })));
+    await replaceEditorText("export const a = 99;");
+    await page.key("\uE007");
+    await page.until((sel) => !!document.querySelector(sel), "unsaved marker", 4000, id(F.unsaved));
+    // Switch to README.md tab and back: unsaved draft is preserved in multi-tab buffer
+    await page.eval((sel) => document.querySelector(`${sel}[data-key="README.md"]`).click(), id(F.row));
+    await page.until((sel) => /# alpha/.test(document.querySelector(`${sel} .cm-content`)?.innerText ?? ""), "switched to README.md", 5000, id(F.editor));
+    await page.eval((sel) => document.querySelector(`${sel}[data-key="src/a.ts"]`).click(), id(F.row));
+    await page.until((sel) => /export const a = 99;/.test(document.querySelector(`${sel} .cm-content`)?.innerText ?? ""), "draft preserved on return", 5000, id(F.editor));
+    assert.equal(await count(page, id(F.unsaved)), 1, "unsaved marker still present");
+    await focusEditor();
+    await page.chord("\uE009", "s");
     for (let i = 0; i < 40 && repo.files.get("src/a.ts") !== "export const a = 99;\n"; i += 1) await delay(100);
     assert.equal(repo.files.get("src/a.ts"), "export const a = 99;\n", "Ctrl+S wrote the file");
     await page.until((sel) => document.querySelector(sel) === null, "marker gone after save", 4000, id(F.unsaved));
     // another writer changes the file: the next save loses the race and says so
     repo.mtime.set("src/a.ts", mtimeOf("src/a.ts") + 60_000);
-    await fill(page, id(F.editor), "export const a = 100;\n");
+    await replaceEditorText("export const a = 100;");
+    await page.key("\uE007");
+    await page.until((sel) => !!document.querySelector(sel), "unsaved marker before conflict save", 4000, id(F.unsaved));
     await page.click(id(F.save));
     await page.until(() => !!document.querySelector("dialog[open], [role=alertdialog]"), "conflict gate", 6000);
     assert.match(await text(page, "dialog[open], [role=alertdialog]"), /changed on the host/i);

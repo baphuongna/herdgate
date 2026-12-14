@@ -22,9 +22,17 @@ import { hostLabelOf, type HostSession, useHost, useHosts, useSession } from "@/
 import type { SessionState } from "@/lib/client/session";
 import { SETTINGS_KEYS } from "@/lib/client/settings-data";
 import { setTelex, useTelex } from "@/lib/client/telex";
+import {
+  centerTabLabel,
+  isCenterTabId,
+  useWorkbenchDock,
+  workbenchDock,
+  type CenterTab,
+} from "@/lib/client/workbench-dock";
 import { useT } from "@/lib/i18n";
 import type { Terminal, TerminalMeta } from "@/lib/model";
 import { useMachineSources } from "@/ui/explorer/useMachineSources";
+import { fileBuffers, useFileBuffersVersion } from "@/ui/files/filesMemory";
 import { usePrefState } from "@/ui/settings/shared";
 import type { LayoutDivider } from "@/ui/workbench/s5";
 import { FirstRunScreen } from "./FirstRunScreen.tsx";
@@ -39,7 +47,6 @@ import { SecondaryBeside, TwoHostPicker } from "./TwoHostSplit.tsx";
 import { paneMenuItems } from "./pane-menu.ts";
 import { useChatState } from "./use-chat-state.ts";
 import type { TerminalHandle } from "./use-terminal-mount";
-import { usePaneToolTabs } from "./use-pane-tool-tabs.ts";
 import { useDeepLinkFollow, useOpenFirstPane, usePanePrefixKeys } from "./use-workbench-effects.ts";
 import { useWorkbenchView } from "./use-workbench-view.ts";
 
@@ -72,7 +79,6 @@ function ClosePaneGate({ terminal, title, onDismiss }: { terminal: Terminal | nu
   );
 }
 
-type PaneTools = ReturnType<typeof usePaneToolTabs>;
 type WorkbenchView = ReturnType<typeof useWorkbenchView>;
 
 function usePaneRegistry() {
@@ -83,23 +89,9 @@ function usePaneRegistry() {
   return { live, handles, onLive, onHandle };
 }
 
-function useTabNavigation(session: HostSession, state: SessionState, tools: PaneTools, tabs: WorkbenchView["tabs"]) {
-  const tabItems: TabItem[] = [
-    ...tabs.map((tab) => ({ id: tab.id, label: tab.label, lane: tab.lane, count: tab.waiting, closable: true })),
-    ...tools.toolItems,
-  ];
-  const selectTab = (id: string): void => {
-    if (tools.isToolId(id)) { tools.showTool(id); return; }
-    tools.hideTools();
-    const first = state.terminals.find((terminal) => terminal.tabId === id);
-    if (first) session.select(first.key);
-  };
-  return { tabItems, selectTab };
-}
-
 interface PaneMenuDeps {
   session: HostSession;
-  tools: PaneTools;
+  openTool(tool: "git" | "files"): void;
   selected: Terminal | null;
   zoomed: boolean;
   nextSwapId: string | null;
@@ -112,7 +104,7 @@ interface PaneMenuDeps {
   requestClose(terminal: Terminal): void;
 }
 
-function usePaneMenuItems({ session, tools, selected, zoomed, nextSwapId, openFind, openTwoHosts, telexOn, canAct, openReading, requestRename, requestClose }: PaneMenuDeps) {
+function usePaneMenuItems({ session, openTool, selected, zoomed, nextSwapId, openFind, openTwoHosts, telexOn, canAct, openReading, requestRename, requestClose }: PaneMenuDeps) {
   const { t } = useT();
   if (!selected) return null;
   return paneMenuItems({
@@ -122,7 +114,7 @@ function usePaneMenuItems({ session, tools, selected, zoomed, nextSwapId, openFi
     swapNext: () => { if (nextSwapId) void guard(() => session.swapTuiPanes(selected.id, nextSwapId)); },
     openFind,
     openTwoHosts,
-    openTool: (tool) => tools.openTool(selected, tool),
+    openTool,
     openReading,
     toggleTelex: () => setTelex(!telexOn),
     copyId: () => void guard(() => navigator.clipboard.writeText(selected.id)),
@@ -231,18 +223,31 @@ function WorkbenchLive() {
   const lastPaneKey = useRef<string | null>(null);
   const [sentByPane, setSentByPane] = useState<Record<string, SentMessage[]>>({});
 
-  // When "Open chat view by default for agent panes" is enabled, selecting a new agent pane opens in Chat view.
+  // When selecting a different pane, return to its terminal (keeping open file/diff tabs on the strip),
+  // and honor "Open chat view by default for agent panes".
   useEffect(() => {
     const key = selected?.key ?? null;
     if (key === lastPaneKey.current) return;
+    const switchedPane = lastPaneKey.current !== null;
     lastPaneKey.current = key;
     if (!selected) return;
+    if (switchedPane && selected.workspaceId) {
+      workbenchDock.showTerminal(String(session.id), selected.workspaceId);
+    }
     const meta = state.metaByKey[selected.key];
     setViewMode(chatDefaultForAgents && isAgentPane(selected, meta, []) ? "chat" : "terminal");
-  }, [selected, state.metaByKey, chatDefaultForAgents]);
+  }, [selected, state.metaByKey, chatDefaultForAgents, session.id]);
 
   const paneTitle = (terminal: Terminal): string => state.metaByKey[terminal.key]?.name ?? terminal.label;
-  const tools = usePaneToolTabs({ hostKey: String(session.id), workspaceId, selected, paneTitle });
+  const hostKey = String(session.id);
+  const dock = useWorkbenchDock();
+  useFileBuffersVersion();
+  void dock;
+  const wsDock = workbenchDock.workspaceOf(hostKey, workspaceId);
+  const activeCenterTab: CenterTab | null = wsDock.activeId
+    ? wsDock.tabs.find((tab) => tab.id === wsDock.activeId) ?? null
+    : null;
+  const [discardingTab, setDiscardingTab] = useState<Extract<CenterTab, { kind: "file" }> | null>(null);
   const canAct = session.canAct;
   const hostName = hostLabelOf(session, t("explorer4.localHost"));
 
@@ -258,11 +263,47 @@ function WorkbenchLive() {
     return layout.panes[(at + 1) % layout.panes.length]?.paneId ?? null;
   }, [selected, layout]);
 
-  const { tabItems, selectTab } = useTabNavigation(session, state, tools, tabs);
+  const tabItems: TabItem[] = [
+    ...tabs.map((tab) => ({ id: tab.id, label: tab.label, lane: tab.lane, count: tab.waiting, closable: true })),
+    ...wsDock.tabs.map((tab) => ({
+      id: tab.id,
+      label: centerTabLabel(tab, tab.kind === "file" && workspaceId !== null && fileBuffers.isDirty(hostKey, workspaceId, tab.root, tab.file)),
+      closable: true,
+    })),
+  ];
+
+  const selectTab = (id: string): void => {
+    if (isCenterTabId(id)) {
+      if (workspaceId) workbenchDock.selectCenterTab(hostKey, workspaceId, id);
+      return;
+    }
+    if (workspaceId) workbenchDock.showTerminal(hostKey, workspaceId);
+    const first = state.terminals.find((terminal) => terminal.tabId === id);
+    if (first) session.select(first.key);
+  };
+
+  const closeTab = (id: string): void => {
+    if (!isCenterTabId(id)) {
+      void guard(() => session.closeTuiTab(id));
+      return;
+    }
+    if (!workspaceId) return;
+    const found = wsDock.tabs.find((tab) => tab.id === id);
+    if (found?.kind === "file" && fileBuffers.isDirty(hostKey, workspaceId, found.root, found.file)) {
+      setDiscardingTab(found);
+      return;
+    }
+    if (found?.kind === "file") fileBuffers.delete(hostKey, workspaceId, found.root, found.file);
+    workbenchDock.closeCenterTab(hostKey, workspaceId, id);
+  };
+
   const menuItems = usePaneMenuItems({
-    session, tools, selected, zoomed: Boolean(layout?.zoomed), nextSwapId, telexOn, canAct,
+    session,
+    openTool: (tool) => chrome.openRightTab(tool),
+    selected, zoomed: Boolean(layout?.zoomed), nextSwapId, telexOn, canAct,
     openFind: () => {
       if (!selected) return;
+      if (workspaceId) workbenchDock.showTerminal(hostKey, workspaceId);
       setViewMode("terminal");
       handles[selected.key]?.openFind?.();
     },
@@ -319,7 +360,7 @@ function WorkbenchLive() {
     return out;
   }, [menuTab, canAct, t, session, setRenaming, tabs]);
 
-  const showTabBar = !chrome.phone || tools.toolOpen !== null;
+  const showTabBar = !chrome.phone || wsDock.tabs.length > 0;
 
   return (
     <div
@@ -336,28 +377,36 @@ function WorkbenchLive() {
         paneTitle={selected ? paneTitle(selected) : ""}
         sinceMs={selectedSince}
         viewMode={viewMode}
-        onViewMode={setViewMode}
+        onViewMode={(next) => {
+          if (workspaceId && activeCenterTab) workbenchDock.showTerminal(hostKey, workspaceId);
+          setViewMode(next);
+        }}
         canTools={Boolean(selected && workspaceId)}
-        onOpenGit={() => { if (selected) { setViewMode("terminal"); tools.openTool(selected, "git"); } }}
-        onOpenFiles={() => { if (selected) { setViewMode("terminal"); tools.openTool(selected, "files"); } }}
+        onOpenGit={() => chrome.toggleRightTab("git")}
+        onOpenFiles={() => chrome.toggleRightTab("files")}
         menuItems={menuItems}
       />
 
       {showTabBar && (
         <WorkbenchTabs
           tabItems={tabItems}
-          activeId={tools.activeToolId ?? activeTabId}
+          activeId={activeCenterTab?.id ?? activeTabId}
           spaceLabel={spaceLabel}
           canCreate={canAct && workspaceId !== null}
           onSelect={(id) => { setViewMode("terminal"); selectTab(id); }}
-          onClose={(id) => { if (tools.isToolId(id)) tools.closeTool(id); else void guard(() => session.closeTuiTab(id)); }}
-          onCreate={() => { if (workspaceId) void guard(() => session.createTuiTab(workspaceId, "shell")); }}
-          onTabMenu={(id) => { if (!tools.isToolId(id) && canAct && state.tabs.some((tab) => tab.id === id)) setTabMenuId(id); }}
+          onClose={closeTab}
+          onCreate={() => {
+            if (workspaceId) {
+              workbenchDock.showTerminal(hostKey, workspaceId);
+              void guard(() => session.createTuiTab(workspaceId, "shell"));
+            }
+          }}
+          onTabMenu={(id) => { if (!isCenterTabId(id) && canAct && state.tabs.some((tab) => tab.id === id)) setTabMenuId(id); }}
         />
       )}
 
       <SecondaryBeside phone={chrome.phone}>
-      <PaneArea
+        <PaneArea
           session={session}
           state={state}
           // A phone keeps one pane per screen, as v1 and Herdr's own mobile UI do: a split tab drawn whole
@@ -365,12 +414,13 @@ function WorkbenchLive() {
           layout={chrome.phone ? null : layout}
           selected={selected}
           workspaceId={workspaceId}
-          toolOpen={tools.toolOpen}
+          centerTab={activeCenterTab}
+          onOpenFilesSidebar={() => chrome.openRightTab("files")}
           onLive={onLive}
           onHandle={onHandle}
           onCommitRatio={(divider: LayoutDivider, ratio) => { if (activeTabId) void guard(() => session.setSplitRatio(activeTabId, divider.path, ratio)); }}
         />
-        {selected && (
+        {selected && activeCenterTab === null && (
           <SelectedPaneChatAndComposer
             terminal={selected}
             meta={state.metaByKey[selected.key]}
@@ -391,6 +441,21 @@ function WorkbenchLive() {
       <ReadingTools open={readingOpen} onOpenChange={setReadingOpen} />
       <TwoHostPicker activeId={session.id} open={twoHostsOpen} onOpenChange={setTwoHostsOpen} />
       <ClosePaneGate terminal={closing} title={closing ? paneTitle(closing) : ""} onDismiss={() => setClosing(null)} />
+      <ConfirmGate
+        open={discardingTab !== null}
+        onOpenChange={(open) => { if (!open) setDiscardingTab(null); }}
+        title={t("files.discardTitle")}
+        description={discardingTab ? t("files.discardBody", { file: discardingTab.file }) : undefined}
+        confirmLabel={t("files.discard")}
+        danger
+        onConfirm={() => {
+          if (discardingTab && workspaceId) {
+            fileBuffers.delete(hostKey, workspaceId, discardingTab.root, discardingTab.file);
+            workbenchDock.closeCenterTab(hostKey, workspaceId, discardingTab.id);
+          }
+          setDiscardingTab(null);
+        }}
+      />
       <RowActions
         title={menuTab ? (menuTab.label ?? menuTab.id) : null}
         actions={tabMenuActions}

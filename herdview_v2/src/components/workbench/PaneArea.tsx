@@ -12,7 +12,7 @@ import { TESTID } from "../../../scripts/testids.ts";
 import { PaneToolHost } from "@/components/pane-tools/PaneToolHost";
 import type { HostSession } from "@/lib/client/hosts";
 import type { SessionState } from "@/lib/client/session";
-import type { PaneTool, PaneToolTarget } from "@/lib/client/pane-tabs";
+import type { CenterTab } from "@/lib/client/workbench-dock";
 import { useT } from "@/lib/i18n";
 import type { TabLayoutView, Terminal } from "@/lib/model";
 import { layoutDividers, previewSplitRect, type LayoutDivider, type SplitPreview } from "@/ui/workbench/s5";
@@ -27,7 +27,8 @@ export interface PaneAreaProps {
   layout: TabLayoutView | null;
   selected: Terminal | null;
   workspaceId: string | null;
-  toolOpen: { tool: PaneTool; target: PaneToolTarget } | null;
+  centerTab: CenterTab | null;
+  onOpenFilesSidebar(): void;
   /** Reports the live flag and the focus handle of each pane up to the screen (key row gating, focus after a key). */
   onLive(key: string, live: boolean): void;
   onHandle(key: string, handle: TerminalHandle | null): void;
@@ -77,7 +78,7 @@ function PaneList({ state, session }: { state: SessionState; session: HostSessio
 
 export function PaneArea(props: PaneAreaProps) {
   const { t } = useT();
-  const { state, session, layout, selected, workspaceId, toolOpen } = props;
+  const { state, session, layout, selected, workspaceId, centerTab, onOpenFilesSidebar } = props;
   const area = useRef<HTMLDivElement>(null);
   const [preview, setPreview] = useState<SplitPreview | null>(null);
   const dividers = layout ? layoutDividers(layout) : [];
@@ -91,7 +92,7 @@ export function PaneArea(props: PaneAreaProps) {
 
   return (
     <div ref={area} data-testid={TESTID.workbench.area} className="relative min-h-0 flex-1">
-      {toolOpen && workspaceId && <PaneToolHost tool={toolOpen.tool} workspaceId={workspaceId} cwd={toolOpen.target.cwd} />}
+      {centerTab && workspaceId && <PaneToolHost tab={centerTab} workspaceId={workspaceId} onOpenFilesSidebar={onOpenFilesSidebar} />}
       {layout && panesOfLayout.length > 1 ? (
         <>
           {panesOfLayout.map(({ terminal, rect }) => (

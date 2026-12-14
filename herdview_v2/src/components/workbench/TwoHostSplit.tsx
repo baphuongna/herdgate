@@ -16,9 +16,10 @@ import { Badge } from "@tavrix/components/badge";
 import { Button } from "@tavrix/components/button";
 import { Dialog } from "@tavrix/components/dialog";
 import { TextField } from "@tavrix/components/text-field";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { TESTID } from "../../../scripts/testids.ts";
 import { hostLabelOf, HostProvider, hosts, useHosts, useSecondary } from "@/lib/client/hosts";
+import { workbenchDock } from "@/lib/client/workbench-dock";
 import { useT } from "@/lib/i18n";
 import { TerminalView } from "./TerminalView.tsx";
 
@@ -114,6 +115,14 @@ export function SecondaryBeside({ phone, children }: { phone: boolean; children:
   const { t } = useT();
   const secondary = useSecondary();
   const host = secondary ? hosts.get(secondary.host) : null;
+  const hadSecondary = useRef(false);
+  useEffect(() => {
+    const has = Boolean(secondary && host && !phone);
+    if (has && !hadSecondary.current && typeof window !== "undefined" && window.innerWidth < 1600) {
+      workbenchDock.setRightOpen(false);
+    }
+    hadSecondary.current = has;
+  }, [secondary, host, phone]);
   return (
     <div className="relative flex min-h-0 flex-1">
       <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">{children}</div>
