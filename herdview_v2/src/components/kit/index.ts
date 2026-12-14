@@ -11,6 +11,7 @@ export { WorkspaceTree, type WorkspaceTreeProps } from "./WorkspaceTree.tsx";
 export { HostPicker, type HostPickerProps } from "./HostPicker.tsx";
 export { ConfirmGate, type ConfirmGateProps } from "./ConfirmGate.tsx";
 export { KeyBar, type KeyBarProps } from "./KeyBar.tsx";
+export { FindBar, type FindBarLabels } from "./FindBar.tsx";
 export {
   ROW_STATES, PILL_LOOK, MACHINE_LOOK, nextTabId, tabAfterClose, clampSplitRatio, ratioOfSizes, sizesOfRatio, rowsOfMachines, treeId,
   parseTreeId, hostOptions, intentMatches,

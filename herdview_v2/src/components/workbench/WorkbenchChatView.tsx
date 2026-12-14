@@ -30,6 +30,9 @@ import { useSubagents } from "@/ui/agents/useSubagents";
 import { earlierRow } from "@/ui/chat/earlier-pages";
 import { jumpLabel } from "@/ui/chat/follow-bottom";
 import { useChatDisplay } from "@/ui/chat/use-chat-display";
+import { ChatFindBar, useChatFind } from "@/ui/chat/ChatFind";
+import { ChatOutline, useOutlineShown } from "@/ui/chat/ChatOutline";
+import { groupTurns } from "@/lib/client/chat-display";
 import { AttachButton, DictationButton, MentionSection, RolesSection } from "./ComposerExtras";
 import { ChatDraftField, useComposerModeContext } from "./ChatDraftField";
 import { ComposerModeChip } from "./ComposerModeChip";
@@ -109,8 +112,10 @@ export function WorkbenchChatView({
   sentMessages,
   onRecordSent,
   onSwitchToTerminal,
-}: WorkbenchChatViewProps) {
+  findSignal = 0,
+}: WorkbenchChatViewProps & { findSignal?: number }) {
   const { t } = useT();
+  const rootRef = useRef<HTMLDivElement | null>(null);
   const chrome = useShellChrome();
   const session = useHost();
   const state = useSession();
@@ -146,6 +151,15 @@ export function WorkbenchChatView({
   const display = useChatDisplay();
   const [openTurns, setOpenTurns] = useState<ReadonlySet<string>>(() => new Set());
   const toggleTurn = (id: string): void => setOpenTurns((prev) => { const next = new Set(prev); if (next.has(id)) next.delete(id); else next.add(id); return next; });
+  // learn-05: find over the loaded entries (Ctrl/Cmd+F, or the pane menu's "Find in chat" through `findSignal`); the outline rail
+  const find = useChatFind(allEntries, true);
+  useEffect(() => { if (findSignal > 0) find.reveal(); }, [findSignal]); // eslint-disable-line react-hooks/exhaustive-deps -- `find.reveal` is stable in effect
+  const outlineShown = useOutlineShown(allEntries, follow.ref);
+  // a match inside a turn the display level folded away: open the turn, the bar finds the row on its next pass
+  const revealEntry = (entryId: string): void => {
+    const turn = groupTurns(allEntries).find((candidate) => candidate.entries.some((e) => e.id === entryId));
+    if (turn) setOpenTurns((prev) => new Set(prev).add(turn.id));
+  };
   const jump = jumpLabel(follow.stuck, follow.newCount);
   const topRow = earlierRow(transcript.earlier, transcript.truncated);
   const onScroll = (): void => {
@@ -208,12 +222,16 @@ export function WorkbenchChatView({
 
   return (
     <div
+      ref={rootRef}
       data-testid={TESTID.workbench.chatView}
       data-transcript={transcript.phase}
-      className="absolute inset-0 z-10 flex min-h-0 flex-col bg-(--aui-page) text-(--aui-text)"
+      tabIndex={-1}
+      className="absolute inset-0 z-10 flex min-h-0 flex-col bg-(--aui-page) text-(--aui-text) outline-none"
     >
+      <ChatFindBar find={find} loaded={allEntries.length} truncated={transcript.truncated} root={rootRef} rowsVersion={`${display}|${[...openTurns].sort().join(",")}`} onReveal={revealEntry} onClose={() => { find.close(); rootRef.current?.focus(); }} />
       <div className="relative min-h-0 flex-1">
-      <div ref={follow.ref} onScroll={onScroll} className="absolute inset-0 overflow-y-auto px-4 py-5">
+      {/* learn-05: the rail sits in the scroller's right padding, which grows by 16 px only while it is shown */}
+      <div ref={follow.ref} onScroll={onScroll} className={`absolute inset-0 overflow-y-auto px-4 py-5 ${outlineShown ? "pr-8" : ""}`}>
         <div className="mx-auto flex w-full max-w-[720px] flex-col gap-3.5">
           {transcript.phase === "loading" ? (
             <div className="flex items-center gap-2 text-(length:--aui-text-12) text-(--aui-muted)">
@@ -359,6 +377,7 @@ export function WorkbenchChatView({
           ) : null}
         </div>
       </div>
+      <ChatOutline entries={allEntries} scroller={follow.ref} shown={outlineShown} />
       {jump.kind !== "hidden" ? (
         <button
           type="button"

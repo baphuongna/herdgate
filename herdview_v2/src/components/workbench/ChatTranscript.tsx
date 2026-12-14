@@ -200,7 +200,7 @@ export function ToolRow({ entry, last, loadBody, loadImage, open: controlled, on
   const rowClass = TOOL_ROW_CLASS;
   const openable = entry.hasBody ? "hover:bg-(--aui-subtle)" : "cursor-default";
   return (
-    <div className={last ? "" : "border-b border-(--aui-border)"}>
+    <div data-entry={entry.id} className={last ? "" : "border-b border-(--aui-border)"}>
       <button
         type="button"
         aria-expanded={open}

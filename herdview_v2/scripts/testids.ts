@@ -87,6 +87,16 @@ export const TESTID = {
     jumpLatest: "workbench-jump-latest",
     /** learn-04: a folded turn's summary row under Collapse turns (with `aria-expanded`); the ticket's `chat.turnSummary`. */
     turnSummary: "workbench-turn-summary",
+    /** learn-05: the outline rail (desktop, ≥ 3 prompts), its list of prompts, and a tick (with `data-index`); the ticket's `chat.outline*`. */
+    outline: "workbench-chat-outline",
+    outlineList: "workbench-chat-outline-list",
+    outlineTick: "workbench-chat-outline-tick",
+    /** learn-05: the chat's find bar and its controls; the ticket's `chat.find*`. */
+    chatFind: "workbench-chat-find",
+    chatFindInput: "workbench-chat-find-input",
+    chatFindCount: "workbench-chat-find-count",
+    chatFindPrev: "workbench-chat-find-prev",
+    chatFindNext: "workbench-chat-find-next",
     chatSend: "workbench-chat-send",
     inlineInput: "workbench-inline-input",
     inlineSend: "workbench-inline-send",

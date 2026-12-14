@@ -44,6 +44,7 @@ export const CONCEPTS: readonly Concept[] = [
   { concept: "confirm gate, \"are you sure\" twice", verdict: "adapter", base: "dialog (AlertDialog, Dialog), text-field, button", file: "ConfirmGate.tsx", note: "the single gate is the base's AlertDialog; the typed-word second gate is herdview's" },
   { concept: "tabs strip with live badges", verdict: "new", base: "none (segmented-control is a fixed-option mode switch)", file: "TabStrip.tsx", note: "closable tabs with a lane dot and a waiting count, WAI-ARIA tabs" },
   { concept: "terminal key bar", verdict: "new", base: "none", file: "KeyBar.tsx", note: "Esc/Tab/Ctrl/arrows for a phone, sticky modifiers; keys come from lib/client/keys.ts" },
+  { concept: "find bar (field, n/m, previous, next, close)", verdict: "new", base: "none as a bar; composes @tavrix/components/text-field and button", file: "FindBar.tsx", note: "the files editor and the chat share it (learn-05); Enter next, Shift+Enter previous, Escape close live here" },
   { concept: "terminal viewport, IME handling", verdict: "deferred", base: "none", note: "wraps @xterm/xterm, a dependency D26 lets ticket 07 install; no screen uses it before 07, so no file yet" },
 ];
 

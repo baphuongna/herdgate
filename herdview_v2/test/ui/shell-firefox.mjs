@@ -206,12 +206,15 @@ const origin = process.env.HERDVIEW_V2_URL ?? app.url;
 const SHOTS = new URL("../../../docs/specs/2026-12-12-herdview-v2-kit-first/tickets/01-shots/", import.meta.url);
 const SHOTS_10 = new URL("../../../docs/specs/2026-12-12-herdview-v2-kit-first/tickets/10-shots/", import.meta.url);
 const SHOTS_04 = new URL("../../../docs/specs/2026-12-14-herdview-v2-learn-orca-paseo/tickets/04-shots/", import.meta.url);
+const SHOTS_05 = new URL("../../../docs/specs/2026-12-14-herdview-v2-learn-orca-paseo/tickets/05-shots/", import.meta.url);
 mkdirSync(SHOTS, { recursive: true });
 mkdirSync(SHOTS_10, { recursive: true });
 mkdirSync(SHOTS_04, { recursive: true });
+mkdirSync(SHOTS_05, { recursive: true });
 const shot = async (page, name) => writeFileSync(new URL(name, SHOTS), await page.screenshot());
 const shot10 = async (page, name) => writeFileSync(new URL(name, SHOTS_10), await page.screenshot());
 const shot04 = async (page, name) => writeFileSync(new URL(name, SHOTS_04), await page.screenshot());
+const shot05 = async (page, name) => writeFileSync(new URL(name, SHOTS_05), await page.screenshot());
 
 /** The fit rule: nothing scrolls sideways and every visible interactive box lies inside the viewport. */
 async function fit(page, where) {
@@ -286,7 +289,7 @@ const browser = await firefox();
 let failures = 0;
 const step = async (name, fn) => {
   try { await fn(); console.log(`ok   ${name}`); }
-  catch (error) { failures += 1; console.log(`FAIL ${name}\n     ${error.message.split("\n")[0]}`); }
+  catch (error) { failures += 1; console.log(`FAIL ${name}\n     ${error.message.split("\n")[0]}\n     ${(error.stack ?? "").split("\n").slice(1, 4).join("\n     ")}`); }
 };
 
 try {
@@ -669,6 +672,179 @@ try {
     console.log("learn-04 desktop:", JSON.stringify(result04));
   });
 
+  // ---- learn-05: the outline rail and find in chat, over the same three-turn session ----
+  const OUTLINE = '[data-testid="workbench-chat-outline"]', OUTLINE_LIST = '[data-testid="workbench-chat-outline-list"]', TICK = '[data-testid="workbench-chat-outline-tick"]';
+  const FIND = '[data-testid="workbench-chat-find"]', FIND_INPUT = '[data-testid="workbench-chat-find-input"]', FIND_COUNT = '[data-testid="workbench-chat-find-count"]';
+  const railShape = (p) => p.eval((railSel, tickSel, viewSel) => {
+    const rail = document.querySelector(railSel);
+    const scroller = document.querySelector(viewSel).querySelector(".overflow-y-auto");
+    const r = rail.getBoundingClientRect(), s = scroller.getBoundingClientRect();
+    return {
+      ticks: [...document.querySelectorAll(tickSel)].map((el) => ({ index: el.dataset.index, selected: el.getAttribute("aria-selected"), bar: getComputedStyle(el.firstElementChild).backgroundColor })),
+      paddingRight: getComputedStyle(scroller).paddingRight, right: Math.round(r.right), scrollerRight: Math.round(s.right), width: Math.round(r.width),
+      role: rail.getAttribute("role"), label: rail.getAttribute("aria-label"),
+    };
+  }, OUTLINE, TICK, CHAT_VIEW);
+  const tickStates = (p) => p.eval((tickSel) => [...document.querySelectorAll(tickSel)].map((el) => el.getAttribute("aria-selected")), TICK);
+  // a user bubble's place relative to the scroller: `inView` = wholly inside; `atTop` = at the top edge (+ the 48 px bias)
+  const bubbleInView = (p, nth) => p.eval((viewSel, n) => {
+    const v = document.querySelector(viewSel);
+    const scroller = v.querySelector(".overflow-y-auto");
+    const bubble = [...v.querySelectorAll('[data-row-key^="u:"]')][n];
+    const r = bubble.getBoundingClientRect(), s = scroller.getBoundingClientRect();
+    return { top: Math.round(r.top - s.top), bottom: Math.round(r.bottom - s.top), inView: r.top >= s.top - 1 && r.bottom <= s.bottom + 1, atTop: r.top >= s.top - 1 && r.top <= s.top + 48 };
+  }, CHAT_VIEW, nth);
+  const setFind = (p, value) => p.eval((sel, text) => {
+    const el = document.querySelector(sel);
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(el, text);
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  }, FIND_INPUT, value);
+  const findCount = (p) => p.eval((sel) => document.querySelector(sel)?.textContent.trim(), FIND_COUNT);
+  // a count reached: polled from Node (a page function cannot call back into Node)
+  const untilCount = async (p, text, ms = 4000) => {
+    const end = Date.now() + ms;
+    while (Date.now() < end) {
+      if ((await findCount(p)) === text) return;
+      await delay(100);
+    }
+    throw new Error(`the find count never read "${text}" (last: ${await findCount(p)})`);
+  };
+  const flashOn = (p) => p.eval((viewSel) => {
+    const el = document.querySelector(viewSel).querySelector('[class*="ring-(--aui-focus)"]');
+    if (!el) return null;
+    const scroller = el.closest(".overflow-y-auto");
+    const r = el.getBoundingClientRect(), s = scroller.getBoundingClientRect();
+    return { entry: el.dataset.entry ?? el.dataset.rowKey, text: el.innerText.trim().replace(/\s+/g, " ").slice(0, 40), inView: r.top >= s.top - 1 && r.bottom <= s.bottom + 1 };
+  }, CHAT_VIEW);
+
+  await step("learn-05: the outline rail — three prompts, three ticks, the one in view inked; the list on hover and on focus; a click or Enter jumps; find in chat — Ctrl+F, n / m, next / prev, Escape", async () => {
+    sessionOn = true;
+    // Full: every call its own card, so the transcript is taller than the view and the reader scrolls (the tick follows)
+    await setLevel(page, "^Full$");
+    await page.eval(() => document.querySelector('[data-testid="workbench-view-chat"]').click());
+    await page.until((sel) => document.querySelector(sel)?.dataset.transcript === "ready", "transcript read", 8000, CHAT_VIEW);
+    await page.until((sel) => !!document.querySelector(sel), "the outline rail", 5000, OUTLINE);
+    await delay(600);
+    const rail = await railShape(page);
+    assert.ok(await page.eval((viewSel) => { const s = document.querySelector(viewSel).querySelector(".overflow-y-auto"); return s.scrollHeight > s.clientHeight && s.scrollTop > 0; }, CHAT_VIEW), "a transcript taller than the view, stuck at the end");
+    assert.deepEqual(rail.ticks.map((t) => t.index), ["0", "1", "2"], "three prompts, three ticks");
+    assert.deepEqual(rail.ticks.map((t) => t.selected), ["false", "false", "true"], `the prompt in view (the last, at the end) is the inked tick: ${JSON.stringify(rail.ticks)}`);
+    assert.notEqual(rail.ticks[0].bar, rail.ticks[2].bar, "the inked tick and the others are different colours");
+    assert.equal(rail.paddingRight, "32px", "the scroller's right padding grew by 16 px while the rail is shown");
+    assert.ok(rail.right <= rail.scrollerRight && rail.right >= rail.scrollerRight - 12, `the rail sits inside the scroller's right padding: ${rail.right} / ${rail.scrollerRight}`);
+    assert.equal(rail.width, 12, "a 12 px rail");
+    assert.equal(rail.role, "listbox");
+    assert.equal(rail.label, "Outline");
+
+    // a real hover opens the list: the prompts on one line, their age, the active row marked
+    await page.hover({ x: rail.right - 6, y: 420 });
+    await page.until((sel) => !!document.querySelector(sel), "the outline list", 3000, OUTLINE_LIST);
+    const list = await page.eval((listSel) => {
+      const l = document.querySelector(listSel);
+      const r = l.getBoundingClientRect();
+      return { width: Math.round(r.width), maxHeight: getComputedStyle(l).maxHeight, right: Math.round(r.right), rows: [...l.querySelectorAll("button")].map((b) => ({ text: b.innerText.trim().replace(/\s+/g, " "), current: b.getAttribute("aria-current") })) };
+    }, OUTLINE_LIST);
+    assert.equal(list.width, 320, "the list is 320 px wide");
+    assert.equal(list.maxHeight, "320px", "at most eleven 28 px rows");
+    assert.ok(list.right <= rail.right, `the list sits left of the rail: ${list.right} / ${rail.right}`);
+    assert.deepEqual(list.rows.map((r) => r.text.replace(/\s+\d+[smhd]$/, "")), ["pull code mới nhánh main về", "chạy test", "sửa lại test"], `the prompts: ${JSON.stringify(list.rows)}`);
+    assert.ok(list.rows.every((r) => /\d+[smhd]$/.test(r.text)), "each row carries its age");
+    assert.deepEqual(list.rows.map((r) => r.current), ["false", "false", "true"], "the active prompt is marked");
+    await shot05(page, "outline-list-1440-dark.png");
+    await page.eval(() => { document.documentElement.dataset.theme = "light"; });
+    await delay(300);
+    await shot05(page, "outline-list-1440-light.png");
+    await page.eval(() => { document.documentElement.dataset.theme = "dark"; });
+    await delay(200);
+
+    // click the first prompt: its bubble comes to the top edge (the jump's "start"), the first tick is inked, the list closes
+    await page.eval((sel) => document.querySelector(sel).querySelectorAll("button")[0].click(), OUTLINE_LIST);
+    await delay(700);
+    const first = await bubbleInView(page, 0);
+    assert.ok(first.inView && first.atTop, `the first prompt's bubble is in view, at the top edge: ${JSON.stringify(first)}`);
+    assert.deepEqual(await tickStates(page), ["true", "false", "false"], "the first tick is the one in view");
+    assert.equal(await page.eval((sel) => !!document.querySelector(sel), OUTLINE_LIST), false, "the list closed after the pick");
+    // a tick click jumps to its prompt (the third)
+    await page.eval((sel) => document.querySelectorAll(sel)[2].click(), TICK);
+    await delay(700);
+    assert.ok((await bubbleInView(page, 2)).inView, "the third prompt's bubble is in view after its tick");
+    assert.deepEqual(await tickStates(page), ["false", "false", "true"]);
+
+    // keyboard: focus opens the list, ArrowUp moves, Enter jumps to that tick's prompt
+    await page.eval((sel) => document.querySelector(sel).focus(), OUTLINE);
+    await page.until((sel) => !!document.querySelector(sel), "the list on focus", 3000, OUTLINE_LIST);
+    await page.key("\uE013");
+    await page.key("\uE007");
+    await delay(700);
+    assert.ok((await bubbleInView(page, 1)).inView, "the second prompt's bubble is in view after ArrowUp + Enter");
+    assert.deepEqual(await tickStates(page), ["false", "true", "false"]);
+    // the phone has no rail: checked in the phone section
+    // the rail goes away with fewer than three prompts? (the fixture has three) — the model's test covers it
+
+    // find in chat: Ctrl+F on the view (the focus is on the view, not a field) opens the bar with the field focused
+    await page.eval((sel) => document.querySelector(sel).focus(), CHAT_VIEW);
+    await page.chord("\uE009", "f");
+    await page.until((sel) => !!document.querySelector(sel), "the find bar", 3000, FIND);
+    assert.equal(await page.eval((sel) => document.activeElement?.closest(sel) !== null, FIND), true, "the field has the focus");
+    await setFind(page, "npm test");
+    await untilCount(page, "1 / 16");
+    const flash = await flashOn(page);
+    assert.ok(flash && flash.inView, `the first match's row is in view and flashes: ${JSON.stringify(flash)}`);
+    assert.match(flash.text, /^Bash npm test/, `the first match is the "npm test" call: ${flash.text}`);
+    assert.equal(await page.eval((sel) => /in the last/.test(document.querySelector(sel).innerText), FIND), false, "no scope note: this session is whole");
+    await delay(500); // the buttons fade back in from disabled (the kit's transition)
+    const buttons = await page.eval(() => ["workbench-chat-find-prev", "workbench-chat-find-next"].map((id) => { const b = document.querySelector(`[data-testid="${id}"]`); const cs = getComputedStyle(b); return { id, disabled: b.disabled, color: cs.color, bg: cs.backgroundColor, opacity: cs.opacity, text: b.innerText, w: Math.round(b.getBoundingClientRect().width) }; }));
+    console.log("find buttons:", JSON.stringify(buttons));
+    assert.ok(buttons.every((b) => !b.disabled && b.opacity === "1" && b.color !== "rgba(0, 0, 0, 0)" && b.w > 20), `the buttons are legible: ${JSON.stringify(buttons)}`);
+    await shot05(page, "find-1440-dark.png"); // after the buttons' fade-in
+    // Enter = next, Shift+Enter = previous; the buttons agree
+    const scrollBefore = await page.eval((viewSel) => document.querySelector(viewSel).querySelector(".overflow-y-auto").scrollTop, CHAT_VIEW);
+    await page.key("\uE007");
+    await untilCount(page, "2 / 16");
+    await delay(700); // the reveal scrolls smoothly
+    assert.notEqual(await page.eval((viewSel) => document.querySelector(viewSel).querySelector(".overflow-y-auto").scrollTop, CHAT_VIEW), scrollBefore, "next scrolled to the second match");
+    await page.chord("\uE008", "\uE006");
+    await untilCount(page, "1 / 16");
+    await page.click('[data-testid="workbench-chat-find-next"]');
+    await untilCount(page, "2 / 16");
+    await page.click('[data-testid="workbench-chat-find-prev"]');
+    await untilCount(page, "1 / 16");
+    // diacritics: "chay" finds "chạy"
+    await setFind(page, "chay");
+    await untilCount(page, "1 / 1");
+    // nothing: 0 / 0, the buttons disabled, no jump
+    await setFind(page, "zzz-nothing");
+    await untilCount(page, "0 / 0");
+    assert.equal(await page.eval(() => document.querySelector('[data-testid="workbench-chat-find-next"]').disabled && document.querySelector('[data-testid="workbench-chat-find-prev"]').disabled), true, "nothing to step through");
+    assert.equal(await flashOn(page), null, "nothing flashes");
+    // Escape closes; the focus returns to the view
+    await page.key("\uE00C");
+    await page.until((sel) => !document.querySelector(sel), "the bar closed on Escape", 3000, FIND);
+    assert.equal(await page.eval((sel) => document.activeElement?.getAttribute("data-testid") === "workbench-chat-view", CHAT_VIEW), true, "the focus is back on the view");
+    // the pane menu says "Find in chat" in Chat view and opens the bar (the phone's only way)
+    await page.click('[data-testid="workbench-pane-menu"]');
+    await page.until(() => document.querySelectorAll('[role="menuitem"]').length > 0, "pane menu", 4000);
+    const labels = await page.eval(() => [...document.querySelectorAll('[role="menuitem"]')].map((el) => el.textContent.trim()));
+    assert.ok(labels.includes("Find in chat") && !labels.includes("Find in pane"), `Find in chat, not Find in pane: ${JSON.stringify(labels)}`);
+    await page.textClick("Find in chat", '[role="menuitem"]');
+    await page.until((sel) => !!document.querySelector(sel), "the bar from the menu", 3000, FIND);
+    await page.key("\uE00C");
+    await page.until((sel) => !document.querySelector(sel), "closed again", 3000, FIND);
+    // with the focus in the composer's field, Ctrl+F is not the chat's (a field keeps its own chords)
+    await page.eval(() => document.querySelector('[data-testid="workbench-chat-input"]').focus());
+    await page.chord("\uE009", "f");
+    await delay(400);
+    assert.equal(await page.eval((sel) => !!document.querySelector(sel), FIND), false, "no bar while the composer's field has the focus");
+    await page.eval(() => document.querySelector('[data-testid="workbench-view-terminal"]').click());
+    await page.until((sel) => !document.querySelector(sel), "back to terminal", 5000, CHAT_VIEW);
+    await page.click('[data-testid="workbench-pane-menu"]');
+    await page.until(() => document.querySelectorAll('[role="menuitem"]').length > 0, "pane menu in Terminal view", 4000);
+    assert.ok((await page.eval(() => [...document.querySelectorAll('[role="menuitem"]')].map((el) => el.textContent.trim()))).includes("Find in pane"), "in Terminal view the item is the pane's find");
+    await page.key("\uE00C");
+    await setLevel(page, "Collapse tools");
+    sessionOn = false;
+  });
+
   await step("inline Shell / Text / Key composer sends to the pane", async () => {
     const beforeWrites = sentWrites.length;
     await page.eval(() => {
@@ -1048,6 +1224,18 @@ try {
     }
     await phone.eval(() => { document.documentElement.dataset.theme = "dark"; });
     await setLevel(phone, "Collapse tools");
+    // learn-05: no rail on the phone; the top "⋯" menu's "Find in chat" opens the bar
+    assert.equal(await phone.eval((sel) => !!document.querySelector(sel), OUTLINE), false, "no outline rail at 390 px");
+    await phone.click('[data-testid="workbench-pane-menu"]');
+    await phone.until(() => document.querySelectorAll('[role="menuitem"]').length > 0, "phone pane menu", 4000);
+    await phone.textClick("Find in chat", '[role="menuitem"]');
+    await phone.until((sel) => !!document.querySelector(sel), "the find bar on the phone", 4000, FIND);
+    await setFind(phone, "test");
+    await untilCount(phone, "1 / 18");
+    await delay(500); // the buttons fade back in from disabled
+    await shot05(phone, "find-390-dark.png");
+    await phone.key("\uE00C");
+    await phone.until((sel) => !document.querySelector(sel), "closed on the phone", 3000, FIND);
     await phone.eval(() => document.querySelector('[data-testid="workbench-view-terminal"]').click());
     await delay(150);
     sessionOn = false;

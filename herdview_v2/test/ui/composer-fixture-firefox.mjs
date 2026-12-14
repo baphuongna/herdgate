@@ -133,6 +133,21 @@ try {
     await until(async () => (await pill(p)) === null && (await atTheEnd(p)), `${width}: back at the end, the pill gone`, 8000);
     const last = await lastRowInView(p);
     assert.ok(last.inView && /Dòng mới 3/.test(last.text), `${width}: the last entry is in view (${last.text})`);
+    // learn-05: find over the loaded entries — the count is exact for what is loaded, and the bar says so when the tail is cut
+    await p.eval(() => window.dispatchEvent(new KeyboardEvent("keydown", { key: "f", ctrlKey: true, bubbles: true })));
+    await p.until((sel) => !!document.querySelector(sel), `${width}: the find bar`, 4000, '[data-testid="workbench-chat-find"]');
+    await p.eval(() => {
+      const el = document.querySelector('[data-testid="workbench-chat-find-input"]');
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(el, "sidebar");
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await until(async () => /^\d+ \/ \d+$/.test((await p.eval(() => document.querySelector('[data-testid="workbench-chat-find-count"]')?.textContent ?? ""))), `${width}: a count`, 4000);
+    const find = await p.eval(() => ({ count: document.querySelector('[data-testid="workbench-chat-find-count"]').textContent.trim(), bar: document.querySelector('[data-testid="workbench-chat-find"]').innerText.replace(/\s+/g, " ") }));
+    assert.match(find.bar, /in the last \d+ entries|trong \d+ mục cuối/, `${width}: the bar says what it searched: ${find.bar}`);
+    assert.match(find.count, /^1 \/ \d+$/, `${width}: the first match is shown (${find.count})`);
+    assert.ok(Number(find.count.split("/")[1]) >= 100, `${width}: matches over the loaded tail (${find.count})`);
+    await p.key("\uE00C");
+    await p.until((sel) => !document.querySelector(sel), `${width}: the bar closed`, 3000, '[data-testid="workbench-chat-find"]');
     // a running tool call ends the file again, so the next width polls
     appendFileSync(file, line({ role: "assistant", content: [{ type: "toolCall", id: `running-${width}`, name: "bash", arguments: { command: `npm test ${width}` } }] }) + "\n");
     await p.close();

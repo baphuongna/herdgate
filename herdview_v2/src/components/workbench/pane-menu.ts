@@ -19,6 +19,8 @@ export interface PaneMenuInput {
   zoom(): void;
   swapNext?(): void;
   openFind?(): void;
+  /** learn-05: "Find in chat" while the chat view is shown; the default is the pane's find. */
+  findLabel?: MessageKey;
   /** Ticket 21: open a pane of another machine beside this one (a view action; never disabled by scope). */
   openTwoHosts?(): void;
   openTool(tool: PaneTool): void;
@@ -38,7 +40,7 @@ export function paneMenuItems(input: PaneMenuInput): DropdownMenuItem[] {
     { label: t("pane.splitDown"), disabled: noNative, onSelect: () => input.split("down") },
     { label: input.zoomed ? t("pane.unzoom") : t("pane.zoom"), disabled: noNative, onSelect: input.zoom },
     ...(input.swapNext ? [{ label: t("pane.swapNext"), disabled: noNative || !input.canSwap, onSelect: input.swapNext }] : []),
-    ...(input.openFind ? [{ label: t("pane.find"), onSelect: input.openFind }] : []),
+    ...(input.openFind ? [{ label: t(input.findLabel ?? "pane.find"), onSelect: input.openFind }] : []),
     ...(input.openTwoHosts ? [{ label: t("split.twoHosts"), onSelect: input.openTwoHosts }] : []),
     { label: t("git.open"), disabled: noCwd, onSelect: () => input.openTool("git") },
     { label: t("files.open"), disabled: noCwd, onSelect: () => input.openTool("files") },
