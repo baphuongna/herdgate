@@ -3861,3 +3861,21 @@ test("history tells the handoffs: a request goes from the parent to the worker, 
   assert.deepEqual([retired[3]!.requestId, retired[3]!.fromId, retired[3]!.toId, retired[3]!.origin, retired[3]!.at !== null], [requestId, self, them, "cli", true]);
   assert.match(text(["history", worker.id]).stdout, new RegExp(`\nhandoffs:\n(?:   [^\n]*\n){3}   \\S+ \\S+ closed request ${requestId.slice(0, 8)} · worker ${worker.id.slice(0, 8)} → parent \\(cli\\)\n$`));
 });
+
+// ---- herdgate-teams ticket 01 (step 0): fixes and no code loss ----
+
+test("a read-only role starts Pi without MCP tools as well as with its read-only tool list; a handoff keeps both (05 R10)", { skip }, t => {
+  const f = fixture(t);
+  f.start("advisor");
+  f.start("committee");
+  const starts = () => f.calls().filter(args => args[0] === "agent" && args[1] === "start");
+  assert.equal(starts().length, 3);
+  for (const launch of starts()) {
+    assert.ok(launch.includes("read,grep,find,ls"), launch.join(" "));
+    assert.ok(launch.includes("--no-mcp"), `a read-only role must not reach MCP servers: ${launch.join(" ")}`);
+    assert.ok(launch.indexOf("--no-mcp") > launch.indexOf("--"), "a Pi flag, after the separator");
+  }
+  f.start("handoff");
+  const handoff = starts().at(-1)!;
+  assert.ok(!handoff.includes("--tools") && !handoff.includes("--no-mcp"), "a handoff launches as before (T11)");
+});

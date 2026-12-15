@@ -1103,7 +1103,9 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
       const { agent } = await herdr.json(["agent", "start", worker.name, "--kind", "pi", "--pane", pane.pane_id,
         "--timeout", String(START_MS), "--", "--session-dir", dir, ...(session ? ["--session", session] : ["--session-id", worker.id]),
         ...(model ? ["--model", model] : []), ...(thinking ? ["--thinking", thinking] : []),
-        ...(worker.role === "handoff" ? [] : ["--tools", "read,grep,find,ls"])], START_MS + 4000);
+        // A read-only role gets no MCP server either: `--tools` limits Pi's own tools only, and an MCP tool
+        // (a VPS, DNS or billing API) is not read-only (05 R10). A handoff launches as it always has (T11).
+        ...(worker.role === "handoff" ? [] : ["--no-mcp", "--tools", "read,grep,find,ls"])], START_MS + 4000);
       if (agent?.terminal_id !== worker.terminalId || agent.name !== worker.name || agent.agent !== "pi" || !matchingSession(agent, worker, dirs.state)) {
         throw new Error("Herdr did not confirm the agent owns its new terminal");
       }
