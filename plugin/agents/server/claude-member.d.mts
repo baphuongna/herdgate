@@ -1,0 +1,13 @@
+export type ClaudeRole = "lead" | "handoff" | "readonly";
+export declare const SERVER_DIR: string;
+export declare const memberDir: (state: string, member: string) => string;
+export declare function claudeRole(worker: { role?: string }): ClaudeRole;
+export declare function allowlist(role: ClaudeRole, options?: { testCommands?: Record<string, string> }): { tools: string[]; allow: string[]; deny: string[] };
+export declare function memberSettings(options: { state: string; role: ClaudeRole; testCommands?: Record<string, string>; node?: string; serverDir?: string }): Record<string, any>;
+export declare function mcpConfig(options: { state: string; node?: string; serverDir?: string }): Record<string, any>;
+export declare function prepareClaudeMember(options: { state: string; member: string; role: ClaudeRole; testCommands?: Record<string, string>; node?: string; serverDir?: string }): { settings: string; mcpConfig: string };
+export declare const contextFile: (state: string, member: string) => string;
+export declare function reportedWindow(state: string, member: string): number | null;
+export declare const claudeState: (env?: Record<string, string | undefined>) => string;
+export declare function isTrusted(projects: Record<string, any>, path: string): boolean;
+export declare function ensureTrusted(path: string, options?: { file?: string }): { trusted: boolean; wrote: boolean; reason?: string };

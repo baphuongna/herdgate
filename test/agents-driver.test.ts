@@ -1,5 +1,5 @@
 // The `AgentDriver` seam (plugin/agents/server/driver.mjs; herdgate-teams 02 §4): what depends on
-// the agent kind is asked of the record's driver. Only Pi exists; it launches, identifies,
+// the agent kind is asked of the record's driver. Pi's launches, identifies,
 // delivers and interrupts exactly as the controller did before the seam.
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
