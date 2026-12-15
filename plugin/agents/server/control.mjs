@@ -434,6 +434,11 @@ async function removeWorktree(worktree, { force = false, state, workerId } = {})
       if (saved.error) base.savedError = saved.error;
     }
     if (status?.dirty && !force) return { ...base, state: "kept", reason: "dirty" };
+    // Even on the parent's --yes, uncommitted work that could not be saved is never deleted: the checkout
+    // is then its only copy. So is a dirty checkout whose work had nowhere to be saved.
+    if (status?.dirty && (base.savedError || !state || !workerId)) return { ...base, state: "kept", reason: "dirty; work not saved" };
+    // A status git could not read says nothing about uncommitted work: --force would delete it unread.
+    if (!status && force) return { ...base, state: "kept", reason: "status unknown; work not saved" };
     let cached;
     if (status && !status.dirty && state && worktree.repoKey) {
       cached = stashIgnored(worktree.path, cacheDir(state, worktree.repoKey, worktree.branch), status.ignored);

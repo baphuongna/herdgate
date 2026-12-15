@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { appendFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -3920,4 +3920,23 @@ test("log --base is checked like diff --base: an option or shell text is refused
   assert.ok(!readdirSync(f.dir).some(name => name.startsWith("leak")), "git never ran with an option for a base");
   assert.match(call(["diff", worker.id, "--base=-p"]).stderr, /Give --base as a Git ref/, "diff refuses an option too");
   assert.match(call(["log", worker.id, "5", "--base", "HEAD"]).stdout, /\(no commits since then\)/, "a real ref is still read");
+});
+
+test("close --yes keeps a dirty checkout whose uncommitted work could not be saved: a failed patch or tarball never deletes the only copy", { skip: skip || (process.getuid?.() === 0 && "root reads every file"), timeout: 20_000 }, async t => {
+  const f = fixture(t);
+  f.repo();
+  const [worker] = f.start("handoff", "--worktree", "task/unsaved");
+  writeOutcome(f, worker, [{ type: "text", text: "CANDIDATE unsaved" }]);
+  writeFileSync(join(worker.cwd, "README.md"), "tracked\n+ work in progress\n");
+  const secret = join(worker.cwd, "unreadable.txt");
+  writeFileSync(secret, "the only copy of this work\n");
+  chmodSync(secret, 0o000); // tar cannot read it: the untracked archive fails
+  t.after(() => { try { chmodSync(secret, 0o600); } catch { /* removed */ } });
+  const closed = f.json(["close", worker.id, "--yes"]) as { changed: boolean };
+  assert.equal(closed.changed, true, "the pane still closes");
+  const record = registry(f, t).get(worker.id).worker.worktree;
+  assert.ok(existsSync(worker.cwd) && existsSync(secret), `the checkout must stay: ${JSON.stringify(record)}`);
+  assert.equal(record.state, "kept");
+  assert.match(record.reason, /not saved|save/i, "the record says why it stayed");
+  assert.equal(record.savedError, "tar_failed");
 });
