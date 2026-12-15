@@ -23,8 +23,6 @@ export const VI = {
   "settings.value.px": "{n} px",
   "settings.value.percent": "{n}%",
   "settings.advanced": "Nâng cao",
-  "settings.open.row": "Mở Cài đặt › {section}",
-  "settings.notifyBlocked": "Trình duyệt này đang chặn thông báo",
   "settings.index": "Tất cả cài đặt",
   "settings.saved": "Đã lưu: {what}",
   "set4.section.general": "Chung",

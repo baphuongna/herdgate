@@ -33,8 +33,6 @@ const EN = {
   "settings.value.px": "{n} px",
   "settings.value.percent": "{n}%",
   "settings.advanced": "Advanced",
-  "settings.open.row": "Open Settings › {section}",
-  "settings.notifyBlocked": "This browser is blocking notifications",
   "settings.index": "All settings",
   "settings.saved": "Saved: {what}",
   "set4.section.general": "General",

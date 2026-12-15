@@ -38,11 +38,12 @@ test("a family reaches the declared keys it spells, and only those", () => {
 // Re-measured at learn-01 (2026-12-14): the composer mode table (`src/lib/client/composer-mode.ts`) names three message
 // keys as table rows (`composer.send`, `composer.sendPrompt`, `composer.write`), so `src/lib` reaches 141, 137 dotted.
 // Re-measured at learn-12 (2026-12-15): the three form models (`new-dialog-model.ts`, the only one that names keys) carry
-// the kind labels and the refusal reasons, so `src/lib` reaches 150, 146 dotted; the families are unchanged.
-test("src/lib reaches 150 keys by plain match, of which 146 have a dotted name (the 06-copy.md figure, +2 at learn-01, +9 at learn-12) and 21 only via families", () => {
+// the kind labels and the refusal reasons (+9); at learn-09 the Settings row registry (`src/lib/client/settings-meta.ts`) names
+// every row's label key and its value summaries (+46, none a plain word) — combined, measured at the merge: 196 keys, 192 dotted.
+test("src/lib reaches 196 keys by plain match, of which 192 have a dotted name (the 06-copy.md figure, +2 at learn-01, +9 at learn-12, +46 at learn-09) and 21 only via families", () => {
   const { reachable, familyOnly } = aliveKeys(lib, declaredKeys(dictionary));
-  assert.equal(reachable.length, 150);
+  assert.equal(reachable.length, 196);
   assert.deepEqual(reachable.filter((key) => !key.includes(".")).sort(), ["attach", "outcome", "replies", "unverified"]);
-  assert.equal(reachable.filter((key) => key.includes(".")).length, 146);
+  assert.equal(reachable.filter((key) => key.includes(".")).length, 192);
   assert.equal(familyOnly.length, 21);
 });

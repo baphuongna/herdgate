@@ -12,8 +12,8 @@
 import { IconButton } from "@tavrix/components/icon-button";
 import { Switch } from "@tavrix/components/switch";
 import { Tooltip } from "@tavrix/components/tooltip";
-import { ArrowRight01Icon, Icon } from "@/screens/app-shell";
-import { useState, type ReactNode } from "react";
+import { ArrowRight01Icon, Icon, InformationCircleIcon } from "@/screens/app-shell";
+import { createContext, useContext, useState, type ReactNode } from "react";
 import { TESTID } from "../../../scripts/testids.ts";
 import { usePrefState, useSaved } from "@/ui/settings/shared";
 import { useT, type MessageKey } from "@/lib/i18n";
@@ -91,15 +91,6 @@ export function PrefSwitch({ prefKey, fallback, label, hint, what, testId, setti
   );
 }
 
-/* The information glyph beside a section title: the kit's icons are Hugeicons through `Icon`, and no information glyph
- * is in the fork's copied set or shipped as a package here, so this draws one in the kit's style (1.5 stroke, 16 px). */
-const InfoGlyph = () => (
-  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" aria-hidden="true">
-    <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="1.5" />
-    <path d="M12 11v6M12 7.5v.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-  </svg>
-);
-
 /** A section's own heading on the one long Settings page (ticket 17): its name, a kit `IconButton` that explains the
  *  section through the kit tooltip (learn-09: Paseo's rule — a section explains itself on its header, never as a
  *  paragraph between the header and the card), and the anchor the left index and the phone chip bar scroll to. */
@@ -109,7 +100,7 @@ export function SectionHeading({ id, title, info }: { id: string; title: string;
       <h2 className="text-lg font-semibold tracking-tight text-(--aui-ink)">{title}</h2>
       {info ? (
         <Tooltip content={info} side="bottom" align="start">
-          <IconButton icon={<InfoGlyph />} label={info} size="sm" />
+          <IconButton icon={<Icon icon={InformationCircleIcon} size={14} />} label={info} size="sm" />
         </Tooltip>
       ) : null}
     </header>
@@ -120,14 +111,21 @@ export function SectionHeading({ id, title, info }: { id: string; title: string;
 const CHEVRON = "inline-flex transition-transform";
 const CHEVRON_OPEN = "inline-flex rotate-90 transition-transform";
 
+/** Which shape is drawing the rows. The page runs every section down one scroll, so a rare row costs the reader a
+ *  screen of scrolling and folds away; the layer shows one section at a time, where nothing crowds anything and the
+ *  fold starts open — the controls stay where the suites and the reader already reach for them (K6). */
+const Shape = createContext<"page" | "layer">("page");
+
 /** K2c: the kit has no accordion (163 components, `herdview/vendor/tavrix/code/components/`), and a section's rare rows
- *  still have to be on the page without crowding it — so the fold is composed as the kit's own rows are: a `SettingRow`
- *  whose trailing control is a kit `IconButton` with a chevron that turns (`aria-expanded`), the rows it holds at one indent. */
+ *  still have to be on the page without crowding it — so the fold is composed as the kit's own rows are: a card whose
+ *  first row is a `SettingRow` whose trailing control is a kit `IconButton` with a chevron that turns (`aria-expanded`),
+ *  the rows it holds beneath it at one indent. */
 export function AdvancedRows({ children }: { children: ReactNode }) {
   const { t } = useT();
-  const [open, setOpen] = useState(false);
+  const shape = useContext(Shape);
+  const [open, setOpen] = useState(shape === "layer");
   return (
-    <div className="flex flex-col">
+    <div className="flex flex-col overflow-hidden rounded-(--aui-radius-lg) border border-(--aui-border) bg-(--aui-surface)">
       <SettingRow label={t("settings.advanced")}>
         <IconButton
           icon={<span className={open ? CHEVRON_OPEN : CHEVRON}><Icon icon={ArrowRight01Icon} size={14} /></span>}
@@ -137,7 +135,12 @@ export function AdvancedRows({ children }: { children: ReactNode }) {
           onClick={() => setOpen((was) => !was)}
         />
       </SettingRow>
-      {open ? <div className="flex flex-col divide-y divide-(--aui-border) pl-4">{children}</div> : null}
+      {open ? <div className="flex flex-col divide-y divide-(--aui-border) border-t border-(--aui-border) pl-4">{children}</div> : null}
     </div>
   );
+}
+
+/** One section's rows: the shape (page or layer) a fold reads to decide whether it starts open. */
+export function SectionShape({ shape, children }: { shape: "page" | "layer"; children: ReactNode }) {
+  return <Shape.Provider value={shape}>{children}</Shape.Provider>;
 }

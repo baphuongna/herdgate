@@ -26,7 +26,7 @@ import { AppearanceSection } from "./AppearanceSection.tsx";
 import { AboutSection, DataSection } from "./DataAboutSections.tsx";
 import { MachinesSection, RepliesSection, ShortcutsSection } from "./MachinesKeysRepliesSections.tsx";
 import { AlertsSection, TerminalSection } from "./TerminalAlertsSections.tsx";
-import { SectionHeading } from "./settings-ui.tsx";
+import { SectionHeading, SectionShape } from "./settings-ui.tsx";
 
 export const SECTIONS: Readonly<Record<SettingsSection, ComponentType>> = {
   appearance: AppearanceSection,
@@ -205,7 +205,7 @@ function SettingsPage({ ordered, query, onQuery, onTarget, labelOf }: PageProps)
             return (
               <section key={id} data-section-body={id} className="flex flex-col gap-4 pb-8 [&+section]:border-t [&+section]:border-(--aui-border) [&+section]:pt-8">
                 <SectionHeading id={id} title={labelOf(id)} info={t(meta.desc)} />
-                <Body />
+                <SectionShape shape="page"><Body /></SectionShape>
               </section>
             );
           })}
@@ -274,7 +274,7 @@ function SettingsSheet({ section, ordered, query, onQuery, onChoose, labelOf }: 
       <div className="min-w-0" data-section-body={section}>
         <SectionHeading id={section} title={labelOf(section)} info={t(meta.desc)} />
         <div className="mt-4">
-          <Body />
+          <SectionShape shape="layer"><Body /></SectionShape>
         </div>
       </div>
     </div>

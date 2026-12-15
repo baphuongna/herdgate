@@ -178,6 +178,7 @@ export {
   FileCodeIcon,
   Folder01Icon,
   Image01Icon,
+  InformationCircleIcon,
   KeyboardIcon,
   MoreHorizontalIcon,
   PencilEdit02Icon,

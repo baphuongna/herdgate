@@ -23,7 +23,7 @@ import { useT } from "@/lib/i18n";
 import { countCached, errorText, usePrefsVersion } from "@/ui/settings/shared";
 import { DiagnosticsDialog } from "./DiagnosticsDialog.tsx";
 import { openGuide, openTips } from "./GuideTips.tsx";
-import { Group, SettingBlockRow, SettingRow } from "./settings-ui.tsx";
+import { AdvancedRows, Group, SettingBlockRow, SettingRow } from "./settings-ui.tsx";
 
 export const BUILD_VERSION: string = process.env.NEXT_PUBLIC_HV_VERSION ?? "unknown";
 
@@ -91,10 +91,12 @@ function BackupGroup({ keyCount, onExport }: { keyCount: number; onExport: () =>
 
 interface CleanGroupProps { readonly cached: number; readonly onClear: () => void; readonly onReset: () => void }
 
-function CleanGroup({ cached, onClear, onReset }: CleanGroupProps) {
+/** Clearing the caches and resetting every preference are rare and destructive, so they sit under the fold at the end
+ *  of the section (learn-09 step 5); export and import stay on the page where a reader looks for them. */
+function CleanRows({ cached, onClear, onReset }: CleanGroupProps) {
   const { t } = useT();
   return (
-    <Group title={t("set4.data.clean")}>
+    <AdvancedRows>
       <SettingBlockRow>
         <p className="text-xs text-(--aui-text)">{t("set4.data.cacheHint", { n: cached })}</p>
         <div className="flex flex-wrap gap-2">
@@ -103,7 +105,7 @@ function CleanGroup({ cached, onClear, onReset }: CleanGroupProps) {
         </div>
         <p className="text-xs text-(--aui-text)">{t("set4.data.resetHint")}</p>
       </SettingBlockRow>
-    </Group>
+    </AdvancedRows>
   );
 }
 
@@ -118,7 +120,7 @@ export function DataSection() {
   return (
     <div className="flex flex-col gap-5">
       <BackupGroup keyCount={keys.length} onExport={() => exportPrefsFile(keys, t)} />
-      <CleanGroup cached={cached} onClear={() => setClearing(true)} onReset={() => setResetting(true)} />
+      <CleanRows cached={cached} onClear={() => setClearing(true)} onReset={() => setResetting(true)} />
       <ConfirmGate
         open={clearing}
         onOpenChange={setClearing}
@@ -208,7 +210,8 @@ export function AboutSection() {
           </div>
         </SettingBlockRow>
       </Group>
-      <Group title={t("set4.about.tools")}>
+      {/* Diagnostics, the setup guide and the tips are read once and rarely again: the fold keeps About's page short. */}
+      <AdvancedRows>
         <SettingBlockRow>
           <p className="text-xs text-(--aui-text)">{t("set4.about.diagnosticsHint")}</p>
           <div className="flex flex-wrap gap-2">
@@ -217,7 +220,7 @@ export function AboutSection() {
             <Button size="sm" variant="secondary" onClick={openTips}>{t("tips.show")}</Button>
           </div>
         </SettingBlockRow>
-      </Group>
+      </AdvancedRows>
       <DiagnosticsDialog open={diagnostics} onOpenChange={setDiagnostics} />
     </div>
   );
