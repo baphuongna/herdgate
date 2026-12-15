@@ -86,6 +86,9 @@ export const SCHEMA = `
     member TEXT NOT NULL, generation INTEGER NOT NULL, kind TEXT NOT NULL, session TEXT, transcript TEXT, package_hash TEXT,
     started_at INTEGER NOT NULL, ended_at INTEGER, PRIMARY KEY (member, generation)
   );
+  CREATE TABLE IF NOT EXISTS member_usage (
+    member TEXT PRIMARY KEY, tokens INTEGER NOT NULL DEFAULT 0, carried INTEGER NOT NULL DEFAULT 0, estimated INTEGER NOT NULL DEFAULT 0, source TEXT, updated_at INTEGER NOT NULL
+  );
   CREATE TABLE IF NOT EXISTS team_config (
     id INTEGER PRIMARY KEY CHECK (id = 1), body TEXT NOT NULL, hash TEXT NOT NULL, approved_by TEXT, approved_at INTEGER NOT NULL
   );
@@ -97,7 +100,9 @@ const COLUMNS = {
     // part (c): a relaunched Lead names its successor; a member's state moves active → gone | orphaned → active | retired.
     ["successor", "TEXT"], ["state_at", "INTEGER"],
     // step 4: the member's session generation (04 §5), moved on by each proven handoff.
-    ["generation", "INTEGER NOT NULL DEFAULT 0"]],
+    ["generation", "INTEGER NOT NULL DEFAULT 0"],
+    // step 5: a Supervisor's Lead quota (--quota) and the owner's goal it was started with.
+    ["quota", "INTEGER"], ["goal", "TEXT"]],
   // part (c), 04 §6–§7: a lesson's resolved evidence (blob id and line hash), confidence, and who contradicted it.
   lessons: [["proof", "TEXT"], ["confidence", "REAL"], ["triaged_by", "TEXT"], ["contradicted", "TEXT"], ["note", "TEXT"]],
   // step 3: a confirmation code's lifetime (its hash is code_hash, bound to the action hash).
@@ -516,18 +521,19 @@ export function memberProcesses(db) {
 // Kept beside `workers`, not in its body, for the reason `member_processes` is: `ls`, `status` and
 // `--json` print the whole body, and the flag-off output must not change.
 
-export const TEAM_ROLES = ["lead", "peer"];
+// step 5: a Supervisor (02 §3, §9) is a member too: read-only, its own row, its Leads name it as their owner.
+export const TEAM_ROLES = ["lead", "peer", "supervisor"];
 
-export function putMember(db, { member, role, team, owner = null, name = null, scope = [], contracts = [], now = Date.now() }) {
-  if (!member || !TEAM_ROLES.includes(role) || !team) throw new Error("A team member needs its id, a role (lead or peer) and a team");
-  db.prepare(`INSERT INTO team_members (member, role, team, owner, name, scope, contracts, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
-    .run(member, role, team, owner, name, JSON.stringify(scope), JSON.stringify(contracts), now);
+export function putMember(db, { member, role, team, owner = null, name = null, scope = [], contracts = [], quota = null, goal = null, now = Date.now() }) {
+  if (!member || !TEAM_ROLES.includes(role) || !team) throw new Error("A team member needs its id, a role (lead, peer or supervisor) and a team");
+  db.prepare(`INSERT INTO team_members (member, role, team, owner, name, scope, contracts, quota, goal, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .run(member, role, team, owner, name, JSON.stringify(scope), JSON.stringify(contracts), quota, goal, now);
 }
 
 const decodeMember = row => row && ({ member: row.member, role: row.role, team: row.team, owner: row.owner, name: row.name, scope: parse(row.scope),
   contracts: parse(row.contracts), paused: row.paused === 1, unlabeled: row.unlabeled, createdAt: row.created_at,
   state: row.state ?? "active", repo: row.repo ?? null, branch: row.branch ?? null, task: row.task ?? null, retiredAt: row.retired_at ?? null,
-  successor: row.successor ?? null, stateAt: row.state_at ?? null, generation: row.generation ?? 0 });
+  successor: row.successor ?? null, stateAt: row.state_at ?? null, generation: row.generation ?? 0, quota: row.quota ?? null, goal: row.goal ?? null });
 export function getMember(db, member) { return decodeMember(db.prepare("SELECT * FROM team_members WHERE member = ?").get(member)); }
 export function membersOf(db, { team = null, owner, role = null } = {}) {
   const where = [], args = [];

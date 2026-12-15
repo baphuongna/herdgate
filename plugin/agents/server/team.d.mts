@@ -4,7 +4,8 @@ import type { TeamMember } from "./tables.mjs";
 
 export type Actor =
   | { kind: "owner"; id: "owner" }
-  | ({ kind: "lead" | "peer"; id: string } & TeamMember)
+  | ({ kind: "lead" | "peer"; id: string; supervisorGone?: string } & TeamMember)
+  | ({ kind: "supervisor"; id: string; teams: string[] } & TeamMember)
   | { kind: "legacy"; id: string; legacyLead: boolean }
   | { kind: "unknown"; reason: string; id?: undefined }
   | { kind: "refused"; reason: string; id?: undefined }
@@ -15,8 +16,12 @@ export declare function agentPane(actor: Actor): boolean;
 export declare function canRead(db: DatabaseSync, actor: Actor, member: string): boolean;
 export declare function authorize(actor: Actor, command: string): { decision: "ok" | "confirm" | "refuse"; reason?: string };
 export declare function canCreatePeer(actor: Actor): { ok: boolean; reason?: string };
-export declare function canSend(from: Actor, to: TeamMember | "owner" | null | undefined, kind: string): { ok: boolean; reason?: string };
+export declare function canSend(from: Actor, to: TeamMember | "owner" | null | undefined, kind: string, options?: { ownerOf?: (member: string) => string | null | undefined }): { ok: boolean; reason?: string };
 export declare function resolveTarget(db: DatabaseSync, actor: Actor, ref: string): TeamMember | "owner" | null | undefined;
 export declare function levelAbove(db: DatabaseSync, memberId: string): string | null;
 export declare function scopesIntersect(a?: string[], b?: string[]): boolean;
 export declare function pathMatches(glob: string, path: string): boolean;
+/** Step 5: false only for a Supervisor that is not active (its Leads then answer to the owner). */
+export declare function supervisorLive(db: DatabaseSync, id: string): boolean;
+/** The teams of the Leads a Supervisor owns. */
+export declare function supervisedTeams(db: DatabaseSync, supervisor: string): string[];

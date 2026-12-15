@@ -96,16 +96,18 @@ export interface MemberProcess { member: string; role: string; pid: number | nul
 export declare function recordProcess(db: Db, row: Partial<MemberProcess> & { member: string; role: string; now?: number }): void;
 export declare function memberProcesses(db: Db): MemberProcess[];
 
-export interface TeamMember { member: string; role: "lead" | "peer"; team: string; owner: string | null; name: string | null; scope: string[]; contracts: string[];
+export interface TeamMember { member: string; role: "lead" | "peer" | "supervisor"; team: string; owner: string | null; name: string | null; scope: string[]; contracts: string[];
   paused: boolean; unlabeled: number; createdAt: number; state: string; repo: string | null; branch: string | null; task: string | null; retiredAt: number | null;
   /** The member's session generation: 0 at launch, one more per session handoff (04 §5). */
   generation: number;
-  successor: string | null; stateAt: number | null }
+  successor: string | null; stateAt: number | null;
+  /** A Supervisor's Lead quota (step 5), and the owner's goal it was started with; null for others. */
+  quota: number | null; goal: string | null }
 export declare const MEMBER_STATES: string[];
 export declare function setMemberState(db: Db, member: string, state: string, options?: { from?: string | string[] | null; now?: number }): boolean;
 export declare const TEAM_ROLES: string[];
 export declare function putMember(db: Db, member: { member: string; role: string; team: string; owner?: string | null; name?: string | null; scope?: string[];
-  contracts?: string[]; now?: number }): void;
+  contracts?: string[]; quota?: number | null; goal?: string | null; now?: number }): void;
 export declare function getMember(db: Db, member: string): TeamMember | undefined;
 export declare function membersOf(db: Db, filter?: { team?: string | null; owner?: string | null; role?: string | null }): TeamMember[];
 export declare function memberByName(db: Db, name: string): TeamMember | undefined;

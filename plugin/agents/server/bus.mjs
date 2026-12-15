@@ -211,6 +211,24 @@ export function queueOf(db, member, { now = Date.now(), config } = {}) {
   return ordered;
 }
 
+/**
+ * What wakes a Supervisor at once (step 5, 02 §5): an alert (a Lead not answering a Peer in time, a member
+ * gone or orphaned, a budget pause, an approval rejected or expired — each raised as an alert), the owner's
+ * own word, and a Lead's BLOCKED, DEPENDENCY_REQUEST or REOPEN_REQUEST. Everything else waits for the batch.
+ */
+export const wakesNow = message => message.from === OWNER || message.kind === "alert" || (message.kind === "result" && URGENT.has(message.meta?.label));
+
+/**
+ * Whether a Supervisor's queue may be delivered now: its first delivery, `guard.wake_minutes` after its last
+ * one (a batch at most that often), or at once for what `wakesNow`.
+ */
+export function supervisorWakeDue(db, member, queue, { now = Date.now(), config } = {}) {
+  const guard = guardOf(config);
+  const last = db.prepare("SELECT MAX(sent_at) AS at FROM messages WHERE to_member = ? AND sent_at IS NOT NULL").get(member).at;
+  if (!last || now - last >= guard.wake_minutes * MINUTE) return true;
+  return queue.some(wakesNow);
+}
+
 export const BATCH_MAX = 20;
 /**
  * What one turn of `member` gets now: a single question (never batched, so its answer goes to the
@@ -224,6 +242,8 @@ export function nextDelivery(db, member, options = {}) {
   if (lockHolder(db, `handoff:${member}`, options.now ?? Date.now())) return null;
   const queue = queueOf(db, member, options);
   if (!queue.length) return null;
+  // A Supervisor's wakes are coalesced (step 5): one batch every wake_minutes, but for what cannot wait.
+  if (row?.role === "supervisor" && !supervisorWakeDue(db, member, queue, options)) return null;
   if (queue[0].kind === "question") return { kind: "question", messages: [queue[0]] };
   return { kind: "batch", messages: queue.filter(message => message.kind !== "question").slice(0, BATCH_MAX) };
 }
@@ -358,7 +378,9 @@ export function routeTurn(db, { turn, reply = "", reportPath = null, config, now
     const question = one(db, turn.causeMsgs[0]);
     if (question) return answerQuestion(db, { question, from, body: text || `(no reply: the turn ended ${turn.outcome ?? turn.state})`, causeTurn: turn.id, config, now });
   }
-  const to = member.owner ? getMember(db, member.owner) ?? OWNER : OWNER;
+  // The member above: a Lead's Supervisor, or the owner once that Supervisor is gone (levelAbove, 02 §6).
+  const aboveId = levelAbove(db, member.member);
+  const to = aboveId && aboveId !== OWNER ? getMember(db, aboveId) ?? OWNER : OWNER;
   const labelled = turn.label;
   const unlabeled = !labelled && turn.state === "settled";
   const flags = [...(unlabeled ? ["unlabeled"] : []), ...(turn.cause === "owner" && labelled !== "CANDIDATE" ? ["owner_turn"] : []),
@@ -366,7 +388,7 @@ export function routeTurn(db, { turn, reply = "", reportPath = null, config, now
   if (turn.state === "settled") {
     const count = countUnlabeled(db, member.member, unlabeled);
     if (unlabeled && count >= guard.unlabeled_max) {
-      alert(db, { to: member.owner ?? OWNER, about: `unlabeled:${member.member}`, epoch: turn.id, now,
+      alert(db, { to: aboveId ?? OWNER, about: `unlabeled:${member.member}`, epoch: turn.id, now,
         body: `${nameOf(db, member.member)} ended ${count} turns in a row without a label line; its reply contract is not being kept.` });
       countUnlabeled(db, member.member, false);
     }
