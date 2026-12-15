@@ -10,6 +10,9 @@
  * Regression 2f471ce5: `onOpenChange(false)` of THIS dialog must never clear the request that the next ask set; the
  * caller owns one `request` value and closing is `onClose`, so a menu pick that opens remove right after a rename
  * closed cannot be wiped by the rename dialog's own close.
+ * Ticket 12: the body is mounted only while a request is present and keyed by mode + machine, so one mode's draft,
+ * name, error or "added" identity can never meet the next mode's form. The state itself is
+ * `lib/client/machine-dialog-model.ts`.
  */
 import { Dialog } from "@tavrix/components/dialog";
 import { TESTID } from "../../../scripts/testids.ts";
@@ -29,16 +32,21 @@ interface MachineDialogProps {
 }
 
 export function MachineDialog({ host, request, onClose, onDone }: MachineDialogProps) {
+  if (!request) return null;
+  return <MachineFormDialog key={`${request.mode}:${request.mode === "add" ? "" : request.machine.name}`} host={host} request={request} onClose={onClose} onDone={onDone} />;
+}
+
+function MachineFormDialog({ host, request, onClose, onDone }: MachineDialogProps & { request: MachineDialogRequest }) {
   const { t } = useT();
   const state = useMachineDialog({ host, request, onClose, onDone });
   const { busy } = state;
 
-  const title = request?.mode === "rename" ? t("machines.renameTitle", { name: request.machine.name })
-    : request?.mode === "remove" ? t("machines.removeTitle", { name: request.machine.name }) : t("machines.addSsh");
+  const title = request.mode === "rename" ? t("machines.renameTitle", { name: request.machine.name })
+    : request.mode === "remove" ? t("machines.removeTitle", { name: request.machine.name }) : t("machines.addSsh");
 
   return (
     <Dialog
-      open={request !== null}
+      open
       onOpenChange={(next) => { if (!next) state.dismiss(); }}
       title={title}
       size="sm"
@@ -46,9 +54,9 @@ export function MachineDialog({ host, request, onClose, onDone }: MachineDialogP
       closeButton={!busy}
       closeOnBackdrop={!busy}
       closeLabel={t("common.close")}
-      description={request?.mode === "remove" ? t("machines.removeDesc") : undefined}
+      description={request.mode === "remove" ? t("machines.removeDesc") : undefined}
       data-testid={TESTID.machines.dialog}
-      data-mode={request?.mode}
+      data-mode={request.mode}
       footer={<MachineDialogFooter request={request} state={state} onClose={onClose} />}
     >
       <MachineDialogBody request={request} state={state} />
