@@ -22,6 +22,7 @@ import {
   ChatsIcon,
   CommandLineIcon,
   File01Icon,
+  Activity01Icon,
   FileCodeIcon,
   Icon,
   MoreHorizontalIcon,
@@ -29,7 +30,8 @@ import {
   SidebarRightIcon,
 } from "@/screens/app-shell";
 
-export type PaneViewMode = "terminal" | "chat";
+/** Terminal | Chat, and Thread for a herdgate team member's pane (ticket 07). */
+export type PaneViewMode = "terminal" | "chat" | "thread";
 
 interface WorkbenchHeaderProps {
   readonly hostName: string;
@@ -40,6 +42,8 @@ interface WorkbenchHeaderProps {
   readonly sinceMs?: number;
   readonly viewMode: PaneViewMode;
   readonly onViewMode: (mode: PaneViewMode) => void;
+  /** The pane runs a team member: the switch offers Thread (its messages, as data). */
+  readonly threadAvailable?: boolean;
   readonly canTools: boolean;
   readonly onOpenGit: () => void;
   readonly onOpenFiles: () => void;
@@ -75,10 +79,12 @@ function ViewSwitch({
   mode,
   onChange,
   compact,
+  thread = false,
 }: {
   readonly mode: PaneViewMode;
   readonly onChange: (mode: PaneViewMode) => void;
   readonly compact: boolean;
+  readonly thread?: boolean;
 }) {
   const { t } = useT();
   const itemClass = (active: boolean): string =>
@@ -121,6 +127,20 @@ function ViewSwitch({
         <Icon icon={ChatsIcon} size={14} />
         {!compact && <span>{t("workbench.viewChat")}</span>}
       </button>
+      {thread && (
+        <button
+          type="button"
+          role="radio"
+          aria-checked={mode === "thread"}
+          aria-label={compact ? t("teams.viewThread") : undefined}
+          data-testid={TESTID.teams.viewThread}
+          onClick={() => onChange("thread")}
+          className={itemClass(mode === "thread")}
+        >
+          <Icon icon={Activity01Icon} size={14} />
+          {!compact && <span>{t("teams.viewThread")}</span>}
+        </button>
+      )}
     </div>
   );
 }
@@ -138,6 +158,7 @@ export function WorkbenchHeader(props: WorkbenchHeaderProps) {
     sinceMs,
     viewMode,
     onViewMode,
+    threadAvailable = false,
     canTools,
     onOpenGit,
     onOpenFiles,
@@ -174,7 +195,7 @@ export function WorkbenchHeader(props: WorkbenchHeaderProps) {
             {spaceLabel ? `${hostName} › ${spaceLabel}` : hostName}
           </span>
         </div>
-        {terminal && <ViewSwitch mode={viewMode} onChange={onViewMode} compact />}
+        {terminal && <ViewSwitch mode={viewMode} onChange={onViewMode} compact thread={threadAvailable} />}
         <DropdownMenu
           items={phoneMenuItems}
           align="end"
@@ -234,7 +255,7 @@ export function WorkbenchHeader(props: WorkbenchHeaderProps) {
         )}
       </div>
 
-      {terminal && <ViewSwitch mode={viewMode} onChange={onViewMode} compact={false} />}
+      {terminal && <ViewSwitch mode={viewMode} onChange={onViewMode} compact={false} thread={threadAvailable} />}
 
       <div className="flex shrink-0 items-center gap-0.5">
         {chrome.panelAvailable && (

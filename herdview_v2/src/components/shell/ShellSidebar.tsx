@@ -42,6 +42,10 @@ import {
   SettingsIcon,
 } from "@/screens/app-shell";
 import { useMachineSources } from "@/ui/explorer/useMachineSources";
+import { membersByPane, orderByRole } from "@/lib/client/teams-model";
+import type { TeamMember } from "@/lib/protocol/teams";
+import { useTeamBoard } from "@/ui/teams/useTeams";
+import { LabelChip, RoleChip } from "./TeamChips";
 import { branchOf, branchesVersion, subscribeBranches } from "./branch-cache";
 import { AgentMark, StatusDot, answerHintKeyOf, compactAge, paneToneOf, type MarkTone } from "./AgentMark";
 import { paneLinesOf, paneStateOf } from "./shell-format";
@@ -164,9 +168,23 @@ interface PaneRowProps {
   readonly branchOf: (cwd: string | null) => string | null;
   readonly onOpenPane: (host: HostSession, paneKey: string) => void;
   readonly onRowMenu: (rowId: string) => void;
+  /** Ticket 07: the team member this pane runs, if any — its role nests the row and its last label is a chip. */
+  readonly member?: TeamMember | null;
 }
 
-function PaneTreeRow({ rowId, leaf, host, space, lone, paneIndex, active, sinceMs, now, phone, indent, branchOf, onOpenPane, onRowMenu }: PaneRowProps) {
+/** A team member's second line: its last turn's label as code parsed it, then its task and what it waits on. */
+function MemberSub({ member }: { readonly member: TeamMember }) {
+  const waiting = member.waiting[0];
+  const words = [member.task, waiting ? `q ${waiting.msgId.slice(0, 4)} → ${waiting.on}` : null, member.paused ? "paused" : member.state !== "active" ? member.state : null].filter(Boolean).join(" · ");
+  return (
+    <span data-part="sub" data-testid={TESTID.teams.treeMember} className="flex min-w-0 items-center gap-1.5 font-mono text-(length:--aui-text-11) text-(--aui-muted)">
+      {member.lastLabel ? <LabelChip label={member.lastLabel} short /> : null}
+      <span className="min-w-0 truncate">{words}</span>
+    </span>
+  );
+}
+
+function PaneTreeRow({ rowId, leaf, host, space, lone, paneIndex, active, sinceMs, now, phone, indent, branchOf, onOpenPane, onRowMenu, member = null }: PaneRowProps) {
   const { t } = useT();
   const state = host.getState();
   const terminal = state.terminals.find((item) => item.key === leaf.key);
@@ -176,7 +194,8 @@ function PaneTreeRow({ rowId, leaf, host, space, lone, paneIndex, active, sinceM
   const cwd = meta?.foregroundCwd?.trim() || terminal?.cwd?.trim() || null;
   const branch = terminal?.backend === "tui" ? branchOf(cwd) : null;
   const lines = paneLinesOf({ label: leaf.label, program: entry?.program ?? null, space, cwd, branch, lone, untitled: leaf.untitled, index: paneIndex });
-  const pad = indent === "space" ? "pl-7 pr-1" : "pl-2 pr-1";
+  // A Peer sits one step under its Lead, with a guide line (host › space › Lead › Peer).
+  const pad = member?.role === "peer" && !lone ? "ml-8 border-l border-(--aui-border) pl-3 pr-1" : indent === "space" ? "pl-7 pr-1" : "pl-2 pr-1";
   const height = phone ? "min-h-13" : "min-h-9";
 
   return (
@@ -197,6 +216,7 @@ function PaneTreeRow({ rowId, leaf, host, space, lone, paneIndex, active, sinceM
         data-key={leaf.key}
         data-lone={lone || undefined}
         data-active={active || undefined}
+        data-team-role={member?.role}
         onClick={() => onOpenPane(host, leaf.key)}
         className={`flex min-w-0 flex-1 items-center gap-2 ${pad} py-1 text-left`}
       >
@@ -207,11 +227,12 @@ function PaneTreeRow({ rowId, leaf, host, space, lone, paneIndex, active, sinceM
               data-part="title"
               className={`min-w-0 flex-1 truncate text-(length:--aui-text-13) ${active ? "font-medium text-(--aui-ink)" : "text-(--aui-text)"}`}
             >
-              {lines.numbered !== null ? t("explorer.untitledPane", { n: lines.numbered }) : lines.title}
+              {member ? member.name : lines.numbered !== null ? t("explorer.untitledPane", { n: lines.numbered }) : lines.title}
             </span>
+            {member && member.role !== "peer" ? <RoleChip role={member.role} /> : null}
             <StateWord tone={tone} sinceMs={sinceMs} now={now} />
           </span>
-          {lines.sub ? (
+          {member ? <MemberSub member={member} /> : lines.sub ? (
             <span data-part="sub" className="truncate font-mono text-(length:--aui-text-11) text-(--aui-muted)">{lines.sub}</span>
           ) : null}
         </span>
@@ -333,13 +354,16 @@ function MachineChildren(props: MachineBranchProps & { host: HostSession }) {
   const { t } = useT();
   const { node, host, moreCount, activeHostId, selectedPaneKey, sinceByHostPane, now, phone, collapsed, onToggle, onExpandMore, onOpenPane, onRowMenu, filterQuery } = props;
   const branchOf = useBranchOf(host, now);
+  const teamBoard = useTeamBoard(host);
+  const members = useMemo(() => membersByPane(teamBoard), [teamBoard]);
   const needle = filterQuery.trim().toLowerCase();
   const leafMatches = (leaf: PaneLeaf, spaceLabel: string | null): boolean => {
     if (!needle) return true;
     const state = host.getState();
     const term = state.terminals.find((item) => item.key === leaf.key);
     const meta = state.metaByKey[leaf.key];
-    const hay = [leaf.label, spaceLabel, term?.cwd, meta?.foregroundCwd, meta?.agentName, node.name].filter(Boolean).join(" ").toLowerCase();
+    const teamMember = members.get(leaf.key);
+    const hay = [leaf.label, spaceLabel, term?.cwd, meta?.foregroundCwd, meta?.agentName, node.name, teamMember?.name, teamMember?.team, teamMember?.lastLabel].filter(Boolean).join(" ").toLowerCase();
     return hay.includes(needle);
   };
   const rowOf = (leaf: PaneLeaf, space: string | null, lone: boolean, paneIndex: number, rowId = treeId.pane(node.id, leaf.key)) => (
@@ -359,6 +383,7 @@ function MachineChildren(props: MachineBranchProps & { host: HostSession }) {
       branchOf={branchOf}
       onOpenPane={onOpenPane}
       onRowMenu={onRowMenu}
+      member={members.get(leaf.key) ?? null}
     />
   );
   const spaces = needle
@@ -386,7 +411,7 @@ function MachineChildren(props: MachineBranchProps & { host: HostSession }) {
             />
             {spaceOpen && (
               <div role="group" className="flex flex-col gap-0.5">
-                {space.panes.map((leaf, index) => rowOf(leaf, space.label, false, index + 1))}
+                {orderByRole(space.panes, members).map(({ leaf }) => rowOf(leaf, space.label, false, space.panes.indexOf(leaf) + 1))}
               </div>
             )}
           </div>

@@ -27,7 +27,7 @@ import { PhoneDrawerButton, PhoneMoreMenu } from "@/components/shell/PhoneNavChr
 import { useWaitingChoices } from "@/components/workbench/use-waiting-choices";
 import { boardStateOf, laneOf } from "@/lib/client/agents-board";
 import { paneLink } from "@/lib/client/back-layers";
-import { hostLabelOf, hosts } from "@/lib/client/hosts";
+import { hostLabelOf, hosts, useHosts } from "@/lib/client/hosts";
 import type { AnswerOption } from "@/lib/client/prompt-choices";
 import { usePhone } from "@/lib/client/use-phone";
 import { useT } from "@/lib/i18n";
@@ -35,11 +35,14 @@ import { EmptyState, Skeleton } from "@/screens/app-shell";
 import { DelegateDialog } from "./DelegateDialog.tsx";
 import { planReply } from "./agents-model";
 import { useBoardRows, type BoardEntry } from "./useBoardRows";
+import { inboxCount } from "@/lib/client/teams-model";
+import { useTeamInboxes } from "@/ui/teams/useTeams";
+import { TeamNeedsYou, type TeamFilter } from "./TeamNeedsYou.tsx";
 
 const TICK_MS = 30_000;
 const errorText = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-type LaneFilter = "all" | "waiting" | "running" | "done" | "idle";
+type LaneFilter = "all" | "waiting" | "running" | "done" | "idle" | Exclude<TeamFilter, "all">;
 
 function useMinuteTick(): number {
   const [now, setNow] = useState(() => Date.now());
@@ -238,6 +241,14 @@ export function NeedsYouScreen() {
   // Kept on the screen so a typed reply survives a card unmounting across an hc events_lost resync.
   const [drafts, setDrafts] = useState<Record<string, string>>({});
 
+  // Ticket 07: the owner's herdgate team decisions (approvals, escalated questions, lessons) from every host.
+  const fleet = useHosts();
+  const teamInboxes = useTeamInboxes(fleet.hosts);
+  const teamEntries = teamInboxes.filter((entry) => hostFilter === "all" || entry.host.id === hostFilter);
+  const teamCount = teamEntries.reduce((sum, entry) => sum + inboxCount(entry.inbox), 0);
+  const teamFilter: TeamFilter = laneFilter === "approvals" || laneFilter === "questions" || laneFilter === "lessons" ? laneFilter : laneFilter === "all" ? "all" : "approvals";
+  const showTeam = laneFilter === "all" || teamFilter === laneFilter;
+
   const activeHostFilter = hostFilter === "all" || board.hosts.some((host) => host.id === hostFilter) ? hostFilter : "all";
 
   const { waiting, running, done, idle } = useMemo(() => {
@@ -303,12 +314,12 @@ export function NeedsYouScreen() {
           <span
             data-testid={TESTID.agents.needsCount}
             className={`inline-flex h-5 min-w-5 items-center justify-center rounded-(--aui-radius-sm) px-1.5 text-(length:--aui-text-11) font-medium tabular-nums ${
-              waiting.length > 0
+              waiting.length + teamCount > 0
                 ? "bg-(--aui-warning-soft) text-(--aui-warning)"
                 : "bg-(--aui-subtle) text-(--aui-muted)"
             }`}
           >
-            {waiting.length}
+            {waiting.length + teamCount}
           </span>
           <Button size="sm" variant="secondary" className="pointer-coarse:min-h-11" data-testid={TESTID.agents.delegateOpen} onClick={() => setDelegateOpen(true)}>
             {t("agents7.delegate.open")}
@@ -343,6 +354,11 @@ export function NeedsYouScreen() {
                   onChange={setLaneFilter}
                   options={[
                     { value: "all", label: t("agents6.laneAll") },
+                    ...(teamInboxes.length > 0 ? [
+                      { value: "approvals" as const, label: t("teams.laneApprovals") },
+                      { value: "questions" as const, label: t("teams.laneQuestions") },
+                      { value: "lessons" as const, label: t("teams.laneLessons") },
+                    ] : []),
                     { value: "waiting", label: t("pane.lane.waiting") },
                     { value: "running", label: t("pane.lane.running") },
                     { value: "done", label: t("pane.lane.done") },
@@ -380,7 +396,8 @@ export function NeedsYouScreen() {
             </div>
           ) : (
             <>
-              {(laneFilter === "all" || laneFilter === "waiting") && (waiting.length > 0 ? (
+              {showTeam && <TeamNeedsYou entries={teamEntries} filter={teamFilter} now={now} />}
+              {(laneFilter === "all" || laneFilter === "waiting") && (waiting.length > 0 || teamCount > 0 ? (
                 <section aria-label={t("needsYou.title")} className="flex flex-col gap-2.5">
                   {waiting.map((entry) => {
                     const cardKey = `${entry.hostId}:${entry.terminal.key}`;

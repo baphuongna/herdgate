@@ -370,6 +370,11 @@ export function scanKitUsage(appRoot = DEFAULT_ROOT) {
  *     highlighting, search/replace, fold/wrap/status bar), FilePreview (image/markdown/binary),
  *     DiffTabView (unified & split file/commit diff tabs).
  *   - `maxTotalHandWrittenLines` 19300 -> 20650 (measured 19669; +5% rounded up to 50).
+ * - herdgate-teams ticket 07 (teams UI, sketch B):
+ *   - `workbench` `maxLines` 8250 -> 8700 (measured 8257): TeamBoardStrip (the team line, member chips, the
+ *     member table on demand) and TeamThreadView (Thread as a third pane mode: messages as data, the owner's
+ *     inform/steer composer). `needs-you` `maxLines` 1300 -> 1400 (measured 1325): TeamNeedsYou (approvals with
+ *     the pinned hash, escalated questions, lessons). The protocol, adapter and model are outside `src/components`.
  */
 export const THRESHOLDS = {
   maxTavrixScreens: 0,
@@ -377,8 +382,8 @@ export const THRESHOLDS = {
   minDistinctTavrixComponents: 22,
   maxTotalHandWrittenLines: 20650,
   views: {
-    workbench: { minTavrixComponents: 9, minKitImports: 76, maxLines: 8250 },
-    "needs-you": { minTavrixComponents: 7, minKitImports: 6, maxLines: 1300 },
+    workbench: { minTavrixComponents: 9, minKitImports: 76, maxLines: 8700 },
+    "needs-you": { minTavrixComponents: 7, minKitImports: 6, maxLines: 1400 },
     activity: { minTavrixComponents: 11, minKitImports: 38, maxLines: 2450 },
     machines: { minTavrixComponents: 10, minKitImports: 49, maxLines: 2800 },
     settings: { minTavrixComponents: 11, minKitImports: 32, maxLines: 1900 },

@@ -49,6 +49,10 @@ import { useChatState } from "./use-chat-state.ts";
 import type { TerminalHandle } from "./use-terminal-mount";
 import { useDeepLinkFollow, useOpenFirstPane, usePanePrefixKeys } from "./use-workbench-effects.ts";
 import { useWorkbenchView } from "./use-workbench-view.ts";
+import { membersByPane, teamOf } from "@/lib/client/teams-model";
+import { useTeamBoard } from "@/ui/teams/useTeams";
+import { TeamBoardStrip } from "./TeamBoardStrip.tsx";
+import { TeamThreadView } from "./TeamThreadView.tsx";
 
 const errorText = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
@@ -249,6 +253,10 @@ function WorkbenchLive() {
     : null;
   const [discardingTab, setDiscardingTab] = useState<Extract<CenterTab, { kind: "file" }> | null>(null);
   const canAct = session.canAct;
+  // Ticket 07: a herdgate team member's pane carries the team strip and offers Thread.
+  const teamBoard = useTeamBoard(session);
+  const teamMember = selected ? membersByPane(teamBoard).get(selected.key) ?? null : null;
+  const memberTeam = teamMember ? teamOf(teamBoard, teamMember.team) : null;
   const hostName = hostLabelOf(session, t("explorer4.localHost"));
 
   const selectedSince = useMemo(() => {
@@ -376,7 +384,8 @@ function WorkbenchLive() {
         meta={selected ? state.metaByKey[selected.key] : undefined}
         paneTitle={selected ? paneTitle(selected) : ""}
         sinceMs={selectedSince}
-        viewMode={viewMode}
+        viewMode={viewMode === "thread" && !teamMember ? "terminal" : viewMode}
+        threadAvailable={teamMember !== null}
         onViewMode={(next) => {
           if (workspaceId && activeCenterTab) workbenchDock.showTerminal(hostKey, workspaceId);
           setViewMode(next);
@@ -404,6 +413,8 @@ function WorkbenchLive() {
           onTabMenu={(id) => { if (!isCenterTabId(id) && canAct && state.tabs.some((tab) => tab.id === id)) setTabMenuId(id); }}
         />
       )}
+
+      {teamMember && memberTeam && activeCenterTab === null && <TeamBoardStrip team={memberTeam} member={teamMember} phone={chrome.phone} />}
 
       <SecondaryBeside phone={chrome.phone}>
         <PaneArea
@@ -435,6 +446,9 @@ function WorkbenchLive() {
             onSendKeys={(keys) => { void guard(() => session.sendKeys(selected, keys)); }}
             onFocusTerminal={() => handles[selected.key]?.focus()}
           />
+        )}
+        {selected && activeCenterTab === null && viewMode === "thread" && teamMember && (
+          <TeamThreadView key={teamMember.member} host={session} member={teamMember} canAct={canAct} />
         )}
       </SecondaryBeside>
 
