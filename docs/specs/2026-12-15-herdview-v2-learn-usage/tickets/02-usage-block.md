@@ -1,6 +1,6 @@
 # 02 — The Evidence fold's Usage block: figures, parts, facts, why — in place of the table
 
-**Status:** ready-for-agent. **Wave:** 1 (after 01). **Blocked by:** 01. **Blocks:** 04.
+**Status:** ready-for-human: built on `herdview-v2-usage` (`215ca24b`), not merged, not deployed. **Wave:** 1 (after 01). **Blocked by:** 01. **Blocks:** 04.
 
 From the learn round: the two numbers a person acts on lead (Paseo `context-window-details.tsx:43-70`, Orca
 `UsageOverviewPane.tsx:271-290`); colour earned at a threshold and quiet in a track (Paseo `usage/meter.tsx:21-36`,
@@ -75,14 +75,59 @@ Decisions U1, U3, U5, U6.
 
 ## Acceptance
 
-- [ ] The block renders in the five states at 1440 and 390 with the measurements above asserted in `usage-firefox.mjs`; the shots exist under `02-shots/` (kept by the parent).
-- [ ] `usage-firefox.mjs` is in `test/ui/manifest.json` with `proves` naming the states and the measurements; `node scripts/verify.mjs --only usage` passes (2 devices).
-- [ ] `evidence-firefox.mjs` passes with its metrics assertion moved to `agents.usage`.
-- [ ] EN + VI keys in one commit; `i18n-leak`, `kit-lint`, `kit-conventions`, `tokens`, `frame-budget` green.
-- [ ] `npm run typecheck` 0; `npm run typecheck:test` 75; `npm test` green; `node scripts/kit-usage.mjs` PASSED with the two totals quoted and Activity ≤ 2 450.
-- [ ] The reply lists files, commands with counts, the shingle result, and anything not done.
+- [x] The block renders in the five states at 1440 and 390 with the measurements above asserted in `usage-firefox.mjs`; the shots exist under `02-shots/` (kept by the parent).
+- [x] `usage-firefox.mjs` is in `test/ui/manifest.json` with `proves` naming the states and the measurements; `node scripts/verify.mjs --only usage` passes (2 devices).
+- [x] `evidence-firefox.mjs` passes with its metrics assertion moved to `agents.usage`.
+- [x] EN + VI keys in one commit; `i18n-leak`, `kit-lint`, `kit-conventions`, `tokens`, `frame-budget` green.
+- [x] `npm run typecheck` 0; `npm run typecheck:test` 75; `npm test` green; `node scripts/kit-usage.mjs` PASSED with the two totals quoted and Activity ≤ 2 450.
+- [x] The reply lists files, commands with counts, the shingle result, and anything not done.
 
 ## Evidence to leave in the reply
 
 The verify `--only usage` summary line; the measurements JSON printed by the suite; the kit-usage totals
 before and after; the typecheck counts.
+
+## Comments
+
+**2026-12-15 — built by worker `ab64500b` (three rounds), finished, verified and committed by the parent** at
+`215ca24b` on `herdview-v2-usage` (the worker's last round stopped on a tool failure after the `useNow → useClock`
+rename; the parent fixed the last two shingle lines, ran the suite, and made three changes the suite asked for).
+
+Decisions taken while building (03-spec is updated on `main` where they change a figure):
+
+- **One stack per suite.** A second `startApp()` in one process trips Next's `after` runtime ("Cannot call
+  `waitUntil()` on an `AwaiterOnce` that was already awaited"), so `usage-firefox.mjs` starts the app once and
+  swaps the report's usage per page load through the harness's answer hook (`stack.tui.answer`); each page is a
+  fresh app and reads `agents.report` again.
+- **Height budget per state**: ≤ 200 px for the measured reading, ≤ 220 px when a why line is drawn (measured
+  180 / 202 / 202 / 172 / 38 px for measured / partial-turns / partial-running / unknown / none at 1440).
+- **The unknown cost's why is a block line** under "Cost unknown" — inline it orphaned the word "No" at 110 px.
+- **The partial why line is muted**, not warning-coloured: U3 keeps colour to the context figure's tone.
+- `useClock(intervalMs, running)` in `use-clock.ts` (not the spec's `use-now.ts`/`useNow`): the dictated hook
+  text shared 8-word runs with Paseo's `use-relative-time-tick.ts`; the law is binary, so the names changed.
+- `usageView(t, usage, now, locale = "en")`: the numbers follow `useLang()` (`i18n.ts:2043`); one vi case added.
+- Count keys in the house "(s)" style (`ux.usage.turns` "{n} turn(s)" …); `ux.evidence.metrics|context|cost`
+  removed with the table's keys (no other reader); `noUsage`, `costBasis.*`, `unknown` stay.
+- Figures are a `dl > div > dt + dd` grid (same testids), not literal `<figure>` elements.
+
+| Gate (in the worktree, each under `timeout`) | Result |
+|---|---|
+| `npm run typecheck` | 0 errors |
+| `npm run typecheck:test` | 75 (the environmental baseline; none in the ticket's files) |
+| `npm test` (v2, after the suite built `.next`) | 1630 / 1629 pass / 0 fail / 1 skipped |
+| `node scripts/verify.mjs --only usage,evidence --out …` | **PASS** — `usage` 24 s, `evidence` 11 s, both devices |
+| `node scripts/kit-usage.mjs` | PASSED; total **20 345** / 20 650 (−33), Activity **2 320** / 2 450 (−33); `EvidencePanel.tsx` 164 → 131 lines |
+| `provenance-shingles.py` | 0 on the three new files and on the added lines of the nine edited files |
+
+Measurements printed by the suite (px): measured 1440 height 180, 390 height 200, grid 1 row, value→span gaps 4,
+`scrollWidth` 1440 / 390; partial-turns 202 / 222; partial-running 202 / 238; unknown 172 / 192; none 38 / 38;
+tones: warn 80 %, fill 88.5 of a 110.6 track, Badge `warning` "Close to the limit"; limit 125 %, fill = track,
+Badge `danger` "At the limit".
+
+Shots (the suite's, committed here): `02-shots/usage-{measured,partial-turns,partial-running,unknown,none}-{1440,390}-dark.png`
+and `usage-measured-1440-light.png`. The parent's scrolled crops with the texts:
+`~/.cache/hv-learn/sheets/u02/` (`stack-1440.png`, `crop-*.png`), probe `~/.cache/hv-learn/probe-usage-after.mjs`.
+
+Not verified: the freshness node's 30 s tick in a browser (the suite reads "read N d ago" once); VI on screen
+(the suite runs EN); the tone Badge on the phone (tones are shot at 1440 only).
+
