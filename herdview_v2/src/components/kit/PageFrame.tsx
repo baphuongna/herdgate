@@ -11,7 +11,9 @@
  * pages own their chrome. It carries no toolbar, no notice and no gutter, so it cannot be this frame.
  * The band contents are the caller's, from the kit's own items: `@tavrix/components/icon-button` for back,
  * `@tavrix/components/badge` + `@tavrix/components/button` for the notice, and whatever the page passes for actions
- * (a `button`) and toolbar (`segmented-control`, `text-field`, `dropdown-menu`).
+ * (a `button`) and toolbar (`segmented-control`, `text-field`, `dropdown-menu`). The toolbar band wraps
+ * (never scrolls sideways: the fleet and decision-card suites forbid a scroller wider than its room at 390) — one
+ * 42 px row on the desktop, tabs then search on the phone, as the pages had before the frame.
  */
 "use client";
 
@@ -78,7 +80,7 @@ export function PageFrame({ title, back, leading, actions, toolbar, notice, chil
             <div
               key={band}
               data-testid={TESTID.pageFrame.toolbar}
-              className="border-b border-(--aui-border) bg-(--aui-page) flex items-center gap-2 shrink-0 h-10.5 overflow-x-auto px-(--page-gutter)"
+              className="border-b border-(--aui-border) bg-(--aui-page) flex flex-wrap items-center gap-2 shrink-0 min-h-10.5 px-(--page-gutter)"
             >
               {toolbar}
             </div>
