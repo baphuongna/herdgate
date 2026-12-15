@@ -1751,7 +1751,8 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
         return reopen(current, save, text, { replace: options.replace === true, policy });
       }
       if (command === "send") {
-        const ok = await dispatch(current, save, agent, await promptFor(worker.role, text, worker.worktree, worker.cwd), { replace: options.replace === true, parentSession, policy, attachments });
+        // The follow-up is the request's brief: a retry the policy schedules resends it (no `no_brief` stop).
+        const ok = await dispatch(current, save, agent, await promptFor(worker.role, text, worker.worktree, worker.cwd), { replace: options.replace === true, parentSession, policy, brief: text, attachments });
         return { ok, worker: shown() };
       }
       else if (command === "read") return { worker: shown(), text: plain(await herdr.text(["agent", "read", worker.name, "--source", "visible"])) };

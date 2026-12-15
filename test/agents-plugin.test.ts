@@ -3879,3 +3879,28 @@ test("a read-only role starts Pi without MCP tools as well as with its read-only
   const handoff = starts().at(-1)!;
   assert.ok(!handoff.includes("--tools") && !handoff.includes("--no-mcp"), "a handoff launches as before (T11)");
 });
+
+test("a retry of a follow-up the parent sent resends that follow-up: send records its brief, so the chain never stops on no_brief", { skip, timeout: 30_000 }, async t => {
+  const f = fixture(t);
+  const parent = testParent(f, t);
+  await parent.start();
+  const { workers: [worker] } = parent.agents(["advisor", "--brief-file", f.brief]) as { workers: Worker[] };
+  writeOutcome(f, worker, [{ type: "text", text: "FINDINGS first" }]);
+  await acceptAll(f, parent, [worker]);
+  const prompts = () => f.calls().filter(c => c[1] === "prompt" && c[2] === worker.name).map(c => c[3]);
+  parent.agents(["send", worker.id, "Follow-up: check the second module too.", "--on-error", "rate_limit:retry 1 in 30s"]);
+  assert.equal(prompts().length, 2);
+  appendFailure(f, worker, "429 Too Many Requests");
+  parent.wakeEvent(worker.paneId);
+  parent.settle();
+  await delay(200);
+  const held = activeRequest(registry(f, t).get(worker.id).worker);
+  assert.equal(held.retry?.phase, "scheduled", JSON.stringify(held.retry));
+  retryDueNow(f, t, worker);
+  parent.wakeEvent(worker.paneId);
+  const after = activeRequest(registry(f, t).get(worker.id).worker);
+  assert.equal(held.retry?.stopped ?? after.retry?.stopped, undefined, `the chain must not stop: ${JSON.stringify(after.retry)}`);
+  assert.equal(prompts().length, 3, "the follow-up was sent again");
+  assert.equal(prompts()[2], prompts()[1], "the same follow-up, not the first brief");
+  assert.match(prompts()[2]!, /Follow-up: check the second module too\./);
+});
