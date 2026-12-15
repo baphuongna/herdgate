@@ -19,9 +19,13 @@ export const DEFAULTS = Object.freeze({
   test_commands: {},
   // Guard thresholds (02 §5).
   guard: { max_hop: 3, max_queued: 20, rate_per_min: 6, unproven_minutes: 15, answer_minutes: 10, pingpong_max: 8, aging_minutes: 10, unlabeled_max: 3,
-    gate_fails_max: 3, blocked_minutes: 10, pending_main_minutes: 60 },
+    gate_fails_max: 3, blocked_minutes: 10, pending_main_minutes: 60,
+    // step 5: a Supervisor is woken at most once per wake_minutes but for what cannot wait (supervisor.mjs
+    // `wakesNow`); the watcher sweeps every watch_minutes, even with no member active.
+    wake_minutes: 5, watch_minutes: 5 },
   // Pane caps (02 §10): Peers per Lead, and panes of the whole machine (every member counted).
-  quotas: { peers_per_lead: 6, machine_panes: 12 },
+  // supervisor_leads: the Leads a Supervisor creates before each further one needs the owner (its --quota overrides).
+  quotas: { peers_per_lead: 6, machine_panes: 12, supervisor_leads: 3 },
   memory: { note_max: 3_000, lesson_max: 400 },
   gc: { snapshot_days: 14, files_days: 30, cache_gb: 5, snapshot_min: 20 },
 });

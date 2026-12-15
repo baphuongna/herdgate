@@ -6,17 +6,20 @@ import { alert, answerQuestion, claim, messagesOf, prove, send, waitAnswer } fro
 import { createCharter } from "./charter.mjs";
 import { piDriver } from "./driver.mjs";
 import { runNow } from "./runner.mjs";
+import { approvalByCode, confirmLocked, consumeCode, issueCode, listApprovals, recordApprovalResult, recordConfirmFailure } from "./tables.mjs";
 import { charterOfTeam, decideApproval, findLesson, getApproval, getMember, getMessage, getTurn, lessons, markExecuted, membersOf, notesOf, requestApproval, setCharterState, taskOfMember, tasksOf, updateTask } from "./tables.mjs";
-import { agentPane, authorize, canCreatePeer, canRead, canSend, levelAbove, resolveTarget } from "./team.mjs";
+import { COMMAND_CLASS, agentPane, authorize, canCreatePeer, canRead, canSend, levelAbove, resolveTarget } from "./team.mjs";
 import { addNote, clean, contradictLesson, dropLessonsOf, dropNote, lessonHash, mayRead, promoteLesson, proposeTurnLesson, search, teamDecision, triageLesson, triager } from "./memory.mjs";
 import { boardOf, boardText, withGit } from "./team-board.mjs";
 import { moveLesson } from "./tables.mjs";
 import { sealStore } from "./memory.mjs";
+import { fillNextSteps } from "./session-handoff.mjs";
 import { workstreamGate } from "./team-flow.mjs";
 import { branchesOf, commitOf } from "./team-git.mjs";
 import { getKey, loadTeams, OWNER, saveTeams, setKey } from "./teams-config.mjs";
+import { approvalsDecided, criticalText, digest as supervisorDigest, leadGate, ledger as supervisorLedger, mergeLessons, reportLead } from "./supervisor.mjs";
 
-export const TEAM_COMMANDS = new Set(["team", "note", "lesson", "lessons", "contradicts", "search", "charter", "tasks", "integrate", "merge-main", "lead", "ask", "answer", "inform", "alert", "steer", "control", "decision", "resolve", "config", "approvals", "approve", "reject", "messages"]);
+export const TEAM_COMMANDS = new Set(["supervisor", "team", "note", "lesson", "lessons", "contradicts", "search", "charter", "tasks", "integrate", "merge-main", "lead", "ask", "answer", "inform", "alert", "steer", "control", "decision", "resolve", "config", "approvals", "approve", "reject", "messages", "handoff-fill"]);
 /** Commands that work with teams off: the switch itself, and the owner's confirmations. */
 const ALWAYS = new Set(["config", "approvals", "approve", "reject"]);
 const CONTROL_ACTIONS = new Set(["pause", "resume", "interrupt", "stop"]);
@@ -24,7 +27,7 @@ const MSG_ID = /^[0-9a-f]{12}$/;
 
 export const TEAM_USAGE = `Teams (herdgate-teams; off unless teams.json enabled is true):
   charter --name <team> <text | @file | ->   Store a workstream's charter (owner only): frontmatter goal, scope, out_of_scope, done_when, test [, shared, after, critical, budget, base]
-  lead --name <n> [--charter <id>] [--kind pi] [brief | @file | -]   Start the team's Lead from its charter (owner only): a long-lived Pi on team/<n>/work
+  lead --name <n> [--charter <id>] [--kind pi|claude] [brief | @file | -]   Start the team's Lead from its charter (owner only): a long-lived agent on team/<n>/work
   handoff --task <t> --scope <glob> [--contracts <path>] [--after <t>] [--test <name>] "<brief>"   (a Lead) a Peer's task, its branch from team/<lead>/int
   verdict <member> accept|reject [--reason "<why>"] [--override "<why>"]   (its owner) accept merges a Peer's task into int and retires it; a Lead's runs the workstream gate
   tasks [<lead>]                      A Lead's tasks: state, branch, gate
@@ -37,7 +40,8 @@ export const TEAM_USAGE = `Teams (herdgate-teams; off unless teams.json enabled 
   resolve <turn-id> ["<text>"]        Unfreeze a REOPEN_REQUEST turn of your own Peer
   messages [-a]                       Messages to you (the owner's are marked read when shown)
   config get [key] | config set <key> <value>   <state>/teams.json; set needs approve from your own shell
-  approvals | approve <id> | reject <id>        Pending confirmations; only the owner decides, from a shell
+  approvals [--all] [--json] | approve <id> | reject <id>   Pending confirmations; only the owner decides, from a shell
+  approvals code <id>                 (owner only) a one-time code for /herd confirm <code> in an agent pane; never shown to an agent
   team [<name>] [--json]              The team board: members, states, last reports, tasks, questions, gate, locks, approvals, budget
   note ["<text>"] [--drop <id>]       (a Lead) your own notes, at most 3k characters in all; over the cap is refused
   lesson W|B|O "<text>" --evidence <file:line|commit|turn:id> [--scope task|team|project] [--confidence 0-1]
@@ -45,14 +49,26 @@ export const TEAM_USAGE = `Teams (herdgate-teams; off unless teams.json enabled 
   lessons [list|show <id>|keep <id>|propose <id>|drop <id>|approve <id>|retire <id>]
                                       Lessons: the Lead triages its Peers'; approve into the project is the owner's, confirmed
   contradicts <lesson> --evidence <file:line|commit>   The repository disagrees with a lesson (3 a day): it is demoted
-  search <words>                      Decisions, lessons, notes and messages you may read`;
+  search <words>                      Decisions, lessons, notes and messages you may read
+  handoff-fill "<next steps>"         (a member being handed off to a new session) the one field you write: what your next session does first, at most 600 characters
+  supervisor --name <n> [--kind pi|claude] [--quota N] ["<goal>" | @file]   (owner only, approved first) a read-only Supervisor above the Leads it creates
+  supervisor ledger|digest [<name>]   The Supervisor's S ledger (itself, or the owner), or the owner's digest made from it
+  lessons merge [<keep> <drop> …]     (the Supervisor, or the owner) merge proposed lessons into one; without ids, drop exact duplicates`;
 
 const fail = (message, extra = {}) => ({ ok: false, error: message, output: message, ...extra });
+/** An approval by its full ID or a unique prefix of at least 8 characters. */
+function resolveApproval(db, ref) {
+  if (typeof ref !== "string" || !/^[0-9a-f-]{8,36}$/.test(ref)) return null;
+  const rows = db.prepare("SELECT id FROM approvals WHERE id LIKE ? LIMIT 2").all(`${ref}%`);
+  return rows.length === 1 ? getApproval(db, rows[0].id) : null;
+}
 const line = message => `${message.msgId} ${message.state} ${message.kind}${message.meta?.label ? ` ${message.meta.label}` : ""} from ${message.from} to ${message.to} hop ${message.hop}${message.meta?.reason ? ` (${message.meta.reason})` : ""}`;
 
 /** The team options of a `start` (advisor/committee/handoff) by `actor`, or `null` for the unchanged legacy path. Throws on depth. */
 export function teamStart(actor, config, { scope = [], contracts = [], task = undefined, after = undefined, test = undefined } = {}) {
   if (!config.enabled) return null;
+  // A Supervisor starts no worker of any kind (depth): only Leads, through lead.
+  if (actor.kind === "supervisor") throw new Error(canCreatePeer(actor).reason);
   if (actor.kind !== "lead" && actor.kind !== "peer") return null;
   const allowed = canCreatePeer(actor);
   if (!allowed.ok) throw new Error(allowed.reason);
@@ -75,10 +91,32 @@ export async function teamCommand(command, positionals, options, ctx) {
   const loaded = loadTeams(db, state);
   const config = loaded.config;
   if (!ALWAYS.has(command) && !config.enabled) return fail("Teams are off: config set enabled true, then approve it from your own shell");
-  const sub = command === "config" ? `config_${positionals[0]}` : command === "lessons" ? `lessons_${positionals[0] ?? "list"}` : command.replace("-", "_");
-  const allowed = authorize(actor, sub);
+  const sub = command === "config" ? `config_${positionals[0]}` : command === "lessons" ? `lessons_${positionals[0] ?? "list"}`
+    : command === "approvals" && positionals[0] === "code" ? "approvals_code"
+    : command === "supervisor" && ["ledger", "digest"].includes(positionals[0]) ? `supervisor_${positionals[0]}` : command.replace("-", "_");
+  // `/herd` (herd.mjs) is typed into an agent's pane: whoever typed it, only a read runs there; anything
+  // else waits for the owner's confirmation (02 §3), and a confirmation itself is never taken from a pane.
+  // A privileged or create command a member may not run itself is still queued from /herd: if confirmed,
+  // the owner runs it, so neither the owner's authority nor depth is lent to the member.
+  const herd = ctx.via === "herd";
+  let allowed = authorize(actor, sub);
+  // Never a Supervisor, though: no member makes one, by /herd or otherwise.
+  if (herd && allowed.decision === "refuse" && sub !== "supervisor" && ["privileged", "create"].includes(COMMAND_CLASS[sub]) && (actor.kind === "lead" || actor.kind === "peer")) allowed = { decision: "confirm" };
   if (allowed.decision === "refuse") return fail(`Refused: ${allowed.reason}`);
-  if (allowed.decision === "confirm") {
+  if (herd && COMMAND_CLASS[sub] === "confirm") return fail("Refused: a confirmation is the owner's, from herdview or the owner's shell (/herd confirm <code> takes the code it shows)");
+  // A Supervisor's Lead past its quota, and its critical charter, wait for the owner (02 §5): forced here, by code.
+  if (actor.kind === "supervisor" && allowed.decision === "ok" && !herd) {
+    if (sub === "lead") {
+      const gate = leadGate(db, actor, options.name, { config });
+      if (gate.error) return fail(`Refused: ${gate.error}`);
+      if (gate.pend) return pend(db, actor, command, positionals, { ...options, under: actor.id }, null, { why: `a Supervisor's Lead ${gate.why}` });
+    }
+    if (sub === "charter") {
+      const why = criticalText(positionals.join(" "), config);
+      if (why) return pend(db, actor, command, positionals, options, null, { why: `a Supervisor's charter: ${why}` });
+    }
+  }
+  if (allowed.decision === "confirm" || (herd && COMMAND_CLASS[sub] !== "read")) {
     // Approving a lesson pins its exact text (04 §6): a text changed after the request is not covered.
     if (sub === "lessons_approve") {
       const lesson = findLesson(db, positionals[1]);
@@ -86,7 +124,7 @@ export async function teamCommand(command, positionals, options, ctx) {
       if (lesson.state !== "proposed") return fail(`Lesson ${lesson.id.slice(0, 8)} is ${lesson.state}, not proposed`);
       positionals = ["approve", lesson.id, lessonHash(lesson)];
     }
-    return pend(db, actor, command, positionals, options, sub === "config_set" ? () => validateSet(config, positionals) : null);
+    return pend(db, actor, command, positionals, options, sub === "config_set" ? () => validateSet(config, positionals) : null, { herd });
   }
   return execute(command, positionals, options, { ...ctx, config, loaded });
 }
@@ -97,15 +135,62 @@ function validateSet(config, [, key, value]) {
 }
 
 /** A command that needs the owner's confirmation: an `approvals` row, pinned to the exact action. */
-function pend(db, actor, command, positionals, options, check) {
-  check?.();
+function pend(db, actor, command, positionals, options, check, { herd = false, why: reason = null } = {}) {
+  try { check?.(); } catch (error) { return fail(error.message); }
   const action = { command, args: positionals, options: pickOptions(options) };
-  const id = requestApproval(db, { action, requestedBy: actor.id ?? `${actor.kind}:${actor.reason ?? "?"}` });
-  const why = actor.kind === "owner" ? "a privileged change" : "typed from an agent pane";
+  const who = actor.id ?? `${actor.kind}:${actor.reason ?? "?"}`;
+  const id = requestApproval(db, { action, requestedBy: herd ? `herd:${who}` : who });
+  const why = reason ?? (herd ? "typed with /herd in an agent pane" : actor.kind === "owner" ? "a privileged change" : "typed from an agent pane");
+  // The code is never printed here: this output may land in an agent's pane or transcript.
   return { ok: true, pending: true, approval: id, action,
-    output: `Needs the owner's confirmation (${why}): herdgate agents approve ${id} — from your own shell. Nothing ran yet.` };
+    output: `Needs the owner's confirmation (${why}): approve ${id.slice(0, 8)} in herdview, or herdgate agents approve ${id} from your own shell${herd ? ", or /herd confirm <code> with the code herdview shows" : ""}. Nothing ran yet.` };
 }
-const pickOptions = options => Object.fromEntries(["no-wait", "all", "kind", "name", "charter", "reason", "override", "evidence", "scope", "confidence", "drop"].filter(key => options?.[key] !== undefined).map(key => [key, options[key]]));
+
+/**
+ * The owner's confirmation of a pending approval, by any channel: `cli` (approve from a shell),
+ * `herdview`, or `code` (/herd confirm). The pinned action — and only it — runs now, as the owner;
+ * its result is kept on the row, and the row ends `executed` (or stays `approved` when the action failed).
+ */
+export async function confirmApproval(id, { via = "cli", approve = true }, ctx) {
+  const { db } = ctx;
+  const now = ctx.now ?? Date.now();
+  const row = id && getApproval(db, id);
+  if (!row) return fail("Unknown approval; list them with approvals");
+  if (row.state !== "pending") return fail(`${id} is already ${row.state}`);
+  let decided;
+  try { decided = decideApproval(db, id, { approve, action: row.action, by: OWNER, via, now }); } catch (error) { return fail(error.message); }
+  if (!approve || decided !== "approved") {
+    // A Supervisor whose request was rejected or expired hears it at once (step 5).
+    approvalsDecided(db, { now });
+    return { ok: decided === "rejected" || decided === "approved", state: decided, approval: id, output: `${id} ${decided}` };
+  }
+  const action = row.action;
+  const config = ctx.config ?? loadTeams(db, ctx.state).config;
+  const loaded = ctx.loaded ?? loadTeams(db, ctx.state);
+  const result = await execute(action.command, action.args, action.options ?? {}, { ...ctx, config, loaded, actor: { kind: "owner", id: OWNER } });
+  recordApprovalResult(db, id, { ok: result.ok !== false, output: String(result.output ?? "").slice(0, 2000) });
+  if (result.ok !== false) markExecuted(db, id, now);
+  return { ...result, approval: id, state: result.ok !== false ? "executed" : "approved", output: `${id} approved: ${result.output}` };
+}
+
+/**
+ * `/herd confirm <code>`: the code herdview showed the owner for one pending approval. A wrong code is
+ * counted (5 an hour lock confirmation by code for the hour); a right one is used once, then the pinned
+ * action runs as the owner's confirmation via `code`. Nothing about the code is ever printed back.
+ */
+export async function confirmByCode(code, ctx) {
+  const { db, actor } = ctx;
+  const now = ctx.now ?? Date.now();
+  if (confirmLocked(db, now)) return fail("Refused: too many wrong codes in the last hour; confirm in herdview or from your own shell");
+  const row = approvalByCode(db, code, now);
+  if (!row) {
+    recordConfirmFailure(db, actor?.id ?? actor?.kind ?? "?", now);
+    return fail("No pending approval has that code (or it expired); ask herdview for a new one");
+  }
+  consumeCode(db, row.id);
+  return confirmApproval(row.id, { via: "code" }, ctx);
+}
+const pickOptions = options => Object.fromEntries(["no-wait", "all", "kind", "name", "model", "thinking", "charter", "reason", "override", "evidence", "scope", "confidence", "drop", "quota", "under"].filter(key => options?.[key] !== undefined).map(key => [key, options[key]]));
 
 async function execute(command, positionals, options, ctx) {
   const { db, actor, config } = ctx;
@@ -124,22 +209,25 @@ async function execute(command, positionals, options, ctx) {
     }
     return fail("Use config get [key] or config set <key> <value>");
   }
+  if (command === "approvals" && positionals[0] === "code") {
+    // Owner only (authorize: confirm class). The code goes to the owner's channel and nowhere else.
+    const row = resolveApproval(db, positionals[1]);
+    if (!row) return fail("Unknown approval; list them with approvals");
+    try {
+      const issued = issueCode(db, row.id, { now });
+      return { ok: true, approval: row.id, code: issued.code, expiresAt: issued.expiresAt, output: `${issued.code} (confirms ${row.id.slice(0, 8)} with /herd confirm ${issued.code}; one use, until ${new Date(issued.expiresAt).toISOString()})` };
+    } catch (error) { return fail(error.message); }
+  }
   if (command === "approvals") {
-    const rows = db.prepare("SELECT id FROM approvals WHERE state = 'pending' AND expires_at > ? ORDER BY created_at").all(now).map(row => getApproval(db, row.id));
-    return { ok: true, approvals: rows, output: rows.length ? rows.map(row => `${row.id} ${row.requestedBy}: ${JSON.stringify(row.action)}`).join("\n") : "No approval is waiting" };
+    if (positionals.length) return fail("Use approvals [--all] [--json] or approvals code <id>");
+    const rows = listApprovals(db, { all: Boolean(options.all), now });
+    // The stable shape herdview reads (team-cli.d.mts ApprovalsView); never a code.
+    const view = { version: 1, approvals: rows };
+    return { ok: true, approvals: rows, view, output: rows.length ? rows.map(row => `${row.id} ${row.state} ${row.requestedBy}: ${JSON.stringify(row.action)}`).join("\n") : options.all ? "No approval on record" : "No approval is waiting" };
   }
   if (command === "approve" || command === "reject") {
-    const [id] = positionals;
-    const row = id && getApproval(db, id);
-    if (!row) return fail("Unknown approval; list them with approvals");
-    if (row.state !== "pending") return fail(`${id} is already ${row.state}`);
-    const decided = decideApproval(db, id, { approve: command === "approve", action: row.action, by: OWNER, via: "cli", now });
-    if (command === "reject" || decided !== "approved") return { ok: decided === "rejected" || decided === "approved", state: decided, output: `${id} ${decided}` };
-    // The owner's confirmation: the pinned action runs now, as the owner.
-    const action = row.action;
-    const result = await execute(action.command, action.args, action.options ?? {}, { ...ctx, actor: { kind: "owner", id: OWNER } });
-    if (result.ok !== false) markExecuted(db, id, now);
-    return { ...result, approval: id, output: `${id} approved: ${result.output}` };
+    const row = resolveApproval(db, positionals[0]);
+    return confirmApproval(row?.id ?? positionals[0], { via: ctx.via === "herdview" ? "herdview" : "cli", approve: command === "approve" }, { ...ctx, now });
   }
   if (command === "charter") {
     const team = options.name;
@@ -151,7 +239,7 @@ async function execute(command, positionals, options, ctx) {
     return { ok: true, ...made, output: `${made.created ? "charter" : "unchanged charter"} ${made.id} for ${team}: scope ${made.charter.scope.join(", ")}; test ${made.charter.test}${made.charter.after?.length ? `; after ${made.charter.after.join(", ")}` : ""}` };
   }
   if (command === "tasks") {
-    const lead = leadOf(db, actor, positionals[0]);
+    const lead = leadOf(db, actor, positionals[0], { supervisor: true });
     if (lead.error) return fail(lead.error);
     const rows = tasksOf(db, lead.member);
     return { ok: true, tasks: rows, output: rows.length ? rows.map(task => `${task.task} ${task.state}${task.member ? ` ${getMember(db, task.member)?.name ?? task.member.slice(0, 8)}` : ""}${task.branch ? ` ${task.branch}` : ""} scope ${task.scope.join(", ")}${task.after.length ? ` after ${task.after.join(", ")}` : ""}${task.gate && !task.gate.ok ? `\n  gate: ${task.gate.reasons.join("; ")}` : ""}${task.note ? `\n  ${task.note}` : ""}`).join("\n") : `${lead.name} has no task` };
@@ -183,11 +271,36 @@ async function execute(command, positionals, options, ctx) {
     if (!result.ok) return fail(`merge-main refused: ${result.reason}${result.detail ? ` — ${result.detail}` : ""}${result.reasons?.length ? `\n  ${result.reasons.join("\n  ")}` : ""}`, { result });
     return { ...result, output: result.merged ? `${b.int} is in main (${result.kind}${result.commit ? ` ${result.commit.slice(0, 12)}` : ""})` : `merged commit ${result.commit?.slice(0, 12)} waits for the owner: ${result.production?.why ?? "main is checked out"}` };
   }
+  if (command === "supervisor") {
+    const [verb, ref] = positionals;
+    if (verb === "ledger" || verb === "digest") {
+      // The Supervisor reads its own; the owner any (by name, or the only live one).
+      const sup = actor.kind === "supervisor" ? getMember(db, actor.id)
+        : actor.kind === "owner" ? (ref ? resolveTarget(db, actor, ref) : membersOf(db, { role: "supervisor" }).filter(m => m.state === "active").at(-1)) : null;
+      if (actor.kind !== "supervisor" && actor.kind !== "owner") return fail("Refused: the S ledger is the Supervisor's and the owner's");
+      if (!sup || sup === OWNER || sup.role !== "supervisor") return fail(`No Supervisor ${ref ?? ""}`.trim());
+      const made = verb === "ledger" ? supervisorLedger(db, sup.member, { config, now }) : supervisorDigest(db, sup.member, { config, now });
+      return { ok: true, [verb]: made, output: made.text };
+    }
+    if (!ctx.control) return fail("supervisor needs a Herdr session");
+    const name = options.name;
+    const quota = options.quota === undefined ? null : Number(options.quota);
+    if (quota !== null && !(Number.isInteger(quota) && quota >= 1 && quota <= 64)) return fail("--quota is a whole number of Leads from 1 to 64");
+    const goal = positionals.length ? positionals.join(" ").trim() : null;
+    try {
+      const result = await ctx.control.team.supervisor(name, goal, { kind: options.kind, model: options.model, thinking: options.thinking, quota });
+      return { ...result, output: result.already ? `Supervisor ${name} is already running` : result.ok ? `Supervisor ${name} started (${(result.workers ?? []).map(w => w.id.slice(0, 8)).join(" ")})${result.reattached ? `; ${result.reattached.leads} Lead(s) taken back` : ""}` : `Supervisor ${name} did not start` };
+    } catch (error) { return fail(error.message); }
+  }
   if (command === "lead") {
     if (!ctx.control) return fail("lead needs a Herdr session");
     const name = options.name;
     const brief = positionals.length ? positionals.join(" ") : options.brief ?? null;
-    const result = await ctx.control.team.lead(name, brief, { kind: options.kind, model: options.model, thinking: options.thinking, charter: options.charter });
+    // A Supervisor's Lead answers to it; so does one the owner approved for it past its quota (`under`, set by code when queued).
+    const under = actor.kind === "supervisor" ? actor.id : actor.kind === "owner" && options.under ? options.under : null;
+    if (under && getMember(db, under)?.role !== "supervisor") return fail(`No Supervisor ${under}`);
+    const result = await ctx.control.team.lead(name, brief, { kind: options.kind, model: options.model, thinking: options.thinking, charter: options.charter, ...(under ? { owner: under } : {}) });
+    if (under && result.ok && !result.already && result.workers?.[0]) reportLead(db, { supervisor: under, lead: result.workers[0].id, config, now });
     return { ...result, output: result.ok ? `Lead ${name} started (${(result.workers ?? []).map(w => w.id.slice(0, 8)).join(" ")})` : `Lead ${name} did not start` };
   }
   if (command === "messages") {
@@ -214,6 +327,14 @@ async function execute(command, positionals, options, ctx) {
     const answer = answerQuestion(db, { question, from: actor, body: text, config, now });
     return answer ? { ok: true, answer, output: `answered ${id}: ${answer.msgId} ${answer.state}` } : fail("The asker no longer exists");
   }
+  if (command === "handoff-fill") {
+    // 04 §5.3: the agent's only field of its handoff package; everything else is code's.
+    if (actor.kind !== "lead" && actor.kind !== "peer" && actor.kind !== "supervisor") return fail("Refused: only a team member being handed off fills its next_steps");
+    try {
+      const filled = fillNextSteps(db, { member: actor.id, text: positionals.join(" "), now });
+      return { ok: true, handoff: filled.id, generation: filled.generation, output: `next_steps taken for generation ${filled.generation} (${filled.nextSteps.length} characters); stop here, the handoff goes on` };
+    } catch (error) { return fail(error.message); }
+  }
   if (command === "resolve") {
     const [turnId, ...words] = positionals;
     const turn = turnId && getTurn(db, turnId);
@@ -234,7 +355,7 @@ async function execute(command, positionals, options, ctx) {
   const to = resolveTarget(db, actor, ref ?? "");
   if (!to) return fail(`No team member ${ref ?? "(none)"}`);
   const kind = command === "ask" ? "question" : command;
-  const permitted = canSend(actor, to, kind);
+  const permitted = canSend(actor, to, kind, { ownerOf: id => getMember(db, id)?.owner ?? null });
   if (!permitted.ok) return fail(`Refused: ${permitted.reason}`);
   if (command === "control") {
     const [action, ...words] = rest;
@@ -279,8 +400,12 @@ async function execute(command, positionals, options, ctx) {
 export { agentPane };
 
 /** The Lead a command is about: the caller itself, or (the owner) the one named. */
-function leadOf(db, actor, ref) {
+function leadOf(db, actor, ref, { supervisor = false } = {}) {
   if (actor.kind === "lead" && (!ref || resolveTarget(db, actor, ref)?.member === actor.id)) return getMember(db, actor.id);
+  if (actor.kind === "supervisor" && supervisor) {
+    const lead = ref ? resolveTarget(db, actor, ref) : null;
+    return lead && lead !== OWNER && lead.role === "lead" && lead.owner === actor.id ? lead : { error: `No Lead of yours ${ref ?? "(name one)"}` };
+  }
   if (actor.kind !== "owner") return { error: "Refused: only a Lead (for itself) or the owner does this" };
   const lead = ref ? resolveTarget(db, actor, ref) : null;
   if (!lead || lead === OWNER || lead.role !== "lead") return { error: `No Lead ${ref ?? "(name one)"}` };
@@ -373,7 +498,8 @@ async function memoryCommand(command, positionals, options, ctx) {
   if (command === "team") {
     const workers = ctx.control?.team?.statuses ? ctx.control.team.statuses() : new Map();
     const name = positionals[0];
-    if (name && actor.kind !== "owner" && name !== actor.team) return fail(`Refused: you read your own team (${actor.team ?? "none"}) only`);
+    if (name && actor.kind === "supervisor" && !(actor.teams ?? []).includes(name)) return fail(`Refused: ${name} is not a team of your Leads`);
+    if (name && actor.kind !== "owner" && actor.kind !== "supervisor" && name !== actor.team) return fail(`Refused: you read your own team (${actor.team ?? "none"}) only`);
     const board = await withGit(db, boardOf(db, { actor, team: name ?? null, workers, config, now }), { now });
     if (name && !board.teams.length) return fail(`No team ${name}`);
     return { ok: true, board, output: boardText(board) };
@@ -422,6 +548,17 @@ async function memoryCommand(command, positionals, options, ctx) {
   // lessons
   const [verb = "list", ref, pinned] = positionals;
   const visible = lesson => lesson.state === "promoted" || mayRead(actor, { team: lesson.team });
+  if (verb === "merge") {
+    // 04 §6–§7: the Supervisor (or the owner) merges and dedupes proposed lessons; approving stays the owner's.
+    if (actor.kind !== "supervisor" && actor.kind !== "owner") return fail("Refused: the Supervisor (or the owner) merges proposed lessons");
+    const teams = actor.kind === "supervisor" ? actor.teams ?? [] : null;
+    const ids = positionals.slice(1);
+    try {
+      const found = ids.map(id => { const l = findLesson(db, id); if (!l || !visible(l)) throw new Error(`No lesson ${id}`); return l; });
+      const merged = mergeLessons(db, { by: me, teams, keep: found[0] ?? null, drop: found.slice(1), now });
+      return { ok: true, merged, output: merged.length ? merged.map(m => `lesson ${m.id.slice(0, 8)} merged into ${m.into.slice(0, 8)}`).join("\n") : "No duplicate among the proposed lessons" };
+    } catch (error) { return fail(error.message); }
+  }
   if (verb === "list") {
     const rows = lessons(db).filter(visible).filter(l => options.all || l.state !== "retired");
     return { ok: true, lessons: rows, output: rows.length ? rows.map(lessonLine).join("\n") : "No lessons" };

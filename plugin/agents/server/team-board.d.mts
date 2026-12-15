@@ -10,9 +10,26 @@ export interface TeamBoard {
   version: 1;
   /** When the board was read. */
   at: number;
-  /** One entry per team the caller may read: every team for the owner, its own for a Lead or Peer. */
+  /** One entry per team the caller may read: every team for the owner, its own for a Lead or Peer, its Leads' for a Supervisor. */
   teams: BoardTeam[];
+  /** Step 5: the Supervisors the caller may see (the owner: all; a Supervisor: itself); empty on a one-team board. */
+  supervisors: BoardSupervisor[];
 }
+
+/** A Supervisor (step 5): its member entry, its quota, its Leads, the owner's goal and the owner's digest (from its S ledger). */
+export interface BoardSupervisor extends Omit<BoardMember, "role"> {
+  role: "supervisor";
+  /** How many Leads it creates before each further one needs the owner's approval. */
+  quota: number | null;
+  /** Its Leads not retired. */
+  leads: { name: string; team: string; state: string }[];
+  goal: string | null;
+  /** The owner's digest generated from its S ledger (null once it is gone). */
+  digest: string | null;
+}
+
+/** Tokens a team spent (every member, every generation), against its charter's budget. */
+export interface BoardTokens { used: number; estimated: boolean; limit: number | null; over: boolean }
 
 export interface BoardTeam {
   team: string;
@@ -28,7 +45,10 @@ export interface BoardTeam {
   locks: { name: string; holder: string; expires: number }[];
   /** Pending confirmations requested by a member of this team. */
   approvals: { id: string; requestedBy: string; action: unknown }[];
-  budget: { charter: unknown | null; peers: { live: number; max: number | null }; turns: number; messages: number };
+  /** The Lead's Supervisor (its name), or null when the Lead answers to the owner. */
+  supervisor: string | null;
+  /** `tokens`, `paused` (step 5): the team's spend and whether a member is paused (a budget pause, or control pause). */
+  budget: { charter: unknown | null; peers: { live: number; max: number | null }; turns: number; messages: number; tokens: BoardTokens; paused: boolean };
   /** What the team holds while its Lead is gone (02 §6). */
   held: { messages: number; tasks: string[]; orphans: string[] };
   /** Null when the Lead works outside a git repository. */
@@ -40,7 +60,7 @@ export interface BoardTeam {
 export interface BoardMember {
   member: string;
   name: string;
-  role: "lead" | "peer";
+  role: "lead" | "peer" | "supervisor";
   kind: "pi" | "claude" | "codex";
   /** The team state: active, gone (pane closed), orphaned (Lead gone), retired. */
   state: "active" | "gone" | "orphaned" | "retired";

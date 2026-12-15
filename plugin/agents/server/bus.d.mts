@@ -21,6 +21,8 @@ export declare function alert(db: Db, alert: { to: string | null; about: string;
 export declare function effectiveRank(message: Pick<Message, "priority" | "createdAt">, now: number, guard: TeamsConfig["guard"]): number;
 export declare function queueOf(db: Db, member: string, options?: { now?: number; config?: Config }): (Message & { rank: number })[];
 export declare function nextDelivery(db: Db, member: string, options?: { now?: number; config?: Config }): Delivery | null;
+export declare function wakesNow(message: Pick<Message, "from" | "kind" | "meta">): boolean;
+export declare function supervisorWakeDue(db: Db, member: string, queue: Message[], options?: { now?: number; config?: Config }): boolean;
 export declare function claim(db: Db, msgIds: string[], options?: { now?: number; config?: Config }): string[];
 export declare function prove(db: Db, msgId: string, now?: number): boolean;
 export declare function envelope(db: Db, message: Message): string;

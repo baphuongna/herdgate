@@ -4,7 +4,7 @@
 // real registry, with no pane and no agent.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
@@ -15,8 +15,8 @@ import { databasePath, Store } from "../plugin/agents/server/state.mjs";
 import {
   charterOfTeam, getCharter, getTask, putMember, putMessage, putTask, raiseEvent, recordArtifact, recordDecision, retireMember, setMemberGit,
 } from "../plugin/agents/server/tables.mjs";
-import { afterMet, escalateUrgent, integrateWork, mergeMain, mergeTask, releasable, runGate, teamGc, waitingOn } from "../plugin/agents/server/team-flow.mjs";
-import { commitOf, prepareTeamRepo } from "../plugin/agents/server/team-git.mjs";
+import { afterMet, escalateUrgent, integrateWork, leadLogPath, mergeMain, mergeTask, releasable, runGate, sweepMainMoves, teamGc, waitingOn } from "../plugin/agents/server/team-flow.mjs";
+import { commitOf, installLeadHooks, prepareTeamRepo } from "../plugin/agents/server/team-git.mjs";
 import { DEFAULTS, loadTeams, OWNER, saveTeams } from "../plugin/agents/server/teams-config.mjs";
 import { deliveryText as deliveryTextC, nextDelivery as nextDeliveryC, send as sendC } from "../plugin/agents/server/bus.mjs";
 import { codeMerge as codeMergeC } from "../plugin/agents/server/team-git.mjs";
@@ -573,7 +573,7 @@ test("board: members by role with state and last report, tasks and gate, open qu
   assert.equal(board.version, BOARD_VERSION);
   assert.deepEqual(board.teams.map(e => e.team).sort(), ["auth", "billing"]);
   const auth = board.teams.find(e => e.team === "auth")!;
-  assert.deepEqual(Object.keys(auth).sort(), ["approvals", "branches", "budget", "charter", "gate", "held", "lead", "locks", "members", "pendingMain", "questions", "team"]);
+  assert.deepEqual(Object.keys(auth).sort(), ["approvals", "branches", "budget", "charter", "gate", "held", "lead", "locks", "members", "pendingMain", "questions", "supervisor", "team"]);
   assert.deepEqual(Object.keys(auth.members[0]).sort(), ["kind", "lastTurn", "member", "name", "paused", "role", "scope", "since", "state", "status", "task", "waiting"]);
   assert.deepEqual([auth.lead!.name, auth.lead!.status, auth.members[0].name, auth.members[0].status], ["auth", "working", "p-t-1", "idle"]);
   assert.equal(auth.members[0].lastTurn!.label, "CANDIDATE");
@@ -617,4 +617,117 @@ test("P0: a merge into main that changes the project's conventions (AGENTS.md, C
   assert.ok(!ownerInbox(w).includes("P0): src/"), "only P0 files are named");
   const { isP0 } = await import("../plugin/agents/server/team-flow.mjs");
   assert.deepEqual(["AGENTS.md", "CLAUDE.md", "GLOSSARY.md", "docs/adr/x.md", "src/AGENTS.md", "README.md", "docs/x.md"].map(isP0), [true, true, true, true, true, false, false]);
+});
+
+// ---------------- the Lead hook: a Lead that moves main by itself (02 §7.4) ----------------
+
+/** The Lead's own worktree on team/auth/work, its log-only hook installed as the controller installs it. */
+async function leadWorktree(w: Awaited<ReturnType<typeof world>>) {
+  const path = join(w.dir, "lead");
+  ok(w.main, "worktree", "add", "-q", "-b", "team/auth/work", path, "main");
+  await installLeadHooks(path, { hooksDir: join(w.state, "git-hooks", "lead"), log: leadLogPath(w.state, w.lead) });
+  return path;
+}
+const logLines = (w: Awaited<ReturnType<typeof world>>) => { try { return readFileSync(leadLogPath(w.state, w.lead), "utf8").trim().split("\n").filter(Boolean).map(l => JSON.parse(l)); } catch { return []; } };
+
+test("Lead hook: a change of main from the Lead's worktree is logged, every other ref is not; it never refuses; the repository's own hook still runs; the main checkout has no hook", async t => {
+  const w = await world(t);
+  // The repository's own reference-transaction hook, which must keep running.
+  const common = ok(w.main, "rev-parse", "--path-format=absolute", "--git-common-dir");
+  const marker = join(w.dir, "orig-ran");
+  writeFileSync(join(common, "hooks", "reference-transaction"), `#!/bin/sh\ncat >/dev/null\necho "$1" >> ${marker}\n`, { mode: 0o755 });
+  const lead = await leadWorktree(w);
+  const old = ok(w.main, "rev-parse", "main");
+  const next = commitFile(lead, "src/auth/lead.txt", "lead\n");
+  assert.deepEqual(logLines(w), [], "a commit on the Lead's own branch is not main");
+  ok(lead, "update-ref", "refs/heads/main", next, old);
+  const lines = logLines(w);
+  assert.equal(lines.length, 1);
+  assert.deepEqual([lines[0].old, lines[0].new, lines[0].ref], [old, next, "refs/heads/main"]);
+  assert.ok(Number.isInteger(lines[0].at));
+  assert.match(readFileSync(marker, "utf8"), /prepared\ncommitted/, "chained: the original hook saw both phases");
+  // Deleting a branch, tagging: allowed (log-only), nothing logged.
+  ok(lead, "tag", "v1");
+  ok(lead, "branch", "scratch");
+  ok(lead, "branch", "-D", "scratch");
+  assert.equal(logLines(w).length, 1);
+  // A change of main made in the main checkout itself is not the Lead's.
+  ok(w.main, "reset", "-q", "--hard", old);
+  assert.equal(logLines(w).length, 1);
+  assert.equal(spawnSync("git", ["config", "--get", "core.hooksPath"], { cwd: w.main, encoding: "utf8" }).stdout.trim(), "", "the main checkout's hooks are untouched");
+});
+
+test("main moved by the Lead, policy notify (default): the old main kept, the production tree untouched and the owner told the exact command; once per move", async t => {
+  const w = await world(t);
+  const lead = await leadWorktree(w);
+  const old = ok(w.main, "rev-parse", "main");
+  const next = commitFile(lead, "src/auth/lead.txt", "lead\n");
+  ok(lead, "update-ref", "refs/heads/main", next, old);
+  const moves = await sweepMainMoves(w.db, w.state);
+  assert.equal(moves.length, 1);
+  const [move] = moves;
+  assert.deepEqual([move.old, move.new, move.production!.policy, move.production!.updated], [old, next, "notify", false]);
+  assert.equal(await commitOf(w.main, move.kept!), old, "the old main is kept under refs/herdgate/premerge");
+  assert.equal(w.db.prepare("SELECT COUNT(*) AS n FROM artifacts WHERE kind = 'snap_ref' AND ref LIKE ?").get(`%${move.kept}`)!.n, 1, "and collected by gc like any snapshot ref");
+  assert.ok(!readFileSync(join(w.main, "README"), "utf8").includes("lead"));
+  assert.equal(spawnSync("git", ["ls-files", "src/auth/lead.txt"], { cwd: w.main, encoding: "utf8" }).stdout.trim(), "", "the production index is the old one");
+  const told = w.inbox(OWNER).at(-1)!;
+  const command = `git -C ${w.main} read-tree -m -u ${old} ${next}`;
+  assert.ok(told.body.includes(command), told.body);
+  // The command the owner is given does what it says.
+  ok(w.main, "read-tree", "-m", "-u", old, next);
+  assert.equal(readFileSync(join(w.main, "src", "auth", "lead.txt"), "utf8"), "lead\n");
+  assert.equal(ok(w.main, "status", "--porcelain"), "");
+  // The log was taken: a second pass sees nothing; the same move logged again is not handled twice.
+  assert.deepEqual(await sweepMainMoves(w.db, w.state), []);
+  writeFileSync(leadLogPath(w.state, w.lead), `${JSON.stringify({ old, new: next, ref: "refs/heads/main", at: 1 })}\n`);
+  assert.deepEqual(await sweepMainMoves(w.db, w.state), []);
+  assert.equal(w.inbox(OWNER).length, 1);
+});
+
+test("main moved by the Lead, policy ff-if-clean: a tree clean against the old main gets the new files at once; a dirty one is left and the owner told why", async t => {
+  const w = await world(t);
+  saveTeams(w.db, w.state, { ...loadTeams(w.db, w.state).config, live_checkouts: { [w.main]: { policy: "ff-if-clean" } } });
+  const lead = await leadWorktree(w);
+  const old = ok(w.main, "rev-parse", "main");
+  const next = commitFile(lead, "src/auth/lead.txt", "lead\n");
+  ok(lead, "update-ref", "refs/heads/main", next, old);
+  const [move] = await sweepMainMoves(w.db, w.state);
+  assert.equal(move.production!.updated, true, JSON.stringify(move));
+  assert.equal(readFileSync(join(w.main, "src", "auth", "lead.txt"), "utf8"), "lead\n");
+  assert.equal(ok(w.main, "status", "--porcelain"), "", "ref, index and files agree again");
+  assert.equal(ok(w.main, "symbolic-ref", "HEAD"), "refs/heads/main", "never a branch switch");
+  assert.match(w.inbox(OWNER).at(-1)!.body, /brought along .* build or reload it/);
+  // Dirty: a local edit in production.
+  writeFileSync(join(w.main, "README"), "local edit\n");
+  const again = commitFile(lead, "src/auth/lead2.txt", "two\n");
+  ok(lead, "update-ref", "refs/heads/main", again, next);
+  const [dirty] = await sweepMainMoves(w.db, w.state);
+  assert.equal(dirty.production!.updated, false);
+  assert.match(dirty.production!.why!, /not clean/);
+  assert.equal(readFileSync(join(w.main, "README"), "utf8"), "local edit\n");
+  assert.ok(!existsSync(join(w.main, "src", "auth", "lead2.txt")));
+  assert.match(w.inbox(OWNER).at(-1)!.body, /not clean[\s\S]*read-tree -m -u/);
+});
+
+test("main moved by the Lead out of the charter's order: the owner is alerted with the undo; with main checked out nowhere the Lead's owner is told", async t => {
+  const w = await world(t);
+  const config = loadTeams(w.db, w.state).config;
+  putMember(w.db, { member: "lead-billing-000-0000-000000000009", role: "lead", team: "billing", owner: null, name: "billing" });
+  createCharter(w.db, { team: "billing", text: CHARTER().replace("src/auth/**", "src/billing/**"), config, by: OWNER });
+  w.db.prepare("UPDATE charters SET body = json_set(body, '$.after', json('[\"billing\"]')) WHERE team = 'auth'").run();
+  assert.deepEqual(waitingOn(w.db, "auth"), ["billing"]);
+  const lead = await leadWorktree(w);
+  ok(w.main, "checkout", "-q", "--detach");
+  const old = ok(w.main, "rev-parse", "main");
+  const next = commitFile(lead, "src/auth/lead.txt", "lead\n");
+  ok(lead, "update-ref", "refs/heads/main", next, old);
+  const [move] = await sweepMainMoves(w.db, w.state);
+  assert.deepEqual(move.outOfOrder, ["billing"]);
+  assert.equal(move.production, undefined);
+  const inbox = w.inbox(OWNER);
+  assert.ok(inbox.some(m => m.kind === "inform" && /moved main with git itself, not merge-main/.test(m.body)), "the Lead's owner (here the owner) is told");
+  const alert = inbox.find(m => m.kind === "alert")!;
+  assert.match(alert.body, /merged into main out of order[\s\S]*billing into main first[\s\S]*git update-ref refs\/heads\/main/);
+  assert.equal(ok(w.main, "rev-parse", "main"), next, "log-only: nothing was undone by code");
 });

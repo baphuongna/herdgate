@@ -710,7 +710,7 @@ test("(e) a transport error is recorded as `control_failed` with its reason, and
   await ws.control.status(ws.id);
   // The transport fails with a reason the parent cannot infer from the code. The controller is built on
   // what it is given, so the failure is put where it happens: a Herdr call that throws.
-  const boom = new Error("boom token=abc");
+  const boom = new Error("boom token=zqxsecretzqx");
   let armed = false;
   const herdr = { snapshot: async () => JSON.parse(JSON.stringify(ws.snapshot)), key: "a4" };
   const failing = new Proxy(herdr as Record<string, unknown>, {
@@ -730,7 +730,7 @@ test("(e) a transport error is recorded as `control_failed` with its reason, and
   assert.equal(recorded.errorStage, "prompt", "the stage that failed is still recorded");
   assert.equal(recorded.error, "control_failed", "the record keeps the code");
   assert.equal(recorded.errorDetail, "(redacted)", "and the reason, redacted, never the secret itself");
-  assert.ok(!JSON.stringify(recorded).includes("abc"), "the secret is gone from the record");
+  assert.ok(!JSON.stringify(recorded).includes("zqxsecretzqx"), "the secret is gone from the record");
 });
 
 // ---- A4 §4: the code says a call failed; the detail says why, in one bounded line ----

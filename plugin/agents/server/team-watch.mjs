@@ -6,6 +6,8 @@
 import { alert, immediate } from "./bus.mjs";
 import { chartersIn, getMember, membersOf, moveMessage, setMemberState, taskOfMember, tasksOf } from "./tables.mjs";
 import { alertOwner, OWNER, SYSTEM } from "./teams-config.mjs";
+import { levelAbove } from "./team.mjs";
+import { supervisorGone } from "./supervisor.mjs";
 import { branchesOf, commitOf, git, isAncestor, repoOf } from "./team-git.mjs";
 
 const MINUTE = 60_000;
@@ -14,6 +16,26 @@ const LIVE_STATES = ["active", "orphaned"];
 
 /** Queued messages held for a member that is gone or retired (02 §6: held, never cancelled, for a Lead). */
 export const heldFor = (db, member) => db.prepare("SELECT COUNT(*) AS n FROM messages WHERE to_member = ? AND state = 'queued'").get(member).n;
+
+/**
+ * Whether a member's session still runs, from its worker record as the controller last observed it.
+ * Herdr 0.9.5 has no "stopped" agent status (`agent wait` knows idle, working, blocked, done, unknown):
+ * a session that ended shows as its pane without an agent (`exited`), the pane gone (`gone`, `closed`),
+ * or, for Claude, another occupant or another Claude session in the pane (`different_agent`: `claude`
+ * started again there, or the user's own `claude --resume` of something else). A Pi's `different_agent`
+ * stays live as before (a Pi conversation switched in place is the Pi worker's own concern). While a
+ * session handoff is relaunching the member (`handoff` launching or proving) an empty pane is the
+ * controller's own doing, never a death; a pane that is gone still is.
+ */
+export function memberLive(worker, { handoff = null } = {}) {
+  if (!worker) return true;
+  const status = worker.status;
+  if (status === "gone" || status === "closed") return false;
+  if (handoff && ["launching", "proving"].includes(handoff.state) && ["exited", "different_agent", "starting", "launch_failed", "launch_uncertain"].includes(status)) return true;
+  if (status === "exited") return false;
+  if (status === "different_agent" && worker.kind === "claude") return false;
+  return true;
+}
 
 /**
  * One pass over the team's members. `live(id)`: whether the member's pane and agent still exist.
@@ -29,6 +51,11 @@ export function sweepMembers(db, { live, now = Date.now() }) {
     if (!LIVE_STATES.includes(member.state) || live(member.member)) continue;
     if (!setMemberState(db, member.member, "gone", { from: LIVE_STATES, now })) continue;
     done.gone.push(member.member);
+    // A Lead gone under a live Supervisor: the Supervisor is woken at once (step 5); the owner holds its Peers below.
+    if (member.role === "lead" && levelAbove(db, member.member) !== OWNER) {
+      alert(db, { to: levelAbove(db, member.member), about: `gone:${member.member}`, epoch: String(now), now,
+        body: `Lead ${nameOf(member)} (team ${member.team}) is gone: its pane closed or its agent exited. Its Peers are orphaned until it is relaunched (herdgate_lead --name ${member.team}).` });
+    }
     if (member.role !== "peer") continue;
     // A dead Peer: nothing waits for it any more.
     const open = db.prepare("SELECT msg_id, from_member, kind, state FROM messages WHERE to_member = ? AND state IN ('queued', 'sent', 'proven')").all(member.member);
@@ -42,7 +69,7 @@ export function sweepMembers(db, { live, now = Date.now() }) {
     }
     const task = taskOfMember(db, member.member);
     const lead = member.owner ? getMember(db, member.owner) : null;
-    const to = lead?.state === "active" ? lead.member : OWNER;
+    const to = lead?.state === "active" ? lead.member : levelAbove(db, lead?.member ?? OWNER) ?? OWNER;
     alert(db, { to, about: `gone:${member.member}`, epoch: "", now,
       body: `${nameOf(member)} (team ${member.team}) is gone: its pane closed or its Pi exited.${task ? ` Task ${task.task} stays ${task.state}: give its verdict (herdgate agents verdict ${nameOf(member)} accept|reject --reason "…"); its branch ${task.branch ?? "(none)"} keeps its commits.` : ""}${open.length ? ` ${open.length} message(s) to it were cancelled.` : ""}` });
   }
@@ -61,7 +88,13 @@ export function sweepMembers(db, { live, now = Date.now() }) {
       detail: [...(all.length ? [`Orphaned Peers (each finishes its turn, then takes no new work and asks nothing): ${all.map(nameOf).join(", ")}.`] : []),
         `${held} message(s) to the Lead are held, not cancelled.`, ...(waiting.length ? [`Waiting tasks held: ${waiting.join(", ")}.`] : []),
         `Relaunch it with: herdgate agents lead --name ${lead.team} (its Peers come back to it, the held messages are delivered, its work branch is reused). You may also give any Peer's verdict yourself.`].join(" ") });
+    // Its Supervisor, if live, hears it too, at once (step 5).
+    const above = levelAbove(db, lead.member);
+    if (above && above !== OWNER && orphaned.length) alert(db, { to: above, about: `orphans:${lead.member}`, epoch: `${lead.state}:${lead.stateAt ?? lead.retiredAt ?? ""}`, now,
+      body: `Lead ${nameOf(lead)} (team ${lead.team}) is ${lead.state}: ${orphaned.length} Peer(s) orphaned (${orphaned.map(nameOf).join(", ")}). Relaunch it with herdgate_lead --name ${lead.team}.` });
   }
+  // A Supervisor gone or retired (02 §6): its Leads go on; what was queued for it goes to the owner.
+  for (const sup of membersOf(db, { role: "supervisor" }).filter(m => m.state !== "active" && !m.successor)) supervisorGone(db, sup.member, { now });
   return done;
 }
 

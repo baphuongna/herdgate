@@ -2,7 +2,7 @@
 // Additive only: every table is `CREATE TABLE IF NOT EXISTS`, `user_version` stays 1, and no
 // existing key of `workers.body` changes meaning. Each accessor is one short statement (or one
 // transaction) on the registry's own handle, so a caller can run it inside a larger transaction.
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 
 export const SCHEMA = `
   CREATE TABLE IF NOT EXISTS turns (
@@ -24,6 +24,7 @@ export const SCHEMA = `
     state TEXT NOT NULL DEFAULT 'pending', code_hash TEXT, decided_by TEXT, decided_via TEXT,
     created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, decided_at INTEGER
   );
+  CREATE TABLE IF NOT EXISTS confirm_failures (at INTEGER NOT NULL, by_member TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS events (
     id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, subject TEXT NOT NULL, epoch TEXT NOT NULL DEFAULT '',
     payload TEXT, created_at INTEGER NOT NULL, lease_holder TEXT, lease_until INTEGER,
@@ -75,6 +76,19 @@ export const SCHEMA = `
     id TEXT PRIMARY KEY, member TEXT NOT NULL, hash TEXT NOT NULL, path TEXT, chars INTEGER NOT NULL, tokens INTEGER NOT NULL,
     base TEXT, sections TEXT NOT NULL, quarantined TEXT NOT NULL DEFAULT '[]', created_at INTEGER NOT NULL
   );
+  CREATE TABLE IF NOT EXISTS session_handoffs (
+    id TEXT PRIMARY KEY, member TEXT NOT NULL, generation INTEGER NOT NULL, state TEXT NOT NULL, trigger TEXT,
+    started_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, interrupted_at INTEGER, fill_asked_at INTEGER, next_steps TEXT, filled_at INTEGER,
+    package_path TEXT, package_hash TEXT, launched_at INTEGER, prompt_at INTEGER, attempts INTEGER NOT NULL DEFAULT 0, proven_at INTEGER, note TEXT
+  );
+  CREATE INDEX IF NOT EXISTS session_handoffs_member ON session_handoffs(member, state);
+  CREATE TABLE IF NOT EXISTS member_generations (
+    member TEXT NOT NULL, generation INTEGER NOT NULL, kind TEXT NOT NULL, session TEXT, transcript TEXT, package_hash TEXT,
+    started_at INTEGER NOT NULL, ended_at INTEGER, PRIMARY KEY (member, generation)
+  );
+  CREATE TABLE IF NOT EXISTS member_usage (
+    member TEXT PRIMARY KEY, tokens INTEGER NOT NULL DEFAULT 0, carried INTEGER NOT NULL DEFAULT 0, estimated INTEGER NOT NULL DEFAULT 0, source TEXT, updated_at INTEGER NOT NULL
+  );
   CREATE TABLE IF NOT EXISTS team_config (
     id INTEGER PRIMARY KEY CHECK (id = 1), body TEXT NOT NULL, hash TEXT NOT NULL, approved_by TEXT, approved_at INTEGER NOT NULL
   );
@@ -84,9 +98,15 @@ export const SCHEMA = `
 const COLUMNS = {
   team_members: [["state", "TEXT NOT NULL DEFAULT 'active'"], ["repo", "TEXT"], ["branch", "TEXT"], ["task", "TEXT"], ["retired_at", "INTEGER"],
     // part (c): a relaunched Lead names its successor; a member's state moves active → gone | orphaned → active | retired.
-    ["successor", "TEXT"], ["state_at", "INTEGER"]],
+    ["successor", "TEXT"], ["state_at", "INTEGER"],
+    // step 4: the member's session generation (04 §5), moved on by each proven handoff.
+    ["generation", "INTEGER NOT NULL DEFAULT 0"],
+    // step 5: a Supervisor's Lead quota (--quota) and the owner's goal it was started with.
+    ["quota", "INTEGER"], ["goal", "TEXT"]],
   // part (c), 04 §6–§7: a lesson's resolved evidence (blob id and line hash), confidence, and who contradicted it.
   lessons: [["proof", "TEXT"], ["confidence", "REAL"], ["triaged_by", "TEXT"], ["contradicted", "TEXT"], ["note", "TEXT"]],
+  // step 3: a confirmation code's lifetime (its hash is code_hash, bound to the action hash).
+  approvals: [["code_expires_at", "INTEGER"], ["result", "TEXT"]],
   messages: [["body", "TEXT"], ["meta", "TEXT"], ["sent_at", "INTEGER"], ["due_at", "INTEGER"], ["blocking_until", "INTEGER"], ["answer_to", "TEXT"]],
 };
 
@@ -258,9 +278,76 @@ export function decideApproval(db, id, { approve, action, by, via, now = Date.no
   return changes ? state : getApproval(db, id).state;
 }
 
+/** An approval requested with its own code (stored hashed): whether `code` is it. */
 export function codeMatches(db, id, code) {
   const row = getApproval(db, id);
   return Boolean(row?.codeHash && typeof code === "string" && sha256(code) === row.codeHash);
+}
+
+// ---- the confirmation code (02 §3, channel 3): shown only on the owner's channel, typed back with /herd confirm ----
+
+export const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // no 0/O, 1/I: read off a screen, typed by hand
+export const CODE_TTL_MS = 10 * 60_000;
+const normalCode = code => String(code ?? "").trim().toUpperCase().replace(/[\s-]/g, "");
+// Bound to the action it confirms: a code for one approval never matches another's hash.
+const codeHash = (code, actionHash) => sha256(`${normalCode(code)}:${actionHash}`);
+
+/** Mark every pending approval past its time `expired` (24 h by default); how many. */
+export function expireApprovals(db, now = Date.now()) {
+  return db.prepare("UPDATE approvals SET state = 'expired', decided_at = ? WHERE state = 'pending' AND expires_at <= ?").run(now, now).changes;
+}
+
+/**
+ * A fresh one-time 6-character code for a pending approval; only its hash (with the action's) is kept,
+ * and a new code replaces the previous one. The caller is the owner's channel: the code is never
+ * written to the registry, a log or an agent's pane.
+ */
+export function issueCode(db, id, { now = Date.now(), ttlMs = CODE_TTL_MS, random = randomBytes } = {}) {
+  expireApprovals(db, now);
+  const row = getApproval(db, id);
+  if (!row) throw new Error("Unknown approval");
+  if (row.state !== "pending") throw new Error(`Approval ${id} is ${row.state}`);
+  const bytes = random(6);
+  const code = [...bytes].map(b => CODE_ALPHABET[b % CODE_ALPHABET.length]).join("");
+  const expiresAt = Math.min(row.expiresAt, now + ttlMs);
+  db.prepare("UPDATE approvals SET code_hash = ?, code_expires_at = ? WHERE id = ? AND state = 'pending'").run(codeHash(code, row.actionHash), expiresAt, id);
+  return { id, code, expiresAt };
+}
+
+/** The pending approval a code confirms (its hash checked against each pending action's), or `null`. */
+export function approvalByCode(db, code, now = Date.now()) {
+  const typed = normalCode(code);
+  if (!/^[A-Z0-9]{6}$/.test(typed)) return null;
+  expireApprovals(db, now);
+  const rows = db.prepare("SELECT id, action_hash, code_hash FROM approvals WHERE state = 'pending' AND code_hash IS NOT NULL AND code_expires_at > ?").all(now);
+  const hit = rows.find(row => row.code_hash === codeHash(typed, row.action_hash));
+  return hit ? getApproval(db, hit.id) : null;
+}
+
+/** A code is used once: cleared when it confirms, whatever the action then does. */
+export function consumeCode(db, id) { db.prepare("UPDATE approvals SET code_hash = NULL, code_expires_at = NULL WHERE id = ?").run(id); }
+
+/** Wrong codes are counted; past `max` in the last hour, every confirmation by code is refused for that hour. */
+export const CONFIRM_FAILURES_MAX = 5;
+export function confirmLocked(db, now = Date.now(), max = CONFIRM_FAILURES_MAX) {
+  db.prepare("DELETE FROM confirm_failures WHERE at <= ?").run(now - 3_600_000);
+  return db.prepare("SELECT COUNT(*) AS n FROM confirm_failures WHERE at > ?").get(now - 3_600_000).n >= max;
+}
+export function recordConfirmFailure(db, by, now = Date.now()) { db.prepare("INSERT INTO confirm_failures (at, by_member) VALUES (?, ?)").run(now, String(by)); }
+
+/** The approvals for the owner's channel: pending ones (and, with `all`, the latest decided), newest first. No code, ever. */
+export function listApprovals(db, { all = false, now = Date.now(), limit = 50 } = {}) {
+  expireApprovals(db, now);
+  const rows = all ? db.prepare("SELECT id FROM approvals ORDER BY created_at DESC LIMIT ?").all(limit)
+    : db.prepare("SELECT id FROM approvals WHERE state = 'pending' ORDER BY created_at DESC").all();
+  return rows.map(row => {
+    const a = getApproval(db, row.id);
+    const raw = db.prepare("SELECT code_expires_at, result FROM approvals WHERE id = ?").get(row.id);
+    return { ...a, codeHash: undefined, codeActive: Boolean(a.codeHash && raw.code_expires_at > now), codeExpiresAt: a.codeHash ? raw.code_expires_at : null, result: raw.result ? parse(raw.result) : null };
+  });
+}
+export function recordApprovalResult(db, id, result) {
+  db.prepare("UPDATE approvals SET result = ? WHERE id = ?").run(JSON.stringify(result), id);
 }
 
 export function markExecuted(db, id, now = Date.now()) {
@@ -434,18 +521,19 @@ export function memberProcesses(db) {
 // Kept beside `workers`, not in its body, for the reason `member_processes` is: `ls`, `status` and
 // `--json` print the whole body, and the flag-off output must not change.
 
-export const TEAM_ROLES = ["lead", "peer"];
+// step 5: a Supervisor (02 §3, §9) is a member too: read-only, its own row, its Leads name it as their owner.
+export const TEAM_ROLES = ["lead", "peer", "supervisor"];
 
-export function putMember(db, { member, role, team, owner = null, name = null, scope = [], contracts = [], now = Date.now() }) {
-  if (!member || !TEAM_ROLES.includes(role) || !team) throw new Error("A team member needs its id, a role (lead or peer) and a team");
-  db.prepare(`INSERT INTO team_members (member, role, team, owner, name, scope, contracts, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
-    .run(member, role, team, owner, name, JSON.stringify(scope), JSON.stringify(contracts), now);
+export function putMember(db, { member, role, team, owner = null, name = null, scope = [], contracts = [], quota = null, goal = null, now = Date.now() }) {
+  if (!member || !TEAM_ROLES.includes(role) || !team) throw new Error("A team member needs its id, a role (lead, peer or supervisor) and a team");
+  db.prepare(`INSERT INTO team_members (member, role, team, owner, name, scope, contracts, quota, goal, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .run(member, role, team, owner, name, JSON.stringify(scope), JSON.stringify(contracts), quota, goal, now);
 }
 
 const decodeMember = row => row && ({ member: row.member, role: row.role, team: row.team, owner: row.owner, name: row.name, scope: parse(row.scope),
   contracts: parse(row.contracts), paused: row.paused === 1, unlabeled: row.unlabeled, createdAt: row.created_at,
   state: row.state ?? "active", repo: row.repo ?? null, branch: row.branch ?? null, task: row.task ?? null, retiredAt: row.retired_at ?? null,
-  successor: row.successor ?? null, stateAt: row.state_at ?? null });
+  successor: row.successor ?? null, stateAt: row.state_at ?? null, generation: row.generation ?? 0, quota: row.quota ?? null, goal: row.goal ?? null });
 export function getMember(db, member) { return decodeMember(db.prepare("SELECT * FROM team_members WHERE member = ?").get(member)); }
 export function membersOf(db, { team = null, owner, role = null } = {}) {
   const where = [], args = [];

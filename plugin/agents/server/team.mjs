@@ -10,10 +10,13 @@ export const COMMAND_CLASS = {
   config_get: "read", approvals: "read", messages: "read",
   ask: "mutate", answer: "mutate", inform: "mutate", alert: "mutate", steer: "mutate", control: "mutate", decision: "mutate", resolve: "mutate",
   verdict: "mutate", integrate: "mutate", merge_main: "mutate", tasks: "read",
-  lead: "create", charter: "create", config_set: "privileged", approve: "confirm", reject: "confirm",
+  lead: "create", charter: "create", config_set: "privileged", approve: "confirm", reject: "confirm", approvals_code: "confirm",
   // part (c): the board, memory (04) and search.
-  team: "read", search: "read", note: "mutate", lesson: "mutate", contradicts: "mutate",
+  team: "read", search: "read", note: "mutate", handoff_fill: "mutate", lesson: "mutate", contradicts: "mutate",
   lessons_list: "read", lessons_show: "read", lessons_keep: "mutate", lessons_propose: "mutate", lessons_drop: "mutate", lessons_retire: "mutate", lessons_approve: "privileged",
+  // step 5: the Supervisor — started by the owner only (privileged: an approval first); its ledger and the
+  // owner's digest are reads; merging proposed lessons is the Supervisor's (or the owner's) own work.
+  supervisor: "privileged", supervisor_ledger: "read", supervisor_digest: "read", lessons_merge: "mutate",
 };
 
 /**
@@ -29,6 +32,11 @@ export function actorOf(db, caller) {
   if (caller.kind === "refused") return { kind: "refused", reason: caller.reason };
   if (caller.kind === "unknown") return { kind: "unknown", reason: caller.reason };
   const member = getMember(db, caller.member);
+  if (member?.role === "supervisor") return { kind: "supervisor", id: member.member, ...member, teams: supervisedTeams(db, member.member) };
+  if (member?.role === "lead" && member.owner && !supervisorLive(db, member.owner)) {
+    // Its Supervisor is gone (02 §6): the Lead goes on, and what it escalates goes to the owner.
+    return { kind: "lead", id: member.member, ...member, owner: null, supervisorGone: member.owner };
+  }
   if (member) return { kind: member.role, id: member.member, ...member };
   return { kind: "legacy", id: caller.member, legacyLead: Boolean(caller.legacyLead) };
 }
@@ -48,20 +56,26 @@ export function authorize(actor, command) {
   if (cls === "confirm") return actor.kind === "owner" ? { decision: "ok" }
     : { decision: "refuse", reason: "only the owner confirms, from a shell no agent runs in" };
   if (cls === "privileged") return actor.kind === "owner" || agentPane(actor) ? { decision: "confirm" }
+    // Depth: no team member makes a Supervisor, a Supervisor least of all. Never queued for approval.
+    : command === "supervisor" ? { decision: "refuse", reason: `depth: ${actor.kind === "supervisor" ? "a Supervisor does not make a Supervisor" : "only the owner makes a Supervisor"}` }
+    : command === "lessons_approve" ? { decision: "refuse", reason: "only the owner approves a lesson into the project" }
     : { decision: "refuse", reason: "only the owner changes the team configuration" };
   if (cls === "create") {
     if (actor.kind === "owner") return { decision: "ok" };
     if (agentPane(actor)) return { decision: "confirm" };
+    // A Supervisor creates Leads and submits charters; its quota and critical charters are checked by the caller (team-cli).
+    if (actor.kind === "supervisor") return { decision: "ok" };
     // Depth (T7): a Lead never makes a Lead, a Peer never makes anyone. Never queued for approval.
     return { decision: "refuse", reason: `depth: a Lead or Peer cannot ${command === "charter" ? "charter a workstream" : "create a Lead"}` };
   }
   // mutate
-  if (actor.kind === "owner" || actor.kind === "lead" || actor.kind === "peer") return { decision: "ok" };
+  if (actor.kind === "owner" || actor.kind === "lead" || actor.kind === "peer" || actor.kind === "supervisor") return { decision: "ok" };
   return { decision: "confirm" };
 }
 
 /** May `actor` create a Peer (`start`, `handoff`, `advisor`, `committee`)? Depth is always refused. */
 export function canCreatePeer(actor) {
+  if (actor.kind === "supervisor") return { ok: false, reason: "depth: a Supervisor creates Leads only (herdgate agents lead), never a Peer or a worker" };
   if (actor.kind === "peer") return { ok: false, reason: "depth: a Peer does not create agents; answer in this session and let your Lead decide" };
   if (actor.kind === "lead" && actor.paused) return { ok: false, reason: "paused: your branch takes no new assign or start until it is resumed" };
   return { ok: true };
@@ -74,8 +88,11 @@ const UP = new Set(["question", "answer", "inform", "alert"]);
 const SIDE = new Set(["question", "answer", "inform", "alert"]);
 const FROM_OWNER = new Set(["assign", "steer", "control", "question", "inform", "decision"]);
 
-/** The recipient `to` (a `team_members` row, or `OWNER`) of a message `kind` from `from`: `{ ok }` or `{ ok: false, reason }`. */
-export function canSend(from, to, kind) {
+/**
+ * The recipient `to` (a `team_members` row, or `OWNER`) of a message `kind` from `from`: `{ ok }` or `{ ok: false, reason }`.
+ * `ownerOf(id)`: a member's owner, for a Supervisor's alert to a Peer of one of its Leads.
+ */
+export function canSend(from, to, kind, { ownerOf = null } = {}) {
   if (from.kind === SYSTEM || from.id === SYSTEM) return { ok: true };
   const toId = to === OWNER ? OWNER : to?.member;
   if (!toId) return { ok: false, reason: "no such recipient" };
@@ -84,11 +101,19 @@ export function canSend(from, to, kind) {
     if (to === OWNER) return { ok: false, reason: "the owner does not message itself" };
     return FROM_OWNER.has(kind) ? { ok: true } : { ok: false, reason: `the owner does not send ${kind}` };
   }
+  if (from.kind === "supervisor") {
+    // 03 §3.2: a Supervisor talks to the owner (up) and to its own Leads (down); a Peer of one of them it only alerts.
+    if (to === OWNER) return UP.has(kind) ? { ok: true } : { ok: false, reason: `${kind} does not go up` };
+    if (to.role === "lead" && to.owner === from.id) return DOWN.has(kind) ? { ok: true } : { ok: false, reason: `${kind} does not go down` };
+    if (to.role === "peer" && to.owner && ownerOf?.(to.owner) === from.id) return kind === "alert" ? { ok: true } : { ok: false, reason: "a Supervisor only alerts a Peer; steer it through its Lead" };
+    return { ok: false, reason: "not one of your Leads" };
+  }
   if (from.kind !== "lead" && from.kind !== "peer") return { ok: false, reason: "only team members and the owner send messages" };
-  const ownerOf = from.owner ?? OWNER;
+  const ownerOf_ = from.owner ?? OWNER;
   // Up: to one's own owner, one level only.
-  if (toId === ownerOf) return UP.has(kind) ? { ok: true } : { ok: false, reason: `${kind} does not go up` };
-  if (to === OWNER) return { ok: false, reason: "a Peer reaches the owner through its Lead" };
+  if (toId === ownerOf_) return UP.has(kind) ? { ok: true } : { ok: false, reason: `${kind} does not go up` };
+  if (to !== OWNER && to.role === "supervisor") return { ok: false, reason: from.kind === "peer" ? "a Peer never messages the Supervisor; go through your Lead" : "not your Supervisor" };
+  if (to === OWNER) return { ok: false, reason: from.kind === "lead" ? "a Lead under a Supervisor reaches the owner through it" : "a Peer reaches the owner through its Lead" };
   // Down: a Lead to its own Peers.
   if (from.kind === "lead" && to.owner === from.id) return DOWN.has(kind) ? { ok: true } : { ok: false, reason: `${kind} does not go down` };
   if (from.kind === "lead") return { ok: false, reason: to.role === "lead" ? "a Lead reaches another Lead through the owner or the Supervisor" : "not one of your Peers" };
@@ -120,11 +145,33 @@ export function canRead(db, actor, memberId) {
   const target = getMember(db, memberId);
   if (!target || actor.kind === "owner") return true;
   if (actor.kind === "lead" || actor.kind === "peer") return target.team === actor.team;
+  if (actor.kind === "supervisor") return target.member === actor.id || (actor.teams ?? []).includes(target.team);
   return true;
 }
 
-/** The level above a member: its Lead for a Peer; for a Lead its owner (the Supervisor later). */
-export const levelAbove = (db, memberId) => memberId === OWNER ? null : getMember(db, memberId)?.owner ?? OWNER;
+/**
+ * The level above a member: its Lead for a Peer; for a Lead its Supervisor, or the owner. A Supervisor that
+ * is gone or retired is above nobody (02 §6): its Leads go on, and what they escalate goes to the owner.
+ */
+export function levelAbove(db, memberId) {
+  if (memberId === OWNER) return null;
+  const owner = getMember(db, memberId)?.owner ?? null;
+  if (!owner) return OWNER;
+  const above = getMember(db, owner);
+  if (above?.role === "supervisor" && above.state !== "active") return OWNER;
+  return owner;
+}
+
+/** Whether `id` is a Supervisor still active. */
+export function supervisorLive(db, id) {
+  const row = getMember(db, id);
+  return row?.role !== "supervisor" || row.state === "active";
+}
+
+/** The teams of a Supervisor's Leads (every generation, retired ones too: their history stays readable). */
+export function supervisedTeams(db, supervisor) {
+  return [...new Set(membersOf(db, { owner: supervisor, role: "lead" }).map(lead => lead.team))].sort();
+}
 
 // ---- declared scope: does one glob list touch another? (Peer→Peer asks, 03 §3.3) ----
 

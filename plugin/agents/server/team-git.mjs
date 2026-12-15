@@ -8,7 +8,7 @@
 import { execFile } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { isAbsolute, join, resolve } from "node:path";
+import { dirname, isAbsolute, join, resolve } from "node:path";
 import { scrubbedEnv } from "./runner.mjs";
 import { releaseLock, takeLock } from "./tables.mjs";
 
@@ -134,10 +134,17 @@ case "$name" in
       done || exit 1
     fi ;;
 esac
-if [ -n "$orig" ]; then
+# Chained once, never to a herdgate hook directory (ours or another's): HERDGATE_HOOK_DEPTH marks a
+# hook already inside the chain, and a directory whose hook is a herdgate script is not an original.
+if [ -n "$orig" ] && [ -z "$HERDGATE_HOOK_DEPTH" ]; then
   case "$orig" in /*) dir=$orig ;; *) dir="$(git rev-parse --show-toplevel 2>/dev/null)/$orig" ;; esac
   hook="$dir/$name"
-  if [ -f "$hook" ] && [ -x "$hook" ]; then
+  self=$(cd "\${0%/*}" 2>/dev/null && pwd -P)
+  there=$(cd "$dir" 2>/dev/null && pwd -P)
+  if [ "$there" = "$self" ] || grep -q '^# herdgate .* hook (herdgate-teams' "$hook" 2>/dev/null; then hook=; fi
+  HERDGATE_HOOK_DEPTH=1
+  export HERDGATE_HOOK_DEPTH
+  if [ -n "$hook" ] && [ -f "$hook" ] && [ -x "$hook" ]; then
     if [ "$name" = reference-transaction ]; then
       if [ -n "$input" ]; then printf '%s\\n' "$input" | "$hook" "$@"; else "$hook" "$@" </dev/null; fi
       exit $?
@@ -148,14 +155,44 @@ fi
 exit 0
 `;
 
+/** Whether `dir` holds herdgate's own hook scripts (a Peer's or a Lead's), never an original to chain to. */
+export function isHerdgateHookDir(dir) {
+  try { return /^# herdgate .* hook \(herdgate-teams/m.test(readFileSync(join(dir, "reference-transaction"), "utf8")); } catch { return false; }
+}
+
+/**
+ * `core.hooksPath` of one worktree set to `hooksDir`, and `herdgate.origHooks` to the hooks it ran
+ * before: a configured hooks path such as husky's, else `<common>/hooks` — never a herdgate hook
+ * directory. That matters because `git worktree add` copies the source worktree's `config.worktree`:
+ * a Peer's worktree made from its Lead's starts with the Lead's hooks path, and taking it as the
+ * original made the Lead hook chain to itself forever. Keys of the other role (`drop`) copied that
+ * way are removed.
+ */
+async function bindHooks(worktree, repo, hooksDir, { drop = [] } = {}) {
+  await ok(worktree, ["config", "--file", join(repo.common, "config"), "extensions.worktreeConfig", "true"]);
+  const current = (await git(worktree, ["config", "--get", "core.hooksPath"])).stdout.trim();
+  const kept = (await git(worktree, ["config", "--worktree", "--get", "herdgate.origHooks"])).stdout.trim();
+  const usable = path => {
+    if (!path) return false;
+    const absolute = isAbsolute(path) ? path : join(worktree, path);
+    return resolve(absolute) !== resolve(hooksDir) && !isHerdgateHookDir(absolute);
+  };
+  const orig = usable(current) ? current : usable(kept) ? kept : join(repo.common, "hooks");
+  await ok(worktree, ["config", "--worktree", "core.hooksPath", hooksDir]);
+  await ok(worktree, ["config", "--worktree", "herdgate.origHooks", orig]);
+  for (const key of drop) await git(worktree, ["config", "--worktree", "--unset-all", key]);
+  return orig;
+}
+
 /** Write the hook directory (one script under every client hook name); idempotent. */
-export function writeHookDir(dir) {
+export function writeHookDir(dir) { return writeScripts(dir, HOOK); }
+function writeScripts(dir, script) {
   mkdirSync(dir, { recursive: true, mode: 0o755 });
   for (const name of HOOK_NAMES) {
     const file = join(dir, name);
     let same = false;
-    try { same = readFileSync(file, "utf8") === HOOK; } catch { /* new */ }
-    if (!same) writeFileSync(file, HOOK, { mode: 0o755 });
+    try { same = readFileSync(file, "utf8") === script; } catch { /* new */ }
+    if (!same) writeFileSync(file, script, { mode: 0o755 });
     chmodSync(file, 0o755);
   }
   return dir;
@@ -171,14 +208,71 @@ export async function installPeerHooks(worktree, { branch, hooksDir }) {
   const repo = await repoOf(worktree);
   if (!repo) throw new Error("The Peer's checkout is not a git worktree");
   writeHookDir(hooksDir);
-  await ok(worktree, ["config", "--file", join(repo.common, "config"), "extensions.worktreeConfig", "true"]);
-  const current = (await git(worktree, ["config", "--get", "core.hooksPath"])).stdout.trim();
-  const kept = (await git(worktree, ["config", "--worktree", "--get", "herdgate.origHooks"])).stdout.trim();
-  const orig = current && resolve(current) !== resolve(hooksDir) ? current : kept || join(repo.common, "hooks");
-  await ok(worktree, ["config", "--worktree", "core.hooksPath", hooksDir]);
+  const orig = await bindHooks(worktree, repo, hooksDir, { drop: ["herdgate.leadLog", "herdgate.leadWatch"] });
   await ok(worktree, ["config", "--worktree", "herdgate.peerBranch", `refs/heads/${branch}`]);
-  await ok(worktree, ["config", "--worktree", "herdgate.origHooks", orig]);
   return { hooksDir, branch, orig };
+}
+
+// ---- the Lead hook (02 §7.4): log-only, it never blocks ----
+
+const LEAD_HOOK = `#!/bin/sh
+# herdgate Lead hook (herdgate-teams 02 §7.4), written by code. It only records: when a ref transaction
+# in this worktree commits a change to the watched ref (refs/heads/main), one JSON line goes to the log
+# herdgate reads (snapshot of the old ref, the live-checkout policy, the Lead's owner told, the charter's
+# order checked). It never refuses anything; then the repository's own hook of the same name runs.
+name=\${0##*/}
+log=$(git config --get herdgate.leadLog)
+watch=$(git config --get herdgate.leadWatch)
+[ -n "$watch" ] || watch=refs/heads/main
+orig=$(git config --get herdgate.origHooks)
+input=
+if [ "$name" = reference-transaction ]; then
+  input=$(cat)
+  if [ "$1" = committed ] && [ -n "$log" ]; then
+    printf '%s\\n' "$input" | while read -r old new ref; do
+      [ "$ref" = "$watch" ] || continue
+      printf '{"old":"%s","new":"%s","ref":"%s","at":%s}\\n' "$old" "$new" "$ref" "$(date +%s)" >> "$log" 2>/dev/null
+    done
+  fi
+fi
+# Chained once, never to a herdgate hook directory (ours or another's): HERDGATE_HOOK_DEPTH marks a
+# hook already inside the chain, and a directory whose hook is a herdgate script is not an original.
+if [ -n "$orig" ] && [ -z "$HERDGATE_HOOK_DEPTH" ]; then
+  case "$orig" in /*) dir=$orig ;; *) dir="$(git rev-parse --show-toplevel 2>/dev/null)/$orig" ;; esac
+  hook="$dir/$name"
+  self=$(cd "\${0%/*}" 2>/dev/null && pwd -P)
+  there=$(cd "$dir" 2>/dev/null && pwd -P)
+  if [ "$there" = "$self" ] || grep -q '^# herdgate .* hook (herdgate-teams' "$hook" 2>/dev/null; then hook=; fi
+  HERDGATE_HOOK_DEPTH=1
+  export HERDGATE_HOOK_DEPTH
+  if [ -n "$hook" ] && [ -f "$hook" ] && [ -x "$hook" ]; then
+    if [ "$name" = reference-transaction ]; then
+      if [ -n "$input" ]; then printf '%s\\n' "$input" | "$hook" "$@"; else "$hook" "$@" </dev/null; fi
+      exit $?
+    fi
+    exec "$hook" "$@"
+  fi
+fi
+exit 0
+`;
+
+/** Write the Lead hook directory (one script under every client hook name); idempotent. */
+export function writeLeadHookDir(dir) { return writeScripts(dir, LEAD_HOOK); }
+
+/**
+ * Bind the Lead hook to the Lead's worktree only (as the Peer hooks are): `core.hooksPath` in that
+ * worktree's config, `herdgate.leadLog` (the file the hook appends to), `herdgate.leadWatch`
+ * (refs/heads/<target>) and `herdgate.origHooks` (chained). The main checkout's hooks are untouched.
+ */
+export async function installLeadHooks(worktree, { hooksDir, log, target = "main" }) {
+  const repo = await repoOf(worktree);
+  if (!repo) throw new Error("The Lead's checkout is not a git worktree");
+  writeLeadHookDir(hooksDir);
+  mkdirSync(dirname(log), { recursive: true, mode: 0o700 });
+  const orig = await bindHooks(worktree, repo, hooksDir, { drop: ["herdgate.peerBranch"] });
+  await ok(worktree, ["config", "--worktree", "herdgate.leadLog", log]);
+  await ok(worktree, ["config", "--worktree", "herdgate.leadWatch", `refs/heads/${target}`]);
+  return { hooksDir, log, orig };
 }
 
 // ---- what a branch changed, and trial merges ----

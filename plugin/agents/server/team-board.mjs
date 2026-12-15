@@ -4,22 +4,25 @@
 // plus what an orphaned team holds. `--json` is the stable shape herdview reads (team-board.d.mts,
 // `version` 1); a new field may be added, none is renamed or removed without a new version.
 // `boardLine` is the compact line prepended to a batched Bus delivery.
+import { teamUsage } from "./budget.mjs";
 import { charterOfTeam, getApproval, getMember, membersOf, tasksOf } from "./tables.mjs";
 import { branchesOf, commitOf, git, repoOf } from "./team-git.mjs";
 import { pendingMainOf } from "./team-watch.mjs";
 import { OWNER, SYSTEM } from "./teams-config.mjs";
+import { digest as supervisorDigest } from "./supervisor.mjs";
 
 export const BOARD_VERSION = 1;
 const MINUTE = 60_000;
 const OPEN_QUESTION = ["queued", "sent", "proven", "expired"];
 const nameOf = member => member?.name ?? member?.member?.slice(0, 8) ?? "?";
 
-/** The teams `actor` may see: the owner every team; a member its own. */
+/** The teams `actor` may see: the owner every team; a member its own; a Supervisor those of its Leads. */
 export function visibleTeams(db, actor) {
-  const all = [...new Set([...db.prepare("SELECT DISTINCT team FROM team_members").all().map(row => row.team),
+  const all = [...new Set([...db.prepare("SELECT DISTINCT team FROM team_members WHERE role <> 'supervisor'").all().map(row => row.team),
     ...db.prepare("SELECT DISTINCT team FROM charters WHERE state <> 'closed'").all().map(row => row.team)])].sort();
   if (actor.kind === "owner") return all;
   if (actor.kind === "lead" || actor.kind === "peer") return all.filter(team => team === actor.team);
+  if (actor.kind === "supervisor") return all.filter(team => (actor.teams ?? []).includes(team));
   return [];
 }
 
@@ -51,7 +54,18 @@ function memberEntry(db, member, { workers, now }) {
  */
 export function boardOf(db, { actor, team = null, workers = new Map(), config = null, now = Date.now() }) {
   const teams = visibleTeams(db, actor).filter(name => !team || name === team);
-  return { version: BOARD_VERSION, at: now, teams: teams.map(name => teamEntry(db, name, { workers, config, now })) };
+  // Step 5: the Supervisors the caller may see (the owner: all; a Supervisor: itself), with the owner's digest.
+  const sups = membersOf(db, { role: "supervisor" }).filter(s => actor.kind === "owner" || s.member === actor.id).filter(s => !team || s.state !== "retired");
+  return { version: BOARD_VERSION, at: now, teams: teams.map(name => teamEntry(db, name, { workers, config, now })),
+    supervisors: team ? [] : sups.map(s => supervisorEntry(db, s, { workers, config, now })) };
+}
+
+function supervisorEntry(db, sup, { workers, config, now }) {
+  const leads = membersOf(db, { owner: sup.member, role: "lead" }).filter(l => l.state !== "retired");
+  let digest = null;
+  try { digest = sup.state === "active" ? supervisorDigest(db, sup.member, { config, now }).text : null; } catch { /* the board goes without it */ }
+  return { ...memberEntry(db, sup, { workers, now }), quota: sup.quota ?? config?.quotas?.supervisor_leads ?? null,
+    leads: leads.map(l => ({ name: nameOf(l), team: l.team, state: l.state })), goal: sup.goal ?? null, digest };
 }
 
 function teamEntry(db, team, { workers, config, now }) {
@@ -87,7 +101,9 @@ function teamEntry(db, team, { workers, config, now }) {
     gate: { workstream: charter?.state ?? null, tasks: tasks.map(t => ({ task: t.task, state: t.state, member: t.member ? nameOf(getMember(db, t.member)) : null, branch: t.branch ?? null, after: t.after,
       held: t.state === "waiting" && !leadLive, gate: t.gate ? { ok: Boolean(t.gate.ok), at: t.gate.at ?? null, reasons: t.gate.reasons ?? [] } : null })) },
     locks, approvals,
-    budget: { charter: charter?.charter.budget ?? null, peers: { live: peers.filter(p => p.state === "active").length, max: config?.quotas?.peers_per_lead ?? null }, turns, messages: sent },
+    supervisor: leadRow?.owner ? nameOf(getMember(db, leadRow.owner)) : null,
+    budget: { charter: charter?.charter.budget ?? null, peers: { live: peers.filter(p => p.state === "active").length, max: config?.quotas?.peers_per_lead ?? null }, turns, messages: sent,
+      tokens: teamUsage(db, team, charter), paused: rows.some(m => m.state !== "retired" && m.paused) },
     held: { messages: held, tasks: tasks.filter(t => t.state === "waiting" && !leadLive).map(t => t.task), orphans: peers.filter(p => p.state === "orphaned").map(nameOf) },
     branches: null, pendingMain: null,
   };
@@ -127,11 +143,13 @@ export function boardLine(entry, now = Date.now()) {
     ...(entry.pendingMain && !entry.pendingMain.taken ? [`pending-main ${entry.pendingMain.commit.slice(0, 12)} ${ago(entry.pendingMain.at, now)}`] : [])].join(" · ");
 }
 
-/** The board as text, one block per team (03 §5). */
+/** The board as text, one block per team (03 §5), the Supervisors first. */
 export function boardText(board) {
-  if (!board.teams.length) return "No team you may read";
+  if (!board.teams.length && !board.supervisors?.length) return "No team you may read";
   const now = board.at;
-  return board.teams.map(entry => {
+  const sups = (board.supervisors ?? []).map(s => [`supervisor ${s.name} (${s.kind}) ${status(s)} · quota ${s.leads.length}/${s.quota ?? "?"} · leads ${s.leads.map(l => `${l.name} ${l.state}`).join(", ") || "none"}`,
+    ...(s.digest ? s.digest.split("\n").slice(1).map(l => ` ${l}`) : [])].join("\n"));
+  return [...sups, ...board.teams.map(entry => {
     const b = entry.branches;
     const head = [`team ${entry.team}`, entry.lead ? `lead ${entry.lead.name} (${entry.lead.kind}) ${status(entry.lead)}` : "no lead",
       entry.charter ? `charter ${entry.charter.id} ${entry.charter.state}` : "no charter",
@@ -147,9 +165,11 @@ export function boardText(board) {
     if (gates.length) lines.push(`gate: ${gates.join(" · ")} · workstream ${entry.gate.workstream ?? "—"}`);
     if (entry.locks.length) lines.push(`locks: ${entry.locks.map(l => `${l.name} (${l.holder})`).join(" · ")}`);
     if (entry.approvals.length) lines.push(`approvals: ${entry.approvals.map(a => `${a.id.slice(0, 8)} ${a.requestedBy}`).join(" · ")}`);
-    lines.push(`budget: peers ${entry.budget.peers.live}/${entry.budget.peers.max ?? "?"} · turns ${entry.budget.turns} · messages ${entry.budget.messages}${entry.budget.charter ? ` · charter ${JSON.stringify(entry.budget.charter)}` : ""}`);
+    const tk = entry.budget.tokens;
+    lines.push(`budget: peers ${entry.budget.peers.live}/${entry.budget.peers.max ?? "?"} · turns ${entry.budget.turns} · messages ${entry.budget.messages} · tokens ${tk.used}${tk.estimated ? "~" : ""}${tk.limit ? `/${tk.limit}${tk.over ? " OVER" : ""}` : ""}${entry.budget.charter ? ` · charter ${JSON.stringify(entry.budget.charter)}` : ""}`);
     if (entry.held.messages || entry.held.orphans.length || entry.held.tasks.length) lines.push(`held for the Lead: ${entry.held.messages} message(s)${entry.held.orphans.length ? ` · orphans ${entry.held.orphans.join(", ")}` : ""}${entry.held.tasks.length ? ` · tasks ${entry.held.tasks.join(", ")}` : ""}`);
     if (entry.pendingMain) lines.push(`pending-main: ${entry.pendingMain.commit.slice(0, 12)} ${entry.pendingMain.taken ? "taken; record it with merge-main" : `waiting ${entry.pendingMain.ageMinutes}m for the owner`}`);
+    if (entry.supervisor) lines.splice(1, 0, `supervisor: ${entry.supervisor}`);
     return lines.join("\n");
-  }).join("\n\n");
+  })].join("\n\n");
 }

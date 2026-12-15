@@ -2,8 +2,8 @@ import type { DatabaseSync } from "node:sqlite";
 
 export interface TeamsConfig {
   enabled: boolean; live_checkouts: string[] | Record<string, { policy?: "notify" | "ff-if-clean" }>; critical_paths: string[]; test_commands: Record<string, string>;
-  guard: { max_hop: number; max_queued: number; rate_per_min: number; unproven_minutes: number; answer_minutes: number; pingpong_max: number; aging_minutes: number; unlabeled_max: number; gate_fails_max: number; blocked_minutes: number };
-  quotas: { peers_per_lead: number; machine_panes: number };
+  guard: { max_hop: number; max_queued: number; rate_per_min: number; unproven_minutes: number; answer_minutes: number; pingpong_max: number; aging_minutes: number; unlabeled_max: number; gate_fails_max: number; blocked_minutes: number; pending_main_minutes?: number; wake_minutes: number; watch_minutes: number };
+  quotas: { peers_per_lead: number; machine_panes: number; supervisor_leads: number };
   memory: { note_max: number; lesson_max: number };
   gc: { snapshot_days: number; files_days: number; cache_gb: number; snapshot_min: number };
 }

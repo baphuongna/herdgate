@@ -63,7 +63,7 @@ export const USAGE = `herdgate agents — control your own subagents from their 
                               error class, your verdict), model changes and who made them, restores;
                               last block, handoffs: the request edges (dispatched, replied, accepted …)
                               and the worker's own (resumed, closed)
-  recall <id> [touched]        Files the worker's tool calls name and commits it made, with #N entry numbers
+  recall <id> [touched] [--generation <n>]   Files the worker's tool calls name and commits it made, with #N entry numbers
   diff <id> [--stat] [--base <ref>]   Uncommitted changes of the worker's checkout (also once it is closed)
   log <id> [n]                The branch's own commits since its base (last n; default 50)
   snap <id> | snap list <id> | snap restore <id> <n>
@@ -124,7 +124,11 @@ const common = { json: option, model: { type: "string" }, thinking: { type: "str
   // part (b): a Peer's task, its order and test; the charter a Lead starts from; a verdict's override; merge-main's evidence.
   task: { type: "string" }, after: { type: "string", multiple: true }, test: { type: "string" }, charter: { type: "string" }, override: { type: "string" }, evidence: { type: "string", multiple: true },
   // part (c): a note to drop, a lesson's confidence.
-  drop: { type: "string" }, confidence: { type: "string" } };
+  drop: { type: "string" }, confidence: { type: "string" },
+  // step 5: a Supervisor's Lead quota.
+  quota: { type: "string" },
+  // step 4: an earlier session of a handed-off member.
+  generation: { type: "string" } };
 
 // The calling agent's pane, resolved through Herdr rather than trusted from the
 // environment: the same Pi process keeps its terminal while Herdr moves its tab.
@@ -441,7 +445,7 @@ export async function delegate(command, args, env) {
     const teamsOn = loadTeams(store.db, dirs.state).config.enabled;
     if (TEAM_COMMANDS.has(command) || (teamsOn && (workflow || command === "verdict" || command === "recall"))) team = { actor: actorOf(store.db, callerOf(store.db, { env })), on: teamsOn };
   } catch (error) { store.close(); throw error; }
-  const teamWorkflow = Boolean(team?.on && workflow && (team.actor.kind === "lead" || team.actor.kind === "peer"));
+  const teamWorkflow = Boolean(team?.on && workflow && (team.actor.kind === "lead" || team.actor.kind === "peer" || team.actor.kind === "supervisor"));
   if (refusal && !teamWorkflow) { store.close(); throw refusal; }
   if (teamWorkflow) session = undefined;
   const selection = { pane: parent.pane_id, workspace: parent.workspace_id, tab: parent.tab_id, terminal: parent.terminal_id, session };
@@ -474,10 +478,12 @@ export async function delegate(command, args, env) {
     const teamVerdict = command === "verdict" && team?.on && isTeamVerdict(store.db, team.actor, loadTeams(store.db, dirs.state).config, parsed.positionals);
     if (TEAM_COMMANDS.has(command) || teamVerdict) {
       // A charter is read like a brief: text, @file or - (stdin).
-      const positionals = command === "charter" ? [await briefFrom(parsed.positionals.length ? parsed.positionals.join(" ") : undefined)] : parsed.positionals;
+      // So is a Supervisor's goal (step 5).
+      const goal = command === "supervisor" && parsed.positionals.length && !["ledger", "digest"].includes(parsed.positionals[0]);
+      const positionals = command === "charter" || goal ? [await briefFrom(parsed.positionals.length ? parsed.positionals.join(" ") : undefined)] : parsed.positionals;
       const result = await teamCommand(command, positionals, values, { db: store.db, state: dirs.state, actor: team.actor, control });
       // The board's --json is its stable shape (team-board.d.mts), nothing around it.
-      if (values.json) return command === "team" && result.board ? result.board : result;
+      if (values.json) return command === "team" && result.board ? result.board : command === "approvals" && result.view ? result.view : result;
       return { ok: result.ok !== false, output: plain(result.output ?? "") };
     }
     if (command === "ls" || (command === "status" && !target)) return show(await control.status(), { all: values.all || values.a });
@@ -490,7 +496,7 @@ export async function delegate(command, args, env) {
       if (values.worktree === "" || values.base === "") throw new Error("Worktree branch and base must be nonempty");
       // A Lead's start makes Peers of its own team; a Peer's is refused for depth (herdgate-teams 03 §2).
       const teamOptions = teamWorkflow ? teamStart(team.actor, loadTeams(store.db, dirs.state).config, { scope: values.scope ?? [], contracts: values.contracts ?? [], task: values.task, after: values.after, test: values.test }) : null;
-      const result = await rescan(await control.start(mode, content, { ...(teamOptions ? { team: teamOptions, name: values.name } : {}), model: values.model, thinking: values.thinking, branch: values.worktree, base: values.base, space: values.space === true, keep: values.keep === true,
+      const result = await rescan(await control.start(mode, content, { ...(teamOptions ? { team: teamOptions, name: values.name, ...(values.kind ? { kind: values.kind } : {}) } : {}), model: values.model, thinking: values.thinking, branch: values.worktree, base: values.base, space: values.space === true, keep: values.keep === true,
         onError: values["on-error"], setup: values.setup, from: values.from }));
       if (result.waiting) return values.json ? result : { ok: true, output: `task ${result.task} waits until ${result.after.join(", ")} ${result.after.length === 1 ? "is" : "are"} merged into int; its Peer starts then` };
       // A launch that failed before its prompt (a checkout that could not be made, a pane that did not
@@ -571,7 +577,7 @@ export async function delegate(command, args, env) {
       // herdgate-teams 04 §2: a team member reads its own team's members only.
       const refused = team?.on ? recallRefusal(store.db, team.actor, target) : null;
       if (refused) return { ok: false, output: refused };
-      return show(await control.recall(target, recallOptions(brief, rest, values.page))); }
+      return show(await control.recall(target, { ...recallOptions(brief, rest, values.page), ...(values.generation !== undefined ? { generation: values.generation } : {}) })); }
     if (command === "retire") { only(1); return show(await control.run(command, target, values.request)); }
     if (command === "read") { only(1); return show(await control.run(command, target)); }
     if (command === "interrupt") { only(1); return show(await control.run(command, target)); }

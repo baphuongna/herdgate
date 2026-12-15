@@ -37,6 +37,20 @@ export declare function requestApproval(db: Db, request: { action: unknown; requ
 export declare function getApproval(db: Db, id: string): Approval | undefined;
 export declare function decideApproval(db: Db, id: string, decision: { approve: boolean; action?: unknown; by: string; via: string; now?: number }): string;
 export declare function codeMatches(db: Db, id: string, code: unknown): boolean;
+export declare const CODE_ALPHABET: string;
+export declare const CODE_TTL_MS: number;
+export declare const CONFIRM_FAILURES_MAX: number;
+export declare function expireApprovals(db: Db, now?: number): number;
+export declare function issueCode(db: Db, id: string, options?: { now?: number; ttlMs?: number; random?: (n: number) => Uint8Array }): { id: string; code: string; expiresAt: number };
+export declare function approvalByCode(db: Db, code: unknown, now?: number): any;
+export declare function consumeCode(db: Db, id: string): void;
+export declare function confirmLocked(db: Db, now?: number, max?: number): boolean;
+export declare function recordConfirmFailure(db: Db, by: string, now?: number): void;
+export declare function listApprovals(db: Db, options?: { all?: boolean; now?: number; limit?: number }): ApprovalView[];
+export declare function recordApprovalResult(db: Db, id: string, result: unknown): void;
+export interface ApprovalView { id: string; action: { command: string; args: string[]; options?: Record<string, unknown> }; actionHash: string; requestedBy: string;
+  state: "pending" | "approved" | "executed" | "rejected" | "expired"; decidedBy: string | null; decidedVia: string | null; createdAt: number; expiresAt: number;
+  decidedAt: number | null; codeActive: boolean; codeExpiresAt: number | null; result: { ok: boolean; output?: string } | null }
 export declare function markExecuted(db: Db, id: string, now?: number): boolean;
 
 export interface Event { id: number; kind: string; subject: string; epoch: string; payload: any; createdAt: number; leaseHolder: string | null;
@@ -82,14 +96,18 @@ export interface MemberProcess { member: string; role: string; pid: number | nul
 export declare function recordProcess(db: Db, row: Partial<MemberProcess> & { member: string; role: string; now?: number }): void;
 export declare function memberProcesses(db: Db): MemberProcess[];
 
-export interface TeamMember { member: string; role: "lead" | "peer"; team: string; owner: string | null; name: string | null; scope: string[]; contracts: string[];
+export interface TeamMember { member: string; role: "lead" | "peer" | "supervisor"; team: string; owner: string | null; name: string | null; scope: string[]; contracts: string[];
   paused: boolean; unlabeled: number; createdAt: number; state: string; repo: string | null; branch: string | null; task: string | null; retiredAt: number | null;
-  successor: string | null; stateAt: number | null }
+  /** The member's session generation: 0 at launch, one more per session handoff (04 §5). */
+  generation: number;
+  successor: string | null; stateAt: number | null;
+  /** A Supervisor's Lead quota (step 5), and the owner's goal it was started with; null for others. */
+  quota: number | null; goal: string | null }
 export declare const MEMBER_STATES: string[];
 export declare function setMemberState(db: Db, member: string, state: string, options?: { from?: string | string[] | null; now?: number }): boolean;
 export declare const TEAM_ROLES: string[];
 export declare function putMember(db: Db, member: { member: string; role: string; team: string; owner?: string | null; name?: string | null; scope?: string[];
-  contracts?: string[]; now?: number }): void;
+  contracts?: string[]; quota?: number | null; goal?: string | null; now?: number }): void;
 export declare function getMember(db: Db, member: string): TeamMember | undefined;
 export declare function membersOf(db: Db, filter?: { team?: string | null; owner?: string | null; role?: string | null }): TeamMember[];
 export declare function memberByName(db: Db, name: string): TeamMember | undefined;
