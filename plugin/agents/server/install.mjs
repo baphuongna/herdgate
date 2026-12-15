@@ -13,6 +13,8 @@ const assets = [
   "server/config.mjs", "server/lifecycle.mjs", "server/policy.mjs", "server/worktree.mjs", "server/snapshot.mjs", "server/verify-proof.mjs", "server/run-trace.mjs", "server/handoffs.mjs", "server/review-index.mjs", "server/milestone-index.mjs",
   "server/tables.mjs", "server/driver.mjs", "server/identity.mjs", "server/runner.mjs", "server/teams-config.mjs", "server/team.mjs", "server/bus.mjs", "server/team-cli.mjs",
   "server/team-git.mjs", "server/charter.mjs", "server/team-flow.mjs", "server/team-watch.mjs", "server/team-board.mjs", "server/memory.mjs",
+  // herdgate-teams step 3: the Claude driver, its hooks, /herd, the MCP server and the owner channel.
+  "server/claude-transcript.mjs", "server/claude-member.mjs", "server/claude-hook.mjs", "server/herd.mjs", "server/herdgate-mcp.mjs", "server/team-context.mjs",
 ];
 const bundle = fileURLToPath(new URL("../", import.meta.url));
 const releaseName = /^bundle-[0-9a-f]{32}$/;

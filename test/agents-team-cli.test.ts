@@ -110,9 +110,11 @@ function fakeHerdr(cwd: string) {
       }
       if (group === "agent" && op === "start") {
         const pane = s.panes.find((p: Json) => p.pane_id === option("--pane"));
-        const session = join(option("--session-dir"), `fixture_${option("--session-id")}.jsonl`);
-        const agent = { ...pane, name: target, agent: "pi", agent_status: "idle", interactive_ready: true, state_change_seq: 1,
-          agent_session: { source: "herdr:pi", agent: "pi", kind: "path", value: session } };
+        // A Claude member has no --session-dir; Herdr's session report for it is not known yet ([CHƯA KIỂM], 05 §5 S1).
+        const claude = option("--kind") === "claude";
+        const session = claude ? null : join(option("--session-dir"), `fixture_${option("--session-id")}.jsonl`);
+        const agent = { ...pane, name: target, agent: claude ? "claude" : "pi", agent_status: "idle", interactive_ready: true, state_change_seq: 1,
+          ...(claude ? {} : { agent_session: { source: "herdr:pi", agent: "pi", kind: "path", value: session } }) };
         s.agents.push(agent);
         return { agent };
       }
@@ -243,7 +245,10 @@ test("config set is privileged: an approvals row first, the change only once the
   const row = w.db.prepare("SELECT state, decided_by FROM approvals WHERE id = ?").get(pending.approval) as Json;
   assert.deepEqual({ ...row }, { state: "executed", decided_by: "owner" });
   // An invalid value is refused before any approval is queued.
-  await assert.rejects(() => w.run(w.owner, "config", ["set", "guard.max_hop", "-2"]), /guard.max_hop/);
+  const invalid = await w.run(w.owner, "config", ["set", "guard.max_hop", "-2"]);
+  assert.equal(invalid.ok, false);
+  assert.match(invalid.output, /guard.max_hop/);
+  assert.equal(w.db.prepare("SELECT COUNT(*) AS n FROM approvals").get()!.n, 1, "nothing new queued");
 });
 
 test("from an agent pane a command waits for the owner; a member cannot confirm, a rejected one never runs", async t => {
@@ -772,4 +777,48 @@ test("recall: a team member reads its own team's members only", async t => {
   const { recallRefusal } = await import("../plugin/agents/server/team-cli.mjs");
   assert.equal(recallRefusal(w.db, w.actor(peers[0]), leadId.slice(0, 8)), null);
   assert.match(recallRefusal(w.db, w.actor("lead-other-0000-0000-000000000099"), peers[0].slice(0, 8))!, /your own team only/);
+});
+
+// ---------------- step 3: a Claude member (02 §4.1) ----------------
+
+test("a Claude Lead and its Claude Peer launch with their own settings, MCP config, new session and pack; a Pi Peer stays a Pi", async t => {
+  const home = mkdtempSync(join(tmpdir(), "hg-claude-home-"));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  writeFileSync(join(home, ".claude.json"), JSON.stringify({ projects: {} }));
+  const prior = process.env.CLAUDE_CONFIG_DIR;
+  process.env.CLAUDE_CONFIG_DIR = home;
+  t.after(() => { if (prior === undefined) delete process.env.CLAUDE_CONFIG_DIR; else process.env.CLAUDE_CONFIG_DIR = prior; });
+  const w = world(t);
+  const lead = await w.run(w.owner, "lead", [], { name: "auth", kind: "claude" });
+  assert.equal(lead.ok, true, lead.output);
+  const leadId = lead.workers[0].id as string;
+  const record = w.store.get(leadId).worker;
+  assert.equal(record.kind, "claude");
+  assert.match(record.agentSession, /^[0-9a-f-]{36}$/);
+  const start = w.herdr.calls.find(c => c[0] === "agent" && c[1] === "start" && c[2] === record.name)!;
+  assert.equal(start[start.indexOf("--kind") + 1], "claude");
+  const args = start.slice(start.indexOf("--") + 1);
+  assert.equal(args[args.indexOf("--session-id") + 1], record.agentSession);
+  assert.equal(args[args.indexOf("--permission-mode") + 1], "dontAsk");
+  const settings = JSON.parse(readFileSync(args[args.indexOf("--settings") + 1], "utf8"));
+  assert.equal(settings.autoMemoryEnabled, false);
+  assert.ok(settings.permissions.allow.includes("Bash"), "a Lead's shell is whole");
+  assert.ok(args.includes("--strict-mcp-config"));
+  assert.ok(existsSync(args[args.indexOf("--append-system-prompt-file") + 1]), "the memory pack is a file");
+  assert.match(readFileSync(args[args.indexOf("--append-system-prompt-file") + 1], "utf8"), /herdgate_<command>/);
+  assert.equal(JSON.parse(readFileSync(join(home, ".claude.json"), "utf8")).projects[record.cwd]?.hasTrustDialogAccepted, true, "its checkout pre-trusted");
+  assert.deepEqual(w.prompts(record.name), [], "no brief, no prompt");
+  const config = loadTeams(w.db, w.state).config;
+  const peer = await w.controlIn(leadId).start("handoff", "implement part", { kind: "claude", team: teamStart(w.actor(leadId), config, { scope: ["src/p/**"] }) });
+  assert.equal(peer.ok, true, JSON.stringify(peer));
+  const peerRecord = w.store.get(peer.workers[0].id).worker;
+  assert.equal(peerRecord.kind, "claude");
+  const peerStart = w.herdr.calls.find(c => c[0] === "agent" && c[1] === "start" && c[2] === peerRecord.name)!;
+  assert.equal(w.prompts(peerRecord.name).length, 1, "the brief was delivered to the Claude pane");
+  assert.equal(peerRecord.request?.proof?.kind, "claude", "proved by Claude's own transcript");
+  const peerSettings = JSON.parse(readFileSync(peerStart[peerStart.indexOf("--settings") + 1], "utf8"));
+  assert.ok(!peerSettings.permissions.allow.includes("Bash") && peerSettings.permissions.deny.includes("Bash(git push:*)"));
+  const pi = await w.controlIn(leadId).start("handoff", "another part", { team: teamStart(w.actor(leadId), config, { scope: ["src/q/**"] }) });
+  assert.equal(w.store.get(pi.workers[0].id).worker.kind, undefined);
+  await assert.rejects(() => w.ownerControl.start("advisor", "x", { kind: "claude" }), /other workers run Pi/);
 });
