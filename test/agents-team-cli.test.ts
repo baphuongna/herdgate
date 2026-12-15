@@ -5,7 +5,8 @@
 // actor that `callerOf` + `actorOf` would produce.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
@@ -121,6 +122,8 @@ function fakeHerdr(cwd: string) {
       if (group === "agent") {
         const agent = s.agents.find((a: Json) => a.name === target);
         if (!agent) throw fail("agent_not_running");
+        // A session's own quit command (Pi /quit, Claude /exit) ends it: Herdr no longer shows an agent in the pane.
+        if (op === "prompt" && (args[3] === "/quit" || args[3] === "/exit")) { s.agents = s.agents.filter((a: Json) => a !== agent); return { agent: structuredClone(agent) }; }
         if (op === "prompt") { agent.agent_status = "working"; agent.state_change_seq++; delete agent.completion_seq; }
         return { agent: structuredClone(agent) };
       }
@@ -187,7 +190,7 @@ function world(t: TestContext, { enabled = true, config = {} as Json, repo = fal
   const actor = (id: string) => actorOf(store.db, { kind: "member", member: id, role: "x", via: "pid", legacyLead: false, chain: [] });
   const prompts = (name: string) => herdr.calls.filter(c => c[0] === "agent" && c[1] === "prompt" && c[2] === name).map(c => c[3]);
   /** The member's Pi answers its latest prompt with `reply`, and Herdr reports it idle. */
-  const answer = (workerId: string, reply: string) => {
+  const answer = (workerId: string, reply: string, usage: Json | null = null) => {
     const w = store.get(workerId).worker;
     const prompt = prompts(w.name).at(-1)!;
     const file = join(sessionDir(state, w.id), `fixture_${w.id}.jsonl`);
@@ -195,7 +198,7 @@ function world(t: TestContext, { enabled = true, config = {} as Json, repo = fal
     const n = rows.length;
     const leaf = rows.at(-1).id ?? null;
     rows.push({ type: "message", id: `u${n}`, parentId: n > 1 ? leaf : null, message: { role: "user", content: prompt } });
-    rows.push({ type: "message", id: `a${n}`, parentId: `u${n}`, message: { role: "assistant", stopReason: "stop", content: [{ type: "text", text: reply }] } });
+    rows.push({ type: "message", id: `a${n}`, parentId: `u${n}`, message: { role: "assistant", stopReason: "stop", ...(usage ? { provider: "fixture", model: "m", usage } : {}), content: [{ type: "text", text: reply }] } });
     writeFileSync(file, rows.map(row => JSON.stringify(row)).join("\n") + "\n");
     const agent = herdr.s.agents.find((a: Json) => a.name === w.name);
     Object.assign(agent, { agent_status: "idle", state_change_seq: agent.state_change_seq + 1, completion_seq: agent.state_change_seq + 1 });
@@ -821,4 +824,243 @@ test("a Claude Lead and its Claude Peer launch with their own settings, MCP conf
   const pi = await w.controlIn(leadId).start("handoff", "another part", { team: teamStart(w.actor(leadId), config, { scope: ["src/q/**"] }) });
   assert.equal(w.store.get(pi.workers[0].id).worker.kind, undefined);
   await assert.rejects(() => w.ownerControl.start("advisor", "x", { kind: "claude" }), /other workers run Pi/);
+});
+
+// ---------------- step 4: session handoff (04 §5) through the controller and the fake Herdr ----------------
+
+/** Pi's models store out of the owner's home: the fixture's model is in none, so the window is Pi's default 200k. */
+function piHome(t: TestContext) {
+  const dir = mkdtempSync(join(tmpdir(), "hg-pi-home-"));
+  const prior = process.env.PI_CODING_AGENT_DIR;
+  process.env.PI_CODING_AGENT_DIR = dir;
+  t.after(() => { if (prior === undefined) delete process.env.PI_CODING_AGENT_DIR; else process.env.PI_CODING_AGENT_DIR = prior; rmSync(dir, { recursive: true, force: true }); });
+}
+const piUsage = (used: number) => ({ input: 1_000, output: 1_000, cacheRead: used - 2_000, cacheWrite: 0, totalTokens: used });
+const handoffRow = (w: ReturnType<typeof world>, member: string) => w.db.prepare("SELECT * FROM session_handoffs WHERE member = ? ORDER BY started_at DESC LIMIT 1").get(member) as Json | undefined;
+
+test("session handoff of a Pi Lead: past 65% the lock holds the Bus, next_steps is asked for, the same pane gets a new session with the package, the first prompt proves it, rows migrate, the queue is delivered, recall reaches the old session", async t => {
+  piHome(t);
+  const w = world(t);
+  const { leadId } = await team(w, 1);
+  const name = "hg-lead-auth";
+  const pane = w.store.get(leadId).worker.paneId;
+  // A turn of the Lead that leaves its context at 70% of 200k.
+  assert.equal((await w.run(w.owner, "steer", [leadId.slice(0, 8), "start with the API"])).ok, true);
+  await w.ownerControl.reconcile();
+  const delivered = w.prompts(name).length;
+  assert.ok(delivered >= 1);
+  w.answer(leadId, "FINDINGS: started", piUsage(140_000));
+  await w.ownerControl.reconcile();
+  // The turn was routed first; then the handoff began, took the lock and asked the old session for next_steps.
+  const handoff = handoffRow(w, leadId)!;
+  assert.equal(handoff.state, "filling");
+  assert.equal(handoff.generation, 1);
+  assert.match(w.prompts(name).at(-1)!, /herdgate handoff[\s\S]*70% full[\s\S]*herdgate agents handoff-fill/);
+  assert.equal(w.db.prepare("SELECT holder FROM locks WHERE name = ?").get(`handoff:${leadId}`)!.holder, handoff.id);
+  // A steer sent now is queued and not delivered while the lock is held.
+  const steer = await w.run(w.owner, "steer", [leadId.slice(0, 8), "after the handoff: billing first"]);
+  // The old session fills its one field and ends its turn.
+  const filled = await w.run(w.actor(leadId), "handoff-fill", ["Merge t-1 after billing lands; rerun unit."]);
+  assert.equal(filled.ok, true, filled.output);
+  assert.equal((await w.run(w.owner, "handoff-fill", ["x"])).ok, false, "only the member itself fills it");
+  w.answer(leadId, "FINDINGS: filled");
+  const prompts = w.prompts(name).length;
+  await w.ownerControl.reconcile();
+  assert.equal(getMessage(w.db, steer.message.msgId)!.state, "queued", "held during the handoff");
+  // The old session quit at its boundary; the new one started in the same pane, same name, the package in its pack.
+  assert.ok(w.herdr.calls.some(c => c[0] === "agent" && c[1] === "prompt" && c[2] === name && c[3] === "/quit"));
+  const starts = w.herdr.calls.filter(c => c[0] === "agent" && c[1] === "start" && c[2] === name);
+  assert.equal(starts.length, 2);
+  assert.equal(starts[1][starts[1].indexOf("--pane") + 1], pane, "the same pane");
+  const record = w.store.get(leadId).worker;
+  assert.equal(record.paneId, pane);
+  const row = handoffRow(w, leadId)!;
+  assert.equal(row.state, "proving");
+  const pack = readFileSync(starts[1][starts[1].indexOf("--append-system-prompt") + 1], "utf8");
+  assert.match(pack, /handoff package · generation 1/);
+  assert.match(pack, /Merge t-1 after billing lands/, "next_steps went with it");
+  const pkg = readFileSync(row.package_path, "utf8");
+  assert.match(pkg, /handoff in_flight/);
+  assert.match(pkg, new RegExp(steer.message.msgId), "the queued steer is in the package");
+  const proof = w.prompts(name).at(-1)!;
+  assert.deepEqual(w.prompts(name).slice(prompts), ["/quit", proof], "the quit, then the proof prompt: nothing else in between");
+  assert.match(proof, new RegExp(`package ${row.package_hash.slice(0, 16)}`), "the first prompt carries the package's hash");
+  // The old conversation was kept for recall; the session directory now holds the new one only.
+  const kept = join(w.state, "pi-generations", leadId, "0");
+  assert.equal(readdirSync(kept).length, 1);
+  // The new session shows the first prompt: proven, migrated, unlocked; the queued steer goes at the next boundary.
+  w.answer(leadId, "FINDINGS: read the package");
+  await w.ownerControl.reconcile();
+  assert.equal(handoffRow(w, leadId)!.state, "done");
+  assert.equal(getMember(w.db, leadId)!.generation, 1);
+  assert.equal(w.db.prepare("SELECT COUNT(*) AS n FROM locks WHERE name = ?").get(`handoff:${leadId}`)!.n, 0);
+  await w.ownerControl.reconcile();
+  assert.match(w.prompts(name).at(-1)!, /after the handoff: billing first/);
+  assert.equal(getMessage(w.db, steer.message.msgId)!.state, "sent");
+  assert.equal(w.store.get(leadId).worker.name, name, "the same member and name");
+  // recall: the old session by its generation, the new one by default.
+  const old = await w.ownerControl.recall(leadId, { mode: "query", text: "started", generation: 0 });
+  assert.equal(old.generation, 0);
+  assert.ok(old.hits?.length || old.matches?.length || JSON.stringify(old).includes("started"), JSON.stringify(old).slice(0, 300));
+  const now = await w.ownerControl.recall(leadId, { mode: "query", text: "read the package" });
+  assert.ok(JSON.stringify(now).includes("read the package"));
+  await assert.rejects(() => w.ownerControl.recall(leadId, { generation: 7 }), /No session of generation 7/);
+});
+
+test("session handoff: a busy member is waited for up to +10% of its window, then interrupted; a blocking ask is waited for the same way", async t => {
+  piHome(t);
+  const w = world(t);
+  const { leadId } = await team(w, 1);
+  const name = "hg-lead-auth";
+  assert.equal((await w.run(w.owner, "steer", [leadId.slice(0, 8), "first"])).ok, true);
+  await w.ownerControl.reconcile();
+  w.answer(leadId, "FINDINGS: one", piUsage(100_000));
+  // At 50% a new turn starts (the Bus delivers), and the member is busy in it.
+  assert.equal((await w.run(w.owner, "steer", [leadId.slice(0, 8), "second"])).ok, true);
+  await w.ownerControl.reconcile();
+  const agent = () => w.herdr.s.agents.find((a: Json) => a.name === name);
+  assert.equal(agent().agent_status, "working");
+  // Its transcript grows to 70% while it works: the handoff begins, waits, never interrupts.
+  const file = join(sessionDir(w.state, leadId), `fixture_${leadId}.jsonl`);
+  const grow = (used: number) => writeFileSync(file, readFileSync(file, "utf8") + JSON.stringify({ type: "message", id: `g${used}`, message: { role: "assistant", stopReason: "toolUse", provider: "fixture", model: "m", usage: piUsage(used), content: [] } }) + "\n");
+  grow(140_000);
+  await w.ownerControl.reconcile();
+  assert.equal(handoffRow(w, leadId)!.state, "waiting");
+  assert.ok(!w.herdr.calls.some(c => c[1] === "send-keys" && c[2] === name), "no interrupt under 75%");
+  await w.ownerControl.reconcile();
+  assert.equal(handoffRow(w, leadId)!.state, "waiting");
+  // Past 75%: interrupted once.
+  grow(152_000);
+  await w.ownerControl.reconcile();
+  const keys = w.herdr.calls.filter(c => c[0] === "agent" && c[1] === "send-keys" && c[2] === name);
+  assert.equal(keys.length, 1);
+  assert.deepEqual(keys[0].slice(3), ["esc"]);
+  assert.ok(handoffRow(w, leadId)!.interrupted_at);
+  await w.ownerControl.reconcile();
+  assert.equal(w.herdr.calls.filter(c => c[0] === "agent" && c[1] === "send-keys" && c[2] === name).length, 1, "interrupted once, not every pass");
+  // At the boundary it goes on: next_steps is asked for.
+  Object.assign(agent(), { agent_status: "idle", state_change_seq: agent().state_change_seq + 1, completion_seq: agent().state_change_seq + 1 });
+  await w.ownerControl.reconcile();
+  assert.equal(handoffRow(w, leadId)!.state, "filling");
+
+  // A blocking ask of an idle member: waited for, not interrupted, while under 75%.
+  const v = world(t);
+  const lead2 = (await v.run(v.owner, "lead", [], { name: "a" })).workers[0].id as string;
+  assert.equal((await v.run(v.owner, "steer", [lead2.slice(0, 8), "go"])).ok, true);
+  await v.ownerControl.reconcile();
+  v.answer(lead2, "FINDINGS: go", piUsage(140_000));
+  const ask = await v.run(v.actor(lead2), "ask", ["owner", "may I?"], { "no-wait": true });
+  v.db.prepare("UPDATE messages SET blocking_until = ? WHERE msg_id = ?").run(Date.now() + 60_000, ask.message?.msgId ?? ask.msgId);
+  await v.ownerControl.reconcile();
+  assert.equal(handoffRow(v, lead2)!.state, "waiting", "its ask --wait is still running");
+  v.db.prepare("UPDATE messages SET blocking_until = NULL WHERE msg_id = ?").run(ask.message?.msgId ?? ask.msgId);
+  await v.ownerControl.reconcile();
+  assert.equal(handoffRow(v, lead2)!.state, "filling", "the pending ask migrates; it does not hold the handoff");
+});
+
+test("session handoff: next_steps not given in 2 minutes goes on without it (fail-open); no proof in 5 minutes relaunches once, then the member is paused and the owner alerted", async t => {
+  piHome(t);
+  const w = world(t);
+  const { leadId } = await team(w, 1);
+  const name = "hg-lead-auth";
+  assert.equal((await w.run(w.owner, "steer", [leadId.slice(0, 8), "go"])).ok, true);
+  await w.ownerControl.reconcile();
+  w.answer(leadId, "FINDINGS: go", piUsage(140_000));
+  await w.ownerControl.reconcile();
+  const id = handoffRow(w, leadId)!.id;
+  // The fill turn never ends; 2 minutes pass: the turn is interrupted, then the handoff goes on with next_steps empty.
+  w.db.prepare("UPDATE session_handoffs SET fill_asked_at = fill_asked_at - 121000 WHERE id = ?").run(id);
+  await w.ownerControl.reconcile();
+  assert.equal(w.herdr.calls.filter(c => c[1] === "send-keys" && c[2] === name).length, 1);
+  const agent = () => w.herdr.s.agents.find((a: Json) => a.name === name);
+  Object.assign(agent(), { agent_status: "idle", state_change_seq: agent().state_change_seq + 1, completion_seq: agent().state_change_seq + 1 });
+  await w.ownerControl.reconcile();
+  const launched = handoffRow(w, leadId)!;
+  assert.equal(launched.state, "proving");
+  assert.match(readFileSync(launched.package_path, "utf8"), /not filled/);
+  // No proof in 5 minutes: relaunched once in the same pane.
+  w.db.prepare("UPDATE session_handoffs SET prompt_at = prompt_at - 301000 WHERE id = ?").run(id);
+  await w.ownerControl.reconcile();
+  const retried = handoffRow(w, leadId)!;
+  assert.equal(retried.attempts, 2, JSON.stringify(retried));
+  assert.equal(retried.state, "proving");
+  assert.equal(w.herdr.calls.filter(c => c[0] === "agent" && c[1] === "start" && c[2] === name).length, 3);
+  // Still none: paused, the owner told, the lock gone; nothing is delivered to it.
+  w.db.prepare("UPDATE session_handoffs SET prompt_at = prompt_at - 301000 WHERE id = ?").run(id);
+  await w.ownerControl.reconcile();
+  assert.equal(handoffRow(w, leadId)!.state, "paused");
+  assert.equal(getMember(w.db, leadId)!.paused, true);
+  const told = (await w.run(w.owner, "messages", [])).output as string;
+  assert.match(JSON.stringify(w.db.prepare("SELECT body FROM messages WHERE to_member = 'owner'").all()), /not proven, twice/, told);
+  assert.equal(w.db.prepare("SELECT COUNT(*) AS n FROM locks WHERE name = ?").get(`handoff:${leadId}`)!.n, 0);
+});
+
+test("session handoff: a Peer started with --keep is handed off like a Lead; a task Peer never is", async t => {
+  piHome(t);
+  const w = world(t);
+  const { leadId, peers } = await team(w, 1);
+  const config = loadTeams(w.db, w.state).config;
+  const kept = await w.controlIn(leadId).start("advisor", "watch the API", { keep: true, team: teamStart(w.actor(leadId), config, { scope: ["src/api/**"] }) });
+  assert.equal(kept.ok, true, JSON.stringify(kept));
+  const keptId = kept.workers[0].id as string;
+  assert.equal(w.store.get(keptId).worker.keepRequested, true);
+  w.answer(keptId, "FINDINGS: watching", piUsage(150_000));
+  w.answer(peers[0], "FINDINGS: working", piUsage(150_000));
+  await w.ownerControl.reconcile();
+  assert.equal(handoffRow(w, keptId)!.state, "filling");
+  assert.equal(handoffRow(w, peers[0]), undefined, "a task Peer ends with its task");
+});
+
+test("session handoff of a Claude Lead: /exit, a new --session-id in the same pane, the first prompt proven in the new transcript; recall --generation 0 reads the old session", async t => {
+  const home = mkdtempSync(join(tmpdir(), "hg-claude-home-"));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  writeFileSync(join(home, ".claude.json"), JSON.stringify({ projects: {} }));
+  const prior = process.env.CLAUDE_CONFIG_DIR;
+  process.env.CLAUDE_CONFIG_DIR = home;
+  t.after(() => { if (prior === undefined) delete process.env.CLAUDE_CONFIG_DIR; else process.env.CLAUDE_CONFIG_DIR = prior; });
+  const w = world(t);
+  const lead = await w.run(w.owner, "lead", [], { name: "auth", kind: "claude" });
+  assert.equal(lead.ok, true, lead.output);
+  const leadId = lead.workers[0].id as string;
+  const name = "hg-lead-auth";
+  const first = w.store.get(leadId).worker;
+  const transcript = (session: string) => {
+    const dir = join(home, "projects", first.cwd.replace(/[^a-zA-Z0-9]/g, "-"));
+    mkdirSync(dir, { recursive: true });
+    return join(dir, `${session}.jsonl`);
+  };
+  /** Claude answers the latest prompt in its current session; `used` tokens of a 200k window. */
+  const claudeAnswer = (reply: string, used = 1_000) => {
+    const session = w.store.get(leadId).worker.agentSession;
+    const path = transcript(session);
+    const rows = [{ type: "user", uuid: randomUUID(), promptId: randomUUID(), sessionId: session, message: { role: "user", content: w.prompts(name).at(-1) } },
+      { type: "assistant", uuid: randomUUID(), sessionId: session, message: { id: randomUUID(), role: "assistant", model: "claude-haiku-5-5", stop_reason: "end_turn",
+        content: [{ type: "text", text: reply }], usage: { input_tokens: 10, cache_read_input_tokens: used - 40, cache_creation_input_tokens: 0, output_tokens: 30 } } }];
+    writeFileSync(path, (existsSync(path) ? readFileSync(path, "utf8") : "") + rows.map(r => JSON.stringify(r)).join("\n") + "\n");
+    const agent = w.herdr.s.agents.find((a: Json) => a.name === name);
+    Object.assign(agent, { agent_status: "idle", state_change_seq: agent.state_change_seq + 1, completion_seq: agent.state_change_seq + 1 });
+  };
+  assert.equal((await w.run(w.owner, "steer", [leadId.slice(0, 8), "start"])).ok, true);
+  await w.ownerControl.reconcile();
+  claudeAnswer("FINDINGS: started on the old session", 140_000);
+  await w.ownerControl.reconcile();
+  assert.equal(handoffRow(w, leadId)!.state, "filling");
+  assert.equal((await w.run(w.actor(leadId), "handoff-fill", ["continue with the API"])).ok, true);
+  claudeAnswer("FINDINGS: filled", 141_000);
+  await w.ownerControl.reconcile();
+  assert.ok(w.herdr.calls.some(c => c[0] === "agent" && c[1] === "prompt" && c[2] === name && c[3] === "/exit"), "Claude's own /exit");
+  const second = w.store.get(leadId).worker;
+  assert.notEqual(second.agentSession, first.agentSession, "a new session, never --resume");
+  assert.equal(second.paneId, first.paneId);
+  const start = w.herdr.calls.filter(c => c[0] === "agent" && c[1] === "start" && c[2] === name).at(-1)!;
+  assert.equal(start[start.indexOf("--session-id") + 1], second.agentSession);
+  assert.match(readFileSync(start[start.indexOf("--append-system-prompt-file") + 1], "utf8"), /continue with the API/);
+  assert.equal(handoffRow(w, leadId)!.state, "proving");
+  claudeAnswer("FINDINGS: package read");
+  await w.ownerControl.reconcile();
+  assert.equal(handoffRow(w, leadId)!.state, "done");
+  const generations = w.db.prepare("SELECT generation, session FROM member_generations WHERE member = ? ORDER BY generation").all(leadId) as Json[];
+  assert.deepEqual(generations.map(g => [g.generation, g.session]), [[0, first.agentSession], [1, second.agentSession]]);
+  const old = await w.ownerControl.recall(leadId, { mode: "query", text: "old session", generation: 0 });
+  assert.ok(JSON.stringify(old).includes("started on the old session"));
 });

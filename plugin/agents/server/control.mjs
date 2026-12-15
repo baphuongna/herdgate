@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { closeSync, constants, existsSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { closeSync, constants, existsSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, resolve as resolvePath } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { freemem } from "node:os";
@@ -25,6 +25,7 @@ import { claudeRole, ensureTrusted, prepareClaudeMember } from "./claude-member.
 import { TOOLS as TEAM_TOOLS } from "./herdgate-mcp.mjs";
 const TEAM_TOOL_NAMES = Object.keys(TEAM_TOOLS);
 import { recordLaunchProcess } from "./identity.mjs";
+import { beginHandoff, blockingAsk, buildPackage, contextRatio, getHandoff, HANDOFF, handoffDecision, handsOff, migrateHandoff, openHandoff, proofPrompt, proofTimedOut, recordGeneration, generationRow, renewHandoffLock, savePackage, setHandoff } from "./session-handoff.mjs";
 import { charterOfTeam, getMember, getTask, getTurn, taskOfMember, memberByName, membersOf, putMember, putTask, raiseEvent, recordArtifact, retireMember, setMemberGit, setPaused, tasksOf, updateTask } from "./tables.mjs";
 import { loadTeams, OWNER } from "./teams-config.mjs";
 import { alert, claim, deliveryText, nextDelivery, prove, routeTurn, sweepTimers, unproveAfterInterrupt } from "./bus.mjs";
@@ -672,7 +673,7 @@ function freshRoot(snapshot, id, tab, root) {
     && !snapshot.panes.some(p => p.tab_id === tab.tab_id || p.pane_id === root.pane_id || p.terminal_id === root.terminal_id);
 }
 
-export function controller(herdr, store, dirs, selection, { scope, runner } = {}) {
+export function controller(herdr, store, dirs, selection, { scope, runner, sleep = delay } = {}) {
   const dbRows = () => store.rows().sort((a, b) => b.worker.createdAt - a.worker.createdAt || a.worker.role.localeCompare(b.worker.role));
   let settings;
   const config = () => (settings ??= loadConfig(dirs.config));
@@ -1326,7 +1327,7 @@ export function controller(herdr, store, dirs, selection, { scope, runner } = {}
         ...(team && options.kind && options.kind !== "pi" ? { kind: options.kind } : {}),
         ...(teamGit?.task ? { teamTask: { lead: team.lead.id, task: teamGit.task } } : {}),
         parent: { paneId: target.pane, terminalId: target.terminal, workspaceId: target.id, tabId: target.tab },
-        ...(branch ? { branch } : {}), ...(from ? { takesOver: { id: from.id, name: from.name, at: Date.now() } } : {}), ...(options.keep || team ? { keep: true } : {}), profile: { ...(cfg.profiles[role] ?? cfg.profiles.handoff), ...(options.model ? { model: options.model } : {}), ...(options.thinking ? { thinking: options.thinking } : {}) }, status: "planned", request: null, log: [] };
+        ...(branch ? { branch } : {}), ...(from ? { takesOver: { id: from.id, name: from.name, at: Date.now() } } : {}), ...(options.keep || team ? { keep: true } : {}), ...(team?.lead && options.keep ? { keepRequested: true } : {}), profile: { ...(cfg.profiles[role] ?? cfg.profiles.handoff), ...(options.model ? { model: options.model } : {}), ...(options.thinking ? { thinking: options.thinking } : {}) }, status: "planned", request: null, log: [] };
     });
     let reattached = null;
     const run = async (view, plan) => {
@@ -2085,14 +2086,14 @@ export function controller(herdr, store, dirs, selection, { scope, runner } = {}
    * relaunched Lead its handoff (L, tasks, Peers, questions). A pack that cannot be built is logged and
    * the member launches without one.
    */
-  async function packFor(worker, brief) {
+  async function packFor(worker, brief, { handoff: given = null } = {}) {
     const member = getMember(store.db, worker.id);
     if (!member) return null;
     try {
       const charter = charterOfTeam(store.db, member.team);
       const role = member.role === "lead" ? "lead" : "peer";
       const scratch = role === "peer" ? scratchDir(dirs.state, member.member, { create: true }) : null;
-      const handoff = role === "lead" && db_().prepare("SELECT 1 FROM team_members WHERE successor = ?").get(member.member) ? handoffItems(store.db, member.member) : null;
+      const handoff = given ?? (role === "lead" && db_().prepare("SELECT 1 FROM team_members WHERE successor = ?").get(member.member) ? handoffItems(store.db, member.member) : null);
       const task = brief ?? (role === "lead" && charter ? `Lead workstream ${member.team} to its charter's done_when: ${charter.charter.done_when.join("; ")}` : null);
       const base = worker.worktree?.commit ?? null;
       // A Claude member reaches the same commands as MCP tools (herdgate-mcp.mjs), its read-only roles having no shell.
@@ -2208,7 +2209,9 @@ export function controller(herdr, store, dirs, selection, { scope, runner } = {}
       if (only && member.member !== only) continue;
       const request = row.worker.request;
       const turn = request?.id ? getTurn(db, request.id) : null;
-      if (turn && turn.state !== "open") {
+      if (turn && turn.state !== "open" && request.handoff) {
+        // A handoff's own turn (the next_steps prompt, the new session's first prompt) is herdgate's, never routed.
+      } else if (turn && turn.state !== "open") {
         const result = request.result ?? request.delivery?.result;
         const routed = routeTurn(db, { turn, reply: result?.reply ?? "", reportPath: request.reportPath ?? null, config });
         if (routed) {
@@ -2255,10 +2258,221 @@ export function controller(herdr, store, dirs, selection, { scope, runner } = {}
         done.delivered.push(...sent);
       } catch { /* held by another operation; the next pass rechecks */ }
     }
+    // Session handoffs (04 §5), after this pass's turns are routed: a handoff holds its member's lock,
+    // so from the next pass on nothing is delivered to it until the new session proves its package.
+    if (!only) done.handoffs = await teamHandoffs();
     if (done.gates?.length) await kickRunner();
     // Urgent results a Lead leaves unanswered go one level up (02 §5); released tasks start (03 §4.2).
     try { done.escalated = escalateUrgent(db, { config }); } catch { /* the next pass rechecks */ }
     return done;
+  }
+
+  // ---- session handoff (herdgate-teams 04 §5, step 4): a Lead or a --keep Peer moved to a new session in its own pane ----
+
+  const pct = use => { const r = contextRatio(use); return r === null ? "?" : `${Math.round(r * 100)}%`; };
+  const handoffLog = (worker, save, entry) => { worker.log = noted(worker, { at: Date.now(), kind: "handoff", ...entry }); save(worker); };
+
+  /** The worktrees whose status and HEAD go in the package: the member's own, and a Lead's Peers'. */
+  async function handoffGit(worker, member) {
+    const paths = [memberCheckout(worker) ?? (worker.role === "lead" ? worker.cwd : null)];
+    if (member.role === "lead") for (const peer of membersOf(store.db, { owner: member.member, role: "peer" }).filter(p => p.state !== "retired")) paths.push(memberCheckout(store.get(peer.member)?.worker ?? {}));
+    const out = [];
+    for (const path of [...new Set(paths.filter(Boolean))]) {
+      if (!existsSync(path)) continue;
+      const head = (await treeQuery(path, ["rev-parse", "HEAD"]))?.trim() ?? null;
+      const branch = (await treeQuery(path, ["rev-parse", "--abbrev-ref", "HEAD"]))?.trim() ?? null;
+      const status = await treeQuery(path, ["status", "--short"], 1024 * 1024);
+      if (head || status !== null) out.push({ path, head: TREE_SHA.test(head ?? "") ? head : null, branch, status: status ?? "" });
+    }
+    return out;
+  }
+
+  /** Wait until Herdr no longer shows the member's agent in its pane (its session ended). */
+  async function agentLeft(worker, paneId, tries = 20) {
+    for (let i = 0; i < tries; i++) {
+      const snapshot = await herdr.snapshot();
+      if (!snapshot.agents.some(a => a.pane_id === paneId && (a.name === worker.name || a.terminal_id === worker.terminalId))) return true;
+      await sleep(250);
+    }
+    return false;
+  }
+
+  /**
+   * End the member's current session in its pane and start the next one there (04 §5.4): the old one is
+   * snapshotted and asked to quit at its turn boundary; its conversation is kept for `recall --generation`
+   * (a Pi's file moves out of the session directory, so the new Pi starts a new one under the same id);
+   * the package is written and named in the new pack; the agent starts in the same pane, under the same
+   * name, with a new session; its first prompt carries the package's hash. Throws with the reason.
+   */
+  async function relaunchForHandoff(handoffId) {
+    const db = store.db;
+    const handoff = getHandoff(db, handoffId);
+    return store.control(handoff.member, async (worker, save) => {
+      const member = getMember(db, worker.id);
+      const driver = driverOf(worker);
+      const snapshot = await herdr.snapshot();
+      const seen = observe(worker, snapshot, dirs.state, { checkpoint });
+      save(seen.worker);
+      const current = seen.worker;
+      const pane = seen.pane;
+      if (!pane) throw new Error("The member's pane is gone");
+      const first = (handoff.attempts ?? 0) === 0;
+      if (seen.agent && !ready(seen.agent)) {
+        // The first launch runs only at a boundary. A retry replaces a new session that never showed its
+        // proof prompt: it is stopped where it is (interrupt, then its quit command).
+        if (first) throw new Error("The member is not at a turn boundary");
+        try { await driver.interrupt(herdr, current); } catch { /* the quit below decides */ }
+      }
+      // The old session's last state, snapshotted before it stops (02 §7.2).
+      const checkout = memberCheckout(current);
+      const taken = checkout ? await snapshotAt(checkout, current.id, `before session handoff to generation ${handoff.generation}`) : null;
+      if (seen.agent) {
+        await herdr.json(["agent", "prompt", current.name, driver.quitCommand], 9_000);
+        if (!await agentLeft(current, pane.pane_id)) throw new Error(`The old session did not end after ${driver.quitCommand}`);
+      }
+      // The old conversation, kept for recall: a Pi's file leaves the session directory (the new Pi keeps the id).
+      let transcript = transcriptOf(current);
+      if (driver.kind === "pi" && transcript) {
+        const dir = join(dirs.state, "pi-generations", current.id, first ? String(handoff.generation - 1) : `${handoff.generation}.attempt${handoff.attempts}`);
+        mkdirSync(dir, { recursive: true, mode: 0o700 });
+        const kept = join(dir, basename(transcript));
+        renameSync(transcript, kept);
+        transcript = kept;
+      }
+      if (first) recordGeneration(db, { member: current.id, generation: handoff.generation - 1, kind: driver.kind, session: driver.kind === "claude" ? current.agentSession ?? null : current.id, transcript, now: Date.now() });
+      // The package: every item from the registry, the agent's next_steps if it gave them.
+      const fresh = getHandoff(db, handoffId);
+      let snapshots = [];
+      try { snapshots = checkout ? (await listSnapshots(checkout, current.id)).slice(-5).reverse() : []; } catch { /* none readable */ }
+      const pack = buildPackage(db, { member: current.id, generation: handoff.generation, git: await handoffGit(current, member), snapshots: snapshots.length ? snapshots : taken?.seq ? [taken] : [], nextSteps: fresh.nextSteps });
+      const packagePath = savePackage(dirs.state, current.id, handoff.generation, pack);
+      setHandoff(db, handoffId, { state: "launching", packagePath, packageHash: pack.hash });
+      // The new session: same pane, same name, a new session id; the pack carries the package.
+      const pointer = { label: ["handoff package", `generation ${handoff.generation}`, `hash ${pack.hash.slice(0, 16)}`], text: `The full package is ${packagePath}; read it if an item below was cut.` };
+      const appendSystemPrompt = await packFor(current, null, { handoff: [pointer, ...pack.items] });
+      const claude = driver.kind === "claude" ? { ...prepareClaudeMember({ state: dirs.state, member: current.id, role: claudeRole(current), testCommands: teams().test_commands }), role: claudeRole(current), testCommands: teams().test_commands } : {};
+      const { model, thinking } = current.profile;
+      const dir = sessionDir(dirs.state, current.id);
+      mkdirSync(dir, { recursive: true, mode: 0o700 });
+      const { args, sessionId } = driver.launch({ id: current.id, sessionDir: dir, session: null, model, thinking, readOnly: current.role !== "handoff" && current.role !== "lead", appendSystemPrompt, teamTools: TEAM_TOOL_NAMES, ...claude });
+      if (driver.kind === "claude") current.agentSession = sessionId;
+      current.status = "starting";
+      save(current);
+      const { agent } = await herdr.json(["agent", "start", current.name, "--kind", driver.kind, "--pane", pane.pane_id, "--timeout", String(START_MS), "--", ...args], START_MS + 4000);
+      if (agent?.terminal_id !== current.terminalId || !driver.identifies(agent, current, dirs.state)) throw new Error("Herdr did not confirm the new session owns the member's pane");
+      await recordLaunchProcess(herdr, db, current, pane.pane_id, driver.kind);
+      current.status = STATES.has(agent.agent_status) ? agent.agent_status : "unknown";
+      current.generation = handoff.generation;
+      handoffLog(current, save, { phase: "launched", generation: handoff.generation, hash: pack.hash.slice(0, 16), attempt: (handoff.attempts ?? 0) + 1 });
+      // The first prompt: the package's hash, proven like any prompt (in the new session's own transcript).
+      const text = proofPrompt({ ...handoff, packageHash: pack.hash, packagePath }, member.name ?? current.name);
+      const ok = await dispatch(current, save, agent, text, { session: null, brief: text, replace: true });
+      if (current.request) { current.request.handoff = { id: handoffId, phase: "proof", generation: handoff.generation }; save(current); }
+      const now = Date.now();
+      setHandoff(db, handoffId, { from: "launching", state: "proving", launchedAt: now, promptAt: now, attempts: (handoff.attempts ?? 0) + 1, now });
+      if (!ok) throw new Error(current.error ?? "The first prompt was not delivered");
+      return { ok: true, generation: handoff.generation, hash: pack.hash };
+    });
+  }
+
+  /**
+   * One member's handoff, one step a pass (04 §5): the trigger at 65% (idle, no blocking ask), the wait
+   * while busy and the interrupt past 75%, the next_steps prompt and its 2 minutes, the relaunch, the
+   * proof (5 minutes, one retry, then paused and the owner told), and the migration once proven.
+   */
+  async function stepHandoff(row, member) {
+    const db = store.db;
+    let handoff = openHandoff(db, member.member);
+    const driver = driverOf(row.worker);
+    if (!handoff) {
+      if (!handsOff(member, row.worker) || member.paused || member.state !== "active") return null;
+      const use = driver.contextUse(dirs.state, row.worker);
+      if (handoffDecision({ use }) === "none") return null;
+      handoff = beginHandoff(db, { member: member.member, use });
+      if (!handoff) return null;
+    }
+    renewHandoffLock(db, handoff);
+    const now = Date.now();
+    if (handoff.state === "proving") {
+      const worker = store.get(member.member)?.worker;
+      const request = worker?.request;
+      const progress = {};
+      if (request?.handoff?.id === handoff.id && request.proof) { try { driverOf(worker).outcome(dirs.state, worker, request.proof, progress); } catch { /* unreadable: the timer decides */ } }
+      if (progress.promptRecorded || ["reply", "response_limit"].includes(request?.result?.status)) {
+        const moved = migrateHandoff(db, handoff, { kind: driver.kind, session: driver.kind === "claude" ? worker.agentSession ?? null : worker.id, transcript: transcriptOf(worker) });
+        return { member: member.member, step: "proven", ...moved };
+      }
+      const timed = proofTimedOut(db, handoff, { now });
+      if (timed === "retry") {
+        setHandoff(db, handoff.id, { from: "proving", state: "launching", note: "no proof within 5 min: relaunched once" });
+        try { await relaunchForHandoff(handoff.id); } catch (error) { setHandoff(db, handoff.id, { note: `retry failed: ${diagnostic(error)}` }); }
+        return { member: member.member, step: "retried" };
+      }
+      return { member: member.member, step: timed };
+    }
+    // Waiting, filling or launching: the member's state now.
+    const seen = await store.control(member.member, async (worker, save) => {
+      const snapshot = await herdr.snapshot();
+      const observed = observe(worker, snapshot, dirs.state, { checkpoint });
+      save(observed.worker);
+      return { busy: !ready(observed.agent) || PENDING.has(observed.worker.request?.phase), pane: Boolean(observed.pane), agent: observed.agent, worker: observed.worker };
+    }).catch(() => null);
+    if (!seen) return { member: member.member, step: "held" };
+    if (!seen.pane) return { member: member.member, step: "no_pane" };
+    const blocking = Boolean(blockingAsk(db, member.member, now));
+    if (handoff.state === "waiting") {
+      if (seen.busy || blocking) {
+        const decision = handoffDecision({ use: driver.contextUse(dirs.state, seen.worker), busy: true });
+        if (decision === "interrupt" && !handoff.interruptedAt) {
+          // Past 75%: the turn boundary is made (04 §5.1); what was sent and not proven stays unproven.
+          try { await driver.interrupt(herdr, seen.worker); } catch { /* the next pass sees */ }
+          unproveAfterInterrupt(db, member.member);
+          setHandoff(db, handoff.id, { interruptedAt: now });
+          return { member: member.member, step: "interrupted" };
+        }
+        return { member: member.member, step: "wait" };
+      }
+      // Idle: ask the old session for its one field.
+      const asked = await store.control(member.member, async (worker, save) => {
+        const text = `[herdgate handoff · ${member.name ?? worker.name} · to generation ${handoff.generation}]\nYour context is ${pct(handoff.trigger)} full. herdgate moves you to a new session now, in this pane, under your name; every task, message, question, lock and approval goes with you, written by code. Write only what your next session should do first, at most ${HANDOFF.nextStepsMax} characters:\nherdgate agents handoff-fill "<next steps>"   (or the herdgate_handoff_fill tool)\nDo nothing else in this turn. Without it in ${HANDOFF.fillMs / 60_000} minutes the handoff goes on without it.`;
+        const ok = await dispatch(worker, save, seen.agent, text, { session: null, brief: text, replace: true });
+        if (worker.request) { worker.request.handoff = { id: handoff.id, phase: "fill", generation: handoff.generation }; save(worker); }
+        return ok;
+      }).catch(() => false);
+      setHandoff(db, handoff.id, { from: "waiting", state: "filling", fillAskedAt: now, ...(asked ? {} : { note: "next_steps prompt not delivered" }) });
+      return { member: member.member, step: "fill" };
+    }
+    if (handoff.state === "filling") {
+      const waited = now - (handoff.fillAskedAt ?? now);
+      if (!handoff.filledAt && waited < HANDOFF.fillMs) return { member: member.member, step: "filling" };
+      if (seen.busy) {
+        if (waited < HANDOFF.fillMs) return { member: member.member, step: "filling" };
+        // Fail-open (04 §5.3): the field stays empty, the turn is ended.
+        if (!handoff.interruptedAt || handoff.interruptedAt < (handoff.fillAskedAt ?? 0)) {
+          try { await driver.interrupt(herdr, seen.worker); } catch { /* the next pass sees */ }
+          setHandoff(db, handoff.id, { interruptedAt: now });
+        }
+        return { member: member.member, step: "interrupted" };
+      }
+    }
+    try {
+      const launched = await relaunchForHandoff(handoff.id);
+      return { member: member.member, step: "launched", ...launched };
+    } catch (error) {
+      setHandoff(db, handoff.id, { note: diagnostic(error) });
+      return { member: member.member, step: "launch_failed", error: diagnostic(error) };
+    }
+  }
+
+  /** Every handoff step of this pass; one failing member never stops the others. */
+  async function teamHandoffs() {
+    const steps = [];
+    for (const { row, member } of teamRows()) {
+      if (row.token) continue;
+      try { const step = await stepHandoff(row, member); if (step) steps.push(step); }
+      catch (error) { steps.push({ member: member.member, step: "error", error: diagnostic(error) }); }
+    }
+    return steps;
   }
 
   /** `control interrupt|stop` on a team member (03 §3.5). Authorization is the caller's (team.mjs). */
@@ -2404,11 +2618,17 @@ export function controller(herdr, store, dirs, selection, { scope, runner } = {}
   async function recall(ref, options = {}) {
     const row = resolve(ref);
     const [worker] = (await refresh([row])).workers;
-    const path = transcriptOf(row.worker);
+    // `--generation <n>` (04 §5.5): a team member's earlier session, kept when it was handed off.
+    const generation = options.generation === undefined || options.generation === null ? null : Number(options.generation);
+    if (generation !== null && (!Number.isSafeInteger(generation) || generation < 0)) throw new Error("Give --generation as a whole number (0 is the member's first session)");
+    const current = generation === null || generation === (getMember(store.db, row.id)?.generation ?? 0);
+    const kept = current ? null : generationRow(store.db, row.id, generation);
+    if (!current && !kept?.transcript) throw new Error(`No session of generation ${generation} is kept for this member`);
+    const path = current ? transcriptOf(row.worker) : kept.transcript;
     if (!path) throw new Error("No saved conversation for this worker yet; nothing to recall");
     const entries = driverOf(row.worker).entries(path);
     const { mode = "touched" } = options;
-    const base = { worker, mode, entryCount: entries.length };
+    const base = { worker, mode, entryCount: entries.length, ...(generation !== null ? { generation } : {}) };
     if (mode === "touched") return { ...base, ...touchedFiles(entries) };
     if (mode === "range") return { ...base, ...rangeOf(entries, options.from, options.to, options.page) };
     if (mode === "expand") return { ...base, ...expandOf(entries, options.ids) };

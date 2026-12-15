@@ -13,11 +13,12 @@ import { addNote, clean, contradictLesson, dropLessonsOf, dropNote, lessonHash, 
 import { boardOf, boardText, withGit } from "./team-board.mjs";
 import { moveLesson } from "./tables.mjs";
 import { sealStore } from "./memory.mjs";
+import { fillNextSteps } from "./session-handoff.mjs";
 import { workstreamGate } from "./team-flow.mjs";
 import { branchesOf, commitOf } from "./team-git.mjs";
 import { getKey, loadTeams, OWNER, saveTeams, setKey } from "./teams-config.mjs";
 
-export const TEAM_COMMANDS = new Set(["team", "note", "lesson", "lessons", "contradicts", "search", "charter", "tasks", "integrate", "merge-main", "lead", "ask", "answer", "inform", "alert", "steer", "control", "decision", "resolve", "config", "approvals", "approve", "reject", "messages"]);
+export const TEAM_COMMANDS = new Set(["team", "note", "lesson", "lessons", "contradicts", "search", "charter", "tasks", "integrate", "merge-main", "lead", "ask", "answer", "inform", "alert", "steer", "control", "decision", "resolve", "config", "approvals", "approve", "reject", "messages", "handoff-fill"]);
 /** Commands that work with teams off: the switch itself, and the owner's confirmations. */
 const ALWAYS = new Set(["config", "approvals", "approve", "reject"]);
 const CONTROL_ACTIONS = new Set(["pause", "resume", "interrupt", "stop"]);
@@ -25,7 +26,7 @@ const MSG_ID = /^[0-9a-f]{12}$/;
 
 export const TEAM_USAGE = `Teams (herdgate-teams; off unless teams.json enabled is true):
   charter --name <team> <text | @file | ->   Store a workstream's charter (owner only): frontmatter goal, scope, out_of_scope, done_when, test [, shared, after, critical, budget, base]
-  lead --name <n> [--charter <id>] [--kind pi] [brief | @file | -]   Start the team's Lead from its charter (owner only): a long-lived Pi on team/<n>/work
+  lead --name <n> [--charter <id>] [--kind pi|claude] [brief | @file | -]   Start the team's Lead from its charter (owner only): a long-lived agent on team/<n>/work
   handoff --task <t> --scope <glob> [--contracts <path>] [--after <t>] [--test <name>] "<brief>"   (a Lead) a Peer's task, its branch from team/<lead>/int
   verdict <member> accept|reject [--reason "<why>"] [--override "<why>"]   (its owner) accept merges a Peer's task into int and retires it; a Lead's runs the workstream gate
   tasks [<lead>]                      A Lead's tasks: state, branch, gate
@@ -47,7 +48,8 @@ export const TEAM_USAGE = `Teams (herdgate-teams; off unless teams.json enabled 
   lessons [list|show <id>|keep <id>|propose <id>|drop <id>|approve <id>|retire <id>]
                                       Lessons: the Lead triages its Peers'; approve into the project is the owner's, confirmed
   contradicts <lesson> --evidence <file:line|commit>   The repository disagrees with a lesson (3 a day): it is demoted
-  search <words>                      Decisions, lessons, notes and messages you may read`;
+  search <words>                      Decisions, lessons, notes and messages you may read
+  handoff-fill "<next steps>"         (a member being handed off to a new session) the one field you write: what your next session does first, at most 600 characters`;
 
 const fail = (message, extra = {}) => ({ ok: false, error: message, output: message, ...extra });
 /** An approval by its full ID or a unique prefix of at least 8 characters. */
@@ -275,6 +277,14 @@ async function execute(command, positionals, options, ctx) {
     if (["rejected", "cancelled", "superseded"].includes(question.state)) return fail(`Question ${id} is ${question.state}`);
     const answer = answerQuestion(db, { question, from: actor, body: text, config, now });
     return answer ? { ok: true, answer, output: `answered ${id}: ${answer.msgId} ${answer.state}` } : fail("The asker no longer exists");
+  }
+  if (command === "handoff-fill") {
+    // 04 §5.3: the agent's only field of its handoff package; everything else is code's.
+    if (actor.kind !== "lead" && actor.kind !== "peer") return fail("Refused: only a team member being handed off fills its next_steps");
+    try {
+      const filled = fillNextSteps(db, { member: actor.id, text: positionals.join(" "), now });
+      return { ok: true, handoff: filled.id, generation: filled.generation, output: `next_steps taken for generation ${filled.generation} (${filled.nextSteps.length} characters); stop here, the handoff goes on` };
+    } catch (error) { return fail(error.message); }
   }
   if (command === "resolve") {
     const [turnId, ...words] = positionals;

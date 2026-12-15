@@ -62,6 +62,8 @@ export const TOOLS = {
   herdgate_contradicts: { description: "The repository disagrees with a lesson (3 a day): it is demoted.",
     inputSchema: obj({ lesson: str("The lesson ID (prefix)"), evidence: str("file:line or a commit") }, ["lesson", "evidence"]),
     run: a => ["contradicts", [a.lesson], { evidence: [String(a.evidence)] }] },
+  herdgate_handoff_fill: { description: "When herdgate hands you off to a new session: what your next session should do first (at most 600 characters). The only field you write; the rest is herdgate's.",
+    inputSchema: obj({ next_steps: str("At most 600 characters") }, ["next_steps"]), run: a => ["handoff-fill", [a.next_steps], {}] },
 };
 export const READ_TOOLS = Object.keys(TOOLS).filter(name => TOOLS[name].read);
 
