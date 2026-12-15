@@ -1,0 +1,84 @@
+// The system runner (plugin/agents/server/runner.mjs; herdgate-teams 02 §5): a detached process
+// with a scrubbed environment that takes `events` rows by lease. Step 1: mechanism + `probe`.
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+import test, { type TestContext } from "node:test";
+import { drain, MAX_ATTEMPTS, RUNNER_LOCK, runOnce, scrubbedEnv, spawnRunner } from "../plugin/agents/server/runner.mjs";
+import { databasePath, Store } from "../plugin/agents/server/state.mjs";
+import { getEvent, leaseEvent, raiseEvent, takeLock } from "../plugin/agents/server/tables.mjs";
+
+function registry(t: TestContext) {
+  const dir = mkdtempSync(join(tmpdir(), "hg-runner-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const store = new Store(databasePath(dir));
+  t.after(() => store.close());
+  return { file: databasePath(dir), store, db: store.db };
+}
+
+test("the runner's environment has no member, Herdr or Pi session variables", () => {
+  const env = scrubbedEnv({ PATH: "/bin", HOME: "/h", HERDGATE_TOKEN: "t", HERDGATE_MEMBER: "m", HERDR_SOCKET_PATH: "/s", HERDR_PANE_ID: "p",
+    HG_AGENTS_PANE: "x", PI_SESSION_FILE: "f", PI_CODING_AGENT: "1", HERDGATE_AGENTS_INBOX: "i", UNSET: undefined });
+  assert.deepEqual(env, { PATH: "/bin", HOME: "/h" });
+});
+
+test("drain runs each open event once, records its result, and leaves other kinds alone", async t => {
+  const { db } = registry(t);
+  raiseEvent(db, { kind: "probe", subject: "a" });
+  raiseEvent(db, { kind: "probe", subject: "b" });
+  raiseEvent(db, { kind: "gate", subject: "c" });
+  const done = await drain(db, { holder: "h" });
+  assert.deepEqual(done.map(d => [d.kind, d.ok]), [["probe", true], ["probe", true]]);
+  const a = getEvent(db, 1)!;
+  assert.ok(a.handledAt);
+  assert.equal(a.result.subject, "a");
+  assert.deepEqual(await drain(db, { holder: "h" }), [], "nothing runs twice");
+  assert.equal(getEvent(db, 3)?.handledAt, null, "no job for `gate` yet: it waits for step 2");
+});
+
+test("a failing job gives its lease back and is recorded as failed after its last attempt", async t => {
+  const { db } = registry(t);
+  raiseEvent(db, { kind: "flaky", subject: "x" });
+  let calls = 0;
+  const jobs = { flaky: () => { calls++; throw new Error("boom"); } };
+  for (let i = 0; i < MAX_ATTEMPTS; i++) await drain(db, { holder: `h${i}`, jobs, limit: 1 });
+  assert.equal(calls, MAX_ATTEMPTS);
+  const event = getEvent(db, 1)!;
+  assert.ok(event.handledAt, "given up");
+  assert.equal(event.error, "boom");
+  assert.equal(event.attempts, MAX_ATTEMPTS);
+});
+
+test("an event another runner holds is not run; a lapsed lease is taken over", async t => {
+  const { db } = registry(t);
+  raiseEvent(db, { kind: "probe", subject: "held", now: 0 });
+  assert.ok(leaseEvent(db, { holder: "dead-runner", kinds: ["probe"], leaseMs: 1_000, now: 0 }));
+  assert.deepEqual(await drain(db, { holder: "h", now: () => 500 }), []);
+  const taken = await drain(db, { holder: "h", now: () => 1_000 });
+  assert.equal(taken.length, 1);
+  assert.equal(getEvent(db, 1)?.attempts, 2);
+});
+
+test("one runner per registry: a second one finds the lock taken and runs nothing", async t => {
+  const { db } = registry(t);
+  raiseEvent(db, { kind: "probe", subject: "a" });
+  assert.ok(takeLock(db, RUNNER_LOCK, "other", { ttlMs: 60_000 }));
+  assert.deepEqual(await runOnce(db), { ran: false, done: [] });
+  assert.equal(getEvent(db, 1)?.handledAt, null);
+});
+
+test("a spawned runner is detached, sees none of the caller's secrets, and handles the probe", async t => {
+  const { file, db } = registry(t);
+  raiseEvent(db, { kind: "probe", subject: "spawned" });
+  const child = spawnRunner(file, { env: { ...process.env, HERDGATE_TOKEN: "secret", HERDGATE_MEMBER: "w1", HERDR_SOCKET_PATH: "/tmp/sock", HERDR_PANE_ID: "p1" } });
+  assert.ok(child.pid);
+  const deadline = Date.now() + 15_000;
+  let event = getEvent(db, 1);
+  while (!event?.handledAt && Date.now() < deadline) { await delay(50); event = getEvent(db, 1); }
+  assert.ok(event?.handledAt, "the runner handled the event");
+  assert.equal(event.error, null);
+  assert.notEqual(event.result.pid, process.pid, "in a process of its own");
+  assert.deepEqual(event.result.inherited, [], "no HERDGATE_*, HERDR_* or Pi session variable reached it");
+});
