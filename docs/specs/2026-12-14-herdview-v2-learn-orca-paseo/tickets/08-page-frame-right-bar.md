@@ -96,3 +96,4 @@ from a container query alone; a single gutter variable; the scroll container its
   `FilterButton` (`src/screens/app-shell/index.tsx` exports `AppShell`, `EmptyState`, `Skeleton`, `Icon`, `ShellMenu`
   and icons only); `PageFrame` will be composed from the kit's own items (text-field, segmented-control, badge,
   icon-button) with Orca's `RailPage` named as the reference in its K4 comment.
+- 2026-12-15 — owner: "làm liên tiếp toàn bộ ticket luôn, dùng subagent chiase/deepseek-4.1-flash max để thực hiện đồng thời nếu cần". Dispatched as a handoff worker (Pi, `chiase/deepseek-v4.1-flash`, thinking max) on branch `learn-08-page-frame` from `herdview-v2-learn` @ `33b50d1e`; brief `/tmp/hv-learn/brief-08.md` (steps 2, 3, 4, 6; step 5 dropped — measured not needed; the fork has no page-header export, so `PageFrame` composes kit items); policy `rate_limit:retry 3 in 3-5m; *:stop`. Waiting for the callback.

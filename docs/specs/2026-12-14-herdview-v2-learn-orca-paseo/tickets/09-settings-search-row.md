@@ -73,3 +73,7 @@ targets watched from any surface (`navigation/settings-deep-link-target-watcher.
 
 - Whether to hide the Shortcuts section on a phone without a hardware keyboard (Paseo does,
   `settings-screen.tsx:198-203`) — a one-line filter; the owner decides when the shots are seen.
+
+## Comments
+
+- 2026-12-15 — owner: "làm liên tiếp toàn bộ ticket luôn, dùng subagent chiase/deepseek-4.1-flash max để thực hiện đồng thời nếu cần". Dispatched as a handoff worker (Pi, `chiase/deepseek-v4.1-flash`, thinking max) on branch `learn-09-settings-search` from `herdview-v2-learn` @ `33b50d1e`; brief `/tmp/hv-learn/brief-09.md` (all six steps; the highlight constants move from `ChatFind.tsx` to a shared `src/ui/hit-flash.ts`); policy `rate_limit:retry 3 in 3-5m; *:stop`. Waiting for the callback. Tickets 10 and 11 round 2 are dispatched after this one is accepted and merged.
