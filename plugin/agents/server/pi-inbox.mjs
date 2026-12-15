@@ -7,6 +7,7 @@ import { client, ID, installedAgents, paths, plain } from "./herdr.mjs";
 import { loadConfig } from "./config.mjs";
 import { dueNow, groupDue } from "./lifecycle.mjs";
 import { databasePath, Store } from "./state.mjs";
+import { recordPiSelf } from "./identity.mjs";
 import { INBOX_ENV, matchesSession, RESULT_TYPE, resultMessage } from "./return.mjs";
 
 const ACK_MS = 5_000;
@@ -132,6 +133,8 @@ export default function inbox(pi, { env = process.env, watch: watchDirectory = w
       const { autoRetireMs } = loadConfig(config);
       const file = databasePath(state);
       store = new Store(file, { busyTimeout: 30 });
+      // This Pi's own pid, for identity by ancestry (02 §3). Never blocks the inbox.
+      try { recordPiSelf(store.db, session, pane.terminal_id); } catch { /* a busy registry: the next session start records it */ }
       const binding = { ctx, herdr, store, session, terminal: pane.terminal_id, autoRetireMs, state };
       const name = basename(file);
       binding.watch = watchDirectory(state, { persistent: false }, (_event, filename) => {

@@ -21,6 +21,7 @@ import { reviewIndexOf } from "./review-index.mjs";
 import { milestonesOf } from "./milestone-index.mjs";
 import { takeSnapshot, listSnapshots, restoreSnapshot } from "./snapshot.mjs";
 import { driverOf } from "./driver.mjs";
+import { recordLaunchProcess } from "./identity.mjs";
 import { applyPatch, cacheDir, diffView, git as gitIn, inWorkTree, linkCached, logView, runSetup, runVerify, savePatch, statusOf, stashIgnored } from "./worktree.mjs";
 
 const MAX_BRIEF = 12 * 1024;
@@ -1156,6 +1157,8 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
       if (agent?.terminal_id !== worker.terminalId || !driver.identifies(agent, worker, dirs.state)) {
         throw new Error("Herdr did not confirm the agent owns its new terminal");
       }
+      // The process the member runs as, for identity by ancestry (02 §3). Best effort, never fails the launch.
+      await recordLaunchProcess(herdr, store.db, worker, pane.pane_id, driver.kind);
       worker.status = STATES.has(agent.agent_status) ? agent.agent_status : "unknown";
       save(worker);
       stage = "prompt";
