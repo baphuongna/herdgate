@@ -6,7 +6,7 @@ import {
   claimsAuthority, boardLineOf, dataLines, depthOf, inboxCount, LABEL_TONE, membersByPane, memberTone, orderByRole, shortHash, timeLeft,
 } from "../src/lib/client/teams-model.ts";
 import { classify } from "../src/lib/protocol/hv.ts";
-import { parseTeamCall, readTeamBoard, toTeamBoard, toTeamInbox, toTeamThread, TURN_LABELS } from "../src/lib/protocol/teams.ts";
+import { parseTeamCall, readTeamBoard, readTeamCode, toTeamBoard, toTeamInbox, toTeamThread, TURN_LABELS } from "../src/lib/protocol/teams.ts";
 
 const LEAD = "aaaaaaaa-1111-4111-8111-111111111111";
 const PEER = "bbbbbbbb-2222-4222-8222-222222222222";
@@ -30,9 +30,9 @@ const pluginBoard = {
   }],
 };
 
-test("the team methods: the board is a read; inbox, thread and act need scope act", () => {
+test("the team methods: the board is a read; inbox, thread, act and code need scope act", () => {
   assert.equal(classify("tui", "team.board"), "read");
-  for (const method of ["team.inbox", "team.thread", "team.act"]) assert.equal(classify("tui", method), "write", method);
+  for (const method of ["team.inbox", "team.thread", "team.act", "team.code"]) assert.equal(classify("tui", method), "write", method);
 });
 
 test("parseTeamCall checks every action's parameters at the server edge", () => {
@@ -58,8 +58,51 @@ test("toTeamBoard keeps the board's fields, drops what it does not know, and sur
   assert.equal(team.approvals, 1);
   assert.ok(!JSON.stringify(view).includes("must not travel") && !JSON.stringify(view).includes("/home/secret"));
   assert.deepEqual(readTeamBoard(JSON.parse(JSON.stringify(view))), view);
-  assert.deepEqual(toTeamBoard({ on: false, reason: "Teams are off" }, new Map()), { on: false, reason: "Teams are off", at: null, teams: [] });
+  assert.deepEqual(toTeamBoard({ on: false, reason: "Teams are off" }, new Map()), { on: false, reason: "Teams are off", at: null, teams: [], supervisors: [] });
   assert.equal(toTeamBoard({ version: 2, teams: [] }, new Map()).on, false);
+});
+
+test("the board's Supervisors, each team's Supervisor and budget: parsed defensively, the spend as numbers", () => {
+  const board = {
+    ...pluginBoard,
+    supervisors: [
+      { member: "eeeeeeee-5555-4555-8555-555555555555", name: "sup-1", role: "supervisor", kind: "claude", state: "active", status: "idle", paused: false, quota: 2,
+        goal: "Ship billing", digest: "secret digest", leads: [{ name: "auth-lead", team: "auth", state: "active" }, { name: "x", team: "../bad", state: "gone" }], paneId: "w9:p1" },
+      { member: "not-a-member", name: "bad" },
+      "junk",
+    ],
+    teams: [{
+      ...pluginBoard.teams[0],
+      supervisor: "sup-1",
+      budget: { charter: null, peers: { live: 2, max: 3 }, turns: 4, messages: 1, tokens: { used: 1200, estimated: true, limit: 1000, over: true }, paused: true },
+    }, { team: "bare", supervisor: null, budget: { tokens: { used: "many" } } }],
+  };
+  const view = toTeamBoard(board, new Map([["eeeeeeee-5555-4555-8555-555555555555", "w9:p9"]]));
+  assert.equal(view.supervisors.length, 1, "a malformed Supervisor is dropped");
+  const sup = view.supervisors[0]!;
+  assert.deepEqual([sup.name, sup.state, sup.quota, sup.goal, sup.paneId], ["sup-1", "active", 2, "Ship billing", "w9:p1"]);
+  assert.deepEqual(sup.leads, [{ name: "auth-lead", team: "auth", state: "active" }, { name: "x", team: "?", state: "gone" }]);
+  assert.ok(!JSON.stringify(view).includes("secret digest"), "the digest is not drawn");
+  const auth = view.teams[0]!;
+  assert.equal(auth.supervisor, "sup-1");
+  assert.deepEqual(auth.budget, { used: 1200, limit: 1000, estimated: true, over: true, paused: true });
+  assert.equal(auth.lead?.supervisor, "sup-1", "a Lead answers to its team's Supervisor");
+  assert.equal(auth.members[0]!.supervisor, "sup-1");
+  const bare = view.teams[1]!;
+  assert.equal(bare.supervisor, null);
+  assert.deepEqual(bare.budget, { used: null, limit: null, estimated: false, over: false, paused: false });
+  assert.deepEqual(readTeamBoard(JSON.parse(JSON.stringify(view))), view);
+  assert.deepEqual(toTeamBoard({ version: 1, teams: [] }, new Map()).supervisors, [], "a board from before Supervisors has none");
+});
+
+test("team.code takes one approval id; the answer carries a six-character code or none", () => {
+  assert.deepEqual(parseTeamCall("team.code", { id: LEAD }), { method: "team.code", id: LEAD });
+  assert.throws(() => parseTeamCall("team.code", { id: "K7Q2XP" }), /approval id/);
+  assert.throws(() => parseTeamCall("team.code", {}));
+  assert.deepEqual(readTeamCode({ code: "K7Q2XP", expiresAt: 1 }), { code: "K7Q2XP" });
+  assert.deepEqual(readTeamCode({ code: "<script>" }), { code: null });
+  assert.deepEqual(readTeamCode({ ok: false, output: "refused" }), { code: null });
+  assert.deepEqual(readTeamCode(null), { code: null });
 });
 
 test("the tree: members by pane key, Lead before its Peers (by name), plain panes after, retired members gone", () => {

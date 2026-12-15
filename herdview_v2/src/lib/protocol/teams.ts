@@ -17,8 +17,10 @@ export const TEAM_READ_METHODS = ["team.board"] as const;
 /**
  * The inbox and the thread carry message bodies and lesson texts, which may hold anything a member typed:
  * like a transcript (protocol/transcript.ts) they need scope `act`. `team.act` changes the registry.
+ * `team.code` asks the plugin for the one-time confirmation code of one pending approval, when the owner opens
+ * its card: it issues a code, so it is never part of the inbox and never answered to an agent.
  */
-export const TEAM_WRITE_METHODS = ["team.inbox", "team.thread", "team.act"] as const;
+export const TEAM_WRITE_METHODS = ["team.inbox", "team.thread", "team.act", "team.code"] as const;
 export type TeamMethod = (typeof TEAM_READ_METHODS)[number] | (typeof TEAM_WRITE_METHODS)[number];
 const METHODS: ReadonlySet<string> = new Set([...TEAM_READ_METHODS, ...TEAM_WRITE_METHODS]);
 export const isTeamMethod = (method: string): method is TeamMethod => METHODS.has(method);
@@ -52,6 +54,7 @@ export class TeamParamError extends Error {
 export type TeamCall =
   | { method: "team.board" }
   | { method: "team.inbox" }
+  | { method: "team.code"; id: string }
   | { method: "team.thread"; member?: string; team?: string; limit: number }
   | { method: "team.act"; action: "approve" | "reject"; id: string; hash: string }
   | { method: "team.act"; action: "lesson-approve"; id: string; hash: string }
@@ -81,6 +84,8 @@ export function parseTeamCall(method: string, raw: unknown): TeamCall {
     case "team.board":
     case "team.inbox":
       return { method };
+    case "team.code":
+      return { method, id: need(params["id"], UUID, "id must be an approval id") };
     case "team.thread": {
       const member = params["member"];
       const team = params["team"];
@@ -143,6 +148,31 @@ export interface TeamMember {
   waiting: { msgId: string; on: string; minutesLeft: number | null }[];
   /** The Herdr pane the member runs in (from its worker row), or null when it has none. */
   paneId: string | null;
+  /** The Supervisor the member's team answers to (its Lead's, for a Lead or Peer), or null. */
+  supervisor: string | null;
+}
+
+/** A Supervisor (step 5): the owner's delegate over the Leads it created. Its quota and goal come from the board. */
+export interface TeamSupervisor {
+  member: string;
+  name: string;
+  state: MemberState;
+  status: string | null;
+  paused: boolean;
+  paneId: string | null;
+  /** How many Leads it creates before each further one needs the owner's approval; null when unknown. */
+  quota: number | null;
+  goal: string | null;
+  leads: { name: string; team: string; state: string }[];
+}
+
+/** A team's token spend against its budget; `paused` when a member is paused by the budget or by control. */
+export interface TeamBudget {
+  used: number | null;
+  limit: number | null;
+  estimated: boolean;
+  over: boolean;
+  paused: boolean;
 }
 
 export interface TeamQuestionRef { msgId: string; from: string; to: string; state: string; minutesLeft: number | null; ageMinutes: number | null }
@@ -160,6 +190,9 @@ export interface TeamSummary {
   pendingMain: boolean;
   held: number;
   locks: number;
+  /** The Supervisor the team's Lead answers to (its name), or null when the owner is its Lead's superior. */
+  supervisor: string | null;
+  budget: TeamBudget;
 }
 
 export interface TeamBoardView {
@@ -169,12 +202,14 @@ export interface TeamBoardView {
   reason: string | null;
   at: number | null;
   teams: TeamSummary[];
+  /** The Supervisors the caller may see (step 5); empty when there are none or the board is off. */
+  supervisors: TeamSupervisor[];
 }
 
 const ROLES: ReadonlySet<string> = new Set(["supervisor", "lead", "peer"]);
 const STATES: ReadonlySet<string> = new Set(["active", "gone", "orphaned", "retired"]);
 
-function toMember(raw: unknown, team: string, panes: ReadonlyMap<string, string>): TeamMember | null {
+function toMember(raw: unknown, team: string, panes: ReadonlyMap<string, string>, supervisor: string | null = null): TeamMember | null {
   if (!isRecord(raw)) return null;
   const member = id(raw["member"], /^[0-9a-f][0-9a-f-]{3,63}$/);
   if (!member) return null;
@@ -205,6 +240,42 @@ function toMember(raw: unknown, team: string, panes: ReadonlyMap<string, string>
       minutesLeft: num(w["minutesLeft"]),
     })).filter((w) => w.msgId !== ""),
     paneId: clean(paneRaw, 64),
+    supervisor,
+  };
+}
+
+function toSupervisor(raw: unknown, panes: ReadonlyMap<string, string>): TeamSupervisor | null {
+  if (!isRecord(raw)) return null;
+  const member = id(raw["member"], /^[0-9a-f][0-9a-f-]{3,63}$/);
+  if (!member) return null;
+  const state = typeof raw["state"] === "string" && STATES.has(raw["state"]) ? (raw["state"] as MemberState) : "active";
+  return {
+    member,
+    name: clean(raw["name"], 60) ?? member.slice(0, 8),
+    state,
+    status: clean(raw["status"], 30),
+    paused: raw["paused"] === true,
+    paneId: clean(raw["paneId"] ?? panes.get(member), 64),
+    quota: num(raw["quota"]),
+    goal: clean(raw["goal"], 200),
+    leads: list(raw["leads"]).filter(isRecord).slice(0, 32).map((lead) => ({
+      name: clean(lead["name"], 60) ?? "?",
+      team: id(lead["team"], TEAM_NAME) ?? "?",
+      state: clean(lead["state"], 20) ?? "active",
+    })),
+  };
+}
+
+/** The plugin's budget (`tokens` inside it) or the view's own flat one: both read, so the device's second read agrees. */
+function toBudget(raw: unknown, paused: unknown): TeamBudget {
+  const budget = isRecord(raw) ? raw : {};
+  const tokens = isRecord(budget["tokens"]) ? budget["tokens"] : budget;
+  return {
+    used: num(tokens["used"]),
+    limit: num(tokens["limit"]),
+    estimated: tokens["estimated"] === true,
+    over: tokens["over"] === true,
+    paused: paused === true,
   };
 }
 
@@ -217,12 +288,16 @@ function toTeam(raw: unknown, panes: ReadonlyMap<string, string>): TeamSummary |
   const tasks = list(gate?.["tasks"]).filter(isRecord);
   const branches = isRecord(raw["branches"]) ? raw["branches"] : null;
   const held = isRecord(raw["held"]) ? raw["held"] : null;
+  const supervisor = clean(raw["supervisor"], 60);
+  const budgetRaw = isRecord(raw["budget"]) ? raw["budget"] : null;
   return {
     team,
+    supervisor,
+    budget: toBudget(budgetRaw, budgetRaw?.["paused"]),
     charterState: clean(charter ? charter["state"] : raw["charterState"], 20),
     goal: clean(charter ? charter["goal"] : raw["goal"], 200),
-    lead: toMember(raw["lead"], team, panes),
-    members: list(raw["members"]).map((m) => toMember(m, team, panes)).filter((m): m is TeamMember => m !== null).slice(0, 64),
+    lead: toMember(raw["lead"], team, panes, supervisor),
+    members: list(raw["members"]).map((m) => toMember(m, team, panes, supervisor)).filter((m): m is TeamMember => m !== null).slice(0, 64),
     questions: list(raw["questions"]).filter(isRecord).slice(0, 32).map((q) => ({
       msgId: id(q["msgId"], MSG_ID) ?? "",
       from: clean(q["from"], 60) ?? "?",
@@ -251,10 +326,16 @@ function toTeam(raw: unknown, panes: ReadonlyMap<string, string>): TeamSummary |
 
 /** The board (`team --json`, version 1) cut to what the views draw; `panes` maps member → Herdr pane. */
 export function toTeamBoard(raw: unknown, panes: ReadonlyMap<string, string> = new Map()): TeamBoardView {
-  if (!isRecord(raw)) return { on: false, reason: "no board", at: null, teams: [] };
-  if (raw["on"] === false) return { on: false, reason: clean(raw["reason"], 200) ?? "teams are off", at: null, teams: [] };
-  if (raw["version"] !== 1) return { on: false, reason: "this plugin's board is not version 1", at: null, teams: [] };
-  return { on: true, reason: null, at: num(raw["at"]), teams: list(raw["teams"]).map((t) => toTeam(t, panes)).filter((t): t is TeamSummary => t !== null).slice(0, 32) };
+  if (!isRecord(raw)) return { on: false, reason: "no board", at: null, teams: [], supervisors: [] };
+  if (raw["on"] === false) return { on: false, reason: clean(raw["reason"], 200) ?? "teams are off", at: null, teams: [], supervisors: [] };
+  if (raw["version"] !== 1) return { on: false, reason: "this plugin's board is not version 1", at: null, teams: [], supervisors: [] };
+  return {
+    on: true,
+    reason: null,
+    at: num(raw["at"]),
+    teams: list(raw["teams"]).map((t) => toTeam(t, panes)).filter((t): t is TeamSummary => t !== null).slice(0, 32),
+    supervisors: list(raw["supervisors"]).map((s) => toSupervisor(s, panes)).filter((s): s is TeamSupervisor => s !== null).slice(0, 16),
+  };
 }
 /** The device reads the board through the same whitelist (a member's `paneId` is already on it). */
 export const readTeamBoard = (raw: unknown): TeamBoardView => {
@@ -425,3 +506,13 @@ export function toTeamActResult(raw: unknown): TeamActResult {
   return { ok: rec["ok"] !== false, output: clean(rec["output"] ?? rec["error"], 300) ?? "", state: clean(rec["state"], 30) };
 }
 export const readTeamActResult = toTeamActResult;
+
+// ---- the confirmation code of one pending approval, for the owner's card only ----
+
+/** What `team.code` answers: the 6-character code (`/herd confirm <code>` in an agent pane), or null when refused. */
+export interface TeamCode { code: string | null }
+export function toTeamCode(raw: unknown): TeamCode {
+  const rec = isRecord(raw) ? raw : {};
+  return { code: typeof rec["code"] === "string" && CODE.test(rec["code"]) ? rec["code"] : null };
+}
+export const readTeamCode = toTeamCode;
