@@ -1414,7 +1414,14 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
       if (!mayForget(current, parentSession)) { keep("not the original parent conversation"); continue; }
       if (pane) { keep("the worker still has a pane"); continue; }
       try {
-        const saved = await store.control(row.id, async (worker, save) => forgetWrite(worker, save, { request, requestId: request.id, note, dryRun }));
+        // The row is written as it is under its lock, never from the read above: another process (the
+        // parent's inbox, a verdict, a new request) may have changed it while earlier rows were written.
+        const saved = await store.control(row.id, async (worker, save) => {
+          const { worker: locked, pane: lockedPane } = observe(worker, snapshot, dirs.state, { checkpoint });
+          if (locked.request?.id !== request.id) throw new Error("the worker has another request now");
+          if (lockedPane) throw new Error("the worker still has a pane");
+          return forgetWrite(locked, save, { request: locked.request, requestId: request.id, note, dryRun });
+        });
         if (saved.already) kept.push({ workerId: current.id, requestId: request.id, reason: "already retired" });
         else forgotten.push(saved.entry);
       } catch (error) { keep(plain(error.message)); } // another operation holds the row
