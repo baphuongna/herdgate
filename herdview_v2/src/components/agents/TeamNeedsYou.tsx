@@ -88,7 +88,7 @@ function ApprovalCard({ host, item, where, now }: { readonly host: HostSession; 
           onClick={() => void run({ action: "reject", id: item.id, hash: item.actionHash }, t("teams.rejected"))}>
           {t("teams.reject")}
         </Button>
-        <span data-testid={TESTID.teams.approvalCode} className="ml-auto text-(length:--aui-text-11) text-(--aui-muted)">
+        <span data-testid={TESTID.teams.approvalCode} className="w-full text-(length:--aui-text-11) text-(--aui-muted) sm:ml-auto sm:w-auto">
           {item.code ? <>{t("teams.orType")} <code className="rounded-(--aui-radius-sm) border border-(--aui-border) px-1.5 py-0.5 font-mono text-(--aui-ink)">{CONFIRM_COMMAND} {item.code}</code></> : t("teams.codeInShell")}
         </span>
       </div>
@@ -143,7 +143,7 @@ function LessonCard({ host, item, where }: { readonly host: HostSession; readonl
           onClick={() => void run({ action: "lesson-reject", id: item.id }, t("teams.lessonRejected"))}>
           {t("teams.reject")}
         </Button>
-        <span className="ml-auto font-mono text-(length:--aui-text-11) text-(--aui-muted)" title={item.hash}>{t("teams.pinsText", { hash: shortHash(item.hash) })}</span>
+        <span className="w-full font-mono text-(length:--aui-text-11) text-(--aui-muted) sm:ml-auto sm:w-auto" title={item.hash}>{t("teams.pinsText", { hash: shortHash(item.hash) })}</span>
       </div>
     </Card>
   );

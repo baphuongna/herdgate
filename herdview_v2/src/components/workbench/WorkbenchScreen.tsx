@@ -382,7 +382,7 @@ function WorkbenchLive() {
         spaceLabel={spaceLabel || null}
         terminal={selected}
         meta={selected ? state.metaByKey[selected.key] : undefined}
-        paneTitle={selected ? paneTitle(selected) : ""}
+        paneTitle={teamMember ? teamMember.name : selected ? paneTitle(selected) : ""}
         sinceMs={selectedSince}
         viewMode={viewMode === "thread" && !teamMember ? "terminal" : viewMode}
         threadAvailable={teamMember !== null}
