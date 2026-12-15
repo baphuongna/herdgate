@@ -169,6 +169,7 @@ export const TESTID = {
     connection: "machines-connection",
     connectionError: "machines-connection-error",
     bridgeUrl: "machines-bridge-url",
+    bridgeToken: "machines-bridge-token",
     bridgeConnect: "machines-bridge-connect",
     gateUrl: "machines-gate-url",
     ownerToken: "machines-owner-token",

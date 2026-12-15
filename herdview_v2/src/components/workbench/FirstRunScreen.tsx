@@ -19,10 +19,11 @@ import { SegmentedControl } from "@tavrix/components/segmented-control";
 import { Select } from "@tavrix/components/select";
 import { TextField } from "@tavrix/components/text-field";
 import { useRouter } from "next/navigation";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useState } from "react";
 import { TESTID } from "../../../scripts/testids.ts";
 import { toast } from "@/components/kit";
 import { connectLocalBridge, initialBridgeUrl } from "@/components/machines/ConnectionDialog";
+import { openPairingForm } from "@/lib/client/pairing-model";
 import { useConnectionPairing, type ConnectionPairing } from "@/components/machines/useConnectionPairing";
 import { AgentMark } from "@/components/shell/AgentMark";
 import { PhoneDrawerButton, PhoneMoreMenu } from "@/components/shell/PhoneNavChrome";
@@ -88,13 +89,15 @@ function StepHeader({
 function LocalBridgeStep({
   bridge,
   onBridgeChange,
-  tokenRef,
+  token,
+  onTokenChange,
   error,
   onConnect,
 }: {
   readonly bridge: string;
   readonly onBridgeChange: (value: string) => void;
-  readonly tokenRef: React.RefObject<HTMLInputElement | null>;
+  readonly token: string;
+  readonly onTokenChange: (value: string) => void;
   readonly error: string | null;
   readonly onConnect: () => void;
 }) {
@@ -137,13 +140,14 @@ function LocalBridgeStep({
         </div>
 
         <TextField
-          ref={tokenRef}
           data-testid={TESTID.firstRun.bridgeToken}
           label={t("machines.dialog.bridgeToken")}
           type="password"
           autoComplete="off"
           size="sm"
           hint={t("machines.dialog.bridgeTokenHint")}
+          value={token}
+          onChange={(event) => onTokenChange(event.target.value)}
         />
       </form>
 
@@ -156,19 +160,9 @@ function LocalBridgeStep({
   );
 }
 
-function CloudGateStepOne({
-  gate,
-  onGateChange,
-  pairing,
-  error,
-}: {
-  readonly gate: string;
-  readonly onGateChange: (value: string) => void;
-  readonly pairing: ConnectionPairing;
-  readonly error: string | null;
-}) {
+function CloudGateStepOne({ pairing }: { readonly pairing: ConnectionPairing }) {
   const { t } = useT();
-  const { pair, busy } = pairing;
+  const { pair, busy, gateUrl, ownerToken, error } = pairing;
   return (
     <div className="flex flex-col gap-3">
       <form
@@ -178,9 +172,9 @@ function CloudGateStepOne({
         <TextField
           label={t("machines.dialog.gateUrl")}
           data-testid={TESTID.firstRun.gateUrl}
-          value={gate}
+          value={gateUrl}
           disabled={busy}
-          onChange={(event) => onGateChange(event.target.value)}
+          onChange={(event) => pairing.setGate(event.target.value)}
           autoComplete="off"
           spellCheck={false}
           placeholder="gate.example.com"
@@ -188,13 +182,14 @@ function CloudGateStepOne({
           size="sm"
         />
         <TextField
-          ref={pairing.ownerInput}
           data-testid={TESTID.firstRun.ownerToken}
           label={t("machines.pairTokenLabel")}
           type="password"
           autoComplete="off"
           hint={t("machines.pairTokenHint")}
           size="sm"
+          value={ownerToken}
+          onChange={(event) => pairing.setOwnerToken(event.target.value)}
         />
         <div className="flex flex-wrap items-center gap-2">
           <Button
@@ -211,7 +206,7 @@ function CloudGateStepOne({
               type="button"
               variant="ghost"
               size="sm"
-              onClick={() => { pairing.stop(); pairing.setStage("code"); }}
+              onClick={() => pairing.stop()}
             >
               {t("machines.cancelPair")}
             </Button>
@@ -269,7 +264,7 @@ function CloudGateStepTwo({ pairing }: { readonly pairing: ConnectionPairing }) 
           <Button
             size="sm"
             variant="ghost"
-            onClick={() => { pairing.stop(); pairing.setStage("code"); }}
+            onClick={() => pairing.stop()}
           >
             {t("machines.cancelPair")}
           </Button>
@@ -336,7 +331,7 @@ function CloudGateStepTwo({ pairing }: { readonly pairing: ConnectionPairing }) 
         <Button
           size="sm"
           variant="ghost"
-          onClick={() => { pairing.stop(); pairing.setStage("code"); }}
+          onClick={() => pairing.stop()}
         >
           {t("machines.cancelPair")}
         </Button>
@@ -389,29 +384,24 @@ export function FirstRunScreen() {
   const router = useRouter();
   const chrome = useShellChrome();
   const [mode, setMode] = useState<ConnectMode>("bridge");
-  const [bridge, setBridge] = useState(initialBridgeUrl);
-  const [gate, setGate] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const bridgeTokenRef = useRef<HTMLInputElement>(null);
+  // One pairing form for the screen's life: this screen is the open form, and it never reopens (ticket 12).
+  const [form] = useState(() => openPairingForm({ preset: "gate", bridgeUrl: initialBridgeUrl() }));
 
   const landOnWorkbench = useCallback(() => {
     router.replace("/w");
   }, [router]);
 
-  const pairing = useConnectionPairing({
-    open: true,
-    gate,
-    setError,
-    onPaired: landOnWorkbench,
-  });
+  const pairing = useConnectionPairing(form, { open: true, onPaired: landOnWorkbench });
 
   const onConnectBridge = (): void => {
     setError(null);
-    const problem = connectLocalBridge(bridge, bridgeTokenRef.current);
+    const problem = connectLocalBridge(pairing.bridgeUrl, pairing.bridgeToken);
     if (problem) {
       setError(t(problem === "gate" ? "machines.dialog.bridgeIsGate" : "machines.dialog.bridgeBad"));
       return;
     }
+    pairing.setBridgeToken("");
     landOnWorkbench();
   };
 
@@ -456,12 +446,12 @@ export function FirstRunScreen() {
             step={1}
             state={step1State}
             title={t("firstRun.step1.title")}
-            desc={step1Done ? gate : t("firstRun.step1.desc")}
+            desc={step1Done ? pairing.gateUrl : t("firstRun.step1.desc")}
             right={step1Done ? (
               <Button
                 size="sm"
                 variant="ghost"
-                onClick={() => { pairing.stop(); pairing.setStage("code"); setError(null); }}
+                onClick={() => { pairing.stop(); setError(null); }}
               >
                 {t("firstRun.change")}
               </Button>
@@ -478,24 +468,20 @@ export function FirstRunScreen() {
                     { value: "gate", label: t("firstRun.modeRemote") },
                   ]}
                   value={mode}
-                  onChange={(next) => { pairing.stop(); pairing.setStage("code"); setError(null); setMode(next); }}
+                  onChange={(next) => { pairing.stop(); setError(null); setMode(next); }}
                 />
               </div>
               {mode === "bridge" ? (
                 <LocalBridgeStep
-                  bridge={bridge}
-                  onBridgeChange={(value) => { setBridge(value); setError(null); }}
-                  tokenRef={bridgeTokenRef}
+                  bridge={pairing.bridgeUrl}
+                  onBridgeChange={(value) => { pairing.setBridgeUrl(value); setError(null); }}
+                  token={pairing.bridgeToken}
+                  onTokenChange={pairing.setBridgeToken}
                   error={error}
                   onConnect={onConnectBridge}
                 />
               ) : (
-                <CloudGateStepOne
-                  gate={gate}
-                  onGateChange={(value) => { setGate(value); setError(null); pairing.stop(); }}
-                  pairing={pairing}
-                  error={error}
-                />
+                <CloudGateStepOne pairing={pairing} />
               )}
             </div>
           ) : null}

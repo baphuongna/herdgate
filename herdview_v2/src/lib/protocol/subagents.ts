@@ -57,7 +57,9 @@ export type DelegateMode = (typeof DELEGATE_MODES)[number];
 const BRANCH = /^[a-zA-Z0-9][a-zA-Z0-9_./-]{0,119}$/;
 /** Model `provider/model-id` như plugin `MODEL`. */
 const MODEL = /^[A-Za-z0-9][A-Za-z0-9._-]{0,80}\/[A-Za-z0-9][A-Za-z0-9._-]{0,80}$/;
-const THINKING = new Set(["off", "minimal", "low", "medium", "high", "xhigh", "max"]);
+/** Mức thinking plugin nhận (`THINKING` dưới): một nguồn cho cả kiểm tra lẫn danh sách form Delegate chọn. */
+export const THINKING_LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
+const THINKING = new Set<string>(THINKING_LEVELS);
 const RECALL_MODES = ["touched", "range", "expand", "query"] as const;
 export type RecallMode = (typeof RECALL_MODES)[number];
 

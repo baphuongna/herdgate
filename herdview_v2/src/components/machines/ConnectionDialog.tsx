@@ -4,26 +4,27 @@
  * The connection dialog (ticket 06, job 13): the local bridge's URL, Cloud Gate sign-in with the owner token, pairing
  * with a three-step stepper, and retry after a failed pair. Rebuilt on base dialog, segmented-control, text-field,
  * select, checkbox and button; the pairing protocol is the unchanged `createCloudPairing`.
- * Honesty rules held from v1: the owner token is read from its field once, then the field is cleared, and it is never
- * rendered back; a failed pair says why and keeps the typed code ("Try again" does not lose it); nothing is
+ * Ticket 12 moved every value of this form into `lib/client/pairing-model.ts`: the dialog renders the model and
+ * dispatches intent, so a reopen starts from the declared Gate default (`DEFAULT_PRESET`) with an empty form rather
+ * than on the tab and the values of the previous open.
+ * Honesty rules held from v1: the owner token is sent once, the model clears it when the Gate spends the code, and it
+ * is never rendered back; a failed pair says why and keeps the typed code ("Try again" does not lose it); nothing is
  * remembered unless the box is ticked; a host that is offline cannot be paired with act access.
  * Below 560px the dialog is a bottom sheet (full width, anchored to the bottom).
  */
 import { Button } from "@tavrix/components/button";
 import { Dialog } from "@tavrix/components/dialog";
 import { SegmentedControl } from "@tavrix/components/segmented-control";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { TESTID } from "../../../scripts/testids.ts";
-import { bridgeProblem, defaultUrl, readSavedBridgeUrl, saveBridgeUrl } from "@/lib/client/bridge-url";
+import { defaultUrl, bridgeProblem, readSavedBridgeUrl, saveBridgeUrl } from "@/lib/client/bridge-url";
 import { GATEWAY_BUILD } from "@/lib/client/fleet-boot";
 import { hosts } from "@/lib/client/hosts";
+import { DEFAULT_PRESET, openPairingForm, type PairingForm, type Preset } from "@/lib/client/pairing-model";
 import { useT } from "@/lib/i18n";
 import { BridgePane, GatePane } from "./ConnectionPanes";
 import { useConnectionPairing } from "./useConnectionPairing";
 
-export { bridgeProblem };
-
-type Preset = "bridge" | "gate";
 /** Phone width at which the dialog becomes a bottom sheet. */
 const SHEET_CLASS = "max-[560px]:m-0 max-[560px]:mt-auto max-[560px]:w-full max-[560px]:max-w-none max-[560px]:rounded-b-none";
 
@@ -31,17 +32,23 @@ export function initialBridgeUrl(): string {
   return readSavedBridgeUrl() ?? hosts.local.getState().url ?? (GATEWAY_BUILD ? "" : defaultUrl());
 }
 
-/** Reads the token field once and clears it; connects the local host and remembers its address unless refused. */
-export function connectLocalBridge(bridge: string, tokenField: HTMLInputElement | null): "bad" | "gate" | null {
+/**
+ * Connects the local host with the address and the token the form holds, remembers the address unless it is the
+ * default, and says what was wrong with it. The token is a value, not a DOM node: the form clears it afterwards.
+ */
+export function connectLocalBridge(bridge: string, token: string): "bad" | "gate" | null {
   const target = bridge.trim() || (GATEWAY_BUILD ? "" : defaultUrl());
-  const token = tokenField?.value.trim() || null;
-  if (tokenField) tokenField.value = "";
   const problem = bridgeProblem(target);
   if (problem) return problem;
-  hosts.local.connect(target, token);
+  hosts.local.connect(target, token.trim() || null);
   hosts.setActive(hosts.local.id);
   saveBridgeUrl(target, { defaultTarget: GATEWAY_BUILD ? null : defaultUrl() });
   return null;
+}
+
+/** One form for one open: the declared preset and the address this browser remembers, read as the dialog opens. */
+function openConnectionForm(): PairingForm {
+  return openPairingForm({ preset: DEFAULT_PRESET, bridgeUrl: initialBridgeUrl() });
 }
 
 interface ConnectionDialogProps {
@@ -52,20 +59,22 @@ interface ConnectionDialogProps {
 
 export function ConnectionDialog({ open, onOpenChange, onPaired }: ConnectionDialogProps) {
   const { t } = useT();
-  const [preset, setPreset] = useState<Preset>("gate");
-  const [bridge, setBridge] = useState(initialBridgeUrl);
-  const [gate, setGate] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const bridgeInput = useRef<HTMLInputElement>(null);
-  const pairing = useConnectionPairing({ open, gate, setError, onPaired });
-
-  useEffect(() => {
-    if (open) setBridge(initialBridgeUrl());
-  }, [open]);
+  // Constructed once per open, never from live data (`paseo/docs/forms.md:37-40`). The kit dialog takes its footer as
+  // a prop, so the model has to live here rather than in a body component — and the dialog stays mounted through its
+  // 200 ms fade, so the form is replaced on the open edge instead of being left mounted while closed.
+  const [form, setForm] = useState(openConnectionForm);
+  const [lastOpen, setLastOpen] = useState(open);
+  if (open !== lastOpen) {
+    setLastOpen(open);
+    if (open) setForm(openConnectionForm());
+  }
+  const pairing = useConnectionPairing(form, { open, onPaired });
+  const preset = pairing.state.preset;
 
   const connectBridge = (): void => {
-    const problem = connectLocalBridge(bridge, bridgeInput.current);
-    if (problem) { setError(t(problem === "gate" ? "machines.dialog.bridgeIsGate" : "machines.dialog.bridgeBad")); return; }
+    const problem = connectLocalBridge(pairing.bridgeUrl, pairing.bridgeToken);
+    if (problem) { pairing.fail(t(problem === "gate" ? "machines.dialog.bridgeIsGate" : "machines.dialog.bridgeBad")); return; }
+    pairing.setBridgeToken("");
     onOpenChange(false);
   };
 
@@ -90,12 +99,12 @@ export function ConnectionDialog({ open, onOpenChange, onPaired }: ConnectionDia
           aria-label={t("machines.presetAria")}
           options={[{ value: "bridge", label: t("machines.presetBridge") }, { value: "gate", label: t("machines.presetGate") }]}
           value={preset}
-          onChange={(next) => { pairing.stop(); setError(null); setPreset(next); }}
+          onChange={(next) => { pairing.stop(); pairing.setPreset(next); }}
         />
         {preset === "bridge"
-          ? <BridgePane bridge={bridge} onBridgeChange={setBridge} tokenRef={bridgeInput} />
-          : <GatePane pairing={pairing} gate={gate} onGateChange={(value) => { setGate(value); setError(null); pairing.stop(); }} />}
-        {error && <p role="alert" data-testid={TESTID.machines.connectionError} className="text-sm">{error}</p>}
+          ? <BridgePane bridge={pairing.bridgeUrl} onBridgeChange={pairing.setBridgeUrl} token={pairing.bridgeToken} onTokenChange={pairing.setBridgeToken} />
+          : <GatePane pairing={pairing} />}
+        {pairing.error && <p role="alert" data-testid={TESTID.machines.connectionError} className="text-sm">{pairing.error}</p>}
       </div>
     </Dialog>
   );
