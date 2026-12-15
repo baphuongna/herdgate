@@ -36,7 +36,7 @@ herdview_v2/test/ui/usage-firefox.mjs             the suite (manifest row `usage
 export type ContextTone = "ok" | "warn" | "limit";
 export function formatTokens(value: number, locale?: string): string;   // 999 | "1.0k" | "12.3k" | "1.0M"
 export function formatCost(value: number, locale?: string): string;     // 0 | 0.0040 | 0.0246 | 1.50 | 12.35
-export function formatPercent(ratio: number, locale?: string): string;  // 0.271 → "27 %"
+export function formatPercent(ratio: number, locale?: string): string;  // 0.271 → "27%" (whatever Intl prints for the locale)
 export function formatDuration(ms: number): string;                    // 90_000 → "1m 30s"; 3_840_000 → "1h 04m"; 12_000 → "12s"
 export function formatAgo(ms: number, t: Translate): string;           // < 60 s "just now"; N min; N h; N d
 export function contextTone(ratio: number): ContextTone;               // < 0.8 ok; < 1 warn; else limit
@@ -47,7 +47,8 @@ Token rule (Orca's, rewritten): below 1 000 the whole count with grouping; else 
 **take the first unit whose printed value is below 1 000**, exactly one decimal through `Intl.NumberFormat`
 (`minimumFractionDigits: maximumFractionDigits: 1`; "1.0k", "1.0M" — a stable width beats a dropped zero). Money
 rule: `0 → "0"`; `|x| < 0.01 → 4 decimals`; else `2 decimals`; never a sign. Duration: the two largest
-non-zero units of `h m s`, floored, joined with a space; under a minute seconds only. Percent:
+non-zero units of `h m s`, floored, joined with a space, the second unit zero-padded ("1h 04m", "1m 05s"),
+a single unit unpadded ("12s", "1h"); under a minute seconds only; 0, negative or non-finite → "0s". Percent:
 `Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 0 })`.
 
 ## 3. `usage-view.ts` (ticket 01)
@@ -62,7 +63,7 @@ export type UsageState =
 export interface UsageView {
   state: UsageState;
   cost: { value: string; basis: RunCostBasis; fromProvider: boolean } | null;   // null → words "Cost unknown"
-  context: { percent: string; used: string; limit: string; ratio: number; tone: ContextTone } | null;
+  context: { percent: string; used: string; limit: string; ratio: number; tone: ContextTone } | null;  // ratio unclamped: 1.25 → "125%", tone limit
   duration: { value: string } | { open: true } | null;              // endedAt missing → open; startedAt missing → null
   parts: { key: "inputTokens" | "cacheReadTokens" | "cacheWriteTokens" | "outputTokens"; value: string; share: string | null }[] | null;
   reasoning: string | null;                                        // compact count when reasoningTokens > 0
@@ -74,8 +75,12 @@ export function usageView(t: Translate, usage: SubagentRunUsage | null, now: num
 ```
 
 Rules: `state` follows `metricsOf` (`evidence-model.ts:193-215`) and adds the **why**: `partial` when
-`!complete` (why `running`) or `turnsWithoutUsage > 0` (why `turns`, with the two counts); `unknown` when every
-token column is null; `none` for null usage. `parts` is `null` when `totalTokens` is null; a part's `share` is
+`!complete` (why `running`) or `turnsWithoutUsage > 0` (why `turns`, with the two counts); `unknown` when the
+six `*Tokens` columns `metricsOf` reads (`evidence-model.ts:199`) are all null; `none` for null usage.
+`context.ratio` is `used / limit` **unclamped** — the label tells the truth, the block clamps only the meter's
+width (Paseo `context-window-meter.tsx:76-84, 130-134`). `why: "running"` means `complete: false`, which the
+protocol defines as "not read to the end, or the request has not ended" (`subagents.ts:618-619`); the copy says
+"only part of the request was read", never "running". `parts` is `null` when `totalTokens` is null; a part's `share` is
 `null` when the total is 0. `facts` passes the counts through; the block drops zero `toolErrors` and zero
 `compactions` (Orca's conditional "•" clauses). `freshness` is null without `observedAt`.
 
@@ -88,7 +93,7 @@ section[data-testid=agents.usage]
   h4 "Usage"                                                 (ux.usage.title)
   div[data-testid=agents.usageFigures]  grid, auto-fit minmax(96px, 1fr)
     figure[data-testid=agents.usageCost]      dt "Cost"      dd "0.0246" + small "Pi's price table, not a bill" | "Cost unknown" + why
-    figure[data-testid=agents.usageContext]   dt "Context"   dd "27 %" + small "54k / 200k" + meter[role=meter] 6px + Badge(tone) at warn/limit
+    figure[data-testid=agents.usageContext]   dt "Context"   dd "27%" + small "54k / 200k" + meter[role=meter] 6px (fill width min(100 %, ratio)) + Badge(tone) at warn/limit
     figure[data-testid=agents.usageDuration]  dt "Duration"  dd "1m 30s" | "Not finished"
   ul[data-testid=agents.usageParts]         li × 4: label · value · share ("Input 20 · 12 %")  + li "of which reasoning 3" (only when > 0)
                                            + li "cache read 83 % of the prompt" (only when cacheShare ≠ null)
@@ -165,7 +170,7 @@ ux.usage.toolCalls                    {n} tool calls
 ux.usage.toolErrors                   {n} errors
 ux.usage.compactions                  {n} compactions
 ux.usage.state.partial.turns          {missing} of {turns} turns wrote no usage
-ux.usage.state.partial.running        Still running — read again when it ends
+ux.usage.state.partial.running        Only part of the request was read — read again for the whole.
 ux.usage.state.unknown                The provider wrote no usage for this request.
 ux.usage.freshness                    read {ago}
 ux.usage.ago.now / minutes / hours / days
