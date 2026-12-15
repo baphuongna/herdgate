@@ -159,6 +159,21 @@ Go back (v1 was never stopped, so there is nothing to restore): `systemctl --use
 herdview-v2-operator.service`. Remove `~/.local/share/herdview-v2-operator` to forget it. Using v1 again is just
 using 7847 as before.
 
+## Live shape since 2026-12-15 (this machine)
+
+- v1 is off for good: `systemctl --user disable --now herdview-operator.service` (its `run.sh` also used to start
+  cloudflared as a child with no supervisor — the tunnel died with it and raced DNS at boot).
+- The tunnel is its own user unit, `~/.config/systemd/user/herdview-tunnel.service`:
+  `cloudflared --no-autoupdate --config ~/.cloudflared/herdview-operator.yml tunnel run herdview-operator`,
+  `Restart=always`, `RestartSec=5`, `After=network-online.target`, enabled. The ingress points at the v2
+  operator window `127.0.0.1:7848` (`HERDVIEW_OPERATOR_PORT=7848`, `HERDVIEW_OPERATOR_RESIDENT=1`,
+  `WorkingDirectory=<repo>/herdview_v2`); the loopback listener is 7475 (`herdview-v2.service`).
+- Both v2 units run **from the source checkout** (not `deploy.mjs`): a deploy is merge → `npm run build` in
+  `herdview_v2/` → `systemctl --user restart herdview-v2.service herdview-v2-operator.service` → probe
+  `/shell.json` on 7475 and 7848 for the new shell id. The build rewrites `.next` under the running servers, so
+  the window is down from the build's start until the restart; restart both right after the build (the servers
+  cache `shell.json` and `sw.js` at boot).
+
 ## Source checkout behind cloudflared
 
 If you are developing or already run from the checkout, bind the cloud to
