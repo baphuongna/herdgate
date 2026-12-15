@@ -34,7 +34,7 @@ const REQUEST_ID = /^[0-9a-f][0-9a-f-]{3,40}$/;
 /** `agents.timeline`: con trỏ là eventId của plugin — `<entry id>` hoặc `<entry id>#<block>`. */
 const EVENT_CURSOR = /^[A-Za-z0-9#@._-]{1,80}$/;
 /** `agents.review` (O9-2): con trỏ của plugin — `<startedAt epoch-ms>:<request id>`. */
-const REVIEW_CURSOR = /^\d+:[0-9a-f][0-9a-f-]{0,63}$/;
+const REVIEW_CURSOR = /^\d+:[0-9a-f][0-9a-f-]{0,63}(?::v)?$/;  // `:v`: the row the page ended on had the parent's verdict
 /** Bốn phán quyết của cha (`plugin/agents/server/control.mjs` `DECISIONS`); khác thì null, không bịa. */
 const REVIEW_DECISIONS = ["accept", "reject", "need evidence", "defer"] as const;
 const REVIEW_ROWS_MAX = 200;
