@@ -4,8 +4,9 @@
  * The Cloud Gate pairing flow as the adapter between the plain form model and the owner socket (ticket 12).
  * The form's state and its rules live in `src/lib/client/pairing-model.ts`; this hook holds the one thing a model
  * cannot: the live socket (`createCloudPairing`) and the side effects that follow a grant — notify, remember, open the
- * host. Two mechanical effects keep the socket's lifetime right (a dialog that closes, a component that unmounts);
- * neither touches the form's state, which a close never needs to reset because the model is built per open.
+ * host. Two mechanical effects keep the socket's and the form's lifetime right (a dialog that closes, a component
+ * that unmounts); the form's values are never reset by them — a `close` ends the instance, and the next open builds
+ * another one.
  */
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { credentialMode, credentialStorage, subscribeCredentials } from "@/lib/client/credential-sync";
@@ -16,8 +17,9 @@ import { hosts } from "@/lib/client/hosts";
 import { notifyError, notifyOk } from "@/lib/client/notify";
 import {
   actDenied as actDeniedOf,
-  applyPair, begin as beginPairing, canBegin as canBeginPairing, complete, fail as failPairing,
-  pickRoom, remember as rememberOn, setGate, setName as setDeviceName, setOwnerToken, setPreset as setPresetOf,
+  applyPair, begin as beginPairing, canBegin as canBeginPairing, close as closePairingForm, complete,
+  fail as failPairing, pickRoom, remember as rememberOn, setGate, setName as setDeviceName, setOwnerToken,
+  setPreset as setPresetOf,
   setBridgeToken, setBridgeUrl, setScope as setScopeOf, start as startPairing, stop as stopPairing,
   type PairStage, type PairingForm, type Preset,
 } from "@/lib/client/pairing-model";
@@ -50,12 +52,15 @@ export function useConnectionPairing(form: PairingForm, options: PairingOptions)
   const paired = useRef(options.onPaired);
   paired.current = options.onPaired;
 
-  // A closed dialog ends an owner socket that is still waiting; that is the socket's lifetime, not the form's state.
+  // A closed dialog ends the socket that is still waiting and the form itself: `close` is what makes every command a
+  // no-op afterwards, so a late message cannot repaint a dialog that is on its way out, and the token the form holds is
+  // not left in a live object between two opens.
   useEffect(() => {
     if (open) return;
     flow.current?.close();
     flow.current = null;
-  }, [open]);
+    closePairingForm(form);
+  }, [open, form]);
   useEffect(() => () => {
     flow.current?.close();
     flow.current = null;

@@ -59,9 +59,12 @@ interface ConnectionDialogProps {
 
 export function ConnectionDialog({ open, onOpenChange, onPaired }: ConnectionDialogProps) {
   const { t } = useT();
-  // Constructed once per open, never from live data (`paseo/docs/forms.md:37-40`). The kit dialog takes its footer as
-  // a prop, so the model has to live here rather than in a body component — and the dialog stays mounted through its
-  // 200 ms fade, so the form is replaced on the open edge instead of being left mounted while closed.
+  // Constructed once per open, never from live data (`paseo/docs/forms.md:37-40`), and replaced on the open edge: a
+  // state reset during render, so the children of the discarded render never reach the screen and the dialog cannot
+  // paint the previous open's form. It has to live here rather than in a body component because the kit dialog takes
+  // its footer as a prop beside the body — the Connect button reads `preset` and dispatches, and neither reaches below
+  // `Dialog` (`Layer` in `herdview/vendor/tavrix/code/components/dialog/index.tsx` keeps its children mounted through
+  // the 200 ms exit and then unmounts them, so a body component would mount per open but could not feed the footer).
   const [form, setForm] = useState(openConnectionForm);
   const [lastOpen, setLastOpen] = useState(open);
   if (open !== lastOpen) {
