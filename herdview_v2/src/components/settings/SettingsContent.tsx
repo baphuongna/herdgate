@@ -5,20 +5,21 @@
  * since learn-09):
  *
  *   - `page` (the `/settings` page): one long scroll, every section in turn under its own heading. A search finds rows,
- *     not sections: the results replace the sections, Enter opens the first, and a pick lands on the row with the focus
- *     in its control. A query that names no row keeps the sections it still names ("export" finds Data) — never a dead end.
+ *     not sections: while the field holds a query the results replace the sections entirely, Enter opens the first, and a
+ *     pick lands on the row with the focus in its control. A query that names no row says "0 settings" over an empty
+ *     page, which is the honest answer — the index is still one clear of the field away.
  *   - `layer` (the `#settings/<section>` dialog): one section at a time, so every legacy deep link and the command
  *     palette still land on the one thing they named; a search narrows the menu, and a `?setting=` link lands on its row
  *     (the parent owns that reveal, because it owns the scroller the row sits in).
  *
  * Order: General, Terminal, Keys, Alerts, Machines & pairing, Quick replies, Data, About.
  */
-import { Badge } from "@tavrix/components/badge";
 import { TextField } from "@tavrix/components/text-field";
 import { useEffect, useMemo, useState, type ComponentType } from "react";
 import { TESTID } from "../../../scripts/testids.ts";
 import { matchSections, SECTION_META, type SettingsSection } from "@/lib/client/back-layers";
 import { useT, type MessageKey } from "@/lib/i18n";
+import { SettingResults } from "@/ui/settings/results";
 import { useSettingSearch } from "@/ui/settings/search";
 import type { SettingRevealRequest } from "@/ui/settings/reveal";
 import { AppearanceSection } from "./AppearanceSection.tsx";
@@ -143,38 +144,10 @@ function SettingsPage({ ordered, query, onQuery, onTarget, labelOf }: PageProps)
         />
       </div>
 
-      {searching ? (
-        <p role="status" className="text-(length:--aui-text-12) text-(--aui-text)">{t("settings.search.row", { n: rows.length })}</p>
-      ) : null}
+      {searching ? <SettingResults query={query} rows={rows} sectionLabel={labelOf} summaryOf={summaryOf} onPick={pick} /> : null}
 
-      {searching && rows.length > 0 ? (
-        <div className="flex flex-col divide-y divide-(--aui-border) overflow-hidden rounded-(--aui-radius-lg) border border-(--aui-border) bg-(--aui-surface)">
-          {rows.map((meta) => {
-            const summary = summaryOf(meta);
-            return (
-            <button
-              key={meta.id}
-              type="button"
-              data-testid={TESTID.settings.result}
-              data-setting-id={meta.id}
-              onClick={() => pick(meta)}
-              className="flex items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-(--aui-subtle) focus-visible:outline-2 focus-visible:outline-(--aui-focus)"
-            >
-              <span className="min-w-0 flex-1 truncate text-(length:--aui-text-13) text-(--aui-ink)">{t(meta.labelKey)}</span>
-              <Badge>{labelOf(meta.section)}</Badge>
-              {summary ? <span className="shrink-0 text-(length:--aui-text-12) text-(--aui-text)">{summary}</span> : null}
-            </button>
-            );
-          })}
-        </div>
-      ) : null}
-
-      {searching && rows.length === 0 && ordered.length === 0 ? (
-        <p role="status" className="text-(length:--aui-text-13) text-(--aui-text)">{t("settings.noMatch", { q: query })}</p>
-      ) : null}
-
-      {/* A query that names no row still names sections, so those keep the page rather than leaving a dead end. */}
-      {searching && rows.length > 0 ? null : (
+      {/* L6: a query is a mode of the same page — the sections leave while it is non-blank, and come back with the field. */}
+      {searching ? null : (
       <div className="grid gap-6 lg:grid-cols-[12rem_minmax(0,1fr)]">
         {/* Desktop: an index that stays in view while the page scrolls. */}
         <nav aria-label={t("settings.index")} data-testid={TESTID.settings.nav} className="hidden lg:block">
