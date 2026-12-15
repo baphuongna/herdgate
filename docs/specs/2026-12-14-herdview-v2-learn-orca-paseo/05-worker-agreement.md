@@ -58,7 +58,11 @@ to answer. The parent (the Pi that dispatched) reviews every answer against the 
 | One suite while iterating | `npm run build` once, then `FIREFOX_BIN=firefox node test/ui/<suite>-firefox.mjs` (`startApp`, `test/helpers.ts:225-233`, serves the **last** `next build`) | the same assertions; faster than the runner |
 | Shots | your own probe modelled on `test/ui/_probe-chat-perf.mjs` (it uses `startApp` + the `test/ui/firefox.mjs` helper and a fake backend) | 1440×900 and 390×844, dark and light, under `/tmp/hv-learn-<ticket>/shots/`, named `<what>-<width>-<theme>.png`; open each file with your read tool and write down what you saw |
 
-Never: a bare `node --test` at the repository root; `next dev`; `npm run build:export`; anything under
+Never: a bare `node --test` at the repository root — and never `--test-name-pattern` (or any filter) across
+`test/*.test.ts`: it still loads every file (servers, `tsc` spawns, live-binary waits), so it is the whole suite
+with no way to read the result; run one file, or `npm test`. **Every command that can wait gets a deadline**:
+`timeout 900 npm test`, `timeout 600 node --import ./test/loader/register.mjs --test <file>` (a 2026-12-15 worker
+ran an unfiltered pattern run for 61 minutes under load and had to be interrupted); `next dev`; `npm run build:export`; anything under
 `herdview/` (v1) unless the ticket names it; `systemctl`; `npm publish`; `herdgate agents install`; a `git`
 command outside the checkout; `push`, `merge`, `rebase`, `reset --hard`, `stash`, `clean`; editing anything
 under `docs/` (the parent updates tickets and specs) — except a file the brief explicitly asks you to write.
