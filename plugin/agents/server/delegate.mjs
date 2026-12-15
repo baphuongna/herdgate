@@ -38,6 +38,11 @@ export const USAGE = `herdgate agents — control your own subagents from their 
                               invoice. No text, arguments or results, ever. Oldest first, 50 at a time;
                               --cursor continues after an event ID. An earlier request is named with
                               --request; one sent before proofs were kept has no trace
+  usage <id>                   What each of this worker's requests used, summed: one line per request
+                              (its turns, tokens and cost) and a sum line beside them. A request that
+                              could not be read is a row with its reason; the sum says partial (n of m)
+                              when it is. Read from the saved Pi conversation through each request's
+                              proof, never a bill
   results [-a] [--verify] [--worker <id>] [--request <request-id>]
                               Every answer waiting for you, with its report, transcript and full-reply
                               paths, in one read; -a also retired workers and earlier requests;
@@ -199,6 +204,10 @@ const where = w => `${[w.tabId && w.tabId !== w.parent?.tabId ? w.tabId : "", w.
 const retireNote = auto => auto?.dueAt ? ` · auto-retire in ${Math.max(1, Math.ceil((auto.dueAt - Date.now()) / 60_000))}m`
   + (auto.skipped ? ` (held: ${auto.skipped})` : auto.stopped ? ` (stopped: ${auto.stopped})` : "")
   : auto?.waiting === "keep" ? " · keep open" : auto?.waiting === "sibling_hold" ? " · a held sibling keeps the workflow" : auto?.waiting === "disabled" ? " · auto-retire off" : "";
+const costBasis = basis => basis === "pi-price-table" ? "Pi's price table, not an invoice" : basis === "provider" ? "the provider's figure" : "mixed: Pi's table and the provider's";
+// One line of what a request used, shortened to tokens and cost for the `usage` list (`usageLine` has the whole).
+const usageShort = u => !u ? "usage unknown" : `${u.turns === null ? "turns unknown" : `${u.turns} turn${u.turns === 1 ? "" : "s"}${u.turnsWithoutUsage ? ` (${u.turnsWithoutUsage} without usage)` : ""}`}`
+  + ` · ${whole(u.totalTokens)} tokens · cost ${u.cost ? `$${u.cost.total.toFixed(4)} (${costBasis(u.cost.basis)})` : "unknown"}`;
 // The verification bound to the request (compact form): what was proven about a report, never a verdict.
 const check = v => !v ? "" : ` · verify ${v.status} (${v.source ?? "run"})${v.headMatch === false ? ", HEAD differs from the request's tree at its end" : ""}`;
 const tally = s => s ? ` · ${s.pass ?? 0} pass, ${s.fail ?? 0} fail, ${s.timeout ?? 0} timeout, ${s.refused ?? 0} refused, ${s.skipped ?? 0} skipped` : "";
@@ -307,6 +316,12 @@ const text = (command, result, args) => {
       const rows = page.events.map(e => `   ${e.startAt ? clock(Date.parse(e.startAt)) : "--     --:--:--"} ${e.kind.padEnd(15)}${(e.role ?? "").padEnd(11)}${e.kind === "tool" ? `${e.toolName ?? ""} `.padEnd(17) : ""}${e.status.padEnd(8)}${e.endAt ? `${Math.round(e.durationMs ?? 0)} ms` : e.status === "running" ? "running" : ""}`
         + (e.kind === "compaction" ? ` · ${e.tokensBefore ?? "?"} tokens before` : e.kind === "model_change" ? ` · ${e.model ?? "unknown"}` : e.kind === "thinking_change" ? ` · ${e.thinking ?? "unknown"}` : ""));
       return [head, `   ${usageLine(u)}`, ...rows, page.next ? `   next page: --cursor ${page.next}` : "", page.truncated ? "   truncated: the read hit its budget (64 MiB or 2 s); the usage above is of what was read" : "", page.inFlight ? "   in flight: the request has not ended, or its last line is still being written" : "", `   ${page.events.length} event${page.events.length === 1 ? "" : "s"} on this page`].filter(Boolean).join("\n");
+    }
+    case "usage": {
+      const head = `${line(result.worker)}\n   ${result.requests.length} request${result.requests.length === 1 ? "" : "s"} on record`;
+      const rows = result.requests.map(row => `   request ${short(row.requestId)}${row.startedAt ? ` · ${clock(Date.parse(row.startedAt))}` : ""}${row.endedAt ? ` → ${clock(Date.parse(row.endedAt))}` : ""} · ${usageShort(row.usage)}${row.usage ? "" : row.reason ? ` (${row.reason})` : ""}`);
+      const sum = result.sum ? `   sum · ${usageShort(result.sum)}${result.partial ? ` · partial (${result.partial.requests} of ${result.requests.length}) — ${result.partial.reason}` : ""}` : "   sum · no request on record";
+      return [head, ...rows, sum].join("\n");
     }
     case "verdict": {
       const v = result.verdict;
@@ -458,6 +473,7 @@ export async function delegate(command, args, env) {
       if (limit !== undefined && !(limit >= 1 && limit <= 100)) throw new Error("trace takes --limit from 1 to 100 (events per page)");
       return show(await control.trace(target, { requestId: values.request, cursor: values.cursor, limit }), { ref: target });
     }
+    if (command === "usage") { only(1); return show(await control.usage(target)); }
     if (command === "results") { only(0); return show(await control.results({ all: values.all || values.a, verify: values.verify === true, worker: values.worker, request: values.request }), { all: values.all || values.a, verify: values.verify === true, worker: values.worker, request: values.request }); }
     if (command === "reply") { only(1); return show(await control.reply(target, values.request, { full: values.full === true })); }
     if (command === "verdict") { if (!target || brief === undefined || rest.length) throw new Error('Use verdict <id> [--request <request-id>] "<accept|reject|need evidence|defer> — <note>"'); return show(await control.verdict(target, brief, { requestId: values.request })); }

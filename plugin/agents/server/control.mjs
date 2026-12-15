@@ -16,6 +16,7 @@ import { dueNow, groupDue, holdState, holdView, parseUntil, RETRY_MS } from "./l
 import { nextAttempt, parsePolicy, ruleFor } from "./policy.mjs";
 import { bindVerification, compactVerification, HASH, readRun, unboundWhy } from "./verify-proof.mjs";
 import { traceRequest } from "./run-trace.mjs";
+import { usageList } from "./usage.mjs";
 import { handoffsOf } from "./handoffs.mjs";
 import { reviewIndexOf } from "./review-index.mjs";
 import { milestonesOf } from "./milestone-index.mjs";
@@ -713,6 +714,32 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
     }
     const trace = traceRequest(dirs.state, worker.id, proof, { cursor, limit, request: { workflowId: worker.workflowId, requestId: id } });
     return { ...trace, historical, worker: publicWorker(worker) };
+  }
+
+  // `usage <id>`: the worker's requests and what each used, summed (learn-usage 05; ticket Target 1,
+  // 03-spec §10). The list is enumerated from the report files of this worker and the registry's
+  // current request (`usage.mjs`), and each request's usage is read through its own proof — the
+  // same read `report` does above (O.7 §3), never a second tally; an ended request's reading is
+  // cached in this process. Read only: nothing is written, Herdr is not asked.
+  function usage(ref, { modelsStore } = {}) {
+    const row = resolve(ref);
+    const worker = row.worker;
+    // `worker` rides along for the CLI's head line (the same public shape `report` carries); the reader ignores it.
+    return {
+      worker: publicWorker(worker),
+      ...usageList({
+        state: dirs.state, worker,
+        read: (requestId, proof) => {
+          try {
+            const trace = traceRequest(dirs.state, worker.id, proof, {
+              request: { workflowId: worker.workflowId ?? null, requestId },
+              ...(modelsStore !== undefined ? { modelsStore } : {}),
+            });
+            return { usage: trace.usage, reason: trace.reason };
+          } catch { return { usage: null, reason: "unreadable" }; }
+        },
+      }),
+    };
   }
 
   // A request adopted from a hand-typed turn takes the place of the previous one
@@ -2231,5 +2258,5 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
     return milestonesOf({ reports, live });
   }
 
-  return { status: ref => refresh(ref ? [resolve(ref)] : undefined), start, run, report, trace, results, reply, recall, verdict, history, view, verify, gc, forget, forgetDead, reconcile, reviewIndex, milestoneIndex };
+  return { status: ref => refresh(ref ? [resolve(ref)] : undefined), start, run, report, trace, usage, results, reply, recall, verdict, history, view, verify, gc, forget, forgetDead, reconcile, reviewIndex, milestoneIndex };
 }
