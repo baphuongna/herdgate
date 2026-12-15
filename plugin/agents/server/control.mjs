@@ -7,7 +7,7 @@ import { freemem } from "node:os";
 import { promisify } from "node:util";
 import { HerdrError, plain } from "./herdr.mjs";
 import { fits, MIN_HEIGHT, MIN_WIDTH, planFreshTab, planWorkerLayout, usable } from "./layout.mjs";
-import { adoptPrompt, beforePrompt, matchingSession, outcome, savedSession, sessionDir, sessionModel as readSessionModel, transcriptEvents } from "./transcript.mjs";
+import { matchingSession, outcome, savedSession, sessionDir, sessionModel as readSessionModel, transcriptEvents } from "./transcript.mjs";
 import { MAX_TEXT, piSession, recordReturn, sameConversation } from "./return.mjs";
 import { annotateReport, readReport, reportFile, reportRecord, writeReport } from "./report.mjs";
 import { expand as expandOf, loadEntries, query as queryOf, range as rangeOf, touched as touchedFiles } from "./recall.mjs";
@@ -20,6 +20,7 @@ import { handoffsOf } from "./handoffs.mjs";
 import { reviewIndexOf } from "./review-index.mjs";
 import { milestonesOf } from "./milestone-index.mjs";
 import { takeSnapshot, listSnapshots, restoreSnapshot } from "./snapshot.mjs";
+import { driverOf } from "./driver.mjs";
 import { applyPatch, cacheDir, diffView, git as gitIn, inWorkTree, linkCached, logView, runSetup, runVerify, savePatch, statusOf, stashIgnored } from "./worktree.mjs";
 
 const MAX_BRIEF = 12 * 1024;
@@ -238,7 +239,7 @@ function paneTurn(worker, status, agent, state, parentSession, now = Date.now())
   // turn's own sequence places it (a sequence of 0 or none places nothing).
   const seq = sequence(agent.state_change_seq);
   if (seq === null || seq < 1) return working ? { untracked: true } : null;
-  const proof = adoptPrompt(state, worker.id);
+  const proof = driverOf(worker).adoptTurn(state, worker);
   if (!proof) return working ? { untracked: true } : null;
   // Telling a new turn from the previous request's own rests on its prompt hash.
   // A request without one cannot be told apart, so nothing is adopted from it:
@@ -290,7 +291,7 @@ function observeRequest(worker, status, agent, state, now = Date.now()) {
     // no longer has a verifiable owner. Never scrape or signal its occupant.
     const progress = request.reportPath ? {} : undefined;
     const result = awaiting && (final || STOPPED.has(status) || (progress && status === "different_agent"))
-      ? outcome(state, worker.id, request.proof, progress) : null;
+      ? driverOf(worker).outcome(state, worker, request.proof, progress) : null;
     if (result && result.kind !== "unverified_reply") return finish(final ? request : { ...request, phase: "response_observed", at: now }, result);
     let next = pending ? { ...request, phase: "unverified", at: now, reason: `agent_${status}` } : request;
     if (progress?.promptRecorded) next = { ...next, progress };
@@ -302,7 +303,7 @@ function observeRequest(worker, status, agent, state, now = Date.now()) {
   const moved = seq !== null && request.floor !== null && seq > request.floor;
   const completed = ready(agent) && moved && sequence(agent.completion_seq) === seq;
   if (ready(agent)) {
-    const result = awaiting || (pending && !completed) ? outcome(state, worker.id, request.proof) : null;
+    const result = awaiting || (pending && !completed) ? driverOf(worker).outcome(state, worker, request.proof) : null;
     // Only a verified or explicit error outcome may end a request before Herdr
     // reports completion; an unreadable one waits for that signal.
     if (result && result.kind !== "unverified_reply") {
@@ -524,13 +525,13 @@ function locatePane(worker, snapshot, state) {
   if (recorded || !worker.paneId || worker.status === "closed") return recorded;
   const candidate = snapshot.panes.find(p => p.pane_id === worker.paneId && p.workspace_id === worker.workspaceId);
   const occupant = candidate && snapshot.agents.find(a => a.pane_id === candidate.pane_id && a.terminal_id === candidate.terminal_id);
-  return occupant?.name === worker.name && occupant.agent === "pi" && matchingSession(occupant, worker, state) ? candidate : undefined;
+  return driverOf(worker).identifies(occupant, worker, state) ? candidate : undefined;
 }
 
 function observe(worker, snapshot, state, hooks) {
   const pane = locatePane(worker, snapshot, state) || null;
   const occupant = pane && snapshot.agents.find(a => a.terminal_id === pane.terminal_id && a.pane_id === pane.pane_id);
-  const agent = occupant?.name === worker.name && occupant.agent === "pi" && matchingSession(occupant, worker, state) ? occupant : null;
+  const agent = driverOf(worker).identifies(occupant, worker, state) ? occupant : null;
   let status = worker.status;
   if (agent) status = agent.launch_pending ? "starting" : STATES.has(agent.agent_status) ? agent.agent_status : "unknown";
   else if (pane && (occupant || pane.agent)) status = "different_agent";
@@ -830,7 +831,7 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
     // The tree the request starts in, read before the prompt leaves: what the worker was given, not what it made of it.
     const tree = await treeStart(worker.cwd);
     const request = { id, phase: "dispatching", floor: sequence(agent.state_change_seq), at, startedAt: at, tree,
-      reportPath: reportFile(dirs.state, worker.id, id), proof: beforePrompt(dirs.state, worker.id, text), brief,
+      reportPath: reportFile(dirs.state, worker.id, id), proof: driverOf(worker).proofBefore(dirs.state, worker, text), brief,
       ...(worker.evidence ? { evidence: worker.evidence } : {}),
       ...(attachments.length ? { attachments: attachments.map(({ name, bytes }) => ({ name, bytes: bytes.length })) } : {}),
       ...(policy ? { policy } : {}), ...(retry ? { retry: { ...retry, phase: "attempt" } } : {}),
@@ -844,13 +845,9 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
     } catch { throw new PlacementError("report_unavailable", "Could not save the local worker report; no prompt sent"); }
     worker.request = request;
     try {
-      // The unique live name is resolved by Herdr again at send time. A pane
-      // ID alone would also address a different process in a reused pane.
-      // promptFor supplies a fixed, non-option prefix. Herdr 0.9.5 does not
-      // accept a `--` delimiter for this command.
-      const { agent: current } = await herdr.json(["agent", "prompt", worker.name, text], 9_000);
-      if (current?.terminal_id !== worker.terminalId || current.name !== worker.name || current.agent !== "pi"
-        || !matchingSession(current, worker, dirs.state)) throw new Error("Herdr did not confirm the prompt target");
+      // The driver confirms Herdr delivered it to this member's own agent. promptFor
+      // supplies a fixed, non-option prefix.
+      const current = await driverOf(worker).deliver(herdr, worker, text, dirs.state);
       worker.request.phase = "submitted";
       const status = STATES.has(current.agent_status) ? current.agent_status : "unknown";
       if (worker.status !== status) worker.statusSince = Date.now();
@@ -891,7 +888,7 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
       || (view.space ? worker.spaceId !== view.id : worker.overflowTabId !== view.tab)) return null;
     const pane = snapshot.panes.find(p => p.terminal_id === worker.terminalId && p.workspace_id === view.id && p.tab_id === view.tab);
     const agent = pane && snapshot.agents.find(a => a.pane_id === pane.pane_id && a.terminal_id === pane.terminal_id);
-    return agent && agent.name === worker.name && agent.agent === "pi" && !agent.launch_pending && matchingSession(agent, worker, dirs.state) ? pane : null;
+    return agent && !agent.launch_pending && driverOf(worker).identifies(agent, worker, dirs.state) ? pane : null;
   }
 
   function anchorsFor(rows, snapshot, origin, view) {
@@ -1151,13 +1148,12 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
       mkdirSync(dir, { recursive: true, mode: 0o700 });
       const { model, thinking } = worker.profile;
       stage = "agent_start";
-      const { agent } = await herdr.json(["agent", "start", worker.name, "--kind", "pi", "--pane", pane.pane_id,
-        "--timeout", String(START_MS), "--", "--session-dir", dir, ...(session ? ["--session", session] : ["--session-id", worker.id]),
-        ...(model ? ["--model", model] : []), ...(thinking ? ["--thinking", thinking] : []),
-        // A read-only role gets no MCP server either: `--tools` limits Pi's own tools only, and an MCP tool
-        // (a VPS, DNS or billing API) is not read-only (05 R10). A handoff launches as it always has (T11).
-        ...(worker.role === "handoff" ? [] : ["--no-mcp", "--tools", "read,grep,find,ls"])], START_MS + 4000);
-      if (agent?.terminal_id !== worker.terminalId || agent.name !== worker.name || agent.agent !== "pi" || !matchingSession(agent, worker, dirs.state)) {
+      const driver = driverOf(worker);
+      // A read-only role (anything but a handoff) launches without MCP and with read-only tools (05 R10, T11).
+      const { args: agentArgs } = driver.launch({ id: worker.id, sessionDir: dir, session, model, thinking, readOnly: worker.role !== "handoff" });
+      const { agent } = await herdr.json(["agent", "start", worker.name, "--kind", driver.kind, "--pane", pane.pane_id,
+        "--timeout", String(START_MS), "--", ...agentArgs], START_MS + 4000);
+      if (agent?.terminal_id !== worker.terminalId || !driver.identifies(agent, worker, dirs.state)) {
         throw new Error("Herdr did not confirm the agent owns its new terminal");
       }
       worker.status = STATES.has(agent.agent_status) ? agent.agent_status : "unknown";
@@ -1823,7 +1819,7 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
       else if (command === "read") return { worker: shown(), text: plain(await herdr.text(["agent", "read", worker.name, "--source", "visible"])) };
       else if (command === "focus") await herdr.json(["agent", "focus", worker.name]);
       else if (command === "keys" || command === "interrupt") {
-        const keys = command === "interrupt" ? ["esc"] : value;
+        const keys = command === "interrupt" ? driverOf(worker).interruptKeys : value;
         if (!Array.isArray(keys) || !keys.length || keys.length > 16 || keys.some(key => !/^[a-zA-Z0-9][a-zA-Z0-9+_-]{0,31}$/.test(key))) throw new Error("Specify up to 16 Herdr key names");
         await herdr.json(["agent", "send-keys", worker.name, ...keys]);
         if (command === "interrupt" && current.request && PENDING.has(current.request.phase)) {
