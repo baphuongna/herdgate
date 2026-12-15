@@ -3,8 +3,9 @@
 /*
  * Needs you, herdgate teams part (ticket 07, sketch B): the owner's decisions from every connected host's teams.
  *   - Approvals: a privileged change, the exact command pinned by its sha256, Confirm / Reject. The click confirms
- *     the pinned action only (the server refuses another hash). The 6-character code, when the plugin hands it to
- *     herdview, is shown for confirming from the owner's own shell instead (`/herd confirm CODE`).
+ *     the pinned action only (the server refuses another hash). The 6-character code is asked for when this card is
+ *     on screen (team.code, a pending approval only) and shown for confirming from the owner's own shell instead
+ *     (`/herd confirm CODE`). A Supervisor's request says so: "requested by <supervisor>".
  *   - Questions a member escalated to the owner: answered in place (as the owner, through herdgate).
  *   - Lessons waiting for approval: Approve → P1 pins this exact text; Reject retires it.
  * Every member-written string (question body, lesson text, evidence) is drawn as plain text.
@@ -12,18 +13,18 @@
 import { Badge } from "@tavrix/components/badge";
 import { Button } from "@tavrix/components/button";
 import { TextField } from "@tavrix/components/text-field";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { TESTID } from "../../../scripts/testids.ts";
 import { toast } from "@/components/kit";
 import { LabelChip } from "@/components/shell/TeamChips";
 import { hostLabelOf, type HostSession } from "@/lib/client/hosts";
 import { ageOf, shortHash, timeLeft } from "@/lib/client/teams-model";
-import type { TeamActResult, TeamApproval, TeamInbox, TeamLesson, TeamQuestion, TurnLabel } from "@/lib/protocol/teams";
+import type { TeamActResult, TeamApproval, TeamBoardView, TeamInbox, TeamLesson, TeamQuestion, TurnLabel } from "@/lib/protocol/teams";
 import { useT } from "@/lib/i18n";
-import { teamAct } from "@/ui/teams/useTeams";
+import { teamAct, teamCode } from "@/ui/teams/useTeams";
 
 export type TeamFilter = "all" | "approvals" | "questions" | "lessons";
-export interface TeamInboxEntry { readonly host: HostSession; readonly inbox: TeamInbox }
+export interface TeamInboxEntry { readonly host: HostSession; readonly inbox: TeamInbox; readonly board?: TeamBoardView | null }
 
 /** herdgate's own words, not copy: the command the owner types, and the turn label. */
 const CONFIRM_COMMAND = "/herd confirm";
@@ -62,14 +63,25 @@ const Mono = ({ children }: { readonly children: ReactNode }) => (
   <pre className="m-0 overflow-x-auto whitespace-pre-wrap break-words rounded-(--aui-radius-sm) bg-(--aui-subtle) px-2.5 py-2 font-mono text-(length:--aui-text-12) text-(--aui-text)">{children}</pre>
 );
 
-function ApprovalCard({ host, item, where, now }: { readonly host: HostSession; readonly item: TeamApproval; readonly where: string; readonly now: number }) {
+function ApprovalCard({ host, item, where, now, supervised }: { readonly host: HostSession; readonly item: TeamApproval; readonly where: string; readonly now: number; readonly supervised: boolean }) {
   const { t } = useT();
   const { busy, run } = useAct(host);
   const left = timeLeft(item.expiresAt, now);
+  const [code, setCode] = useState<string | null>(item.code);
+  // Asked once, when the card appears (a pending approval only; the plugin refuses the rest, and the fallback stays).
+  // Keyed by the host and the approval, not the host object, so a re-rendered list never issues a second code.
+  useEffect(() => {
+    if (!host.canAct || item.code) return;
+    let live = true;
+    teamCode(host, item.id).then((result) => { if (live) setCode(result.code); }, () => undefined);
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [host.id, host.canAct, item.id]);
   return (
     <Card testid={TESTID.teams.approval} head={<>
       <span className="font-mono font-semibold text-(--aui-ink)">#{item.id.slice(0, 6)}</span>
       {item.privileged && <Badge tone="danger" size="sm">{t("teams.privileged")}</Badge>}
+      {supervised && <span data-testid={TESTID.teams.requestedBy} className="min-w-0 truncate text-(length:--aui-text-11) text-(--aui-warning)">{t("teams.requestedBy", { who: item.requestedBy })}</span>}
       <span className="min-w-0 truncate text-(--aui-muted)">{where}</span>
       {left && <span className="ml-auto text-(length:--aui-text-11) text-(--aui-muted)">{t("teams.expiresIn", { left })}</span>}
     </>}>
@@ -89,7 +101,7 @@ function ApprovalCard({ host, item, where, now }: { readonly host: HostSession; 
           {t("teams.reject")}
         </Button>
         <span data-testid={TESTID.teams.approvalCode} className="w-full text-(length:--aui-text-11) text-(--aui-muted) sm:ml-auto sm:w-auto">
-          {item.code ? <>{t("teams.orType")} <code className="rounded-(--aui-radius-sm) border border-(--aui-border) px-1.5 py-0.5 font-mono text-(--aui-ink)">{CONFIRM_COMMAND} {item.code}</code></> : t("teams.codeInShell")}
+          {code ? <>{t("teams.orType")} <code className="rounded-(--aui-radius-sm) border border-(--aui-border) px-1.5 py-0.5 font-mono text-(--aui-ink)">{CONFIRM_COMMAND} {code}</code></> : t("teams.codeInShell")}
         </span>
       </div>
     </Card>
@@ -154,11 +166,13 @@ export function TeamNeedsYou({ entries, filter, now }: { readonly entries: reado
   const { t } = useT();
   const local = t("explorer4.localHost");
   const show = (what: TeamFilter) => filter === "all" || filter === what;
+  // The Supervisors this screen can see: an approval they request is "requested by <supervisor>".
+  const supervisors = new Set(entries.flatMap((entry) => entry.board?.supervisors.map((sup) => sup.name) ?? []));
   const cards = entries.flatMap(({ host, inbox }) => {
     const label = hostLabelOf(host, local);
     const where = (team: string | null) => (entries.length > 1 ? [label, team].filter(Boolean).join(" › ") : team ?? "");
     return [
-      ...(show("approvals") ? inbox.approvals.map((item) => <ApprovalCard key={`a:${host.id}:${item.id}`} host={host} item={item} where={where(item.team)} now={now} />) : []),
+      ...(show("approvals") ? inbox.approvals.map((item) => <ApprovalCard key={`a:${host.id}:${item.id}`} host={host} item={item} where={where(item.team)} now={now} supervised={supervisors.has(item.requestedBy)} />) : []),
       ...(show("questions") ? inbox.questions.map((item) => <QuestionCard key={`q:${host.id}:${item.msgId}`} host={host} item={item} where={where(item.team)} now={now} />) : []),
       ...(show("lessons") ? inbox.lessons.map((item) => <LessonCard key={`l:${host.id}:${item.id}`} host={host} item={item} where={where(item.team)} />) : []),
     ];

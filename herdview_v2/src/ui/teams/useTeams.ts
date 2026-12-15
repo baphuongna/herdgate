@@ -8,8 +8,8 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import type { HostSession } from "@/lib/client/hosts";
 import {
-  readTeamActResult, readTeamBoard, readTeamInbox, readTeamThread,
-  type TeamActResult, type TeamBoardView, type TeamInbox, type TeamThread,
+  readTeamActResult, readTeamBoard, readTeamCode, readTeamInbox, readTeamThread,
+  type TeamActResult, type TeamBoardView, type TeamCode, type TeamInbox, type TeamThread,
 } from "@/lib/protocol/teams";
 
 const BOARD_MS = 5_000;
@@ -110,6 +110,14 @@ export async function teamAct(host: HostSession, params: Record<string, unknown>
     const entry = entries.get(host);
     if (entry) void poll(host, entry, true);
   }
+}
+
+/**
+ * The one-time code of one pending approval, asked when the owner's card is on screen. It is issued, not read: each
+ * call may issue a new code, so the card asks once. A refusal rejects; the card keeps its fallback text.
+ */
+export async function teamCode(host: HostSession, id: string): Promise<TeamCode> {
+  return readTeamCode(await host.rpc("tui", "team.code", { id }));
 }
 
 /** One member's (or one team's) thread, read every 4 s while it is on screen. */
