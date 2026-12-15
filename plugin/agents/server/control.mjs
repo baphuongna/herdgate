@@ -196,6 +196,16 @@ export function scheduleRetry(request, result, now = Date.now()) {
     counts: { ...chain.counts, [error.class]: fired + 1 }, policy: request.policy };
 }
 
+// A chain that stops without another attempt (the parent closed the worker, its terminal is gone, no
+// brief to resend) leaves the result the retry held back as the request's last word: it is queued for
+// the parent then, never left pending without a result (T13). A request already retired stays quiet.
+export function stopRetry(request, stopped) {
+  const next = { ...request, retry: { ...request.retry, stopped } };
+  const { result, delivery } = request;
+  if (!result || request.retirement || delivery?.phase !== "pending" || delivery.result) return next;
+  return { ...next, delivery: { ...delivery, outcome: result.status, result } };
+}
+
 function recordFinish(request, result, seq) {
   const scheduled = scheduleRetry(request, result);
   const recorded = recordReturn(request, result, seq, { hold: Boolean(scheduled) });
@@ -1545,7 +1555,12 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
     const { worker: current, pane, agent } = observe(worker, snapshot, dirs.state, { checkpoint });
     const request = current.request;
     if (request?.id !== worker.request.id || request.retry?.phase !== "scheduled") return;
-    const end = (extra) => { save({ ...current, request: { ...request, retry: { ...request.retry, ...extra } } }); return { ok: false, changed: false }; };
+    const end = (extra) => {
+      const { stopped, ...rest } = extra;
+      const next = { ...request, retry: { ...request.retry, ...rest } };
+      save({ ...current, request: stopped ? stopRetry(next, stopped) : next });
+      return { ok: false, changed: false };
+    };
     const parent = parentView(snapshot, current.parent);
     if (request.retirement) return end({ stopped: "retired" });
     if (!parent) return end({ stopped: "parent_gone" });
@@ -1747,7 +1762,7 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
         }
         if (pane.terminal_id === selection.terminal || pane.pane_id === selection.pane) throw new Error("Refusing to close the calling pane");
         // The parent's own close ends a retry the policy had scheduled.
-        if (current.request?.retry?.phase === "scheduled") current.request = { ...current.request, retry: { ...current.request.retry, stopped: "closed" } };
+        if (current.request?.retry?.phase === "scheduled") current.request = stopRetry(current.request, "closed");
         const closed = await closePane(current, save, { pane, agent, forced: options.yes === true });
         return { ok: true, changed: true, worker: publicWorker(closed, { parentSession }) };
       }

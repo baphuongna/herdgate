@@ -3940,3 +3940,42 @@ test("close --yes keeps a dirty checkout whose uncommitted work could not be sav
   assert.match(record.reason, /not saved|save/i, "the record says why it stayed");
   assert.equal(record.savedError, "tar_failed");
 });
+
+test("a provider error held for a retry reaches the parent once the chain stops without another attempt: a close, or a parent gone, never leaves it pending (T13)", { skip, timeout: 30_000 }, async t => {
+  const f = fixture(t);
+  const parent = testParent(f, t);
+  await parent.start();
+  // The parent closes the worker while the retry waits: the held error is the request's last word.
+  const { workers: [closed] } = parent.agents(["advisor", "Read only.", "--on-error", "rate_limit:retry 3 in 30s"]) as { workers: Worker[] };
+  writeOutcome(f, closed, null, "429 Too Many Requests");
+  parent.wakeEvent(closed.paneId);
+  parent.settle();
+  await delay(150);
+  assert.equal(parent.callbacks.length, 0, "held while the retry waits");
+  assert.deepEqual(delivery(f, closed.id), { phase: "pending" });
+  assert.equal((parent.agents(["close", closed.id]) as { ok: boolean }).ok, true);
+  assert.equal(activeRequest(f.status(closed.id)[0]).retry?.stopped, "closed");
+  parent.settle();
+  await parent.until(() => parent.callbacks.length === 1);
+  const payload = JSON.parse(parent.callbacks[0]!.content.slice(parent.callbacks[0]!.content.indexOf("{")));
+  assert.deepEqual([payload.workerId, payload.status, payload.error?.class], [closed.id, "provider_error", "rate_limit"]);
+
+  // The retry falls due when no parent terminal is left to place it from: the chain stops, the error is queued.
+  const { workers: [orphan] } = parent.agents(["advisor", "Read only, again.", "--on-error", "rate_limit:retry 3 in 30s"]) as { workers: Worker[] };
+  writeOutcome(f, orphan, null, "429 Too Many Requests");
+  parent.wakeEvent(orphan.paneId);
+  parent.settle();
+  await delay(150);
+  assert.equal(parent.callbacks.length, 1);
+  retryDueNow(f, t, orphan);
+  const saved = f.snapshotNow();
+  f.update(s => { s.panes = s.panes.filter(p => p.pane_id !== "w1:p1"); s.agents = s.agents.filter(a => a.name !== "parent"); });
+  parent.wakeEvent(orphan.paneId);
+  const record = activeRequest(registry(f, t).get(orphan.id).worker);
+  assert.equal(record.retry?.stopped, "parent_gone");
+  assert.equal(record.delivery?.outcome, "provider_error", "queued for the parent's conversation, wherever it comes back");
+  f.update(s => { s.panes.unshift(saved.panes[0]!); s.agents.unshift(saved.agents[0]!); });
+  parent.settle();
+  await parent.until(() => parent.callbacks.length === 2);
+  assert.match(parent.callbacks[1]!.content, /"status":"provider_error"/);
+});
