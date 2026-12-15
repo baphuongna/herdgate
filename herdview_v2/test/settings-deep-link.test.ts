@@ -37,6 +37,15 @@ test("the settings link the app writes is the one it reads back", () => {
   assert.deepEqual(parseDeepLink("#settings/terminal"), { kind: "settings", section: "terminal" }, "no setting, no query");
 });
 
+test("the rows the Tips buttons name exist and round-trip (learn-09 step 4)", () => {
+  // `GuideTips.tsx` sends "Open key bar settings" to `shortcuts.keyBar` and "Open key bindings" to `shortcuts.terminal`
+  // (the group holding `pane.find`, Ctrl F). An id that no row carries would silently drop the reader at the section top.
+  for (const [id, section] of [["shortcuts.keyBar", "shortcuts"], ["shortcuts.terminal", "shortcuts"]] as const) {
+    assert.equal(settingById(id)?.section, section, `${id} is a row of ${section}`);
+    assert.deepEqual(parseDeepLink(settingsLink(section, id)), { kind: "settings", section, setting: id });
+  }
+});
+
 test("a legacy section id still opens the section it was folded into", () => {
   assert.deepEqual(parseDeepLink("#settings/setup"), { kind: "settings", section: "about" });
   assert.deepEqual(parseDeepLink("#settings/terminal/extra"), null, "only one path segment");
