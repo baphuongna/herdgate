@@ -438,6 +438,7 @@ export const TESTID = {
     newOpen: "shell-new-open",
     newDialog: "shell-new",
     newSubmit: "shell-new-submit",
+    newRefusal: "shell-new-refusal",
     tipsOpen: "shell-tips-open",
     tips: "shell-tips",
     away: "shell-away",

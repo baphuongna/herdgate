@@ -1086,6 +1086,51 @@ try {
     await page.until(() => !document.querySelector('[data-testid="shell-new"]'), "new closed", 5000);
   });
 
+  await step("learn-12: the New dialog is built once per open — cancel, reopen, and the first frame is the view's default kind with the label typed in the last open gone from it", async () => {
+    const DIALOG = '[data-testid="shell-new"]', OPEN = '[data-testid="shell-new-open"]';
+    // What the dialog looks like the moment it lands in the DOM: the kind and the first field's value. This is the frame
+    // the old one-instance dialog painted with the previous open's kind and label (`NewDialog.tsx:92-98` reset them in an
+    // effect, after that commit), so it is read with no delay on purpose.
+    const readFrame = async () => page.eval((dialog) => {
+      const el = document.querySelector(dialog);
+      return el ? { kind: el.dataset.kind, value: el.querySelector("input")?.value ?? null } : null;
+    }, DIALOG);
+    await page.eval((open) => document.querySelector(open).click(), OPEN);
+    const fresh = await page.until((dialog) => {
+      const el = document.querySelector(dialog);
+      return el ? { kind: el.dataset.kind, value: el.querySelector("input")?.value ?? null } : false;
+    }, "the New dialog", 5000, DIALOG);
+    // A kind that draws a Name field (the Workbench default, Pane, has none), and a label typed into it.
+    await page.textClick("Tab", `${DIALOG} [role="radio"], ${DIALOG} button`);
+    await page.until((dialog) => document.querySelector(dialog)?.dataset.kind === "tab", "the Tab kind", 4000, DIALOG);
+    await page.eval((dialog) => {
+      const input = document.querySelector(`${dialog} input`);
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "stale label");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    }, DIALOG);
+    await delay(200);
+    assert.equal(await page.eval((dialog) => document.querySelector(`${dialog} input`)?.value, DIALOG), "stale label", "the label is in the field");
+    await page.textClick("Cancel", `${DIALOG} button`);
+    await page.until((dialog) => !document.querySelector(dialog), "the New dialog closed", 5000, DIALOG);
+
+    // Reopen and read the frame that paints first: the click, then one requestAnimationFrame inside the page, so no round
+    // trip stands between the open and the read. A stale reset would be visible in exactly this frame.
+    const reopened = await page.eval((open, dialog) => new Promise((resolve) => {
+      document.querySelector(open).click();
+      requestAnimationFrame(() => {
+        const el = document.querySelector(dialog);
+        resolve(el ? { kind: el.dataset.kind, value: el.querySelector("input")?.value ?? null } : null);
+      });
+    }), OPEN, DIALOG) ?? await readFrame();
+    assert.ok(reopened, `the New dialog is in the DOM as soon as it is opened: ${JSON.stringify(reopened)}`);
+    assert.equal(reopened.kind, fresh.kind, `the reopen starts on the view's default kind (${fresh.kind}), not on the last pick`);
+    assert.ok(reopened.value === null || reopened.value === "", `no label is left over from the last open: ${JSON.stringify(reopened.value)}`);
+    await delay(300);
+    assert.deepEqual(await readFrame(), reopened, "and no effect re-derives it after the open: this form resets nothing");
+    await page.key("\uE00C");
+    await page.until((dialog) => !document.querySelector(dialog), "the New dialog closed", 5000, DIALOG);
+  });
+
   await step("mod+b collapses and expands sidebar; mod+1..4 navigate views", async () => {
     await page.eval(() => document.body.focus());
     await page.eval(() => window.dispatchEvent(new KeyboardEvent("keydown", { key: "b", ctrlKey: true, bubbles: true })));

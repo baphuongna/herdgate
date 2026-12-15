@@ -1391,6 +1391,8 @@ const EN = {
   "shell.new.terminal": "Terminal",
   "shell.new.name": "Name",
   "shell.new.cwd": "Folder",
+  "shell.new.waitingHost": "Waiting for the host to answer — the kinds it offers appear when it does.",
+  "shell.new.kindGone": "This host cannot create that now. Pick another kind.",
   "shell.explorer.herdrTitle": "Herdr saved SSH machines",
   "shell.explorer.herdrNone": "Herdr has no saved SSH machines.",
   "shell.explorer.noActions": "Nothing to do with this row.",

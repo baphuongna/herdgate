@@ -1348,6 +1348,8 @@ export const VI = {
   "shell.new.terminal": "Terminal",
   "shell.new.name": "Tên",
   "shell.new.cwd": "Thư mục",
+  "shell.new.waitingHost": "Đang chờ máy trả lời — các loại nó hỗ trợ sẽ hiện khi có trả lời.",
+  "shell.new.kindGone": "Máy này không tạo được loại đó nữa. Chọn loại khác.",
   "shell.explorer.herdrTitle": "Máy SSH Herdr đã lưu",
   "shell.explorer.herdrNone": "Herdr chưa lưu máy SSH nào.",
   "shell.explorer.noActions": "Hàng này không có hành động nào.",
