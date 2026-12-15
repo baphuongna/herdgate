@@ -1915,6 +1915,10 @@ const EN = {
   "teams.laneApprovals": "Approvals",
   "teams.laneQuestions": "Questions",
   "teams.laneLessons": "Lessons",
+  "teams.budgetLabel": "tokens",
+  "teams.budgetOver": "Over the token budget",
+  "teams.paused": "paused",
+  "teams.requestedBy": "requested by {who}",
 } as const;
 
 export type MessageKey = keyof typeof EN;

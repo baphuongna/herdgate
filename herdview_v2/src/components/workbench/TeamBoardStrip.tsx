@@ -7,7 +7,8 @@
  */
 import { useState } from "react";
 import { TESTID } from "../../../scripts/testids.ts";
-import { boardLineOf, memberStateWord, memberTone, type MemberTone } from "@/lib/client/teams-model";
+import { Badge } from "@tavrix/components/badge";
+import { boardLineOf, budgetLabelOf, memberStateWord, memberTone, tokensOf, type MemberTone } from "@/lib/client/teams-model";
 import type { TeamMember, TeamSummary } from "@/lib/protocol/teams";
 import { useT } from "@/lib/i18n";
 import { ArrowDown01Icon, Icon } from "@/screens/app-shell";
@@ -37,6 +38,35 @@ function MemberChip({ member, current }: { readonly member: TeamMember; readonly
   );
 }
 
+/** The team's token budget as `used/limit`, red when over; a paused chip when a member is paused by the budget or by control. */
+function BudgetMeter({ team }: { readonly team: TeamSummary }) {
+  const { t } = useT();
+  const { budget } = team;
+  const label = budgetLabelOf(budget);
+  const share = budget.limit && budget.used !== null ? Math.min(100, (budget.used / budget.limit) * 100) : null;
+  return (
+    <span className="inline-flex shrink-0 items-center gap-1.5">
+      {label ? (
+        <span
+          data-testid={TESTID.teams.budget}
+          data-over={budget.over || undefined}
+          title={budget.over ? t("teams.budgetOver") : t("teams.budgetLabel")}
+          className={`inline-flex items-center gap-1.5 font-mono text-(length:--aui-text-11) ${budget.over ? "text-(--aui-danger)" : "text-(--aui-muted)"}`}
+        >
+          <span>{t("teams.budgetLabel")}</span>
+          <span>{label}</span>
+          {share !== null ? (
+            <span role="meter" aria-label={t("teams.budgetLabel")} aria-valuemin={0} aria-valuemax={budget.limit ?? undefined} aria-valuenow={budget.used ?? undefined} className="relative h-1 w-12 overflow-hidden rounded-full bg-(--aui-subtle)">
+              <span className={`absolute inset-y-0 left-0 ${budget.over ? "bg-(--aui-danger)" : "bg-(--aui-info)"}`} style={{ width: `${share}%` }} />
+            </span>
+          ) : null}
+        </span>
+      ) : null}
+      {budget.paused ? <Badge tone="warning" size="sm" data-testid={TESTID.teams.paused}>{t("teams.paused")}</Badge> : null}
+    </span>
+  );
+}
+
 export function TeamBoardStrip({ team, member, phone }: { readonly team: TeamSummary; readonly member: TeamMember; readonly phone: boolean }) {
   const { t } = useT();
   const [open, setOpen] = useState(false);
@@ -55,6 +85,7 @@ export function TeamBoardStrip({ team, member, phone }: { readonly team: TeamSum
     return (
       <div data-testid={TESTID.teams.strip} className="flex shrink-0 items-center gap-1.5 border-b border-(--aui-border) bg-(--aui-surface) px-2 py-1">
         {chips}
+        <BudgetMeter team={team} />
       </div>
     );
   }
@@ -65,7 +96,10 @@ export function TeamBoardStrip({ team, member, phone }: { readonly team: TeamSum
         <span data-testid={TESTID.teams.stripLine} className="min-w-0 shrink truncate font-mono text-(length:--aui-text-11) text-(--aui-muted)">
           {boardLineOf(team)}
         </span>
-        <span className="ml-auto shrink-0 text-(length:--aui-text-11) text-(--aui-muted)">{gate}</span>
+        <span className="ml-auto flex shrink-0 items-center gap-3">
+          <BudgetMeter team={team} />
+          <span className="text-(length:--aui-text-11) text-(--aui-muted)">{gate}</span>
+        </span>
         <button
           type="button"
           data-testid={TESTID.teams.stripToggle}

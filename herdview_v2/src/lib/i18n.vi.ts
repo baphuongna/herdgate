@@ -1871,5 +1871,9 @@ export const VI = {
   "teams.needsTitle": "Quyết định của nhóm",
   "teams.laneApprovals": "Phê duyệt",
   "teams.laneQuestions": "Câu hỏi",
+  "teams.budgetLabel": "token",
+  "teams.budgetOver": "Vượt ngân sách token",
+  "teams.paused": "tạm dừng",
+  "teams.requestedBy": "yêu cầu bởi {who}",
   "teams.laneLessons": "Bài học",
 } satisfies Record<MessageKey, string>;
