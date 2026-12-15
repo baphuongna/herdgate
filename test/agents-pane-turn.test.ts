@@ -283,6 +283,52 @@ test("a last user row carrying the previous request's prompt is that request's t
   assert.ok(!JSON.stringify(worker.log ?? []).includes("adopt"));
 });
 
+test("the same words typed again in the pane are a new turn: each one is adopted and queued for the parent", async t => {
+  // Measured on 2026-12-10 (worker aa2944f3): "continue" typed five times; only the first got a callback,
+  // because a new turn was told from the previous one by its prompt hash alone.
+  const ws = workspace(t);
+  settled(ws);
+  const header = JSON.stringify({ type: "session", version: 3, id: ws.id }) + "\n";
+  const oldUser = { type: "message", id: randomUUID(), parentId: null, timestamp: stamp(1), message: { role: "user", content: BRIEF } };
+  const oldReply = { type: "message", id: randomUUID(), parentId: oldUser.id, timestamp: stamp(2), message: { role: "assistant", stopReason: "stop", content: [{ type: "text", text: "done" }] } };
+  const typed1 = { type: "message", id: randomUUID(), parentId: oldReply.id, timestamp: stamp(90), message: { role: "user", content: "continue" } };
+  const answer1 = { type: "message", id: randomUUID(), parentId: typed1.id, timestamp: stamp(91), message: { role: "assistant", stopReason: "stop", content: [{ type: "text", text: "first" }] } };
+  writeFileSync(ws.file, header + [oldUser, oldReply, typed1, answer1].map(row => JSON.stringify(row)).join("\n") + "\n");
+
+  const [seen1] = (await ws.control.status(ws.id)).workers as Record<string, any>[];
+  ws.snapshot.agents[1].agent_status = "idle";
+  (ws.snapshot.agents[1] as Record<string, unknown>).completion_seq = 5;
+  const [done1] = (await ws.control.status(ws.id)).workers as Record<string, any>[];
+  assert.equal(done1.request.id, seen1.request.id);
+  assert.equal(done1.request.outcome, "reply");
+  // The parent's inbox accepts the first answer.
+  const raw = ws.store as unknown as RawStore;
+  const record = raw.get(ws.id).worker;
+  record.request.delivery = { session: record.request.delivery.session, phase: "accepted", outcome: "reply", acceptedAt: Date.now() };
+  delete record.request.delivery.result;
+  raw.db.prepare("UPDATE workers SET body = ?, rev = rev + 1 WHERE id = ?").run(JSON.stringify(record), ws.id);
+
+  // The same word, typed again.
+  const typed2 = { type: "message", id: randomUUID(), parentId: answer1.id, timestamp: stamp(200), message: { role: "user", content: "continue" } };
+  const answer2 = { type: "message", id: randomUUID(), parentId: typed2.id, timestamp: stamp(201), message: { role: "assistant", stopReason: "stop", content: [{ type: "text", text: "second" }] } };
+  writeFileSync(ws.file, header + [oldUser, oldReply, typed1, answer1, typed2, answer2].map(row => JSON.stringify(row)).join("\n") + "\n");
+  ws.snapshot.agents[1].agent_status = "working";
+  ws.snapshot.agents[1].state_change_seq = 9;
+  const [seen2] = (await ws.control.status(ws.id)).workers as Record<string, any>[];
+  assert.notEqual(seen2.request.id, seen1.request.id, "the second \"continue\" is a request of its own");
+  assert.equal(seen2.request.source, "pane");
+  ws.snapshot.agents[1].agent_status = "idle";
+  (ws.snapshot.agents[1] as Record<string, unknown>).completion_seq = 9;
+  const [done2] = (await ws.control.status(ws.id)).workers as Record<string, any>[];
+  assert.equal(done2.request.id, seen2.request.id);
+  assert.equal(done2.request.delivery.phase, "pending", "its answer is queued for the parent");
+  assert.equal((raw.get(ws.id).worker.request as Record<string, any>).delivery.result.reply, "second");
+
+  // Observed again with nothing new typed: the same row is not adopted twice.
+  const [again] = (await ws.control.status(ws.id)).workers as Record<string, any>[];
+  assert.equal(again.request.id, seen2.request.id, "one row, one request");
+});
+
 test("a live request is not replaced by a turn typed in the pane", async t => {
   const ws = workspace(t);
   const { requestId } = settled(ws, { phase: "working", result: null, delivery: { phase: "pending" } });

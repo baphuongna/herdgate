@@ -209,6 +209,10 @@ function recordFinish(request, result, seq) {
 // policy (a failure is the parent's to handle), no tree (the prompt left before
 // the tree could be read). `null`: nothing to adopt. `untracked`: the agent is
 // working and no evidence can be built, which the parent is told.
+// A row of the same conversation file past the one `before` was proved from.
+const laterRow = (proof, before) => typeof before?.file === "string" && Number.isInteger(before.offset)
+  && proof.file === before.file && proof.dev === before.dev && proof.ino === before.ino && proof.offset > before.offset;
+
 function paneTurn(worker, status, agent, state, parentSession, now = Date.now()) {
   if (!agent) return null;
   const current = worker.request;
@@ -229,8 +233,10 @@ function paneTurn(worker, status, agent, state, parentSession, now = Date.now())
   // a duplicate request for work already answered is worse than no request.
   if (current && !current.proof?.prompt) return working ? { untracked: true } : null;
   // The last user row carrying the previous request's prompt is that request's
-  // own turn: there is nothing new to adopt.
-  if (current && proof.prompt === current.proof.prompt) return null;
+  // own turn: there is nothing new to adopt. A request adopted from the pane
+  // knows its own row (file and offset), so the same words typed again in a
+  // later row are a new turn; a request the CLI sent knows only its hash.
+  if (current && proof.prompt === current.proof.prompt && !laterRow(proof, current.proof)) return null;
   const id = randomUUID();
   const { text, ...evidence } = proof;
   const request = { id, phase: "dispatching", floor: Math.max(0, seq - 1), at: now, startedAt: now, proof: evidence,
