@@ -62,6 +62,13 @@ export const USAGE = `herdgate agents — control your own subagents from their 
   recall <id> [touched]        Files the worker's tool calls name and commits it made, with #N entry numbers
   diff <id> [--stat] [--base <ref>]   Uncommitted changes of the worker's checkout (also once it is closed)
   log <id> [n]                The branch's own commits since its base (last n; default 50)
+  snap <id> | snap list <id> | snap restore <id> <n>
+                              Snapshots of the worker's checkout, refs/herdgate/snap/<worker>/<n>: every
+                              file, tracked or not, as a commit beside the branch (untracked files over
+                              50 MB and .env*, *.pem, id_*, *.key are left out and named). One is taken
+                              at each turn's end and before close or gc removes a checkout; snap takes
+                              one now; list names them; restore puts one's files back as uncommitted
+                              changes after snapshotting the current state (HEAD, index and branches stay)
   verify <id> [--attach <dir>] [--request <request-id>] [-- <verify command>]
                                Run the project's verification in the worker's checkout while no request
                                is in flight (default: npm run verify -- --out <dir>; {out} in your own
@@ -361,11 +368,19 @@ const text = (command, result, args) => {
     }
     case "diff": return `${line(result.worker)}\n   ${result.path} @ ${result.branch} · against ${result.base}\n\n${result.text || "(clean: nothing modified or untracked)"}`;
     case "log": return `${line(result.worker)}\n   ${result.path} @ ${result.branch} · since ${result.base ?? "the beginning"}\n\n${result.text || "(no commits since then)"}`;
+    case "snap": {
+      const skipped = list => list?.length ? `\n   left out: ${list.slice(0, 20).map(s => `${s.path} (${s.why})`).join(", ")}${list.length > 20 ? ` and ${list.length - 20} more` : ""}` : "";
+      if (result.action === "list") return [`${line(result.worker)}\n   ${result.snapshots.length} snapshot${result.snapshots.length === 1 ? "" : "s"}${result.path ? ` of ${result.path}` : " (the checkout is gone)"}`,
+        ...result.snapshots.map(x => `   #${x.seq} ${clock(x.at)} ${x.commit.slice(0, 12)}${x.reason ? ` · ${x.reason}` : ""}${x.skipped.length ? ` · ${x.skipped.length} left out` : ""}`)].join("\n");
+      if (result.action === "restore") return `${line(result.worker)}\n   restored snapshot #${result.restored.seq} into ${result.path} as uncommitted changes; the state before it is snapshot #${result.restored.saved.seq}`;
+      const x = result.snapshot;
+      return `${line(result.worker)}\n   snapshot #${x.seq} ${x.ref} · ${x.commit.slice(0, 12)}${x.reused ? " (nothing changed since this one)" : ""}${skipped(x.skipped)}`;
+    }
     case "gc": {
       const head = `${result.dryRun ? "Dry run: nothing removed; " : ""}${result.workers.length} checkout${result.workers.length === 1 ? "" : "s"} of this session's workers`;
       const rows = result.workers.map(x => {
-        const tail = x.state === "removed" ? `removed${x.reason ? ` (${x.reason})` : ""}${x.cached?.length ? ` · cached ${x.cached.join(", ")}` : ""}${x.note ? ` · ${x.note}` : ""}`
-          : x.state === "kept" ? `kept (${x.reason})${x.patch || x.untrackedArchive ? `\n   saved: ${[x.patch ? `patch ${x.patch}` : "", x.untrackedArchive ? `untracked ${x.untrackedArchive}` : ""].filter(Boolean).join(" · ")}` : ""}${x.modified?.length ? `\n   modified: ${x.modified.join(", ")}` : ""}${x.untracked?.length ? `\n   untracked: ${x.untracked.join(", ")}` : ""}`
+        const tail = x.state === "removed" ? `removed${x.reason ? ` (${x.reason})` : ""}${x.snapshot?.seq ? ` · snapshot #${x.snapshot.seq}` : ""}${x.cached?.length ? ` · cached ${x.cached.join(", ")}` : ""}${x.note ? ` · ${x.note}` : ""}`
+          : x.state === "kept" ? `kept (${x.reason})${x.patch || x.untrackedArchive ? `\n   saved: ${[x.patch ? `patch ${x.patch}` : "", x.untrackedArchive ? `untracked ${x.untrackedArchive}` : ""].filter(Boolean).join(" · ")}` : ""}${x.modified?.length ? `\n   modified: ${x.modified.join(", ")}` : ""}${x.untracked?.length ? `\n   untracked: ${x.untracked.join(", ")}` : ""}${x.note ? `\n   ${x.note}` : ""}`
           : `${x.state}${x.note ? ` · ${x.note}` : ""}`;
         return `${short(x.workerId)} ${String(x.role).padEnd(8)} ${String(x.status).padEnd(15)} ${x.path} · ${x.branch ? `${x.branch} · ` : ""}${tail}`;
       });
@@ -503,6 +518,13 @@ export async function delegate(command, args, env) {
     if (command === "gc") {
       if (target || (values.yes && values["dry-run"])) throw new Error("Use gc [--dry-run | --yes]");
       return show(await control.gc({ dryRun: values.yes !== true }));
+    }
+    if (command === "snap") {
+      const action = target === "list" || target === "restore" ? target : "take";
+      const id = action === "take" ? target : brief;
+      const extra = action === "take" ? [brief, ...rest].filter(x => x !== undefined) : rest;
+      if (!id || (action === "restore" ? extra.length !== 1 || !/^\d{1,9}$/.test(extra[0]) : extra.length)) throw new Error("Use snap <id>, snap list <id> or snap restore <id> <n>");
+      return show(await control.snap(id, { action, seq: action === "restore" ? Number(extra[0]) : undefined }));
     }
     if (command === "recall") { if (!target) throw new Error(USAGE); return show(await control.recall(target, recallOptions(brief, rest, values.page))); }
     if (command === "retire") { only(1); return show(await control.run(command, target, values.request)); }

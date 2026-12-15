@@ -19,6 +19,7 @@ import { traceRequest } from "./run-trace.mjs";
 import { handoffsOf } from "./handoffs.mjs";
 import { reviewIndexOf } from "./review-index.mjs";
 import { milestonesOf } from "./milestone-index.mjs";
+import { takeSnapshot, listSnapshots, restoreSnapshot } from "./snapshot.mjs";
 import { applyPatch, cacheDir, diffView, git as gitIn, inWorkTree, linkCached, logView, runSetup, runVerify, savePatch, statusOf, stashIgnored } from "./worktree.mjs";
 
 const MAX_BRIEF = 12 * 1024;
@@ -423,6 +424,25 @@ async function treeEnd(cwd) {
   return { headAtEnd: TREE_SHA.test(head ?? "") ? head : null, dirtyAtEnd: status === null ? null : status.split("\n").some(line => line.trim() !== "") };
 }
 
+/** A snapshot of `path` for worker `workerId`: `{ seq, commit, skipped? }`, `{ error }` when git could not
+ *  take one, or undefined for a directory outside any Git checkout. Never throws. */
+async function snapshotAt(path, workerId, reason) {
+  if (typeof path !== "string" || !existsSync(path)) return undefined;
+  try {
+    const snap = await takeSnapshot(path, workerId, { reason });
+    return { seq: snap.seq, commit: snap.commit, ...(snap.skipped.length ? { skipped: snap.skipped.length } : {}) };
+  } catch (error) {
+    if (/not a Git checkout/.test(error.message)) return undefined;
+    return { error: plain(error.message).replace(/\s+/g, " ").slice(-160) };
+  }
+}
+/** The checkout a worker's work lives in: its own worktree, or the directory a handoff without one edits.
+ *  Read-only roles have none: their turns change no file. */
+function memberCheckout(worker) {
+  if (worker.worktree?.path && worker.worktree.state !== "removed") return worker.worktree.path;
+  return worker.role === "handoff" ? worker.cwd : null;
+}
+
 function noted(worker, entry) {
   const log = [...(worker.log ?? []), entry];
   return log.length > LOG_MAX ? log.slice(log.length - LOG_MAX) : log;
@@ -436,8 +456,12 @@ function noted(worker, entry) {
 // uncommitted work is saved as a patch beside the reports. `force` is the
 // parent's explicit decision, never the default.
 async function removeWorktree(worktree, { force = false, state, workerId } = {}) {
-  const { state: _state, reason: _reason, ignored: _ignored, cached: _cached, cache: _cache, ...base } = worktree;
+  const { state: _state, reason: _reason, ignored: _ignored, cached: _cached, cache: _cache, snapshot: _snapshot, ...base } = worktree;
   if (!existsSync(worktree.path)) return { ...base, state: "removed" };
+  // A checkout goes only once a snapshot holds its current state (herdgate-teams 02 §7.2): its files then
+  // outlive it under refs/herdgate/snap/<worker>/<seq>, whatever the patch, the branch or a later gc do.
+  const snapshot = workerId ? await snapshotAt(worktree.path, workerId, "before the checkout is removed") : undefined;
+  if (snapshot?.seq) base.snapshot = snapshot;
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_/i.test(key)));
   Object.assign(env, { GIT_OPTIONAL_LOCKS: "0" });
   const git = args => exec("git", ["-C", worktree.path, ...args], { cwd: dirname(worktree.path), env, timeout: 30_000, maxBuffer: 4 * 1024 * 1024, windowsHide: true });
@@ -451,6 +475,7 @@ async function removeWorktree(worktree, { force = false, state, workerId } = {})
       if (saved.error) base.savedError = saved.error;
     }
     if (status?.dirty && !force) return { ...base, state: "kept", reason: "dirty" };
+    if (!snapshot?.seq) return { ...base, state: "kept", reason: `no snapshot of its current state${snapshot?.error ? ` (${snapshot.error})` : ""}` };
     // Even on the parent's --yes, uncommitted work that could not be saved is never deleted: the checkout
     // is then its only copy. So is a dirty checkout whose work had nowhere to be saved.
     if (status?.dirty && (base.savedError || !state || !workerId)) return { ...base, state: "kept", reason: "dirty; work not saved" };
@@ -678,11 +703,14 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
     // A request dispatched before trees were recorded has none: the tree as it is now says nothing about its end.
     if (!request?.tree || !FINAL_REQUEST.has(request.phase) || request.tree.headAtEnd !== undefined || row.token) return worker;
     const end = await treeEnd(worker.cwd);
+    // The turn's end is also a snapshot of the member's checkout (02 §7.2): a later reset, a deleted branch
+    // or a removed checkout cannot take this turn's files. Best effort: a failure is recorded, nothing waits on it.
+    const snapshot = await snapshotAt(memberCheckout(worker), worker.id, `turn end of request ${request.id}`);
     const id = request.id;
     try {
       return await store.control(row.id, (current, save) => {
         if (current.request?.id !== id) return current;
-        const next = { ...current, request: { ...current.request, tree: { ...current.request.tree, ...end } } };
+        const next = { ...current, request: { ...current.request, tree: { ...current.request.tree, ...end }, ...(snapshot ? { snapshot } : {}) } };
         save(next);
         return next;
       });
@@ -1521,8 +1549,10 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
     if (current.request?.tree && FINAL_REQUEST.has(current.request.phase) && current.request.tree.headAtEnd === undefined) {
       current = { ...current, request: { ...current.request, tree: { ...current.request.tree, ...await treeEnd(current.cwd) } } };
     }
+    // A snapshot before the pane goes (02 §7.2): the checkout as the worker left it.
+    const snapshot = await snapshotAt(memberCheckout(current), current.id, "before close");
     checkpointProgress(current);
-    current.log = noted(current, { at: Date.now(), kind: "close", ...(forced ? { forced: true } : {}), ...note });
+    current.log = noted(current, { at: Date.now(), kind: "close", ...(forced ? { forced: true } : {}), ...(snapshot?.seq ? { snapshot: snapshot.seq } : snapshot?.error ? { snapshotError: snapshot.error } : {}), ...note });
     save(current);
     await herdr.json(["pane", "close", pane.pane_id]);
     current.status = "closed";
@@ -2018,6 +2048,34 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
     return { worker: publicWorker(row.worker), path: worktree.path, branch: worktree.branch, base: since, text };
   }
 
+  // Snapshots of a worker's checkout (02 §7.2): `take` one now, `list` them (also once the checkout is
+  // gone: the refs live in the repository), or `restore` one into the checkout — the state it replaces is
+  // snapshotted first, and HEAD, the index and branches stay. Never while a request is in flight there.
+  async function snap(ref, { action = "take", seq } = {}) {
+    const row = resolve(ref);
+    const worker = row.worker;
+    const path = memberCheckout(worker);
+    const live = typeof path === "string" && existsSync(path);
+    const repo = live ? path : worker.worktree?.repoCwd ?? worker.cwd;
+    const base = { worker: publicWorker(worker), path: live ? path : null };
+    if (action === "list") {
+      if (!repo || !existsSync(repo)) throw new Error("Neither the checkout nor its repository is here any more; no snapshot can be read");
+      return { ...base, action, snapshots: await listSnapshots(repo, worker.id) };
+    }
+    if (!path) throw new Error(`This worker changes no file (a ${worker.role} works read-only); it has no snapshots`);
+    if (!live) throw new Error(`The checkout is gone; snap list ${worker.id.slice(0, 8)} names its snapshots, restore <id> re-adds the checkout first`);
+    if (action === "take") {
+      const taken = await takeSnapshot(path, worker.id, { reason: "by the parent" });
+      return { ...base, action, snapshot: taken };
+    }
+    if (!Number.isSafeInteger(seq) || seq < 1) throw new Error("Use snap restore <id> <n>: n is a snapshot number from snap list");
+    return await store.control(row.id, async current => {
+      if (BUSY.has(current.status) || PENDING.has(current.request?.phase)) throw new Error("The worker has a request in flight; restore its snapshot once the request ended, or interrupt it first");
+      const restored = await restoreSnapshot(path, current.id, seq);
+      return { ...base, action, restored };
+    });
+  }
+
   // The request a proof is bound to: the one named — which must be on record for this worker, as its
   // current request or as a report file — else the current request, else the last one. `optional`:
   // a worker without any request binds nothing rather than failing the run.
@@ -2156,16 +2214,25 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
           let status;
           try { status = await statusOf(wt.path); }
           catch (error) { return { ...base, state: "unknown", note: plain(error.message).slice(-160) }; }
+          // A dirty checkout no pane uses goes with --yes only through removeWorktree, which first snapshots
+          // it and saves its patch, and keeps it when either fails (02 §7.2): before, it stayed for ever.
+          if (status.dirty && !dryRun) {
+            const removed = await removeWorktree(wt, { force: true, state: dirs.state, workerId: worker.id });
+            save({ ...worker, worktree: removed });
+            return { ...base, state: removed.state, ...(removed.reason ? { reason: removed.reason } : {}), modified: status.modified.slice(0, 50), untracked: status.untracked.slice(0, 50),
+              patch: removed.patch ?? null, untrackedArchive: removed.untracked ?? null, ...(removed.snapshot ? { snapshot: removed.snapshot } : {}), ...(removed.state === "removed" ? { note: "dirty; snapshotted and its patch saved first" } : {}) };
+          }
           if (status.dirty) {
             const saved = await savePatch(dirs.state, worker.id, wt.path);
             const next = { ...wt, state: "kept", reason: "dirty", ...(saved.patch ? { patch: saved.patch } : {}), ...(saved.untracked ? { untracked: saved.untracked } : {}) };
             save({ ...worker, worktree: next });
-            return { ...base, state: "kept", reason: "dirty", modified: status.modified.slice(0, 50), untracked: status.untracked.slice(0, 50), patch: saved.patch ?? null, untrackedArchive: saved.untracked ?? null };
+            return { ...base, state: "kept", reason: "dirty", modified: status.modified.slice(0, 50), untracked: status.untracked.slice(0, 50), patch: saved.patch ?? null, untrackedArchive: saved.untracked ?? null,
+              note: "gc --yes snapshots it, then removes it" };
           }
           if (dryRun) return { ...base, state: wt.state ?? "clean", note: "clean; gc --yes removes it and caches its ignored directories" };
           const removed = await removeWorktree(wt, { state: dirs.state, workerId: worker.id });
           save({ ...worker, worktree: removed });
-          return { ...base, state: removed.state, ...(removed.reason ? { reason: removed.reason } : {}), cached: removed.cached ?? [], ignored: removed.ignored ?? [] };
+          return { ...base, state: removed.state, ...(removed.reason ? { reason: removed.reason } : {}), cached: removed.cached ?? [], ignored: removed.ignored ?? [], ...(removed.snapshot ? { snapshot: removed.snapshot } : {}) };
         }));
       } catch (error) { items.push({ workerId: row.id, role: row.worker.role, status: row.worker.status, path: row.worker.worktree.path, branch: row.worker.worktree.branch, state: "busy", note: plain(error.message).slice(-160) }); }
     }
@@ -2276,5 +2343,5 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
     return milestonesOf({ reports, live });
   }
 
-  return { status: ref => refresh(ref ? [resolve(ref)] : undefined), start, run, report, trace, results, reply, recall, verdict, history, view, verify, gc, forget, forgetDead, reconcile, reviewIndex, milestoneIndex };
+  return { status: ref => refresh(ref ? [resolve(ref)] : undefined), start, run, report, trace, results, reply, recall, verdict, history, view, verify, gc, snap, forget, forgetDead, reconcile, reviewIndex, milestoneIndex };
 }

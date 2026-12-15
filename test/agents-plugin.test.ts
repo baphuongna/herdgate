@@ -1320,7 +1320,7 @@ test("a clean checkout's ignored directories are cached when it goes and linked 
   assert.match(f.invoke(["agents", "log", plain.id], ordinary, cli).stderr, /no checkout of its own/);
 });
 
-test("a dirty checkout removed on the parent's word leaves its work as a patch and a tarball; restore applies them again, or keeps the patch on a conflict; gc keeps a dirty checkout; diff and log read a closed checkout", { skip, timeout: 60_000 }, async t => {
+test("a dirty checkout removed on the parent's word leaves its work as a patch and a tarball; restore applies them again, or keeps the patch on a conflict; gc removes a dirty checkout only after a snapshot; diff and log read a closed checkout", { skip, timeout: 60_000 }, async t => {
   const f = fixture(t);
   f.repo();
   const ordinary = { ...f.env, HERDR_PLUGIN_ID: undefined, HERDR_PLUGIN_STATE_DIR: undefined, HERDR_PLUGIN_CONFIG_DIR: undefined } as NodeJS.ProcessEnv;
@@ -1384,26 +1384,30 @@ test("a dirty checkout removed on the parent's word leaves its work as a patch a
   assert.equal(conflicted.restored.patch, false);
   assert.ok(existsSync(conflicted.patch!), "the patch is kept for the parent");
   assert.match(text(["status", wip.id]), /uncommitted work restored \(conflict; patch kept at /);
-  // gc: a dirty checkout is kept and its patch saved; a clean one goes only with --yes.
+  // gc: a dirty checkout is kept and its patch saved on a dry run; --yes snapshots it, then removes it.
   assert.equal((f.json(["close", kept.id]) as { changed: boolean }).changed, true);
   assert.ok(existsSync(kept.cwd), "uncommitted work is never removed by a plain close");
   assert.equal((f.json(["close", wip.id, "--yes"]) as { changed: boolean }).changed, true); // the conflicted checkout goes on the parent's word
   assert.equal(gitIn(f.dir, "worktree", "add", "--detach", join(f.dir, "handmade"), "main").status, 0);
   const dry = text(["gc"]);
   assert.match(dry, /^Dry run: nothing removed; 1 checkout of this session's workers/);
-  assert.match(dry, new RegExp(`${kept.id.slice(0, 8)}\\s+handoff\\s+closed\\s+\\S+ · task/kept · kept \\(dirty\\)\\n   saved: untracked \\S+\\n   untracked: wip\\.txt`));
+  assert.match(dry, new RegExp(`${kept.id.slice(0, 8)}\\s+handoff\\s+closed\\s+\\S+ · task/kept · kept \\(dirty\\)\\n   saved: untracked \\S+\\n   untracked: wip\\.txt\\n   gc --yes snapshots it, then removes it`));
   assert.ok(existsSync(kept.cwd) && existsSync(join(f.dir, "handmade")), "a dry run removes nothing; a worktree made by hand is not this registry's");
-  const yes = text(["gc", "--yes"]);
-  assert.match(yes, /^1 checkout of this session's workers/);
-  assert.match(yes, /kept \(dirty\)/, "a dirty checkout stays even with --yes");
-  assert.ok(existsSync(kept.cwd) && existsSync(join(f.dir, "handmade")));
   assert.ok(registry(f, t).get(kept.id).worker.worktree.untracked, "its uncommitted work is saved beside the reports");
-  assert.match(text(["gc"]), /saved: untracked/, "the dry run names where");
   assert.match(text(["ls", "-a"]), new RegExp(`${kept.id.slice(0, 8)}\\s+handoff\\s+closed\\s+.*worktree kept \\(dirty\\) \\S+ · untracked \\S+`));
   assert.match(call(["gc", "--yes", "--dry-run"]).stderr, /Use gc \[--dry-run \| --yes\]/);
   // diff and log still read the kept checkout of a closed worker.
   assert.match(text(["diff", kept.id]), /wip\.txt/);
   assert.match(f.invoke(["agents", "diff", wip.id], ordinary, cli).stderr, /checkout is gone; restore/);
+  // gc --yes: the dirty checkout goes once a snapshot holds it (herdgate-teams 02 §7.2); before, it stayed for ever.
+  const yes = text(["gc", "--yes"]);
+  assert.match(yes, /^1 checkout of this session's workers/);
+  assert.match(yes, /removed · snapshot #\d+ · dirty; snapshotted and its patch saved first/);
+  assert.ok(!existsSync(kept.cwd) && existsSync(join(f.dir, "handmade")), "a worktree made by hand is not this registry's");
+  const swept = registry(f, t).get(kept.id).worker.worktree;
+  assert.equal(swept.state, "removed");
+  assert.ok(swept.untracked, "its uncommitted work is saved beside the reports too");
+  assert.equal(gitIn(f.dir, "show", `refs/herdgate/snap/${kept.id}/${swept.snapshot.seq}:wip.txt`).stdout, "kept by hand\n", "the snapshot holds the untracked file");
 });
 test("a worktree Committee's shared checkout goes with its last pane, never with the first member closed", { skip, timeout: 15_000 }, async t => {
   const f = fixture(t);
@@ -3978,4 +3982,58 @@ test("a provider error held for a retry reaches the parent once the chain stops 
   parent.settle();
   await parent.until(() => parent.callbacks.length === 2);
   assert.match(parent.callbacks[1]!.content, /"status":"provider_error"/);
+});
+
+test("a turn's end snapshots the worker's checkout without touching HEAD, index or branches; snap takes, lists and restores; close removes a checkout only once a snapshot holds it (02 §7.2)", { skip, timeout: 60_000 }, async t => {
+  const f = fixture(t);
+  f.repo();
+  const ordinary = { ...f.env, HERDR_PLUGIN_ID: undefined, HERDR_PLUGIN_STATE_DIR: undefined, HERDR_PLUGIN_CONFIG_DIR: undefined } as NodeJS.ProcessEnv;
+  const call = (args: string[]) => f.invoke(["agents", ...args], { ...ordinary, HG_TEST_TEXT: "1" }, cli);
+  const text = (args: string[]) => call(args).stdout;
+  const gitIn = (cwd: string, ...args: string[]) => spawnSync("git", ["-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid", ...args], { cwd, env: f.env, encoding: "utf8" });
+  const [w, other] = [f.start("handoff", "--worktree", "task/snap")[0]!, f.start("handoff", "--worktree", "task/nosnap")[0]!];
+  writeFileSync(join(w.cwd, "README.md"), "tracked\n+ the turn's edit\n");
+  writeFileSync(join(w.cwd, "new.txt"), "a new file\n");
+  writeFileSync(join(w.cwd, ".env"), "TOKEN=fixture\n");
+  const untouched = () => ({ head: gitIn(w.cwd, "rev-parse", "HEAD").stdout, branches: gitIn(f.dir, "for-each-ref", "refs/heads").stdout, status: gitIn(w.cwd, "status", "--porcelain").stdout,
+    index: readFileSync(gitIn(w.cwd, "rev-parse", "--path-format=absolute", "--git-path", "index").stdout.trim()).toString("base64") });
+  const before = untouched();
+  for (const x of [w, other]) {
+    writeOutcome(f, x, [{ type: "text", text: "CANDIDATE done" }]);
+    f.update(s => Object.assign(s.agents.find(a => a.name === x.name)!, { agent_status: "idle", state_change_seq: 3, completion_seq: 3 }));
+  }
+  // A snapshot cannot be written for `other`: a ref named like its snapshot directory is in the way.
+  assert.equal(gitIn(f.dir, "update-ref", `refs/herdgate/snap/${other.id}`, "HEAD").status, 0);
+  f.json(["status"]);
+  const snap = (registry(f, t).get(w.id).worker.request as Record<string, any>).snapshot;
+  assert.equal(snap.seq, 1, "the turn's end took snapshot #1");
+  assert.deepEqual(untouched(), before, "HEAD, the index, branches and the files are as they were");
+  assert.equal(gitIn(f.dir, "show", `refs/herdgate/snap/${w.id}/1:README.md`).stdout, "tracked\n+ the turn's edit\n");
+  assert.equal(gitIn(f.dir, "show", `refs/herdgate/snap/${w.id}/1:new.txt`).stdout, "a new file\n");
+  assert.notEqual(gitIn(f.dir, "cat-file", "-e", `refs/herdgate/snap/${w.id}/1:.env`).status, 0, "a secret-like file is left out");
+  assert.match((registry(f, t).get(other.id).worker.request as Record<string, any>).snapshot.error, /ref/, "a failed snapshot is recorded; nothing waited on it");
+  // snap list / snap / snap restore.
+  assert.match(text(["snap", "list", w.id]), new RegExp(`1 snapshot of \\S+\\n   #1 \\S+ \\S+ [0-9a-f]{12} · turn end of request \\S+ · 1 left out`));
+  assert.match(text(["snap", w.id]), /snapshot #1 refs\/herdgate\/snap\/\S+\/1 · [0-9a-f]{12} \(nothing changed since this one\)\n   left out: \.env \(secret\)/);
+  writeFileSync(join(w.cwd, "README.md"), "overwritten\n");
+  rmSync(join(w.cwd, "new.txt"));
+  assert.match(text(["snap", "restore", w.id, "1"]), /restored snapshot #1 into \S+ as uncommitted changes; the state before it is snapshot #2/);
+  assert.equal(readFileSync(join(w.cwd, "README.md"), "utf8"), "tracked\n+ the turn's edit\n");
+  assert.equal(readFileSync(join(w.cwd, "new.txt"), "utf8"), "a new file\n");
+  assert.equal(gitIn(f.dir, "show", `refs/herdgate/snap/${w.id}/2:README.md`).stdout, "overwritten\n", "what the restore replaced is kept");
+  assert.match(call(["snap", "restore", w.id, "x"]).stderr, /Use snap <id>, snap list <id> or snap restore <id> <n>/);
+  assert.match(call(["snap", "restore", w.id, "9"]).stderr, /No snapshot #9/);
+  // close --yes: the dirty checkout goes, and its last state is a snapshot.
+  assert.equal((f.json(["close", w.id, "--yes"]) as { changed: boolean }).changed, true);
+  const gone = registry(f, t).get(w.id).worker.worktree;
+  assert.equal(gone.state, "removed");
+  assert.ok(!existsSync(w.cwd));
+  assert.equal(gitIn(f.dir, "show", `refs/herdgate/snap/${w.id}/${gone.snapshot.seq}:new.txt`).stdout, "a new file\n");
+  assert.match(text(["snap", "list", w.id]), /snapshots \(the checkout is gone\)/, "snapshots outlive the checkout");
+  // A checkout no snapshot holds stays, clean or not, even on --yes.
+  assert.equal((f.json(["close", other.id, "--yes"]) as { changed: boolean }).changed, true);
+  const kept = registry(f, t).get(other.id).worker.worktree;
+  assert.equal(kept.state, "kept");
+  assert.match(kept.reason, /no snapshot of its current state/);
+  assert.ok(existsSync(other.cwd));
 });
