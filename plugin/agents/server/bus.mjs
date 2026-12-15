@@ -129,6 +129,8 @@ export function send(db, { from, to, kind, body, label = null, answerTo = null, 
       toId = cause.chainOwner;
     }
     if (kind === "question") {
+      // An orphaned Peer asks nothing until its Lead is back (02 §6).
+      if (from.state === "orphaned") return refuse("orphaned");
       // Peer→Peer: only when what the two declared to work on or rely on can share a path.
       const target = toId === OWNER ? null : getMember(db, toId);
       if (from.kind === "peer" && target?.role === "peer"
@@ -215,7 +217,9 @@ export const BATCH_MAX = 20;
  * right asker), or every other due message together. `null`: nothing due, or the member is paused.
  */
 export function nextDelivery(db, member, options = {}) {
-  if (getMember(db, member)?.paused) return null;
+  const row = getMember(db, member);
+  // Paused, or frozen: an orphaned Peer finished its turn and takes no new work until its Lead is back (02 §6).
+  if (row?.paused || (row && row.state !== "active")) return null;
   const queue = queueOf(db, member, options);
   if (!queue.length) return null;
   if (queue[0].kind === "question") return { kind: "question", messages: [queue[0]] };
@@ -258,16 +262,17 @@ export function envelope(db, message) {
     ...(message.kind === "question" && meta.fromRole === "peer" ? ["Answer only; do not edit files in this turn."] : []),
     ...(message.kind === "question" ? [`Your reply to this turn is the answer (or: herdgate agents answer ${message.msgId} "<text>").`] : []),
     ...(meta.redirected ? [`Redirected to you: the chain reached hop ${meta.redirected.hop}, past the cap.`] : []),
-    ...(meta.note ? [meta.note] : []),
+    ...(meta.note ? [neutralise(meta.note)] : []),
   ];
   return [`[${head}]`, authority, ...notes, neutralise(message.body)].join("\n");
 }
 
 /** The prompt of one delivery: its envelopes, each with its own id. */
-export function deliveryText(db, delivery) {
+export function deliveryText(db, delivery, { header = null } = {}) {
   const parts = delivery.messages.map(message => envelope(db, message));
   if (parts.length === 1) return parts[0];
-  return [`${parts.length} messages for you (herdgate Bus), each with its own id:`, ...parts].join("\n\n");
+  // A batch opens with the compact team board (03 §5), written by code.
+  return [`${parts.length} messages for you (herdgate Bus), each with its own id:${header ? `\n[board · ${neutralise(header).replace(/\n/g, " ")}]` : ""}`, ...parts].join("\n\n");
 }
 
 // ---- timers: unproven sends, expired questions (02 §5, 03 §3.3) ----
@@ -367,7 +372,7 @@ export function routeTurn(db, { turn, reply = "", reportPath = null, config, now
   const label = turn.cause === "owner" && labelled !== "CANDIDATE" ? "FINDINGS" : labelled ?? "FINDINGS";
   const meta = { turn: turn.id, flags, ...(reportPath ? { report: reportPath } : {}), outcome: turn.outcome ?? turn.state };
   if (label === "REOPEN_REQUEST") db.prepare("UPDATE turns SET gate = ? WHERE id = ?").run(JSON.stringify({ frozen: true, at: now }), turn.id);
-  if (label === "QUESTION" && turn.state === "settled") return send(db, { from, to, kind: "question", body: text || "(question without text)", label, meta, config, now, causeTurn: turn.id, causeMsgs: turn.causeMsgs ?? [] });
+  if (label === "QUESTION" && turn.state === "settled" && member.state !== "orphaned") return send(db, { from, to, kind: "question", body: text || "(question without text)", label, meta, config, now, causeTurn: turn.id, causeMsgs: turn.causeMsgs ?? [] });
   return send(db, { from, to, kind: "result", body: text || `(no reply: the turn ended ${turn.outcome ?? turn.state})`, label, meta, config, now, causeTurn: turn.id, causeMsgs: turn.causeMsgs ?? [] });
 }
 

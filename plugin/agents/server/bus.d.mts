@@ -24,7 +24,7 @@ export declare function nextDelivery(db: Db, member: string, options?: { now?: n
 export declare function claim(db: Db, msgIds: string[], options?: { now?: number; config?: Config }): string[];
 export declare function prove(db: Db, msgId: string, now?: number): boolean;
 export declare function envelope(db: Db, message: Message): string;
-export declare function deliveryText(db: Db, delivery: Delivery): string;
+export declare function deliveryText(db: Db, delivery: Delivery, options?: { header?: string | null }): string;
 export declare function sweepTimers(db: Db, options?: { now?: number; config?: Config }): { unproven: string[]; expired: string[] };
 export declare function markUnproven(db: Db, message: Message, options: { now?: number; why: string }): boolean;
 export declare function unproveAfterInterrupt(db: Db, member: string, now?: number): string[];

@@ -31,6 +31,8 @@ export function afterMet(db, leadId, after = []) {
 
 /** The tasks of a Lead that wait only on tasks now accepted: ready to start. */
 export function releasable(db, leadId) {
+  // A Lead that is gone holds its waiting tasks until it is relaunched (02 §6).
+  if (getMember(db, leadId)?.state !== "active") return [];
   return tasksOf(db, leadId).filter(task => task.state === "waiting" && afterMet(db, leadId, task.after));
 }
 
@@ -247,6 +249,12 @@ export async function mergeMain(db, state, { lead: leadId, evidence = [], holder
     message: `herdgate: merge-main ${branches.int} (workstream ${lead.team})` });
   if (!merged.ok) return merged;
   const toOwner = body => putMessage(db, { msgId: newMessageId(), from: SYSTEM, to: levelAbove(db, lead.member) ?? OWNER, kind: "inform", body, priority: 8, meta: { team: lead.team }, now: at });
+  // P0 (04 §2, §6): a change to the project's own conventions is never silent.
+  const p0 = merged.old && merged.commit && merged.commit !== merged.old ? (await changedFiles(repo, merged.old, merged.commit)).filter(isP0) : [];
+  if (p0.length) {
+    const stat = (await git(repo, ["diff", "--stat", merged.old, merged.commit, "--", ...p0])).stdout.trim();
+    toOwner(`Workstream ${lead.team} changes the project's conventions (P0): ${p0.join(", ")}\n${stat.slice(0, 1_500)}\nRead the diff: git diff ${merged.old.slice(0, 12)} ${merged.commit.slice(0, 12)} -- ${p0.join(" ")}`);
+  }
   if (merged.pending) {
     toOwner(`Workstream ${lead.team} passed its gate and is ready for ${target}, but ${target} is checked out at ${merged.production.path} (${merged.production.why}); herdgate does not move a working tree. To take it there: git -C ${merged.production.path} merge --ff-only ${merged.commit} — then herdgate agents merge-main ${lead.team} records it.`);
     return { ...merged, ok: true, merged: false };
@@ -264,6 +272,10 @@ export async function mergeMain(db, state, { lead: leadId, evidence = [], holder
   }
   return { ...merged, ok: true, merged: true };
 }
+
+/** The files of P0 (04 §2): the project's conventions, read by every role. */
+export const P0_PATHS = ["AGENTS.md", "CLAUDE.md", "GLOSSARY.md", "docs/adr/**"];
+export const isP0 = path => P0_PATHS.some(glob => pathMatches(glob, path) || path.endsWith(`/${glob}`) && !glob.includes("*"));
 
 // ---- urgent results that stay unanswered (02 §5 "BLOCKED quá lâu"): escalated one level up ----
 

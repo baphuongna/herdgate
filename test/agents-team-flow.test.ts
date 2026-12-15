@@ -1,4 +1,4 @@
-// herdgate-teams step 2, part (b): charters and briefs (charter.mjs, 03 §4.1–§4.2) and the work of a
+// herdgate-teams step 2, parts (b) and (c): charters and briefs (charter.mjs, 03 §4.1–§4.2) and the work of a
 // team in git (team-flow.mjs): the task gate run as a system job, the merges into int and main, the
 // `--after` order, urgent results escalated, and collection — on real temporary repositories and a
 // real registry, with no pane and no agent.
@@ -18,6 +18,12 @@ import {
 import { afterMet, escalateUrgent, integrateWork, mergeMain, mergeTask, releasable, runGate, teamGc, waitingOn } from "../plugin/agents/server/team-flow.mjs";
 import { commitOf, prepareTeamRepo } from "../plugin/agents/server/team-git.mjs";
 import { DEFAULTS, loadTeams, OWNER, saveTeams } from "../plugin/agents/server/teams-config.mjs";
+import { deliveryText as deliveryTextC, nextDelivery as nextDeliveryC, send as sendC } from "../plugin/agents/server/bus.mjs";
+import { codeMerge as codeMergeC } from "../plugin/agents/server/team-git.mjs";
+import { boardLine, boardOf, boardText, BOARD_VERSION, withGit } from "../plugin/agents/server/team-board.mjs";
+import { heldFor, pendingMainOf, reattachLead, sweepMembers, sweepPendingMain } from "../plugin/agents/server/team-watch.mjs";
+import { getMember as getMemberC, getMessage as getMessageC, leaseEvent, requestApproval, takeLock } from "../plugin/agents/server/tables.mjs";
+import { actorOf as actorOfC } from "../plugin/agents/server/team.mjs";
 
 const ID = ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"];
 function ok(cwd: string, ...args: string[]) {
@@ -427,4 +433,188 @@ test("what passed the gate is what merges: a branch that moved since goes back t
   await runGate(w.db, w.state, { lead: w.lead, task: "t-1", turn: w.turn(p.member) });
   assert.equal((await mergeTask(w.db, { lead: w.lead, task: "t-1", holder: "h" })).ok, true);
   assert.notEqual(await commitOf(w.main, "refs/heads/team/auth/int"), gated);
+});
+
+// ---------------- part (c): orphans and crashes (02 §6), the board (03 §5) ----------------
+
+
+const actorC = (db: any, member: string) => actorOfC(db, { kind: "member", member } as any);
+const ownerInbox = (w: any) => w.inbox(OWNER).map((m: any) => m.body).join("\n---\n");
+
+test("a dead Peer pane: the Peer is gone, its queued and open messages are cancelled (asker told), its Lead hears it; its task waits for a verdict", async t => {
+  const w = await world(t);
+  const p = w.peer("t-1");
+  const config = loadTeams(w.db, w.state).config;
+  const q = sendC(w.db, { from: actorC(w.db, w.lead), to: getMemberC(w.db, p.member) as any, kind: "question", body: "status?", config });
+  const done = sweepMembers(w.db, { live: id => id !== p.member });
+  assert.deepEqual(done.gone, [p.member]);
+  assert.equal(getMemberC(w.db, p.member)!.state, "gone");
+  assert.equal(getMessageC(w.db, q.msgId)!.state, "cancelled");
+  assert.match(w.inbox(w.lead).map(m => m.body).join("\n"), /p-t-1 \(team auth\) is gone[\s\S]*Task t-1 stays running/);
+  assert.match(w.inbox(w.lead).map(m => m.body).join("\n"), /question .* is cancelled/);
+  assert.deepEqual(sweepMembers(w.db, { live: () => false }).gone, [w.lead], "once: the Peer is not gone twice");
+});
+
+test("a gone Lead: its Peers are orphaned (finish the turn, then no delivery and no question), messages to it are held, the owner is told once with the relaunch command", async t => {
+  const w = await world(t);
+  const p = w.peer("t-1");
+  w.peer("t-2", { state: "waiting" });
+  const config = loadTeams(w.db, w.state).config;
+  const toLead = sendC(w.db, { from: actorC(w.db, p.member), to: getMemberC(w.db, w.lead) as any, kind: "result", body: "partial", config });
+  const toPeer = sendC(w.db, { from: actorC(w.db, w.lead), to: getMemberC(w.db, p.member) as any, kind: "steer", body: "go on", config });
+  const done = sweepMembers(w.db, { live: id => id !== w.lead });
+  assert.deepEqual([done.gone, done.orphaned.sort()], [[w.lead], [p.member, "peer-t-2-0000-0000-000000000002"]]);
+  assert.equal(getMemberC(w.db, p.member)!.state, "orphaned");
+  assert.equal(getMessageC(w.db, toLead.msgId)!.state, "queued", "held, never cancelled");
+  assert.equal(heldFor(w.db, w.lead), 1);
+  assert.equal(nextDeliveryC(w.db, p.member, { config }), null, "an orphan takes no new work");
+  assert.equal(getMessageC(w.db, toPeer.msgId)!.state, "queued");
+  const ask = sendC(w.db, { from: actorC(w.db, p.member), to: OWNER as any, kind: "question", body: "may I?", config });
+  assert.equal(ask.state, "rejected", "an orphan asks nothing");
+  assert.equal(releasable(w.db, w.lead).length, 0, "waiting tasks of a gone Lead are held");
+  const told = ownerInbox(w);
+  assert.match(told, /Lead auth \(team auth\) is gone/);
+  assert.match(told, /Orphaned Peers[^.]*p-t-1/);
+  assert.match(told, /1 message\(s\) to the Lead are held/);
+  assert.match(told, /Waiting tasks held: t-2/);
+  assert.match(told, /herdgate agents lead --name auth/);
+  sweepMembers(w.db, { live: id => id !== w.lead });
+  assert.equal(w.inbox(OWNER).filter(m => m.body.includes("is gone")).length, 1, "told once");
+  // A retired Lead does the same.
+  const w2 = await world(t);
+  const p2 = w2.peer("t-1");
+  retireMember(w2.db, w2.lead);
+  assert.deepEqual(sweepMembers(w2.db, { live: () => true }).orphaned, [p2.member]);
+});
+
+test("relaunch: the new Lead takes its predecessor's Peers (active again), tasks, held messages and open questions; nothing already sent is resent", async t => {
+  const w = await world(t);
+  const p = w.peer("t-1");
+  const config = loadTeams(w.db, w.state).config;
+  const held = sendC(w.db, { from: actorC(w.db, p.member), to: getMemberC(w.db, w.lead) as any, kind: "result", body: "partial", config });
+  const sent = sendC(w.db, { from: actorC(w.db, p.member), to: getMemberC(w.db, w.lead) as any, kind: "result", body: "earlier", config });
+  w.db.prepare("UPDATE messages SET state = 'proven' WHERE msg_id = ?").run(sent.msgId);
+  sweepMembers(w.db, { live: id => id !== w.lead });
+  const next = "lead-auth-0000-0000-00000000000b";
+  putMember(w.db, { member: next, role: "lead", team: "auth", owner: null, name: "auth" });
+  const moved = reattachLead(w.db, { from: w.lead, to: next });
+  assert.deepEqual([moved.peers, moved.held, moved.tasks], [[p.member], 1, 1]);
+  assert.equal(getMemberC(w.db, p.member)!.state, "active");
+  assert.equal(getMemberC(w.db, p.member)!.owner, next);
+  assert.equal(getMemberC(w.db, w.lead)!.state, "retired");
+  assert.equal(getMemberC(w.db, w.lead)!.successor, next);
+  assert.equal(getMemberC(w.db, next)!.repo, w.main, "the repository goes with it");
+  assert.equal(getMessageC(w.db, held.msgId)!.to, next);
+  assert.equal(getMessageC(w.db, sent.msgId)!.to, w.lead, "a proven message stays where it went");
+  assert.equal(getTask(w.db, next, "t-1")!.member, p.member);
+  assert.equal(nextDeliveryC(w.db, next, { config })!.messages[0].msgId, held.msgId, "held messages go to the new Lead");
+  assert.deepEqual(sweepMembers(w.db, { live: () => true }).orphaned, [], "a retired Lead with a successor makes no orphans");
+});
+
+test("pending-main: an untaken merge is on the board and reported to the owner once after guard.pending_main_minutes; one taken but unrecorded is reported too", async t => {
+  const w = await world(t);
+  await readyToMerge(w);
+  const made = await mergeMain(w.db, w.state, { lead: w.lead, evidence: ["src/auth/ok.txt"], holder: "h" });
+  const config = loadTeams(w.db, w.state).config;
+  const pending = (await pendingMainOf(w.main, "auth"))!;
+  assert.deepEqual([pending.commit, pending.taken], [made.commit, false]);
+  assert.deepEqual(await sweepPendingMain(w.db, { config }), [], "not yet");
+  const later = Date.now() + 61 * 60_000;
+  assert.deepEqual(await sweepPendingMain(w.db, { config, now: later }), ["auth"]);
+  assert.deepEqual(await sweepPendingMain(w.db, { config, now: later + 60_000 }), [], "once per commit");
+  assert.match(ownerInbox(w), new RegExp(`has waited \\d+ min[\\s\\S]*merge --ff-only ${made.commit}`));
+  const board = await withGit(w.db, boardOf(w.db, { actor: { kind: "owner" } as any, team: "auth" }));
+  assert.equal(board.teams[0].pendingMain!.commit, made.commit);
+  assert.match(boardLine(board.teams[0]), /pending-main [0-9a-f]{12}/);
+  ok(w.main, "merge", "-q", "--ff-only", made.commit);
+  assert.deepEqual(await sweepPendingMain(w.db, { config }), ["auth"]);
+  assert.match(ownerInbox(w), /Record it with: herdgate agents merge-main auth/);
+});
+
+test("crash mid-merge: a write that dies leaves the target untouched and the lock free; a lock left by a dead process lapses; a job's lapsed lease is taken again", async t => {
+  const w = await world(t);
+  const p = w.peer("t-1");
+  commitFile(p.path, "src/auth/ok.txt", "ok\n");
+  const int = ok(w.main, "rev-parse", "team/auth/int");
+  await assert.rejects(codeMergeC(w.db, w.main, { target: "refs/heads/team/auth/int", source: p.branch, message: "m", holder: "h1",
+    write: async () => { throw new Error("killed"); } }), /killed/);
+  assert.equal(ok(w.main, "rev-parse", "team/auth/int"), int, "int never moved");
+  const merged = await codeMergeC(w.db, w.main, { target: "refs/heads/team/auth/int", source: p.branch, message: "m", holder: "h2" });
+  assert.equal(merged.ok, true, "the lock was released");
+  // The same merge again after its ref was written (a crash after update-ref): a no-op, never a second commit.
+  const again = await codeMergeC(w.db, w.main, { target: "refs/heads/team/auth/int", source: p.branch, message: "m", holder: "h3" });
+  assert.deepEqual([again.ok, again.kind, again.commit], [true, "noop", merged.commit]);
+  // A process that died holding the merge lock: busy until its ttl lapses, then free.
+  const common = realpathSync(join(w.main, ".git"));
+  const now = Date.now();
+  assert.equal(takeLock(w.db, `merge:${common}`, "dead", { ttlMs: 10 * 60_000, now }), true);
+  assert.equal((await codeMergeC(w.db, w.main, { target: "refs/heads/team/auth/int", source: p.branch, message: "m", holder: "h4" })).reason, "busy");
+  assert.equal(takeLock(w.db, `merge:${common}`, "h5", { now: now + 11 * 60_000 }), true, "lapsed");
+  // A runner that died holding a job's lease: the job is taken again once the lease lapses.
+  raiseEvent(w.db, { kind: "gate", subject: "x", epoch: "1" });
+  assert.ok(leaseEvent(w.db, { holder: "dead-runner", kinds: ["gate"], leaseMs: 1_000, now }));
+  assert.equal(leaseEvent(w.db, { holder: "next", kinds: ["gate"], now: now + 500 }), null);
+  assert.ok(leaseEvent(w.db, { holder: "next", kinds: ["gate"], now: now + 2_000 }), "retaken");
+});
+
+test("board: members by role with state and last report, tasks and gate, open questions both ways, locks, approvals, budget; --json shape; a member sees its own team only", async t => {
+  const w = await world(t);
+  const p = w.peer("t-1");
+  w.peer("t-2", { state: "waiting", after: ["t-1"] });
+  const config = loadTeams(w.db, w.state).config;
+  w.turn(p.member, { label: "CANDIDATE" });
+  const q = sendC(w.db, { from: actorC(w.db, p.member), to: getMemberC(w.db, w.lead) as any, kind: "question", body: "which code?", config });
+  const billing = "lead-billing-000-0000-000000000009";
+  putMember(w.db, { member: billing, role: "lead", team: "billing", owner: null, name: "billing" });
+  takeLock(w.db, `handoff:${p.member}`, w.lead, { ttlMs: 60_000 });
+  requestApproval(w.db, { action: { command: "config", args: ["set", "quotas.peers_per_lead", "5"] }, requestedBy: w.lead });
+  const workers = new Map([[w.lead, { status: "working", kind: "pi" }], [p.member, { status: "idle", kind: "pi" }]]);
+  const board = await withGit(w.db, boardOf(w.db, { actor: { kind: "owner" } as any, workers, config }));
+  assert.equal(board.version, BOARD_VERSION);
+  assert.deepEqual(board.teams.map(e => e.team).sort(), ["auth", "billing"]);
+  const auth = board.teams.find(e => e.team === "auth")!;
+  assert.deepEqual(Object.keys(auth).sort(), ["approvals", "branches", "budget", "charter", "gate", "held", "lead", "locks", "members", "pendingMain", "questions", "team"]);
+  assert.deepEqual(Object.keys(auth.members[0]).sort(), ["kind", "lastTurn", "member", "name", "paused", "role", "scope", "since", "state", "status", "task", "waiting"]);
+  assert.deepEqual([auth.lead!.name, auth.lead!.status, auth.members[0].name, auth.members[0].status], ["auth", "working", "p-t-1", "idle"]);
+  assert.equal(auth.members[0].lastTurn!.label, "CANDIDATE");
+  assert.equal(auth.members[0].task!.task, "t-1");
+  assert.deepEqual(auth.questions.map(x => x.msgId), [q.msgId]);
+  assert.deepEqual(auth.members[0].waiting.map(x => x.msgId), [q.msgId]);
+  assert.deepEqual(auth.gate.tasks.map(x => [x.task, x.state, x.held]), [["t-1", "running", false], ["t-2", "waiting", false]]);
+  assert.ok(auth.locks.some(l => l.name === `handoff:${p.member}`));
+  assert.deepEqual(auth.approvals.map(a => a.requestedBy), ["auth"]);
+  assert.equal(auth.branches!.work, "team/auth/work");
+  assert.equal(typeof auth.budget.turns, "number");
+  assert.ok(JSON.parse(JSON.stringify(board)), "plain JSON");
+  const text = boardText(board);
+  assert.match(text, /team auth · lead auth \(pi\) working/);
+  assert.match(text, /p-t-1 +peer +pi +idle/);
+  const line = boardLine(auth);
+  assert.match(line, /^team auth · lead auth working · peers 2 \(1 idle, 1 \?\) · q 1 open · gate t-1 running, t-2 waiting · approvals 1$/);
+  // A Peer sees its own team only.
+  const mine = boardOf(w.db, { actor: actorC(w.db, p.member) });
+  assert.deepEqual(mine.teams.map(e => e.team), ["auth"]);
+  // A batch opens with that line; a single message does not.
+  const two = [sendC(w.db, { from: OWNER as any, to: getMemberC(w.db, p.member) as any, kind: "steer", body: "a", config }),
+    sendC(w.db, { from: actorC(w.db, w.lead), to: getMemberC(w.db, p.member) as any, kind: "steer", body: "b", config })];
+  const batch = deliveryTextC(w.db, { member: p.member, messages: two.map(m => getMessageC(w.db, m.msgId)) } as any, { header: line });
+  assert.match(batch, /^2 messages for you \(herdgate Bus\), each with its own id:\n\[board · team auth · lead auth working/);
+  const single = deliveryTextC(w.db, { member: p.member, messages: [getMessageC(w.db, two[0].msgId)] } as any, { header: line });
+  assert.ok(!single.includes("[board"));
+});
+
+test("P0: a merge into main that changes the project's conventions (AGENTS.md, CLAUDE.md, GLOSSARY.md, docs/adr/**) is reported to the owner with the files", async t => {
+  const w = await world(t);
+  await readyToMerge(w);
+  // The Lead's integrated work touches docs/adr (a decision record) on int.
+  const tree = join(w.dir, "int-tree");
+  ok(w.main, "worktree", "add", "-q", tree, "team/auth/int");
+  commitFile(tree, "docs/adr/0001-codes.md", "# 404 for deleted users\n");
+  ok(w.main, "worktree", "remove", "--force", tree);
+  const made = await mergeMain(w.db, w.state, { lead: w.lead, evidence: ["src/auth/ok.txt"], holder: "h" });
+  assert.equal(made.ok, true);
+  assert.match(ownerInbox(w), /changes the project's conventions \(P0\): docs\/adr\/0001-codes\.md/);
+  assert.ok(!ownerInbox(w).includes("P0): src/"), "only P0 files are named");
+  const { isP0 } = await import("../plugin/agents/server/team-flow.mjs");
+  assert.deepEqual(["AGENTS.md", "CLAUDE.md", "GLOSSARY.md", "docs/adr/x.md", "src/AGENTS.md", "README.md", "docs/x.md"].map(isP0), [true, true, true, true, true, false, false]);
 });

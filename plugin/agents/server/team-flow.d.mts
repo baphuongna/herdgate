@@ -13,3 +13,5 @@ export declare function workstreamGate(db: DatabaseSync, state: string, job: { l
 export declare function mergeMain(db: DatabaseSync, state: string, job: { lead: string; evidence?: string[]; holder: string; target?: string; timeout?: number }, options?: { now?: () => number }): Promise<Record<string, any>>;
 export declare function escalateUrgent(db: DatabaseSync, options: { config: TeamsConfig; now?: number }): string[];
 export declare function teamGc(db: DatabaseSync, state: string, options?: { dryRun?: boolean; now?: number }): Promise<{ dryRun: boolean; items: Record<string, any>[] }>;
+export declare const P0_PATHS: string[];
+export declare function isP0(path: string): boolean;
