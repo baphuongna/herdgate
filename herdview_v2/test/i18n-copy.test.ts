@@ -60,16 +60,17 @@ const SCREENS: Record<string, string[]> = {
 const LABEL_OR_HINT = /(hint|label|desc|title|subtitle|placeholder|aria|note|text)$/i;
 
 /**
- * Sentence-case exceptions, one comment each. A value lands here only when its capital is not Title Case — it is a
- * verb followed by the name of a screen or a product, which keeps its capital in sentence case.
+ * Sentence-case exceptions, one entry per key with its reason. A value lands here only when its capital is not
+ * Title Case — it is a verb followed by the name of a screen or a product, which keeps its capital in sentence case.
  */
-const SENTENCE_CASE_ALLOW: Record<string, string> = {
+const SENTENCE_CASE_ALLOW: readonly { readonly key: string; readonly why: string }[] = [
   // "Workbench" is the name of the /w screen (and the pane view inside /needs-you links to it).
-  "needsYou.openWorkbench": "verb + screen name",
-  "tips.openWorkbench": "verb + screen name",
+  { key: "needsYou.openWorkbench", why: "verb + screen name" },
+  { key: "tips.openWorkbench", why: "verb + screen name" },
   // "Agents" is the name of the /needs-you route (settings link target `agents`, back-layers.ts).
-  "tips.openAgents": "verb + screen name",
-};
+  { key: "tips.openAgents", why: "verb + screen name" },
+];
+const ALLOWED_KEYS = new Set(SENTENCE_CASE_ALLOW.map((entry) => entry.key));
 
 interface Use { key: string; tag: string | null; at: string }
 
@@ -139,7 +140,7 @@ test("a button in English reads in sentence case", () => {
   const problems: string[] = [];
   for (const use of uses) {
     if (!use.tag || !/button/i.test(use.tag)) continue;
-    if (use.key in SENTENCE_CASE_ALLOW) continue;
+    if (ALLOWED_KEYS.has(use.key)) continue;
     const text = translate("en", use.key as MessageKey);
     // Placeholders ({name}, {n}) are not words; punctuation is not a capital.
     const words = text
