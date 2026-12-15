@@ -1259,8 +1259,13 @@ try {
     for (const [path, screen, , shotName] of FRAME_PAGES) {
       await page.navigate(`${origin}${path}`);
       await page.until((sel) => !!document.querySelector(sel), `${path} in light`, 15000, `[data-testid="${screen}"]`);
-      await page.eval(() => { document.documentElement.dataset.theme = "light"; });
-      await delay(500);
+      // The attribute is set by hand; a document still committing its navigation (or the boot script) can put the
+      // stored theme back once, so set it again until it holds for 500 ms — the measurement below is what matters.
+      for (let attempt = 0; attempt < 3; attempt++) {
+        await page.eval(() => { document.documentElement.dataset.theme = "light"; });
+        await delay(500);
+        if ((await page.eval(() => document.documentElement.dataset.theme)) === "light") break;
+      }
       const lit = await page.eval(() => {
         const box = (sel) => { const el = document.querySelector(sel); if (!el) return null; const b = el.getBoundingClientRect(); return { h: Math.round(b.height), pad: Math.round(parseFloat(getComputedStyle(el).paddingLeft)) }; };
         return {
@@ -1286,7 +1291,7 @@ try {
         await phone08.until((sel) => !!document.querySelector(sel), `${path} on the phone`, 20000, `[data-testid="${screen}"]`);
         await delay(700);
         const phoneBands = await phone08.eval(() => {
-          const box = (sel) => { const el = document.querySelector(sel); if (!el) return null; const b = el.getBoundingClientRect(); return { h: Math.round(b.height), pad: Math.round(parseFloat(getComputedStyle(el).paddingLeft)) }; };
+          const box = (sel) => { const el = document.querySelector(sel); if (!el) return null; const b = el.getBoundingClientRect(); return { h: Math.round(b.height), pad: Math.round(parseFloat(getComputedStyle(el).paddingLeft)), sw: el.scrollWidth, cw: el.clientWidth }; };
           return {
             header: box('[data-testid="page-frame-header"]'),
             toolbar: box('[data-testid="page-frame-toolbar"]'),
@@ -1298,7 +1303,8 @@ try {
         assert.equal(phoneBands.header.h, 48, `${path}: the phone header band is 48 px`);
         assert.equal(phoneBands.header.pad, 16, `${path}: the phone gutter is 16 px: ${phoneBands.header.pad}`);
         assert.equal(phoneBands.gutter, "1rem", `${path}: --page-gutter on the phone: ${phoneBands.gutter}`);
-        assert.ok(phoneBands.toolbar === null || phoneBands.toolbar.h === 42, `${path}: the phone toolbar band, when there is one, is 42 px: ${JSON.stringify(phoneBands.toolbar)}`);
+        // The band wraps on the phone (tabs, then search) instead of scrolling sideways — one row of 42 px when it fits.
+        assert.ok(phoneBands.toolbar === null || (phoneBands.toolbar.h >= 42 && phoneBands.toolbar.sw <= phoneBands.toolbar.cw), `${path}: the phone toolbar band, when there is one, is at least 42 px and never a sideways scroller: ${JSON.stringify(phoneBands.toolbar)}`);
         assert.equal(phoneBands.drawer, true, `${path}: the phone still opens the sidebar from the header's leading button`);
         assert.ok(phoneBands.overflow <= 0, `${path}: the phone page does not scroll sideways: ${phoneBands.overflow}`);
         await shot08(phone08, `${shotName}-frame-390-dark.png`);
