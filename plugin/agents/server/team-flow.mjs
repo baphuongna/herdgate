@@ -1,0 +1,356 @@
+// The work of a team in git (herdgate-teams 03 §4.3–§4.4, 02 §7.4–§7.5, §8): the task gate, the code
+// merges into a Lead's integration branch (`accept`, `integrate`) and into `main` (`merge-main`), the
+// `--after` order, the escalation of urgent results, and the collection of team branches and snapshot
+// refs. Every function here works on the registry and git only — no Herdr, no pane — so the system
+// runner (02 §5) runs the gate and the merges, and the tests drive them on real temporary repositories.
+// What a decision needs from a pane (retiring a Peer, starting a released task) is the controller's.
+import { alert, send } from "./bus.mjs";
+import { charterOfTeam, chartersIn, getMember, getTask, getTurn, membersOf, putMessage, raiseEvent, recordArtifact, setCharterState, tasksOf, updateTask } from "./tables.mjs";
+import { levelAbove, pathMatches } from "./team.mjs";
+import { checkoutPolicy, loadTeams, newMessageId, OWNER, SYSTEM } from "./teams-config.mjs";
+import { branchesOf, casRef, changedFiles, checkoutsOf, cleanTree, codeMerge, commitOf, commitTree, deleteRef, fileIn, git, isAncestor, repoOf, testOnCommit, trialMerge } from "./team-git.mjs";
+import { listSnapshots } from "./snapshot.mjs";
+
+const MINUTE = 60_000;
+const DAY = 24 * 60 * MINUTE;
+export const SYSTEM_ACTOR = Object.freeze({ kind: "system", id: SYSTEM });
+const LIVE_TASK = ["waiting", "running", "passed"];
+const nameOf = member => member?.name ?? member?.member?.slice(0, 8) ?? "?";
+
+/** The Lead row, its team's branches and repository of a task (or a Lead). */
+function teamOf(db, leadId) {
+  const lead = getMember(db, leadId);
+  if (!lead || lead.role !== "lead") throw new Error("Not a team Lead");
+  return { lead, branches: branchesOf(lead.team), repo: lead.repo };
+}
+
+/** Whether every task in `after` of a Lead is merged into its integration branch (accepted). */
+export function afterMet(db, leadId, after = []) {
+  return after.every(task => getTask(db, leadId, task)?.state === "accepted");
+}
+
+/** The tasks of a Lead that wait only on tasks now accepted: ready to start. */
+export function releasable(db, leadId) {
+  return tasksOf(db, leadId).filter(task => task.state === "waiting" && afterMet(db, leadId, task.after));
+}
+
+// ---- the task gate (03 §4.3): run by the system runner, raised by a CANDIDATE result ----
+
+/**
+ * Check a Peer's CANDIDATE: proof, commits, scope (and never `.herdgate/**`), contracts, then a trial
+ * merge into the integration branch and the charter's test on that merged tree, in a temporary
+ * worktree with a scrubbed environment. A failure steers its reasons to the Peer, at most
+ * `guard.gate_fails_max` times in a row, then the Lead is alerted; a pass tells the Lead.
+ */
+export async function runGate(db, state, { lead: leadId, task: name, turn: turnId }, { now = () => Date.now(), timeout } = {}) {
+  const config = loadTeams(db, state).config;
+  const task = getTask(db, leadId, name);
+  if (!task || !["running", "passed"].includes(task.state)) return { skipped: task ? task.state : "no task" };
+  const { lead, branches } = teamOf(db, leadId);
+  const peer = getMember(db, task.member);
+  const repo = peer?.repo ?? lead.repo;
+  const reasons = [];
+  const checks = {};
+  // 1. Proof: the turn is the Peer's, settled, labelled CANDIDATE, its outcome read from the transcript.
+  const turn = turnId ? getTurn(db, turnId) : null;
+  if (!turn || turn.member !== task.member) reasons.push("proof: no turn of yours to check");
+  else if (turn.state !== "settled" || turn.label !== "CANDIDATE") reasons.push(`proof: turn ${turnId} is not a settled CANDIDATE`);
+  else if (!turn.proof) reasons.push("proof: the CANDIDATE turn has no transcript proof");
+  else if (turn.gate?.frozen) reasons.push("proof: the turn is frozen by a REOPEN_REQUEST until the Lead resolves it");
+  if (!repo || !task.branch) reasons.push("git: this task has no branch (the Lead's directory is not a git repository)");
+  let head = null, int = null, files = [];
+  if (repo && task.branch) {
+    head = await commitOf(repo, `refs/heads/${task.branch}`);
+    int = await commitOf(repo, `refs/heads/${branches.int}`);
+    if (!head || !int) reasons.push(`git: ${head ? branches.int : task.branch} is missing`);
+    else {
+      // 2. Commits: the branch has its own commits beyond the integration branch.
+      const count = Number((await git(repo, ["rev-list", "--count", `${int}..${head}`])).stdout.trim() || 0);
+      checks.commits = count;
+      if (!count) reasons.push(`commits: ${task.branch} has no commit beyond ${branches.int}; commit your work on your branch`);
+      else {
+        files = await changedFiles(repo, int, head);
+        checks.files = files.length;
+        // 3. Scope: every changed file in the task's scope; nothing under .herdgate/.
+        const herdgate = files.filter(f => f === ".herdgate" || f.startsWith(".herdgate/"));
+        const outside = files.filter(f => !herdgate.includes(f) && !task.scope.some(glob => pathMatches(glob, f)));
+        if (herdgate.length) reasons.push(`scope: .herdgate/** is never yours to change: ${herdgate.slice(0, 10).join(", ")}`);
+        if (outside.length) reasons.push(`scope: changed outside ${task.scope.join(", ") || "(no scope)"}: ${outside.slice(0, 10).join(", ")}${outside.length > 10 ? ` (+${outside.length - 10})` : ""}`);
+        // 4. Contracts: read, never changed.
+        const broken = files.filter(f => task.contracts.some(glob => pathMatches(glob, f)));
+        if (broken.length) reasons.push(`contracts: changed ${broken.slice(0, 10).join(", ")}, which this task only reads`);
+      }
+    }
+  }
+  // 5. Trial merge and the test on its tree, only once the cheap checks hold.
+  if (!reasons.length) {
+    const trial = await trialMerge(repo, int, head);
+    if (!trial.clean) reasons.push(`merge: conflicts with ${branches.int} in ${trial.conflicts.slice(0, 10).join(", ")}; merge ${branches.int} into your branch and resolve them`);
+    else {
+      const testName = task.test ?? charterOfTeam(db, lead.team)?.charter.test;
+      const command = testName ? config.test_commands[testName] : undefined;
+      if (!command) reasons.push(`test: "${testName ?? "(none)"}" is not a name in the owner's teams.json test_commands`);
+      else {
+        const commit = await commitTree(repo, trial.tree, [int, head], `herdgate gate: ${task.branch} into ${branches.int}`);
+        const ran = await testOnCommit(repo, commit, command, timeout ? { timeout } : {});
+        checks.test = { name: testName, exitCode: ran.exitCode, timedOut: ran.timedOut, durationMs: ran.durationMs };
+        if (ran.exitCode !== 0) reasons.push(`test: ${testName} ${ran.timedOut ? "timed out" : `exited ${ran.exitCode}`} on the trial merge:\n${ran.tail.slice(-1200)}`);
+      }
+    }
+  }
+  const at = now();
+  if (!reasons.length) {
+    updateTask(db, leadId, name, { state: "passed", gate: { ok: true, at, turn: turnId, head, int, checks }, gateFails: 0 }, { now: at });
+    send(db, { from: SYSTEM_ACTOR, to: lead, kind: "inform", config, now: at, causeMsgs: [],
+      body: `Task ${name} (${nameOf(peer)}) passed the gate: ${checks.commits} commit(s), ${checks.files} file(s) in scope, ${checks.test?.name} green on a trial merge into ${branches.int}. Accept it with: herdgate agents verdict ${nameOf(peer)} accept`,
+      meta: { gate: { task: name, ok: true } } });
+    return { ok: true, task: name, head, int, checks };
+  }
+  const fails = task.gateFails + 1;
+  updateTask(db, leadId, name, { state: "running", gate: { ok: false, at, turn: turnId, head, reasons, checks }, gateFails: fails }, { now: at });
+  const max = config.guard.gate_fails_max;
+  if (fails <= max && peer) {
+    send(db, { from: SYSTEM_ACTOR, to: peer, kind: "steer", config, now: at, causeMsgs: [],
+      body: `The gate refused your CANDIDATE for task ${name} (${fails}/${max} in a row):\n- ${reasons.join("\n- ")}\nFix it on your branch, then end with CANDIDATE again.`,
+      meta: { gate: { task: name, ok: false, fails } } });
+  }
+  if (fails >= max) {
+    alert(db, { to: lead.member, about: `gate:${name}`, epoch: `${fails}:${turnId ?? ""}`, now: at,
+      body: `Task ${name} (${nameOf(peer)}) failed the gate ${fails} times in a row; herdgate stopped steering it. Last reasons:\n- ${reasons.join("\n- ").slice(0, 2_000)}` });
+  }
+  return { ok: false, task: name, fails, reasons };
+}
+
+// ---- the code merges (02 §7.4) ----
+
+/** Accept: the task's branch merged into `team/<lead>/int` under the merge lock, the ref compared-and-set. */
+export async function mergeTask(db, { lead: leadId, task: name, holder, override = null }, { now = () => Date.now() } = {}) {
+  const task = getTask(db, leadId, name);
+  if (!task) throw new Error(`No task ${name}`);
+  if (task.state === "accepted") return { ok: true, kind: "already", commit: task.merged };
+  if (task.state !== "passed" && !override) return { ok: false, reason: "gate", detail: `task ${name} has not passed the gate${task.gate?.reasons ? `: ${task.gate.reasons[0]}` : ""}` };
+  const { lead, branches } = teamOf(db, leadId);
+  if (!lead.repo || !task.branch) {
+    updateTask(db, leadId, name, { state: "accepted", note: override ? `override: ${override}` : null }, { now: now() });
+    return { ok: true, kind: "no_git" };
+  }
+  const peer = getMember(db, task.member);
+  if (override) raiseEvent(db, { kind: "override", subject: `${leadId}:${name}`, epoch: String(now()), payload: { reason: override, gate: task.gate?.reasons ?? null, state: task.state } });
+  const merged = await codeMerge(db, lead.repo, { target: `refs/heads/${branches.int}`, source: `refs/heads/${task.branch}`, holder,
+    message: `herdgate: merge task ${name} (${nameOf(peer)}) into ${branches.int}${override ? `\n\noverride: ${override}` : ""}` });
+  if (merged.ok) updateTask(db, leadId, name, { state: "accepted", merged: merged.commit, ...(override ? { note: `override: ${override}` } : {}) }, { now: now() });
+  return merged;
+}
+
+/** `integrate`: the Lead's own `work` branch into its `int`, by the same path. */
+export async function integrateWork(db, { lead: leadId, holder }) {
+  const { lead, branches } = teamOf(db, leadId);
+  if (!lead.repo) return { ok: false, reason: "no_git", detail: "the Lead works outside any git repository" };
+  return codeMerge(db, lead.repo, { target: `refs/heads/${branches.int}`, source: `refs/heads/${branches.work}`, holder,
+    message: `herdgate: integrate ${branches.work} into ${branches.int}` });
+}
+
+// ---- the workstream gate (03 §4.4) and merge-main (02 §7.4–§7.5) ----
+
+/** Workstreams in the charter's `after` that are not in main yet. */
+export function waitingOn(db, team) {
+  const charter = charterOfTeam(db, team);
+  return (charter?.charter.after ?? []).filter(other => charterOfTeam(db, other)?.state !== "merged");
+}
+
+/**
+ * The workstream gate: every Peer task accepted, rejected with its reason, or closed; the integration
+ * branch merges into `main` without conflict and the charter's test is green on that merge; and the
+ * Lead's `done_when` evidence (commits in `int`, or files in its tree) is found.
+ */
+export async function workstreamGate(db, state, { lead: leadId, evidence = [], target = "main", timeout }) {
+  const config = loadTeams(db, state).config;
+  const { lead, branches } = teamOf(db, leadId);
+  const charter = charterOfTeam(db, lead.team);
+  const reasons = [];
+  if (!charter) reasons.push("charter: this workstream has none");
+  const open = tasksOf(db, leadId).filter(task => LIVE_TASK.includes(task.state));
+  if (open.length) reasons.push(`peers: ${open.map(task => `${task.task} (${task.state})`).join(", ")} not accepted, rejected or closed yet`);
+  if (!lead.repo) { reasons.push("git: the Lead works outside any git repository"); return { ok: false, reasons }; }
+  const int = await commitOf(lead.repo, `refs/heads/${branches.int}`);
+  const main = await commitOf(lead.repo, `refs/heads/${target}`);
+  if (!int || !main) { reasons.push(`git: ${int ? target : branches.int} is missing`); return { ok: false, reasons }; }
+  if (!evidence.length) reasons.push("done_when: name the evidence (--evidence <commit|file>, once per item)");
+  for (const item of evidence) {
+    const commit = /^[0-9a-f]{7,64}$/.test(item) ? await commitOf(lead.repo, item) : null;
+    const found = commit ? await isAncestor(lead.repo, commit, int) : await fileIn(lead.repo, int, item);
+    if (!found) reasons.push(`done_when: ${item} is neither a commit in ${branches.int} nor a file in its tree`);
+  }
+  let merged = null;
+  if (!reasons.length && !(await isAncestor(lead.repo, int, main))) {
+    const trial = await trialMerge(lead.repo, main, int);
+    if (!trial.clean) reasons.push(`merge: ${branches.int} conflicts with ${target} in ${trial.conflicts.slice(0, 10).join(", ")}`);
+    else {
+      const testName = charter.charter.test;
+      const command = config.test_commands[testName];
+      if (!command) reasons.push(`test: "${testName}" is not a name in teams.json test_commands`);
+      else {
+        merged = await commitTree(lead.repo, trial.tree, [main, int], `herdgate workstream gate: ${branches.int} into ${target}`);
+        const ran = await testOnCommit(lead.repo, merged, command, timeout ? { timeout } : {});
+        if (ran.exitCode !== 0) reasons.push(`test: ${testName} ${ran.timedOut ? "timed out" : `exited ${ran.exitCode}`} on the merge into ${target}:\n${ran.tail.slice(-1200)}`);
+      }
+    }
+  }
+  return { ok: !reasons.length, reasons, int, main };
+}
+
+/**
+ * `merge-main`: refused until the charter's `after` workstreams are in main; then the workstream gate,
+ * a snapshot ref of the old `main`, and the merge by the CAS path. A working tree that has `main`
+ * checked out is never moved under its files: with policy `ff-if-clean` and a clean tree, that tree
+ * itself runs `git merge --ff-only` (ref and files together, as if the owner merged in place);
+ * otherwise `main` stays, the merge waits under `refs/herdgate/pending-main/<team>`, and the owner is
+ * told the one command that takes it.
+ */
+export async function mergeMain(db, state, { lead: leadId, evidence = [], holder, target = "main", timeout }, { now = () => Date.now() } = {}) {
+  const config = loadTeams(db, state).config;
+  const { lead, branches } = teamOf(db, leadId);
+  const charter = charterOfTeam(db, lead.team);
+  const waiting = waitingOn(db, lead.team);
+  if (waiting.length) return { ok: false, reason: "after", detail: `the charter orders ${waiting.join(", ")} into ${target} first` };
+  const gate = await workstreamGate(db, state, { lead: leadId, evidence, target, timeout });
+  if (!gate.ok) return { ok: false, reason: "gate", reasons: gate.reasons };
+  const repo = lead.repo;
+  const at = now();
+  const write = async made => {
+    // The old main, kept (02 §7.2: a snapshot before a merge into main that code makes).
+    const kept = `refs/herdgate/premerge/${lead.team}/${at}`;
+    await casRef(repo, kept, made.old, null, "herdgate: main before merge-main");
+    recordArtifact(db, { kind: "snap_ref", ref: `${repo}#${kept}`, member: lead.member, retainUntil: at + config.gc.snapshot_days * DAY, now: at });
+    const trees = await checkoutsOf(repo, target);
+    if (!trees.length) return await casRef(repo, `refs/heads/${target}`, made.commit, made.old, `herdgate: merge-main ${branches.int}`) ? { kept } : false;
+    const path = trees[0];
+    const policy = checkoutPolicy(config, path);
+    const clean = await cleanTree(path);
+    const headThere = await commitOf(path, "HEAD");
+    if (policy === "ff-if-clean" && clean && headThere === made.old) {
+      const ff = await git(path, ["merge", "--ff-only", made.commit]);
+      if (ff.code === 0) return { kept, production: { path, policy, updated: true } };
+      return { kept, pending: true, production: { path, policy, updated: false, why: ff.stderr.trim().split("\n").at(-1) ?? "merge --ff-only failed" } };
+    }
+    const held = `refs/herdgate/pending-main/${lead.team}`;
+    await git(repo, ["-c", "core.hooksPath=/dev/null", "update-ref", "-m", "herdgate: merge-main waiting for the owner", held, made.commit]);
+    return { kept, pending: true, held, production: { path, policy, updated: false, why: policy === "ff-if-clean" ? (clean ? "its HEAD is not main's" : "the tree is not clean") : "policy notify" } };
+  };
+  const merged = await codeMerge(db, repo, { target: `refs/heads/${target}`, source: `refs/heads/${branches.int}`, holder, write,
+    message: `herdgate: merge-main ${branches.int} (workstream ${lead.team})` });
+  if (!merged.ok) return merged;
+  const toOwner = body => putMessage(db, { msgId: newMessageId(), from: SYSTEM, to: levelAbove(db, lead.member) ?? OWNER, kind: "inform", body, priority: 8, meta: { team: lead.team }, now: at });
+  if (merged.pending) {
+    toOwner(`Workstream ${lead.team} passed its gate and is ready for ${target}, but ${target} is checked out at ${merged.production.path} (${merged.production.why}); herdgate does not move a working tree. To take it there: git -C ${merged.production.path} merge --ff-only ${merged.commit} — then herdgate agents merge-main ${lead.team} records it.`);
+    return { ...merged, ok: true, merged: false };
+  }
+  if (charter) setCharterState(db, charter.id, "merged", { now: at });
+  if (merged.production?.updated) toOwner(`Workstream ${lead.team} merged into ${target}; the production checkout ${merged.production.path} was fast-forwarded (clean, policy ff-if-clean): its files changed, build or reload it.`);
+  else toOwner(`Workstream ${lead.team} merged into ${target} (${merged.kind}, ${String(merged.commit).slice(0, 12)}); the old ${target} is kept at ${merged.kept ?? "(unchanged)"}.`);
+  // Leads whose charter waits on this workstream: their turn may have come.
+  for (const other of chartersIn(db)) {
+    if (!(other.charter.after ?? []).includes(lead.team)) continue;
+    const otherLead = membersOf(db, { team: other.team, role: "lead" }).find(m => m.state !== "retired");
+    if (otherLead && !waitingOn(db, other.team).length) {
+      send(db, { from: SYSTEM_ACTOR, to: otherLead, kind: "inform", config, now: at, causeMsgs: [], body: `${lead.team} is in ${target}: your charter's order allows merge-main now.` });
+    }
+  }
+  return { ...merged, ok: true, merged: true };
+}
+
+// ---- urgent results that stay unanswered (02 §5 "BLOCKED quá lâu"): escalated one level up ----
+
+const URGENT = ["BLOCKED", "DEPENDENCY_REQUEST", "REOPEN_REQUEST"];
+/**
+ * A Peer's BLOCKED, DEPENDENCY_REQUEST or REOPEN_REQUEST its Lead has not acted on within
+ * `guard.blocked_minutes` (no message from the Lead to the Peer, no newer turn of the Peer, the turn
+ * still frozen) is escalated to the Lead's owner, once per result.
+ */
+export function escalateUrgent(db, { config, now = Date.now() }) {
+  const minutes = config?.guard?.blocked_minutes ?? 10;
+  const rows = db.prepare(`SELECT * FROM messages WHERE kind = 'result' AND json_extract(meta, '$.label') IN (${URGENT.map(() => "?").join(",")})
+    AND created_at <= ? AND state NOT IN ('rejected', 'cancelled')`).all(...URGENT, now - minutes * MINUTE);
+  const raised = [];
+  for (const row of rows) {
+    const peer = getMember(db, row.from_member);
+    if (!peer || peer.role !== "peer" || peer.state === "retired" || peer.owner !== row.to_member) continue;
+    const acted = db.prepare(`SELECT 1 FROM messages WHERE from_member = ? AND to_member = ? AND created_at > ? AND kind IN ('steer', 'decision', 'answer', 'assign', 'control') LIMIT 1`)
+      .get(row.to_member, row.from_member, row.created_at);
+    const meta = JSON.parse(row.meta ?? "{}");
+    const newer = db.prepare("SELECT 1 FROM turns WHERE member = ? AND started_at > ? LIMIT 1").get(peer.member, row.created_at);
+    const frozen = meta.turn ? getTurn(db, meta.turn)?.gate?.frozen : null;
+    if (acted || newer || frozen === false) continue;
+    const above = levelAbove(db, row.to_member);
+    if (!above) continue;
+    const lead = getMember(db, row.to_member);
+    const id = alert(db, { to: above, about: `escalate:${row.msg_id}`, epoch: row.msg_id, now,
+      body: `${nameOf(peer)} (team ${peer.team}) reported ${meta.label} ${Math.round((now - row.created_at) / MINUTE)} min ago and its Lead ${nameOf(lead)} has not acted on it:\n${String(row.body ?? "").slice(0, 800)}` });
+    if (id) raised.push(id);
+  }
+  return raised;
+}
+
+// ---- gc (02 §8): branches of retired members, and snapshot refs by age and count ----
+
+const snapRefsOf = async (repo, member) => { try { return await listSnapshots(repo, member); } catch { return []; } };
+
+/**
+ * What collection may remove, and (unless `dryRun`) removes it:
+ * - the branch of a retired member, recorded in `artifacts`, not kept, and wholly contained in a kept
+ *   branch (`int`, `main`) or in one of the member's snapshots still in retention;
+ * - snapshot refs of a member retired more than `gc.snapshot_days` ago; of a live member, those older
+ *   than `gc.snapshot_days`, always keeping its newest `gc.snapshot_min`.
+ */
+export async function teamGc(db, state, { dryRun = true, now = Date.now() } = {}) {
+  const config = loadTeams(db, state).config;
+  const days = config.gc.snapshot_days * DAY;
+  const keepMin = config.gc.snapshot_min;
+  const items = [];
+  for (const member of membersOf(db)) {
+    if (!member.repo || !(await repoOf(member.repo))) continue;
+    const repo = member.repo;
+    const lead = member.role === "lead" ? member : getMember(db, member.owner);
+    const branches = lead ? branchesOf(lead.team) : null;
+    const snaps = await snapRefsOf(repo, member.member);
+    const retired = member.state === "retired";
+    const expired = retired && member.retiredAt !== null && now - member.retiredAt > days;
+    // Branches: only the retired member's own, recorded as herdgate's, never one the owner kept.
+    const own = member.role === "peer" ? [member.branch] : branches ? [branches.work, branches.int] : [];
+    for (const branch of own.filter(Boolean)) {
+      if (!retired) continue;
+      const tip = await commitOf(repo, `refs/heads/${branch}`);
+      if (!tip) continue;
+      const record = db.prepare("SELECT keep FROM artifacts WHERE kind = 'branch' AND ref = ?").get(`${repo}#refs/heads/${branch}`);
+      if (!record) { items.push({ member: member.member, branch, action: "keep", why: "not recorded as herdgate's" }); continue; }
+      if (record.keep) { items.push({ member: member.member, branch, action: "keep", why: "kept by the owner" }); continue; }
+      if ((await checkoutsOf(repo, branch)).length) { items.push({ member: member.member, branch, action: "keep", why: "checked out" }); continue; }
+      const holders = [...(branches && branch !== branches.int ? [`refs/heads/${branches.int}`] : []), "refs/heads/main",
+        ...(expired ? [] : snaps.map(s => s.commit))];
+      let holder = null;
+      for (const ref of holders) if (await commitOf(repo, ref) && await isAncestor(repo, tip, ref)) { holder = ref; break; }
+      if (!holder) { items.push({ member: member.member, branch, action: "keep", why: "its commits are in no kept branch or live snapshot" }); continue; }
+      if (!dryRun) await deleteRef(repo, `refs/heads/${branch}`, tip);
+      items.push({ member: member.member, branch, action: dryRun ? "would delete" : "deleted", why: `contained in ${holder.startsWith("refs/") ? holder : `snapshot ${holder.slice(0, 12)}`}` });
+    }
+    // Snapshot refs: by age after retire; by age with a floor for a live member.
+    const doomed = expired ? snaps : snaps.slice(0, Math.max(0, snaps.length - keepMin)).filter(s => now - s.at > days);
+    for (const snap of doomed) {
+      const kept = db.prepare("SELECT keep FROM artifacts WHERE kind = 'snap_ref' AND ref = ? AND keep = 1").get(`${repo}#${snap.ref}`);
+      if (kept) continue;
+      if (!dryRun) await deleteRef(repo, snap.ref, snap.commit);
+      items.push({ member: member.member, ref: snap.ref, action: dryRun ? "would delete" : "deleted", why: expired ? `retired over ${config.gc.snapshot_days} days ago` : `older than ${config.gc.snapshot_days} days, ${keepMin} newest kept` });
+    }
+  }
+  // Snapshots of main taken by merge-main: their own retention.
+  for (const artifact of db.prepare("SELECT * FROM artifacts WHERE kind = 'snap_ref' AND keep = 0 AND retain_until IS NOT NULL AND retain_until <= ?").all(now)) {
+    const [repo, ref] = artifact.ref.split("#");
+    if (!ref?.startsWith("refs/herdgate/") || !(await repoOf(repo))) continue;
+    const commit = await commitOf(repo, ref);
+    if (!commit) continue;
+    if (!dryRun) { await deleteRef(repo, ref, commit); db.prepare("DELETE FROM artifacts WHERE id = ?").run(artifact.id); }
+    items.push({ ref, action: dryRun ? "would delete" : "deleted", why: "past its retention" });
+  }
+  return { dryRun, items };
+}
+

@@ -5,12 +5,15 @@
 // kind, and records the outcome. A runner that dies mid-job leaves a lease that lapses, and the
 // next runner takes the row again. One runner per registry at a time (lock `runner`).
 //
-// Step 1 ships the mechanism and one trivial job, `probe`, which reports what the runner process
-// can see of its environment. The gate and merge jobs come in step 2.
+// Jobs: `probe` (what the runner process can see of its environment), `gate` (a Peer's CANDIDATE
+// checked, herdgate-teams 03 §4.3) and `merge` (a code merge: an accepted task, `integrate`, or
+// `merge-main`, 02 §7.4). A job gets the event and `{ db, state }`.
 import { spawn as spawnProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { finishEvent, leaseEvent, releaseEvent, releaseLock, takeLock } from "./tables.mjs";
+import { decodeEventRow, finishEvent, getEvent, leaseEvent, raiseEvent, releaseEvent, releaseLock, takeLock } from "./tables.mjs";
+import { integrateWork, mergeMain, mergeTask, runGate } from "./team-flow.mjs";
 
 /** Variables a job must never inherit: a member's token or identity, Herdr's socket and pane, Pi's session. */
 const SCRUBBED = /^(HERDGATE_|HERDR_|HG_AGENTS_|PI_SESSION|PI_CODING_AGENT$)/;
@@ -25,20 +28,29 @@ export const MAX_ATTEMPTS = 3;
 export const JOBS = {
   probe: event => ({ pid: process.pid, subject: event.subject,
     inherited: Object.keys(process.env).filter(key => SCRUBBED.test(key)).sort() }),
+  gate: (event, ctx) => runGate(ctx.db, ctx.state, event.payload),
+  merge: (event, ctx) => {
+    const { op, ...args } = event.payload ?? {};
+    const holder = ctx.holder ?? `runner:${process.pid}`;
+    if (op === "task") return mergeTask(ctx.db, { ...args, holder });
+    if (op === "integrate") return integrateWork(ctx.db, { ...args, holder });
+    if (op === "main") return mergeMain(ctx.db, ctx.state, { ...args, holder });
+    throw new Error(`unknown merge ${op}`);
+  },
 };
 
 /**
  * Take and run open events until none is left (or `limit` ran). A job that throws gives its lease
  * back for a later attempt; after `MAX_ATTEMPTS` it is recorded as handled with its error.
  */
-export async function drain(db, { holder = `runner:${process.pid}:${randomUUID()}`, jobs = JOBS, leaseMs = 10 * 60_000, limit = Infinity, now = () => Date.now() } = {}) {
+export async function drain(db, { holder = `runner:${process.pid}:${randomUUID()}`, jobs = JOBS, leaseMs = 10 * 60_000, limit = Infinity, now = () => Date.now(), state = null } = {}) {
   const kinds = Object.keys(jobs);
   const done = [];
   while (done.length < limit) {
     const event = leaseEvent(db, { holder, kinds, leaseMs, now: now() });
     if (!event) break;
     try {
-      const result = await jobs[event.kind](event);
+      const result = await jobs[event.kind](event, { db, state, holder });
       finishEvent(db, event.id, holder, { result, now: now() });
       done.push({ id: event.id, kind: event.kind, ok: true });
     } catch (error) {
@@ -59,6 +71,33 @@ export async function runOnce(db, options = {}) {
   finally { releaseLock(db, RUNNER_LOCK, holder); }
 }
 
+/**
+ * Raise one job (idempotent on kind, subject, epoch) and run it here and now, for a caller that waits on
+ * its outcome (a verdict's merge). Its lease keeps any runner off it meanwhile; a job already handled
+ * returns its recorded result, one leased elsewhere is `busy`.
+ */
+export async function runNow(db, { kind, subject, epoch = "", payload = null }, { jobs = JOBS, state = null, holder = `inline:${process.pid}:${randomUUID()}`, leaseMs = 10 * 60_000, now = () => Date.now() } = {}) {
+  raiseEvent(db, { kind, subject, epoch, payload, now: now() });
+  const row = db.prepare("SELECT id FROM events WHERE kind = ? AND subject = ? AND epoch = ?").get(kind, subject, String(epoch));
+  const done = getEvent(db, row.id);
+  if (done.handledAt) return done.error ? { ok: false, reason: "error", detail: done.error } : done.result;
+  const leased = db.prepare(`UPDATE events SET lease_holder = ?, lease_until = ?, attempts = attempts + 1
+    WHERE id = ? AND handled_at IS NULL AND (lease_until IS NULL OR lease_until <= ?) RETURNING *`).get(holder, now() + leaseMs, row.id, now());
+  if (!leased) return { ok: false, reason: "busy", detail: "this job is running elsewhere; try again shortly" };
+  const event = decodeEventRow(leased);
+  try {
+    const result = await jobs[kind](event, { db, state, holder });
+    // A lock held elsewhere is not an outcome: give the job back, so asking again runs it.
+    if (result?.reason === "busy") releaseEvent(db, event.id, holder, { error: "busy", now: now() });
+    else finishEvent(db, event.id, holder, { result, now: now() });
+    return result;
+  } catch (error) {
+    const message = String(error?.message ?? error).slice(0, 500);
+    finishEvent(db, event.id, holder, { error: message, now: now() });
+    return { ok: false, reason: "error", detail: message };
+  }
+}
+
 const SELF = fileURLToPath(import.meta.url);
 
 /** Start a detached runner for the registry `file`, with a scrubbed environment and no terminal. */
@@ -72,7 +111,7 @@ if (process.argv[1] === SELF) {
   const file = process.argv[2];
   const { Store } = await import("./state.mjs");
   const store = new Store(file);
-  try { await runOnce(store.db); }
+  try { await runOnce(store.db, { state: dirname(file) }); }
   catch (error) { console.error(`herdgate runner: ${String(error?.message ?? error).slice(0, 200)}`); process.exitCode = 1; }
   finally { store.close(); }
 }

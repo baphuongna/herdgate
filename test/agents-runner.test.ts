@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import test, { type TestContext } from "node:test";
-import { drain, MAX_ATTEMPTS, RUNNER_LOCK, runOnce, scrubbedEnv, spawnRunner } from "../plugin/agents/server/runner.mjs";
+import { drain, MAX_ATTEMPTS, RUNNER_LOCK, runNow, runOnce, scrubbedEnv, spawnRunner } from "../plugin/agents/server/runner.mjs";
 import { databasePath, Store } from "../plugin/agents/server/state.mjs";
 import { getEvent, leaseEvent, raiseEvent, takeLock } from "../plugin/agents/server/tables.mjs";
 
@@ -28,14 +28,30 @@ test("drain runs each open event once, records its result, and leaves other kind
   const { db } = registry(t);
   raiseEvent(db, { kind: "probe", subject: "a" });
   raiseEvent(db, { kind: "probe", subject: "b" });
-  raiseEvent(db, { kind: "gate", subject: "c" });
+  raiseEvent(db, { kind: "override", subject: "c" });
   const done = await drain(db, { holder: "h" });
   assert.deepEqual(done.map(d => [d.kind, d.ok]), [["probe", true], ["probe", true]]);
   const a = getEvent(db, 1)!;
   assert.ok(a.handledAt);
   assert.equal(a.result.subject, "a");
   assert.deepEqual(await drain(db, { holder: "h" }), [], "nothing runs twice");
-  assert.equal(getEvent(db, 3)?.handledAt, null, "no job for `gate` yet: it waits for step 2");
+  assert.equal(getEvent(db, 3)?.handledAt, null, "no job for `override`: it is a record, not work");
+});
+
+test("runNow raises a job and runs it inline, once per (kind, subject, epoch); busy gives it back; leased elsewhere is busy", async t => {
+  const { db } = registry(t);
+  let calls = 0;
+  let busy = true;
+  const jobs = { merge: (event: any, ctx: any) => { calls++; assert.equal(ctx.state, "/s"); return busy ? { ok: false, reason: "busy" } : { ok: true, n: event.payload.n }; } };
+  assert.deepEqual(await runNow(db, { kind: "merge", subject: "x", epoch: "1", payload: { n: 7 } }, { jobs, state: "/s" }), { ok: false, reason: "busy" });
+  busy = false;
+  assert.deepEqual(await runNow(db, { kind: "merge", subject: "x", epoch: "1", payload: { n: 7 } }, { jobs, state: "/s" }), { ok: true, n: 7 });
+  assert.deepEqual(await runNow(db, { kind: "merge", subject: "x", epoch: "1", payload: { n: 7 } }, { jobs, state: "/s" }), { ok: true, n: 7 }, "recorded, not run again");
+  assert.equal(calls, 2);
+  const id = raiseEvent(db, { kind: "merge", subject: "y", epoch: "1", payload: { n: 1 } });
+  assert.ok(leaseEvent(db, { holder: "other", kinds: ["merge"] }));
+  assert.equal((await runNow(db, { kind: "merge", subject: "y", epoch: "1", payload: { n: 1 } }, { jobs })).reason, "busy");
+  assert.ok(id);
 });
 
 test("a failing job gives its lease back and is recorded as failed after its last attempt", async t => {
