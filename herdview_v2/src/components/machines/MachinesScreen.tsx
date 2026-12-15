@@ -14,20 +14,25 @@
  * per source, shown in the right panel — never invented in the table).
  */
 import { Button } from "@tavrix/components/button";
+import { DropdownMenu } from "@tavrix/components/dropdown-menu";
 import { EmptyState } from "@tavrix/components/empty-state";
+import { IconButton } from "@tavrix/components/icon-button";
 import { SegmentedControl } from "@tavrix/components/segmented-control";
 import { Loading, Skeleton } from "@tavrix/components/skeleton";
 import { TextField } from "@tavrix/components/text-field";
 import { useState } from "react";
 import { TESTID } from "../../../scripts/testids.ts";
-import { ConfirmGate } from "@/components/kit";
+import { ConfirmGate, PageFrame } from "@/components/kit";
+import { PhoneDrawerButton, PhoneMoreMenu } from "@/components/shell/PhoneNavChrome";
 import { SecondaryTopNav } from "@/components/shell/SecondaryTopNav";
+import { usePhone } from "@/lib/client/use-phone";
 import { type MessageKey, useT } from "@/lib/i18n";
-import { Icon, PlusSignIcon } from "@/screens/app-shell";
+import { ArrowDown01Icon, Icon, PlusSignIcon } from "@/screens/app-shell";
 import { ConnectionDialog } from "./ConnectionDialog.tsx";
 import { MachineDialog, type MachineDialogRequest } from "./MachineDialog.tsx";
 import { MachineRightPanel } from "./MachineRightPanel.tsx";
 import { HcMachineRow, HerdrSshRow, MachineRow, rowName } from "./MachineRow.tsx";
+import { MACHINE_SORTS } from "@/lib/client/machines-table";
 import {
   MACHINE_FILTERS,
   MACHINE_SOURCES,
@@ -163,6 +168,7 @@ function UnifiedMachinesTable({
 
 export function MachinesScreen() {
   const { t } = useT();
+  const phone = usePhone();
   const screen = useMachinesScreen();
   const { activeHost, sources, forgetting, selectedItem, selectedHost, hcFleet, herdr, hcOnline, canWriteFleet, fleetGateReason } = screen;
   const [dialogRequest, setDialogRequest] = useState<MachineDialogRequest | null>(null);
@@ -192,72 +198,99 @@ export function MachinesScreen() {
   );
 
   return (
-    <div
-      data-testid={TESTID.machines.screen}
-      className="flex min-h-0 w-full flex-1 flex-col lg:overflow-hidden"
-    >
-      <SecondaryTopNav current="machines" right={topRight} />
-
-      <div className="flex w-full flex-1 flex-col lg:min-h-0 lg:flex-row lg:overflow-hidden">
-        {/* Main unified table column */}
-        <main className="flex min-w-0 flex-1 flex-col gap-4 px-3 py-4 sm:px-4 md:px-6 lg:overflow-y-auto">
-          <h1 className="sr-only">{t("view.machines")}</h1>
-
-          <div className="flex flex-wrap items-center justify-between gap-2.5">
-            <SummaryLine stats={screen.stats} />
-            <div data-testid={TESTID.machines.filter}>
-              <SegmentedControl<MachineFilter>
-                aria-label={t("machines.filterLabel")}
+    <PageFrame
+      testId={TESTID.machines.screen}
+      title={t("view.machines")}
+      leading={phone ? <PhoneDrawerButton /> : undefined}
+      actions={
+        <>
+          {topRight}
+          {phone && <PhoneMoreMenu current="machines" />}
+        </>
+      }
+      toolbar={
+        <>
+          {/* The links to Machines / Activity / Settings are the only pointer route to this page: one band, as before. */}
+          <div className="hidden shrink-0 sm:flex">
+            <SecondaryTopNav inline current="machines" />
+          </div>
+          <div data-testid={TESTID.machines.filter} className="shrink-0">
+            <SegmentedControl<MachineFilter>
+              aria-label={t("machines.filterLabel")}
+              size="sm"
+              options={MACHINE_FILTERS.map((value) => ({
+                value,
+                label: t(`machines.filter.${value}` as MessageKey),
+              }))}
+              value={screen.filter}
+              onChange={screen.setFilter}
+            />
+          </div>
+          <div className="min-w-40 flex-1">
+            <TextField
+              data-testid={TESTID.machines.search}
+              type="search"
+              size="sm"
+              aria-label={t("machines.pairs.search")}
+              placeholder={t("machines.pairs.search")}
+              value={screen.query}
+              onChange={(event) => screen.setQuery(event.target.value)}
+              clearable
+              onClear={() => screen.setQuery("")}
+            />
+          </div>
+          {screen.hasMultipleSources ? (
+            <div data-testid={TESTID.machines.sourceFilter} className="max-w-full shrink-0">
+              <SegmentedControl<MachineSourceFilter>
+                aria-label={t("machines.sourceFilterLabel")}
                 size="sm"
-                options={MACHINE_FILTERS.map((value) => ({
+                options={MACHINE_SOURCES.map((value) => ({
                   value,
-                  label: t(`machines.filter.${value}` as MessageKey),
+                  label: t(`machines.source.${value}` as MessageKey),
                 }))}
-                value={screen.filter}
-                onChange={screen.setFilter}
+                value={screen.sourceFilter}
+                onChange={screen.setSourceFilter}
               />
             </div>
-          </div>
+          ) : null}
+          {canRefresh ? (
+            <Button
+              size="sm"
+              variant="ghost"
+              className="shrink-0"
+              data-testid={TESTID.machines.refresh}
+              onClick={screen.reloadAll}
+            >
+              {t("machines.refreshMachines")}
+            </Button>
+          ) : null}
+          <DropdownMenu
+            align="end"
+            title={t("machines.sortAria")}
+            items={MACHINE_SORTS.map((value) => ({
+              label: t(`machines.sort.${value}` as MessageKey),
+              checked: screen.sort === value,
+              onSelect: () => screen.setSort(value),
+            }))}
+            trigger={({ toggle, triggerProps }) => (
+              <IconButton
+                data-testid={TESTID.machines.sort}
+                icon={<Icon icon={ArrowDown01Icon} size={15} />}
+                label={t("machines.sortAria")}
+                size="sm"
+                {...triggerProps}
+                onClick={() => toggle()}
+              />
+            )}
+          />
+        </>
+      }
+    >
+      <div className="flex w-full min-h-0 flex-col lg:h-full lg:flex-row">
+        {/* Main unified table column */}
+        <main className="flex min-w-0 flex-1 flex-col gap-4 px-(--page-gutter) py-4 lg:overflow-y-auto">
 
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="min-w-0 flex-1 basis-44">
-              <TextField
-                data-testid={TESTID.machines.search}
-                type="search"
-                size="sm"
-                aria-label={t("machines.pairs.search")}
-                placeholder={t("machines.pairs.search")}
-                value={screen.query}
-                onChange={(event) => screen.setQuery(event.target.value)}
-                clearable
-                onClear={() => screen.setQuery("")}
-              />
-            </div>
-            {screen.hasMultipleSources ? (
-              <div data-testid={TESTID.machines.sourceFilter} className="max-w-full">
-                <SegmentedControl<MachineSourceFilter>
-                  aria-label={t("machines.sourceFilterLabel")}
-                  size="sm"
-                  options={MACHINE_SOURCES.map((value) => ({
-                    value,
-                    label: t(`machines.source.${value}` as MessageKey),
-                  }))}
-                  value={screen.sourceFilter}
-                  onChange={screen.setSourceFilter}
-                />
-              </div>
-            ) : null}
-            {canRefresh ? (
-              <Button
-                size="sm"
-                variant="ghost"
-                data-testid={TESTID.machines.refresh}
-                onClick={screen.reloadAll}
-              >
-                {t("machines.refreshMachines")}
-              </Button>
-            ) : null}
-          </div>
+          <SummaryLine stats={screen.stats} />
 
           {screen.failedGates.map((probe) => !probe.ok && (
             <p key={probe.gate} role="alert" data-testid={TESTID.machines.gateError} className="rounded-(--aui-radius-md) border border-(--aui-border) bg-(--aui-surface) p-3 text-(length:--aui-text-13)">
@@ -328,6 +361,6 @@ export function MachinesScreen() {
         danger
         onConfirm={screen.confirmForget}
       />
-    </div>
+    </PageFrame>
   );
 }

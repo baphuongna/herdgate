@@ -1652,6 +1652,11 @@ export const VI = {
   "activity.backToTimeline": "Hoạt động",
   /* kit-first ticket 04: Bảng Máy & bảng chi tiết phải */
   "machines.filterLabel": "Lọc máy",
+  /* learn-08: menu sắp xếp ở thanh công cụ màn Máy */
+  "machines.sortAria": "Sắp xếp máy",
+  "machines.sort.source": "Thứ tự nguồn",
+  "machines.sort.name": "Tên",
+  "machines.sort.state": "Trạng thái",
   "machines.filter.all": "Tất cả",
   "machines.filter.online": "Trực tuyến",
   "machines.filter.offline": "Ngoại tuyến",

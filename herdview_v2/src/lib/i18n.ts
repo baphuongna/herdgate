@@ -1698,6 +1698,11 @@ const EN = {
   "activity.backToTimeline": "Activity",
   /* kit-first ticket 04: Sketch-A Machines table & right panel */
   "machines.filterLabel": "Filter machines",
+  /* learn-08: the Machines toolbar's sort menu */
+  "machines.sortAria": "Sort machines",
+  "machines.sort.source": "Source order",
+  "machines.sort.name": "Name",
+  "machines.sort.state": "State",
   "machines.filter.all": "All",
   "machines.filter.online": "Online",
   "machines.filter.offline": "Offline",

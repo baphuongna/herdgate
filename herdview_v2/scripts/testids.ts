@@ -41,6 +41,13 @@ export const TESTID = {
     openConfirmTyped: "kit-open-confirm-typed",
     lastEvent: "kit-last-event",
   },
+  /** learn-08: the page frame's bands. `pageFrame.header` is the 52/48 px title row, `.toolbar` the 42 px controls row
+   * (absent when a page passes none), `.notice` the one-line notice (absent when a page passes none). */
+  pageFrame: {
+    header: "page-frame-header",
+    toolbar: "page-frame-toolbar",
+    notice: "page-frame-notice",
+  },
   /** Ticket 07: the Workbench. Panes carry `data-key`, `data-backend`, `data-live` beside the testid. */
   workbench: {
     screen: "workbench-screen",
@@ -134,6 +141,8 @@ export const TESTID = {
     statSaved: "machines-stat-saved",
     statUnreachable: "machines-stat-unreachable",
     search: "machines-search",
+    /** learn-08: the sort control in the page frame's toolbar (a menu of orders). */
+    sort: "machines-sort",
     table: "machines-table",
     row: "machines-row",
     rowName: "machines-row-name",
