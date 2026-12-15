@@ -15,3 +15,7 @@ export declare function escalateUrgent(db: DatabaseSync, options: { config: Team
 export declare function teamGc(db: DatabaseSync, state: string, options?: { dryRun?: boolean; now?: number }): Promise<{ dryRun: boolean; items: Record<string, any>[] }>;
 export declare const P0_PATHS: string[];
 export declare function isP0(path: string): boolean;
+export declare function leadLogPath(state: string, lead: string): string;
+export interface MainMove { lead: string; team: string; old: string; new: string; ref: string; kept?: string; outOfOrder?: string[];
+  production?: { path: string; policy: string; updated: boolean; why?: string } }
+export declare function sweepMainMoves(db: DatabaseSync, state: string, options?: { config?: Record<string, any>; now?: number }): Promise<MainMove[]>;

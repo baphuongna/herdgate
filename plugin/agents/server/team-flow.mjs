@@ -7,7 +7,9 @@
 import { alert, send } from "./bus.mjs";
 import { charterOfTeam, chartersIn, getMember, getTask, getTurn, membersOf, putMessage, raiseEvent, recordArtifact, setCharterState, tasksOf, updateTask } from "./tables.mjs";
 import { levelAbove, pathMatches } from "./team.mjs";
-import { checkoutPolicy, loadTeams, newMessageId, OWNER, SYSTEM } from "./teams-config.mjs";
+import { alertOwner, checkoutPolicy, loadTeams, newMessageId, OWNER, SYSTEM } from "./teams-config.mjs";
+import { existsSync, readFileSync, renameSync, unlinkSync } from "node:fs";
+import { join } from "node:path";
 import { branchesOf, casRef, changedFiles, checkoutsOf, cleanTree, codeMerge, commitOf, commitTree, deleteRef, fileIn, git, isAncestor, repoOf, testOnCommit, trialMerge } from "./team-git.mjs";
 import { listSnapshots } from "./snapshot.mjs";
 
@@ -372,3 +374,107 @@ export async function teamGc(db, state, { dryRun = true, now = Date.now() } = {}
   return { dryRun, items };
 }
 
+
+// ---- a Lead that moves main itself (02 §7.4, second path) ----
+
+/** The file the Lead hook of `lead` appends to (one JSON line per change of the watched ref). */
+export const leadLogPath = (state, lead) => join(state, "team-hooks", "lead", `${lead}.jsonl`);
+
+/** Lines of the Lead logs, taken (renamed away) so a line is read once; a taken file left by a crash is read again. */
+function takeLeadLog(path) {
+  const taking = `${path}.taking`;
+  if (!existsSync(taking)) {
+    try { renameSync(path, taking); } catch { return []; }
+  }
+  let text = "";
+  try { text = readFileSync(taking, "utf8"); } catch { return []; }
+  const rows = [];
+  for (const line of text.split("\n")) {
+    if (!line.trim()) continue;
+    try {
+      const row = JSON.parse(line);
+      if (/^[0-9a-f]{40,64}$/.test(row.old) && /^[0-9a-f]{40,64}$/.test(row.new) && typeof row.ref === "string") rows.push(row);
+    } catch { /* a torn line: skipped */ }
+  }
+  return Object.assign(rows, { done: () => { try { unlinkSync(taking); } catch { /* gone */ } } });
+}
+const ZERO = /^0+$/;
+
+/**
+ * What the Lead hook saw: each change of `main` made from a Lead's worktree (the Lead merged by itself,
+ * not through merge-main). Once per change (old..new): the old `main` is kept under
+ * `refs/herdgate/premerge/<team>/<at>.<new>`; the live-checkout policy is applied now — `notify` tells the
+ * owner the exact command, `ff-if-clean` moves a production tree that is clean against the old `main`
+ * with `git read-tree -m -u <old> <new>` (its files only; never a branch switch, never a build); the
+ * Lead's owner is told; and the owner is alerted when the charter's `after` was not in `main` yet.
+ */
+export async function sweepMainMoves(db, state, { config = loadTeams(db, state).config, now = Date.now() } = {}) {
+  const done = [];
+  for (const lead of membersOf(db, { role: "lead" })) {
+    if (!lead.repo) continue;
+    const rows = takeLeadLog(leadLogPath(state, lead.member));
+    if (!rows.length) { rows.done?.(); continue; }
+    for (const row of rows) {
+      const target = row.ref.replace(/^refs\/heads\//, "");
+      if (row.old === row.new) continue;
+      if (!raiseEvent(db, { kind: "main_moved", subject: lead.member, epoch: `${row.old}..${row.new}`, payload: row, now })) continue;
+      const at = (Number(row.at) || Math.floor(now / 1000)) * 1000;
+      const result = { lead: lead.member, team: lead.team, old: row.old, new: row.new, ref: row.ref };
+      // 1. The old main, kept (as merge-main keeps it).
+      if (!ZERO.test(row.old)) {
+        // Named by the move as well: two moves in one second keep both old refs.
+        const kept = `refs/herdgate/premerge/${lead.team}/${at}.${row.new.slice(0, 8)}`;
+        if (await casRef(lead.repo, kept, row.old, null, "herdgate: main before the Lead's own merge")) {
+          recordArtifact(db, { kind: "snap_ref", ref: `${lead.repo}#${kept}`, member: lead.member, retainUntil: at + config.gc.snapshot_days * DAY, now });
+          result.kept = kept;
+        }
+      }
+      // 2. The production checkout of main, now behind its own branch.
+      const trees = ZERO.test(row.new) ? [] : await checkoutsOf(lead.repo, target);
+      if (trees.length) {
+        const path = trees[0];
+        const policy = checkoutPolicy(config, path);
+        const command = `git -C ${path} read-tree -m -u ${row.old} ${row.new}`;
+        let updated = false, why = "policy notify";
+        if (policy === "ff-if-clean") {
+          const clean = !ZERO.test(row.old) && await cleanAgainst(path, row.old);
+          if (!clean) why = "the tree is not clean against the old main";
+          else {
+            const moved = await git(path, ["-c", "core.hooksPath=/dev/null", "read-tree", "-m", "-u", row.old, row.new]);
+            updated = moved.code === 0;
+            if (!updated) why = moved.stderr.trim().split("\n").at(-1) ?? "read-tree failed";
+          }
+        }
+        result.production = { path, policy, updated, ...(updated ? {} : { why }) };
+        const body = updated
+          ? `Lead ${nameOf(lead)} moved ${target} itself (${row.old.slice(0, 12)} → ${row.new.slice(0, 12)}); the production checkout ${path} was brought along (clean, policy ff-if-clean): its files changed, build or reload it.`
+          : `Lead ${nameOf(lead)} moved ${target} itself (${row.old.slice(0, 12)} → ${row.new.slice(0, 12)}), and ${target} is checked out at ${path}: its files are now behind its branch (${why}). herdgate does not touch them. To bring them along: ${command}`;
+        putMessage(db, { msgId: newMessageId(), from: SYSTEM, to: OWNER, kind: "inform", body, priority: 8, meta: { team: lead.team, mainMoved: `${row.old}..${row.new}` }, now });
+      }
+      // 3. The Lead's owner (its Supervisor, else the owner).
+      const above = levelAbove(db, lead.member) ?? OWNER;
+      if (above !== OWNER || !trees.length) {
+        putMessage(db, { msgId: newMessageId(), from: SYSTEM, to: above, kind: "inform", priority: 8, meta: { team: lead.team, mainMoved: `${row.old}..${row.new}` }, now,
+          body: `Lead ${nameOf(lead)} moved ${target} with git itself, not merge-main: ${row.old.slice(0, 12)} → ${row.new.slice(0, 12)}.${result.kept ? ` The old ${target} is kept at ${result.kept}.` : ""}` });
+      }
+      // 4. The charter's order.
+      const waiting = waitingOn(db, lead.team);
+      if (waiting.length) {
+        result.outOfOrder = waiting;
+        alertOwner(db, { subject: `main-order:${lead.team}`, epoch: row.new, now,
+          reason: `Lead ${nameOf(lead)} merged into ${target} out of order`,
+          detail: `Its charter puts ${waiting.join(", ")} into ${target} first. ${target} is ${row.new.slice(0, 12)}; the old one is ${result.kept ?? row.old.slice(0, 12)}. To undo: git update-ref refs/heads/${target} ${row.old} ${row.new}` });
+      }
+      done.push(result);
+    }
+    rows.done();
+  }
+  return done;
+}
+
+/** Whether a working tree's tracked files and index are exactly `commit` (untracked files aside: read-tree refuses to overwrite them). */
+async function cleanAgainst(path, commit) {
+  const index = await git(path, ["diff-index", "--cached", "--quiet", commit, "--"]);
+  const files = await git(path, ["diff-index", "--quiet", commit, "--"]);
+  return index.code === 0 && files.code === 0;
+}

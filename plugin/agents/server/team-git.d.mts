@@ -17,6 +17,8 @@ export declare function excludeHerdgate(common: string): boolean;
 export declare function prepareTeamRepo(cwd: string, lead: string, options?: { base?: string }): Promise<{ top: string; common: string; work: string; int: string; base: string; intCreated: boolean; workExists: boolean } | null>;
 export declare function writeHookDir(dir: string): string;
 export declare function installPeerHooks(worktree: string, options: { branch: string; hooksDir: string }): Promise<{ hooksDir: string; branch: string; orig: string }>;
+export declare function writeLeadHookDir(dir: string): string;
+export declare function installLeadHooks(worktree: string, options: { hooksDir: string; log: string; target?: string }): Promise<{ hooksDir: string; log: string; orig: string }>;
 export declare function changedFiles(cwd: string, base: string, head: string): Promise<string[]>;
 export declare function trialMerge(cwd: string, ours: string, theirs: string): Promise<{ clean: boolean; tree: string; conflicts: string[] }>;
 export declare function commitTree(cwd: string, tree: string, parents: string[], message: string): Promise<string>;

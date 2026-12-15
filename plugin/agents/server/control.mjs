@@ -30,8 +30,8 @@ import { charterOfTeam, getMember, getTask, getTurn, taskOfMember, memberByName,
 import { loadTeams, OWNER } from "./teams-config.mjs";
 import { alert, claim, deliveryText, nextDelivery, prove, routeTurn, sweepTimers, unproveAfterInterrupt } from "./bus.mjs";
 import { briefFor, charterText, scopeWithin } from "./charter.mjs";
-import { branchesOf, filesBetween, installPeerHooks, prepareTeamRepo, TASK_NAME } from "./team-git.mjs";
-import { escalateUrgent, releasable, teamGc } from "./team-flow.mjs";
+import { branchesOf, filesBetween, installLeadHooks, installPeerHooks, prepareTeamRepo, TASK_NAME } from "./team-git.mjs";
+import { escalateUrgent, leadLogPath, releasable, sweepMainMoves, teamGc } from "./team-flow.mjs";
 import { memberLive, reattachLead, sweepMembers, sweepPendingMain } from "./team-watch.mjs";
 import { boardLine, boardOf } from "./team-board.mjs";
 import { attachToResult, buildPack, handoffItems, savePack, scratchDir } from "./memory.mjs";
@@ -1188,6 +1188,11 @@ export function controller(herdr, store, dirs, selection, { scope, runner, sleep
           stage = "worktree_hooks";
           await installPeerHooks(cwd, { branch, hooksDir: join(dirs.state, "git-hooks", "peer") });
         }
+        // A Lead's checkout: a log-only hook that sees main move when the Lead merges by itself (02 §7.4).
+        if (worker.role === "lead" && team) {
+          stage = "worktree_hooks";
+          await installLeadHooks(cwd, { hooksDir: join(dirs.state, "git-hooks", "lead"), log: leadLogPath(dirs.state, worker.id) });
+        }
       }
       stage = "pane_rename";
       await herdr.json(["pane", "rename", pane.pane_id, worker.name]);
@@ -2205,6 +2210,8 @@ export function controller(herdr, store, dirs, selection, { scope, runner, sleep
     const rows = new Map(dbRows().map(row => [row.id, row]));
     done.members = sweepMembers(db, { live: id => !rows.has(id) || memberLive(rows.get(id).worker, { handoff: openHandoff(db, id) }) });
     try { done.pendingMain = await sweepPendingMain(db, { config }); } catch { /* the next pass rechecks */ }
+    // A Lead that moved main with git itself (its worktree's log-only hook, 02 §7.4).
+    try { done.mainMoves = await sweepMainMoves(db, dirs.state, { config }); } catch { /* the log stays; the next pass reads it */ }
     for (const { row, member } of teamRows()) {
       if (only && member.member !== only) continue;
       const request = row.worker.request;

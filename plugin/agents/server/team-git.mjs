@@ -8,7 +8,7 @@
 import { execFile } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { isAbsolute, join, resolve } from "node:path";
+import { dirname, isAbsolute, join, resolve } from "node:path";
 import { scrubbedEnv } from "./runner.mjs";
 import { releaseLock, takeLock } from "./tables.mjs";
 
@@ -149,13 +149,14 @@ exit 0
 `;
 
 /** Write the hook directory (one script under every client hook name); idempotent. */
-export function writeHookDir(dir) {
+export function writeHookDir(dir) { return writeScripts(dir, HOOK); }
+function writeScripts(dir, script) {
   mkdirSync(dir, { recursive: true, mode: 0o755 });
   for (const name of HOOK_NAMES) {
     const file = join(dir, name);
     let same = false;
-    try { same = readFileSync(file, "utf8") === HOOK; } catch { /* new */ }
-    if (!same) writeFileSync(file, HOOK, { mode: 0o755 });
+    try { same = readFileSync(file, "utf8") === script; } catch { /* new */ }
+    if (!same) writeFileSync(file, script, { mode: 0o755 });
     chmodSync(file, 0o755);
   }
   return dir;
@@ -179,6 +180,66 @@ export async function installPeerHooks(worktree, { branch, hooksDir }) {
   await ok(worktree, ["config", "--worktree", "herdgate.peerBranch", `refs/heads/${branch}`]);
   await ok(worktree, ["config", "--worktree", "herdgate.origHooks", orig]);
   return { hooksDir, branch, orig };
+}
+
+// ---- the Lead hook (02 §7.4): log-only, it never blocks ----
+
+const LEAD_HOOK = `#!/bin/sh
+# herdgate Lead hook (herdgate-teams 02 §7.4), written by code. It only records: when a ref transaction
+# in this worktree commits a change to the watched ref (refs/heads/main), one JSON line goes to the log
+# herdgate reads (snapshot of the old ref, the live-checkout policy, the Lead's owner told, the charter's
+# order checked). It never refuses anything; then the repository's own hook of the same name runs.
+name=\${0##*/}
+log=$(git config --get herdgate.leadLog)
+watch=$(git config --get herdgate.leadWatch)
+[ -n "$watch" ] || watch=refs/heads/main
+orig=$(git config --get herdgate.origHooks)
+input=
+if [ "$name" = reference-transaction ]; then
+  input=$(cat)
+  if [ "$1" = committed ] && [ -n "$log" ]; then
+    printf '%s\\n' "$input" | while read -r old new ref; do
+      [ "$ref" = "$watch" ] || continue
+      printf '{"old":"%s","new":"%s","ref":"%s","at":%s}\\n' "$old" "$new" "$ref" "$(date +%s)" >> "$log" 2>/dev/null
+    done
+  fi
+fi
+if [ -n "$orig" ]; then
+  case "$orig" in /*) dir=$orig ;; *) dir="$(git rev-parse --show-toplevel 2>/dev/null)/$orig" ;; esac
+  hook="$dir/$name"
+  if [ -f "$hook" ] && [ -x "$hook" ]; then
+    if [ "$name" = reference-transaction ]; then
+      if [ -n "$input" ]; then printf '%s\\n' "$input" | "$hook" "$@"; else "$hook" "$@" </dev/null; fi
+      exit $?
+    fi
+    exec "$hook" "$@"
+  fi
+fi
+exit 0
+`;
+
+/** Write the Lead hook directory (one script under every client hook name); idempotent. */
+export function writeLeadHookDir(dir) { return writeScripts(dir, LEAD_HOOK); }
+
+/**
+ * Bind the Lead hook to the Lead's worktree only (as the Peer hooks are): `core.hooksPath` in that
+ * worktree's config, `herdgate.leadLog` (the file the hook appends to), `herdgate.leadWatch`
+ * (refs/heads/<target>) and `herdgate.origHooks` (chained). The main checkout's hooks are untouched.
+ */
+export async function installLeadHooks(worktree, { hooksDir, log, target = "main" }) {
+  const repo = await repoOf(worktree);
+  if (!repo) throw new Error("The Lead's checkout is not a git worktree");
+  writeLeadHookDir(hooksDir);
+  mkdirSync(dirname(log), { recursive: true, mode: 0o700 });
+  await ok(worktree, ["config", "--file", join(repo.common, "config"), "extensions.worktreeConfig", "true"]);
+  const current = (await git(worktree, ["config", "--get", "core.hooksPath"])).stdout.trim();
+  const kept = (await git(worktree, ["config", "--worktree", "--get", "herdgate.origHooks"])).stdout.trim();
+  const orig = current && resolve(current) !== resolve(hooksDir) ? current : kept || join(repo.common, "hooks");
+  await ok(worktree, ["config", "--worktree", "core.hooksPath", hooksDir]);
+  await ok(worktree, ["config", "--worktree", "herdgate.leadLog", log]);
+  await ok(worktree, ["config", "--worktree", "herdgate.leadWatch", `refs/heads/${target}`]);
+  await ok(worktree, ["config", "--worktree", "herdgate.origHooks", orig]);
+  return { hooksDir, log, orig };
 }
 
 // ---- what a branch changed, and trial merges ----

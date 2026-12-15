@@ -1101,3 +1101,23 @@ test("lead --kind: pi by default, claude on request, anything else refused befor
   assert.equal(pi.ok, true, pi.output);
   assert.equal(w.store.get(pi.workers[0].id).worker.kind, undefined, "a Pi Lead");
 });
+
+test("a Lead's worktree gets the log-only hook at launch; main moved there with git reaches the owner at the next pass (policy notify: production untouched)", async t => {
+  const w = world(t, { repo: true });
+  const started = await w.run(w.owner, "lead", [], { name: "auth" });
+  assert.equal(started.ok, true, started.output);
+  const lead = w.store.get(started.workers[0].id).worker;
+  const path = lead.worktree.path;
+  assert.equal(okGit(path, "config", "--worktree", "--get", "core.hooksPath"), join(w.state, "git-hooks", "lead"));
+  assert.equal(spawnSync("git", ["-C", w.main, "config", "--get", "core.hooksPath"], { encoding: "utf8" }).stdout.trim(), "", "not the main checkout's");
+  const old = okGit(w.main, "rev-parse", "main");
+  writeFileSync(join(path, "LEAD.txt"), "lead\n");
+  okGit(path, "add", "LEAD.txt");
+  okGit(path, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "lead work");
+  const next = okGit(path, "rev-parse", "HEAD");
+  okGit(path, "update-ref", "refs/heads/main", next, old);
+  await w.ownerControl.reconcile();
+  const told = (w.db.prepare("SELECT body FROM messages WHERE to_member = 'owner' ORDER BY created_at").all() as Json[]).map(r => r.body).join("\n");
+  assert.ok(told.includes(`read-tree -m -u ${old} ${next}`), told);
+  assert.ok(!existsSync(join(w.main, "LEAD.txt")), "the production checkout is not touched under policy notify");
+});
