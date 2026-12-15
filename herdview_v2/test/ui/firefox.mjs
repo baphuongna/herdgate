@@ -55,12 +55,20 @@ export async function firefox({ pointer, preset, acceptInsecureCerts = false, cl
     let log = "", launchError, url;
     processHandle.once("error", (error) => { launchError = error; });
     processHandle.stderr.on("data", (data) => { log += data; });
-    for (let i = 0; i < 60 && !launchError; i++) {
+    // A time budget, not a fixed count of sleeps: a box building three Next apps at once took longer than the old
+    // 5.4 s and the suite failed with "Firefox BiDi did not start" while Firefox was still starting (measured
+    // 2026-12-15: s6-machines, kit and insights-real each hit it once under load and passed alone).
+    const bootMs = Number(process.env.HV_FIREFOX_BOOT_MS ?? 20000);
+    const deadline = Date.now() + bootMs;
+    for (;;) {
       url = log.match(/WebDriver BiDi listening on (ws:\/\/127\.0\.0\.1:\d+)/)?.[1];
-      if (url) break;
+      if (url || launchError || Date.now() >= deadline || processHandle.exitCode !== null) break;
       await delay(90);
     }
-    if (!url) throw launchError ?? new Error("Firefox BiDi did not start");
+    if (!url) {
+      const tail = log.trim().split("\n").slice(-3).join(" | ").slice(0, 300);
+      throw launchError ?? new Error(`Firefox BiDi did not start in ${bootMs} ms${processHandle.exitCode !== null ? ` (exit ${processHandle.exitCode})` : ""}${tail ? `: ${tail}` : " (no stderr)"}`);
+    }
     ws = new WebSocket(url + "/session", { handshakeTimeout: 3000 });
     let id = 0;
     const pending = new Map(), errors = [];
