@@ -6,10 +6,10 @@
  * bấm Stage → run("git.stage", {files}) → toast lời git → bump() → mọi query của repo đọc lại.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useHost, type HostSession } from "@/lib/client/hosts";
+import { useHost, useSession, type HostSession } from "@/lib/client/hosts";
 import { worktreesFrom } from "@/ui/workbench/s5";
-import { gitReadTextBatch, isGitUnavailable, type RepoRef } from "@/lib/client/git";
-import type { GitMethod, GitText } from "@/lib/protocol/git";
+import { gitReadTextBatch, isGitUnavailable, repoForCwd, type RepoRef } from "@/lib/client/git";
+import { readGitStatus, type GitMethod, type GitText } from "@/lib/protocol/git";
 
 export interface GitFailure {
   code: string | undefined;
@@ -195,6 +195,20 @@ export function useGitQuery<T>(path: string | null, method: GitMethod, params: R
     return () => { alive = false; };
   }, [path, method, query, shown, version]);
   return state.query === shown ? state.load : { phase: "loading" };
+}
+
+/**
+ * Số file đã đổi của repo chứa `cwd`, cho huy hiệu của tab Git ở thanh bên phải (learn-08). `enabled` là "thanh
+ * đang mở": đóng thì không đọc gì cả. Dùng lại đúng hai bước của tab Changes (`worktree.list` rồi `git.status`)
+ * qua `useGitRepos` / `useGitQuery`, không thêm một đường đọc thứ hai.
+ */
+export function useGitChangedCount(cwd: string, enabled: boolean): number | null {
+  const state = useSession();
+  const online = enabled && state.status === "online";
+  const repos = useGitRepos(online, 0);
+  const path = repos.phase === "ready" ? repoForCwd(repos.data, cwd) : null;
+  const status = useGitQuery(path, "git.status", {}, readGitStatus, 0);
+  return status.phase === "ready" ? status.data.files.length : null;
 }
 
 /** Một thao tác ghi đang chạy (tên nút) để khoá các nút khác; `run` trả lời git hoặc ném GitFailure. */

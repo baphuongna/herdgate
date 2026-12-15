@@ -125,13 +125,16 @@ export const TESTID = {
     /** learn-06: the earlier-pages control at the top of the chat transcript (button, or the same row busy while loading) and its end line. */
     chatLoadEarlier: "workbench-chat-load-earlier",
     chatNoEarlier: "workbench-chat-no-earlier",
-    /** VS Code-style right dock + header tool toggles. */
+    /** VS Code-style right dock + header tool toggles. The tabs carry `data-count` (learn-08: the badge's number, "" at 0). */
     rightPanel: "workbench-right-panel",
-    rightTabAgent: "workbench-right-tab-agent",
-    rightTabFiles: "workbench-right-tab-files",
-    rightTabGit: "workbench-right-tab-git",
     headerGit: "workbench-header-git",
     headerFiles: "workbench-header-files",
+  },
+  /** learn-08: the right bar's tabs and their counts (a tab shows no badge when it has no count). */
+  rightbar: {
+    tabAgent: "rightbar-tab-agent",
+    tabFiles: "rightbar-tab-files",
+    tabGit: "rightbar-tab-git",
   },
   /** Ticket 06: the Machines screen. Rows carry `data-kind`, `data-health` and `data-key` beside the testid. */
   machines: {

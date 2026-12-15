@@ -79,6 +79,13 @@ export function finishedCount(snapshot: AttentionSnapshot): number {
   return n;
 }
 
+/** Panes that ask the person a question: a wait survives a mute and presence (see `reasonOf`). */
+export function waitingCount(snapshot: AttentionSnapshot): number {
+  let n = 0;
+  for (const pane of snapshot.panes.values()) if (reasonFor(snapshot, pane.hostId, pane.paneKey) === "waiting") n++;
+  return n;
+}
+
 /**
  * One more status for every pane of one host: each mark moves by `nextMark`, a `seen` record covers a fresh
  * finish, and a pane the host no longer lists is dropped. The result is a new snapshot only when something

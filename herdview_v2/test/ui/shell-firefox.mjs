@@ -122,6 +122,8 @@ const renderSampleTerm = (cols) => [
 ].join("");
 
 const SAMPLE_TERM = renderSampleTerm(100);
+/** learn-08: the changed files the fake `git.status` reports, so the Git tab's badge has a number to show. */
+const GIT_CHANGED_FILES = ["src/components/kit/PageFrame.tsx", "src/components/kit/model.ts", "src/components/kit/index.ts"].map((file) => ({ file, unstaged: "M" }));
 const attachOpens = [];
 const sentWrites = [];
 
@@ -185,6 +187,9 @@ const app = process.env.HERDVIEW_V2_URL ? null : await startApp({
       if (method === "agent.list") return sessionOn ? { agents: [{ agent: "pi", pane_id: "w1:p1", agent_session: { agent: "pi", kind: "path", source: "herdr:pi", value: sessionFile } }] } : null;
       if (method === "transcript.read" || method === "transcript.entry" || method === "transcript.image") return transcriptAdapter.call(method, params ?? {});
       if (method === "pane.read") return { text: SAMPLE_TERM };
+      // learn-08: the repo the panes sit in and three changed files, so the right bar's Git tab has a count.
+      if (method === "worktree.list") return { worktrees: [{ path: "/home/bom/source/herdgate", label: "herdgate", branch: "learn-08-page-frame", repo_name: "herdgate", repo_key: "/home/bom/source/herdgate" }] };
+      if (method === "git.status") return { branch: "learn-08-page-frame", files: GIT_CHANGED_FILES };
       if (method === "pane.send_keys" || method === "pane.send_input" || method === "pane.send" || method === "pane.keys" || method === "agent.prompt") {
         sentWrites.push({ backend: "tui", method, params });
         return { ok: true };
@@ -218,6 +223,9 @@ const shot05 = async (page, name) => writeFileSync(new URL(name, SHOTS_05), awai
 const SHOTS_07 = new URL("../../../docs/specs/2026-12-14-herdview-v2-learn-orca-paseo/tickets/07-shots/", import.meta.url);
 mkdirSync(SHOTS_07, { recursive: true });
 const shot07 = async (page, name) => writeFileSync(new URL(name, SHOTS_07), await page.screenshot());
+const SHOTS_08 = new URL("../../../docs/specs/2026-12-14-herdview-v2-learn-orca-paseo/tickets/08-shots/", import.meta.url);
+mkdirSync(SHOTS_08, { recursive: true });
+const shot08 = async (page, name) => writeFileSync(new URL(name, SHOTS_08), await page.screenshot());
 
 /** The fit rule: nothing scrolls sideways and every visible interactive box lies inside the viewport. */
 async function fit(page, where) {
@@ -1165,6 +1173,154 @@ try {
     assert.match(text, /not in your fleet/i);
     await page.key("\uE00C");
     await page.until(() => !document.querySelector('[data-testid="shell-link-chooser"]'), "chooser closed", 5000);
+  });
+
+  await step("learn-08: the right bar counts on its tabs — Git shows the repo's changed files, Files none, Agent the waits; the three pages wear the frame's bands and the bar's toggle is gone off the workbench", async () => {
+    const GIT_TAB = '[data-testid="rightbar-tab-git"]', AGENT_TAB = '[data-testid="rightbar-tab-agent"]', FILES_TAB = '[data-testid="rightbar-tab-files"]';
+    // The three framed pages: the path, the screen's own testid, its title, and the name its shots are written under.
+    const FRAME_PAGES = [
+      ["/needs-you", "agents-screen", "Needs you", "needs-you"],
+      ["/machines", "machines-screen", "Machines", "machines"],
+      ["/activity", "insights-screen", "Activity", "activity"],
+    ];
+    const tabState = (sel) => page.eval((sel) => {
+      const el = document.querySelector(sel);
+      return el ? { count: el.getAttribute("data-count"), text: el.textContent.trim().replace(/\s+/g, " "), width: Math.round(el.getBoundingClientRect().width) } : null;
+    }, sel);
+    // The workbench, p1 selected, the bar open on the Git tab (its own header button opens the dock on that tab).
+    await page.navigate(`${origin}/w`);
+    await page.until(() => !!document.querySelector('[data-testid="workbench-pane-terminal"]'), "the terminal", 20000);
+    await page.eval(() => document.querySelector('[data-testid="workbench-view-terminal"]')?.click());
+    await delay(300);
+    const widthBefore = (await tabState(FILES_TAB))?.width ?? null;
+    await page.click('[data-testid="workbench-header-git"]');
+    await page.until((sel) => !!document.querySelector(sel), "the Git tab", 8000, GIT_TAB);
+    // A count arrives from `git.status`; the badge's box was reserved, so the tab keeps its width (L9).
+    await page.until((sel) => document.querySelector(sel)?.getAttribute("data-count") !== "", "the Git count", 15000, GIT_TAB);
+    await delay(500);
+    const git = await tabState(GIT_TAB);
+    assert.equal(git.count, String(GIT_CHANGED_FILES.length), `the Git tab counts the fixture's changed files: ${JSON.stringify(git)}`);
+    assert.equal(git.text.replace(/^Git/, "").trim(), String(GIT_CHANGED_FILES.length), `the badge sits in the tab: ${git.text}`);
+    assert.equal(widthBefore, (await tabState(FILES_TAB))?.width, "the count did not shift the neighbouring tab");
+    const agent = await tabState(AGENT_TAB);
+    assert.match(agent?.count ?? "", /^[1-9]\d*$/, `the Agent tab counts the panes that wait: ${JSON.stringify(agent)}`);
+    assert.equal(agent.count, agent.text.replace(/^Agent\s*/, ""), "the number in the badge is the number in data-count");
+    assert.equal((await tabState(FILES_TAB)).count, "", "Files has no count, and its data-count says so");
+    await shot08(page, "workbench-rightbar-git-count-1440-dark.png");
+    assert.equal(await page.eval(() => !!document.querySelector('[data-testid="workbench-agent-panel-toggle"]')), true, "on the workbench the bar's toggle is always there");
+
+    // Needs you: the frame's bands, and no right-bar toggle — the bar has nothing to show on this page.
+    await page.navigate(`${origin}/needs-you`);
+    await page.until((sel) => !!document.querySelector(sel), "the Needs you page", 20000, '[data-testid="agents-screen"]');
+    await delay(700);
+    const bands = await page.eval(() => {
+      const box = (sel) => { const el = document.querySelector(sel); if (!el) return null; const b = el.getBoundingClientRect(); return { h: Math.round(b.height), pad: Math.round(parseFloat(getComputedStyle(el).paddingLeft)) }; };
+      return {
+        header: box('[data-testid="page-frame-header"]'),
+        toolbar: box('[data-testid="page-frame-toolbar"]'),
+        notice: box('[data-testid="page-frame-notice"]'),
+        title: document.querySelector('[data-testid="page-frame-header"] h1')?.textContent ?? null,
+        toggle: !!document.querySelector('[data-testid="workbench-agent-panel-toggle"]'),
+        floating: !!document.querySelector(".ui-as-panel-open"),
+      };
+    });
+    assert.equal(bands.title, "Needs you", `the frame's title: ${bands.title}`);
+    assert.equal(bands.header?.h, 52, "the desktop header band is 52 px");
+    assert.equal(bands.header?.pad, 24, `the header pads with the page gutter: ${bands.header?.pad}`);
+    assert.equal(bands.toolbar?.h, 42, `the toolbar band is 42 px: ${JSON.stringify(bands.toolbar)}`);
+    assert.equal(bands.notice, null, "Needs you has no notice, so the band is not rendered at all");
+    assert.equal(bands.toggle, false, "no right-bar toggle on Needs you");
+    assert.equal(bands.floating, false, "and no floating panel button either");
+
+    // All three wear the same frame (same bands, their own toolbar).
+    for (const [path, screen, title, shotName] of FRAME_PAGES) {
+      await page.navigate(`${origin}${path}`);
+      await page.until((sel) => !!document.querySelector(sel), path, 15000, `[data-testid="${screen}"]`);
+      await delay(700);
+      const seen = await page.eval((screen) => ({
+        header: Math.round(document.querySelector('[data-testid="page-frame-header"]')?.getBoundingClientRect().height ?? 0),
+        toolbar: Math.round(document.querySelector('[data-testid="page-frame-toolbar"]')?.getBoundingClientRect().height ?? 0),
+        title: document.querySelector('[data-testid="page-frame-header"] h1')?.textContent ?? null,
+        sameRoot: document.querySelector(`[data-testid="${screen}"]`) === document.querySelector('[data-testid="page-frame-header"]')?.parentElement,
+        links: [...document.querySelectorAll('[data-testid="shell-secondary-nav"] a, [data-testid="shell-secondary-nav"] button')].map((el) => el.textContent.trim()),
+      }), screen);
+      assert.equal(seen.title, title, `${path}: the frame's title`);
+      assert.equal(seen.header, 52, `${path}: a 52 px header band`);
+      assert.equal(seen.toolbar, 42, `${path}: a 42 px toolbar band`);
+      assert.equal(seen.sameRoot, true, `${path}: the frame is the page's root, so the screen's own testid stays on it`);
+      // Needs you has no secondary nav of its own (its siblings live in the sidebar); the other two keep one band.
+      const expectedLinks = path === "/needs-you" ? [] : ["Machines", "Activity", "Settings"];
+      assert.deepEqual(seen.links, expectedLinks, `${path}: the cross-page links: ${JSON.stringify(seen.links)}`);
+      await shot08(page, `${shotName}-frame-1440-dark.png`);
+    }
+
+    // Light: the same bands and the same gutter on all three pages — a band's colours come from the page tokens, so a
+    // theme switch changes nothing about the frame's measurements.
+    for (const [path, screen, , shotName] of FRAME_PAGES) {
+      await page.navigate(`${origin}${path}`);
+      await page.until((sel) => !!document.querySelector(sel), `${path} in light`, 15000, `[data-testid="${screen}"]`);
+      await page.eval(() => { document.documentElement.dataset.theme = "light"; });
+      await delay(500);
+      const lit = await page.eval(() => {
+        const box = (sel) => { const el = document.querySelector(sel); if (!el) return null; const b = el.getBoundingClientRect(); return { h: Math.round(b.height), pad: Math.round(parseFloat(getComputedStyle(el).paddingLeft)) }; };
+        return {
+          theme: document.documentElement.dataset.theme,
+          header: box('[data-testid="page-frame-header"]'),
+          gutter: getComputedStyle(document.querySelector('[data-testid="page-frame-header"]').parentElement).getPropertyValue("--page-gutter").trim(),
+          overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        };
+      });
+      assert.equal(lit.theme, "light", `${path}: the theme switch landed`);
+      assert.equal(lit.header?.h, 52, `${path}: a 52 px header band in light`);
+      assert.equal(lit.header?.pad, 24, `${path}: the 24 px gutter in light`);
+      assert.equal(lit.gutter, "1.5rem", `${path}: --page-gutter is the same in light`);
+      assert.ok(lit.overflow <= 0, `${path}: no sideways scroll in light: ${lit.overflow}`);
+      await shot08(page, `${shotName}-frame-1440-light.png`);
+    }
+
+    // The phone: the same frame at 48 px with a 16 px gutter, the drawer toggle still top-left, both themes.
+    const phone08 = await browser.page(`${origin}/needs-you`, { width: 390, height: 844 }, { dpr: PRESETS.phone.dpr, firstRun: true });
+    try {
+      for (const [path, screen, , shotName] of FRAME_PAGES) {
+        if (path !== "/needs-you") await phone08.navigate(`${origin}${path}`);
+        await phone08.until((sel) => !!document.querySelector(sel), `${path} on the phone`, 20000, `[data-testid="${screen}"]`);
+        await delay(700);
+        const phoneBands = await phone08.eval(() => {
+          const box = (sel) => { const el = document.querySelector(sel); if (!el) return null; const b = el.getBoundingClientRect(); return { h: Math.round(b.height), pad: Math.round(parseFloat(getComputedStyle(el).paddingLeft)) }; };
+          return {
+            header: box('[data-testid="page-frame-header"]'),
+            toolbar: box('[data-testid="page-frame-toolbar"]'),
+            gutter: getComputedStyle(document.querySelector('[data-testid="page-frame-header"]').parentElement).getPropertyValue("--page-gutter").trim(),
+            drawer: !!document.querySelector('[data-testid="shell-sidebar-toggle"]'),
+            overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+          };
+        });
+        assert.equal(phoneBands.header.h, 48, `${path}: the phone header band is 48 px`);
+        assert.equal(phoneBands.header.pad, 16, `${path}: the phone gutter is 16 px: ${phoneBands.header.pad}`);
+        assert.equal(phoneBands.gutter, "1rem", `${path}: --page-gutter on the phone: ${phoneBands.gutter}`);
+        assert.ok(phoneBands.toolbar === null || phoneBands.toolbar.h === 42, `${path}: the phone toolbar band, when there is one, is 42 px: ${JSON.stringify(phoneBands.toolbar)}`);
+        assert.equal(phoneBands.drawer, true, `${path}: the phone still opens the sidebar from the header's leading button`);
+        assert.ok(phoneBands.overflow <= 0, `${path}: the phone page does not scroll sideways: ${phoneBands.overflow}`);
+        await shot08(phone08, `${shotName}-frame-390-dark.png`);
+        await phone08.eval(() => { document.documentElement.dataset.theme = "light"; });
+        await delay(400);
+        const inLight = await phone08.eval(() => ({
+          pad: Math.round(parseFloat(getComputedStyle(document.querySelector('[data-testid="page-frame-header"]')).paddingLeft)),
+          overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        }));
+        assert.equal(inLight.pad, 16, `${path}: the 16 px phone gutter in light`);
+        assert.ok(inLight.overflow <= 0, `${path}: the phone page does not scroll sideways in light: ${inLight.overflow}`);
+        await shot08(phone08, `${shotName}-frame-390-light.png`);
+        await phone08.eval(() => { document.documentElement.dataset.theme = "dark"; });
+        await delay(200);
+      }
+    } finally {
+      await phone08.close?.();
+    }
+
+    // Back on the workbench the toggle returns.
+    await page.navigate(`${origin}/w`);
+    await page.until((sel) => !!document.querySelector(sel), "the workbench again", 15000, '[data-testid="workbench-agent-panel-toggle"]');
   });
 
   await step("phone (390x844): compact bottom row, ⌨ input toggle, no bottom tab bar, drawer badge, top ⋯ nav, Chat & contrast", async () => {

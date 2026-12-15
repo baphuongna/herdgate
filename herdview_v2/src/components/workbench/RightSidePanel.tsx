@@ -9,6 +9,8 @@
  *            opens a center Diff tab)
  */
 import { TESTID } from "../../../scripts/testids.ts";
+import { Badge } from "@tavrix/components/badge";
+import type { ReactNode } from "react";
 import { FilesTool } from "@/components/pane-tools/FilesTool";
 import { GitTool } from "@/components/pane-tools/GitTool";
 import { useHost } from "@/lib/client/hosts";
@@ -22,6 +24,9 @@ import {
   Icon,
   SidebarRightIcon,
 } from "@/screens/app-shell";
+import { useWaitingCount } from "@/ui/attention/useAttention";
+import { useGitChangedCount } from "@/ui/git/useGit";
+import { rightBarCounts } from "@/ui/rightbar/counts";
 import { AgentSidePanel } from "./AgentSidePanel";
 
 interface RightSidePanelProps {
@@ -54,6 +59,8 @@ export function RightSidePanel({
   const cwd = terminal.cwd ?? "";
 
   const effectiveTab: RightSidebarTab = tab === "agent" && !agentAvailable ? "files" : tab;
+  const waiting = useWaitingCount();
+  const gitChanged = useGitChangedCount(cwd, toolsAvailable);
 
   const closeOnPhone = () => {
     if (phone) onClose();
@@ -72,6 +79,21 @@ export function RightSidePanel({
         : "text-(--aui-muted) hover:bg-(--aui-subtle) hover:text-(--aui-ink)"
     }`;
 
+  // learn-08: the counts on the tabs. `git.status` is read only while this bar is shown; the wait comes from the
+  // attention store ticket 07 keeps. The box under a badge is reserved (`min-w-5`), so a count arriving late moves
+  // nothing (L9).
+  const counts = rightBarCounts({
+    gitChanged: toolsAvailable ? gitChanged : null,
+    waiting: agentAvailable ? waiting : null,
+  });
+  const countBadge = (value: number | undefined): ReactNode => (
+    <span className="inline-flex min-w-5 shrink-0 justify-center">
+      {value ? (
+        <Badge count={value} />
+      ) : null}
+    </span>
+  );
+
   return (
     <div
       data-testid={TESTID.workbench.rightPanel}
@@ -85,12 +107,14 @@ export function RightSidePanel({
               type="button"
               role="tab"
               aria-selected={effectiveTab === "agent"}
-              data-testid={TESTID.workbench.rightTabAgent}
+              data-testid={TESTID.rightbar.tabAgent}
+              data-count={counts.agent === undefined ? "" : String(counts.agent)}
               onClick={() => onSelectTab("agent")}
               className={tabBtn(effectiveTab === "agent")}
             >
               <Icon icon={Activity01Icon} size={13} />
               <span>{t("workbench.rightTab.agent")}</span>
+              {countBadge(counts.agent)}
             </button>
           ) : null}
           {toolsAvailable ? (
@@ -99,7 +123,8 @@ export function RightSidePanel({
                 type="button"
                 role="tab"
                 aria-selected={effectiveTab === "files"}
-                data-testid={TESTID.workbench.rightTabFiles}
+                data-testid={TESTID.rightbar.tabFiles}
+                data-count=""
                 onClick={() => onSelectTab("files")}
                 className={tabBtn(effectiveTab === "files")}
               >
@@ -110,12 +135,14 @@ export function RightSidePanel({
                 type="button"
                 role="tab"
                 aria-selected={effectiveTab === "git"}
-                data-testid={TESTID.workbench.rightTabGit}
+                data-testid={TESTID.rightbar.tabGit}
+                data-count={counts.git === undefined ? "" : String(counts.git)}
                 onClick={() => onSelectTab("git")}
                 className={tabBtn(effectiveTab === "git")}
               >
                 <Icon icon={FileCodeIcon} size={13} />
                 <span>{t("workbench.rightTab.git")}</span>
+                {countBadge(counts.git)}
               </button>
             </>
           ) : null}

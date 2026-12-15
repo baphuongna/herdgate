@@ -6,7 +6,7 @@
  * when its chat is open) and the Needs you page's acknowledgement of the finishes it listed (after VIEWED_MS open).
  */
 import { useEffect, useRef, useSyncExternalStore } from "react";
-import { VIEWED_MS, attention, finishedCount, type AttentionSnapshot } from "@/lib/client/attention-store";
+import { VIEWED_MS, attention, finishedCount, waitingCount, type AttentionSnapshot } from "@/lib/client/attention-store";
 
 /** The store's snapshot; re-renders when a mark, a mute or a seen record changes. */
 export function useAttention(): AttentionSnapshot {
@@ -17,6 +17,11 @@ export function useAttention(): AttentionSnapshot {
 /** Finished panes the surfaces count: a mute hides them, a wait is not counted here. */
 export function useFinishedCount(): number {
   return finishedCount(useAttention());
+}
+
+/** Panes waiting for an answer: what the right bar's Agent tab counts (learn-08). */
+export function useWaitingCount(): number {
+  return waitingCount(useAttention());
 }
 
 /** The workbench shows this pane of this host (or none); its chat view counts as seeing it at once. */
