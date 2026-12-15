@@ -149,3 +149,20 @@ export async function restoreSnapshot(cwd, member, seq) {
   }
   return { seq, commit: target.commit, saved };
 }
+
+// herdgate-teams 03 §2.3 (T18): before a git command that rewrites history or throws work away, the
+// member's checkout is snapshotted. Never blocks the command; a match is a reason to save, not to refuse.
+const DESTRUCTIVE = [
+  /\bgit\b[^;&|\n]*\breset\b[^;&|\n]*--hard\b/,
+  /\bgit\b[^;&|\n]*\bcheckout\b[^;&|\n]*(?:\s--(?:\s|$)|\s\.(?:\s|$)|\s-f\b|--force\b)/,
+  /\bgit\b[^;&|\n]*\brestore\b/,
+  /\bgit\b[^;&|\n]*\bclean\b[^;&|\n]*\s-[a-zA-Z]*[fxd]/,
+  /\bgit\b[^;&|\n]*\b(?:rebase|filter-branch|filter-repo)\b/,
+  /\bgit\b[^;&|\n]*\bstash\s+(?:drop|clear|pop)\b/,
+  /\bgit\b[^;&|\n]*\bbranch\b[^;&|\n]*\s(?:-D|-d\s+--force|--delete\s+--force|-f)\b/,
+  /\bgit\b[^;&|\n]*\bcommit\b[^;&|\n]*--amend\b/,
+  /\bgit\b[^;&|\n]*\bpush\b[^;&|\n]*(?:\s-f\b|--force)/,
+  /\bgit\b[^;&|\n]*\b(?:switch|checkout)\b[^;&|\n]*\s(?:-f|--force|--discard-changes)\b/,
+];
+/** Whether a shell command runs a git command that can lose work (a pure matcher; tested on its own). */
+export const destructiveGit = command => typeof command === "string" && DESTRUCTIVE.some(re => re.test(command));

@@ -9,7 +9,7 @@ import { dueNow, groupDue } from "./lifecycle.mjs";
 import { databasePath, Store } from "./state.mjs";
 import { recordPiSelf } from "./identity.mjs";
 import { INBOX_ENV, matchesSession, RESULT_TYPE, resultMessage } from "./return.mjs";
-import { takeSnapshot } from "./snapshot.mjs";
+import { destructiveGit, takeSnapshot } from "./snapshot.mjs";
 import { getMember } from "./tables.mjs";
 import { loadTeams } from "./teams-config.mjs";
 
@@ -20,27 +20,36 @@ const RETRY_MS = 200;
 const HEARTBEAT_MS = 2_000;
 const FAILED = "failed";
 
-// herdgate-teams 03 §2.3 (T18): before a git command that rewrites history or throws work away, the
-// member's checkout is snapshotted. Never blocks the command; a match is a reason to save, not to refuse.
-const DESTRUCTIVE = [
-  /\bgit\b[^;&|\n]*\breset\b[^;&|\n]*--hard\b/,
-  /\bgit\b[^;&|\n]*\bcheckout\b[^;&|\n]*(?:\s--(?:\s|$)|\s\.(?:\s|$)|\s-f\b|--force\b)/,
-  /\bgit\b[^;&|\n]*\brestore\b/,
-  /\bgit\b[^;&|\n]*\bclean\b[^;&|\n]*\s-[a-zA-Z]*[fxd]/,
-  /\bgit\b[^;&|\n]*\b(?:rebase|filter-branch|filter-repo)\b/,
-  /\bgit\b[^;&|\n]*\bstash\s+(?:drop|clear|pop)\b/,
-  /\bgit\b[^;&|\n]*\bbranch\b[^;&|\n]*\s(?:-D|-d\s+--force|--delete\s+--force|-f)\b/,
-  /\bgit\b[^;&|\n]*\bcommit\b[^;&|\n]*--amend\b/,
-  /\bgit\b[^;&|\n]*\bpush\b[^;&|\n]*(?:\s-f\b|--force)/,
-  /\bgit\b[^;&|\n]*\b(?:switch|checkout)\b[^;&|\n]*\s(?:-f|--force|--discard-changes)\b/,
-];
-/** Whether a shell command runs a git command that can lose work (a pure matcher; tested on its own). */
-export const destructiveGit = command => typeof command === "string" && DESTRUCTIVE.some(re => re.test(command));
+// The destructive-git matcher lives with the snapshot it triggers (snapshot.mjs); Claude's hook uses it too.
+export { destructiveGit };
 
 function piSession(ctx) {
   const id = ctx.sessionManager.getSessionId();
   const path = ctx.sessionManager.getSessionFile();
   return typeof id === "string" && id && isAbsolute(path ?? "") ? { id, path } : null;
+}
+
+let teamTools = false;
+async function registerTeamTools(pi, binding, env) {
+  if (teamTools || typeof pi.registerTool !== "function") return;
+  if (!loadTeams(binding.store.db, binding.state).config.enabled) return;
+  const member = getMember(binding.store.db, binding.session.id);
+  if (!member || member.state === "retired") return;
+  const { TOOLS, callTool } = await import("./herdgate-mcp.mjs");
+  const { openTeamContext } = await import("./team-context.mjs");
+  teamTools = true;
+  for (const [name, tool] of Object.entries(TOOLS)) {
+    pi.registerTool({
+      name, label: name.replace("herdgate_", "herdgate "), description: tool.description, parameters: tool.inputSchema,
+      async execute(_id, params) {
+        const team = await openTeamContext({ state: binding.state, env, control: true });
+        try {
+          const { ok, text } = await callTool(name, params ?? {}, team);
+          return { content: [{ type: "text", text: text || (ok ? "ok" : "failed") }], details: { ok }, ...(ok ? {} : { isError: true }) };
+        } finally { team.close(); }
+      },
+    });
+  }
 }
 
 export default function inbox(pi, { env = process.env, watch: watchDirectory = watch } = {}) {
@@ -172,6 +181,9 @@ export default function inbox(pi, { env = process.env, watch: watchDirectory = w
       current = binding;
       env[INBOX_ENV] = binding.marker;
       wake(binding);
+      // A team member's herdgate tools (the MCP server's table, herdgate-mcp.mjs): only for a member,
+      // teams on, once per process. Who calls is this Pi's ancestry, never a tool argument.
+      try { await registerTeamTools(pi, binding, env); } catch { /* the member still has the CLI */ }
     } catch (error) {
       store?.close(); // Fail closed; the delegating CLI reports this reason.
       if (generation !== starting) return;
@@ -179,6 +191,24 @@ export default function inbox(pi, { env = process.env, watch: watchDirectory = w
       env[INBOX_ENV] = JSON.stringify({ v: 1, key: herdr?.key, terminal: pane?.terminal_id, session,
         [FAILED]: plain(String(error?.message ?? error)).slice(0, 200) });
     }
+  });
+
+  // herdgate-teams step 3: `/herd <command>` typed into this pane. The handler answers in Pi's UI only
+  // (`notify`): the line never becomes a prompt, so the model never sees it (herd.mjs has the rules).
+  pi.registerCommand?.("herd", {
+    description: "herdgate team commands (reads run; anything else waits for the owner's confirmation)",
+    handler: async (args, ctx) => {
+      const binding = current;
+      const say = (text, level = "info") => ctx?.ui?.notify?.(text, level);
+      if (!binding) return say("/herd: this Pi has no herdgate session (enable the Herdr Pi integration)", "error");
+      try {
+        const { herdCommand } = await import("./herd.mjs");
+        const { openTeamContext } = await import("./team-context.mjs");
+        const team = await openTeamContext({ state: binding.state, env, control: true });
+        try { const result = await herdCommand(`/herd ${args ?? ""}`, team); say(result.output, result.ok ? "info" : "warning"); }
+        finally { team.close(); }
+      } catch (error) { say(`/herd failed: ${plain(String(error?.message ?? error)).slice(0, 300)}`, "error"); }
+    },
   });
 
   // A team member's destructive git: a snapshot first, teams on only. Returns nothing: never a block.

@@ -7,3 +7,4 @@ export function looksSecret(path: string): boolean;
 export function listSnapshots(cwd: string, member: string): Promise<Snapshot[]>;
 export function takeSnapshot(cwd: string, member: string, options?: { reason?: string }): Promise<Taken>;
 export function restoreSnapshot(cwd: string, member: string, seq: number): Promise<{ seq: number; commit: string; saved: Taken }>;
+export declare function destructiveGit(command: unknown): boolean;
