@@ -42,14 +42,14 @@ function registryWith(t: TestContext, workers: object[]) {
   mkdirSync(state, { recursive: true });
   const store = new Store(databasePath(state));
   t.after(() => store.close());
-  store.add(workers as never[]);
+  (store as unknown as { add(rows: unknown[]): void }).add(workers);
   return { store, dirs: { state, config: join(dir, "config") } };
 }
 
 test("forget --dead writes each row as it is when its lock is taken: a verdict recorded meanwhile by another process survives", async t => {
   const { store, dirs } = registryWith(t, [deadWorker(W1, R1, 2000), deadWorker(W2, R2, 1000)]);
   // Another process gives W2's answer its verdict while forget --dead is busy with W1 (the newer row goes first).
-  const control = store.control.bind(store);
+  const control = (store as unknown as { control: (id: string, fn: (worker: Record<string, any>, save: (value: unknown) => void) => unknown) => Promise<unknown> }).control.bind(store);
   let raced = false;
   (store as unknown as { control: typeof control }).control = async (id: string, fn: Parameters<typeof control>[1]) => {
     const result = await control(id, fn);
@@ -71,7 +71,7 @@ test("forget --dead writes each row as it is when its lock is taken: a verdict r
 
 test("forget --dead keeps, and names, a row whose request changed after the pass read it", async t => {
   const { store, dirs } = registryWith(t, [deadWorker(W1, R1, 2000), deadWorker(W2, R2, 1000)]);
-  const control = store.control.bind(store);
+  const control = (store as unknown as { control: (id: string, fn: (worker: Record<string, any>, save: (value: unknown) => void) => unknown) => Promise<unknown> }).control.bind(store);
   let raced = false;
   (store as unknown as { control: typeof control }).control = async (id: string, fn: Parameters<typeof control>[1]) => {
     const result = await control(id, fn);

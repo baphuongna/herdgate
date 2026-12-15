@@ -875,7 +875,7 @@ test("a turn typed after an interrupted one waits until the interrupted result r
   const answer = { type: "message", id: randomUUID(), parentId: typed.id, timestamp: stamp(91), message: { role: "assistant", stopReason: "stop", content: [{ type: "text", text: "carried on" }] } };
   writeFileSync(ws.file, header + [oldUser, aborted, typed].map(row => JSON.stringify(row)).join("\n") + "\n");
   // The parent's Pi conversation is live in its terminal, so the interrupted result is about to reach it.
-  ws.snapshot.agents[0].agent_session = { agent: "pi", ...parentSession };
+  (ws.snapshot.agents[0] as Record<string, unknown>).agent_session = { agent: "pi", ...parentSession };
 
   // The person typed "continue" before the parent took the interrupted result: it is not replaced.
   const [seen] = (await ws.control.status(ws.id)).workers as Record<string, any>[];
