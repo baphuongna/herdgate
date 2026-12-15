@@ -18,7 +18,7 @@ const env = process.env;
 const events = new Set(["pane.agent_status_changed", "pane.agent_detected", "pane.moved", "pane.exited", "pane.closed"]);
 const agentCommands = new Set(["ls", "start", "advisor", "committee", "handoff", "status", "read", "send", "keys", "interrupt", "close", "restore", "model", "resume", "report", "trace", "results", "reply", "review", "verdict", "history", "recall", "retire", "diff", "log", "snap", "gc", "hold", "unhold", "verify", "forget",
   // herdgate-teams (team-cli.mjs TEAM_COMMANDS)
-  "team", "note", "lesson", "lessons", "contradicts", "search", "charter", "tasks", "integrate", "merge-main", "lead", "ask", "answer", "inform", "alert", "steer", "control", "decision", "resolve", "config", "approvals", "approve", "reject", "messages", "handoff-fill"]);
+  "supervisor", "team", "note", "lesson", "lessons", "contradicts", "search", "charter", "tasks", "integrate", "merge-main", "lead", "ask", "answer", "inform", "alert", "steer", "control", "decision", "resolve", "config", "approvals", "approve", "reject", "messages", "handoff-fill"]);
 
 async function main() {
   if (!command || command === "--help" || command === "help") {
@@ -104,8 +104,8 @@ async function main() {
   const store = new Store(file);
   try {
     const control = controller(herdr, store, dirs, selection);
-    if (scan || command === "startup") { await control.reconcile(); return; }
-    if (command === "event") { if (data && typeof data === "object") await control.reconcile(data); return; }
+    if (scan || command === "startup") { await control.reconcile(); if (hook) await watcherFor(store, file, dirs); return; }
+    if (command === "event") { if (data && typeof data === "object") await control.reconcile(data); await watcherFor(store, file, dirs); return; }
     if (command === "panel") {
       const { panel } = await import("./panel.mjs");
       await panel(control, env.HG_AGENTS_MODE);
@@ -115,6 +115,16 @@ async function main() {
     else if (command === "read" && args.length === 1) console.log(JSON.stringify(await control.run(command, args[0])));
     else throw new Error(help);
   } finally { store.close(); }
+}
+
+/** Step 5 (05-risks §5 S5): Herdr has no service type, so the hooks keep the self-rescheduling watcher alive. */
+async function watcherFor(store, file, dirs) {
+  try {
+    const { loadTeams } = await import("./teams-config.mjs");
+    if (!loadTeams(store.db, dirs.state).config.enabled) return;
+    const { ensureWatcher } = await import("./watcher.mjs");
+    ensureWatcher(store.db, file);
+  } catch { /* the next hook tries again */ }
 }
 
 try { await main(); }

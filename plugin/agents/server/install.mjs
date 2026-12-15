@@ -15,6 +15,8 @@ const assets = [
   "server/team-git.mjs", "server/charter.mjs", "server/team-flow.mjs", "server/team-watch.mjs", "server/team-board.mjs", "server/memory.mjs", "server/session-handoff.mjs",
   // herdgate-teams step 3: the Claude driver, its hooks, /herd, the MCP server and the owner channel.
   "server/claude-transcript.mjs", "server/claude-member.mjs", "server/claude-hook.mjs", "server/herd.mjs", "server/herdgate-mcp.mjs", "server/team-context.mjs",
+  // herdgate-teams step 5: the Supervisor, token budgets and the watcher.
+  "server/supervisor.mjs", "server/budget.mjs", "server/watcher.mjs",
 ];
 const bundle = fileURLToPath(new URL("../", import.meta.url));
 const releaseName = /^bundle-[0-9a-f]{32}$/;

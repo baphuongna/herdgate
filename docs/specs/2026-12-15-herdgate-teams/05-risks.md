@@ -15,7 +15,7 @@ K = khả năng, Ả = ảnh hưởng; mỗi cột chấm C (cao), T (trung bìn
 | R5 | **Deadlock** hỏi qua lại | T | T | đồ thị chờ trong `BEGIN IMMEDIATE`; `ask` có giới hạn thời gian và không giữ lease | Th |
 | R6 | **Chatter và cháy token** | C | T | gom tin; ưu tiên; trần hop, tần suất, ping-pong; gom thức Supervisor; ngân sách ở bước 5 | T cho tới bước 5 |
 | R7 | **Báo cáo mất hoặc trùng** (như lỗi 15/12) | T | C | bảng `turns`, mỗi lượt có nguyên nhân; khử trùng theo `msgId`; không phát lại khi kết quả chưa rõ; `events` idempotent | Th |
-| R8 | **Không ai quét** khi không có Pi (Lead là Claude) | C | C | mọi tiến trình herdgate đều quét; watcher (S5) | T cho tới khi xong S5 |
+| R8 | **Không ai quét** khi không có Pi (Lead là Claude) | C | C | mọi tiến trình herdgate đều quét; watcher (S5, `watcher.mjs`) | T: watcher có, còn chờ kiểm trên Herdr thật (S5) |
 | R9 | **Sai lệch giữa các driver**: định dạng transcript Claude hoặc Codex đổi | T | T | parser có version; kiểm thử bằng transcript mẫu thật; `delivered_unproven` không bao giờ là bằng chứng | T |
 | R10 | **Vai chỉ đọc vẫn có tool nguy hiểm** (MCP hostinger) | **đang xảy ra** | C | `--no-mcp` ở bước 0; khởi chạy theo vai (02 §4.1) | Th |
 | R11 | **Bộ nhớ bẩn hoặc cũ** dẫn agent sai | T | T | một người ghi cho mỗi kho; duyệt hai bậc; bằng chứng được kiểm lúc nạp; repo luôn thắng (04 §7) | Th |
@@ -112,6 +112,13 @@ K = khả năng, Ả = ảnh hưởng; mỗi cột chấm C (cao), T (trung bìn
 - `herdr notification show <title> [--body] [--position] [--sound none|done|request]`. Schema `NotificationShowParams` = `{title, body, position, sound}`. Kết quả là `shown`, `disabled`, `rate_limited`, `no_foreground_client` hoặc `busy`. **Không có hành động bấm được.** Vì vậy kênh xác nhận 2 (bấm trong thông báo Herdr) không làm được.
 - Kênh còn lại là herdview: nút approve, hoặc mã một lần mà herdview chỉ cho chủ, gõ lại bằng `/herd confirm <mã>`. Shell của chủ vẫn dùng được (`herdgate agents approve <id>`).
 - Phần hook của S4 xem ở kết quả S1 phía trên: chặn được, nhưng reason nằm trong transcript.
+
+**Kết quả S5** (2026-12-16, Herdr 0.9.5; ticket 06. Theo manifest plugin `herdr-plugin.toml` (các khối Herdr cho phép); không mở pane):
+- Herdr **không có kiểu service** hay timer cho plugin. Plugin chỉ có `[[actions]]`, `[[entrypoints]]` (pane), `[[startup]]` và `[[events]]` (sự kiện pane). Không tiến trình nào của plugin sống giữa hai lần hook.
+- Vì vậy trigger của watcher là chính các hook: `[[startup]]` và các `[[events]]` của pane (`index.mjs`) gọi `ensureWatcher` sau `reconcile`, khi `teams.enabled`. `ensureWatcher` chỉ spawn khi không ai giữ khoá `watcher` trong registry. Tiến trình tách ra (`detached`, `stdio: ignore`, `unref`) và môi trường đã lọc như của runner, chỉ giữ thêm `HERDR_SOCKET_PATH` và `HERDR_BIN_PATH`.
+- Watcher **tự hẹn giờ lại**: giữ khoá `watcher` (TTL bằng hai lần chu kỳ cộng 1 phút, gia hạn mỗi vòng), quét, rồi ngủ `guard.watch_minutes` (mặc định 5). Nếu tiến trình chết, khoá hết hạn và hook kế tiếp khởi động lại. Watcher dừng khi teams tắt (nhả khoá), khi registry mất, hoặc khi một watcher khác giữ khoá.
+- Mỗi vòng (`watchOnce`) chạy cả khi không member nào đang hoạt động: hết hạn approval (Supervisor có approval bị từ chối hoặc hết hạn được báo ngay); `sweepTimers` (câu hỏi quá hạn, tin chưa chứng minh); `sweepPendingMain` (merge chờ chủ dự án); xoá khoá đã hết hạn; `checkBudgets`. Watcher chỉ ghi registry. Khi có lượt giao đến hạn cho member sống, nó gọi `herdr plugin action invoke dev.herdgate.agents.inbox-scan`, và controller giao tin như thường, có pane và có chứng minh.
+- `[CHƯA KIỂM]`, cần Herdr thật: tiến trình tách ra từ hook có sống qua lúc pane của hook đóng không (Herdr có thể giết cả process group; `detached` tạo group mới nên dự kiến là sống), và `plugin action invoke` gọi từ ngoài pane có được chấp nhận không. Nếu watcher không sống được thì mọi tiến trình herdgate vẫn quét như trước (R8); watcher chỉ thêm việc quét khi không có ai.
 
 ## 6. Nhật ký review
 
