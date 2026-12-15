@@ -81,9 +81,10 @@ export function MachinePage({ node, live, onBack, onSection }: MachinePageProps)
   return (
     <div data-testid={TESTID.settings.machinePage} data-machine-id={node.id} className="flex flex-col gap-5">
       <header className="flex items-center gap-2">
-        <Button size="sm" variant="secondary" onClick={onBack}>
-          <Icon icon={ArrowLeft01Icon} size={14} />
-          <span>{t("settings.back")}</span>
+        {/* The arrow goes through the kit's `icon` slot: as a child the label's width morph squeezes it and the
+            text stacks under it on the phone (44 px button, 28 × 30 content). */}
+        <Button size="sm" variant="secondary" icon={<Icon icon={ArrowLeft01Icon} size={14} />} onClick={onBack}>
+          {t("settings.back")}
         </Button>
         <h3 className="min-w-0 flex-1 truncate text-(length:--aui-text-13) font-semibold text-(--aui-ink)">{t("settings.machinePage", { name })}</h3>
       </header>
