@@ -2,6 +2,7 @@ export interface LaunchSpec {
   id?: string; sessionDir?: string; session?: string | null; model?: string; thinking?: string; readOnly?: boolean; appendSystemPrompt?: string | null;
   /** Claude: the files prepareClaudeMember wrote, the role's allowlist, and the session id (new unless given). */
   /** Pi: a read-only team member's herdgate tools, named in its --tools allowlist. */ teamTools?: string[];
+  /** Pi: a Supervisor's only extension, loaded by path with discovery, skills and prompt templates off. */ extension?: string | null;
   settings?: string; mcpConfig?: string; role?: "lead" | "handoff" | "readonly"; testCommands?: Record<string, string>; sessionId?: string;
 }
 export interface ContextUse { used: number; window: number; model?: string | null; estimated?: boolean }
@@ -20,6 +21,8 @@ export interface AgentDriver {
   labelOf(text: unknown): string | null;
   entries(path: string): any[];
   contextUse(state: string, member: any): ContextUse | null;
+  /** What the member's conversation spent (step 5 budgets), or null when nothing can be read. */
+  tokensSpent(state: string, member: any): { tokens: number; estimated: boolean; source: string | null } | null;
   /** Typed as a prompt at a turn boundary to end the session (a session handoff). */
   quitCommand: string;
 }

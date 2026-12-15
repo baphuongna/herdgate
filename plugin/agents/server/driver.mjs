@@ -14,6 +14,7 @@ import { allowlist, reportedWindow } from "./claude-member.mjs";
 import { loadEntries } from "./recall.mjs";
 import { labelOf } from "./tables.mjs";
 import { piContextUse } from "./session-handoff.mjs";
+import { claudeTokensSpent, piTokensSpent } from "./budget.mjs";
 import { modelsStorePath } from "./run-trace.mjs";
 
 /** Pi's tools for a read-only role: `--tools` is an allowlist, and `--no-mcp` drops every MCP server too (05 R10). */
@@ -23,13 +24,16 @@ export const piDriver = {
   kind: "pi",
 
   /** The agent arguments after `herdr agent start … --`, and the environment it should get (none: Herdr's `agent start` passes no env). */
-  launch({ id, sessionDir, session, model, thinking, readOnly, appendSystemPrompt = null, teamTools = [] }) {
+  launch({ id, sessionDir, session, model, thinking, readOnly, appendSystemPrompt = null, teamTools = [], extension = null }) {
     return {
       args: ["--session-dir", sessionDir, ...(session ? ["--session", session] : ["--session-id", id]),
         ...(model ? ["--model", model] : []), ...(thinking ? ["--thinking", thinking] : []),
         // A read-only role gets no MCP server either: `--tools` limits Pi's own tools only, and an MCP tool
         // (a VPS, DNS or billing API) is not read-only (05 R10). A handoff launches as it always has (T11).
         ...(readOnly ? ["--no-mcp", "--tools", [READ_ONLY_TOOLS, ...teamTools].join(",")] : []),
+        // A Supervisor (step 5, 02 §4.1): no discovered extension, skill or prompt template; herdgate's own
+        // extension (its team tools) is the only one loaded, by path.
+        ...(extension ? ["-ne", "-e", extension, "--no-skills", "-np"] : []),
         // A team member's memory pack (herdgate-teams 04 §4): a file Pi appends to its system prompt.
         ...(appendSystemPrompt ? ["--append-system-prompt", appendSystemPrompt] : [])],
       env: {},
@@ -79,6 +83,15 @@ export const piDriver = {
     let path = null;
     try { path = savedSession(state, member.id); } catch { return null; }
     return piContextUse(path, { modelsStore: modelsStorePath() });
+  },
+  /** `{ tokens, estimated, source }` the member's conversation spent (step 5 budgets); its context use as an estimate when no usage is written. */
+  tokensSpent(state, member) {
+    let path = null;
+    try { path = savedSession(state, member.id); } catch { return null; }
+    const tokens = piTokensSpent(path);
+    if (tokens !== null) return { tokens, estimated: false, source: path };
+    const use = path ? piContextUse(path) : null;
+    return use ? { tokens: use.used, estimated: true, source: path } : null;
   },
   /** What ends the session at a turn boundary, typed as a prompt (a session handoff stops it, 04 §5.4): Pi's own `/quit`. */
   quitCommand: "/quit",
@@ -149,6 +162,12 @@ export const claudeDriver = {
   entries: path => claudeEntries(path),
   /** `{ used, window, model }` from the last answer's usage; the window the PreToolUse hook reported, else by model. */
   contextUse(state, member) { return claudeContextUse(claudePath(member), { window: reportedWindow(state, member.id) }); },
+  /** `{ tokens, estimated, source }` the member's Claude session spent (step 5 budgets). */
+  tokensSpent(_state, member) {
+    const path = claudePath(member);
+    const tokens = claudeTokensSpent(path);
+    return tokens === null ? null : { tokens, estimated: false, source: path };
+  },
   /** Claude Code's built-in `/exit` ([CHƯA KIỂM] through `herdr agent prompt`: 05 §5 S1). */
   quitCommand: "/exit",
 };
