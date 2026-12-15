@@ -75,4 +75,4 @@ Decisions L1, L9, L10. Spec: [04-spec.md §4](../04-spec.md).
   them; the change is docs + a `_probe` file only), the other nine shots, the 768 overlay intent.
   **Round 2 (step 4 + ★ → tickets after 12 or one-line fixes) awaits the owner's model/level choice**; it starts
   on a fresh worker (this one ended at 206 k of 260 k context) with the micro-step brief law.
-
+- 2026-12-15 — owner: "làm liên tiếp toàn bộ ticket luôn, dùng subagent chiase/deepseek-4.1-flash max" → the round-2 model/level is settled: `chiase/deepseek-v4.1-flash`, thinking max. Dispatched as a handoff worker on branch `learn-11-r2-rubric` from `herdview-v2-learn` @ `6fda939b`; brief `~/.cache/hv-learn/brief-11-r2.md` (re-shoot on the current build; ≥ 10 findings; top three per screen → tickets from 13 or one-line fixes; copy pass + `test/i18n-copy.test.ts`; the worker may edit `05-ux-rubric.md` and create ticket files only). Waiting for the callback.

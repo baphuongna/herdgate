@@ -76,3 +76,7 @@ Spec: [04-spec.md §1, §5, §6](../04-spec.md). Decisions L7, L9.
 - Per-machine terminal profile override depends on how the TUI backend reads terminal prefs today
   (`adapter/tui-backend.ts`); if the pref is device-wide, the override is a second pref key per machine — to
   measure when the ticket starts.
+
+## Comments
+
+- 2026-12-15 — unblocked by 09 (`410bbec2`). Dispatched as a handoff worker (Pi, `chiase/deepseek-v4.1-flash`, thinking max) on branch `learn-10-machine-page` from `herdview-v2-learn` @ `6fda939b`; brief `~/.cache/hv-learn/brief-10.md` (views and logic in `src/ui/settings/machine/**` because `src/components/settings/**` sits at 1880 / 1900 and `THRESHOLDS` is not to be edited; attempts ring buffer in `src/lib/client/host-attempts.ts`; mute via ticket 07's store). Waiting for the callback.
