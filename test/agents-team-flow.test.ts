@@ -412,3 +412,19 @@ test("gc: a retired Peer's branch goes once contained in int or a live snapshot,
   assert.deepEqual(leadSnaps.map(i => i.ref), [`refs/herdgate/snap/${w.lead}/1`, `refs/herdgate/snap/${w.lead}/2`]);
   assert.ok(await commitOf(w.main, `refs/herdgate/snap/${w.lead}/4`));
 });
+
+test("what passed the gate is what merges: a branch that moved since goes back through the gate", async t => {
+  const w = await world(t);
+  const p = w.peer("t-1");
+  const gated = commitFile(p.path, "src/auth/b.txt", "b\n");
+  await runGate(w.db, w.state, { lead: w.lead, task: "t-1", turn: w.turn(p.member) });
+  commitFile(p.path, "src/auth/later.txt", "unchecked\n");
+  const refused = await mergeTask(w.db, { lead: w.lead, task: "t-1", holder: "h" });
+  assert.deepEqual([refused.ok, refused.reason], [false, "gate"]);
+  assert.match(refused.detail, /moved since it passed the gate/);
+  assert.equal(getTask(w.db, w.lead, "t-1")!.state, "running");
+  assert.equal(await commitOf(w.main, "refs/heads/team/auth/int"), ok(w.main, "rev-parse", "main"));
+  await runGate(w.db, w.state, { lead: w.lead, task: "t-1", turn: w.turn(p.member) });
+  assert.equal((await mergeTask(w.db, { lead: w.lead, task: "t-1", holder: "h" })).ok, true);
+  assert.notEqual(await commitOf(w.main, "refs/heads/team/auth/int"), gated);
+});

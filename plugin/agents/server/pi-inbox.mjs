@@ -9,6 +9,9 @@ import { dueNow, groupDue } from "./lifecycle.mjs";
 import { databasePath, Store } from "./state.mjs";
 import { recordPiSelf } from "./identity.mjs";
 import { INBOX_ENV, matchesSession, RESULT_TYPE, resultMessage } from "./return.mjs";
+import { takeSnapshot } from "./snapshot.mjs";
+import { getMember } from "./tables.mjs";
+import { loadTeams } from "./teams-config.mjs";
 
 const ACK_MS = 5_000;
 const RETRY_MS = 200;
@@ -16,6 +19,23 @@ const RETRY_MS = 200;
 // indexed query per interval is the safety net for an otherwise silent miss.
 const HEARTBEAT_MS = 2_000;
 const FAILED = "failed";
+
+// herdgate-teams 03 §2.3 (T18): before a git command that rewrites history or throws work away, the
+// member's checkout is snapshotted. Never blocks the command; a match is a reason to save, not to refuse.
+const DESTRUCTIVE = [
+  /\bgit\b[^;&|\n]*\breset\b[^;&|\n]*--hard\b/,
+  /\bgit\b[^;&|\n]*\bcheckout\b[^;&|\n]*(?:\s--(?:\s|$)|\s\.(?:\s|$)|\s-f\b|--force\b)/,
+  /\bgit\b[^;&|\n]*\brestore\b/,
+  /\bgit\b[^;&|\n]*\bclean\b[^;&|\n]*\s-[a-zA-Z]*[fxd]/,
+  /\bgit\b[^;&|\n]*\b(?:rebase|filter-branch|filter-repo)\b/,
+  /\bgit\b[^;&|\n]*\bstash\s+(?:drop|clear|pop)\b/,
+  /\bgit\b[^;&|\n]*\bbranch\b[^;&|\n]*\s(?:-D|-d\s+--force|--delete\s+--force|-f)\b/,
+  /\bgit\b[^;&|\n]*\bcommit\b[^;&|\n]*--amend\b/,
+  /\bgit\b[^;&|\n]*\bpush\b[^;&|\n]*(?:\s-f\b|--force)/,
+  /\bgit\b[^;&|\n]*\b(?:switch|checkout)\b[^;&|\n]*\s(?:-f|--force|--discard-changes)\b/,
+];
+/** Whether a shell command runs a git command that can lose work (a pure matcher; tested on its own). */
+export const destructiveGit = command => typeof command === "string" && DESTRUCTIVE.some(re => re.test(command));
 
 function piSession(ctx) {
   const id = ctx.sessionManager.getSessionId();
@@ -159,6 +179,18 @@ export default function inbox(pi, { env = process.env, watch: watchDirectory = w
       env[INBOX_ENV] = JSON.stringify({ v: 1, key: herdr?.key, terminal: pane?.terminal_id, session,
         [FAILED]: plain(String(error?.message ?? error)).slice(0, 200) });
     }
+  });
+
+  // A team member's destructive git: a snapshot first, teams on only. Returns nothing: never a block.
+  pi.on("tool_call", async (event, ctx) => {
+    const binding = current;
+    if (!binding || event?.toolName !== "bash" || !destructiveGit(event.input?.command)) return;
+    try {
+      if (!loadTeams(binding.store.db, binding.state).config.enabled) return;
+      const member = getMember(binding.store.db, binding.session.id);
+      if (!member || member.state === "retired") return;
+      await takeSnapshot(ctx?.cwd ?? process.cwd(), member.member, { reason: `before: ${String(event.input.command).replace(/\s+/g, " ").slice(0, 160)}` });
+    } catch { /* no checkout, or git could not: the command still runs */ }
   });
 
   pi.on("ui_prompt_start", () => { if (current) current.blocked = true; });

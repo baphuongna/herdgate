@@ -8,6 +8,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
+import { destructiveGit } from "../plugin/agents/server/pi-inbox.mjs";
 import { databasePath, Store } from "../plugin/agents/server/state.mjs";
 import { takeLock } from "../plugin/agents/server/tables.mjs";
 import {
@@ -244,4 +245,12 @@ test("testOnCommit: the command runs on that commit in a temporary worktree, scr
   assert.equal(ok(main, "worktree", "list").split("\n").length, 1);
   const red = await testOnCommit(main, commit, "exit 3");
   assert.equal(red.exitCode, 3);
+});
+
+test("a team member's destructive git is snapshotted first (pi-inbox tool_call): which commands count", () => {
+  for (const command of ["git reset --hard HEAD~1", "git checkout -- .", "git checkout .", "git restore src/a.ts", "git clean -fdx", "git rebase -i main",
+    "git stash drop", "git stash pop", "git branch -D old", "git push --force-with-lease", "git push -f origin x", "git commit --amend --no-edit",
+    "git switch --discard-changes main", "npm test && git reset --hard", "git -C /x reset --hard"]) assert.equal(destructiveGit(command), true, command);
+  for (const command of ["git status", "git log --oneline", "git checkout -b new", "git checkout main", "git switch main", "git push origin x",
+    "git stash", "git branch -d merged", "git commit -m 'reset --hard later'".replace("git commit", "echo"), "ls -la", "", null]) assert.equal(destructiveGit(command), false, String(command));
 });

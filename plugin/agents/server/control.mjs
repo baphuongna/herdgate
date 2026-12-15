@@ -2548,7 +2548,10 @@ export function controller(herdr, store, dirs, selection, { scope, runner } = {}
         }));
       } catch (error) { items.push({ workerId: row.id, role: row.worker.role, status: row.worker.status, path: row.worker.worktree.path, branch: row.worker.worktree.branch, state: "busy", note: plain(error.message).slice(-160) }); }
     }
-    return { dryRun, workers: items };
+    // herdgate-teams 02 §8: retired members' branches and old snapshot refs, only with teams on.
+    let team;
+    if (teams().enabled) { try { team = await teamGc(store.db, dirs.state, { dryRun }); } catch (error) { team = { error: diagnostic(error) }; } }
+    return { dryRun, workers: items, ...(team ? { team } : {}) };
   }
 
   // One timeline per worker from what is on record: the registry's log of the

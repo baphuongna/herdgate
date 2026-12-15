@@ -1,5 +1,6 @@
 export interface InboxContext {
   mode: string;
+  cwd?: string;
   isIdle(): boolean;
   hasPendingMessages(): boolean;
   sessionManager: {
@@ -18,3 +19,5 @@ interface InboxPi {
 }
 
 export default function inbox(pi: InboxPi, options?: { env?: NodeJS.ProcessEnv; watch?: typeof import("node:fs").watch }): void;
+/** Whether a shell command runs a git command that can lose work: a team member's checkout is snapshotted first. */
+export declare function destructiveGit(command: unknown): boolean;

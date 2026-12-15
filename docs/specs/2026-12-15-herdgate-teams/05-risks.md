@@ -80,6 +80,15 @@ K = khả năng, Ả = ảnh hưởng; mỗi cột chấm C (cao), T (trung bìn
 | S5 | Herdr có chạy được tiến trình nền lâu dài của plugin không; nếu không, tiến trình tách ra từ `[[startup]]` có sống qua lúc pane đóng hoặc mở lại không | watcher |
 | S6 | Git 2.43: `reference-transaction` theo `core.hooksPath` của từng worktree có chạy đúng không (chặn được, ghi nhật ký được); `gc.reflogExpire` theo worktree; extension Pi có bắt được tool call bash trước khi chạy để chụp snapshot không | hook Peer, an toàn cho Lead |
 
+**Kết quả S6** (2026-12-15, git 2.43.0, Pi 1.9.0; ticket 03 phần (b); kiểm lại tự động trong `test/agents-team-git.test.ts`):
+- `extensions.worktreeConfig=true` cộng `git config --worktree core.hooksPath <dir>` chỉ có hiệu lực trong worktree của Peer. Checkout chính và worktree của Lead không bị ảnh hưởng.
+- `reference-transaction` nhận `prepared|committed|aborted` và các dòng `old new ref` trên stdin. Thoát khác 0 ở `prepared` thì huỷ cả giao dịch (`fatal: ref updates aborted by hook`). Kết quả: commit trên nhánh của chính Peer qua được; `git branch`, `git tag`, `update-ref refs/heads/main`, `checkout -b`, `branch -f` đều bị chặn. `refs/stash`, `ORIG_HEAD`, `refs/remotes/*`, `refs/herdgate/*` qua được.
+- Một lỗ hổng tìm thấy: `git branch -m <nhánh-mình> <tên-khác>` tạo ref mới ngoài giao dịch có hook, chỉ việc xoá ref cũ đi qua hook. Cách chặn: hook từ chối xoá chính nhánh của Peer, nên đổi tên thất bại (rc 128).
+- `pre-push` chặn push trước khi gửi gì đi. Hook gốc của repo (`.git/hooks` hoặc `core.hooksPath` kiểu husky) vẫn chạy, qua lời gọi nối tiếp; `reference-transaction` gốc nhận lại đúng stdin.
+- `gc.reflogExpire` đặt theo worktree **không** bảo vệ khi `reflog expire` chạy từ checkout chính (còn 0 mục). Đặt trong config chung theo mẫu `gc.refs/heads/team/*.reflogExpire never` thì giữ được với mọi lần hết hạn mặc định. `--expire=now` tường minh vẫn thắng mọi cấu hình. Vì vậy code đặt mẫu này trong config chung (`prepareTeamRepo`).
+- Pi 1.9.0 có sự kiện `tool_call` (`event.toolName === "bash"`, `event.input.command`), chạy trước lệnh và có thể chặn. `pi-inbox.mjs` dùng nó để chụp snapshot trước lệnh git có thể làm mất việc; không bao giờ chặn.
+- Chưa làm: hook chỉ ghi nhật ký (không chặn) cho worktree của Lead.
+
 ## 6. Nhật ký review
 
 | Lượt | Người review | Kết quả | Đã xử lý ở đâu |
