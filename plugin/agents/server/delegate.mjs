@@ -125,6 +125,8 @@ const common = { json: option, model: { type: "string" }, thinking: { type: "str
   task: { type: "string" }, after: { type: "string", multiple: true }, test: { type: "string" }, charter: { type: "string" }, override: { type: "string" }, evidence: { type: "string", multiple: true },
   // part (c): a note to drop, a lesson's confidence.
   drop: { type: "string" }, confidence: { type: "string" },
+  // step 5: a Supervisor's Lead quota.
+  quota: { type: "string" },
   // step 4: an earlier session of a handed-off member.
   generation: { type: "string" } };
 
@@ -443,7 +445,7 @@ export async function delegate(command, args, env) {
     const teamsOn = loadTeams(store.db, dirs.state).config.enabled;
     if (TEAM_COMMANDS.has(command) || (teamsOn && (workflow || command === "verdict" || command === "recall"))) team = { actor: actorOf(store.db, callerOf(store.db, { env })), on: teamsOn };
   } catch (error) { store.close(); throw error; }
-  const teamWorkflow = Boolean(team?.on && workflow && (team.actor.kind === "lead" || team.actor.kind === "peer"));
+  const teamWorkflow = Boolean(team?.on && workflow && (team.actor.kind === "lead" || team.actor.kind === "peer" || team.actor.kind === "supervisor"));
   if (refusal && !teamWorkflow) { store.close(); throw refusal; }
   if (teamWorkflow) session = undefined;
   const selection = { pane: parent.pane_id, workspace: parent.workspace_id, tab: parent.tab_id, terminal: parent.terminal_id, session };
@@ -476,7 +478,9 @@ export async function delegate(command, args, env) {
     const teamVerdict = command === "verdict" && team?.on && isTeamVerdict(store.db, team.actor, loadTeams(store.db, dirs.state).config, parsed.positionals);
     if (TEAM_COMMANDS.has(command) || teamVerdict) {
       // A charter is read like a brief: text, @file or - (stdin).
-      const positionals = command === "charter" ? [await briefFrom(parsed.positionals.length ? parsed.positionals.join(" ") : undefined)] : parsed.positionals;
+      // So is a Supervisor's goal (step 5).
+      const goal = command === "supervisor" && parsed.positionals.length && !["ledger", "digest"].includes(parsed.positionals[0]);
+      const positionals = command === "charter" || goal ? [await briefFrom(parsed.positionals.length ? parsed.positionals.join(" ") : undefined)] : parsed.positionals;
       const result = await teamCommand(command, positionals, values, { db: store.db, state: dirs.state, actor: team.actor, control });
       // The board's --json is its stable shape (team-board.d.mts), nothing around it.
       if (values.json) return command === "team" && result.board ? result.board : command === "approvals" && result.view ? result.view : result;

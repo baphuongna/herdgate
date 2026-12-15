@@ -62,6 +62,17 @@ export const TOOLS = {
   herdgate_contradicts: { description: "The repository disagrees with a lesson (3 a day): it is demoted.",
     inputSchema: obj({ lesson: str("The lesson ID (prefix)"), evidence: str("file:line or a commit") }, ["lesson", "evidence"]),
     run: a => ["contradicts", [a.lesson], { evidence: [String(a.evidence)] }] },
+  // step 5: the Supervisor's own tools (code refuses them to anyone else: depth, quota, critical charters).
+  herdgate_charter: { description: "(the Supervisor) Submit a workstream's charter: frontmatter goal, scope, out_of_scope, done_when, test [, shared, after, critical, budget, base] between --- lines. A critical one, or one touching the owner's critical paths, waits for the owner.",
+    inputSchema: obj({ name: str("The workstream (team) name: lowercase letters, digits and dashes"), text: str("The charter text") }, ["name", "text"]),
+    run: a => ["charter", [a.text], { name: a.name }] },
+  herdgate_lead: { description: "(the Supervisor) Start the Lead of a chartered workstream. Reported to the owner; past your quota it waits for the owner's approval and is not created meanwhile.",
+    inputSchema: obj({ name: str("The workstream name (its charter's)"), charter: str("The charter ID, to make the request idempotent"), brief: str("Its first brief (optional)"), kind: { type: "string", enum: ["pi", "claude"] } }, ["name"]),
+    run: a => ["lead", a.brief ? [a.brief] : [], { name: a.name, ...(a.charter ? { charter: a.charter } : {}), ...(a.kind ? { kind: a.kind } : {}) }] },
+  herdgate_lessons_merge: { description: "(the Supervisor) Merge proposed lessons into one (keep, then those to drop); with no IDs, drop exact duplicates. Approving a lesson stays the owner's.",
+    inputSchema: obj({ keep: str("The lesson kept (ID prefix)"), drop: { type: "array", items: { type: "string" }, description: "Lessons merged into it" } }),
+    run: a => ["lessons", ["merge", ...(a.keep ? [a.keep, ...[a.drop ?? []].flat().map(String)] : [])], {}] },
+  herdgate_ledger: { read: true, description: "(the Supervisor) Your S ledger, as herdgate builds it from the registry.", inputSchema: obj({}), run: () => ["supervisor", ["ledger"], {}] },
   herdgate_handoff_fill: { description: "When herdgate hands you off to a new session: what your next session should do first (at most 600 characters). The only field you write; the rest is herdgate's.",
     inputSchema: obj({ next_steps: str("At most 600 characters") }, ["next_steps"]), run: a => ["handoff-fill", [a.next_steps], {}] },
 };

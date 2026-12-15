@@ -311,6 +311,8 @@ export async function contradictLesson(db, { lesson, by, evidence, repo = null, 
 /** Whether `actor` may read what belongs to `team` (and, for L, the notes of `noteOwner`). */
 export function mayRead(actor, { team = null, noteOwner = null } = {}) {
   if (actor.kind === "owner") return true;
+  // A Supervisor (step 5) reads what belongs to the teams of its Leads, and its own notes only.
+  if (actor.kind === "supervisor") return noteOwner ? noteOwner === actor.id : team === null || (actor.teams ?? []).includes(team);
   if (actor.kind !== "lead" && actor.kind !== "peer") return false;
   if (noteOwner) return noteOwner === actor.id;
   return team === null || team === actor.team;

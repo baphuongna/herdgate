@@ -255,7 +255,10 @@ export async function mergeMain(db, state, { lead: leadId, evidence = [], holder
   const p0 = merged.old && merged.commit && merged.commit !== merged.old ? (await changedFiles(repo, merged.old, merged.commit)).filter(isP0) : [];
   if (p0.length) {
     const stat = (await git(repo, ["diff", "--stat", merged.old, merged.commit, "--", ...p0])).stdout.trim();
-    toOwner(`Workstream ${lead.team} changes the project's conventions (P0): ${p0.join(", ")}\n${stat.slice(0, 1_500)}\nRead the diff: git diff ${merged.old.slice(0, 12)} ${merged.commit.slice(0, 12)} -- ${p0.join(" ")}`);
+    const body = `Workstream ${lead.team} changes the project's conventions (P0): ${p0.join(", ")}\n${stat.slice(0, 1_500)}\nRead the diff: git diff ${merged.old.slice(0, 12)} ${merged.commit.slice(0, 12)} -- ${p0.join(" ")}`;
+    toOwner(body);
+    // The owner always reads a P0 change, Supervisor or not (step 5): P0 is the owner's.
+    if ((levelAbove(db, lead.member) ?? OWNER) !== OWNER) putMessage(db, { msgId: newMessageId(), from: SYSTEM, to: OWNER, kind: "inform", body, priority: 8, meta: { team: lead.team, p0: true }, now: at });
   }
   if (merged.pending) {
     toOwner(`Workstream ${lead.team} passed its gate and is ready for ${target}, but ${target} is checked out at ${merged.production.path} (${merged.production.why}); herdgate does not move a working tree. To take it there: git -C ${merged.production.path} merge --ff-only ${merged.commit} — then herdgate agents merge-main ${lead.team} records it.`);
@@ -457,7 +460,16 @@ export async function sweepMainMoves(db, state, { config = loadTeams(db, state).
         putMessage(db, { msgId: newMessageId(), from: SYSTEM, to: above, kind: "inform", priority: 8, meta: { team: lead.team, mainMoved: `${row.old}..${row.new}` }, now,
           body: `Lead ${nameOf(lead)} moved ${target} with git itself, not merge-main: ${row.old.slice(0, 12)} → ${row.new.slice(0, 12)}.${result.kept ? ` The old ${target} is kept at ${result.kept}.` : ""}` });
       }
-      // 4. The charter's order.
+      // 4. P0 (04 §2, §6): conventions changed outside merge-main are not silent either; the owner reads them.
+      if (!ZERO.test(row.old) && !ZERO.test(row.new)) {
+        const p0 = (await changedFiles(lead.repo, row.old, row.new).catch(() => [])).filter(isP0);
+        if (p0.length) {
+          result.p0 = p0;
+          putMessage(db, { msgId: newMessageId(), from: SYSTEM, to: OWNER, kind: "inform", priority: 8, meta: { team: lead.team, p0: true, mainMoved: `${row.old}..${row.new}` }, now,
+            body: `Lead ${nameOf(lead)} changed the project's conventions (P0) in ${target}: ${p0.join(", ")}. Read the diff: git diff ${row.old.slice(0, 12)} ${row.new.slice(0, 12)} -- ${p0.join(" ")}` });
+        }
+      }
+      // 5. The charter's order.
       const waiting = waitingOn(db, lead.team);
       if (waiting.length) {
         result.outOfOrder = waiting;

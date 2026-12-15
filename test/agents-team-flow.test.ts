@@ -573,7 +573,7 @@ test("board: members by role with state and last report, tasks and gate, open qu
   assert.equal(board.version, BOARD_VERSION);
   assert.deepEqual(board.teams.map(e => e.team).sort(), ["auth", "billing"]);
   const auth = board.teams.find(e => e.team === "auth")!;
-  assert.deepEqual(Object.keys(auth).sort(), ["approvals", "branches", "budget", "charter", "gate", "held", "lead", "locks", "members", "pendingMain", "questions", "team"]);
+  assert.deepEqual(Object.keys(auth).sort(), ["approvals", "branches", "budget", "charter", "gate", "held", "lead", "locks", "members", "pendingMain", "questions", "supervisor", "team"]);
   assert.deepEqual(Object.keys(auth.members[0]).sort(), ["kind", "lastTurn", "member", "name", "paused", "role", "scope", "since", "state", "status", "task", "waiting"]);
   assert.deepEqual([auth.lead!.name, auth.lead!.status, auth.members[0].name, auth.members[0].status], ["auth", "working", "p-t-1", "idle"]);
   assert.equal(auth.members[0].lastTurn!.label, "CANDIDATE");

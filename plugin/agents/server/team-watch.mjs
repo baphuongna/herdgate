@@ -6,6 +6,8 @@
 import { alert, immediate } from "./bus.mjs";
 import { chartersIn, getMember, membersOf, moveMessage, setMemberState, taskOfMember, tasksOf } from "./tables.mjs";
 import { alertOwner, OWNER, SYSTEM } from "./teams-config.mjs";
+import { levelAbove } from "./team.mjs";
+import { supervisorGone } from "./supervisor.mjs";
 import { branchesOf, commitOf, git, isAncestor, repoOf } from "./team-git.mjs";
 
 const MINUTE = 60_000;
@@ -49,6 +51,11 @@ export function sweepMembers(db, { live, now = Date.now() }) {
     if (!LIVE_STATES.includes(member.state) || live(member.member)) continue;
     if (!setMemberState(db, member.member, "gone", { from: LIVE_STATES, now })) continue;
     done.gone.push(member.member);
+    // A Lead gone under a live Supervisor: the Supervisor is woken at once (step 5); the owner holds its Peers below.
+    if (member.role === "lead" && levelAbove(db, member.member) !== OWNER) {
+      alert(db, { to: levelAbove(db, member.member), about: `gone:${member.member}`, epoch: String(now), now,
+        body: `Lead ${nameOf(member)} (team ${member.team}) is gone: its pane closed or its agent exited. Its Peers are orphaned until it is relaunched (herdgate_lead --name ${member.team}).` });
+    }
     if (member.role !== "peer") continue;
     // A dead Peer: nothing waits for it any more.
     const open = db.prepare("SELECT msg_id, from_member, kind, state FROM messages WHERE to_member = ? AND state IN ('queued', 'sent', 'proven')").all(member.member);
@@ -62,7 +69,7 @@ export function sweepMembers(db, { live, now = Date.now() }) {
     }
     const task = taskOfMember(db, member.member);
     const lead = member.owner ? getMember(db, member.owner) : null;
-    const to = lead?.state === "active" ? lead.member : OWNER;
+    const to = lead?.state === "active" ? lead.member : levelAbove(db, lead?.member ?? OWNER) ?? OWNER;
     alert(db, { to, about: `gone:${member.member}`, epoch: "", now,
       body: `${nameOf(member)} (team ${member.team}) is gone: its pane closed or its Pi exited.${task ? ` Task ${task.task} stays ${task.state}: give its verdict (herdgate agents verdict ${nameOf(member)} accept|reject --reason "…"); its branch ${task.branch ?? "(none)"} keeps its commits.` : ""}${open.length ? ` ${open.length} message(s) to it were cancelled.` : ""}` });
   }
@@ -81,7 +88,13 @@ export function sweepMembers(db, { live, now = Date.now() }) {
       detail: [...(all.length ? [`Orphaned Peers (each finishes its turn, then takes no new work and asks nothing): ${all.map(nameOf).join(", ")}.`] : []),
         `${held} message(s) to the Lead are held, not cancelled.`, ...(waiting.length ? [`Waiting tasks held: ${waiting.join(", ")}.`] : []),
         `Relaunch it with: herdgate agents lead --name ${lead.team} (its Peers come back to it, the held messages are delivered, its work branch is reused). You may also give any Peer's verdict yourself.`].join(" ") });
+    // Its Supervisor, if live, hears it too, at once (step 5).
+    const above = levelAbove(db, lead.member);
+    if (above && above !== OWNER && orphaned.length) alert(db, { to: above, about: `orphans:${lead.member}`, epoch: `${lead.state}:${lead.stateAt ?? lead.retiredAt ?? ""}`, now,
+      body: `Lead ${nameOf(lead)} (team ${lead.team}) is ${lead.state}: ${orphaned.length} Peer(s) orphaned (${orphaned.map(nameOf).join(", ")}). Relaunch it with herdgate_lead --name ${lead.team}.` });
   }
+  // A Supervisor gone or retired (02 §6): its Leads go on; what was queued for it goes to the owner.
+  for (const sup of membersOf(db, { role: "supervisor" }).filter(m => m.state !== "active" && !m.successor)) supervisorGone(db, sup.member, { now });
   return done;
 }
 
