@@ -149,7 +149,7 @@ try {
   assert.ok(after.length > before.length, `the ring grew: ${before.length} → ${after.length}`);
   await page.navigate(`${app.url}/#settings/machines`);
   await page.eval((sel) => document.querySelector(sel)?.click(), `[data-testid="${S.machineRow}"]`);
-  await page.until((sel) => document.querySelectorAll(`${sel} li`).length >= after.length, "the ring survives a reopen", 5000, `[data-testid="${S.machineAttempts}"]`);
+  await page.until((sel, min) => document.querySelectorAll(`${sel} li`).length >= min, "the ring survives a reopen", 5000, `[data-testid="${S.machineAttempts}"]`, after.length);
   assert.deepEqual(page.err(), [], "no console errors");
   console.log(`Firefox ${browser.ver}: Activity over a real Herdr + hc: ${expected} panes, lanes from Herdr's reported states, live on close; machine page attempts over the real link: ${JSON.stringify(after)}`);
 } finally {
