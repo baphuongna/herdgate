@@ -10,15 +10,13 @@ import { OUTLINE_EDGE_PX, outlineTicks, promptInView, promptsOf, showOutline, ti
 import { useT } from "@/lib/i18n";
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { TESTID } from "../../../scripts/testids.ts";
-import { jumpBehavior } from "@/ui/chat/follow-bottom";
+import { jumpBehavior, prefersReducedMotion } from "@/ui/chat/follow-bottom";
 import type { TranscriptEntry } from "@/lib/protocol/transcript-read";
 
 export const OUTLINE_MIN_VIEW_PX = 480;
 /** The list: 320 px wide, at most eleven rows of 28 px. */
 const LIST_WIDTH = "w-80";
 const LIST_MAX = "max-h-80";
-
-const reducedMotion = (): boolean => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 const rowOf = (scroller: HTMLElement, id: string): HTMLElement | null => scroller.querySelector<HTMLElement>(`[data-row-key="${CSS.escape(id)}"]`);
 
@@ -85,7 +83,7 @@ export function ChatOutline({ entries, scroller, shown }: { entries: readonly Tr
     const el = scroller.current;
     const node = el && rowOf(el, id);
     if (!el || !node) return;
-    node.scrollIntoView({ block: "start", behavior: jumpBehavior(reducedMotion()) });
+    node.scrollIntoView({ block: "start", behavior: jumpBehavior(prefersReducedMotion()) });
   }, [scroller]);
 
   if (!shown || prompts.length === 0) return null;

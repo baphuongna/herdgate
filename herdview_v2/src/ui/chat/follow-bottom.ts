@@ -43,3 +43,8 @@ export function jumpLabel(stuck: boolean, newCount: number): JumpLabel {
 export function jumpBehavior(reducedMotion: boolean): ScrollBehavior {
   return reducedMotion ? "auto" : "smooth";
 }
+
+/** Whether the device asks for less motion; false where the query cannot be asked (server render, an old engine). */
+export function prefersReducedMotion(): boolean {
+  return typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}

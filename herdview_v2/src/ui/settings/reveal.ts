@@ -8,7 +8,7 @@
  */
 import { useEffect } from "react";
 import { TESTID } from "../../../scripts/testids.ts";
-import { jumpBehavior } from "@/ui/chat/follow-bottom";
+import { jumpBehavior, prefersReducedMotion } from "@/ui/chat/follow-bottom";
 import { flashHit, SETTING_FLASH_MS } from "@/ui/hit-flash";
 
 /** A reveal request: the row's id and a stamp, so picking the same row twice reveals it twice. */
@@ -16,9 +16,6 @@ export interface SettingRevealRequest {
   readonly id: string;
   readonly at: number;
 }
-
-const reducedMotion = (): boolean =>
-  typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** The first control inside a row: what the reader would reach for. */
 const CONTROL = 'input, select, textarea, button, [role="radio"], a[href]';
@@ -36,7 +33,7 @@ export function useSettingReveal(target: SettingRevealRequest | null, within: st
     if (!target) return;
     const row = document.querySelector<HTMLElement>(within)?.querySelector<HTMLElement>(`[data-setting-id="${CSS.escape(target.id)}"]`);
     if (!row) return;
-    row.scrollIntoView({ block: "center", behavior: jumpBehavior(reducedMotion()) });
+    row.scrollIntoView({ block: "center", behavior: jumpBehavior(prefersReducedMotion()) });
     row.querySelector<HTMLElement>(CONTROL)?.focus({ preventScroll: true });
     const own = row.getAttribute("data-testid");
     row.setAttribute("data-testid", TESTID.settings.highlight);

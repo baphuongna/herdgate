@@ -10,7 +10,7 @@ import { useT } from "@/lib/i18n";
 import { useEffect, useMemo, useState, type RefObject } from "react";
 import type { TranscriptEntry } from "@/lib/protocol/transcript-read";
 import { TESTID } from "../../../scripts/testids.ts";
-import { jumpBehavior } from "@/ui/chat/follow-bottom";
+import { jumpBehavior, prefersReducedMotion } from "@/ui/chat/follow-bottom";
 import { flashHit, HIT_FLASH_MS } from "@/ui/hit-flash";
 
 export interface ChatFindState {
@@ -63,8 +63,6 @@ export function useChatFind(entries: readonly TranscriptEntry[], active: boolean
   return { open, query, setQuery, current, matches, next: () => step(1), prev: () => step(-1), close, reveal };
 }
 
-const reducedMotion = (): boolean => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
 /**
  * The bar over the chat view; a match scrolls its row into view and flashes it. A row the display level folded away
  * is asked for through `onReveal` (the view opens its turn) and found on the next pass (`rowsVersion` changes with it).
@@ -91,7 +89,7 @@ export function ChatFindBar({ find, loaded, truncated, root, rowsVersion, onReve
     if (!target) return;
     const el = root.current?.querySelector<HTMLElement>(`[data-row-key="${CSS.escape(target.entryId)}"], [data-entry="${CSS.escape(target.entryId)}"]`);
     if (!el) { onReveal(target.entryId); return; }
-    el.scrollIntoView({ block: "center", behavior: jumpBehavior(reducedMotion()) });
+    el.scrollIntoView({ block: "center", behavior: jumpBehavior(prefersReducedMotion()) });
     return flashHit(el, HIT_FLASH_MS);
     // `key` carries the target; `rowsVersion` lets a reveal retry once the row exists
   }, [key, rowsVersion, root]); // eslint-disable-line react-hooks/exhaustive-deps

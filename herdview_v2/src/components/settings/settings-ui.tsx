@@ -92,8 +92,8 @@ export function PrefSwitch({ prefKey, fallback, label, hint, what, testId, setti
 }
 
 /** A section's own heading on the one long Settings page (ticket 17): its name, a kit `IconButton` that explains the
- *  section through the kit tooltip (learn-09: Paseo's rule — a section explains itself on its header, never as a
- *  paragraph between the header and the card), and the anchor the left index and the phone chip bar scroll to. */
+ *  section through the kit tooltip (learn-09: what a section is for belongs on its header, not as loose text wedged
+ *  between that header and the card underneath), and the anchor the left index and the phone chip bar scroll to. */
 export function SectionHeading({ id, title, info }: { id: string; title: string; info?: string }) {
   return (
     <header data-section-heading={id} className="flex scroll-mt-4 items-center gap-1.5">
