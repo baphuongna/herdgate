@@ -34,6 +34,19 @@ async function main() {
   const plugin = env.HERDR_PLUGIN_ID === ID && env.HERDR_ENV === "1";
   // Public agent commands dispatch to the enabled Herdr registration, not to
   // whichever copy of Herdgate happened to provide the command on PATH.
+  // The owner's channel (herdgate-teams step 3): approvals, approve, reject and the board, from outside any
+  // pane (herdview's server, a plain shell) with only the Herdr socket. The identity is still the process
+  // ancestry: an agent's process is refused the decisions exactly as in its pane.
+  if (["approvals", "approve", "reject", "team"].includes(command) && !plugin && !env.HERDR_PANE_ID && env.HERDR_SOCKET_PATH) {
+    const herdr = client(env);
+    const installed = await installedAgents(herdr);
+    const { state } = await paths(herdr, env);
+    const { ownerCommand } = await import(pathToFileURL(join(installed.plugin_root, "server", "team-context.mjs")));
+    const result = await ownerCommand(command, args, { state, env, via: "cli" });
+    console.log(typeof result?.output === "string" && !args.includes("--json") ? result.output : JSON.stringify(result));
+    if (result?.ok === false) process.exitCode = 1;
+    return;
+  }
   if (agentCommands.has(command) && !plugin) {
     if (env.HERDR_ENV !== "1" || !env.HERDR_PANE_ID || !env.HERDR_WORKSPACE_ID) {
       throw new Error("Run this from inside the calling agent's Herdr pane");

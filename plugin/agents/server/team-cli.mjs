@@ -6,8 +6,9 @@ import { alert, answerQuestion, claim, messagesOf, prove, send, waitAnswer } fro
 import { createCharter } from "./charter.mjs";
 import { piDriver } from "./driver.mjs";
 import { runNow } from "./runner.mjs";
+import { approvalByCode, confirmLocked, consumeCode, issueCode, listApprovals, recordApprovalResult, recordConfirmFailure } from "./tables.mjs";
 import { charterOfTeam, decideApproval, findLesson, getApproval, getMember, getMessage, getTurn, lessons, markExecuted, membersOf, notesOf, requestApproval, setCharterState, taskOfMember, tasksOf, updateTask } from "./tables.mjs";
-import { agentPane, authorize, canCreatePeer, canRead, canSend, levelAbove, resolveTarget } from "./team.mjs";
+import { COMMAND_CLASS, agentPane, authorize, canCreatePeer, canRead, canSend, levelAbove, resolveTarget } from "./team.mjs";
 import { addNote, clean, contradictLesson, dropLessonsOf, dropNote, lessonHash, mayRead, promoteLesson, proposeTurnLesson, search, teamDecision, triageLesson, triager } from "./memory.mjs";
 import { boardOf, boardText, withGit } from "./team-board.mjs";
 import { moveLesson } from "./tables.mjs";
@@ -37,7 +38,8 @@ export const TEAM_USAGE = `Teams (herdgate-teams; off unless teams.json enabled 
   resolve <turn-id> ["<text>"]        Unfreeze a REOPEN_REQUEST turn of your own Peer
   messages [-a]                       Messages to you (the owner's are marked read when shown)
   config get [key] | config set <key> <value>   <state>/teams.json; set needs approve from your own shell
-  approvals | approve <id> | reject <id>        Pending confirmations; only the owner decides, from a shell
+  approvals [--all] [--json] | approve <id> | reject <id>   Pending confirmations; only the owner decides, from a shell
+  approvals code <id>                 (owner only) a one-time code for /herd confirm <code> in an agent pane; never shown to an agent
   team [<name>] [--json]              The team board: members, states, last reports, tasks, questions, gate, locks, approvals, budget
   note ["<text>"] [--drop <id>]       (a Lead) your own notes, at most 3k characters in all; over the cap is refused
   lesson W|B|O "<text>" --evidence <file:line|commit|turn:id> [--scope task|team|project] [--confidence 0-1]
@@ -48,6 +50,12 @@ export const TEAM_USAGE = `Teams (herdgate-teams; off unless teams.json enabled 
   search <words>                      Decisions, lessons, notes and messages you may read`;
 
 const fail = (message, extra = {}) => ({ ok: false, error: message, output: message, ...extra });
+/** An approval by its full ID or a unique prefix of at least 8 characters. */
+function resolveApproval(db, ref) {
+  if (typeof ref !== "string" || !/^[0-9a-f-]{8,36}$/.test(ref)) return null;
+  const rows = db.prepare("SELECT id FROM approvals WHERE id LIKE ? LIMIT 2").all(`${ref}%`);
+  return rows.length === 1 ? getApproval(db, rows[0].id) : null;
+}
 const line = message => `${message.msgId} ${message.state} ${message.kind}${message.meta?.label ? ` ${message.meta.label}` : ""} from ${message.from} to ${message.to} hop ${message.hop}${message.meta?.reason ? ` (${message.meta.reason})` : ""}`;
 
 /** The team options of a `start` (advisor/committee/handoff) by `actor`, or `null` for the unchanged legacy path. Throws on depth. */
@@ -75,10 +83,18 @@ export async function teamCommand(command, positionals, options, ctx) {
   const loaded = loadTeams(db, state);
   const config = loaded.config;
   if (!ALWAYS.has(command) && !config.enabled) return fail("Teams are off: config set enabled true, then approve it from your own shell");
-  const sub = command === "config" ? `config_${positionals[0]}` : command === "lessons" ? `lessons_${positionals[0] ?? "list"}` : command.replace("-", "_");
-  const allowed = authorize(actor, sub);
+  const sub = command === "config" ? `config_${positionals[0]}` : command === "lessons" ? `lessons_${positionals[0] ?? "list"}`
+    : command === "approvals" && positionals[0] === "code" ? "approvals_code" : command.replace("-", "_");
+  // `/herd` (herd.mjs) is typed into an agent's pane: whoever typed it, only a read runs there; anything
+  // else waits for the owner's confirmation (02 §3), and a confirmation itself is never taken from a pane.
+  // A privileged or create command a member may not run itself is still queued from /herd: if confirmed,
+  // the owner runs it, so neither the owner's authority nor depth is lent to the member.
+  const herd = ctx.via === "herd";
+  let allowed = authorize(actor, sub);
+  if (herd && allowed.decision === "refuse" && ["privileged", "create"].includes(COMMAND_CLASS[sub]) && (actor.kind === "lead" || actor.kind === "peer")) allowed = { decision: "confirm" };
   if (allowed.decision === "refuse") return fail(`Refused: ${allowed.reason}`);
-  if (allowed.decision === "confirm") {
+  if (herd && COMMAND_CLASS[sub] === "confirm") return fail("Refused: a confirmation is the owner's, from herdview or the owner's shell (/herd confirm <code> takes the code it shows)");
+  if (allowed.decision === "confirm" || (herd && COMMAND_CLASS[sub] !== "read")) {
     // Approving a lesson pins its exact text (04 §6): a text changed after the request is not covered.
     if (sub === "lessons_approve") {
       const lesson = findLesson(db, positionals[1]);
@@ -86,7 +102,7 @@ export async function teamCommand(command, positionals, options, ctx) {
       if (lesson.state !== "proposed") return fail(`Lesson ${lesson.id.slice(0, 8)} is ${lesson.state}, not proposed`);
       positionals = ["approve", lesson.id, lessonHash(lesson)];
     }
-    return pend(db, actor, command, positionals, options, sub === "config_set" ? () => validateSet(config, positionals) : null);
+    return pend(db, actor, command, positionals, options, sub === "config_set" ? () => validateSet(config, positionals) : null, { herd });
   }
   return execute(command, positionals, options, { ...ctx, config, loaded });
 }
@@ -97,15 +113,58 @@ function validateSet(config, [, key, value]) {
 }
 
 /** A command that needs the owner's confirmation: an `approvals` row, pinned to the exact action. */
-function pend(db, actor, command, positionals, options, check) {
-  check?.();
+function pend(db, actor, command, positionals, options, check, { herd = false } = {}) {
+  try { check?.(); } catch (error) { return fail(error.message); }
   const action = { command, args: positionals, options: pickOptions(options) };
-  const id = requestApproval(db, { action, requestedBy: actor.id ?? `${actor.kind}:${actor.reason ?? "?"}` });
-  const why = actor.kind === "owner" ? "a privileged change" : "typed from an agent pane";
+  const who = actor.id ?? `${actor.kind}:${actor.reason ?? "?"}`;
+  const id = requestApproval(db, { action, requestedBy: herd ? `herd:${who}` : who });
+  const why = herd ? "typed with /herd in an agent pane" : actor.kind === "owner" ? "a privileged change" : "typed from an agent pane";
+  // The code is never printed here: this output may land in an agent's pane or transcript.
   return { ok: true, pending: true, approval: id, action,
-    output: `Needs the owner's confirmation (${why}): herdgate agents approve ${id} — from your own shell. Nothing ran yet.` };
+    output: `Needs the owner's confirmation (${why}): approve ${id.slice(0, 8)} in herdview, or herdgate agents approve ${id} from your own shell${herd ? ", or /herd confirm <code> with the code herdview shows" : ""}. Nothing ran yet.` };
 }
-const pickOptions = options => Object.fromEntries(["no-wait", "all", "kind", "name", "charter", "reason", "override", "evidence", "scope", "confidence", "drop"].filter(key => options?.[key] !== undefined).map(key => [key, options[key]]));
+
+/**
+ * The owner's confirmation of a pending approval, by any channel: `cli` (approve from a shell),
+ * `herdview`, or `code` (/herd confirm). The pinned action — and only it — runs now, as the owner;
+ * its result is kept on the row, and the row ends `executed` (or stays `approved` when the action failed).
+ */
+export async function confirmApproval(id, { via = "cli", approve = true }, ctx) {
+  const { db } = ctx;
+  const now = ctx.now ?? Date.now();
+  const row = id && getApproval(db, id);
+  if (!row) return fail("Unknown approval; list them with approvals");
+  if (row.state !== "pending") return fail(`${id} is already ${row.state}`);
+  let decided;
+  try { decided = decideApproval(db, id, { approve, action: row.action, by: OWNER, via, now }); } catch (error) { return fail(error.message); }
+  if (!approve || decided !== "approved") return { ok: decided === "rejected" || decided === "approved", state: decided, approval: id, output: `${id} ${decided}` };
+  const action = row.action;
+  const config = ctx.config ?? loadTeams(db, ctx.state).config;
+  const loaded = ctx.loaded ?? loadTeams(db, ctx.state);
+  const result = await execute(action.command, action.args, action.options ?? {}, { ...ctx, config, loaded, actor: { kind: "owner", id: OWNER } });
+  recordApprovalResult(db, id, { ok: result.ok !== false, output: String(result.output ?? "").slice(0, 2000) });
+  if (result.ok !== false) markExecuted(db, id, now);
+  return { ...result, approval: id, state: result.ok !== false ? "executed" : "approved", output: `${id} approved: ${result.output}` };
+}
+
+/**
+ * `/herd confirm <code>`: the code herdview showed the owner for one pending approval. A wrong code is
+ * counted (5 an hour lock confirmation by code for the hour); a right one is used once, then the pinned
+ * action runs as the owner's confirmation via `code`. Nothing about the code is ever printed back.
+ */
+export async function confirmByCode(code, ctx) {
+  const { db, actor } = ctx;
+  const now = ctx.now ?? Date.now();
+  if (confirmLocked(db, now)) return fail("Refused: too many wrong codes in the last hour; confirm in herdview or from your own shell");
+  const row = approvalByCode(db, code, now);
+  if (!row) {
+    recordConfirmFailure(db, actor?.id ?? actor?.kind ?? "?", now);
+    return fail("No pending approval has that code (or it expired); ask herdview for a new one");
+  }
+  consumeCode(db, row.id);
+  return confirmApproval(row.id, { via: "code" }, ctx);
+}
+const pickOptions = options => Object.fromEntries(["no-wait", "all", "kind", "name", "model", "thinking", "charter", "reason", "override", "evidence", "scope", "confidence", "drop"].filter(key => options?.[key] !== undefined).map(key => [key, options[key]]));
 
 async function execute(command, positionals, options, ctx) {
   const { db, actor, config } = ctx;
@@ -124,22 +183,25 @@ async function execute(command, positionals, options, ctx) {
     }
     return fail("Use config get [key] or config set <key> <value>");
   }
+  if (command === "approvals" && positionals[0] === "code") {
+    // Owner only (authorize: confirm class). The code goes to the owner's channel and nowhere else.
+    const row = resolveApproval(db, positionals[1]);
+    if (!row) return fail("Unknown approval; list them with approvals");
+    try {
+      const issued = issueCode(db, row.id, { now });
+      return { ok: true, approval: row.id, code: issued.code, expiresAt: issued.expiresAt, output: `${issued.code} (confirms ${row.id.slice(0, 8)} with /herd confirm ${issued.code}; one use, until ${new Date(issued.expiresAt).toISOString()})` };
+    } catch (error) { return fail(error.message); }
+  }
   if (command === "approvals") {
-    const rows = db.prepare("SELECT id FROM approvals WHERE state = 'pending' AND expires_at > ? ORDER BY created_at").all(now).map(row => getApproval(db, row.id));
-    return { ok: true, approvals: rows, output: rows.length ? rows.map(row => `${row.id} ${row.requestedBy}: ${JSON.stringify(row.action)}`).join("\n") : "No approval is waiting" };
+    if (positionals.length) return fail("Use approvals [--all] [--json] or approvals code <id>");
+    const rows = listApprovals(db, { all: Boolean(options.all), now });
+    // The stable shape herdview reads (team-cli.d.mts ApprovalsView); never a code.
+    const view = { version: 1, approvals: rows };
+    return { ok: true, approvals: rows, view, output: rows.length ? rows.map(row => `${row.id} ${row.state} ${row.requestedBy}: ${JSON.stringify(row.action)}`).join("\n") : options.all ? "No approval on record" : "No approval is waiting" };
   }
   if (command === "approve" || command === "reject") {
-    const [id] = positionals;
-    const row = id && getApproval(db, id);
-    if (!row) return fail("Unknown approval; list them with approvals");
-    if (row.state !== "pending") return fail(`${id} is already ${row.state}`);
-    const decided = decideApproval(db, id, { approve: command === "approve", action: row.action, by: OWNER, via: "cli", now });
-    if (command === "reject" || decided !== "approved") return { ok: decided === "rejected" || decided === "approved", state: decided, output: `${id} ${decided}` };
-    // The owner's confirmation: the pinned action runs now, as the owner.
-    const action = row.action;
-    const result = await execute(action.command, action.args, action.options ?? {}, { ...ctx, actor: { kind: "owner", id: OWNER } });
-    if (result.ok !== false) markExecuted(db, id, now);
-    return { ...result, approval: id, output: `${id} approved: ${result.output}` };
+    const row = resolveApproval(db, positionals[0]);
+    return confirmApproval(row?.id ?? positionals[0], { via: ctx.via === "herdview" ? "herdview" : "cli", approve: command === "approve" }, { ...ctx, now });
   }
   if (command === "charter") {
     const team = options.name;

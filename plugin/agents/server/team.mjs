@@ -10,7 +10,7 @@ export const COMMAND_CLASS = {
   config_get: "read", approvals: "read", messages: "read",
   ask: "mutate", answer: "mutate", inform: "mutate", alert: "mutate", steer: "mutate", control: "mutate", decision: "mutate", resolve: "mutate",
   verdict: "mutate", integrate: "mutate", merge_main: "mutate", tasks: "read",
-  lead: "create", charter: "create", config_set: "privileged", approve: "confirm", reject: "confirm",
+  lead: "create", charter: "create", config_set: "privileged", approve: "confirm", reject: "confirm", approvals_code: "confirm",
   // part (c): the board, memory (04) and search.
   team: "read", search: "read", note: "mutate", lesson: "mutate", contradicts: "mutate",
   lessons_list: "read", lessons_show: "read", lessons_keep: "mutate", lessons_propose: "mutate", lessons_drop: "mutate", lessons_retire: "mutate", lessons_approve: "privileged",

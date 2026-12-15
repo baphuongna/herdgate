@@ -477,7 +477,7 @@ export async function delegate(command, args, env) {
       const positionals = command === "charter" ? [await briefFrom(parsed.positionals.length ? parsed.positionals.join(" ") : undefined)] : parsed.positionals;
       const result = await teamCommand(command, positionals, values, { db: store.db, state: dirs.state, actor: team.actor, control });
       // The board's --json is its stable shape (team-board.d.mts), nothing around it.
-      if (values.json) return command === "team" && result.board ? result.board : result;
+      if (values.json) return command === "team" && result.board ? result.board : command === "approvals" && result.view ? result.view : result;
       return { ok: result.ok !== false, output: plain(result.output ?? "") };
     }
     if (command === "ls" || (command === "status" && !target)) return show(await control.status(), { all: values.all || values.a });
@@ -490,7 +490,7 @@ export async function delegate(command, args, env) {
       if (values.worktree === "" || values.base === "") throw new Error("Worktree branch and base must be nonempty");
       // A Lead's start makes Peers of its own team; a Peer's is refused for depth (herdgate-teams 03 §2).
       const teamOptions = teamWorkflow ? teamStart(team.actor, loadTeams(store.db, dirs.state).config, { scope: values.scope ?? [], contracts: values.contracts ?? [], task: values.task, after: values.after, test: values.test }) : null;
-      const result = await rescan(await control.start(mode, content, { ...(teamOptions ? { team: teamOptions, name: values.name } : {}), model: values.model, thinking: values.thinking, branch: values.worktree, base: values.base, space: values.space === true, keep: values.keep === true,
+      const result = await rescan(await control.start(mode, content, { ...(teamOptions ? { team: teamOptions, name: values.name, ...(values.kind ? { kind: values.kind } : {}) } : {}), model: values.model, thinking: values.thinking, branch: values.worktree, base: values.base, space: values.space === true, keep: values.keep === true,
         onError: values["on-error"], setup: values.setup, from: values.from }));
       if (result.waiting) return values.json ? result : { ok: true, output: `task ${result.task} waits until ${result.after.join(", ")} ${result.after.length === 1 ? "is" : "are"} merged into int; its Peer starts then` };
       // A launch that failed before its prompt (a checkout that could not be made, a pane that did not

@@ -37,6 +37,20 @@ export declare function requestApproval(db: Db, request: { action: unknown; requ
 export declare function getApproval(db: Db, id: string): Approval | undefined;
 export declare function decideApproval(db: Db, id: string, decision: { approve: boolean; action?: unknown; by: string; via: string; now?: number }): string;
 export declare function codeMatches(db: Db, id: string, code: unknown): boolean;
+export declare const CODE_ALPHABET: string;
+export declare const CODE_TTL_MS: number;
+export declare const CONFIRM_FAILURES_MAX: number;
+export declare function expireApprovals(db: Db, now?: number): number;
+export declare function issueCode(db: Db, id: string, options?: { now?: number; ttlMs?: number; random?: (n: number) => Uint8Array }): { id: string; code: string; expiresAt: number };
+export declare function approvalByCode(db: Db, code: unknown, now?: number): any;
+export declare function consumeCode(db: Db, id: string): void;
+export declare function confirmLocked(db: Db, now?: number, max?: number): boolean;
+export declare function recordConfirmFailure(db: Db, by: string, now?: number): void;
+export declare function listApprovals(db: Db, options?: { all?: boolean; now?: number; limit?: number }): ApprovalView[];
+export declare function recordApprovalResult(db: Db, id: string, result: unknown): void;
+export interface ApprovalView { id: string; action: { command: string; args: string[]; options?: Record<string, unknown> }; actionHash: string; requestedBy: string;
+  state: "pending" | "approved" | "executed" | "rejected" | "expired"; decidedBy: string | null; decidedVia: string | null; createdAt: number; expiresAt: number;
+  decidedAt: number | null; codeActive: boolean; codeExpiresAt: number | null; result: { ok: boolean; output?: string } | null }
 export declare function markExecuted(db: Db, id: string, now?: number): boolean;
 
 export interface Event { id: number; kind: string; subject: string; epoch: string; payload: any; createdAt: number; leaseHolder: string | null;
