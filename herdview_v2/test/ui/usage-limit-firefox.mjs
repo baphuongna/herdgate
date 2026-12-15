@@ -31,8 +31,15 @@ const duration = (ms) => {
   if (parts.length === 0) return "0s";
   return parts.map(([value, unit], index) => `${index === 0 ? value : String(value).padStart(2, "0")}${unit}`).join(" ");
 };
-/** The reset clock as the app prints it for locale `en` (today's form: `{ minute: "2-digit", hour: "numeric" }`). */
-const clockAt = (ms) => new Date(ms).toLocaleTimeString("en", { hour: "numeric", minute: "2-digit" });
+/** The reset clock as the app prints it for locale `en`: today's form (`{ minute: "2-digit", hour: "numeric" }`),
+ *  or the weekday form when the reset falls on a later local day — a run after 22:01 crosses midnight. */
+const DAY_MS = 86_400_000;
+const localMidnight = (ms) => new Date(new Date(ms).getFullYear(), new Date(ms).getMonth(), new Date(ms).getDate()).getTime();
+const clockAt = (ms, now) => {
+  const time = new Date(ms).toLocaleTimeString("en", { hour: "numeric", minute: "2-digit" });
+  const days = Math.round((localMidnight(ms) - localMidnight(now)) / DAY_MS);
+  return days === 0 ? time : `${new Date(ms).toLocaleDateString("en", { weekday: "short" })} ${time}`;
+};
 
 const stack = await agentsApp({ workers: [worker, failedWorker] });
 const browser = await firefox();
@@ -60,7 +67,7 @@ try {
   for (const [device, size] of [["1440", DESKTOP], ["390", PHONE]]) {
     failedWorker.request.resetAt = new Date(Date.now() + ANCHOR_MS).toISOString();
     const resetMs = Date.parse(failedWorker.request.resetAt);
-    const clock = clockAt(resetMs);
+    const clock = clockAt(resetMs, Date.now());
     const page = await browser.page(`${stack.url}/activity`, size, { firstRun: device === "1440" });
     try {
       await openSubagents(page);
