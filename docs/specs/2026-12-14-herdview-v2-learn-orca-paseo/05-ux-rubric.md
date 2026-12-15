@@ -417,6 +417,43 @@ the reduced-motion path used elsewhere is `jumpBehavior(prefersReducedMotion())`
 - **Settings (page + layer):** F10 → [16](tickets/16-settings-layer-touch-targets.md), F7 → [17](tickets/17-settings-page-long.md), F9 → [18](tickets/18-settings-layer-nav-fade.md).
 - **Needs you:** F13 → [19](tickets/19-needs-you-filter-touch.md), F14 → [20](tickets/20-needs-you-primary-action.md), F21/F22 → [21](tickets/21-needs-you-touch-targets.md). F15/F16 are `wontfix` here — ticket 08 in flight owns the `PageFrame` header and gutter.
 
+### Round 3 — the parent's eye-check 2026-12-15 on `5266ed93` → `653d4871`
+
+The parent opened all 37 shots of tickets 08–13 (08: 13, six of them re-shot on the fixed build; 09: 8; 10: 4; 11: 12)
+as contact sheets, then measured anything that looked off in the DOM at 390 and 1440. Two were real; three things
+measured clean and are recorded so nobody re-opens them.
+
+**Fixed on the spot** — the machine page's Back button stacked "‹" over "Back" on the phone (`10-shots/machine-page-390-light.png`,
+old file): the arrow was passed as a child of the kit `Button`, so the label's width morph (measured from the text
+alone) gave the button 44 px and the content 28 × 30 in two lines. `653d4871` passes it through the kit's `icon`
+slot as `ActivityScreen.tsx:237` does — 60 × 24, one line [Đ]; `tools` 31/31, `settings-machine-page` 6/6.
+
+**F23 · R8/R7 · Activity (phone)** — A "Worth a look" row gives its line `min-w-0 flex-1` between the tone dot and
+two fixed cells, the agent name and "Open in Workbench" (`WorthALook.tsx:66`, unchanged since `16c31cd9`); at 390
+the line gets **80 px** (x 100–180) beside a 38 px name and a 130 px button, line-height 16 — "Choose target cluster
+to deploy" is 3 lines, "Run npm test -- --only s4-agents? Do you want to proceed?" is 6. *Where:*
+`08-shots/activity-frame-390-dark.png`, rows at y 145–375. *Severity:* **medium**. → [22](tickets/22-activity-worth-a-look-phone.md).
+
+**F24 · R8 · Machines toolbar** — The sort control after "Refresh machines" is a chevron-only 24 px button
+(`MachinesScreen.tsx:269-279`, the kit sort menu compact): the current order ("Source order") is not visible until
+the menu opens, and the target is under the 32 px pointer minimum. *Where:* `08-shots/machines-frame-1440-dark.png`,
+x 1105–1177. *Severity:* **low**. → [23](tickets/23-machines-sort-label.md).
+
+**F25 · R2 · Needs you header** — The count badge renders `waiting.length` unconditionally (`NeedsYouScreen.tsx:294-302`):
+a muted "0" beside the title when nothing waits (`11-shots/needs-you-1440-dark.png`). A zero count is noise next to
+the page's own empty state. *Severity:* **low**. → folded into [20](tickets/20-needs-you-primary-action.md).
+
+**Measured clean** (so the next reader does not chase them): (1) the Needs you lane filter at 390 — the last chip
+"Idle" looked cut under 3× zoom; it is 275→312 inside the band 16→374, the kit fade is 0 px, no overflow, and the
+rounded corner shows under a contrast stretch (`~/.cache/hv-learn/sheets/lanes-cmp.png`). (2) The Machines phone
+toolbar: the search field is 174→374, inside the 16 px gutter — only its placeholder is clipped. (3) The cross-page
+links (Machines / Activity / Settings) are `hidden sm:flex` on the phone by design (`ActivityScreen.tsx:446`); the
+header's ⋯ menu carries them there.
+
+**Observed, not a finding:** the Needs you toolbar band mounts only once the board confirms (`NeedsYouScreen.tsx:310`,
+`board.confirmed ? … : undefined`), so the header stands alone for the load and the band pops in under it — the same
+wait the body's skeleton shows; fine at 3 s, worth a steady placeholder if loads ever read slower.
+
 ## Budgets
 
 Measured on `698b3d74` (round 2, 2026-12-15; round 1 was `ebf7be7a`) by `herdview_v2/test/ui/_probe-budgets.mjs` at

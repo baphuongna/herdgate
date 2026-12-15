@@ -19,9 +19,12 @@ painted with the kit `button` `variant="primary"`; secondary and rare actions ne
    open action when there is no recommendation), and "Open Workbench" in the empty state — kit `button`
    `variant="primary"`; filters and Delegate stay secondary.
 2. One filled control per region, never two in the same card/header band.
+3. (F25, added 2026-12-15) The header's count badge shows nothing when nothing waits — a muted "0" beside the title
+   is noise next to the page's own empty state (`NeedsYouScreen.tsx:294-302` renders `waiting.length` unconditionally).
 
 ## Acceptance
 
 - [ ] A fixture with a waiting card and the empty fixture each show exactly one primary control (class check and
   shot); the waiting card's next action reads first.
 - [ ] `s4-agents` suite stays green; both shots at 1440 and 390 are attached.
+- [ ] With zero waiting rows the header carries no count badge; with one or more it does.
