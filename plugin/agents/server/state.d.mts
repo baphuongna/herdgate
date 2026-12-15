@@ -14,6 +14,8 @@ export declare class Store {
   constructor(file: string, options?: { busyTimeout?: number });
   close(): void;
   syncTurn(id: string): void;
+  add(workers: any[]): void;
+  control<T>(id: string, fn: (worker: any, save: (value: any, options?: { requireReport?: boolean }) => unknown) => T | Promise<T>): Promise<T>;
   rows(): WorkerRow[];
   get(id: string): WorkerRow;
   inbox(terminal: string): WorkerRow[];
