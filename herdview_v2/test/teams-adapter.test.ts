@@ -7,12 +7,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { createTeams, type TeamModules } from "../adapter/teams.ts";
-import { readTeamActResult, readTeamBoard, readTeamInbox, readTeamThread } from "../src/lib/protocol/teams.ts";
+import { readTeamActResult, readTeamBoard, readTeamCode, readTeamInbox, readTeamThread } from "../src/lib/protocol/teams.ts";
 
 type Json = Record<string, any>;
 const P = "../../plugin/agents/server/";
-const [state, tables, config, team, cli, memory, bus] = await Promise.all(
-  ["state.mjs", "tables.mjs", "teams-config.mjs", "team.mjs", "team-cli.mjs", "memory.mjs", "bus.mjs"].map((name) => import(P + name) as Promise<Json>),
+const [state, tables, config, team, cli, memory, bus, context] = await Promise.all(
+  ["state.mjs", "tables.mjs", "teams-config.mjs", "team.mjs", "team-cli.mjs", "memory.mjs", "bus.mjs", "team-context.mjs"].map((name) => import(P + name) as Promise<Json>),
 );
 
 const LEAD = "aaaaaaaa-1111-4111-8111-111111111111";
@@ -39,6 +39,8 @@ function fixture(caller: Json = { kind: "owner" }) {
     callerOf: () => caller,
     getApproval: tables.getApproval, getMember: tables.getMember, membersOf: tables.membersOf, decodeMessage: tables.decodeMessage,
     turnsOf: tables.turnsOf, findLesson: tables.findLesson, lessonHash: memory.lessonHash,
+    // The same injected identity as `callerOf`: this test process's ancestry is read as a root with no agent, the owner's.
+    ownerCommand: (command: string, argv: string[], options: Json) => context.ownerCommand(command, argv, { ...options, readStat: () => ({ pid: 1, ppid: 0, comm: "init", start: 0 }) }),
   };
   const open = () => new state.Store(state.databasePath(dir));
   return { dir, open, api: createTeams({ socketPath: "/tmp/sock", load: async () => modules }), cleanup: () => rmSync(dir, { recursive: true, force: true }) };
@@ -172,6 +174,32 @@ test("a server inside an agent pane is not the owner: no inbox, no thread, and a
   check.close();
 });
 
+test("team.code asks the plugin's owner command for the code of a pending approval, and gives none otherwise", async (t) => {
+  const f = fixture();
+  t.after(f.cleanup);
+  const store = f.open();
+  const pending = tables.requestApproval(store.db, { action: { command: "config", args: ["set", "quotas.peers_per_lead", "6"], options: {} }, requestedBy: "owner" });
+  const settled = tables.requestApproval(store.db, { action: { command: "config", args: ["set", "quotas.peers_per_lead", "7"], options: {} }, requestedBy: "owner" });
+  tables.decideApproval(store.db, settled, { approve: false, by: "owner", via: "herdview" });
+  store.close();
+  const code = readTeamCode(await f.api.call("team.code", { id: pending }));
+  assert.match(code.code ?? "", /^[A-Z0-9]{6}$/, "the plugin issued a six-character code");
+  const check = f.open();
+  assert.equal(tables.getApproval(check.db, pending).state, "pending", "asking for a code confirms nothing");
+  check.close();
+  assert.deepEqual(readTeamCode(await f.api.call("team.code", { id: settled })), { code: null });
+  assert.deepEqual(readTeamCode(await f.api.call("team.code", { id: "00000000-0000-4000-8000-000000000000" })), { code: null });
+});
+
+test("team.code is refused to an agent pane, and the inbox never carries a code", async (t) => {
+  const f = fixture({ kind: "unknown", reason: "unrecorded_agent" });
+  t.after(f.cleanup);
+  const store = f.open();
+  const id = tables.requestApproval(store.db, { action: { command: "config", args: ["set", "quotas.peers_per_lead", "6"], options: {} }, requestedBy: "owner" });
+  store.close();
+  await assert.rejects(f.api.call("team.code", { id }), (error: Json) => error.code === "teams_refused");
+});
+
 test("bad parameters stop at the server edge", async (t) => {
   const f = fixture();
   t.after(f.cleanup);
@@ -180,6 +208,7 @@ test("bad parameters stop at the server edge", async (t) => {
     ["team.act", { action: "inform", to: PEER, text: "  " }],
     ["team.act", { action: "control", to: PEER, text: "stop" }],
     ["team.thread", {}],
+    ["team.code", { id: "not-a-uuid" }],
   ] as const) {
     await assert.rejects(f.api.call(method, params), (error: Json) => error.code === "invalid_params", `${method} ${JSON.stringify(params)}`);
   }

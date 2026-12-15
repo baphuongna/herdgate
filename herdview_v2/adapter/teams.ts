@@ -21,7 +21,7 @@
 import { isAbsolute, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
-  parseTeamCall, TeamParamError, toTeamActResult, toTeamBoard, toTeamInbox, toTeamThread,
+  parseTeamCall, TeamParamError, toTeamActResult, toTeamBoard, toTeamCode, toTeamInbox, toTeamThread,
   type TeamCall,
 } from "../src/lib/protocol/teams.ts";
 import { pluginEnv, pluginRoot } from "./subagents.ts";
@@ -52,8 +52,8 @@ export interface TeamModules {
   turnsOf(db: Db, member: string): { id: string; member: string; seq: number; label: string | null; state: string; startedAt: number | null; endedAt: number | null }[];
   findLesson(db: Db, ref: string): { id: string; kind: string; text: string; evidence: string; scope: string; state: string; team: string | null; sourceMember: string | null; confidence: number | null; note: string | null } | undefined;
   lessonHash(lesson: unknown): string;
-  /** Ticket 04 may hand herdview the plain 6-character code of an approval; absent in this bundle. */
-  approvalCode?(db: Db, id: string): string | null;
+  /** The owner channel's entry (team-context.mjs): `approvals code <id> --json` → `{ok, approval, code, expiresAt}`. */
+  ownerCommand(command: string, argv: string[], options: { state: string; env?: NodeJS.ProcessEnv; pid?: number; via?: "herdview" | "cli" }): Promise<{ ok?: boolean; code?: string | null; [key: string]: unknown }>;
 }
 export type LoadTeams = (env: NodeJS.ProcessEnv) => Promise<TeamModules>;
 
@@ -65,15 +65,12 @@ export const loadInstalledTeams: LoadTeams = async (env) => {
   let modules = loaded.get(root);
   if (!modules) {
     const file = (name: string) => pathToFileURL(join(root, "server", name)).href;
-    modules = Promise.all(["herdr.mjs", "state.mjs", "control.mjs", "team-cli.mjs", "team.mjs", "identity.mjs", "tables.mjs", "memory.mjs"].map((name) => import(file(name))))
-      .then(([herdr, state, control, cli, team, identity, tables, memory]) => ({
+    modules = Promise.all(["herdr.mjs", "state.mjs", "control.mjs", "team-cli.mjs", "team.mjs", "identity.mjs", "tables.mjs", "memory.mjs", "team-context.mjs"].map((name) => import(file(name))))
+      .then(([herdr, state, control, cli, team, identity, tables, memory, context]) => ({
         client: herdr.client, paths: herdr.paths, Store: state.Store, databasePath: state.databasePath, controller: control.controller,
         teamCommand: cli.teamCommand, actorOf: team.actorOf, callerOf: identity.callerOf,
         getApproval: tables.getApproval, getMember: tables.getMember, membersOf: tables.membersOf, decodeMessage: tables.decodeMessage, turnsOf: tables.turnsOf, findLesson: tables.findLesson,
-        lessonHash: memory.lessonHash,
-        // TODO(ticket 04): the plain confirmation code. The 03 bundle stores only its hash (`code_hash`), so there is
-        // nothing to show yet; a bundle that exports `approvalCode(db, id)` is used as soon as it is installed.
-        ...(typeof tables.approvalCode === "function" ? { approvalCode: tables.approvalCode } : {}),
+        lessonHash: memory.lessonHash, ownerCommand: context.ownerCommand,
       }) as TeamModules);
     modules.catch(() => loaded.delete(root));
     loaded.set(root, modules);
@@ -97,7 +94,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error)).replace(/[\x00-\x1F\x7F]/g, " ").slice(0, MESSAGE_MAX);
 
 /** One open registry: the plugin's modules, its database, the actor the plugin resolved, and a controller. */
-interface Ctx { m: TeamModules; db: Db; state: string; actor: Actor; control: unknown }
+interface Ctx { m: TeamModules; db: Db; state: string; env: NodeJS.ProcessEnv; actor: Actor; control: unknown }
 
 const nameOf = (ctx: Ctx, id: string): string => (id === OWNER || id === "system" ? id : ctx.m.getMember(ctx.db, id)?.name ?? id.slice(0, 8));
 
@@ -142,7 +139,8 @@ async function inbox(ctx: Ctx): Promise<unknown> {
         team: teamOfRequester(ctx, requestedBy),
         // The owner's own privileged change, as opposed to a request typed in an agent pane (02 §3).
         privileged: requestedBy === OWNER,
-        code: ctx.m.approvalCode ? ctx.m.approvalCode(ctx.db, String(row["id"])) : null,
+        // The code is not in the inbox: it is issued only when the owner opens this card (team.code).
+        code: null,
       };
     }),
     lessons: proposed.map((lesson) => ({
@@ -155,6 +153,19 @@ async function inbox(ctx: Ctx): Promise<unknown> {
       state: message.state, createdAt: message.createdAt, escalated: isRecord(message.meta) && isRecord(message.meta["redirected"]),
     })),
   });
+}
+
+/**
+ * The one-time code of one pending approval, for `/herd confirm <code>` in an agent pane. Only the owner gets it, and
+ * only through the plugin's own `approvals code` (it issues the code and records it). A refusal gives null, and the
+ * card keeps its fallback text.
+ */
+async function code(ctx: Ctx, call: Extract<TeamCall, { method: "team.code" }>): Promise<unknown> {
+  if (ctx.actor.kind !== "owner") throw new AdapterError("teams_refused", "Only the owner asks for a confirmation code");
+  const row = ctx.m.getApproval(ctx.db, call.id);
+  if (!row || row.state !== "pending") return toTeamCode({ code: null });
+  const result = await ctx.m.ownerCommand("approvals", ["code", call.id, "--json"], { state: ctx.state, env: ctx.env });
+  return toTeamCode({ code: result.ok === false ? null : result.code ?? null });
 }
 
 function thread(ctx: Ctx, call: Extract<TeamCall, { method: "team.thread" }>): unknown {
@@ -229,7 +240,7 @@ export function createTeams({ socketPath, herdrBin, env = process.env, load = lo
     try {
       // The identity is the plugin's: this server's own ancestry, read the way the CLI reads its caller's.
       const actor = m.actorOf(store.db, m.callerOf(store.db, { env: scoped }));
-      return await use({ m, db: store.db, state: dirs.state, actor, control: m.controller(herdr, store, dirs, {}) });
+      return await use({ m, db: store.db, state: dirs.state, env: scoped, actor, control: m.controller(herdr, store, dirs, {}) });
     } finally {
       store.close();
     }
@@ -250,6 +261,7 @@ export function createTeams({ socketPath, herdrBin, env = process.env, load = lo
           case "team.inbox": return inbox(ctx);
           case "team.thread": return thread(ctx, call);
           case "team.act": return act(ctx, call);
+          case "team.code": return code(ctx, call);
         }
       }));
       queue = next.catch(() => undefined);
