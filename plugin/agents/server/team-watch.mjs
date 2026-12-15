@@ -16,6 +16,26 @@ const LIVE_STATES = ["active", "orphaned"];
 export const heldFor = (db, member) => db.prepare("SELECT COUNT(*) AS n FROM messages WHERE to_member = ? AND state = 'queued'").get(member).n;
 
 /**
+ * Whether a member's session still runs, from its worker record as the controller last observed it.
+ * Herdr 0.9.5 has no "stopped" agent status (`agent wait` knows idle, working, blocked, done, unknown):
+ * a session that ended shows as its pane without an agent (`exited`), the pane gone (`gone`, `closed`),
+ * or, for Claude, another occupant or another Claude session in the pane (`different_agent`: `claude`
+ * started again there, or the user's own `claude --resume` of something else). A Pi's `different_agent`
+ * stays live as before (a Pi conversation switched in place is the Pi worker's own concern). While a
+ * session handoff is relaunching the member (`handoff` launching or proving) an empty pane is the
+ * controller's own doing, never a death; a pane that is gone still is.
+ */
+export function memberLive(worker, { handoff = null } = {}) {
+  if (!worker) return true;
+  const status = worker.status;
+  if (status === "gone" || status === "closed") return false;
+  if (handoff && ["launching", "proving"].includes(handoff.state) && ["exited", "different_agent", "starting", "launch_failed", "launch_uncertain"].includes(status)) return true;
+  if (status === "exited") return false;
+  if (status === "different_agent" && worker.kind === "claude") return false;
+  return true;
+}
+
+/**
  * One pass over the team's members. `live(id)`: whether the member's pane and agent still exist.
  * - A member whose pane is gone becomes `gone`. A Peer's queued messages and open questions to it are
  *   `cancelled` (02 §2.1), their senders told; its Lead hears it, its task stays for a verdict.

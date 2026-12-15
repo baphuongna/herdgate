@@ -1064,3 +1064,40 @@ test("session handoff of a Claude Lead: /exit, a new --session-id in the same pa
   const old = await w.ownerControl.recall(leadId, { mode: "query", text: "old session", generation: 0 });
   assert.ok(JSON.stringify(old).includes("started on the old session"));
 });
+
+test("Herdr's stopped signal for Claude: its pane empty (the agent left Herdr's list) or another Claude session in it makes the member gone at the next pass", async t => {
+  const home = mkdtempSync(join(tmpdir(), "hg-claude-home-"));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  writeFileSync(join(home, ".claude.json"), JSON.stringify({ projects: {} }));
+  const prior = process.env.CLAUDE_CONFIG_DIR;
+  process.env.CLAUDE_CONFIG_DIR = home;
+  t.after(() => { if (prior === undefined) delete process.env.CLAUDE_CONFIG_DIR; else process.env.CLAUDE_CONFIG_DIR = prior; });
+  const w = world(t);
+  const lead = await w.run(w.owner, "lead", [], { name: "auth", kind: "claude" });
+  const leadId = lead.workers[0].id as string;
+  const config = loadTeams(w.db, w.state).config;
+  const start = (scope: string) => w.controlIn(leadId).start("handoff", `part ${scope}`, { kind: "claude", team: teamStart(w.actor(leadId), config, { scope: [scope] }) });
+  const a = (await start("src/a/**")).workers[0].id as string;
+  const b = (await start("src/b/**")).workers[0].id as string;
+  await w.ownerControl.reconcile();
+  assert.equal(getMember(w.db, a)!.state, "active");
+  // a: `claude` started again in its pane under another session; b: Claude quit, the pane is a shell.
+  const nameA = w.store.get(a).worker.name, nameB = w.store.get(b).worker.name;
+  w.herdr.s.agents.find((x: Json) => x.name === nameA).agent_session = { source: "herdr:claude", agent: "claude", kind: "id", value: randomUUID() };
+  w.herdr.s.agents = w.herdr.s.agents.filter((x: Json) => x.name !== nameB);
+  await w.ownerControl.reconcile();
+  assert.equal(w.store.get(a).worker.status, "different_agent");
+  assert.equal(w.store.get(b).worker.status, "exited");
+  assert.equal(getMember(w.db, a)!.state, "gone");
+  assert.equal(getMember(w.db, b)!.state, "gone");
+  assert.equal(getMember(w.db, leadId)!.state, "active");
+});
+
+test("lead --kind: pi by default, claude on request, anything else refused before a pane opens", async t => {
+  const w = world(t);
+  await assert.rejects(() => w.run(w.owner, "lead", [], { name: "auth", kind: "codex" }), /A Lead runs pi or claude/);
+  assert.equal(w.herdr.calls.filter(c => c[0] === "agent" && c[1] === "start").length, 0);
+  const pi = await w.run(w.owner, "lead", [], { name: "auth" });
+  assert.equal(pi.ok, true, pi.output);
+  assert.equal(w.store.get(pi.workers[0].id).worker.kind, undefined, "a Pi Lead");
+});

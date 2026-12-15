@@ -12,6 +12,7 @@ import { DEFAULTS, OWNER } from "../plugin/agents/server/teams-config.mjs";
 import { actorOf } from "../plugin/agents/server/team.mjs";
 import { claim, nextDelivery, prove, send } from "../plugin/agents/server/bus.mjs";
 import { addNote } from "../plugin/agents/server/memory.mjs";
+import { memberLive, sweepMembers } from "../plugin/agents/server/team-watch.mjs";
 import {
   beginHandoff, blockingAsk, buildPackage, fillNextSteps, generationOf, generationsOf, getHandoff, HANDOFF, handoffDecision, handoffLock, handsOff, inFlight,
   migrateHandoff, openHandoff, PACKAGE_KEYS, piContextUse, PI_DEFAULT_WINDOW, proofTimedOut, recordGeneration, savePackage, setHandoff,
@@ -228,4 +229,31 @@ test("Pi's context use: the last assistant row's usage (input + cache + output),
   writeFileSync(file, `${JSON.stringify(rows[0])}\n`);
   assert.equal(piContextUse(file), null, "no usage yet: no measure");
   assert.equal(piContextUse(null), null);
+});
+
+test("a member's session is stopped when Herdr shows its pane empty or gone, or (Claude) another session in it; never while its own handoff relaunches it", () => {
+  assert.equal(memberLive({ status: "idle", kind: "claude" }), true);
+  assert.equal(memberLive({ status: "done", kind: "claude" }), true, "Herdr's done is a finished turn, not a stopped agent");
+  assert.equal(memberLive({ status: "exited", kind: "claude" }), false, "no agent left in its pane");
+  assert.equal(memberLive({ status: "gone", kind: "claude" }), false);
+  assert.equal(memberLive({ status: "closed" }), false);
+  assert.equal(memberLive({ status: "different_agent", kind: "claude" }), false, "another Claude session in the pane: ours ended");
+  assert.equal(memberLive({ status: "different_agent" }), true, "a Pi as before");
+  assert.equal(memberLive({ status: "exited", kind: "claude" }, { handoff: { state: "launching" } }), true, "the controller emptied the pane itself");
+  assert.equal(memberLive({ status: "exited" }, { handoff: { state: "proving" } }), true);
+  assert.equal(memberLive({ status: "exited" }, { handoff: { state: "filling" } }), false, "before the quit an empty pane is a death");
+  assert.equal(memberLive({ status: "gone" }, { handoff: { state: "launching" } }), false, "a pane that is gone is gone");
+});
+
+test("sweepMembers with memberLive: a stopped Claude Peer is gone and its open messages cancelled; a Lead mid-relaunch is not", t => {
+  const { db, actor } = registry(t);
+  const workers: Record<string, { status: string; kind?: string }> = { [LEAD]: { status: "exited", kind: "claude" }, [P1]: { status: "different_agent", kind: "claude" }, [P2]: { status: "working" } };
+  const q = send(db, { from: actor(LEAD), to: getMember(db, P1)!, kind: "steer", body: "go", config: on });
+  const handoff = beginHandoff(db, { member: LEAD, use: use(0.7) })!;
+  setHandoff(db, handoff.id, { state: "launching" });
+  const done = sweepMembers(db, { live: id => memberLive(workers[id], { handoff: openHandoff(db, id) }) });
+  assert.deepEqual(done.gone, [P1]);
+  assert.equal(getMember(db, P1)!.state, "gone");
+  assert.equal(getMember(db, LEAD)!.state, "active");
+  assert.equal(getMessage(db, q.msgId)!.state, "cancelled");
 });

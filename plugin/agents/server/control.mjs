@@ -32,7 +32,7 @@ import { alert, claim, deliveryText, nextDelivery, prove, routeTurn, sweepTimers
 import { briefFor, charterText, scopeWithin } from "./charter.mjs";
 import { branchesOf, filesBetween, installPeerHooks, prepareTeamRepo, TASK_NAME } from "./team-git.mjs";
 import { escalateUrgent, releasable, teamGc } from "./team-flow.mjs";
-import { reattachLead, sweepMembers, sweepPendingMain } from "./team-watch.mjs";
+import { memberLive, reattachLead, sweepMembers, sweepPendingMain } from "./team-watch.mjs";
 import { boardLine, boardOf } from "./team-board.mjs";
 import { attachToResult, buildPack, handoffItems, savePack, scratchDir } from "./memory.mjs";
 import { pathMatches, scopesIntersect } from "./team.mjs";
@@ -2203,7 +2203,7 @@ export function controller(herdr, store, dirs, selection, { scope, runner, sleep
     done.timers = sweepTimers(db, { config });
     // Orphans and dead panes (02 §6): a member without its pane is gone; a gone Lead's Peers are orphaned.
     const rows = new Map(dbRows().map(row => [row.id, row]));
-    done.members = sweepMembers(db, { live: id => !rows.has(id) || !STOPPED.has(rows.get(id).worker.status) });
+    done.members = sweepMembers(db, { live: id => !rows.has(id) || memberLive(rows.get(id).worker, { handoff: openHandoff(db, id) }) });
     try { done.pendingMain = await sweepPendingMain(db, { config }); } catch { /* the next pass rechecks */ }
     for (const { row, member } of teamRows()) {
       if (only && member.member !== only) continue;
@@ -2467,7 +2467,12 @@ export function controller(herdr, store, dirs, selection, { scope, runner, sleep
   /** Every handoff step of this pass; one failing member never stops the others. */
   async function teamHandoffs() {
     const steps = [];
-    for (const { row, member } of teamRows()) {
+    // A member whose relaunch stopped half-way (its old session quit, the new one not up) has an empty
+    // pane: it is not in teamRows, yet its open handoff still owns it and retries the launch.
+    const members = new Map(membersOf(store.db).map(member => [member.member, member]));
+    const rows = dbRows().filter(row => members.has(row.id) && (!STOPPED.has(row.worker.status) || (row.worker.status === "exited" && openHandoff(store.db, row.id))))
+      .map(row => ({ row, member: members.get(row.id) }));
+    for (const { row, member } of rows) {
       if (row.token) continue;
       try { const step = await stepHandoff(row, member); if (step) steps.push(step); }
       catch (error) { steps.push({ member: member.member, step: "error", error: diagnostic(error) }); }
