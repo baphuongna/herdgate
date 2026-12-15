@@ -864,3 +864,38 @@ test("a user row that straddles a read chunk is still found: the backward read k
   assert.equal(proof.offset, userEnd - userLength, "its own first byte, not the boundary");
   assert.equal(proof.leaf, prior);
 });
+
+test("a turn typed after an interrupted one waits until the interrupted result reached the parent: neither result is left pending (T13)", async t => {
+  const ws = workspace(t);
+  const { requestId } = settled(ws, { result: { status: "interrupted" }, delivery: { phase: "pending", outcome: "interrupted", result: { status: "interrupted" } } });
+  const header = JSON.stringify({ type: "session", version: 3, id: ws.id }) + "\n";
+  const oldUser = { type: "message", id: randomUUID(), parentId: null, timestamp: stamp(1), message: { role: "user", content: BRIEF } };
+  const aborted = { type: "message", id: randomUUID(), parentId: oldUser.id, timestamp: stamp(2), message: { role: "assistant", stopReason: "aborted", content: [] } };
+  const typed = { type: "message", id: randomUUID(), parentId: aborted.id, timestamp: stamp(90), message: { role: "user", content: "continue" } };
+  const answer = { type: "message", id: randomUUID(), parentId: typed.id, timestamp: stamp(91), message: { role: "assistant", stopReason: "stop", content: [{ type: "text", text: "carried on" }] } };
+  writeFileSync(ws.file, header + [oldUser, aborted, typed].map(row => JSON.stringify(row)).join("\n") + "\n");
+  // The parent's Pi conversation is live in its terminal, so the interrupted result is about to reach it.
+  ws.snapshot.agents[0].agent_session = { agent: "pi", ...parentSession };
+
+  // The person typed "continue" before the parent took the interrupted result: it is not replaced.
+  const [seen] = (await ws.control.status(ws.id)).workers as Record<string, any>[];
+  assert.equal(seen.request.id, requestId, "the interrupted request keeps its place while its result is queued");
+  const raw = ws.store as unknown as RawStore;
+  assert.equal((raw.get(ws.id).worker.request as Record<string, any>).delivery.result.status, "interrupted", "its result still waits for the parent's inbox");
+
+  // The continuation ends before the next observation; meanwhile the parent's inbox took the interrupted result.
+  appendFileSync(ws.file, JSON.stringify(answer) + "\n");
+  const record = raw.get(ws.id).worker;
+  record.request.delivery = { session: record.request.delivery.session, phase: "accepted", outcome: "interrupted", acceptedAt: Date.now() };
+  raw.db.prepare("UPDATE workers SET body = ?, rev = rev + 1 WHERE id = ?").run(JSON.stringify(record), ws.id);
+  ws.snapshot.agents[1].agent_status = "idle";
+  (ws.snapshot.agents[1] as Record<string, unknown>).completion_seq = 5;
+  const [done] = (await ws.control.status(ws.id)).workers as Record<string, any>[];
+  assert.notEqual(done.request.id, requestId, "the continuation is adopted once the interrupted result was delivered");
+  assert.equal(done.request.source, "pane");
+  assert.equal(done.request.outcome, "reply");
+  assert.equal((raw.get(ws.id).worker.request as Record<string, any>).delivery.result.reply, "carried on", "and its own answer is queued for the parent");
+  const kept = JSON.parse(readFileSync(reportFile(ws.state, ws.id, requestId), "utf8")) as Record<string, any>;
+  assert.equal(kept.delivery.phase, "accepted", "the interrupted request's report says the parent took it");
+  assert.equal("paneTurnSeen" in done, false, "the witness is internal");
+});

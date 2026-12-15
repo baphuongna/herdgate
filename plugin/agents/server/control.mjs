@@ -230,7 +230,8 @@ function paneTurn(worker, status, agent, state, parentSession, now = Date.now())
   const working = BUSY.has(status);
   // A short turn can end between two observations: the status saved by the
   // observation before this one is the only witness that anyone worked.
-  const finishedEarly = READY.has(status) && BUSY.has(worker.status);
+  // `paneTurnSeen` is that witness kept across observations while a new turn waited (below).
+  const finishedEarly = READY.has(status) && (BUSY.has(worker.status) || worker.paneTurnSeen === true);
   if (!working && !finishedEarly) return null;
   // Herdr counts state changes from its own start, so only a floor below this
   // turn's own sequence places it (a sequence of 0 or none places nothing).
@@ -247,6 +248,12 @@ function paneTurn(worker, status, agent, state, parentSession, now = Date.now())
   // knows its own row (file and offset), so the same words typed again in a
   // later row are a new turn; a request the CLI sent knows only its hash.
   if (current && proof.prompt === current.proof.prompt && !laterRow(proof, current.proof)) return null;
+  // The previous request's result is still on its way to a live parent (queued, or being sent): adopting
+  // now would replace the record that carries it, and that result — often an interrupted or failed turn
+  // the person then continued by hand — would stay pending for ever (T13). The new turn waits for the
+  // inbox; the observation keeps the witness that it was seen, so a turn that ends meanwhile is not lost.
+  const queued = current?.delivery && (current.delivery.phase === "sending" || (current.delivery.phase === "pending" && current.delivery.result));
+  if (queued && parentSession && sameConversation(current.delivery.session, parentSession)) return { deferred: true };
   const id = randomUUID();
   const { text, ...evidence } = proof;
   const request = { id, phase: "dispatching", floor: Math.max(0, seq - 1), at: now, startedAt: now, proof: evidence,
@@ -355,7 +362,7 @@ export function parseTime(text) {
 }
 
 function publicWorker(worker, { parentSession, live = true, autoRetire, sessionModel, warning } = {}) {
-  const { hold, ...rest } = worker;
+  const { hold, paneTurnSeen: _seen, ...rest } = worker;
   const shown = { ...rest, ...(hold ? { hold: holdView(worker) } : {}), sessionModel: sessionModel ?? null, ...(warning ? { warning } : {}) };
   if (!worker.request) return shown;
   const { proof: _proof, awaitingSince: _since, result, progress: _progress, settledSeq: _settled, autoRetire: _auto, delivery, brief: _brief, verification, ...fields } = worker.request;
@@ -509,9 +516,10 @@ function observe(worker, snapshot, state, hooks) {
   // checkpoints the old request before it goes — the same step `dispatch` takes.
   const turn = hooks ? paneTurn(worker, status, agent, state, parentSession) : null;
   if (turn?.request) hooks.checkpoint(worker);
+  const { paneTurnSeen: _seen, ...unmarked } = worker;
   const base = turn?.request
-    ? { ...worker, request: turn.request, log: noted(worker, { at: turn.request.at, kind: "adopt", requestId: turn.request.id }) }
-    : worker;
+    ? { ...unmarked, request: turn.request, log: noted(worker, { at: turn.request.at, kind: "adopt", requestId: turn.request.id }) }
+    : turn?.deferred ? { ...worker, paneTurnSeen: true } : hooks ? unmarked : worker;
   const request = observeRequest(base, status, agent, state);
   // `hold … next-result` ends with the result it waited for; the quiet period then counts from it.
   const released = worker.hold?.mode === "next-result" && Boolean(request?.result) && !worker.request?.result;
