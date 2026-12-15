@@ -98,6 +98,8 @@ export declare function memberProcesses(db: Db): MemberProcess[];
 
 export interface TeamMember { member: string; role: "lead" | "peer"; team: string; owner: string | null; name: string | null; scope: string[]; contracts: string[];
   paused: boolean; unlabeled: number; createdAt: number; state: string; repo: string | null; branch: string | null; task: string | null; retiredAt: number | null;
+  /** The member's session generation: 0 at launch, one more per session handoff (04 §5). */
+  generation: number;
   successor: string | null; stateAt: number | null }
 export declare const MEMBER_STATES: string[];
 export declare function setMemberState(db: Db, member: string, state: string, options?: { from?: string | string[] | null; now?: number }): boolean;

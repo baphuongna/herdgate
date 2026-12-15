@@ -13,6 +13,8 @@ import { claudeAdopt, claudeContextUse, claudeEntries, claudeOutcome, claudeProo
 import { allowlist, reportedWindow } from "./claude-member.mjs";
 import { loadEntries } from "./recall.mjs";
 import { labelOf } from "./tables.mjs";
+import { piContextUse } from "./session-handoff.mjs";
+import { modelsStorePath } from "./run-trace.mjs";
 
 /** Pi's tools for a read-only role: `--tools` is an allowlist, and `--no-mcp` drops every MCP server too (05 R10). */
 const READ_ONLY_TOOLS = "read,grep,find,ls";
@@ -72,8 +74,14 @@ export const piDriver = {
   labelOf,
   /** Recall's entries of a saved conversation. */
   entries: path => loadEntries(path),
-  /** Pi's context use is not read yet (step 4 hands a Lead off by Claude's first). */
-  contextUse: () => null,
+  /** `{ used, window, model, estimated }` from the last answer's `usage` in Pi's conversation (04 §5.1); the window from Pi's models store, else 200k. */
+  contextUse(state, member) {
+    let path = null;
+    try { path = savedSession(state, member.id); } catch { return null; }
+    return piContextUse(path, { modelsStore: modelsStorePath() });
+  },
+  /** What ends the session at a turn boundary, typed as a prompt (a session handoff stops it, 04 §5.4): Pi's own `/quit`. */
+  quitCommand: "/quit",
 };
 
 // Claude's effort levels; Pi's thinking levels map onto them (off and minimal are the least effort).
@@ -141,6 +149,8 @@ export const claudeDriver = {
   entries: path => claudeEntries(path),
   /** `{ used, window, model }` from the last answer's usage; the window the PreToolUse hook reported, else by model. */
   contextUse(state, member) { return claudeContextUse(claudePath(member), { window: reportedWindow(state, member.id) }); },
+  /** Claude Code's built-in `/exit` ([CHƯA KIỂM] through `herdr agent prompt`: 05 §5 S1). */
+  quitCommand: "/exit",
 };
 
 const DRIVERS = { pi: piDriver, claude: claudeDriver };

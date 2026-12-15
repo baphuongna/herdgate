@@ -76,6 +76,16 @@ export const SCHEMA = `
     id TEXT PRIMARY KEY, member TEXT NOT NULL, hash TEXT NOT NULL, path TEXT, chars INTEGER NOT NULL, tokens INTEGER NOT NULL,
     base TEXT, sections TEXT NOT NULL, quarantined TEXT NOT NULL DEFAULT '[]', created_at INTEGER NOT NULL
   );
+  CREATE TABLE IF NOT EXISTS session_handoffs (
+    id TEXT PRIMARY KEY, member TEXT NOT NULL, generation INTEGER NOT NULL, state TEXT NOT NULL, trigger TEXT,
+    started_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, interrupted_at INTEGER, fill_asked_at INTEGER, next_steps TEXT, filled_at INTEGER,
+    package_path TEXT, package_hash TEXT, launched_at INTEGER, prompt_at INTEGER, attempts INTEGER NOT NULL DEFAULT 0, proven_at INTEGER, note TEXT
+  );
+  CREATE INDEX IF NOT EXISTS session_handoffs_member ON session_handoffs(member, state);
+  CREATE TABLE IF NOT EXISTS member_generations (
+    member TEXT NOT NULL, generation INTEGER NOT NULL, kind TEXT NOT NULL, session TEXT, transcript TEXT, package_hash TEXT,
+    started_at INTEGER NOT NULL, ended_at INTEGER, PRIMARY KEY (member, generation)
+  );
   CREATE TABLE IF NOT EXISTS team_config (
     id INTEGER PRIMARY KEY CHECK (id = 1), body TEXT NOT NULL, hash TEXT NOT NULL, approved_by TEXT, approved_at INTEGER NOT NULL
   );
@@ -85,7 +95,9 @@ export const SCHEMA = `
 const COLUMNS = {
   team_members: [["state", "TEXT NOT NULL DEFAULT 'active'"], ["repo", "TEXT"], ["branch", "TEXT"], ["task", "TEXT"], ["retired_at", "INTEGER"],
     // part (c): a relaunched Lead names its successor; a member's state moves active → gone | orphaned → active | retired.
-    ["successor", "TEXT"], ["state_at", "INTEGER"]],
+    ["successor", "TEXT"], ["state_at", "INTEGER"],
+    // step 4: the member's session generation (04 §5), moved on by each proven handoff.
+    ["generation", "INTEGER NOT NULL DEFAULT 0"]],
   // part (c), 04 §6–§7: a lesson's resolved evidence (blob id and line hash), confidence, and who contradicted it.
   lessons: [["proof", "TEXT"], ["confidence", "REAL"], ["triaged_by", "TEXT"], ["contradicted", "TEXT"], ["note", "TEXT"]],
   // step 3: a confirmation code's lifetime (its hash is code_hash, bound to the action hash).
@@ -515,7 +527,7 @@ export function putMember(db, { member, role, team, owner = null, name = null, s
 const decodeMember = row => row && ({ member: row.member, role: row.role, team: row.team, owner: row.owner, name: row.name, scope: parse(row.scope),
   contracts: parse(row.contracts), paused: row.paused === 1, unlabeled: row.unlabeled, createdAt: row.created_at,
   state: row.state ?? "active", repo: row.repo ?? null, branch: row.branch ?? null, task: row.task ?? null, retiredAt: row.retired_at ?? null,
-  successor: row.successor ?? null, stateAt: row.state_at ?? null });
+  successor: row.successor ?? null, stateAt: row.state_at ?? null, generation: row.generation ?? 0 });
 export function getMember(db, member) { return decodeMember(db.prepare("SELECT * FROM team_members WHERE member = ?").get(member)); }
 export function membersOf(db, { team = null, owner, role = null } = {}) {
   const where = [], args = [];

@@ -4,7 +4,7 @@ export interface LaunchSpec {
   /** Pi: a read-only team member's herdgate tools, named in its --tools allowlist. */ teamTools?: string[];
   settings?: string; mcpConfig?: string; role?: "lead" | "handoff" | "readonly"; testCommands?: Record<string, string>; sessionId?: string;
 }
-export interface ContextUse { used: number; window: number; model?: string | null }
+export interface ContextUse { used: number; window: number; model?: string | null; estimated?: boolean }
 export interface AgentDriver {
   kind: "pi" | "claude" | "codex";
   launch(spec: LaunchSpec): { args: string[]; env: Record<string, string>; sessionId?: string };
@@ -20,6 +20,8 @@ export interface AgentDriver {
   labelOf(text: unknown): string | null;
   entries(path: string): any[];
   contextUse(state: string, member: any): ContextUse | null;
+  /** Typed as a prompt at a turn boundary to end the session (a session handoff). */
+  quitCommand: string;
 }
 export declare const piDriver: AgentDriver;
 export declare const claudeDriver: AgentDriver;

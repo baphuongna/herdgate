@@ -5,7 +5,7 @@
 // exemptions (03 §3.4, 02 §5), and the routing of a finished turn by its label (03 §3.1).
 // Delivery itself (a Pi follow-up prompt through the driver) is the controller's: it asks
 // `nextDelivery`, claims the messages (`queued → sent`, never sent again) and sends the prompt.
-import { countUnlabeled, decodeMessage, getMember, getTurn, moveMessage, putMessage, raiseEvent } from "./tables.mjs";
+import { countUnlabeled, decodeMessage, getMember, getTurn, lockHolder, moveMessage, putMessage, raiseEvent } from "./tables.mjs";
 import { levelAbove, scopesIntersect } from "./team.mjs";
 import { DEFAULTS, newMessageId, OWNER, SYSTEM } from "./teams-config.mjs";
 
@@ -220,6 +220,8 @@ export function nextDelivery(db, member, options = {}) {
   const row = getMember(db, member);
   // Paused, or frozen: an orphaned Peer finished its turn and takes no new work until its Lead is back (02 §6).
   if (row?.paused || (row && row.state !== "active")) return null;
+  // A session handoff holds `handoff:<member>` (04 §5.1): every message waits, none is delivered.
+  if (lockHolder(db, `handoff:${member}`, options.now ?? Date.now())) return null;
   const queue = queueOf(db, member, options);
   if (!queue.length) return null;
   if (queue[0].kind === "question") return { kind: "question", messages: [queue[0]] };
