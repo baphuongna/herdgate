@@ -1,6 +1,6 @@
 # 11 — UX rubric for herdview, applied to Chat, Settings and Needs you
 
-**Status:** ready-for-agent (round 2). **Wave:** 3. **Blocked by:** 01, 09. **Blocks:** –. **Type:** research + fixes.
+**Status:** ready-for-human (round 2 built on `herdview-v2-learn`; tickets 13–21 are its output, `needs-triage`, wave 4). **Wave:** 3. **Blocked by:** 01 ✓, 09 ✓. **Blocks:** –. **Type:** research + fixes.
 
 From Orca's rubric (`orca/docs/styleguide/ux-review-rubric.md:11-32`) and UX rules (`orca/docs/STYLEGUIDE.md:81-88`),
 Paseo's copy (`paseo/docs/design.md:192-212`), states (`:214-236`) and space budgets (`:180`, `:186`).
@@ -49,10 +49,10 @@ Decisions L1, L9, L10. Spec: [04-spec.md §4](../04-spec.md).
 - [x] `05-ux-rubric.md` exists with 18 rules, each naming a file and a check. — round 1, `988a1c86`, merged `0ed1c582`
 - [x] The budgets table has Today → Target for ≥ 7 rows, measured (the probe script kept under
       `herdview_v2/test/ui/_probe-budgets.mjs`). — 8 rows, `budgets.json` at 4 viewports
-- [ ] Findings: ≥ 10 named across the three screens, each with the shot file; the three per screen that are
+- [x] Findings: ≥ 10 named across the three screens, each with the shot file; the three per screen that are
       not fixed here are tickets or `wontfix` with a reason.
-- [ ] The copy test runs in `npm test` and passes after the pass (count the strings changed in Comments).
-- [ ] `npm test` green.
+- [x] The copy test runs in `npm test` and passes after the pass (count the strings changed in Comments).
+- [x] `npm test` green (1588 / 0 / 1 at `cf4d228a`).
 
 ## Open
 
@@ -78,3 +78,9 @@ Decisions L1, L9, L10. Spec: [04-spec.md §4](../04-spec.md).
 - 2026-12-15 — owner: "làm liên tiếp toàn bộ ticket luôn, dùng subagent chiase/deepseek-4.1-flash max" → the round-2 model/level is settled: `chiase/deepseek-v4.1-flash`, thinking max. Dispatched as a handoff worker on branch `learn-11-r2-rubric` from `herdview-v2-learn` @ `6fda939b`; brief `~/.cache/hv-learn/brief-11-r2.md` (re-shoot on the current build; ≥ 10 findings; top three per screen → tickets from 13 or one-line fixes; copy pass + `test/i18n-copy.test.ts`; the worker may edit `05-ux-rubric.md` and create ticket files only). Waiting for the callback.
 - 2026-12-15 — `b46fc7e1` was **interrupted by the owner** after it ran `node --test --test-name-pattern="typing while the lease is still opening" test/*.test.ts` for **61 minutes with no timeout** (the pattern still loads every file; the box was at load ~90 with three other workers building). Its uncommitted work — the copy pass over 56 strings (EN + VI) and `test/i18n-copy.test.ts` — was committed by the parent as `698b3d74` (`wip`, **untested**); its probes and `budgets.json` are under `/tmp/hv-learn-11/`. Rule added to the worker agreement §4 (one file or `npm test`, never a pattern across files; every waiting command under `timeout`). Takeover dispatched below.
 - 2026-12-15 — takeover `1ed72bcf` (brief `~/.cache/hv-learn/brief-11-r2-continue.md`): test the wip's copy pass and `i18n-copy.test.ts`, finish § Findings / tickets, gates and suites — all under `timeout`.
+
+## Comments
+
+- 2026-12-15 — round 2 by `b46fc7e1` (interrupted by the owner after a 61-minute unfiltered test run; its copy pass kept as `698b3d74`) and `1ed72bcf` (takeover: the copy test, the findings, the tickets, the gates). Cherry-picked as `2b74843b` / `77a11a38` / `cf4d228a`. **Copy pass: 28 EN + 28 VI strings** over Chat, Settings, Needs you (sentence case, no trailing period on labels, imperative buttons); `test/i18n-copy.test.ts` (3 tests: a one-clause label ending in "." and a Title Case EN button are flagged, with an allow-list as entries) — proven to fail on a bad value then reverted. **§ Findings round 2**: 21 alive findings (F1–F11, F13–F16 re-shot and still holding; F12 struck — fixed by ticket 09; F17–F22 new), each `shot · element · rule · line`; the top three per screen became **tickets 13–21** (13 palette chip on Linux · 14 key row clips · 15 tools-bar wrap · 16 settings layer touch targets · 17 settings page long · 18 settings layer nav fade · 19 needs-you filter touch · 20 needs-you primary action · 21 needs-you touch targets); F15/F16 `wontfix` — ticket 08's `PageFrame` owns them. § Budgets: Today column updated where 09 and the copy pass moved a number (tools-bar history rows at 1408–1160 → 800 → 536 → 472); tickets 04/05/07/12 changed no table number.
+- Gates at `cf4d228a` [Đ]: `typecheck` 0; `typecheck:test` 75 = base; `npm test` **1588 / 0 fail / 1 skipped** (+3); kit-usage PASSED (134 files, 20 244 / 20 650); worker's `verify --only workbench-chat,s4-agents,tools` 3 / 3 (re-run in the final full verify). Shots: 12 in `tickets/11-shots/`; eye-checked by the parent [Đ]: `needs-you-390-dark` — phone header (badge 0, Delegate…, ⋯), lane tabs, search, the empty-state card with one action, "FINISHED · 1"; the 11 others not eye-checked (the workers' model cannot render images — the findings cite probe numbers).
+- Not verified: the look of 11 shots; the VI copy by eye; tickets 13–21 are the worker's reading of the rubric — the owner triages them (wave 4).
