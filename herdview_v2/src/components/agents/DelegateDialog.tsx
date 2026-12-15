@@ -44,8 +44,10 @@ interface Props {
 export function DelegateDialog({ parent, open, onOpenChange, onStarted }: Props) {
   const { t } = useT();
   const host = useHost();
-  // Built once per open from the pane this open is for (`paseo/docs/forms.md:33-40`). The kit dialog stays mounted
-  // through its 200 ms fade, so the form is replaced on the open edge instead of being left mounted while closed.
+  // Built once per open from the pane this open is for (`paseo/docs/forms.md:33-40`), replaced on the open edge: a
+  // state reset during render, so the children of the discarded render never reach the screen and no open can paint the
+  // previous one's mode, model, thinking, branch, space or keep. No `key` on the pane: it cannot change within an open
+  // — it is captured here, and `applyParent` only fills in the terminal id the host inventory answers with later.
   const [form, setForm] = useState(() => openDelegateForm({ parent }));
   const [lastOpen, setLastOpen] = useState(open);
   if (open !== lastOpen) {
@@ -53,6 +55,12 @@ export function DelegateDialog({ parent, open, onOpenChange, onStarted }: Props)
     if (open) setForm(openDelegateForm({ parent }));
   }
   const snapshot = useSyncExternalStore(form.subscribe, form.getState, form.getState);
+
+  // A closed dialog ends the form: every command is a no-op afterwards, so the brief typed into a dialog on its way out
+  // is not left in a live object between two opens.
+  useEffect(() => {
+    if (!open) closeForm(form);
+  }, [open, form]);
 
   // The opened pane's Herdr terminal id, which the host inventory answers with after the dialog is on screen: the one
   // late input this form has, fed in as an input and never as a reconstruction.
@@ -93,7 +101,7 @@ export function DelegateDialog({ parent, open, onOpenChange, onStarted }: Props)
         form={form}
         state={snapshot}
         onSubmit={(event) => { void submit(event); }}
-        onCancel={() => { closeForm(form); onOpenChange(false); }}
+        onCancel={() => onOpenChange(false)}
       />
     </Dialog>
   );
