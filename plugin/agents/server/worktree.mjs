@@ -220,7 +220,9 @@ export async function diffView(path, { stat = false, base = "HEAD" } = {}) {
 
 /** The branch's own commits since `base` (or the last `n` commits), bounded. */
 export async function logView(path, { n = 50, base } = {}) {
-  const log = await git(path, ["log", "--oneline", "--no-decorate", `-n`, String(n), ...(base ? [`${base}..HEAD`] : []), "--"], { maxBuffer: 8 * 1024 * 1024 });
+  // A base is never read as an option, whoever the caller (the CLI checks it first, as for diff).
+  if (base && (typeof base !== "string" || base.startsWith("-"))) throw new Error("Give --base as a Git ref (branch, tag or commit)");
+  const log = await git(path, ["log", "--oneline", "--no-decorate", `-n`, String(n), "--end-of-options", ...(base ? [`${base}..HEAD`] : []), "--"], { maxBuffer: 8 * 1024 * 1024 });
   if (log.code !== 0) throw new Error(`git log failed in the checkout: ${plain(log.stderr).trim().slice(-200)}`);
   return bounded(log.stdout.trimEnd());
 }

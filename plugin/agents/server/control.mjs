@@ -1969,8 +1969,9 @@ export function controller(herdr, store, dirs, selection, { scope } = {}) {
     const worktree = row.worker.worktree;
     if (!worktree) throw new Error(`This worker has no checkout of its own (it works in the parent's directory); nothing to show. recall ${row.worker.id.slice(0, 8)} lists the files its tool calls touched`);
     if (!existsSync(worktree.path)) throw new Error(`The checkout is gone; restore <id> re-adds branch ${worktree.branch} from ${worktree.repoCwd ?? "the repository"}`);
+    // A base is a ref, never an option or shell text: both views refuse it before git runs.
+    if (base !== undefined && !/^[A-Za-z0-9_./@^][A-Za-z0-9_./@^-]{0,119}$/.test(base)) throw new Error("Give --base as a Git ref (branch, tag or commit)");
     if (command === "diff") {
-      if (base !== undefined && !/^[A-Za-z0-9_./@^-]{1,120}$/.test(base)) throw new Error("Give --base as a Git ref (branch, tag or commit)");
       const text = await diffView(worktree.path, { stat, base: base ?? "HEAD" });
       return { worker: publicWorker(row.worker), path: worktree.path, branch: worktree.branch, base: base ?? "HEAD", text };
     }

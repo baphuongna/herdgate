@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { appendFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -3903,4 +3903,21 @@ test("a retry of a follow-up the parent sent resends that follow-up: send record
   assert.equal(prompts().length, 3, "the follow-up was sent again");
   assert.equal(prompts()[2], prompts()[1], "the same follow-up, not the first brief");
   assert.match(prompts()[2]!, /Follow-up: check the second module too\./);
+});
+
+test("log --base is checked like diff --base: an option or shell text is refused before git runs, a real ref still works", { skip, timeout: 20_000 }, t => {
+  const f = fixture(t);
+  f.repo();
+  const ordinary = { ...f.env, HERDR_PLUGIN_ID: undefined, HERDR_PLUGIN_STATE_DIR: undefined, HERDR_PLUGIN_CONFIG_DIR: undefined } as NodeJS.ProcessEnv;
+  const call = (args: string[]) => f.invoke(["agents", ...args], { ...ordinary, HG_TEST_TEXT: "1" }, cli);
+  const [worker] = f.start("handoff", "--worktree", "task/log-base");
+  const written = join(f.dir, "leak");
+  for (const base of [`--output=${written}`, "HEAD;rm", "-p", "a b"]) {
+    const refused = call(["log", worker.id, `--base=${base}`]);
+    assert.equal(refused.status, 1, `${base}: ${refused.stdout}`);
+    assert.match(refused.stderr, /Give --base as a Git ref/, base);
+  }
+  assert.ok(!readdirSync(f.dir).some(name => name.startsWith("leak")), "git never ran with an option for a base");
+  assert.match(call(["diff", worker.id, "--base=-p"]).stderr, /Give --base as a Git ref/, "diff refuses an option too");
+  assert.match(call(["log", worker.id, "5", "--base", "HEAD"]).stdout, /\(no commits since then\)/, "a real ref is still read");
 });
