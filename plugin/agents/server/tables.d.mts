@@ -61,11 +61,17 @@ export declare function lockHolder(db: Db, name: string, now?: number): string |
 export declare const LESSON_MAX: number;
 export declare const NOTE_MAX: number;
 export interface Lesson { id: string; kind: string; text: string; evidence: string; scope: string; state: string; team: string | null;
-  sourceMember: string | null; sourceTurn: string | null; approvedBy: string | null; createdAt: number }
+  sourceMember: string | null; sourceTurn: string | null; approvedBy: string | null; createdAt: number; updatedAt: number;
+  proof: Record<string, any> | null; confidence: number | null; triagedBy: string | null; contradicted: Record<string, any>[]; note: string | null }
+export declare const LESSON_STATES: string[];
 export declare function proposeLesson(db: Db, lesson: { kind: string; text: string; evidence: string; scope: string; team?: string | null;
-  sourceMember?: string | null; sourceTurn?: string | null; now?: number }): string;
+  sourceMember?: string | null; sourceTurn?: string | null; proof?: unknown; confidence?: number | null; now?: number }): string;
 export declare function setLessonState(db: Db, id: string, state: string, options?: { by?: string | null; now?: number }): boolean;
-export declare function lessons(db: Db, filter?: { state?: string | null }): Lesson[];
+export declare function lessons(db: Db, filter?: { state?: string | string[] | null; team?: string | null; turn?: string | null }): Lesson[];
+export declare function getLesson(db: Db, id: string): Lesson | undefined;
+export declare function findLesson(db: Db, ref: string | undefined): Lesson | undefined;
+export declare function moveLesson(db: Db, id: string, state: string, options?: { from?: string | string[] | null; by?: string | null; note?: string | null;
+  contradicted?: unknown; triagedBy?: string | null; now?: number }): boolean;
 export declare function recordDecision(db: Db, decision: { team: string; text: string; by: string; source?: string | null; now?: number }): string;
 export declare function decisionsOf(db: Db, team: string, limit?: number): { id: string; team: string; text: string; by: string; source: string | null; createdAt: number }[];
 export declare function writeNote(db: Db, note: { owner: string; text: string; expiresAt?: number | null; now?: number }): string;
@@ -77,7 +83,10 @@ export declare function recordProcess(db: Db, row: Partial<MemberProcess> & { me
 export declare function memberProcesses(db: Db): MemberProcess[];
 
 export interface TeamMember { member: string; role: "lead" | "peer"; team: string; owner: string | null; name: string | null; scope: string[]; contracts: string[];
-  paused: boolean; unlabeled: number; createdAt: number; state: string; repo: string | null; branch: string | null; task: string | null; retiredAt: number | null }
+  paused: boolean; unlabeled: number; createdAt: number; state: string; repo: string | null; branch: string | null; task: string | null; retiredAt: number | null;
+  successor: string | null; stateAt: number | null }
+export declare const MEMBER_STATES: string[];
+export declare function setMemberState(db: Db, member: string, state: string, options?: { from?: string | string[] | null; now?: number }): boolean;
 export declare const TEAM_ROLES: string[];
 export declare function putMember(db: Db, member: { member: string; role: string; team: string; owner?: string | null; name?: string | null; scope?: string[];
   contracts?: string[]; now?: number }): void;

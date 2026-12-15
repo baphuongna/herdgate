@@ -68,6 +68,13 @@ export const SCHEMA = `
     gate TEXT, gate_fails INTEGER NOT NULL DEFAULT 0, merged TEXT, note TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
     PRIMARY KEY (lead, task)
   );
+  CREATE TABLE IF NOT EXISTS memory_stores (
+    store TEXT PRIMARY KEY, hash TEXT NOT NULL, body TEXT NOT NULL, updated_at INTEGER NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS memory_packs (
+    id TEXT PRIMARY KEY, member TEXT NOT NULL, hash TEXT NOT NULL, path TEXT, chars INTEGER NOT NULL, tokens INTEGER NOT NULL,
+    base TEXT, sections TEXT NOT NULL, quarantined TEXT NOT NULL DEFAULT '[]', created_at INTEGER NOT NULL
+  );
   CREATE TABLE IF NOT EXISTS team_config (
     id INTEGER PRIMARY KEY CHECK (id = 1), body TEXT NOT NULL, hash TEXT NOT NULL, approved_by TEXT, approved_at INTEGER NOT NULL
   );
@@ -75,7 +82,11 @@ export const SCHEMA = `
 
 // Columns added to a table an earlier build of this branch created: checked by name, added once.
 const COLUMNS = {
-  team_members: [["state", "TEXT NOT NULL DEFAULT 'active'"], ["repo", "TEXT"], ["branch", "TEXT"], ["task", "TEXT"], ["retired_at", "INTEGER"]],
+  team_members: [["state", "TEXT NOT NULL DEFAULT 'active'"], ["repo", "TEXT"], ["branch", "TEXT"], ["task", "TEXT"], ["retired_at", "INTEGER"],
+    // part (c): a relaunched Lead names its successor; a member's state moves active → gone | orphaned → active | retired.
+    ["successor", "TEXT"], ["state_at", "INTEGER"]],
+  // part (c), 04 §6–§7: a lesson's resolved evidence (blob id and line hash), confidence, and who contradicted it.
+  lessons: [["proof", "TEXT"], ["confidence", "REAL"], ["triaged_by", "TEXT"], ["contradicted", "TEXT"], ["note", "TEXT"]],
   messages: [["body", "TEXT"], ["meta", "TEXT"], ["sent_at", "INTEGER"], ["due_at", "INTEGER"], ["blocking_until", "INTEGER"], ["answer_to", "TEXT"]],
 };
 
@@ -328,16 +339,17 @@ export const LESSON_MAX = 400;
 export const NOTE_MAX = 3_000;
 const LESSON_KINDS = ["W", "B", "O"];
 const LESSON_SCOPES = ["task", "team", "project"];
-const LESSON_STATES = ["pending", "team", "promoted", "retired"];
+// pending (the Lead triages it) → team (T) | proposed (P1, waiting for the owner) → promoted (P1) | retired; quarantined: its evidence no longer holds.
+export const LESSON_STATES = ["pending", "team", "proposed", "promoted", "retired", "quarantined"];
 
-export function proposeLesson(db, { kind, text, evidence, scope, team = null, sourceMember = null, sourceTurn = null, now = Date.now() }) {
+export function proposeLesson(db, { kind, text, evidence, scope, team = null, sourceMember = null, sourceTurn = null, proof = null, confidence = null, now = Date.now() }) {
   if (!LESSON_KINDS.includes(kind)) throw new Error("A lesson is W, B or O");
   if (!LESSON_SCOPES.includes(scope)) throw new Error("A lesson's scope is task, team or project");
   if (typeof text !== "string" || !text.trim() || text.length > LESSON_MAX) throw new Error(`A lesson is 1-${LESSON_MAX} characters`);
   if (typeof evidence !== "string" || !evidence.trim()) throw new Error("A lesson needs evidence (file:line, commit or turn)");
   const id = randomUUID();
-  db.prepare(`INSERT INTO lessons (id, kind, text, evidence, scope, state, team, source_member, source_turn, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?)`).run(id, kind, text, evidence, scope, team, sourceMember, sourceTurn, now, now);
+  db.prepare(`INSERT INTO lessons (id, kind, text, evidence, scope, state, team, source_member, source_turn, created_at, updated_at, proof, confidence)
+    VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?)`).run(id, kind, text, evidence, scope, team, sourceMember, sourceTurn, now, now, json(proof), confidence);
   return id;
 }
 
@@ -346,10 +358,30 @@ export function setLessonState(db, id, state, { by = null, now = Date.now() } = 
   return db.prepare("UPDATE lessons SET state = ?, approved_by = COALESCE(?, approved_by), updated_at = ? WHERE id = ?").run(state, by, now, id).changes > 0;
 }
 
-export function lessons(db, { state = null } = {}) {
-  return db.prepare(`SELECT * FROM lessons ${state ? "WHERE state = ?" : ""} ORDER BY created_at, id`).all(...(state ? [state] : []))
-    .map(row => ({ id: row.id, kind: row.kind, text: row.text, evidence: row.evidence, scope: row.scope, state: row.state, team: row.team,
-      sourceMember: row.source_member, sourceTurn: row.source_turn, approvedBy: row.approved_by, createdAt: row.created_at }));
+const decodeLesson = row => row && ({ id: row.id, kind: row.kind, text: row.text, evidence: row.evidence, scope: row.scope, state: row.state, team: row.team,
+  sourceMember: row.source_member, sourceTurn: row.source_turn, approvedBy: row.approved_by, createdAt: row.created_at, updatedAt: row.updated_at,
+  proof: parse(row.proof ?? null), confidence: row.confidence ?? null, triagedBy: row.triaged_by ?? null, contradicted: parse(row.contradicted ?? null) ?? [], note: row.note ?? null });
+export function lessons(db, { state = null, team, turn = null } = {}) {
+  const where = [], args = [];
+  if (state) { const states = [].concat(state); where.push(`state IN (${states.map(() => "?").join(",")})`); args.push(...states); }
+  if (team !== undefined) { where.push("team = ?"); args.push(team); }
+  if (turn) { where.push("source_turn = ?"); args.push(turn); }
+  return db.prepare(`SELECT * FROM lessons ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY created_at, rowid`).all(...args).map(decodeLesson);
+}
+export function getLesson(db, id) { return decodeLesson(db.prepare("SELECT * FROM lessons WHERE id = ?").get(id)); }
+/** A lesson by id or a unique id prefix (4+ characters). */
+export function findLesson(db, ref) {
+  if (!/^[0-9a-f-]{4,36}$/.test(ref ?? "")) return undefined;
+  const rows = db.prepare("SELECT * FROM lessons WHERE id LIKE ? LIMIT 2").all(`${ref}%`);
+  return rows.length === 1 ? decodeLesson(rows[0]) : undefined;
+}
+/** Change a lesson's state (a compare-and-set with `from`) and record why. */
+export function moveLesson(db, id, state, { from = null, by = null, note = null, contradicted = null, triagedBy = null, now = Date.now() } = {}) {
+  if (!LESSON_STATES.includes(state)) throw new Error(`Unknown lesson state ${state}`);
+  const states = from === null ? null : [].concat(from);
+  return db.prepare(`UPDATE lessons SET state = ?, approved_by = COALESCE(?, approved_by), note = COALESCE(?, note), contradicted = COALESCE(?, contradicted),
+    triaged_by = COALESCE(?, triaged_by), updated_at = ? WHERE id = ?${states ? ` AND state IN (${states.map(() => "?").join(",")})` : ""}`)
+    .run(state, by, note, json(contradicted), triagedBy, now, id, ...(states ?? [])).changes > 0;
 }
 
 export function recordDecision(db, { team, text, by, source = null, now = Date.now() }) {
@@ -412,7 +444,8 @@ export function putMember(db, { member, role, team, owner = null, name = null, s
 
 const decodeMember = row => row && ({ member: row.member, role: row.role, team: row.team, owner: row.owner, name: row.name, scope: parse(row.scope),
   contracts: parse(row.contracts), paused: row.paused === 1, unlabeled: row.unlabeled, createdAt: row.created_at,
-  state: row.state ?? "active", repo: row.repo ?? null, branch: row.branch ?? null, task: row.task ?? null, retiredAt: row.retired_at ?? null });
+  state: row.state ?? "active", repo: row.repo ?? null, branch: row.branch ?? null, task: row.task ?? null, retiredAt: row.retired_at ?? null,
+  successor: row.successor ?? null, stateAt: row.state_at ?? null });
 export function getMember(db, member) { return decodeMember(db.prepare("SELECT * FROM team_members WHERE member = ?").get(member)); }
 export function membersOf(db, { team = null, owner, role = null } = {}) {
   const where = [], args = [];
@@ -421,7 +454,18 @@ export function membersOf(db, { team = null, owner, role = null } = {}) {
   if (role) { where.push("role = ?"); args.push(role); }
   return db.prepare(`SELECT * FROM team_members ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY created_at, member`).all(...args).map(decodeMember);
 }
-export function memberByName(db, name) { return decodeMember(db.prepare("SELECT * FROM team_members WHERE name = ?").get(name)); }
+/** The member of that name; a relaunched Lead's live row before its retired predecessor. */
+export function memberByName(db, name) {
+  return decodeMember(db.prepare("SELECT * FROM team_members WHERE name = ? ORDER BY state = 'retired', created_at DESC, rowid DESC LIMIT 1").get(name));
+}
+export const MEMBER_STATES = ["active", "gone", "orphaned", "retired"];
+/** Move a member's state (compare-and-set with `from`); `retired` also stamps `retired_at`. */
+export function setMemberState(db, member, state, { from = null, now = Date.now() } = {}) {
+  if (!MEMBER_STATES.includes(state)) throw new Error(`Unknown member state ${state}`);
+  const states = from === null ? null : [].concat(from);
+  return db.prepare(`UPDATE team_members SET state = ?, state_at = ?, retired_at = CASE WHEN ? = 'retired' THEN COALESCE(retired_at, ?) ELSE retired_at END
+    WHERE member = ?${states ? ` AND state IN (${states.map(() => "?").join(",")})` : ""}`).run(state, now, state, now, member, ...(states ?? [])).changes > 0;
+}
 /** The git side of a member (herdgate-teams 02 §7.1): its repository, branch and (a Peer) task. */
 export function setMemberGit(db, member, { repo = null, branch = null, task = null } = {}) {
   return db.prepare("UPDATE team_members SET repo = COALESCE(?, repo), branch = COALESCE(?, branch), task = COALESCE(?, task) WHERE member = ?").run(repo, branch, task, member).changes > 0;

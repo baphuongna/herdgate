@@ -19,7 +19,7 @@ export const DEFAULTS = Object.freeze({
   test_commands: {},
   // Guard thresholds (02 §5).
   guard: { max_hop: 3, max_queued: 20, rate_per_min: 6, unproven_minutes: 15, answer_minutes: 10, pingpong_max: 8, aging_minutes: 10, unlabeled_max: 3,
-    gate_fails_max: 3, blocked_minutes: 10 },
+    gate_fails_max: 3, blocked_minutes: 10, pending_main_minutes: 60 },
   // Pane caps (02 §10): Peers per Lead, and panes of the whole machine (every member counted).
   quotas: { peers_per_lead: 6, machine_panes: 12 },
   memory: { note_max: 3_000, lesson_max: 400 },
