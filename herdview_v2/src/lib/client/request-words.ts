@@ -5,6 +5,7 @@
  */
 import type { MessageKey, Translator } from "../i18n.ts";
 import { outcomeOf, type RequestOutcome } from "./request-outcome.ts";
+import { errorClassWord, resetLine } from "./reset-words.ts";
 import type { Subagent, SubagentReport } from "../protocol/subagents.ts";
 
 type Translate = Translator["t"];
@@ -47,9 +48,13 @@ export function verdictLine(t: Translate, verdict: NonNullable<RequestOutcome["v
  * "đã duyệt": chỉ phán quyết của cha mới là phán quyết. Worker chưa có request nào thì không có dòng —
  * không có kết quả nào để nói "chưa biết" về nó.
  */
-export function requestLine(t: Translate, worker: Subagent, report: SubagentReport | null = null): string | undefined {
+export function requestLine(t: Translate, worker: Subagent, report: SubagentReport | null = null, now: number | null = null, locale: string = "en"): string | undefined {
   if (worker.attention && KNOWN_ATTENTION.has(worker.attention)) return t(`agents5.attention.${worker.attention}` as MessageKey);
-  if (worker.request?.errorClass) return t("agents5.errorClass", { class: worker.request.errorClass });
+  if (worker.request?.errorClass) {
+    const word = errorClassWord(t, worker.request.errorClass);
+    const reset = now === null ? null : resetLine(t, worker.request.resetAt, now, locale);
+    return reset === null ? word : `${word} · ${reset}`;
+  }
   if (worker.error) return worker.error;
   if (!worker.request) return undefined;
   const outcome = outcomeOf(worker, report);

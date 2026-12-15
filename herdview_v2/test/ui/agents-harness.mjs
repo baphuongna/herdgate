@@ -57,6 +57,29 @@ export const worker = {
     retirement: null, retiredBy: null, autoRetireAt: null, autoRetireHeld: null, retry: null, verdict: null,
     tree: { branch: "main", headAtStart: BASE, headAtEnd: HEAD, dirtyAtEnd: false }, verification },
 };
+/** learn-usage 03: a settled request whose provider error is a usage limit, resetting two hours from now. Opt-in:
+ *  `agentsApp({ workers: [worker, failedWorker] })` — every other suite keeps the default single worker. */
+export const LIMIT_WORKER_ID = "7c4e9a20-3333-4333-8333-333333333333";
+export const LIMIT_REQUEST_ID = "cccccccc-0000-4000-8000-000000000003";
+export const failedWorker = {
+  ...worker,
+  id: LIMIT_WORKER_ID,
+  workflowId: "wf2",
+  name: "hg-worker-limit",
+  status: "idle",
+  request: {
+    ...worker.request,
+    id: LIMIT_REQUEST_ID,
+    phase: "settled",
+    outcome: "provider_error",
+    errorClass: "usage_limit",
+    resetAt: new Date(Date.now() + 2 * 3_600_000 - 10_000).toISOString(),
+    delivery: null,
+    verdict: null,
+    tree: null,
+    verification: null,
+  },
+};
 const proof = (requestId) => ({ v: 1, request: { workflowId: "wf1", workerId: W, requestId }, source: "attach", reportHash: HASH, headSha: HEAD, headMatch: true,
   exit: 0, dryRun: false, dirty: false, at: null, ranAt: at(300), finishedAt: at(320), runner: { node: "v22", platform: "linux" },
   summary: summary(2, 0), suites: [suite("roster"), suite("fleet")], findings: [], status: "verified", boundAt: at(330) });

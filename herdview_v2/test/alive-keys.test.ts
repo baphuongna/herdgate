@@ -41,10 +41,12 @@ test("a family reaches the declared keys it spells, and only those", () => {
 // the kind labels and the refusal reasons (+9); at learn-09 the Settings row registry (`src/lib/client/settings-meta.ts`) names
 // every row's label key and its value summaries (+46, none a plain word) — combined, measured at the merge: 196 keys, 192 dotted.
 // Re-measured at learn-usage (2026-12-15): `src/lib/client/usage-format.ts` names the four `ux.usage.ago.*` words (+4) — 200 keys, 196 dotted.
-test("src/lib reaches 200 keys by plain match, of which 196 have a dotted name (the 06-copy.md figure, +2 at learn-01, +9 at learn-12, +46 at learn-09, +4 at learn-usage) and 21 only via families", () => {
+// Re-measured at learn-usage 03 (2026-12-15): `src/lib/client/reset-words.ts` names the five `agents5.errorClass.*`
+// class words and the six `agents5.reset.*` words (+11) and keeps the generic `agents5.errorClass` — 211 keys, 207 dotted.
+test("src/lib reaches 211 keys by plain match, of which 207 have a dotted name (the 06-copy.md figure, +2 at learn-01, +9 at learn-12, +46 at learn-09, +4 at learn-usage, +11 at learn-usage 03) and 21 only via families", () => {
   const { reachable, familyOnly } = aliveKeys(lib, declaredKeys(dictionary));
-  assert.equal(reachable.length, 200);
+  assert.equal(reachable.length, 211);
   assert.deepEqual(reachable.filter((key) => !key.includes(".")).sort(), ["attach", "outcome", "replies", "unverified"]);
-  assert.equal(reachable.filter((key) => key.includes(".")).length, 196);
+  assert.equal(reachable.filter((key) => key.includes(".")).length, 207);
   assert.equal(familyOnly.length, 21);
 });

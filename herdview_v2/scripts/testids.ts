@@ -579,6 +579,9 @@ export const TESTID = {
     subPhase: "agents-sub-phase",
     subOutcome: "agents-sub-outcome",
     subVerdict: "agents-sub-verdict",
+    /** learn-usage 03: the failed request's class word and its one ticking reset span (03-spec §5). */
+    subRequest: "agents-sub-request",
+    requestReset: "agents-sub-request-reset",
     subAction: "agents-sub-action",
     evidence: "agents-evidence",
     evidenceState: "agents-evidence-state",
