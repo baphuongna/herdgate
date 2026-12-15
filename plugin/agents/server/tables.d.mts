@@ -42,6 +42,7 @@ export declare function markExecuted(db: Db, id: string, now?: number): boolean;
 export interface Event { id: number; kind: string; subject: string; epoch: string; payload: any; createdAt: number; leaseHolder: string | null;
   leaseUntil: number | null; attempts: number; handledAt: number | null; result: any; error: string | null }
 export declare function raiseEvent(db: Db, event: { kind: string; subject: string; epoch?: string | number; payload?: unknown; now?: number }): boolean;
+export declare function decodeEventRow(row: any): Event;
 export declare function getEvent(db: Db, id: number): Event | undefined;
 export declare function leaseEvent(db: Db, lease: { holder: string; kinds: string[]; leaseMs?: number; now?: number }): Event | null;
 export declare function finishEvent(db: Db, id: number, holder: string, outcome?: { result?: unknown; error?: string | null; now?: number }): boolean;
@@ -76,14 +77,34 @@ export declare function recordProcess(db: Db, row: Partial<MemberProcess> & { me
 export declare function memberProcesses(db: Db): MemberProcess[];
 
 export interface TeamMember { member: string; role: "lead" | "peer"; team: string; owner: string | null; name: string | null; scope: string[]; contracts: string[];
-  paused: boolean; unlabeled: number; createdAt: number }
+  paused: boolean; unlabeled: number; createdAt: number; state: string; repo: string | null; branch: string | null; task: string | null; retiredAt: number | null }
 export declare const TEAM_ROLES: string[];
 export declare function putMember(db: Db, member: { member: string; role: string; team: string; owner?: string | null; name?: string | null; scope?: string[];
   contracts?: string[]; now?: number }): void;
 export declare function getMember(db: Db, member: string): TeamMember | undefined;
 export declare function membersOf(db: Db, filter?: { team?: string | null; owner?: string | null; role?: string | null }): TeamMember[];
 export declare function memberByName(db: Db, name: string): TeamMember | undefined;
+export declare function setMemberGit(db: Db, member: string, git: { repo?: string | null; branch?: string | null; task?: string | null }): boolean;
+export declare function retireMember(db: Db, member: string, now?: number): boolean;
 export declare function setPaused(db: Db, member: string, paused: boolean): boolean;
 export declare function countUnlabeled(db: Db, member: string, unlabeled: boolean): number;
 export declare function approvedConfig(db: Db): { body: string; hash: string; approvedBy: string | null; approvedAt: number } | null;
 export declare function storeApprovedConfig(db: Db, config: { body: string; hash: string; by?: string | null; now?: number }): void;
+
+export interface Charter { id: string; team: string; charter: Record<string, any>; text: string; hash: string; state: string; by: string | null; note: string | null; createdAt: number; updatedAt: number }
+export declare function putCharter(db: Db, charter: { id: string; team: string; charter: unknown; text?: string; hash: string; by?: string | null; now?: number }): string;
+export declare function getCharter(db: Db, id: string): Charter | undefined;
+export declare function charterOfTeam(db: Db, team: string): Charter | undefined;
+export declare function chartersIn(db: Db, states?: string[]): Charter[];
+export declare function setCharterState(db: Db, id: string, state: string, options?: { note?: string | null; now?: number }): boolean;
+
+export interface Task { lead: string; task: string; member: string | null; state: string; scope: string[]; contracts: string[]; test: string | null; after: string[];
+  brief: string | null; start: any; branch: string | null; gate: any; gateFails: number; merged: string | null; note: string | null; createdAt: number; updatedAt: number }
+export declare const TASK_STATES: string[];
+export declare function putTask(db: Db, task: { lead: string; task: string; member?: string | null; state: string; scope?: string[]; contracts?: string[]; test?: string | null;
+  after?: string[]; brief?: string | null; start?: unknown; branch?: string | null; now?: number }): void;
+export declare function getTask(db: Db, lead: string, task: string): Task | undefined;
+export declare function taskOfMember(db: Db, member: string): Task | undefined;
+export declare function tasksOf(db: Db, lead: string): Task[];
+export declare function updateTask(db: Db, lead: string, task: string, fields: Partial<Pick<Task, "member" | "state" | "branch" | "gate" | "gateFails" | "merged" | "note">>,
+  options?: { from?: string | string[] | null; now?: number }): boolean;

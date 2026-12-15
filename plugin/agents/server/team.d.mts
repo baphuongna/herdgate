@@ -18,3 +18,4 @@ export declare function canSend(from: Actor, to: TeamMember | "owner" | null | u
 export declare function resolveTarget(db: DatabaseSync, actor: Actor, ref: string): TeamMember | "owner" | null | undefined;
 export declare function levelAbove(db: DatabaseSync, memberId: string): string | null;
 export declare function scopesIntersect(a?: string[], b?: string[]): boolean;
+export declare function pathMatches(glob: string, path: string): boolean;

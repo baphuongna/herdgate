@@ -12,6 +12,7 @@ const assets = [
   "server/delegate.mjs", "server/install.mjs", "server/layout.mjs", "server/panel.mjs", "server/pi-inbox.mjs", "server/recall.mjs", "server/report.mjs", "server/return.mjs", "server/state.mjs", "server/transcript.mjs",
   "server/config.mjs", "server/lifecycle.mjs", "server/policy.mjs", "server/worktree.mjs", "server/snapshot.mjs", "server/verify-proof.mjs", "server/run-trace.mjs", "server/handoffs.mjs", "server/review-index.mjs", "server/milestone-index.mjs",
   "server/tables.mjs", "server/driver.mjs", "server/identity.mjs", "server/runner.mjs", "server/teams-config.mjs", "server/team.mjs", "server/bus.mjs", "server/team-cli.mjs",
+  "server/team-git.mjs",
 ];
 const bundle = fileURLToPath(new URL("../", import.meta.url));
 const releaseName = /^bundle-[0-9a-f]{32}$/;

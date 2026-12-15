@@ -57,6 +57,17 @@ export const SCHEMA = `
     scope TEXT NOT NULL DEFAULT '[]', contracts TEXT NOT NULL DEFAULT '[]', paused INTEGER NOT NULL DEFAULT 0,
     unlabeled INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL
   );
+  CREATE TABLE IF NOT EXISTS charters (
+    id TEXT PRIMARY KEY, team TEXT NOT NULL, body TEXT NOT NULL, text TEXT, hash TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'active',
+    by_member TEXT, note TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS charters_team ON charters(team, state);
+  CREATE TABLE IF NOT EXISTS team_tasks (
+    lead TEXT NOT NULL, task TEXT NOT NULL, member TEXT, state TEXT NOT NULL, scope TEXT NOT NULL DEFAULT '[]',
+    contracts TEXT NOT NULL DEFAULT '[]', test TEXT, after TEXT NOT NULL DEFAULT '[]', brief TEXT, start TEXT, branch TEXT,
+    gate TEXT, gate_fails INTEGER NOT NULL DEFAULT 0, merged TEXT, note TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
+    PRIMARY KEY (lead, task)
+  );
   CREATE TABLE IF NOT EXISTS team_config (
     id INTEGER PRIMARY KEY CHECK (id = 1), body TEXT NOT NULL, hash TEXT NOT NULL, approved_by TEXT, approved_at INTEGER NOT NULL
   );
@@ -64,6 +75,7 @@ export const SCHEMA = `
 
 // Columns added to a table an earlier build of this branch created: checked by name, added once.
 const COLUMNS = {
+  team_members: [["state", "TEXT NOT NULL DEFAULT 'active'"], ["repo", "TEXT"], ["branch", "TEXT"], ["task", "TEXT"], ["retired_at", "INTEGER"]],
   messages: [["body", "TEXT"], ["meta", "TEXT"], ["sent_at", "INTEGER"], ["due_at", "INTEGER"], ["blocking_until", "INTEGER"], ["answer_to", "TEXT"]],
 };
 
@@ -254,6 +266,7 @@ export function raiseEvent(db, { kind, subject, epoch = "", payload = null, now 
 
 const decodeEvent = row => row && ({ id: row.id, kind: row.kind, subject: row.subject, epoch: row.epoch, payload: parse(row.payload), createdAt: row.created_at,
   leaseHolder: row.lease_holder, leaseUntil: row.lease_until, attempts: row.attempts, handledAt: row.handled_at, result: parse(row.result), error: row.error });
+export const decodeEventRow = decodeEvent;
 export function getEvent(db, id) { return decodeEvent(db.prepare("SELECT * FROM events WHERE id = ?").get(id)); }
 
 /** Lease the oldest open event of `kinds` whose lease is free or lapsed; one statement, so two runners never share one. */
@@ -398,7 +411,8 @@ export function putMember(db, { member, role, team, owner = null, name = null, s
 }
 
 const decodeMember = row => row && ({ member: row.member, role: row.role, team: row.team, owner: row.owner, name: row.name, scope: parse(row.scope),
-  contracts: parse(row.contracts), paused: row.paused === 1, unlabeled: row.unlabeled, createdAt: row.created_at });
+  contracts: parse(row.contracts), paused: row.paused === 1, unlabeled: row.unlabeled, createdAt: row.created_at,
+  state: row.state ?? "active", repo: row.repo ?? null, branch: row.branch ?? null, task: row.task ?? null, retiredAt: row.retired_at ?? null });
 export function getMember(db, member) { return decodeMember(db.prepare("SELECT * FROM team_members WHERE member = ?").get(member)); }
 export function membersOf(db, { team = null, owner, role = null } = {}) {
   const where = [], args = [];
@@ -408,6 +422,14 @@ export function membersOf(db, { team = null, owner, role = null } = {}) {
   return db.prepare(`SELECT * FROM team_members ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY created_at, member`).all(...args).map(decodeMember);
 }
 export function memberByName(db, name) { return decodeMember(db.prepare("SELECT * FROM team_members WHERE name = ?").get(name)); }
+/** The git side of a member (herdgate-teams 02 §7.1): its repository, branch and (a Peer) task. */
+export function setMemberGit(db, member, { repo = null, branch = null, task = null } = {}) {
+  return db.prepare("UPDATE team_members SET repo = COALESCE(?, repo), branch = COALESCE(?, branch), task = COALESCE(?, task) WHERE member = ?").run(repo, branch, task, member).changes > 0;
+}
+/** A member leaves the team's live set (accepted, rejected, closed): its row stays, for history and gc. */
+export function retireMember(db, member, now = Date.now()) {
+  return db.prepare("UPDATE team_members SET state = 'retired', retired_at = COALESCE(retired_at, ?) WHERE member = ?").run(now, member).changes > 0;
+}
 export function setPaused(db, member, paused) { return db.prepare("UPDATE team_members SET paused = ? WHERE member = ?").run(paused ? 1 : 0, member).changes > 0; }
 /** Count one more unlabelled turn in a row (or reset to 0); returns the new count. */
 export function countUnlabeled(db, member, unlabeled) {
@@ -425,4 +447,56 @@ export function storeApprovedConfig(db, { body, hash, by = null, now = Date.now(
   db.prepare(`INSERT INTO team_config (id, body, hash, approved_by, approved_at) VALUES (1, ?, ?, ?, ?)
     ON CONFLICT(id) DO UPDATE SET body = excluded.body, hash = excluded.hash, approved_by = excluded.approved_by, approved_at = excluded.approved_at`)
     .run(body, hash, by, now);
+}
+
+// ---- charters (03 §4.1): one active charter per team; the Lead's scope, test and order ----
+
+const decodeCharter = row => row && ({ id: row.id, team: row.team, charter: parse(row.body), text: row.text ?? "", hash: row.hash, state: row.state,
+  by: row.by_member, note: row.note ?? null, createdAt: row.created_at, updatedAt: row.updated_at });
+export function putCharter(db, { id, team, charter, text = "", hash, by = null, now = Date.now() }) {
+  db.prepare(`INSERT INTO charters (id, team, body, text, hash, state, by_member, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'active', ?, ?, ?)`)
+    .run(id, team, JSON.stringify(charter), text, hash, by, now, now);
+  return id;
+}
+export function getCharter(db, id) { return decodeCharter(db.prepare("SELECT * FROM charters WHERE id = ?").get(id)); }
+/** The team's newest charter that is not closed (active, accepted or merged), or `undefined`. */
+export function charterOfTeam(db, team) {
+  return decodeCharter(db.prepare("SELECT * FROM charters WHERE team = ? AND state <> 'closed' ORDER BY created_at DESC, rowid DESC LIMIT 1").get(team));
+}
+export function chartersIn(db, states = ["active", "accepted"]) {
+  return db.prepare(`SELECT * FROM charters WHERE state IN (${states.map(() => "?").join(",")}) ORDER BY created_at, id`).all(...states).map(decodeCharter);
+}
+export function setCharterState(db, id, state, { note = null, now = Date.now() } = {}) {
+  if (!["active", "accepted", "merged", "closed"].includes(state)) throw new Error(`Unknown charter state ${state}`);
+  return db.prepare("UPDATE charters SET state = ?, note = COALESCE(?, note), updated_at = ? WHERE id = ?").run(state, note, now, id).changes > 0;
+}
+
+// ---- team tasks (03 §4.2–§4.3): one Peer task of a Lead, from its brief to its verdict ----
+// waiting (its --after tasks are not merged yet) → running → passed (the gate) → accepted | rejected | closed.
+
+export const TASK_STATES = ["waiting", "running", "passed", "accepted", "rejected", "closed"];
+const decodeTask = row => row && ({ lead: row.lead, task: row.task, member: row.member, state: row.state, scope: parse(row.scope), contracts: parse(row.contracts),
+  test: row.test, after: parse(row.after), brief: row.brief, start: parse(row.start), branch: row.branch, gate: parse(row.gate), gateFails: row.gate_fails,
+  merged: row.merged, note: row.note, createdAt: row.created_at, updatedAt: row.updated_at });
+export function putTask(db, { lead, task, member = null, state, scope = [], contracts = [], test = null, after = [], brief = null, start = null, branch = null, now = Date.now() }) {
+  if (!TASK_STATES.includes(state)) throw new Error(`Unknown task state ${state}`);
+  db.prepare(`INSERT INTO team_tasks (lead, task, member, state, scope, contracts, test, after, brief, start, branch, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(lead, task, member, state, JSON.stringify(scope), JSON.stringify(contracts), test, JSON.stringify(after), brief, json(start), branch, now, now);
+}
+export function getTask(db, lead, task) { return decodeTask(db.prepare("SELECT * FROM team_tasks WHERE lead = ? AND task = ?").get(lead, task)); }
+export function taskOfMember(db, member) { return decodeTask(db.prepare("SELECT * FROM team_tasks WHERE member = ?").get(member)); }
+export function tasksOf(db, lead) { return db.prepare("SELECT * FROM team_tasks WHERE lead = ? ORDER BY created_at, task").all(lead).map(decodeTask); }
+/** Change a task's fields; `from` (a state or list) makes it a compare-and-set. Returns whether a row changed. */
+export function updateTask(db, lead, task, fields, { from = null, now = Date.now() } = {}) {
+  const columns = { member: "member", state: "state", branch: "branch", gate: "gate", gateFails: "gate_fails", merged: "merged", note: "note" };
+  const sets = [], args = [];
+  for (const [key, value] of Object.entries(fields)) {
+    if (!columns[key]) throw new Error(`Unknown task field ${key}`);
+    if (key === "state" && !TASK_STATES.includes(value)) throw new Error(`Unknown task state ${value}`);
+    sets.push(`${columns[key]} = ?`);
+    args.push(key === "gate" ? json(value) : value);
+  }
+  const states = from === null ? null : [].concat(from);
+  return db.prepare(`UPDATE team_tasks SET ${sets.join(", ")}, updated_at = ? WHERE lead = ? AND task = ?${states ? ` AND state IN (${states.map(() => "?").join(",")})` : ""}`)
+    .run(...args, now, lead, task, ...(states ?? [])).changes > 0;
 }

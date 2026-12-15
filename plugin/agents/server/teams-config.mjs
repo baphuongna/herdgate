@@ -18,17 +18,26 @@ export const DEFAULTS = Object.freeze({
   critical_paths: [],
   test_commands: {},
   // Guard thresholds (02 §5).
-  guard: { max_hop: 3, max_queued: 20, rate_per_min: 6, unproven_minutes: 15, answer_minutes: 10, pingpong_max: 8, aging_minutes: 10, unlabeled_max: 3 },
+  guard: { max_hop: 3, max_queued: 20, rate_per_min: 6, unproven_minutes: 15, answer_minutes: 10, pingpong_max: 8, aging_minutes: 10, unlabeled_max: 3,
+    gate_fails_max: 3, blocked_minutes: 10 },
   // Pane caps (02 §10): Peers per Lead, and panes of the whole machine (every member counted).
   quotas: { peers_per_lead: 6, machine_panes: 12 },
   memory: { note_max: 3_000, lesson_max: 400 },
-  gc: { snapshot_days: 14, files_days: 30, cache_gb: 5 },
+  gc: { snapshot_days: 14, files_days: 30, cache_gb: 5, snapshot_min: 20 },
 });
 
 const object = x => x && typeof x === "object" && !Array.isArray(x);
 const sha256 = text => createHash("sha256").update(text).digest("hex");
 const clone = value => JSON.parse(JSON.stringify(value));
 const NUMBERS = { guard: [0, 10_000], quotas: [1, 64], memory: [1, 100_000], gc: [0, 10_000] };
+
+export const CHECKOUT_POLICIES = ["notify", "ff-if-clean"];
+/** The policy for a working tree that has `main` checked out: `notify` unless the owner chose otherwise for that path. */
+export function checkoutPolicy(config, path) {
+  const live = config?.live_checkouts;
+  if (object(live)) return live[path]?.policy ?? "notify";
+  return "notify";
+}
 
 /** A whole config: every key known, every value of its type; missing keys take their default. */
 export function validate(value) {
@@ -40,8 +49,18 @@ export function validate(value) {
     if (typeof value.enabled !== "boolean") throw new Error("teams.json: enabled is true or false");
     out.enabled = value.enabled;
   }
+  // live_checkouts: a list of paths (policy notify), or { "<path>": { "policy": "notify" | "ff-if-clean" } } (02 §7.5).
+  if (object(value.live_checkouts)) {
+    for (const [path, entry] of Object.entries(value.live_checkouts)) {
+      if (!isAbsolute(path) || path.length > 500) throw new Error("teams.json: live_checkouts are absolute paths");
+      if (!object(entry) || Object.keys(entry).some(k => k !== "policy") || (entry.policy !== undefined && !CHECKOUT_POLICIES.includes(entry.policy))) {
+        throw new Error(`teams.json: live_checkouts.<path> is { "policy": ${CHECKOUT_POLICIES.map(p => `"${p}"`).join(" | ")} }`);
+      }
+    }
+    out.live_checkouts = clone(value.live_checkouts);
+  }
   for (const key of ["live_checkouts", "critical_paths"]) {
-    if (value[key] === undefined) continue;
+    if (value[key] === undefined || (key === "live_checkouts" && object(value[key]))) continue;
     if (!Array.isArray(value[key]) || value[key].some(x => typeof x !== "string" || !x || x.length > 500)) throw new Error(`teams.json: ${key} is a list of strings`);
     if (key === "live_checkouts" && value[key].some(x => !isAbsolute(x))) throw new Error("teams.json: live_checkouts are absolute paths");
     out[key] = [...value[key]];

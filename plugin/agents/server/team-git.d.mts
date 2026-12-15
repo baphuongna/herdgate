@@ -1,0 +1,30 @@
+import type { DatabaseSync } from "node:sqlite";
+
+export interface GitOut { code: number; stdout: string; stderr: string }
+export declare const ZERO: RegExp;
+export declare const TEST_TIMEOUT_MS: number;
+export declare const TASK_NAME: RegExp;
+export declare const HOOK_NAMES: string[];
+export declare function cleanEnv(env?: Record<string, string | undefined>): Record<string, string>;
+export declare function git(cwd: string, args: string[], options?: { env?: Record<string, string>; input?: string | null; timeout?: number; maxBuffer?: number }): Promise<GitOut>;
+export declare function branchesOf(lead: string): { work: string; int: string; task: (task: string) => string };
+export declare function repoOf(cwd: string): Promise<{ top: string; common: string } | null>;
+export declare function commitOf(cwd: string, ref: string): Promise<string | null>;
+export declare function isAncestor(cwd: string, a: string, b: string): Promise<boolean>;
+export declare function casRef(cwd: string, ref: string, next: string, old: string | null, message?: string): Promise<boolean>;
+export declare function deleteRef(cwd: string, ref: string, old: string): Promise<boolean>;
+export declare function excludeHerdgate(common: string): boolean;
+export declare function prepareTeamRepo(cwd: string, lead: string, options?: { base?: string }): Promise<{ top: string; common: string; work: string; int: string; base: string; intCreated: boolean; workExists: boolean } | null>;
+export declare function writeHookDir(dir: string): string;
+export declare function installPeerHooks(worktree: string, options: { branch: string; hooksDir: string }): Promise<{ hooksDir: string; branch: string; orig: string }>;
+export declare function changedFiles(cwd: string, base: string, head: string): Promise<string[]>;
+export declare function trialMerge(cwd: string, ours: string, theirs: string): Promise<{ clean: boolean; tree: string; conflicts: string[] }>;
+export declare function commitTree(cwd: string, tree: string, parents: string[], message: string): Promise<string>;
+export declare function mergeCommit(cwd: string, target: string, source: string, message: string): Promise<{ old: string; commit: string | null; kind: "noop" | "ff" | "merge" | "conflict"; conflicts?: string[] }>;
+export declare function codeMerge(db: DatabaseSync, cwd: string, merge: { target: string; source: string; message: string; holder: string; write?: ((made: { old: string; commit: string; kind: string }) => Promise<unknown>) | null }): Promise<Record<string, any>>;
+export declare function testOnCommit(cwd: string, commit: string, command: string, options?: { timeout?: number }): Promise<{ command: string; exitCode: number | null; timedOut: boolean; tail: string; durationMs: number }>;
+export declare function checkoutsOf(cwd: string, branch: string): Promise<string[]>;
+export declare function cleanTree(path: string): Promise<boolean>;
+export declare function filesBetween(cwd: string, before: string, after: string): Promise<string[] | null>;
+export declare function fileIn(cwd: string, commit: string, path: string): Promise<boolean>;
+export declare function absolute(path: unknown): boolean;

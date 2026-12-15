@@ -9,7 +9,8 @@ import { OWNER, SYSTEM } from "./teams-config.mjs";
 export const COMMAND_CLASS = {
   config_get: "read", approvals: "read", messages: "read",
   ask: "mutate", answer: "mutate", inform: "mutate", alert: "mutate", steer: "mutate", control: "mutate", decision: "mutate", resolve: "mutate",
-  lead: "create", config_set: "privileged", approve: "confirm", reject: "confirm",
+  verdict: "mutate", integrate: "mutate", merge_main: "mutate", tasks: "read",
+  lead: "create", charter: "create", config_set: "privileged", approve: "confirm", reject: "confirm",
 };
 
 /**
@@ -49,7 +50,7 @@ export function authorize(actor, command) {
     if (actor.kind === "owner") return { decision: "ok" };
     if (agentPane(actor)) return { decision: "confirm" };
     // Depth (T7): a Lead never makes a Lead, a Peer never makes anyone. Never queued for approval.
-    return { decision: "refuse", reason: "depth: a Lead or Peer cannot create a Lead" };
+    return { decision: "refuse", reason: `depth: a Lead or Peer cannot ${command === "charter" ? "charter a workstream" : "create a Lead"}` };
   }
   // mutate
   if (actor.kind === "owner" || actor.kind === "lead" || actor.kind === "peer") return { decision: "ok" };
@@ -132,6 +133,13 @@ function pairTouches(a, b) {
   // Two globs: they can match one path when the literal part of one starts the other's.
   const pa = a.slice(0, a.search(WILD)), pb = b.slice(0, b.search(WILD));
   return pa.startsWith(pb) || pb.startsWith(pa);
+}
+
+/** Whether one path (relative to the repository) lies in a declared glob: a literal names a file or a directory. */
+export function pathMatches(glob, path) {
+  if (typeof glob !== "string" || typeof path !== "string") return false;
+  if (!WILD.test(glob)) { const dir = glob.replace(/\/$/, ""); return path === dir || path.startsWith(`${dir}/`); }
+  return globRegex(glob).test(path);
 }
 
 /** Whether two declared scopes (lists of path globs) may share a path. An empty scope shares nothing. */
