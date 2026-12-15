@@ -139,11 +139,14 @@ try {
     if (!button) throw new Error("no Reconnect button on the machine page");
     button.click();
   }, `[data-testid="${S.machineConnection}"]`);
-  await waitFor(async () => (await attempts()).length >= 2, "the attempts ring fills after a Reconnect", 15000);
-  const after = await attempts();
+  // The link's own words, in its own order (a connecting or idle step may come first), then online, then the first snapshot ready.
+  const after = await waitFor(async () => {
+    const ring = await attempts();
+    const online = ring.some((line) => /\bconnect\b/.test(line) && /online/i.test(line));
+    const ready = ring.some((line) => /\bsnapshot\b/.test(line) && /ready/i.test(line));
+    return online && ready ? ring : null;
+  }, "the attempts ring holds a connect ending online and a snapshot ending ready after a Reconnect", 20000);
   assert.ok(after.length > before.length, `the ring grew: ${before.length} → ${after.length}`);
-  assert.ok(after.some((line) => /\bconnect\b/.test(line) && /online/i.test(line)), `a connect attempt ended online: ${JSON.stringify(after)}`);
-  assert.ok(after.some((line) => /\bsnapshot\b/.test(line) && /ready/i.test(line)), `a snapshot attempt ended ready: ${JSON.stringify(after)}`);
   await page.navigate(`${app.url}/#settings/machines`);
   await page.eval((sel) => document.querySelector(sel)?.click(), `[data-testid="${S.machineRow}"]`);
   await page.until((sel) => document.querySelectorAll(`${sel} li`).length >= after.length, "the ring survives a reopen", 5000, `[data-testid="${S.machineAttempts}"]`);
