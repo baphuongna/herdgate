@@ -29,6 +29,24 @@ export function getPref<T extends PrefValue>(key: string, fallback: T): T {
   }
 }
 
+/**
+ * The stored value of `key`, or null when nothing is stored (or it cannot be read). Settings search asks this rather
+ * than `getPref`: a result states what is set, never a default the reader has not chosen.
+ */
+export function readPref(key: string): PrefValue | null {
+  const box = storage();
+  if (!box) return null;
+  try {
+    const raw = box.getItem(PREFIX + key);
+    if (raw === null) return null;
+    const value: unknown = JSON.parse(raw);
+    if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") return value;
+    return Array.isArray(value) ? (value.filter((item) => typeof item === "string") as string[]) : null;
+  } catch {
+    return null;
+  }
+}
+
 export function setPref<T extends PrefValue>(key: string, value: T): void {
   const box = storage();
   if (!box) return;
