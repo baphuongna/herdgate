@@ -21,7 +21,7 @@ export function SettingsScreen() {
   const [section, setSection] = useState<SettingsSection>("appearance");
   const [query, setQuery] = useState("");
   const [target, setTarget] = useState<SettingRevealRequest | null>(null);
-  useSettingReveal(target);
+  useSettingReveal(target, `[data-testid="${TESTID.settings.screen}"]`);
 
   return (
     <div

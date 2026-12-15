@@ -1,4 +1,4 @@
-// Ticket 09: the Git and Files pane tools and the Settings layer, 22 jobs, FAKE tui backend over the real /ws and the real
+// Ticket 09: the Git and Files pane tools and the Settings layer, 26 jobs, FAKE tui backend over the real /ws and the real
 // adapter bridge (the fake answers git.* and fs.* from an in-memory repo; the real git/fs adapters have their own unit tests).
 // Run: FIREFOX_BIN=... node test/ui/tools-firefox.mjs  (or `npm run verify -- --only tools`)
 //  Git (6):   G1 per-file stat staged vs unstaged, G2 branches and worktrees (a switch shows), G3 inline diff,
@@ -6,7 +6,8 @@
 //             G6 each failure names its cause.
 //  Files (6): F1 browse/filter/sort, F2 open and read, F3 breadcrumb and back, F4 copy path, F5 edit + Ctrl+S, unsaved marker,
 //             a lost race says so, nothing written on cancel, F6 a new file is refused when empty, invalid or taken.
-//  Settings (11): S1 search, S2 theme without a flash (first frame with light stored), S3 legacy #settings/<section>,
+//  Settings (12): S1 search, S1b learn-09 a query names a row and `?setting=` lands on it, S2 theme without a flash
+//             (first frame with light stored), S3 legacy #settings/<section>,
 //             S4 language, S5 persistence across reload, S6 About shows the build version, S7 terminal options,
 //             S7b learn-01 Send shortcut (Ctrl+Enter) → the /w chat field, S8 notifications and quiet hours,
 //             S9 machines + keyboard + replies, S10 data export/import/reset + diagnostics, S10b learn-02 reset clears drafts.
@@ -456,6 +457,40 @@ try {
     await delay(250);
   };
   const closeSettings = async () => { await page.eval(() => { history.replaceState(null, "", location.pathname + location.search); window.dispatchEvent(new HashChangeEvent("hashchange")); }); await delay(300); };
+
+  await job("S1b learn-09: a query names a row, a pick lands on it lit and focused, and a ?setting= link lands the same way", async () => {
+    // What a revealed row looks like from the page: the row itself, in the viewport, with the reader's control focused.
+    const reveal = (sel) => page.eval((s) => {
+      const el = document.querySelector(s);
+      if (!el) return null;
+      const box = el.getBoundingClientRect();
+      const control = el.querySelector('input, select, textarea, button, [role="radio"], a[href]');
+      return { setting: el.dataset.settingId, inView: box.top >= 0 && box.bottom <= window.innerHeight, focused: !!control && document.activeElement === control };
+    }, sel);
+    await page.navigate(`${app.url}/settings`);
+    await page.until((sel) => !!document.querySelector(sel), "settings page", 10000, id(S.screen));
+    await fill(page, id(S.search), "zzzzzz");
+    await waitText(page, /0 settings/, "a query that names no row says so");
+    assert.equal(await count(page, id(S.result)), 0, "no result rows");
+    assert.equal(await count(page, id(S.section)), 0, "and the sections are gone while the field holds a query (L6)");
+    await fill(page, id(S.search), "font");
+    await page.until((sel) => document.querySelectorAll(sel).length > 0, "results", 3000, id(S.result));
+    assert.equal(await page.eval((sel) => document.querySelector(sel).dataset.settingId, id(S.result)), "terminal.fontSize", "\"font\" names the font-size row first, not only its section");
+    await page.click(id(S.result));
+    await delay(700); // the reveal scrolls smoothly (harness law), and the flash lasts 2 s
+    assert.deepEqual(await reveal(id(S.highlight)), { setting: "terminal.fontSize", inView: true, focused: true }, "the picked row is in view, lit and focused");
+    await delay(2200);
+    assert.equal(await count(page, id(S.highlight)), 0, "the flash ends after 2 s");
+    assert.equal(await page.eval((sel) => document.querySelector(sel)?.dataset.settingId, `[data-setting-id="terminal.fontSize"]`), "terminal.fontSize", "and the row stays where it was");
+    // The same landing, written as the link a shortcut or an error would carry.
+    await page.eval(() => { location.hash = "#settings/terminal?setting=terminal.lineHeight"; });
+    await page.until((sel) => !!document.querySelector(sel), "settings layer", 6000, id(S.layer));
+    await delay(700);
+    assert.deepEqual(await reveal(id(S.highlight)), { setting: "terminal.lineHeight", inView: true, focused: true }, "the deep-linked row is in view, lit and focused");
+    await closeSettings();
+    await page.navigate(`${app.url}/`);
+    await page.until(() => !!document.querySelector('[data-testid="workbench-pane"]'), "the workbench pane", 15000);
+  });
 
   await job("S3 legacy #settings/<section> opens the section it was folded into", async () => {
     for (const [hash, section] of [["#settings/language", "appearance"], ["#settings/keybar", "shortcuts"], ["#settings/devices", "machines"], ["#settings/setup", "about"], ["#settings/terminal", "terminal"]]) {

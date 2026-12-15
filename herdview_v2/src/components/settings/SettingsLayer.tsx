@@ -64,7 +64,7 @@ function useSettingsLayer() {
 export function SettingsLayer() {
   const { t } = useT();
   const { open, section, query, setQuery, target, setTarget, choose, close } = useSettingsLayer();
-  useSettingReveal(target);
+  useSettingReveal(target, `[data-testid="${TESTID.settings.layer}"]`);
   return (
     <Dialog
       open={open}

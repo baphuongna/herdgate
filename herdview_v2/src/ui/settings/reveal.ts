@@ -27,10 +27,14 @@ export function revealSetting(id: string): SettingRevealRequest {
   return { id, at: Date.now() };
 }
 
-export function useSettingReveal(target: SettingRevealRequest | null): void {
+/**
+ * Reveal `target` inside `within` — the page and the layer both draw the same rows, and with the layer open over the page
+ * the reader's row is the one inside the layer. Scoping by the surface's own testid is what keeps the light on it.
+ */
+export function useSettingReveal(target: SettingRevealRequest | null, within: string): void {
   useEffect(() => {
     if (!target) return;
-    const row = document.querySelector<HTMLElement>(`[data-setting-id="${CSS.escape(target.id)}"]`);
+    const row = document.querySelector<HTMLElement>(within)?.querySelector<HTMLElement>(`[data-setting-id="${CSS.escape(target.id)}"]`);
     if (!row) return;
     row.scrollIntoView({ block: "center", behavior: jumpBehavior(reducedMotion()) });
     row.querySelector<HTMLElement>(CONTROL)?.focus({ preventScroll: true });
@@ -47,5 +51,5 @@ export function useSettingReveal(target: SettingRevealRequest | null): void {
       clearTimeout(timer);
       restore();
     };
-  }, [target]);
+  }, [target, within]);
 }
