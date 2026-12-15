@@ -230,7 +230,7 @@ export interface StartedApp {
  * `createBridge`'s `handler` option and `server/` + `adapter/` arrive with ticket 02; the imports are
  * dynamic so the fakes above load without them.
  */
-export async function startApp({ fixture = "fake", dir, seed, seedTui, scope = "act", credentials }: { fixture?: "fake"; dir?: string; credentials?: import("../server/device-store.ts").DeviceStore; seed?: (backend: FakeBackend) => void; seedTui?: (backend: FakeBackend) => void; scope?: "act" | "read" } = {}): Promise<StartedApp> {
+export async function startApp({ fixture = "fake", dir, seed, seedTui, scope = "act", credentials, port: listenPort = 0 }: { fixture?: "fake"; dir?: string; credentials?: import("../server/device-store.ts").DeviceStore; seed?: (backend: FakeBackend) => void; seedTui?: (backend: FakeBackend) => void; scope?: "act" | "read"; /** A fixed port (a screenshot run); 0 picks a free one. */ port?: number } = {}): Promise<StartedApp> {
   if (fixture !== "fake") throw new Error(`startApp: fixture "${fixture}" is not wired yet (real fixtures come with ticket 07)`);
   const root = dir ?? fileURLToPath(new URL("../", import.meta.url));
   const [{ createApp }, { HerdviewCore }, { createBridge }] = await Promise.all([
@@ -254,7 +254,7 @@ export async function startApp({ fixture = "fake", dir, seed, seedTui, scope = "
     loopback: true,
     ...(credentials ? { credentials } : {}),
   });
-  bridge.server.listen(0, "127.0.0.1");
+  bridge.server.listen(listenPort, "127.0.0.1");
   await once(bridge.server, "listening");
   const { port } = bridge.server.address() as AddressInfo;
   return {
