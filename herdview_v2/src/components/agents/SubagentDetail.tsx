@@ -189,8 +189,11 @@ function DetailFolds({ worker, workerIds, requestId, fold, setFold, canAct, onCh
           options={[
             { value: "evidence", label: t("ux.evidence.tabs.evidence") },
             { value: "timeline", label: t("ux.evidence.tabs.timeline") },
-            { value: "handoffs", label: t("ux.delegate.lanes") },
-            { value: "results", label: t("agents7.results.title") },
+            // Short tab words of the fold's own: five tabs share one narrow column, and the long titles of the
+            // Handoffs screen and the Results fold ("Handoffs by current holder", "Answers waiting for you") made
+            // the strip scroll with its first tabs off-screen.
+            { value: "handoffs", label: t("ux.evidence.tabs.handoffs") },
+            { value: "results", label: t("ux.evidence.tabs.results") },
             { value: "usage", label: t("ux.usage.title") },
           ]}
         />

@@ -1815,6 +1815,8 @@ const EN = {
   "shell.new.branch": "Branch",
   "shell.new.baseBranch": "Base branch (optional)",
   "ux.evidence.tabs.timeline": "Timeline",
+  "ux.evidence.tabs.handoffs": "Handoffs",
+  "ux.evidence.tabs.results": "Results",
   "ux.evidence.timeline.empty": "No trace events recorded for this request yet.",
   "ux.evidence.timeline.inFlight": "Request is still in flight; events will appear as turns settle.",
   "ux.evidence.timeline.noSource": "Trace unavailable ({reason}).",

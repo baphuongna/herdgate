@@ -1768,6 +1768,8 @@ export const VI = {
   "shell.new.branch": "Nhánh",
   "shell.new.baseBranch": "Nhánh gốc (tuỳ chọn)",
   "ux.evidence.tabs.timeline": "Dòng thời gian",
+  "ux.evidence.tabs.handoffs": "Bàn giao",
+  "ux.evidence.tabs.results": "Kết quả",
   "ux.evidence.timeline.empty": "Chưa có mốc chạy nào cho request này.",
   "ux.evidence.timeline.inFlight": "Request đang chạy; mốc sẽ hiện khi lượt hoàn tất.",
   "ux.evidence.timeline.noSource": "Không đọc được trace ({reason}).",
