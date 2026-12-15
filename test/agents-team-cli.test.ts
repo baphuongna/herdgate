@@ -4,6 +4,7 @@
 // against an in-memory Herdr (no real pane, no real Pi), with the caller's identity injected as the
 // actor that `callerOf` + `actorOf` would produce.
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -14,6 +15,11 @@ import { DEFAULTS, loadTeams, OWNER, saveTeams } from "../plugin/agents/server/t
 import { actorOf, type Actor } from "../plugin/agents/server/team.mjs";
 import { teamCommand, teamStart } from "../plugin/agents/server/team-cli.mjs";
 import { sessionDir } from "../plugin/agents/server/transcript.mjs";
+import { createCharter } from "../plugin/agents/server/charter.mjs";
+import { runOnce } from "../plugin/agents/server/runner.mjs";
+import { charterOfTeam, getTask } from "../plugin/agents/server/tables.mjs";
+
+const charterOf = (scope: string, extra = "") => `---\ngoal: the workstream's goal\nscope: [${scope}]\nout_of_scope: everything else\ndone_when: [it works]\ntest: unit\n${extra}---\nNotes of the owner.\n`;
 
 type Json = Record<string, any>;
 const controlModule = "../plugin/agents/server/control.mjs";
@@ -66,6 +72,22 @@ function fakeHerdr(cwd: string) {
         if (!pane) throw fail("pane_not_found");
         return { process_info: { pane_id: pane.pane_id, shell_pid: 101, foreground_process_group_id: 101, foreground_processes: [{ pid: 101 }] } };
       }
+      if (group === "worktree" && op === "create") {
+        // A real linked worktree (git worktree add -b), outside the repository's own tree.
+        const id = ++s.seq;
+        const source = option("--cwd");
+        const branch = option("--branch");
+        const path = join(s.worktrees ?? cwd, `wt-${id}`);
+        const made = spawnSync("git", ["-C", source, "worktree", "add", "-q", "-b", branch, path, option("--base")], { encoding: "utf8", env: gitEnv() });
+        if (made.status !== 0) throw fail("worktree_failed");
+        const repoKey = spawnSync("git", ["-C", path, "rev-parse", "--path-format=absolute", "--git-common-dir"], { encoding: "utf8", env: gitEnv() }).stdout.trim();
+        const ws = `w${id + 100}`;
+        const workspace = { workspace_id: ws, label: branch, worktree: { repo_key: repoKey, checkout_path: path, is_linked_worktree: true } };
+        const pane = { pane_id: `${ws}:p${id}`, terminal_id: `term_${id}`, workspace_id: ws, tab_id: `${ws}:t1`, cwd: path, rect: { ...AREA }, agent_status: "unknown", focused: false };
+        s.workspaces.push(workspace);
+        s.panes.push(pane);
+        return { already_open: false, workspace, tab: { workspace_id: ws, tab_id: pane.tab_id }, root_pane: pane, worktree: { path, branch, is_linked_worktree: true } };
+      }
       if (group === "pane" && op === "rename") return { type: "ok" };
       if (group === "pane" && op === "close") {
         s.panes = s.panes.filter((p: Json) => p.pane_id !== target);
@@ -92,7 +114,26 @@ function fakeHerdr(cwd: string) {
   return herdr;
 }
 
-function world(t: TestContext, { enabled = true, config = {} as Json } = {}) {
+const gitEnv = () => Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_/.test(key))) as Record<string, string>;
+const ID = ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"];
+function git(cwd: string, ...args: string[]) {
+  const r = spawnSync("git", [...ID, ...args], { cwd, encoding: "utf8", env: gitEnv() });
+  return { code: r.status, out: r.stdout.trim(), err: r.stderr };
+}
+function okGit(cwd: string, ...args: string[]) {
+  const r = git(cwd, ...args);
+  assert.equal(r.code, 0, `git ${args.join(" ")}: ${r.err}`);
+  return r.out;
+}
+function commitIn(cwd: string, path: string, text: string) {
+  mkdirSync(join(cwd, path, ".."), { recursive: true });
+  writeFileSync(join(cwd, path), text);
+  okGit(cwd, "add", "--", path);
+  okGit(cwd, "commit", "-qm", `edit ${path}`);
+  return okGit(cwd, "rev-parse", "HEAD");
+}
+
+function world(t: TestContext, { enabled = true, config = {} as Json, repo = false } = {}) {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), "hg-team-cli-")));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const state = join(dir, "state");
@@ -100,15 +141,30 @@ function world(t: TestContext, { enabled = true, config = {} as Json } = {}) {
   mkdirSync(join(dir, "config"));
   const store = new Store(databasePath(state));
   t.after(() => { try { store.close(); } catch { /* closed */ } });
-  if (enabled) saveTeams(store.db, state, { ...DEFAULTS, ...config, enabled: true });
-  const herdr = fakeHerdr(dir);
+  if (enabled) saveTeams(store.db, state, { ...DEFAULTS, test_commands: { unit: "true" }, ...config, enabled: true });
+  // Part (b): a Lead starts from its workstream's charter; these tests' Leads (auth, a) have one each.
+  if (enabled) for (const [team, scope] of [["auth", "src/**"], ["a", "lib/**"]]) createCharter(store.db, { team, text: charterOf(scope), config: loadTeams(store.db, state).config, by: OWNER });
+  // With `repo`, the owner's pane is in the main checkout of a real repository on main.
+  const main = join(dir, "repo");
+  if (repo) {
+    mkdirSync(join(main, "src"), { recursive: true });
+    okGit(main, "init", "-q", "-b", "main");
+    writeFileSync(join(main, "README"), "hello\n");
+    writeFileSync(join(main, "src", "a.txt"), "a\n");
+    okGit(main, "add", "-A");
+    okGit(main, "commit", "-qm", "init");
+  }
+  const herdr = fakeHerdr(repo ? main : dir);
+  herdr.s.worktrees = dir;
   const dirs = { state, config: join(dir, "config") };
   const owner: Actor = { kind: "owner", id: OWNER };
-  const ownerControl = controller(herdr, store, dirs, { pane: "w1:p1", workspace: "w1", terminal: "term_owner", tab: "w1:t1" }, { scope: "term_owner" });
+  // The system runner, inline: a gate raised by a CANDIDATE runs before the pass returns.
+  const runner = () => runOnce(store.db, { state, holder: "test-runner" });
+  const ownerControl = controller(herdr, store, dirs, { pane: "w1:p1", workspace: "w1", terminal: "term_owner", tab: "w1:t1" }, { scope: "term_owner", runner });
   /** The controller as the CLI builds it in `worker`'s own pane. */
   const controlIn = (workerId: string) => {
     const w = store.get(workerId).worker;
-    return controller(herdr, store, dirs, { pane: w.paneId, workspace: w.workspaceId, terminal: w.terminalId, tab: w.tabId }, { scope: w.terminalId });
+    return controller(herdr, store, dirs, { pane: w.paneId, workspace: w.workspaceId, terminal: w.terminalId, tab: w.tabId }, { scope: w.terminalId, runner });
   };
   const run = (actor: Actor, command: string, positionals: string[], options: Json = {}, extra: Json = {}) =>
     teamCommand(command, positionals, options, { db: store.db, state, actor, control: extra.control ?? ownerControl, waitMs: 0, ...extra });
@@ -128,7 +184,7 @@ function world(t: TestContext, { enabled = true, config = {} as Json } = {}) {
     const agent = herdr.s.agents.find((a: Json) => a.name === w.name);
     Object.assign(agent, { agent_status: "idle", state_change_seq: agent.state_change_seq + 1, completion_seq: agent.state_change_seq + 1 });
   };
-  return { dir, state, store, db: store.db, herdr, dirs, owner, ownerControl, controlIn, run, actor, prompts, answer };
+  return { dir, main, state, store, db: store.db, herdr, dirs, owner, ownerControl, controlIn, run, actor, prompts, answer };
 }
 
 /** A Lead `auth` started by the owner, and `count` handoff Peers it started. */
@@ -295,6 +351,7 @@ test("the Lead's own results go to the owner, who reads them with messages (that
   assert.equal(asked.ok, true, asked.output);
   await w.ownerControl.reconcile();
   assert.match(w.prompts("hg-lead-auth")[0], /You are a herdgate team Lead/, "the first turn carries the Lead's instructions");
+  assert.match(w.prompts("hg-lead-auth")[0], /Charter of your workstream:\n[^]*Goal: the workstream's goal[^]*Test: unit/, "and its charter");
   w.answer(leadId, "FINDINGS: plan is X");
   await w.ownerControl.reconcile();
   const inbox = await w.run(w.owner, "messages", []);
@@ -405,4 +462,187 @@ test("teams off: a start from any caller is the legacy start, unchanged", async 
   assert.equal(started.ok, true, JSON.stringify(started.workers));
   assert.equal(w.db.prepare("SELECT COUNT(*) AS n FROM team_members").get()!.n, 1);
   assert.equal(w.store.get(started.workers[0].id).worker.keep, undefined);
+});
+
+// ---------------- part (b): a team in git (03 §4, 02 §7) ----------------
+
+test("charter: the owner stores it (refused when incomplete); a Lead or Peer cannot; a Lead without a charter does not start", async t => {
+  const w = world(t);
+  const refused = await w.run(w.owner, "charter", ["---\ngoal: g\nscope: [x/**]\n---\n"], { name: "pay" });
+  assert.match(refused.output ?? "", /missing out_of_scope, done_when, test/);
+  const made = await w.run(w.owner, "charter", [charterOf("pay/**")], { name: "pay" });
+  assert.equal(made.ok, true, made.output);
+  assert.match(made.output, /^charter hc-pay-[0-9a-f]{8} for pay/);
+  const { leadId } = await team(w, 0);
+  assert.match((await w.run(w.actor(leadId), "charter", [charterOf("q/**")], { name: "q" })).output, /depth: a Lead or Peer cannot charter a workstream/);
+  await assert.rejects(() => w.run(w.owner, "lead", [], { name: "nocharter" }), /No charter for nocharter/);
+  await assert.rejects(() => w.run(w.owner, "lead", [], { name: "pay", charter: "hc-pay-00000000" }), /The charter of pay is hc-pay-/);
+});
+
+test("a Lead in a repository: its own worktree on team/<lead>/work, int from main checked out nowhere, the main checkout untouched", async t => {
+  const w = world(t, { repo: true });
+  const started = await w.run(w.owner, "lead", [], { name: "auth" });
+  assert.equal(started.ok, true, started.output);
+  const lead = w.store.get(started.workers[0].id).worker;
+  assert.equal(lead.worktree.branch, "team/auth/work");
+  assert.equal(okGit(lead.worktree.path, "symbolic-ref", "--short", "HEAD"), "team/auth/work");
+  assert.equal(okGit(w.main, "rev-parse", "team/auth/int"), okGit(w.main, "rev-parse", "main"));
+  assert.equal(okGit(w.main, "symbolic-ref", "--short", "HEAD"), "main");
+  assert.equal(okGit(w.main, "status", "--porcelain"), "");
+  assert.match(readFileSync(join(w.main, ".git", "info", "exclude"), "utf8"), /^\.herdgate\/$/m);
+  const member = getMember(w.db, lead.id)!;
+  assert.deepEqual([member.repo, member.branch], [w.main, "team/auth/work"]);
+  const refs = (w.db.prepare("SELECT ref FROM artifacts WHERE kind = 'branch' AND member = ?").all(lead.id) as Json[]).map(r => r.ref).sort();
+  assert.deepEqual(refs, [`${w.main}#refs/heads/team/auth/int`, `${w.main}#refs/heads/team/auth/work`]);
+});
+
+/** A Lead `auth` in a repository, and a helper to start its Peers' tasks. */
+async function gitTeam(t: TestContext, config: Json = {}) {
+  const w = world(t, { repo: true, config: { test_commands: { unit: "test -f README && ! grep -rq broken src" }, ...config } });
+  const lead = await w.run(w.owner, "lead", [], { name: "auth" });
+  assert.equal(lead.ok, true, lead.output);
+  const leadId = lead.workers[0].id as string;
+  const task = (name: string, scope: string[], extra: Json = {}) => w.controlIn(leadId).start("handoff", extra.brief ?? `do ${name}`,
+    { team: teamStart(w.actor(leadId), loadTeams(w.db, w.state).config, { scope, task: name, ...extra }) });
+  return { w, leadId, task };
+}
+
+test("a Peer's task: branch team/<lead>/t/<task> from int, hooks bound to its worktree, a brief built by code; scope and --after checked", async t => {
+  const { w, leadId, task } = await gitTeam(t);
+  const started = await task("t-1", ["src/x/**"], { contracts: ["src/a.txt"] });
+  assert.equal(started.ok, true, JSON.stringify(started));
+  const peer = w.store.get(started.workers[0].id).worker;
+  assert.equal(peer.worktree.branch, "team/auth/t/t-1");
+  assert.equal(okGit(peer.worktree.path, "rev-parse", "HEAD"), okGit(w.main, "rev-parse", "team/auth/int"));
+  assert.equal(okGit(peer.worktree.path, "config", "--worktree", "--get", "core.hooksPath"), join(w.state, "git-hooks", "peer"));
+  assert.match(git(peer.worktree.path, "branch", "sneaky").err, /herdgate: refused/);
+  assert.equal(git(w.main, "branch", "owner-ok").code, 0, "the main checkout keeps its own rules");
+  const brief = w.prompts(peer.name)[0];
+  for (const part of ["Task t-1 (team auth)", "src/x/**", "Contracts (read, never change):", "src/a.txt", "Test: unit", "do t-1"]) assert.ok(brief.includes(part), part);
+  const row = getTask(w.db, leadId, "t-1")!;
+  assert.deepEqual([row.state, row.member, row.branch], ["running", peer.id, "team/auth/t/t-1"]);
+  await assert.rejects(() => task("t-2", ["src/**"]), /overlaps task t-1/);
+  await assert.rejects(() => task("t-2", ["lib/**"]), /not inside the charter's scope/);
+  await assert.rejects(() => task("t-1", ["src/y/**"]), /Task t-1 already exists/);
+  await assert.rejects(() => task("t-2", []), /--scope/);
+  await assert.rejects(() => task("t-2", ["src/y/**"], { test: "e2e" }), /not a name in teams.json test_commands/);
+  await assert.rejects(() => task("t-2", ["src/y/**"], { after: ["t-9"] }), /names no task of yours: t-9/);
+  const waiting = await task("t-2", ["src/y/**"], { after: ["t-1"] });
+  assert.deepEqual([waiting.ok, waiting.waiting, waiting.workers.length], [true, true, 0]);
+  assert.equal(getTask(w.db, leadId, "t-2")!.state, "waiting");
+});
+
+test("CANDIDATE → gate (system runner) → the Lead hears it passed → verdict accept merges into int, retires the Peer, starts the task waiting on it", async t => {
+  const { w, leadId, task } = await gitTeam(t);
+  const first = await task("t-1", ["src/x/**"]);
+  const peerId = first.workers[0].id as string;
+  const peer = w.store.get(peerId).worker;
+  await task("t-2", ["src/y/**"], { after: ["t-1"], brief: "build on t-1" });
+  // A failing CANDIDATE: no commit. The gate steers the reason back to the Peer.
+  w.answer(peerId, "CANDIDATE: done");
+  await w.ownerControl.reconcile();
+  assert.match(getTask(w.db, leadId, "t-1")!.gate.reasons[0], /commits: team\/auth\/t\/t-1 has no commit/);
+  await w.ownerControl.reconcile();
+  assert.match(w.prompts(peer.name).at(-1)!, /The gate refused your CANDIDATE for task t-1 \(1\/3 in a row\)/);
+  // Committed: the next CANDIDATE passes.
+  const head = commitIn(peer.worktree.path, "src/x/f.txt", "x\n");
+  w.answer(peerId, "CANDIDATE: commit on my branch");
+  await w.ownerControl.reconcile();
+  assert.equal(getTask(w.db, leadId, "t-1")!.state, "passed");
+  const inform = (w.db.prepare("SELECT msg_id FROM messages WHERE to_member = ? AND from_member = 'system' AND kind = 'inform'").all(leadId) as Json[]).map(r => getMessage(w.db, r.msg_id)!);
+  assert.match(String(inform.at(-1)!.body), /Task t-1 .* passed the gate/);
+  // A Peer, or another Lead, cannot accept it.
+  assert.match((await w.run(w.actor(peerId), "verdict", [peerId.slice(0, 8), "accept"])).output, /only the member's own Lead/);
+  const accepted = await w.run(w.actor(leadId), "verdict", [peerId.slice(0, 8), "accept"]);
+  assert.equal(accepted.ok, true, accepted.output);
+  assert.equal(okGit(w.main, "rev-parse", "team/auth/int"), head, "fast-forwarded by code");
+  assert.equal(okGit(w.main, "symbolic-ref", "--short", "HEAD"), "main");
+  assert.equal(getTask(w.db, leadId, "t-1")!.state, "accepted");
+  assert.equal(getMember(w.db, peerId)!.state, "retired");
+  assert.equal(w.store.get(peerId).worker.status, "closed");
+  assert.equal(existsSync(peer.worktree.path), false, "its checkout is gone, after a snapshot");
+  assert.ok(okGit(w.main, "for-each-ref", `refs/herdgate/snap/${peerId}/`), "the snapshot stays");
+  // t-2 started from the new int.
+  assert.deepEqual(accepted.released.map((r: Json) => [r.task, r.ok]), [["t-2", true]]);
+  const second = getTask(w.db, leadId, "t-2")!;
+  assert.equal(second.state, "running");
+  const next = w.store.get(second.member!).worker;
+  assert.equal(okGit(next.worktree.path, "rev-parse", "HEAD"), head);
+  assert.match(w.prompts(next.name)[0], /Started after: t-1[^]*build on t-1/);
+  // Reject keeps the work in a snapshot and retires; a reason is required.
+  assert.match((await w.run(w.actor(leadId), "verdict", [second.member!.slice(0, 8), "reject"])).output, /Give the reason/);
+  commitIn(next.worktree.path, "src/y/g.txt", "y\n");
+  const rejected = await w.run(w.actor(leadId), "verdict", [second.member!.slice(0, 8), "reject"], { reason: "wrong approach" });
+  assert.equal(rejected.ok, true, rejected.output);
+  assert.deepEqual([getTask(w.db, leadId, "t-2")!.state, getTask(w.db, leadId, "t-2")!.note], ["rejected", "rejected: wrong approach"]);
+  assert.ok(okGit(w.main, "rev-parse", "team/auth/t/t-2"), "a rejected branch stays until gc");
+});
+
+test("accept before the gate is refused; --override merges, is logged and reported to the owner", async t => {
+  const { w, leadId, task } = await gitTeam(t);
+  const started = await task("t-1", ["src/x/**"]);
+  const peerId = started.workers[0].id as string;
+  commitIn(w.store.get(peerId).worker.worktree.path, "src/x/f.txt", "broken\n");
+  const early = await w.run(w.actor(leadId), "verdict", [peerId.slice(0, 8), "accept"]);
+  assert.match(early.output, /accept refused: task t-1 has not passed the gate/);
+  const forced = await w.run(w.actor(leadId), "verdict", [peerId.slice(0, 8), "accept"], { override: "flaky test, checked by hand" });
+  assert.equal(forced.ok, true, forced.output);
+  assert.equal(getTask(w.db, leadId, "t-1")!.state, "accepted");
+  const alerts = (w.db.prepare("SELECT msg_id FROM messages WHERE to_member = 'owner' AND kind = 'alert'").all() as Json[]).map(r => getMessage(w.db, r.msg_id)!);
+  assert.match(String(alerts.at(-1)!.body), /accepted task t-1 over its gate: flaky test, checked by hand/);
+  assert.equal(w.db.prepare("SELECT COUNT(*) AS n FROM events WHERE kind = 'override'").get()!.n, 1);
+});
+
+test("integrate, the workstream verdict and merge-main: refused before acceptance, then held for the owner while main is checked out", async t => {
+  const { w, leadId } = await gitTeam(t);
+  const leadPath = w.store.get(leadId).worker.worktree.path;
+  commitIn(leadPath, "src/lead.txt", "lead\n");
+  const integrated = await w.run(w.actor(leadId), "integrate", []);
+  assert.equal(integrated.ok, true, integrated.output);
+  assert.equal(okGit(w.main, "rev-parse", "team/auth/int"), okGit(w.main, "rev-parse", "team/auth/work"));
+  assert.match((await w.run(w.actor(leadId), "merge-main", [], { evidence: ["src/lead.txt"] })).output, /waits for the owner to accept workstream auth/);
+  const gate = await w.run(w.owner, "verdict", ["auth", "accept"]);
+  assert.match(gate.output, /done_when: name the evidence/);
+  const accepted = await w.run(w.owner, "verdict", ["auth", "accept"], { evidence: ["src/lead.txt"] });
+  assert.equal(accepted.ok, true, accepted.output);
+  assert.equal(charterOfTeam(w.db, "auth")!.state, "accepted");
+  const before = okGit(w.main, "rev-parse", "main");
+  const merged = await w.run(w.actor(leadId), "merge-main", [], { evidence: ["src/lead.txt"] });
+  assert.equal(merged.ok, true, merged.output);
+  assert.match(merged.output, /waits for the owner/);
+  assert.equal(okGit(w.main, "rev-parse", "main"), before, "the production checkout's branch did not move");
+  assert.equal(existsSync(join(w.main, "src", "lead.txt")), false);
+  const told = (w.db.prepare("SELECT msg_id FROM messages WHERE to_member = 'owner' ORDER BY created_at").all() as Json[]).map(r => getMessage(w.db, r.msg_id)!).at(-1)!;
+  assert.match(String(told.body), /merge --ff-only/);
+});
+
+test("a Peer that edits files while answering a question, or outside its scope, is reported to its Lead; the edits stay", async t => {
+  const { w, leadId, task } = await gitTeam(t);
+  const started = await task("t-1", ["src/x/**"]);
+  const peerId = started.workers[0].id as string;
+  const path = w.store.get(peerId).worker.worktree.path;
+  w.answer(peerId, "FINDINGS: read");
+  await w.ownerControl.reconcile();
+  const asked = await w.run(w.actor(leadId), "ask", [peerId.slice(0, 8), "which file?"], { "no-wait": true });
+  assert.equal(asked.ok, true, asked.output);
+  await w.ownerControl.reconcile();
+  assert.match(w.prompts(w.store.get(peerId).worker.name).at(-1)!, /which file\?/);
+  writeFileSync(join(path, "README"), "changed while answering\n");
+  w.answer(peerId, "FINDINGS: src/x/f.txt");
+  await w.ownerControl.reconcile();
+  const alerts = (w.db.prepare("SELECT msg_id FROM messages WHERE to_member = ? AND kind = 'alert'").all(leadId) as Json[]).map(r => String(getMessage(w.db, r.msg_id)!.body));
+  assert.ok(alerts.some(body => /changed files while answering a question .*README/.test(body)), alerts.join("\n"));
+  assert.ok(alerts.some(body => /outside its scope src\/x\/\*\*: README/.test(body)), alerts.join("\n"));
+  assert.equal(readFileSync(join(path, "README"), "utf8"), "changed while answering\n", "not undone");
+});
+
+test("teams off: verdict is the legacy verdict, and no charter, task or branch command runs", async t => {
+  const w = world(t, { enabled: false });
+  const actor = w.owner;
+  const { isTeamVerdict } = await import("../plugin/agents/server/team-cli.mjs");
+  putMember(w.db, { member: "l1aa0000-0000", role: "lead", team: "t", name: "t" });
+  assert.equal(isTeamVerdict(w.db, actor, loadTeams(w.db, w.state).config, ["t", "accept"]), false);
+  for (const command of ["charter", "tasks", "integrate", "merge-main", "verdict"]) {
+    assert.match((await w.run(actor, command, ["x"], { name: "x" })).output, /Teams are off/);
+  }
 });

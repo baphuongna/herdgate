@@ -9,7 +9,7 @@ import { reviewLine } from "./review-index.mjs";
 import { callerOf } from "./identity.mjs";
 import { actorOf } from "./team.mjs";
 import { loadTeams } from "./teams-config.mjs";
-import { TEAM_COMMANDS, TEAM_USAGE, teamCommand, teamStart } from "./team-cli.mjs";
+import { isTeamVerdict, TEAM_COMMANDS, TEAM_USAGE, teamCommand, teamStart } from "./team-cli.mjs";
 
 export const USAGE = `herdgate agents — control your own subagents from their parent pane
   advisor|committee|handoff <brief | @file | -> [--model provider/model-id] [--thinking <level>] [--space]
@@ -120,7 +120,9 @@ const common = { json: option, model: { type: "string" }, thinking: { type: "str
   cursor: { type: "string" }, limit: { type: "string" }, reason: { type: "string" }, dead: option,
   stat: option, base: { type: "string" }, setup: { type: "string" }, "dry-run": option,
   // herdgate-teams: a Lead's start names its Peer's declared scope and contracts; lead takes a name and kind.
-  scope: { type: "string", multiple: true }, contracts: { type: "string", multiple: true }, name: { type: "string" }, kind: { type: "string" }, "no-wait": option };
+  scope: { type: "string", multiple: true }, contracts: { type: "string", multiple: true }, name: { type: "string" }, kind: { type: "string" }, "no-wait": option,
+  // part (b): a Peer's task, its order and test; the charter a Lead starts from; a verdict's override; merge-main's evidence.
+  task: { type: "string" }, after: { type: "string", multiple: true }, test: { type: "string" }, charter: { type: "string" }, override: { type: "string" }, evidence: { type: "string", multiple: true } };
 
 // The calling agent's pane, resolved through Herdr rather than trusted from the
 // environment: the same Pi process keeps its terminal while Herdr moves its tab.
@@ -433,7 +435,7 @@ export async function delegate(command, args, env) {
   let team = null;
   try {
     const teamsOn = loadTeams(store.db, dirs.state).config.enabled;
-    if (TEAM_COMMANDS.has(command) || (teamsOn && workflow)) team = { actor: actorOf(store.db, callerOf(store.db, { env })), on: teamsOn };
+    if (TEAM_COMMANDS.has(command) || (teamsOn && (workflow || command === "verdict"))) team = { actor: actorOf(store.db, callerOf(store.db, { env })), on: teamsOn };
   } catch (error) { store.close(); throw error; }
   const teamWorkflow = Boolean(team?.on && workflow && (team.actor.kind === "lead" || team.actor.kind === "peer"));
   if (refusal && !teamWorkflow) { store.close(); throw refusal; }
@@ -465,8 +467,11 @@ export async function delegate(command, args, env) {
       }
       return result;
     }
-    if (TEAM_COMMANDS.has(command)) {
-      const result = await teamCommand(command, parsed.positionals, values, { db: store.db, state: dirs.state, actor: team.actor, control });
+    const teamVerdict = command === "verdict" && team?.on && isTeamVerdict(store.db, team.actor, loadTeams(store.db, dirs.state).config, parsed.positionals);
+    if (TEAM_COMMANDS.has(command) || teamVerdict) {
+      // A charter is read like a brief: text, @file or - (stdin).
+      const positionals = command === "charter" ? [await briefFrom(parsed.positionals.length ? parsed.positionals.join(" ") : undefined)] : parsed.positionals;
+      const result = await teamCommand(command, positionals, values, { db: store.db, state: dirs.state, actor: team.actor, control });
       if (values.json) return result;
       return { ok: result.ok !== false, output: plain(result.output ?? "") };
     }
@@ -479,9 +484,10 @@ export async function delegate(command, args, env) {
       const content = values["brief-file"] ? readBrief(values["brief-file"]) : await briefFrom(body);
       if (values.worktree === "" || values.base === "") throw new Error("Worktree branch and base must be nonempty");
       // A Lead's start makes Peers of its own team; a Peer's is refused for depth (herdgate-teams 03 §2).
-      const teamOptions = teamWorkflow ? teamStart(team.actor, loadTeams(store.db, dirs.state).config, { scope: values.scope ?? [], contracts: values.contracts ?? [] }) : null;
+      const teamOptions = teamWorkflow ? teamStart(team.actor, loadTeams(store.db, dirs.state).config, { scope: values.scope ?? [], contracts: values.contracts ?? [], task: values.task, after: values.after, test: values.test }) : null;
       const result = await rescan(await control.start(mode, content, { ...(teamOptions ? { team: teamOptions, name: values.name } : {}), model: values.model, thinking: values.thinking, branch: values.worktree, base: values.base, space: values.space === true, keep: values.keep === true,
         onError: values["on-error"], setup: values.setup, from: values.from }));
+      if (result.waiting) return values.json ? result : { ok: true, output: `task ${result.task} waits until ${result.after.join(", ")} ${result.after.length === 1 ? "is" : "are"} merged into int; its Peer starts then` };
       // A launch that failed before its prompt (a checkout that could not be made, a pane that did not
       // open) carries its own reason in its row and has no result to route: it is reported as failed, not
       // mistaken for a worker that started without a route.

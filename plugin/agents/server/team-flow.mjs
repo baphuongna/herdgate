@@ -135,8 +135,14 @@ export async function mergeTask(db, { lead: leadId, task: name, holder, override
     return { ok: true, kind: "no_git" };
   }
   const peer = getMember(db, task.member);
+  // What passed the gate is what merges: a branch that moved since goes through the gate again.
+  const head = await commitOf(lead.repo, `refs/heads/${task.branch}`);
+  if (!override && task.gate?.head && head !== task.gate.head) {
+    updateTask(db, leadId, name, { state: "running" }, { from: "passed", now: now() });
+    return { ok: false, reason: "gate", detail: `${task.branch} moved since it passed the gate (${task.gate.head.slice(0, 12)} → ${head?.slice(0, 12) ?? "gone"}); its next CANDIDATE is checked again` };
+  }
   if (override) raiseEvent(db, { kind: "override", subject: `${leadId}:${name}`, epoch: String(now()), payload: { reason: override, gate: task.gate?.reasons ?? null, state: task.state } });
-  const merged = await codeMerge(db, lead.repo, { target: `refs/heads/${branches.int}`, source: `refs/heads/${task.branch}`, holder,
+  const merged = await codeMerge(db, lead.repo, { target: `refs/heads/${branches.int}`, source: override ? `refs/heads/${task.branch}` : task.gate?.head ?? `refs/heads/${task.branch}`, holder,
     message: `herdgate: merge task ${name} (${nameOf(peer)}) into ${branches.int}${override ? `\n\noverride: ${override}` : ""}` });
   if (merged.ok) updateTask(db, leadId, name, { state: "accepted", merged: merged.commit, ...(override ? { note: `override: ${override}` } : {}) }, { now: now() });
   return merged;
