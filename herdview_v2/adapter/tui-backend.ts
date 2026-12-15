@@ -13,6 +13,8 @@ import { clientSocketPath, socketListed, tuiSocketPath, type DiscoverOptions } f
 import { NdjsonClient, RpcError } from "./ndjson.ts";
 import { isSubagentMethod } from "../src/lib/protocol/subagents.ts";
 import { createSubagents } from "./subagents.ts";
+import { isTeamMethod } from "../src/lib/protocol/teams.ts";
+import { createTeams } from "./teams.ts";
 import { createMilestones, type Milestones } from "./milestones.ts";
 import { isMilestoneMethod } from "../src/lib/protocol/milestones.ts";
 import { isSeriesMethod } from "../src/lib/protocol/series.ts";
@@ -71,6 +73,8 @@ export interface TuiBackendOptions {
   observe?: RpcObserver;
   /** Đợt 5: trả lời `agents.*` (thay được trong test); `milestoneIndex` là nguồn Agents của O9-5. */
   subagents?: SubagentsSource;
+  /** Ticket 07: answers `team.*` (replaceable in tests); by default the installed plugin's team commands. */
+  teams?: { call(method: string, params: unknown): Promise<unknown> };
   /** Thay adapter git (test). Mặc định chạy git trên host, giới hạn trong `worktree.list` của Herdr này. */
   git?: { call(method: string, params: unknown): Promise<unknown> };
   /** Thay adapter file (test). Mặc định đọc/ghi trên host, giới hạn trong `worktree.list` của Herdr này. */
@@ -178,6 +182,7 @@ export class TuiBackend implements BackendHandler {
   readonly #subagents: SubagentsSource;
   readonly #git: { call(method: string, params: unknown): Promise<unknown> };
   readonly #fs: { call(method: string, params: unknown): Promise<unknown> };
+  readonly #teams: { call(method: string, params: unknown): Promise<unknown> };
   readonly #transcript: { call(method: string, params: unknown): Promise<unknown> };
   readonly #herdrMachines: HerdrMachines;
   readonly #loopStatus: LoopStatus;
@@ -192,6 +197,7 @@ export class TuiBackend implements BackendHandler {
     this.#terminalBin = options.terminalBin;
     this.#socketOptions = { platform: options.platform ?? process.platform, pipes: options.pipes };
     this.#subagents = options.subagents ?? createSubagents({ socketPath: this.#socketPath, herdrBin: this.#terminalBin, log: this.#log });
+    this.#teams = options.teams ?? createTeams({ socketPath: this.#socketPath, herdrBin: this.#terminalBin, log: this.#log });
     this.#git = options.git ?? createGit({ listWorktrees: () => this.rpc("worktree.list", {}), log: this.#log });
     this.#fs = options.fs ?? createFs({
       listWorktrees: () => this.rpc("worktree.list", {}),
@@ -259,6 +265,8 @@ export class TuiBackend implements BackendHandler {
   async rpc(method: string, params: Record<string, unknown> | undefined): Promise<unknown> {
     // `agents.*` không phải method của Herdr: adapter trả lời bằng code plugin Herdgate Agents (cùng session).
     if (isSubagentMethod(method)) return this.#subagents.call(method, params ?? {});
+    // `team.*` (ticket 07): the same plugin's team commands, as the identity the plugin resolves for this server.
+    if (isTeamMethod(method)) return this.#teams.call(method, params ?? {});
     // `git.*` cũng không phải method của Herdr: adapter chạy git trong worktree Herdr liệt kê.
     if (isGitMethod(method)) return this.#git.call(method, params ?? {});
     // `fs.*` (tab Files): adapter đọc/ghi file trong worktree Herdr liệt kê.

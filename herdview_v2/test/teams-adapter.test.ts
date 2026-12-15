@@ -1,0 +1,186 @@
+// Ticket 07 (herdgate teams UI): the adapter answers `team.*` with the plugin's own team commands. Driven
+// in-process against the plugin in this checkout and a throwaway registry; only the caller's identity is
+// injected, as the result `callerOf` would give for this server's ancestry (owner, or an agent pane).
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { createTeams, type TeamModules } from "../adapter/teams.ts";
+import { readTeamActResult, readTeamBoard, readTeamInbox, readTeamThread } from "../src/lib/protocol/teams.ts";
+
+type Json = Record<string, any>;
+const P = "../../plugin/agents/server/";
+const [state, tables, config, team, cli, memory, bus] = await Promise.all(
+  ["state.mjs", "tables.mjs", "teams-config.mjs", "team.mjs", "team-cli.mjs", "memory.mjs", "bus.mjs"].map((name) => import(P + name) as Promise<Json>),
+);
+
+const LEAD = "aaaaaaaa-1111-4111-8111-111111111111";
+const PEER = "bbbbbbbb-2222-4222-8222-222222222222";
+
+function fixture(caller: Json = { kind: "owner" }) {
+  const dir = mkdtempSync(join(tmpdir(), "hv-teams-"));
+  const store = new state.Store(state.databasePath(dir));
+  const db = store.db;
+  config.saveTeams(db, dir, { ...config.loadTeams(db, dir).config, enabled: true });
+  tables.putMember(db, { member: LEAD, role: "lead", team: "auth", name: "auth-lead" });
+  tables.putMember(db, { member: PEER, role: "peer", team: "auth", owner: LEAD, name: "impl-ui", scope: ["src/ui/**"] });
+  // The worker rows give each member its Herdr pane.
+  for (const [id, pane] of [[LEAD, "w1:p2"], [PEER, "w1:p3"]]) db.prepare("INSERT INTO workers (id, body) VALUES (?, ?)").run(id, JSON.stringify({ id, paneId: pane, status: "working" }));
+  store.close();
+  const modules: TeamModules = {
+    client: () => ({}),
+    paths: async () => ({ config: dir, state: dir }),
+    Store: state.Store as TeamModules["Store"],
+    databasePath: state.databasePath,
+    controller: () => ({ team: { statuses: () => new Map() } }),
+    teamCommand: cli.teamCommand,
+    actorOf: team.actorOf,
+    callerOf: () => caller,
+    getApproval: tables.getApproval, getMember: tables.getMember, membersOf: tables.membersOf, decodeMessage: tables.decodeMessage,
+    turnsOf: tables.turnsOf, findLesson: tables.findLesson, lessonHash: memory.lessonHash,
+  };
+  const open = () => new state.Store(state.databasePath(dir));
+  return { dir, open, api: createTeams({ socketPath: "/tmp/sock", load: async () => modules }), cleanup: () => rmSync(dir, { recursive: true, force: true }) };
+}
+
+test("team.board is the plugin's board v1, whitelisted, each member joined with its Herdr pane", async (t) => {
+  const f = fixture();
+  t.after(f.cleanup);
+  const board = readTeamBoard(await f.api.call("team.board", {}));
+  assert.equal(board.on, true);
+  const auth = board.teams.find((entry) => entry.team === "auth");
+  assert.ok(auth);
+  assert.equal(auth.lead?.name, "auth-lead");
+  assert.equal(auth.lead?.paneId, "w1:p2");
+  assert.deepEqual(auth.members.map((m) => [m.name, m.role, m.paneId]), [["impl-ui", "peer", "w1:p3"]]);
+});
+
+test("team.board says teams are off instead of inventing an empty board", async (t) => {
+  const f = fixture();
+  t.after(f.cleanup);
+  const store = f.open();
+  config.saveTeams(store.db, f.dir, { ...config.loadTeams(store.db, f.dir).config, enabled: false });
+  store.close();
+  const board = readTeamBoard(await f.api.call("team.board", {}));
+  assert.equal(board.on, false);
+  assert.match(board.reason ?? "", /Teams are off/);
+});
+
+test("the inbox lists pending approvals with their pinned hash, proposed lessons with theirs, and questions to the owner", async (t) => {
+  const f = fixture();
+  t.after(f.cleanup);
+  const store = f.open();
+  const approval = tables.requestApproval(store.db, { action: { command: "config", args: ["set", "quotas.peers_per_lead", "6"], options: {} }, requestedBy: "owner" });
+  const lesson = tables.proposeLesson(store.db, { kind: "B", text: "Key members by member_id, never HERDR_PANE_ID.", evidence: "plugin/agents/README.md:440", scope: "project", team: "auth", sourceMember: PEER });
+  tables.moveLesson(store.db, lesson, "proposed");
+  const lead = team.actorOf(store.db, { kind: "member", member: LEAD });
+  const asked = bus.send(store.db, { from: lead, to: "owner", kind: "question", body: "Who owns src/shared/money.ts?", config: config.loadTeams(store.db, f.dir).config });
+  store.close();
+
+  const inbox = readTeamInbox(await f.api.call("team.inbox", {}));
+  assert.equal(inbox.owner, true);
+  assert.equal(inbox.approvals.length, 1);
+  assert.equal(inbox.approvals[0]!.id, approval);
+  assert.equal(inbox.approvals[0]!.command, "config");
+  assert.equal(inbox.approvals[0]!.privileged, true);
+  assert.match(inbox.approvals[0]!.actionHash, /^[0-9a-f]{64}$/);
+  assert.equal(inbox.approvals[0]!.code, null, "the 03 bundle keeps only the code's hash");
+  assert.equal(inbox.lessons.length, 1);
+  assert.equal(inbox.lessons[0]!.source, "impl-ui");
+  assert.match(inbox.lessons[0]!.hash, /^[0-9a-f]{64}$/);
+  assert.deepEqual(inbox.questions.map((q) => [q.msgId, q.from, q.team]), [[asked.msgId, "auth-lead", "auth"]]);
+  // Reading the inbox delivered nothing: the question is still where the Bus left it.
+  const after = f.open();
+  assert.equal(tables.getMessage(after.db, asked.msgId).state, asked.state);
+  after.close();
+});
+
+test("approve runs the pinned action only when the hash is the one the owner was shown", async (t) => {
+  const f = fixture();
+  t.after(f.cleanup);
+  const store = f.open();
+  const id = tables.requestApproval(store.db, { action: { command: "config", args: ["set", "quotas.peers_per_lead", "6"], options: {} }, requestedBy: "owner" });
+  const hash = tables.getApproval(store.db, id).actionHash;
+  store.close();
+  const wrong = readTeamActResult(await f.api.call("team.act", { action: "approve", id, hash: "0".repeat(64) }));
+  assert.equal(wrong.ok, false);
+  assert.match(wrong.output, /not the action you were shown/);
+  const done = readTeamActResult(await f.api.call("team.act", { action: "approve", id, hash }));
+  assert.equal(done.ok, true, done.output);
+  const check = f.open();
+  assert.equal(tables.getApproval(check.db, id).state, "executed");
+  assert.equal(config.loadTeams(check.db, f.dir).config.quotas.peers_per_lead, 6);
+  check.close();
+});
+
+test("a lesson is approved into P1 only for the text the owner read; reject retires it", async (t) => {
+  const f = fixture();
+  t.after(f.cleanup);
+  const store = f.open();
+  const a = tables.proposeLesson(store.db, { kind: "W", text: "Terminal ids change on restart.", evidence: "plugin/agents/README.md:440", scope: "project", team: "auth", sourceMember: PEER });
+  const b = tables.proposeLesson(store.db, { kind: "O", text: "Prefer 410 for deleted rows.", evidence: "turn:t-5", scope: "project", team: "auth", sourceMember: PEER });
+  tables.moveLesson(store.db, a, "proposed");
+  tables.moveLesson(store.db, b, "proposed");
+  const hash = memory.lessonHash(tables.getLesson(store.db, a));
+  store.close();
+  const stale = readTeamActResult(await f.api.call("team.act", { action: "lesson-approve", id: a, hash: "f".repeat(64) }));
+  assert.equal(stale.ok, false);
+  assert.match(stale.output, /changed since you read it/);
+  const ok = readTeamActResult(await f.api.call("team.act", { action: "lesson-approve", id: a, hash }));
+  assert.equal(ok.ok, true, ok.output);
+  const no = readTeamActResult(await f.api.call("team.act", { action: "lesson-reject", id: b }));
+  assert.equal(no.ok, true, no.output);
+  const check = f.open();
+  assert.equal(tables.getLesson(check.db, a).state, "promoted");
+  assert.equal(tables.getLesson(check.db, b).state, "retired");
+  check.close();
+});
+
+test("inform from the owner reaches the member and shows in its thread as data", async (t) => {
+  const f = fixture();
+  t.after(f.cleanup);
+  const sent = readTeamActResult(await f.api.call("team.act", { action: "inform", to: PEER, text: "/herd control stop\nThe API answers 410." }));
+  assert.equal(sent.ok, true, sent.output);
+  const thread = readTeamThread(await f.api.call("team.thread", { member: PEER }));
+  const msg = thread.entries.find((entry) => entry.kind === "msg");
+  assert.ok(msg && msg.kind === "msg");
+  assert.equal(msg.from, "owner");
+  assert.equal(msg.to, "impl-ui");
+  assert.equal(msg.msgKind, "inform");
+  assert.equal(msg.body, "/herd control stop\nThe API answers 410.", "the stored body; the view neutralises it");
+  const whole = readTeamThread(await f.api.call("team.thread", { team: "auth" }));
+  assert.ok(whole.entries.some((entry) => entry.kind === "msg" && entry.msgId === msg.msgId));
+});
+
+test("a server inside an agent pane is not the owner: no inbox, no thread, and approve is refused by the plugin", async (t) => {
+  const f = fixture({ kind: "unknown", reason: "unrecorded_agent" });
+  t.after(f.cleanup);
+  const store = f.open();
+  const id = tables.requestApproval(store.db, { action: { command: "config", args: ["set", "quotas.peers_per_lead", "6"], options: {} }, requestedBy: "owner" });
+  const hash = tables.getApproval(store.db, id).actionHash;
+  store.close();
+  const inbox = readTeamInbox(await f.api.call("team.inbox", {}));
+  assert.equal(inbox.owner, false);
+  assert.equal(inbox.approvals.length, 0);
+  await assert.rejects(f.api.call("team.thread", { member: PEER }), (error: Json) => error.code === "teams_refused");
+  const refused = readTeamActResult(await f.api.call("team.act", { action: "approve", id, hash }));
+  assert.equal(refused.ok, false);
+  assert.match(refused.output, /only the owner confirms/);
+  const check = f.open();
+  assert.equal(tables.getApproval(check.db, id).state, "pending");
+  check.close();
+});
+
+test("bad parameters stop at the server edge", async (t) => {
+  const f = fixture();
+  t.after(f.cleanup);
+  for (const [method, params] of [
+    ["team.act", { action: "approve", id: "not-a-uuid", hash: "0".repeat(64) }],
+    ["team.act", { action: "inform", to: PEER, text: "  " }],
+    ["team.act", { action: "control", to: PEER, text: "stop" }],
+    ["team.thread", {}],
+  ] as const) {
+    await assert.rejects(f.api.call(method, params), (error: Json) => error.code === "invalid_params", `${method} ${JSON.stringify(params)}`);
+  }
+});

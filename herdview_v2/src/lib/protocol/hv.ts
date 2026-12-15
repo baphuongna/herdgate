@@ -26,6 +26,7 @@ import { GIT_READ_METHODS, GIT_WRITE_METHODS } from "./git.ts";
 import { FS_METHODS } from "./fs.ts";
 import { TRANSCRIPT_METHODS } from "./transcript.ts";
 import { SUBAGENT_READ_METHODS, SUBAGENT_WRITE_METHODS } from "./subagents.ts";
+import { TEAM_READ_METHODS, TEAM_WRITE_METHODS } from "./teams.ts";
 import { HERDR_MACHINE_METHOD } from "./herdr-machines.ts";
 
 export const HV = 1;
@@ -113,6 +114,8 @@ export const TUI_READ_METHODS = [
   HERDR_MACHINE_METHOD,
   // Đợt 5: subagent của Herdgate Agents — adapter tự trả lời bằng code plugin, không qua socket Herdr.
   ...SUBAGENT_READ_METHODS,
+  // Ticket 07 (herdgate teams): the team board — the plugin's own `team --json`, answered by the adapter.
+  ...TEAM_READ_METHODS,
   // Đợt 6: git trong repo Herdr liệt kê — adapter tự chạy git trên host (adapter/git.ts).
   ...GIT_READ_METHODS,
   // D13: trạng thái vòng lặp của plugin dev.herdgate.loop — adapter tự đọc `state.json` trên host
@@ -163,6 +166,8 @@ export const TUI_WRITE_METHODS = [
   "agent.focus",
   "agent.start",
   ...SUBAGENT_WRITE_METHODS,
+  // Ticket 07: the owner's inbox and a thread carry member text (scope `act`, like a transcript); `team.act` decides.
+  ...TEAM_WRITE_METHODS,
   ...GIT_WRITE_METHODS,
   // Đợt 7: tab Files — đọc cũng cần `act` (worktree có thể chứa .env/khoá; xem protocol/fs.ts).
   ...FS_METHODS,

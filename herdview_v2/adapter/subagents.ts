@@ -76,7 +76,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 const messageOf = (error: unknown): string => stripControls(error instanceof Error ? error.message : String(error)).slice(0, MESSAGE_MAX);
 
 /** Thư mục của bản plugin Herdr đang bật, hỏi đúng session qua socket. */
-async function pluginRoot(env: NodeJS.ProcessEnv): Promise<string> {
+export async function pluginRoot(env: NodeJS.ProcessEnv): Promise<string> {
   const bin = env["HERDR_BIN_PATH"] || "herdr";
   let raw: string;
   try {
