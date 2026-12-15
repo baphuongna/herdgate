@@ -428,8 +428,8 @@ export type DeepLink =
   | { kind: "pane"; target: string }
   /** `#host=<12 hex>&pane=<key|id>` — D01: names the host by its fingerprint. */
   | { kind: "host-pane"; host: string; target: string }
-  /** `#settings`, `#settings/<section>`, and (learn-09) `…?setting=<row id>`: `setting` is present only for a row that exists. */
-  | { kind: "settings"; section: SettingsSection | null; setting?: string }
+  /** `#settings`, `#settings/<section>`, (learn-09) `…?setting=<row id>`: `setting` is present only for a row that exists, and (learn-10) `#settings/machines/<machine id>`: `machine` is the tree's node id, present only under the section that lists machines. */
+  | { kind: "settings"; section: SettingsSection | null; setting?: string; machine?: string }
   | null;
 
 export function isSettingsSection(value: string): value is SettingsSection {
@@ -455,7 +455,8 @@ const decode = (raw: string): string | null => {
 
 /**
  * `#pane=<key|id>`, `#host=<fingerprint>&pane=<key|id>`, `#settings`, `#settings/<section>`,
- * `#settings/<section>?setting=<row id>` and `#settings?setting=<row id>` (learn-09). Anything else is not a deep link.
+ * `#settings/<section>?setting=<row id>`, `#settings?setting=<row id>` (learn-09) and `#settings/machines/<machine id>`
+ * (learn-10). Anything else is not a deep link.
  *
  * The D01 link carries its fields one after the other (`name=value`, each value encoded on its
  * own), and is parsed once, strictly: both fields, each exactly once, no other field, a 12-hex
@@ -474,12 +475,21 @@ export function parseDeepLink(hash: string): DeepLink {
   const path = queryAt === -1 ? raw : raw.slice(0, queryAt);
   const [head, ...rest] = path.split("/");
   if (head === "settings") {
-    // `#settings` and `#settings/<section>` are pages; an unknown section shows the index, but a
-    // deeper path is not a page at all (it would silently render something the URL does not say).
-    if (rest.length > 1) return null;
+    // `#settings` and `#settings/<section>` are pages, and so is one machine's page under the section that lists
+    // machines (learn-10: `#settings/machines/<id>`). Any other deeper path is not a page at all (it would silently
+    // render something the URL does not say).
+    if (rest.length > 2) return null;
+    const deep = rest.length === 2;
+    if (deep && canonicalSection(rest[0] ?? "") !== "machines") return null;
     const named = queryAt === -1 ? null : settingParam(raw.slice(queryAt + 1));
     const row = named === null ? null : settingById(named);
     if (row) return { kind: "settings", section: row.section, setting: row.id };
+    if (deep) {
+      // An id no machine carries is not an error: the page falls back to the Machines list (the renderer holds the
+      // fleet, this parse does not).
+      const machine = (decode(rest[1] ?? "") ?? "").trim().slice(0, MAX_TARGET);
+      return machine ? { kind: "settings", section: "machines", machine } : { kind: "settings", section: "machines" };
+    }
     const section = (rest[0] ?? "").trim();
     return { kind: "settings", section: section ? canonicalSection(section) : null };
   }
@@ -527,6 +537,12 @@ export function settingsLink(section?: SettingsSection | LegacySettingsSection |
   const page = section ? `#settings/${section}` : "#settings";
   return setting ? `${page}?setting=${encodeURIComponent(setting)}` : page;
 }
+
+/**
+ * One machine's page (learn-10): `#settings/machines/<id>`, the id the tree names the machine by. A machine the fleet no
+ * longer has still parses — the page falls back to the Machines list, so an old link is never an error page.
+ */
+export const machineSettingsLink = (machine: string): string => `#settings/machines/${encodeURIComponent(machine)}`;
 
 /** Absolute form, for copying out of Settings. */
 export function absoluteLink(hash: string): string {

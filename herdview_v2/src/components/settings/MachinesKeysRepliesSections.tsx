@@ -7,7 +7,6 @@
  * Keyboard: the touch key row (reorder, remove, add) and every shortcut grouped by where it works.
  * Quick replies: the templates offered when an agent asks (add, move, remove, reset), capped by `QUICK_REPLY_LIMIT`.
  */
-import { Badge } from "@tavrix/components/badge";
 import { Button } from "@tavrix/components/button";
 import { Kbd } from "@tavrix/components/kbd";
 import { Select } from "@tavrix/components/select";
@@ -15,8 +14,8 @@ import { TextField } from "@tavrix/components/text-field";
 import { useEffect, useState } from "react";
 import { TESTID } from "../../../scripts/testids.ts";
 import { ConfirmGate, toast } from "@/components/kit";
-import { hostLabelOf, useHosts, useHostState } from "@/lib/client/hosts";
-import type { HostSession } from "@/lib/client/hosts";
+import { hostLabelOf, useHosts } from "@/lib/client/hosts";
+import { MachineSettingsSection } from "@/ui/settings/machine/machine-section.tsx";
 import {
   chordFromEvent,
   chordText,
@@ -39,17 +38,6 @@ import { useT } from "@/lib/i18n";
 import { countCached, usePrefsVersion, useSaved } from "@/ui/settings/shared";
 import { Group, PrefSwitch, SettingBlockRow } from "./settings-ui.tsx";
 
-function HostRow({ host }: { host: HostSession }) {
-  const { t } = useT();
-  const state = useHostState(host);
-  return (
-    <li data-testid={TESTID.settings.machines} data-key={host.id} data-kind={host.kind} data-health={state.status} className="flex items-center gap-2 px-4 py-2.5 text-sm">
-      <span className="min-w-0 flex-1 truncate font-medium text-(--aui-ink)">{hostLabelOf(host)}</span>
-      <Badge>{state.status === "online" ? t("set4.machines.connected") : t(`set4.about.${state.status === "connecting" || state.status === "reconnecting" ? state.status : "offline"}` as "set4.about.offline")}</Badge>
-    </li>
-  );
-}
-
 export function MachinesSection() {
   const { t } = useT();
   const saved = useSaved();
@@ -60,9 +48,8 @@ export function MachinesSection() {
   const current = getPref<string>(SETTINGS_KEYS.defaultMachine, "");
   return (
     <div className="flex flex-col gap-5">
-      <Group title={t("set4.machines.list")} hint={t("set4.machines.listHint")}>
-        <ul className="divide-y divide-(--aui-border)">{fleet.hosts.map((host) => <HostRow key={host.id} host={host} />)}</ul>
-      </Group>
+      {/* learn-10: the rows open one machine's page; the fleet list, its chevrons and that page live in `ui/settings/machine`. */}
+      <MachineSettingsSection />
       <Group title={t("set4.machines.connection")}>
         <SettingBlockRow settingId="machines.default">
           <Select

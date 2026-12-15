@@ -21,6 +21,7 @@ export function SettingsScreen() {
   const [section, setSection] = useState<SettingsSection>("appearance");
   const [query, setQuery] = useState("");
   const [target, setTarget] = useState<SettingRevealRequest | null>(null);
+  const [machine, setMachine] = useState<string | null>(null);
   useSettingReveal(target, `[data-testid="${TESTID.settings.screen}"]`);
 
   return (
@@ -33,7 +34,7 @@ export function SettingsScreen() {
       <main className="min-h-0 w-full flex-1 overflow-x-hidden overflow-y-auto">
         <div className="mx-auto flex w-full max-w-[1080px] flex-col px-4 py-6 md:px-6">
           <h1 className="sr-only">{t("settings.title")}</h1>
-          <SettingsContent mode="page" section={section} query={query} onQuery={setQuery} onChoose={setSection} onTarget={setTarget} />
+          <SettingsContent mode="page" section={section} query={query} onQuery={setQuery} onChoose={setSection} onTarget={setTarget} machine={machine} onMachine={setMachine} />
         </div>
       </main>
     </div>

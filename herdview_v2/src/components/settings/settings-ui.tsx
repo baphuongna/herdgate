@@ -16,6 +16,8 @@ import { ArrowRight01Icon, Icon, InformationCircleIcon } from "@/screens/app-she
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { TESTID } from "../../../scripts/testids.ts";
 import { usePrefState, useSaved } from "@/ui/settings/shared";
+import { RowHint } from "@/ui/settings/row-hint.tsx";
+import type { HintStatus } from "@/ui/settings/machine/hint-state.ts";
 import { useT, type MessageKey } from "@/lib/i18n";
 
 /** A grouped row card matching sketches/a-set.jpg: rounded bordered surface with hairlines between its rows. */
@@ -35,8 +37,17 @@ export function Group({ title, hint, settingId, children }: { title: string; hin
 
 /** One row inside a Group card: label + optional hint on the left, control on the right. A two-column grid, not
  *  `justify-between` with `flex-wrap`: a long hint never pushes the control onto its own line, and every control in a
- *  card lines up on the same right edge (ticket 17). Under 640 px the control sits under the label, full width. */
-export function SettingRow({ label, hint, settingId, children }: { label: string; hint?: string; settingId?: string; children: ReactNode }) {
+ *  card lines up on the same right edge (ticket 17). Under 640 px the control sits under the label, full width.
+ *  learn-10: the hint line is a reserved box with four states (`RowHint`), and `hintStatus`/`onHintRetry` are how a row
+ *  says a write is running or failed without moving anything. */
+export function SettingRow({ label, hint, hintStatus, onHintRetry, settingId, children }: {
+  label: string;
+  hint?: string;
+  hintStatus?: HintStatus;
+  onHintRetry?: () => void;
+  settingId?: string;
+  children?: ReactNode;
+}) {
   return (
     <div
       data-testid={TESTID.settings.row}
@@ -45,7 +56,7 @@ export function SettingRow({ label, hint, settingId, children }: { label: string
     >
       <div className="min-w-0">
         <div className="text-(length:--aui-text-13) font-medium text-(--aui-ink)">{label}</div>
-        {hint ? <p className="text-(length:--aui-text-12) text-(--aui-text)">{hint}</p> : null}
+        <RowHint hint={hint} status={hintStatus} onRetry={onHintRetry} />
       </div>
       <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 max-sm:justify-start">{children}</div>
     </div>

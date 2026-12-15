@@ -22,6 +22,7 @@ import { useT, type MessageKey } from "@/lib/i18n";
 import { SettingResults } from "@/ui/settings/results";
 import { useSettingSearch } from "@/ui/settings/search";
 import type { SettingRevealRequest } from "@/ui/settings/reveal";
+import { MachineRouteProvider } from "@/ui/settings/machine/machine-route.tsx";
 import { AppearanceSection } from "./AppearanceSection.tsx";
 import { AboutSection, DataSection } from "./DataAboutSections.tsx";
 import { MachinesSection, RepliesSection, ShortcutsSection } from "./MachinesKeysRepliesSections.tsx";
@@ -67,17 +68,23 @@ interface SettingsContentProps {
   readonly onChoose: (section: SettingsSection) => void;
   /** A row the reader picked; the page owns where it lands (learn-09). */
   readonly onTarget: (target: SettingRevealRequest | null) => void;
+  /** The machine whose page is open (learn-10), and the write that opens or leaves one. */
+  readonly machine?: string | null;
+  readonly onMachine?: (id: string | null) => void;
   readonly mode?: "page" | "layer";
 }
 
-export function SettingsContent({ section, query, onQuery, onChoose, onTarget, mode = "layer" }: SettingsContentProps) {
+export function SettingsContent({ section, query, onQuery, onChoose, onTarget, machine = null, onMachine, mode = "layer" }: SettingsContentProps) {
   const { t } = useT();
   const matches = useMemo(() => matchSections(query), [query]);
   const ordered = SKETCH_ORDER.filter((id) => matches.includes(id));
   const labelOf = (id: SettingsSection) => t(SKETCH_LABEL[id] ?? metaOf(id).label);
+  // The machine page's own route: the section that draws it reads this, and its two links to other sections go through
+  // `onChoose`, so a page is never a dead end on one panel and a jump on another.
+  const route = useMemo(() => ({ machine, open: (id: string | null) => onMachine?.(id), goTo: onChoose }), [machine, onMachine, onChoose]);
 
-  if (mode === "page") return <SettingsPage ordered={ordered} query={query} onQuery={onQuery} onTarget={onTarget} labelOf={labelOf} />;
-  return <SettingsSheet section={section} ordered={ordered} query={query} onQuery={onQuery} onChoose={onChoose} labelOf={labelOf} />;
+  if (mode === "page") return <MachineRouteProvider value={route}><SettingsPage ordered={ordered} query={query} onQuery={onQuery} onTarget={onTarget} labelOf={labelOf} /></MachineRouteProvider>;
+  return <MachineRouteProvider value={route}><SettingsSheet section={section} ordered={ordered} query={query} onQuery={onQuery} onChoose={onChoose} labelOf={labelOf} /></MachineRouteProvider>;
 }
 
 /* ---------- the one long page ---------- */

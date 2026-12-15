@@ -426,6 +426,14 @@ export const TESTID = {
     result: "settings-result",
     row: "settings-row",
     highlight: "settings-highlight",
+    /** learn-10: a machine's row in Settings › Machines (`data-machine-id`, `data-state`), its page, and the page's parts. */
+    machineRow: "settings-machine-row",
+    machinePage: "settings-machine-page",
+    machineConnection: "settings-machine-connection",
+    machineAttempts: "settings-machine-attempts",
+    machineMuteAlerts: "settings-machine-mute-alerts",
+    /** learn-10: the reserved one-line box under every `SettingRow`'s label, in one of four states (`data-status`). */
+    rowHint: "settings-row-hint",
   },
   // Ticket 11: shell chrome and the Explorer. Append-only.
   shell: {
@@ -506,6 +514,8 @@ export const TESTID = {
     actionClose: "explorer-action-close",
     rowMenu: "explorer-row-menu",
     filter: "explorer-filter",
+    /** learn-10: "Machine settings" in a machine's row menu: the way to the machine's page from the tree. */
+    actionMachineSettings: "explorer-action-machine-settings",
   },
   catalog: {
     screen: "catalog-screen",

@@ -1,4 +1,4 @@
-// Ticket 09: the Git and Files pane tools and the Settings layer, 26 jobs, FAKE tui backend over the real /ws and the real
+// Ticket 09: the Git and Files pane tools and the Settings layer, 31 jobs (26 + learn-10's five), FAKE tui backend over the real /ws and the real
 // adapter bridge (the fake answers git.* and fs.* from an in-memory repo; the real git/fs adapters have their own unit tests).
 // Run: FIREFOX_BIN=... node test/ui/tools-firefox.mjs  (or `npm run verify -- --only tools`)
 //  Git (6):   G1 per-file stat staged vs unstaged, G2 branches and worktrees (a switch shows), G3 inline diff,
@@ -6,11 +6,14 @@
 //             G6 each failure names its cause.
 //  Files (6): F1 browse/filter/sort, F2 open and read, F3 breadcrumb and back, F4 copy path, F5 edit + Ctrl+S, unsaved marker,
 //             a lost race says so, nothing written on cancel, F6 a new file is refused when empty, invalid or taken.
-//  Settings (12): S1 search, S1b learn-09 a query names a row and `?setting=` lands on it, S2 theme without a flash
+//  Settings (17): S1 search, S1b learn-09 a query names a row and `?setting=` lands on it, S2 theme without a flash
 //             (first frame with light stored), S3 legacy #settings/<section>,
 //             S4 language, S5 persistence across reload, S6 About shows the build version, S7 terminal options,
 //             S7b learn-01 Send shortcut (Ctrl+Enter) → the /w chat field, S8 notifications and quiet hours,
-//             S9 machines + keyboard + replies, S10 data export/import/reset + diagnostics, S10b learn-02 reset clears drafts.
+//             S9 machines + keyboard + replies, S10 data export/import/reset + diagnostics, S10b learn-02 reset clears drafts,
+//             S11 learn-10 a machine row is a detail row that opens its page, S12 an unknown id is the list,
+//             S13 restart asks first then says what happened, S14 the attempts block and the reserved hint lines,
+//             S15 the mute writes the tree's own list.
 // Shots (1440x900 and 390x844, dark and light) go to tickets/09-shots/.
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -642,6 +645,110 @@ try {
     const rows = await page.eval((sel) => [...document.querySelectorAll(`${sel} li`)].map((li) => li.textContent.trim()), id(S.shortcuts));
     assert.ok(rows.length >= SHORTCUTS.length, `the sheet lists the table: ${rows.length} rows for ${SHORTCUTS.length} shortcuts`);
     await shot(page, "settings-shortcuts-1440.png");
+    await closeSettings();
+  });
+
+  // ---------- learn-10: one page per machine ----------
+  /** The first machine row's id, from the list the section draws. */
+  const firstMachine = async () => {
+    await settings("#settings/machines");
+    await page.until((sel) => document.querySelectorAll(sel).length > 0, "a machine row", 6000, id(S.machineRow));
+    const machineId = await page.eval((sel) => document.querySelector(sel)?.dataset.machineId, id(S.machineRow));
+    assert.ok(machineId, "the row carries the tree's node id");
+    return machineId;
+  };
+  const openMachine = async (machineId) => {
+    await page.click(`${id(S.machineRow)}[data-machine-id="${machineId}"]`);
+    await page.until((sel) => !!document.querySelector(sel), "the machine page", 5000, id(S.machinePage));
+  };
+  const backToList = async () => {
+    await page.eval((sel) => {
+      const button = [...document.querySelectorAll(`${sel} header button`)].find((b) => b.innerText.trim() !== "" && !b.disabled);
+      if (!button) throw new Error("no back button in the page header");
+      button.click();
+    }, id(S.machinePage));
+    await page.until((sel) => document.querySelectorAll(sel).length > 0, "back on the list", 5000, id(S.machineRow));
+  };
+
+  /**
+   * Clicks the ConfirmGate's own action. `dialogClick` cannot: the Settings sheet is itself a `<dialog>`, so the first
+   * `dialog[open]` is the sheet and its buttons include the row button that opened the gate.
+   */
+  const gateClick = (label) => page.eval((testid, txt) => {
+    const root = document.querySelector(`[data-testid="${testid}"]`) ?? document.querySelector("[role=alertdialog]");
+    if (!root) throw new Error("no confirm gate open");
+    const button = [...root.querySelectorAll("button")].find((b) => b.textContent.trim() === txt && !b.disabled);
+    if (!button) throw new Error(`no enabled "${txt}" in the gate`);
+    button.click();
+  }, TESTID.kit.confirm, label);
+
+  await job("S11 learn-10: a machine row is a detail row with a chevron, and it opens that machine's page", async () => {
+    await settings("#settings/machines");
+    const rows = await page.eval((sel) => [...document.querySelectorAll(sel)].map((el) => ({ id: el.dataset.machineId, chevron: !!el.querySelector("svg"), state: el.dataset.state })), id(S.machineRow));
+    assert.ok(rows.length >= 1, "at least one machine row");
+    assert.ok(rows.every((row) => row.chevron), "every row carries the chevron that means a page behind it");
+    assert.ok(rows.every((row) => !!row.id), "and the tree's node id in data-machine-id");
+    await openMachine(rows[0].id);
+    assert.equal(await page.eval((sel) => document.querySelector(sel)?.dataset.machineId, id(S.machinePage)), rows[0].id, "the page is that machine's, not another's");
+    assert.equal(await page.eval(() => location.hash), `#settings/machines/${encodeURIComponent(rows[0].id)}`, "the link is written, so a reload lands here too");
+    assert.equal(await count(page, id(S.machineConnection)), 1, "with its Connection card");
+    const headings = await text(page, id(S.machinePage));
+    // Group titles are drawn uppercase by the card, so the words are matched without case.
+    for (const word of ["identity", "connection", "alerts for this machine", "terminal"]) assert.match(headings, new RegExp(word, "i"), `the page names ${word}`);
+    await backToList();
+    assert.equal(await count(page, id(S.machinePage)), 0, "Back leaves the page");
+    await closeSettings();
+  });
+
+  await job("S12 learn-10: an id no machine carries lands the list, not an error", async () => {
+    await settings("#settings/machines/host%3Anowhere");
+    assert.equal(await count(page, id(S.machinePage)), 0, "no page for an unknown id");
+    assert.ok(await count(page, id(S.machineRow)) >= 1, "the list instead");
+    const body = await text(page, id(S.layer));
+    assert.ok(!/error|not found|no such/i.test(body), `and no error word: ${body.slice(0, 120)}`);
+    await closeSettings();
+  });
+
+  await job("S13 learn-10: restarting the bridge asks first, then says what happened", async () => {
+    const machineId = await firstMachine();
+    await openMachine(machineId);
+    await page.textClick("Restart bridge", "button");
+    await page.until((sel) => !!document.querySelector(sel), "the restart gate", 4000, id(TESTID.kit.confirm));
+    assert.match(await text(page), /Every pane on this machine loses its link/, "the gate says what a restart costs");
+    await gateClick("Restart bridge");
+    await waitText(page, /Bridge restarted/i, "the result line after the write answered", 15000);
+    const spinning = await page.eval((sel) => [...document.querySelectorAll(sel)].filter((el) => el.dataset.status === "busy").length, id(S.rowHint));
+    assert.equal(spinning, 0, "no row is left spinning once the link settled");
+    assert.match(await text(page, id(S.machinePage)), /Bridge restarted/, "and the word stays on the row it belongs to");
+    await closeSettings();
+  });
+
+  await job("S14 learn-10: the Connection card lists the attempts, and every remote row keeps one reserved line", async () => {
+    const machineId = await firstMachine();
+    await openMachine(machineId);
+    await page.until((sel) => !!document.querySelector(sel), "the attempts block", 4000, id(S.machineAttempts));
+    const attempts = await page.eval((sel) => [...document.querySelectorAll(`${sel} li`)].map((li) => ({ at: li.children[0]?.textContent ?? "", method: li.children[1]?.textContent ?? "", code: li.children[2]?.textContent ?? "" })), id(S.machineAttempts));
+    assert.ok(attempts.length >= 1, `the restart S13 ran is an attempt this page recorded: ${JSON.stringify(attempts)}`);
+    assert.ok(attempts.every((row) => /^[a-z._-]+$/.test(row.method)), `a method is a token, never a path: ${attempts.map((row) => row.method).join(",")}`);
+    assert.ok(attempts.every((row) => !row.method.includes("/") && !row.code.includes("/")), "and no row holds a slash");
+    // Every row that does remote work keeps one reserved hint line under it, drawn or not (L9's 200 ms needs the box).
+    const hints = await page.eval((sel) => [...document.querySelectorAll(sel)].map((el) => el.getBoundingClientRect().height), id(S.rowHint));
+    const reserved = hints.filter((height) => height >= 16);
+    assert.ok(reserved.length >= 3, `reconnect, restart and the attempts block each keep a line: ${reserved.length} of ${hints.length}`);
+    assert.ok(reserved.every((height) => height <= 24), "one line each, never a growing box");
+    await closeSettings();
+  });
+
+  await job("S15 learn-10: muting from the page writes the list the tree's row menu writes", async () => {
+    const machineId = await firstMachine();
+    await openMachine(machineId);
+    const toggle = (sel) => page.eval((src) => { const box = document.querySelector(`${src} input`) ?? document.querySelector(src); box.click(); return box.checked; }, sel);
+    assert.equal(await toggle(id(S.machineMuteAlerts)), true, "the switch turns on");
+    await delay(200);
+    assert.deepEqual(JSON.parse(await prefOf(page, "attention.mutedMachines")), [machineId], "the write is the mute list itself");
+    assert.equal(await toggle(id(S.machineMuteAlerts)), false, "and off again");
+    await delay(200);
+    assert.deepEqual(JSON.parse(await prefOf(page, "attention.mutedMachines")), [], "which clears it");
     await closeSettings();
   });
 

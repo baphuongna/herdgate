@@ -9,7 +9,7 @@
 import { Dialog } from "@tavrix/components/dialog";
 import { useEffect, useState } from "react";
 import { TESTID } from "../../../scripts/testids.ts";
-import { parseDeepLink, SECTION_META, settingsLink, type SettingsSection, watchChrome } from "@/lib/client/back-layers";
+import { parseDeepLink, machineSettingsLink, SECTION_META, settingsLink, type SettingsSection, watchChrome } from "@/lib/client/back-layers";
 import { useT, type MessageKey } from "@/lib/i18n";
 import { revealSetting, useSettingReveal, type SettingRevealRequest } from "@/ui/settings/reveal";
 import { SettingsContent } from "./SettingsContent.tsx";
@@ -40,6 +40,7 @@ function useSettingsLayer() {
   const [section, setSection] = useState<SettingsSection>("appearance");
   const [query, setQuery] = useState("");
   const [target, setTarget] = useState<SettingRevealRequest | null>(null);
+  const [machine, setMachine] = useState<string | null>(null);
 
   useEffect(() => watchChrome(), []);
   useEffect(() => {
@@ -49,6 +50,7 @@ function useSettingsLayer() {
       if (link.section) setSection(link.section);
       setQuery("");
       setTarget(link.setting ? revealSetting(link.setting) : null);
+      setMachine(link.machine ?? null);
       setOpen(true);
     };
     follow();
@@ -56,14 +58,16 @@ function useSettingsLayer() {
     return () => window.removeEventListener("hashchange", follow);
   }, []);
 
-  const choose = (next: SettingsSection): void => { setSection(next); setTarget(null); history.replaceState(null, "", settingsLink(next)); };
+  const choose = (next: SettingsSection): void => { setSection(next); setTarget(null); setMachine(null); history.replaceState(null, "", settingsLink(next)); };
+  // learn-10: a machine's page is its own URL, so Back and a shared link both land on it.
+  const openMachine = (id: string | null): void => { setMachine(id); history.replaceState(null, "", id ? machineSettingsLink(id) : settingsLink("machines")); };
   const close = (): void => { setOpen(false); clearHash(); };
-  return { open, section, query, setQuery, target, setTarget, choose, close };
+  return { open, section, query, setQuery, target, setTarget, machine, openMachine, choose, close };
 }
 
 export function SettingsLayer() {
   const { t } = useT();
-  const { open, section, query, setQuery, target, setTarget, choose, close } = useSettingsLayer();
+  const { open, section, query, setQuery, target, setTarget, machine, openMachine, choose, close } = useSettingsLayer();
   useSettingReveal(target, `[data-testid="${TESTID.settings.layer}"]`);
   return (
     <Dialog
@@ -75,7 +79,7 @@ export function SettingsLayer() {
       data-testid={TESTID.settings.layer}
       data-section={section}
     >
-      <SettingsContent section={section} query={query} onQuery={setQuery} onChoose={choose} onTarget={setTarget} />
+      <SettingsContent section={section} query={query} onQuery={setQuery} onChoose={choose} onTarget={setTarget} machine={machine} onMachine={openMachine} />
     </Dialog>
   );
 }

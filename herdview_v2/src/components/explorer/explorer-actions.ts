@@ -2,6 +2,7 @@
  * Explorer: what one row's action dialog offers and does. Pure of React: `useExplorerActions.ts` wires it to state.
  */
 import { toast, type ParsedTreeId, type TreeNaming } from "@/components/kit";
+import { machineSettingsLink } from "@/lib/client/back-layers";
 import { parseTreeId, treeId } from "@/components/kit/model";
 import type { MachineNode } from "@/lib/client/explorer-model";
 import { notifyError } from "@/lib/client/notify";
@@ -164,7 +165,7 @@ function addSpaceActions(add: AddAction, deps: ActionDeps, machineId: string, ke
 }
 
 export function buildActions(deps: ActionDeps): RowAction[] {
-  const { target } = deps;
+  const { t, target } = deps;
   const actions: RowAction[] = [];
   const add: AddAction = (id, label, run, danger) => { actions.push({ id, label, testid: ACTION_TESTID[id], ...(danger ? { danger } : {}), run }); };
   if (target.parsed && target.pane) addPaneActions(add, deps, target.parsed.keys[0]!, target.pane);
@@ -172,6 +173,11 @@ export function buildActions(deps: ActionDeps): RowAction[] {
   if (target.machine && (target.pane || target.space)) addMuteActions(add, deps, target.machine.id, target.pane, target.space);
   if (target.space) addLevelRename(add, deps, "space", target.space.id, target.space.label);
   if (target.tab) addLevelRename(add, deps, "tab", target.tab.id, target.tab.label);
+  // learn-10: every row of a machine reaches that machine's page; the id is the tree's own node id, the page's key.
+  if (target.machine) {
+    const machineId = target.machine.id;
+    add("machineSettings", t("settings.machine.open"), () => { deps.close(); location.hash = machineSettingsLink(machineId); });
+  }
   return actions;
 }
 

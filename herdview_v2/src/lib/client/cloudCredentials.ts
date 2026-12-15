@@ -17,9 +17,12 @@ export class CloudDevice {
   readonly roomName: string;
   /** The scope the Gate granted this device; a reconnect at another scope is a different identity. */
   readonly scope: Scope;
+  /** When this browser first remembered the key (learn-10: the machine page shows its age). Null for an entry written
+   *  before the time was kept — the page then says the time was not recorded rather than inventing one. */
+  readonly pairedAt: number | null;
   #secret: string | null;
 
-  constructor(gate: string, device: Pick<GateDevice, "id" | "roomId" | "name"> & { scope?: Scope; roomName?: string }, secret: string) {
+  constructor(gate: string, device: Pick<GateDevice, "id" | "roomId" | "name"> & { scope?: Scope; roomName?: string; pairedAt?: number }, secret: string) {
     this.gate = gateEndpoint(gate);
     this.id = device.id;
     this.roomId = device.roomId;
@@ -28,6 +31,7 @@ export class CloudDevice {
     const roomName = typeof device.roomName === "string" ? device.roomName.trim().slice(0, 80) : "";
     this.roomName = roomName && !roomName.includes(secret) ? roomName : "";
     this.scope = device.scope ?? "read";
+    this.pairedAt = typeof device.pairedAt === "number" && Number.isFinite(device.pairedAt) && device.pairedAt > 0 ? device.pairedAt : null;
     this.#secret = secret;
   }
 
@@ -40,8 +44,13 @@ export class CloudDevice {
   remember(storage: CredentialStorage | null): boolean {
     if (!storage || !this.#secret) return false;
     try {
+      // learn-10: the first time a key is remembered is its age. A later remember (the boot that adopts the machine's
+      // store, a repair) keeps the first time, so "paired 3 days ago" cannot slide forward on every reload.
+      const existing = storage.getItem(deviceKey(this.gate, this.id));
+      const kept = existing === null ? null : (JSON.parse(existing) as { pairedAt?: unknown }).pairedAt;
+      const pairedAt = typeof kept === "number" && Number.isFinite(kept) ? kept : this.pairedAt ?? Date.now();
       storage.setItem(deviceKey(this.gate, this.id), JSON.stringify({
-        gate: this.gate, id: this.id, roomId: this.roomId, name: this.name, roomName: this.roomName, scope: this.scope, secret: this.#secret,
+        gate: this.gate, id: this.id, roomId: this.roomId, name: this.name, roomName: this.roomName, scope: this.scope, secret: this.#secret, pairedAt,
       }));
       return true;
     } catch { return false; }
@@ -78,7 +87,7 @@ export class CloudDevice {
               typeof value.name === "string" && nonempty(value.secret) && key === deviceKey(endpoint, value.id)) {
             // An entry written before the scope was stored keeps the grant it was paired at (read).
             const scope: Scope = value.scope === "act" ? "act" : "read";
-            devices.push(new CloudDevice(endpoint, { id: value.id, roomId: value.roomId, name: value.name, scope, roomName: typeof value.roomName === "string" ? value.roomName : "" }, value.secret));
+            devices.push(new CloudDevice(endpoint, { id: value.id, roomId: value.roomId, name: value.name, scope, roomName: typeof value.roomName === "string" ? value.roomName : "", ...(typeof value.pairedAt === "number" ? { pairedAt: value.pairedAt } : {}) }, value.secret));
           }
         } catch { /* malformed entry; never use it */ }
       }
