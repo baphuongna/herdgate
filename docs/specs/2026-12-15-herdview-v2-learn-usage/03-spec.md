@@ -71,7 +71,7 @@ export interface UsageView {
   facts: { turns: number | null; toolCalls: number | null; toolErrors: number | null; compactions: number | null };
   freshness: { observedAt: string } | null;
 }
-export function usageView(t: Translate, usage: SubagentRunUsage | null, now: number): UsageView;
+export function usageView(t: Translate, usage: SubagentRunUsage | null, now: number, locale: string = "en"): UsageView;  // locale from useLang() (i18n.ts:2043); added by ticket 02
 ```
 
 Rules: `state` follows `metricsOf` (`evidence-model.ts:193-215`) and adds the **why**: `partial` when
@@ -105,9 +105,9 @@ section[data-testid=agents.usage]
 - The figure `dd` is 15 px/600, `tabular-nums`; the unit or share that follows a value sits in its own `<span>`
   with `margin-left: 4px` (02 B8: today the cells touch).
 - Meter: `<span role="meter" aria-valuemin={0} aria-valuemax={limit} aria-valuenow={used}
-  aria-valuetext="54k of 200k tokens, 27 %">` with a 6 px track (`--aui-surface-2`) and a fill in the tone
-  colour: ok `--aui-fg-muted`, warn `--aui-warning`, limit `--aui-danger` (the tokens the kit's CSS vars map
-  to; a worker confirms the names in `src/app/tokens.css` and records them in the ticket).
+  aria-valuetext="54k / 200k tokens · 27%">` with a 6 px track (`--aui-border`) and a fill in the tone colour:
+ok `--aui-muted`, warn `--aui-warning`, limit `--aui-danger` (`src/app/tokens.css:25-53`; the names in the
+  first draft did not exist — corrected by ticket 02's worker before the first edit).
 - **Budgets** (measured in the suite, recorded in the ticket): at 1440 in the 356 px panel the block is
   **≤ 200 px tall** (today 228) with every figure ≥ 15 px; at 390 (326 px) `document.documentElement.scrollWidth
   === 390`, the figures grid wraps to at most 2 rows, and the measured gap between a value and its following
@@ -165,10 +165,10 @@ ux.usage.part.inputTokens / cacheReadTokens / cacheWriteTokens / outputTokens
 ux.usage.partUnknown                  unknown
 ux.usage.reasoning                    of which reasoning {tokens}
 ux.usage.cacheShare                   cache read {share} of the prompt
-ux.usage.turns                        {n} turns
-ux.usage.toolCalls                    {n} tool calls
-ux.usage.toolErrors                   {n} errors
-ux.usage.compactions                  {n} compactions
+ux.usage.turns                        {n} turn(s)          — the house style for a count that may be 1 (i18n.ts:1198 "{n} report(s)")
+ux.usage.toolCalls                    {n} tool call(s)
+ux.usage.toolErrors                   {n} error(s)
+ux.usage.compactions                  {n} compaction(s)
 ux.usage.state.partial.turns          {missing} of {turns} turns wrote no usage
 ux.usage.state.partial.running        Only part of the request was read — read again for the whole.
 ux.usage.state.unknown                The provider wrote no usage for this request.
