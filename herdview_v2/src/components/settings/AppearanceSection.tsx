@@ -67,7 +67,7 @@ export function AppearanceSection() {
   return (
     <div className="flex flex-col gap-5">
       <Group title={t("set4.general.look")}>
-        <SettingRow label={t("lang.label")} hint={t("settings.langDefaultHint")}>
+        <SettingRow label={t("lang.label")} hint={t("settings.langDefaultHint")} settingId="appearance.language">
           <div data-testid={TESTID.settings.lang} data-lang={lang}>
             <SegmentedControl
               aria-label={t("lang.label")}
@@ -83,7 +83,7 @@ export function AppearanceSection() {
           </div>
         </SettingRow>
 
-        <SettingRow label={t("theme.label")} hint={t("theme.hint")}>
+        <SettingRow label={t("theme.label")} hint={t("theme.hint")} settingId="appearance.theme">
           <div data-testid={TESTID.settings.theme}>
             <SegmentedControl
               aria-label={t("theme.label")}
@@ -99,7 +99,7 @@ export function AppearanceSection() {
           </div>
         </SettingRow>
 
-        <SettingRow label={t("density.label")} hint={t("set4.density.hint")}>
+        <SettingRow label={t("density.label")} hint={t("set4.density.hint")} settingId="appearance.density">
           <SegmentedControl
             aria-label={t("density.label")}
             size="sm"
@@ -114,22 +114,24 @@ export function AppearanceSection() {
         </SettingRow>
 
         {/* learn-04: what the chat shows of each turn; the default is the look before this setting existed. */}
-        <SettingRow label={t("chatDisplay.label")} hint={t("chatDisplay.hint")} testId={TESTID.settings.displayLevel}>
-          <SegmentedControl
-            aria-label={t("chatDisplay.label")}
-            size="sm"
-            value={display}
-            onChange={(value) => {
-              setDisplay(value);
-              saved("chatDisplay.label");
-            }}
-            options={CHAT_DISPLAY_LEVELS.map((id) => ({ value: id, label: t(CHAT_DISPLAY_LABEL[id]) }))}
-          />
+        <SettingRow label={t("chatDisplay.label")} hint={t("chatDisplay.hint")} settingId="appearance.chatDisplay">
+          <div data-testid={TESTID.settings.displayLevel}>
+            <SegmentedControl
+              aria-label={t("chatDisplay.label")}
+              size="sm"
+              value={display}
+              onChange={(value) => {
+                setDisplay(value);
+                saved("chatDisplay.label");
+              }}
+              options={CHAT_DISPLAY_LEVELS.map((id) => ({ value: id, label: t(CHAT_DISPLAY_LABEL[id]) }))}
+            />
+          </div>
         </SettingRow>
       </Group>
 
       <Group title={t("set4.general.size")} hint={t("set4.general.sizeHint")}>
-        <SettingRow label={t("set4.style.label")} hint={t("set4.style.hint")}>
+        <SettingRow label={t("set4.style.label")} hint={t("set4.style.hint")} settingId="appearance.style">
           <SegmentedControl
             aria-label={t("set4.style.label")}
             size="sm"
@@ -143,7 +145,7 @@ export function AppearanceSection() {
           />
         </SettingRow>
 
-        <SettingRow label={t("set4.general.size")} hint={t("set4.general.sizeHint")}>
+        <SettingRow label={t("set4.general.size")} hint={t("set4.general.sizeHint")} settingId="appearance.uiScale">
           <NumberInput
             aria-label={t("set4.general.size")}
             value={uiScaleOf(scale)}

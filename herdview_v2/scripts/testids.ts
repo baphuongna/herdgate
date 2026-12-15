@@ -422,6 +422,10 @@ export const TESTID = {
     kbReset: "settings-kb-reset",
     /** learn-04: the Appearance "Chat display" segmented row (Full / Collapse tool calls / Collapse turns); the ticket's `chat.displayLevel`. */
     displayLevel: "settings-chat-display",
+    /** learn-09: one row of the search results (`data-setting-id`), every `SettingRow` (`data-setting-id`), and the row while the deep link has it lit. */
+    result: "settings-result",
+    row: "settings-row",
+    highlight: "settings-highlight",
   },
   // Ticket 11: shell chrome and the Explorer. Append-only.
   shell: {

@@ -64,7 +64,7 @@ export function MachinesSection() {
         <ul className="divide-y divide-(--aui-border)">{fleet.hosts.map((host) => <HostRow key={host.id} host={host} />)}</ul>
       </Group>
       <Group title={t("set4.machines.connection")}>
-        <SettingBlockRow>
+        <SettingBlockRow settingId="machines.default">
           <Select
             label={t("set4.machines.default")}
             hint={t("set4.machines.defaultHint")}
@@ -73,7 +73,7 @@ export function MachinesSection() {
             onChange={(value) => { setPref(SETTINGS_KEYS.defaultMachine, value); saved("set4.machines.default"); }}
           />
         </SettingBlockRow>
-        <PrefSwitch prefKey={SETTINGS_KEYS.autoReconnect} fallback label={t("set4.machines.reconnect")} hint={t("set4.machines.reconnectHint")} what="set4.machines.reconnect" />
+        <PrefSwitch prefKey={SETTINGS_KEYS.autoReconnect} fallback label={t("set4.machines.reconnect")} hint={t("set4.machines.reconnectHint")} what="set4.machines.reconnect" settingId="machines.autoReconnect" />
       </Group>
       <Group title={t("set4.machines.cache")} hint={t("set4.machines.cacheHint", { n: cached })}>
         <SettingBlockRow>
@@ -100,7 +100,7 @@ function KeyRowGroup() {
   const write = (next: string[]): void => { setPref(KEY_BAR_PREF, next); saved("set4.keys.row"); };
   const free = Object.keys(KEY_SPECS).filter((label) => !row.includes(label));
   return (
-    <Group title={t("set4.keys.row")} hint={t("set4.keys.rowHint")}>
+    <Group title={t("set4.keys.row")} hint={t("set4.keys.rowHint")} settingId="shortcuts.keyBar">
       <SettingBlockRow>
         <ul className="flex flex-wrap gap-2">
           {row.map((label, index) => (
@@ -215,7 +215,7 @@ function ShortcutGroup({
 }) {
   const { t } = useT();
   return (
-    <Group title={t(group.labelKey)}>
+    <Group title={t(group.labelKey)} settingId={`shortcuts.${group.id}`}>
       <ul className="divide-y divide-(--aui-border)">
         {SHORTCUTS.filter((shortcut) => group.where.includes(shortcut.where)).map((shortcut) => {
           const keys = shortcutKeys(shortcut, bindings);
@@ -273,7 +273,7 @@ export function RepliesSection() {
   const full = replies.length >= QUICK_REPLY_LIMIT;
   return (
     <div className="flex flex-col gap-5">
-      <Group title={t("set4.replies.label")} hint={t("set4.replies.hint", { n: QUICK_REPLY_LIMIT })}>
+      <Group title={t("set4.replies.label")} hint={t("set4.replies.hint", { n: QUICK_REPLY_LIMIT })} settingId="replies.list">
         <ul className="divide-y divide-(--aui-border)">
           {replies.map((reply, index) => (
             <li key={reply} className="flex items-center gap-2 px-4 py-2 text-sm">

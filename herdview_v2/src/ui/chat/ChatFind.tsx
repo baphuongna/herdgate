@@ -11,11 +11,7 @@ import { useEffect, useMemo, useState, type RefObject } from "react";
 import type { TranscriptEntry } from "@/lib/protocol/transcript-read";
 import { TESTID } from "../../../scripts/testids.ts";
 import { jumpBehavior } from "@/ui/chat/follow-bottom";
-
-/** What a revealed row wears for a moment (one token each: classList takes no whitespace); Settings' search (ticket 09) should wear the same. */
-export const HIT_FLASH_CLASSES: readonly string[] = ["rounded-(--aui-radius-md)", "bg-(--aui-subtle)", "ring-2", "ring-(--aui-focus)"];
-export const HIT_FLASH_MS = 1200;
-const flash = (el: Element, on: boolean): void => { for (const token of HIT_FLASH_CLASSES) el.classList.toggle(token, on); };
+import { flashHit, HIT_FLASH_MS } from "@/ui/hit-flash";
 
 export interface ChatFindState {
   open: boolean;
@@ -96,9 +92,7 @@ export function ChatFindBar({ find, loaded, truncated, root, rowsVersion, onReve
     const el = root.current?.querySelector<HTMLElement>(`[data-row-key="${CSS.escape(target.entryId)}"], [data-entry="${CSS.escape(target.entryId)}"]`);
     if (!el) { onReveal(target.entryId); return; }
     el.scrollIntoView({ block: "center", behavior: jumpBehavior(reducedMotion()) });
-    flash(el, true);
-    const timer = setTimeout(() => flash(el, false), HIT_FLASH_MS);
-    return () => { clearTimeout(timer); flash(el, false); };
+    return flashHit(el, HIT_FLASH_MS);
     // `key` carries the target; `rowsVersion` lets a reveal retry once the row exists
   }, [key, rowsVersion, root]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!find.open) return null;
