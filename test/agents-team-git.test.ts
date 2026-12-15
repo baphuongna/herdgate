@@ -12,7 +12,7 @@ import { destructiveGit } from "../plugin/agents/server/pi-inbox.mjs";
 import { databasePath, Store } from "../plugin/agents/server/state.mjs";
 import { takeLock } from "../plugin/agents/server/tables.mjs";
 import {
-  branchesOf, changedFiles, checkoutsOf, cleanTree, codeMerge, commitOf, installPeerHooks, isAncestor, prepareTeamRepo, testOnCommit, trialMerge,
+  branchesOf, changedFiles, checkoutsOf, cleanTree, codeMerge, commitOf, installLeadHooks, installPeerHooks, isAncestor, prepareTeamRepo, testOnCommit, trialMerge,
 } from "../plugin/agents/server/team-git.mjs";
 
 const ID = ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"];
@@ -253,4 +253,57 @@ test("a team member's destructive git is snapshotted first (pi-inbox tool_call):
     "git switch --discard-changes main", "npm test && git reset --hard", "git -C /x reset --hard"]) assert.equal(destructiveGit(command), true, command);
   for (const command of ["git status", "git log --oneline", "git checkout -b new", "git checkout main", "git switch main", "git push origin x",
     "git stash", "git branch -d merged", "git commit -m 'reset --hard later'".replace("git commit", "echo"), "ls -la", "", null]) assert.equal(destructiveGit(command), false, String(command));
+});
+
+// ---- regression: a hook chain that reached itself (git worktree add copies config.worktree) ----
+
+/** `git <args>` that must finish within 10 s: a hook that chains to itself would spin forever. */
+function quick(cwd: string, ...args: string[]) {
+  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^GIT_/.test(k)));
+  const r = spawnSync("git", [...ID, ...args], { cwd, encoding: "utf8", env, timeout: 10_000 });
+  assert.equal(r.error, undefined, `git ${args.join(" ")} did not finish: ${r.error}`);
+  assert.equal(r.status, 0, `git ${args.join(" ")}: ${r.stderr}`);
+  return r.stdout.trim();
+}
+
+test("hooks installed twice, and a Peer worktree made from the Lead's (which copies the Lead's config.worktree): never chained to a herdgate hook directory; git add and commit finish", async t => {
+  const { dir, main } = repo(t);
+  const state = join(dir, "state");
+  const leadHooks = join(state, "git-hooks", "lead"), peerHooks = join(state, "git-hooks", "peer");
+  const common = join(main, ".git");
+  const marker = join(dir, "orig-ran");
+  writeFileSync(join(common, "hooks", "pre-commit"), `#!/bin/sh\necho ran >> ${marker}\n`, { mode: 0o755 });
+  const lead = join(dir, "lead");
+  ok(main, "worktree", "add", "-q", "-b", "team/auth/work", lead, "main");
+  const log = join(state, "team-hooks", "lead", "L.jsonl");
+  await installLeadHooks(lead, { hooksDir: leadHooks, log });
+  await installLeadHooks(lead, { hooksDir: leadHooks, log }); // a relaunch on the same worktree
+  assert.equal(ok(lead, "config", "--worktree", "--get", "herdgate.origHooks"), join(common, "hooks"));
+  writeFileSync(join(lead, "l.txt"), "l\n");
+  quick(lead, "add", "l.txt");
+  quick(lead, "commit", "-qm", "lead");
+  assert.equal(readFileSync(marker, "utf8"), "ran\n", "the repository's own pre-commit ran once");
+  // A Peer's worktree made from inside the Lead's: git copies the Lead's config.worktree into it.
+  const peer = join(dir, "peer");
+  ok(lead, "worktree", "add", "-q", "-b", "team/auth/t/t-1", peer, "team/auth/work");
+  assert.equal(ok(peer, "config", "--worktree", "--get", "core.hooksPath"), leadHooks, "git 2.43 copies config.worktree (the cause)");
+  await installPeerHooks(peer, { branch: "team/auth/t/t-1", hooksDir: peerHooks });
+  await installPeerHooks(peer, { branch: "team/auth/t/t-1", hooksDir: peerHooks });
+  assert.equal(ok(peer, "config", "--worktree", "--get", "herdgate.origHooks"), join(common, "hooks"), "not the Lead's hook directory");
+  assert.equal(g(peer, "config", "--worktree", "--get", "herdgate.leadLog").stdout.trim(), "", "the Lead's keys are dropped");
+  writeFileSync(join(peer, "p.txt"), "p\n");
+  quick(peer, "add", "p.txt");
+  quick(peer, "commit", "-qm", "peer");
+  assert.equal(readFileSync(marker, "utf8"), "ran\nran\n");
+  assert.ok(!existsSync(log), "a Peer's commit is not the Lead's main move");
+  // Even a config pointing a hook directory at itself (written by hand) ends at once.
+  ok(peer, "config", "--worktree", "herdgate.origHooks", peerHooks);
+  writeFileSync(join(peer, "q.txt"), "q\n");
+  quick(peer, "add", "q.txt");
+  quick(peer, "commit", "-qm", "peer 2");
+  ok(peer, "config", "--worktree", "herdgate.origHooks", leadHooks);
+  writeFileSync(join(peer, "r.txt"), "r\n");
+  quick(peer, "add", "r.txt");
+  quick(peer, "commit", "-qm", "peer 3");
+  assert.notEqual(g(peer, "branch", "other").status, 0, "the Peer's own guard still refuses");
 });
