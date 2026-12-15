@@ -81,3 +81,64 @@ Commands and results:
 For part (b):
 - Accepting a CANDIDATE is the Lead's: there is no retire path for team members. Gates and merge should hang off the `result` message (meta.turn, label) and `turns.gate`.
 - `resolve` only unfreezes the turn today.
+
+### 2026-12-15 — agent, part (b) (worktree `herdgate-teams`, branch `herdgate-teams`)
+
+Everything is behind `teams.enabled`. With teams off, `verdict` is the legacy verdict, and charter, tasks, integrate and merge-main refuse.
+
+Commits:
+- 382f1981 team git (`team-git.mjs`):
+  - Branches `team/<lead>/{work,int,t/<task>}`; `.herdgate/` added to `info/exclude`.
+  - Peer hooks: `reference-transaction` + `pre-push`, set per worktree through `extensions.worktreeConfig`, chained to the repository's own hooks.
+  - Code merges: `merge-tree --write-tree` / `commit-tree` / `update-ref <new> <old>` under the lock `merge:<common dir>`.
+  - The gate's test runs on a commit in a temporary worktree with a scrubbed environment.
+  - New tables `charters` and `team_tasks`; `team_members` gains state, repo, branch, task and retired_at.
+  - `teams.json` adds `live_checkouts.<path>.policy`, `guard.gate_fails_max`, `guard.blocked_minutes` and `gc.snapshot_min`.
+- be2a5479 charters, briefs, the task gate and merges as system jobs:
+  - `charter.mjs` and `team-flow.mjs`.
+  - The runner gains the `gate` and `merge` jobs, and `runNow` for a CLI that waits on a merge.
+- 7a67b5a0 wiring (`control.mjs`, `team-cli.mjs`, `delegate.mjs`):
+  - New: `charter`, `tasks`, `verdict <member> accept|reject [--reason] [--override]`, `integrate`, `merge-main --evidence`.
+  - `handoff --task/--after/--test` for a Lead.
+  - The Lead starts from its charter.
+  - A CANDIDATE raises the gate.
+  - Accept: merge → retire → release the tasks waiting on it.
+  - A Peer's Bus turn is snapshotted before and after; the Lead is alerted to edits made while answering, or outside scope.
+  - `resolve` needs a decision and records it.
+- aa6e0b45:
+  - `pi-inbox.mjs` `tool_call`: a team member's destructive git is snapshotted first, never blocked.
+  - Team gc runs inside `gc`.
+  - Merge-what-passed: a branch that moved after the gate goes through it again.
+  - S6 result in 05-risks §5.
+- b8baf2ec: `index.mjs` dispatches the new commands.
+
+Deviations / interpretations:
+- A Lead needs a stored charter (`lead --name <team> [--charter <id>]`). The charter goes into the Lead's first turn (with its role card), not into an immediate prompt, so a Lead still starts idle.
+  - Part (a) tests now store a charter first.
+  - `charter` is class `create`: owner ok, agent pane confirm, Lead/Peer refused.
+  - `critical` is stored but not acted on: no Supervisor yet, and the owner writes charters.
+- Tasks exist only for handoff Peers; advisors and committees are unchanged. A task needs `--scope`: inside the charter's scope, and not overlapping another live task apart from the charter's `shared` files. There is no turn-lock for shared files yet: they must be in the task's scope to pass the gate.
+- The gate requires commits; a non-empty snapshot diff alone does not pass. A merge takes the gated commit, and a branch that moved since then goes back to `running`.
+- A Lead in a directory outside any git repository gets no worktree or branches. Its tasks have no branch, no gate is raised, and accept just retires (02 §7.1).
+- If `team/<lead>/work` already exists, a new Lead start is refused. Rebuilding is part (c).
+- `merge-main`:
+  - It never moves a checked-out `main`, except with policy `ff-if-clean` on a clean tree whose HEAD is the old main (`git merge --ff-only` in that tree).
+  - Otherwise the merged commit waits at `refs/herdgate/pending-main/<team>`, and the owner gets the exact command. Running `merge-main` again after the owner fast-forwards records the merge.
+  - The old main is kept at `refs/herdgate/premerge/<team>/<at>` (artifact `snap_ref` with retention).
+  - The default stays `notify` (Q1 not chosen).
+- A Lead may `merge-main` only after the owner's `verdict <lead> accept`, which runs the workstream gate (§4.4) and needs `--evidence`. The owner may merge at any time.
+- Accept leaves the Peer's branch in place; gc deletes it once it is contained in int or main or in a live snapshot, and only if recorded as herdgate's.
+- The before/after snapshot check covers turns the Bus delivers to a Peer (not its first brief). The turn-end snapshot (`withTreeEnd`) is the "after" when present.
+- BLOCKED/DEPENDENCY_REQUEST/REOPEN_REQUEST that the Lead leaves unacted for `guard.blocked_minutes` are escalated to the level above, once per result. Any later message from the Lead to that Peer counts as acting.
+- The Lead's log-only reference-transaction hook is not done.
+
+Commands and results:
+- `node --test test/agents-*.test.ts`: 351 tests, 349 pass, 0 fail, 2 skip (baseline 317/315/0/2).
+  - New: team-git 9, team-flow 16, team-cli +8, runner +1. Part (a) tests were updated for charters.
+- `npx tsc -p tsconfig.json`: 278 errors (baseline 278; none in new or changed files).
+
+For part (c):
+- Orphans: a Lead or Peer row whose pane is gone, a `waiting` task whose Lead is gone, an existing `team/<lead>/work` on a relaunch, a `pending-main` ref never taken.
+- Team board: `tasks` exists (state, branch, gate reasons). The batch header from part (a) is still not done.
+- Memory layers T, R, L: `briefFor` takes the last 10 `team_decisions` only. No T/R/L layers and no lessons yet.
+- Supervisor: the owner plays it (Lead verdict, `critical` charters, escalation target).
