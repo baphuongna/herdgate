@@ -16,8 +16,9 @@ const FINAL = new Set(["settled", "response_observed", "unverified", "rejected"]
 export const REVIEW_SINCE = "0.11.0";
 export const DEFAULT_REVIEW_LIMIT = 50;
 export const MAX_REVIEW_LIMIT = 200;
-/** A cursor this module hands out: `<startedAt>:<requestId>` — epoch milliseconds, then the request's id. */
-const CURSOR = /^\d+:[0-9a-f][0-9a-f-]{0,63}$/;
+/** A cursor this module hands out: `<startedAt>:<requestId>` — epoch milliseconds, then the request's id —
+ *  and `:v` after it when that row had the parent's verdict: where the page ended in the queue's order. */
+const CURSOR = /^\d+:[0-9a-f][0-9a-f-]{0,63}(?::v)?$/;
 const SHA = /^[0-9a-f]{40}$/;
 
 const code = (value, max = 40) => typeof value === "string" && value ? value.slice(0, max) : null;
@@ -89,18 +90,25 @@ export function reviewIndexOf({ reports = [], live = [], cursor, limit, now = Da
     if (!current.has(row.requestRef.requestId)) rows.push(row);
   }
   // The queue's order: what awaits the parent's verdict first, then what has it; newest first in each.
-  rows.sort((a, b) => (a.verdict != null) - (b.verdict != null) || b.startedAt - a.startedAt || a.requestRef.requestId.localeCompare(b.requestRef.requestId));
+  const order = (a, b) => a.judged - b.judged || b.startedAt - a.startedAt || a.id.localeCompare(b.id);
+  const keyOf = row => ({ judged: Number(row.verdict != null), startedAt: row.startedAt, id: row.requestRef.requestId });
+  rows.sort((a, b) => order(keyOf(a), keyOf(b)));
   let from = 0;
   if (cursor !== undefined) {
-    const id = cursor.slice(cursor.indexOf(":") + 1);
-    const at = Number(cursor.slice(0, cursor.indexOf(":")));
-    from = rows.findIndex(row => row.requestRef.requestId === id && row.startedAt === at);
-    if (from < 0) throw new Error(`Unknown cursor ${cursor}: no such request in the index (the report changed); read again from the start`);
-    from += 1;
+    const [at, id, judged] = cursor.split(":");
+    const key = { judged: Number(judged === "v"), startedAt: Number(at), id };
+    if (!rows.some(row => row.requestRef.requestId === id && row.startedAt === key.startedAt)) {
+      throw new Error(`Unknown cursor ${cursor}: no such request in the index (the report changed); read again from the start`);
+    }
+    // The page continues after the place the cursor names in the order, not after wherever its row is now:
+    // a verdict given between two pages moves that row, and the rows after it must still be read.
+    from = rows.findIndex(row => order(keyOf(row), key) > 0);
+    if (from < 0) from = rows.length;
   }
   const page = rows.slice(from, from + size);
   const last = from + page.length;
-  const nextCursor = page.length && last < rows.length ? `${page[page.length - 1].startedAt}:${page[page.length - 1].requestRef.requestId}` : null;
+  const tail = page[page.length - 1];
+  const nextCursor = page.length && last < rows.length ? `${tail.startedAt}:${tail.requestRef.requestId}${tail.verdict != null ? ":v" : ""}` : null;
   return { rows: page, nextCursor, sourceState: { reports: reportsRead, skipped, live: liveCount, since: REVIEW_SINCE } };
 }
 

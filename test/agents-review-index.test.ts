@@ -246,3 +246,25 @@ test("a state with no reports and no workers is an empty index, not an error", (
     assert.deepEqual(control.reviewIndex(), { rows: [], nextCursor: null, sourceState: { reports: 0, skipped: 0, live: 0, since: "0.11.0" } });
   } finally { done(); }
 });
+
+// herdgate-teams ticket 01: the queue's order moves a row once the parent gives it a verdict. A cursor
+// names where the page ended in that order, so the rows after it are read whatever moved since.
+test("a verdict given between two pages does not skip the rows after the cursor: the page continues where the order left off", () => {
+  const reports = [file(R1, { startedAt: ms(5000) }), file(R2, { startedAt: ms(4000) }), file(R3, { startedAt: ms(3000) })].map(text => JSON.parse(text));
+  const first = reviewIndexOf({ reports, limit: 2, now: T0 });
+  assert.deepEqual(first.rows.map(row => row.requestRef.requestId), [R1, R2]);
+  assert.equal(first.nextCursor, `${ms(4000)}:${R2}`, "an unjudged row's cursor is as before");
+  // The parent judges R2, the row the cursor names: it moves behind every unjudged row.
+  reports[1] = { ...reports[1], verdict: { decision: "accept", note: "", at: ms(9000), by: "parent" } };
+  const second = reviewIndexOf({ reports, cursor: first.nextCursor!, limit: 2, now: T0 });
+  assert.deepEqual(second.rows.map(row => row.requestRef.requestId), [R3, R2], "R3 is not skipped; R2 comes again, now judged");
+  assert.equal(second.nextCursor, null);
+  // A cursor that ends on a judged row continues inside the judged rows.
+  const judged = reviewIndexOf({ reports: [...reports, JSON.parse(file(R4, { startedAt: ms(2000), verdict: { decision: "reject", note: "", at: ms(9500), by: "parent" } }))], limit: 2, now: T0 });
+  assert.deepEqual(judged.rows.map(row => row.requestRef.requestId), [R1, R3]);
+  const rest = reviewIndexOf({ reports: [...reports, JSON.parse(file(R4, { startedAt: ms(2000), verdict: { decision: "reject", note: "", at: ms(9500), by: "parent" } }))], cursor: judged.nextCursor!, limit: 1, now: T0 });
+  assert.deepEqual(rest.rows.map(row => row.requestRef.requestId), [R2]);
+  assert.equal(rest.nextCursor, `${ms(4000)}:${R2}:v`, "a judged row's cursor says it was judged");
+  const last = reviewIndexOf({ reports: [...reports, JSON.parse(file(R4, { startedAt: ms(2000), verdict: { decision: "reject", note: "", at: ms(9500), by: "parent" } }))], cursor: rest.nextCursor!, limit: 5, now: T0 });
+  assert.deepEqual(last.rows.map(row => row.requestRef.requestId), [R4]);
+});
