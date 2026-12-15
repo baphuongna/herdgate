@@ -1,6 +1,6 @@
 # 01 — `usage-format.ts` and `usage-view.ts`: the numbers and the states, pure
 
-**Status:** ready-for-agent. **Wave:** 1. **Blocked by:** –. **Blocks:** 02, 03, 04.
+**Status:** ready-for-human: built on `herdview-v2-usage` (`327f5f0c`, rebased from the worker branch `hv-usage-01`), not merged, not deployed. **Wave:** 1. **Blocked by:** –. **Blocks:** 02, 03, 04.
 
 From the learn round: compact localized numbers (Paseo `usage/format.ts`, Orca `stats/usage-formatters.ts`),
 tone thresholds at the kit's (`usage-meter/index.tsx:217`), a partial reading that says why (Orca
@@ -58,13 +58,34 @@ tone thresholds at the kit's (`usage-meter/index.tsx:217`), a partial reading th
 
 ## Acceptance
 
-- [ ] `usage-format.ts` and `usage-view.ts` exist with the exports of [03-spec §2–§3](../03-spec.md) and a header comment naming the learn sources by path:line (rewritten, not copied).
-- [ ] `test/usage-format.test.ts`, `test/usage-view.test.ts` pass; every boundary above is a case.
-- [ ] `npm run typecheck` 0 errors; `npm run typecheck:test` 75 (the environmental baseline); `npm test` green; `i18n-leak` green with EN + VI in one commit.
-- [ ] `node scripts/kit-usage.mjs` still PASSED with the two totals quoted.
-- [ ] The reply lists: files, the commands run with their counts, the shingle result, and anything the worker could not do.
+- [x] `usage-format.ts` and `usage-view.ts` exist with the exports of [03-spec §2–§3](../03-spec.md) and a header comment naming the learn sources by path:line (rewritten, not copied).
+- [x] `test/usage-format.test.ts`, `test/usage-view.test.ts` pass; every boundary above is a case.
+- [x] `npm run typecheck` 0 errors; `npm run typecheck:test` 75 (the environmental baseline); `npm test` green; `i18n-leak` green with EN + VI in one commit.
+- [x] `node scripts/kit-usage.mjs` still PASSED with the two totals quoted.
+- [x] The reply (and this comment) list(s): files, the commands run with their counts, the shingle result, and anything the worker could not do.
 
 ## Evidence to leave in the reply
 
 `node --test herdview_v2/test/usage-format.test.ts herdview_v2/test/usage-view.test.ts` output; the typecheck
 counts; the shingle exit code.
+
+## Comments
+
+**2026-12-15 — built by worker `dfca4820` (three rounds), verified and committed by the parent** (rebased onto `main`: `327f5f0c`)
+on `hv-usage-01` (base `d9cbca87`). Decisions taken in review, now in 03-spec (`cc6cb10f`): percent as `Intl`
+prints it ("27%"); context ratio **unclamped** in the model, the block clamps the meter; six `*Tokens` columns
+(`metricsOf`'s), the brief's "seven" was the parent's error; duration's second unit zero-padded; the
+`partial/running` copy says "only part of the request was read" because `complete: false` does not mean running.
+
+| Gate (in the worktree, each under `timeout`) | Result |
+|---|---|
+| `node --import ./test/loader/register.mjs --test test/usage-format.test.ts test/usage-view.test.ts` | 33 tests, 33 pass, 0 fail |
+| `npm run typecheck` | 0 errors |
+| `npm run typecheck:test` | 75 (the environmental baseline; none in the new files) |
+| `npm test` (v2) | 1629 / 1614 pass / 0 fail / 15 skipped (14 "no production web build" — no `.next` in the worktree, `next build` is forbidden there; 1 "against the live Herdr"); two clean runs; one earlier run showed 1 unidentified failure while the worker's background root suite was competing for the CPU |
+| `node scripts/kit-usage.mjs` | PASSED; 20 378 / 20 650 total, Activity 2 353 / 2 450 (unchanged — the files are outside `src/components`) |
+| `provenance-shingles.py` over the four new files and the added lines of the three edited files | 0 shared runs |
+| `npm test` at the root | not verified by the parent (the worker's run did not end within 900 s; the ticket touches only `herdview_v2/`) |
+
+`test/alive-keys.test.ts` re-measured 200 / 196 / 21 (+4 `ux.usage.ago.*`) by parent and worker independently.
+
