@@ -6,6 +6,10 @@ import { Store, databasePath } from "./state.mjs";
 import { callerSession, INBOX_ENV, piSession, matchesSession } from "./return.mjs";
 import { handoffLine } from "./handoffs.mjs";
 import { reviewLine } from "./review-index.mjs";
+import { callerOf } from "./identity.mjs";
+import { actorOf } from "./team.mjs";
+import { loadTeams } from "./teams-config.mjs";
+import { TEAM_COMMANDS, TEAM_USAGE, teamCommand, teamStart } from "./team-cli.mjs";
 
 export const USAGE = `herdgate agents — control your own subagents from their parent pane
   advisor|committee|handoff <brief | @file | -> [--model provider/model-id] [--thinking <level>] [--space]
@@ -105,14 +109,18 @@ export const USAGE = `herdgate agents — control your own subagents from their 
                               after the wait, on the same Pi or reopened; you hear once, at the
                               end. --on-error none asks for none. uncertain is never retried
   --json                      Machine-readable output instead of one line per worker
-IDs: any unique prefix of a worker ID (4+ characters). All commands act only on workers of this pane.`;
+IDs: any unique prefix of a worker ID (4+ characters). All commands act only on workers of this pane.
+
+${TEAM_USAGE}`;
 
 const option = { type: "boolean" };
 const common = { json: option, model: { type: "string" }, thinking: { type: "string" }, space: option, worktree: { type: "string" }, base: { type: "string" }, keep: option, attach: { type: "string", multiple: true }, from: { type: "string" },
   replace: option, request: { type: "string" }, yes: option, "brief-file": { type: "string" }, all: option, a: option, page: { type: "string" },
   verify: option, full: option, worker: { type: "string" }, since: { type: "string" }, jq: { type: "string" }, "on-error": { type: "string" },
   cursor: { type: "string" }, limit: { type: "string" }, reason: { type: "string" }, dead: option,
-  stat: option, base: { type: "string" }, setup: { type: "string" }, "dry-run": option };
+  stat: option, base: { type: "string" }, setup: { type: "string" }, "dry-run": option,
+  // herdgate-teams: a Lead's start names its Peer's declared scope and contracts; lead takes a name and kind.
+  scope: { type: "string", multiple: true }, contracts: { type: "string", multiple: true }, name: { type: "string" }, kind: { type: "string" }, "no-wait": option };
 
 // The calling agent's pane, resolved through Herdr rather than trusted from the
 // environment: the same Pi process keeps its terminal while Herdr moves its tab.
@@ -406,17 +414,31 @@ export async function delegate(command, args, env) {
   const piCaller = Boolean(agent) || marker?.v === 1 || env.PI_SESSION_FILE || env.PI_SESSION_ID || env.PI_CODING_AGENT === "true";
   // The conversation also owns the workers it started, so listing and closing
   // adopt them even from a resumed terminal; only sending needs it strictly.
-  if (piCaller) {
+  // herdgate-teams: a workflow refused here may still be a team Lead's start (its results go over the
+  // Bus, not to an inbox); that is decided by identity once the store is open, below.
+  let refusal = null;
+  if (piCaller && !TEAM_COMMANDS.has(command)) {
     const reported = piSession(agent);
     session = reported ? callerSession(env, herdr.key, parent.terminal_id, reported, reissued) : undefined;
     const strict = command === "retire" || command === "send" || command === "resume" || workflow;
-    if (strict && !reported) throw new Error("Automatic results need an identified Pi session in the calling pane; enable the Herdr Pi integration; no prompt was sent");
-    if (strict && session?.failed) throw new Error(`The Herdgate Agents inbox could not start in this Pi conversation (${session.failed}); no prompt was sent. Check the Herdr session, then /reload Pi`);
-    if (strict && !session) throw new Error("No Herdgate Agents inbox in this Pi conversation; install agents --with-pi and /reload Pi. No prompt was sent");
+    if (strict && !reported) refusal = new Error("Automatic results need an identified Pi session in the calling pane; enable the Herdr Pi integration; no prompt was sent");
+    else if (strict && session?.failed) refusal = new Error(`The Herdgate Agents inbox could not start in this Pi conversation (${session.failed}); no prompt was sent. Check the Herdr session, then /reload Pi`);
+    else if (strict && !session) refusal = new Error("No Herdgate Agents inbox in this Pi conversation; install agents --with-pi and /reload Pi. No prompt was sent");
+    if (refusal && !workflow) throw refusal;
   }
-  const selection = { pane: parent.pane_id, workspace: parent.workspace_id, tab: parent.tab_id, terminal: parent.terminal_id, session };
   const dirs = await paths(herdr, env);
   const store = new Store(databasePath(dirs.state));
+  // herdgate-teams: the caller's identity (process ancestry, 02 §3) for team commands, and for a
+  // workflow while teams are on. With teams off and no team command nothing here changes.
+  let team = null;
+  try {
+    const teamsOn = loadTeams(store.db, dirs.state).config.enabled;
+    if (TEAM_COMMANDS.has(command) || (teamsOn && workflow)) team = { actor: actorOf(store.db, callerOf(store.db, { env })), on: teamsOn };
+  } catch (error) { store.close(); throw error; }
+  const teamWorkflow = Boolean(team?.on && workflow && (team.actor.kind === "lead" || team.actor.kind === "peer"));
+  if (refusal && !teamWorkflow) { store.close(); throw refusal; }
+  if (teamWorkflow) session = undefined;
+  const selection = { pane: parent.pane_id, workspace: parent.workspace_id, tab: parent.tab_id, terminal: parent.terminal_id, session };
   const parsed = parseArgs({ args, allowPositionals: true, options: common });
   const values = parsed.values;
   const [target, brief, ...rest] = parsed.positionals;
@@ -443,6 +465,11 @@ export async function delegate(command, args, env) {
       }
       return result;
     }
+    if (TEAM_COMMANDS.has(command)) {
+      const result = await teamCommand(command, parsed.positionals, values, { db: store.db, state: dirs.state, actor: team.actor, control });
+      if (values.json) return result;
+      return { ok: result.ok !== false, output: plain(result.output ?? "") };
+    }
     if (command === "ls" || (command === "status" && !target)) return show(await control.status(), { all: values.all || values.a });
     if (command === "status") { only(1); return show(await control.status(target)); }
     if (Object.hasOwn(workflows, command) || command === "start") {
@@ -451,13 +478,15 @@ export async function delegate(command, args, env) {
       if (values["brief-file"] && body !== undefined) throw new Error("Give the brief once: text, @file or --brief-file");
       const content = values["brief-file"] ? readBrief(values["brief-file"]) : await briefFrom(body);
       if (values.worktree === "" || values.base === "") throw new Error("Worktree branch and base must be nonempty");
-      const result = await rescan(await control.start(mode, content, { model: values.model, thinking: values.thinking, branch: values.worktree, base: values.base, space: values.space === true, keep: values.keep === true,
+      // A Lead's start makes Peers of its own team; a Peer's is refused for depth (herdgate-teams 03 §2).
+      const teamOptions = teamWorkflow ? teamStart(team.actor, loadTeams(store.db, dirs.state).config, { scope: values.scope ?? [], contracts: values.contracts ?? [] }) : null;
+      const result = await rescan(await control.start(mode, content, { ...(teamOptions ? { team: teamOptions, name: values.name } : {}), model: values.model, thinking: values.thinking, branch: values.worktree, base: values.base, space: values.space === true, keep: values.keep === true,
         onError: values["on-error"], setup: values.setup, from: values.from }));
       // A launch that failed before its prompt (a checkout that could not be made, a pane that did not
       // open) carries its own reason in its row and has no result to route: it is reported as failed, not
       // mistaken for a worker that started without a route.
       const started = (result.workers ?? []).filter(w => w.status !== "launch_failed" && w.status !== "launch_uncertain");
-      if (session && started.some(w => !w.request?.delivery)) throw new Error("A worker was started without a verified result route; close it with close <id> and start again");
+      if (session && !teamOptions && started.some(w => !w.request?.delivery)) throw new Error("A worker was started without a verified result route; close it with close <id> and start again");
       return show(result);
     }
     if (command === "send") {
