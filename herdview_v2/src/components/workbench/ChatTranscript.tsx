@@ -14,7 +14,7 @@ import { useT } from "@/lib/i18n";
 import type { TranscriptEntry, TranscriptToolBody } from "@/lib/protocol/transcript-read";
 import type { TranscriptState } from "./use-transcript";
 import { TESTID } from "../../../scripts/testids.ts";
-import { arrivedSince, atEnd, followCount, jumpBehavior } from "@/ui/chat/follow-bottom";
+import { arrivedSince, atEnd, followCount, jumpBehavior, prefersReducedMotion } from "@/ui/chat/follow-bottom";
 
 export type LoadImage = (id: string, n: number) => Promise<string | null>;
 
@@ -273,8 +273,7 @@ export function useFollowBottom(dep: unknown, ids?: readonly string[]) {
       if (!el) return;
       stick.current = true;
       jumping.current = true;
-      const reduced = typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      el.scrollTo({ top: el.scrollHeight, behavior: jumpBehavior(reduced) });
+      el.scrollTo({ top: el.scrollHeight, behavior: jumpBehavior(prefersReducedMotion()) });
       setState((prev) => (prev.stuck && prev.newCount === 0 ? prev : { stuck: true, newCount: 0 }));
     },
   };
