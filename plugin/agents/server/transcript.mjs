@@ -335,6 +335,9 @@ export function outcome(state, id, proof, progress, limits) {
 function backwardLines(fd, size, head, visit) {
   let end = size;
   let carry = Buffer.alloc(0);
+  // Whether `carry` ends at a newline already read: false until one is seen, so
+  // only the file's own torn tail is skipped, never a line a chunk cut in two.
+  let closed = false;
   while (end > head) {
     const start = Math.max(head, end - CHUNK);
     const width = end - start;
@@ -343,6 +346,10 @@ function backwardLines(fd, size, head, visit) {
     const at = index => start + index;
     const last = data.lastIndexOf(10);
     if (last < 0) { carry = data; end = start; continue; }
+    // The bytes after this chunk's last newline, with the carry, are one whole
+    // line whose newline the previous chunk held: the line across the boundary.
+    if (closed && last + 1 < data.length && visit(data.subarray(last + 1), at(data.length), at(last + 1))) return;
+    closed = true;
     const first = data.indexOf(10);
     carry = data.subarray(0, first);
     for (let to = last; to > first;) {
@@ -352,7 +359,7 @@ function backwardLines(fd, size, head, visit) {
     }
     end = start;
   }
-  if (carry.length) visit(carry, end + carry.length, end);
+  if (carry.length && closed) visit(carry, end + carry.length, end);
 }
 /** The proof of a turn typed in the pane: the plugin never saw that prompt leave,
  *  so its evidence is built backwards from the last user row Pi saved — the row

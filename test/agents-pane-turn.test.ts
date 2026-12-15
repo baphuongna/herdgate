@@ -837,3 +837,30 @@ test("(e5) a Herdr that cannot be read says so with a reason: the observation's 
   assert.equal(polled.errorDetail, "(redacted)");
   assert.ok(!JSON.stringify(polled).includes("zz"), "the secret reached nothing in the poll either");
 });
+
+test("a user row that straddles a read chunk is still found: the backward read keeps the line that crosses the boundary", t => {
+  const c = conversation(t);
+  const prior = randomUUID();
+  c.write([user(prior, null, "the earlier brief", 1)]);
+  const typed = randomUUID();
+  const text = `continue ${"x".repeat(4_000)}`;
+  c.write([user(typed, prior, text, 90)]);
+  const userEnd = statSync(c.file).size;
+  const userLength = Buffer.byteLength(JSON.stringify(user(typed, prior, text, 90))) + 1;
+  // One assistant row after it, sized so the 1 MiB chunk read from the end starts inside the user row.
+  const CHUNK = 1024 * 1024;
+  const tail = CHUNK - Math.floor(userLength / 2);
+  const answer = assistant(randomUUID(), typed, "", 91);
+  const bare = Buffer.byteLength(JSON.stringify(answer)) + 1;
+  (answer.message.content[0] as { text: string }).text = "y".repeat(tail - bare);
+  c.write([answer]);
+  const size = statSync(c.file).size;
+  assert.equal(size - userEnd, tail, "the tail is the planned size");
+  assert.ok(size - CHUNK > userEnd - userLength && size - CHUNK < userEnd, "the chunk boundary falls inside the user row");
+
+  const proof = adoptPrompt(c.state, c.id);
+  assert.ok(proof, "the user row across the chunk boundary is evidence of the turn");
+  assert.equal(proof.text, text);
+  assert.equal(proof.offset, userEnd - userLength, "its own first byte, not the boundary");
+  assert.equal(proof.leaf, prior);
+});
