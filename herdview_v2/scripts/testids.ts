@@ -627,6 +627,8 @@ export const TESTID = {
     timeline: "agents-timeline",
     timelineRow: "agents-timeline-row",
     timelineMore: "agents-timeline-more",
+    /** learn-usage 04: the Timeline fold's context line — Context and Cost figures from the trace's usage (03-spec §6). */
+    timelineContext: "agents-timeline-context",
     subRead: "agents-sub-read",
     reviewDetail: "agents-review-detail",
     /** Ticket 21: agent control from the web — results, verdict, verify, diff/log, recall, delegate (`forget`/`retire` stay parent-Pi-only). */

@@ -90,6 +90,29 @@ export const USAGE = { v: 1, complete: true, model: "zai/glm-5.4", thinking: "hi
 export const REPLY = "REPLY TEXT: the evidence panel draws this request's own reply.";
 export const REPORT = { requestId: R2, phase: "settled", outcome: "reply", reply: REPLY, truncated: false, errorClass: null, progress: null, verdict: null,
   verification: proof(R2), tree: { branch: "main", headAtStart: BASE, headAtEnd: HEAD, dirtyAtEnd: false }, usage: USAGE };
+/** learn-usage 04: the trace `agents.timeline` answers for the request — the ended request's `SubagentRunTrace` with a
+ *  `usage` at 80 % of its context limit (the kit's `warn` tone), a known cost and the observation instant (the
+ *  fixture's own clock, read when this module loads). `agentsApp({ trace })` swaps it; a suite swaps per page load
+ *  through `tui.answer` and no suite that never opens the Timeline fold sees it. */
+const TRACE_AT = new Date();
+export const TRACE = {
+  requestId: R2, workflowId: "wf1", workerId: W, reason: null,
+  usage: { ...USAGE, contextUsed: 800_000, contextLimit: 1_000_000, observedAt: TRACE_AT.toISOString() },
+  page: {
+    next: null, truncated: false, inFlight: false,
+    events: [
+      { eventId: "trace-1", kind: "message", role: "user", status: "ok", startAt: at(200), endAt: at(200) },
+      { eventId: "trace-2", kind: "message", role: "assistant", status: "ok", startAt: at(202), endAt: at(235) },
+      { eventId: "trace-3", kind: "tool", role: "assistant", toolName: "Read", status: "ok", startAt: at(235), endAt: at(258), parentEventId: "trace-2", detailRef: "session.jsonl#3" },
+    ],
+  },
+};
+/** learn-usage 04: the same request still in flight — `usage.complete: false`, a later `observedAt`, `inFlight`. */
+export const TRACE_RUNNING = {
+  ...TRACE,
+  usage: { ...TRACE.usage, complete: false, endedAt: null, observedAt: new Date(TRACE_AT.getTime() + 1500).toISOString() },
+  page: { ...TRACE.page, inFlight: true },
+};
 const history = { events: [{ at: T0, kind: "spawn", mode: "advisor", role: "advisor", profile: null }], handoffs: [
   { workflowId: "wf1", workerId: W, eventId: "e1", at: at(10), phase: "dispatched", origin: "cli", fromId: "parent:start", toId: `worker:${W}`, requestId: R2, forced: false },
   { workflowId: "wf1", workerId: W, eventId: "e2", at: at(20), phase: "replied", origin: "cli", fromId: `worker:${W}`, toId: "parent:start", requestId: R2, forced: false },
@@ -132,7 +155,7 @@ const PANES_TUI = [{ pane_id: "start", label: "Start pane" }, { pane_id: "same",
 
 /** Starts the app; `calls` records every rpc of both backends by name, `app.hc` is the hc backend. `tui.answer`, when it
  *  returns something other than undefined for a tui call, answers it instead of the fixture (a suite changes a reply). */
-export async function agentsApp({ scope = "act", workers = [worker], review = REVIEW, releases = [releaseRecord], panes = PANES, usage = USAGE } = {}) {
+export async function agentsApp({ scope = "act", workers = [worker], review = REVIEW, releases = [releaseRecord], panes = PANES, usage = USAGE, trace = TRACE } = {}) {
   const tuiAnswer = { answer: null };
   const report = { ...REPORT, usage };
   let hcBackend;
@@ -157,6 +180,7 @@ export async function agentsApp({ scope = "act", workers = [worker], review = RE
           case "pane.read": return { text: "Output\r\n$ " };
           case "agents.list": return { online: true, workers };
           case "agents.report": return report;
+          case "agents.timeline": return trace;
           case "agents.history": return history;
           case "agents.review": return review;
           case "worktree.list": return { worktrees: [{ path: "/repo/app-main", label: "app-main", branch: "main", repo_key: "app", repo_name: "app", is_linked_worktree: false }] };

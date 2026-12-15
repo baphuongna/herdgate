@@ -27,7 +27,11 @@
  * the ring clamps, the label does not), and kit `usage-meter/index.tsx:186, 217` (`warnAt = 0.8`, ratio ≥ 1 limit).
  * Tokens (src/app/tokens.css): track `--aui-border`, fill `--aui-muted` (ok) / `--aui-warning` (warn) / `--aui-danger`
  * (limit), text `--aui-ink` / `--aui-muted`.
- * Test: test/ui/usage-firefox.mjs.
+ *
+ * The figures are exported as the SAME nodes the block draws (`CostFigure`, `ContextFigure`, `DurationFigure`, and the
+ * one ticking `Freshness`): the Timeline fold's context line (learn-usage 04, ./TimelineContextLine.tsx) mounts
+ * them, so there is no second formatter and the three kit items above are still what the line looked at and left.
+ * Test: test/ui/usage-firefox.mjs, test/ui/timeline-firefox.mjs.
  */
 import { Badge } from "@tavrix/components/badge";
 import { TESTID } from "../../../../scripts/testids.ts";
@@ -51,7 +55,7 @@ const FOLLOW = `${SIZE_META} leading-4 font-normal text-(--aui-muted)`;
 const DOT = "\u00a0· ";
 
 /** The one ticking node (U5): its own component so the 30 s tick re-renders this span, not the block. */
-function Freshness({ observedAt }: { observedAt: string }) {
+export function Freshness({ observedAt }: { observedAt: string }) {
   const { t } = useT();
   const observed = Date.parse(observedAt);
   const now = useClock(TICK_MS, Date.now() - observed < STALE_MS);
@@ -62,55 +66,80 @@ function Freshness({ observedAt }: { observedAt: string }) {
   );
 }
 
-function Figures({ view, usage }: { view: UsageView; usage: SubagentRunUsage | null }) {
+/** The Cost figure's `dl` item (03-spec §4): the value and its basis words, or the two "unknown" lines. Exported so
+ *  the Timeline fold's context line (learn-usage 04) draws this same node. */
+export function CostFigure({ cost }: { cost: UsageView["cost"] }) {
   const { t } = useT();
-  const context = view.context;
-  // The words come from the view; ARIA wants numbers, so the meter reads the raw counts the view formatted.
+  return (
+    <div data-testid={TESTID.agents.usageCost} className="min-w-0">
+      <dt className={META}>{t("ux.usage.cost")}</dt>
+      <dd className={`m-0 ${VALUE}`}>
+        {cost !== null ? (
+          <><span>{cost.value}</span><span className={`ml-1 ${FOLLOW}`}>{t(`ux.evidence.costBasis.${cost.basis}` as MessageKey)}</span></>
+        ) : (
+          <><span>{t("ux.usage.costUnknown")}</span><span className={`block ${FOLLOW}`}>{t("ux.usage.costUnknownWhy")}</span></>
+        )}
+      </dd>
+    </div>
+  );
+}
+
+/** The Context figure's `dl` item: percent, `used / limit`, the 6 px quiet meter and the tone Badge at warn/limit. The
+ *  words come from the view; ARIA wants numbers, so the meter reads the raw counts the view formatted. */
+export function ContextFigure({ context, usage }: { context: UsageView["context"]; usage: SubagentRunUsage | null }) {
+  const { t } = useT();
   const used = usage?.contextUsed ?? null;
   const limit = usage?.contextLimit ?? null;
   return (
+    <div data-testid={TESTID.agents.usageContext} className="min-w-0">
+      <dt className={META}>{t("ux.usage.context")}</dt>
+      <dd className={`m-0 ${VALUE}`}>
+        {context !== null ? (
+          <>
+            <span>{context.percent}</span>
+            <span className={`ml-1 ${FOLLOW} tabular-nums`}>{t("ux.usage.contextOf", { used: context.used, limit: context.limit })}</span>
+            <span
+              role="meter"
+              aria-valuemin={0}
+              aria-valuemax={limit ?? undefined}
+              aria-valuenow={used ?? undefined}
+              aria-valuetext={`${context.percent} ${t("ux.usage.contextOf", { used: context.used, limit: context.limit })}`}
+              className="mt-1 block w-full overflow-hidden rounded-full h-1.5 bg-(--aui-border)"
+            >
+              <span className={`block h-full rounded-full ${FILL[context.tone]}`} style={{ width: `${Math.min(100, context.ratio * 100).toFixed(2)}%` }} />
+            </span>
+            {context.tone !== "ok" && <Badge tone={BADGE_TONE[context.tone]} className="mt-1">{t(`ux.usage.tone.${context.tone}` as MessageKey)}</Badge>}
+          </>
+        ) : (
+          <span>{t("ux.usage.contextUnknown")}</span>
+        )}
+      </dd>
+    </div>
+  );
+}
+
+/** The Duration figure's `dl` item. `running` is the Timeline fold's word for a request still in flight
+ *  (`ux.usage.running`, learn-usage 04); the Evidence block never passes it. */
+export function DurationFigure({ duration, running = false }: { duration: UsageView["duration"]; running?: boolean }) {
+  const { t } = useT();
+  return (
+    <div data-testid={TESTID.agents.usageDuration} className="min-w-0">
+      <dt className={META}>{t("ux.usage.duration")}</dt>
+      <dd className={`m-0 ${VALUE}`}>
+        {running ? <span>{t("ux.usage.running")}</span>
+          : duration === null ? <span>{t("ux.evidence.unknown")}</span>
+            : "open" in duration ? <span>{t("ux.usage.durationOpen")}</span> : <span>{duration.value}</span>}
+      </dd>
+    </div>
+  );
+}
+
+function Figures({ view, usage }: { view: UsageView; usage: SubagentRunUsage | null }) {
+  return (
     <dl data-testid={TESTID.agents.usageFigures} className="m-0 grid grid-cols-[repeat(auto-fit,minmax(96px,1fr))] gap-x-3 gap-y-2">
-      <div data-testid={TESTID.agents.usageCost} className="min-w-0">
-        <dt className={META}>{t("ux.usage.cost")}</dt>
-        <dd className={`m-0 ${VALUE}`}>
-          {view.cost !== null ? (
-            <><span>{view.cost.value}</span><span className={`ml-1 ${FOLLOW}`}>{t(`ux.evidence.costBasis.${view.cost.basis}` as MessageKey)}</span></>
-          ) : (
-            <><span>{t("ux.usage.costUnknown")}</span><span className={`block ${FOLLOW}`}>{t("ux.usage.costUnknownWhy")}</span></>
-          )}
-        </dd>
-      </div>
-      <div data-testid={TESTID.agents.usageContext} className="min-w-0">
-        <dt className={META}>{t("ux.usage.context")}</dt>
-        <dd className={`m-0 ${VALUE}`}>
-          {context !== null ? (
-            <>
-              <span>{context.percent}</span>
-              <span className={`ml-1 ${FOLLOW} tabular-nums`}>{t("ux.usage.contextOf", { used: context.used, limit: context.limit })}</span>
-              <span
-                role="meter"
-                aria-valuemin={0}
-                aria-valuemax={limit ?? undefined}
-                aria-valuenow={used ?? undefined}
-                aria-valuetext={`${context.percent} ${t("ux.usage.contextOf", { used: context.used, limit: context.limit })}`}
-                className="mt-1 block w-full overflow-hidden rounded-full h-1.5 bg-(--aui-border)"
-              >
-                <span className={`block h-full rounded-full ${FILL[context.tone]}`} style={{ width: `${Math.min(100, context.ratio * 100).toFixed(2)}%` }} />
-              </span>
-              {context.tone !== "ok" && <Badge tone={BADGE_TONE[context.tone]} className="mt-1">{t(`ux.usage.tone.${context.tone}` as MessageKey)}</Badge>}
-            </>
-          ) : (
-            <span>{t("ux.usage.contextUnknown")}</span>
-          )}
-        </dd>
-      </div>
-      <div data-testid={TESTID.agents.usageDuration} className="min-w-0">
-        <dt className={META}>{t("ux.usage.duration")}</dt>
-        <dd className={`m-0 ${VALUE}`}>
-          {view.duration === null ? <span>{t("ux.evidence.unknown")}</span>
-            : "open" in view.duration ? <span>{t("ux.usage.durationOpen")}</span> : <span>{view.duration.value}</span>}
-        </dd>
-      </div>
+      <CostFigure cost={view.cost} />
+      <ContextFigure context={view.context} usage={usage} />
+      <DurationFigure duration={view.duration} />
     </dl>
   );
 }

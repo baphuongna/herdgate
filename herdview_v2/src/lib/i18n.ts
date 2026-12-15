@@ -1160,6 +1160,7 @@ const EN = {
   "ux.usage.contextUnknown": "Context unknown",
   "ux.usage.duration": "Duration",
   "ux.usage.durationOpen": "Not finished",
+  "ux.usage.running": "still running",
   "ux.usage.tone.warn": "Close to the limit",
   "ux.usage.tone.limit": "At the limit",
   "ux.usage.turns": "{n} turn(s)",

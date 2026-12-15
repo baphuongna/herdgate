@@ -1121,6 +1121,7 @@ export const VI = {
   "ux.usage.contextUnknown": "Chưa biết ngữ cảnh",
   "ux.usage.duration": "Thời lượng",
   "ux.usage.durationOpen": "Chưa xong",
+  "ux.usage.running": "vẫn đang chạy",
   "ux.usage.tone.warn": "Gần tới giới hạn",
   "ux.usage.tone.limit": "Đã tới giới hạn",
   "ux.usage.turns": "{n} lượt",
