@@ -156,6 +156,7 @@ export interface TeamMember {
 export interface TeamSupervisor {
   member: string;
   name: string;
+  kind: string;
   state: MemberState;
   status: string | null;
   paused: boolean;
@@ -252,6 +253,7 @@ function toSupervisor(raw: unknown, panes: ReadonlyMap<string, string>): TeamSup
   return {
     member,
     name: clean(raw["name"], 60) ?? member.slice(0, 8),
+    kind: clean(raw["kind"], 20) ?? "pi",
     state,
     status: clean(raw["status"], 30),
     paused: raw["paused"] === true,

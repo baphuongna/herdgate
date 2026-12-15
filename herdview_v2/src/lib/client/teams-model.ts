@@ -6,15 +6,26 @@
  *   - the board's one line (03 §5) and the gate's state;
  *   - a member's text as data: lines, a leading `/` neutralised and flagged, an authority claim flagged.
  */
-import type { TeamBoardView, TeamInbox, TeamMember, TeamRole, TeamSummary, TurnLabel } from "../protocol/teams.ts";
+import type { TeamBoardView, TeamBudget, TeamInbox, TeamMember, TeamRole, TeamSummary, TeamSupervisor, TurnLabel } from "../protocol/teams.ts";
 
 /** The pane key herdview gives a Herdr pane (model.ts `${backend}:${id}`). */
 export const paneKeyOf = (paneId: string): string => `tui:${paneId}`;
 
-/** Every live member of every team, by the key of the pane it runs in. A retired member has no row. */
+/** A Supervisor as a tree member: its role nests the row above its Leads; it belongs to no team. */
+export function supervisorAsMember(sup: TeamSupervisor): TeamMember {
+  return {
+    member: sup.member, name: sup.name, team: "", role: "supervisor", kind: sup.kind, state: sup.state, status: sup.status, since: null,
+    paused: sup.paused, task: null, taskState: null, lastLabel: null, lastState: null, lastAt: null, waiting: [], paneId: sup.paneId, supervisor: null,
+  };
+}
+
+/** Every live member of every team and every Supervisor, by the key of the pane it runs in. A retired member has no row. */
 export function membersByPane(board: TeamBoardView | null): Map<string, TeamMember> {
   const out = new Map<string, TeamMember>();
   if (!board?.on) return out;
+  for (const sup of board.supervisors) {
+    if (sup.paneId && sup.state !== "retired") out.set(paneKeyOf(sup.paneId), supervisorAsMember(sup));
+  }
   for (const team of board.teams) {
     for (const member of [team.lead, ...team.members]) {
       if (member && member.paneId && member.state !== "retired") out.set(paneKeyOf(member.paneId), member);
@@ -32,17 +43,31 @@ const RANK: Record<TeamRole, number> = { supervisor: 0, lead: 1, peer: 2 };
 /** How deep a member sits under its space: Supervisor 0, Lead 1, Peer 2 (03 §2). */
 export const depthOf = (role: TeamRole): number => RANK[role];
 
+/** The group a member sorts under: a Supervisor with the Leads it supervises (and their Peers), else its team alone. */
+const groupOf = (member: TeamMember): string => (member.role === "supervisor" ? `sup:${member.name}` : member.supervisor ? `sup:${member.supervisor}` : `team:${member.team}`);
+
 /**
- * A space's rows in tree order: each team's Supervisor, then its Lead, then its Peers (by name), then the
- * plain panes in the order Herdr gave them. A space may mix a team with plain panes (README §6). Stable.
+ * A space's rows in tree order: each Supervisor above the Leads it supervises, then each team's Lead, then its
+ * Peers (by name), then the plain panes in the order Herdr gave them. A space may mix a team with plain panes
+ * (README §6). Stable.
  */
 export function orderByRole<T extends { key: string }>(leaves: readonly T[], members: ReadonlyMap<string, TeamMember>): { leaf: T; member: TeamMember | null }[] {
   const rows = leaves.map((leaf, index) => ({ leaf, member: members.get(leaf.key) ?? null, index }));
+  const groupRank = new Map<string, number>();
   const teamRank = new Map<string, number>();
-  for (const row of rows) if (row.member && !teamRank.has(row.member.team)) teamRank.set(row.member.team, teamRank.size);
+  for (const row of rows) {
+    if (!row.member) continue;
+    const group = groupOf(row.member);
+    if (!groupRank.has(group)) groupRank.set(group, groupRank.size);
+    if (row.member.role !== "supervisor" && !teamRank.has(row.member.team)) teamRank.set(row.member.team, teamRank.size);
+  }
+  // A Supervisor leads its group; the rest of a group is by team, then role, then name.
+  const within = (member: TeamMember): number => (member.role === "supervisor" ? -1 : teamRank.get(member.team)!);
   return rows.sort((a, b) => {
     if (a.member && b.member) {
-      const byTeam = teamRank.get(a.member.team)! - teamRank.get(b.member.team)!;
+      const byGroup = groupRank.get(groupOf(a.member))! - groupRank.get(groupOf(b.member))!;
+      if (byGroup !== 0) return byGroup;
+      const byTeam = within(a.member) - within(b.member);
       if (byTeam !== 0) return byTeam;
       const byRole = RANK[a.member.role] - RANK[b.member.role];
       if (byRole !== 0) return byRole;
@@ -113,6 +138,19 @@ export function boardLineOf(team: TeamSummary): string {
   if (team.questions.length) parts.push(`${team.questions.length} q`);
   if (team.pendingMain) parts.push("pending-main");
   return parts.join(" · ");
+}
+
+/** A token count as the strip prints it: `950`, `1.2k`, `3.4M`. */
+export const tokensOf = (n: number): string => {
+  const scaled = (value: number, unit: string) => `${value.toFixed(1).replace(/\.0$/, "")}${unit}`;
+  return n >= 1_000_000 ? scaled(n / 1_000_000, "M") : n >= 1_000 ? scaled(n / 1_000, "k") : String(Math.round(n));
+};
+
+/** The budget meter's text, `used/limit` (`~` when the spend is estimated); null when the team has no budget and no spend. */
+export function budgetLabelOf(budget: TeamBudget): string | null {
+  if (budget.used === null && budget.limit === null) return null;
+  const used = budget.used === null ? "—" : `${budget.estimated ? "~" : ""}${tokensOf(budget.used)}`;
+  return budget.limit === null ? used : `${used}/${tokensOf(budget.limit)}`;
 }
 
 /** How many owner decisions an inbox holds (Needs you's count). */

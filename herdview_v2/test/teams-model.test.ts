@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  claimsAuthority, boardLineOf, dataLines, depthOf, inboxCount, LABEL_TONE, membersByPane, memberTone, orderByRole, shortHash, timeLeft,
+  budgetLabelOf, claimsAuthority, boardLineOf, dataLines, depthOf, inboxCount, LABEL_TONE, membersByPane, memberTone, orderByRole, shortHash, timeLeft, tokensOf,
 } from "../src/lib/client/teams-model.ts";
 import { classify } from "../src/lib/protocol/hv.ts";
 import { parseTeamCall, readTeamBoard, readTeamCode, toTeamBoard, toTeamInbox, toTeamThread, TURN_LABELS } from "../src/lib/protocol/teams.ts";
@@ -153,4 +153,33 @@ test("the inbox: only well-formed records, a code only when it is six letters or
   assert.equal(shortHash(hash), "9c1e…7a41");
   assert.equal(timeLeft(3_600_000 * 24, 60_000 * 19), "23h 41m");
   assert.equal(timeLeft(10, 20), null);
+});
+
+test("the tree: a Supervisor sits above the Leads it supervises, its Peers after them; the SUP row is its pane", () => {
+  const SUP = "eeeeeeee-5555-4555-8555-555555555555";
+  const board = toTeamBoard({
+    ...pluginBoard,
+    supervisors: [{ member: SUP, name: "sup-1", kind: "claude", state: "active", status: "idle", paused: false, quota: 2, goal: null, leads: [], paneId: "w9:p1" }],
+    teams: [
+      { ...pluginBoard.teams[0], supervisor: "sup-1" },
+      { team: "billing", supervisor: "sup-1", lead: { member: "ffffffff-6666-4666-8666-666666666666", name: "bill-lead", role: "lead", kind: "pi", state: "active", status: "idle", since: null, paused: false, scope: [], task: null, lastTurn: null, waiting: [] }, members: [] },
+    ],
+  }, new Map([[LEAD, "w1:p2"], [PEER, "w1:p3"], [PEER2, "w1:p4"], ["ffffffff-6666-4666-8666-666666666666", "w1:p5"]]));
+  const members = membersByPane(board);
+  assert.equal(members.get("tui:w9:p1")?.role, "supervisor");
+  assert.equal(members.get("tui:w9:p1")?.name, "sup-1");
+  const leaves = [{ key: "tui:w1:p3" }, { key: "tui:w1:p2" }, { key: "tui:w1:p5" }, { key: "tui:w9:p1" }, { key: "tui:w1:p4" }];
+  assert.deepEqual(orderByRole(leaves, members).map(({ member }) => member?.name), ["sup-1", "auth-lead", "impl-api", "impl-ui", "bill-lead"]);
+  // A plain pane above the Supervisor's group stays where Herdr put it; the group is contiguous.
+  const mixed = [{ key: "tui:w7:p1" }, { key: "tui:w1:p2" }, { key: "tui:w9:p1" }];
+  assert.deepEqual(orderByRole(mixed, members).map(({ leaf }) => leaf.key), ["tui:w9:p1", "tui:w1:p2", "tui:w7:p1"]);
+});
+
+test("the budget reads as used/limit, estimated with a tilde, and says nothing when there is no budget", () => {
+  assert.equal(tokensOf(950), "950");
+  assert.equal(tokensOf(1_200), "1.2k");
+  assert.equal(tokensOf(3_000_000), "3M");
+  assert.equal(budgetLabelOf({ used: 1_200, limit: 1_000, estimated: false, over: true, paused: false }), "1.2k/1k");
+  assert.equal(budgetLabelOf({ used: 900, limit: null, estimated: true, over: false, paused: false }), "~900");
+  assert.equal(budgetLabelOf({ used: null, limit: null, estimated: false, over: false, paused: false }), null);
 });
