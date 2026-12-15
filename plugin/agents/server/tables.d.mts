@@ -17,10 +17,15 @@ export declare function getTurn(db: Db, id: string): Turn | undefined;
 export declare function turnsOf(db: Db, member: string): Turn[];
 
 export interface Message { msgId: string; chain: string; hop: number; from: string; to: string; kind: string; bodyRef: string | null; state: string;
-  deadline: number | null; causeTurn: string | null; priority: number; createdAt: number; updatedAt: number }
+  deadline: number | null; causeTurn: string | null; priority: number; createdAt: number; updatedAt: number;
+  body: string | null; meta: Record<string, any>; sentAt: number | null; dueAt: number | null; blockingUntil: number | null; answerTo: string | null }
 export declare const MESSAGE_KINDS: string[];
+export declare const ENVELOPE_MARK: RegExp;
+export declare function envelopeIds(text: unknown): string[];
+export declare function decodeMessage(row: any): Message;
 export declare function putMessage(db: Db, message: { msgId?: string; chain?: string; hop?: number; from: string; to: string; kind: string; bodyRef?: string | null;
-  deadline?: number | null; causeTurn?: string | null; priority?: number; now?: number }): string;
+  deadline?: number | null; causeTurn?: string | null; priority?: number; body?: string | null; meta?: unknown; dueAt?: number | null; answerTo?: string | null;
+  state?: "queued" | "rejected"; now?: number }): string;
 export declare function getMessage(db: Db, msgId: string): Message | undefined;
 export declare function moveMessage(db: Db, msgId: string, from: string, to: string, now?: number): boolean;
 export declare function terminalMessage(state: string): boolean;
@@ -69,3 +74,16 @@ export interface MemberProcess { member: string; role: string; pid: number | nul
   session: string | null; terminal: string | null; tokenHash: string | null }
 export declare function recordProcess(db: Db, row: Partial<MemberProcess> & { member: string; role: string; now?: number }): void;
 export declare function memberProcesses(db: Db): MemberProcess[];
+
+export interface TeamMember { member: string; role: "lead" | "peer"; team: string; owner: string | null; name: string | null; scope: string[]; contracts: string[];
+  paused: boolean; unlabeled: number; createdAt: number }
+export declare const TEAM_ROLES: string[];
+export declare function putMember(db: Db, member: { member: string; role: string; team: string; owner?: string | null; name?: string | null; scope?: string[];
+  contracts?: string[]; now?: number }): void;
+export declare function getMember(db: Db, member: string): TeamMember | undefined;
+export declare function membersOf(db: Db, filter?: { team?: string | null; owner?: string | null; role?: string | null }): TeamMember[];
+export declare function memberByName(db: Db, name: string): TeamMember | undefined;
+export declare function setPaused(db: Db, member: string, paused: boolean): boolean;
+export declare function countUnlabeled(db: Db, member: string, unlabeled: boolean): number;
+export declare function approvedConfig(db: Db): { body: string; hash: string; approvedBy: string | null; approvedAt: number } | null;
+export declare function storeApprovedConfig(db: Db, config: { body: string; hash: string; by?: string | null; now?: number }): void;

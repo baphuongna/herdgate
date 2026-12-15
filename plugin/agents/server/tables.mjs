@@ -52,9 +52,28 @@ export const SCHEMA = `
     member TEXT PRIMARY KEY, role TEXT NOT NULL, pid INTEGER, start_time TEXT, shell_pid INTEGER, shell_start TEXT,
     session TEXT, terminal TEXT, token_hash TEXT, recorded_at INTEGER NOT NULL
   );
+  CREATE TABLE IF NOT EXISTS team_members (
+    member TEXT PRIMARY KEY, role TEXT NOT NULL, team TEXT NOT NULL, owner TEXT, name TEXT,
+    scope TEXT NOT NULL DEFAULT '[]', contracts TEXT NOT NULL DEFAULT '[]', paused INTEGER NOT NULL DEFAULT 0,
+    unlabeled INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS team_config (
+    id INTEGER PRIMARY KEY CHECK (id = 1), body TEXT NOT NULL, hash TEXT NOT NULL, approved_by TEXT, approved_at INTEGER NOT NULL
+  );
 `;
 
-export function ensureTables(db) { db.exec(SCHEMA); }
+// Columns added to a table an earlier build of this branch created: checked by name, added once.
+const COLUMNS = {
+  messages: [["body", "TEXT"], ["meta", "TEXT"], ["sent_at", "INTEGER"], ["due_at", "INTEGER"], ["blocking_until", "INTEGER"], ["answer_to", "TEXT"]],
+};
+
+export function ensureTables(db) {
+  db.exec(SCHEMA);
+  for (const [table, columns] of Object.entries(COLUMNS)) {
+    const have = new Set(db.prepare(`PRAGMA table_info(${table})`).all().map(row => row.name));
+    for (const [name, type] of columns) if (!have.has(name)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`);
+  }
+}
 
 const json = value => value === undefined || value === null ? null : JSON.stringify(value);
 const parse = text => text === null || text === undefined ? null : JSON.parse(text);
@@ -91,8 +110,11 @@ export function turnOf(worker) {
     : OPEN.has(request.phase) ? "open" : "uncertain";
   const cause = request.retry?.phase === "attempt" ? "retry" : request.source === "pane" ? "owner" : "assign";
   const { text: _text, ...proof } = request.proof ?? {};
+  // A turn the Bus started carries the envelopes code wrote into its prompt (03 §3.2); `syncTurn`
+  // keeps only the ids of messages really addressed to this member, so a forged envelope names none.
+  const causeMsgs = envelopeIds(request.brief);
   return {
-    id: request.id, member: worker.id, cause, causeMsgs: [], state, outcome: status ?? null,
+    id: request.id, member: worker.id, cause, causeMsgs, state, outcome: status ?? null,
     label: state === "settled" ? labelOf(result?.reply) : null,
     proof: request.proof ? proof : null, replyRef: request.reportPath ?? null,
     delivery: request.delivery ? { phase: request.delivery.phase, outcome: request.delivery.outcome ?? null } : null,
@@ -100,13 +122,35 @@ export function turnOf(worker) {
   };
 }
 
+/** The message ids of the Bus envelopes in a prompt, in order, each once. */
+export const ENVELOPE_MARK = /\[herdgate msg ([0-9a-f]{12}) /g;
+export function envelopeIds(text) {
+  if (typeof text !== "string") return [];
+  return [...new Set([...text.matchAll(ENVELOPE_MARK)].map(match => match[1]))];
+}
+
+// The cause of a turn the Bus started, from the messages its prompt delivered: one question,
+// answer, steer or assign is that cause; several messages are a batch.
+const SINGLE_CAUSES = new Set(["question", "answer", "steer", "assign"]);
+function busCause(db, turn) {
+  if (!turn.causeMsgs.length) return turn;
+  const rows = db.prepare(`SELECT msg_id, kind FROM messages WHERE to_member = ? AND msg_id IN (${turn.causeMsgs.map(() => "?").join(",")})`)
+    .all(turn.member, ...turn.causeMsgs);
+  const known = new Map(rows.map(row => [row.msg_id, row.kind]));
+  const causeMsgs = turn.causeMsgs.filter(id => known.has(id));
+  if (!causeMsgs.length) return { ...turn, causeMsgs };
+  const kind = causeMsgs.length === 1 ? known.get(causeMsgs[0]) : null;
+  return { ...turn, causeMsgs, cause: SINGLE_CAUSES.has(kind) ? kind : "batch" };
+}
+
 /** Upsert the turn of a worker body at revision `rev`; an older revision never overwrites a newer one. */
 export function syncTurn(db, worker, rev) {
-  const turn = turnOf(worker);
-  if (!turn) return false;
+  const base = turnOf(worker);
+  if (!base) return false;
+  const turn = busCause(db, base);
   const { changes } = db.prepare(`INSERT INTO turns (id, member, seq, cause, cause_msgs, label, state, outcome, proof, reply_ref, delivery, snapshot, started_at, ended_at, worker_rev)
     VALUES (?, ?, (SELECT COALESCE(MAX(seq), 0) + 1 FROM turns WHERE member = ?), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    ON CONFLICT(id) DO UPDATE SET label = excluded.label, state = excluded.state, outcome = excluded.outcome, proof = excluded.proof,
+    ON CONFLICT(id) DO UPDATE SET cause = excluded.cause, cause_msgs = excluded.cause_msgs, label = excluded.label, state = excluded.state, outcome = excluded.outcome, proof = excluded.proof,
       reply_ref = excluded.reply_ref, delivery = excluded.delivery, snapshot = excluded.snapshot, ended_at = excluded.ended_at,
       worker_rev = excluded.worker_rev
     WHERE excluded.worker_rev >= turns.worker_rev AND turns.member = excluded.member`)
@@ -126,20 +170,29 @@ export function turnsOf(db, member) { return db.prepare("SELECT * FROM turns WHE
 
 const MESSAGE_STATES = ["queued", "sent", "proven", "answered", "rejected", "expired", "superseded", "cancelled", "delivered_unproven"];
 const TERMINAL = ["rejected", "expired", "superseded", "cancelled", "delivered_unproven", "answered"];
+// An expired question keeps its recipient (03 §3.3): an answer that comes late still answers it.
 const MOVES = { queued: ["sent", "rejected", "expired", "cancelled"], sent: ["proven", "delivered_unproven", "expired", "cancelled"],
-  proven: ["answered", "expired", "superseded", "cancelled"], expired: ["superseded"] };
-export const MESSAGE_KINDS = ["assign", "steer", "control", "question", "answer", "inform", "decision", "alert"];
+  proven: ["answered", "expired", "superseded", "cancelled"], expired: ["superseded", "answered"] };
+// `result`: a finished turn routed by its label to the member's owner (03 §3.1); written by code only.
+export const MESSAGE_KINDS = ["assign", "steer", "control", "question", "answer", "inform", "decision", "alert", "result"];
 
-export function putMessage(db, { msgId = randomUUID(), chain, hop = 0, from, to, kind, bodyRef = null, deadline = null, causeTurn = null, priority = 0, now = Date.now() }) {
+export function putMessage(db, { msgId = randomUUID(), chain, hop = 0, from, to, kind, bodyRef = null, deadline = null, causeTurn = null, priority = 0,
+  body = null, meta = null, dueAt = null, answerTo = null, state = "queued", now = Date.now() }) {
   if (!MESSAGE_KINDS.includes(kind)) throw new Error(`Unknown message kind ${kind}`);
   if (!from || !to) throw new Error("A message needs a sender and a receiver");
-  db.prepare(`INSERT INTO messages (msg_id, chain, hop, from_member, to_member, kind, body_ref, state, deadline, cause_turn, priority, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?)`).run(msgId, chain ?? msgId, hop, from, to, kind, bodyRef, deadline, causeTurn, priority, now, now);
+  // A message is born queued, or already refused (`rejected`: the sender learns why at once, 03 §3.4).
+  if (state !== "queued" && state !== "rejected") throw new Error("A message starts queued or rejected");
+  db.prepare(`INSERT INTO messages (msg_id, chain, hop, from_member, to_member, kind, body_ref, state, deadline, cause_turn, priority, created_at, updated_at,
+    body, meta, due_at, answer_to)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(msgId, chain ?? msgId, hop, from, to, kind, bodyRef, state, deadline, causeTurn, priority, now, now,
+    body, json(meta), dueAt, answerTo);
   return msgId;
 }
 
-const decodeMessage = row => row && ({ msgId: row.msg_id, chain: row.chain, hop: row.hop, from: row.from_member, to: row.to_member, kind: row.kind,
-  bodyRef: row.body_ref, state: row.state, deadline: row.deadline, causeTurn: row.cause_turn, priority: row.priority, createdAt: row.created_at, updatedAt: row.updated_at });
+export const decodeMessage = row => row && ({ msgId: row.msg_id, chain: row.chain, hop: row.hop, from: row.from_member, to: row.to_member, kind: row.kind,
+  bodyRef: row.body_ref, state: row.state, deadline: row.deadline, causeTurn: row.cause_turn, priority: row.priority, createdAt: row.created_at, updatedAt: row.updated_at,
+  body: row.body ?? null, meta: parse(row.meta ?? null) ?? {}, sentAt: row.sent_at ?? null, dueAt: row.due_at ?? null, blockingUntil: row.blocking_until ?? null,
+  answerTo: row.answer_to ?? null });
 export function getMessage(db, msgId) { return decodeMessage(db.prepare("SELECT * FROM messages WHERE msg_id = ?").get(msgId)); }
 
 /** Compare-and-set one state move along 02 §2.1; `false` when the row is no longer in `from`. */
@@ -330,4 +383,46 @@ export function recordProcess(db, { member, role, pid = null, startTime = null, 
 export function memberProcesses(db) {
   return db.prepare("SELECT * FROM member_processes ORDER BY recorded_at").all().map(row => ({ member: row.member, role: row.role, pid: row.pid,
     startTime: row.start_time, shellPid: row.shell_pid, shellStart: row.shell_start, session: row.session, terminal: row.terminal, tokenHash: row.token_hash }));
+}
+
+// ---- team members: the role of each Lead and Peer (herdgate-teams 03 §2) ----
+// Kept beside `workers`, not in its body, for the reason `member_processes` is: `ls`, `status` and
+// `--json` print the whole body, and the flag-off output must not change.
+
+export const TEAM_ROLES = ["lead", "peer"];
+
+export function putMember(db, { member, role, team, owner = null, name = null, scope = [], contracts = [], now = Date.now() }) {
+  if (!member || !TEAM_ROLES.includes(role) || !team) throw new Error("A team member needs its id, a role (lead or peer) and a team");
+  db.prepare(`INSERT INTO team_members (member, role, team, owner, name, scope, contracts, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+    .run(member, role, team, owner, name, JSON.stringify(scope), JSON.stringify(contracts), now);
+}
+
+const decodeMember = row => row && ({ member: row.member, role: row.role, team: row.team, owner: row.owner, name: row.name, scope: parse(row.scope),
+  contracts: parse(row.contracts), paused: row.paused === 1, unlabeled: row.unlabeled, createdAt: row.created_at });
+export function getMember(db, member) { return decodeMember(db.prepare("SELECT * FROM team_members WHERE member = ?").get(member)); }
+export function membersOf(db, { team = null, owner, role = null } = {}) {
+  const where = [], args = [];
+  if (team) { where.push("team = ?"); args.push(team); }
+  if (owner !== undefined) { where.push(owner === null ? "owner IS NULL" : "owner = ?"); if (owner !== null) args.push(owner); }
+  if (role) { where.push("role = ?"); args.push(role); }
+  return db.prepare(`SELECT * FROM team_members ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY created_at, member`).all(...args).map(decodeMember);
+}
+export function memberByName(db, name) { return decodeMember(db.prepare("SELECT * FROM team_members WHERE name = ?").get(name)); }
+export function setPaused(db, member, paused) { return db.prepare("UPDATE team_members SET paused = ? WHERE member = ?").run(paused ? 1 : 0, member).changes > 0; }
+/** Count one more unlabelled turn in a row (or reset to 0); returns the new count. */
+export function countUnlabeled(db, member, unlabeled) {
+  const row = db.prepare(`UPDATE team_members SET unlabeled = ${unlabeled ? "unlabeled + 1" : "0"} WHERE member = ? RETURNING unlabeled`).get(member);
+  return row?.unlabeled ?? 0;
+}
+
+// ---- team config: the last approved copy of <state>/teams.json and its hash (02 §10) ----
+
+export function approvedConfig(db) {
+  const row = db.prepare("SELECT * FROM team_config WHERE id = 1").get();
+  return row ? { body: row.body, hash: row.hash, approvedBy: row.approved_by, approvedAt: row.approved_at } : null;
+}
+export function storeApprovedConfig(db, { body, hash, by = null, now = Date.now() }) {
+  db.prepare(`INSERT INTO team_config (id, body, hash, approved_by, approved_at) VALUES (1, ?, ?, ?, ?)
+    ON CONFLICT(id) DO UPDATE SET body = excluded.body, hash = excluded.hash, approved_by = excluded.approved_by, approved_at = excluded.approved_at`)
+    .run(body, hash, by, now);
 }
