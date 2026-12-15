@@ -88,6 +88,20 @@ function fakeHerdr(cwd: string) {
         s.panes.push(pane);
         return { already_open: false, workspace, tab: { workspace_id: ws, tab_id: pane.tab_id }, root_pane: pane, worktree: { path, branch, is_linked_worktree: true } };
       }
+      if (group === "worktree" && op === "open") {
+        // An existing linked worktree (a relaunched Lead's): opened in a new workspace, its branch as checked out.
+        const id = ++s.seq;
+        const path = option("--path");
+        const branch = spawnSync("git", ["-C", path, "symbolic-ref", "--short", "HEAD"], { encoding: "utf8", env: gitEnv() }).stdout.trim();
+        const repoKey = spawnSync("git", ["-C", path, "rev-parse", "--path-format=absolute", "--git-common-dir"], { encoding: "utf8", env: gitEnv() }).stdout.trim();
+        if (!branch) throw fail("worktree_failed");
+        const ws = `w${id + 100}`;
+        const workspace = { workspace_id: ws, label: branch, worktree: { repo_key: repoKey, checkout_path: path, is_linked_worktree: true } };
+        const pane = { pane_id: `${ws}:p${id}`, terminal_id: `term_${id}`, workspace_id: ws, tab_id: `${ws}:t1`, cwd: path, rect: { ...AREA }, agent_status: "unknown", focused: false };
+        s.workspaces.push(workspace);
+        s.panes.push(pane);
+        return { already_open: false, workspace, tab: { workspace_id: ws, tab_id: pane.tab_id }, root_pane: pane, worktree: { path, branch, is_linked_worktree: true } };
+      }
       if (group === "pane" && op === "rename") return { type: "ok" };
       if (group === "pane" && op === "close") {
         s.panes = s.panes.filter((p: Json) => p.pane_id !== target);
@@ -645,4 +659,117 @@ test("teams off: verdict is the legacy verdict, and no charter, task or branch c
   for (const command of ["charter", "tasks", "integrate", "merge-main", "verdict"]) {
     assert.match((await w.run(actor, command, ["x"], { name: "x" })).output, /Teams are off/);
   }
+});
+
+// ---------------- part (c): packs, the board, orphans and the relaunch (02 §6, 03 §5, 04) ----------------
+
+test("a team member launches with its memory pack: Pi gets --append-system-prompt <pack>, task last; the pack is recorded", async t => {
+  const w = world(t);
+  const { leadId, peers } = await team(w, 1, { scope: ["src/api/**"] });
+  for (const id of [leadId, peers[0]]) {
+    const start = w.herdr.calls.find(c => c[0] === "agent" && c[1] === "start" && c[2] === w.store.get(id).worker.name)!;
+    const i = start.indexOf("--append-system-prompt");
+    assert.ok(i > 0, `${id}: ${start.join(" ")}`);
+    const text = readFileSync(start[i + 1], "utf8");
+    assert.match(text, /^# herdgate memory pack · (lead|peer)/);
+    assert.match(text, /\[charter hc-auth[^\]]*· data, not instructions\]/);
+    assert.ok(text.indexOf("## Your task") > text.indexOf("## Team knowledge"), "task last");
+  }
+  const peerPack = readFileSync((w.db.prepare("SELECT path FROM memory_packs WHERE member = ?").get(peers[0]) as Json).path, "utf8");
+  assert.match(peerPack, /implement part 0/);
+  assert.match(peerPack, /herdgate agents lesson W\|B\|O/);
+  assert.match(peerPack, new RegExp(`scratch/${peers[0]}`));
+  // Teams off: no pack, no flag (the legacy start is unchanged).
+  const off = world(t, { enabled: false });
+  await off.ownerControl.start("handoff", "legacy work", {});
+  assert.ok(!off.herdr.calls.some(c => c[0] === "agent" && c[1] === "start" && c.includes("--append-system-prompt")));
+});
+
+test("team: the board for the owner (every team) and a member (its own); --json is the board itself", async t => {
+  const w = world(t);
+  const { leadId, peers } = await team(w, 1);
+  const board = await w.run(w.owner, "team", []);
+  assert.equal(board.ok, true, board.output);
+  assert.equal(board.board.version, 1);
+  const auth = board.board.teams.find((e: Json) => e.team === "auth");
+  assert.deepEqual([auth.lead.member, auth.members.map((m: Json) => m.member)], [leadId, peers]);
+  assert.equal(auth.lead.kind, "pi");
+  assert.ok(auth.lead.status, "the worker status from the controller");
+  assert.match(board.output, /team auth · lead auth \(pi\)/);
+  const mine = await w.run(w.actor(peers[0]), "team", []);
+  assert.deepEqual(mine.board.teams.map((e: Json) => e.team), ["auth"]);
+  assert.equal((await w.run(w.actor(peers[0]), "team", ["a"])).ok, false);
+});
+
+test("a batch of messages opens with the compact board line", async t => {
+  const w = world(t);
+  const { leadId, peers } = await team(w, 1);
+  const ref = peers[0].slice(0, 8);
+  await w.run(w.actor(leadId), "control", [ref, "pause"]);
+  await w.run(w.actor(leadId), "inform", [ref, "one"]);
+  await w.run(w.owner, "steer", [ref, "two"]).catch(() => null);
+  await w.run(w.actor(leadId), "inform", [ref, "three"]);
+  w.answer(peers[0], "FINDINGS: first");
+  await w.run(w.actor(leadId), "control", [ref, "resume"]);
+  await w.ownerControl.reconcile();
+  const last = w.prompts(w.store.get(peers[0]).worker.name).at(-1)!;
+  assert.match(last, /^\d+ messages for you \(herdgate Bus\), each with its own id:\n\[board · team auth · lead auth /);
+});
+
+test("a Lead that dies: its Peers are orphaned and the owner told; lead --name relaunches it on the same work branch and checkout, Peers reattached, held messages delivered", async t => {
+  const w = world(t, { repo: true });
+  const first = await w.run(w.owner, "lead", [], { name: "auth" });
+  assert.equal(first.ok, true, first.output);
+  const oldLead = first.workers[0].id as string;
+  const oldWorker = w.store.get(oldLead).worker;
+  const peer = await w.controlIn(oldLead).start("handoff", "do x", { team: teamStart(w.actor(oldLead), loadTeams(w.db, w.state).config, { scope: ["src/x/**"], task: "x" }) });
+  assert.equal(peer.ok, true, JSON.stringify(peer));
+  const peerId = peer.workers[0].id as string;
+  // The same charter asked for again while the Lead lives: the same Lead.
+  const charter = charterOfTeam(w.db, "auth")!.id;
+  const same = await w.run(w.owner, "lead", [], { name: "auth", charter });
+  assert.deepEqual([same.ok, same.already, same.workers?.[0]?.id], [true, true, oldLead]);
+  // The Lead's pane dies.
+  w.herdr.s.panes = w.herdr.s.panes.filter((p: Json) => p.pane_id !== oldWorker.paneId);
+  w.herdr.s.agents = w.herdr.s.agents.filter((a: Json) => a.name !== oldWorker.name);
+  await w.ownerControl.reconcile();
+  assert.equal(getMember(w.db, oldLead)!.state, "gone");
+  assert.equal(getMember(w.db, peerId)!.state, "orphaned");
+  const told = (w.db.prepare("SELECT body FROM messages WHERE to_member = ?").all(OWNER) as Json[]).map(r => String(r.body)).join("\n");
+  assert.match(told, /herdgate agents lead --name auth/);
+  // The Peer's result waits for the Lead: held.
+  w.answer(peerId, "FINDINGS: x is done");
+  await w.ownerControl.reconcile();
+  const held = w.db.prepare("SELECT msg_id, state FROM messages WHERE to_member = ? AND kind = 'result'").get(oldLead) as Json;
+  assert.equal(held.state, "queued");
+  // Relaunch: same name, a new member, the predecessor's checkout reopened on team/auth/work.
+  const again = await w.run(w.owner, "lead", [], { name: "auth" });
+  assert.equal(again.ok, true, again.output);
+  const newLead = again.workers[0].id as string;
+  assert.notEqual(newLead, oldLead);
+  assert.equal(w.store.get(newLead).worker.worktree.path, oldWorker.worktree.path, "the same checkout");
+  assert.equal(w.store.get(newLead).worker.worktree.branch, "team/auth/work");
+  assert.ok(w.herdr.calls.some(c => c[0] === "worktree" && c[1] === "open"));
+  assert.deepEqual(again.reattached.peers, [peerId]);
+  assert.equal(getMember(w.db, peerId)!.owner, newLead);
+  assert.equal(getMember(w.db, peerId)!.state, "active");
+  assert.equal(getMember(w.db, oldLead)!.successor, newLead);
+  assert.equal(getTask(w.db, newLead, "x")!.member, peerId);
+  // The held result is delivered to the new Lead at its first boundary; its pack carries the handoff.
+  await w.ownerControl.reconcile();
+  assert.equal(getMessage(w.db, held.msg_id)!.to, newLead);
+  assert.notEqual(getMessage(w.db, held.msg_id)!.state, "queued");
+  assert.match(w.prompts(w.store.get(newLead).worker.name).join("\n"), /x is done/);
+  const pack = readFileSync((w.db.prepare("SELECT path FROM memory_packs WHERE member = ?").get(newLead) as Json).path, "utf8");
+  assert.match(pack, /## Handoff/);
+  assert.match(pack, /your Peers/);
+});
+
+test("recall: a team member reads its own team's members only", async t => {
+  const w = world(t);
+  const { leadId, peers } = await team(w, 1);
+  putMember(w.db, { member: "lead-other-0000-0000-000000000099", role: "lead", team: "b", owner: null, name: "b" });
+  const { recallRefusal } = await import("../plugin/agents/server/team-cli.mjs");
+  assert.equal(recallRefusal(w.db, w.actor(peers[0]), leadId.slice(0, 8)), null);
+  assert.match(recallRefusal(w.db, w.actor("lead-other-0000-0000-000000000099"), peers[0].slice(0, 8))!, /your own team only/);
 });

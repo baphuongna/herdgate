@@ -6,13 +6,17 @@ import { alert, answerQuestion, claim, messagesOf, prove, send, waitAnswer } fro
 import { createCharter } from "./charter.mjs";
 import { piDriver } from "./driver.mjs";
 import { runNow } from "./runner.mjs";
-import { charterOfTeam, decideApproval, getApproval, getMember, getMessage, getTurn, markExecuted, recordDecision, requestApproval, setCharterState, taskOfMember, tasksOf, updateTask } from "./tables.mjs";
-import { agentPane, authorize, canCreatePeer, canSend, levelAbove, resolveTarget } from "./team.mjs";
+import { charterOfTeam, decideApproval, findLesson, getApproval, getMember, getMessage, getTurn, lessons, markExecuted, membersOf, notesOf, requestApproval, setCharterState, taskOfMember, tasksOf, updateTask } from "./tables.mjs";
+import { agentPane, authorize, canCreatePeer, canRead, canSend, levelAbove, resolveTarget } from "./team.mjs";
+import { addNote, clean, contradictLesson, dropLessonsOf, dropNote, lessonHash, mayRead, promoteLesson, proposeTurnLesson, search, teamDecision, triageLesson, triager } from "./memory.mjs";
+import { boardOf, boardText, withGit } from "./team-board.mjs";
+import { moveLesson } from "./tables.mjs";
+import { sealStore } from "./memory.mjs";
 import { workstreamGate } from "./team-flow.mjs";
 import { branchesOf, commitOf } from "./team-git.mjs";
 import { getKey, loadTeams, OWNER, saveTeams, setKey } from "./teams-config.mjs";
 
-export const TEAM_COMMANDS = new Set(["charter", "tasks", "integrate", "merge-main", "lead", "ask", "answer", "inform", "alert", "steer", "control", "decision", "resolve", "config", "approvals", "approve", "reject", "messages"]);
+export const TEAM_COMMANDS = new Set(["team", "note", "lesson", "lessons", "contradicts", "search", "charter", "tasks", "integrate", "merge-main", "lead", "ask", "answer", "inform", "alert", "steer", "control", "decision", "resolve", "config", "approvals", "approve", "reject", "messages"]);
 /** Commands that work with teams off: the switch itself, and the owner's confirmations. */
 const ALWAYS = new Set(["config", "approvals", "approve", "reject"]);
 const CONTROL_ACTIONS = new Set(["pause", "resume", "interrupt", "stop"]);
@@ -33,7 +37,15 @@ export const TEAM_USAGE = `Teams (herdgate-teams; off unless teams.json enabled 
   resolve <turn-id> ["<text>"]        Unfreeze a REOPEN_REQUEST turn of your own Peer
   messages [-a]                       Messages to you (the owner's are marked read when shown)
   config get [key] | config set <key> <value>   <state>/teams.json; set needs approve from your own shell
-  approvals | approve <id> | reject <id>        Pending confirmations; only the owner decides, from a shell`;
+  approvals | approve <id> | reject <id>        Pending confirmations; only the owner decides, from a shell
+  team [<name>] [--json]              The team board: members, states, last reports, tasks, questions, gate, locks, approvals, budget
+  note ["<text>"] [--drop <id>]       (a Lead) your own notes, at most 3k characters in all; over the cap is refused
+  lesson W|B|O "<text>" --evidence <file:line|commit|turn:id> [--scope task|team|project] [--confidence 0-1]
+                                      Propose a lesson with this turn's result (at most 3 a turn)
+  lessons [list|show <id>|keep <id>|propose <id>|drop <id>|approve <id>|retire <id>]
+                                      Lessons: the Lead triages its Peers'; approve into the project is the owner's, confirmed
+  contradicts <lesson> --evidence <file:line|commit>   The repository disagrees with a lesson (3 a day): it is demoted
+  search <words>                      Decisions, lessons, notes and messages you may read`;
 
 const fail = (message, extra = {}) => ({ ok: false, error: message, output: message, ...extra });
 const line = message => `${message.msgId} ${message.state} ${message.kind}${message.meta?.label ? ` ${message.meta.label}` : ""} from ${message.from} to ${message.to} hop ${message.hop}${message.meta?.reason ? ` (${message.meta.reason})` : ""}`;
@@ -63,10 +75,19 @@ export async function teamCommand(command, positionals, options, ctx) {
   const loaded = loadTeams(db, state);
   const config = loaded.config;
   if (!ALWAYS.has(command) && !config.enabled) return fail("Teams are off: config set enabled true, then approve it from your own shell");
-  const sub = command === "config" ? `config_${positionals[0]}` : command.replace("-", "_");
+  const sub = command === "config" ? `config_${positionals[0]}` : command === "lessons" ? `lessons_${positionals[0] ?? "list"}` : command.replace("-", "_");
   const allowed = authorize(actor, sub);
   if (allowed.decision === "refuse") return fail(`Refused: ${allowed.reason}`);
-  if (allowed.decision === "confirm") return pend(db, actor, command, positionals, options, sub === "config_set" ? () => validateSet(config, positionals) : null);
+  if (allowed.decision === "confirm") {
+    // Approving a lesson pins its exact text (04 §6): a text changed after the request is not covered.
+    if (sub === "lessons_approve") {
+      const lesson = findLesson(db, positionals[1]);
+      if (!lesson) return fail(`No lesson ${positionals[1] ?? ""}`);
+      if (lesson.state !== "proposed") return fail(`Lesson ${lesson.id.slice(0, 8)} is ${lesson.state}, not proposed`);
+      positionals = ["approve", lesson.id, lessonHash(lesson)];
+    }
+    return pend(db, actor, command, positionals, options, sub === "config_set" ? () => validateSet(config, positionals) : null);
+  }
   return execute(command, positionals, options, { ...ctx, config, loaded });
 }
 
@@ -84,7 +105,7 @@ function pend(db, actor, command, positionals, options, check) {
   return { ok: true, pending: true, approval: id, action,
     output: `Needs the owner's confirmation (${why}): herdgate agents approve ${id} — from your own shell. Nothing ran yet.` };
 }
-const pickOptions = options => Object.fromEntries(["no-wait", "all", "kind", "name", "charter", "reason", "override", "evidence"].filter(key => options?.[key] !== undefined).map(key => [key, options[key]]));
+const pickOptions = options => Object.fromEntries(["no-wait", "all", "kind", "name", "charter", "reason", "override", "evidence", "scope", "confidence", "drop"].filter(key => options?.[key] !== undefined).map(key => [key, options[key]]));
 
 async function execute(command, positionals, options, ctx) {
   const { db, actor, config } = ctx;
@@ -136,6 +157,7 @@ async function execute(command, positionals, options, ctx) {
     return { ok: true, tasks: rows, output: rows.length ? rows.map(task => `${task.task} ${task.state}${task.member ? ` ${getMember(db, task.member)?.name ?? task.member.slice(0, 8)}` : ""}${task.branch ? ` ${task.branch}` : ""} scope ${task.scope.join(", ")}${task.after.length ? ` after ${task.after.join(", ")}` : ""}${task.gate && !task.gate.ok ? `\n  gate: ${task.gate.reasons.join("; ")}` : ""}${task.note ? `\n  ${task.note}` : ""}`).join("\n") : `${lead.name} has no task` };
   }
   if (command === "verdict") return verdict(positionals, options, { ...ctx, now });
+  if (["team", "note", "lesson", "lessons", "contradicts", "search"].includes(command)) return memoryCommand(command, positionals, options, { ...ctx, now });
   if (command === "integrate") {
     const lead = leadOf(db, actor, positionals[0]);
     if (lead.error) return fail(lead.error);
@@ -204,7 +226,7 @@ async function execute(command, positionals, options, ctx) {
     if (!text) return fail(`Give the decision: resolve ${turnId} "<what holds now>" (03 §3.3: a REOPEN_REQUEST is answered by a decision)`);
     db.prepare("UPDATE turns SET gate = ? WHERE id = ?").run(JSON.stringify({ ...turn.gate, frozen: false, resolvedBy: actor.id ?? OWNER, resolvedAt: now, decision: text }), turnId);
     const steer = send(db, { from: actor, to: member, kind: "decision", body: text, config, now, meta: { resolves: turnId } });
-    if (steer.state !== "rejected") recordDecision(db, { team: member.team, text, by: actor.id ?? OWNER, source: steer.msgId, now });
+    if (steer.state !== "rejected") teamDecision(db, { team: member.team, text, by: actor.id ?? OWNER, source: steer.msgId, now });
     return { ok: true, resolved: turnId, ...(steer ? { message: steer } : {}), output: `resolved ${turnId}${steer ? `; ${line(steer)}` : ""}` };
   }
   // The Bus verbs: a recipient, and a direction the matrix allows.
@@ -244,9 +266,11 @@ async function execute(command, positionals, options, ctx) {
     if (waited.answered) return { ok: true, answered: true, question: question.msgId, answer: waited.answer, output: `answer ${waited.answer.msgId} to ${question.msgId}:\n${waited.answer.body}` };
     return { ok: true, pending: question.msgId, message: question, output: `pending ${question.msgId} — no answer within ${Math.round(waitMs / 1000)} s; it comes later as its own turn` };
   }
+  // A decision is team knowledge (T): scanned before it is sent, and written by code from the message.
+  if (command === "decision") { try { clean(body, "decision"); } catch (error) { return fail(error.message); } }
   const message = send(db, { from: actor, to, kind, body, config, now });
   if (command === "decision" && message.state !== "rejected") {
-    recordDecision(db, { team: to === OWNER ? actor.team : to.team, text: body, by: actor.id ?? OWNER, source: message.msgId, now });
+    teamDecision(db, { team: to === OWNER ? actor.team : to.team, text: body, by: actor.id ?? OWNER, source: message.msgId, now });
   }
   if (message.state === "rejected") return fail(`Refused: ${message.meta.reason} (${message.msgId})`, { message });
   return { ok: true, message, output: line(message) };
@@ -297,6 +321,8 @@ async function verdict([ref, decision], options, ctx) {
   const task = taskOfMember(db, to.member);
   if (decision === "reject") {
     if (task) updateTask(db, task.lead, task.task, { state: "rejected", note: `rejected: ${reason}` }, { now });
+    // A rejected result's lessons go with it (04 §6).
+    dropLessonsOf(db, to.member, now);
     const retired = ctx.control ? await ctx.control.team.retire(to.member, { reason: `rejected: ${reason}` }) : null;
     return { ok: true, rejected: to.member, task: task?.task ?? null, retired, output: `rejected ${name}${task ? ` (task ${task.task})` : ""}: retired, its work kept in a snapshot${retired?.snapshot ? ` #${retired.snapshot}` : ""}` };
   }
@@ -319,4 +345,114 @@ async function verdict([ref, decision], options, ctx) {
   const released = task && ctx.control ? await ctx.control.team.release(task.lead) : [];
   return { ok: true, accepted: to.member, task: task?.task ?? null, merged, retired, released,
     output: `accepted ${name}${task ? ` (task ${task.task}${merged ? `, ${merged.kind} into int` : ""})` : ""}; retired${released.length ? `; started ${released.map(r => r.task).join(", ")}` : ""}` };
+}
+
+// ---- part (c): the board, memory and search (03 §5, 04) ----
+
+const lessonLine = lesson => `${lesson.id.slice(0, 8)} ${lesson.state} ${lesson.kind}${lesson.confidence !== null ? ` (${lesson.confidence})` : ""} ${lesson.scope} · ${lesson.text.replace(/\s+/g, " ").slice(0, 120)} · evidence ${lesson.evidence}`;
+
+/** The repository and commit a member's evidence is read at: a Peer's branch, a Lead's work branch. */
+function evidenceAt(db, member) {
+  if (!member?.repo) return { repo: null, commit: null };
+  const lead = member.role === "lead" ? member : getMember(db, member.owner);
+  const branch = member.role === "peer" ? member.branch : lead ? branchesOf(lead.team).work : null;
+  return { repo: member.repo, commit: branch ? `refs/heads/${branch}` : "HEAD" };
+}
+
+/** Whether `ref` (a worker id prefix or a member name) names a team member `actor` may not read; the refusal, or null. */
+export function recallRefusal(db, actor, ref) {
+  if (actor.kind !== "lead" && actor.kind !== "peer") return null;
+  const target = resolveTarget(db, actor, ref ?? "");
+  if (!target || target === OWNER) return null;
+  return canRead(db, actor, target.member) ? null : `Refused: ${target.name ?? target.member.slice(0, 8)} is in team ${target.team}; you read your own team only (04 §2)`;
+}
+
+async function memoryCommand(command, positionals, options, ctx) {
+  const { db, actor, config, now } = ctx;
+  const me = actor.kind === "owner" ? OWNER : actor.id;
+  if (command === "team") {
+    const workers = ctx.control?.team?.statuses ? ctx.control.team.statuses() : new Map();
+    const name = positionals[0];
+    if (name && actor.kind !== "owner" && name !== actor.team) return fail(`Refused: you read your own team (${actor.team ?? "none"}) only`);
+    const board = await withGit(db, boardOf(db, { actor, team: name ?? null, workers, config, now }), { now });
+    if (name && !board.teams.length) return fail(`No team ${name}`);
+    return { ok: true, board, output: boardText(board) };
+  }
+  if (command === "search") {
+    try {
+      const hits = search(db, actor, positionals.join(" "));
+      return { ok: true, hits, output: hits.length ? hits.map(h => `${h.kind} ${String(h.id).slice(0, 12)}${h.team ? ` [${h.team}]` : ""}: ${String(h.text).replace(/\s+/g, " ").slice(0, 160)}`).join("\n") : "Nothing found" };
+    } catch (error) { return fail(error.message); }
+  }
+  if (command === "note") {
+    if (actor.kind !== "lead") return fail("Refused: notes are a Lead's own working memory (04 L); only a Lead writes its notes");
+    try {
+      if (options.drop) { const id = dropNote(db, { lead: actor.id, ref: options.drop, now }); return { ok: true, dropped: id, output: `dropped note ${id.slice(0, 8)}` }; }
+      const text = positionals.join(" ").trim();
+      if (!text) {
+        const notes = notesOf(db, actor.id, now);
+        return { ok: true, notes, output: notes.length ? notes.map(n => `${n.id.slice(0, 8)} ${n.text}`).join("\n") : "No notes" };
+      }
+      const added = addNote(db, { lead: actor.id, text, max: config.memory.note_max, now });
+      return { ok: true, ...added, output: `note ${added.id.slice(0, 8)} (${added.used}/${added.max} characters)` };
+    } catch (error) { return fail(error.message); }
+  }
+  if (command === "lesson") {
+    if (actor.kind !== "lead" && actor.kind !== "peer") return fail("Refused: lessons come from team members, with a turn's result");
+    const [kind, ...words] = positionals;
+    const scope = [options.scope ?? []].flat()[0] ?? "task";
+    if (!["task", "team", "project"].includes(scope)) return fail("A lesson's --scope is task, team or project");
+    const confidence = options.confidence === undefined ? null : Number(options.confidence);
+    try {
+      const made = await proposeTurnLesson(db, { member: getMember(db, actor.id), kind: String(kind ?? "").toUpperCase(), text: words.join(" "), evidence: [options.evidence ?? []].flat()[0],
+        scope, confidence, ...evidenceAt(db, getMember(db, actor.id)), now });
+      return { ok: true, ...made, output: `lesson ${made.id.slice(0, 8)} goes with turn ${made.turn}'s result; your Lead triages it` };
+    } catch (error) { return fail(error.message); }
+  }
+  if (command === "contradicts") {
+    const lesson = findLesson(db, positionals[0]);
+    if (!lesson) return fail(`No lesson ${positionals[0] ?? ""}`);
+    if (!(lesson.state === "promoted" || mayRead(actor, { team: lesson.team }))) return fail("Refused: not a lesson you may read");
+    const at = actor.kind === "owner" ? evidenceAt(db, lesson.sourceMember ? getMember(db, lesson.sourceMember) : null) : evidenceAt(db, getMember(db, actor.id));
+    try {
+      const done = await contradictLesson(db, { lesson, by: me, evidence: [options.evidence ?? []].flat()[0], ...at, now });
+      return { ok: true, lesson: lesson.id, ...done, output: `lesson ${lesson.id.slice(0, 8)} contradicted: back to ${done.to}; the owner was told` };
+    } catch (error) { return fail(error.message); }
+  }
+  // lessons
+  const [verb = "list", ref, pinned] = positionals;
+  const visible = lesson => lesson.state === "promoted" || mayRead(actor, { team: lesson.team });
+  if (verb === "list") {
+    const rows = lessons(db).filter(visible).filter(l => options.all || l.state !== "retired");
+    return { ok: true, lessons: rows, output: rows.length ? rows.map(lessonLine).join("\n") : "No lessons" };
+  }
+  const lesson = findLesson(db, ref);
+  if (!lesson || !visible(lesson)) return fail(`No lesson ${ref ?? "(name one)"}`);
+  if (verb === "show") {
+    return { ok: true, lesson, output: `${lessonLine(lesson)}\nfrom ${lesson.sourceMember ?? "?"} turn ${lesson.sourceTurn ?? "?"}${lesson.note ? `\nnote: ${lesson.note}` : ""}${lesson.contradicted.length ? `\ncontradicted: ${lesson.contradicted.map(c => c.evidence).join(", ")}` : ""}` };
+  }
+  try {
+    if (["keep", "propose", "drop"].includes(verb)) {
+      if (actor.kind !== "owner" && triager(db, lesson) !== actor.id) return fail("Refused: the source Peer's own Lead (or the owner) triages its lessons");
+      const to = triageLesson(db, { lesson, decision: verb, by: me, now });
+      return { ok: true, lesson: lesson.id, state: to, output: `lesson ${lesson.id.slice(0, 8)} → ${to}` };
+    }
+    if (verb === "approve") {
+      if (actor.kind !== "owner") return fail("Refused: only the owner approves a lesson into the project");
+      promoteLesson(db, { lesson, pinned, by: OWNER, now });
+      return { ok: true, lesson: lesson.id, state: "promoted", output: `lesson ${lesson.id.slice(0, 8)} is in the project lessons (P1)` };
+    }
+    if (verb === "retire") {
+      if (actor.kind !== "owner") return fail("Refused: only the owner retires a lesson");
+      teamRetireLesson(db, lesson, now);
+      return { ok: true, lesson: lesson.id, state: "retired", output: `lesson ${lesson.id.slice(0, 8)} retired` };
+    }
+  } catch (error) { return fail(error.message); }
+  return fail("Use lessons [list|show|keep|propose|drop|approve|retire] <id>");
+}
+
+function teamRetireLesson(db, lesson, now) {
+  moveLesson(db, lesson.id, "retired", { now });
+  sealStore(db, "P1", now);
+  if (lesson.team) sealStore(db, `T:${lesson.team}`, now);
 }

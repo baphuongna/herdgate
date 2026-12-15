@@ -11,6 +11,9 @@ export const COMMAND_CLASS = {
   ask: "mutate", answer: "mutate", inform: "mutate", alert: "mutate", steer: "mutate", control: "mutate", decision: "mutate", resolve: "mutate",
   verdict: "mutate", integrate: "mutate", merge_main: "mutate", tasks: "read",
   lead: "create", charter: "create", config_set: "privileged", approve: "confirm", reject: "confirm",
+  // part (c): the board, memory (04) and search.
+  team: "read", search: "read", note: "mutate", lesson: "mutate", contradicts: "mutate",
+  lessons_list: "read", lessons_show: "read", lessons_keep: "mutate", lessons_propose: "mutate", lessons_drop: "mutate", lessons_retire: "mutate", lessons_approve: "privileged",
 };
 
 /**
@@ -107,6 +110,17 @@ export function resolveTarget(db, actor, ref) {
   if (!/^[0-9a-f-]{4,36}$/.test(ref ?? "")) return null;
   const found = membersOf(db).filter(member => member.member.startsWith(ref));
   return found.length === 1 ? found[0] : null;
+}
+
+/**
+ * Whether `actor` may read a member's record (recall, results, search; 04 §2): the owner any; a team
+ * member those of its own team; an actor outside any team keeps the legacy rule (its own pane's workers).
+ */
+export function canRead(db, actor, memberId) {
+  const target = getMember(db, memberId);
+  if (!target || actor.kind === "owner") return true;
+  if (actor.kind === "lead" || actor.kind === "peer") return target.team === actor.team;
+  return true;
 }
 
 /** The level above a member: its Lead for a Peer; for a Lead its owner (the Supervisor later). */

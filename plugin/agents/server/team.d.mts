@@ -12,6 +12,7 @@ export type Actor =
 export declare const COMMAND_CLASS: Record<string, "read" | "mutate" | "create" | "privileged" | "confirm">;
 export declare function actorOf(db: DatabaseSync, caller: Caller): Actor;
 export declare function agentPane(actor: Actor): boolean;
+export declare function canRead(db: DatabaseSync, actor: Actor, member: string): boolean;
 export declare function authorize(actor: Actor, command: string): { decision: "ok" | "confirm" | "refuse"; reason?: string };
 export declare function canCreatePeer(actor: Actor): { ok: boolean; reason?: string };
 export declare function canSend(from: Actor, to: TeamMember | "owner" | null | undefined, kind: string): { ok: boolean; reason?: string };

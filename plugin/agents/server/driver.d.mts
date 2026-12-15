@@ -1,4 +1,4 @@
-export interface LaunchSpec { id: string; sessionDir: string; session?: string | null; model?: string; thinking?: string; readOnly: boolean }
+export interface LaunchSpec { id: string; sessionDir: string; session?: string | null; model?: string; thinking?: string; readOnly: boolean; appendSystemPrompt?: string | null }
 export interface AgentDriver {
   kind: "pi" | "claude" | "codex";
   launch(spec: LaunchSpec): { args: string[]; env: Record<string, string>; sessionId?: string };

@@ -9,7 +9,7 @@ import { reviewLine } from "./review-index.mjs";
 import { callerOf } from "./identity.mjs";
 import { actorOf } from "./team.mjs";
 import { loadTeams } from "./teams-config.mjs";
-import { isTeamVerdict, TEAM_COMMANDS, TEAM_USAGE, teamCommand, teamStart } from "./team-cli.mjs";
+import { isTeamVerdict, recallRefusal, TEAM_COMMANDS, TEAM_USAGE, teamCommand, teamStart } from "./team-cli.mjs";
 
 export const USAGE = `herdgate agents — control your own subagents from their parent pane
   advisor|committee|handoff <brief | @file | -> [--model provider/model-id] [--thinking <level>] [--space]
@@ -122,7 +122,9 @@ const common = { json: option, model: { type: "string" }, thinking: { type: "str
   // herdgate-teams: a Lead's start names its Peer's declared scope and contracts; lead takes a name and kind.
   scope: { type: "string", multiple: true }, contracts: { type: "string", multiple: true }, name: { type: "string" }, kind: { type: "string" }, "no-wait": option,
   // part (b): a Peer's task, its order and test; the charter a Lead starts from; a verdict's override; merge-main's evidence.
-  task: { type: "string" }, after: { type: "string", multiple: true }, test: { type: "string" }, charter: { type: "string" }, override: { type: "string" }, evidence: { type: "string", multiple: true } };
+  task: { type: "string" }, after: { type: "string", multiple: true }, test: { type: "string" }, charter: { type: "string" }, override: { type: "string" }, evidence: { type: "string", multiple: true },
+  // part (c): a note to drop, a lesson's confidence.
+  drop: { type: "string" }, confidence: { type: "string" } };
 
 // The calling agent's pane, resolved through Herdr rather than trusted from the
 // environment: the same Pi process keeps its terminal while Herdr moves its tab.
@@ -437,7 +439,7 @@ export async function delegate(command, args, env) {
   let team = null;
   try {
     const teamsOn = loadTeams(store.db, dirs.state).config.enabled;
-    if (TEAM_COMMANDS.has(command) || (teamsOn && (workflow || command === "verdict"))) team = { actor: actorOf(store.db, callerOf(store.db, { env })), on: teamsOn };
+    if (TEAM_COMMANDS.has(command) || (teamsOn && (workflow || command === "verdict" || command === "recall"))) team = { actor: actorOf(store.db, callerOf(store.db, { env })), on: teamsOn };
   } catch (error) { store.close(); throw error; }
   const teamWorkflow = Boolean(team?.on && workflow && (team.actor.kind === "lead" || team.actor.kind === "peer"));
   if (refusal && !teamWorkflow) { store.close(); throw refusal; }
@@ -474,7 +476,8 @@ export async function delegate(command, args, env) {
       // A charter is read like a brief: text, @file or - (stdin).
       const positionals = command === "charter" ? [await briefFrom(parsed.positionals.length ? parsed.positionals.join(" ") : undefined)] : parsed.positionals;
       const result = await teamCommand(command, positionals, values, { db: store.db, state: dirs.state, actor: team.actor, control });
-      if (values.json) return result;
+      // The board's --json is its stable shape (team-board.d.mts), nothing around it.
+      if (values.json) return command === "team" && result.board ? result.board : result;
       return { ok: result.ok !== false, output: plain(result.output ?? "") };
     }
     if (command === "ls" || (command === "status" && !target)) return show(await control.status(), { all: values.all || values.a });
@@ -563,7 +566,12 @@ export async function delegate(command, args, env) {
       if (!id || (action === "restore" ? extra.length !== 1 || !/^\d{1,9}$/.test(extra[0]) : extra.length)) throw new Error("Use snap <id>, snap list <id> or snap restore <id> <n>");
       return show(await control.snap(id, { action, seq: action === "restore" ? Number(extra[0]) : undefined }));
     }
-    if (command === "recall") { if (!target) throw new Error(USAGE); return show(await control.recall(target, recallOptions(brief, rest, values.page))); }
+    if (command === "recall") {
+      if (!target) throw new Error(USAGE);
+      // herdgate-teams 04 §2: a team member reads its own team's members only.
+      const refused = team?.on ? recallRefusal(store.db, team.actor, target) : null;
+      if (refused) return { ok: false, output: refused };
+      return show(await control.recall(target, recallOptions(brief, rest, values.page))); }
     if (command === "retire") { only(1); return show(await control.run(command, target, values.request)); }
     if (command === "read") { only(1); return show(await control.run(command, target)); }
     if (command === "interrupt") { only(1); return show(await control.run(command, target)); }

@@ -15,13 +15,15 @@ export const piDriver = {
   kind: "pi",
 
   /** The agent arguments after `herdr agent start … --`, and the environment it should get (none: Herdr's `agent start` passes no env). */
-  launch({ id, sessionDir, session, model, thinking, readOnly }) {
+  launch({ id, sessionDir, session, model, thinking, readOnly, appendSystemPrompt = null }) {
     return {
       args: ["--session-dir", sessionDir, ...(session ? ["--session", session] : ["--session-id", id]),
         ...(model ? ["--model", model] : []), ...(thinking ? ["--thinking", thinking] : []),
         // A read-only role gets no MCP server either: `--tools` limits Pi's own tools only, and an MCP tool
         // (a VPS, DNS or billing API) is not read-only (05 R10). A handoff launches as it always has (T11).
-        ...(readOnly ? ["--no-mcp", "--tools", READ_ONLY_TOOLS] : [])],
+        ...(readOnly ? ["--no-mcp", "--tools", READ_ONLY_TOOLS] : []),
+        // A team member's memory pack (herdgate-teams 04 §4): a file Pi appends to its system prompt.
+        ...(appendSystemPrompt ? ["--append-system-prompt", appendSystemPrompt] : [])],
       env: {},
       sessionId: session ? undefined : id,
     };
