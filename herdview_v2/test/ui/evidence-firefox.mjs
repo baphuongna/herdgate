@@ -1,5 +1,5 @@
 // Matrix row `evidence` (ticket 08): one request's evidence — state, the request's own reply, verification (head, hash,
-// exit), suite summary, metrics, and the diff proof (read only when asked) in each of its states: head (the pinned pair,
+// exit), the Usage block (learn-usage 02), and the diff proof (read only when asked) in each of its states: head (the pinned pair,
 // a clean tree, the whole patch), dirty (the tree was dirty at the end: said, and the commit range still drawn), full
 // (every line of a long patch drawn, and its cut at the host's limit said), changed (the host resolved another pair:
 // nothing drawn, "verify again"). Real /ws, real adapter.
@@ -33,7 +33,7 @@ try {
   const evidence = await text(page, id(A.evidence));
   assert.ok(evidence.includes(HEAD.slice(0, 8)), "the verified head is named");
   assert.match(await text(page, id(A.evidenceSuites)), /2/, "the suite summary counts");
-  assert.ok((await count(page, id(A.evidenceMetrics))) >= 1, "metrics are drawn");
+  assert.ok((await count(page, id(A.usage))) >= 1, "the usage block is drawn");
   // Diff proof: nothing is read until it is asked for, then one diffRange for the pinned pair.
   assert.equal(stack.calls.filter((call) => call.method === "git.diffRange").length, 0, "no diff read before the click");
   await page.click(id(A.diffOpen));

@@ -18,7 +18,8 @@
  * ("125%") và tone theo `contextTone`: thanh của khối (ticket 02) mới là chỗ kẹp bề rộng — Paseo ghi số
  * phần trăm thật và chỉ kẹp vòng (`context-window-meter.tsx:76-84, 130-134`). `now` được nhận nhưng không
  * dùng: độ mới là mốc (`observedAt`); người gọi đổi nó thành chữ bằng `formatAgo` với chính `now` của mình,
- * nên module này không đọc đồng hồ (U5).
+ * nên module này không đọc đồng hồ (U5). `locale` (ticket 02: ngôn ngữ của app, `en` khi không truyền) đi
+ * vào mọi lời gọi `formatTokens` / `formatCost` / `formatPercent`; chữ vẫn qua `t`.
  * Test: test/usage-view.test.ts.
  */
 import type { RunCostBasis, SubagentRunUsage } from "../../../lib/protocol/subagents.ts";
@@ -82,7 +83,7 @@ function stateOf(usage: SubagentRunUsage): UsageState {
   return { kind: "measured" };
 }
 
-export function usageView(t: Translate, usage: SubagentRunUsage | null, now: number): UsageView {
+export function usageView(t: Translate, usage: SubagentRunUsage | null, now: number, locale: string = "en"): UsageView {
   if (usage === null) {
     return {
       state: { kind: "none" },
@@ -99,14 +100,14 @@ export function usageView(t: Translate, usage: SubagentRunUsage | null, now: num
 
   const cost = usage.cost === null
     ? null
-    : { value: formatCost(usage.cost.total), basis: usage.cost.basis, fromProvider: usage.cost.fromProvider };
+    : { value: formatCost(usage.cost.total, locale), basis: usage.cost.basis, fromProvider: usage.cost.fromProvider };
 
   const used = usage.contextUsed;
   const limit = usage.contextLimit;
   let context: UsageView["context"] = null;
   if (used !== null && limit !== null && limit > 0) {
     const ratio = used / limit;
-    context = { percent: formatPercent(ratio), used: formatTokens(used), limit: formatTokens(limit), ratio, tone: contextTone(ratio) };
+    context = { percent: formatPercent(ratio, locale), used: formatTokens(used, locale), limit: formatTokens(limit, locale), ratio, tone: contextTone(ratio) };
   }
 
   const started = instant(usage.startedAt);
@@ -120,12 +121,12 @@ export function usageView(t: Translate, usage: SubagentRunUsage | null, now: num
         const value = usage[key];
         return {
           key,
-          value: value === null ? t("ux.usage.partUnknown") : formatTokens(value),
-          share: value === null || total === 0 ? null : formatPercent(value / total),
+          value: value === null ? t("ux.usage.partUnknown") : formatTokens(value, locale),
+          share: value === null || total === 0 ? null : formatPercent(value / total, locale),
         };
       });
 
-  const reasoning = usage.reasoningTokens !== null && usage.reasoningTokens > 0 ? formatTokens(usage.reasoningTokens) : null;
+  const reasoning = usage.reasoningTokens !== null && usage.reasoningTokens > 0 ? formatTokens(usage.reasoningTokens, locale) : null;
   const share = shareOf(usage.inputTokens, usage.cacheReadTokens);
   const observedAt = usage.observedAt;
 
@@ -136,7 +137,7 @@ export function usageView(t: Translate, usage: SubagentRunUsage | null, now: num
     duration,
     parts,
     reasoning,
-    cacheShare: share === null ? null : formatPercent(share),
+    cacheShare: share === null ? null : formatPercent(share, locale),
     facts: { turns: usage.turns, toolCalls: usage.toolCalls, toolErrors: usage.toolErrors, compactions: usage.compactions },
     freshness: observedAt !== null && instant(observedAt) !== null ? { observedAt } : null,
   };

@@ -202,6 +202,14 @@ describe("usageView — facts và freshness", () => {
   });
 });
 
+test("locale đi vào mọi số: `vi` cho dấu phẩy thập phân, không truyền vẫn là `en`", () => {
+  const view = usageView(vi, usage(), NOW, "vi");
+  assert.equal(view.parts?.[1].value, "100");
+  assert.equal(view.context?.limit, "1,0M");
+  assert.equal(view.cacheShare, "83%");
+  assert.equal(usageView(en, usage(), NOW).context?.limit, "1.0M", "mặc định là `en`");
+});
+
 test("kết quả là hàm của dữ liệu và của `now`, không của giờ máy: hai mốc now cách nhau 60 năm cho cùng một view", () => {
   assert.deepEqual(usageView(vi, usage(), 0), usageView(vi, usage(), 1_900_000_000_000));
   assert.deepEqual(usageView(vi, usage(), NOW), usageView(vi, usage(), 0));
