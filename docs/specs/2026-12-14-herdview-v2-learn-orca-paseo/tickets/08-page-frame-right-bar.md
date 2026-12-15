@@ -3,9 +3,9 @@
 **Status:** ready-for-agent — step 1 (measure first) is done by the parent Pi and recorded under Comments; nothing
 is built yet. **Wave:** 3. **Blocked by:** 07 ✓ (`386d35df`). **Blocks:** –.
 
-From Orca's rail page (`orca/src/renderer/src/components/rail-page/RailPage.tsx:7-22`: a flush surface with a
-52 px header band, an optional 42 px toolbar band, an optional notice band and the page's own body; narrow is a
-container query only; one gutter variable; scrollers never padded), its right sidebar's **counts** and
+From Orca's rail page (`orca/src/renderer/src/components/rail-page/RailPage.tsx:7-22`: a flush surface stacking
+a 52 px title row, a 42 px tool row when needed, a one-line notice when needed, then the content; narrow comes
+from a container query alone; a single gutter variable; the scroll container itself unpadded), its right sidebar's **counts** and
 **per-view visibility** (`right-sidebar/activity-bar/right-sidebar-default-activity-items.ts:60-62`,
 `visibility/right-sidebar-visibility.ts`), and its left column that never remounts the list
 (`app-shell/chrome/AppShellLeftColumn.tsx:11-21`). Spec: [04-spec.md §3.3, §6](../04-spec.md).
