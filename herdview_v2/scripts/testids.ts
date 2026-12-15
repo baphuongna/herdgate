@@ -598,6 +598,10 @@ export const TESTID = {
     usageFacts: "agents-usage-facts",
     usageState: "agents-usage-state",
     usageFreshness: "agents-usage-freshness",
+    /** learn-usage 05: the worker's Usage fold — the fold, the sum line and the model rows (03-spec §10). */
+    usageFold: "agents-usage-fold",
+    usageSum: "agents-usage-sum",
+    usageModels: "agents-usage-models",
     diffOpen: "agents-diff-open",
     diff: "agents-diff",
     diffState: "agents-diff-state",

@@ -1183,6 +1183,13 @@ const EN = {
   "ux.usage.ago.minutes": "{n} min ago",
   "ux.usage.ago.hours": "{n} h ago",
   "ux.usage.ago.days": "{n} d ago",
+  "ux.usage.across.models": "By model",
+  "ux.usage.across.tokens": "Tokens",
+  "ux.usage.across.requests": "Requests",
+  "ux.usage.across.partial": "{n} of {total} request(s) could not be read — {reason}",
+  "ux.usage.across.running": "A request is still running — the sum will grow.",
+  "ux.usage.across.incomplete": "The sum is incomplete — not every request was read to the end.",
+  "ux.usage.across.readError": "The worker's usage could not be read.",
   // One step's own detail (agent-run-detail's step panel): every field the event carries, and a Copy beside
   // the two things worth pasting. There is no input/output text to show — agents.timeline carries ids,
   // times, tool names, statuses and refs, never a message's words (src/lib/protocol/subagents.ts).

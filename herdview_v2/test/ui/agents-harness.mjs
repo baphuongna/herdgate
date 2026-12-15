@@ -113,6 +113,33 @@ export const TRACE_RUNNING = {
   usage: { ...TRACE.usage, complete: false, endedAt: null, observedAt: new Date(TRACE_AT.getTime() + 1500).toISOString() },
   page: { ...TRACE.page, inFlight: true },
 };
+/** learn-usage 05: a third request of the worker, on the other model (the `agents.usage` fixtures below). */
+export const RU = "dddddddd-0000-4000-8000-000000000004";
+const usageOf = (model, extra = {}) => ({ ...USAGE, model, ...extra });
+/** learn-usage 05: the usage across a worker's requests — two requests on zai/glm-5.4 (1 000 tokens, 0.02 each) and
+ *  one on zai/glm-4.7 (500 tokens, 0.05, the last request's context), cost known on one basis, `partial: null`,
+ *  `sum.complete: true`. `agentsApp({ usageList })` swaps it; a suite swaps per page load through `tui.answer`. */
+export const USAGE_LIST = {
+  workerId: W,
+  requests: [
+    { requestId: R1, startedAt: at(100), endedAt: at(190), usage: usageOf("zai/glm-5.4", { totalTokens: 1_000, cost: { total: 0.02, basis: "pi-price-table", fromProvider: false } }), reason: null },
+    { requestId: R2, startedAt: at(200), endedAt: at(290), usage: usageOf("zai/glm-5.4", { totalTokens: 1_000, cost: { total: 0.02, basis: "pi-price-table", fromProvider: false } }), reason: null },
+    { requestId: RU, startedAt: at(300), endedAt: at(390), usage: usageOf("zai/glm-4.7", { totalTokens: 500, cost: { total: 0.05, basis: "pi-price-table", fromProvider: false }, contextUsed: 400_000 }), reason: null },
+  ],
+  sum: { ...USAGE, model: "zai/glm-4.7", turns: 6, totalTokens: 2_500, cost: { total: 0.09, basis: "pi-price-table", fromProvider: false }, contextUsed: 400_000, contextLimit: 1_000_000 },
+  partial: null,
+};
+/** learn-usage 05: the same read with a request nothing could be read from — one row `usage: null` whose reason is
+ *  `no_proof`, counted by `partial`; the sum is over the readable request alone and is therefore incomplete. */
+export const USAGE_LIST_PARTIAL = {
+  workerId: W,
+  requests: [
+    { requestId: R1, startedAt: at(100), endedAt: at(190), usage: usageOf("zai/glm-5.4", { totalTokens: 1_000, cost: { total: 0.02, basis: "pi-price-table", fromProvider: false } }), reason: null },
+    { requestId: R2, startedAt: at(200), endedAt: null, usage: null, reason: "no_proof" },
+  ],
+  sum: { ...USAGE, model: "zai/glm-5.4", totalTokens: 1_000, cost: { total: 0.02, basis: "pi-price-table", fromProvider: false }, complete: false },
+  partial: { requests: 1, reason: "no_proof" },
+};
 const history = { events: [{ at: T0, kind: "spawn", mode: "advisor", role: "advisor", profile: null }], handoffs: [
   { workflowId: "wf1", workerId: W, eventId: "e1", at: at(10), phase: "dispatched", origin: "cli", fromId: "parent:start", toId: `worker:${W}`, requestId: R2, forced: false },
   { workflowId: "wf1", workerId: W, eventId: "e2", at: at(20), phase: "replied", origin: "cli", fromId: `worker:${W}`, toId: "parent:start", requestId: R2, forced: false },
@@ -155,7 +182,7 @@ const PANES_TUI = [{ pane_id: "start", label: "Start pane" }, { pane_id: "same",
 
 /** Starts the app; `calls` records every rpc of both backends by name, `app.hc` is the hc backend. `tui.answer`, when it
  *  returns something other than undefined for a tui call, answers it instead of the fixture (a suite changes a reply). */
-export async function agentsApp({ scope = "act", workers = [worker], review = REVIEW, releases = [releaseRecord], panes = PANES, usage = USAGE, trace = TRACE } = {}) {
+export async function agentsApp({ scope = "act", workers = [worker], review = REVIEW, releases = [releaseRecord], panes = PANES, usage = USAGE, trace = TRACE, usageList = USAGE_LIST } = {}) {
   const tuiAnswer = { answer: null };
   const report = { ...REPORT, usage };
   let hcBackend;
@@ -181,6 +208,7 @@ export async function agentsApp({ scope = "act", workers = [worker], review = RE
           case "agents.list": return { online: true, workers };
           case "agents.report": return report;
           case "agents.timeline": return trace;
+          case "agents.usage": return usageList;
           case "agents.history": return history;
           case "agents.review": return review;
           case "worktree.list": return { worktrees: [{ path: "/repo/app-main", label: "app-main", branch: "main", repo_key: "app", repo_name: "app", is_linked_worktree: false }] };

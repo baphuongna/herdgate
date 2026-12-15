@@ -25,10 +25,11 @@ import { EvidencePanel } from "./EvidencePanel.tsx";
 import { HandoffsPanel } from "./HandoffsPanel.tsx";
 import { RunTimelinePanel } from "./RunTimelinePanel.tsx";
 import { RequestLine } from "@/ui/agents/RequestLine";
+import { UsageFold } from "@/ui/agents/usage/UsageFold.tsx";
 import { useWorkerReport } from "./useWorkerDetail.ts";
 import { WorkerResults } from "./WorkerResults.tsx";
 
-type Fold = "evidence" | "timeline" | "handoffs" | "results";
+type Fold = "evidence" | "timeline" | "handoffs" | "results" | "usage";
 type Act = (method: SubagentMethod, params: Record<string, unknown>) => Promise<unknown>;
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
@@ -190,6 +191,7 @@ function DetailFolds({ worker, workerIds, requestId, fold, setFold, canAct, onCh
             { value: "timeline", label: t("ux.evidence.tabs.timeline") },
             { value: "handoffs", label: t("ux.delegate.lanes") },
             { value: "results", label: t("agents7.results.title") },
+            { value: "usage", label: t("ux.usage.title") },
           ]}
         />
       </div>
@@ -199,7 +201,9 @@ function DetailFolds({ worker, workerIds, requestId, fold, setFold, canAct, onCh
           ? <RunTimelinePanel workerId={worker.id} requestId={requestId} />
           : fold === "results"
             ? <WorkerResults worker={worker} canAct={canAct} onChanged={onChanged} />
-            : <HandoffsPanel worker={worker} workerIds={workerIds} requestId={requestId} />}
+            : fold === "usage"
+              ? <UsageFold workerId={worker.id} />
+              : <HandoffsPanel worker={worker} workerIds={workerIds} requestId={requestId} />}
     </>
   );
 }
