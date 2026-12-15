@@ -246,6 +246,16 @@ export const branchProblem = (state: DelegateState): boolean =>
 export const baseProblem = (state: DelegateState): boolean =>
   state.worktree && state.base !== "" && !BRANCH.test(state.base);
 
+/**
+ * Why submit cannot happen yet, as one word of UI state: no pane opened the form; the pane is on herdr-core, whose
+ * inventory has no Herdr terminal id (no wait will end); or the Herdr id is still on its way. `null` once ready.
+ */
+export const holdUp = (state: DelegateState): "no-parent" | "core-host" | "pending" | null => {
+  if (state.parent === null) return "no-parent";
+  if (state.parent.key.startsWith("hc:")) return "core-host";
+  return ready(state) ? null : "pending";
+};
+
 export const canSubmit = (state: DelegateState): boolean =>
   !state.busy && ready(state) && state.brief.trim() !== "" && !branchProblem(state) && !baseProblem(state);
 

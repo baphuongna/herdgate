@@ -20,7 +20,7 @@ import { useEffect, useState, useSyncExternalStore, type FormEvent } from "react
 import { TESTID } from "../../../scripts/testids.ts";
 import { toast } from "@/components/kit";
 import {
-  applyParent, baseProblem, branchProblem, canSubmit, close as closeForm, failed as failedForm, openDelegateForm,
+  applyParent, baseProblem, branchProblem, canSubmit, close as closeForm, failed as failedForm, holdUp, openDelegateForm,
   setBase, setBranch, setBrief, setMode, setModel, setThinking, settle as settleForm,
   submit as submitForm, thinkingOptionsOf, toggleKeep, toggleSpace, toggleWorktree,
   type DelegateForm, type DelegateState,
@@ -30,7 +30,24 @@ import { useT, type MessageKey } from "@/lib/i18n";
 import { DELEGATE_MODES, readSubagentDelegated, type DelegateMode } from "@/lib/protocol/subagents";
 import type { Terminal } from "@/lib/model";
 
+/** The one line that says why submit waits, by `holdUp`'s word. */
+const HOLD_UP_COPY = {
+  "no-parent": "agents7.delegate.noParent",
+  "core-host": "agents7.delegate.coreHost",
+  pending: "agents7.delegate.pending",
+} as const satisfies Record<NonNullable<ReturnType<typeof holdUp>>, MessageKey>;
+
 const messageOf = (failure: unknown): string => (failure instanceof Error ? failure.message : String(failure));
+
+/** The plugin's own words for a refusal, when it sent any. */
+const errorTextOf = (raw: unknown): string | null => {
+  if (typeof raw !== "object" || raw === null) return null;
+  for (const key of ["error", "message", "reason"] as const) {
+    const value = (raw as Record<string, unknown>)[key];
+    if (typeof value === "string" && value.trim() !== "") return value;
+  }
+  return null;
+};
 
 interface Props {
   /** The pane workflows are delegated from; null disables the form. */
@@ -77,6 +94,8 @@ export function DelegateDialog({ parent, open, onOpenChange, onStarted }: Props)
     try {
       const raw = await host.rpc("tui", "agents.delegate", { ...request });
       const started = readSubagentDelegated(raw);
+      // The plugin's refusal (`ok: false`) is a failure, not a workflow with zero workers: the brief stays.
+      if (!started.ok) throw new Error(errorTextOf(raw) ?? t("agents7.delegate.refused"));
       toast({ tone: "ok", message: t("agents7.delegate.started", { n: started.workers.length }) });
       settleForm(form);
       onOpenChange(false);
@@ -123,9 +142,16 @@ function DelegateBody({ form, state, onSubmit, onCancel }: {
   ];
   return (
     <form className="flex flex-col gap-3" onSubmit={onSubmit}>
-      <p className="m-0 text-xs text-(--aui-muted)">
-        {state.parent ? `${t("agents7.delegate.parent")}: ${state.parent.label}` : t("agents7.delegate.noParent")}
-      </p>
+      {state.parent ? (
+        <p className="m-0 text-xs text-(--aui-muted)">
+          {t("agents7.delegate.parent")}: {state.parent.label}
+        </p>
+      ) : null}
+      {holdUp(state) !== null ? (
+        <p role="status" className="m-0 text-xs text-(--aui-muted)">
+          {t(HOLD_UP_COPY[holdUp(state)!])}
+        </p>
+      ) : null}
       <SegmentedControl<DelegateMode>
         aria-label={t("agents7.delegate.mode")}
         size="sm"

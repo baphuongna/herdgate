@@ -5,6 +5,7 @@ import { test } from "node:test";
 import {
   applyOptions, applyParent, canSubmit, close, openDelegateForm, setBranch, setBrief, setMode, setModel, setThinking,
   submit, thinkingOptionsOf, toggleSpace, toggleWorktree,
+  holdUp,
 } from "../src/lib/client/delegate-model.ts";
 import type { Terminal } from "../src/lib/model.ts";
 
@@ -110,4 +111,16 @@ test("a worktree branch is checked in the model, and only when the box is ticked
   setBranch(form, "feat/x");
   assert.equal(canSubmit(form.getState()), true);
   assert.equal(submit(form)?.branch, "feat/x");
+});
+
+test("holdUp names why submit waits: no pane, a herdr-core pane that has no Herdr id coming, the id on its way, then nothing", () => {
+  const none = openDelegateForm({ parent: null });
+  assert.equal(holdUp(none.getState()), "no-parent");
+  const core = openDelegateForm({ parent: { ...pane("hc:h1", "deploy"), backend: "hc" } });
+  assert.equal(holdUp(core.getState()), "core-host", "herdr-core's inventory has no terminal id: no wait ends");
+  const form = openDelegateForm({ parent: pane("tui:p1", "kit-first") });
+  assert.equal(holdUp(form.getState()), "pending");
+  applyParent(form, "term-p1");
+  assert.equal(holdUp(form.getState()), null);
+  assert.equal(canSubmit(form.getState()), false, "a ready form still waits for its brief");
 });
