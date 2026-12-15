@@ -39,11 +39,14 @@ Decisions U4, U5.
 4. i18n EN + VI in one commit: the five class words, `agents5.reset.{in, now, passed, clockToday,
    clockWeekday, clockDate}`, `agents5.detail.request`.
 5. Fixture: a second worker in `test/ui/agents-harness.mjs` whose request reads
-   `phase: "settled", outcome: "provider_error", errorClass: "usage_limit", resetAt: now + 2 h` (the outcome
-   vocabulary is at `src/lib/protocol/subagents.ts:282-285`; the row then reads "Usage limit · resets in 2h 00m ·
-   {time}"); the suite `s4-agents` (or the row that already opens a worker from the tree) asserts the row line
-   and `agents.subRequest` at load and, after a 31 s wait under `timeout`, that the detail node re-rendered
-   (its text still starts with "resets in").
+   `phase: "settled", outcome: "provider_error", errorClass: "usage_limit", resetAt: now + 2 h − 10 s` (the outcome
+   vocabulary is at `src/lib/protocol/subagents.ts:282-285`; the duration is `formatDuration`'s — hours, minutes,
+   seconds, zero units dropped, so exactly 2 h reads "2h", no day unit: a reset three days away reads "72h 15m"
+   and the clock form carries the day); the row then reads "Usage limit · resets in 1h 59m · {time}"; the suite
+   `s4-agents` (or the row that already opens a worker from the tree) asserts the row line and `agents.subRequest`
+   at load and, after a 35 s wait under `timeout`, that the detail node re-rendered ("resets in 1h 58m").
+   The second worker is opt-in in the harness (`agentsApp({ workers: [worker, failedWorker] })`): every other
+   suite keeps the single worker and its counts.
 
 ## Rules it must keep
 
