@@ -3,6 +3,7 @@ import { mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { writeReport } from "./report.mjs";
+import { ensureTables, syncTurn } from "./tables.mjs";
 
 export const databasePath = state => join(state, "workers.sqlite");
 const decode = row => ({ ...row, worker: JSON.parse(row.body) });
@@ -38,10 +39,23 @@ export class Store {
           WHERE token IS NULL AND json_extract(body, '$.request.delivery.phase') = 'pending'
           AND json_type(body, '$.request.delivery.result') = 'object';
       `);
+      // The team core's tables (02 §2): added beside `workers`, never a new user_version.
+      ensureTables(this.db);
     } catch (error) { this.db.close(); throw error; }
   }
 
   close() { this.db.close(); }
+
+  // Dual write (02 §2, M2): the turn a worker's request describes is kept in `turns` beside the
+  // legacy `request` field, which stays authoritative. Read back at its revision, so an older
+  // write never overwrites a newer turn. Best effort: a failure here never fails the registry
+  // write it follows, and the next write of the same worker repeats it.
+  syncTurn(id) {
+    try {
+      const row = this.db.prepare("SELECT body, rev FROM workers WHERE id=?").get(id);
+      if (row) syncTurn(this.db, JSON.parse(row.body), row.rev);
+    } catch { /* the turns table is a copy; the request field still holds the turn */ }
+  }
 
   transaction(fn) {
     this.db.exec("BEGIN IMMEDIATE");
@@ -79,6 +93,7 @@ export class Store {
     this.transaction(() => {
       const insert = this.db.prepare("INSERT INTO workers (id,body) VALUES (?,?)");
       for (const worker of workers) insert.run(worker.id, JSON.stringify(worker));
+      for (const worker of workers) this.syncTurn(worker.id);
     });
   }
 
@@ -100,6 +115,7 @@ export class Store {
     if (worker.request?.retirement?.phase === "closing") worker.request.retirement.phase = "uncertain";
     const updated = this.checkpoint(worker, () => this.db.prepare("UPDATE workers SET body=?, rev=rev+1, token=NULL, holder=NULL WHERE id=? AND rev=?")
       .run(JSON.stringify(worker), row.id, row.rev));
+    if (updated.changes) this.syncTurn(row.id);
     return updated.changes ? { ...row, worker, rev: row.rev + 1, token: null, holder: null } : this.get(row.id);
   }
 
@@ -116,7 +132,9 @@ export class Store {
     if (!before.token && body !== before.body) {
       const update = () => this.db.prepare("UPDATE workers SET body=?, rev=rev+1 WHERE id=? AND rev=? AND token IS NULL")
         .run(body, worker.id, before.rev);
-      return Boolean((report ? this.checkpoint(worker, update) : update()).changes);
+      const changed = Boolean((report ? this.checkpoint(worker, update) : update()).changes);
+      if (changed) this.syncTurn(worker.id);
+      return changed;
     }
   }
 
@@ -168,6 +186,7 @@ export class Store {
         AND json_extract(body, '$.request.delivery.receiverPid') = ? RETURNING body`).get(...(phase === "accepted" ? [Date.now()] : []), phase, id, requestId, process.pid);
       if (!row) return false;
       const worker = JSON.parse(row.body);
+      this.syncTurn(id);
       this.exportReport(worker);
       return true;
     });
@@ -201,8 +220,10 @@ export class Store {
     });
     const save = (value, { requireReport = false } = {}) => {
       const body = JSON.stringify(value);
-      return this.checkpoint(value, () => this.db.prepare("UPDATE workers SET body=?, rev=rev+1 WHERE id=? AND token=? AND body<>?")
+      const result = this.checkpoint(value, () => this.db.prepare("UPDATE workers SET body=?, rev=rev+1 WHERE id=? AND token=? AND body<>?")
         .run(body, id, token, body), requireReport);
+      if (result.changes) this.syncTurn(id);
+      return result;
     };
     try { return await fn(worker, save); }
     finally {

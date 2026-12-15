@@ -1,0 +1,71 @@
+import type { DatabaseSync } from "node:sqlite";
+type Db = DatabaseSync;
+
+export declare const SCHEMA: string;
+export declare function ensureTables(db: Db): void;
+export declare function canonical(value: unknown): string;
+
+export interface Turn {
+  id: string; member: string; seq: number; cause: string; causeMsgs: string[]; label: string | null; state: string; outcome: string | null;
+  proof: Record<string, unknown> | null; replyRef: string | null; gate: unknown; delivery: { phase: string; outcome: string | null } | null;
+  snapshot: unknown; startedAt: number | null; endedAt: number | null;
+}
+export declare function labelOf(text: unknown): string | null;
+export declare function turnOf(worker: any): Omit<Turn, "seq" | "gate"> | null;
+export declare function syncTurn(db: Db, worker: any, rev: number): boolean;
+export declare function getTurn(db: Db, id: string): Turn | undefined;
+export declare function turnsOf(db: Db, member: string): Turn[];
+
+export interface Message { msgId: string; chain: string; hop: number; from: string; to: string; kind: string; bodyRef: string | null; state: string;
+  deadline: number | null; causeTurn: string | null; priority: number; createdAt: number; updatedAt: number }
+export declare const MESSAGE_KINDS: string[];
+export declare function putMessage(db: Db, message: { msgId?: string; chain?: string; hop?: number; from: string; to: string; kind: string; bodyRef?: string | null;
+  deadline?: number | null; causeTurn?: string | null; priority?: number; now?: number }): string;
+export declare function getMessage(db: Db, msgId: string): Message | undefined;
+export declare function moveMessage(db: Db, msgId: string, from: string, to: string, now?: number): boolean;
+export declare function terminalMessage(state: string): boolean;
+
+export interface Approval { id: string; action: unknown; actionHash: string; requestedBy: string; state: string; codeHash: string | null;
+  decidedBy: string | null; decidedVia: string | null; createdAt: number; expiresAt: number; decidedAt: number | null }
+export declare const APPROVAL_TTL_MS: number;
+export declare function requestApproval(db: Db, request: { action: unknown; requestedBy: string; code?: string | null; now?: number; ttlMs?: number }): string;
+export declare function getApproval(db: Db, id: string): Approval | undefined;
+export declare function decideApproval(db: Db, id: string, decision: { approve: boolean; action?: unknown; by: string; via: string; now?: number }): string;
+export declare function codeMatches(db: Db, id: string, code: unknown): boolean;
+export declare function markExecuted(db: Db, id: string, now?: number): boolean;
+
+export interface Event { id: number; kind: string; subject: string; epoch: string; payload: any; createdAt: number; leaseHolder: string | null;
+  leaseUntil: number | null; attempts: number; handledAt: number | null; result: any; error: string | null }
+export declare function raiseEvent(db: Db, event: { kind: string; subject: string; epoch?: string | number; payload?: unknown; now?: number }): boolean;
+export declare function getEvent(db: Db, id: number): Event | undefined;
+export declare function leaseEvent(db: Db, lease: { holder: string; kinds: string[]; leaseMs?: number; now?: number }): Event | null;
+export declare function finishEvent(db: Db, id: number, holder: string, outcome?: { result?: unknown; error?: string | null; now?: number }): boolean;
+export declare function releaseEvent(db: Db, id: number, holder: string, options?: { error?: string | null; retryMs?: number; now?: number }): boolean;
+
+export interface Artifact { id: string; kind: string; ref: string; member: string | null; retainUntil: number | null; keep: boolean; createdAt: number }
+export declare const ARTIFACT_KINDS: string[];
+export declare function recordArtifact(db: Db, artifact: { kind: string; ref: string; member?: string | null; retainUntil?: number | null; keep?: boolean; now?: number }): string;
+export declare function artifactsOf(db: Db, member: string): Artifact[];
+export declare function expiredArtifacts(db: Db, now?: number): Artifact[];
+
+export declare function takeLock(db: Db, name: string, holder: string, options?: { ttlMs?: number; now?: number }): boolean;
+export declare function releaseLock(db: Db, name: string, holder: string): boolean;
+export declare function lockHolder(db: Db, name: string, now?: number): string | null;
+
+export declare const LESSON_MAX: number;
+export declare const NOTE_MAX: number;
+export interface Lesson { id: string; kind: string; text: string; evidence: string; scope: string; state: string; team: string | null;
+  sourceMember: string | null; sourceTurn: string | null; approvedBy: string | null; createdAt: number }
+export declare function proposeLesson(db: Db, lesson: { kind: string; text: string; evidence: string; scope: string; team?: string | null;
+  sourceMember?: string | null; sourceTurn?: string | null; now?: number }): string;
+export declare function setLessonState(db: Db, id: string, state: string, options?: { by?: string | null; now?: number }): boolean;
+export declare function lessons(db: Db, filter?: { state?: string | null }): Lesson[];
+export declare function recordDecision(db: Db, decision: { team: string; text: string; by: string; source?: string | null; now?: number }): string;
+export declare function decisionsOf(db: Db, team: string, limit?: number): { id: string; team: string; text: string; by: string; source: string | null; createdAt: number }[];
+export declare function writeNote(db: Db, note: { owner: string; text: string; expiresAt?: number | null; now?: number }): string;
+export declare function notesOf(db: Db, owner: string, now?: number): { id: string; owner: string; text: string; createdAt: number; expiresAt: number | null }[];
+
+export interface MemberProcess { member: string; role: string; pid: number | null; startTime: string | null; shellPid: number | null; shellStart: string | null;
+  session: string | null; terminal: string | null; tokenHash: string | null }
+export declare function recordProcess(db: Db, row: Partial<MemberProcess> & { member: string; role: string; now?: number }): void;
+export declare function memberProcesses(db: Db): MemberProcess[];

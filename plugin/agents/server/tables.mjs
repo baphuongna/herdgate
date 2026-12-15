@@ -1,0 +1,333 @@
+// The team core's tables (herdgate-teams 02 §2), added beside `workers` in the same registry.
+// Additive only: every table is `CREATE TABLE IF NOT EXISTS`, `user_version` stays 1, and no
+// existing key of `workers.body` changes meaning. Each accessor is one short statement (or one
+// transaction) on the registry's own handle, so a caller can run it inside a larger transaction.
+import { createHash, randomUUID } from "node:crypto";
+
+export const SCHEMA = `
+  CREATE TABLE IF NOT EXISTS turns (
+    id TEXT PRIMARY KEY, member TEXT NOT NULL, seq INTEGER NOT NULL, cause TEXT NOT NULL,
+    cause_msgs TEXT NOT NULL DEFAULT '[]', label TEXT, state TEXT NOT NULL, outcome TEXT,
+    proof TEXT, reply_ref TEXT, gate TEXT, delivery TEXT, snapshot TEXT,
+    started_at INTEGER, ended_at INTEGER, worker_rev INTEGER NOT NULL DEFAULT 0,
+    UNIQUE (member, seq)
+  );
+  CREATE TABLE IF NOT EXISTS messages (
+    msg_id TEXT PRIMARY KEY, chain TEXT NOT NULL, hop INTEGER NOT NULL DEFAULT 0,
+    from_member TEXT NOT NULL, to_member TEXT NOT NULL, kind TEXT NOT NULL, body_ref TEXT,
+    state TEXT NOT NULL DEFAULT 'queued', deadline INTEGER, cause_turn TEXT, priority INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS messages_to ON messages(to_member, state);
+  CREATE TABLE IF NOT EXISTS approvals (
+    id TEXT PRIMARY KEY, action TEXT NOT NULL, action_hash TEXT NOT NULL, requested_by TEXT NOT NULL,
+    state TEXT NOT NULL DEFAULT 'pending', code_hash TEXT, decided_by TEXT, decided_via TEXT,
+    created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, decided_at INTEGER
+  );
+  CREATE TABLE IF NOT EXISTS events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, subject TEXT NOT NULL, epoch TEXT NOT NULL DEFAULT '',
+    payload TEXT, created_at INTEGER NOT NULL, lease_holder TEXT, lease_until INTEGER,
+    attempts INTEGER NOT NULL DEFAULT 0, handled_at INTEGER, result TEXT, error TEXT,
+    UNIQUE (kind, subject, epoch)
+  );
+  CREATE INDEX IF NOT EXISTS events_open ON events(kind) WHERE handled_at IS NULL;
+  CREATE TABLE IF NOT EXISTS artifacts (
+    id TEXT PRIMARY KEY, kind TEXT NOT NULL, ref TEXT NOT NULL, member TEXT,
+    retain_until INTEGER, keep INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL,
+    UNIQUE (kind, ref)
+  );
+  CREATE TABLE IF NOT EXISTS locks (name TEXT PRIMARY KEY, holder TEXT NOT NULL, expires INTEGER NOT NULL);
+  CREATE TABLE IF NOT EXISTS lessons (
+    id TEXT PRIMARY KEY, kind TEXT NOT NULL, text TEXT NOT NULL, evidence TEXT NOT NULL, scope TEXT NOT NULL,
+    state TEXT NOT NULL DEFAULT 'pending', team TEXT, source_member TEXT, source_turn TEXT, approved_by TEXT,
+    created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS team_decisions (
+    id TEXT PRIMARY KEY, team TEXT NOT NULL, text TEXT NOT NULL, by_member TEXT NOT NULL, source TEXT, created_at INTEGER NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS notes (
+    id TEXT PRIMARY KEY, owner TEXT NOT NULL, text TEXT NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER
+  );
+  CREATE TABLE IF NOT EXISTS member_processes (
+    member TEXT PRIMARY KEY, role TEXT NOT NULL, pid INTEGER, start_time TEXT, shell_pid INTEGER, shell_start TEXT,
+    session TEXT, terminal TEXT, token_hash TEXT, recorded_at INTEGER NOT NULL
+  );
+`;
+
+export function ensureTables(db) { db.exec(SCHEMA); }
+
+const json = value => value === undefined || value === null ? null : JSON.stringify(value);
+const parse = text => text === null || text === undefined ? null : JSON.parse(text);
+const sha256 = text => createHash("sha256").update(text).digest("hex");
+// A stable JSON form (keys sorted at every depth), so the same action always pins the same hash.
+export function canonical(value) {
+  if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
+  if (value && typeof value === "object") return `{${Object.keys(value).sort().map(k => `${JSON.stringify(k)}:${canonical(value[k])}`).join(",")}}`;
+  return JSON.stringify(value ?? null);
+}
+
+// ---- turns: one row per worker turn, dual-written from the legacy `request` (03 §3.1) ----
+
+const LABELS = ["CANDIDATE", "FINDINGS", "QUESTION", "BLOCKED", "DEPENDENCY_REQUEST", "REOPEN_REQUEST"];
+const LABEL = new RegExp(`^[\\s*_#>\`]*(${LABELS.join("|")})\\b`);
+const OPEN = new Set(["dispatching", "submitted", "working", "blocked", "settled", "response_observed"]);
+
+/** The label a reply starts with (03 §3.1), or `null` for an unlabelled one. */
+export function labelOf(text) {
+  return typeof text === "string" ? LABEL.exec(text)?.[1] ?? null : null;
+}
+
+/** The `turns` row the legacy `worker.request` describes, or `null` without a request. Pure. */
+export function turnOf(worker) {
+  const request = worker?.request;
+  if (!request?.id || !worker.id) return null;
+  const result = request.result ?? request.delivery?.result ?? null;
+  const status = result?.status;
+  const state = status === "reply" || status === "response_limit" ? "settled"
+    : status === "interrupted" || status === "provider_error" ? status
+    : status === "dispatch_rejected" || request.phase === "rejected" ? "rejected"
+    : status ? "uncertain"
+    : request.phase === "unverified" ? "uncertain"
+    : OPEN.has(request.phase) ? "open" : "uncertain";
+  const cause = request.retry?.phase === "attempt" ? "retry" : request.source === "pane" ? "owner" : "assign";
+  const { text: _text, ...proof } = request.proof ?? {};
+  return {
+    id: request.id, member: worker.id, cause, causeMsgs: [], state, outcome: status ?? null,
+    label: state === "settled" ? labelOf(result?.reply) : null,
+    proof: request.proof ? proof : null, replyRef: request.reportPath ?? null,
+    delivery: request.delivery ? { phase: request.delivery.phase, outcome: request.delivery.outcome ?? null } : null,
+    snapshot: request.snapshot ?? null, startedAt: request.startedAt ?? null, endedAt: state === "open" ? null : request.at ?? null,
+  };
+}
+
+/** Upsert the turn of a worker body at revision `rev`; an older revision never overwrites a newer one. */
+export function syncTurn(db, worker, rev) {
+  const turn = turnOf(worker);
+  if (!turn) return false;
+  const { changes } = db.prepare(`INSERT INTO turns (id, member, seq, cause, cause_msgs, label, state, outcome, proof, reply_ref, delivery, snapshot, started_at, ended_at, worker_rev)
+    VALUES (?, ?, (SELECT COALESCE(MAX(seq), 0) + 1 FROM turns WHERE member = ?), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(id) DO UPDATE SET label = excluded.label, state = excluded.state, outcome = excluded.outcome, proof = excluded.proof,
+      reply_ref = excluded.reply_ref, delivery = excluded.delivery, snapshot = excluded.snapshot, ended_at = excluded.ended_at,
+      worker_rev = excluded.worker_rev
+    WHERE excluded.worker_rev >= turns.worker_rev AND turns.member = excluded.member`)
+    .run(turn.id, turn.member, turn.member, turn.cause, json(turn.causeMsgs), turn.label, turn.state, turn.outcome, json(turn.proof),
+      turn.replyRef, json(turn.delivery), json(turn.snapshot), turn.startedAt, turn.endedAt, rev);
+  return changes > 0;
+}
+
+const decodeTurn = row => row && ({ id: row.id, member: row.member, seq: row.seq, cause: row.cause, causeMsgs: parse(row.cause_msgs),
+  label: row.label, state: row.state, outcome: row.outcome, proof: parse(row.proof), replyRef: row.reply_ref, gate: parse(row.gate),
+  delivery: parse(row.delivery), snapshot: parse(row.snapshot), startedAt: row.started_at, endedAt: row.ended_at });
+
+export function getTurn(db, id) { return decodeTurn(db.prepare("SELECT * FROM turns WHERE id = ?").get(id)); }
+export function turnsOf(db, member) { return db.prepare("SELECT * FROM turns WHERE member = ? ORDER BY seq").all(member).map(decodeTurn); }
+
+// ---- messages: the outbox (02 §2.1). A `sent` message is never sent again. ----
+
+const MESSAGE_STATES = ["queued", "sent", "proven", "answered", "rejected", "expired", "superseded", "cancelled", "delivered_unproven"];
+const TERMINAL = ["rejected", "expired", "superseded", "cancelled", "delivered_unproven", "answered"];
+const MOVES = { queued: ["sent", "rejected", "expired", "cancelled"], sent: ["proven", "delivered_unproven", "expired", "cancelled"],
+  proven: ["answered", "expired", "superseded", "cancelled"], expired: ["superseded"] };
+export const MESSAGE_KINDS = ["assign", "steer", "control", "question", "answer", "inform", "decision", "alert"];
+
+export function putMessage(db, { msgId = randomUUID(), chain, hop = 0, from, to, kind, bodyRef = null, deadline = null, causeTurn = null, priority = 0, now = Date.now() }) {
+  if (!MESSAGE_KINDS.includes(kind)) throw new Error(`Unknown message kind ${kind}`);
+  if (!from || !to) throw new Error("A message needs a sender and a receiver");
+  db.prepare(`INSERT INTO messages (msg_id, chain, hop, from_member, to_member, kind, body_ref, state, deadline, cause_turn, priority, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?)`).run(msgId, chain ?? msgId, hop, from, to, kind, bodyRef, deadline, causeTurn, priority, now, now);
+  return msgId;
+}
+
+const decodeMessage = row => row && ({ msgId: row.msg_id, chain: row.chain, hop: row.hop, from: row.from_member, to: row.to_member, kind: row.kind,
+  bodyRef: row.body_ref, state: row.state, deadline: row.deadline, causeTurn: row.cause_turn, priority: row.priority, createdAt: row.created_at, updatedAt: row.updated_at });
+export function getMessage(db, msgId) { return decodeMessage(db.prepare("SELECT * FROM messages WHERE msg_id = ?").get(msgId)); }
+
+/** Compare-and-set one state move along 02 §2.1; `false` when the row is no longer in `from`. */
+export function moveMessage(db, msgId, from, to, now = Date.now()) {
+  if (!MESSAGE_STATES.includes(to) || !(MOVES[from] ?? []).includes(to)) throw new Error(`A message cannot move from ${from} to ${to}`);
+  return db.prepare("UPDATE messages SET state = ?, updated_at = ? WHERE msg_id = ? AND state = ?").run(to, now, msgId, from).changes > 0;
+}
+export const terminalMessage = state => TERMINAL.includes(state);
+
+// ---- approvals: pinned to the hash of the action; a changed action voids the approval (02 §3) ----
+
+export const APPROVAL_TTL_MS = 24 * 60 * 60_000;
+
+export function requestApproval(db, { action, requestedBy, code = null, now = Date.now(), ttlMs = APPROVAL_TTL_MS }) {
+  if (!requestedBy) throw new Error("An approval needs the identity that requested it");
+  const id = randomUUID();
+  const text = canonical(action);
+  db.prepare(`INSERT INTO approvals (id, action, action_hash, requested_by, state, code_hash, created_at, expires_at)
+    VALUES (?, ?, ?, ?, 'pending', ?, ?, ?)`).run(id, text, sha256(text), requestedBy, code === null ? null : sha256(code), now, now + ttlMs);
+  return id;
+}
+
+const decodeApproval = row => row && ({ id: row.id, action: parse(row.action), actionHash: row.action_hash, requestedBy: row.requested_by, state: row.state,
+  codeHash: row.code_hash, decidedBy: row.decided_by, decidedVia: row.decided_via, createdAt: row.created_at, expiresAt: row.expires_at, decidedAt: row.decided_at });
+export function getApproval(db, id) { return decodeApproval(db.prepare("SELECT * FROM approvals WHERE id = ?").get(id)); }
+
+/** `approved` only for the very action that was pinned, before it expires; returns the state it ended in. */
+export function decideApproval(db, id, { approve, action, by, via, now = Date.now() }) {
+  const row = getApproval(db, id);
+  if (!row) throw new Error("Unknown approval");
+  if (row.state !== "pending") return row.state;
+  if (row.expiresAt <= now) {
+    db.prepare("UPDATE approvals SET state = 'expired', decided_at = ? WHERE id = ? AND state = 'pending'").run(now, id);
+    return "expired";
+  }
+  if (approve && sha256(canonical(action)) !== row.actionHash) throw new Error("The action changed since it was requested; this approval does not cover it");
+  const state = approve ? "approved" : "rejected";
+  const { changes } = db.prepare("UPDATE approvals SET state = ?, decided_by = ?, decided_via = ?, decided_at = ? WHERE id = ? AND state = 'pending'")
+    .run(state, by, via, now, id);
+  return changes ? state : getApproval(db, id).state;
+}
+
+export function codeMatches(db, id, code) {
+  const row = getApproval(db, id);
+  return Boolean(row?.codeHash && typeof code === "string" && sha256(code) === row.codeHash);
+}
+
+export function markExecuted(db, id, now = Date.now()) {
+  return db.prepare("UPDATE approvals SET state = 'executed', decided_at = COALESCE(decided_at, ?) WHERE id = ? AND state = 'approved'").run(now, id).changes > 0;
+}
+
+// ---- events: idempotent on (kind, subject, epoch), taken by lease (02 §5, M7) ----
+
+/** `true` when this call created the event; a second scanner raising the same one gets `false`. */
+export function raiseEvent(db, { kind, subject, epoch = "", payload = null, now = Date.now() }) {
+  return db.prepare("INSERT OR IGNORE INTO events (kind, subject, epoch, payload, created_at) VALUES (?, ?, ?, ?, ?)")
+    .run(kind, subject, String(epoch), json(payload), now).changes > 0;
+}
+
+const decodeEvent = row => row && ({ id: row.id, kind: row.kind, subject: row.subject, epoch: row.epoch, payload: parse(row.payload), createdAt: row.created_at,
+  leaseHolder: row.lease_holder, leaseUntil: row.lease_until, attempts: row.attempts, handledAt: row.handled_at, result: parse(row.result), error: row.error });
+export function getEvent(db, id) { return decodeEvent(db.prepare("SELECT * FROM events WHERE id = ?").get(id)); }
+
+/** Lease the oldest open event of `kinds` whose lease is free or lapsed; one statement, so two runners never share one. */
+export function leaseEvent(db, { holder, kinds, leaseMs = 60_000, now = Date.now() }) {
+  if (!holder || !kinds?.length) throw new Error("A lease needs a holder and the kinds it handles");
+  const row = db.prepare(`UPDATE events SET lease_holder = ?, lease_until = ?, attempts = attempts + 1
+    WHERE id = (SELECT id FROM events WHERE handled_at IS NULL AND kind IN (${kinds.map(() => "?").join(",")})
+      AND (lease_until IS NULL OR lease_until <= ?) ORDER BY id LIMIT 1)
+    AND handled_at IS NULL AND (lease_until IS NULL OR lease_until <= ?) RETURNING *`)
+    .get(holder, now + leaseMs, ...kinds, now, now);
+  return decodeEvent(row) ?? null;
+}
+
+/** Record the outcome of a leased event; only its current holder can. */
+export function finishEvent(db, id, holder, { result = null, error = null, now = Date.now() } = {}) {
+  return db.prepare(`UPDATE events SET handled_at = ?, result = ?, error = ?, lease_holder = NULL, lease_until = NULL
+    WHERE id = ? AND lease_holder = ? AND handled_at IS NULL`).run(now, json(result), error, id, holder).changes > 0;
+}
+
+/** Give a leased event back after a failed attempt, so another run takes it after `retryMs`. */
+export function releaseEvent(db, id, holder, { error = null, retryMs = 0, now = Date.now() } = {}) {
+  return db.prepare("UPDATE events SET lease_holder = NULL, lease_until = ?, error = ? WHERE id = ? AND lease_holder = ? AND handled_at IS NULL")
+    .run(retryMs ? now + retryMs : null, error, id, holder).changes > 0;
+}
+
+// ---- artifacts: what garbage collection may ever touch (02 §8) ----
+
+export const ARTIFACT_KINDS = ["worktree", "branch", "remote_branch", "snap_ref", "patch", "cache", "report"];
+
+export function recordArtifact(db, { kind, ref, member = null, retainUntil = null, keep = false, now = Date.now() }) {
+  if (!ARTIFACT_KINDS.includes(kind)) throw new Error(`Unknown artifact kind ${kind}`);
+  const id = randomUUID();
+  db.prepare(`INSERT INTO artifacts (id, kind, ref, member, retain_until, keep, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(kind, ref) DO UPDATE SET member = excluded.member, retain_until = excluded.retain_until, keep = MAX(artifacts.keep, excluded.keep)`)
+    .run(id, kind, ref, member, retainUntil, keep ? 1 : 0, now);
+  return db.prepare("SELECT id FROM artifacts WHERE kind = ? AND ref = ?").get(kind, ref).id;
+}
+
+const decodeArtifact = row => ({ id: row.id, kind: row.kind, ref: row.ref, member: row.member, retainUntil: row.retain_until, keep: row.keep === 1, createdAt: row.created_at });
+export function artifactsOf(db, member) { return db.prepare("SELECT * FROM artifacts WHERE member = ? ORDER BY created_at, ref").all(member).map(decodeArtifact); }
+/** Artifacts past their retention and not kept: the only candidates collection may remove. */
+export function expiredArtifacts(db, now = Date.now()) {
+  return db.prepare("SELECT * FROM artifacts WHERE keep = 0 AND retain_until IS NOT NULL AND retain_until <= ? ORDER BY retain_until").all(now).map(decodeArtifact);
+}
+
+// ---- locks: named, expiring, re-entrant for the same holder ----
+
+export function takeLock(db, name, holder, { ttlMs = 60_000, now = Date.now() } = {}) {
+  return db.prepare(`INSERT INTO locks (name, holder, expires) VALUES (?, ?, ?)
+    ON CONFLICT(name) DO UPDATE SET holder = excluded.holder, expires = excluded.expires
+    WHERE locks.expires <= ? OR locks.holder = excluded.holder`).run(name, holder, now + ttlMs, now).changes > 0;
+}
+export function releaseLock(db, name, holder) { return db.prepare("DELETE FROM locks WHERE name = ? AND holder = ?").run(name, holder).changes > 0; }
+export function lockHolder(db, name, now = Date.now()) { return db.prepare("SELECT holder FROM locks WHERE name = ? AND expires > ?").get(name, now)?.holder ?? null; }
+
+// ---- memory (04): lessons, team decisions, Lead notes. Over the cap is refused, never cut. ----
+
+export const LESSON_MAX = 400;
+export const NOTE_MAX = 3_000;
+const LESSON_KINDS = ["W", "B", "O"];
+const LESSON_SCOPES = ["task", "team", "project"];
+const LESSON_STATES = ["pending", "team", "promoted", "retired"];
+
+export function proposeLesson(db, { kind, text, evidence, scope, team = null, sourceMember = null, sourceTurn = null, now = Date.now() }) {
+  if (!LESSON_KINDS.includes(kind)) throw new Error("A lesson is W, B or O");
+  if (!LESSON_SCOPES.includes(scope)) throw new Error("A lesson's scope is task, team or project");
+  if (typeof text !== "string" || !text.trim() || text.length > LESSON_MAX) throw new Error(`A lesson is 1-${LESSON_MAX} characters`);
+  if (typeof evidence !== "string" || !evidence.trim()) throw new Error("A lesson needs evidence (file:line, commit or turn)");
+  const id = randomUUID();
+  db.prepare(`INSERT INTO lessons (id, kind, text, evidence, scope, state, team, source_member, source_turn, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?)`).run(id, kind, text, evidence, scope, team, sourceMember, sourceTurn, now, now);
+  return id;
+}
+
+export function setLessonState(db, id, state, { by = null, now = Date.now() } = {}) {
+  if (!LESSON_STATES.includes(state)) throw new Error(`Unknown lesson state ${state}`);
+  return db.prepare("UPDATE lessons SET state = ?, approved_by = COALESCE(?, approved_by), updated_at = ? WHERE id = ?").run(state, by, now, id).changes > 0;
+}
+
+export function lessons(db, { state = null } = {}) {
+  return db.prepare(`SELECT * FROM lessons ${state ? "WHERE state = ?" : ""} ORDER BY created_at, id`).all(...(state ? [state] : []))
+    .map(row => ({ id: row.id, kind: row.kind, text: row.text, evidence: row.evidence, scope: row.scope, state: row.state, team: row.team,
+      sourceMember: row.source_member, sourceTurn: row.source_turn, approvedBy: row.approved_by, createdAt: row.created_at }));
+}
+
+export function recordDecision(db, { team, text, by, source = null, now = Date.now() }) {
+  if (!team || !by || typeof text !== "string" || !text.trim()) throw new Error("A decision needs a team, its text and who made it");
+  const id = randomUUID();
+  db.prepare("INSERT INTO team_decisions (id, team, text, by_member, source, created_at) VALUES (?, ?, ?, ?, ?, ?)").run(id, team, text, by, source, now);
+  return id;
+}
+
+/** The latest `limit` decisions of a team, oldest first. */
+export function decisionsOf(db, team, limit = 25) {
+  return db.prepare("SELECT * FROM (SELECT rowid AS n, * FROM team_decisions WHERE team = ? ORDER BY created_at DESC, rowid DESC LIMIT ?) ORDER BY created_at, n")
+    .all(team, limit).map(row => ({ id: row.id, team: row.team, text: row.text, by: row.by_member, source: row.source, createdAt: row.created_at }));
+}
+
+export function writeNote(db, { owner, text, expiresAt = null, now = Date.now() }) {
+  if (!owner || typeof text !== "string" || !text.trim()) throw new Error("A note needs its owner and text");
+  if (text.length > NOTE_MAX) throw new Error(`A note is at most ${NOTE_MAX} characters; merge or shorten the existing notes`);
+  const id = randomUUID();
+  db.prepare("INSERT INTO notes (id, owner, text, created_at, expires_at) VALUES (?, ?, ?, ?, ?)").run(id, owner, text, now, expiresAt);
+  return id;
+}
+
+export function notesOf(db, owner, now = Date.now()) {
+  return db.prepare("SELECT * FROM notes WHERE owner = ? AND (expires_at IS NULL OR expires_at > ?) ORDER BY created_at, rowid")
+    .all(owner, now).map(row => ({ id: row.id, owner: row.owner, text: row.text, createdAt: row.created_at, expiresAt: row.expires_at }));
+}
+
+// ---- member processes: the pid each member runs as, for identity by ancestry (02 §3) ----
+
+export function recordProcess(db, { member, role, pid = null, startTime = null, shellPid = null, shellStart = null, session = null, terminal = null, tokenHash = null, now = Date.now() }) {
+  if (!member || !role) throw new Error("A process record needs its member and role");
+  db.prepare(`INSERT INTO member_processes (member, role, pid, start_time, shell_pid, shell_start, session, terminal, token_hash, recorded_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(member) DO UPDATE SET role = excluded.role,
+      pid = COALESCE(excluded.pid, member_processes.pid),
+      start_time = CASE WHEN excluded.pid IS NULL THEN member_processes.start_time ELSE excluded.start_time END,
+      shell_pid = COALESCE(excluded.shell_pid, member_processes.shell_pid), shell_start = COALESCE(excluded.shell_start, member_processes.shell_start),
+      session = COALESCE(excluded.session, member_processes.session), terminal = COALESCE(excluded.terminal, member_processes.terminal),
+      token_hash = COALESCE(excluded.token_hash, member_processes.token_hash), recorded_at = excluded.recorded_at`)
+    .run(member, role, pid, startTime, shellPid, shellStart, session, terminal, tokenHash, now);
+}
+
+export function memberProcesses(db) {
+  return db.prepare("SELECT * FROM member_processes ORDER BY recorded_at").all().map(row => ({ member: row.member, role: row.role, pid: row.pid,
+    startTime: row.start_time, shellPid: row.shell_pid, shellStart: row.shell_start, session: row.session, terminal: row.terminal, tokenHash: row.token_hash }));
+}

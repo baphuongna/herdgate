@@ -10,8 +10,10 @@ export interface WorkerRow {
 export declare function databasePath(state: string): string;
 
 export declare class Store {
+  db: import("node:sqlite").DatabaseSync;
   constructor(file: string, options?: { busyTimeout?: number });
   close(): void;
+  syncTurn(id: string): void;
   rows(): WorkerRow[];
   get(id: string): WorkerRow;
   inbox(terminal: string): WorkerRow[];
