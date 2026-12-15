@@ -53,6 +53,9 @@ export const piDriver = {
     return agent;
   },
 
+  /** How long a blocking `ask` waits for its answer before it returns `pending` (herdgate-teams 03 §3.3). */
+  safeWaitMs: 90_000,
+
   /** Pi's interrupt key. */
   interruptKeys: ["esc"],
   async interrupt(herdr, member) { await herdr.json(["agent", "send-keys", member.name, ...piDriver.interruptKeys]); },

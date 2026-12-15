@@ -9,6 +9,7 @@ export interface AgentDriver {
   outcome(state: string, member: { id: string }, proof: any, progress?: Record<string, unknown>): any;
   deliver(herdr: { json(args: string[], timeout?: number): Promise<any> }, member: any, text: string, state: string): Promise<any>;
   interruptKeys: string[];
+  safeWaitMs: number;
   interrupt(herdr: { json(args: string[], timeout?: number): Promise<any> }, member: { name: string }): Promise<void>;
 }
 export declare const piDriver: AgentDriver;

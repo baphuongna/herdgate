@@ -367,8 +367,8 @@ export function routeTurn(db, { turn, reply = "", reportPath = null, config, now
   const label = turn.cause === "owner" && labelled !== "CANDIDATE" ? "FINDINGS" : labelled ?? "FINDINGS";
   const meta = { turn: turn.id, flags, ...(reportPath ? { report: reportPath } : {}), outcome: turn.outcome ?? turn.state };
   if (label === "REOPEN_REQUEST") db.prepare("UPDATE turns SET gate = ? WHERE id = ?").run(JSON.stringify({ frozen: true, at: now }), turn.id);
-  if (label === "QUESTION" && turn.state === "settled") return send(db, { from, to, kind: "question", body: text || "(question without text)", label, meta, config, now, causeTurn: turn.id });
-  return send(db, { from, to, kind: "result", body: text || `(no reply: the turn ended ${turn.outcome ?? turn.state})`, label, meta, config, now, causeTurn: turn.id });
+  if (label === "QUESTION" && turn.state === "settled") return send(db, { from, to, kind: "question", body: text || "(question without text)", label, meta, config, now, causeTurn: turn.id, causeMsgs: turn.causeMsgs ?? [] });
+  return send(db, { from, to, kind: "result", body: text || `(no reply: the turn ended ${turn.outcome ?? turn.state})`, label, meta, config, now, causeTurn: turn.id, causeMsgs: turn.causeMsgs ?? [] });
 }
 
 // ---- ask: bounded wait for the answer (03 §3.3); `ask` holds no lease while it waits ----
