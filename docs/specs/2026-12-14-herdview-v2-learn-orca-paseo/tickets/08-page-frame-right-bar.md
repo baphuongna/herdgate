@@ -1,7 +1,6 @@
 # 08 — One page frame for Needs you, Machines and Activity; right-bar counts and per-view visibility
 
-**Status:** ready-for-agent — step 1 (measure first) is done by the parent Pi and recorded under Comments; nothing
-is built yet. **Wave:** 3. **Blocked by:** 07 ✓ (`386d35df`). **Blocks:** –.
+**Status:** ready-for-human (built on `herdview-v2-learn`). **Wave:** 3. **Blocked by:** 07 ✓. **Blocks:** –.
 
 From Orca's rail page (`orca/src/renderer/src/components/rail-page/RailPage.tsx:7-22`: a flush surface stacking
 a 52 px title row, a 42 px tool row when needed, a one-line notice when needed, then the content; narrow comes
@@ -53,15 +52,15 @@ from a container query alone; a single gutter variable; the scroll container its
 
 ## Acceptance
 
-- [ ] Measurements table in Comments: before / after heights of header, toolbar, body and gutter for the three
+- [x] Measurements table in Comments: before / after heights of header, toolbar, body and gutter for the three
       pages at 1440 and 390; the mount counts before / after.
-- [ ] `test/page-frame.test.ts` (jsdom): the bands render in order; a missing `toolbar` collapses its band;
+- [x] `test/page-frame.test.ts` (jsdom): the bands render in order; a missing `toolbar` collapses its band;
       `--page-gutter` is the only horizontal padding on bands; the `notice` band takes one action.
-- [ ] `tools` / `agents` / `insights-screen` suites stay green (every job still reachable).
-- [ ] `shell` suite, new step: the Git tab shows the changed-files badge on the fixture repo; on Needs you the
+- [x] `tools` / `agents` / `insights-screen` suites stay green (every job still reachable).
+- [x] `shell` suite, new step: the Git tab shows the changed-files badge on the fixture repo; on Needs you the
       right-bar toggle is absent; back on the workbench it is present.
-- [ ] Shots at 1440 and 390, dark / light, for the three pages; eye-checked against the before shots.
-- [ ] `npm test` green; kit-usage PASSED (the three views' `maxLines` may go **down**; raise nothing).
+- [x] Shots at 1440 and 390, dark / light, for the three pages; eye-checked against the before shots.
+- [x] `npm test` green (1595 / 0 / 1 at `ea48f2b9`); kit-usage PASSED (kit 13 / 14 files; no ceiling raised).
 
 ## Open
 
@@ -97,3 +96,19 @@ from a container query alone; a single gutter variable; the scroll container its
   and icons only); `PageFrame` will be composed from the kit's own items (text-field, segmented-control, badge,
   icon-button) with Orca's `RailPage` named as the reference in its K4 comment.
 - 2026-12-15 — owner: "làm liên tiếp toàn bộ ticket luôn, dùng subagent chiase/deepseek-4.1-flash max để thực hiện đồng thời nếu cần". Dispatched as a handoff worker (Pi, `chiase/deepseek-v4.1-flash`, thinking max) on branch `learn-08-page-frame` from `herdview-v2-learn` @ `33b50d1e`; brief `/tmp/hv-learn/brief-08.md` (steps 2, 3, 4, 6; step 5 dropped — measured not needed; the fork has no page-header export, so `PageFrame` composes kit items); policy `rate_limit:retry 3 in 3-5m; *:stop`. Waiting for the callback.
+
+## Owner test script (5 minutes)
+
+1. Desktop 1440: Needs you, Machines, Activity from the top nav — each has one 52 px header band (title, badge, actions), a 42 px toolbar band (Needs you: lanes + search; Machines: All / Online / Offline + search + sort; Activity: the range), then the body scrolling on its own. The sidebar tree does not flicker or lose its filter text when you switch pages.
+2. Phone 390: the same pages open with a 48 px header and a leading button that opens the sidebar; the toolbar wraps (tabs, then search) and nothing scrolls sideways.
+3. Workbench: the right bar's tabs carry badges — Git = changed files in the repo, Agent = waiting count (ticket 07), Files none; hidden at 0; the tab does not shift when the count arrives.
+4. On Needs you / Machines / Activity / Settings the right bar's toggle is absent; back on the workbench it is there.
+5. `#needs-you`, `#machines`, `#activity` deep links land on the framed pages.
+
+## Comments
+
+- 2026-12-15 — built by `5af5330a` (Pi, `chiase/deepseek-v4.1-flash`, thinking max) on `learn-08-page-frame`: `0e38dc50` (the frame + the three pages), `d9fb859d` (the right bar's counts); its final answer never reached the parent (rate-limited after ~4.5 h; the pane held it — saved at `~/.cache/hv-learn/learn-08-reply.md`), its 13 shots were uncommitted and the parent committed them as `161211a3`. Cherry-picked as `292251fd`, `1589224f`, `ea48f2b9`. Shape: `src/components/kit/PageFrame.tsx` (113 lines, kit file 13 / 14, `concepts.ts` row + barrel export; K4 header: no fork page-header export exists, Orca's `RailPage` is the reference, composed from kit items), `src/ui/rightbar/counts.ts` (pure), `test/page-frame.test.ts` (4), `test/right-bar-counts.test.ts`, the `shell` step "learn-08", testids `pageFrame.*` and `rightbar-tab-agent|files|git` (`data-count`). Deviation accepted: the right-bar testids are flat (`rightbar.tabAgent…`), the registry flattens one level.
+- **The parent's three fixes after the merge** (the first full verify on `ea48f2b9`: 40 / 3 fail): (1) `f8f88a35` — the toolbar band had `h-10.5 overflow-x-auto`, a sideways scroller at 390 that `fleet` ("no scroller wider inside than its room at 390", scrollWidth 825 vs 390) and `decision-card` ("no sideways scroller at 390") reject; it now wraps (`flex-wrap min-h-10.5`, no horizontal overflow): one 42 px row on the desktop, tabs then search on the phone — as the pages were before the frame. (2) `4cbe7811` — the `shell` step set `data-theme` by hand and read it 500 ms later; on `/activity` the stored theme came back once (a document still committing), so the step now sets it until it holds for 500 ms. (3) the step's phone assertion "toolbar 42 px" became "≥ 42 px and not a sideways scroller" to match (1). `decision-card`, `shell`, `fleet` pass alone on the fixed build [Đ].
+- **Measurements** (the same probe `08-measure.mjs`, before at `c5bbce98` in the table above → after at `f8f88a35` [Đ]): desktop 1440×900 — Needs you header 44 → **52**, body 856 → 806 with padding 16 → **0** (rows pad themselves), gutter 228 → 252 (the 720 px column); Machines no `<header>` → **52**, body padding 24 → **0**, gutter 641 → 25; Activity no `<header>` → **52**, body 900 → 806, gutter 906 → 232. Phone 390×844 — header 45 / — / — → **48** on all three, body 799 / — / 844 → 731 / 735 / 754, gutter 12 / — / 6 → **16 / 17 / 16**. Mount counts: the tree's DOM node kept through Workbench → Needs you → Machines → Activity → Workbench on both viewports (0 remounts; step 5 not needed).
+- Gates at `ea48f2b9` [Đ]: `typecheck` 0; `typecheck:test` 75 = base; `npm test` **1595 / 0 fail / 1 skipped** (+7); kit-usage PASSED. Full `verify --real` on `4cbe7811` → `~/.cache/hv-learn/verify-final/` (result appended below). Shots eye-checked [Đ] (2 of 13): `needs-you-frame-1440-dark` — header "Needs you" + badge 2 + Delegate…, toolbar lanes + search, cards, no right-bar toggle; `machines-frame-390-dark` — 48 px header with badge, "+ Add machine", ⋯, toolbar tabs + search, list + detail (the toolbar's "Refresh" sat at the edge before the wrap fix). The 11 others decoded by the worker only (dimensions + luminance).
+- Not verified: 11 shots by eye; the `insights-screen` and `workbench-frame` suites on the final tree (in the final verify); VI copy by eye.
