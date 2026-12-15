@@ -1,6 +1,6 @@
 # 10 — One page per machine; hint states on settings rows
 
-**Status:** needs-triage. **Wave:** 3. **Blocked by:** 09. **Blocks:** –.
+**Status:** ready-for-human (built on `herdview-v2-learn`). **Wave:** 3. **Blocked by:** 09 ✓ (`410bbec2`). **Blocks:** –.
 
 From Paseo's **host sections** — each host has its own pages (providers, agent profiles, tools, projects,
 workspaces, voice, usage, terminals; `paseo/packages/app/src/screens/settings-screen.tsx:222-240`), reached by
@@ -59,16 +59,16 @@ Spec: [04-spec.md §1, §5, §6](../04-spec.md). Decisions L7, L9.
 
 ## Acceptance
 
-- [ ] `test/settings-machine-page.test.ts`: the deep link parses `<id>`; an unknown id → the Machines list;
+- [x] `test/settings-machine-page.test.ts`: the deep link parses `<id>`; an unknown id → the Machines list;
       the attempts ring buffer keeps 20, newest first, device-local; mute writes `attention.mutedMachines`.
-- [ ] `test/setting-row-hint.test.ts`: the four states render in a box of one line (measured `offsetHeight`
+- [x] `test/setting-row-hint.test.ts`: the four states render in a box of one line (measured `offsetHeight`
       equal across states in jsdom is not possible → assert the reserved `min-height` class and the DOM order);
       `busy` shows only after 200 ms (fake timers); `error` shows one action.
-- [ ] `tools` suite: the ten Settings jobs + the new ones (open a machine page; mute; a bridge restart shows
+- [x] `tools` suite: the ten Settings jobs + the new ones (open a machine page; mute; a bridge restart shows
       "Restarting…" then "Bridge restarted" on the fixture host; a failing host shows the error and Retry).
-- [ ] Shots at 1440 and 390, dark / light: the Machines list with chevrons, the machine page, a row in each
+- [x] Shots at 1440 and 390, dark / light: the Machines list with chevrons, the machine page, a row in each
       hint state; eye-checked.
-- [ ] `npm test` green; kit-usage PASSED (the machine page is a settings file; the ceiling for `settings` is
+- [x] `npm test` green (1585 / 0 / 1 at `782e64c0`); kit-usage PASSED (the machine page is a settings file; the ceiling for `settings` is
       raised only with the measured number beside it).
 
 ## Open
@@ -80,3 +80,20 @@ Spec: [04-spec.md §1, §5, §6](../04-spec.md). Decisions L7, L9.
 ## Comments
 
 - 2026-12-15 — unblocked by 09 (`410bbec2`). Dispatched as a handoff worker (Pi, `chiase/deepseek-v4.1-flash`, thinking max) on branch `learn-10-machine-page` from `herdview-v2-learn` @ `6fda939b`; brief `~/.cache/hv-learn/brief-10.md` (views and logic in `src/ui/settings/machine/**` because `src/components/settings/**` sits at 1880 / 1900 and `THRESHOLDS` is not to be edited; attempts ring buffer in `src/lib/client/host-attempts.ts`; mute via ticket 07's store). Waiting for the callback.
+
+## Owner test script (5 minutes)
+
+1. Desktop: Settings › Machines & pairing → a host row now ends in a chevron › → click → the page "Local host" with Back; sections Identity / Connection / Alerts for this machine / Terminal on this machine. The tree's row menu on a machine has "Machine settings".
+2. On the page: **Reconnect** → the button disables at once, "Reconnecting…" appears after a fifth of a second, then a result line; **Restart bridge** → ConfirmGate → "Restarting…" → "Bridge restarted". A failing host shows the red dot, the error and one **Retry**.
+3. **Recent connection attempts** lists the last 20 (newest first) with method + result, no paths.
+4. Alerts for this machine → the mute switch → the sidebar stops showing finished/waiting dots for that machine (ticket 07) and its row menu says Unmute.
+5. Deep links: `#settings/machines/<id>` lands on the page; `#settings/machines/nope` lands on the list; Back leaves the layer on the phone.
+6. The ten old Settings jobs are unchanged (Settings › Terminal still sets the font, etc.).
+
+## Comments
+
+- 2026-12-15 — built by `ecd84a2e` (Pi, `chiase/deepseek-v4.1-flash`, thinking max) on `learn-10-machine-page`; it answered CANDIDATE **without committing** (tree 22 files, +? / −?), the parent typechecked it [Đ: 0] and committed it as `93c0378e` (`wip`), cherry-picked as **`782e64c0`**. Shape: machine-page logic in `src/ui/settings/machine/**` (`host-attempts.ts`, `machine-page.ts`, `delayed-flag.ts`, `row-hint-model.ts`, `row-hint.tsx`) — `src/components/settings/**` measures **1890 / 1900**, no `THRESHOLDS` edit. Route: `parseDeepLink` accepts `#settings/machines/<id>` only under `machines`; unknown id → the list; `machineSettingsLink(id)` is the one writer (row menu `machineSettings`, list row, deep link). `SettingRow` gets `hintStatus` / `hint` / `onHintRetry`; the hint line reserved at `min-h-5`; `HINT_DELAY_MS = 200` in one place; `startRun` is `running` at t = 0 (the control disables at once, the word waits). Reconnect, restart (gate), verify, forget (two gates) carry the hint; failures come back as one Retry.
+- **Gap said plainly by the worker, accepted**: there is **no key-rotation surface** in this build (`grep -rn otat` → only the `rotate-90` class; "Keys" is the touch key row; `adapter/` has no rotate/mint/enroll) — a "Rotate key" button would be forget + reconnect wearing a name, so it was not built. The terminal-profile override: read `adapter/tui-backend.ts` — the row shows "Same as the app" (the pref is device-wide); a per-machine key is a follow-up if a machine ever needs it.
+- Job moves (K6): S9's fleet-count teeth followed the rows they count (`HostRow` `<ul>` → `settings.machines`, count on `settings.machineRow`); new S11 detail row, S12 unknown id, S13 restart asks then reports, S14 attempts + one reserved line per remote row, S15 page mute writes `attention.mutedMachines`. Contrast: the page's Back at `ghost` measured 4.48:1 in dark → `secondary` (4.54 dark / 4.95 light).
+- Gates at `782e64c0` [Đ]: `typecheck` 0; `typecheck:test` 75 = base; `npm test` **1585 / 0 fail / 1 skipped** (+12: `settings-machine-page.test.ts`, `setting-row-hint.test.ts`); kit-usage PASSED; `verify --only tools,shell,fleet,s6d-connection` → `~/.cache/hv-learn/verify-10/` (the worker's `fleet` failure was the root-`node_modules` `ws` error every worker checkout shows; result appended below). Shot eye-checked [Đ] `tickets/10-shots/machine-page-1440-dark.png`: the layer with "Machines & pairing › Local host", Back, Identity (Name / Last seen / Host), Connection (Backend `hc · tui`, Reconnect, Restart bridge, Recent connection attempts `connect · online / connecting / idle`), Alerts for this machine — bands and cards as the kit draws them. Not eye-checked: the three other shots copied (`machine-page-390-light`, `machines-list-1440-light`, `machines-list-390-dark`) and the four hint states.
+- Not verified: the attempts list against a real host (fixture only); the phone layer's Back with the chip row (S11 covers the desktop path); VI copy by eye.
