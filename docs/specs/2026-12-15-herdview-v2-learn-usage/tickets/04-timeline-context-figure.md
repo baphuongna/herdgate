@@ -1,7 +1,7 @@
 # 04 — The Timeline fold's context figure, from the trace
 
-**Status:** needs-triage (wave 3; the owner decides whether the Timeline fold needs a figure at all).
-**Wave:** 3. **Blocked by:** 02. **Blocks:** –
+**Status:** ready-for-agent — triaged in by the owner on 2026-12-15 ("thực hiện cả 5"): the Timeline fold is the one the person watches while a request runs, and its trace's `usage` is the running total, so the figure is live where the person looks (U1, U5); the Evidence fold's Usage block unmounts between requests and shows the ended reading. Runs beside 05 (05 may not edit `UsageBlock.tsx`, this ticket may not edit `SubagentDetail.tsx`).
+**Wave:** 3. **Blocked by:** 02 (landed `215ca24b`). **Blocks:** –
 
 From the learn round: the context meter is the one live number, placed where the person already looks (Paseo
 `context-window-meter.tsx:40-45, 76-84`, in the composer toolbar). herdview's equivalent of "while it runs" is
