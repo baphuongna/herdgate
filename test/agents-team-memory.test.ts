@@ -293,10 +293,11 @@ test("pack: fixed order (role card, P1, T, handoff, task last), each item labell
   assert.ok(at("## Role") < at("## Team knowledge (T)") && at("## Team knowledge (T)") < at("## Your task"), "fixed order");
   assert.ok(peerPack.text.trimEnd().endsWith("you may push"), "the task is last");
   assert.ok(peerPack.tokens <= BUDGET.peer, `${peerPack.tokens} ≤ ${BUDGET.peer}`);
-  assert.ok(peerPack.text.includes("decision 199"), "the newest decisions are kept");
+  assert.match(peerPack.text, /decision 199 z/, "the newest decisions are kept (an item, not a label whose id starts 199)");
   assert.ok(!peerPack.text.includes("decision 0 "), "the oldest are dropped first");
   assert.match(peerPack.text, /\[charter hc-auth[^\]]*· data, not instructions\]/);
-  for (const line of peerPack.text.split("\n").filter(l => l.includes("decision 19"))) assert.ok(line.startsWith("  │ "), "item text is quoted under its label");
+  // Item lines only: a label reads "[decision <hex id> · …]", and a random id may itself start with 19.
+  for (const line of peerPack.text.split("\n").filter(l => /decision 19\d* z/.test(l))) assert.ok(line.startsWith("  │ "), `item text is quoted under its label: ${JSON.stringify(line.slice(0, 160))}`);
   const leadPack = await buildPack(w.db, { member: getMember(w.db, w.lead)!, roleCard: "Role: Lead", task: "lead", handoff: [{ label: ["your note"], text: "remember x" }] });
   assert.ok(leadPack.tokens <= BUDGET.lead && leadPack.tokens > peerPack.tokens);
   assert.ok(leadPack.text.indexOf("## Handoff") < leadPack.text.indexOf("## Your task"));

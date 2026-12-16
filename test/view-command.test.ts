@@ -26,7 +26,7 @@ const fixture = () => {
   const env = {
     ...process.env, HERDGATE_URL: undefined, HERDGATE_ROOM_TOKEN: undefined,
     HOME: home, USERPROFILE: home, APPDATA: home, LOCALAPPDATA: home, XDG_RUNTIME_DIR: home, XDG_STATE_HOME: home,
-    HC_SOCKET: undefined, HERDR_SOCKET_PATH: undefined, HERDVIEW_HERDR_BIN: undefined,
+    HC_SOCKET: undefined, HERDR_SOCKET_PATH: undefined, HERDVIEW_HERDR_BIN: undefined, HERDGATE_HERDR_BIN: undefined, HERDR_BIN_PATH: undefined,
     HERDGATE_VIEW_STATE: join(home, "state"), HERDGATE_VIEW_DIST: dist, HERDGATE_HERDVIEW_BACKENDS: "",
     PATH: `${home}${delimiter}${process.env.PATH ?? ""}`, HG_TEST_OPENED: opened,
   };
