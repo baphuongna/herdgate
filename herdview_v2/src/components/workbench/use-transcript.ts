@@ -2,8 +2,9 @@
 
 /*
  * The pane's real conversation (ticket 18): `transcript.read` for the open pane, read when the Chat view opens,
- * again whenever the agent settles (its state leaves `working`: a turn just ended, so the file grew), and every
- * 4 s while the last tool call is still running. A read-only scope shows nothing rather than a guess.
+ * again whenever the agent settles (its state leaves `working`: a turn just ended, so the file grew), and while a
+ * tool is still running every 4 s. A failed read stays failed and retries on the capped backoff ladder; success,
+ * online and a visible document reset the ladder. A read-only scope shows nothing rather than a guess.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useHost, useSession } from "@/lib/client/hosts";
@@ -117,6 +118,7 @@ export function useTranscript(terminal: Terminal | null, active: boolean): Trans
     let timer: ReturnType<typeof setTimeout> | undefined;
     wanted.current = pane;
     paneRef.current = pane;
+    setSnapshot((prev) => (prev.phase === "ready" ? prev : { ...IDLE, phase: "loading", retry, bodyOf, imageOf, earlier: earlierRef.current, loadEarlier }));
     const schedule = (ms: number): void => {
       clearTimeout(timer);
       timer = setTimeout(() => void attempt(false), ms);
