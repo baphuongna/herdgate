@@ -98,3 +98,11 @@ Measured 2026-12-16 on this machine, read-only. Probe scripts live at `~/.cache/
 | `antigravity` | `brain/**/transcript_full/*.jsonl`, `conversation_summaries.db`, `agy usage --json`; log endpoint `https://daily-cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary` | `~/.gemini/antigravity-cli/antigravity-oauth-token` → `token.access_token` (+ `token.refresh_token`); `~/.config/antigravity/credential-user-scope` | per-step `input_tokens`/`cache_read_tokens`/`output_tokens`/`model`; quota prose `Resets in 1h1m25s`; no windows; endpoint 403 `PERMISSION_DENIED`, CLI JSON shape unverified | none observed; CLI/endpoint not called | cannot yet — 403 today, CLI shape unverified |
 | `pi:openai-codex` | same Codex API via Pi store (not called here) | `~/.pi/agent/auth.json` → `openai-codex.access` (+ `accountId`) | expected same Codex schema (Paseo `stores.ts:53-62,145`), live unverified | none verified | same as `codex` but unverified live |
 | `pressure` (S5) | Pi event `after_provider_response` → target `~/.local/state/herdgate/quota/pressure/<provider>.json` | none (headers from Pi process) | `x-ratelimit-remaining-requests`/`-tokens`, `x-ratelimit-reset-requests`/`-tokens`, `retry-after`; parsing order pure seconds → Go-duration → RFC3339 (pi-crew `provider-quota.ts:78-123`) | the source itself | cannot yet — new Pi extension needed; no snapshot today |
+
+## Addendum — the parent's one call (2026-12-16, after the worker's commit)
+
+`timeout 25 ~/.local/bin/agy usage --json` → exit 0, no JSON: *"Eligibility check failed: Your current account is
+not eligible for Antigravity. Verify your account to continue. Alternatively, try signing in with another personal
+Google account."* followed by a Google sign-in URL (not recorded here). So `antigravity` is **not a read the host
+can make until the owner verifies the account in a browser**; the read must say so in words
+(`why: "verify-account"`), not as an error. The shape of `agy usage --json` after verification is still unknown.
