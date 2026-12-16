@@ -7,7 +7,7 @@ import { createCharter } from "./charter.mjs";
 import { piDriver } from "./driver.mjs";
 import { runNow } from "./runner.mjs";
 import { approvalByCode, confirmLocked, consumeCode, issueCode, listApprovals, recordApprovalResult, recordConfirmFailure } from "./tables.mjs";
-import { charterOfTeam, decideApproval, findLesson, getApproval, getMember, getMessage, getTurn, lessons, markExecuted, membersOf, notesOf, requestApproval, setCharterState, taskOfMember, tasksOf, updateTask } from "./tables.mjs";
+import { charterOfTeam, memberByName, decideApproval, findLesson, getApproval, getMember, getMessage, getTurn, lessons, markExecuted, membersOf, notesOf, requestApproval, setCharterState, taskOfMember, tasksOf, updateTask } from "./tables.mjs";
 import { COMMAND_CLASS, agentPane, authorize, canCreatePeer, canRead, canSend, levelAbove, resolveTarget } from "./team.mjs";
 import { addNote, clean, contradictLesson, dropLessonsOf, dropNote, lessonHash, mayRead, promoteLesson, proposeTurnLesson, search, teamDecision, triageLesson, triager } from "./memory.mjs";
 import { boardOf, boardText, withGit } from "./team-board.mjs";
@@ -169,6 +169,16 @@ export async function confirmApproval(id, { via = "cli", approve = true }, ctx) 
       ? listApprovals(db, { now }).find(other => other.id !== id && other.action?.command === "charter" && other.action.options?.name === name)
       : null;
     if (waiting) return fail(`The Lead of ${name} starts from its charter, still waiting: approve ${waiting.id.slice(0, 8)} (charter ${name}) first. ${id.slice(0, 8)} stays pending.`, { state: "pending", approval: id });
+    // Nor while that workstream's Lead is still live (found on real panes: two such Leads were spent on
+    // "already has a live Lead"). The same Lead asked again from its charter is idempotent and goes through.
+    const taken = name ? memberByName(db, name) : null;
+    const same = row.action.options?.charter && charter?.id === row.action.options.charter;
+    if (taken?.role === "lead" && !same) {
+      let status = null;
+      try { status = JSON.parse(db.prepare("SELECT body FROM workers WHERE id = ?").get(taken.member)?.body ?? "null")?.status ?? null; } catch { /* unreadable: not live */ }
+      if (status && !["gone", "exited", "closed"].includes(status))
+        return fail(`The Lead of ${name} (${taken.member.slice(0, 8)}) is still live: close it first (its pane, or close ${taken.member.slice(0, 8)} from its parent), then approve ${id.slice(0, 8)} again. ${id.slice(0, 8)} stays pending.`, { state: "pending", approval: id });
+    }
   }
   let decided;
   try { decided = decideApproval(db, id, { approve, action: row.action, by: OWNER, via, now }); } catch (error) { return fail(error.message); }

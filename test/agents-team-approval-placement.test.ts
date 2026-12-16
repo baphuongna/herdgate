@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { databasePath, Store } from "../plugin/agents/server/state.mjs";
-import { getApproval } from "../plugin/agents/server/tables.mjs";
+import { getApproval, putMember } from "../plugin/agents/server/tables.mjs";
 import { teamCommand } from "../plugin/agents/server/team-cli.mjs";
 import { DEFAULTS, saveTeams } from "../plugin/agents/server/teams-config.mjs";
 
@@ -83,6 +83,28 @@ test("a Lead approved before the charter it waits on is refused without being us
   const stored = await teamCommand("approve", [askedCharter.approval], {}, { db: w.db, state: w.state, actor: owner, control: w.make(null) });
   assert.equal(stored.ok, true, stored.output);
   const done = await teamCommand("approve", [askedLead.approval], {}, { db: w.db, state: w.state, actor: owner, control: w.make(null) });
+  assert.equal(done.ok, true, done.output);
+  assert.equal(w.started.length, 1);
+});
+
+test("a Lead approved while its workstream's Lead is still live is refused without being used up; once that one is closed it starts", async t => {
+  const w = world(t);
+  const charter = JSON.stringify({ goal: "Write the docs", scope: ["docs/**"], out_of_scope: ["code"], done_when: ["docs written"], test: "agents" });
+  saveTeams(w.db, w.state, { ...DEFAULTS, enabled: true, test_commands: { agents: "true" } }, { by: "owner", now: Date.now() });
+  const askedCharter = await teamCommand("charter", [charter], { name: "docs" }, { db: w.db, state: w.state, actor: requester, control: w.make(pane) });
+  assert.equal((await teamCommand("approve", [askedCharter.approval], {}, { db: w.db, state: w.state, actor: owner, control: w.make(null) })).ok, true);
+  // The live Lead of docs: its member and its worker, running.
+  putMember(w.db, { member: "lead-old-0000", role: "lead", team: "docs", owner: null, name: "docs" });
+  w.db.prepare("INSERT INTO workers (id, body) VALUES (?, ?)").run("lead-old-0000", JSON.stringify({ id: "lead-old-0000", role: "lead", status: "idle", createdAt: 1 }));
+  const asked = await teamCommand("lead", ["redo it"], { name: "docs", kind: "claude" }, { db: w.db, state: w.state, actor: requester, control: w.make(pane) });
+  // Found on real panes (2026-12-16): two such requests ran, failed "already has a live Lead", and were spent.
+  const early = await teamCommand("approve", [asked.approval], {}, { db: w.db, state: w.state, actor: owner, control: w.make(null) });
+  assert.equal(early.ok, false);
+  assert.match(early.output, /lead-old.*still live/);
+  assert.equal(getApproval(w.db, asked.approval)?.state, "pending", "still there to confirm");
+  assert.deepEqual(w.started, []);
+  w.db.prepare("UPDATE workers SET body = ? WHERE id = ?").run(JSON.stringify({ id: "lead-old-0000", role: "lead", status: "closed", createdAt: 1 }), "lead-old-0000");
+  const done = await teamCommand("approve", [asked.approval], {}, { db: w.db, state: w.state, actor: owner, control: w.make(null) });
   assert.equal(done.ok, true, done.output);
   assert.equal(w.started.length, 1);
 });
