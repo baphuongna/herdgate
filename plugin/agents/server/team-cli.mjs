@@ -160,6 +160,16 @@ export async function confirmApproval(id, { via = "cli", approve = true }, ctx) 
   const row = id && getApproval(db, id);
   if (!row) return fail("Unknown approval; list them with approvals");
   if (row.state !== "pending") return fail(`${id} is already ${row.state}`);
+  // A Lead waits on its workstream's charter: confirmed while that charter's own request is still pending, it would
+  // run, fail "No charter", and be used up. It is refused before any decision instead, and stays pending.
+  if (approve && row.action?.command === "lead") {
+    const name = row.action.options?.name;
+    const charter = name ? charterOfTeam(db, name) : null;
+    const waiting = name && (!charter || charter.state === "merged")
+      ? listApprovals(db, { now }).find(other => other.id !== id && other.action?.command === "charter" && other.action.options?.name === name)
+      : null;
+    if (waiting) return fail(`The Lead of ${name} starts from its charter, still waiting: approve ${waiting.id.slice(0, 8)} (charter ${name}) first. ${id.slice(0, 8)} stays pending.`, { state: "pending", approval: id });
+  }
   let decided;
   try { decided = decideApproval(db, id, { approve, action: row.action, by: OWNER, via, now }); } catch (error) { return fail(error.message); }
   if (!approve || decided !== "approved") {

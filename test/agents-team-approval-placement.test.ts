@@ -65,3 +65,24 @@ test("an approved action that throws is recorded as failed and stays approved", 
   assert.equal(row.state, "approved");
   assert.match(String(row.result), /boom: no pane/);
 });
+
+test("a Lead approved before the charter it waits on is refused without being used up, and names that charter's approval", async t => {
+  const w = world(t);
+  const charter = JSON.stringify({ goal: "Write the docs", scope: ["docs/**"], out_of_scope: ["code"], done_when: ["docs written"], test: "agents" });
+  saveTeams(w.db, w.state, { ...DEFAULTS, enabled: true, test_commands: { agents: "true" } }, { by: "owner", now: Date.now() });
+  const askedCharter = await teamCommand("charter", [charter], { name: "docs" }, { db: w.db, state: w.state, actor: requester, control: w.make(pane) });
+  const askedLead = await teamCommand("lead", ["do it"], { name: "docs", kind: "pi" }, { db: w.db, state: w.state, actor: requester, control: w.make(pane) });
+  assert.equal(askedCharter.pending, true);
+  assert.equal(askedLead.pending, true);
+  // Found on real panes (2026-12-16): the owner confirmed the Lead first; it ran, failed "No charter", and was spent.
+  const early = await teamCommand("approve", [askedLead.approval], {}, { db: w.db, state: w.state, actor: owner, control: w.make(null) });
+  assert.equal(early.ok, false);
+  assert.match(early.output, new RegExp(`approve ${askedCharter.approval.slice(0, 8)}`));
+  assert.equal(getApproval(w.db, askedLead.approval)?.state, "pending", "still there to confirm");
+  assert.deepEqual(w.started, []);
+  const stored = await teamCommand("approve", [askedCharter.approval], {}, { db: w.db, state: w.state, actor: owner, control: w.make(null) });
+  assert.equal(stored.ok, true, stored.output);
+  const done = await teamCommand("approve", [askedLead.approval], {}, { db: w.db, state: w.state, actor: owner, control: w.make(null) });
+  assert.equal(done.ok, true, done.output);
+  assert.equal(w.started.length, 1);
+});
