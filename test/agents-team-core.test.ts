@@ -399,6 +399,24 @@ test("ask returns the answer when it comes in time, and that answer is not deliv
   assert.equal(nextDelivery(db, "bbbb0000-p1", { config: on }), null, "consumed by the ask");
 });
 
+test("a question to the owner is closed by the owner's answer while it is still queued, unread, in the owner's inbox (found on real panes)", t => {
+  const { db } = registry(t);
+  const { L, owner, row } = team(db);
+  const q = send(db, { from: L, to: OWNER, kind: "question", body: "may I accept over the gate?", config: on, now: 0 });
+  assert.equal(q.state, "queued", "the owner has not read it yet");
+  // The owner answers from their own shell (herdgate agents answer <id> "…") before reading it.
+  const answer = answerQuestion(db, { question: getMessage(db, q.msgId)!, from: owner, body: "no need: the gate passed", config: on })!;
+  assert.equal(answer.to, "aaaa0000-lead");
+  assert.equal(answer.answerTo, q.msgId);
+  // Before the fix the question stayed `queued`, and the board kept the Lead "waiting: owner" for good.
+  assert.equal(getMessage(db, q.msgId)!.state, "answered");
+  const open = db.prepare("SELECT msg_id FROM messages WHERE kind = 'question' AND state IN ('queued', 'sent', 'proven', 'expired')").all();
+  assert.deepEqual(open, [], "no open question is left on the board");
+  // The owner's inbox still shows the question, now with its answer, when it is read.
+  claim(db, [q.msgId], { now: 10, config: on });
+  assert.equal(getMessage(db, q.msgId)!.state, "answered", "reading it does not reopen it");
+});
+
 test("expiry counts from delivery; the question keeps its recipient and the level above hears it", t => {
   const { db } = registry(t);
   const { P1, P2, L, row } = team(db);

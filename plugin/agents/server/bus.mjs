@@ -339,7 +339,11 @@ export function unproveAfterInterrupt(db, member, now = Date.now()) {
 export function answerQuestion(db, { question, from, body, causeTurn = null, config, now = Date.now() }) {
   return immediate(db, () => {
     const already = question.state === "answered";
-    if (question.state === "sent") prove(db, question.msgId, now);
+    // The answer proves the question reached its recipient. One still queued, unread, in the owner's inbox
+    // when the owner answers it from their shell is claimed and proven here, then closed (found on real
+    // panes: it stayed queued, and the board kept the asker "waiting: owner" for good).
+    if (question.state === "queued") claim(db, [question.msgId], { now, config });
+    prove(db, question.msgId, now); // from `sent`, which the claim or the delivery made it; a no-op otherwise
     const current = one(db, question.msgId);
     if (["proven", "expired"].includes(current.state)) moveMessage(db, question.msgId, current.state, "answered", now);
     const to = question.from === OWNER ? OWNER : getMember(db, question.from);
