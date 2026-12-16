@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -161,18 +162,48 @@ const hexColoursIn = (text: string, isCode: boolean): string[] => {
   return [...body.matchAll(HEX_RE)].map((m) => m[0]);
 };
 
-test("lint: no #rrggbb colour literal outside tokens.css and the documented non-CSS exceptions", () => {
-  const roots = ["src", "server", "adapter", "public"];
+/** Files under `roots` that git does not track (a sketch kept only on this machine, a scratch file): not the repo's to measure. */
+function untrackedUnder(roots: string[]): Set<string> {
+  const out = new Set<string>();
+  try {
+    // Without --exclude-standard, ignored files are listed too: what is not committed is not shipped.
+    for (const line of execFileSync("git", ["ls-files", "--others", "--", ...roots], { cwd: appRoot, encoding: "utf8" }).split("\n")) if (line) out.add(line);
+  } catch { /* not a git checkout: everything on disk counts */ }
+  return out;
+}
+
+/** Every file under `roots`, minus `skip`, that holds a colour literal, as `"path: #hex, …"`. */
+function colourOffenders(roots: string[], skip: Set<string> = new Set()): string[] {
   const offenders: string[] = [];
   for (const dir of roots) {
     for (const file of walk(join(appRoot, dir), (f) => /\.(m?[jt]sx?|css|html|webmanifest)$/.test(f))) {
       const rel = relative(appRoot, file).split(sep).join("/");
-      if (rel.startsWith("public/catalog-docs/") || rel.startsWith("src/screens/app-shell/") || HEX_EXCEPTIONS.has(rel)) continue;
+      if (rel.startsWith("public/catalog-docs/") || rel.startsWith("src/screens/app-shell/") || HEX_EXCEPTIONS.has(rel) || skip.has(rel)) continue;
       const hits = hexColoursIn(readFileSync(file, "utf8"), /\.(m?[jt]sx?)$/.test(rel));
       if (hits.length > 0) offenders.push(`${rel}: ${[...new Set(hits)].join(", ")}`);
     }
   }
-  assert.deepEqual(offenders, []);
+  return offenders;
+}
+
+test("lint: no #rrggbb colour literal outside tokens.css and the documented non-CSS exceptions", () => {
+  const roots = ["src", "server", "adapter", "public"];
+  // The lint measures what the repo ships. A file git does not track — a review sketch under public/review/ kept by
+  // .git/info/exclude on one machine — is not shipped, and left this suite red there while main was clean.
+  const untracked = untrackedUnder(roots);
+  assert.equal(untracked.has("src/app/tokens.css"), false, "a tracked file is never skipped");
+  assert.equal(untracked.has("public/manifest.webmanifest"), false, "a tracked file is never skipped");
+  assert.deepEqual(colourOffenders(roots, untracked), []);
+  // Both ways: the same colour literal is measured in a tracked file's place and ignored in an untracked one.
+  const probe = join(appRoot, "public", `zz-colour-lint-probe-${process.pid}.css`);
+  writeFileSync(probe, "a { color: #abcdef; }\n");
+  try {
+    const line = (list: string[]) => list.find(entry => entry.startsWith("public/zz-colour-lint-probe-"));
+    assert.match(line(colourOffenders(["public"])) ?? "", /^public\/zz-colour-lint-probe-.*: #abcdef$/, "measured when nothing is skipped");
+    assert.equal(line(colourOffenders(["public"], untrackedUnder(["public"]))), undefined, "not measured when git does not track it");
+  } finally {
+    rmSync(probe, { force: true });
+  }
   // Positive & negative controls: catches hex colours in strings/templates/CSS; ignores comments and JS private members.
   assert.deepEqual(hexColoursIn("class X { #add() {} #ace = 1; f() { this.#add(); return '#111113'; } } /* #ffffff */", true), ["#111113"]);
   assert.deepEqual(hexColoursIn("body { color: #abc; /* #def */ }", false), ["#abc"]);
