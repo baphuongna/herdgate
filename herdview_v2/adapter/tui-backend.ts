@@ -9,7 +9,7 @@ import { accessSync, constants, statSync } from "node:fs";
 import { Buffer } from "node:buffer";
 import type { TerminalScroll } from "../src/lib/protocol/hv.ts";
 import { TuiTerminalControl } from "./tui-terminal.ts";
-import { clientSocketPath, socketListed, tuiSocketPath, type DiscoverOptions } from "./discovery.ts";
+import { clientSocketPath, herdrCliPath, socketListed, tuiSocketPath, type DiscoverOptions } from "./discovery.ts";
 import { NdjsonClient, RpcError } from "./ndjson.ts";
 import { isSubagentMethod } from "../src/lib/protocol/subagents.ts";
 import { createSubagents } from "./subagents.ts";
@@ -196,8 +196,10 @@ export class TuiBackend implements BackendHandler {
     this.#observe = options.observe ?? rpcObserver("tui");
     this.#terminalBin = options.terminalBin;
     this.#socketOptions = { platform: options.platform ?? process.platform, pipes: options.pipes };
-    this.#subagents = options.subagents ?? createSubagents({ socketPath: this.#socketPath, herdrBin: this.#terminalBin, log: this.#log });
-    this.#teams = options.teams ?? createTeams({ socketPath: this.#socketPath, herdrBin: this.#terminalBin, log: this.#log });
+    // Read-only CLI lookups need Herdr even when native terminal control is not opted into.
+    const cli = this.#terminalBin ?? herdrCliPath() ?? undefined;
+    this.#subagents = options.subagents ?? createSubagents({ socketPath: this.#socketPath, herdrBin: cli, log: this.#log });
+    this.#teams = options.teams ?? createTeams({ socketPath: this.#socketPath, herdrBin: cli, log: this.#log });
     this.#git = options.git ?? createGit({ listWorktrees: () => this.rpc("worktree.list", {}), log: this.#log });
     this.#fs = options.fs ?? createFs({
       listWorktrees: () => this.rpc("worktree.list", {}),
@@ -206,7 +208,7 @@ export class TuiBackend implements BackendHandler {
     });
     // Ticket 18: the session file of the one pane asked for, as Herdr's agent.list names it.
     this.#transcript = options.transcript ?? createTranscript({ listAgents: () => this.rpc("agent.list", {}), log: this.#log });
-    this.#herdrMachines = options.herdrMachines ?? createHerdrMachines({ herdrBin: this.#terminalBin, log: this.#log });
+    this.#herdrMachines = options.herdrMachines ?? createHerdrMachines({ herdrBin: cli, log: this.#log });
     // D13: the dev-loop plugin's state.json on this machine — a read, never a Herdr call, never its log.
     this.#loopStatus = options.loopStatus ?? createLoopStatus({ env: options.loopEnv, log: this.#log });
     // O9-4: the release-proof store on this machine — the same law: a host-local read, no Herdr call.

@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, sep } from "node:path";
 import { test, type TestContext } from "node:test";
-import { hcSocketPath, tuiSocketPath, type DiscoverOptions } from "../adapter/discovery.ts";
+import { hcSocketPath, herdrCliPath, tuiSocketPath, type DiscoverOptions } from "../adapter/discovery.ts";
 
 function world(t: TestContext) {
   const root = mkdtempSync(join(tmpdir(), "hv-disc-"));
@@ -108,4 +108,16 @@ test("tui on Windows: the pipe named after the socket path wins over the marker 
   const win = { ...options, platform: "win32" as const };
   assert.equal(tuiSocketPath({ ...win, pipes: () => [marker] }), `${pipeRoot}${marker}`);
   assert.equal(tuiSocketPath({ ...win, pipes: () => [] }), marker, "no live pipe: the file as before");
+});
+
+test("herdrCliPath: an explicit variable, else PATH, else Herdr's install location — which systemd's PATH leaves out", () => {
+  const home = "/home/u";
+  const local = "/home/u/.local/bin/herdr";
+  const only = (...files: string[]) => (file: string) => files.includes(file);
+  assert.equal(herdrCliPath({ env: { PATH: "/usr/bin:/bin" }, home, platform: "linux", runnable: only(local) }), local, "the systemd case");
+  assert.equal(herdrCliPath({ env: { PATH: "/opt/h:/usr/bin" }, home, platform: "linux", runnable: only("/opt/h/herdr", local) }), "/opt/h/herdr", "PATH first");
+  assert.equal(herdrCliPath({ env: { HERDR_BIN_PATH: "/x/herdr", PATH: "/opt/h" }, home, platform: "linux", runnable: only("/x/herdr", "/opt/h/herdr") }), "/x/herdr");
+  assert.equal(herdrCliPath({ env: { HERDVIEW_HERDR_BIN: "/gone", PATH: "/opt/h" }, home, platform: "linux", runnable: only("/opt/h/herdr") }), null, "an explicit path is never second-guessed");
+  assert.equal(herdrCliPath({ env: { PATH: "" }, home, platform: "linux", runnable: only() }), null);
+  assert.equal(herdrCliPath({ env: { PATH: "C:\\h" }, home, platform: "win32", runnable: only(local, "C:\\h\\herdr.exe") }), "C:\\h\\herdr.exe");
 });

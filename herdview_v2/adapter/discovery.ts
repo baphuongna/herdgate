@@ -17,7 +17,7 @@
  *     client socket Herdr names `<socket>-client.sock` beside it (`socketListed`).
  */
 
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { accessSync, constants, existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { homedir, userInfo } from "node:os";
 import { join, posix, win32 } from "node:path";
 
@@ -152,4 +152,26 @@ export function tuiSocketPath(options: DiscoverOptions = {}): string | null {
   // On Windows the file is only a marker (`<pid>:<nonce>`); Herdr listens on a named pipe whose name
   // is the file's full path, so a client connects to `\\.\pipe\<path>`.
   return pipeIfListed(found, options) ? `${PIPE_ROOT}${found}` : found;
+}
+
+/**
+ * The Herdr CLI for read-only lookups (plugin list, machine list): not the opt-in native terminal control,
+ * which stays the host's explicit choice (`terminalBin`). An explicit variable wins; else PATH; else Herdr's own
+ * install location, `~/.local/bin/herdr`. That last step matters under systemd, whose PATH leaves it out: without
+ * it the teams, subagents and machines lookups all failed as "Herdr did not list its plugins" (2026-12-16).
+ */
+export function herdrCliPath(options: { env?: Env; home?: string; platform?: NodeJS.Platform; runnable?: (file: string) => boolean } = {}): string | null {
+  const env = options.env ?? process.env;
+  const platform = options.platform ?? process.platform;
+  const runnable = options.runnable ?? ((file: string) => {
+    try { accessSync(file, constants.X_OK); return statSync(file).isFile(); } catch { return false; }
+  });
+  const explicit = env["HERDVIEW_HERDR_BIN"] || env["HERDGATE_HERDR_BIN"] || env["HERDR_BIN_PATH"];
+  if (explicit) return runnable(explicit) ? explicit : null;
+  const path = platform === "win32" ? win32 : posix;
+  const name = platform === "win32" ? "herdr.exe" : "herdr";
+  const onPath = (env["PATH"] ?? "").split(path.delimiter).filter(Boolean).map((dir) => path.join(dir, name));
+  const home = options.home ?? homedir();
+  const installed = platform === "win32" ? [] : [posix.join(home, ".local", "bin", name)];
+  return [...onPath, ...installed].find(runnable) ?? null;
 }
