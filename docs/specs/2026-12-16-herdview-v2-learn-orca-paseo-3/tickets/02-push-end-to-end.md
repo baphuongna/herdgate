@@ -1,6 +1,6 @@
 # 02 — Web Push end to end: the service worker, keys, the sender, a test button
 
-**Status:** needs-triage. **Wave:** 2. **Blocked by:** –. **Blocks:** 03.
+**Status:** ready-for-human — built on `herdview-v2-learn-3` (`a48c790f`…`662ce4b8`, round 1 of the plan), awaiting deploy checkpoint 1 (a real test push on the owner's desktop Firefox and Android phone). **Wave:** 2. **Blocked by:** –. **Blocks:** 03.
 
 Spec: [03-spec §1–§3, §7–§9](../03-spec.md). Decisions: N2 (Web Push, Node `crypto` only), N6 (a test button),
 O10.
@@ -79,3 +79,42 @@ phone** (O10) — the owner's word that both showed it, with the time.
 
 The plan (ticket 03): this ticket pushes only on request (`push.test`). The in-app `attention.notify` event
 is ticket 03's.
+
+## Built, measured (2026-12-16, round 1 — the parent, no worker)
+
+Where the build differs from the target above, the reason is one sentence each:
+
+- Files: the store and the sender are `adapter/push-store.ts` and `adapter/push-send.ts` (TypeScript, beside
+  `adapter/quota.ts` — the adapter layer the v2 server already answers `usage.quota` from), not `server/*.mjs`.
+  The page side is `src/lib/client/push-client.ts` (pure; node:test) + `src/ui/usePush.ts` (the hook), not one
+  `push-subscription.ts`. The contract — `PushMethod`, `PushKeys`, `PushPrefs`, `PushSubscriptionRecord`,
+  `PushPayload`, the parsers — is `src/lib/protocol/push.ts`.
+- The payload on the wire is `PushPayload` `{ v: 1, title, body, url, host, pane, reason }` (the worker folds by
+  `host:pane` and opens `url`, a same-origin D12 link); not `{ title, body, tag, data }`.
+- The worker (`public/sw.js`, +65 lines) has `push`, `notificationclick` and `pushsubscriptionchange`; the
+  `message` handler stays (`hv-skip-waiting`) and the worker → page message is `hv-push-open` (a click) and
+  `hv-push-resubscribe`. **Target 1's `herdview:show` and target 7 (the page's `Notification` falling back to the
+  worker on Android Chrome) are not built** — proposed for round 2 beside N1 (it changes `useNotifier.ts`, which
+  has its own tests).
+- Words live under `set4.push.*` (the Settings family the search registry and the i18n-leak scanner know), not
+  `notify.push.*`; the test push's toast is "Sent {sent}, failed {failed}".
+- The Settings group is "Push when closed": the switch, the opt-in "Also push when an agent finishes" (N2), the
+  state badge (Off / Allow notifications first / Blocked / Registered · {device} / Not registered yet), the
+  permission button only while unasked, and "Send a test push" (disabled until registered). Rows are in the
+  search registry (`alerts.push`, `alerts.pushFinished`).
+- Not built, by decision: a subscribe from a remote host refused in words (Q4 — after measurement, as the plan
+  says); re-subscribe on a changed VAPID key (the server forgets a 410'd endpoint, the page re-registers on its
+  next sync: host, switch or prefs change, boot).
+- **Without the browser's permission the page asks the server nothing** (measured in Firefox: 0 `push.*` RPCs
+  until the switch and the permission are both there).
+
+Gates [Đ] at `662ce4b8`: `typecheck` 0; `typecheck:test` 75 (baseline); v2 `npm test` 1695 tests / 1694 pass /
+0 fail / 1 skip (22 new: `push-send` 5 — the message decrypts with WebCrypto, the VAPID token verifies with
+the public key, `send` maps 201/404/410/429/500; `push-adapter` 5; `push-client` 9; `sw-push` 3);
+`node test/ui/push-firefox.mjs` **ok** at 1440 and 390 against build `beda57cb0e5c` (shots in
+`~/.cache/hv-learn/shots/learn3-02/`); provenance law 0 shared 8-word runs across the 11 new/changed files.
+Two bugs found by the Firefox suite and fixed before the commit: the in-flight slot of a sync (a flag now), and
+the RPC before the permission.
+
+**Not verified:** a real delivery (needs the public origin, a real browser profile and a phone — checkpoint 1);
+`verify --only push` through the runner (run after the commit; see the plan's round-1 note).
