@@ -8,6 +8,7 @@ import { alert, send } from "./bus.mjs";
 import { charterOfTeam, chartersIn, getMember, getTask, getTurn, membersOf, putMessage, raiseEvent, recordArtifact, setCharterState, tasksOf, updateTask } from "./tables.mjs";
 import { levelAbove, pathMatches } from "./team.mjs";
 import { alertOwner, checkoutPolicy, loadTeams, newMessageId, OWNER, SYSTEM } from "./teams-config.mjs";
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync, renameSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import { branchesOf, casRef, changedFiles, checkoutsOf, cleanTree, codeMerge, commitOf, commitTree, deleteRef, fileIn, git, isAncestor, repoOf, testOnCommit, trialMerge } from "./team-git.mjs";
@@ -199,15 +200,23 @@ export async function workstreamGate(db, state, { lead: leadId, evidence = [], t
       const testName = charter.charter.test;
       const command = config.test_commands[testName];
       if (!command) reasons.push(`test: "${testName}" is not a name in teams.json test_commands`);
-      else {
+      else if (!gatePassed(db, lead.team, trial.tree, command)) {
+        // A tree and command that passed already are not run again: verdict accept and the merge-main right after
+        // it gate the very same merge (found on real panes, 15 minutes each). Another int, main or command is new.
         merged = await commitTree(lead.repo, trial.tree, [main, int], `herdgate workstream gate: ${branches.int} into ${target}`);
         const ran = await testOnCommit(lead.repo, merged, command, timeout ? { timeout } : {});
+        if (ran.exitCode === 0) raiseEvent(db, { kind: "workstream_gate_pass", subject: lead.team, epoch: passKey(trial.tree, command), payload: { int, main, target } });
         if (ran.exitCode !== 0) reasons.push(`test: ${testName} ${ran.timedOut ? "timed out" : `exited ${ran.exitCode}`} on the merge into ${target}:\n${ran.failing?.length ? `failing:\n  ${ran.failing.join("\n  ")}\n…\n${ran.tail.slice(-500)}` : ran.tail.slice(-1200)}`);
       }
     }
   }
   return { ok: !reasons.length, reasons, int, main };
 }
+
+/** A merged tree and test command that passed the workstream gate: one record each (`events`, never leased). */
+const passKey = (tree, command) => `${tree}:${createHash("sha256").update(command).digest("hex")}`;
+const gatePassed = (db, team, tree, command) =>
+  Boolean(db.prepare("SELECT 1 FROM events WHERE kind = 'workstream_gate_pass' AND subject = ? AND epoch = ?").get(team, passKey(tree, command)));
 
 /**
  * `merge-main`: refused until the charter's `after` workstreams are in main; then the workstream gate,

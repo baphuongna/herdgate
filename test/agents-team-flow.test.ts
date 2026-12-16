@@ -15,7 +15,7 @@ import { databasePath, Store } from "../plugin/agents/server/state.mjs";
 import {
   charterOfTeam, getCharter, getTask, putMember, putMessage, putTask, raiseEvent, recordArtifact, recordDecision, retireMember, setMemberGit,
 } from "../plugin/agents/server/tables.mjs";
-import { afterMet, escalateUrgent, integrateWork, leadLogPath, mergeMain, mergeTask, releasable, runGate, sweepMainMoves, teamGc, waitingOn } from "../plugin/agents/server/team-flow.mjs";
+import { afterMet, escalateUrgent, integrateWork, leadLogPath, mergeMain, mergeTask, releasable, runGate, sweepMainMoves, teamGc, waitingOn, workstreamGate } from "../plugin/agents/server/team-flow.mjs";
 import { commitOf, installLeadHooks, prepareTeamRepo } from "../plugin/agents/server/team-git.mjs";
 import { DEFAULTS, loadTeams, OWNER, saveTeams } from "../plugin/agents/server/teams-config.mjs";
 import { deliveryText as deliveryTextC, nextDelivery as nextDeliveryC, send as sendC } from "../plugin/agents/server/bus.mjs";
@@ -315,6 +315,26 @@ test("merge-main with main checked out (policy notify, the default): main and it
   const again = await mergeMain(w.db, w.state, { lead: w.lead, evidence: ["src/auth/ok.txt"], holder: "h" });
   assert.deepEqual([again.ok, again.merged, again.kind], [true, true, "noop"]);
   assert.equal(charterOfTeam(w.db, "auth")!.state, "merged");
+});
+
+test("the workstream gate runs the tests once per merged tree and command: merge-main right after an accepted verdict does not run them again", async t => {
+  // Found on real panes (2026-12-16): verdict accept ran the full suite (15 min), then the Lead's merge-main ran
+  // the very same suite on the very same merge again.
+  const logs = realpathSync(mkdtempSync(join(tmpdir(), "hg-gate-runs-")));
+  t.after(() => rmSync(logs, { recursive: true, force: true }));
+  const runs = join(logs, "runs");
+  const w = await world(t, { tests: { unit: `echo run >> ${runs}; test -f README` } });
+  await readyToMerge(w);
+  const count = () => (existsSync(runs) ? readFileSync(runs, "utf8").trim().split("\n").length : 0);
+  const before = count();
+  assert.equal((await workstreamGate(w.db, w.state, { lead: w.lead, evidence: ["src/auth/ok.txt"] })).ok, true);
+  assert.equal(count(), before + 1);
+  assert.equal((await workstreamGate(w.db, w.state, { lead: w.lead, evidence: ["src/auth/ok.txt"] })).ok, true);
+  assert.equal(count(), before + 1, "the same tree and command passed already");
+  // main moved: a different merged tree, tested again.
+  commitFile(w.main, "docs/other.txt", "x\n");
+  assert.equal((await workstreamGate(w.db, w.state, { lead: w.lead, evidence: ["src/auth/ok.txt"] })).ok, true);
+  assert.equal(count(), before + 2);
 });
 
 test("merge-main with policy ff-if-clean: a clean production tree is fast-forwarded in place; a dirty one is not", async t => {
