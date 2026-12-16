@@ -96,3 +96,11 @@ the end.` Shots: `05-shots/usage-across-{1440,390}.png`.
 Not verified: the fold against a REAL worker's reports (the fixtures stand in; the first real read happens after the
 plugin bundle is reinstalled); VI on screen; the fold on a worker with many requests (the 200-row cap).
 
+**Release prep (2026-12-16, parent):** `chore(release): 0.18.0` = `a4461c44` on `main` (bump only; the notes are
+the commit body), tag `v0.18.0`, both pushed. `npm run build:release` → `dist/0.18.0/` (`bom0792-herdgate-0.18.0.tgz`
+3.47 MB, cloud tar.gz, host zip, `SHA256SUMS`); `npm publish --dry-run` of the tgz is clean (1171 files). Release
+record `rel_a4461c4_0.18.0`: bump / tag / package **pass**, registry **pending** (E404 — not published), deploy /
+probe skipped (the gate host). **Still the owner's:** `npm publish dist/0.18.0/bom0792-herdgate-0.18.0.tgz` (this
+shell has no npm auth: `whoami` → 401), then the Windows host drive update once `dist-tags.latest` flips, and
+`herdgate release prove registry` + `approve` on the gate.
+
