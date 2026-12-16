@@ -100,11 +100,24 @@ Commands and results:
   14 in the teams area. The rest are modules without a `.d.mts` across the repo, outside this ticket.
 - kit-usage: no script by that name in this repo; not run.
 
+**2026-12-16, later — section C's switches, shown.** They have been in the build since `787781c1`
+(`herdview_v2/src/components/settings/AgentsSection.tsx`, over `adapter/teams.ts`, which runs the installed plugin's own
+commands; `test/teams-adapter.test.ts` covers that side). An earlier note here said they were presumed not built: wrong —
+the search was for the copy "no driver yet", which lives behind the i18n key `agents.kinds.noDriver`. Nothing had shown
+them, so `2902a970` adds the browser suite `settings-agents` (manifest: desktop and phone): one switch per kind with its
+driver and whether its CLI is on the host; a kind without a driver says so and cannot be switched on; the owner's click
+is one `team.act kinds` with the whole new list, then the state is read again; a refused change shows the plugin's reason
+and moves no switch. Shots: `tickets/08-shots/settings-agents-*.png`.
+
+- `node scripts/verify.mjs --only settings-agents --builds web` (in `herdview_v2`) → `next build` clean (the three
+  Turbopack tracing warnings are older than this ticket), suite pass in 8 s.
+- `npm run typecheck` (in `herdview_v2`) → 0 errors.
+- `npm test` (in `herdview_v2`) → 1673 tests, 1671 pass, 1 skipped, 1 fail: the colour-literal lint sees
+  `herdview_v2/public/review/teams/index.html`, a ticket 07 sketch that exists only on this machine (`.git/info/exclude`).
+  On a clean checkout `main` is green there; the file was left alone.
+
 **Still to do:**
 
-- herdview Settings → "Agents" switches (section C's UI). The server side is in place and tested
-  (`teams.json` `kinds`, refused before any pane opens: `test/agents-team-models.test.ts:60`); the UI string "no driver
-  yet" was not found in `herdr`, `herdgate-kit` or `herdgate-teams`, so the switches are presumed not built.
 - "Tests use Claude haiku with thinking low": this trial ran on zai/glm-5.3-flash low and chiase/deepseek-v4.1-flash,
   the models named for the trial. No Claude member ran.
 - Seen, not fixed: when a Peer's branch moves after it passed the gate, `mergeTask` returns the task to `running`
