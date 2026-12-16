@@ -198,7 +198,7 @@ function world(t: TestContext, { enabled = true, config = {} as Json, repo = fal
   const actor = (id: string) => actorOf(store.db, { kind: "member", member: id, role: "x", via: "pid", legacyLead: false, chain: [] });
   const prompts = (name: string) => herdr.calls.filter(c => c[0] === "agent" && c[1] === "prompt" && c[2] === name).map(c => c[3]);
   /** The member's Pi answers its latest prompt with `reply`, and Herdr reports it idle. */
-  const answer = (workerId: string, reply: string, usage: Json | null = null) => {
+  const answer = (workerId: string, reply: string, usage: Json | null = null, error: string | null = null) => {
     const w = store.get(workerId).worker;
     const prompt = prompts(w.name).at(-1)!;
     const file = join(sessionDir(state, w.id), `fixture_${w.id}.jsonl`);
@@ -206,7 +206,9 @@ function world(t: TestContext, { enabled = true, config = {} as Json, repo = fal
     const n = rows.length;
     const leaf = rows.at(-1).id ?? null;
     rows.push({ type: "message", id: `u${n}`, parentId: n > 1 ? leaf : null, message: { role: "user", content: prompt } });
-    rows.push({ type: "message", id: `a${n}`, parentId: `u${n}`, message: { role: "assistant", stopReason: "stop", ...(usage ? { provider: "fixture", model: "m", usage } : {}), content: [{ type: "text", text: reply }] } });
+    rows.push({ type: "message", id: `a${n}`, parentId: `u${n}`, message: error
+      ? { role: "assistant", stopReason: "error", errorMessage: error, content: [] }
+      : { role: "assistant", stopReason: "stop", ...(usage ? { provider: "fixture", model: "m", usage } : {}), content: [{ type: "text", text: reply }] } });
     writeFileSync(file, rows.map(row => JSON.stringify(row)).join("\n") + "\n");
     const agent = herdr.s.agents.find((a: Json) => a.name === w.name);
     Object.assign(agent, { agent_status: "idle", state_change_seq: agent.state_change_seq + 1, completion_seq: agent.state_change_seq + 1 });
@@ -580,6 +582,47 @@ test("a Peer's task: branch team/<lead>/t/<task> from int, hooks bound to its wo
   const waiting = await task("t-2", ["src/y/**"], { after: ["t-1"] });
   assert.deepEqual([waiting.ok, waiting.waiting, waiting.workers.length], [true, true, 0]);
   assert.equal(getTask(w.db, leadId, "t-2")!.state, "waiting");
+});
+
+test("a member whose provider refuses it for good is not left as done: a new Peer is released like one that never launched, the Lead and the owner are told", async t => {
+  const { w, leadId, task } = await gitTeam(t);
+  const started = await task("t-1", ["src/x/**"]);
+  const peerId = started.workers[0].id as string;
+  // Seen on a real pane: the provider refused the very first prompt (an organisation's block); nothing the Peer could fix.
+  const refused = "Your organization has disabled Claude subscription access for Claude Code · Use an Anthropic API key instead, or ask your admin to enable access";
+  w.answer(peerId, "", null, refused);
+  await w.ownerControl.reconcile();
+  const row = getTask(w.db, leadId, "t-1")!;
+  assert.equal(row.state, "closed", "nothing works on the task");
+  assert.match(row.note ?? "", /provider_error: auth: credential or access refused/);
+  assert.equal(getMember(w.db, peerId)?.state, "retired", "its Peer is not an active member");
+  const told = (w.db.prepare("SELECT msg_id FROM messages WHERE to_member = ? ORDER BY created_at").all(leadId) as Json[]).map(r => getMessage(w.db, r.msg_id)!);
+  assert.match(String(told.filter(m => m.kind === "alert").at(-1)!.body), /Peer .*\(task t-1\) cannot run: auth: credential or access refused[\s\S]*task is closed/);
+  // The routed turn itself names the class, not only "provider_error".
+  assert.equal(String(told.filter(m => m.kind === "result").at(-1)!.body), "(no reply: the turn ended provider_error: auth: credential or access refused)");
+  // A transient class is not "for good": a rate-limited Peer keeps its task.
+  const again = await task("t-2", ["src/y/**"]);
+  const second = again.workers[0].id as string;
+  w.answer(second, "", null, "429 Too Many Requests");
+  await w.ownerControl.reconcile();
+  assert.equal(getTask(w.db, leadId, "t-2")!.state, "running");
+  assert.equal(getMember(w.db, second)?.state, "active");
+});
+
+test("a Lead whose first prompt the provider refuses for good is told to the owner, once, with the class", async t => {
+  const { w, leadId } = await gitTeam(t);
+  assert.equal((await w.run(w.owner, "steer", [leadId.slice(0, 8), "carry out your charter"])).ok, true);
+  await w.ownerControl.reconcile();
+  assert.ok(w.prompts("hg-lead-auth").length >= 1, "the Lead was prompted");
+  w.answer(leadId, "", null, "401 Incorrect API key provided");
+  await w.ownerControl.reconcile();
+  const alerts = (w.db.prepare("SELECT msg_id FROM messages WHERE to_member = 'owner' AND kind = 'alert'").all() as Json[]).map(r => getMessage(w.db, r.msg_id)!);
+  const mine = alerts.filter(m => /Lead auth .*cannot run/.test(String(m.body)));
+  assert.equal(mine.length, 1, JSON.stringify(alerts.map(m => m.body)));
+  assert.match(String(mine[0].body), /auth( \(\d+\))?: credential or access refused/);
+  await w.ownerControl.reconcile();
+  const after = (w.db.prepare("SELECT COUNT(*) AS n FROM messages WHERE to_member = 'owner' AND kind = 'alert'").get() as Json).n;
+  assert.equal(after, alerts.length, "the same refusal is not raised twice");
 });
 
 test("a Peer that never launched gives its task's scope back: the task closes, the Peer retires, and reconcile cleans up one left active", async t => {

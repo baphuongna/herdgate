@@ -137,7 +137,9 @@ function textContent(content) {
 // limit lifts — all derived here, none of it the provider's own words.
 const ERROR_CLASSES = [
   ["billing", /\b1308\b|insufficient[_ -]?(balance|funds|credits?)|insufficient_quota|payment required|\b402\b|credit balance|billing/i, "insufficient balance or quota"],
-  ["auth", /\b40[13]\b|invalid[_ -]?(api[_ -]?)?key|incorrect api key|unauthori[sz]ed|forbidden|authentication|permission denied|api key not found|no access/i, "credential or access refused"],
+  // An organisation's block of a subscription, or a CLI that is not logged in (Claude Code's own words for both), is
+  // an access refusal: seen on a real pane, unclassified it read "unknown: provider error" and nothing acted on it.
+  ["auth", /\b40[13]\b|invalid[_ -]?(api[_ -]?)?key|incorrect api key|unauthori[sz]ed|forbidden|authentication|permission denied|api key not found|no access|organi[sz]ation has disabled|subscription access|enable access|not logged in|run \/login/i, "credential or access refused"],
   ["context_overflow", /context[_ -]?(length|window|size)|too many tokens|max(imum)? (context|tokens)|prompt (is )?too long|maximum context|request too large|input is too large|exceeds the model'?s? (maximum|context)/i, "request exceeds what the model accepts"],
   // "rate limit reached" is a rate limit; any other "limit reached" is a cap.
   ["usage_limit", /usage limit|(reached|exceeded|hit|exhausted).{0,60}limit|(?<!rate )limit (reached|exceeded)|try again at|resets? at|quota|\b5[ -]?hours?\b|\b(weekly|monthly|daily)\b.{0,30}(limit|quota|token)|token budget|requests? per (day|minute|second)/i, "usage cap reached"],

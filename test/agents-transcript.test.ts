@@ -173,6 +173,9 @@ test("a provider error is classed by code and phrase, with the reset time when t
     ["insufficient_quota: You exceeded your current quota, please check your plan and billing details", "billing", undefined],
     ["401 Incorrect API key provided: sk-live-SHOULD-NOT-LEAK-0123456789", "auth", undefined],
     ["403 model not allowed for this key", "auth", undefined],
+    // Seen on a real pane (Claude Code, an organisation's block): unclassified, it read "unknown: provider error".
+    ["Your organization has disabled Claude subscription access for Claude Code · Use an Anthropic API key instead, or ask your admin to enable access", "auth", undefined],
+    ["Not logged in · Please run /login", "auth", undefined],
     ["context length exceeded: 312000 tokens > 300000", "context_overflow", undefined],
     ["Request too large (image_too_large)", "context_overflow", undefined],
     ["upstream connect error 503", "unknown", undefined],

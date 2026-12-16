@@ -368,7 +368,7 @@ const FINISHED = new Set(["settled", "interrupted", "provider_error"]);
  *   unless it is a CANDIDATE. `REOPEN_REQUEST` freezes the turn until `resolve`.
  * Returns the message stored, or `null` when the turn is not finished or was routed already.
  */
-export function routeTurn(db, { turn, reply = "", reportPath = null, config, now = Date.now() }) {
+export function routeTurn(db, { turn, reply = "", reportPath = null, error = null, config, now = Date.now() }) {
   if (!turn || !FINISHED.has(turn.state)) return null;
   const member = getMember(db, turn.member);
   if (!member) return null;
@@ -401,7 +401,9 @@ export function routeTurn(db, { turn, reply = "", reportPath = null, config, now
   const meta = { turn: turn.id, flags, ...(reportPath ? { report: reportPath } : {}), outcome: turn.outcome ?? turn.state };
   if (label === "REOPEN_REQUEST") db.prepare("UPDATE turns SET gate = ? WHERE id = ?").run(JSON.stringify({ frozen: true, at: now }), turn.id);
   if (label === "QUESTION" && turn.state === "settled" && member.state !== "orphaned") return send(db, { from, to, kind: "question", body: text || "(question without text)", label, meta, config, now, causeTurn: turn.id, causeMsgs: turn.causeMsgs ?? [] });
-  return send(db, { from, to, kind: "result", body: text || `(no reply: the turn ended ${turn.outcome ?? turn.state})`, label, meta, config, now, causeTurn: turn.id, causeMsgs: turn.causeMsgs ?? [] });
+  // A failed turn names its class (transcript.mjs), never the provider's own words: "provider_error: auth: …".
+  const noReply = `(no reply: the turn ended ${turn.outcome ?? turn.state}${error?.message ? `: ${error.message}` : ""})`;
+  return send(db, { from, to, kind: "result", body: text || noReply, label, meta, config, now, causeTurn: turn.id, causeMsgs: turn.causeMsgs ?? [] });
 }
 
 // ---- ask: bounded wait for the answer (03 §3.3); `ask` holds no lease while it waits ----

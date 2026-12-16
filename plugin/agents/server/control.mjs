@@ -26,7 +26,7 @@ import { TOOLS as TEAM_TOOLS } from "./herdgate-mcp.mjs";
 const TEAM_TOOL_NAMES = Object.keys(TEAM_TOOLS);
 import { recordLaunchProcess } from "./identity.mjs";
 import { beginHandoff, blockingAsk, buildPackage, contextRatio, getHandoff, HANDOFF, handoffDecision, handsOff, migrateHandoff, openHandoff, proofPrompt, proofTimedOut, recordGeneration, generationRow, renewHandoffLock, savePackage, setHandoff } from "./session-handoff.mjs";
-import { charterOfTeam, getMember, getTask, getTurn, taskOfMember, memberByName, membersOf, putMember, putTask, raiseEvent, recordArtifact, retireMember, setMemberGit, setPaused, tasksOf, updateTask } from "./tables.mjs";
+import { charterOfTeam, getMember, getTask, getTurn, taskOfMember, memberByName, membersOf, putMember, putTask, raiseEvent, recordArtifact, retireMember, setMemberGit, setPaused, tasksOf, turnsOf, updateTask } from "./tables.mjs";
 import { loadTeams, OWNER, pickModel } from "./teams-config.mjs";
 import { alert, claim, deliveryText, nextDelivery, prove, routeTurn, sweepTimers, unproveAfterInterrupt } from "./bus.mjs";
 import { briefFor, charterText, scopeWithin } from "./charter.mjs";
@@ -80,6 +80,8 @@ const AUTO_CLOSABLE = new Set([...RETIRABLE, "unverified_reply"]);
 // A worker that answered is evidence: it is closed, not re-targeted at another
 // model. Only a failure that produced no answer may continue with a new model.
 const MODEL_CHANGEABLE = new Set(["provider_error", "response_limit"]);
+/** Provider errors no wait lifts (transcript.mjs classes): the credential or the access is refused, the balance is spent. */
+const PERMANENT_ERRORS = new Set(["auth", "billing"]);
 const THINKING_LEVELS = new Set(["off", "minimal", "low", "medium", "high", "xhigh", "max"]);
 
 export const workflows = {
@@ -2193,24 +2195,54 @@ export function controller(herdr, store, dirs, selection, { scope, runner, sleep
       brief: briefFor(db, { team: lead.team, task: name, scope, contracts: record.contracts, test, after, text }) };
   }
 
+  /** The error a member's last prompt ended on, when it is one no wait lifts (auth, billing); else null. */
+  function refusedForGood(memberId) {
+    const result = store.get(memberId)?.worker?.request?.result;
+    return result?.status === "provider_error" && PERMANENT_ERRORS.has(result.error?.class) ? result.error : null;
+  }
+  /** Whether the member has yet to finish a turn with an answer: before that, a refusal for good is a start that failed. */
+  const neverAnswered = (db, memberId) => !turnsOf(db, memberId).some(turn => turn.state === "settled");
+
   /**
-   * A Peer that never launched (launch_failed) retires and gives its task's scope back: nothing works on
-   * it, and left running or active it blocked later tasks on the same files and occupied the Peer quota.
+   * A Peer that never launched (launch_failed) — or that its provider refused for good before it ever answered
+   * (a credential or an access refused: seen on a real pane, where it sat as "done · unknown: provider error") —
+   * retires and gives its task's scope back: nothing works on it, and left running or active it blocked later
+   * tasks on the same files and occupied the Peer quota. Its Lead is told; a Lead refused for good is told to
+   * the owner, whose credential it is. A transient class (a rate limit, a cap) is left to the retry policy.
    */
   function releaseUnlaunched(leadId = null) {
     const db = store.db;
     const leads = leadId ? [leadId] : membersOf(db, { role: "lead" }).map(m => m.member);
     for (const id of leads) {
+      const lead = getMember(db, id);
+      const leadRefusal = lead?.state === "active" ? refusedForGood(id) : null;
+      if (leadRefusal) {
+        alert(db, { to: OWNER, about: `lead:${id}:provider_error`, epoch: leadRefusal.message,
+          body: `Lead ${lead.name} (team ${lead.team}) cannot run: ${leadRefusal.message}. The provider refused its prompt in a way no wait lifts. Fix the credential or the access, then resume it (herdgate agents resume ${id.slice(0, 8)}) or change its model (herdgate agents model ${id.slice(0, 8)} --model provider/model-id), or close it.` });
+      }
       for (const task of tasksOf(db, id)) {
         if (task.state !== "running" || !task.member) continue;
         const worker = store.get(task.member)?.worker;
-        if (worker?.status !== "launch_failed" || openHandoff(db, task.member)) continue;
-        const why = String(worker.launchError ?? worker.error ?? "").slice(0, 200);
-        updateTask(db, id, task.task, { state: "closed", note: `launch_failed: its Peer ${task.member.slice(0, 8)} never started${why ? ` (${why})` : ""}` }, { from: "running" });
+        const unlaunched = worker?.status === "launch_failed";
+        const refused = unlaunched || !neverAnswered(db, task.member) ? null : refusedForGood(task.member);
+        if (!unlaunched && !refused) continue;
+        if (openHandoff(db, task.member)) continue;
+        if (unlaunched) {
+          const why = String(worker.launchError ?? worker.error ?? "").slice(0, 200);
+          updateTask(db, id, task.task, { state: "closed", note: `launch_failed: its Peer ${task.member.slice(0, 8)} never started${why ? ` (${why})` : ""}` }, { from: "running" });
+          continue;
+        }
+        const peer = getMember(db, task.member);
+        updateTask(db, id, task.task, { state: "closed", note: `provider_error: ${refused.message}; its Peer ${task.member.slice(0, 8)} never got to run` }, { from: "running" });
+        alert(db, { to: id, about: `peer:${task.member}:provider_error`, epoch: refused.message,
+          body: `Peer ${peer?.name ?? task.member.slice(0, 8)} (task ${task.task}) cannot run: ${refused.message}. The provider refused its first prompt in a way no wait lifts; the task is closed and its scope is free. Once the credential or the access is fixed, start the task again — handoff --task ${task.task} --from ${task.member} keeps what is on its branch.` });
+        retireMember(db, task.member);
+        // Its pane and worktree go the way a retired Peer's do; the member is already retired, so a later pass skips it.
+        void teamRetire(task.member, { reason: `provider_error: ${refused.message}` }).catch(() => {});
       }
       for (const peer of membersOf(db, { owner: id, role: "peer" })) {
         if (peer.state === "retired" || openHandoff(db, peer.member)) continue;
-        if (store.get(peer.member)?.worker?.status === "launch_failed") retireMember(db, peer.member);
+        if (store.get(peer.member)?.worker?.status === "launch_failed" || (neverAnswered(db, peer.member) && refusedForGood(peer.member))) retireMember(db, peer.member);
       }
     }
   }
@@ -2387,7 +2419,7 @@ export function controller(herdr, store, dirs, selection, { scope, runner, sleep
         // A handoff's own turn (the next_steps prompt, the new session's first prompt) is herdgate's, never routed.
       } else if (turn && turn.state !== "open") {
         const result = request.result ?? request.delivery?.result;
-        const routed = routeTurn(db, { turn, reply: result?.reply ?? "", reportPath: request.reportPath ?? null, config });
+        const routed = routeTurn(db, { turn, reply: result?.reply ?? "", reportPath: request.reportPath ?? null, error: result?.error ?? null, config });
         if (routed) {
           done.routed.push(routed.msgId);
           // Lessons proposed in the turn, and a Peer's findings.md, go with its result (04 §6, R).
