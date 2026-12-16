@@ -18,8 +18,9 @@ Confirmed from herdview, a user service whose PATH has only the system node (v18
 `testEnv` puts the directory of `process.execPath` (herdgate's own node) first on PATH, ahead of the
 inherited PATH entries, and `testOnCommit` runs the command with that environment:
 
-- `plugin/agents/server/team-git.mjs:28-35`: `testEnv(env, execPath)` takes `dirname(process.execPath)`,
-  puts it first in PATH, and removes any later copy of it.
+- `plugin/agents/server/team-git.mjs:28-35`: `testEnv(env = process.env, execPath = process.execPath)`
+  takes `dirname(execPath)` (herdgate's own node by default), puts it first in PATH, and removes any later
+  copy of it.
 - `plugin/agents/server/team-git.mjs:366`: `testOnCommit` runs `/bin/sh -c <command>` with `env: testEnv()`.
 
 ## Consequences
