@@ -60,3 +60,52 @@ The Supervisor card gets the matching guidance: which model each Lead should use
 - A real-pane run where a Lead starts two Peers in parallel on disjoint scopes with different models, gates them, and integrates.
 - herdview shows the switches and the result of a change. Gates pass: typecheck, kit-usage, tests, build.
 - Tests use Claude haiku with thinking low.
+
+## Comments
+
+**2026-12-16 — the real-pane run (done), and what the trial found.**
+
+Workstream `adr-08` (charter `hc-adr-08-f44ecaa8`, Lead `hg-lead-adr-08` on zai/glm-5.3-flash low) split its charter into two
+ADR tasks with disjoint scopes and ran two Peers in parallel: `hg-handoff-6f8b9552` on zai/glm-5.3-flash
+(`docs/adr/0001-models-chosen-by-role.md`, `6a86b957`) and `hg-handoff-042eeaf7` on chiase/deepseek-v4.1-flash
+(`docs/adr/0002-gate-runs-on-herdgate-node.md`, `f3faabc6`). The Lead reviewed both CANDIDATEs, `verdict accept`
+brought them into int (`6a86b957` ff, `76f49598` merge), the workstream gate (the agents suite) passed, the owner
+accepted, and merge-main put them on `main` at `86f13f41`. Each claim was checked against git and the registry,
+not taken from the Lead's report.
+
+Bugs the real panes exposed, each fixed test-first:
+
+- `656da00b` — a gate refusal was recorded as the merge's outcome, so every later `verdict accept` replayed "has
+  not passed the gate". A refusal (`gate`, `after`, `no_git`) is now re-run under the caller's lease; a real outcome
+  (merge, conflict, error) stays recorded.
+- `2e16117e` — an approver grant to a recorded agent (the legacy lead) was not honoured: `resolveCaller` attached
+  the grant only on the `unknown` branch.
+- `90b3a258` — an answered question stayed `queued` and unread, and the board kept "waiting: owner".
+- `471decf3` — the `.d.mts` files lagged the teams code (a lent grant on `Caller`/`Actor`, `activeApprovers`, the
+  `models`/`kinds` surface); `tsc` reported 14 errors on lines the teams tests use.
+
+Lessons for the next trial:
+
+- Never run test suites beside a gate. Under load, `not ok 213` (native menu) failed once and passed alone.
+- `main` moving during the 13-minute gate leaves a stale `pending-main`. Take a fresh one with
+  `git merge --ff-only refs/herdgate/pending-main/<team>`, then have the Lead run `merge-main` once more to record
+  it. A stale one is merged by hand, then recorded the same way.
+- A Lead's Pi keeps the code it loaded: `/reload` it before re-driving it after a fix.
+
+Commands and results:
+
+- `node --test test/agents-*.test.ts` → 476 tests, 474 pass, 0 fail, 2 skipped (also the gate on `team/adr-08/int`).
+- `npm run build:view` → exit 0.
+- `npm run check` → 315 errors, red before this work (329 at `8ec70e72`); the workstream added none and cleared the
+  14 in the teams area. The rest are modules without a `.d.mts` across the repo, outside this ticket.
+- kit-usage: no script by that name in this repo; not run.
+
+**Still to do:**
+
+- herdview Settings → "Agents" switches (section C's UI). The server side is in place and tested
+  (`teams.json` `kinds`, refused before any pane opens: `test/agents-team-models.test.ts:60`); the UI string "no driver
+  yet" was not found in `herdr`, `herdgate-kit` or `herdgate-teams`, so the switches are presumed not built.
+- "Tests use Claude haiku with thinking low": this trial ran on zai/glm-5.3-flash low and chiase/deepseek-v4.1-flash,
+  the models named for the trial. No Claude member ran.
+- Seen, not fixed: when a Peer's branch moves after it passed the gate, `mergeTask` returns the task to `running`
+  but never steers the Peer to a new CANDIDATE, and the inform still reads "has not passed the gate".
