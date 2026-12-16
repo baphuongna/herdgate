@@ -1024,14 +1024,27 @@ export function controller(herdr, store, dirs, selection, { scope, runner, sleep
     return { id, root, fresh: "space" };
   }
 
+  /** The main checkout of `cwd`'s repository (the first `git worktree list` entry); `cwd` itself when unknown. */
+  async function mainCheckout(cwd) {
+    const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_/i.test(key)));
+    try {
+      const { stdout } = await exec("git", ["-C", cwd, "worktree", "list", "--porcelain"], { cwd, env, timeout: 10_000, maxBuffer: 1024 * 1024, windowsHide: true });
+      const first = /^worktree (.+)$/m.exec(String(stdout))?.[1];
+      return first && !/^bare$/m.test(String(stdout).split("\n\n")[0]) ? first : cwd;
+    } catch { return cwd; }
+  }
+
   async function openWorktree(origin, { branch, base, restoreWorktree, label, setup }) {
     const commit = restoreWorktree ? restoreWorktree.commit : await gitCommit(origin.cwd, base);
     const reAdded = Boolean(restoreWorktree && !existsSync(restoreWorktree.path));
     const snapshot = await herdr.snapshot();
     parentPane(snapshot, placing());
+    // Herdr starts a worktree only from the repo's main checkout (linked_worktree_source otherwise), and a Lead
+    // runs in its own linked worktree: its Peers' worktrees start from the main checkout (found on real panes).
+    const source = await mainCheckout(origin.cwd);
     const args = restoreWorktree
-      ? ["open", "--cwd", origin.cwd, "--path", restoreWorktree.path]
-      : ["create", "--cwd", origin.cwd, "--branch", branch, "--base", commit];
+      ? ["open", "--cwd", source, "--path", restoreWorktree.path]
+      : ["create", "--cwd", source, "--branch", branch, "--base", commit];
     if (restoreWorktree && !existsSync(restoreWorktree.path)) {
       // A checkout removed at retire is re-added from its branch, commits intact.
       const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_/i.test(key)));

@@ -78,6 +78,9 @@ function fakeHerdr(cwd: string) {
         const id = ++s.seq;
         const source = option("--cwd");
         const branch = option("--branch");
+        // Herdr's own rule (app/api/worktrees.rs): a new worktree starts from the repo's main checkout, never a linked one.
+        const dirs = spawnSync("git", ["-C", source, "rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir"], { encoding: "utf8", env: gitEnv() }).stdout.trim().split("\n");
+        if (dirs[0] !== dirs[1]) throw fail("linked_worktree_source");
         const path = join(s.worktrees ?? cwd, `wt-${id}`);
         const made = spawnSync("git", ["-C", source, "worktree", "add", "-q", "-b", branch, path, option("--base")], { encoding: "utf8", env: gitEnv() });
         if (made.status !== 0) throw fail("worktree_failed");
@@ -93,6 +96,8 @@ function fakeHerdr(cwd: string) {
         // An existing linked worktree (a relaunched Lead's): opened in a new workspace, its branch as checked out.
         const id = ++s.seq;
         const path = option("--path");
+        const from = spawnSync("git", ["-C", option("--cwd"), "rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir"], { encoding: "utf8", env: gitEnv() }).stdout.trim().split("\n");
+        if (from[0] !== from[1]) throw fail("linked_worktree_source");
         const branch = spawnSync("git", ["-C", path, "symbolic-ref", "--short", "HEAD"], { encoding: "utf8", env: gitEnv() }).stdout.trim();
         const repoKey = spawnSync("git", ["-C", path, "rev-parse", "--path-format=absolute", "--git-common-dir"], { encoding: "utf8", env: gitEnv() }).stdout.trim();
         if (!branch) throw fail("worktree_failed");
