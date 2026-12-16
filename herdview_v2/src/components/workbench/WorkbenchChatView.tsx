@@ -12,7 +12,7 @@
  *     Terminal ⇄ Chat and pane switches, Shell / Agent / Key from the composer mode table, the Send shortcut pref).
  */
 import { Button } from "@tavrix/components/button";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { TESTID } from "../../../scripts/testids.ts";
 import { toast } from "@/components/kit";
 import { AgentMark, compactAge, paneToneOf } from "@/components/shell/AgentMark";
@@ -29,6 +29,7 @@ import { Icon, PencilEdit02Icon, File01Icon, CommandLineIcon, MoreHorizontalIcon
 import { useSubagents } from "@/ui/agents/useSubagents";
 import { earlierRow } from "@/ui/chat/earlier-pages";
 import { jumpLabel } from "@/ui/chat/follow-bottom";
+import { shouldFill } from "@/ui/chat/underfilled";
 import { useChatDisplay } from "@/ui/chat/use-chat-display";
 import { ChatFindBar, useChatFind } from "@/ui/chat/ChatFind";
 import { ChatOutline, useOutlineShown } from "@/ui/chat/ChatOutline";
@@ -164,14 +165,31 @@ export function WorkbenchChatView({
   const topRow = earlierRow(transcript.earlier, transcript.truncated);
   const onScroll = (): void => {
     follow.onScroll();
-    const el = follow.ref.current;
+    const el = scrollerRef.current;
     if (el && el.scrollTop < EARLIER_TRIGGER_PX) void transcript.loadEarlier();
   };
+  const scrollerRef = useRef<HTMLDivElement | null>(null);
+  const fill = useRef<{ pane: string | null; asked: boolean }>({ pane: null, asked: false });
+  function transcriptColumn(node: HTMLDivElement | null): void {
+    scrollerRef.current = node;
+    follow.ref.current = node;
+  }
+  const bindScroller = useCallback(transcriptColumn, [follow.ref]);
+  useEffect(() => {
+    const el = scrollerRef.current;
+    if (!el) return;
+    if (fill.current.pane !== terminal.id) fill.current = { pane: terminal.id, asked: false };
+    if (shouldFill(el.scrollHeight, el.clientHeight, transcript.truncated, fill.current.asked)) {
+      fill.current.asked = true;
+      void transcript.loadEarlier();
+    }
+  }, [terminal.id, transcript.version, transcript.truncated, transcript.phase, transcript.loadEarlier]);
+
   // When a page is prepended, the scroller's content grows above the reader: move scrollTop by the same height, so the
   // line under the reader's eyes stays there (measured before the browser paints).
   const geometry = useRef({ earlier: transcript.earlier.entries.length, height: 0 });
   useLayoutEffect(() => {
-    const el = follow.ref.current;
+    const el = scrollerRef.current;
     if (!el) return;
     const was = geometry.current;
     const grew = transcript.earlier.entries.length > was.earlier && was.height > 0;
@@ -231,7 +249,7 @@ export function WorkbenchChatView({
       <ChatFindBar find={find} loaded={allEntries.length} truncated={transcript.truncated} root={rootRef} rowsVersion={`${display}|${[...openTurns].sort().join(",")}`} onReveal={revealEntry} onClose={() => { find.close(); rootRef.current?.focus(); }} />
       <div className="relative min-h-0 flex-1">
       {/* learn-05: the rail sits in the scroller's right padding, which grows by 16 px only while it is shown */}
-      <div ref={follow.ref} onScroll={onScroll} className={`absolute inset-0 overflow-y-auto px-4 py-5 ${outlineShown ? "pr-8" : ""}`}>
+      <div ref={bindScroller} onScroll={onScroll} className={`absolute inset-0 overflow-y-auto px-4 py-5 ${outlineShown ? "pr-8" : ""}`}>
         <div className="mx-auto flex w-full max-w-[720px] flex-col gap-3.5">
           {transcript.phase === "loading" || transcript.phase === "retrying" ? (
             <div className="flex items-center gap-2 text-(length:--aui-text-12) text-(--aui-muted)">
@@ -286,7 +304,7 @@ export function WorkbenchChatView({
               {transcript.truncated && topRow === "none" ? (
                 <p className="m-0 text-center text-(length:--aui-text-11) text-(--aui-muted)">{t("workbench.chatEarlier")}</p>
               ) : null}
-              <TranscriptList entries={allEntries} seed={entry?.program ?? paneTitle} program={entry?.program ?? transcript.agent} loadBody={transcript.bodyOf} loadImage={transcript.imageOf} display={display} openTurns={openTurns} onToggleTurn={toggleTurn} scrollRef={follow.ref} />
+              <TranscriptList entries={allEntries} seed={entry?.program ?? paneTitle} program={entry?.program ?? transcript.agent} loadBody={transcript.bodyOf} loadImage={transcript.imageOf} display={display} openTurns={openTurns} onToggleTurn={toggleTurn} scrollRef={scrollerRef} />
             </>
           ) : null}
 
@@ -383,7 +401,7 @@ export function WorkbenchChatView({
           ) : null}
         </div>
       </div>
-      <ChatOutline entries={allEntries} scroller={follow.ref} shown={outlineShown} />
+      <ChatOutline entries={allEntries} scroller={scrollerRef} shown={outlineShown} />
       {jump.kind !== "hidden" ? (
         <button
           type="button"
