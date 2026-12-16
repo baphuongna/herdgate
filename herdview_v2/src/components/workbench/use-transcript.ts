@@ -2,11 +2,14 @@
 
 /*
  * The pane's real conversation (ticket 18): `transcript.read` for the open pane, read when the Chat view opens,
- * again whenever the agent settles (its state leaves `working`: a turn just ended, so the file grew), and every
- * 4 s while the last tool call is still running. A read-only scope shows nothing rather than a guess.
+ * again whenever the agent settles (its state leaves `working`: a turn just ended, so the file grew), and while a
+ * tool is still running every 4 s. A failed read stays failed and retries on the capped backoff ladder; success,
+ * online and a visible document reset the ladder. A read-only scope shows nothing rather than a guess.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useHost, useSession } from "@/lib/client/hosts";
+import { ladder } from "@/lib/client/read-backoff";
+import { readFailed, readStarted, type TranscriptPhase } from "@/lib/client/transcript-read-phase";
 import { readTranscript, readTranscriptEntry, readTranscriptImage, type TranscriptEntry, type TranscriptToolBody } from "@/lib/protocol/transcript-read";
 import type { Terminal } from "@/lib/model";
 import { EARLIER_IDLE, earlierArrived, earlierAsk, earlierFailed, earlierLoading, type EarlierPages } from "@/ui/chat/earlier-pages";
@@ -15,7 +18,9 @@ const RUNNING_POLL_MS = 4_000;
 const TAIL = 200;
 
 export interface TranscriptState {
-  readonly phase: "idle" | "loading" | "ready" | "unavailable" | "failed";
+  readonly phase: TranscriptPhase;
+  readonly retryInMs: number | null;
+  readonly retry: () => void;
   readonly entries: readonly TranscriptEntry[];
   readonly agent: string | null;
   readonly truncated: boolean;
@@ -31,7 +36,7 @@ export interface TranscriptState {
   readonly imageOf: (id: string, n: number) => Promise<string | null>;
 }
 
-const IDLE: TranscriptState = { phase: "idle", entries: [], agent: null, truncated: false, reason: null, version: 0, bodyOf: async () => null, imageOf: async () => null, earlier: EARLIER_IDLE, loadEarlier: async () => {} };
+const IDLE: TranscriptState = { phase: "idle", retryInMs: null, retry: () => {}, entries: [], agent: null, truncated: false, reason: null, version: 0, bodyOf: async () => null, imageOf: async () => null, earlier: EARLIER_IDLE, loadEarlier: async () => {} };
 
 export function useTranscript(terminal: Terminal | null, active: boolean): TranscriptState {
   const session = useHost();
@@ -103,40 +108,62 @@ export function useTranscript(terminal: Terminal | null, active: boolean): Trans
     }
   }, [paneId, canRead, online, session, putEarlier]);
 
-  const load = useCallback(async () => {
-    if (!paneId || !canRead || !online) return;
+  const attemptRef = useRef<((manual: boolean) => Promise<void>) | null>(null);
+  const retry = useCallback(() => { void attemptRef.current?.(true); }, []);
+  useEffect(() => {
+    if (!active || !paneId || !canRead || !online) { wanted.current = null; entriesRef.current = []; setSnapshot(IDLE); return; }
     const pane = paneId;
+    const delays = ladder();
+    let disposed = false, inFlight = false, failed = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     wanted.current = pane;
     paneRef.current = pane;
-    setSnapshot((prev) => (prev.phase === "ready" ? prev : { ...IDLE, phase: "loading" }));
-    try {
-      const result = await readTranscript(session, pane, TAIL);
-      if (wanted.current !== pane) return;
-      versionRef.current += 1;
-      entriesRef.current = result.entries;
-      // A poll replaces the tail only: the earlier pages and the reader's place among them stay.
-      setSnapshot((prev) => ({ phase: "ready", entries: result.entries, agent: result.agent, truncated: result.truncated, reason: null, version: versionRef.current, bodyOf, imageOf, earlier: prev.earlier, loadEarlier }));
-    } catch (failure) {
-      if (wanted.current !== pane) return;
-      const code = (failure as { code?: unknown } | null)?.code;
-      const message = failure instanceof Error ? failure.message : String(failure);
-      const phase = code === "transcript_unavailable" ? "unavailable" : "failed";
-      setSnapshot({ ...IDLE, phase, reason: typeof code === "string" ? code : message });
-    }
-  }, [paneId, canRead, online, session, bodyOf, imageOf, loadEarlier]);
+    setSnapshot((prev) => (prev.phase === "ready" ? prev : { ...IDLE, phase: "loading", retry, bodyOf, imageOf, earlier: earlierRef.current, loadEarlier }));
+    const schedule = (ms: number): void => {
+      clearTimeout(timer);
+      timer = setTimeout(() => void attempt(false), ms);
+    };
+    const attempt = async (manual: boolean): Promise<void> => {
+      if (disposed || inFlight) return;
+      clearTimeout(timer);
+      inFlight = true;
+      setSnapshot((prev) => ({ ...prev, phase: readStarted(prev.phase, manual), retryInMs: manual ? null : prev.retryInMs }));
+      try {
+        const result = await readTranscript(session, pane, TAIL);
+        if (disposed) return;
+        delays.reset();
+        failed = false;
+        versionRef.current += 1;
+        entriesRef.current = result.entries;
+        setSnapshot((prev) => ({ phase: "ready", retryInMs: null, retry, entries: result.entries, agent: result.agent, truncated: result.truncated, reason: null, version: versionRef.current, bodyOf, imageOf, earlier: prev.earlier, loadEarlier }));
+        const last = result.entries.at(-1);
+        if (last?.kind === "tool" && last.status === "running") schedule(RUNNING_POLL_MS);
+      } catch (failure) {
+        if (disposed) return;
+        failed = true;
+        const code = (failure as { code?: unknown } | null)?.code;
+        const message = failure instanceof Error ? failure.message : String(failure);
+        const retryInMs = delays.next();
+        setSnapshot({ ...IDLE, phase: readFailed(manual, code), reason: typeof code === "string" ? code : message, retryInMs, retry, bodyOf, imageOf, earlier: earlierRef.current, loadEarlier });
+        schedule(retryInMs);
+      } finally { inFlight = false; }
+    };
+    const visible = (): void => {
+      if (document.visibilityState !== "visible") return;
+      delays.reset();
+      if (failed && !inFlight) void attempt(false);
+    };
+    document.addEventListener("visibilitychange", visible);
+    attemptRef.current = attempt;
+    void attempt(false);
+    return () => { disposed = true; clearTimeout(timer); document.removeEventListener("visibilitychange", visible); attemptRef.current = null; wanted.current = null; };
+  }, [active, paneId, canRead, online, session, bodyOf, imageOf, loadEarlier, retry]);
 
+  const previousAgent = useRef(agentState);
   useEffect(() => {
-    if (!active || !paneId) { wanted.current = null; entriesRef.current = []; setSnapshot(IDLE); return; }
-    void load();
-  }, [active, paneId, agentState, load]);
-
-  const last = snapshot.entries.at(-1);
-  const running = active && last?.kind === "tool" && last.status === "running";
-  useEffect(() => {
-    if (!running) return;
-    const timer = setInterval(() => void load(), RUNNING_POLL_MS);
-    return () => clearInterval(timer);
-  }, [running, load]);
-
+    const changed = previousAgent.current !== agentState;
+    previousAgent.current = agentState;
+    if (changed) void attemptRef.current?.(false);
+  }, [agentState]);
   return snapshot;
 }

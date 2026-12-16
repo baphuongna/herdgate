@@ -29,6 +29,7 @@ import { Icon, PencilEdit02Icon, File01Icon, CommandLineIcon, MoreHorizontalIcon
 import { useSubagents } from "@/ui/agents/useSubagents";
 import { earlierRow } from "@/ui/chat/earlier-pages";
 import { jumpLabel } from "@/ui/chat/follow-bottom";
+import { shouldFill } from "@/ui/chat/underfilled";
 import { useChatDisplay } from "@/ui/chat/use-chat-display";
 import { ChatFindBar, useChatFind } from "@/ui/chat/ChatFind";
 import { ChatOutline, useOutlineShown } from "@/ui/chat/ChatOutline";
@@ -123,7 +124,7 @@ export function WorkbenchChatView({
   const canAct = session.canAct && online;
   const transcript = useTranscript(terminal, true);
   // Herdgate Agents workers have no session file: their timeline is the one tool record (ticket 18, second source).
-  const noFile = transcript.phase === "unavailable" || transcript.phase === "failed";
+  const noFile = transcript.phase === "unavailable" || transcript.phase === "failed" || transcript.phase === "retrying";
   const subagents = useSubagents(online && terminal.backend === "tui" && noFile);
   const matchedWorker = useMemo(
     () => (subagents.load.phase === "ready" ? subagents.load.list.workers.find((w) => w.paneId === terminal.id) ?? null : null),
@@ -167,6 +168,17 @@ export function WorkbenchChatView({
     const el = follow.ref.current;
     if (el && el.scrollTop < EARLIER_TRIGGER_PX) void transcript.loadEarlier();
   };
+  const fill = useRef<{ pane: string | null; asked: boolean }>({ pane: null, asked: false });
+  useEffect(() => {
+    const el = follow.ref.current;
+    if (!el) return;
+    if (fill.current.pane !== terminal.id) fill.current = { pane: terminal.id, asked: false };
+    if (shouldFill(el.scrollHeight, el.clientHeight, transcript.truncated, fill.current.asked)) {
+      fill.current.asked = true;
+      void transcript.loadEarlier();
+    }
+  }, [terminal.id, follow.ref, transcript.version, transcript.truncated, transcript.phase, transcript.loadEarlier]);
+
   // When a page is prepended, the scroller's content grows above the reader: move scrollTop by the same height, so the
   // line under the reader's eyes stays there (measured before the browser paints).
   const geometry = useRef({ earlier: transcript.earlier.entries.length, height: 0 });
@@ -233,10 +245,16 @@ export function WorkbenchChatView({
       {/* learn-05: the rail sits in the scroller's right padding, which grows by 16 px only while it is shown */}
       <div ref={follow.ref} onScroll={onScroll} className={`absolute inset-0 overflow-y-auto px-4 py-5 ${outlineShown ? "pr-8" : ""}`}>
         <div className="mx-auto flex w-full max-w-[720px] flex-col gap-3.5">
-          {transcript.phase === "loading" ? (
+          {transcript.phase === "loading" || transcript.phase === "retrying" ? (
             <div className="flex items-center gap-2 text-(length:--aui-text-12) text-(--aui-muted)">
               <span className="inline-block h-2 w-2 animate-pulse rounded-full bg-(--aui-muted)" />
               {t("workbench.chatLoading")}
+            </div>
+          ) : null}
+          {transcript.retryInMs !== null ? (
+            <div className="flex items-center gap-2 text-(length:--aui-text-12) text-(--aui-muted)">
+              <span data-testid={TESTID.chat.retry} role="status">{t("ux.chat.retry.status", { s: transcript.retryInMs / 1000 })}</span>
+              {transcript.phase === "failed" ? <Button type="button" size="sm" variant="secondary" data-testid={TESTID.chat.retryButton} onClick={transcript.retry}>{t("ux.chat.retry.button")}</Button> : null}
             </div>
           ) : null}
           {topRow === "loading" ? (
@@ -341,7 +359,7 @@ export function WorkbenchChatView({
             </div>
           ) : null}
 
-          {!live && !waiting && transcript.phase !== "loading" ? (
+          {!live && !waiting && transcript.phase !== "loading" && transcript.phase !== "retrying" ? (
             <div className="flex flex-col gap-2 rounded-(--aui-radius-md) border border-(--aui-border) bg-(--aui-surface) p-3 text-(length:--aui-text-12) text-(--aui-muted)">
               <p className="m-0">
                 {transcript.phase === "unavailable"

@@ -1681,6 +1681,8 @@ const EN = {
   "workbench.chatNoTranscript": "This backend does not publish a structured message transcript; messages you send here, tool activity when available, and waiting prompts appear below.",
   "workbench.chatNoSession": "This pane has no agent session file on the host, so there is no conversation to show: a plain shell, a machine reached over SSH, or an agent Herdr does not list yet. What you send from here is typed into the pane and listed above.",
   "workbench.chatLoading": "Reading the session…",
+  "ux.chat.retry.status": "Retrying in {s}s",
+  "ux.chat.retry.button": "Try again",
   "workbench.chatEarlier": "Earlier turns are in the session file; the tail is shown.",
   "chat.loadEarlier": "Load earlier",
   "chat.noEarlier": "No earlier entries",

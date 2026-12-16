@@ -10,6 +10,7 @@
 
 /** Add `screen: { name: "screen-name" }` groups, `as const`. `kit` is ticket 04: the kit's own parts and the /kit gallery. */
 export const TESTID = {
+  chat: { retry: "chat-retry", retryButton: "chat-retry-button" },
   kit: {
     page: "kit-page",
     theme: "kit-theme",
