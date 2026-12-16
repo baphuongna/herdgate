@@ -14,6 +14,20 @@
 import { MAX_TRANSCRIPT_IMAGE_BYTES, MAX_TRANSCRIPT_IMAGES, TRANSCRIPT_IMAGE_MIMES, type TranscriptEntry, type TranscriptTool, type TranscriptToolBody } from "./transcript.ts";
 
 const MAX_TEXT = 4_000;
+const MAX_WHOLE_TOKEN = 1_024;
+const clipEnd = (text: string): number => {
+  const lineStart = MAX_TEXT - MAX_TEXT / 10;
+  const line = text.lastIndexOf("\n", MAX_TEXT - 1);
+  const at = line >= lineStart ? line : MAX_TEXT;
+  if (at < text.length && !/\s/.test(text[at])) {
+    let start = at;
+    while (start > 0 && !/\s/.test(text[start - 1]!)) start -= 1;
+    let end = at;
+    while (end < text.length && !/\s/.test(text[end]!)) end += 1;
+    if (start < at && end - start <= MAX_WHOLE_TOKEN) return start;
+  }
+  return at;
+};
 
 /** Một ảnh trong transcript: pi `{ type: "image", data, mimeType }`, Claude `{ type: "image", source: { type: "base64", data, media_type } }`. */
 export interface TranscriptImage { readonly mime: string; readonly data: string }
@@ -42,7 +56,7 @@ export function clip(text: string): { text: string; truncated: boolean } | null 
   const trimmed = text.replace(/\r\n/g, "\n");
   if (!trimmed.trim()) return null;
   if (trimmed.length <= MAX_TEXT) return { text: trimmed, truncated: false };
-  return { text: trimmed.slice(0, MAX_TEXT), truncated: true };
+  return { text: trimmed.slice(0, clipEnd(trimmed)), truncated: true };
 }
 
 /** Lời người là chuỗi hệ thống thì không phải lời người. */
