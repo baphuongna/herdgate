@@ -90,6 +90,10 @@ service worker must be served from the public origin the phone uses). **Checkpoi
 - **S1 asked first** (worker `fee23fe6`, branch `hv-s1-sync-law`, clean at `86f13f41`): the ticket's "Today" was
   wrong (a failed read stops the polling) — corrected in [learn-4 ticket 01](../tickets/01-chat-sync-law.md);
   answered: build the ladder, measure the after-state alone (five reads in 30 s), never claim an eight-read baseline.
+  Then the codex account's 5-hour cap ended request 2 mid-work (`usage_limit`); resumed on
+  `chiase/deepseek-v4.1-flash` from its own state, CANDIDATE with the suite never run; the parent ran and fixed
+  the suite, merged (`0b453442`), finished (`e6e24c37`) — [learn-4 ticket 01](../tickets/01-chat-sync-law.md#built-measured-2026-12-17-round-1).
+  **Round 1 is built; the branch `herdview-v2-learn-3` holds N2 + S1.**
 
 ## 5. The owner's live checks (the only evidence that counts for these)
 
