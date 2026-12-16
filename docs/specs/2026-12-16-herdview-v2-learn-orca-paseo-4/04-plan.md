@@ -81,6 +81,16 @@ service worker must be served from the public origin the phone uses). **Checkpoi
 | 5 | `#/search` finds words across every session and jumps to the entry; the machine page shows claude/codex/pi versions and an update offer; Diagnostics has Copy | `transcript-search.test.ts`, `search-firefox.mjs`; `agent-cli.test.ts`, `machine-cli-firefox.mjs` |
 | 6 | Everything on the public URL | full gates on the merged tree; the owner's checks below |
 
+### Round 1 log
+
+- **N2 built** (2026-12-16, the parent; `herdview-v2-learn-3` at `a48c790f`…`662ce4b8`): the gates and the deltas
+  from the ticket are in [learn-3 ticket 02](../../2026-12-16-herdview-v2-learn-orca-paseo-3/tickets/02-push-end-to-end.md#built-measured-2026-12-16-round-1--the-parent-no-worker).
+  Not built, proposed for round 2 beside N1: the page's `Notification` falling back to the worker on Android
+  Chrome (ticket 02 target 7).
+- **S1 asked first** (worker `fee23fe6`, branch `hv-s1-sync-law`, clean at `86f13f41`): the ticket's "Today" was
+  wrong (a failed read stops the polling) — corrected in [learn-4 ticket 01](../tickets/01-chat-sync-law.md);
+  answered: build the ladder, measure the after-state alone (five reads in 30 s), never claim an eight-read baseline.
+
 ## 5. The owner's live checks (the only evidence that counts for these)
 
 | When | What the owner does | Passes when |
