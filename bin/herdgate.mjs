@@ -40,6 +40,9 @@ const help = `herdgate — every machine, one herd
   herdgate release record|prove|approve|show|list
       Collect release evidence on this host (bump, tag, package, registry, deploy, probe).
       Read-only: nothing here publishes, deploys, restarts or changes a pin.
+  herdgate usage [--pretty] [--account <source>]
+      The provider quota behind each agent on this machine (Claude, Codex, Pi → z.ai),
+      one JSON document; an account that cannot be read is a status, never a failure.
   herdgate connect [--cloud <name>] [--room <id|name>]... [--scope read|act]
       Pair THIS machine as a controller of machines already in the herd: one SSH
       key per cloud, one ~/.ssh/config Host per machine. Asks for the owner token
@@ -634,6 +637,7 @@ try {
     console.log(pkgVersion());
   } else if (cmd === "view") await (await import("../src/host/view.mjs")).runView(args);
   else if (cmd === "release") process.exitCode = await (await import("./release-proof.mjs")).run(args, process.env);
+  else if (cmd === "usage") process.exitCode = await (await import("./quota.mjs")).run(args, process.env, console, { version: pkgVersion() });
   else if (["setup", "migrate", "start", "stop", "status", "update"].includes(cmd)) managePublisher(cmd, args);
   else if (cmd === "home-tui") runNode(join(HERE, "home-tui.mjs"), args);
   else if (cmd === "install") {

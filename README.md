@@ -131,6 +131,18 @@ shared clone of the commit (`git clone --shared`, detached at the recorded commi
 working tree checked first) — not in the working copy and not in the repository's `.git`, which is
 only borrowed read-only; a `git worktree add` would register itself there and is never used.
 
+### The provider quota on this host — `herdgate usage`
+
+`herdgate usage [--pretty] [--account <source>]` reads how much of each provider's allowance the agents
+on **this** machine have burnt — Claude's 5-hour and weekly windows, Codex's primary and secondary
+windows with the plan, Pi → z.ai's limits — and prints one JSON document: an account per credential
+found, its windows as percentages and reset times, or the status that says why nothing was read
+(`no-credential`, `unknown-source`, `rate-limited`, `error` with a `why` code). The read is made where
+the credentials live and nothing but labels leaves the machine; after a 429 the account waits
+5 → 15 → 30 → 60 minutes, recorded in `~/.local/state/herdgate/quota/backoff.json` (`HERDGATE_STATE_DIR`
+moves it). Exit 0 always. Tests stand in for the providers with a local HTTP server through
+`HERDGATE_QUOTA_URL_CLAUDE` / `_CODEX` / `_ZAI`; nothing here publishes or changes a pin.
+
 ## Quickstart
 
 ```sh
