@@ -17,7 +17,8 @@ import { sealStore } from "./memory.mjs";
 import { fillNextSteps } from "./session-handoff.mjs";
 import { workstreamGate } from "./team-flow.mjs";
 import { branchesOf, commitOf } from "./team-git.mjs";
-import { getKey, loadTeams, OWNER, saveTeams, setKey } from "./teams-config.mjs";
+import { getKey, loadTeams, OWNER, saveTeams, setKey, THINKING } from "./teams-config.mjs";
+import { MODEL } from "./config.mjs";
 import { approvalsDecided, criticalText, digest as supervisorDigest, leadGate, ledger as supervisorLedger, mergeLessons, reportLead } from "./supervisor.mjs";
 
 export const TEAM_COMMANDS = new Set(["supervisor", "team", "note", "lesson", "lessons", "contradicts", "search", "charter", "tasks", "integrate", "merge-main", "lead", "ask", "answer", "inform", "alert", "steer", "control", "decision", "resolve", "config", "approvals", "approve", "reject", "approver", "messages", "handoff-fill"]);
@@ -111,7 +112,7 @@ export async function teamCommand(command, positionals, options, ctx) {
     if (sub === "lead") {
       const gate = leadGate(db, actor, options.name, { config });
       if (gate.error) return fail(`Refused: ${gate.error}`);
-      if (gate.pend) return pend(db, actor, command, positionals, { ...options, under: actor.id }, null, { why: `a Supervisor's Lead ${gate.why}`, placement: ctx.control?.placement ?? null });
+      if (gate.pend) return pend(db, actor, command, positionals, { ...options, under: actor.id }, () => beforePend(sub, positionals, options, config), { why: `a Supervisor's Lead ${gate.why}`, placement: ctx.control?.placement ?? null });
     }
     if (sub === "charter") {
       const why = criticalText(positionals.join(" "), config);
@@ -126,7 +127,7 @@ export async function teamCommand(command, positionals, options, ctx) {
       if (lesson.state !== "proposed") return fail(`Lesson ${lesson.id.slice(0, 8)} is ${lesson.state}, not proposed`);
       positionals = ["approve", lesson.id, lessonHash(lesson)];
     }
-    return pend(db, actor, command, positionals, options, sub === "config_set" ? () => validateSet(config, positionals) : null, { herd, placement: ctx.control?.placement ?? null });
+    return pend(db, actor, command, positionals, options, () => beforePend(sub, positionals, options, config), { herd, placement: ctx.control?.placement ?? null });
   }
   return execute(command, positionals, options, { ...ctx, config, loaded });
 }
@@ -134,6 +135,22 @@ export async function teamCommand(command, positionals, options, ctx) {
 function validateSet(config, [, key, value]) {
   if (!key || value === undefined) throw new Error("Use config set <key> <value>");
   setKey(config, key, value);
+}
+
+/** The team commands that start a member with a model (a Lead or a Supervisor): checked before the owner is asked. */
+const TAKES_MODEL = new Set(["lead", "supervisor"]);
+
+/**
+ * What a command must satisfy before the owner is asked to confirm it. The launch checks the shape of --model and
+ * --thinking itself (control.mjs); found on a real pane, `lead --model haiku` was approved by the owner and then
+ * refused there — the owner had confirmed a command that could never run. Same regex, same levels, one step earlier.
+ */
+function beforePend(sub, positionals, options, config) {
+  if (sub === "config_set") validateSet(config, positionals);
+  if (TAKES_MODEL.has(sub)) {
+    if (options.model !== undefined && (typeof options.model !== "string" || !MODEL.test(options.model))) throw new Error("Specify a model as provider/model-id");
+    if (options.thinking !== undefined && !THINKING.includes(options.thinking)) throw new Error("Specify a thinking level: off, minimal, low, medium, high, xhigh or max");
+  }
 }
 
 /** A command that needs the owner's confirmation: an `approvals` row, pinned to the exact action. */

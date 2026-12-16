@@ -262,6 +262,26 @@ test("config set is privileged: an approvals row first, the change only once the
   assert.equal(w.db.prepare("SELECT COUNT(*) AS n FROM approvals").get()!.n, 1, "nothing new queued");
 });
 
+test("a start whose --model or --thinking is malformed is refused before the owner is asked (found on a real pane: lead --model haiku)", async t => {
+  const w = world(t);
+  const unknown: Actor = { kind: "unknown", reason: "unrecorded_agent" };
+  const queued = "SELECT COUNT(*) AS n FROM approvals";
+  const bare = await w.run(unknown, "lead", ["do the thing"], { name: "t", kind: "claude", model: "haiku", thinking: "low" });
+  assert.equal(bare.ok, false);
+  assert.match(bare.output, /provider\/model-id/);
+  const level = await w.run(unknown, "lead", ["do the thing"], { name: "t", model: "anthropic/haiku", thinking: "ultra" });
+  assert.equal(level.ok, false);
+  assert.match(level.output, /thinking level/);
+  const boss = await w.run(unknown, "supervisor", ["keep the leads honest"], { name: "s", model: "haiku" });
+  assert.equal(boss.ok, false);
+  assert.match(boss.output, /provider\/model-id/);
+  assert.equal(w.db.prepare(queued).get()!.n, 0, "the owner was asked about none of them");
+  // A well-formed start still waits for the owner.
+  const fine = await w.run(unknown, "lead", ["do the thing"], { name: "t", kind: "claude", model: "anthropic/haiku", thinking: "low" });
+  assert.equal(fine.pending, true);
+  assert.equal(w.db.prepare(queued).get()!.n, 1, "and only about that one");
+});
+
 test("from an agent pane a command waits for the owner; a member cannot confirm, a rejected one never runs", async t => {
   const w = world(t);
   const unknown: Actor = { kind: "unknown", reason: "unrecorded_agent" };
