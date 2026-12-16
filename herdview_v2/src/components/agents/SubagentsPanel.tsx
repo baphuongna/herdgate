@@ -16,7 +16,7 @@ import { TESTID } from "../../../scripts/testids.ts";
 import { requestLine } from "@/lib/client/request-words";
 import { buildSubagentTrees, subagentCounts, workerOfNode, type SubagentNode } from "@/lib/client/subagents";
 import { useHost, useSession } from "@/lib/client/hosts";
-import { useT, useLang, type MessageKey } from "@/lib/i18n";
+import { useT, type MessageKey } from "@/lib/i18n";
 import { useSubagents } from "@/ui/agents/useSubagents";
 import { SubagentDetail } from "./SubagentDetail.tsx";
 
@@ -56,7 +56,6 @@ function Node({ node, depth, selected, onPick }: { node: SubagentNode; depth: nu
 
 export function SubagentsPanel() {
   const { t } = useT();
-  const lang = useLang();
   const session = useSession();
   const host = useHost();
   const online = session.status === "online";
@@ -68,8 +67,8 @@ export function SubagentsPanel() {
     parent: (pane) => t("agents5.parent", { pane }),
     role: (role) => t(`agents5.role.${role}` as MessageKey),
     mode: (mode) => t(`agents5.mode.${mode}` as MessageKey),
-    task: (worker) => requestLine(t, worker, null, Date.now(), lang),
-  }, (paneId) => paneId?.slice(0, 8) ?? t("agents5.parentGone")), [workers, t, lang]);
+    task: (worker) => requestLine(t, worker),
+  }, (paneId) => paneId?.slice(0, 8) ?? t("agents5.parentGone")), [workers, t]);
   void host;
 
   if (load.phase === "loading") return <ListSkeleton />;

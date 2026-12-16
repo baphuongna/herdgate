@@ -579,9 +579,6 @@ export const TESTID = {
     subPhase: "agents-sub-phase",
     subOutcome: "agents-sub-outcome",
     subVerdict: "agents-sub-verdict",
-    /** learn-usage 03: the failed request's class word and its one ticking reset span (03-spec §5). */
-    subRequest: "agents-sub-request",
-    requestReset: "agents-sub-request-reset",
     subAction: "agents-sub-action",
     evidence: "agents-evidence",
     evidenceState: "agents-evidence-state",
@@ -598,10 +595,6 @@ export const TESTID = {
     usageFacts: "agents-usage-facts",
     usageState: "agents-usage-state",
     usageFreshness: "agents-usage-freshness",
-    /** learn-usage 05: the worker's Usage fold — the fold, the sum line and the model rows (03-spec §10). */
-    usageFold: "agents-usage-fold",
-    usageSum: "agents-usage-sum",
-    usageModels: "agents-usage-models",
     diffOpen: "agents-diff-open",
     diff: "agents-diff",
     diffState: "agents-diff-state",
@@ -631,8 +624,6 @@ export const TESTID = {
     timeline: "agents-timeline",
     timelineRow: "agents-timeline-row",
     timelineMore: "agents-timeline-more",
-    /** learn-usage 04: the Timeline fold's context line — Context and Cost figures from the trace's usage (03-spec §6). */
-    timelineContext: "agents-timeline-context",
     subRead: "agents-sub-read",
     reviewDetail: "agents-review-detail",
     /** Ticket 21: agent control from the web — results, verdict, verify, diff/log, recall, delegate (`forget`/`retire` stay parent-Pi-only). */

@@ -1,7 +1,7 @@
 # 05 — Usage across a worker's requests: a plugin read, then a kit item
 
-**Status:** needs-triage — a decision for the owner: it needs a new read in the Agents plugin, which is a
-published package (`npm publish` on the owner's word). **Wave:** decision. **Blocked by:** –. **Blocks:** –
+**Status:** done — removed 2026-12-16 (Q3), see usage-quota/tickets/01-remove-worker-usage.md.
+**Wave:** decision. **Blocked by:** –. **Blocks:** –
 
 From the learn round: runs are bars, sessions are tables (01-learn §5.7); the kit holds two typed items for
 exactly this — `token-budget` (one bar per run against a limit line, `token-budget/index.tsx:9-11, 94-98`) and
@@ -103,4 +103,6 @@ record `rel_a4461c4_0.18.0`: bump / tag / package **pass**, registry **pending**
 probe skipped (the gate host). **Still the owner's:** `npm publish dist/0.18.0/bom0792-herdgate-0.18.0.tgz` (this
 shell has no npm auth: `whoami` → 401), then the Windows host drive update once `dist-tags.latest` flips, and
 `herdgate release prove registry` + `approve` on the gate.
+
+**2026-12-16 — removed** by usage-quota ticket 01 (Q3), see ../../2026-12-16-herdview-v2-usage-quota/tickets/01-remove-worker-usage.md.
 

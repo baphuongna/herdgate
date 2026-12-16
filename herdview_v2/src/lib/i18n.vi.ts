@@ -1077,7 +1077,6 @@ export const VI = {
   "agents5.detail.branch": "Nhánh",
   "agents5.detail.verdict": "Phán quyết của pane cha",
   "agents5.detail.outcome": "Kết quả",
-  "agents5.detail.request": "Yêu cầu",
   // O7-4a: bằng chứng theo request (02-design-evidence.md §6 + những panel cần thêm)
   "ux.evidence.title": "Bằng chứng · request {id}",
   "ux.evidence.progress": "Tiến độ, chưa phải kết quả",
@@ -1159,13 +1158,6 @@ export const VI = {
   "ux.usage.ago.minutes": "{n} phút trước",
   "ux.usage.ago.hours": "{n} giờ trước",
   "ux.usage.ago.days": "{n} ngày trước",
-  "ux.usage.across.models": "Theo model",
-  "ux.usage.across.tokens": "Token",
-  "ux.usage.across.requests": "Request",
-  "ux.usage.across.partial": "{n} trong {total} request không đọc được — {reason}",
-  "ux.usage.across.running": "Một request vẫn đang chạy — tổng sẽ còn tăng.",
-  "ux.usage.across.incomplete": "Tổng chưa đủ — không phải mọi request đều được đọc hết.",
-  "ux.usage.across.readError": "Không đọc được dữ liệu sử dụng của worker này.",
   // Chi tiết của MỘT mốc (panel bước của agent-run-detail): mọi trường sự kiện mang, và Copy cạnh hai thứ
   // đáng dán. Không có chữ input/output để hiện — `agents.timeline` chỉ mang id, giờ, tên tool, trạng thái
   // và chỗ đọc lại, không bao giờ là câu chữ của một message (src/lib/protocol/subagents.ts).

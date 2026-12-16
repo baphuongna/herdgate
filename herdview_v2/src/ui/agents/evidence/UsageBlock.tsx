@@ -29,9 +29,9 @@
  * (limit), text `--aui-ink` / `--aui-muted`.
  *
  * The figures are exported as the SAME nodes the block draws (`CostFigure`, `ContextFigure`, `DurationFigure`, and the
- * one ticking `Freshness`): the Timeline fold's context line (learn-usage 04, ./TimelineContextLine.tsx) mounts
- * them, so there is no second formatter and the three kit items above are still what the line looked at and left.
- * Test: test/ui/usage-firefox.mjs, test/ui/timeline-firefox.mjs.
+ * one ticking `Freshness`), so a caller mounts them rather than copying a formatter; the three kit items above are
+ * still what they were looked at against.
+ * Test: test/ui/usage-firefox.mjs.
  */
 import { Badge } from "@tavrix/components/badge";
 import { TESTID } from "../../../../scripts/testids.ts";
@@ -67,7 +67,7 @@ export function Freshness({ observedAt }: { observedAt: string }) {
 }
 
 /** The Cost figure's `dl` item (03-spec §4): the value and its basis words, or the two "unknown" lines. Exported so
- *  the Timeline fold's context line (learn-usage 04) draws this same node. */
+ *  another view draws this same node. */
 export function CostFigure({ cost }: { cost: UsageView["cost"] }) {
   const { t } = useT();
   return (
@@ -118,8 +118,8 @@ export function ContextFigure({ context, usage }: { context: UsageView["context"
   );
 }
 
-/** The Duration figure's `dl` item. `running` is the Timeline fold's word for a request still in flight
- *  (`ux.usage.running`, learn-usage 04); the Evidence block never passes it. */
+/** The Duration figure's `dl` item. `running` puts the still-running word (`ux.usage.running`) in the slot; the
+ *  Evidence block never passes it. */
 export function DurationFigure({ duration, running = false }: { duration: UsageView["duration"]; running?: boolean }) {
   const { t } = useT();
   return (

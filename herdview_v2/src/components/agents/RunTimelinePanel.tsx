@@ -4,8 +4,6 @@
  * Run timeline for one subagent request (ticket 19; v1 `agents/evidence/RunTimeline.tsx`).
  * Lazy-reads `agents.timeline` cursor pages on open, builds the parent-child tree with
  * `ui/agents/evidence/timeline-model.ts`, and draws duration bars only when both startAt & endAt exist.
- * Under its head it mounts the context line (`TimelineContextLine`, learn-usage 04): the trace's own `usage` —
- * the running total while the request is in flight, the final one once it ended — through `usageView`.
  * Base: badge, button.
  */
 import { Badge } from "@tavrix/components/badge";
@@ -23,7 +21,6 @@ import {
   timelineOf,
   windowOf,
 } from "@/ui/agents/evidence/timeline-model";
-import { TimelineContextLine } from "@/ui/agents/evidence/TimelineContextLine.tsx";
 import { ListSkeleton } from "./ListSkeleton.tsx";
 
 const INDENT_PX = 14;
@@ -66,9 +63,6 @@ export function RunTimelinePanel({ workerId, requestId }: { workerId: string; re
 
   const state = timelineOf(traces, requestId, workerId);
   const win = windowOf(state.nodes);
-  // The trace's own usage for the context line (03-spec §6): the last page that carries one, as `timelineOf` reads
-  // `observedAt` (timeline-model.ts:121).
-  const traceUsage = traces.findLast((trace) => trace.requestId === requestId && trace.usage !== null)?.usage ?? null;
 
   const loadMore = async (): Promise<void> => {
     if (!state.next || loadingMore) return;
@@ -88,10 +82,6 @@ export function RunTimelinePanel({ workerId, requestId }: { workerId: string; re
 
   return (
     <section className="flex flex-col gap-2" data-testid={TESTID.agents.timeline} data-request={requestId}>
-      {!error && state.status !== "loading" && (
-        <TimelineContextLine usage={traceUsage} inFlight={state.inFlight} />
-      )}
-
       {error && (
         <div role="alert" className="flex flex-wrap items-center gap-2 text-xs text-(--aui-danger)">
           <span>{t("ux.evidence.timeline.readError")} ({error})</span>

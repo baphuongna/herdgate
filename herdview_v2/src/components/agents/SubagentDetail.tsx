@@ -24,12 +24,10 @@ import type { Subagent, SubagentMethod } from "@/lib/protocol/subagents";
 import { EvidencePanel } from "./EvidencePanel.tsx";
 import { HandoffsPanel } from "./HandoffsPanel.tsx";
 import { RunTimelinePanel } from "./RunTimelinePanel.tsx";
-import { RequestLine } from "@/ui/agents/RequestLine";
-import { UsageFold } from "@/ui/agents/usage/UsageFold.tsx";
 import { useWorkerReport } from "./useWorkerDetail.ts";
 import { WorkerResults } from "./WorkerResults.tsx";
 
-type Fold = "evidence" | "timeline" | "handoffs" | "results" | "usage";
+type Fold = "evidence" | "timeline" | "handoffs" | "results";
 type Act = (method: SubagentMethod, params: Record<string, unknown>) => Promise<unknown>;
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
@@ -73,14 +71,6 @@ function DetailFacts({ worker, outcome }: { worker: Subagent; outcome: Outcome }
     <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
       <dt className="text-(--aui-muted)">{t("agents5.detail.outcome")}</dt>
       <dd className="m-0" data-testid={TESTID.agents.subOutcome} data-lane={outcome.lane}>{outcomeWord(t, outcome, worker)}</dd>
-      {worker.request?.errorClass && (
-        <>
-          <dt className="text-(--aui-muted)">{t("agents5.detail.request")}</dt>
-          <dd className="m-0" data-testid={TESTID.agents.subRequest}>
-            <RequestLine errorClass={worker.request.errorClass} resetAt={worker.request.resetAt} />
-          </dd>
-        </>
-      )}
       {phase !== undefined && (
         <>
           <dt className="text-(--aui-muted)">{t("agents5.detail.outcomeOfRequest")}</dt>
@@ -194,7 +184,6 @@ function DetailFolds({ worker, workerIds, requestId, fold, setFold, canAct, onCh
             // the strip scroll with its first tabs off-screen.
             { value: "handoffs", label: t("ux.evidence.tabs.handoffs") },
             { value: "results", label: t("ux.evidence.tabs.results") },
-            { value: "usage", label: t("ux.usage.title") },
           ]}
         />
       </div>
@@ -204,9 +193,7 @@ function DetailFolds({ worker, workerIds, requestId, fold, setFold, canAct, onCh
           ? <RunTimelinePanel workerId={worker.id} requestId={requestId} />
           : fold === "results"
             ? <WorkerResults worker={worker} canAct={canAct} onChanged={onChanged} />
-            : fold === "usage"
-              ? <UsageFold workerId={worker.id} />
-              : <HandoffsPanel worker={worker} workerIds={workerIds} requestId={requestId} />}
+            : <HandoffsPanel worker={worker} workerIds={workerIds} requestId={requestId} />}
     </>
   );
 }
