@@ -609,6 +609,15 @@ test("pending-main: an untaken merge is on the board and reported to the owner o
   assert.doesNotMatch(boardText(afterBoard), /pending-main:/);
 });
 
+test("board: a member's kind comes from its worker record when no live worker holds it — a closed Claude Lead is not drawn as a Pi", async t => {
+  const w = await world(t);
+  // The Lead's worker record, closed; the controller passes no live worker for it, as for a Lead that is gone.
+  w.db.prepare("INSERT INTO workers (id, rev, body) VALUES (?, 0, ?)").run(w.lead, JSON.stringify({ id: w.lead, kind: "claude", status: "closed" }));
+  const board = await withGit(w.db, boardOf(w.db, { actor: { kind: "owner" } as any, team: "auth" }));
+  assert.deepEqual([board.teams[0].lead!.kind, board.teams[0].lead!.status], ["claude", null], "the kind is read, the status is not faked");
+  assert.match(boardText(board), /lead auth \(claude\) \?/);
+});
+
 test("pending-main: when main moves past an untaken pending merge, it is marked stale and asks to re-run merge-main instead of merge --ff-only", async t => {
   const w = await world(t);
   await readyToMerge(w);

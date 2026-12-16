@@ -31,6 +31,11 @@ function lastTurn(db, member) {
   return row ? { id: row.id, label: row.label ?? null, state: row.state, at: row.ended_at ?? row.started_at ?? null } : null;
 }
 const openTurn = (db, member) => db.prepare("SELECT started_at FROM turns WHERE member = ? AND state = 'open' ORDER BY seq DESC LIMIT 1").get(member)?.started_at ?? null;
+/** A member's kind: its live worker's, else the one its worker record keeps — a closed Claude Lead is still a Claude Lead. */
+function kindOf(db, member, worker) {
+  if (worker?.kind) return worker.kind;
+  return db.prepare("SELECT json_extract(body, '$.kind') AS kind FROM workers WHERE id = ?").get(member.member)?.kind ?? "pi";
+}
 
 function memberEntry(db, member, { workers, now }) {
   const worker = workers.get(member.member) ?? null;
@@ -41,7 +46,7 @@ function memberEntry(db, member, { workers, now }) {
       minutesLeft: q.deadline ? Math.round((q.deadline - now) / MINUTE) : null }));
   const working = openTurn(db, member.member);
   return {
-    member: member.member, name: nameOf(member), role: member.role, kind: worker?.kind ?? "pi", state: member.state,
+    member: member.member, name: nameOf(member), role: member.role, kind: kindOf(db, member, worker), state: member.state,
     status: worker?.status ?? null, since: working, paused: member.paused, scope: member.scope ?? [],
     task: task ? { task: task.task, state: task.state, branch: task.branch ?? null, gate: gate ? { ok: Boolean(gate.ok), at: gate.at ?? null, reasons: gate.reasons ?? [] } : null } : null,
     lastTurn: lastTurn(db, member.member), waiting,
