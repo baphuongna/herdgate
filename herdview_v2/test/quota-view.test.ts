@@ -17,7 +17,7 @@ const NOW = Date.UTC(2026, 11, 16, 4, 0, 0);
 const MINUTE = 60_000;
 const window = (id: string, label: string, usedPct: number | null, resetsAt: number | null) => ({ id, label, usedPct, resetsAt, windowSeconds: null });
 const account = (over: Partial<QuotaAccount> & Pick<QuotaAccount, "source" | "agent" | "account">): QuotaAccount => ({
-  plan: null, windows: [], status: "ok", why: null, retryAt: null, live: false, ...over,
+  plan: null, windows: [], status: "ok", why: null, retryAt: null, live: false, serving: false, ...over,
 });
 const CLAUDE = account({ source: "claude", agent: "claude", account: "bom***@mail", plan: "pro", live: true, windows: [window("five_hour", "5h", 80.8, NOW + 2 * 3_600_000), window("seven_day", "wk", 21, NOW + 2 * 86_400_000), window("month", "mo", 10, null)] });
 const CODEX = account({ source: "codex", agent: "codex", account: "plus***@mail", status: "rate-limited", retryAt: NOW + 25 * MINUTE });

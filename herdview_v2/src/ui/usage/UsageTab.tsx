@@ -56,7 +56,7 @@ export function UsageTab() {
             ))}
           </div>
         ) : (
-          <span data-testid={TESTID.usage.host}  className={`truncate min-w-0 ${VALUE}`}>
+          <span data-testid={TESTID.usage.host} title={label} className={`truncate min-w-0 ${VALUE}`}>
             {label}
           </span>
         )}

@@ -60,7 +60,8 @@ export function RightSidePanel({
   const workspaceId = terminal.workspaceId ?? "";
   const cwd = terminal.cwd ?? "";
 
-  const effectiveTab: RightSidebarTab = tab === "agent" && !agentAvailable ? "files" : tab;
+  // usage-quota 04: a pane with neither an agent nor a workspace falls back to Usage, the one tab it has.
+  const effectiveTab: RightSidebarTab = tab === "agent" && !agentAvailable ? (toolsAvailable ? "files" : "usage") : tab;
   const waiting = useWaitingCount();
   const gitChanged = useGitChangedCount(cwd, toolsAvailable);
 
@@ -157,6 +158,19 @@ export function RightSidePanel({
               </button>
             </>
           ) : null}
+          {/* usage-quota 04 (Q2): offered for every pane — a terminal pane wants it too. */}
+          <button
+            type="button"
+            role="tab"
+            aria-selected={effectiveTab === "usage"}
+            data-testid={TESTID.rightbar.tabUsage}
+            data-count=""
+            onClick={() => onSelectTab("usage")}
+            className={tabBtn(effectiveTab === "usage")}
+          >
+            {usageGlyph}
+            <span>{t("workbench.rightTab.usage")}</span>
+          </button>
         </div>
         <button
           type="button"

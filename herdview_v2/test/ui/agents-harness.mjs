@@ -138,13 +138,14 @@ export const quotaFixture = (now = QUOTA_T0, readAt = now - 2 * 60_000) => ({
 /** The fixture with an account `error` (a read that threw) instead of Antigravity's, for the fifth status. */
 export const withError = (quota) => ({ local: { ...quota.local, accounts: quota.local.accounts.map((one) => one.source === "antigravity" ? { ...one, status: "error", why: "http 502 from google" } : one) } });
 
-/** The Usage tab over a terminal pane (no agent, no workspace) and an agent pane beside it. */
-export const QUOTA_PANES = [
-  { address: "shell", name: "Shell", status: { state: "unknown" } },
-  { address: "t2", name: "Docs agent", status: { state: "working", app: "pi" } },
-];
+/** The Usage tab over a terminal pane: no agent status (state "unknown" is `isAgentPane`'s "not an agent"), no worker.
+ *  A suite turns the pane into an agent pane by setting `status` to an agent's state and reloading. */
+export const QUOTA_PANES = [{ address: "shell", name: "Shell", status: { state: "unknown" } }];
+/** What `session.snapshot.agents` says about the TUI panes; an entry makes its pane an agent pane (`isAgentPane`). */
+export const QUOTA_PANE_AGENTS = [];
+export const QUOTA_AGENT_AT = { pane_id: "start", agent: "pi", app: "pi", agent_status: "working", msg: "Working" };
 
-export async function agentsApp({ scope = "act", workers = [worker], review = REVIEW, releases = [releaseRecord], panes = PANES, usage = USAGE, quota = null } = {}) {
+export async function agentsApp({ scope = "act", workers = [worker], review = REVIEW, releases = [releaseRecord], panes = PANES, usage = USAGE, quota = null, paneAgents = null } = {}) {
   const tuiAnswer = { answer: null };
   const report = { ...REPORT, usage };
   let hcBackend;
@@ -166,7 +167,7 @@ export async function agentsApp({ scope = "act", workers = [worker], review = RE
         if (own !== undefined) return own;
         if (method === "usage.quota" && quota) return quota[params?.host] ?? quota.local;
         switch (method) {
-          case "session.snapshot": return { snapshot: { focused_pane_id: "start", panes: PANES_TUI, agents: [], workspaces: [{ workspace_id: "w", label: "Fixture" }], tabs: [{ workspace_id: "w", tab_id: "t", label: "Fixture" }] } };
+          case "session.snapshot": return { snapshot: { focused_pane_id: "start", panes: PANES_TUI, agents: paneAgents ?? [], workspaces: [{ workspace_id: "w", label: "Fixture" }], tabs: [{ workspace_id: "w", tab_id: "t", label: "Fixture" }] } };
           case "pane.read": return { text: "Output\r\n$ " };
           case "agents.list": return { online: true, workers };
           case "agents.report": return report;

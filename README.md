@@ -143,6 +143,11 @@ the credentials live and nothing but labels leaves the machine; after a 429 the 
 moves it). Exit 0 always. Tests stand in for the providers with a local HTTP server through
 `HERDGATE_QUOTA_URL_CLAUDE` / `_CODEX` / `_ZAI`; nothing here publishes or changes a pin.
 
+The same document is what the Workbench's **Usage** tab shows in herdview v2's right bar — one block per
+account (two bars, reset words, one line per status), read on the machine that holds the credentials at most
+once a minute while the tab is open; `Read again` forces a read. Spec:
+`docs/specs/2026-12-16-herdview-v2-usage-quota/`.
+
 ## Quickstart
 
 ```sh

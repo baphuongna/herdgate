@@ -1,14 +1,15 @@
 # 04 — The Usage tab in the right sidebar, per machine
 
-**Status:** needs-triage (becomes `ready-for-agent` when 03 closes). **Wave:** 3. **Blocked by:** 01, 03. **Blocks:** –.
+**Status:** ready-for-human — built 2026-12-16 (round 1 `4db9b78d`, round 2–3 on `hv-usage-quota-04`); the live
+check waits for the deploy. **Wave:** 3. **Blocked by:** 01, 03 (closed). **Blocks:** –.
 
 Spec: [02-spec §4–§6](../02-spec.md). Q1 (Pi, Claude, Codex first; Antigravity when known), Q2 (a tab of its
 own), Q5 (quiet reads).
 
 ## Build
 
-1. `src/lib/protocol/quota.ts`: `HostQuota` and the parser; an old server or an old remote herdgate →
-   `missing("usage quota")` in the document, drawn as one status line per known agent (S6).
+1. `src/lib/protocol/quota.ts`: `HostQuota` and the parser `toHostQuota` (an unknown shape → `null`, never an
+   empty list; `secrets` never copied); an old server → `AdapterError("quota_unavailable")` with words.
 2. `adapter/quota.ts`: the `usage.quota` RPC — the local read through `plugin/server/quota.mjs` (imported from
    the repo, not spawned) under a 30 s timeout, a 60 s cache per host; a remote host is refused in words
    (`AdapterError("quota_unavailable")`) until the read runs on that machine. Tests with an injected reader.
@@ -22,8 +23,9 @@ own), Q5 (quiet reads).
    read on open, ≤ 1 per host per 60 s while visible, `useClock(30 s)`, stop on close); the tab (host line with
    `Freshness` and a refresh button, host switcher when several hosts, one block per account: two bars by the
    kit meter item, further windows as lines, the status line). Kit first; new logic in the three directories.
-6. i18n EN + VI (`ux.usage.*`) in the same commit; testids once in `scripts/testids.ts`.
-7. Harness: `QUOTA_HOSTS` fixture and `usageQuotaApp({ quota })` with `stack.tui.answer` per page load; suite
+6. i18n EN + VI (`ux.quota.*` — `ux.usage.*` was taken) in the same commit; testids once in `scripts/testids.ts`.
+7. Harness: `quotaFixture()` / `QUOTA_PANES` / `QUOTA_PANE_AGENTS` and `agentsApp({ quota, paneAgents })` with
+   `stack.tui.answer` per page load; suite
    `usage-quota-firefox.mjs` in `test/ui/manifest.json`: tab from a terminal pane and from an agent pane; host
    switch; the five statuses in words; the reset tick; VI on screen; width measured at 1440 and at the panel's
    narrowest open desktop (S10), recorded in `tickets/04-shots/`.
@@ -39,3 +41,28 @@ own), Q5 (quiet reads).
   PASS; shingles 0; alive-keys within budget; `git checkout -- docs/` before the commit.
 - [ ] Learn-usage's `README.md` points here for the quota tab; `herdview_v2` docs mention the tab where the
   right sidebar is described.
+
+## Comments (2026-12-16, parent — built after two workers could not)
+
+- Round 1 by the parent after worker `49583401`'s reply came back as a loop of raw tool-call tokens (rejected,
+  retired): `4db9b78d`. The RPC is **`usage.quota`**, not `quota`: health counts a family by the part before the
+  dot and a dotless name folds into "other" (the frame-budget test `health-core` caught it: 22 ≠ 23 families).
+- Round 2–3 [Đ], worktree `/tmp/hv-quota-04`, suite `usage-quota-firefox.mjs` **pass** in 109 s:
+  - Host line `Local host · 127.0.0.1:…`; groups `Claude · Codex · Pi · Antigravity`; six accounts, statuses
+    `ok / rate-limited / ok / rate-limited / unknown-source / no-credential`; lines measured: "Rate limited by
+    OpenAI · retries 6:31 PM", "chiase has no quota read yet — no quota api", "No Antigravity login on this
+    machine."; error after an answer swap: "Not read: http 502 from google"; a refused read: "The usage read is
+    off: …" and no account drawn.
+  - Bars where drawn: track **264 px** at 1440, 1024 and 640 (the panel keeps 320 px); fill 213.3 px = 80.8 % of
+    the track; blocks **112 / 40 / 92 / 40 / 40 / 40 px** (≤ 120); nothing scrolls sideways.
+  - Reset words on the 30 s clock: "resets in 16s · 6:13 PM" → "resetting now" (15 s after the reset) → "reset
+    time passed". "read 2 min ago"; `Read again` → a second `usage.quota` with `force: true`, `host: "local"`.
+  - Terminal pane: no Agent tab, the panel starts closed, the header toggle opens it on Usage; agent pane (the
+    TUI pane runs Pi): Agent and Usage beside each other; each open reads once, nothing while away.
+  - VI: tab "Hạn mức", "dang chạy", "đã qua lúc đặt lại", "đặt lại sau 47h 58m · Thứ 6 18:22", status lines, "đọc 3
+    phút trước".
+- Not done / not verified: the **host switcher** is built (`hostChoices`, shown when the fleet has more than one
+  host) and unit-tested (`quota-view.test.ts`), not seen in a browser — the fake fleet has one host. The dock keeps
+  no tab across a reload (as for Agent/Files/Git). **Live numbers against `herdgate usage --json`**: at deploy.
+- Adapter: the browser names this machine `"local"`; the adapter maps it to the hostname (a test pins it) —
+  without that the live tab would have refused every read.

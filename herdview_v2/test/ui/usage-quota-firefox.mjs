@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 import { setTimeout as hold } from "node:timers/promises";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { firefox } from "./firefox.mjs";
-import { agentsApp, clickText, count, DESKTOP, id, QUOTA_PANES, quotaFixture, text, theme, waitFor, withError } from "./agents-harness.mjs";
+import { agentsApp, count, DESKTOP, id, QUOTA_AGENT_AT, QUOTA_PANE_AGENTS, QUOTA_PANES, quotaFixture, text, theme, waitFor, withError } from "./agents-harness.mjs";
 
 const U = TESTID.usage;
 const R = TESTID.rightbar;
@@ -22,12 +22,15 @@ const BLOCK_MAX_PX = 120;
 const say = (what) => console.log(JSON.stringify(what));
 
 const quota = quotaFixture();
-const stack = await agentsApp({ panes: QUOTA_PANES, quota });
+const stack = await agentsApp({ panes: QUOTA_PANES, quota, workers: [], paneAgents: QUOTA_PANE_AGENTS });
 const quotaCalls = () => stack.calls.filter((call) => call.backend === "tui" && call.method === "usage.quota");
 const browser = await firefox({ preset: "desktop" });
 
-/** Open the Usage tab from whatever pane is selected; the right bar must offer it. */
+/** Open the Usage tab from whatever pane is selected; the right bar must offer it. On a pane with neither an agent
+ *  nor a workspace the panel starts closed: the header's toggle opens it (on Usage, its one tab). */
 const openUsage = async (page) => {
+  await waitFor(page, id(TESTID.workbench.tabs), 20000);
+  if ((await count(page, id(R.tabUsage))) === 0) await page.click(id(TESTID.workbench.agentPanelToggle));
   await waitFor(page, id(R.tabUsage), 20000);
   await page.click(id(R.tabUsage));
   await waitFor(page, id(U.tab));
@@ -55,9 +58,14 @@ try {
     // ---- A. from a terminal pane at 1440: the tab opens, names the machine, draws six accounts in four groups
     await waitFor(page, id(TESTID.workbench.tabs), 20000);
     assert.equal(await count(page, id(R.tabAgent)), 0, "a terminal pane offers no Agent tab");
+    assert.equal(await count(page, id(U.tab)), 0, "Usage is not the panel's tab before it is chosen");
+    assert.equal(await count(page, id(TESTID.workbench.agentPanelToggle)), 1, "the header offers the toggle");
     await openUsage(page);
     await theme(page, "dark");
     await hold(300);
+    assert.equal(await count(page, id(R.tabAgent)), 0, "a terminal pane offers no Agent tab");
+    assert.equal(await count(page, id(R.tabFiles)), 1, "the Files tab is still there");
+    assert.equal(await page.eval((tab) => document.querySelector(tab)?.dataset.tab, id(TESTID.workbench.rightPanel)), "usage", "the panel is on Usage");
     const host = await text(page, id(U.host));
     assert.ok(host !== null && host.trim() !== "", `the host line names the machine (${JSON.stringify(host)})`);
     assert.equal(await count(page, id(U.hostSwitch)), 0, "one machine: no switcher");
@@ -73,7 +81,7 @@ try {
     assert.ok(statusLines.includes("no-credential: No Antigravity login on this machine."), JSON.stringify(statusLines));
     assert.ok(statusLines.includes("unknown-source: chiase has no quota read yet — no quota api"), JSON.stringify(statusLines));
     assert.equal(statusLines.filter((line) => line.startsWith("rate-limited: Rate limited by OpenAI · retries ")).length, 2, JSON.stringify(statusLines));
-    assert.equal(statusLines.length, 3, "ok says nothing: three status lines for six accounts");
+    assert.equal(statusLines.length, 4, "ok says nothing: four status lines for six accounts");
     const read = await text(page, id(U.read));
     assert.equal(read, "read 2 min ago", "the read line");
     say({ host, groups, statuses, statusLines, read });
@@ -102,15 +110,20 @@ try {
     assert.equal(calls[1].params.force, true, "the second read is forced past the minute's memory");
     assert.equal(calls[1].params.host, "local", "the read names the machine");
 
-    // ---- B. from an agent pane: the tab stays where it was; Agent takes it away; Usage brings it back without a new read
-    await clickText(page, "Docs agent", id(TESTID.workbench.tabs));
-    await waitFor(page, id(R.tabAgent), 10000);
-    await waitFor(page, id(U.tab), 5000);
+    // ---- B. from an agent pane (the TUI pane now runs Pi): the Usage tab is offered beside Agent; Agent takes it
+    // away, Usage brings it back; every open reads once (the minute's memory is the server's, S11)
+    QUOTA_PANE_AGENTS.push(QUOTA_AGENT_AT);
+    await page.navigate(`${stack.url}/w`);
+    await waitFor(page, id(R.tabAgent), 20000);
+    assert.ok((await text(page, id(R.tabUsage))) !== null, "an agent pane offers the Usage tab too");
+    await openUsage(page);
+    assert.equal(quotaCalls().length, 3, "the reopen after the reload read once");
     await page.click(id(R.tabAgent));
     await page.until((tab) => document.querySelector(tab) === null, "the Usage tab is gone behind Agent", 6000, id(U.tab));
     await page.click(id(R.tabUsage));
     await openUsage(page);
-    assert.equal(quotaCalls().length, 2, "the minute's memory answered: no new read");
+    assert.equal(quotaCalls().length, 4, "coming back reads once; nothing read while the tab was away");
+    QUOTA_PANE_AGENTS.length = 0;
 
     // ---- E. the fifth status: an answer swap makes Antigravity's line an error's
     stack.tui.answer = (method) => (method === "usage.quota" ? withError(quota).local : undefined);
@@ -147,7 +160,10 @@ try {
       say({ at: width, panel: m.panelWidth, ...bar });
       if (width === 640) writeFileSync(new URL("usage-quota-640-dark.png", SHOTS), await page.screenshot());
     }
-    assert.ok(widths[1].panel < widths[0].panel, "640 is narrower than 1024 (the panel shrank), so both were measured");
+    // The panel keeps its own width (280–460 px) whatever the window: the track at 640 is the track at 1440 — the
+    // bar is not truncated where it is drawn (pi-crew's bug was a bar narrower than its label).
+    for (const measured of widths) assert.ok(measured.panel >= 280, `${measured.at}: the panel keeps at least its minimum (${measured.panel})`);
+    assert.ok(Math.abs(widths[1].track - five.track) <= 1, `640: the track is the 1440 track (${widths[1].track} vs ${five.track})`);
 
     // ---- the reset tick: twenty seconds after the load the window resets; the 30 s tick says "resetting now" within
     // the minute before the reset, and "reset time passed" after it
@@ -166,8 +182,11 @@ try {
     }
 
     // ---- C. VI on screen: every line of the tab in Vietnamese after a reload with the language pref
-    await page.eval(() => localStorage.setItem("s8.lang", JSON.stringify("vi")));
+    await page.eval(() => localStorage.setItem("herdview.pref.s8.lang", JSON.stringify("vi")));
     await page.navigate(`${stack.url}/w`);
+    await waitFor(page, id(TESTID.workbench.tabs), 20000);
+    await hold(1000);
+    assert.equal(await page.eval(() => document.documentElement.lang), "vi", "the app booted in Vietnamese");
     await openUsage(page);
     const viTab = await text(page, id(R.tabUsage));
     const viClaude = await text(page, `${id(U.account)}[data-source="claude"]`);
