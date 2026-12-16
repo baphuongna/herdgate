@@ -1,7 +1,6 @@
 # 04 — The Usage tab in the right sidebar, per machine
 
-**Status:** ready-for-human — built 2026-12-16 (round 1 `4db9b78d`, round 2–3 on `hv-usage-quota-04`); the live
-check waits for the deploy. **Wave:** 3. **Blocked by:** 01, 03 (closed). **Blocks:** –.
+**Status:** done — built, merged (`4b5cba91`) and deployed 2026-12-16 (19:54); pushed `d75af118`. **Wave:** 3. **Blocked by:** 01, 03 (closed). **Blocks:** –.
 
 Spec: [02-spec §4–§6](../02-spec.md). Q1 (Pi, Claude, Codex first; Antigravity when known), Q2 (a tab of its
 own), Q5 (quiet reads).
@@ -69,6 +68,14 @@ own), Q5 (quiet reads).
     TUI pane runs Pi): Agent and Usage beside each other; each open reads once, nothing while away.
   - VI: tab "Hạn mức", "dang chạy", "đã qua lúc đặt lại", "đặt lại sau 47h 58m · Thứ 6 18:22", status lines, "đọc 3
     phút trước".
+- **Live at deploy (16/12 20:00, build `3ScCWyCv…`, shell `35ed2ab42176`)** [Đ]: the tab on 7475 reads
+  "Local host · 127.0.0.1:7475 · read just now", four groups, seven accounts. Same minute, tab vs
+  `herdgate usage --json`: codex 2 % / 0 % = 2 / 0; pi:zai time 4 % / tokens 40 % = 4 / 40. Claude **"Not read:
+  unauthorized"** in both (the credential, not the tab — the OAuth access token needs a `claude` login/refresh);
+  pi:openai-codex "Not read: timeout" in the tab, ok 36/37 a few seconds later in the CLI (the 8 s abort, transient;
+  the tab says so in words); Antigravity "Not read: verify-account" (the owner's browser check). The 7848 operator
+  window: same `.next`, both units restarted 19:54:00; its `/w` is behind the `__Host-` cookie curl cannot keep —
+  not probed in a browser.
 - Not done / not verified: the **host switcher** is built (`hostChoices`, shown when the fleet has more than one
   host) and unit-tested (`quota-view.test.ts`), not seen in a browser — the fake fleet has one host. The dock keeps
   no tab across a reload (as for Agent/Files/Git). **Live numbers against `herdgate usage --json`**: at deploy.
