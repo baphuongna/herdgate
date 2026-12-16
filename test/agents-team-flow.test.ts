@@ -335,6 +335,14 @@ test("the workstream gate runs the tests once per merged tree and command: merge
   commitFile(w.main, "docs/other.txt", "x\n");
   assert.equal((await workstreamGate(w.db, w.state, { lead: w.lead, evidence: ["src/auth/ok.txt"] })).ok, true);
   assert.equal(count(), before + 2);
+  // int taken into main by the owner: merge-main only records it, with no test run.
+  const held = await mergeMain(w.db, w.state, { lead: w.lead, evidence: ["src/auth/ok.txt"], holder: "h" });
+  assert.equal(count(), before + 2, "the merge into main was gated already");
+  ok(w.main, "merge", "-q", "--ff-only", held.commit);
+  commitFile(w.main, "docs/later.txt", "later\n"); // main moves on after (as it did on real panes)
+  const recorded = await mergeMain(w.db, w.state, { lead: w.lead, evidence: ["src/auth/ok.txt"], holder: "h" });
+  assert.deepEqual([recorded.ok, recorded.kind], [true, "noop"]);
+  assert.equal(count(), before + 2, "nothing to test when int is in main already");
 });
 
 test("merge-main with policy ff-if-clean: a clean production tree is fast-forwarded in place; a dirty one is not", async t => {
