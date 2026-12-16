@@ -15,9 +15,11 @@ export function herdrChildEnv(env = process.env, extra = {}) {
 }
 
 // The Windows publisher has no console; a background Herdr CLI child must not
-// allocate a visible one on each snapshot tick.
-export function runHerdr(bin, args, options) {
-  return execFileAsync(bin, args, { ...options, windowsHide: true });
+// allocate a visible one on each snapshot tick. Any Herdr CLI call may start the server when none runs, and the
+// server keeps the caller's environment for every pane: without the scrub, HERDGATE_PUBLISHER_CHILD=1 reached
+// every shell, and `herdgate … serve` typed there became a publisher loop that never exits (2026-12-16).
+export function runHerdr(bin, args, options = {}) {
+  return execFileAsync(bin, args, { ...options, env: options.env ?? herdrChildEnv(), windowsHide: true });
 }
 
 /** A hard upper bound for any single awaited step in a publish chain. The

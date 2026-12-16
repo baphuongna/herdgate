@@ -152,3 +152,27 @@ test("openTerminal scrubs the Herdr terminal controller's environment", async ()
     restoreEnv();
   }
 });
+
+test("runHerdr hands Herdr the scrubbed environment: a CLI call that starts the server must not seed every pane with the publisher's", { skip: process.platform === "win32" }, async () => {
+  const { mkdtempSync, rmSync, writeFileSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { runHerdr } = await import("../plugin/server/common.mjs");
+  const dir = mkdtempSync(join(tmpdir(), "hg-runherdr-"));
+  const bin = join(dir, "herdr");
+  writeFileSync(bin, "#!/bin/sh\nenv\n", { mode: 0o700 });
+  const saved = { ...process.env };
+  try {
+    Object.assign(process.env, publisherContext, sessionEnv);
+    const { stdout } = await runHerdr(bin, ["api", "snapshot"], { timeout: 5_000 });
+    const names = stdout.split("\n").map(line => line.split("=", 1)[0]);
+    for (const name of Object.keys(publisherContext)) assert.ok(!names.includes(name), `${name} reaches Herdr`);
+    assert.match(stdout, /^HERDR_SOCKET_PATH=\/test\/herdr\.sock$/m, "the session's socket is kept");
+    const explicit = await runHerdr(bin, [], { timeout: 5_000, env: { PATH: "/usr/bin:/bin", KEEP_ME: "1" } });
+    assert.match(explicit.stdout, /^KEEP_ME=1$/m, "an explicit env is the caller's choice");
+  } finally {
+    for (const name of Object.keys(process.env)) if (!(name in saved)) delete process.env[name];
+    Object.assign(process.env, saved);
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

@@ -4,6 +4,8 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+// Spawned as from a clean shell: a Herdr pane may carry the publisher's variables (HERDGATE_PUBLISHER_CHILD), which turn `serve` into a loop.
+import { herdrChildEnv } from "../plugin/server/common.mjs";
 import test from "node:test";
 import { WebSocketServer } from "ws";
 
@@ -93,7 +95,7 @@ async function forceStop(dir: string) {
 }
 
 const serveHook = (dir: string, env: Record<string, string> = {}) => spawn(NODE, [INDEX.pathname, "serve"], {
-  env: { ...process.env, HERDR_PLUGIN_CONFIG_DIR: dir, HERDR_PLUGIN_STATE_DIR: dir, ...env },
+  env: { ...herdrChildEnv(process.env), HERDR_PLUGIN_CONFIG_DIR: dir, HERDR_PLUGIN_STATE_DIR: dir, ...env },
   stdio: "ignore",
 });
 
@@ -139,7 +141,7 @@ test("serve babysits the publisher: crash log, respawn after SIGKILL, clean stop
 
     // M3: stop drains everything — both pidfiles gone, nothing reconnects.
     const stop = spawn(NODE, [INDEX.pathname, "stop"], {
-      env: { ...process.env, HERDR_PLUGIN_CONFIG_DIR: dir, HERDR_PLUGIN_STATE_DIR: dir },
+      env: { ...herdrChildEnv(process.env), HERDR_PLUGIN_CONFIG_DIR: dir, HERDR_PLUGIN_STATE_DIR: dir },
       stdio: "ignore",
     });
     await new Promise((r) => stop.once("exit", r));
@@ -216,7 +218,7 @@ test("a publisher started by an older version is adopted, not duplicated", async
   try {
     // The pre-watchdog world: serve spawned the child itself and wrote the pid.
     const legacy = spawn(NODE, [INDEX.pathname, "serve"], {
-      env: { ...process.env, HERDR_PLUGIN_CONFIG_DIR: dir, HERDR_PLUGIN_STATE_DIR: dir, HERDGATE_PUBLISHER_CHILD: "1" },
+      env: { ...herdrChildEnv(process.env), HERDR_PLUGIN_CONFIG_DIR: dir, HERDR_PLUGIN_STATE_DIR: dir, HERDGATE_PUBLISHER_CHILD: "1" },
       stdio: "ignore",
     });
     const legacyPid = await waitFor("legacy publisher hello", 15_000, () =>

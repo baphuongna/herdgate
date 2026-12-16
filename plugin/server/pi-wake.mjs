@@ -11,6 +11,7 @@ import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, wri
 import { dirname, join } from 'node:path';
 import { readSpawns } from './spawn-registry.mjs';
 import { findReceipt } from './pi-receipts.mjs';
+import { herdrChildEnv } from './common.mjs';
 
 const note = (line) => console.error(`herdgate pi-wake: ${line}`);
 
@@ -313,7 +314,8 @@ export function watchSpawnDeaths({ spawnBase, run, listPanes, agentState, agentP
 export function herdrRunner() {
   const bin = process.env.HERDR_BIN_PATH ?? 'herdr';
   return (...args) => {
-    const out = execFileSync(bin, args, { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024, windowsHide: true });
+    // The scrubbed environment: this call may start Herdr's server, which hands its env to every pane (common.mjs).
+    const out = execFileSync(bin, args, { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024, windowsHide: true, env: herdrChildEnv() });
     try { return JSON.parse(out); } catch { return { raw: out }; }
   };
 }

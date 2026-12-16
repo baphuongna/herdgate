@@ -5,6 +5,8 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+// Spawned as from a clean shell: a Herdr pane may carry the publisher's variables (HERDGATE_PUBLISHER_CHILD), which turn `serve` into a loop.
+import { herdrChildEnv } from "../plugin/server/common.mjs";
 import test from "node:test";
 import { WebSocketServer } from "ws";
 
@@ -97,7 +99,7 @@ test("c24 T2: supervisor + publisher start from a path containing a space", asyn
   const logTail = () => { try { return readFileSync(logPath, "utf8").slice(-400); } catch { return "(no publisher.log yet)"; } };
   try {
     const hook = spawn(NODE, [join(serverDir, "index.mjs"), "serve"], {
-      env: { ...process.env, HERDR_PLUGIN_CONFIG_DIR: cfgDir, HERDR_PLUGIN_STATE_DIR: stateDir, HERDGATE_WATCHDOG_POLL_MS: "250" },
+      env: { ...herdrChildEnv(process.env), HERDR_PLUGIN_CONFIG_DIR: cfgDir, HERDR_PLUGIN_STATE_DIR: stateDir, HERDGATE_WATCHDOG_POLL_MS: "250" },
       stdio: "ignore",
     });
     await new Promise((r) => hook.once("exit", r));
