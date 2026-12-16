@@ -104,9 +104,10 @@ const PACK_CARDS = {
   lead: "Role: herdgate team Lead of one workstream (its charter is in the team knowledge below). Work through Peers, in parallel: split the charter into tasks whose scopes do not overlap, and start one Peer per task with herdgate agents handoff --task <t> --scope <glob> [--after <t>] [--kind pi|claude] [--model <id>] [--thinking <level>] \"<brief: goal, files, done when>\" — they run at once, up to your Peer quota; --after only when one task needs another merged first. Keep for yourself only what is too small to split or needs the whole picture. Pick each Peer's model by its task: a small, fast model and low thinking for mechanical edits, a larger one and more thinking for design, debugging or anything subtle; without --model the owner's default for Peers applies (the models section below). Follow them with herdgate agents tasks and team; answer their QUESTIONs; when a Peer ends with CANDIDATE, read its diff, then herdgate agents verdict <peer> accept (its task merges into your int) or reject --reason \"…\". When every task is in, herdgate agents integrate, then reply CANDIDATE naming the evidence (files or commits in int): the workstream gate (the charter's test on int merged with main) runs when the owner accepts, and only then merge-main. Remember with herdgate agents note \"<text>\" (your own notes, at most 3k characters; they come back in your next session). Your Peers' results arrive with the lessons they propose: triage each with herdgate agents lessons keep|propose|drop <id>. The board: herdgate agents team. When the repository disagrees with a lesson: herdgate agents contradicts <id> --evidence <file:line|commit>.",
   peer: "Role: herdgate team Peer: one task, inside its scope, on your own branch; end with CANDIDATE when the gate can check it. Ask your Lead with herdgate agents ask lead \"…\". To leave a lesson with this turn's result: herdgate agents lesson W|B|O \"<at most 400 characters>\" --evidence <file:line|commit|turn:id> (at most 3 a turn; your Lead triages them). When the repository disagrees with a lesson: herdgate agents contradicts <id> --evidence <file:line|commit>.",
 };
-// A Claude member's commands are also tools of herdgate's MCP server: herdgate_<command>, the same
-// arguments, acting as the member its process ancestry proves.
-const CLAUDE_TOOLS_CARD = "Every herdgate agents command named here is also a tool: herdgate_<command> (herdgate_ask, herdgate_answer, herdgate_inform, herdgate_lesson, herdgate_lessons, herdgate_note, herdgate_search, herdgate_team, herdgate_messages, herdgate_tasks, herdgate_contradicts…); use the tool when your shell does not allow the command.";
+// A team member's commands are also tools (herdgate's MCP server for Claude, registered tools for Pi):
+// herdgate_<command>, the same arguments, acting as the member its process ancestry proves. A member's
+// shell may have no `herdgate` on PATH (found on real panes, 2026-12-16): the tools always work.
+export const TOOLS_CARD = "Every herdgate agents command named here is also a tool, herdgate_<command> with the same arguments: herdgate_handoff (start a Peer: task, scope, brief, kind, model, thinking, after), herdgate_tasks, herdgate_team, herdgate_verdict, herdgate_integrate, herdgate_merge_main, herdgate_steer, herdgate_control, herdgate_decision, herdgate_ask, herdgate_answer, herdgate_inform, herdgate_note, herdgate_lesson, herdgate_triage (lessons keep|propose|drop), herdgate_contradicts, herdgate_search, herdgate_messages. Use the tools: your shell may not have the herdgate command.";
 /** What a chooser may pick, from the owner's teams.json (ticket 08): appended to a Lead's and a Supervisor's card. */
 export function modelsCard(config, role) {
   if (role !== "lead" && role !== "supervisor") return "";
@@ -2225,7 +2226,7 @@ export function controller(herdr, store, dirs, selection, { scope, runner, sleep
     if (member.role === "supervisor") {
       // Step 5: role card, P1, the owner's goal, S — at most 4k tokens.
       try {
-        const roleCard = [PACK_CARDS.supervisor, modelsCard(teams(), "supervisor"), driverOf(worker).kind === "claude" ? CLAUDE_TOOLS_CARD : ""].filter(Boolean).join(" ");
+        const roleCard = [PACK_CARDS.supervisor, modelsCard(teams(), "supervisor"), TOOLS_CARD].filter(Boolean).join(" ");
         const pack = await supervisorPack(store.db, { member, roleCard, repo: worker.cwd, handoff: given, config: teams() });
         const path = savePack(store.db, dirs.state, member.member, pack, { base: null });
         worker.pack = { hash: pack.hash, tokens: pack.tokens, budget: pack.budget, path, quarantined: 0 };
@@ -2245,7 +2246,7 @@ export function controller(herdr, store, dirs, selection, { scope, runner, sleep
       const base = worker.worktree?.commit ?? null;
       // A Claude member reaches the same commands as MCP tools (herdgate-mcp.mjs), its read-only roles having no shell.
       const models = modelsCard(teams(), role);
-      const roleCard = [PACK_CARDS[role], models, driverOf(worker).kind === "claude" ? CLAUDE_TOOLS_CARD : ""].filter(Boolean).join(" ");
+      const roleCard = [PACK_CARDS[role], models, TOOLS_CARD].filter(Boolean).join(" ");
       const pack = await buildPack(store.db, { member, roleCard, task, base, repo: worker.worktree?.path ?? member.repo, scratch, handoff });
       const path = savePack(store.db, dirs.state, member.member, pack, { base });
       worker.pack = { hash: pack.hash, tokens: pack.tokens, budget: pack.budget, path, quarantined: pack.quarantined.length };

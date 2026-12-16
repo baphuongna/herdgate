@@ -17,6 +17,7 @@ import { herdCommand, isHerd, words } from "../plugin/agents/server/herd.mjs";
 import { openTeamContext, ownerCommand } from "../plugin/agents/server/team-context.mjs";
 import { promptHook, pretoolHook } from "../plugin/agents/server/claude-hook.mjs";
 import { callTool, invalid, READ_TOOLS, serve, TOOLS } from "../plugin/agents/server/herdgate-mcp.mjs";
+import { TOOLS_CARD } from "../plugin/agents/server/control.mjs";
 import { contextFile } from "../plugin/agents/server/claude-member.mjs";
 
 type Json = Record<string, any>;
@@ -214,6 +215,32 @@ test("MCP tools map onto team commands; no tool takes an identity, unknown argum
   const asked = await callTool("herdgate_ask", { to: "owner", question: "ship it?", no_wait: true }, { ...ctx, waitMs: 0 });
   assert.equal(asked.ok, true, asked.text);
   assert.equal((await callTool("herdgate_nope", {}, ctx)).ok, false);
+});
+
+test("herdgate_handoff: a Lead starts a Peer on a task through the tool, with its scope, model and thinking; no one else does", async t => {
+  // Found on real panes (2026-12-16): a Claude Lead had no herdgate on PATH and no tool to start a Peer,
+  // so it did the whole charter itself.
+  const w = world(t);
+  const starts: Json[] = [];
+  const control = { start: async (mode: string, brief: string, options: Json) => { starts.push({ mode, brief, options }); return { ok: true, workers: [{ id: "peer-0001-aaaa", status: "running" }] }; } };
+  const ctx = { ...(await w.open(LEAD)), control };
+  const started = await callTool("herdgate_handoff", { task: "adr-1", scope: ["docs/adr/0001-*.md"], brief: "write ADR 1", kind: "claude", model: "anthropic/claude-haiku-5-5", thinking: "low" }, ctx);
+  assert.equal(started.ok, true, started.text);
+  assert.match(started.text, /peer-000/);
+  assert.equal(starts.length, 1);
+  const [{ mode, brief, options }] = starts;
+  assert.equal(mode, "handoff");
+  assert.equal(brief, "write ADR 1");
+  assert.deepEqual([options.team.task, options.team.scope, options.team.lead.id, options.kind, options.model, options.thinking], ["adr-1", ["docs/adr/0001-*.md"], "l1", "claude", "anthropic/claude-haiku-5-5", "low"]);
+  // The owner's process is no Lead: refused, nothing started.
+  const owner = await callTool("herdgate_handoff", { task: "x", scope: ["a/**"], brief: "b" }, { ...(await w.open(OWNER_PID)), control });
+  assert.equal(owner.ok, false);
+  assert.equal(starts.length, 1);
+  assert.match(invalid(TOOLS.herdgate_handoff, { task: "x", brief: "b" })!, /missing scope/);
+  // The Supervisor's herdgate_lead carries the model it chose for the Lead.
+  assert.deepEqual(TOOLS.herdgate_lead.run({ name: "w", model: "m", thinking: "high" })[2], { name: "w", model: "m", thinking: "high" });
+  // Every tool the members' card names exists: a card naming a missing tool is how the Lead got stuck.
+  for (const name of TOOLS_CARD.match(/herdgate_[a-z_]+/g)!.filter(n => n !== "herdgate_")) assert.ok(Object.hasOwn(TOOLS, name), name);
 });
 
 test("the MCP server speaks JSON-RPC over stdio: initialize, tools/list, tools/call, errors", async t => {

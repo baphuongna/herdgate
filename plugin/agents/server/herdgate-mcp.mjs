@@ -7,7 +7,7 @@
 // The same table serves Pi's `registerTool` entries (pi-inbox.mjs).
 import { createInterface } from "node:readline";
 import { pathToFileURL } from "node:url";
-import { isTeamVerdict, teamCommand } from "./team-cli.mjs";
+import { isTeamVerdict, teamCommand, teamStart } from "./team-cli.mjs";
 import { loadTeams } from "./teams-config.mjs";
 
 const str = description => ({ type: "string", description });
@@ -46,6 +46,14 @@ export const TOOLS = {
   herdgate_verdict: { description: "Your verdict on your own Peer's CANDIDATE: accept merges it into int and retires it; reject sends it back.",
     inputSchema: obj({ member: str("The Peer"), decision: { type: "string", enum: ["accept", "reject"] }, reason: str("Why (needed to reject)"), override: str("Why the gate is overridden") }, ["member", "decision"]),
     run: a => ["verdict", [a.member, a.decision], { ...(a.reason ? { reason: a.reason } : {}), ...(a.override ? { override: a.override } : {}) }] },
+  // A Lead's Peer (03 §4.2): the same start as `herdgate agents handoff --task …`, which a member's shell may not have.
+  herdgate_handoff: { description: "(a Lead) Start a Peer on one task of your charter: its own branch from int, a scope inside your charter's not overlapping another live task. Peers run in parallel up to your quota; --after holds one until those tasks are merged.",
+    inputSchema: obj({ task: str("The task name: lowercase letters, digits and dashes"), scope: { type: "array", items: { type: "string" }, description: "Globs the Peer may change" },
+      brief: str("Goal, files, done when"), after: { type: "array", items: { type: "string" }, description: "Tasks merged into int first" },
+      contracts: { type: "array", items: { type: "string" }, description: "Paths whose interface the Peer must not change" },
+      kind: { type: "string", enum: ["pi", "claude"] }, model: str("A model id within the owner's models"), thinking: str("A thinking level within the owner's max") }, ["task", "scope", "brief"]),
+    start: a => ["handoff", String(a.brief), { task: a.task, scope: [a.scope].flat().map(String), ...(a.after ? { after: [a.after].flat().map(String) } : {}),
+      ...(a.contracts ? { contracts: [a.contracts].flat().map(String) } : {}), ...(a.kind ? { kind: a.kind } : {}), ...(a.model ? { model: a.model } : {}), ...(a.thinking ? { thinking: a.thinking } : {}) }] },
   herdgate_integrate: { description: "Merge your work branch into your int branch.", inputSchema: obj({}), run: () => ["integrate", [], {}] },
   herdgate_merge_main: { description: "After the owner accepts the workstream, merge int into main.",
     inputSchema: obj({ evidence: { type: "array", items: { type: "string" }, description: "Files or commits proving done_when" } }, ["evidence"]),
@@ -67,8 +75,9 @@ export const TOOLS = {
     inputSchema: obj({ name: str("The workstream (team) name: lowercase letters, digits and dashes"), text: str("The charter text") }, ["name", "text"]),
     run: a => ["charter", [a.text], { name: a.name }] },
   herdgate_lead: { description: "(the Supervisor) Start the Lead of a chartered workstream. Reported to the owner; past your quota it waits for the owner's approval and is not created meanwhile.",
-    inputSchema: obj({ name: str("The workstream name (its charter's)"), charter: str("The charter ID, to make the request idempotent"), brief: str("Its first brief (optional)"), kind: { type: "string", enum: ["pi", "claude"] } }, ["name"]),
-    run: a => ["lead", a.brief ? [a.brief] : [], { name: a.name, ...(a.charter ? { charter: a.charter } : {}), ...(a.kind ? { kind: a.kind } : {}) }] },
+    inputSchema: obj({ name: str("The workstream name (its charter's)"), charter: str("The charter ID, to make the request idempotent"), brief: str("Its first brief (optional)"), kind: { type: "string", enum: ["pi", "claude"] },
+      model: str("A model id within the owner's models"), thinking: str("A thinking level within the owner's max") }, ["name"]),
+    run: a => ["lead", a.brief ? [a.brief] : [], { name: a.name, ...(a.charter ? { charter: a.charter } : {}), ...(a.kind ? { kind: a.kind } : {}), ...(a.model ? { model: a.model } : {}), ...(a.thinking ? { thinking: a.thinking } : {}) }] },
   herdgate_lessons_merge: { description: "(the Supervisor) Merge proposed lessons into one (keep, then those to drop); with no IDs, drop exact duplicates. Approving a lesson stays the owner's.",
     inputSchema: obj({ keep: str("The lesson kept (ID prefix)"), drop: { type: "array", items: { type: "string" }, description: "Lessons merged into it" } }),
     run: a => ["lessons", ["merge", ...(a.keep ? [a.keep, ...[a.drop ?? []].flat().map(String)] : [])], {}] },
@@ -98,11 +107,29 @@ export async function callTool(name, args = {}, ctx) {
   if (!tool) return { ok: false, text: `Unknown tool ${name}` };
   const why = invalid(tool, args ?? {});
   if (why) return { ok: false, text: `${name}: ${why}` };
+  if (tool.start) return startPeer(tool.start(args), ctx);
   const [command, positionals, options] = tool.run(args ?? {});
   if (command === "verdict" && !isTeamVerdict(ctx.db, ctx.actor, loadTeams(ctx.db, ctx.state).config, positionals)) return { ok: false, text: "verdict: not a member of your team, or teams are off" };
   const result = await teamCommand(command, positionals, options, ctx);
   const text = command === "team" && result.board ? `${result.output ?? ""}` : String(result.output ?? "");
   return { ok: result.ok !== false, text, result };
+}
+
+/** A Lead's Peer, started as `herdgate agents handoff --task …` starts it: teamStart decides who may (depth, quota). */
+async function startPeer([mode, brief, { task, scope, after, contracts, kind, model, thinking }], ctx) {
+  let team;
+  try { team = teamStart(ctx.actor, loadTeams(ctx.db, ctx.state).config, { scope, contracts: contracts ?? [], task, after }); }
+  catch (error) { return { ok: false, text: error.message }; }
+  if (!team) return { ok: false, text: "Refused: only a Lead starts a Peer, with teams on" };
+  if (!ctx.control) return { ok: false, text: "herdgate_handoff needs a Herdr session" };
+  try {
+    const result = await ctx.control.start(mode, brief, { team, ...(kind ? { kind } : {}), model, thinking });
+    if (result.waiting) return { ok: true, text: `task ${result.task} waits until ${result.after.join(", ")} ${result.after.length === 1 ? "is" : "are"} merged into int; its Peer starts then`, result };
+    const workers = result.workers ?? [];
+    const failed = workers.filter(w => w.status === "launch_failed" || w.status === "launch_uncertain");
+    const ok = result.ok !== false && workers.length > failed.length;
+    return { ok, text: ok ? `Peer for task ${task} started: ${workers.map(w => `${w.id.slice(0, 8)} ${w.status ?? ""}`.trim()).join(", ")}` : `Peer for task ${task} did not start${failed[0]?.error ? `: ${failed[0].error}` : ""}`, result };
+  } catch (error) { return { ok: false, text: error.message }; }
 }
 
 const PROTOCOL = "2025-06-18";
