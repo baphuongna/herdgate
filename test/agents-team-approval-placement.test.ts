@@ -45,7 +45,7 @@ test("an approved lead opens in the requester's pane, whoever confirms it from w
   const done = await teamCommand("approve", [asked.approval], {}, { db: w.db, state: w.state, actor: owner, control: w.make(null) });
   assert.equal(done.ok, true, done.output);
   assert.equal(getApproval(w.db, asked.approval)?.state, "executed");
-  assert.deepEqual(w.started, [{ at: pane, name: "docs", options: { kind: "pi", model: undefined, thinking: undefined, charter: undefined } }]);
+  assert.deepEqual(w.started, [{ at: pane, name: "docs", options: { kind: "pi", model: undefined, thinking: undefined, charter: undefined, chooser: "owner" } }]);
 });
 
 test("a typed --placement is not an option: only code pins it", async t => {

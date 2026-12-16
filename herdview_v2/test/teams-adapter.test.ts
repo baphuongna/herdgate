@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { createTeams, type TeamModules } from "../adapter/teams.ts";
-import { readTeamActResult, readTeamBoard, readTeamCode, readTeamInbox, readTeamThread } from "../src/lib/protocol/teams.ts";
+import { readTeamActResult, readTeamBoard, readTeamCode, readTeamInbox, readTeamSettings, readTeamThread } from "../src/lib/protocol/teams.ts";
 
 type Json = Record<string, any>;
 const P = "../../plugin/agents/server/";
@@ -18,7 +18,7 @@ const [state, tables, config, team, cli, memory, bus, context] = await Promise.a
 const LEAD = "aaaaaaaa-1111-4111-8111-111111111111";
 const PEER = "bbbbbbbb-2222-4222-8222-222222222222";
 
-function fixture(caller: Json = { kind: "owner" }) {
+function fixture(caller: Json = { kind: "owner" }, extra: { slowApproveMs?: number; answerWithin?: number } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "hv-teams-"));
   const store = new state.Store(state.databasePath(dir));
   const db = store.db;
@@ -34,16 +34,19 @@ function fixture(caller: Json = { kind: "owner" }) {
     Store: state.Store as TeamModules["Store"],
     databasePath: state.databasePath,
     controller: () => ({ team: { statuses: () => new Map() } }),
-    teamCommand: cli.teamCommand,
+    // A confirmation that takes a while, as a workstream gate does (it runs the charter's tests).
+    teamCommand: extra.slowApproveMs
+      ? async (command: string, ...rest: unknown[]) => { const out = await (cli.teamCommand as (...a: unknown[]) => unknown)(command, ...rest); if (command === "approve") await new Promise((r) => setTimeout(r, extra.slowApproveMs)); return out; }
+      : cli.teamCommand,
     actorOf: team.actorOf,
     callerOf: () => caller,
     getApproval: tables.getApproval, getMember: tables.getMember, membersOf: tables.membersOf, decodeMessage: tables.decodeMessage,
-    turnsOf: tables.turnsOf, findLesson: tables.findLesson, lessonHash: memory.lessonHash,
+    turnsOf: tables.turnsOf, findLesson: tables.findLesson, lessonHash: memory.lessonHash, driven: config.DRIVEN,
     // The same injected identity as `callerOf`: this test process's ancestry is read as a root with no agent, the owner's.
     ownerCommand: (command: string, argv: string[], options: Json) => context.ownerCommand(command, argv, { ...options, readStat: () => ({ pid: 1, ppid: 0, comm: "init", start: 0 }) }),
   };
   const open = () => new state.Store(state.databasePath(dir));
-  return { dir, open, api: createTeams({ socketPath: "/tmp/sock", load: async () => modules }), cleanup: () => rmSync(dir, { recursive: true, force: true }) };
+  return { dir, open, api: createTeams({ socketPath: "/tmp/sock", load: async () => modules, answerWithin: extra.answerWithin }), cleanup: () => rmSync(dir, { recursive: true, force: true }) };
 }
 
 test("team.board is the plugin's board v1, whitelisted, each member joined with its Herdr pane", async (t) => {
@@ -212,4 +215,66 @@ test("bad parameters stop at the server edge", async (t) => {
   ] as const) {
     await assert.rejects(f.api.call(method, params), (error: Json) => error.code === "invalid_params", `${method} ${JSON.stringify(params)}`);
   }
+});
+
+
+test("team.settings and kinds (ticket 08 C): every kind with its driver; the owner's click switches one, as a confirmed config set", async (t) => {
+  const f = fixture();
+  t.after(f.cleanup);
+  const before = readTeamSettings(await f.api.call("team.settings", {}));
+  assert.equal(before.owner, true);
+  assert.deepEqual(before.kinds.map((k) => [k.kind, k.driver, k.enabled]), [["pi", true, true], ["claude", true, true], ["codex", false, false], ["opencode", false, false], ["agy", false, false]]);
+  const off = readTeamActResult(await f.api.call("team.act", { action: "kinds", kinds: ["pi"] }));
+  assert.equal(off.ok, true, off.output);
+  const after = readTeamSettings(await f.api.call("team.settings", {}));
+  assert.deepEqual(after.kinds.filter((k) => k.enabled).map((k) => k.kind), ["pi"]);
+  const store = f.open();
+  assert.deepEqual(config.loadTeams(store.db, f.dir).config.kinds, ["pi"], "the approved teams.json changed");
+  store.close();
+  const undriven = readTeamActResult(await f.api.call("team.act", { action: "kinds", kinds: ["pi", "agy"] }));
+  assert.equal(undriven.ok, false);
+  assert.match(undriven.output, /agy has no herdgate driver yet/);
+  await assert.rejects(() => f.api.call("team.act", { action: "kinds", kinds: ["gemini"] }), /kinds must be a list of/);
+});
+
+test("team.settings from an agent pane's server shows nothing, and its kinds click only queues", async (t) => {
+  const f = fixture({ kind: "member", member: LEAD });
+  t.after(f.cleanup);
+  assert.equal(readTeamSettings(await f.api.call("team.settings", {})).owner, false);
+  const queued = readTeamActResult(await f.api.call("team.act", { action: "kinds", kinds: ["pi"] }));
+  const store = f.open();
+  assert.deepEqual(config.loadTeams(store.db, f.dir).config.kinds, ["pi", "claude"], "nothing changed: " + queued.output);
+  store.close();
+});
+
+test("a confirmation that runs long is answered as running, the board keeps answering, and Needs you shows how it ended", async (t) => {
+  const f = fixture({ kind: "owner" }, { slowApproveMs: 600, answerWithin: 50 });
+  t.after(f.cleanup);
+  const store = f.open();
+  // An action that fails when it runs, as a workstream gate refusing does.
+  const id = tables.requestApproval(store.db, { action: { command: "verdict", args: ["nobody", "accept"], options: {} }, requestedBy: "owner" });
+  const hash = tables.getApproval(store.db, id).actionHash;
+  store.close();
+  const started = Date.now();
+  const answered = readTeamActResult(await f.api.call("team.act", { action: "approve", id, hash }));
+  assert.equal(answered.ok, true);
+  assert.equal(answered.state, "running");
+  assert.match(answered.output, /running/);
+  assert.ok(Date.now() - started < 500, "answered before the confirmation ended");
+  const board = readTeamBoard(await f.api.call("team.board", {}));
+  assert.ok(Date.now() - started < 500, "a read does not wait for the running confirmation");
+  assert.equal(board.on, true);
+  // Confirmed but not ended yet (no result row): running.
+  const other = f.open();
+  const live = tables.requestApproval(other.db, { action: { command: "config", args: ["set", "quotas.peers_per_lead", "5"], options: {} }, requestedBy: "owner" });
+  tables.decideApproval(other.db, live, { approve: true, action: tables.getApproval(other.db, live).action, by: "owner", via: "test" });
+  other.close();
+  const during = readTeamInbox(await f.api.call("team.inbox", {}));
+  assert.equal(during.recent.find((o) => o.id === live)?.state, "running");
+  await new Promise((r) => setTimeout(r, 800));
+  const after = readTeamInbox(await f.api.call("team.inbox", {}));
+  const failed = after.recent.find((o) => o.id === id);
+  assert.equal(failed?.state, "failed");
+  assert.match(failed?.output ?? "", /No team member nobody/);
+  assert.deepEqual(after.approvals, [], "no longer waiting");
 });

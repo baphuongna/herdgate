@@ -12,7 +12,7 @@
  *     palette still land on the one thing they named; a search narrows the menu, and a `?setting=` link lands on its row
  *     (the parent owns that reveal, because it owns the scroller the row sits in).
  *
- * Order: General, Terminal, Keys, Alerts, Machines & pairing, Quick replies, Data, About.
+ * Order: General, Terminal, Keys, Alerts, Machines & pairing, Agents (ticket 08 C), Quick replies, Data, About.
  */
 import { TextField } from "@tavrix/components/text-field";
 import { useEffect, useMemo, useState, type ComponentType } from "react";
@@ -23,6 +23,7 @@ import { SettingResults } from "@/ui/settings/results";
 import { useSettingSearch } from "@/ui/settings/search";
 import type { SettingRevealRequest } from "@/ui/settings/reveal";
 import { MachineRouteProvider } from "@/ui/settings/machine/machine-route.tsx";
+import { AgentsSection } from "./AgentsSection.tsx";
 import { AppearanceSection } from "./AppearanceSection.tsx";
 import { AboutSection, DataSection } from "./DataAboutSections.tsx";
 import { MachinesSection, RepliesSection, ShortcutsSection } from "./MachinesKeysRepliesSections.tsx";
@@ -35,6 +36,7 @@ export const SECTIONS: Readonly<Record<SettingsSection, ComponentType>> = {
   shortcuts: ShortcutsSection,
   alerts: AlertsSection,
   machines: MachinesSection,
+  agents: AgentsSection,
   replies: RepliesSection,
   data: DataSection,
   about: AboutSection,
@@ -47,6 +49,7 @@ export const SKETCH_ORDER: readonly SettingsSection[] = [
   "shortcuts",
   "alerts",
   "machines",
+  "agents",
   "replies",
   "data",
   "about",

@@ -378,6 +378,8 @@ export function scanKitUsage(appRoot = DEFAULT_ROOT) {
  * - herdgate-teams merged with main (learn-07 attention): `needs-you` `maxLines` 1400 -> 1500 (measured 1418) and
  *   `shell` `maxLines` 3500 -> 3650 (measured 3544): the team cards and SUP tree rows beside main's finished cards
  *   and mute controls. `maxTotalHandWrittenLines` 20650 -> 22050 (measured 20982; +5% rounded up to 50).
+ * - herdgate-teams ticket 08 C (Settings → Agents: the kinds herdgate agents may launch, per host): `settings`
+ *   `maxLines` 1900 -> 2100 (measured 1991; +5% rounded up to 50). The protocol and adapter are outside `src/components`.
  */
 export const THRESHOLDS = {
   maxTavrixScreens: 0,
@@ -389,7 +391,7 @@ export const THRESHOLDS = {
     "needs-you": { minTavrixComponents: 7, minKitImports: 6, maxLines: 1500 },
     activity: { minTavrixComponents: 11, minKitImports: 38, maxLines: 2450 },
     machines: { minTavrixComponents: 10, minKitImports: 49, maxLines: 2800 },
-    settings: { minTavrixComponents: 11, minKitImports: 32, maxLines: 1900 },
+    settings: { minTavrixComponents: 11, minKitImports: 32, maxLines: 2100 },
     "first-run": { minTavrixComponents: 5, minKitImports: 6, maxLines: 550 },
     shell: { minTavrixComponents: 7, minKitImports: 49, maxLines: 3650 },
   },

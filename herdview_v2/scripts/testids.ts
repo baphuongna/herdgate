@@ -710,6 +710,7 @@ rename: {
     requestedBy: "teams-requested-by",
     needs: "teams-needs",
     approval: "teams-approval",
+    outcome: "teams-outcome",
     approvalConfirm: "teams-approval-confirm",
     approvalReject: "teams-approval-reject",
     approvalCode: "teams-approval-code",

@@ -460,7 +460,7 @@ export async function delegate(command, args, env) {
   let team = null;
   try {
     const teamsOn = loadTeams(store.db, dirs.state).config.enabled;
-    if (TEAM_COMMANDS.has(command) || (teamsOn && (workflow || command === "verdict" || command === "recall"))) team = { actor: actorOf(store.db, callerOf(store.db, { env })), on: teamsOn };
+    if (TEAM_COMMANDS.has(command) || (teamsOn && (workflow || command === "verdict" || command === "recall" || command === "model"))) team = { actor: actorOf(store.db, callerOf(store.db, { env })), on: teamsOn };
   } catch (error) { store.close(); throw error; }
   const teamWorkflow = Boolean(team?.on && workflow && (team.actor.kind === "lead" || team.actor.kind === "peer" || team.actor.kind === "supervisor"));
   if (refusal && !teamWorkflow) { store.close(); throw refusal; }
@@ -607,7 +607,8 @@ export async function delegate(command, args, env) {
     if (command === "model") {
       only(1);
       if (!values.model && !values.thinking) throw new Error("Give --model <provider/model-id> and/or --thinking <level>");
-      return show(await control.run(command, target, undefined, profileOptions(values)));
+      const chooser = team?.on && ["lead", "supervisor", "peer"].includes(team.actor.kind) ? team.actor.kind : team?.actor?.kind === "owner" ? "owner" : "lead";
+      return show(await control.run(command, target, undefined, { ...profileOptions(values), chooser }));
     }
     if (command === "resume") {
       // `resume <id> [brief | @file | -]`, as the usage says: the brief positional was refused by only(1) (seen live).

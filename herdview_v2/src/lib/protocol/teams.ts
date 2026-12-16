@@ -20,7 +20,7 @@ export const TEAM_READ_METHODS = ["team.board"] as const;
  * `team.code` asks the plugin for the one-time confirmation code of one pending approval, when the owner opens
  * its card: it issues a code, so it is never part of the inbox and never answered to an agent.
  */
-export const TEAM_WRITE_METHODS = ["team.inbox", "team.thread", "team.act", "team.code"] as const;
+export const TEAM_WRITE_METHODS = ["team.inbox", "team.thread", "team.act", "team.code", "team.settings"] as const;
 export type TeamMethod = (typeof TEAM_READ_METHODS)[number] | (typeof TEAM_WRITE_METHODS)[number];
 const METHODS: ReadonlySet<string> = new Set([...TEAM_READ_METHODS, ...TEAM_WRITE_METHODS]);
 export const isTeamMethod = (method: string): method is TeamMethod => METHODS.has(method);
@@ -32,7 +32,11 @@ const LABEL_SET: ReadonlySet<string> = new Set(TURN_LABELS);
 export const isTurnLabel = (value: unknown): value is TurnLabel => typeof value === "string" && LABEL_SET.has(value);
 
 /** What the owner may do from herdview. Each maps to one plugin command (adapter/teams.ts). */
-export const TEAM_ACTIONS = ["approve", "reject", "lesson-approve", "lesson-reject", "inform", "steer", "answer"] as const;
+export const TEAM_ACTIONS = ["approve", "reject", "lesson-approve", "lesson-reject", "inform", "steer", "answer", "kinds"] as const;
+/** Every agent kind the owner may switch (ticket 08 C); the plugin says which have a driver. */
+export const AGENT_KINDS = ["pi", "claude", "codex", "opencode", "agy"] as const;
+export type AgentKind = (typeof AGENT_KINDS)[number];
+const KIND_SET: ReadonlySet<string> = new Set(AGENT_KINDS);
 export type TeamAction = (typeof TEAM_ACTIONS)[number];
 
 /** The Bus's own cap on a body (plugin bus.mjs `MAX_BODY`). */
@@ -60,7 +64,9 @@ export type TeamCall =
   | { method: "team.act"; action: "lesson-approve"; id: string; hash: string }
   | { method: "team.act"; action: "lesson-reject"; id: string }
   | { method: "team.act"; action: "inform" | "steer"; to: string; text: string }
-  | { method: "team.act"; action: "answer"; id: string; text: string };
+  | { method: "team.act"; action: "answer"; id: string; text: string }
+  | { method: "team.act"; action: "kinds"; kinds: AgentKind[] }
+  | { method: "team.settings" };
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -83,6 +89,7 @@ export function parseTeamCall(method: string, raw: unknown): TeamCall {
   switch (method) {
     case "team.board":
     case "team.inbox":
+    case "team.settings":
       return { method };
     case "team.code":
       return { method, id: need(params["id"], UUID, "id must be an approval id") };
@@ -106,6 +113,11 @@ export function parseTeamCall(method: string, raw: unknown): TeamCall {
       }
       if (action === "lesson-reject") return { method, action, id: need(params["id"], UUID, "id must be a lesson id") };
       if (action === "inform" || action === "steer") return { method, action, to: need(params["to"], MEMBER_ID, "to must be a member id"), text: bodyText(params["text"]) };
+      if (action === "kinds") {
+        const kinds = params["kinds"];
+        if (!Array.isArray(kinds) || kinds.length > AGENT_KINDS.length || kinds.some((k) => typeof k !== "string" || !KIND_SET.has(k))) throw new TeamParamError(`kinds must be a list of ${AGENT_KINDS.join(", ")}`);
+        return { method, action, kinds: [...new Set(kinds as AgentKind[])] };
+      }
       if (action === "answer") return { method, action, id: need(params["id"], MSG_ID, "id must be a message id"), text: bodyText(params["text"]) };
       throw new TeamParamError(`action must be one of ${TEAM_ACTIONS.join(", ")}`);
     }
@@ -395,6 +407,22 @@ export interface TeamInbox {
   approvals: TeamApproval[];
   lessons: TeamLesson[];
   questions: TeamQuestion[];
+  /** Approvals the owner confirmed in the last day and what came of each: `running` (confirmed, still executing — a
+   *  workstream gate runs the tests for minutes), `done`, or `failed` with the plugin's own words. */
+  recent: TeamApprovalOutcome[];
+}
+
+export interface TeamApprovalOutcome { id: string; command: string; args: string[]; state: "running" | "done" | "failed"; output: string; at: number | null; team: string | null }
+
+function toOutcome(raw: unknown): TeamApprovalOutcome | null {
+  if (!isRecord(raw)) return null;
+  const approvalId = id(raw["id"], UUID);
+  const state = raw["state"];
+  if (!approvalId || (state !== "running" && state !== "done" && state !== "failed")) return null;
+  return {
+    id: approvalId, command: clean(raw["command"], 40) ?? "?", args: list(raw["args"]).map((arg) => clean(arg, 200) ?? "").slice(0, 12), state,
+    output: cleanBody(raw["output"]).trim().slice(0, 600), at: num(raw["at"]), team: clean(raw["team"], 60),
+  };
 }
 
 function toApproval(raw: unknown): TeamApproval | null {
@@ -460,6 +488,7 @@ export function toTeamInbox(raw: unknown): TeamInbox {
     approvals: list(rec["approvals"]).map(toApproval).filter((a): a is TeamApproval => a !== null).slice(0, 100),
     lessons: list(rec["lessons"]).map(toLesson).filter((l): l is TeamLesson => l !== null).slice(0, 100),
     questions: list(rec["questions"]).map(toQuestion).filter((q): q is TeamQuestion => q !== null).slice(0, 100),
+    recent: list(rec["recent"]).map(toOutcome).filter((o): o is TeamApprovalOutcome => o !== null).slice(0, 20),
   };
 }
 export const readTeamInbox = toTeamInbox;
@@ -518,3 +547,33 @@ export function toTeamCode(raw: unknown): TeamCode {
   return { code: typeof rec["code"] === "string" && CODE.test(rec["code"]) ? rec["code"] : null };
 }
 export const readTeamCode = toTeamCode;
+
+// ---- settings (ticket 08 C): which agent kinds herdgate agents may launch, and the owner's model limits ----
+
+export interface TeamKindSetting { kind: AgentKind; driver: boolean; installed: boolean; enabled: boolean }
+export interface TeamSettings {
+  owner: boolean;
+  /** teams.json is the approved copy, or the last approved copy is in force over a hand edit ("kept"). */
+  source: string | null;
+  kinds: TeamKindSetting[];
+  models: { allowed: string[]; maxThinking: string | null };
+}
+
+export function toTeamSettings(raw: unknown): TeamSettings {
+  const rec = isRecord(raw) ? raw : {};
+  const byKind = new Map(list(rec["kinds"]).filter(isRecord).map((k) => [k["kind"], k] as const));
+  const models = isRecord(rec["models"]) ? rec["models"] : {};
+  return {
+    owner: rec["owner"] === true,
+    source: clean(rec["source"], 20),
+    kinds: AGENT_KINDS.map((kind) => {
+      const k = byKind.get(kind) ?? {};
+      return { kind, driver: k["driver"] === true, installed: k["installed"] === true, enabled: k["enabled"] === true && k["driver"] === true };
+    }),
+    models: {
+      allowed: list(models["allowed"]).map((m) => clean(m, 200)).filter((m): m is string => m !== null).slice(0, 50),
+      maxThinking: clean(models["maxThinking"], 20),
+    },
+  };
+}
+export const readTeamSettings = toTeamSettings;

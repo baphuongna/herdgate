@@ -43,10 +43,11 @@ test("a family reaches the declared keys it spells, and only those", () => {
 // Re-measured at learn-usage (2026-12-15): `src/lib/client/usage-format.ts` names the four `ux.usage.ago.*` words (+4) — 200 keys, 196 dotted.
 // Re-measured at learn-usage 03 (2026-12-15): `src/lib/client/reset-words.ts` names the five `agents5.errorClass.*`
 // class words and the six `agents5.reset.*` words (+11) and keeps the generic `agents5.errorClass` — 211 keys, 207 dotted.
-test("src/lib reaches 211 keys by plain match, of which 207 have a dotted name (the 06-copy.md figure, +2 at learn-01, +9 at learn-12, +46 at learn-09, +4 at learn-usage, +11 at learn-usage 03) and 21 only via families", () => {
+// Re-measured at herdgate-teams 08 C (2026-12-16): the Agents section's name and description in `SECTION_META` (+2) — 213 keys, 209 dotted.
+test("src/lib reaches 213 keys by plain match, of which 209 have a dotted name (the 06-copy.md figure, +2 at learn-01, +9 at learn-12, +46 at learn-09, +4 at learn-usage, +11 at learn-usage 03, +2 at teams 08 C) and 21 only via families", () => {
   const { reachable, familyOnly } = aliveKeys(lib, declaredKeys(dictionary));
-  assert.equal(reachable.length, 211);
+  assert.equal(reachable.length, 213);
   assert.deepEqual(reachable.filter((key) => !key.includes(".")).sort(), ["attach", "outcome", "replies", "unverified"]);
-  assert.equal(reachable.filter((key) => key.includes(".")).length, 207);
+  assert.equal(reachable.filter((key) => key.includes(".")).length, 209);
   assert.equal(familyOnly.length, 21);
 });

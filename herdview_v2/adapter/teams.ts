@@ -13,15 +13,20 @@
  *   team.inbox   `approvals`, proposed lessons (`lessons list`), open questions addressed to the owner
  *   team.thread  the messages and turns of one member, or of one team (registry reads, no state moves)
  *   team.act     approve|reject <id> · lessons approve (request + confirm, pinned) | retire · inform|steer · answer
+ *                · kinds [..] (config set kinds, confirmed by this click like lessons approve)
+ *   team.settings  the kinds herdgate agents may launch (each with its driver and whether its CLI is here) and
+ *                the owner's model limits, from the approved teams.json (ticket 08 C)
  *
  * Example: device rpc tui `team.act {action:"approve", id, hash}` → parseTeamCall → load the plugin → open the
  * registry → the approval's pinned hash equals the one the owner was shown → teamCommand("approve", [id]) as the
  * actor the plugin resolved → `{ ok, output }`.
  */
-import { isAbsolute, join } from "node:path";
+import { accessSync, constants, statSync } from "node:fs";
+import { homedir } from "node:os";
+import { delimiter, isAbsolute, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
-  parseTeamCall, TeamParamError, toTeamActResult, toTeamBoard, toTeamCode, toTeamInbox, toTeamThread,
+  AGENT_KINDS, parseTeamCall, TeamParamError, toTeamActResult, toTeamBoard, toTeamCode, toTeamInbox, toTeamSettings, toTeamThread,
   type TeamCall,
 } from "../src/lib/protocol/teams.ts";
 import { pluginEnv, pluginRoot } from "./subagents.ts";
@@ -30,10 +35,14 @@ import { AdapterError } from "./types.ts";
 const MESSAGE_MAX = 300;
 const OWNER = "owner";
 const OPEN = ["queued", "sent", "proven", "expired"];
+/** A confirmation still running after this is answered as running; the browser's RPC deadline is 15 s. */
+const APPROVE_ANSWER_MS = 10_000;
+/** Needs you shows what came of the approvals confirmed in the last day. */
+const RECENT_MS = 24 * 3_600_000;
 
 type Db = { prepare(sql: string): { all(...args: unknown[]): unknown[]; get(...args: unknown[]): unknown } };
 type Actor = { kind: string; id?: string; team?: string };
-type TeamResult = { ok?: boolean; output?: string; error?: string; board?: unknown; approvals?: unknown[]; lessons?: unknown[]; approval?: string; pending?: boolean; state?: string };
+type TeamResult = { ok?: boolean; output?: string; error?: string; board?: unknown; approvals?: unknown[]; lessons?: unknown[]; approval?: string; pending?: boolean; state?: string; value?: unknown; source?: string };
 
 /** The plugin's modules this adapter uses (plugin/agents/server/*.mjs). Minimal types: the plugin is JS. */
 export interface TeamModules {
@@ -53,6 +62,8 @@ export interface TeamModules {
   findLesson(db: Db, ref: string): { id: string; kind: string; text: string; evidence: string; scope: string; state: string; team: string | null; sourceMember: string | null; confidence: number | null; note: string | null } | undefined;
   lessonHash(lesson: unknown): string;
   /** The owner channel's entry (team-context.mjs): `approvals code <id> --json` → `{ok, approval, code, expiresAt}`. */
+  /** The kinds the installed bundle can launch (teams-config DRIVEN). */
+  driven: string[];
   ownerCommand(command: string, argv: string[], options: { state: string; env?: NodeJS.ProcessEnv; pid?: number; via?: "herdview" | "cli" }): Promise<{ ok?: boolean; code?: string | null; [key: string]: unknown }>;
 }
 export type LoadTeams = (env: NodeJS.ProcessEnv) => Promise<TeamModules>;
@@ -65,8 +76,9 @@ export const loadInstalledTeams: LoadTeams = async (env) => {
   let modules = loaded.get(root);
   if (!modules) {
     const file = (name: string) => pathToFileURL(join(root, "server", name)).href;
-    modules = Promise.all(["herdr.mjs", "state.mjs", "control.mjs", "team-cli.mjs", "team.mjs", "identity.mjs", "tables.mjs", "memory.mjs", "team-context.mjs"].map((name) => import(file(name))))
-      .then(([herdr, state, control, cli, team, identity, tables, memory, context]) => ({
+    modules = Promise.all(["herdr.mjs", "state.mjs", "control.mjs", "team-cli.mjs", "team.mjs", "identity.mjs", "tables.mjs", "memory.mjs", "team-context.mjs", "teams-config.mjs"].map((name) => import(file(name))))
+      .then(([herdr, state, control, cli, team, identity, tables, memory, context, teamsConfig]) => ({
+        driven: Array.isArray(teamsConfig.DRIVEN) ? teamsConfig.DRIVEN : ["pi", "claude"],
         client: herdr.client, paths: herdr.paths, Store: state.Store, databasePath: state.databasePath, controller: control.controller,
         teamCommand: cli.teamCommand, actorOf: team.actorOf, callerOf: identity.callerOf,
         getApproval: tables.getApproval, getMember: tables.getMember, membersOf: tables.membersOf, decodeMessage: tables.decodeMessage, turnsOf: tables.turnsOf, findLesson: tables.findLesson,
@@ -88,6 +100,8 @@ export interface TeamsOptions {
   env?: NodeJS.ProcessEnv;
   load?: LoadTeams;
   log?: (line: string) => void;
+  /** How long a confirmation may run before it is answered as running (the browser's RPC deadline is 15 s). */
+  answerWithin?: number;
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
@@ -126,6 +140,21 @@ async function inbox(ctx: Ctx): Promise<unknown> {
   const proposed = (Array.isArray(listed.lessons) ? listed.lessons.filter(isRecord) : []).filter((lesson) => lesson["state"] === "proposed");
   // Read straight from the outbox, without moving any state: showing a question here is not its delivery
   // (`messages` in the owner's shell marks them read; Needs you polls, so it must not).
+  // What came of the approvals confirmed in the last day: a long one (a workstream gate) is still `approved` with no
+  // result while it runs; its result row says how it ended (`recordApprovalResult`).
+  const since = Date.now() - RECENT_MS;
+  const decided = await ctx.m.teamCommand("approvals", [], { all: true }, { db: ctx.db, state: ctx.state, actor: ctx.actor, control: ctx.control });
+  const recent = (Array.isArray(decided.approvals) ? decided.approvals.filter(isRecord) : [])
+    .filter((row) => (row["state"] === "approved" || row["state"] === "executed") && typeof row["decidedAt"] === "number" && row["decidedAt"] >= since)
+    .map((row) => {
+      const action = isRecord(row["action"]) ? row["action"] : {};
+      const result = isRecord(row["result"]) ? row["result"] : null;
+      return {
+        id: row["id"], command: action["command"], args: action["args"], at: row["decidedAt"], team: teamOfRequester(ctx, String(row["requestedBy"] ?? "")),
+        state: row["state"] === "executed" ? "done" : result ? (result["ok"] === false ? "failed" : "done") : "running",
+        output: result?.["output"] ?? "",
+      };
+    });
   const questions = (ctx.db.prepare(`SELECT * FROM messages WHERE to_member = ? AND kind = 'question' AND state IN (${OPEN.map(() => "?").join(",")}) ORDER BY created_at DESC LIMIT 50`)
     .all(OWNER, ...OPEN)).map((row) => ctx.m.decodeMessage(row)).filter((m): m is NonNullable<typeof m> => Boolean(m));
   return toTeamInbox({
@@ -148,6 +177,7 @@ async function inbox(ctx: Ctx): Promise<unknown> {
       source: typeof lesson["sourceMember"] === "string" ? nameOf(ctx, lesson["sourceMember"]) : null,
       hash: ctx.m.lessonHash(lesson),
     })),
+    recent,
     questions: questions.map((message) => ({
       msgId: message.msgId, from: nameOf(ctx, message.from), team: ctx.m.getMember(ctx.db, message.from)?.team ?? null, body: message.body ?? "",
       state: message.state, createdAt: message.createdAt, escalated: isRecord(message.meta) && isRecord(message.meta["redirected"]),
@@ -189,6 +219,29 @@ function thread(ctx: Ctx, call: Extract<TeamCall, { method: "team.thread" }>): u
   return toTeamThread({ entries });
 }
 
+/** Whether an agent's CLI is on this host: PATH, then ~/.local/bin (systemd's PATH leaves it out). */
+function installed(name: string, env: NodeJS.ProcessEnv): boolean {
+  const dirs = [...(env["PATH"] ?? "").split(delimiter).filter(Boolean), join(homedir(), ".local", "bin")];
+  return dirs.some((dir) => {
+    try { const file = join(dir, name); accessSync(file, constants.X_OK); return statSync(file).isFile(); } catch { return false; }
+  });
+}
+
+async function settings(ctx: Ctx): Promise<unknown> {
+  const owner = ctx.actor.kind === "owner";
+  if (!owner) return toTeamSettings({ owner: false });
+  const got = await ctx.m.teamCommand("config", ["get"], {}, { db: ctx.db, state: ctx.state, actor: ctx.actor, control: ctx.control });
+  const config = isRecord(got.value) ? got.value : {};
+  const enabled = Array.isArray(config["kinds"]) ? config["kinds"] : ["pi", "claude"];
+  const models = isRecord(config["models"]) ? config["models"] : {};
+  return toTeamSettings({
+    owner: true,
+    source: got.source ?? null,
+    kinds: AGENT_KINDS.map((kind) => ({ kind, driver: ctx.m.driven.includes(kind), installed: installed(kind, ctx.env), enabled: enabled.includes(kind) })),
+    models: { allowed: models["allowed"] ?? [], maxThinking: models["max_thinking"] ?? null },
+  });
+}
+
 async function act(ctx: Ctx, call: Extract<TeamCall, { method: "team.act" }>): Promise<unknown> {
   const run = (command: string, positionals: string[]) => ctx.m.teamCommand(command, positionals, {}, { db: ctx.db, state: ctx.state, actor: ctx.actor, control: ctx.control });
   const answer = (result: TeamResult) => toTeamActResult({ ok: result.ok !== false, output: result.output ?? result.error ?? "", state: result.state ?? null });
@@ -219,11 +272,22 @@ async function act(ctx: Ctx, call: Extract<TeamCall, { method: "team.act" }>): P
       return answer(await run(call.action, [call.to, call.text]));
     case "answer":
       return answer(await run("answer", [call.id, call.text]));
+    case "kinds": {
+      // A privileged change: the plugin queues it pinned (config_set), and this click is the owner's confirmation,
+      // as for lessons approve. An agent-side server is not the owner and only ever queues.
+      const queued = await run("config", ["set", "kinds", JSON.stringify(call.kinds)]);
+      if (queued.ok === false || !queued.approval) return answer(queued);
+      if (ctx.actor.kind !== "owner") return answer(queued);
+      return answer(await run("approve", [queued.approval]));
+    }
   }
 }
 
-export function createTeams({ socketPath, herdrBin, env = process.env, load = loadInstalledTeams, log = () => {} }: TeamsOptions) {
-  let queue: Promise<unknown> = Promise.resolve();
+export function createTeams({ socketPath, herdrBin, env = process.env, load = loadInstalledTeams, log = () => {}, answerWithin = APPROVE_ANSWER_MS }: TeamsOptions) {
+  // Two lines, not one: a confirmation can run for minutes (a workstream gate runs the charter's tests), and the
+  // board and Needs you must keep answering meanwhile. Writes stay in order among themselves.
+  let reads: Promise<unknown> = Promise.resolve();
+  let writes: Promise<unknown> = Promise.resolve();
   async function withCtx<T>(use: (ctx: Ctx) => T | Promise<T>): Promise<T> {
     if (!socketPath) throw new AdapterError("teams_unavailable", "No Herdr TUI socket");
     const scoped = pluginEnv(env, socketPath, herdrBin);
@@ -255,17 +319,33 @@ export function createTeams({ socketPath, herdrBin, env = process.env, load = lo
         if (error instanceof TeamParamError) throw new AdapterError(error.code, error.message);
         throw error;
       }
-      const next = queue.then(() => withCtx((ctx) => {
+      const write = call.method === "team.act";
+      const next = (write ? writes : reads).then(() => withCtx((ctx) => {
         switch (call.method) {
           case "team.board": return board(ctx);
           case "team.inbox": return inbox(ctx);
+          case "team.settings": return settings(ctx);
           case "team.thread": return thread(ctx, call);
           case "team.act": return act(ctx, call);
           case "team.code": return code(ctx, call);
         }
       }));
-      queue = next.catch(() => undefined);
+      const settled = next.catch(() => undefined);
+      if (write) writes = settled; else reads = settled;
       try {
+        const approving = call.method === "team.act" && call.action === "approve" ? call.id : null;
+        if (approving) {
+          // The browser gives up on an RPC after 15 s; a confirmation still running then is answered as running, and
+          // carries on here — its outcome comes to Needs you (`recent`), from the plugin's own result row.
+          let timer: ReturnType<typeof setTimeout> | undefined;
+          const running = new Promise<unknown>((resolve) => {
+            timer = setTimeout(() => {
+              void next.then((done) => log(`teams approve ${approving}: ${messageOf((done as { output?: unknown })?.output ?? "done")}`), (error) => log(`teams approve ${approving}: ${messageOf(error)}`));
+              resolve(toTeamActResult({ ok: true, state: "running", output: `${approving.slice(0, 8)} confirmed and running (a workstream gate runs the tests for minutes); its result comes to Needs you` }));
+            }, answerWithin);
+          });
+          try { return await Promise.race([next, running]); } finally { clearTimeout(timer); }
+        }
         return await next;
       } catch (error) {
         if (error instanceof AdapterError) throw error;

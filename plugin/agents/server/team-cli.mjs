@@ -311,7 +311,7 @@ async function execute(command, positionals, options, ctx) {
     // A Supervisor's Lead answers to it; so does one the owner approved for it past its quota (`under`, set by code when queued).
     const under = actor.kind === "supervisor" ? actor.id : actor.kind === "owner" && options.under ? options.under : null;
     if (under && getMember(db, under)?.role !== "supervisor") return fail(`No Supervisor ${under}`);
-    const result = await ctx.control.team.lead(name, brief, { kind: options.kind, model: options.model, thinking: options.thinking, charter: options.charter, ...(under ? { owner: under } : {}) });
+    const result = await ctx.control.team.lead(name, brief, { kind: options.kind, model: options.model, thinking: options.thinking, charter: options.charter, ...(under ? { owner: under } : {}), chooser: ctx.actor.kind === "supervisor" ? "supervisor" : OWNER });
     if (under && result.ok && !result.already && result.workers?.[0]) reportLead(db, { supervisor: under, lead: result.workers[0].id, config, now });
     return { ...result, output: result.ok ? `Lead ${name} started (${(result.workers ?? []).map(w => w.id.slice(0, 8)).join(" ")})` : `Lead ${name} did not start` };
   }

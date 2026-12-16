@@ -8,6 +8,8 @@
  *     (`/herd confirm CODE`). A Supervisor's request says so: "requested by <supervisor>".
  *   - Questions a member escalated to the owner: answered in place (as the owner, through herdgate).
  *   - Lessons waiting for approval: Approve → P1 pins this exact text; Reject retires it.
+ *   - What came of a confirmation (ticket 08): one still running (a workstream gate runs the tests for minutes), or
+ *     one that ran and failed, with the plugin's own words — for a day. One that ran fine needs nothing more.
  * Every member-written string (question body, lesson text, evidence) is drawn as plain text.
  */
 import { Badge } from "@tavrix/components/badge";
@@ -19,7 +21,7 @@ import { toast } from "@/components/kit";
 import { LabelChip } from "@/components/shell/TeamChips";
 import { hostLabelOf, type HostSession } from "@/lib/client/hosts";
 import { ageOf, shortHash, timeLeft } from "@/lib/client/teams-model";
-import type { TeamActResult, TeamApproval, TeamBoardView, TeamInbox, TeamLesson, TeamQuestion, TurnLabel } from "@/lib/protocol/teams";
+import type { TeamActResult, TeamApproval, TeamApprovalOutcome, TeamBoardView, TeamInbox, TeamLesson, TeamQuestion, TurnLabel } from "@/lib/protocol/teams";
 import { useT } from "@/lib/i18n";
 import { teamAct, teamCode } from "@/ui/teams/useTeams";
 
@@ -161,6 +163,21 @@ function LessonCard({ host, item, where }: { readonly host: HostSession; readonl
   );
 }
 
+function OutcomeCard({ item, where, now }: { readonly item: TeamApprovalOutcome; readonly where: string; readonly now: number }) {
+  const { t } = useT();
+  return (
+    <Card testid={TESTID.teams.outcome} head={<>
+      <span className="font-mono font-semibold text-(--aui-ink)">#{item.id.slice(0, 6)}</span>
+      <Badge tone={item.state === "failed" ? "danger" : "warning"} size="sm">{t(item.state === "failed" ? "teams.outcome.failed" : "teams.outcome.running")}</Badge>
+      <span className="min-w-0 truncate text-(--aui-muted)">{where}</span>
+      {item.at !== null && <span className="ml-auto text-(length:--aui-text-11) text-(--aui-muted)">{ageOf(item.at, now)}</span>}
+    </>}>
+      <Mono>{[item.command, ...item.args].join(" ")}</Mono>
+      {item.output && <Mono>{item.output}</Mono>}
+    </Card>
+  );
+}
+
 /** The owner's team decisions, newest host first; nothing at all when no host has any. */
 export function TeamNeedsYou({ entries, filter, now }: { readonly entries: readonly TeamInboxEntry[]; readonly filter: TeamFilter; readonly now: number }) {
   const { t } = useT();
@@ -172,6 +189,7 @@ export function TeamNeedsYou({ entries, filter, now }: { readonly entries: reado
     const label = hostLabelOf(host, local);
     const where = (team: string | null) => (entries.length > 1 ? [label, team].filter(Boolean).join(" › ") : team ?? "");
     return [
+      ...(show("approvals") ? inbox.recent.filter((item) => item.state !== "done").map((item) => <OutcomeCard key={`o:${host.id}:${item.id}`} item={item} where={where(item.team)} now={now} />) : []),
       ...(show("approvals") ? inbox.approvals.map((item) => <ApprovalCard key={`a:${host.id}:${item.id}`} host={host} item={item} where={where(item.team)} now={now} supervised={supervisors.has(item.requestedBy)} />) : []),
       ...(show("questions") ? inbox.questions.map((item) => <QuestionCard key={`q:${host.id}:${item.msgId}`} host={host} item={item} where={where(item.team)} now={now} />) : []),
       ...(show("lessons") ? inbox.lessons.map((item) => <LessonCard key={`l:${host.id}:${item.id}`} host={host} item={item} where={where(item.team)} />) : []),

@@ -1111,6 +1111,38 @@ test("lead --kind: pi by default, claude on request, anything else refused befor
   assert.equal(w.store.get(pi.workers[0].id).worker.kind, undefined, "a Pi Lead");
 });
 
+test("a Lead re-picks a stopped Peer's model within the owner's models rules; an open Peer is never changed behind its composer", async t => {
+  const w = world(t, { config: { models: { allowed: ["zai/glm-5.4", "chiase/deepseek-4.1-flash"], max_thinking: "high" } } });
+  const lead = await w.run(w.owner, "lead", [], { name: "auth" });
+  const leadId = lead.workers[0].id as string;
+  const config = loadTeams(w.db, w.state).config;
+  const peer = await w.controlIn(leadId).start("handoff", "part", { model: "chiase/deepseek-4.1-flash", team: teamStart(w.actor(leadId), config, { scope: ["src/p/**"] }) });
+  assert.equal(peer.ok, true, JSON.stringify(peer));
+  const peerId = peer.workers[0].id as string;
+  assert.equal(w.store.get(peerId).worker.profile.chosenBy, "lead");
+  await assert.rejects(() => w.controlIn(leadId).run("model", peerId, undefined, { model: "zai/glm-5.4", chooser: "lead" }), /still open/);
+  const closed = await w.controlIn(leadId).run("close", peerId, undefined, { yes: true });
+  assert.equal(closed.ok, true, JSON.stringify(closed));
+  await assert.rejects(() => w.controlIn(leadId).run("model", peerId, undefined, { model: "openai-codex/gpt-6.1-terra", chooser: "lead" }), /not in the owner's models.allowed/);
+  await assert.rejects(() => w.controlIn(leadId).run("model", peerId, undefined, { thinking: "max", chooser: "lead" }), /above the owner's models.max_thinking/);
+  const changed = await w.controlIn(leadId).run("model", peerId, undefined, { model: "zai/glm-5.4", thinking: "low", chooser: "lead" });
+  assert.equal(changed.ok, true, JSON.stringify(changed));
+  const profile = w.store.get(peerId).worker.profile;
+  assert.equal(profile.model, "zai/glm-5.4");
+  assert.equal(profile.thinking, "low");
+  assert.equal(profile.chosenBy, "lead");
+});
+
+test("kinds switched off by the owner: a Claude Lead is refused before any branch, worktree or pane; a Pi Lead still starts", async t => {
+  const w = world(t, { repo: true, config: { kinds: ["pi"] } });
+  const branches = () => okGit(w.main, "branch", "--list", "team/*");
+  await assert.rejects(() => w.run(w.owner, "lead", [], { name: "auth", kind: "claude" }), /switched claude off/);
+  assert.equal(branches(), "", "no team branch made");
+  assert.equal(w.herdr.calls.filter(c => c[0] === "agent" && c[1] === "start").length, 0);
+  const pi = await w.run(w.owner, "lead", [], { name: "auth" });
+  assert.equal(pi.ok, true, pi.output);
+});
+
 test("a Lead's worktree gets the log-only hook at launch; main moved there with git reaches the owner at the next pass (policy notify: production untouched)", async t => {
   const w = world(t, { repo: true });
   const started = await w.run(w.owner, "lead", [], { name: "auth" });

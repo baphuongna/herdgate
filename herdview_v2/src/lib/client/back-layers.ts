@@ -351,7 +351,7 @@ export function useBackLayer(open: boolean, onClose: () => void): void {
  * so old deep links and tests keep working; the sections that were folded into another one are
  * accepted as aliases by `parseDeepLink`.
  */
-export const SETTINGS_SECTIONS = ["appearance", "terminal", "alerts", "machines", "shortcuts", "replies", "data", "about"] as const;
+export const SETTINGS_SECTIONS = ["appearance", "terminal", "alerts", "machines", "shortcuts", "agents", "replies", "data", "about"] as const;
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
 
 /** Pre-round-4 section ids, and where their contents live now. */
@@ -376,6 +376,7 @@ export const SECTION_META: readonly SectionMeta[] = [
   { id: "alerts", label: "set4.section.notify", desc: "set4.section.notify.desc", keywords: ["alert", "notify", "notification", "sound", "chime", "quiet", "thông báo", "âm báo", "giờ yên lặng", "cảnh báo"] },
   { id: "machines", label: "set4.section.machines", desc: "set4.section.machines.desc", keywords: ["host", "pc", "connect", "gate", "device", "paired", "reconnect", "máy", "kết nối", "thiết bị", "ghép"] },
   { id: "shortcuts", label: "set4.section.keyboard", desc: "set4.section.keyboard.desc", keywords: ["shortcuts", "keys", "bindings", "hotkey", "key bar", "touch", "phím tắt", "bàn phím", "thanh phím", "tổ hợp"] },
+  { id: "agents", label: "set4.section.agents", desc: "set4.section.agents.desc", keywords: ["agents", "herdgate agents", "pi", "claude", "codex", "opencode", "agy", "kinds", "models", "loại agent", "cho phép", "bật tắt"] },
   { id: "replies", label: "set4.section.replies", desc: "set4.section.replies.desc", keywords: ["quick reply", "replies", "template", "trả lời nhanh", "mẫu", "câu trả lời"] },
   { id: "data", label: "section.data", desc: "set4.section.data.desc", keywords: ["export", "import", "reset", "cache", "backup", "xuất", "nhập", "đặt lại", "bộ nhớ đệm"] },
   { id: "about", label: "section.about", desc: "set4.section.about.desc", keywords: ["about", "version", "build", "diagnostics", "setup", "giới thiệu", "phiên bản", "chẩn đoán", "hướng dẫn"] },

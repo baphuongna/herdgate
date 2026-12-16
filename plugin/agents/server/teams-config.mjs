@@ -28,7 +28,18 @@ export const DEFAULTS = Object.freeze({
   quotas: { peers_per_lead: 6, machine_panes: 12, supervisor_leads: 3 },
   memory: { note_max: 3_000, lesson_max: 400 },
   gc: { snapshot_days: 14, files_days: 30, cache_gb: 5, snapshot_min: 20 },
+  // Models (2026-12-16): who runs on what. `allowed` bounds what a Supervisor or a Lead may choose with --model
+  // (empty: any); `max_thinking` caps their --thinking. `supervisor` / `lead` / `peer` give each role's default per
+  // kind, { "model": "<provider/model-id>", "thinking": "<level>" }, used when nobody types one. The owner is bound
+  // by neither list nor cap: the owner sets them.
+  models: { allowed: [], max_thinking: "max", supervisor: {}, lead: {}, peer: {} },
+  // The agent kinds herdgate agents may launch as team members (ticket 08 C), switched from herdview's Settings.
+  // A kind without a driver is listed in AGENT_KINDS but cannot be switched on.
+  kinds: ["pi", "claude"],
 });
+/** Every kind the owner may name; DRIVEN are those herdgate can launch today (driver.mjs). */
+export const AGENT_KINDS = ["pi", "claude", "codex", "opencode", "agy"];
+export const DRIVEN = ["pi", "claude"];
 
 const object = x => x && typeof x === "object" && !Array.isArray(x);
 const sha256 = text => createHash("sha256").update(text).digest("hex");
@@ -75,6 +86,13 @@ export function validate(value) {
     }
     out.test_commands = { ...value.test_commands };
   }
+  if (value.models !== undefined) out.models = validModels(value.models);
+  if (value.kinds !== undefined) {
+    if (!Array.isArray(value.kinds) || value.kinds.some(k => !AGENT_KINDS.includes(k))) throw new Error(`teams.json: kinds is a list of ${AGENT_KINDS.join(", ")}`);
+    const undriven = value.kinds.find(k => !DRIVEN.includes(k));
+    if (undriven) throw new Error(`teams.json: ${undriven} has no herdgate driver yet; it cannot be switched on`);
+    out.kinds = [...new Set(value.kinds)];
+  }
   for (const [group, [min, max]] of Object.entries(NUMBERS)) {
     if (value[group] === undefined) continue;
     if (!object(value[group])) throw new Error(`teams.json: ${group} is an object`);
@@ -85,6 +103,60 @@ export function validate(value) {
     }
   }
   return out;
+}
+
+export const THINKING = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
+export const MODEL_ROLES = ["supervisor", "lead", "peer"];
+export const MODEL_KINDS = ["pi", "claude", "codex"];
+const PROVIDER_MODEL = /^[\w.-]+\/[\w./:-]{1,160}$/;
+/** Whether `model` can run on `kind`: Claude takes a Claude model only (bare, or anthropic/<name>); Pi takes provider/model. */
+export function modelFitsKind(model, kind) {
+  if (!model) return true;
+  if (kind === "claude") return !model.includes("/") || model.startsWith("anthropic/");
+  if (kind === "codex") return !model.includes("/") || /^(openai|openai-codex)\//.test(model);
+  return PROVIDER_MODEL.test(model);
+}
+
+function validModels(value) {
+  const shape = 'teams.json: models is { "allowed": ["<provider/model-id>", …], "max_thinking": "<level>", "supervisor"|"lead"|"peer": { "pi"|"claude"|"codex": { "model": "<id>", "thinking": "<level>" } } }';
+  if (!object(value) || Object.keys(value).some(k => !["allowed", "max_thinking", ...MODEL_ROLES].includes(k))) throw new Error(shape);
+  const out = clone(DEFAULTS.models);
+  if (value.allowed !== undefined) {
+    if (!Array.isArray(value.allowed) || value.allowed.length > 50 || value.allowed.some(m => typeof m !== "string" || !m || m.length > 200 || /\s/.test(m))) throw new Error(`${shape} (allowed: at most 50 model ids)`);
+    out.allowed = [...new Set(value.allowed)];
+  }
+  if (value.max_thinking !== undefined) {
+    if (!THINKING.includes(value.max_thinking)) throw new Error(`teams.json: models.max_thinking is one of ${THINKING.join(", ")}`);
+    out.max_thinking = value.max_thinking;
+  }
+  for (const role of MODEL_ROLES) {
+    if (value[role] === undefined) continue;
+    if (!object(value[role])) throw new Error(shape);
+    for (const [kind, choice] of Object.entries(value[role])) {
+      if (!MODEL_KINDS.includes(kind) || !object(choice) || Object.keys(choice).some(k => k !== "model" && k !== "thinking")) throw new Error(shape);
+      if (choice.model !== undefined && (typeof choice.model !== "string" || !modelFitsKind(choice.model, kind) || choice.model.length > 200)) throw new Error(`teams.json: models.${role}.${kind}.model does not run on ${kind}`);
+      if (choice.thinking !== undefined && !THINKING.includes(choice.thinking)) throw new Error(`teams.json: models.${role}.${kind}.thinking is one of ${THINKING.join(", ")}`);
+      out[role][kind] = { ...(choice.model ? { model: choice.model } : {}), ...(choice.thinking ? { thinking: choice.thinking } : {}) };
+    }
+  }
+  return out;
+}
+
+/**
+ * The model and thinking a team member of `role` and `kind` launches with: what `chooser` typed, else the role's
+ * default in teams.json, else nothing (the caller falls back to agents.json's Pi profile, for a Pi only). A choice
+ * by a Supervisor or a Lead is held to models.allowed and models.max_thinking — by this code, not by its prompt.
+ * The owner's choice is held only to fit the kind.
+ */
+export function pickModel(config, { role, kind = "pi", model, thinking, chooser = OWNER }) {
+  const models = config?.models ?? DEFAULTS.models;
+  const fallback = models[role]?.[kind] ?? {};
+  if (model !== undefined && model !== null && !modelFitsKind(model, kind)) throw new Error(`${model} does not run on ${kind}: ${kind === "claude" ? "give a Claude model (anthropic/<name>)" : kind === "pi" ? "give provider/model-id" : "give an OpenAI model"}`);
+  if (chooser !== OWNER) {
+    if (model && models.allowed.length && !models.allowed.includes(model)) throw new Error(`${model} is not in the owner's models.allowed: ${models.allowed.join(", ")}`);
+    if (thinking && THINKING.indexOf(thinking) > THINKING.indexOf(models.max_thinking)) throw new Error(`thinking ${thinking} is above the owner's models.max_thinking (${models.max_thinking})`);
+  }
+  return { model: model || fallback.model || null, thinking: thinking || fallback.thinking || null, source: model || thinking ? chooser : fallback.model || fallback.thinking ? "teams.json" : null };
 }
 
 /** The text a config is written as; its hash is what the registry pins. */
