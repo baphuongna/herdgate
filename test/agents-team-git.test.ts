@@ -259,6 +259,15 @@ test("testOnCommit: `node` in the test command is the node herdgate runs on, wha
   assert.equal(run.tail.trim(), process.execPath);
 });
 
+test("testOnCommit names the failing tests however long the output after them is (a gate said only its last lines)", async t => {
+  const { main } = repo(t);
+  const commit = ok(main, "rev-parse", "HEAD");
+  const run = await testOnCommit(main, commit, 'echo "ok 1 - fine"; echo "not ok 2 - the flaky one"; echo "    not ok 1 - a subtest"; i=0; while [ $i -lt 400 ]; do echo "ok $i - later output that pushes the failure out of the tail"; i=$((i+1)); done; exit 1');
+  assert.equal(run.exitCode, 1);
+  assert.doesNotMatch(run.tail.slice(-1200), /flaky/, "the tail alone has lost it");
+  assert.deepEqual(run.failing, ["not ok 2 - the flaky one", "not ok 1 - a subtest"]);
+});
+
 test("a team member's destructive git is snapshotted first (pi-inbox tool_call): which commands count", () => {
   for (const command of ["git reset --hard HEAD~1", "git checkout -- .", "git checkout .", "git restore src/a.ts", "git clean -fdx", "git rebase -i main",
     "git stash drop", "git stash pop", "git branch -D old", "git push --force-with-lease", "git push -f origin x", "git commit --amend --no-edit",

@@ -98,7 +98,7 @@ export async function runGate(db, state, { lead: leadId, task: name, turn: turnI
         const commit = await commitTree(repo, trial.tree, [int, head], `herdgate gate: ${task.branch} into ${branches.int}`);
         const ran = await testOnCommit(repo, commit, command, timeout ? { timeout } : {});
         checks.test = { name: testName, exitCode: ran.exitCode, timedOut: ran.timedOut, durationMs: ran.durationMs };
-        if (ran.exitCode !== 0) reasons.push(`test: ${testName} ${ran.timedOut ? "timed out" : `exited ${ran.exitCode}`} on the trial merge:\n${ran.tail.slice(-1200)}`);
+        if (ran.exitCode !== 0) reasons.push(`test: ${testName} ${ran.timedOut ? "timed out" : `exited ${ran.exitCode}`} on the trial merge:\n${ran.failing?.length ? `failing:\n  ${ran.failing.join("\n  ")}\n…\n${ran.tail.slice(-500)}` : ran.tail.slice(-1200)}`);
       }
     }
   }
@@ -202,7 +202,7 @@ export async function workstreamGate(db, state, { lead: leadId, evidence = [], t
       else {
         merged = await commitTree(lead.repo, trial.tree, [main, int], `herdgate workstream gate: ${branches.int} into ${target}`);
         const ran = await testOnCommit(lead.repo, merged, command, timeout ? { timeout } : {});
-        if (ran.exitCode !== 0) reasons.push(`test: ${testName} ${ran.timedOut ? "timed out" : `exited ${ran.exitCode}`} on the merge into ${target}:\n${ran.tail.slice(-1200)}`);
+        if (ran.exitCode !== 0) reasons.push(`test: ${testName} ${ran.timedOut ? "timed out" : `exited ${ran.exitCode}`} on the merge into ${target}:\n${ran.failing?.length ? `failing:\n  ${ran.failing.join("\n  ")}\n…\n${ran.tail.slice(-500)}` : ran.tail.slice(-1200)}`);
       }
     }
   }

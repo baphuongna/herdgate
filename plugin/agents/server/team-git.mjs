@@ -342,6 +342,17 @@ export async function codeMerge(db, cwd, { target, source, message, holder, writ
   } finally { releaseLock(db, lock, holder); }
 }
 
+/** The TAP `not ok` lines of a test run (node --test and most runners), at most 20: what a gate's reason names first. */
+export function failingTests(output, max = 20) {
+  const out = [];
+  for (const line of String(output).split("\n")) {
+    const match = /^\s*(not ok \d+ - .*)$/.exec(line);
+    if (match && !out.includes(match[1].slice(0, 200))) out.push(match[1].slice(0, 200));
+    if (out.length >= max) break;
+  }
+  return out;
+}
+
 /**
  * Run `command` (a line from teams.json `test_commands`) on `commit` in a temporary worktree of its own,
  * with the scrubbed environment and the repository's hooks off; the worktree goes afterwards.
@@ -353,8 +364,11 @@ export async function testOnCommit(cwd, commit, command, { timeout = TEST_TIMEOU
   try {
     await ok(cwd, [...NO_HOOKS, "worktree", "add", "--detach", "--", path, commit]);
     const run = await new Promise(done => execFile("/bin/sh", ["-c", command], { cwd: path, env: testEnv(), timeout, maxBuffer: 8 * 1024 * 1024, windowsHide: true },
-      (error, stdout, stderr) => done({ exitCode: error ? (error.killed ? null : Number(error.code) || 1) : 0, timedOut: Boolean(error?.killed),
-        tail: `${stdout ?? ""}\n${stderr ?? ""}`.trim().slice(-2000) })));
+      (error, stdout, stderr) => {
+        const output = `${stdout ?? ""}\n${stderr ?? ""}`.trim();
+        done({ exitCode: error ? (error.killed ? null : Number(error.code) || 1) : 0, timedOut: Boolean(error?.killed),
+          tail: output.slice(-2000), failing: failingTests(output) });
+      }));
     return { command, ...run, durationMs: Date.now() - started };
   } finally {
     await git(cwd, [...NO_HOOKS, "worktree", "remove", "--force", "--", path]);
