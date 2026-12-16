@@ -40,7 +40,8 @@ const openAlerts = async (page) => {
   await waitFor(page, id(S.push), 15000);
 };
 const stateWord = (page) => text(page, id(S.pushStatus)).then((value) => (value ?? "").trim());
-const clickSwitch = (page, row) => page.eval((selector) => document.querySelector(`${selector} [role="switch"]`)?.click(), id(row));
+/** The Switch is a real `<input role="switch">` and carries the row's test id itself: a real click on it. */
+const clickSwitch = (page, row) => page.click(id(row));
 
 try {
   const page = await browser.page(`${stack.url}/w`, DESKTOP, { firstRun: true });
@@ -64,7 +65,8 @@ try {
     await page.until((selector) => document.querySelector(selector)?.textContent?.trim() === "Allow notifications first", "the needs-permission word", 8000, id(S.pushStatus));
     assert.equal(await page.eval(() => Notification.permission), "default", "the page never asked the browser by itself");
     assert.equal(pushCalls().length, 0, "nothing is subscribed before the permission");
-    const askVisible = await page.eval((s) => [...document.querySelectorAll(`${s} button`)].some((button) => /Allow notifications/.test(button.textContent ?? "") && button.getClientRects().length > 0), id(S.pushStatus));
+    // The status badge sits beside the buttons in one row: the badge's parent is that row.
+  const askVisible = await page.eval((s) => [...(document.querySelector(s)?.parentElement?.querySelectorAll("button") ?? [])].some((button) => /Allow notifications/.test(button.textContent ?? "") && button.getClientRects().length > 0), id(S.pushStatus));
     assert.equal(askVisible, true, "the permission button is offered");
     writeFileSync(join(SHOTS, "push-needs-permission-1440-dark.png"), await page.screenshot());
     await clickSwitch(page, S.push);
@@ -106,7 +108,7 @@ try {
   // ---- E. the phone layer: the rows exist and fit the viewport
   const phone = await browser.page(`${stack.url}/w`, PHONE, { firstRun: true });
   try {
-    await waitFor(phone, id(TESTID.workbench.tabs), 20000);
+    await waitFor(phone, id(TESTID.shell.sidebarToggle), 20000);
     await theme(phone, "dark");
     await openAlerts(phone);
     await hold(500);

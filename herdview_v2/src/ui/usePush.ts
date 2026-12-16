@@ -77,38 +77,43 @@ export function usePush({ session, onOpenPaneAt }: { session: HostSession; onOpe
     if (!supported) return;
     const container = navigator.serviceWorker;
     let cancelled = false;
-    let inFlight: Promise<void> | null = null;
-    const run = (): Promise<void> => {
-      if (inFlight) return inFlight;
-      inFlight = (async () => {
-        const enabled = pushEnabled();
-        const permission = readPermission();
-        try {
-          const registration = await container.ready;
-          if (cancelled) return;
-          const { state } = await syncPush({
-            rpc: (backend, method, params) => session.rpc(backend, method, params),
-            registration,
-            prefs: readPushPrefs(),
-            enabled,
-            device: deviceWords(),
-            lang: document.documentElement.lang || "en",
-          });
-          if (!cancelled) setStatus({ supported, state, permission, device: deviceWords(), error: null });
-        } catch (error) {
-          if (cancelled) return;
-          setStatus({
-            supported,
-            state: pushState({ supported, enabled, permission, subscribed: false }),
-            permission,
-            device: deviceWords(),
-            error: errorText(error),
-          });
-        } finally {
-          inFlight = null;
+    // One sync at a time. A flag, not the promise: an async body that never awaits would clear the slot before
+    // the assignment filled it (measured in Firefox: the second click never ran).
+    let inFlight = false;
+    const run = async (): Promise<void> => {
+      if (inFlight) return;
+      inFlight = true;
+      const enabled = pushEnabled();
+      const permission = readPermission();
+      try {
+        // Without the browser's permission nothing is asked of the server: the rows say "allow first", the user decides.
+        if (enabled && permission !== "granted") {
+          setStatus({ supported, state: pushState({ supported, enabled, permission, subscribed: false }), permission, device: deviceWords(), error: null });
+          return;
         }
-      })();
-      return inFlight;
+        const registration = await container.ready;
+        if (cancelled) return;
+        const { state } = await syncPush({
+          rpc: (backend, method, params) => session.rpc(backend, method, params),
+          registration,
+          prefs: readPushPrefs(),
+          enabled,
+          device: deviceWords(),
+          lang: document.documentElement.lang || "en",
+        });
+        if (!cancelled) setStatus({ supported, state, permission, device: deviceWords(), error: null });
+      } catch (error) {
+        if (cancelled) return;
+        setStatus({
+          supported,
+          state: pushState({ supported, enabled, permission, subscribed: false }),
+          permission,
+          device: deviceWords(),
+          error: errorText(error),
+        });
+      } finally {
+        inFlight = false;
+      }
     };
     const sync = (): void => { void run(); };
     requestSync = sync;
