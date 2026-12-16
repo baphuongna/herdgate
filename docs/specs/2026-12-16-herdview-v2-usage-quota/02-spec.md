@@ -122,7 +122,7 @@ read 2 min ago
 | `plugin/server/quota.mjs` (+ `.d.mts`) | the read: credential discovery, one call per source, S1–S5; `herdgate usage --json` in `bin/herdgate.mjs` |
 | `plugin/server/quota-backoff.mjs` | the persisted 429 wait (S2) |
 | `src/lib/protocol/quota.ts` | `HostQuota` and its parser (an old server → `missing("usage quota")`) |
-| `adapter/quota.ts` | the `quota` RPC: local read or the remote channel, 60 s cache per host |
+| `adapter/quota.ts` | the `usage.quota` RPC (family `usage`, so health counts it as its own family): the local read in round 1, the remote channel later; 60 s cache per host |
 | `src/ui/usage/{quota-view.ts, use-quota.ts, UsageTab.tsx}` | the view-model (groups, order, words), the hook (S11), the tab |
 | `src/ui/usage/figures.tsx` | the four figures, moved here from `evidence/UsageBlock.tsx` by ticket 01 |
 

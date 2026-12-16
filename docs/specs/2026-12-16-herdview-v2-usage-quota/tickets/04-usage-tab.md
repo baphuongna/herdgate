@@ -9,8 +9,9 @@ own), Q5 (quiet reads).
 
 1. `src/lib/protocol/quota.ts`: `HostQuota` and the parser; an old server or an old remote herdgate →
    `missing("usage quota")` in the document, drawn as one status line per known agent (S6).
-2. `adapter/quota.ts`: the `quota` RPC — the local read through `plugin/server/quota.mjs`, a remote host through
-   the Explorer's channel under `timeout`, a 60 s cache per host; tests with a fake channel.
+2. `adapter/quota.ts`: the `usage.quota` RPC — the local read through `plugin/server/quota.mjs` (imported from
+   the repo, not spawned) under a 30 s timeout, a 60 s cache per host; a remote host is refused in words
+   (`AdapterError("quota_unavailable")`) until the read runs on that machine. Tests with an injected reader.
 3. `src/lib/client/workbench-dock.ts:11`: `RightSidebarTab` gains `"usage"`; the tab is offered for every pane
    the right panel is eligible for (`ShellFrame.tsx:173`); the saved tab survives reload.
 4. `src/ui/usage/figures.tsx`: the four figures moved from `evidence/UsageBlock.tsx` (ticket 01 left them
