@@ -262,10 +262,10 @@ export function WorkbenchHeader(props: WorkbenchHeaderProps) {
           <button
             type="button"
             data-testid={TESTID.workbench.agentPanelToggle}
-            aria-label={chrome.panelOpen && chrome.rightTab === "agent" ? t("shell.closeAgentPanel") : t("shell.openAgentPanel")}
-            aria-pressed={chrome.panelOpen && chrome.rightTab === "agent"}
+            aria-label={chrome.panelOpen && (chrome.rightTab === "agent" || chrome.usageOnly) ? t("shell.closeAgentPanel") : t("shell.openAgentPanel")}
+            aria-pressed={chrome.panelOpen && (chrome.rightTab === "agent" || chrome.usageOnly)}
             onClick={chrome.togglePanel}
-            className={`${iconBtn} ${chrome.panelOpen && chrome.rightTab === "agent" ? "bg-(--aui-subtle) text-(--aui-ink)" : ""}`}
+            className={`${iconBtn} ${chrome.panelOpen && (chrome.rightTab === "agent" || chrome.usageOnly) ? "bg-(--aui-subtle) text-(--aui-ink)" : ""}`}
           >
             <Icon icon={SidebarRightIcon} size={16} />
           </button>

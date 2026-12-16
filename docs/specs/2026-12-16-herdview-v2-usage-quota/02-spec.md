@@ -73,7 +73,9 @@ is not listed. The order: the machine's live agents first, then the rest, each g
 **Q2: a separate tab "Usage"** in the right sidebar: `RightSidebarTab` gains `"usage"`
 (`src/lib/client/workbench-dock.ts:11`). The tab is offered on desktop whenever the right panel is eligible for
 the pane (`ShellFrame.tsx:173`); it does not require an agent pane — a person on a terminal pane still wants to
-know what the agents on this machine have left.
+know what the agents on this machine have left. *Built 16/12:* the panel is now offered for every pane; on a pane
+with neither an agent nor a workspace it stays closed until the header's toggle opens it on Usage (the one tab
+it has there) — no 280 px taken unasked. The dock keeps no tab across a reload for any tab; Usage is the same.
 
 **Machine.** The tab shows the machine of the active pane's host; when more than one host is known, a small
 host switcher above the list (the same host words the Explorer uses).
@@ -103,8 +105,9 @@ read 2 min ago
 
 ## 5. i18n, testids, suites
 
-- EN and VI in the same commit; keys under `ux.usage.*` (tab word, host line, status lines, window labels
-  "5h" / "wk" stay as symbols in both languages).
+- EN and VI in the same commit; keys under `ux.quota.*` (tab word, host line, status lines, window labels
+  "5h" / "wk" stay as symbols in both languages). *Built 16/12:* `ux.usage.*` was already the Evidence block's
+  (learn-usage 02), so the tab took `ux.quota.*`; the tab word is `workbench.rightTab.usage`.
 - Testids once in `scripts/testids.ts`: `ux.usage.tab`, `ux.usage.host`, `ux.usage.account`,
   `ux.usage.window.<id>`, `ux.usage.status`.
 - Harness: a `QUOTA_HOSTS` fixture (two hosts; Claude ok with two windows; Codex `rate-limited` with `retryAt`
@@ -122,7 +125,7 @@ read 2 min ago
 | `plugin/server/quota.mjs` (+ `.d.mts`) | the read: credential discovery, one call per source, S1–S5; `herdgate usage --json` in `bin/herdgate.mjs` |
 | `plugin/server/quota-backoff.mjs` | the persisted 429 wait (S2) |
 | `src/lib/protocol/quota.ts` | `HostQuota` and its parser (an old server → `missing("usage quota")`) |
-| `adapter/quota.ts` | the `quota` RPC: local read or the remote channel, 60 s cache per host |
+| `adapter/quota.ts` | the `usage.quota` RPC (family `usage`, so health counts it as its own family): the local read in round 1, the remote channel later; 60 s cache per host |
 | `src/ui/usage/{quota-view.ts, use-quota.ts, UsageTab.tsx}` | the view-model (groups, order, words), the hook (S11), the tab |
 | `src/ui/usage/figures.tsx` | the four figures, moved here from `evidence/UsageBlock.tsx` by ticket 01 |
 

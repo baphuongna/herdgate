@@ -109,7 +109,43 @@ const PANES_TUI = [{ pane_id: "start", label: "Start pane" }, { pane_id: "same",
 
 /** Starts the app; `calls` records every rpc of both backends by name, `app.hc` is the hc backend. `tui.answer`, when it
  *  returns something other than undefined for a tui call, answers it instead of the fixture (a suite changes a reply). */
-export async function agentsApp({ scope = "act", workers = [worker], review = REVIEW, releases = [releaseRecord], panes = PANES, usage = USAGE } = {}) {
+/**
+ * usage-quota 04: the machines' quota documents the fake tui answers for `usage.quota`, keyed by the host id the tab
+ * asks for (the browser names this machine "local"). Built against the suite's clock so one window resets 20 s after
+ * the page loads: Claude ok (two bars, live, a third window as a line), Codex rate-limited with a retry ahead, Pi →
+ * openai-codex rate-limited with a retry behind, Pi → z.ai ok, Pi → chiase unknown-source, Antigravity no login.
+ */
+export const QUOTA_T0 = Date.now();
+export const quotaFixture = (now = QUOTA_T0, readAt = now - 2 * 60_000) => ({
+  local: {
+    host: "local", herdgate: "0.19.0", readAt,
+    accounts: [
+      { source: "claude", agent: "claude", account: "bom***@mail", plan: "pro", status: "ok", why: null, retryAt: null, live: true,
+        windows: [
+          { id: "five_hour", label: "5h", usedPct: 80.8, resetsAt: now + 20_000, windowSeconds: 18_000 },
+          { id: "seven_day", label: "wk", usedPct: 21, resetsAt: now + 2 * 86_400_000, windowSeconds: null },
+          { id: "month", label: "mo", usedPct: 10, resetsAt: null, windowSeconds: null },
+        ] },
+      { source: "codex", agent: "codex", account: "plus***@mail", plan: "plus", status: "rate-limited", why: "http 429", retryAt: now + 25 * 60_000, live: true, windows: [] },
+      { source: "pi:zai", agent: "pi", account: "zai · bom", plan: null, status: "ok", why: null, retryAt: null, live: true,
+        windows: [{ id: "time", label: "time", usedPct: 4, resetsAt: now + 3_600_000, windowSeconds: null }, { id: "tokens", label: "tok", usedPct: 5, resetsAt: now + 3_600_000, windowSeconds: null }] },
+      { source: "pi:openai-codex", agent: "pi", account: "codex · bom", plan: null, status: "rate-limited", why: "http 429", retryAt: now - 60_000, live: false, windows: [] },
+      { source: "pi:chiase", agent: "pi", account: "chiase", plan: null, status: "unknown-source", why: "no quota api", retryAt: null, live: false, windows: [] },
+      { source: "antigravity", agent: "agy", account: "bom", plan: null, status: "no-credential", why: null, retryAt: null, live: false, windows: [] },
+    ],
+  },
+});
+/** The fixture with an account `error` (a read that threw) instead of Antigravity's, for the fifth status. */
+export const withError = (quota) => ({ local: { ...quota.local, accounts: quota.local.accounts.map((one) => one.source === "antigravity" ? { ...one, status: "error", why: "http 502 from google" } : one) } });
+
+/** The Usage tab over a terminal pane: no agent status (state "unknown" is `isAgentPane`'s "not an agent"), no worker.
+ *  A suite turns the pane into an agent pane by setting `status` to an agent's state and reloading. */
+export const QUOTA_PANES = [{ address: "shell", name: "Shell", status: { state: "unknown" } }];
+/** What `session.snapshot.agents` says about the TUI panes; an entry makes its pane an agent pane (`isAgentPane`). */
+export const QUOTA_PANE_AGENTS = [];
+export const QUOTA_AGENT_AT = { pane_id: "start", agent: "pi", app: "pi", agent_status: "working", msg: "Working" };
+
+export async function agentsApp({ scope = "act", workers = [worker], review = REVIEW, releases = [releaseRecord], panes = PANES, usage = USAGE, quota = null, paneAgents = null } = {}) {
   const tuiAnswer = { answer: null };
   const report = { ...REPORT, usage };
   let hcBackend;
@@ -130,7 +166,8 @@ export async function agentsApp({ scope = "act", workers = [worker], review = RE
         const own = tuiAnswer.answer?.(method, params);
         if (own !== undefined) return own;
         switch (method) {
-          case "session.snapshot": return { snapshot: { focused_pane_id: "start", panes: PANES_TUI, agents: [], workspaces: [{ workspace_id: "w", label: "Fixture" }], tabs: [{ workspace_id: "w", tab_id: "t", label: "Fixture" }] } };
+          case "usage.quota": return quota === null ? null : quota[params?.host] ?? quota.local;
+          case "session.snapshot": return { snapshot: { focused_pane_id: "start", panes: PANES_TUI, agents: paneAgents ?? [], workspaces: [{ workspace_id: "w", label: "Fixture" }], tabs: [{ workspace_id: "w", tab_id: "t", label: "Fixture" }] } };
           case "pane.read": return { text: "Output\r\n$ " };
           case "agents.list": return { online: true, workers };
           case "agents.report": return report;

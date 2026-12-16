@@ -147,6 +147,12 @@ export function ShellFrame({ children }: { children: ReactNode }) {
       if (!phone && window.innerWidth > 900) setPref(PANEL_OPEN_KEY, true);
     }
   }, [phone, setPanelOpen]);
+  /** usage-quota 04: on a pane with neither an agent nor a workspace the toggle opens the Usage tab (the only one). */
+  const toggleUsageOnly = useCallback(() => {
+    const snap = workbenchDock.getSnapshot();
+    if (snap.rightOpen && snap.rightTab === "usage") setPanelOpen(false);
+    else workbenchDock.openRight("usage");
+  }, [setPanelOpen]);
 
   const openRightTab = useCallback((tab: RightSidebarTab) => {
     workbenchDock.openRight(tab);
@@ -180,11 +186,13 @@ export function ShellFrame({ children }: { children: ReactNode }) {
   const workers = subagents.load.phase === "ready" ? subagents.load.list.workers : [];
   const agentAvailable = ready && current === "/w" && isAgentPane(selected, selectedMeta, workers);
   const toolsAvailable = ready && current === "/w" && Boolean(selected && selected.workspaceId);
-  const rightPanelEligible = Boolean(
-    selected && (dock.rightTab === "agent" ? agentAvailable : toolsAvailable),
-  );
-  const panelAvailable = agentAvailable;
-  const panelOpen = dock.rightOpen;
+  // usage-quota 04: the Usage tab needs a pane and nothing else — a person on a terminal pane still wants to know
+  // what the agents on this machine have left. The panel is offered for every pane; on a pane with neither an agent
+  // nor a workspace it stays closed until the header's toggle opens it on Usage (no 280 px taken unasked).
+  const usageOnly = Boolean(selected) && !agentAvailable && !toolsAvailable;
+  const rightPanelEligible = Boolean(selected);
+  const panelAvailable = Boolean(selected);
+  const panelOpen = dock.rightOpen && (agentAvailable || toolsAvailable || dock.rightTab === "usage");
   const selectedSince = useMemo(() => {
     if (!selected) return undefined;
     return board.entries.find((entry) => entry.hostId === session.id && entry.terminal.key === selected.key)?.row.since;
@@ -237,7 +245,8 @@ export function ShellFrame({ children }: { children: ReactNode }) {
       panelAvailable,
       panelOpen: rightPanelEligible && panelOpen,
       rightTab: dock.rightTab,
-      togglePanel,
+      togglePanel: usageOnly ? toggleUsageOnly : togglePanel,
+      usageOnly,
       openRightTab,
       toggleRightTab,
       closeRightPanel: closePanelByUser,
@@ -254,6 +263,8 @@ export function ShellFrame({ children }: { children: ReactNode }) {
       panelOpen,
       dock.rightTab,
       togglePanel,
+      toggleUsageOnly,
+      usageOnly,
       openRightTab,
       toggleRightTab,
       closePanelByUser,

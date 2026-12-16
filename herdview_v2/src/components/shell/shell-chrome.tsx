@@ -17,6 +17,8 @@ export interface ShellChromeValue {
   readonly panelOpen: boolean;
   readonly rightTab: RightSidebarTab;
   readonly togglePanel: () => void;
+  /** usage-quota 04: true on a pane with neither an agent nor a workspace — the toggle then opens the Usage tab. */
+  readonly usageOnly: boolean;
   readonly openRightTab: (tab: RightSidebarTab) => void;
   readonly toggleRightTab: (tab: RightSidebarTab) => void;
   readonly closeRightPanel: () => void;
@@ -35,6 +37,7 @@ const DEFAULT_VALUE: ShellChromeValue = {
   panelOpen: false,
   rightTab: "agent",
   togglePanel: NOOP,
+  usageOnly: false,
   openRightTab: NOOP,
   toggleRightTab: NOOP,
   closeRightPanel: NOOP,

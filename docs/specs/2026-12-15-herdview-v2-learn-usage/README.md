@@ -47,3 +47,11 @@ three products; the screen says the least.
 tokens, cost and context per request since O.7 §3 (`2026-12-05-herdview-ux-tavrix/O7-evidence-core.md`), so the
 premise was false. Those four files are minified bundles (classes B/C), so no plan changes today; the correction
 is recorded here and in [02 C1](02-gap-analysis.md#c-the-kit).
+
+## Where the quota went (2026-12-16)
+
+The owner corrected the noun: what a person wants per agent is the **provider quota** on a machine (Claude's
+5-hour and weekly windows, Codex's, Pi → z.ai's), not a worker's spend. That work lives in
+[`../2026-12-16-herdview-v2-usage-quota/`](../2026-12-16-herdview-v2-usage-quota/README.md): `herdgate usage`
+on the host and a **Usage** tab in the right bar. Tickets 03–05 here (the usage-limit words, the timeline figure,
+usage across requests) were removed with it; the figure grammar of ticket 02 (`figures.tsx`) is what the tab draws.

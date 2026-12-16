@@ -7,10 +7,11 @@
  *   - Files (`FilesTool` tree + repo search; clicking a file opens a center File tab)
  *   - Git   (`GitTool` Changes/History/Branches/Stashes/Sync/Worktrees; clicking a file or commit
  *            opens a center Diff tab)
+ *   - Usage (`UsageTab`: the machine's agent quota accounts; offered for any pane — usage-quota 04)
  */
 import { TESTID } from "../../../scripts/testids.ts";
 import { Badge } from "@tavrix/components/badge";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 import { FilesTool } from "@/components/pane-tools/FilesTool";
 import { GitTool } from "@/components/pane-tools/GitTool";
 import { useHost } from "@/lib/client/hosts";
@@ -27,6 +28,7 @@ import {
 import { useWaitingCount } from "@/ui/attention/useAttention";
 import { useGitChangedCount } from "@/ui/git/useGit";
 import { rightBarCounts } from "@/ui/rightbar/counts";
+import { UsageTab } from "@/ui/usage/UsageTab";
 import { AgentSidePanel } from "./AgentSidePanel";
 
 interface RightSidePanelProps {
@@ -58,7 +60,8 @@ export function RightSidePanel({
   const workspaceId = terminal.workspaceId ?? "";
   const cwd = terminal.cwd ?? "";
 
-  const effectiveTab: RightSidebarTab = tab === "agent" && !agentAvailable ? "files" : tab;
+  // usage-quota 04: a pane with neither an agent nor a workspace falls back to Usage, the one tab it has.
+  const effectiveTab: RightSidebarTab = tab === "agent" && !agentAvailable ? (toolsAvailable ? "files" : "usage") : tab;
   const waiting = useWaitingCount();
   const gitChanged = useGitChangedCount(cwd, toolsAvailable);
 
@@ -86,6 +89,22 @@ export function RightSidePanel({
     gitChanged: toolsAvailable ? gitChanged : null,
     waiting: agentAvailable ? waiting : null,
   });
+  // usage-quota 04: with four tabs the strip can overflow a 320 px panel (measured 17 px at 900 with Agent, Files,
+  // Git and Usage); it scrolls without a scrollbar, and the chosen tab is brought into view when it changes.
+  const tablist = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    tablist.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [effectiveTab, agentAvailable, toolsAvailable]);
+
+  // usage-quota 04 (Q2): the Usage tab needs no agent pane and no workspace, so it is offered with every pane.
+  const usageGlyph = (
+    <svg aria-hidden="true" width="13" height="13" viewBox="0 0 13 13" fill="none" className="shrink-0">
+      <rect x="1" y="7" width="3" height="5" rx="0.75" fill="currentColor" />
+      <rect x="5" y="4" width="3" height="8" rx="0.75" fill="currentColor" />
+      <rect x="9" y="1" width="3" height="11" rx="0.75" fill="currentColor" />
+    </svg>
+  );
+
   const countBadge = (value: number | undefined): ReactNode => (
     <span className="inline-flex min-w-5 shrink-0 justify-center">
       {value ? (
@@ -101,7 +120,7 @@ export function RightSidePanel({
       className="flex h-full min-h-0 flex-col bg-(--aui-side) text-(--aui-text)"
     >
       <header className="flex h-10 shrink-0 items-center justify-between gap-1 border-b border-(--aui-border) px-2">
-        <div role="tablist" aria-label={t("workbench.rightPanel")} className="flex min-w-0 items-center gap-0.5">
+        <div ref={tablist} role="tablist" aria-label={t("workbench.rightPanel")} className="flex gap-0.5 items-center min-w-0 overflow-x-auto [scrollbar-width:none]">
           {agentAvailable ? (
             <button
               type="button"
@@ -146,6 +165,19 @@ export function RightSidePanel({
               </button>
             </>
           ) : null}
+          {/* usage-quota 04 (Q2): offered for every pane — a terminal pane wants it too. */}
+          <button
+            type="button"
+            role="tab"
+            aria-selected={effectiveTab === "usage"}
+            data-testid={TESTID.rightbar.tabUsage}
+            data-count=""
+            onClick={() => onSelectTab("usage")}
+            className={tabBtn(effectiveTab === "usage")}
+          >
+            {usageGlyph}
+            <span>{t("workbench.rightTab.usage")}</span>
+          </button>
         </div>
         <button
           type="button"
@@ -167,6 +199,7 @@ export function RightSidePanel({
         {effectiveTab === "git" && toolsAvailable ? (
           <GitTool cwd={cwd} onOpenDiff={openDiff} />
         ) : null}
+        {effectiveTab === "usage" ? <UsageTab /> : null}
       </div>
     </div>
   );

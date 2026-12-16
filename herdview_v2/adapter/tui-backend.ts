@@ -22,8 +22,10 @@ import { isGitMethod } from "../src/lib/protocol/git.ts";
 import { createGit } from "./git.ts";
 import { HERDR_MACHINE_METHOD } from "../src/lib/protocol/herdr-machines.ts";
 import { createHerdrMachines, type HerdrMachines } from "./herdr-machines.ts";
+import { QUOTA_METHOD } from "../src/lib/protocol/quota.ts";
 import { LOOP_STATUS_METHOD } from "../src/lib/protocol/loop.ts";
 import { createLoopStatus, type LoopStatus } from "./loop-status.ts";
+import { createQuota, type Quota } from "./quota.ts";
 import { isReleaseMethod } from "../src/lib/protocol/release.ts";
 import { createReleaseStore, type ReleaseStore } from "./release-records.ts";
 import { isFsMethod } from "../src/lib/protocol/fs.ts";
@@ -86,6 +88,8 @@ export interface TuiBackendOptions {
   /** D13: trả lời `loop.status` (thay được trong test); `loopEnv` là env để tìm state.json của plugin vòng lặp. */
   loopStatus?: LoopStatus;
   loopEnv?: NodeJS.ProcessEnv;
+  /** usage-quota (ticket 04): trả lời `quota` bằng đọc trên máy này (thay được trong test). */
+  quota?: Quota;
   /** O9-4: trả lời `release.list` / `release.read` (thay được trong test) — đọc kho trên máy này. */
   releases?: ReleaseStore;
   releaseEnv?: NodeJS.ProcessEnv;
@@ -186,6 +190,7 @@ export class TuiBackend implements BackendHandler {
   readonly #transcript: { call(method: string, params: unknown): Promise<unknown> };
   readonly #herdrMachines: HerdrMachines;
   readonly #loopStatus: LoopStatus;
+  readonly #quota: Quota;
   readonly #releases: ReleaseStore;
   readonly #milestones: Milestones;
 
@@ -211,6 +216,7 @@ export class TuiBackend implements BackendHandler {
     this.#herdrMachines = options.herdrMachines ?? createHerdrMachines({ herdrBin: cli, log: this.#log });
     // D13: the dev-loop plugin's state.json on this machine — a read, never a Herdr call, never its log.
     this.#loopStatus = options.loopStatus ?? createLoopStatus({ env: options.loopEnv, log: this.#log });
+    this.#quota = options.quota ?? createQuota();
     // O9-4: the release-proof store on this machine — the same law: a host-local read, no Herdr call.
     this.#releases = options.releases ?? createReleaseStore({ env: options.releaseEnv, log: this.#log });
     // O9-5: the milestone index. Both sources are host-local (`subagents.milestoneIndex()` and the release
@@ -278,6 +284,8 @@ export class TuiBackend implements BackendHandler {
     // Máy SSH của Herdr TUI: Herdr chưa mở qua socket, adapter chạy lệnh CLI read-only của nó.
     if (method === HERDR_MACHINE_METHOD) return this.#herdrMachines.call();
     if (method === LOOP_STATUS_METHOD) return this.#loopStatus.call();
+    // `usage.quota` (usage-quota ticket 04): không phải method của Herdr — adapter đọc quota của provider trên máy này.
+    if (method === QUOTA_METHOD) return this.#quota.call(params ?? {});
     // `release.*` (O9-4) cũng không phải method của Herdr: adapter đọc kho bằng chứng trên máy này.
     if (isReleaseMethod(method)) return this.#releases.call(method, params ?? {});
     // `milestone.list` (O9-5) cũng không phải method của Herdr: hai nguồn trên máy này, đọc thẳng — nên

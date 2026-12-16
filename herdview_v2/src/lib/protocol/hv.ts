@@ -28,6 +28,7 @@ import { TRANSCRIPT_METHODS } from "./transcript.ts";
 import { SUBAGENT_READ_METHODS, SUBAGENT_WRITE_METHODS } from "./subagents.ts";
 import { TEAM_READ_METHODS, TEAM_WRITE_METHODS } from "./teams.ts";
 import { HERDR_MACHINE_METHOD } from "./herdr-machines.ts";
+import { QUOTA_METHOD } from "./quota.ts";
 
 export const HV = 1;
 
@@ -121,6 +122,8 @@ export const TUI_READ_METHODS = [
   // D13: trạng thái vòng lặp của plugin dev.herdgate.loop — adapter tự đọc `state.json` trên host
   // (adapter/loop-status.ts), không qua socket Herdr, không lấy logTail (protocol/loop.ts).
   LOOP_STATUS_METHOD,
+  // usage-quota (ticket 04): quota của provider trên máy này — họ `usage`, adapter tự đọc (`herdgate usage`), không qua socket Herdr.
+  QUOTA_METHOD,
   // O9-4: bằng chứng phát hành — adapter tự đọc kho `records/*.json` trên host
   // (adapter/release-records.ts), không qua socket Herdr: trả lời được cả khi Herdr chết, và chỉ đọc
   // (không có lệnh chạy/duyệt/deploy/rollback nào trong danh sách này). Xem protocol/release.ts.

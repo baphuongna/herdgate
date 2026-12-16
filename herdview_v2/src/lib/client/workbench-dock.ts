@@ -8,7 +8,7 @@
  */
 import { useSyncExternalStore } from "react";
 
-export type RightSidebarTab = "agent" | "files" | "git";
+export type RightSidebarTab = "agent" | "files" | "git" | "usage";
 
 export type DiffTarget =
   | { readonly kind: "file"; readonly file: string; readonly side?: "staged" | "work" }
