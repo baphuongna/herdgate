@@ -496,7 +496,8 @@ export async function delegate(command, args, env) {
     if (TEAM_COMMANDS.has(command) || teamVerdict) {
       // A charter is read like a brief: text, @file or - (stdin).
       // So is a Supervisor's goal (step 5).
-      const goal = command === "supervisor" && parsed.positionals.length && !["ledger", "digest"].includes(parsed.positionals[0]);
+      // So is a Lead's first brief (`lead --name n @brief.md`), which went in as the literal path before.
+      const goal = (command === "supervisor" && parsed.positionals.length && !["ledger", "digest"].includes(parsed.positionals[0])) || (command === "lead" && parsed.positionals.length > 0);
       const positionals = command === "charter" || goal ? [await briefFrom(parsed.positionals.length ? parsed.positionals.join(" ") : undefined)] : parsed.positionals;
       const result = await teamCommand(command, positionals, values, { db: store.db, state: dirs.state, actor: team.actor, control });
       // The board's --json is its stable shape (team-board.d.mts), nothing around it.
