@@ -118,7 +118,22 @@ and moves no switch. Shots: `tickets/08-shots/settings-agents-*.png`.
 
 **Still to do:**
 
-- "Tests use Claude haiku with thinking low": this trial ran on zai/glm-5.3-flash low and chiase/deepseek-v4.1-flash,
-  the models named for the trial. No Claude member ran.
+- "Tests use Claude haiku with thinking low": the first trial ran on zai/glm-5.3-flash low and
+  chiase/deepseek-v4.1-flash, the models named for it. A second round, all Claude haiku low, was started at 23:53 and
+  **stopped on the host**: the Lead launched (kind `claude`, `anthropic/haiku`, effort low; charter `hc-haiku-08-604725c8`,
+  two small real tasks) and Claude Code answered at its first prompt — "Your organization has disabled Claude
+  subscription access for Claude Code · Use an Anthropic API key instead, or ask your admin to enable access"
+  (`claude auth status`: logged in through claude.ai). Pi has no Anthropic provider either (`chiase`, `cliproxy`, `zai`).
+  So no Claude member can run here until the owner enables access for their organisation, or gives the driver an
+  Anthropic key (it inherits the Herdr server's environment), or adds a Pi provider with a haiku model. The Lead was
+  closed, its worktree removed; the charter stays `active`, and `lead --name haiku-08` resumes it when that is done.
+- Seen on that attempt, fixed — `6eee51f9`: `lead --model haiku` (a bare Claude name) typed from a pane was queued for
+  the owner, approved, and only then refused by the launch ("Specify a model as provider/model-id"). The owner had
+  confirmed a command that could never run. The shape of `--model` and the level of `--thinking` are now checked
+  before the approval is queued, for `lead` and `supervisor`, with the launch's own regex and levels. A Claude Lead is
+  started as `--model anthropic/<name>`: the driver strips the provider for Claude.
+- Seen, not fixed: a Lead whose provider refuses at its first prompt sits as `done · keep open · unknown: provider
+  error`, not as a failed start; and the board prints a closed Lead's kind as `(pi)` (`team-board.mjs:44` falls back
+  when no live worker holds the kind).
 - Seen, not fixed: when a Peer's branch moves after it passed the gate, `mergeTask` returns the task to `running`
   but never steers the Peer to a new CANDIDATE, and the inform still reads "has not passed the gate".
