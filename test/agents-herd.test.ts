@@ -295,3 +295,22 @@ test("Pi registers /herd; without a herdgate session it says so in Pi's UI and s
   await commands.get("herd")!.handler("team", { ui: { notify: (text: string) => said.push(text) } });
   assert.match(said[0], /no herdgate session/);
 });
+
+test("the MCP server, run as its own entry the way a Claude member runs it, answers a tool call inside a Herdr session", async t => {
+  // Found on real panes (2026-12-16): every herdgate_* call of a Claude member hung. The entry awaited main() at its
+  // top level, and the first call imports control.mjs, which imports this very module back: never done evaluating.
+  const w = world(t);
+  const config = join(w.dir, "config");
+  mkdirSync(config, { recursive: true });
+  const child = spawn(process.execPath, ["--disable-warning=ExperimentalWarning", join(import.meta.dirname, "../plugin/agents/server/herdgate-mcp.mjs"), "--state", w.state], {
+    env: { PATH: process.env.PATH, HOME: process.env.HOME, HERDR_ENV: "1", HERDR_PLUGIN_ID: "dev.herdgate.agents", HERDR_PLUGIN_CONFIG_DIR: config, HERDR_PLUGIN_STATE_DIR: w.state,
+      HERDR_SOCKET_PATH: join(w.dir, "no-herdr.sock") },
+    stdio: ["pipe", "pipe", "pipe"] });
+  t.after(() => child.kill());
+  let out = "";
+  child.stdout.on("data", chunk => { out += chunk; });
+  child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: 7, method: "tools/call", params: { name: "herdgate_team", arguments: {} } })}\n`);
+  const deadline = Date.now() + 10_000;
+  while (!out.includes('"id":7') && Date.now() < deadline) await new Promise(r => setTimeout(r, 50));
+  assert.match(out, /"id":7/, "the call was answered");
+});

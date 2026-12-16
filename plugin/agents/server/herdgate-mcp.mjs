@@ -187,4 +187,6 @@ async function main(argv) {
   await serve({ open: () => openTeamContext({ state, control: true }) });
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) await main(process.argv.slice(2));
+// Not awaited at the top level: this module must finish evaluating before it serves. The first call imports
+// control.mjs, which imports this module back; a top-level await here deadlocked every call (found on real panes).
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) main(process.argv.slice(2)).catch(error => { console.error(error?.stack ?? error); process.exitCode = 1; });
