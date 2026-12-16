@@ -3,13 +3,13 @@ import type { Caller, Lent } from "./identity.mjs";
 import type { TeamMember } from "./tables.mjs";
 
 export type Actor =
-  | { kind: "owner"; id: "owner" }
+  | { kind: "owner"; id: "owner"; delegate?: Lent }
   | ({ kind: "lead" | "peer"; id: string; supervisorGone?: string; delegate?: Lent } & TeamMember)
   | ({ kind: "supervisor"; id: string; teams: string[]; delegate?: Lent } & TeamMember)
   | { kind: "legacy"; id: string; legacyLead: boolean; delegate?: Lent }
   | { kind: "unknown"; reason: string; id?: undefined; delegate?: Lent }
-  | { kind: "refused"; reason: string; id?: undefined }
-  | { kind: "system"; id: "system" };
+  | { kind: "refused"; reason: string; id?: undefined; delegate?: Lent }
+  | { kind: "system"; id: "system"; delegate?: Lent };
 export declare const COMMAND_CLASS: Record<string, "read" | "mutate" | "create" | "privileged" | "confirm">;
 export declare function actorOf(db: DatabaseSync, caller: Caller): Actor;
 export declare function agentPane(actor: Actor): boolean;

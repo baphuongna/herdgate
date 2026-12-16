@@ -6,8 +6,8 @@ export interface ProcStat { pid: number; ppid: number; start: string; comm: stri
 export interface Lent { grant: number; pid: number; until: number }
 export type Caller =
   | { kind: "member"; member: string; role: string; via: "pid" | "shell"; legacyLead: boolean; chain: number[]; delegate?: Lent }
-  | { kind: "owner"; chain: number[] }
-  | { kind: "refused"; reason: "member_mismatch" | "token_mismatch" | "unproven_claim"; claimed?: string | null; member?: string; chain: number[] }
+  | { kind: "owner"; chain: number[]; delegate?: Lent }
+  | { kind: "refused"; reason: "member_mismatch" | "token_mismatch" | "unproven_claim"; claimed?: string | null; member?: string; chain: number[]; delegate?: Lent }
   | { kind: "unknown"; reason: "unrecorded_agent" | "ancestry_unreadable"; agentPid?: number; comm?: string; chain: number[]; delegate?: Lent };
 
 export declare const AGENT_COMMANDS: Set<string>;

@@ -95,6 +95,10 @@ export interface MemberProcess { member: string; role: string; pid: number | nul
   session: string | null; terminal: string | null; tokenHash: string | null }
 export declare function recordProcess(db: Db, row: Partial<MemberProcess> & { member: string; role: string; now?: number }): void;
 export declare function memberProcesses(db: Db): MemberProcess[];
+export declare function grantApprover(db: Db, grant: { pid: number; startTime: string; comm?: string | null; until: number; now?: number }): number;
+/** The grants in force at `now`: not revoked, not ended. */
+export declare function activeApprovers(db: Db, now?: number): { id: number; pid: number; startTime: string; comm: string | null; grantedAt: number; until: number }[];
+export declare function revokeApprovers(db: Db, options?: { pid?: number | null; now?: number }): number;
 
 export interface TeamMember { member: string; role: "lead" | "peer" | "supervisor"; team: string; owner: string | null; name: string | null; scope: string[]; contracts: string[];
   paused: boolean; unlabeled: number; createdAt: number; state: string; repo: string | null; branch: string | null; task: string | null; retiredAt: number | null;

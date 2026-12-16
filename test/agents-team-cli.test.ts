@@ -569,7 +569,7 @@ test("a Peer that never launched gives its task's scope back: the task closes, t
   const failedId = failed.workers[0].id as string;
   const row = getTask(w.db, leadId, "boom")!;
   assert.equal(row.state, "closed");
-  assert.match(row.note, /launch_failed/);
+  assert.match(row.note ?? "", /launch_failed/);
   assert.equal(getMember(w.db, failedId)?.state, "retired", "a Peer that never launched is not an active member");
   // Before this fix such a task stayed running and its Peer stayed active (found on real panes): reconcile releases both.
   updateTask(w.db, leadId, "boom", { state: "running", note: null });
