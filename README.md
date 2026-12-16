@@ -133,7 +133,7 @@ only borrowed read-only; a `git worktree add` would register itself there and is
 
 ### The provider quota on this host — `herdgate usage`
 
-`herdgate usage [--pretty] [--account <source>]` reads how much of each provider's allowance the agents
+`herdgate usage [--json] [--pretty] [--account <source>]` reads how much of each provider's allowance the agents
 on **this** machine have burnt — Claude's 5-hour and weekly windows, Codex's primary and secondary
 windows with the plan, Pi → z.ai's limits — and prints one JSON document: an account per credential
 found, its windows as percentages and reset times, or the status that says why nothing was read

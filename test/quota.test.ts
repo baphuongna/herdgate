@@ -213,6 +213,9 @@ test("the CLI prints the document, narrows by --account, helps, and refuses a ba
   assert.equal(typeof document.herdgate, "string");
   assert.match(document.herdgate, /^\d+\.\d+\.\d+/);
   for (const secret of Object.values(FAKE)) assert.ok(!(all.stdout + all.stderr).includes(secret));
+  const asJson = await run(process.execPath, [BIN, "usage", "--json"], { env });
+  // promisified execFile rejects on a non-zero exit: reaching here is exit 0 (--json accepted).
+  assert.deepEqual(JSON.parse(asJson.stdout).accounts.map((account: { source: string }) => account.source), document.accounts.map((account: { source: string }) => account.source));
   const one = await run(process.execPath, [BIN, "usage", "--account", "codex"], { env });
   assert.deepEqual(JSON.parse(one.stdout).accounts.map((account: { source: string }) => account.source), ["codex"]);
   const help = await run(process.execPath, [BIN, "usage", "--help"], { env });
