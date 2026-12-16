@@ -1,10 +1,16 @@
 # 03 — `herdgate usage --json`: the quota read on the host
 
-**Status:** needs-triage (becomes `ready-for-agent` when 02 closes). **Wave:** 2. **Blocked by:** 02. **Blocks:** 04.
+**Status:** ready-for-agent. **Wave:** 2. **Blocked by:** 02 (done). **Blocks:** 04.
 
-Spec: [02-spec §2–§3](../02-spec.md). Sources known so far: Claude (Anthropic OAuth usage), Codex
-(`chatgpt.com/backend-api/wham/usage`), z.ai (`api.z.ai/api/monitor/usage/quota/limit`); chiase, cliproxy,
-Antigravity as 02 finds them.
+Spec: [02-spec §2–§3](../02-spec.md). Sources, as [03-sources.md](../03-sources.md) measured them: **read-now**
+Claude (`~/.claude/.credentials.json` → `claudeAiOauth.accessToken`, `GET api.anthropic.com/api/oauth/usage`,
+`anthropic-beta: oauth-2025-04-20`, `five_hour` / `seven_day` / `limits[]`), Codex (`~/.codex/auth.json` →
+`tokens.access_token` + `tokens.account_id` as `ChatGPT-Account-Id`, `GET chatgpt.com/backend-api/wham/usage`,
+`rate_limit.primary_window` / `secondary_window`), Pi → z.ai (`~/.pi/agent/auth.json` → `zai.key`, `GET
+api.z.ai/api/monitor/usage/quota/limit`, `data.limits[]` with `percentage` and `nextResetTime` epoch ms; `glm.key`
+is the same account). **Statuses, not calls**: chiase and cliproxy → `unknown-source` (no quota API); Antigravity →
+`error` with `why: "verify-account"` (its CLI answers "not eligible … verify your account"); `pi:openai-codex` →
+the Codex read through Pi's store, unverified live.
 
 ## Build
 

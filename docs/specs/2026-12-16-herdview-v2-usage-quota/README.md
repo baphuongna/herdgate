@@ -26,6 +26,7 @@ looking at the right sidebar knows which agent on which machine still has room.
 | File | What it holds |
 |---|---|
 | [01-learn.md](01-learn.md) | What Paseo's `*-usage-source` plugins, Orca's usage pane and pi-crew's quota code do, with file:line; what is on this machine |
+| [03-sources.md](03-sources.md) | What the host can read today: Claude, Codex, Pi → z.ai live shapes; chiase, cliproxy, Antigravity and why not yet |
 | [02-spec.md](02-spec.md) | The contract the tickets share: the read (`herdgate usage --json`), the normalized shape, the sources, the tab's layout and words, i18n, testids, suites |
 | [`tickets/`](tickets/) | One file per ticket, numbered from `01` |
 
@@ -35,8 +36,8 @@ stay in force where their modules stay.
 ## Frontier
 
 1. [01 — remove the worker-usage surfaces](tickets/01-remove-worker-usage.md) — `ready-for-agent`
-2. [02 — learn the remaining sources](tickets/02-learn-sources.md) — `ready-for-agent`, read-only probes
-3. [03 — `herdgate usage --json` on the host](tickets/03-host-quota-read.md) — blocked by 02
+2. [02 — learn the remaining sources](tickets/02-learn-sources.md) — **done**, result in [03-sources.md](03-sources.md)
+3. [03 — `herdgate usage --json` on the host](tickets/03-host-quota-read.md) — `ready-for-agent`
 4. [04 — the Usage tab in the right sidebar](tickets/04-usage-tab.md) — blocked by 03
 
 ## Release note

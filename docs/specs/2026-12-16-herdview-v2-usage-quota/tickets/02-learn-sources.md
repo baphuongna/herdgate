@@ -1,6 +1,6 @@
 # 02 — Learn the remaining quota sources: chiase, cliproxy, Antigravity, Codex here, Claude here
 
-**Status:** ready-for-agent. **Wave:** 1. **Blocked by:** –. **Blocks:** 03.
+**Status:** done. **Wave:** 1. **Blocked by:** –. **Blocks:** 03.
 
 Read-only. Probes may call a provider's quota endpoint **at most twice** each, under `timeout 15`, and print
 **statuses and shapes only** — key names, types, value ranges — never a token, a key, an account id or an email.
@@ -45,3 +45,11 @@ Spec: [01-learn](../01-learn.md), [02-spec §2](../02-spec.md).
 `docs/specs/2026-12-16-herdview-v2-usage-quota/03-sources.md`: one section per question with the answer, the
 evidence (file:line, status code, shape), and a line "ticket 03 can read this as: `<source id>` / cannot yet".
 Probe scripts under `~/.cache/hv-learn/probes/` (not in the repo). No code change to the repo besides the doc.
+
+## Comments
+
+- 2026-12-16 — closed by worker `2ab21352` (commit `5bab3601` on its branch, cherry-picked to `main` as `4a6f2f9c`;
+  the parent's one `agy usage --json` call appended in `99f055fa`). Result: [../03-sources.md](../03-sources.md).
+  Read-now: Claude, Codex, Pi → z.ai. Not yet: chiase (no quota API; 402 `insufficient_quota` = balance), cliproxy
+  (no API; 429 bodies carry `reset_seconds`), Antigravity (account must be verified in a browser first), pressure
+  (needs a Pi extension). Calls made: Codex 1, Claude 1, z.ai 2, chiase 4 paths, cliproxy 3 paths, agy 1 (CLI).
