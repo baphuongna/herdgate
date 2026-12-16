@@ -1121,6 +1121,16 @@ test("a Pi parent whose session Herdr does not report cannot start a worker with
   assert.deepEqual(f.status(), []);
 });
 
+test("a Claude pane is a caller like a plain shell: its workers start for the human to watch, not refused for a Pi route", { skip }, async t => {
+  const f = fixture(t);
+  f.update(s => s.agents.push({ ...s.panes[0], name: "claude", agent: "claude", agent_status: "working", state_change_seq: 1 }));
+  const ordinary = { ...f.env, HERDR_PLUGIN_ID: undefined, HERDR_PLUGIN_STATE_DIR: undefined, HERDR_PLUGIN_CONFIG_DIR: undefined } as NodeJS.ProcessEnv;
+  const started = f.invoke(["agents", "handoff", "Inline brief."], { ...ordinary, HG_TEST_TEXT: "1" }, cli);
+  assert.equal(started.status, 0, started.stderr);
+  assert.doesNotMatch(started.stderr, /identified Pi session/);
+  assert.equal(f.status().length, 1);
+});
+
 test("the same Pi conversation resumed in a new terminal keeps control of the workers it started", { skip, timeout: 15_000 }, async t => {
   const f = fixture(t);
   const parent = testParent(f, t);

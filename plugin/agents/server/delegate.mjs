@@ -436,7 +436,9 @@ export async function delegate(command, args, env) {
   const workflow = Object.hasOwn(workflows, command) || command === "start";
   let marker;
   try { marker = JSON.parse(env[INBOX_ENV] || "null"); } catch { /* no inbox */ }
-  const piCaller = Boolean(agent) || marker?.v === 1 || env.PI_SESSION_FILE || env.PI_SESSION_ID || env.PI_CODING_AGENT === "true";
+  // Only a Pi has an inbox: a Claude or Codex pane is a caller like a plain shell, whose workers the human watches
+  // (before, any agent counted, and `resume` from a Claude parent was refused with "enable the Herdr Pi integration").
+  const piCaller = (Boolean(agent) && (agent.agent ?? "pi") === "pi") || marker?.v === 1 || env.PI_SESSION_FILE || env.PI_SESSION_ID || env.PI_CODING_AGENT === "true";
   // The conversation also owns the workers it started, so listing and closing
   // adopt them even from a resumed terminal; only sending needs it strictly.
   // herdgate-teams: a workflow refused here may still be a team Lead's start (its results go over the
