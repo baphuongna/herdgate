@@ -610,7 +610,9 @@ export async function delegate(command, args, env) {
       return show(await control.run(command, target, undefined, profileOptions(values)));
     }
     if (command === "resume") {
-      only(1);
+      // `resume <id> [brief | @file | -]`, as the usage says: the brief positional was refused by only(1) (seen live).
+      if (parsed.positionals.length < 1 || parsed.positionals.length > 2) throw new Error(USAGE);
+      if (values["brief-file"] && brief !== undefined) throw new Error("Give the brief once: text, @file or --brief-file");
       const content = values["brief-file"] ? readBrief(values["brief-file"]) : brief === undefined ? undefined : await briefFrom(brief);
       return show(await rescan(await control.run(command, target, content, { ...profileOptions(values), onError: values["on-error"] })));
     }

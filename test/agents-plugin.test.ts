@@ -743,8 +743,10 @@ test("model and resume move a worker that hit a rate limit to the next model on 
   writeOutcome(f, capped, null);
   f.invoke(["event"], { HERDR_PLUGIN_EVENT: "pane.agent_status_changed", HERDR_PLUGIN_EVENT_JSON: JSON.stringify({ data: { pane_id: capped.paneId } }) });
   f.update(s => { s.panes = s.panes.filter(p => p.pane_id !== capped.paneId); s.agents = s.agents.filter(a => a.name !== capped.name); });
-  const direct = call(["resume", capped.id, "--model", "zai/glm-5.3-flash", "--thinking", "max"]);
+  // With the brief inline, as the usage reads (`only(1)` refused it until 2026-12-16).
+  const direct = call(["resume", capped.id, "--model", "zai/glm-5.3-flash", "--thinking", "max", "Pick up the parser part."]);
   assert.equal(direct.status, 0, direct.stderr || direct.stdout);
+  assert.match(String(f.calls().filter(c => c[1] === "prompt").at(-1)![3]), /Pick up the parser part\./, "the inline brief is the prompt");
   const directStart = f.calls().filter(c => c[1] === "start").at(-1)!;
   assert.ok(directStart.includes("zai/glm-5.3-flash"), "resume takes the model it is given");
   assert.ok(directStart.includes("--thinking") && directStart.includes("max"), "and the thinking level");
