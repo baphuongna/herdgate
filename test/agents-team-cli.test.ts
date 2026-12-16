@@ -18,7 +18,8 @@ import { teamCommand, teamStart } from "../plugin/agents/server/team-cli.mjs";
 import { sessionDir } from "../plugin/agents/server/transcript.mjs";
 import { createCharter } from "../plugin/agents/server/charter.mjs";
 import { runOnce } from "../plugin/agents/server/runner.mjs";
-import { charterOfTeam, getTask } from "../plugin/agents/server/tables.mjs";
+import { charterOfTeam, getTask, updateTask } from "../plugin/agents/server/tables.mjs";
+import { HerdrError } from "../plugin/agents/server/herdr.mjs";
 
 const charterOf = (scope: string, extra = "") => `---\ngoal: the workstream's goal\nscope: [${scope}]\nout_of_scope: everything else\ndone_when: [it works]\ntest: unit\n${extra}---\nNotes of the owner.\n`;
 
@@ -81,6 +82,8 @@ function fakeHerdr(cwd: string) {
         // Herdr's own rule (app/api/worktrees.rs): a new worktree starts from the repo's main checkout, never a linked one.
         const dirs = spawnSync("git", ["-C", source, "rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir"], { encoding: "utf8", env: gitEnv() }).stdout.trim().split("\n");
         if (dirs[0] !== dirs[1]) throw fail("linked_worktree_source");
+        // A refusal Herdr names (as linked_worktree_source was on real panes): a launch that certainly failed.
+        if (/\/t\/boom/.test(branch)) throw new HerdrError(args, { stderr: JSON.stringify({ error: { code: "linked_worktree_source" } }) });
         const path = join(s.worktrees ?? cwd, `wt-${id}`);
         const made = spawnSync("git", ["-C", source, "worktree", "add", "-q", "-b", branch, path, option("--base")], { encoding: "utf8", env: gitEnv() });
         if (made.status !== 0) throw fail("worktree_failed");
@@ -557,6 +560,20 @@ test("a Peer's task: branch team/<lead>/t/<task> from int, hooks bound to its wo
   const waiting = await task("t-2", ["src/y/**"], { after: ["t-1"] });
   assert.deepEqual([waiting.ok, waiting.waiting, waiting.workers.length], [true, true, 0]);
   assert.equal(getTask(w.db, leadId, "t-2")!.state, "waiting");
+});
+
+test("a Peer that never launched gives its task's scope back: the task closes, and a task left running by one is released", async t => {
+  const { w, leadId, task } = await gitTeam(t);
+  const failed = await task("boom", ["src/x/**"]);
+  assert.equal(failed.ok, false);
+  const row = getTask(w.db, leadId, "boom")!;
+  assert.equal(row.state, "closed");
+  assert.match(row.note, /launch_failed/);
+  // Before this fix such a task stayed running (found on real panes): the next start releases it.
+  updateTask(w.db, leadId, "boom", { state: "running", note: null });
+  const next = await task("t-1", ["src/x/**"]);
+  assert.equal(next.ok, true, JSON.stringify(next));
+  assert.equal(getTask(w.db, leadId, "boom")!.state, "closed");
 });
 
 test("CANDIDATE → gate (system runner) → the Lead hears it passed → verdict accept merges into int, retires the Peer, starts the task waiting on it", async t => {

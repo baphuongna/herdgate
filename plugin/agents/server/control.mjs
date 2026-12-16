@@ -1450,6 +1450,7 @@ export function controller(herdr, store, dirs, selection, { scope, runner, sleep
           body: `Lead ${team.create.name} is back (${workers[0].id.slice(0, 8)}): ${reattached.peers.length} Peer(s) reattached, ${reattached.held} held message(s) to deliver, ${reattached.tasks} task(s) moved${released.length ? `, started ${released.map(r => r.task).join(", ")}` : ""}.` });
         reattached = { ...reattached, released };
       }
+      if (teamGit?.task && team?.lead) releaseUnlaunched(team.lead.id);
       return { ok: started.every(Boolean), workflowId, ...(reattached ? { reattached } : {}), ...(await refresh(workers.map(w => store.get(w.id)))) };
     };
     return placeWorkflow(snapshot, target, workers.length, workflowId, run, { space: Boolean(branch || options.space) });
@@ -2162,6 +2163,7 @@ export function controller(herdr, store, dirs, selection, { scope, runner, sleep
       return { task: existing.task, repo: lead.repo, branch: lead.repo ? branchesOf(lead.team).task(existing.task) : null, base: branchesOf(lead.team).int,
         brief: briefFor(db, { team: lead.team, task: existing.task, scope: existing.scope, contracts: existing.contracts, test: existing.test, after: existing.after, text: existing.brief }), existing };
     }
+    releaseUnlaunched(leadId);
     const tasks = tasksOf(db, leadId);
     const name = team.task ?? `t-${tasks.length + 1}`;
     if (!TASK_NAME.test(name)) throw new Error("Name a task with --task <name>: lowercase letters, digits, dots, dashes and underscores, at most 40");
@@ -2186,6 +2188,21 @@ export function controller(herdr, store, dirs, selection, { scope, runner, sleep
     const branches = branchesOf(lead.team);
     return { task: name, record, repo: lead.repo, branch: lead.repo ? branches.task(name) : null, base: branches.int,
       brief: briefFor(db, { team: lead.team, task: name, scope, contracts: record.contracts, test, after, text }) };
+  }
+
+  /**
+   * A running task whose Peer never launched (launch_failed) is closed, its scope given back: nothing works on
+   * it, and left running it refused every later task on the same files (found on real panes).
+   */
+  function releaseUnlaunched(leadId) {
+    const db = store.db;
+    for (const task of tasksOf(db, leadId)) {
+      if (task.state !== "running" || !task.member) continue;
+      const worker = store.get(task.member)?.worker;
+      if (worker?.status !== "launch_failed") continue;
+      const why = String(worker.launchError ?? worker.error ?? "").slice(0, 200);
+      updateTask(db, leadId, task.task, { state: "closed", note: `launch_failed: its Peer ${task.member.slice(0, 8)} never started${why ? ` (${why})` : ""}` }, { from: "running" });
+    }
   }
 
   /** Record a new member's git: the Lead's branches, or a Peer's task and branch (artifacts, so gc may later touch them). */
