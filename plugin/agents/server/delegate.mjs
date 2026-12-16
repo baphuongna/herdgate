@@ -123,6 +123,8 @@ const common = { json: option, model: { type: "string" }, thinking: { type: "str
   scope: { type: "string", multiple: true }, contracts: { type: "string", multiple: true }, name: { type: "string" }, kind: { type: "string" }, "no-wait": option,
   // part (b): a Peer's task, its order and test; the charter a Lead starts from; a verdict's override; merge-main's evidence.
   task: { type: "string" }, after: { type: "string", multiple: true }, test: { type: "string" }, charter: { type: "string" }, override: { type: "string" }, evidence: { type: "string", multiple: true },
+  // approver grant: the process the owner lends approve/reject to, and for how long.
+  pid: { type: "string" }, hours: { type: "string" },
   // part (c): a note to drop, a lesson's confidence.
   drop: { type: "string" }, confidence: { type: "string" },
   // step 5: a Supervisor's Lead quota.

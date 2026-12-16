@@ -49,6 +49,10 @@ export const SCHEMA = `
   CREATE TABLE IF NOT EXISTS notes (
     id TEXT PRIMARY KEY, owner TEXT NOT NULL, text TEXT NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER
   );
+  CREATE TABLE IF NOT EXISTS approver_grants (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, pid INTEGER NOT NULL, start_time TEXT NOT NULL, comm TEXT,
+    granted_at INTEGER NOT NULL, until INTEGER NOT NULL, revoked_at INTEGER
+  );
   CREATE TABLE IF NOT EXISTS member_processes (
     member TEXT PRIMARY KEY, role TEXT NOT NULL, pid INTEGER, start_time TEXT, shell_pid INTEGER, shell_start TEXT,
     session TEXT, terminal TEXT, token_hash TEXT, recorded_at INTEGER NOT NULL
@@ -510,6 +514,19 @@ export function recordProcess(db, { member, role, pid = null, startTime = null, 
       session = COALESCE(excluded.session, member_processes.session), terminal = COALESCE(excluded.terminal, member_processes.terminal),
       token_hash = COALESCE(excluded.token_hash, member_processes.token_hash), recorded_at = excluded.recorded_at`)
     .run(member, role, pid, startTime, shellPid, shellStart, session, terminal, tokenHash, now);
+}
+
+// ---- approvers: the owner lends approve/reject to one process for a while (owner's shell only; team-cli) ----
+export function grantApprover(db, { pid, startTime, comm = null, until, now = Date.now() }) {
+  return Number(db.prepare("INSERT INTO approver_grants (pid, start_time, comm, granted_at, until) VALUES (?, ?, ?, ?, ?)").run(pid, String(startTime), comm, now, until).lastInsertRowid);
+}
+/** The grants in force at `now`: not revoked, not ended. */
+export function activeApprovers(db, now = Date.now()) {
+  return db.prepare("SELECT * FROM approver_grants WHERE revoked_at IS NULL AND until > ? ORDER BY id").all(now)
+    .map(row => ({ id: row.id, pid: row.pid, startTime: row.start_time, comm: row.comm, grantedAt: row.granted_at, until: row.until }));
+}
+export function revokeApprovers(db, { pid = null, now = Date.now() } = {}) {
+  return db.prepare(`UPDATE approver_grants SET revoked_at = ? WHERE revoked_at IS NULL AND until > ?${pid ? " AND pid = ?" : ""}`).run(now, now, ...(pid ? [pid] : [])).changes;
 }
 
 export function memberProcesses(db) {

@@ -15,7 +15,7 @@
 // Each pid is stored with its start time (field 22 of stat), so a reused pid matches nothing.
 import { createHash, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { memberProcesses, recordProcess } from "./tables.mjs";
+import { activeApprovers, memberProcesses, recordProcess } from "./tables.mjs";
 
 /** Executables that are agents: an ancestor running one that no record names is never the owner. */
 export const AGENT_COMMANDS = new Set(["pi", "claude", "codex"]);
@@ -55,13 +55,15 @@ const matches = (stat, pid, start) => Number.isInteger(pid) && pid > 0 && stat.p
  * - `refused` — the environment claims a member the ancestry does not prove, or contradicts it;
  * - `unknown` — the walk broke off, or passed an agent process no record names. Never the owner.
  */
-export function resolveCaller({ pid, readStat = procStat, members = [], env = {} }) {
+export function resolveCaller({ pid, readStat = procStat, members = [], env = {}, delegates = [] }) {
   const claim = env.HERDGATE_MEMBER || null;
   const token = env.HERDGATE_TOKEN || null;
   const chain = [];
   let unrecordedAgent = null;
   let complete = false;
   let found = null;
+  // A process the owner lent approve/reject to (approver grant): matched by pid and start time, like a member.
+  let delegate = null;
   for (let current = pid, depth = 0; depth < MAX_DEPTH; depth++) {
     if (!Number.isInteger(current) || current <= 0) { complete = true; break; }
     const stat = readStat(current);
@@ -72,6 +74,7 @@ export function resolveCaller({ pid, readStat = procStat, members = [], env = {}
     const own = members.find(m => matches(stat, m.pid, m.startTime));
     const shell = own ? null : members.find(m => matches(stat, m.shellPid, m.shellStart));
     if (own || shell) { found = { row: own ?? shell, via: own ? "pid" : "shell" }; break; }
+    if (!delegate) { const grant = delegates.find(g => matches(stat, g.pid, g.startTime)); if (grant) delegate = { grant: grant.id, pid: grant.pid, until: grant.until }; }
     if (!unrecordedAgent && AGENT_COMMANDS.has(stat.comm)) unrecordedAgent = stat;
     if (stat.pid === 1 || stat.ppid === 0) { complete = true; break; }
     if (stat.ppid === stat.pid) break;
@@ -84,7 +87,7 @@ export function resolveCaller({ pid, readStat = procStat, members = [], env = {}
     return { kind: "member", member: row.member, role: row.role, via, legacyLead: row.role === "legacy_lead", chain };
   }
   if (claim || token) return { kind: "refused", reason: "unproven_claim", claimed: claim, chain };
-  if (unrecordedAgent) return { kind: "unknown", reason: "unrecorded_agent", agentPid: unrecordedAgent.pid, comm: unrecordedAgent.comm, chain };
+  if (unrecordedAgent) return { kind: "unknown", reason: "unrecorded_agent", agentPid: unrecordedAgent.pid, comm: unrecordedAgent.comm, chain, ...(delegate ? { delegate } : {}) };
   if (!complete) return { kind: "unknown", reason: "ancestry_unreadable", chain };
   return { kind: "owner", chain };
 }
@@ -94,7 +97,7 @@ export const legacyLeadId = sessionId => `legacy:${sessionId}`;
 
 /** The caller of this process, resolved against the registry's recorded member processes. */
 export function callerOf(db, { pid = process.pid, env = process.env, readStat = procStat } = {}) {
-  return resolveCaller({ pid, readStat, members: memberProcesses(db), env });
+  return resolveCaller({ pid, readStat, members: memberProcesses(db), env, delegates: activeApprovers(db) });
 }
 
 /**

@@ -10,7 +10,7 @@ export const COMMAND_CLASS = {
   config_get: "read", approvals: "read", messages: "read",
   ask: "mutate", answer: "mutate", inform: "mutate", alert: "mutate", steer: "mutate", control: "mutate", decision: "mutate", resolve: "mutate",
   verdict: "mutate", integrate: "mutate", merge_main: "mutate", tasks: "read",
-  lead: "create", charter: "create", config_set: "privileged", approve: "confirm", reject: "confirm", approvals_code: "confirm",
+  lead: "create", charter: "create", config_set: "privileged", approve: "confirm", reject: "confirm", approvals_code: "confirm", approver: "confirm",
   // part (c): the board, memory (04) and search.
   team: "read", search: "read", note: "mutate", handoff_fill: "mutate", lesson: "mutate", contradicts: "mutate",
   lessons_list: "read", lessons_show: "read", lessons_keep: "mutate", lessons_propose: "mutate", lessons_drop: "mutate", lessons_retire: "mutate", lessons_approve: "privileged",
@@ -30,7 +30,7 @@ export const COMMAND_CLASS = {
 export function actorOf(db, caller) {
   if (caller.kind === "owner") return { kind: "owner", id: OWNER };
   if (caller.kind === "refused") return { kind: "refused", reason: caller.reason };
-  if (caller.kind === "unknown") return { kind: "unknown", reason: caller.reason };
+  if (caller.kind === "unknown") return { kind: "unknown", reason: caller.reason, ...(caller.delegate ? { delegate: caller.delegate } : {}) };
   const member = getMember(db, caller.member);
   if (member?.role === "supervisor") return { kind: "supervisor", id: member.member, ...member, teams: supervisedTeams(db, member.member) };
   if (member?.role === "lead" && member.owner && !supervisorLive(db, member.owner)) {
@@ -53,7 +53,8 @@ export function authorize(actor, command) {
   if (!cls) return { decision: "refuse", reason: `unknown command ${command}` };
   if (actor.kind === "refused") return { decision: "refuse", reason: `identity refused (${actor.reason})` };
   if (cls === "read") return { decision: "ok" };
-  if (cls === "confirm") return actor.kind === "owner" ? { decision: "ok" }
+  // A process the owner lent approve/reject to (approver grant, enforced in identity.mjs) confirms like the owner.
+  if (cls === "confirm") return actor.kind === "owner" || (actor.kind === "unknown" && actor.delegate) ? { decision: "ok" }
     : { decision: "refuse", reason: "only the owner confirms, from a shell no agent runs in" };
   if (cls === "privileged") return actor.kind === "owner" || agentPane(actor) ? { decision: "confirm" }
     // Depth: no team member makes a Supervisor, a Supervisor least of all. Never queued for approval.
