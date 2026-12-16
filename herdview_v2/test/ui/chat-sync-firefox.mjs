@@ -4,12 +4,12 @@
 // says "Retrying in 1s" and Try again posts a retrying phase before landing; a failed Try again returns to
 // failed with the ladder's delay still in place. Shot at the retry state goes to 01-shots/.
 //   FIREFOX_BIN=... node test/ui/chat-sync-firefox.mjs
-import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { setTimeout as hold } from "node:timers/promises";
 import { AdapterError } from "../../adapter/types.ts";
+import assert from "node:assert/strict";
 import { firefox } from "./firefox.mjs";
 import { TESTID } from "../../scripts/testids.ts";
+import { setTimeout as hold } from "node:timers/promises";
 import { startApp } from "../helpers.ts";
 
 const W = TESTID.workbench;
@@ -65,6 +65,13 @@ const openChat = async (page) => {
   await page.until(() => !!document.querySelector('[data-testid="workbench-view-chat"]'), "workbench", 15000);
   await page.eval(() => { document.querySelector('[data-testid="workbench-view-chat"]').click(); });
 };
+/** A Node-side predicate (the rpc log lives here, not in the page): poll it every 100 ms. */
+const waitNode = async (predicate, what, ms = 8000) => {
+  for (const end = Date.now() + ms; ; await hold(100)) {
+    if (predicate()) return;
+    if (Date.now() > end) throw new Error(`timed out: ${what}`);
+  }
+};
 const waitState = (page, state, ms = 15000) => page.until((wanted) => document.querySelector('[data-testid="workbench-chat-view"]')?.dataset.transcript === wanted, `transcript ${state}`, ms, state);
 const theme = (page, value) => page.eval((v) => {
   const style = document.createElement("style");
@@ -86,24 +93,26 @@ try {
   const first = await browser.page(`${app.url}/`, { width: 1440, height: 900 }, { firstRun: true });
   await openChat(first);
   await waitState(first, "ready");
-  await first.until(() => calls.length === 2 && calls[1].before === "u:200", "one automatic earlier read", 8000);
+  await waitNode(() => calls.length === 2 && calls[1].before === "u:200", "one automatic earlier read");
   await hold(700);
   const short = await columnShape(first);
   assert.ok(short.scrollHeight < short.clientHeight * 1.2, `the first page is underfilled (${JSON.stringify(short)})`);
   assert.equal(calls.length, 2, `the first page triggers exactly one earlier read (${JSON.stringify(calls)})`);
   earlierReply();
-  await first.until(() => calls.length === 2 && document.body.innerText.includes("Earlier prompt"), "the earlier page drawn", 8000);
+  assert.equal(calls.length, 2, "the held earlier page did not make the page ask again");
+  await first.until(() => document.body.innerText.includes("Earlier prompt"), "the earlier page drawn", 8000);
   await hold(1200);
   assert.equal(calls.length, 2, "no automatic second earlier page");
   await first.click(id(W.chatLoadEarlier));
-  await first.until(() => calls.length === 3 && calls[2].before === "u:100", "a user-driven page", 8000);
-  await first.until(() => !!document.querySelector(id(W.chatNoEarlier)), "the start of the session", 8000);
+  await waitNode(() => calls.length === 3 && calls[2].before === "u:100", "a user-driven page");
+  await first.until((sel) => !!document.querySelector(sel), "the start of the session", 8000, id(W.chatNoEarlier));
   assert.deepEqual(await first.err(), [], "no console errors on the first page");
   measured.underfill = short;
   await first.close();
 
   // ---- B. the ladder: 5 reads through 30 s, the sixth after 31 s; Try again owns retrying, a failed retry stays on the ladder
   mode = "fail";
+  calls.length = 0; // the ladder is counted on this page alone
   const page = await browser.page(`${app.url}/`, { width: 1440, height: 900 }, { firstRun: true });
   await openChat(page);
   await waitState(page, "failed");

@@ -252,9 +252,9 @@ export function WorkbenchChatView({
             </div>
           ) : null}
           {transcript.retryInMs !== null ? (
-            <div className="flex items-center gap-2 text-(length:--aui-text-12) text-(--aui-muted)">
+            <div className="flex gap-2 items-center text-(length:--aui-text-12) text-(--aui-muted)">
               <span data-testid={TESTID.chat.retry} role="status">{t("ux.chat.retry.status", { s: transcript.retryInMs / 1000 })}</span>
-              {transcript.phase === "failed" ? <Button type="button" size="sm" variant="secondary" data-testid={TESTID.chat.retryButton} onClick={transcript.retry}>{t("ux.chat.retry.button")}</Button> : null}
+              {transcript.phase === "failed" || transcript.phase === "unavailable" ? <Button type="button" size="sm" variant="secondary" data-testid={TESTID.chat.retryButton} onClick={transcript.retry}>{t("ux.chat.retry.button")}</Button> : null}
             </div>
           ) : null}
           {topRow === "loading" ? (

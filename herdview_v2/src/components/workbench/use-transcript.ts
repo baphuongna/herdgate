@@ -114,7 +114,7 @@ export function useTranscript(terminal: Terminal | null, active: boolean): Trans
     if (!active || !paneId || !canRead || !online) { wanted.current = null; entriesRef.current = []; setSnapshot(IDLE); return; }
     const pane = paneId;
     const delays = ladder();
-    let disposed = false, inFlight = false, failed = false;
+    let disposed = false, inFlight = false, failed = false, rerun = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     wanted.current = pane;
     paneRef.current = pane;
@@ -124,7 +124,9 @@ export function useTranscript(terminal: Terminal | null, active: boolean): Trans
       timer = setTimeout(() => void attempt(false), ms);
     };
     const attempt = async (manual: boolean): Promise<void> => {
-      if (disposed || inFlight) return;
+      if (disposed) return;
+      // A read is out: remember the trigger (the agent settled, a timer fired) and read again once it lands.
+      if (inFlight) { rerun = true; return; }
       clearTimeout(timer);
       inFlight = true;
       setSnapshot((prev) => ({ ...prev, phase: readStarted(prev.phase, manual), retryInMs: manual ? null : prev.retryInMs }));
@@ -146,7 +148,11 @@ export function useTranscript(terminal: Terminal | null, active: boolean): Trans
         const retryInMs = delays.next();
         setSnapshot({ ...IDLE, phase: readFailed(manual, code), reason: typeof code === "string" ? code : message, retryInMs, retry, bodyOf, imageOf, earlier: earlierRef.current, loadEarlier });
         schedule(retryInMs);
-      } finally { inFlight = false; }
+      } finally {
+        inFlight = false;
+        // The agent settled while this read was out: read again now, so its final entries are not left for the next event.
+        if (rerun && !disposed) { rerun = false; void attempt(false); }
+      }
     };
     const visible = (): void => {
       if (document.visibilityState !== "visible") return;
