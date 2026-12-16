@@ -5,8 +5,8 @@
  * push" (N6). `deliver()` là đường đi chung: ticket 03 (plan) đẩy một thông báo thật qua đây. Lỗi thành
  * câu chữ; không bao giờ ném số liệu.
  */
-import { hostname as osHostname } from "node:os";
 import { createPublicKey } from "node:crypto";
+import { hostname as osHostname } from "node:os";
 import { AdapterError } from "./types.ts";
 import {
   PUSH_KEYS_METHOD,
@@ -16,8 +16,10 @@ import {
   PushParamError,
   TEST_PUSH,
   parsePushSubscribe,
+  type PushReason,
   parsePushTest,
   parsePushUnsubscribe,
+  type PushMethod,
   type PushPayload,
   type PushSubscriptionRecord,
   type PushTestResult,
@@ -25,15 +27,13 @@ import {
 import { createPushStore, type PushStore } from "./push-store.ts";
 import { send, type SendOutcome, type SendOptions, type Urgency } from "./push-send.ts";
 
-export type PushReason = "waiting" | "finished" | "test";
-
 export interface PushDeliverResult {
   readonly outcome: SendOutcome;
   readonly status: number;
 }
 
 export interface Push {
-  call(method: string, params: Record<string, unknown>): Promise<unknown>;
+  call(method: PushMethod, params?: unknown): Promise<unknown>;
   /** One push to one device through the whole path (encrypt, sign, POST, bookkeeping). */
   deliver(subscription: PushSubscriptionRecord, payload: PushPayload, reason: PushReason, topic?: string): Promise<PushDeliverResult>;
 }
@@ -102,7 +102,7 @@ export function createPush(options: PushOptions = {}): Push {
     return { outcome, status: outcome.status };
   };
 
-  const call = async (method: string, params: Record<string, unknown>): Promise<unknown> => {
+  const call = async (method: PushMethod, params?: unknown): Promise<unknown> => {
     if (method === PUSH_KEYS_METHOD) {
       try {
         return { publicKey: (await store.keys()).publicKey };
@@ -139,9 +139,9 @@ export function createPush(options: PushOptions = {}): Push {
   };
 
   /** A parameter parser's words, with its code, as the adapter's one error type. */
-  const parse = <T>(params: Record<string, unknown>, parser: (raw: unknown) => T): T => {
+  const parse = <T>(raw: unknown, parser: (input: unknown) => T): T => {
     try {
-      return parser(params);
+      return parser(raw);
     } catch (error) {
       throw new AdapterError(error instanceof PushParamError ? error.code : "push_bad_request", words(error));
     }

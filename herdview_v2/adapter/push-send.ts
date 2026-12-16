@@ -13,7 +13,7 @@
  * Pure của mạng (tiêm `fetch`, `now`, nguồn ngẫu nhiên) — test giải mã lại bằng WebCrypto, một cài đặt
  * khác của cùng phép toán, rồi đọc lại các header.
  */
-import { createCipheriv, createECDH, createHash, hkdfSync, randomBytes, sign, type KeyObject } from "node:crypto";
+import { sign, randomBytes, hkdfSync, createHash, createECDH, createCipheriv, type KeyObject } from "node:crypto";
 import type { PushSubscriptionKeys } from "../src/lib/protocol/push.ts";
 
 const CURVE = "prime256v1";
@@ -92,8 +92,8 @@ export function vapidJwt(endpoint: string, keys: SenderKeys, now: number, subjec
 
 /** One POST to the push service with every header the three RFCs name; a network failure is `failed` with status 0. */
 export async function send(endpoint: string, payload: Uint8Array, keys: PushSubscriptionKeys, vapid: SenderKeys, options: SendOptions): Promise<SendOutcome> {
-  const doFetch = options.fetch ?? fetch;
-  const now = options.now ?? (() => Date.now());
+  const post = options.fetch ?? fetch;
+  const clock = options.now ?? Date.now;
   let bytes: Uint8Array<ArrayBuffer>;
   try {
     // A copy into a fresh buffer: the body goes on the wire as that ArrayBuffer (BodyInit's type).
@@ -109,13 +109,13 @@ export async function send(endpoint: string, payload: Uint8Array, keys: PushSubs
       "content-type": "application/octet-stream",
       urgency: options.urgency,
       topic: options.topic,
-      authorization: `vapid t=${vapidJwt(endpoint, vapid, now(), options.subject)}, k=${vapid.publicKey}`,
+      authorization: `vapid t=${vapidJwt(endpoint, vapid, clock(), options.subject)}, k=${vapid.publicKey}`,
     },
     body: bytes.buffer,
   });
   let response: Response;
   try {
-    response = await doFetch(request);
+    response = await post(request);
   } catch {
     return { kind: "failed", status: 0 };
   }

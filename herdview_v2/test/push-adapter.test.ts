@@ -3,20 +3,20 @@
  * `push.*` adapter: the four RPCs through an injected store and fetch, the words of a bad request, a push
  * service's 410 forgetting the device, and `TuiBackend` answering `push.keys` with no Herdr socket.
  */
-import assert from "node:assert/strict";
 import { createECDH } from "node:crypto";
-import { existsSync, mkdtempSync, readFileSync, statSync } from "node:fs";
-import { test } from "node:test";
 import { TuiBackend } from "../adapter/tui-backend.ts";
+import assert from "node:assert/strict";
 import { createPush } from "../adapter/push.ts";
+import { existsSync, mkdtempSync, readFileSync, statSync } from "node:fs";
 import { createPushStore, pushStateDir } from "../adapter/push-store.ts";
+import { test } from "node:test";
 import { PUSH_METHODS, isPushMethod } from "../src/lib/protocol/push.ts";
 
 const ua = createECDH("prime256v1");
 ua.generateKeys();
 const KEYS = { p256dh: Buffer.from(ua.getPublicKey(null, "uncompressed")).toString("base64url"), auth: "c".repeat(22) };
 const ENDPOINT = "https://push.example/wpush/v1/one";
-const PARAMS = { endpoint: ENDPOINT, keys: KEYS, device: "Firefox on bom", lang: "vi", prefs: { waiting: true, finished: false, quiet: false, quietStart: "22:00", quietEnd: "07:00" } };
+const PARAMS = { endpoint: ENDPOINT, keys: KEYS, device: "Firefox on bom", lang: "vi" as const, prefs: { waiting: true, finished: false, quiet: false, quietStart: "22:00", quietEnd: "07:00" } };
 
 test("the store keeps the VAPID pair once, under 0600, and one record per endpoint", async () => {
   const dir = mkdtempSync("/tmp/hv-push-store-");
@@ -54,9 +54,10 @@ test("a kept key file that no longer matches its key is replaced, not trusted", 
 });
 
 test("pushStateDir follows the view state rules one sibling deeper", () => {
-  assert.equal(pushStateDir({ XDG_STATE_HOME: "/x" }, "linux", "/home/u"), "/x/herdgate/push");
-  assert.equal(pushStateDir({}, "linux", "/home/u"), "/home/u/.local/state/herdgate/push");
-  assert.equal(pushStateDir({ HERDGATE_PUSH_STATE: "/elsewhere" }, "linux", "/home/u"), "/elsewhere");
+  const env = (extra: Record<string, string>): NodeJS.ProcessEnv => ({ ...process.env, ...extra });
+  assert.equal(pushStateDir(env({ XDG_STATE_HOME: "/x" }), "linux", "/home/u"), "/x/herdgate/push");
+  assert.equal(pushStateDir(env({ XDG_STATE_HOME: "", HERDGATE_PUSH_STATE: "" }), "linux", "/home/u"), "/home/u/.local/state/herdgate/push");
+  assert.equal(pushStateDir(env({ HERDGATE_PUSH_STATE: "/elsewhere" }), "linux", "/home/u"), "/elsewhere");
 });
 
 test("the four RPCs answer through the injected store and fetch, with the words of each refusal", async () => {
@@ -69,7 +70,7 @@ test("the four RPCs answer through the injected store and fetch, with the words 
     return new Response(null, { status: endpoint.endsWith("/gone") ? 410 : 201 });
   }) as typeof globalThis.fetch;
   const push = createPush({ store, fetch, now: () => 5_000, subject: "mailto:herdview@test" });
-  assert.deepEqual(Object.keys(await push.call("push.keys", {})).sort(), ["publicKey"]);
+  assert.deepEqual(Object.keys((await push.call("push.keys", {})) as object).sort(), ["publicKey"]);
   const subOne = (await push.call("push.subscribe", PARAMS)) as { ok: true; id: string };
   const subGone = (await push.call("push.subscribe", { ...PARAMS, endpoint: "https://push.example/wpush/v1/gone" })) as { ok: true; id: string };
   assert.equal(subOne.ok, true);
@@ -85,7 +86,8 @@ test("the four RPCs answer through the injected store and fetch, with the words 
   await assert.rejects(push.call("push.subscribe", { endpoint: "http://insecure.example/x", keys: KEYS }), (error: Error & { code?: string }) => error.code === "push_bad_endpoint" && /https URL/.test(error.message));
   await assert.rejects(push.call("push.subscribe", { endpoint: ENDPOINT, keys: { p256dh: "short", auth: "x" } }), (error: Error & { code?: string }) => error.code === "push_bad_keys");
   await assert.rejects(push.call("push.subscribe", { endpoint: ENDPOINT, keys: { p256dh: "B".repeat(87), auth: "c".repeat(22) } }), (error: Error & { code?: string }) => error.code === "push_bad_keys" && /P-256/.test(error.message));
-  await assert.rejects(push.call("push.nope", {}), (error: Error & { code?: string }) => error.code === "push_unknown");
+  const anyCall = push.call as unknown as (method: string, params?: unknown) => Promise<unknown>;
+  await assert.rejects(anyCall("push.nope", {}), (error: Error & { code?: string }) => error.code === "push_unknown");
 
   assert.deepEqual(await push.call("push.unsubscribe", { endpoint: ENDPOINT }), { ok: true, removed: true });
   assert.deepEqual(await push.call("push.unsubscribe", { endpoint: ENDPOINT }), { ok: true, removed: false });

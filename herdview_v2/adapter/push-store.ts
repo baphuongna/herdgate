@@ -6,11 +6,11 @@
  *
  * Pure của mạng và thời gian (tiêm `now`, `dir`), node:test phủ.
  */
-import { createPrivateKey, createPublicKey, generateKeyPairSync, randomBytes, type KeyObject } from "node:crypto";
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
 import type { PushSubscribeParams, PushSubscriptionRecord } from "../src/lib/protocol/push.ts";
+import { join, resolve } from "node:path";
+import { randomBytes, generateKeyPairSync, createPublicKey, createPrivateKey, type KeyObject } from "node:crypto";
+import { rmSync, renameSync, readFileSync, mkdirSync, writeFileSync } from "node:fs";
 
 export interface VapidKeys {
   readonly publicKey: string;
@@ -69,13 +69,15 @@ interface VapidFile {
   readonly createdAt: number;
 }
 
+type Fields = Record<string, unknown>;
+const fieldsOf = (value: unknown): Fields => (value !== null && typeof value === "object" ? (value as Fields) : {});
+
 const isJwk = (value: unknown): value is Jwk => {
-  const record = value !== null && typeof value === "object" ? (value as Record<string, unknown>) : {};
-  return record["kty"] === "EC" && record["crv"] === "P-256" &&
-    typeof record["x"] === "string" && typeof record["y"] === "string" && typeof record["d"] === "string";
+  const jwk = fieldsOf(value);
+  return jwk["kty"] === "EC" && jwk["crv"] === "P-256" && ["x", "y", "d"].every((part) => typeof jwk[part] === "string");
 };
 
-/** Write-then-rename: a reader never sees a half-written file; the mode is 0600 from the first byte. */
+/** Write-then-rename: no reader ever observes a partially written file; the mode is 0600 from the first byte. */
 function writeAtomic(path: string, text: string): void {
   const tmp = `${path}.${process.pid}.tmp`;
   writeFileSync(tmp, text, { mode: 0o600 });
@@ -91,9 +93,9 @@ function readJson<T>(path: string): T | null {
 }
 
 const isRecord = (value: unknown): value is PushSubscriptionRecord => {
-  const record = value !== null && typeof value === "object" ? (value as Record<string, unknown>) : {};
-  return typeof record["id"] === "string" && typeof record["endpoint"] === "string" && typeof record["createdAt"] === "number" &&
-    record["keys"] !== null && typeof record["keys"] === "object";
+  const row = fieldsOf(value);
+  return typeof row["id"] === "string" && typeof row["endpoint"] === "string" && typeof row["createdAt"] === "number" &&
+    row["keys"] !== null && row["keys"] !== undefined && typeof row["keys"] === "object";
 };
 
 export function createPushStore(options: PushStoreOptions = {}): PushStore {
@@ -151,10 +153,9 @@ export function createPushStore(options: PushStoreOptions = {}): PushStore {
     },
     async mark(id, mark) {
       const list = readList();
-      const index = list.findIndex((item) => item.id === id);
-      if (index < 0) return;
-      list[index] = { ...list[index]!, ...mark };
-      writeList(list);
+      const mine = list.find((item) => item.id === id);
+      if (!mine) return;
+      writeList(list.map((item) => (item.id === id ? { ...item, ...mark } : item)));
     },
     async forget(id) {
       const list = readList();
