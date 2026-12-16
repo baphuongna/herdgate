@@ -247,6 +247,18 @@ test("testOnCommit: the command runs on that commit in a temporary worktree, scr
   assert.equal(red.exitCode, 3);
 });
 
+test("testOnCommit: `node` in the test command is the node herdgate runs on, whatever PATH the confirming process had (a systemd service's has no nvm)", async t => {
+  const { main } = repo(t);
+  const commit = ok(main, "rev-parse", "HEAD");
+  const saved = process.env.PATH;
+  t.after(() => { process.env.PATH = saved; });
+  // A PATH like a user service's: the system directories only, where an older node may sit.
+  process.env.PATH = "/usr/bin:/bin";
+  const run = await testOnCommit(main, commit, 'node -p process.execPath');
+  assert.equal(run.exitCode, 0, run.tail);
+  assert.equal(run.tail.trim(), process.execPath);
+});
+
 test("a team member's destructive git is snapshotted first (pi-inbox tool_call): which commands count", () => {
   for (const command of ["git reset --hard HEAD~1", "git checkout -- .", "git checkout .", "git restore src/a.ts", "git clean -fdx", "git rebase -i main",
     "git stash drop", "git stash pop", "git branch -D old", "git push --force-with-lease", "git push -f origin x", "git commit --amend --no-edit",

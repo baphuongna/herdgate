@@ -8,7 +8,7 @@
 import { execFile } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, isAbsolute, join, resolve } from "node:path";
+import { delimiter, dirname, isAbsolute, join, resolve } from "node:path";
 import { scrubbedEnv } from "./runner.mjs";
 import { releaseLock, takeLock } from "./tables.mjs";
 
@@ -19,6 +19,20 @@ export const TEST_TIMEOUT_MS = 30 * 60_000;
 
 /** The environment of every git and test process here: scrubbed of members, Herdr and Pi (02 §5), and of GIT_*. */
 export const cleanEnv = (env = process.env) => Object.fromEntries(Object.entries(scrubbedEnv(env)).filter(([key]) => !/^GIT_/i.test(key)));
+
+/**
+ * The environment of a test command: `cleanEnv`, with the directory of the node herdgate runs on first on PATH. A gate
+ * runs in whichever process confirms it — a shell with nvm, or a user service whose PATH holds only the system node
+ * (v18 here, which refuses `--test-timeout`) — and the same approved command has to mean the same node in both.
+ */
+export function testEnv(env = process.env, execPath = process.execPath) {
+  const out = cleanEnv(env);
+  const key = Object.keys(out).find(name => name.toUpperCase() === "PATH") ?? "PATH";
+  const dirs = String(out[key] ?? "").split(delimiter).filter(Boolean);
+  const own = dirname(execPath);
+  out[key] = [own, ...dirs.filter(dir => dir !== own)].join(delimiter);
+  return out;
+}
 
 /** Git in `cwd`; a non-zero exit is an answer `{ code, stdout, stderr }`, never an exception. */
 export function git(cwd, args, { env = {}, input = null, timeout = 120_000, maxBuffer = 64 * 1024 * 1024 } = {}) {
@@ -338,7 +352,7 @@ export async function testOnCommit(cwd, commit, command, { timeout = TEST_TIMEOU
   const started = Date.now();
   try {
     await ok(cwd, [...NO_HOOKS, "worktree", "add", "--detach", "--", path, commit]);
-    const run = await new Promise(done => execFile("/bin/sh", ["-c", command], { cwd: path, env: cleanEnv(), timeout, maxBuffer: 8 * 1024 * 1024, windowsHide: true },
+    const run = await new Promise(done => execFile("/bin/sh", ["-c", command], { cwd: path, env: testEnv(), timeout, maxBuffer: 8 * 1024 * 1024, windowsHide: true },
       (error, stdout, stderr) => done({ exitCode: error ? (error.killed ? null : Number(error.code) || 1) : 0, timedOut: Boolean(error?.killed),
         tail: `${stdout ?? ""}\n${stderr ?? ""}`.trim().slice(-2000) })));
     return { command, ...run, durationMs: Date.now() - started };
