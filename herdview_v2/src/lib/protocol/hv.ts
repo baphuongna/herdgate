@@ -29,6 +29,7 @@ import { SUBAGENT_READ_METHODS, SUBAGENT_WRITE_METHODS } from "./subagents.ts";
 import { TEAM_READ_METHODS, TEAM_WRITE_METHODS } from "./teams.ts";
 import { HERDR_MACHINE_METHOD } from "./herdr-machines.ts";
 import { QUOTA_METHOD } from "./quota.ts";
+import { PUSH_METHODS } from "./push.ts";
 
 export const HV = 1;
 
@@ -124,6 +125,9 @@ export const TUI_READ_METHODS = [
   LOOP_STATUS_METHOD,
   // usage-quota (ticket 04): quota của provider trên máy này — họ `usage`, adapter tự đọc (`herdgate usage`), không qua socket Herdr.
   QUOTA_METHOD,
+  // learn-3 ticket 02: push của server v2 này — đọc lẫn ghi kho đăng ký trên MÁY NÀY, không động vào Herdr
+  // (protocol/push.ts); nằm cùng danh sách để client gọi với kiểu đúng.
+  ...PUSH_METHODS,
   // O9-4: bằng chứng phát hành — adapter tự đọc kho `records/*.json` trên host
   // (adapter/release-records.ts), không qua socket Herdr: trả lời được cả khi Herdr chết, và chỉ đọc
   // (không có lệnh chạy/duyệt/deploy/rollback nào trong danh sách này). Xem protocol/release.ts.
