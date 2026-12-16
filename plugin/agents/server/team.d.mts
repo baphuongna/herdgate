@@ -1,13 +1,13 @@
 import type { DatabaseSync } from "node:sqlite";
-import type { Caller } from "./identity.mjs";
+import type { Caller, Lent } from "./identity.mjs";
 import type { TeamMember } from "./tables.mjs";
 
 export type Actor =
   | { kind: "owner"; id: "owner" }
-  | ({ kind: "lead" | "peer"; id: string; supervisorGone?: string } & TeamMember)
-  | ({ kind: "supervisor"; id: string; teams: string[] } & TeamMember)
-  | { kind: "legacy"; id: string; legacyLead: boolean }
-  | { kind: "unknown"; reason: string; id?: undefined }
+  | ({ kind: "lead" | "peer"; id: string; supervisorGone?: string; delegate?: Lent } & TeamMember)
+  | ({ kind: "supervisor"; id: string; teams: string[]; delegate?: Lent } & TeamMember)
+  | { kind: "legacy"; id: string; legacyLead: boolean; delegate?: Lent }
+  | { kind: "unknown"; reason: string; id?: undefined; delegate?: Lent }
   | { kind: "refused"; reason: string; id?: undefined }
   | { kind: "system"; id: "system" };
 export declare const COMMAND_CLASS: Record<string, "read" | "mutate" | "create" | "privileged" | "confirm">;

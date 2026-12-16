@@ -76,7 +76,15 @@ export function resolveCaller({ pid, readStat = procStat, members = [], env = {}
     // (a Pi restarted in the same pane runs under a pid no record has yet).
     const own = members.find(m => matches(stat, m.pid, m.startTime));
     const shell = own ? null : members.find(m => matches(stat, m.shellPid, m.shellStart));
-    if (own || shell) { found = { row: own ?? shell, via: own ? "pid" : "shell" }; break; }
+    if (own || shell) {
+      found = { row: own ?? shell, via: own ? "pid" : "shell" };
+      // A recorded process may be the very one the owner lent approve/reject to (a parent Pi, the legacy
+      // lead). The grant names that process alone, so nothing it starts inherits it: a grant met further
+      // down the chain is dropped here.
+      const grant = own ? delegates.find(g => matches(stat, g.pid, g.startTime)) : null;
+      delegate = grant ? { grant: grant.id, pid: grant.pid, until: grant.until } : null;
+      break;
+    }
     if (!delegate) { const grant = delegates.find(g => matches(stat, g.pid, g.startTime)); if (grant) delegate = { grant: grant.id, pid: grant.pid, until: grant.until }; }
     if (!unrecordedAgent && AGENT_COMMANDS.has(stat.comm)) unrecordedAgent = stat;
     if (stat.pid === 1 || stat.ppid === 0) { complete = true; break; }
@@ -87,7 +95,7 @@ export function resolveCaller({ pid, readStat = procStat, members = [], env = {}
     const { row, via } = found;
     if (claim && claim !== row.member) return { kind: "refused", reason: "member_mismatch", claimed: claim, member: row.member, chain };
     if (token && row.tokenHash && tokenHash(token) !== row.tokenHash) return { kind: "refused", reason: "token_mismatch", member: row.member, chain };
-    return { kind: "member", member: row.member, role: row.role, via, legacyLead: row.role === "legacy_lead", chain };
+    return { kind: "member", member: row.member, role: row.role, via, legacyLead: row.role === "legacy_lead", chain, ...(delegate ? { delegate } : {}) };
   }
   if (claim || token) return { kind: "refused", reason: "unproven_claim", claimed: claim, chain };
   if (unrecordedAgent) return { kind: "unknown", reason: "unrecorded_agent", agentPid: unrecordedAgent.pid, comm: unrecordedAgent.comm, chain, ...(delegate ? { delegate } : {}) };

@@ -32,13 +32,15 @@ export function actorOf(db, caller) {
   if (caller.kind === "refused") return { kind: "refused", reason: caller.reason };
   if (caller.kind === "unknown") return { kind: "unknown", reason: caller.reason, ...(caller.delegate ? { delegate: caller.delegate } : {}) };
   const member = getMember(db, caller.member);
-  if (member?.role === "supervisor") return { kind: "supervisor", id: member.member, ...member, teams: supervisedTeams(db, member.member) };
+  // A process the owner lent approve/reject to keeps the lend whatever its role: identity.mjs binds it to that pid.
+  const lent = caller.delegate ? { delegate: caller.delegate } : {};
+  if (member?.role === "supervisor") return { kind: "supervisor", id: member.member, ...member, teams: supervisedTeams(db, member.member), ...lent };
   if (member?.role === "lead" && member.owner && !supervisorLive(db, member.owner)) {
     // Its Supervisor is gone (02 §6): the Lead goes on, and what it escalates goes to the owner.
-    return { kind: "lead", id: member.member, ...member, owner: null, supervisorGone: member.owner };
+    return { kind: "lead", id: member.member, ...member, owner: null, supervisorGone: member.owner, ...lent };
   }
-  if (member) return { kind: member.role, id: member.member, ...member };
-  return { kind: "legacy", id: caller.member, legacyLead: Boolean(caller.legacyLead) };
+  if (member) return { kind: member.role, id: member.member, ...member, ...lent };
+  return { kind: "legacy", id: caller.member, legacyLead: Boolean(caller.legacyLead), ...lent };
 }
 
 /** An agent pane that is not a team member: what it asks of the owner needs the owner's confirmation. */
@@ -53,8 +55,9 @@ export function authorize(actor, command) {
   if (!cls) return { decision: "refuse", reason: `unknown command ${command}` };
   if (actor.kind === "refused") return { decision: "refuse", reason: `identity refused (${actor.reason})` };
   if (cls === "read") return { decision: "ok" };
-  // A process the owner lent approve/reject to (approver grant, enforced in identity.mjs) confirms like the owner.
-  if (cls === "confirm") return actor.kind === "owner" || (actor.kind === "unknown" && actor.delegate) ? { decision: "ok" }
+  // A process the owner lent approve/reject to (approver grant, enforced in identity.mjs) confirms like the owner,
+  // whatever its role: the grant is bound to that pid and start time, and is never passed on.
+  if (cls === "confirm") return actor.kind === "owner" || actor.delegate ? { decision: "ok" }
     : { decision: "refuse", reason: "only the owner confirms, from a shell no agent runs in" };
   if (cls === "privileged") return actor.kind === "owner" || agentPane(actor) ? { decision: "confirm" }
     // Depth: no team member makes a Supervisor, a Supervisor least of all. Never queued for approval.

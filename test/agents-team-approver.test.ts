@@ -10,7 +10,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { AGENT_COMMANDS, resolveCaller } from "../plugin/agents/server/identity.mjs";
 import { databasePath, Store } from "../plugin/agents/server/state.mjs";
-import { activeApprovers, getApproval } from "../plugin/agents/server/tables.mjs";
+import { activeApprovers, getApproval, memberProcesses, recordProcess } from "../plugin/agents/server/tables.mjs";
 import { actorOf } from "../plugin/agents/server/team.mjs";
 import { TEAM_COMMANDS, teamCommand } from "../plugin/agents/server/team-cli.mjs";
 import { ownerCommand } from "../plugin/agents/server/team-context.mjs";
@@ -77,6 +77,38 @@ test("approver: a grant binds the process's start time, ends on time, and is rev
   assert.match((await w.run(owner, "approver", ["list"], {})).output, /700/);
   assert.equal((await w.run(owner, "approver", ["revoke"], {})).ok, true);
   assert.equal(activeApprovers(w.db).length, 0);
+});
+
+test("approver: a grant to a recorded agent — the parent Pi, the legacy lead — is honoured for that process alone, not for what it starts (found on real panes)", async t => {
+  const w = world(t);
+  // The parent Pi (700) is this registry's legacy lead, as pi-inbox records it at session start.
+  recordProcess(w.db, { member: "legacy:s1", role: "legacy_lead", pid: 700, startTime: "s700", session: "s1", terminal: "term_1" });
+  assert.equal((await w.run(owner, "approver", ["grant"], { pid: "700", hours: "1" }, { readStat })).ok, true);
+  const caller = resolveCaller({ pid: 702, readStat, env: {}, delegates: activeApprovers(w.db), members: memberProcesses(w.db) });
+  assert.equal(caller.kind, "member");
+  const actor = actorOf(w.db, caller);
+  assert.equal(actor.kind, "legacy");
+  assert.ok((actor as any).delegate, "the grant names this very process");
+  // Before the fix the grant was accepted and never used: the parent Pi's approve was refused like any agent pane's.
+  const asked = await w.run(agent, "config", ["set", "quotas.peers_per_lead", "3"]);
+  assert.equal(asked.pending, true);
+  const done = await w.run(actor, "approve", [asked.approval]);
+  assert.equal(done.ok, true, done.output);
+  assert.equal(getApproval(w.db, asked.approval)?.decidedVia, "delegate");
+  // Not passed on: a worker Pi the granted parent starts is a member of its own, without the grant.
+  stats[710] = { pid: 710, ppid: 700, start: "s710", comm: "pi" };
+  stats[711] = { pid: 711, ppid: 710, start: "s711", comm: "node" };
+  t.after(() => { delete stats[710]; delete stats[711]; });
+  recordProcess(w.db, { member: "w-1", role: "member", pid: 710, startTime: "s710", session: "w-1", terminal: "term_2" });
+  const worker = actorOf(w.db, resolveCaller({ pid: 711, readStat, env: {}, delegates: activeApprovers(w.db), members: memberProcesses(w.db) }));
+  assert.equal(worker.kind, "legacy");
+  assert.equal((worker as any).delegate, undefined);
+  const other = await w.run(agent, "config", ["set", "quotas.peers_per_lead", "4"]);
+  assert.equal((await w.run(worker, "approve", [other.approval])).ok, false, "a delegate does not pass it on");
+  assert.equal((await w.run(actor, "approve", [other.approval])).ok, true);
+  // A Pi restarted in the granted pane is a new process: the grant does not follow the pane.
+  const restarted = (pid: number) => pid === 700 ? { ...stats[700], pid: 709, start: "s709" } : readStat(pid);
+  assert.equal(actorOf(w.db, resolveCaller({ pid: 702, readStat: restarted, env: {}, delegates: activeApprovers(w.db), members: memberProcesses(w.db) })).delegate, undefined);
 });
 
 test("identity: every agent kind in AGENT_KINDS and Herdr's canonical agents (agy, opencode, gemini, cursor…) is never resolved as the owner", () => {
