@@ -123,7 +123,7 @@ export function WorkbenchChatView({
   const canAct = session.canAct && online;
   const transcript = useTranscript(terminal, true);
   // Herdgate Agents workers have no session file: their timeline is the one tool record (ticket 18, second source).
-  const noFile = transcript.phase === "unavailable" || transcript.phase === "failed";
+  const noFile = transcript.phase === "unavailable" || transcript.phase === "failed" || transcript.phase === "retrying";
   const subagents = useSubagents(online && terminal.backend === "tui" && noFile);
   const matchedWorker = useMemo(
     () => (subagents.load.phase === "ready" ? subagents.load.list.workers.find((w) => w.paneId === terminal.id) ?? null : null),
@@ -233,10 +233,16 @@ export function WorkbenchChatView({
       {/* learn-05: the rail sits in the scroller's right padding, which grows by 16 px only while it is shown */}
       <div ref={follow.ref} onScroll={onScroll} className={`absolute inset-0 overflow-y-auto px-4 py-5 ${outlineShown ? "pr-8" : ""}`}>
         <div className="mx-auto flex w-full max-w-[720px] flex-col gap-3.5">
-          {transcript.phase === "loading" ? (
+          {transcript.phase === "loading" || transcript.phase === "retrying" ? (
             <div className="flex items-center gap-2 text-(length:--aui-text-12) text-(--aui-muted)">
               <span className="inline-block h-2 w-2 animate-pulse rounded-full bg-(--aui-muted)" />
               {t("workbench.chatLoading")}
+            </div>
+          ) : null}
+          {transcript.retryInMs !== null ? (
+            <div className="text-(length:--aui-text-12) flex items-center gap-2 text-(--aui-muted)">
+              <span data-testid={TESTID.chat.retry} role="status">{t("ux.chat.retry.status", { s: transcript.retryInMs / 1000 })}</span>
+              <Button type="button" size="sm" variant="secondary" data-testid={TESTID.chat.retryButton} onClick={transcript.retry}>{t("ux.chat.retry.button")}</Button>
             </div>
           ) : null}
           {topRow === "loading" ? (
@@ -341,7 +347,7 @@ export function WorkbenchChatView({
             </div>
           ) : null}
 
-          {!live && !waiting && transcript.phase !== "loading" ? (
+          {!live && !waiting && transcript.phase !== "loading" && transcript.phase !== "retrying" ? (
             <div className="flex flex-col gap-2 rounded-(--aui-radius-md) border border-(--aui-border) bg-(--aui-surface) p-3 text-(length:--aui-text-12) text-(--aui-muted)">
               <p className="m-0">
                 {transcript.phase === "unavailable"

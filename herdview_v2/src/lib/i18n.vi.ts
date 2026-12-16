@@ -1621,6 +1621,8 @@ export const VI = {
   "workbench.chatNoTranscript": "Backend chưa cung cấp bản hội thoại có cấu trúc; tin bạn gửi ở đây, hoạt động công cụ nếu có, và câu hỏi đang chờ hiện bên dưới.",
   "workbench.chatNoSession": "Pane này không có file phiên agent trên máy chủ nên không có hội thoại để hiện: shell thường, máy qua SSH, hoặc agent Herdr chưa liệt kê. Tin bạn gửi từ đây được gõ vào pane và ghi ở trên.",
   "workbench.chatLoading": "Đang đọc phiên…",
+  "ux.chat.retry.status": "Thử lại sau {s} giây",
+  "ux.chat.retry.button": "Thử lại",
   "workbench.chatEarlier": "Các lượt trước nằm trong file phiên; đây là phần cuối.",
   "chat.loadEarlier": "Tải trước đó",
   "chat.noEarlier": "Không còn mục nào trước",
