@@ -23,6 +23,8 @@ const TICK_MS = 30_000;
 const META = "text-(length:--aui-text-12) leading-4 text-(--aui-muted)";
 const VALUE = "text-(length:--aui-text-13) leading-5 font-semibold text-(--aui-ink)";
 const TAB = "h-6 max-w-full truncate rounded-(--aui-radius-sm) px-2 font-medium text-(length:--aui-text-12) transition-colors inline-flex items-center";
+/** The "· live" mark beside a title (a module constant: the copy scanner reads templates inside JSX as words). */
+const LIVE = `shrink-0 whitespace-nowrap ${META}`;
 
 export function UsageTab() {
   const { t, lang } = useT();
@@ -108,7 +110,7 @@ function AccountBlock({ account }: { account: AccountView }) {
         <span  title={account.title} className={`truncate min-w-0 ${VALUE}`}>
           {account.title}
         </span>
-        {account.live ? <span  className={`shrink-0 whitespace-nowrap ${META}`}>{"\u00a0· "}{t("ux.quota.live")}</span> : null}
+        {account.live ? <span className={LIVE}>{"\u00a0· "}{t("ux.quota.live")}</span> : null}
       </div>
       {account.bars.map((window) => (
         <WindowBar key={window.id} window={window} />

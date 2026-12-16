@@ -165,8 +165,8 @@ export async function agentsApp({ scope = "act", workers = [worker], review = RE
         calls.push({ backend: "tui", method, params });
         const own = tuiAnswer.answer?.(method, params);
         if (own !== undefined) return own;
-        if (method === "usage.quota" && quota) return quota[params?.host] ?? quota.local;
         switch (method) {
+          case "usage.quota": return quota === null ? null : quota[params?.host] ?? quota.local;
           case "session.snapshot": return { snapshot: { focused_pane_id: "start", panes: PANES_TUI, agents: paneAgents ?? [], workspaces: [{ workspace_id: "w", label: "Fixture" }], tabs: [{ workspace_id: "w", tab_id: "t", label: "Fixture" }] } };
           case "pane.read": return { text: "Output\r\n$ " };
           case "agents.list": return { online: true, workers };
