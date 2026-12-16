@@ -83,9 +83,9 @@ test("unverdicted rows first, then verdicted; within each group startedAt descen
     report({ requestId: R1, startedAt: ms(2000), phaseAt: ms(7000), verdict: { decision: "defer", note: null, at: ms(7500), by: "parent" } }),
   ];
   const once = reviewIndexOf({ reports, limit: 10, now: T0 });
-  assert.deepEqual(once.rows.map((row: { requestRef: { requestId: string } }) => [row.requestRef.requestId, row.requestRef.workerId]),
+  assert.deepEqual(once.rows.map((row: { requestRef: { requestId: string; workerId: string } }) => [row.requestRef.requestId, row.requestRef.workerId]),
     [[R4, W1], [R3, W2], [R2, W1], [R1, W1], [R1, W1]], "no verdict first (newest first), then the verdicted ones; a verdict without a decision is no verdict yet");
-  assert.deepEqual(once.rows.map((row: { verdict: unknown }) => row.verdict ?? null),
+  assert.deepEqual(once.rows.map((row: { verdict?: unknown }) => row.verdict ?? null),
     [null, null, null, { decision: "accept", note: "ok", at: ms(9500), by: "parent" }, { decision: "defer", note: null, at: ms(7500), by: "parent" }],
     "the verdict is the parent's own words, note and all; a record that decided nothing stays pending");
   const twice = reviewIndexOf({ reports: JSON.parse(JSON.stringify(reports)), limit: 10, now: T0 });
@@ -215,7 +215,7 @@ test("the controller reads every report file and the live requests of the regist
   try {
     const { rows, nextCursor, sourceState } = control.reviewIndex({ limit: 10 });
     assert.deepEqual(rows.map((row: { requestRef: { requestId: string } }) => row.requestRef.requestId), [R4, R3, R1], "unverdicted first (newest first), then the verdicted one; R2's unreadable file made no row");
-    assert.equal(rows.find((row: { requestRef: { requestId: string } }) => row.requestRef.requestId === R4)!.delivery.outcome, "reply", "the live request's own delivery");
+    assert.equal(rows.find((row: { requestRef: { requestId: string } }) => row.requestRef.requestId === R4)!.delivery!.outcome, "reply", "the live request's own delivery");
     assert.equal(nextCursor, null);
     assert.deepEqual(sourceState, { reports: 3, skipped: 2, live: 1, since: "0.11.0" }, "R2 and the non-uuid directory are counted; W3 has no request");
     assert.doesNotMatch(JSON.stringify(rows), /SECRET|cwd|paneId/, "no path, no reply");
@@ -233,7 +233,7 @@ test("the controller pages with the cursor and refuses one the reports no longer
     assert.deepEqual(first.rows.map((row: { requestRef: { requestId: string } }) => row.requestRef.requestId), [R1, R2]);
     assert.equal(first.nextCursor, `${ms(4000)}:${R2}`);
     const second = control.reviewIndex({ cursor: first.nextCursor, limit: 2 });
-    assert.deepEqual(second.rows.map((row: { requestRef: { requestId: string } }) => [row.requestRef.requestId, row.requestRef.workerId]), [[R3, W2]]);
+    assert.deepEqual(second.rows.map((row: { requestRef: { requestId: string; workerId: string } }) => [row.requestRef.requestId, row.requestRef.workerId]), [[R3, W2]]);
     assert.equal(second.nextCursor, null);
     assert.throws(() => control.reviewIndex({ cursor: `${ms(1000)}:${R4}` }), /Unknown cursor .*read again from the start/);
     assert.throws(() => control.reviewIndex({ limit: 0 }), /limit must be a whole number from 1 to 200/);

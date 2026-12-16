@@ -25,7 +25,7 @@ export declare function trialMerge(cwd: string, ours: string, theirs: string): P
 export declare function commitTree(cwd: string, tree: string, parents: string[], message: string): Promise<string>;
 export declare function mergeCommit(cwd: string, target: string, source: string, message: string): Promise<{ old: string; commit: string | null; kind: "noop" | "ff" | "merge" | "conflict"; conflicts?: string[] }>;
 export declare function codeMerge(db: DatabaseSync, cwd: string, merge: { target: string; source: string; message: string; holder: string; write?: ((made: { old: string; commit: string; kind: string }) => Promise<unknown>) | null }): Promise<Record<string, any>>;
-export declare function testOnCommit(cwd: string, commit: string, command: string, options?: { timeout?: number }): Promise<{ command: string; exitCode: number | null; timedOut: boolean; tail: string; durationMs: number }>;
+export declare function testOnCommit(cwd: string, commit: string, command: string, options?: { timeout?: number }): Promise<{ command: string; exitCode: number | null; timedOut: boolean; tail: string; failing: string[]; durationMs: number }>;
 export declare function checkoutsOf(cwd: string, branch: string): Promise<string[]>;
 export declare function cleanTree(path: string): Promise<boolean>;
 export declare function filesBetween(cwd: string, before: string, after: string): Promise<string[] | null>;

@@ -12,6 +12,7 @@ import inbox, { type InboxEventHandler } from "../plugin/agents/server/pi-inbox.
 import { databasePath, Store } from "../plugin/agents/server/state.mjs";
 import { annotateReport, readReport, writeReport } from "../plugin/agents/server/report.mjs";
 import { beforePrompt, outcome, sessionDir } from "../plugin/agents/server/transcript.mjs";
+import type { RequestTree, VerifyProof } from "../plugin/agents/server/verify-proof.mjs";
 
 const root = join(import.meta.dirname, "..");
 const entry = join(root, "plugin", "agents", "server", "index.mjs");
@@ -30,7 +31,7 @@ interface Snapshot { workspaces: { workspace_id: string; label?: string; worktre
 interface Delivery { phase: string; outcome?: string; waiting?: "parent_session" | "parent_gone"; reply?: string; truncated?: boolean; acceptedAt?: number }
 interface AutoRetire { dueAt?: number; waiting?: string; skipped?: string; stopped?: string }
 interface Worktree { path: string; branch: string; base: string; commit: string; repoKey: string; repoCwd?: string; state?: "removed" | "kept"; reason?: string; ignored?: string[]; patch?: string; untracked?: string; cached?: string[]; cache?: string; setupCommand?: string; setup?: { command: string; ok: boolean; at: number }; restored?: { patch?: boolean; untracked?: boolean; reason?: string } }
-interface Worker { id: string; workflowId: string; name: string; role: string; createdAt: number; paneId: string; tabId: string; workspaceId: string; terminalId: string; status: string; cwd: string; parent: { paneId: string; tabId: string; workspaceId?: string }; spaceId?: string; branch?: string; worktree?: Worktree; cleanup?: string; keep?: boolean; profile: { model?: string; thinking?: string }; log: Record<string, unknown>[]; request: { id: string; phase: string; reportPath?: string; interruptRequested?: boolean; retirement?: { phase: string; by?: string; reason?: string; at?: number }; delivery?: Delivery; autoRetire?: AutoRetire; result?: { status: string; reply?: string; truncated?: boolean; replyPath?: string; error?: { class: string; message: string } }; outcome?: string; error?: { class: string; message: string; resetAt?: string }; model?: { model: string; thinking?: string }; transcriptPath?: string; progress?: { toolResults?: number; lastAssistantText?: string }; policy?: { text: string }; attachments?: { name: string; bytes: number }[]; evidence?: Evidence; retry?: Record<string, unknown> & { phase: string; n: number; dueAt?: number } } | null; hold?: { mode: string; until?: number; at: number; by?: string; untilText?: string; expired?: boolean }; takesOver?: { id: string; name: string; at: number }; handedOff?: { to: string; at: number }; lastRequestId?: string;
+interface Worker { id: string; workflowId: string; name: string; role: string; createdAt: number; paneId: string; tabId: string; workspaceId: string; terminalId: string; status: string; cwd: string; parent: { paneId: string; tabId: string; workspaceId?: string }; spaceId?: string; branch?: string; worktree?: Worktree; cleanup?: string; keep?: boolean; profile: { model?: string; thinking?: string }; log: Record<string, unknown>[]; request: { id: string; phase: string; reportPath?: string; interruptRequested?: boolean; retirement?: { phase: string; by?: string; reason?: string; at?: number }; delivery?: Delivery; autoRetire?: AutoRetire; result?: { status: string; reply?: string; truncated?: boolean; replyPath?: string; error?: { class: string; message: string } }; outcome?: string; error?: { class: string; message: string; resetAt?: string }; model?: { model: string; thinking?: string }; transcriptPath?: string; progress?: { toolResults?: number; lastAssistantText?: string }; policy?: { text: string }; attachments?: { name: string; bytes: number }[]; evidence?: Evidence; tree?: RequestTree | null; verification?: VerifyProof | null; retry?: Record<string, unknown> & { phase: string; n: number; dueAt?: number } } | null; hold?: { mode: string; until?: number; at: number; by?: string; untilText?: string; expired?: boolean }; takesOver?: { id: string; name: string; at: number }; handedOff?: { to: string; at: number }; lastRequestId?: string;
   evidence?: Evidence }
 type Evidence = { head: string | null; dirty: boolean; reportHash: string; path: string; exit: number | null; summary?: Record<string, number>; at: number; command: string };
 
@@ -3446,7 +3447,7 @@ test("verify --attach binds a run made in the parent's directory to a worker wit
   assert.match(attachedText.stdout, new RegExp(`\\n   verify attached · verified · ${dir}\\n   request ${first.id.slice(0, 8)} · verified \\(attach\\) · HEAD matches the request's tree at its end\\n   evidence ${headNow.slice(0, 8)} · ${dirHash}\\n   report ${join(dir, "report\\.json")} · 2 pass, 0 fail, 0 timeout, 0 refused, 0 skipped\\n   travels with the next result and callback\\n$`));
   assert.equal(record(worker.id).request.verification.status, "verified");
   assert.equal(record(worker.id).request.verification.suites.length, 2, "the record keeps the whole proof");
-  assert.equal(record(worker.id).log.filter(e => e.kind === "verify").length, 2, "each attach is one line in the history");
+  assert.equal(record(worker.id).log.filter((e: { kind?: string }) => e.kind === "verify").length, 2, "each attach is one line in the history");
   // (vi) ls/status/results: compact; report: whole; both name the request's tree.
   for (const shown of [parent.agents(["ls"]) as { workers: (Worker & { request: { verification: Record<string, unknown> } })[] }, parent.agents(["status", worker.id]) as { workers: (Worker & { request: { verification: Record<string, unknown> } })[] }]) {
     const v = shown.workers.find(w => w.id === worker.id)!.request.verification;
@@ -3507,7 +3508,7 @@ test("verify --attach binds a run made in the parent's directory to a worker wit
   const dry = byLaw([{ suite: "roster", build: "web", status: "queued" }], { dryRun: true, exit: null }, "dry_run", 0);
   assert.equal(dry.dryRun, true);
   assert.equal(dry.exit, null, "a dry run owes no exit code");
-  assert.deepEqual(dry.suites.map(s => [s.status, s.skipKind]), [["skipped", null]], "a queued job is listed as not run");
+  assert.deepEqual(dry.suites.map((s: { status?: string; skipKind?: string | null }) => [s.status, s.skipKind]), [["skipped", null]], "a queued job is listed as not run");
   const failed = byLaw([job("roster", "pass"), job("fleet", "fail", { reason: "✖ fleet renders", log: "logs/fleet-web.log" })], { exit: 1 }, "failed", 0);
   assert.deepEqual(failed.findings, [{ suite: "fleet", build: "web", status: "fail", reason: "✖ fleet renders", log: "logs/fleet-web.log" }]);
   assert.equal(record(worker.id).evidence!.exit, 1, "a failed run is still the latest evidence: a run happened");
@@ -3655,7 +3656,7 @@ test("inside a repository a handoff is still asked for git status --short — in
   const [born] = f.start("handoff");
   sent = f.calls().find(c => c[1] === "prompt" && c[2] === born.name)!;
   assert.match(sent[3], /left untracked \(git status --short\), so the parent can decide what to keep\./);
-  assert.equal(activeRequest(born).tree.headAtStart, head);
+  assert.equal(activeRequest(born).tree?.headAtStart, head);
   // A repository, but a base that is not there: the other reason, in its own words.
   const panesBefore = f.snapshotNow().panes.length;
   const missing = f.invoke(["agents", "handoff", `@${f.brief}`, "--worktree", "w/none", "--base", "refs/heads/nope"], parent.ordinary, cli);
@@ -3675,7 +3676,7 @@ test("a request dispatched before trees were recorded is given none later: its t
   await parent.start();
   const [worker] = f.start("advisor");
   // The record as the previous release left it: a request with no tree.
-  await registry(f, t).control(worker.id, (current: Worker, save: (next: Worker) => void) => { save({ ...current, request: { ...current.request, tree: undefined } }); });
+  await registry(f, t).control(worker.id, (current: Worker, save: (next: Worker) => void) => { save({ ...current, request: { ...current.request!, tree: undefined } }); });
   writeOutcome(f, worker, [{ type: "text", text: "done" }]);
   parent.wakeEvent(worker.paneId);
   const shown = parent.agents(["status", worker.id]).workers[0] as Worker;

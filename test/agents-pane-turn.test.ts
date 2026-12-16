@@ -26,7 +26,7 @@ interface ControllerShape {
   status(ref?: string): Promise<{ workers: Record<string, any>[] }>;
   history(ref: string): Promise<unknown>;
   report(ref: string): Promise<unknown>;
-  results(): Promise<{ waiting: number; workers: Record<string, any>[] }>;
+  results(options?: { all?: boolean }): Promise<{ waiting: number; workers: Record<string, any>[] }>;
   run(command: string, ref: string, value?: string): Promise<unknown>;
 }
 

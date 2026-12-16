@@ -147,7 +147,7 @@ test("a turn Pi wrote without usage makes every token total null and counts in t
   assert.deepEqual([u?.toolCalls, u?.turns], [1, 2], "the counts do not need usage");
   // A column one turn lacks is null on its own; the others still add up.
   const partial = usageOf(10, 1, 0, 0, 0, 0.001);
-  delete partial.reasoning;
+  delete (partial as Partial<typeof partial>).reasoning;
   const s2 = session(t);
   const opened = s2.open();
   appendFileSync(opened.file, jsonl(chain([user("u1"), turn("a1", { at: T0 + 20, blocks: [call("c1")], usage: partial }), result("t1", "c1", { at: T0 + 1100 }), turn("a2", { at: T0 + 1200, stopReason: "stop", usage: usageOf(5, 1, 0, 0, 2, 0.001) })])));

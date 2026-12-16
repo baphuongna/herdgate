@@ -9,12 +9,12 @@ import test, { type TestContext } from "node:test";
 import { bindVerification, compactVerification, MAX_COMPACT_FINDINGS, MAX_FINDINGS, MAX_SUITES, readRun, sha256Of, SKIP_KINDS, unboundWhy } from "../plugin/agents/server/verify-proof.mjs";
 
 const HEAD = "595dceb141a038788efa5578fa73f428de97f50c";
-const request = { workflowId: "wf-1", workerId: "w-1", requestId: "r-1", tree: { cwd: "/repo", branch: "main", headAtStart: HEAD, headAtEnd: HEAD, dirtyAtEnd: false } };
+const request = { workflowId: "wf-1", workerId: "w-1", requestId: "r-1", tree: { cwd: "/repo", branch: "main", headAtStart: HEAD, headAtEnd: HEAD as string | null, dirtyAtEnd: false } };
 const pass = (suite: string) => ({ suite, build: "web", status: "pass", exit: 0, durationMs: 1200, log: `logs/${suite}-web.log` });
 const skip = (suite: string, skipKind: string | null) => ({ suite, build: null, status: "skipped", ...(skipKind ? { skipKind } : {}), reason: "why" });
 
 /** A run as `readRun` would return it for a report the runner wrote, with its hash recorded — or not. */
-function runOf(report: unknown, { recorded, bytes }: { recorded?: string | null; bytes?: Buffer } = {}) {
+function runOf(report: Record<string, unknown>, { recorded, bytes }: { recorded?: string | null; bytes?: Buffer } = {}) {
   const body = bytes ?? Buffer.from(`${JSON.stringify(report)}\n`);
   const reportHash = sha256Of(body);
   return { dir: "/run", file: "/run/report.json", bytes: body, report, reportHash, recorded: recorded === undefined ? reportHash : (recorded ?? "") };

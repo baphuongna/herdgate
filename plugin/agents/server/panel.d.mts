@@ -22,6 +22,8 @@ export interface PanelWorker {
 export interface PanelStatus {
   online: boolean;
   workers: PanelWorker[];
+  /** Why Herdr could not be asked, when it could not: one bounded, redacted line. */
+  errorDetail?: string | null;
 }
 
 /** Plain-text panel body: workflows with several members render as one

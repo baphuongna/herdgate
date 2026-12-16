@@ -57,6 +57,6 @@ export declare function readRun(dir: string): Run | null;
 export declare function clip(value: unknown, max?: number): string | null;
 /** Why a run did not bind, for the parent; null when it did. */
 export declare function unboundWhy(run: Run | null): string | null;
-export declare function bindVerification(options: { run: Run | null; request?: (Partial<RequestRef> & { tree?: RequestTree | null }) | null; source: VerifySource; now?: number }): VerifyProof;
+export declare function bindVerification(options: { run: Run | null; request?: (Partial<RequestRef> & { tree?: RequestTree | null }) | null; source: unknown; now?: number }): VerifyProof;
 /** `null` for anything that is not a proof; a status outside the five reads as `unbound`. */
 export declare function compactVerification(proof: unknown): CompactVerification | null;
