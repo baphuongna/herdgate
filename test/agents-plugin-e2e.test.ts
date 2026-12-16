@@ -3,7 +3,7 @@ import { execFile, spawn } from "node:child_process";
 import { once } from "node:events";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { setTimeout as delay } from "node:timers/promises";
 import test from "node:test";
@@ -14,6 +14,10 @@ const dir = join(import.meta.dirname, "..");
 const rootCli = process.env.TEST_HERDGATE_CLI ?? join(dir, "bin", "herdgate.mjs");
 const exec = promisify(execFile);
 const quote = (text: string) => `'${text.replaceAll("'", "'\\''")}'`;
+// Pi's managed launcher finds its own Node under $XDG_DATA_HOME/pi-node, which the private HOME/XDG hides, and then
+// falls back to the system Node (too old for Pi 1.9: no `enableCompileCache`). Only Pi gets this runtime on PATH; the
+// Herdr server and the plugin keep the bare PATH the test sets on purpose.
+const piWrapper = (bin: string) => `#!/bin/sh\nPATH=${quote(dirname(process.execPath))}:$PATH\nexport PATH\nexec ${quote(bin)} --offline --no-approve "$@"\n`;
 
 type Worker = { id: string; name: string; role: string; mode: string; cwd: string; paneId: string; tabId: string; terminalId: string; status: string; spaceId?: string; worktree?: { path: string; commit: string; state?: string; reason?: string }; parent: { paneId: string; tabId: string }; request: { id: string; phase: string; reportPath: string; delivery?: { phase: string } } };
 type ModelEvent = { event: string; hold?: boolean; newInput?: boolean; checkpointStored?: boolean; capped?: boolean; model?: string; text?: string; cwd?: string; pane?: string };
@@ -48,7 +52,7 @@ test("Herdr routes results across Spaces, retires handled workers, and keeps pro
   const serviceConfig = join(home, "config.toml");
   const brief = join(root, "brief.md");
   for (const p of [home, join(home, "run"), work, bin, piDir]) mkdirSync(p);
-  writeFileSync(join(bin, "pi"), `#!/bin/sh\nexec ${quote(pi)} --offline --no-approve "$@"\n`, { mode: 0o700 });
+  writeFileSync(join(bin, "pi"), piWrapper(pi), { mode: 0o700 });
   writeFileSync(serviceConfig, `onboarding = false
 [remote]
 manage_ssh_config = false
@@ -476,7 +480,7 @@ test("a worker that hit a provider error continues on the same Pi conversation w
   const bin = join(root, "bin");
   const piDir = join(home, "pi");
   for (const p of [home, join(home, "run"), work, bin, piDir]) mkdirSync(p, { recursive: true });
-  writeFileSync(join(bin, "pi"), `#!/bin/sh\nexec ${quote(pi)} --offline --no-approve "$@"\n`, { mode: 0o700 });
+  writeFileSync(join(bin, "pi"), piWrapper(pi), { mode: 0o700 });
   writeFileSync(join(home, "config.toml"), "onboarding = false\n[remote]\nmanage_ssh_config = false\n");
   writeFileSync(join(piDir, "settings.json"), JSON.stringify({ defaultProvider: "hg-agents-fixture", defaultModel: "test",
     extensions: [join(dir, "test", "fixtures", "agents-plugin-provider.mjs")] }));
