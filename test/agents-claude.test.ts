@@ -139,6 +139,10 @@ test("the Claude driver: kind, launch arguments, identity by name, kind and sess
   assert.deepEqual(launched.args, ["--session-id", sessionId, "--permission-mode", "dontAsk", "--setting-sources", "project,local", "--settings", "/s/settings.json",
     "--strict-mcp-config", "--mcp-config", "/s/mcp.json", "--tools", "Read,Grep,Glob,ToolSearch", "--model", "claude-opus-5-5", "--effort", "low", "--append-system-prompt-file", "/s/pack.md"]);
   assert.equal(launched.sessionId, sessionId);
+  const modelOf = (model: string) => { const { args } = claudeDriver.launch({ model, settings: "a", mcpConfig: "b" }); return args.includes("--model") ? args[args.indexOf("--model") + 1] : null; };
+  assert.equal(modelOf("claude-sonnet-5-5"), "claude-sonnet-5-5", "a bare name is Claude's");
+  assert.equal(modelOf("openai-codex/gpt-6.1-terra"), null, "another provider's model never reaches Claude (seen live on a Lead)");
+  assert.equal(modelOf("zai/glm-5.4"), null);
   assert.notEqual(claudeDriver.launch({ settings: "a", mcpConfig: "b" }).sessionId, sessionId, "a new session every launch");
   assert.ok(!launched.args.includes("--resume") && !launched.args.includes("--bare"), "never resumed, hooks never off");
   const member = { name: "hg-peer-1", agentSession: sessionId };

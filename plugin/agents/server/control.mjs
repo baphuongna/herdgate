@@ -682,6 +682,18 @@ function freshRoot(snapshot, id, tab, root) {
     && !snapshot.panes.some(p => p.tab_id === tab.tab_id || p.pane_id === root.pane_id || p.terminal_id === root.terminal_id);
 }
 
+/**
+ * The configured role profile for a member of `kind`. The profiles in agents.json name Pi models (`provider/model`):
+ * a Claude or Codex member takes their thinking level but never their model, which only a typed --model sets. Before
+ * this, a Claude Lead got the handoff profile's `openai-codex/gpt-6.1-terra` cut to `--model gpt-6.1-terra` and its
+ * Claude stopped at "There's an issue with the selected model" (2026-12-16, on a real pane).
+ */
+export function profileFor(profile = {}, kind = "pi") {
+  if (kind === "pi") return { ...profile };
+  const { model: _piModel, ...rest } = profile;
+  return rest;
+}
+
 export function controller(herdr, store, dirs, selection, { scope, runner, sleep = delay } = {}) {
   const dbRows = () => store.rows().sort((a, b) => b.worker.createdAt - a.worker.createdAt || a.worker.role.localeCompare(b.worker.role));
   let settings;
@@ -1369,7 +1381,7 @@ export function controller(herdr, store, dirs, selection, { scope, runner, sleep
         ...(team && options.kind && options.kind !== "pi" ? { kind: options.kind } : {}),
         ...(teamGit?.task ? { teamTask: { lead: team.lead.id, task: teamGit.task } } : {}),
         parent: { paneId: target.pane, terminalId: target.terminal, workspaceId: target.id, tabId: target.tab },
-        ...(branch ? { branch } : {}), ...(from ? { takesOver: { id: from.id, name: from.name, at: Date.now() } } : {}), ...(options.keep || team ? { keep: true } : {}), ...(team?.lead && options.keep ? { keepRequested: true } : {}), profile: { ...(cfg.profiles[role] ?? cfg.profiles.handoff), ...(options.model ? { model: options.model } : {}), ...(options.thinking ? { thinking: options.thinking } : {}) }, status: "planned", request: null, log: [] };
+        ...(branch ? { branch } : {}), ...(from ? { takesOver: { id: from.id, name: from.name, at: Date.now() } } : {}), ...(options.keep || team ? { keep: true } : {}), ...(team?.lead && options.keep ? { keepRequested: true } : {}), profile: { ...profileFor(cfg.profiles[role] ?? cfg.profiles.handoff, team && options.kind && options.kind !== "pi" ? options.kind : "pi"), ...(options.model ? { model: options.model } : {}), ...(options.thinking ? { thinking: options.thinking } : {}) }, status: "planned", request: null, log: [] };
     });
     let reattached = null;
     const run = async (view, plan) => {

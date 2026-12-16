@@ -99,7 +99,14 @@ export const piDriver = {
 
 // Claude's effort levels; Pi's thinking levels map onto them (off and minimal are the least effort).
 const EFFORT = { off: "low", minimal: "low", low: "low", medium: "medium", high: "high", xhigh: "xhigh", max: "max" };
-const claudeModel = model => typeof model === "string" && model ? model.slice(model.lastIndexOf("/") + 1) : null;
+// Only a Claude model reaches Claude: a bare name, or `anthropic/<name>`. A record that kept another provider's model
+// (a Pi profile, before profileFor) launches on Claude's default instead of stopping at its first prompt.
+const claudeModel = model => {
+  if (typeof model !== "string" || !model) return null;
+  const slash = model.lastIndexOf("/");
+  if (slash < 0) return model;
+  return model.slice(0, slash) === "anthropic" ? model.slice(slash + 1) : null;
+};
 const claudeSession = member => member.agentSession ?? null;
 const claudePath = member => locateClaude(claudeSession(member), member.cwd);
 

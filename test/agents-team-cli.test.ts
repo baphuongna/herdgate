@@ -792,6 +792,9 @@ test("a Claude Lead and its Claude Peer launch with their own settings, MCP conf
   process.env.CLAUDE_CONFIG_DIR = home;
   t.after(() => { if (prior === undefined) delete process.env.CLAUDE_CONFIG_DIR; else process.env.CLAUDE_CONFIG_DIR = prior; });
   const w = world(t);
+  // The owner's profiles name Pi models; a Claude member takes their thinking, never their model (seen live:
+  // `--model gpt-6.1-terra` from the handoff profile stopped a Claude Lead at its first prompt).
+  writeFileSync(join(w.dirs.config, "agents.json"), JSON.stringify({ v: 1, profiles: { handoff: { model: "openai-codex/gpt-6.1-terra", thinking: "high" } } }));
   const lead = await w.run(w.owner, "lead", [], { name: "auth", kind: "claude" });
   assert.equal(lead.ok, true, lead.output);
   const leadId = lead.workers[0].id as string;
@@ -801,6 +804,8 @@ test("a Claude Lead and its Claude Peer launch with their own settings, MCP conf
   const start = w.herdr.calls.find(c => c[0] === "agent" && c[1] === "start" && c[2] === record.name)!;
   assert.equal(start[start.indexOf("--kind") + 1], "claude");
   const args = start.slice(start.indexOf("--") + 1);
+  assert.ok(!args.includes("--model"), `a Pi profile model never reaches Claude: ${args.join(" ")}`);
+  assert.equal(args[args.indexOf("--effort") + 1], "high", "the profile's thinking does");
   assert.equal(args[args.indexOf("--session-id") + 1], record.agentSession);
   assert.equal(args[args.indexOf("--permission-mode") + 1], "dontAsk");
   const settings = JSON.parse(readFileSync(args[args.indexOf("--settings") + 1], "utf8"));
@@ -823,6 +828,10 @@ test("a Claude Lead and its Claude Peer launch with their own settings, MCP conf
   assert.ok(!peerSettings.permissions.allow.includes("Bash") && peerSettings.permissions.deny.includes("Bash(git push:*)"));
   const pi = await w.controlIn(leadId).start("handoff", "another part", { team: teamStart(w.actor(leadId), config, { scope: ["src/q/**"] }) });
   assert.equal(w.store.get(pi.workers[0].id).worker.kind, undefined);
+  assert.equal(w.store.get(pi.workers[0].id).worker.profile.model, "openai-codex/gpt-6.1-terra", "a Pi member keeps the profile's model");
+  const typed = await w.controlIn(leadId).start("handoff", "typed part", { kind: "claude", model: "anthropic/claude-sonnet-5-5", team: teamStart(w.actor(leadId), config, { scope: ["src/r/**"] }) });
+  const typedStart = w.herdr.calls.find(c => c[0] === "agent" && c[1] === "start" && c[2] === w.store.get(typed.workers[0].id).worker.name)!;
+  assert.equal(typedStart[typedStart.indexOf("--model") + 1], "claude-sonnet-5-5", "a typed --model still reaches Claude");
   await assert.rejects(() => w.ownerControl.start("advisor", "x", { kind: "claude" }), /other workers run Pi/);
 });
 
