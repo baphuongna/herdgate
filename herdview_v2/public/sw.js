@@ -27,6 +27,12 @@
  *   activate sweep has deleted, a full quota — and the network response is the answer whenever the
  *   cache cannot help (FIX-SW1).
  *
+ * - Web Push (learn-orca-paseo-3 ticket 02): `push` shows the server's planned payload as one
+ *   notification per pane (`tag`), `notificationclick` brings a window of this origin forward and
+ *   posts it `hv-push-open` with the pane, or opens one; `pushsubscriptionchange` asks the open
+ *   windows to subscribe again. A payload that is not the shape is shown as nothing: the server
+ *   plans, this worker only displays. No notification is composed here.
+ *
  * On any origin that serves the manifest `no-store`, the same worker passes through to the network
  * and sweeps earlier shell caches. The share's login, logout and expiry cannot be bypassed by an
  * offline copy, but both ways of opening the app use the same manifest and worker.
@@ -261,4 +267,63 @@ async function navigation(request, url) {
 self.addEventListener("message", (event) => {
   const data = event.data;
   if (data && data.type === "hv-skip-waiting") void self.skipWaiting();
+});
+
+/* ---------- Web Push (learn-orca-paseo-3 ticket 02) ---------- */
+
+const MAX_TITLE = 120;
+const MAX_BODY = 300;
+/** A same-origin path with a hash: `/#host=<fingerprint>&pane=<key>` (D12 deep link). Nothing else opens. */
+const safeTarget = (value) => (typeof value === "string" && value.startsWith("/") && !value.startsWith("//") ? value : "/");
+
+self.addEventListener("push", (event) => {
+  let payload = null;
+  try {
+    payload = event.data ? event.data.json() : null;
+  } catch {
+    payload = null;
+  }
+  if (!payload || typeof payload !== "object") return;
+  const title = typeof payload.title === "string" && payload.title.trim() ? payload.title.trim().slice(0, MAX_TITLE) : "Herdview";
+  const body = typeof payload.body === "string" ? payload.body.slice(0, MAX_BODY) : "";
+  const pane = typeof payload.pane === "string" ? payload.pane : "";
+  const host = typeof payload.host === "string" ? payload.host : "";
+  const tag = pane ? `${host}:${pane}` : (typeof payload.reason === "string" ? payload.reason : "herdview");
+  const target = safeTarget(payload.url) + (pane ? `#host=${encodeURIComponent(host)}&pane=${encodeURIComponent(pane)}` : "");
+  event.waitUntil(self.registration.showNotification(title, {
+    body,
+    icon: "/icon-192.png",
+    badge: "/icon-192.png",
+    tag,
+    renotify: pane !== "",
+    data: { url: target, host, pane },
+  }));
+});
+
+self.addEventListener("notificationclick", (event) => {
+  const data = event.notification && event.notification.data;
+  const target = safeTarget(data && data.url);
+  const host = data && typeof data.host === "string" ? data.host : "";
+  const pane = data && typeof data.pane === "string" ? data.pane : "";
+  event.notification.close();
+  event.waitUntil((async () => {
+    const clients = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    // Any window of this origin: the page routes the pane itself (`usePush` → `onOpenPaneAt`), whatever it shows now.
+    const open = clients.find((client) => new URL(client.url, self.location.origin).origin === self.location.origin);
+    if (open) {
+      await open.focus();
+      open.postMessage({ type: "hv-push-open", host, pane });
+      return;
+    }
+    await self.clients.openWindow(target);
+  })());
+});
+
+self.addEventListener("pushsubscriptionchange", (event) => {
+  const clients = self.clients.matchAll({ type: "window", includeUncontrolled: true });
+  event.waitUntil(clients.then((open) => {
+    for (const client of open) client.postMessage({ type: "hv-push-resubscribe" });
+    if (event.newSubscription) return event.newSubscription;
+    return null;
+  }));
 });

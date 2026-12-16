@@ -22,6 +22,9 @@ import { TextField } from "@tavrix/components/text-field";
 import { useEffect, useState } from "react";
 import { TESTID } from "../../../scripts/testids.ts";
 import { toast } from "@/components/kit";
+import { hosts } from "@/lib/client/hosts";
+import { PUSH_PREF_DEFAULTS, PUSH_PREF_KEYS } from "@/lib/client/push-client";
+import { notePushPermission, usePushStatus, type PushStatus } from "@/ui/usePush";
 import { chime, unlockSound } from "@/lib/client/alerts";
 import { WAKE_LOCK_PREF } from "@/lib/client/input-mode";
 import { probeWakeLock } from "@/lib/client/wake-lock";
@@ -50,7 +53,7 @@ import {
 } from "@/lib/client/read-options";
 import { SEND_SHORTCUT_PREF } from "@/lib/client/s7-prefs";
 import { NOTIFY_DEFAULTS, NOTIFY_KEYS, parseClock, permissionWord, SETTINGS_KEYS } from "@/lib/client/settings-data";
-import { useT } from "@/lib/i18n";
+import { type MessageKey, useT } from "@/lib/i18n";
 import { errorText, usePrefsVersion, usePrefState, useSaved } from "@/ui/settings/shared";
 import { Group, PrefSwitch, SettingBlockRow, SettingRow } from "./settings-ui.tsx";
 
@@ -382,7 +385,89 @@ export function AlertsSection() {
         <EventSwitch id="disconnected" label={t("set4.notify.disconnected")} />
       </Group>
       <DeliveryGroup />
+      <PushGroup />
       <QuietGroup />
     </div>
+  );
+}
+
+const PUSH_STATE_WORD = {
+  off: "set4.push.state.off",
+  denied: "set4.push.state.denied",
+  "needs-permission": "set4.push.state.needs-permission",
+  subscribed: "set4.push.state.subscribed",
+  unsynced: "set4.push.state.unsynced",
+} as const;
+
+const pushStateWord = (t: (key: MessageKey, args?: Record<string, string | number>) => string, status: PushStatus): string => {
+  if (status.state === "subscribed") return t("set4.push.state.subscribed", { device: status.device });
+  if (status.state === "unsupported") return "";
+  return t(PUSH_STATE_WORD[status.state]);
+};
+
+/**
+ * learn-orca-paseo-3 ticket 02 (N6): the switch, the opt-in for "finished", the state word, the
+ * permission button when the browser has not been asked, and "Send a test push" once registered.
+ * The test goes through the server (`push.test`), so it proves the whole path, not just this page.
+ */
+function PushGroup() {
+  const { t } = useT();
+  const status = usePushStatus();
+  const [busy, setBusy] = useState(false);
+  if (!status.supported) return null;
+  const ask = async (): Promise<void> => {
+    const result = await Notification.requestPermission();
+    notePushPermission();
+    if (result !== "granted") toast({ tone: "danger", message: t("set4.notify.permRefused") });
+  };
+  const test = async (): Promise<void> => {
+    setBusy(true);
+    try {
+      const outcome = (await hosts.active.rpc("tui", "push.test", {})) as { sent: number; failed: { id: string; status: string }[] };
+      toast({ tone: outcome.sent > 0 ? "ok" : "danger", message: t("set4.push.testResult", { sent: outcome.sent, failed: outcome.failed.length }) });
+    } catch (error) {
+      toast({ tone: "danger", message: t("set4.push.testFailed", { reason: errorText(error) }) });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Group title={t("set4.push.title")} hint={t("set4.push.hint")}>
+      <PrefSwitch
+        prefKey={PUSH_PREF_KEYS.enabled}
+        fallback={PUSH_PREF_DEFAULTS.enabled}
+        label={t("set4.push.on")}
+        what="set4.push.saved"
+        testId={TESTID.settings.push}
+        settingId="alerts.push"
+      />
+      <PrefSwitch
+        prefKey={PUSH_PREF_KEYS.finished}
+        fallback={PUSH_PREF_DEFAULTS.finished}
+        label={t("set4.push.finished")}
+        what="set4.push.saved"
+        testId={TESTID.settings.pushFinished}
+        settingId="alerts.pushFinished"
+      />
+      <SettingBlockRow settingId="alerts.push">
+        <div className="flex items-center flex-wrap gap-2">
+          <span data-testid={TESTID.settings.pushStatus}><Badge>{pushStateWord(t, status)}</Badge></span>
+          {status.state === "needs-permission" ? (
+            <Button size="sm" variant="secondary" onClick={() => void ask()}>
+              {t("set4.notify.request")}
+            </Button>
+          ) : null}
+          <Button size="sm" variant="ghost" data-testid={TESTID.settings.pushTest} disabled={status.state !== "subscribed" || busy} onClick={() => void test()}>
+            {t("set4.push.test")}
+          </Button>
+        </div>
+        {status.state === "denied" ? (
+          <p className="text-(length:--aui-text-12) text-(--aui-text)">{t("set4.notify.permDeniedHint")}</p>
+        ) : null}
+        {status.error && status.state !== "needs-permission" ? (
+          <p className="text-(length:--aui-text-12) text-(--aui-text)">{status.error}</p>
+        ) : null}
+      </SettingBlockRow>
+    </Group>
   );
 }

@@ -39,6 +39,7 @@ import {
 } from "@/screens/app-shell";
 import { useSubagents } from "@/ui/agents/useSubagents";
 import { useNotifier } from "@/ui/useNotifier";
+import { usePush } from "@/ui/usePush";
 import { langSettled, langSettledOnServer, subscribeLangReady } from "@/ui/route/lang-ready";
 import { switchLang } from "@/ui/settings/lang-switch";
 import { paintChrome, usePrefState } from "@/ui/settings/shared";
@@ -304,6 +305,8 @@ export function ShellFrame({ children }: { children: ReactNode }) {
     router.push(`/w${paneLink({ host: hostId, key })}`);
   }, [router]);
   useNotifier({ chimeHere: current !== "/needs-you", onOpenPane: openNotifiedPane, onOpenPaneAt: openNotifiedPaneAt });
+  // learn-orca-paseo-3 ticket 02: the same door for a clicked push; the device is subscribed on the host in view.
+  usePush({ session, onOpenPaneAt: openNotifiedPaneAt });
   // Ticket 19: hold a screen wake lock while actively using a Workbench terminal (releases after 5 min idle).
   useEffect(() => {
     if (current !== "/w") return;
