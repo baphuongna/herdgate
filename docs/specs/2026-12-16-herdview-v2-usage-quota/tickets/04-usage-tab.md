@@ -53,8 +53,16 @@ own), Q5 (quiet reads).
     OpenAI · retries 6:31 PM", "chiase has no quota read yet — no quota api", "No Antigravity login on this
     machine."; error after an answer swap: "Not read: http 502 from google"; a refused read: "The usage read is
     off: …" and no account drawn.
-  - Bars where drawn: track **264 px** at 1440, 1024 and 640 (the panel keeps 320 px); fill 213.3 px = 80.8 % of
-    the track; blocks **112 / 40 / 92 / 40 / 40 / 40 px** (≤ 120); nothing scrolls sideways.
+  - Bars where drawn: track **264 px** at 1440, 1024, 901 and 900 (the panel keeps 320 px; the tab's right edge
+    1014 / 891 / 890 inside the viewport); fill 213.3 px = 80.8 % of the track; blocks **112 / 40 / 92 / 40 / 40 /
+    40 px** (≤ 120); nothing scrolls sideways.
+  - Four tabs (Agent, Files, Git, Usage) overflow the 320 px panel's strip by **40 px** (scrollWidth 312,
+    clientWidth 272, measured at 1024 / 901 / 900): the strip now scrolls without a scrollbar and brings the chosen
+    tab into view — the Usage tab's right edge 974.5 inside the strip's 974 and clear of the close button (978).
+  - The panel's floor, walked and measured: open at **900**, closed at **880** (the shell's 900 is its frame's
+    width; the aside stays mounted, `inert`). Measured too: the shell does **not** reopen a panel the resize
+    closed — the header's toggle does (then Usage is a click away). Not this ticket's to change; noted for the
+    owner.
   - Reset words on the 30 s clock: "resets in 16s · 6:13 PM" → "resetting now" (15 s after the reset) → "reset
     time passed". "read 2 min ago"; `Read again` → a second `usage.quota` with `force: true`, `host: "local"`.
   - Terminal pane: no Agent tab, the panel starts closed, the header toggle opens it on Usage; agent pane (the

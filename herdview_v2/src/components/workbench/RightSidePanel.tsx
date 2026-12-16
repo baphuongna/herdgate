@@ -11,7 +11,7 @@
  */
 import { TESTID } from "../../../scripts/testids.ts";
 import { Badge } from "@tavrix/components/badge";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 import { FilesTool } from "@/components/pane-tools/FilesTool";
 import { GitTool } from "@/components/pane-tools/GitTool";
 import { useHost } from "@/lib/client/hosts";
@@ -89,6 +89,13 @@ export function RightSidePanel({
     gitChanged: toolsAvailable ? gitChanged : null,
     waiting: agentAvailable ? waiting : null,
   });
+  // usage-quota 04: with four tabs the strip can overflow a 320 px panel (measured 17 px at 900 with Agent, Files,
+  // Git and Usage); it scrolls without a scrollbar, and the chosen tab is brought into view when it changes.
+  const tablist = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    tablist.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [effectiveTab, agentAvailable, toolsAvailable]);
+
   // usage-quota 04 (Q2): the Usage tab needs no agent pane and no workspace, so it is offered with every pane.
   const usageGlyph = (
     <svg aria-hidden="true" width="13" height="13" viewBox="0 0 13 13" fill="none" className="shrink-0">
@@ -113,7 +120,7 @@ export function RightSidePanel({
       className="flex h-full min-h-0 flex-col bg-(--aui-side) text-(--aui-text)"
     >
       <header className="flex h-10 shrink-0 items-center justify-between gap-1 border-b border-(--aui-border) px-2">
-        <div role="tablist" aria-label={t("workbench.rightPanel")} className="flex min-w-0 items-center gap-0.5">
+        <div ref={tablist} role="tablist" aria-label={t("workbench.rightPanel")} className="flex gap-0.5 items-center min-w-0 overflow-x-auto [scrollbar-width:none]">
           {agentAvailable ? (
             <button
               type="button"

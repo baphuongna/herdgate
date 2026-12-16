@@ -3,7 +3,8 @@
 // sentence (ok, rate-limited, unknown-source, no-credential, and error after an answer swap); two bars at most, the
 // third window a line; "read 2 min ago" and "Read again" forcing a second read; the reset words moving with the clock
 // (resets in … → resetting now → reset time passed); VI on screen; the bar measured where it is drawn at 1440, 1024
-// and the narrowest desktop (640), and every block <= 120 px tall at 13 px type. Shots go to
+// and down to the desktop floor (561) — where the panel closes is walked and measured — and every block <= 120 px
+// tall at 13 px type. Shots go to
 // docs/specs/2026-12-16-herdview-v2-usage-quota/tickets/04-shots/.
 //   FIREFOX_BIN=... node test/ui/usage-quota-firefox.mjs
 import { TESTID } from "../../scripts/testids.ts";
@@ -36,6 +37,15 @@ const openUsage = async (page) => {
   await waitFor(page, id(U.tab));
   await page.until(() => document.querySelectorAll('[data-testid="usage-account"]').length > 0, "the accounts are drawn", 15000);
 };
+
+/** The shell's right panel (`aside.ui-as-panel`): open means not inert and inside the viewport — the shell keeps the
+ *  aside mounted when closed, and the first `[data-panel]` in the DOM is not necessarily this one. */
+const panelState = (page) => page.eval((selector) => {
+  const aside = document.querySelector("aside.ui-as-panel");
+  const rect = document.querySelector(selector)?.getBoundingClientRect();
+  return { inert: aside?.hasAttribute("inert") ?? null, left: rect?.left ?? null, right: rect?.right ?? null, inner: window.innerWidth };
+}, id(U.tab));
+const isOpen = (frame) => frame.inert === false && frame.left !== null && frame.left >= 0 && frame.right !== null && frame.right <= frame.inner;
 
 /** The bars where they are drawn: every meter's track and fill width, the blocks' heights, the scroller's width. */
 const measure = (page) => page.eval((tab, account) => {
@@ -144,26 +154,76 @@ try {
     await page.click(id(U.refresh));
     await openUsage(page);
 
-    // ---- D. the bars where they are drawn at 1024 and at the narrowest desktop (640, fine pointer)
+    // ---- D. the bars where they are drawn at 1024 and 901, then down to the desktop floor (561): where the panel
+    // closes, if it closes, is walked and measured, and the bar is measured at the last width that keeps it
     const widths = [];
-    for (const [width, height] of [[1024, 768], [640, 900]]) {
+    for (const [width, height] of [[1024, 768], [901, 900]]) {
       await page.viewport({ width, height });
       await hold(700);
       await waitFor(page, id(U.tab), 8000);
+      const frame = await panelState(page);
+      assert.ok(isOpen(frame), `${width}: the shell's panel is open and the tab is on screen (${JSON.stringify(frame)})`);
       const m = await measure(page);
       const bar = m.meters.find((meter) => meter.window === "five_hour");
       assert.ok(bar && bar.track >= 120, `${width}: the track keeps room for its fill (${JSON.stringify(bar)})`);
+      // Four tabs (Agent, Files, Git, Usage) in a 320 px panel: the strip may scroll, but the chosen tab is in view
+      // and never under the close button.
+      const strip = await page.eval((usage, close) => {
+        const list = document.querySelector(`${close} [role="tablist"]`);
+        const chosen = document.querySelector(usage)?.getBoundingClientRect();
+        const shut = document.querySelector(`${close} header > button`)?.getBoundingClientRect();
+        return { tabs: list?.children.length ?? 0, scrollWidth: list?.scrollWidth ?? 0, clientWidth: list?.clientWidth ?? 0, chosenRight: chosen?.right ?? null, listRight: list?.getBoundingClientRect().right ?? null, closeLeft: shut?.left ?? null };
+      }, id(R.tabUsage), id(TESTID.workbench.rightPanel));
+      assert.equal(strip.tabs, 4, `${width}: Agent, Files, Git and Usage are offered on the agent pane`);
+      assert.ok(strip.chosenRight !== null && strip.chosenRight <= strip.listRight + 1, `${width}: the chosen tab is in view (${JSON.stringify(strip)})`);
+      assert.ok(strip.closeLeft === null || strip.chosenRight <= strip.closeLeft, `${width}: not under the close button (${JSON.stringify(strip)})`);
+      say({ at: width, strip });
       assert.ok(bar && Math.abs(bar.fill / bar.track - 0.808) < 0.01, `${width}: the fill is 80.8 % of its track (${JSON.stringify(bar)})`);
       assert.ok(m.scrollWidth <= m.clientWidth, `${width}: nothing scrolls sideways (${m.scrollWidth} > ${m.clientWidth})`);
       for (const block of m.blocks) assert.ok(block.height <= BLOCK_MAX_PX, `${width} ${block.source}: ${block.height} px tall`);
       widths.push({ at: width, panel: m.panelWidth, ...bar });
-      say({ at: width, panel: m.panelWidth, ...bar });
-      if (width === 640) writeFileSync(new URL("usage-quota-640-dark.png", SHOTS), await page.screenshot());
+      say({ at: width, panel: m.panelWidth, frame, ...bar });
+      if (width === 901) writeFileSync(new URL("usage-quota-901-dark.png", SHOTS), await page.screenshot());
     }
-    // The panel keeps its own width (280–460 px) whatever the window: the track at 640 is the track at 1440 — the
+    // The panel keeps its own width (280–460 px) whatever the window: the track at 901 is the track at 1440 — the
     // bar is not truncated where it is drawn (pi-crew's bug was a bar narrower than its label).
     for (const measured of widths) assert.ok(measured.panel >= 280, `${measured.at}: the panel keeps at least its minimum (${measured.panel})`);
-    assert.ok(Math.abs(widths[1].track - five.track) <= 1, `640: the track is the 1440 track (${widths[1].track} vs ${five.track})`);
+    assert.ok(Math.abs(widths[1].track - five.track) <= 1, `901: the track is the 1440 track (${widths[1].track} vs ${five.track})`);
+    // Where does the panel go? Walk down from 900 to the desktop floor (561 — the shell is a phone at 560) in
+    // steps of 20 until the tab is gone; the floor is measured, not assumed.
+    let floor = 561;
+    for (let width = 880; width >= 561; width -= 20) {
+      await page.viewport({ width, height: 900 });
+      await hold(600);
+      if (!isOpen(await panelState(page))) { floor = width + 20; break; }
+    }
+    if (floor > 561) {
+      assert.ok(!isOpen(await panelState(page)), `${floor - 20} px: the panel is closed`);
+      say({ panelFloor: floor, closedAt: floor - 20 });
+    } else {
+      say({ panelFloor: "none: open down to the desktop floor", at: 561 });
+    }
+    await page.viewport({ width: floor, height: 900 });
+    await hold(600);
+    // Measured 16/12: the shell does not reopen a panel the resize closed — the header's toggle does, as for a user.
+    const back = await panelState(page);
+    const reopened = !isOpen(back);
+    if (reopened) {
+      await page.click(id(TESTID.workbench.agentPanelToggle));
+      await page.until(() => { const aside = document.querySelector("aside.ui-as-panel"); return aside !== null && !aside.hasAttribute("inert"); }, "the toggle reopened the panel", 8000);
+      // The toggle opens the panel on Agent/Files; the Usage tab is a click away, as for a user. The panel slides
+      // in: wait for it to land before measuring (the same law as the kit's fades).
+      await openUsage(page);
+      await hold(900);
+    }
+    say({ backAtFloor: { floor, reopenedByToggle: reopened, state: back } });
+    const atFloor = await measure(page);
+    const frame = await panelState(page);
+    assert.ok(isOpen(frame), `${floor}: the panel is open and the tab is on screen (${JSON.stringify(frame)})`);
+    assert.ok(Math.abs(atFloor.meters[0].track - five.track) <= 1, `${floor}: the track is still the 1440 track (${atFloor.meters[0].track} vs ${five.track})`);
+    for (const block of atFloor.blocks) assert.ok(block.height <= BLOCK_MAX_PX, `${floor} ${block.source}: ${block.height} px tall`);
+    say({ at: floor, panel: atFloor.panelWidth, frame, ...atFloor.meters[0] });
+    writeFileSync(new URL(`usage-quota-${floor}-dark.png`, SHOTS), await page.screenshot());
 
     // ---- the reset tick: twenty seconds after the load the window resets; the 30 s tick says "resetting now" within
     // the minute before the reset, and "reset time passed" after it
