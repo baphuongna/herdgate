@@ -681,6 +681,37 @@ test("an accept refused while the gate still runs is not answered with that refu
   assert.equal(getMember(w.db, peerId)!.state, "retired");
 });
 
+test("an accept of a branch that moved after it passed the gate says that, steers the Peer, and does not invite an override", async t => {
+  const { w, leadId, task } = await gitTeam(t);
+  const started = await task("t-1", ["src/x/**"]);
+  const peerId = started.workers[0].id as string;
+  const peer = w.store.get(peerId).worker;
+  const passed = commitIn(peer.worktree.path, "src/x/f.txt", "x\n");
+  w.answer(peerId, "CANDIDATE: commit on my branch");
+  await w.ownerControl.reconcile();
+  assert.equal(getTask(w.db, leadId, "t-1")!.state, "passed");
+  // The Peer commits once more after its CANDIDATE passed.
+  const moved = commitIn(peer.worktree.path, "src/x/g.txt", "g\n");
+  const refused = await w.run(w.actor(leadId), "verdict", [peerId.slice(0, 8), "accept"]);
+  assert.equal(refused.ok, false);
+  // The truth, and nothing that reads like the gate failed or like a way around it.
+  assert.match(refused.output, new RegExp(`accept refused: team/auth/t/t-1 moved since it passed the gate \\(${passed.slice(0, 12)} → ${moved.slice(0, 12)}\\)`));
+  assert.doesNotMatch(refused.output, /has not passed the gate|--override/);
+  assert.equal(getTask(w.db, leadId, "t-1")!.state, "running");
+  const steers = (w.db.prepare("SELECT msg_id FROM messages WHERE to_member = ? AND kind = 'steer' ORDER BY created_at").all(peerId) as Json[]).map(r => getMessage(w.db, r.msg_id)!);
+  assert.match(String(steers.at(-1)!.body), new RegExp(`moved after your CANDIDATE for task t-1 passed the gate \\(${passed.slice(0, 12)} → ${moved.slice(0, 12)}\\)[\\s\\S]*CANDIDATE again`));
+  assert.equal(getMember(w.db, peerId)!.state, "active", "nothing merged, the Peer keeps its task");
+  // The steer reaches the Peer's pane as its next prompt; it delivers again; the gate runs on the moved head.
+  await w.ownerControl.reconcile();
+  assert.match(String(w.prompts(peer.name).at(-1)), /moved after your CANDIDATE for task t-1 passed the gate/);
+  w.answer(peerId, "CANDIDATE: the late commit too");
+  await w.ownerControl.reconcile();
+  assert.equal(getTask(w.db, leadId, "t-1")!.state, "passed");
+  const accepted = await w.run(w.actor(leadId), "verdict", [peerId.slice(0, 8), "accept"]);
+  assert.equal(accepted.ok, true, accepted.output);
+  assert.equal(okGit(w.main, "rev-parse", "team/auth/int"), moved);
+});
+
 test("integrate, the workstream verdict and merge-main: refused before acceptance, then held for the owner while main is checked out", async t => {
   const { w, leadId } = await gitTeam(t);
   const leadPath = w.store.get(leadId).worker.worktree.path;

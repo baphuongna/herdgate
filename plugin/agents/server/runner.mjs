@@ -32,7 +32,7 @@ export const JOBS = {
   merge: (event, ctx) => {
     const { op, ...args } = event.payload ?? {};
     const holder = ctx.holder ?? `runner:${process.pid}`;
-    if (op === "task") return mergeTask(ctx.db, { ...args, holder });
+    if (op === "task") return mergeTask(ctx.db, { ...args, holder }, { state: ctx.state });
     if (op === "integrate") return integrateWork(ctx.db, { ...args, holder });
     if (op === "main") return mergeMain(ctx.db, ctx.state, { ...args, holder });
     throw new Error(`unknown merge ${op}`);
@@ -108,7 +108,7 @@ export async function runNow(db, { kind, subject, epoch = "", payload = null }, 
  * (kind, subject, epoch): a Lead accepts while the gate runs on its branch, the gate passes at the same
  * head, and before this the recorded refusal answered every accept (found on real panes).
  */
-const REFUSED = new Set(["gate", "after", "no_git"]);
+const REFUSED = new Set(["gate", "after", "no_git", "moved"]);
 const refused = event => Boolean(event.handledAt) && event.result?.ok === false && REFUSED.has(event.result.reason);
 
 const SELF = fileURLToPath(import.meta.url);

@@ -533,7 +533,11 @@ async function verdict([ref, decision], options, ctx) {
     merged = await runNow(db, { kind: "merge", subject: `${task.lead}:${task.task}`, epoch: `${head}:${int}${override ? ":override" : ""}`, payload: { op: "task", lead: task.lead, task: task.task, override } },
       { state: ctx.state, holder: `cli:${process.pid}` });
     if (!merged.ok) {
-      const why = merged.reason === "gate" ? `task ${task.task} has not passed the gate${task.gate?.reasons?.length ? `: ${task.gate.reasons.join("; ")}` : ""} (accept --override "<why>" to merge anyway)` : `${merged.reason}${merged.conflicts?.length ? ` in ${merged.conflicts.join(", ")}` : ""}${merged.detail ? ` (${merged.detail})` : ""}`;
+      // A gate not passed may be overridden, by the Lead's own judgment. A branch that moved after it passed may not
+      // be asked for as if the gate had failed: the Peer was told to deliver again, and the gate runs there.
+      const why = merged.reason === "gate" ? `task ${task.task} has not passed the gate${task.gate?.reasons?.length ? `: ${task.gate.reasons.join("; ")}` : ""} (accept --override "<why>" to merge anyway)`
+        : merged.reason === "moved" ? merged.detail
+        : `${merged.reason}${merged.conflicts?.length ? ` in ${merged.conflicts.join(", ")}` : ""}${merged.detail ? ` (${merged.detail})` : ""}`;
       return fail(`accept refused: ${why}`, { merged });
     }
     if (override) alert(db, { to: levelAbove(db, task.lead), about: `override:${task.lead}:${task.task}`, epoch: String(now), body: `${getMember(db, task.lead)?.name ?? "A Lead"} accepted task ${task.task} over its gate: ${override}` });

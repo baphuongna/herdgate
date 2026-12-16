@@ -129,7 +129,14 @@ export async function runGate(db, state, { lead: leadId, task: name, turn: turnI
 // ---- the code merges (02 §7.4) ----
 
 /** Accept: the task's branch merged into `team/<lead>/int` under the merge lock, the ref compared-and-set. */
-export async function mergeTask(db, { lead: leadId, task: name, holder, override = null }, { now = () => Date.now() } = {}) {
+/**
+ * Accept: the task's branch into int. Refused with `gate` when it has not passed, with `moved` when the branch moved
+ * after it passed (what passed the gate is what merges). A moved branch is sent back by code: the Peer ended its turn
+ * with CANDIDATE and waits for this verdict, so it is steered to deliver again — found on a real pane, where the
+ * task went back to `running` and nobody told the Peer, and the Lead read "has not passed the gate", with an
+ * invitation to override a gate that had in fact passed.
+ */
+export async function mergeTask(db, { lead: leadId, task: name, holder, override = null }, { now = () => Date.now(), state = null } = {}) {
   const task = getTask(db, leadId, name);
   if (!task) throw new Error(`No task ${name}`);
   if (task.state === "accepted") return { ok: true, kind: "already", commit: task.merged };
@@ -143,8 +150,17 @@ export async function mergeTask(db, { lead: leadId, task: name, holder, override
   // What passed the gate is what merges: a branch that moved since goes through the gate again.
   const head = await commitOf(lead.repo, `refs/heads/${task.branch}`);
   if (!override && task.gate?.head && head !== task.gate.head) {
-    updateTask(db, leadId, name, { state: "running" }, { from: "passed", now: now() });
-    return { ok: false, reason: "gate", detail: `${task.branch} moved since it passed the gate (${task.gate.head.slice(0, 12)} → ${head?.slice(0, 12) ?? "gone"}); its next CANDIDATE is checked again` };
+    const at = now();
+    updateTask(db, leadId, name, { state: "running" }, { from: "passed", now: at });
+    const was = task.gate.head.slice(0, 12), is = head?.slice(0, 12) ?? "gone";
+    const live = peer?.state === "active";
+    if (live) {
+      send(db, { from: SYSTEM_ACTOR, to: peer, kind: "steer", config: state ? loadTeams(db, state).config : undefined, now: at, causeMsgs: [],
+        body: `Your branch ${task.branch} moved after your CANDIDATE for task ${name} passed the gate (${was} → ${is}). Nothing was merged. Review what changed on the branch, make sure it is what you deliver, then end with CANDIDATE again: the gate checks it there.`,
+        meta: { gate: { task: name, moved: true, from: task.gate.head, to: head } } });
+    }
+    return { ok: false, reason: "moved",
+      detail: `${task.branch} moved since it passed the gate (${was} → ${is}); ${live ? "the Peer was told to end with CANDIDATE again, which the gate checks" : `${nameOf(peer)} is not active: start a new Peer for the task, or accept with --override`}` };
   }
   if (override) raiseEvent(db, { kind: "override", subject: `${leadId}:${name}`, epoch: String(now()), payload: { reason: override, gate: task.gate?.reasons ?? null, state: task.state } });
   const merged = await codeMerge(db, lead.repo, { target: `refs/heads/${branches.int}`, source: override ? `refs/heads/${task.branch}` : task.gate?.head ?? `refs/heads/${task.branch}`, holder,

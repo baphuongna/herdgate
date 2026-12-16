@@ -447,19 +447,27 @@ test("gc: a retired Peer's branch goes once contained in int or a live snapshot,
   assert.ok(await commitOf(w.main, `refs/herdgate/snap/${w.lead}/4`));
 });
 
-test("what passed the gate is what merges: a branch that moved since goes back through the gate", async t => {
+test("what passed the gate is what merges: a branch that moved since goes back through the gate, and the Peer is told to deliver again", async t => {
   const w = await world(t);
   const p = w.peer("t-1");
   const gated = commitFile(p.path, "src/auth/b.txt", "b\n");
   await runGate(w.db, w.state, { lead: w.lead, task: "t-1", turn: w.turn(p.member) });
-  commitFile(p.path, "src/auth/later.txt", "unchecked\n");
-  const refused = await mergeTask(w.db, { lead: w.lead, task: "t-1", holder: "h" });
-  assert.deepEqual([refused.ok, refused.reason], [false, "gate"]);
-  assert.match(refused.detail, /moved since it passed the gate/);
+  const moved = commitFile(p.path, "src/auth/later.txt", "unchecked\n");
+  const refused = await mergeTask(w.db, { lead: w.lead, task: "t-1", holder: "h" }, { state: w.state });
+  // Not "gate": the gate was passed. The branch moved under the verdict, and that is the reason.
+  assert.deepEqual([refused.ok, refused.reason], [false, "moved"]);
+  assert.match(refused.detail, /moved since it passed the gate \([0-9a-f]{12} → [0-9a-f]{12}\)/);
   assert.equal(getTask(w.db, w.lead, "t-1")!.state, "running");
-  assert.equal(await commitOf(w.main, "refs/heads/team/auth/int"), ok(w.main, "rev-parse", "main"));
+  assert.equal(await commitOf(w.main, "refs/heads/team/auth/int"), ok(w.main, "rev-parse", "main"), "nothing merged");
+  // The Peer ended its turn with CANDIDATE and waits: code tells it to deliver again, not the Lead's memory.
+  const steer = w.inbox(p.member).filter(m => m.kind === "steer").at(-1)!;
+  assert.equal(steer.from, "system");
+  assert.match(steer.body, new RegExp(`branch team/auth/t/t-1 moved after your CANDIDATE for task t-1 passed the gate \\(${gated.slice(0, 12)} → ${moved.slice(0, 12)}\\)`));
+  assert.match(steer.body, /Nothing was merged/);
+  assert.match(steer.body, /CANDIDATE again/);
+  assert.deepEqual(steer.meta.gate, { task: "t-1", moved: true, from: gated, to: moved });
   await runGate(w.db, w.state, { lead: w.lead, task: "t-1", turn: w.turn(p.member) });
-  assert.equal((await mergeTask(w.db, { lead: w.lead, task: "t-1", holder: "h" })).ok, true);
+  assert.equal((await mergeTask(w.db, { lead: w.lead, task: "t-1", holder: "h" }, { state: w.state })).ok, true);
   assert.notEqual(await commitOf(w.main, "refs/heads/team/auth/int"), gated);
 });
 
@@ -485,7 +493,8 @@ test("a verdict's accept is a job under (head, int): one refused by the gate is 
   const passed = commitFile(q.path, "src/auth/c.txt", "c\n");
   await runGate(w.db, w.state, { lead: w.lead, task: "t-2", turn: w.turn(q.member) });
   const moved = commitFile(q.path, "src/auth/d.txt", "d\n");
-  assert.equal((await accept(q, moved)).reason, "gate");
+  // Refused for the move, and — like a gate refusal — not recorded as the outcome under that head.
+  assert.equal((await accept(q, moved)).reason, "moved");
   assert.equal(getTask(w.db, w.lead, "t-2")!.state, "running");
   await runGate(w.db, w.state, { lead: w.lead, task: "t-2", turn: w.turn(q.member) });
   assert.equal(getTask(w.db, w.lead, "t-2")!.state, "passed");

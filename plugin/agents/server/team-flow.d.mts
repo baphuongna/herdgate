@@ -6,7 +6,7 @@ export declare const SYSTEM_ACTOR: { kind: "system"; id: "system" };
 export declare function afterMet(db: DatabaseSync, lead: string, after?: string[]): boolean;
 export declare function releasable(db: DatabaseSync, lead: string): Task[];
 export declare function runGate(db: DatabaseSync, state: string, job: { lead: string; task: string; turn?: string | null }, options?: { now?: () => number; timeout?: number }): Promise<Record<string, any>>;
-export declare function mergeTask(db: DatabaseSync, job: { lead: string; task: string; holder: string; override?: string | null }, options?: { now?: () => number }): Promise<Record<string, any>>;
+export declare function mergeTask(db: DatabaseSync, job: { lead: string; task: string; holder: string; override?: string | null }, options?: { now?: () => number; state?: string | null }): Promise<Record<string, any>>;
 export declare function integrateWork(db: DatabaseSync, job: { lead: string; holder: string }): Promise<Record<string, any>>;
 export declare function waitingOn(db: DatabaseSync, team: string): string[];
 export declare function workstreamGate(db: DatabaseSync, state: string, job: { lead: string; evidence?: string[]; target?: string; timeout?: number }): Promise<{ ok: boolean; reasons: string[]; int?: string; main?: string }>;
