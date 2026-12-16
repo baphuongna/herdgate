@@ -25,7 +25,14 @@ const INTERRUPTED = /^\[Request interrupted by user/;
 const sha256 = text => createHash("sha256").update(text).digest("hex");
 /** A prompt as typed into a TUI may lose trailing spaces and carriage returns; the rest must be the same. */
 const normal = text => String(text ?? "").replace(/\r\n?/g, "\n").split("\n").map(line => line.replace(/[ \t]+$/, "")).join("\n").trim();
-export const promptHash = text => sha256(normal(text));
+/**
+ * Claude Code keeps a long pasted prompt — which is how `herdr agent prompt` delivers one — as
+ * `<pasted_content id="X">\n<text>\n</pasted_content id="X">` (seen on a real pane, Claude Code 2.1). Exactly one such
+ * wrapper around the whole prompt, the same id at both ends, is taken off; any other text is left as it is.
+ */
+const PASTED = /^<pasted_content id="([^"\n]{1,40})">\n([\s\S]*)\n<\/pasted_content id="\1">$/;
+const unwrap = text => { const match = PASTED.exec(text); return match ? match[2].trim() : text; };
+export const promptHash = text => sha256(unwrap(normal(text)));
 
 /** Claude's per-user directory: `$CLAUDE_CONFIG_DIR`, else `~/.claude`. */
 export const claudeHome = (env = process.env) => env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude");

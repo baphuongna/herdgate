@@ -71,6 +71,24 @@ test("a turn's outcome: nothing until the prompt is on disk, then a reply only a
   assert.equal(claudeDriver.labelOf("FINDINGS\nAll good."), "FINDINGS");
 });
 
+test("a long prompt Claude Code records as pasted content still matches; a wrapper around other text does not", t => {
+  const dir = tmp(t);
+  const path = join(dir, "s.jsonl");
+  write(path, [...noise]);
+  // As seen on a real Herdr pane: `herdr agent prompt` delivers the brief as a paste, and Claude Code keeps it as
+  // "\n\n<pasted_content id=…>\n<text>\n</pasted_content id=…>\n" in the prompt row.
+  const brief = "You are a herdgate team Lead.\nStay inside its scope.\nNever push.";
+  const proof = claudeProofBefore(path, brief, "s1");
+  append(path, [user(`\n\n<pasted_content id="71d8">\n${brief}\n</pasted_content id="71d8">\n`), part("m1", { type: "text", text: "CANDIDATE\nDone." }, "end_turn")]);
+  assert.deepEqual(claudeOutcome(path, proof, {}), { kind: "reply", text: "CANDIDATE\nDone.", model: "claude-haiku-5-5" });
+  // Only one whole wrapper with the same id at both ends is taken off: anything else is a different prompt.
+  const other = join(dir, "o.jsonl");
+  write(other, [...noise]);
+  const proof2 = claudeProofBefore(other, brief, "s1");
+  append(other, [user(`Also: <pasted_content id="71d8">\n${brief}\n</pasted_content id="71d8">`), part("m1", { type: "text", text: "x" }, "end_turn")]);
+  assert.equal(claudeOutcome(other, proof2, {}), null, "not this prompt: still waiting for it");
+});
+
 test("interrupted, provider errors, the response limit, a torn tail and a replaced file", t => {
   const dir = tmp(t);
   const path = join(dir, "s.jsonl");
