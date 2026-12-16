@@ -124,20 +124,21 @@ export function reattachLead(db, { from, to, now = Date.now() }) {
 
 export const pendingRef = team => `refs/herdgate/pending-main/${team}`;
 
-/** The pending-main ref of a team, if any: its commit, its age, and whether `main` already contains it. */
+/** The pending-main ref of a team, if any: its commit, its age, whether `main` already contains it, and whether `main` moved past it. */
 export async function pendingMainOf(repo, team, { target = "main", now = Date.now() } = {}) {
   if (!repo || !(await repoOf(repo))) return null;
   const commit = await commitOf(repo, pendingRef(team));
   if (!commit) return null;
   const main = await commitOf(repo, `refs/heads/${target}`);
   const taken = Boolean(main) && await isAncestor(repo, commit, main);
+  const stale = Boolean(main) && !taken && !(await isAncestor(repo, main, commit));
   const time = Number((await git(repo, ["log", "-1", "--format=%ct", commit])).stdout.trim()) * 1000 || now;
-  return { ref: pendingRef(team), commit, taken, at: time, ageMinutes: Math.max(0, Math.floor((now - time) / MINUTE)) };
+  return { ref: pendingRef(team), commit, taken, stale, at: time, ageMinutes: Math.max(0, Math.floor((now - time) / MINUTE)) };
 }
 
 /**
  * Pending-main refs left untaken for `guard.pending_main_minutes`: reported to the owner, once per
- * commit; one the owner took but never recorded is reported too (run merge-main again).
+ * commit; one the owner took but never recorded, or one `main` moved past, is reported too.
  */
 export async function sweepPendingMain(db, { config, now = Date.now() }) {
   const minutes = config?.guard?.pending_main_minutes ?? 60;
@@ -150,6 +151,9 @@ export async function sweepPendingMain(db, { config, now = Date.now() }) {
     if (pending.taken) {
       if (alertOwner(db, { subject: `pending-main:${charter.team}`, epoch: `taken:${pending.commit}`, now, reason: `main already contains the pending merge of ${charter.team}`,
         detail: `Record it with: herdgate agents merge-main ${lead.team}` })) reported.push(charter.team);
+    } else if (pending.stale) {
+      if (alertOwner(db, { subject: `pending-main:${charter.team}`, epoch: `stale:${pending.commit}`, now, reason: `main moved past the pending merge of ${charter.team}`,
+        detail: `Rebuild it onto main with: herdgate agents merge-main ${lead.team}` })) reported.push(charter.team);
     } else if (pending.ageMinutes >= minutes) {
       const path = (await git(lead.repo, ["worktree", "list", "--porcelain"])).stdout.split("\n\n").find(block => block.includes("branch refs/heads/main"))?.split("\n")[0]?.slice(9) ?? lead.repo;
       if (alertOwner(db, { subject: `pending-main:${charter.team}`, epoch: pending.commit, now, reason: `The merge of workstream ${charter.team} has waited ${pending.ageMinutes} min for you`,

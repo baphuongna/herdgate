@@ -120,7 +120,7 @@ export async function withGit(db, board, { now = Date.now() } = {}) {
     const [work, int, main] = await Promise.all([commitOf(lead.repo, `refs/heads/${b.work}`), commitOf(lead.repo, `refs/heads/${b.int}`), commitOf(lead.repo, "refs/heads/main")]);
     const count = async (from, to) => from && to ? Number((await git(lead.repo, ["rev-list", "--count", `${from}..${to}`])).stdout.trim() || 0) : null;
     entry.branches = { work: b.work, int: b.int, intAhead: await count(main, int), mainAhead: await count(int, main), workAhead: await count(int, work) };
-    entry.pendingMain = await pendingMainOf(lead.repo, entry.team, { now });
+    entry.pendingMain = entry.charter?.state === "merged" ? null : await pendingMainOf(lead.repo, entry.team, { now });
   }
   return board;
 }
@@ -140,7 +140,7 @@ export function boardLine(entry, now = Date.now()) {
     `q ${entry.questions.length} open`, ...(gate.length ? [`gate ${gate.join(", ")}`] : []),
     ...(entry.held.messages || entry.held.orphans.length ? [`held ${entry.held.messages} msg, ${entry.held.orphans.length} orphan(s)`] : []),
     ...(entry.approvals.length ? [`approvals ${entry.approvals.length}`] : []),
-    ...(entry.pendingMain && !entry.pendingMain.taken ? [`pending-main ${entry.pendingMain.commit.slice(0, 12)} ${ago(entry.pendingMain.at, now)}`] : [])].join(" · ");
+    ...(entry.pendingMain && !entry.pendingMain.taken ? [`pending-main ${entry.pendingMain.commit.slice(0, 12)}${entry.pendingMain.stale ? " stale" : ` ${ago(entry.pendingMain.at, now)}`}`] : [])].join(" · ");
 }
 
 /** The board as text, one block per team (03 §5), the Supervisors first. */
@@ -168,7 +168,7 @@ export function boardText(board) {
     const tk = entry.budget.tokens;
     lines.push(`budget: peers ${entry.budget.peers.live}/${entry.budget.peers.max ?? "?"} · turns ${entry.budget.turns} · messages ${entry.budget.messages} · tokens ${tk.used}${tk.estimated ? "~" : ""}${tk.limit ? `/${tk.limit}${tk.over ? " OVER" : ""}` : ""}${entry.budget.charter ? ` · charter ${JSON.stringify(entry.budget.charter)}` : ""}`);
     if (entry.held.messages || entry.held.orphans.length || entry.held.tasks.length) lines.push(`held for the Lead: ${entry.held.messages} message(s)${entry.held.orphans.length ? ` · orphans ${entry.held.orphans.join(", ")}` : ""}${entry.held.tasks.length ? ` · tasks ${entry.held.tasks.join(", ")}` : ""}`);
-    if (entry.pendingMain) lines.push(`pending-main: ${entry.pendingMain.commit.slice(0, 12)} ${entry.pendingMain.taken ? "taken; record it with merge-main" : `waiting ${entry.pendingMain.ageMinutes}m for the owner`}`);
+    if (entry.pendingMain) lines.push(`pending-main: ${entry.pendingMain.commit.slice(0, 12)} ${entry.pendingMain.taken ? "taken; record it with merge-main" : entry.pendingMain.stale ? "stale (main moved on); re-run merge-main" : `waiting ${entry.pendingMain.ageMinutes}m for the owner`}`);
     if (entry.supervisor) lines.splice(1, 0, `supervisor: ${entry.supervisor}`);
     return lines.join("\n");
   })].join("\n\n");

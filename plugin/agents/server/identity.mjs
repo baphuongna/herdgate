@@ -17,8 +17,11 @@ import { createHash, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { activeApprovers, memberProcesses, recordProcess } from "./tables.mjs";
 
-/** Executables that are agents: an ancestor running one that no record names is never the owner. */
-export const AGENT_COMMANDS = new Set(["pi", "claude", "codex"]);
+/** Executables that are agents (Herdr's canonical agent executables): an ancestor running one that no record names is never the owner. */
+export const AGENT_COMMANDS = new Set([
+  "pi", "claude", "codex", "gemini", "cursor", "devin", "agy", "cline", "omp", "mastracode", "opencode", "copilot",
+  "kimi", "kiro", "droid", "amp", "grok", "hermes", "kilo", "qodercli", "qwen", "letta", "maki", "muse",
+]);
 const MAX_DEPTH = 64;
 
 /** `{ pid, ppid, start, comm }` from `/proc/<pid>/stat`, or `null` when it cannot be read. */

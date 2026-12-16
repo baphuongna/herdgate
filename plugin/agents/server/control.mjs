@@ -1410,8 +1410,11 @@ export function controller(herdr, store, dirs, selection, { scope, runner, sleep
       for (const worker of workers) {
         if (team?.create) {
           putMember(store.db, { member: worker.id, role: "lead", team: team.create.name, owner: team.create.owner ?? null, name: team.create.name });
-          // A relaunched Lead (02 §6): its predecessor's Peers, tasks and held messages come to it.
-          if (team.create.previous) reattached = reattachLead(store.db, { from: team.create.previous, to: worker.id });
+          // A relaunched Lead (02 §6): its predecessor's Peers, tasks and held messages come to it (never unlaunched ones).
+          if (team.create.previous) {
+            releaseUnlaunched(team.create.previous);
+            reattached = reattachLead(store.db, { from: team.create.previous, to: worker.id });
+          }
         }
         else if (team?.supervisor) {
           const sup = team.supervisor;
@@ -1450,7 +1453,7 @@ export function controller(herdr, store, dirs, selection, { scope, runner, sleep
           body: `Lead ${team.create.name} is back (${workers[0].id.slice(0, 8)}): ${reattached.peers.length} Peer(s) reattached, ${reattached.held} held message(s) to deliver, ${reattached.tasks} task(s) moved${released.length ? `, started ${released.map(r => r.task).join(", ")}` : ""}.` });
         reattached = { ...reattached, released };
       }
-      if (teamGit?.task && team?.lead) releaseUnlaunched(team.lead.id);
+      if (team?.lead) releaseUnlaunched(team.lead.id);
       return { ok: started.every(Boolean), workflowId, ...(reattached ? { reattached } : {}), ...(await refresh(workers.map(w => store.get(w.id)))) };
     };
     return placeWorkflow(snapshot, target, workers.length, workflowId, run, { space: Boolean(branch || options.space) });
@@ -2191,17 +2194,24 @@ export function controller(herdr, store, dirs, selection, { scope, runner, sleep
   }
 
   /**
-   * A running task whose Peer never launched (launch_failed) is closed, its scope given back: nothing works on
-   * it, and left running it refused every later task on the same files (found on real panes).
+   * A Peer that never launched (launch_failed) retires and gives its task's scope back: nothing works on
+   * it, and left running or active it blocked later tasks on the same files and occupied the Peer quota.
    */
-  function releaseUnlaunched(leadId) {
+  function releaseUnlaunched(leadId = null) {
     const db = store.db;
-    for (const task of tasksOf(db, leadId)) {
-      if (task.state !== "running" || !task.member) continue;
-      const worker = store.get(task.member)?.worker;
-      if (worker?.status !== "launch_failed") continue;
-      const why = String(worker.launchError ?? worker.error ?? "").slice(0, 200);
-      updateTask(db, leadId, task.task, { state: "closed", note: `launch_failed: its Peer ${task.member.slice(0, 8)} never started${why ? ` (${why})` : ""}` }, { from: "running" });
+    const leads = leadId ? [leadId] : membersOf(db, { role: "lead" }).map(m => m.member);
+    for (const id of leads) {
+      for (const task of tasksOf(db, id)) {
+        if (task.state !== "running" || !task.member) continue;
+        const worker = store.get(task.member)?.worker;
+        if (worker?.status !== "launch_failed" || openHandoff(db, task.member)) continue;
+        const why = String(worker.launchError ?? worker.error ?? "").slice(0, 200);
+        updateTask(db, id, task.task, { state: "closed", note: `launch_failed: its Peer ${task.member.slice(0, 8)} never started${why ? ` (${why})` : ""}` }, { from: "running" });
+      }
+      for (const peer of membersOf(db, { owner: id, role: "peer" })) {
+        if (peer.state === "retired" || openHandoff(db, peer.member)) continue;
+        if (store.get(peer.member)?.worker?.status === "launch_failed") retireMember(db, peer.member);
+      }
     }
   }
 
@@ -2352,6 +2362,7 @@ export function controller(herdr, store, dirs, selection, { scope, runner, sleep
     const done = { delivered: [], routed: [], timers: null };
     if (!config.enabled) return done;
     const db = store.db;
+    releaseUnlaunched();
     done.timers = sweepTimers(db, { config });
     // Orphans and dead panes (02 §6): a member without its pane is gone; a gone Lead's Peers are orphaned.
     const rows = new Map(dbRows().map(row => [row.id, row]));

@@ -562,18 +562,23 @@ test("a Peer's task: branch team/<lead>/t/<task> from int, hooks bound to its wo
   assert.equal(getTask(w.db, leadId, "t-2")!.state, "waiting");
 });
 
-test("a Peer that never launched gives its task's scope back: the task closes, and a task left running by one is released", async t => {
+test("a Peer that never launched gives its task's scope back: the task closes, the Peer retires, and reconcile cleans up one left active", async t => {
   const { w, leadId, task } = await gitTeam(t);
   const failed = await task("boom", ["src/x/**"]);
   assert.equal(failed.ok, false);
+  const failedId = failed.workers[0].id as string;
   const row = getTask(w.db, leadId, "boom")!;
   assert.equal(row.state, "closed");
   assert.match(row.note, /launch_failed/);
-  // Before this fix such a task stayed running (found on real panes): the next start releases it.
+  assert.equal(getMember(w.db, failedId)?.state, "retired", "a Peer that never launched is not an active member");
+  // Before this fix such a task stayed running and its Peer stayed active (found on real panes): reconcile releases both.
   updateTask(w.db, leadId, "boom", { state: "running", note: null });
+  w.db.prepare("UPDATE team_members SET state = 'active', retired_at = NULL WHERE member = ?").run(failedId);
+  await w.ownerControl.reconcile();
+  assert.equal(getTask(w.db, leadId, "boom")!.state, "closed");
+  assert.equal(getMember(w.db, failedId)?.state, "retired");
   const next = await task("t-1", ["src/x/**"]);
   assert.equal(next.ok, true, JSON.stringify(next));
-  assert.equal(getTask(w.db, leadId, "boom")!.state, "closed");
 });
 
 test("CANDIDATE → gate (system runner) → the Lead hears it passed → verdict accept merges into int, retires the Peer, starts the task waiting on it", async t => {

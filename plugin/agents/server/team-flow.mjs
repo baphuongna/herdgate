@@ -273,6 +273,7 @@ export async function mergeMain(db, state, { lead: leadId, evidence = [], holder
     toOwner(`Workstream ${lead.team} passed its gate and is ready for ${target}, but ${target} is checked out at ${merged.production.path} (${merged.production.why}); herdgate does not move a working tree. To take it there: git -C ${merged.production.path} merge --ff-only ${merged.commit} — then herdgate agents merge-main ${lead.team} records it.`);
     return { ...merged, ok: true, merged: false };
   }
+  await git(repo, ["-c", "core.hooksPath=/dev/null", "update-ref", "-d", `refs/herdgate/pending-main/${lead.team}`]);
   if (charter) setCharterState(db, charter.id, "merged", { now: at });
   if (merged.production?.updated) toOwner(`Workstream ${lead.team} merged into ${target}; the production checkout ${merged.production.path} was fast-forwarded (clean, policy ff-if-clean): its files changed, build or reload it.`);
   else toOwner(`Workstream ${lead.team} merged into ${target} (${merged.kind}, ${String(merged.commit).slice(0, 12)}); the old ${target} is kept at ${merged.kept ?? "(unchanged)"}.`);

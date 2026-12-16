@@ -557,6 +557,29 @@ test("pending-main: an untaken merge is on the board and reported to the owner o
   ok(w.main, "merge", "-q", "--ff-only", made.commit);
   assert.deepEqual(await sweepPendingMain(w.db, { config }), ["auth"]);
   assert.match(ownerInbox(w), /Record it with: herdgate agents merge-main auth/);
+  // Once merge-main records the taken merge, the pending-main ref is removed and the board no longer asks to record it.
+  const recorded = await mergeMain(w.db, w.state, { lead: w.lead, evidence: ["src/auth/ok.txt"], holder: "h" });
+  assert.equal(recorded.ok, true);
+  assert.equal(await pendingMainOf(w.main, "auth"), null, "recording removes refs/herdgate/pending-main/auth");
+  const afterBoard = await withGit(w.db, boardOf(w.db, { actor: { kind: "owner" } as any, team: "auth" }));
+  assert.equal(afterBoard.teams[0].pendingMain, null);
+  assert.doesNotMatch(boardText(afterBoard), /pending-main:/);
+});
+
+test("pending-main: when main moves past an untaken pending merge, it is marked stale and asks to re-run merge-main instead of merge --ff-only", async t => {
+  const w = await world(t);
+  await readyToMerge(w);
+  const made = await mergeMain(w.db, w.state, { lead: w.lead, evidence: ["src/auth/ok.txt"], holder: "h" });
+  const config = loadTeams(w.db, w.state).config;
+  commitFile(w.main, "docs/moved-on.txt", "ahead\n");
+  const pending = (await pendingMainOf(w.main, "auth"))!;
+  assert.deepEqual([pending.commit, pending.taken, pending.stale], [made.commit, false, true]);
+  const board = await withGit(w.db, boardOf(w.db, { actor: { kind: "owner" } as any, team: "auth" }));
+  assert.match(boardText(board), /pending-main: [0-9a-f]{12} stale \(main moved on\); re-run merge-main/);
+  assert.match(boardLine(board.teams[0]), /pending-main [0-9a-f]{12} stale/);
+  assert.deepEqual(await sweepPendingMain(w.db, { config }), ["auth"]);
+  assert.deepEqual(await sweepPendingMain(w.db, { config }), [], "once per stale commit");
+  assert.match(ownerInbox(w), /main moved past the pending merge of auth[\s\S]*herdgate agents merge-main auth/);
 });
 
 test("crash mid-merge: a write that dies leaves the target untouched and the lock free; a lock left by a dead process lapses; a job's lapsed lease is taken again", async t => {

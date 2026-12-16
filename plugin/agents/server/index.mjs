@@ -2,7 +2,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { client, context, ID, installedAgents, paths, plain } from "./herdr.mjs";
+import { client, context, herdrCli, ID, installedAgents, paths, plain } from "./herdr.mjs";
 import { controller, workflows } from "./control.mjs";
 
 const help = `Herdgate Agents — native Herdr TUI plugin
@@ -18,7 +18,7 @@ const env = process.env;
 const events = new Set(["pane.agent_status_changed", "pane.agent_detected", "pane.moved", "pane.exited", "pane.closed"]);
 const agentCommands = new Set(["ls", "start", "advisor", "committee", "handoff", "status", "read", "send", "keys", "interrupt", "close", "restore", "model", "resume", "report", "trace", "results", "reply", "review", "verdict", "history", "recall", "retire", "diff", "log", "snap", "gc", "hold", "unhold", "verify", "forget",
   // herdgate-teams (team-cli.mjs TEAM_COMMANDS)
-  "supervisor", "team", "note", "lesson", "lessons", "contradicts", "search", "charter", "tasks", "integrate", "merge-main", "lead", "ask", "answer", "inform", "alert", "steer", "control", "decision", "resolve", "config", "approvals", "approve", "reject", "messages", "handoff-fill"]);
+  "supervisor", "team", "note", "lesson", "lessons", "contradicts", "search", "charter", "tasks", "integrate", "merge-main", "lead", "ask", "answer", "inform", "alert", "steer", "control", "decision", "resolve", "config", "approvals", "approve", "reject", "approver", "messages", "handoff-fill"]);
 
 async function main() {
   if (!command || command === "--help" || command === "help") {
@@ -34,15 +34,22 @@ async function main() {
   const plugin = env.HERDR_PLUGIN_ID === ID && env.HERDR_ENV === "1";
   // Public agent commands dispatch to the enabled Herdr registration, not to
   // whichever copy of Herdgate happened to provide the command on PATH.
-  // The owner's channel (herdgate-teams step 3): approvals, approve, reject and the board, from outside any
-  // pane (herdview's server, a plain shell) with only the Herdr socket. The identity is still the process
-  // ancestry: an agent's process is refused the decisions exactly as in its pane.
-  if (["approvals", "approve", "reject", "team"].includes(command) && !plugin && !env.HERDR_PANE_ID && env.HERDR_SOCKET_PATH) {
-    const herdr = client(env);
+  // The owner's channel (herdgate-teams step 3): approvals, approve, reject, approver and the board, from outside
+  // any pane (herdview's server, or a plain shell where `herdr status --json` names the running server's socket).
+  // The identity is still the process ancestry: an agent's process is refused the decisions exactly as in its pane.
+  if (["approvals", "approve", "reject", "approver", "team"].includes(command) && !plugin && !env.HERDR_PANE_ID) {
+    let ownerEnv = env;
+    if (!ownerEnv.HERDR_SOCKET_PATH) {
+      try {
+        const status = JSON.parse(await herdrCli(env).text(["status", "--json"]));
+        if (status?.server?.running && typeof status.server.socket === "string") ownerEnv = { ...env, HERDR_SOCKET_PATH: status.server.socket };
+      } catch { /* client(ownerEnv) below says why */ }
+    }
+    const herdr = client(ownerEnv);
     const installed = await installedAgents(herdr);
-    const { state } = await paths(herdr, env);
+    const { state } = await paths(herdr, ownerEnv);
     const { ownerCommand } = await import(pathToFileURL(join(installed.plugin_root, "server", "team-context.mjs")));
-    const result = await ownerCommand(command, args, { state, env, via: "cli" });
+    const result = await ownerCommand(command, args, { state, env: ownerEnv, via: "cli" });
     console.log(typeof result?.output === "string" && !args.includes("--json") ? result.output : JSON.stringify(result));
     if (result?.ok === false) process.exitCode = 1;
     return;

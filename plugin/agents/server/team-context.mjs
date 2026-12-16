@@ -37,23 +37,26 @@ export async function openTeamContext({ state, env = process.env, pid = process.
 }
 
 /** The owner's channel's commands (herdview, or a shell outside any pane): no pane needed, identity by ancestry. */
-export const OWNER_COMMANDS = new Set(["approvals", "approve", "reject", "team"]);
+export const OWNER_COMMANDS = new Set(["approvals", "approve", "reject", "approver", "team"]);
 
 /**
  * Run one of `OWNER_COMMANDS` for the owner's channel. `argv` as typed (`approvals --all`, `approvals
- * code <id>`, `approve <id>`, `team [<name>]`); with `--json` the stable shapes: `approvals` →
- * `ApprovalsView`, `team` → the board (team-board.d.mts), anything else the command's result. A caller
+ * code <id>`, `approve <id>`, `approver grant --pid <pid>`, `team [<name>]`); with `--json` the stable shapes:
+ * `approvals` → `ApprovalsView`, `team` → the board (team-board.d.mts), anything else the command's result. A caller
  * whose ancestry is an agent's is refused by the same rules as everywhere (team.mjs `authorize`): only the
  * owner approves, rejects or asks for a code. `via`: how the decision is recorded (`herdview` or `cli`).
  */
 export async function ownerCommand(command, argv, { state, env = process.env, pid = process.pid, via = "herdview", readStat } = {}) {
   if (!OWNER_COMMANDS.has(command)) throw new Error(`Not an owner-channel command: ${command}`);
   const { parseArgs } = await import("node:util");
-  const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: { json: { type: "boolean" }, all: { type: "boolean", short: "a" }, via: { type: "string" } } });
+  const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: {
+    json: { type: "boolean" }, all: { type: "boolean", short: "a" }, via: { type: "string" },
+    pid: { type: "string" }, hours: { type: "string" },
+  } });
   const { teamCommand } = await import("./team-cli.mjs");
   const ctx = await openTeamContext({ state, env, pid, control: command === "approve", readStat });
   try {
-    const result = await teamCommand(command, positionals, values, { ...ctx, via: values.via === "cli" ? "cli" : via });
+    const result = await teamCommand(command, positionals, values, { ...ctx, via: values.via === "cli" ? "cli" : via, ...(readStat ? { readStat } : {}) });
     if (!values.json) return { ok: result.ok !== false, output: result.output ?? "" };
     if (command === "approvals" && result.view) return result.view;
     if (command === "team" && result.board) return result.board;

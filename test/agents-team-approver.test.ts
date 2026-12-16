@@ -2,16 +2,19 @@
 // duyệt được luôn"). Enforced by code: granted only from the owner's own shell, bound to a pid and its start time,
 // with an end; a /herd typed in a pane still confirms nothing.
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { resolveCaller } from "../plugin/agents/server/identity.mjs";
+import { AGENT_COMMANDS, resolveCaller } from "../plugin/agents/server/identity.mjs";
 import { databasePath, Store } from "../plugin/agents/server/state.mjs";
 import { activeApprovers, getApproval } from "../plugin/agents/server/tables.mjs";
 import { actorOf } from "../plugin/agents/server/team.mjs";
-import { teamCommand } from "../plugin/agents/server/team-cli.mjs";
-import { DEFAULTS, saveTeams } from "../plugin/agents/server/teams-config.mjs";
+import { TEAM_COMMANDS, teamCommand } from "../plugin/agents/server/team-cli.mjs";
+import { ownerCommand } from "../plugin/agents/server/team-context.mjs";
+import { AGENT_KINDS, DEFAULTS, saveTeams } from "../plugin/agents/server/teams-config.mjs";
 
 const owner = { kind: "owner", id: "owner" } as const;
 const agent = { kind: "unknown", reason: "unrecorded_agent" } as const;
@@ -74,4 +77,76 @@ test("approver: a grant binds the process's start time, ends on time, and is rev
   assert.match((await w.run(owner, "approver", ["list"], {})).output, /700/);
   assert.equal((await w.run(owner, "approver", ["revoke"], {})).ok, true);
   assert.equal(activeApprovers(w.db).length, 0);
+});
+
+test("identity: every agent kind in AGENT_KINDS and Herdr's canonical agents (agy, opencode, gemini, cursor…) is never resolved as the owner", () => {
+  for (const kind of [...AGENT_KINDS, "gemini", "cursor", "droid", "amp"]) {
+    assert.ok(AGENT_COMMANDS.has(kind), `${kind} must be in AGENT_COMMANDS`);
+    const table: Record<number, { pid: number; ppid: number; start: string; comm: string }> = {
+      1: { pid: 1, ppid: 0, start: "1", comm: "systemd" },
+      10: { pid: 10, ppid: 1, start: "s10", comm: "herdr" },
+      20: { pid: 20, ppid: 10, start: "s20", comm: "bash" },
+      30: { pid: 30, ppid: 20, start: "s30", comm: kind },
+      40: { pid: 40, ppid: 30, start: "s40", comm: "node" },
+    };
+    const caller = resolveCaller({ pid: 40, readStat: p => table[p] ?? null, env: {} });
+    assert.equal(caller.kind, "unknown", `${kind} must never resolve as owner`);
+    assert.equal(caller.reason, "unrecorded_agent");
+  }
+});
+
+test("approver CLI: index.mjs lists every team command, ownerCommand runs approver grant/list/revoke, and a plain shell finds Herdr's socket via status --json", async t => {
+  const indexText = readFileSync(join(import.meta.dirname, "../plugin/agents/server/index.mjs"), "utf8");
+  for (const cmd of TEAM_COMMANDS) assert.match(indexText, new RegExp(`"${cmd}"`), `index.mjs agentCommands must include ${cmd}`);
+
+  const w = world(t);
+  const ownerStats: Record<number, { pid: number; ppid: number; start: string; comm: string }> = {
+    ...stats,
+    800: { pid: 800, ppid: 1, start: "s800", comm: "bash" },
+    801: { pid: 801, ppid: 800, start: "s801", comm: "node" },
+  };
+  const ownerReadStat = (pid: number) => ownerStats[pid] ?? null;
+  const refused = await ownerCommand("approver", ["grant", "--pid", "700"], { state: w.state, pid: 702, env: {}, via: "cli", readStat: ownerReadStat });
+  assert.equal(refused.ok, false);
+  const granted = await ownerCommand("approver", ["grant", "--pid", "700", "--hours", "2"], { state: w.state, pid: 801, env: {}, via: "cli", readStat: ownerReadStat });
+  assert.equal(granted.ok, true, granted.output);
+  const listed = await ownerCommand("approver", ["list"], { state: w.state, pid: 801, env: {}, via: "cli", readStat: ownerReadStat });
+  assert.equal(listed.ok, true);
+  assert.match(listed.output, /pid 700 \(claude\)/);
+  const revoked = await ownerCommand("approver", ["revoke", "--pid", "700"], { state: w.state, pid: 801, env: {}, via: "cli", readStat: ownerReadStat });
+  assert.equal(revoked.ok, true);
+  assert.equal(activeApprovers(w.db).length, 0);
+
+  // Plain shell outside Herdr (neither HERDR_PANE_ID nor HERDR_SOCKET_PATH set): index.mjs discovers the socket from `herdr status --json`.
+  const dir = mkdtempSync(join(tmpdir(), "hg-plain-shell-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const socket = join(dir, "herdr.sock");
+  const key = createHash("sha256").update(socket).digest("hex");
+  const configDir = join(dir, "config");
+  const baseState = join(dir, "base-state");
+  const sessionState = join(baseState, "sessions", key);
+  mkdirSync(configDir, { recursive: true });
+  mkdirSync(sessionState, { recursive: true });
+  writeFileSync(join(configDir, `session-${key}.json`), JSON.stringify({ v: 1, state: baseState }) + "\n");
+  const sessionStore = new Store(databasePath(sessionState));
+  saveTeams(sessionStore.db, sessionState, { ...DEFAULTS, enabled: true }, { by: "owner", now: Date.now() });
+  sessionStore.close();
+  const pluginRoot = join(import.meta.dirname, "../plugin/agents");
+  const fakeHerdr = join(dir, "herdr");
+  writeFileSync(fakeHerdr, `#!/usr/bin/env node
+const args = process.argv.slice(2).join(" ");
+if (args === "status --json") console.log(JSON.stringify({ server: { running: true, socket: ${JSON.stringify(socket)} } }));
+else if (args === "plugin list --plugin dev.herdgate.agents --json") console.log(JSON.stringify({ result: { plugins: [{ plugin_id: "dev.herdgate.agents", enabled: true, plugin_root: ${JSON.stringify(pluginRoot)}, actions: [{ id: "inbox-scan" }] }] } }));
+else if (args === "plugin config-dir dev.herdgate.agents") console.log(${JSON.stringify(configDir)});
+else { console.error("unexpected:", args); process.exit(1); }
+`);
+  chmodSync(fakeHerdr, 0o755);
+  const indexEntry = join(pluginRoot, "server", "index.mjs");
+  const cleanEnv = { PATH: process.env.PATH, HOME: process.env.HOME, HERDR_BIN_PATH: fakeHerdr };
+  const approvalsOut = spawnSync(process.execPath, ["--disable-warning=ExperimentalWarning", indexEntry, "approvals"], { env: cleanEnv, encoding: "utf8" });
+  assert.equal(approvalsOut.status, 0, approvalsOut.stderr || approvalsOut.stdout);
+  assert.match(approvalsOut.stdout, /No approval is waiting/);
+  const approverOut = spawnSync(process.execPath, ["--disable-warning=ExperimentalWarning", indexEntry, "approver", "list"], { env: cleanEnv, encoding: "utf8" });
+  assert.doesNotMatch(`${approverOut.stdout}\n${approverOut.stderr}`, /keybinding in Herdr TUI/, "approver list reaches team-cli, never nativeOnly");
+  assert.match(approverOut.stdout, /No approver|Refused: only the owner (confirms|lends approve\/reject)/);
 });
