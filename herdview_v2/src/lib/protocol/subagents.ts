@@ -27,7 +27,7 @@ export const SUBAGENT_WRITE_METHODS = [
 ] as const;
 export const SUBAGENT_READ_METHODS = [
   "agents.list", "agents.report", "agents.history", "agents.read", "agents.timeline", "agents.review",
-  "agents.usage", "agents.results", "agents.reply", "agents.recall", "agents.view",
+  "agents.results", "agents.reply", "agents.recall", "agents.view",
 ] as const;
 export type SubagentMethod = (typeof SUBAGENT_READ_METHODS)[number] | (typeof SUBAGENT_WRITE_METHODS)[number];
 
@@ -79,7 +79,6 @@ export type SubagentCall =
   | { method: "agents.list" }
   | { method: "agents.report"; id: string; requestId?: string }
   | { method: "agents.timeline"; id: string; requestId?: string; cursor?: string; limit?: number }
-  | { method: "agents.usage"; id: string }
   | { method: "agents.history"; id: string }
   | { method: "agents.read"; id: string }
   | { method: "agents.review"; cursor?: string; limit?: number }
@@ -185,7 +184,6 @@ export function parseSubagentCall(method: string, raw: unknown): SubagentCall {
       if (n !== undefined && !(typeof n === "number" && Number.isInteger(n) && n >= 1 && n <= 500)) throw new SubagentParamError("n must be 1..500");
       return { method, id: workerId(params), view, stat: params["stat"] === true, ...(typeof base === "string" ? { base } : {}), ...(typeof n === "number" ? { n } : {}) };
     }
-    case "agents.usage":
     case "agents.history":
     case "agents.read":
     case "agents.interrupt":
@@ -650,28 +648,6 @@ export interface SubagentRunTrace {
   reason: string | null;
 }
 
-/** Một request của worker trong `agents.usage`: mốc của bản ghi (nghỉ ngơi null khi chưa xong), usage đọc
- *  qua proof của chính nó (null khi không đọc được) và lý do của lần đọc hỏng — chữ của `agents.timeline`
- *  (`no_file`, `no_proof`, `busy`, `lineage`, …) hay `no_report` (file report không đọc được) / `unreadable`
- *  (lần đọc ném lỗi). */
-export interface SubagentUsageRow {
-  requestId: string | null;
-  startedAt: string | null;
-  endedAt: string | null;
-  usage: SubagentRunUsage | null;
-  reason: string | null;
-}
-
-/** `agents.usage` (learn-usage 05): các request của một worker, tổng của chúng và phần không đọc được.
- *  `sum` null khi worker chưa có request nào trên bản ghi; `partial` đếm các dòng không có usage và nói
- *  lý do (một lần), null khi mọi dòng đều đọc được. */
-export interface SubagentUsageList {
-  workerId: string | null;
-  requests: SubagentUsageRow[];
-  sum: SubagentRunUsage | null;
-  partial: { requests: number; reason: string | null } | null;
-}
-
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/;
 const MAX_EVENTS = 100;
 const EVENT_ROLES = ["user", "assistant", "toolResult"] as const;
@@ -800,28 +776,6 @@ export function toSubagentReport(raw: unknown): SubagentReport {
     verification: toVerificationFull(value["verification"]),
     tree: toTree(value["tree"]),
     usage: toRunUsage(value["usage"]),
-  };
-}
-
-/** `agents.usage`: các dòng đã lọc của plugin (whitelist: không đường dẫn, không text; usage qua `toRunUsage`). */
-const USAGE_ROWS_MAX = 200;
-const usageRowOf = (raw: unknown): SubagentUsageRow | null => {
-  if (!isRecord(raw)) return null;
-  const requestId = text(raw["requestId"], 64);
-  if (requestId === null) return null;
-  return { requestId, startedAt: at(raw["startedAt"]), endedAt: at(raw["endedAt"]), usage: toRunUsage(raw["usage"]), reason: text(raw["reason"], 40) };
-};
-
-export function toSubagentUsageList(raw: unknown): SubagentUsageList {
-  const value = isRecord(raw) ? raw : {};
-  const partial = isRecord(value["partial"]) ? value["partial"] : null;
-  const count = partial?.["requests"];
-  const requests = typeof count === "number" && Number.isFinite(count) && count >= 0 ? Math.trunc(count) : 0;
-  return {
-    workerId: text(value["workerId"], 64),
-    requests: Array.isArray(value["requests"]) ? value["requests"].map(usageRowOf).filter((row): row is SubagentUsageRow => row !== null).slice(0, USAGE_ROWS_MAX) : [],
-    sum: toRunUsage(value["sum"]),
-    partial: partial && requests > 0 ? { requests, reason: text(partial["reason"], 120) } : null,
   };
 }
 
@@ -1153,9 +1107,6 @@ export function readSubagentReport(raw: unknown): SubagentReport {
     usage: toRunUsage(value["usage"]),
   };
 }
-
-/** `agents.usage` đã qua mạng: cùng luật phòng thủ như các reader bên cạnh (dạng sai → rỗng hoặc null). */
-export const readSubagentUsage = toSubagentUsageList;
 
 export function readSubagentHistory(raw: unknown): SubagentEvent[] {
   const value = isRecord(raw) ? raw : {};

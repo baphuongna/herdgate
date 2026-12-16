@@ -11,7 +11,7 @@ import { AdapterError } from "../adapter/types.ts";
 
 interface Call { op: string; args: unknown[] }
 
-function fakePlugin(overrides: Partial<{ run: (...args: unknown[]) => Promise<unknown>; paths: () => Promise<{ config: string; state: string }>; report: (...args: unknown[]) => Promise<unknown>; status: () => Promise<unknown>; trace: (...args: unknown[]) => Promise<unknown>; usage: (...args: unknown[]) => Promise<unknown>; reviewIndex: (...args: unknown[]) => Promise<unknown>; history: (...args: unknown[]) => Promise<unknown> }> = {}) {
+function fakePlugin(overrides: Partial<{ run: (...args: unknown[]) => Promise<unknown>; paths: () => Promise<{ config: string; state: string }>; report: (...args: unknown[]) => Promise<unknown>; status: () => Promise<unknown>; trace: (...args: unknown[]) => Promise<unknown>; reviewIndex: (...args: unknown[]) => Promise<unknown>; history: (...args: unknown[]) => Promise<unknown> }> = {}) {
   const calls: Call[] = [];
   let closed = 0;
   let envSeen: NodeJS.ProcessEnv | null = null;
@@ -22,7 +22,6 @@ function fakePlugin(overrides: Partial<{ run: (...args: unknown[]) => Promise<un
     databasePath: (state) => `${state}\\workers.sqlite`,
     controller: () => ({
       ...(overrides.trace ? { trace: async (...args: unknown[]) => overrides.trace!(...args) } : {}),
-      ...(overrides.usage ? { usage: async (...args: unknown[]) => overrides.usage!(...args) } : {}),
       ...(overrides.reviewIndex ? { reviewIndex: async (...args: unknown[]) => overrides.reviewIndex!(...args) } : {}),
       status: async () => { calls.push({ op: "status", args: [] }); return overrides.status ? overrides.status() : { online: true, workers: [{ id: "3f2a91c1", role: "advisor", status: "idle", cwd: "C:\\home" }] }; },
       report: async (...args) => { calls.push({ op: "report", args }); return overrides.report ? overrides.report(...args) : { requestId: "r1", result: { status: "ok", reply: "done" } }; },
@@ -149,29 +148,8 @@ describe("createSubagents", () => {
     // The names come from the adapter's own source, so a rename on either side fails here rather than on a real host.
     const source = (await readFile(fileURLToPath(new URL("../adapter/subagents.ts", import.meta.url)), "utf8")).replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
     const probed = [...new Set([...source.matchAll(/\bcontrol\.([A-Za-z]+)\b/g)].map((m) => m[1]!))].filter((name) => !["controller", "mjs"].includes(name)).sort();
-    assert.deepEqual(probed, ["forget", "history", "milestoneIndex", "recall", "reply", "report", "results", "reviewIndex", "run", "start", "status", "trace", "usage", "verdict", "verify", "view"], "the names the adapter probes");
+    assert.deepEqual(probed, ["forget", "history", "milestoneIndex", "recall", "reply", "report", "results", "reviewIndex", "run", "start", "status", "trace", "verdict", "verify", "view"], "the names the adapter probes");
     for (const name of probed) assert.equal(typeof control[name], "function", `the plugin controller must expose ${name}`);
-  });
-
-  test("learn-usage 05: agents.usage maps to control.usage with the worker id; the list is whitelisted and bounded; a bundle without the list is a missing feature", async () => {
-    const seen: unknown[][] = [];
-    const withUsage = fakePlugin({ usage: async (...args) => {
-      seen.push(args);
-      return { worker: { id: "3f2a91c1", secret: "PRIVATE" }, workerId: "3f2a91c1", sum: { v: 1, turns: 4, totalTokens: 5900, cost: { total: 0.12, currency: null, basis: "pi-price-table", fromProvider: false }, contextUsed: 1500, contextLimit: 200000, complete: true, homePath: "C:\\home\\someone" },
-        requests: [{ requestId: "r1", startedAt: "2026-12-06T03:00:00.000Z", endedAt: "2026-12-06T03:01:00.000Z", usage: { v: 1, turns: 2, totalTokens: 2950, complete: true }, reason: null },
-          { requestId: "r2", startedAt: "2026-12-06T03:02:00.000Z", endedAt: null, usage: null, reason: "no_proof", extra: "dropped" }], partial: { requests: 1, reason: "no_proof" } };
-    } });
-    const out = await make(withUsage).call("agents.usage", { id: "3f2a91c1" }) as { workerId: string; requests: { requestId: string; usage: { turns: number } | null; reason: string | null; extra?: string }[]; sum: { turns: number; homePath?: string }; partial: { requests: number; reason: string } | null; worker?: unknown };
-    assert.deepEqual(seen, [["3f2a91c1"]], "the controller sees the worker id alone");
-    assert.deepEqual([out.workerId, out.requests.length, out.requests[0]!.usage!.turns, out.requests[1]!.usage, out.requests[1]!.reason, out.sum.turns, out.partial], ["3f2a91c1", 2, 2, null, "no_proof", 4, { requests: 1, reason: "no_proof" }]);
-    assert.equal(out.requests[1]!.extra, undefined, "a row keeps only its fields");
-    assert.equal(out.sum.homePath, undefined, "the sum keeps only its fields");
-    assert.equal(out.worker, undefined, "the worker that rides along for the CLI is not forwarded");
-    assert.doesNotMatch(JSON.stringify(out), /PRIVATE|someone/, "nothing of the machine leaves");
-    assert.equal(withUsage.closed(), 1);
-    const old = fakePlugin();
-    await assert.rejects(make(old).call("agents.usage", { id: "3f2a91c1" }), (error: unknown) => error instanceof AdapterError && error.code === "subagents_unavailable" && /usage list/.test(error.message));
-    await assert.rejects(make(old).call("agents.usage", { id: "bad" }), (error: unknown) => error instanceof AdapterError && error.code === "invalid_params");
   });
 
   test("O9-2: agents.review maps to control.reviewIndex with only the options given; the page is whitelisted and bounded; a bundle without the index is a missing feature, not a crash", async () => {

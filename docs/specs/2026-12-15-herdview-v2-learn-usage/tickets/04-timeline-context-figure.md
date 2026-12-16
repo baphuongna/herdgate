@@ -1,6 +1,6 @@
 # 04 — The Timeline fold's context figure, from the trace
 
-**Status:** ready-for-human: built on `main` (`1c2e1900` + its docs commit), merged and pushed by the parent on the owner's word, deployed (shell `5e44697a43b0` → the next build). Triaged in by the owner on 2026-12-15 ("thực hiện cả 5").
+**Status:** done — removed 2026-12-16 (Q3), see usage-quota/tickets/01-remove-worker-usage.md.
 **Wave:** 3. **Blocked by:** 02 (landed `215ca24b`). **Blocks:** –
 
 From the learn round: the context meter is the one live number, placed where the person already looks (Paseo
@@ -69,4 +69,6 @@ with `Duration still running`; none — `No usage data for this request.`, no me
 
 Not verified: the line's 30 s freshness tick in the Timeline fold specifically (the same `Freshness` leaf ticked
 in the Usage block: "read 2 min ago" → "read 3 min ago" after 31 s, parent's probe); VI on screen for this line.
+
+**2026-12-16 — removed** by usage-quota ticket 01 (Q3), see ../../2026-12-16-herdview-v2-usage-quota/tickets/01-remove-worker-usage.md.
 

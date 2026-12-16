@@ -1,6 +1,6 @@
 # 03 — The usage-limit error says when it resets
 
-**Status:** ready-for-human: built on `herdview-v2-usage` (`32634168`), not merged, not deployed. **Wave:** 2. **Blocked by:** 01 (its `formatDuration`). **Blocks:** –
+**Status:** done — removed 2026-12-16 (Q3), see usage-quota/tickets/01-remove-worker-usage.md. **Wave:** 2. **Blocked by:** 01 (its `formatDuration`). **Blocks:** –
 
 From the learn round: time to a reset is relative in two floored units plus an exact clock, the words change
 by "today", and the clock re-renders one text node (Paseo `usage/format.ts:58-88, 118-126, 141-165`,
@@ -118,4 +118,6 @@ column as every row line is; the detail's Request row carries the full words).
 
 Not verified: the "resetting now" / "reset time passed" / weekday / date forms in a browser (unit-tested
 only); VI on screen (the suite runs EN); the calm clock after the reset has passed.
+
+**2026-12-16 — removed** by usage-quota ticket 01 (Q3), see ../../2026-12-16-herdview-v2-usage-quota/tickets/01-remove-worker-usage.md.
 

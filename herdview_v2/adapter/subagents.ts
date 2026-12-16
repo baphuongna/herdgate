@@ -17,7 +17,7 @@ import { isAbsolute, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import {
-  parseSubagentCall, toReviewPage, stripControls, SubagentParamError, toRunTrace, toSubagent, toSubagentDelegated, toSubagentDone, toSubagentHandoffs, toSubagentHistory, toSubagentList, toSubagentRecall, toSubagentReply, toSubagentReport, toSubagentResults, toSubagentScreen, toSubagentUsageList, toSubagentView,
+  parseSubagentCall, toReviewPage, stripControls, SubagentParamError, toRunTrace, toSubagent, toSubagentDelegated, toSubagentDone, toSubagentHandoffs, toSubagentHistory, toSubagentList, toSubagentRecall, toSubagentReply, toSubagentReport, toSubagentResults, toSubagentScreen, toSubagentView,
   type DelegateParent, type SubagentCall,
 } from "../src/lib/protocol/subagents.ts";
 import { AdapterError } from "./types.ts";
@@ -36,8 +36,6 @@ interface PluginControl {
   /** O.7 §3 (Agents ≥ 0.12): vắng ở bundle cũ — phát hiện trước khi gọi. Tên trong plugin là `trace` (CLI `agents trace`);
    *  RPC phía Herdview vẫn là `agents.timeline`. Một bản đã gọi `control.timeline` (tên chưa từng tồn tại) và RPC hỏng trên máy thật. */
   trace?(ref: string, options?: { requestId?: string; cursor?: string; limit?: number }): Promise<unknown>;
-  /** learn-usage 05: the worker's requests and what each used, summed — vắng ở bundle cũ, nói thiếu tính năng. */
-  usage?(ref: string, options?: { modelsStore?: string | null }): Promise<unknown>;
   /** O9-2 (Agents ≥ 0.14): chỉ mục duyệt theo host — vắng ở bundle cũ, nói thiếu tính năng thay vì TypeError. */
   reviewIndex?(options?: { cursor?: string; limit?: number }): Promise<unknown>;
   /** O9-5 (Agents ≥ 0.13): chỉ mục mốc của host — cùng luật: vắng thì nói thiếu, không trả trang rỗng. */
@@ -138,11 +136,6 @@ async function dispatch(control: PluginControl, call: SubagentCall): Promise<unk
       // A bundle from before traces has no `timeline`: said as a missing feature, never thrown as a TypeError.
       if (typeof control.trace !== "function") throw new AdapterError("subagents_unavailable", "The installed Herdgate Agents plugin has no trace yet: install the new bundle (herdgate agents install)");
       return toRunTrace(await control.trace(call.id, { ...(call.requestId !== undefined ? { requestId: call.requestId } : {}), ...(call.cursor !== undefined ? { cursor: call.cursor } : {}), ...(call.limit !== undefined ? { limit: call.limit } : {}) }));
-    }
-    case "agents.usage": {
-      // A bundle from before `usage` has no list: said as a missing feature, never thrown as a TypeError.
-      if (typeof control.usage !== "function") throw missing("usage list");
-      return toSubagentUsageList(await control.usage(call.id));
     }
     case "agents.review": {
       // A bundle from before the review index has no `reviewIndex`: the same said-not-thrown law.
