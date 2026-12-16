@@ -87,7 +87,32 @@ try {
   assert.equal(await count(page, id(M.pairRetry)), 1, "Try again is offered");
   assert.equal(await page.eval(() => document.body.innerText.includes("test-owner-token-fixture")), false, "the token is never drawn back");
 
-  // 5. At 390px: a sheet that fits and does not scroll sideways, in both themes.
+  // 5. Ticket 12: a reopen starts on the declared default — Cloud Gate — with an empty form, not on the tab and the
+  //    values the last open used. Read on the first frame after the click on purpose: this is about the form's state,
+  //    not about paint (the kit fades a reopened control in over 140 ms). The close is waited out to the element, not
+  //    to the `open` attribute: the kit's layer cannot be reopened inside its 200 ms exit (measured, and the same
+  //    before ticket 12).
+  await page.key("\uE00C");
+  await waitGone(page, id(M.connection));
+  await click(page, id(M.pair));
+  await waitFor(page, "dialog[open]");
+  const reopened = await page.eval((bridge, gate, token) => {
+    const dialog = document.querySelector("dialog[open]");
+    return {
+      picked: [...dialog.querySelectorAll("[role=radio][aria-checked=true]")].map((el) => el.textContent.trim()),
+      bridgeForm: Boolean(dialog.querySelector(bridge)),
+      gateValue: dialog.querySelector(gate)?.value ?? null,
+      tokenValue: dialog.querySelector(token)?.value ?? null,
+    };
+  }, id(M.bridgeUrl), id(M.gateUrl), id(M.ownerToken));
+  assert.deepEqual(reopened.picked, ["Cloud Gate"], `a reopen lands on the declared Gate tab: ${JSON.stringify(reopened.picked)}`);
+  assert.equal(reopened.bridgeForm, false, "and the Bridge form is not drawn");
+  assert.equal(reopened.gateValue, "", "the Gate address of the last open is gone");
+  assert.equal(reopened.tokenValue, "", "and so is the code typed into it");
+  await page.key("\uE00C");
+  await waitGone(page, id(M.connection));
+
+  // 6. At 390px: a sheet that fits and does not scroll sideways, in both themes.
   const phone = await browser.page(`${app.origin}/machines`, PHONE);
   await waitFor(phone, id(M.pair));
   await click(phone, id(M.pair));
@@ -100,7 +125,7 @@ try {
   await theme(page, "light"); await delay(150); await shot(page, "machines-connection-1440-light");
   assert.deepEqual(page.err().filter((e) => !/favicon|WebSocket|connect-src.*127\.0\.0\.1:9/i.test(e)), [], "no page errors");
 
-  // 6. Ticket 12 minor: a WebSocket that never opens (Firefox holds it pending) is retried on the reconnect backoff after
+  // 7. Ticket 12 minor: a WebSocket that never opens (Firefox holds it pending) is retried on the reconnect backoff after
   //    the hello deadline, not left `offline`; once the bridge answers again the page is online without a reload.
   const hung = await browser.page(`${frontOrigin}/machines`, FIREFOX);
   await waitFor(hung, id(M.pair));

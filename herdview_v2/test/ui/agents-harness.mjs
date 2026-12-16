@@ -57,15 +57,89 @@ export const worker = {
     retirement: null, retiredBy: null, autoRetireAt: null, autoRetireHeld: null, retry: null, verdict: null,
     tree: { branch: "main", headAtStart: BASE, headAtEnd: HEAD, dirtyAtEnd: false }, verification },
 };
+/** learn-usage 03: a settled request whose provider error is a usage limit, resetting two hours from now. Opt-in:
+ *  `agentsApp({ workers: [worker, failedWorker] })` — every other suite keeps the default single worker. */
+export const LIMIT_WORKER_ID = "7c4e9a20-3333-4333-8333-333333333333";
+export const LIMIT_REQUEST_ID = "cccccccc-0000-4000-8000-000000000003";
+export const failedWorker = {
+  ...worker,
+  id: LIMIT_WORKER_ID,
+  workflowId: "wf2",
+  name: "hg-worker-limit",
+  status: "idle",
+  request: {
+    ...worker.request,
+    id: LIMIT_REQUEST_ID,
+    phase: "settled",
+    outcome: "provider_error",
+    errorClass: "usage_limit",
+    resetAt: new Date(Date.now() + 2 * 3_600_000 - 10_000).toISOString(),
+    delivery: null,
+    verdict: null,
+    tree: null,
+    verification: null,
+  },
+};
 const proof = (requestId) => ({ v: 1, request: { workflowId: "wf1", workerId: W, requestId }, source: "attach", reportHash: HASH, headSha: HEAD, headMatch: true,
   exit: 0, dryRun: false, dirty: false, at: null, ranAt: at(300), finishedAt: at(320), runner: { node: "v22", platform: "linux" },
   summary: summary(2, 0), suites: [suite("roster"), suite("fleet")], findings: [], status: "verified", boundAt: at(330) });
-const usage = { v: 1, complete: true, model: "zai/glm-5.4", thinking: "high", turns: 2, turnsWithoutUsage: 0, inputTokens: 20, outputTokens: 10, cacheReadTokens: 100,
+/** learn-usage 02: the measured fixture of one request; `agentsApp({ usage })` swaps it for the four other states. */
+export const USAGE = { v: 1, complete: true, model: "zai/glm-5.4", thinking: "high", turns: 2, turnsWithoutUsage: 0, inputTokens: 20, outputTokens: 10, cacheReadTokens: 100,
   cacheWriteTokens: 20, reasoningTokens: 3, totalTokens: 270, cost: { total: 0.0246, basis: "pi-price-table", fromProvider: false }, contextUsed: 270, contextLimit: 1_000_000,
   toolCalls: 2, toolErrors: 0, compactions: 0, startedAt: at(200), endedAt: at(290), observedAt: at(330) };
 export const REPLY = "REPLY TEXT: the evidence panel draws this request's own reply.";
 export const REPORT = { requestId: R2, phase: "settled", outcome: "reply", reply: REPLY, truncated: false, errorClass: null, progress: null, verdict: null,
-  verification: proof(R2), tree: { branch: "main", headAtStart: BASE, headAtEnd: HEAD, dirtyAtEnd: false }, usage };
+  verification: proof(R2), tree: { branch: "main", headAtStart: BASE, headAtEnd: HEAD, dirtyAtEnd: false }, usage: USAGE };
+/** learn-usage 04: the trace `agents.timeline` answers for the request — the ended request's `SubagentRunTrace` with a
+ *  `usage` at 80 % of its context limit (the kit's `warn` tone), a known cost and the observation instant (the
+ *  fixture's own clock, read when this module loads). `agentsApp({ trace })` swaps it; a suite swaps per page load
+ *  through `tui.answer` and no suite that never opens the Timeline fold sees it. */
+const TRACE_AT = new Date();
+export const TRACE = {
+  requestId: R2, workflowId: "wf1", workerId: W, reason: null,
+  usage: { ...USAGE, contextUsed: 800_000, contextLimit: 1_000_000, observedAt: TRACE_AT.toISOString() },
+  page: {
+    next: null, truncated: false, inFlight: false,
+    events: [
+      { eventId: "trace-1", kind: "message", role: "user", status: "ok", startAt: at(200), endAt: at(200) },
+      { eventId: "trace-2", kind: "message", role: "assistant", status: "ok", startAt: at(202), endAt: at(235) },
+      { eventId: "trace-3", kind: "tool", role: "assistant", toolName: "Read", status: "ok", startAt: at(235), endAt: at(258), parentEventId: "trace-2", detailRef: "session.jsonl#3" },
+    ],
+  },
+};
+/** learn-usage 04: the same request still in flight — `usage.complete: false`, a later `observedAt`, `inFlight`. */
+export const TRACE_RUNNING = {
+  ...TRACE,
+  usage: { ...TRACE.usage, complete: false, endedAt: null, observedAt: new Date(TRACE_AT.getTime() + 1500).toISOString() },
+  page: { ...TRACE.page, inFlight: true },
+};
+/** learn-usage 05: a third request of the worker, on the other model (the `agents.usage` fixtures below). */
+export const RU = "dddddddd-0000-4000-8000-000000000004";
+const usageOf = (model, extra = {}) => ({ ...USAGE, model, ...extra });
+/** learn-usage 05: the usage across a worker's requests — two requests on zai/glm-5.4 (1 000 tokens, 0.02 each) and
+ *  one on zai/glm-4.7 (500 tokens, 0.05, the last request's context), cost known on one basis, `partial: null`,
+ *  `sum.complete: true`. `agentsApp({ usageList })` swaps it; a suite swaps per page load through `tui.answer`. */
+export const USAGE_LIST = {
+  workerId: W,
+  requests: [
+    { requestId: R1, startedAt: at(100), endedAt: at(190), usage: usageOf("zai/glm-5.4", { totalTokens: 1_000, cost: { total: 0.02, basis: "pi-price-table", fromProvider: false } }), reason: null },
+    { requestId: R2, startedAt: at(200), endedAt: at(290), usage: usageOf("zai/glm-5.4", { totalTokens: 1_000, cost: { total: 0.02, basis: "pi-price-table", fromProvider: false } }), reason: null },
+    { requestId: RU, startedAt: at(300), endedAt: at(390), usage: usageOf("zai/glm-4.7", { totalTokens: 500, cost: { total: 0.05, basis: "pi-price-table", fromProvider: false }, contextUsed: 400_000 }), reason: null },
+  ],
+  sum: { ...USAGE, model: "zai/glm-4.7", turns: 6, totalTokens: 2_500, cost: { total: 0.09, basis: "pi-price-table", fromProvider: false }, contextUsed: 400_000, contextLimit: 1_000_000 },
+  partial: null,
+};
+/** learn-usage 05: the same read with a request nothing could be read from — one row `usage: null` whose reason is
+ *  `no_proof`, counted by `partial`; the sum is over the readable request alone and is therefore incomplete. */
+export const USAGE_LIST_PARTIAL = {
+  workerId: W,
+  requests: [
+    { requestId: R1, startedAt: at(100), endedAt: at(190), usage: usageOf("zai/glm-5.4", { totalTokens: 1_000, cost: { total: 0.02, basis: "pi-price-table", fromProvider: false } }), reason: null },
+    { requestId: R2, startedAt: at(200), endedAt: null, usage: null, reason: "no_proof" },
+  ],
+  sum: { ...USAGE, model: "zai/glm-5.4", totalTokens: 1_000, cost: { total: 0.02, basis: "pi-price-table", fromProvider: false }, complete: false },
+  partial: { requests: 1, reason: "no_proof" },
+};
 const history = { events: [{ at: T0, kind: "spawn", mode: "advisor", role: "advisor", profile: null }], handoffs: [
   { workflowId: "wf1", workerId: W, eventId: "e1", at: at(10), phase: "dispatched", origin: "cli", fromId: "parent:start", toId: `worker:${W}`, requestId: R2, forced: false },
   { workflowId: "wf1", workerId: W, eventId: "e2", at: at(20), phase: "replied", origin: "cli", fromId: `worker:${W}`, toId: "parent:start", requestId: R2, forced: false },
@@ -108,8 +182,9 @@ const PANES_TUI = [{ pane_id: "start", label: "Start pane" }, { pane_id: "same",
 
 /** Starts the app; `calls` records every rpc of both backends by name, `app.hc` is the hc backend. `tui.answer`, when it
  *  returns something other than undefined for a tui call, answers it instead of the fixture (a suite changes a reply). */
-export async function agentsApp({ scope = "act", workers = [worker], review = REVIEW, releases = [releaseRecord], panes = PANES } = {}) {
+export async function agentsApp({ scope = "act", workers = [worker], review = REVIEW, releases = [releaseRecord], panes = PANES, usage = USAGE, trace = TRACE, usageList = USAGE_LIST } = {}) {
   const tuiAnswer = { answer: null };
+  const report = { ...REPORT, usage };
   let hcBackend;
   const calls = [];
   const app = await startApp({
@@ -131,7 +206,9 @@ export async function agentsApp({ scope = "act", workers = [worker], review = RE
           case "session.snapshot": return { snapshot: { focused_pane_id: "start", panes: PANES_TUI, agents: [], workspaces: [{ workspace_id: "w", label: "Fixture" }], tabs: [{ workspace_id: "w", tab_id: "t", label: "Fixture" }] } };
           case "pane.read": return { text: "Output\r\n$ " };
           case "agents.list": return { online: true, workers };
-          case "agents.report": return REPORT;
+          case "agents.report": return report;
+          case "agents.timeline": return trace;
+          case "agents.usage": return usageList;
           case "agents.history": return history;
           case "agents.review": return review;
           case "worktree.list": return { worktrees: [{ path: "/repo/app-main", label: "app-main", branch: "main", repo_key: "app", repo_name: "app", is_linked_worktree: false }] };

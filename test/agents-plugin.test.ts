@@ -3784,6 +3784,53 @@ test("trace <id> reads a request's timeline from the saved Pi conversation — e
   assert.equal(jcall(["report", worker.id, "--request", first.id]).json.usage.turns, 2, "the report of a closed request still has its usage");
 });
 
+test("usage <id> sums each request of a worker, read through its proof, one line each and a sum line; a request whose proof is gone is a row with its reason and the sum says partial", { skip, timeout: 60_000 }, async t => {
+  const f = fixture(t);
+  const parent = testParent(f, t);
+  await parent.start();
+  const call = (args: string[]) => f.invoke(["agents", ...args], { ...parent.ordinary, HG_TEST_TEXT: "1" }, cli);
+  const jcall = (args: string[]) => { const r = f.invoke(["agents", ...args], parent.ordinary, cli); return { status: r.status, json: JSON.parse(r.stdout.trim() ? r.stdout : "{}") as Record<string, any>, stderr: r.stderr, stdout: r.stdout }; };
+  const [worker] = f.start("advisor");
+  const first = activeRequest(worker);
+  writeTrace(f, worker, exchange("1", lastPrompt(f, worker), T0));
+  parent.wakeEvent(worker.paneId);
+  assert.equal(activeRequest((parent.agents(["status", worker.id]) as { workers: Worker[] }).workers[0]).phase, "settled");
+  // One request on record: its row and its sum say the same thing, and the proof of the live request is the report's.
+  const one = call(["usage", worker.id]);
+  assert.equal(one.status, 0, one.stdout + one.stderr);
+  const line = `· 2 turns · 2,950 tokens · cost \\$0\\.0600 \\(Pi's price table, not an invoice\\)`;
+  assert.match(one.stdout, new RegExp(`\\n   1 request on record\\n   request ${first.id.slice(0, 8)} · \\S+ \\S+ → \\S+ \\S+ ${line}\\n   sum ${line}\\n$`));
+  assert.doesNotMatch(one.stdout, /partial/);
+  const single = jcall(["usage", worker.id]).json;
+  assert.deepEqual([single.workerId, single.requests.length, single.sum.turns, single.sum.totalTokens, single.partial], [worker.id, 1, 2, 2950, null]);
+  // A second request on the same conversation: two rows, the sum adds turns and tokens, the context stays the last request's.
+  const sent = parent.agents(["send", worker.id, "A second look"]) as { worker: Worker };
+  const second = activeRequest(sent.worker);
+  assert.notEqual(second.id, first.id);
+  appendTrace(f, worker, exchange("2", lastPrompt(f, worker), T0 + 60_000));
+  parent.wakeEvent(worker.paneId);
+  assert.ok(["settled", "response_observed"].includes(activeRequest((parent.agents(["status", worker.id]) as { workers: Worker[] }).workers[0]).phase), "the second request reached a final phase");
+  const two = call(["usage", worker.id]);
+  assert.equal(two.status, 0, two.stdout + two.stderr);
+  assert.match(two.stdout, new RegExp(`\\n   2 requests on record\\n   request ${first.id.slice(0, 8)} · .* ${line}\\n   request ${second.id.slice(0, 8)} · .* ${line}\\n   sum · 4 turns · 5,900 tokens · cost \\$0\\.1200 \\(Pi's price table, not an invoice\\)\\n$`));
+  const both = jcall(["usage", worker.id]).json;
+  assert.deepEqual(both.requests.map((r: { requestId: string }) => r.requestId).sort(), [first.id, second.id].sort(), "both requests are rows, oldest first");
+  assert.deepEqual([both.sum.turns, both.sum.totalTokens, both.sum.cost.total, both.sum.cost.basis, both.sum.contextUsed, both.sum.complete, both.partial], [4, 5900, 0.12, "pi-price-table", 1500, true, null]);
+  // The worker closes: both requests still read from the report files' proofs.
+  assert.equal((parent.agents(["close", worker.id]) as { ok: boolean }).ok, true);
+  const closed = jcall(["usage", worker.id]).json;
+  assert.deepEqual([closed.requests.length, closed.sum?.turns, closed.sum?.totalTokens, closed.partial], [2, 4, 5900, null]);
+  // A request whose proof is gone: a row without usage, a reason, and a sum that says partial (1 of 2).
+  await registry(f, t).control(worker.id, (worker, save) => { save({ ...worker, request: { ...worker.request, proof: null } }); });
+  const partial = call(["usage", worker.id]);
+  assert.equal(partial.status, 0, "the command ran; the sum says what it could not read");
+  assert.match(partial.stdout, /   sum · turns unknown · unknown tokens · cost unknown · partial \(1 of 2\) — no_proof\n$/);
+  assert.match(partial.stdout, new RegExp(`   request ${second.id.slice(0, 8)} · .* · usage unknown \\(no_proof\\)\\n`));
+  const afterLoss = jcall(["usage", worker.id]).json;
+  assert.deepEqual([afterLoss.partial, afterLoss.sum.turns, afterLoss.sum.complete, afterLoss.requests.find((r: { requestId: string }) => r.requestId === second.id).reason], [{ requests: 1, reason: "no_proof" }, null, false, "no_proof"]);
+  assert.match(call(["usage"]).stderr, /usage <id>/, "no ID prints the usage");
+});
+
 test("a request sent before file proofs were kept, a worker without a saved conversation, and a request in flight each say what they could not trace", { skip, timeout: 40_000 }, async t => {
   const f = fixture(t);
   const parent = testParent(f, t);

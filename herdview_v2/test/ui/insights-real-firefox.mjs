@@ -122,8 +122,36 @@ try {
     return c && c.panes === expected - 1 && c.running === lanes.working - 1;
   }, "the Activity summary counters follow live", 10000);
   assert.equal((await summaryCounts(page)).waiting, lanes.blocked, "the blocked pane still needs you");
+
+  // learn-10 against the real link: the machine page's attempts ring fills from the session's own words. A Reconnect
+  // on the Local host writes `connect` entries ending `online` and a `snapshot` entry ending `ready` — the fake
+  // fixture's tools suite only sees the block; here the link is real.
+  const S = TESTID.settings;
+  await page.navigate(`${app.url}/#settings/machines`);
+  await page.until((sel) => document.querySelectorAll(sel).length > 0, "machine rows", 10000, `[data-testid="${S.machineRow}"]`);
+  await page.eval((sel) => document.querySelector(sel)?.click(), `[data-testid="${S.machineRow}"]`);
+  await page.until((sel) => !!document.querySelector(sel), "the machine page", 5000, `[data-testid="${S.machinePage}"]`);
+  await page.until((sel) => !!document.querySelector(sel), "the attempts block", 5000, `[data-testid="${S.machineAttempts}"]`);
+  const attempts = () => page.eval((sel) => [...document.querySelectorAll(`${sel} li`)].map((li) => [...li.children].map((c) => c.textContent?.trim() ?? "").join(" ")), `[data-testid="${S.machineAttempts}"]`);
+  const before = await attempts();
+  await page.eval((sel) => {
+    const button = [...document.querySelectorAll(`${sel} button`)].find((b) => /^Reconnect$/.test(b.textContent?.trim() ?? "") && !b.disabled);
+    if (!button) throw new Error("no Reconnect button on the machine page");
+    button.click();
+  }, `[data-testid="${S.machineConnection}"]`);
+  // The link's own words, in its own order (a connecting or idle step may come first), then online, then the first snapshot ready.
+  const after = await waitFor(async () => {
+    const ring = await attempts();
+    const online = ring.some((line) => /\bconnect\b/.test(line) && /online/i.test(line));
+    const ready = ring.some((line) => /\bsnapshot\b/.test(line) && /ready/i.test(line));
+    return online && ready ? ring : null;
+  }, "the attempts ring holds a connect ending online and a snapshot ending ready after a Reconnect", 20000);
+  assert.ok(after.length > before.length, `the ring grew: ${before.length} → ${after.length}`);
+  await page.navigate(`${app.url}/#settings/machines`);
+  await page.eval((sel) => document.querySelector(sel)?.click(), `[data-testid="${S.machineRow}"]`);
+  await page.until((sel, min) => document.querySelectorAll(`${sel} li`).length >= min, "the ring survives a reopen", 5000, `[data-testid="${S.machineAttempts}"]`, after.length);
   assert.deepEqual(page.err(), [], "no console errors");
-  console.log(`Firefox ${browser.ver}: Activity over a real Herdr + hc: ${expected} panes, lanes from Herdr's reported states, live on close`);
+  console.log(`Firefox ${browser.ver}: Activity over a real Herdr + hc: ${expected} panes, lanes from Herdr's reported states, live on close; machine page attempts over the real link: ${JSON.stringify(after)}`);
 } finally {
   await browser?.close();
   await app?.close();

@@ -48,6 +48,7 @@ import {
   writeHistoryLines,
   writeLineHeight,
 } from "@/lib/client/read-options";
+import { SEND_SHORTCUT_PREF } from "@/lib/client/s7-prefs";
 import { NOTIFY_DEFAULTS, NOTIFY_KEYS, parseClock, permissionWord, SETTINGS_KEYS } from "@/lib/client/settings-data";
 import { useT } from "@/lib/i18n";
 import { errorText, usePrefsVersion, usePrefState, useSaved } from "@/ui/settings/shared";
@@ -55,6 +56,8 @@ import { Group, PrefSwitch, SettingBlockRow, SettingRow } from "./settings-ui.ts
 
 const CURSOR_STYLES = ["block", "bar", "underline"] as const;
 const LINE_HEIGHT_STEP = 0.1;
+/** learn-01: the Send shortcut choices, the order the segmented control shows them in. */
+const SEND_SHORTCUTS = ["enter", "mod-enter"] as const;
 
 function FontGroup() {
   const { t } = useT();
@@ -65,6 +68,7 @@ function FontGroup() {
       <SettingRow
         label={t("terminal.fontSize")}
         hint={t(`set4.term.${screen}` as "set4.term.phone")}
+        settingId="terminal.fontSize"
       >
         <NumberInput
           aria-label={`${t("terminal.fontSize")} · ${t(`set4.term.${screen}` as "set4.term.phone")}`}
@@ -83,7 +87,7 @@ function FontGroup() {
         />
       </SettingRow>
 
-      <SettingRow label={t("settings.term.fontFamily")}>
+      <SettingRow label={t("settings.term.fontFamily")} settingId="terminal.fontFamily">
         <Select
           aria-label={t("terminal.fontSize")}
           value={readFontFamily()}
@@ -95,7 +99,7 @@ function FontGroup() {
         />
       </SettingRow>
 
-      <SettingRow label={t("terminal.lineHeight")}>
+      <SettingRow label={t("terminal.lineHeight")} settingId="terminal.lineHeight">
         <NumberInput
           aria-label={t("terminal.lineHeight")}
           data-testid={TESTID.settings.lineHeight}
@@ -119,6 +123,8 @@ function FontGroup() {
 function BehaviourGroup() {
   const { t } = useT();
   const saved = useSaved();
+  const [storedShortcut, writeShortcut] = usePrefState<string>(SEND_SHORTCUT_PREF, "enter");
+  const sendShortcut = storedShortcut === "mod-enter" ? "mod-enter" : "enter";
   const [wakeSupported, setWakeSupported] = useState(false);
   useEffect(() => {
     let alive = true;
@@ -133,22 +139,36 @@ function BehaviourGroup() {
         label={t("settings.term.chatDefault")}
         hint={t("settings.term.chatDefaultHint")}
         what="settings.term.chatDefault"
-        testId={TESTID.settings.chatDefault}
+        testId={TESTID.settings.chatDefault} settingId="terminal.chatDefault"
       />
+      <SettingRow label={t("composer.sendShortcut")} hint={t("composer.sendShortcut.hint")} settingId="terminal.sendShortcut">
+        <div data-testid={TESTID.settings.sendShortcut}>
+          <SegmentedControl
+            aria-label={t("composer.sendShortcut")}
+            size="sm"
+            value={sendShortcut}
+            onChange={(value) => {
+              writeShortcut(value === "mod-enter" ? "mod-enter" : "enter");
+              saved("composer.sendShortcut");
+            }}
+            options={SEND_SHORTCUTS.map((shortcut) => ({ value: shortcut, label: t(shortcut === "enter" ? "composer.sendShortcut.enter" : "composer.sendShortcut.modEnter") }))}
+          />
+        </div>
+      </SettingRow>
       <PrefSwitch
         prefKey={SETTINGS_KEYS.desktopKeyBar}
         fallback
         label={t("settings.term.desktopKeyBar")}
         hint={t("settings.term.desktopKeyBarHint")}
         what="settings.term.desktopKeyBar"
-        testId={TESTID.settings.desktopKeyBar}
+        testId={TESTID.settings.desktopKeyBar} settingId="terminal.desktopKeyBar"
       />
       <PrefSwitch
         prefKey={SETTINGS_KEYS.touchKeys}
         fallback
         label={t("set4.term.touchKeys")}
         hint={t("set4.term.touchKeysHint")}
-        what="set4.term.touchKeys"
+        what="set4.term.touchKeys" settingId="terminal.touchKeys"
       />
       {wakeSupported ? (
         <PrefSwitch
@@ -157,11 +177,11 @@ function BehaviourGroup() {
           label={t("set4.term.wakeLock")}
           hint={t("set4.term.wakeLockHint")}
           what="set4.term.wakeLock"
-          testId={TESTID.settings.wakeLock}
+          testId={TESTID.settings.wakeLock} settingId="terminal.wakeLock"
         />
       ) : null}
 
-      <SettingRow label={t("set4.term.scrollback")} hint={t("set4.term.scrollbackHint")}>
+      <SettingRow label={t("set4.term.scrollback")} hint={t("set4.term.scrollbackHint")} settingId="terminal.scrollback">
         <div data-testid={TESTID.settings.scrollback}>
           <SegmentedControl
             aria-label={t("set4.term.scrollback")}
@@ -176,7 +196,7 @@ function BehaviourGroup() {
         </div>
       </SettingRow>
 
-      <SettingRow label={t("set4.term.cursor")}>
+      <SettingRow label={t("set4.term.cursor")} settingId="terminal.cursor">
         <div data-testid={TESTID.settings.cursor}>
           <SegmentedControl
             aria-label={t("set4.term.cursor")}
@@ -198,7 +218,7 @@ function BehaviourGroup() {
         prefKey="s2.cursorBlink"
         fallback={readCursorBlink()}
         label={t("set4.term.blink")}
-        what="set4.term.cursor"
+        what="set4.term.cursor" settingId="terminal.cursorBlink"
       />
     </Group>
   );
@@ -216,7 +236,7 @@ export function TerminalSection() {
 
 /** Switch row for one notification event. */
 const EventSwitch = ({ id, label }: { id: "waiting" | "error" | "disconnected"; label: string }) => (
-  <PrefSwitch prefKey={NOTIFY_KEYS[id]} fallback={NOTIFY_DEFAULTS[id]} label={label} what="set4.notify.events" />
+  <PrefSwitch prefKey={NOTIFY_KEYS[id]} fallback={NOTIFY_DEFAULTS[id]} label={label} what="set4.notify.events" settingId={`alerts.${id}`} />
 );
 
 function ClockField({
@@ -224,31 +244,35 @@ function ClockField({
   fallback,
   label,
   testId,
+  settingId,
 }: {
   prefKey: string;
   fallback: string;
   label: string;
   testId: string;
+  settingId: string;
 }) {
   const { t } = useT();
   const saved = useSaved();
   const [value, setValue] = usePrefState<string>(prefKey, fallback);
   const bad = parseClock(value) === null;
   return (
-    <TextField
-      label={label}
-      type="time"
-      value={value}
-      data-testid={testId}
-      error={bad ? t("settings.noMatch", { q: value }) : undefined}
-      onChange={(event) => {
-        const next = event.currentTarget.value;
-        if (parseClock(next) !== null) {
-          setValue(next);
-          saved("set4.notify.quiet");
-        }
-      }}
-    />
+    <div data-setting-id={settingId}>
+      <TextField
+        label={label}
+        type="time"
+        value={value}
+        data-testid={testId}
+        error={bad ? t("settings.noMatch", { q: value }) : undefined}
+        onChange={(event) => {
+          const next = event.currentTarget.value;
+          if (parseClock(next) !== null) {
+            setValue(next);
+            saved("set4.notify.quiet");
+          }
+        }}
+      />
+    </div>
   );
 }
 
@@ -292,7 +316,7 @@ function DeliveryGroup() {
         fallback={NOTIFY_DEFAULTS.os}
         label={t("set4.notify.os")}
         hint={t("set4.notify.osHint")}
-        what="set4.notify.os"
+        what="set4.notify.os" settingId="alerts.os"
       />
       <SettingBlockRow>
         <div className="flex flex-wrap items-center gap-2">
@@ -323,7 +347,7 @@ function QuietGroup() {
         fallback={NOTIFY_DEFAULTS.quiet}
         label={t("set4.notify.quietOn")}
         what="set4.notify.quiet"
-        testId={TESTID.settings.quiet}
+        testId={TESTID.settings.quiet} settingId="alerts.quiet"
       />
       <SettingBlockRow>
         <div className="grid grid-cols-2 gap-3">
@@ -332,12 +356,14 @@ function QuietGroup() {
             fallback={NOTIFY_DEFAULTS.quietStart}
             label={t("set4.notify.quietFrom")}
             testId={TESTID.settings.quietFrom}
+            settingId="alerts.quietStart"
           />
           <ClockField
             prefKey={NOTIFY_KEYS.quietEnd}
             fallback={NOTIFY_DEFAULTS.quietEnd}
             label={t("set4.notify.quietTo")}
             testId={TESTID.settings.quietTo}
+            settingId="alerts.quietEnd"
           />
         </div>
       </SettingBlockRow>

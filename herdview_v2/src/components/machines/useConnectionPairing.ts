@@ -1,137 +1,152 @@
 "use client";
 
 /*
- * The Cloud Gate pairing state machine behind the connection dialog: form state, the owner socket (`createCloudPairing`)
- * and the transitions between the three stages. Split out of ConnectionDialog so the component only renders.
+ * The Cloud Gate pairing flow as the adapter between the plain form model and the owner socket (ticket 12).
+ * The form's state and its rules live in `src/lib/client/pairing-model.ts`; this hook holds the one thing a model
+ * cannot: the live socket (`createCloudPairing`) and the side effects that follow a grant — notify, remember, open the
+ * host. Two mechanical effects keep the socket's and the form's lifetime right (a dialog that closes, a component
+ * that unmounts); the form's values are never reset by them — a `close` ends the instance, and the next open builds
+ * another one.
  */
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import { credentialMode, credentialStorage, subscribeCredentials } from "@/lib/client/credential-sync";
 import { createCloudPairing, type PairState } from "@/lib/client/cloudPairing";
 import type { CloudDevice } from "@/lib/client/cloudCredentials";
-import { gateEndpoint } from "@/lib/client/cloudProtocol";
 import { rememberDevice } from "@/lib/client/fleet-boot";
 import { hosts } from "@/lib/client/hosts";
 import { notifyError, notifyOk } from "@/lib/client/notify";
+import {
+  actDenied as actDeniedOf,
+  applyPair, begin as beginPairing, canBegin as canBeginPairing, close as closePairingForm, complete,
+  fail as failPairing, pickRoom, remember as rememberOn, setGate, setName as setDeviceName, setOwnerToken,
+  setPreset as setPresetOf,
+  setBridgeToken, setBridgeUrl, setScope as setScopeOf, start as startPairing, stop as stopPairing,
+  type PairStage, type PairingForm, type Preset,
+} from "@/lib/client/pairing-model";
 import { openerFor } from "@/ui/explorer/useMachineSources";
 import { useT } from "@/lib/i18n";
 import type { Scope } from "@/lib/protocol/envelope";
 
-export type Stage = "code" | "approve" | "done";
-export const STAGES: readonly Stage[] = ["code", "approve", "done"];
-const DEFAULT_DEVICE_NAME = "Herdview browser";
+/** The three steps of the stepper, in order. */
+export const STAGES: readonly PairStage[] = ["code", "approve", "done"];
 
-type Translate = ReturnType<typeof useT>["t"];
 type PairFlow = ReturnType<typeof createCloudPairing>;
-type PairForm = ReturnType<typeof usePairForm>;
 
 export interface PairingOptions {
+  /** The dialog is on screen; a close ends the owner socket. */
   open: boolean;
-  gate: string;
-  setError: (message: string | null) => void;
   onPaired?: () => void;
 }
 
-/** The pairing form values and their setters. */
-function usePairForm() {
-  const [pair, setPair] = useState<PairState | null>(null);
-  const [stage, setStage] = useState<Stage>("code");
-  const [pairedName, setPairedName] = useState<string | null>(null);
-  const [roomId, setRoomId] = useState("");
-  const [scope, setScope] = useState<Scope>("read");
-  const [name, setName] = useState(DEFAULT_DEVICE_NAME);
-  const [remember, setRemember] = useState(false);
-  return { pair, setPair, stage, setStage, pairedName, setPairedName, roomId, setRoomId, scope, setScope, name, setName, remember, setRemember };
-}
-
-interface StateContext {
-  t: Translate;
-  form: PairForm;
-  flow: { current: PairFlow | null };
-  keepGrant: { current: boolean };
-  ownerInput: { current: HTMLInputElement | null };
-  onPaired?: () => void;
-}
-
-/** The Gate answered "paired": take the device, open it, and optionally remember its grant. */
-function finishPairing(ctx: StateContext, next: PairFlow): void {
-  const device: CloudDevice | null = next.takeDevice();
-  ctx.flow.current = null;
-  ctx.form.setPair(null);
-  ctx.form.setStage("done");
-  if (!device) return;
-  ctx.form.setPairedName(device.name);
-  notifyOk(ctx.t("notify.paired", { device: device.name }));
-  if (ctx.keepGrant.current) rememberDevice(device, credentialStorage());
-  hosts.openCloud({ gate: device.gate, deviceId: device.id, deviceName: device.name, roomName: device.roomName, roomId: device.roomId, scope: device.scope }, { opener: openerFor(device) });
-  ctx.onPaired?.();
-}
-
-/** One state change from the owner socket. */
-function applyPairState(ctx: StateContext, next: PairFlow, state: PairState): void {
-  if (ctx.flow.current !== next) return;
-  if (state.stage === "paired") { finishPairing(ctx, next); return; }
-  const { form } = ctx;
-  form.setPair(state);
-  if (state.stage === "error") notifyError(state.message);
-  if (state.stage === "connecting") form.setStage("code");
-  if (state.stage === "choose" || state.stage === "waiting") form.setStage("approve");
-  if (state.stage !== "choose") return;
-  // The Gate spent the code: clear the field. It is kept only when the flow fails, so "Try again" keeps it.
-  if (ctx.ownerInput.current) ctx.ownerInput.current.value = "";
-  form.setRoomId(state.rooms.length === 1 ? (state.rooms[0]?.roomId ?? "") : "");
-}
-
-/** The owner socket and the actions that drive it. */
-function usePairFlow(form: PairForm, { gate, setError, onPaired }: PairingOptions) {
+/**
+ * One pairing form for one open: the caller builds it (`useState(() => openPairingForm(snapshot))`) so its lifetime is
+ * the open's, and this hook renders it and drives the socket.
+ */
+export function useConnectionPairing(form: PairingForm, options: PairingOptions) {
   const { t } = useT();
-  const ownerInput = useRef<HTMLInputElement>(null);
-  const flow = useRef<PairFlow | null>(null);
-  const keepGrant = useRef(false);
-  const rooms = form.pair && "rooms" in form.pair ? form.pair.rooms : [];
-  const room = rooms.find((entry) => entry.roomId === form.roomId);
-
-  const stop = (): void => { flow.current?.close(); flow.current = null; form.setPair(null); };
-
-  const startPair = (): void => {
-    setError(null);
-    form.setPairedName(null);
-    form.setRoomId(""); form.setScope("read"); form.setRemember(false); keepGrant.current = false;
-    let endpoint: string;
-    try { endpoint = gateEndpoint(gate); } catch (failure) { setError(failure instanceof Error ? failure.message : String(failure)); return; }
-    const ctx: StateContext = { t, form, flow, keepGrant, ownerInput, onPaired };
-    const next = createCloudPairing(endpoint, (state) => applyPairState(ctx, next, state));
-    flow.current?.close();
-    flow.current = next;
-    next.start(ownerInput.current?.value ?? "");
-  };
-
-  const begin = (): void => {
-    if (!room) return;
-    keepGrant.current = form.remember;
-    flow.current?.pair(room.roomId, form.name.trim() || DEFAULT_DEVICE_NAME, form.scope);
-  };
-
-  return { ownerInput, flow, stop, startPair, begin, rooms, room };
-}
-
-export function useConnectionPairing(options: PairingOptions) {
-  const form = usePairForm();
-  const { flow, stop, ...actions } = usePairFlow(form, options);
+  const { open } = options;
+  const snapshot = useSyncExternalStore(form.subscribe, form.getState, form.getState);
   const memory = useSyncExternalStore(subscribeCredentials, credentialMode, credentialMode);
-  const { open, setError } = options;
-  const { setStage, setPairedName, setRemember } = form;
+  const flow = useRef<PairFlow | null>(null);
+  // The newest `onPaired`, without re-subscribing the socket callback to it.
+  const paired = useRef(options.onPaired);
+  paired.current = options.onPaired;
 
-  // Closing or unmounting always ends an owner socket and empties both secret fields.
+  // A closed dialog ends the socket that is still waiting and the form itself: `close` is what makes every command a
+  // no-op afterwards, so a late message cannot repaint a dialog that is on its way out, and the token the form holds is
+  // not left in a live object between two opens.
   useEffect(() => {
     if (open) return;
-    stop();
-    setStage("code"); setPairedName(null); setError(null); setRemember(false);
-  }, [open]);
-  useEffect(() => () => { flow.current?.close(); }, []);
+    flow.current?.close();
+    flow.current = null;
+    closePairingForm(form);
+  }, [open, form]);
+  useEffect(() => () => {
+    flow.current?.close();
+    flow.current = null;
+  }, []);
 
-  const busy = form.pair?.stage === "connecting" || form.pair?.stage === "waiting";
-  const actDenied = form.scope === "act" && actions.room !== undefined && !actions.room.online;
-  return { ...form, ...actions, stop, memory, busy, actDenied };
+  /** The Gate granted the device: open the host, remember it when asked, and say so. */
+  const finish = (next: PairFlow): void => {
+    const device: CloudDevice | null = next.takeDevice();
+    flow.current = null;
+    complete(form, device?.name ?? null);
+    if (!device) return;
+    notifyOk(t("notify.paired", { device: device.name }));
+    if (form.getState().remember) rememberDevice(device, credentialStorage());
+    hosts.openCloud({ gate: device.gate, deviceId: device.id, deviceName: device.name, roomName: device.roomName, roomId: device.roomId, scope: device.scope }, { opener: openerFor(device) });
+    paired.current?.();
+  };
+
+  /** One state from the owner socket. A report from a flow that has been replaced or stopped is dropped. */
+  const applyState = (next: PairFlow, pair: PairState): void => {
+    if (flow.current !== next) return;
+    if (pair.stage === "paired") { finish(next); return; }
+    applyPair(form, pair);
+    if (pair.stage === "error") notifyError(pair.message);
+  };
+
+  /** "Load hosts to pair" and "Try again": the model checks the address and keeps the typed code. */
+  const startPair = (): void => {
+    const request = startPairing(form);
+    if (!request) return;
+    const next = createCloudPairing(request.endpoint, (pair) => applyState(next, pair));
+    flow.current?.close();
+    flow.current = next;
+    next.start(request.token);
+  };
+
+  /** "Pair device": the model refuses an unusable choice; the socket sends the one it returns. */
+  const begin = (): void => {
+    const choice = beginPairing(form);
+    if (!choice) return;
+    flow.current?.pair(choice.roomId, choice.name, choice.scope);
+  };
+
+  const stop = (): void => {
+    flow.current?.close();
+    flow.current = null;
+    stopPairing(form);
+  };
+
+  const busy = snapshot.pair?.stage === "connecting" || snapshot.pair?.stage === "waiting";
+  return {
+    state: snapshot,
+    pair: snapshot.pair,
+    stage: snapshot.stage,
+    pairedName: snapshot.pairedName,
+    resolution: snapshot.resolution,
+    rooms: snapshot.rooms,
+    roomId: snapshot.roomId,
+    room: snapshot.room,
+    scope: snapshot.scope,
+    name: snapshot.deviceName,
+    remember: snapshot.remember,
+    gateUrl: snapshot.gateUrl,
+    bridgeUrl: snapshot.bridgeUrl,
+    bridgeToken: snapshot.bridgeToken,
+    ownerToken: snapshot.ownerToken,
+    error: snapshot.error,
+    memory,
+    busy,
+    actDenied: actDeniedOf(snapshot),
+    canBegin: canBeginPairing(snapshot),
+    setPreset: (preset: Preset) => setPresetOf(form, preset),
+    setGate: (value: string) => setGate(form, value),
+    setOwnerToken: (value: string) => setOwnerToken(form, value),
+    setRoomId: (value: string) => pickRoom(form, value),
+    setScope: (value: Scope) => setScopeOf(form, value),
+    setName: (value: string) => setDeviceName(form, value),
+    setRemember: (value: boolean) => rememberOn(form, value),
+    setBridgeUrl: (value: string) => setBridgeUrl(form, value),
+    setBridgeToken: (value: string) => setBridgeToken(form, value),
+    startPair,
+    retry: startPair,
+    begin,
+    stop,
+    /** A refusal the socket never sees, e.g. an address the bridge form cannot dial. */
+    fail: (message: string) => failPairing(form, message),
+  };
 }
 
 export type ConnectionPairing = ReturnType<typeof useConnectionPairing>;

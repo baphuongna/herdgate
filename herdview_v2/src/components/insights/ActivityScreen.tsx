@@ -25,7 +25,9 @@ import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState, type ReactElement } from "react";
 import { TESTID } from "../../../scripts/testids.ts";
+import { PageFrame } from "@/components/kit";
 import { AgentMark, StatusDot } from "@/components/shell/AgentMark";
+import { PhoneDrawerButton, PhoneMoreMenu } from "@/components/shell/PhoneNavChrome";
 import { SecondaryTopNav } from "@/components/shell/SecondaryTopNav";
 import {
   ACTIVITY_FILTERS,
@@ -41,6 +43,7 @@ import {
 } from "@/lib/client/activity-timeline";
 import { paneLink } from "@/lib/client/back-layers";
 import { hosts, useSession } from "@/lib/client/hosts";
+import { usePhone } from "@/lib/client/use-phone";
 import { splitMergedKey } from "@/lib/client/insights-merge";
 import { type MessageKey, useT } from "@/lib/i18n";
 import { ArrowLeft01Icon, EmptyState, Icon } from "@/screens/app-shell";
@@ -362,6 +365,7 @@ function openMergedPane(data: InsightsData, mergedKey: string, push: (href: stri
 export function ActivityScreen() {
   const { t, lang } = useT();
   const router = useRouter();
+  const phone = usePhone();
   const data = useInsights();
   const session = useSession();
   const [filter, setFilter] = useState<ActivityFilter>("all");
@@ -430,10 +434,22 @@ export function ActivityScreen() {
   ) : null;
 
   return (
-    <div data-testid={TESTID.insights.screen} data-view="insights" className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-      <SecondaryTopNav current="activity" right={filterControl} />
-
-      <main className="mx-auto flex w-full max-w-[760px] flex-1 flex-col gap-5 px-4 py-6 md:px-6">
+    <PageFrame
+      testId={TESTID.insights.screen}
+      title={t("shell.activity")}
+      leading={phone ? <PhoneDrawerButton /> : undefined}
+      actions={phone ? <PhoneMoreMenu current="activity" /> : undefined}
+      toolbar={
+        <>
+          {/* Machines / Activity / Settings stay one tab away: the links become the toolbar's left end. */}
+          <div className="hidden shrink-0 sm:flex">
+            <SecondaryTopNav inline current="activity" />
+          </div>
+          {filterControl}
+        </>
+      }
+    >
+      <main className="mx-auto flex w-full max-w-[760px] flex-1 flex-col gap-5 px-(--page-gutter) py-6">
         {cache ? (
           <p
             data-testid={TESTID.insights.stale}
@@ -545,6 +561,6 @@ export function ActivityScreen() {
           </section>
         )}
       </main>
-    </div>
+    </PageFrame>
   );
 }

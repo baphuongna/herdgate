@@ -24,10 +24,12 @@ import type { Subagent, SubagentMethod } from "@/lib/protocol/subagents";
 import { EvidencePanel } from "./EvidencePanel.tsx";
 import { HandoffsPanel } from "./HandoffsPanel.tsx";
 import { RunTimelinePanel } from "./RunTimelinePanel.tsx";
+import { RequestLine } from "@/ui/agents/RequestLine";
+import { UsageFold } from "@/ui/agents/usage/UsageFold.tsx";
 import { useWorkerReport } from "./useWorkerDetail.ts";
 import { WorkerResults } from "./WorkerResults.tsx";
 
-type Fold = "evidence" | "timeline" | "handoffs" | "results";
+type Fold = "evidence" | "timeline" | "handoffs" | "results" | "usage";
 type Act = (method: SubagentMethod, params: Record<string, unknown>) => Promise<unknown>;
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
@@ -71,6 +73,14 @@ function DetailFacts({ worker, outcome }: { worker: Subagent; outcome: Outcome }
     <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
       <dt className="text-(--aui-muted)">{t("agents5.detail.outcome")}</dt>
       <dd className="m-0" data-testid={TESTID.agents.subOutcome} data-lane={outcome.lane}>{outcomeWord(t, outcome, worker)}</dd>
+      {worker.request?.errorClass && (
+        <>
+          <dt className="text-(--aui-muted)">{t("agents5.detail.request")}</dt>
+          <dd className="m-0" data-testid={TESTID.agents.subRequest}>
+            <RequestLine errorClass={worker.request.errorClass} resetAt={worker.request.resetAt} />
+          </dd>
+        </>
+      )}
       {phase !== undefined && (
         <>
           <dt className="text-(--aui-muted)">{t("agents5.detail.outcomeOfRequest")}</dt>
@@ -179,8 +189,12 @@ function DetailFolds({ worker, workerIds, requestId, fold, setFold, canAct, onCh
           options={[
             { value: "evidence", label: t("ux.evidence.tabs.evidence") },
             { value: "timeline", label: t("ux.evidence.tabs.timeline") },
-            { value: "handoffs", label: t("ux.delegate.lanes") },
-            { value: "results", label: t("agents7.results.title") },
+            // Short tab words of the fold's own: five tabs share one narrow column, and the long titles of the
+            // Handoffs screen and the Results fold ("Handoffs by current holder", "Answers waiting for you") made
+            // the strip scroll with its first tabs off-screen.
+            { value: "handoffs", label: t("ux.evidence.tabs.handoffs") },
+            { value: "results", label: t("ux.evidence.tabs.results") },
+            { value: "usage", label: t("ux.usage.title") },
           ]}
         />
       </div>
@@ -190,7 +204,9 @@ function DetailFolds({ worker, workerIds, requestId, fold, setFold, canAct, onCh
           ? <RunTimelinePanel workerId={worker.id} requestId={requestId} />
           : fold === "results"
             ? <WorkerResults worker={worker} canAct={canAct} onChanged={onChanged} />
-            : <HandoffsPanel worker={worker} workerIds={workerIds} requestId={requestId} />}
+            : fold === "usage"
+              ? <UsageFold workerId={worker.id} />
+              : <HandoffsPanel worker={worker} workerIds={workerIds} requestId={requestId} />}
     </>
   );
 }

@@ -41,6 +41,13 @@ export const TESTID = {
     openConfirmTyped: "kit-open-confirm-typed",
     lastEvent: "kit-last-event",
   },
+  /** learn-08: the page frame's bands. `pageFrame.header` is the 52/48 px title row, `.toolbar` the 42 px controls row
+   * (absent when a page passes none), `.notice` the one-line notice (absent when a page passes none). */
+  pageFrame: {
+    header: "page-frame-header",
+    toolbar: "page-frame-toolbar",
+    notice: "page-frame-notice",
+  },
   /** Ticket 07: the Workbench. Panes carry `data-key`, `data-backend`, `data-live` beside the testid. */
   workbench: {
     screen: "workbench-screen",
@@ -81,6 +88,22 @@ export const TESTID = {
     chatImage: "workbench-chat-image",
     chatLightbox: "workbench-chat-lightbox",
     chatInput: "workbench-chat-input",
+    /** learn-01: the mode chip at the chat view's field (Shell / Agent / Key), with `data-mode`. */
+    sendMode: "workbench-send-mode",
+    /** learn-03: the "Jump to latest / N new lines" pill above the chat view's composer, while detached. */
+    jumpLatest: "workbench-jump-latest",
+    /** learn-04: a folded turn's summary row under Collapse turns (with `aria-expanded`); the ticket's `chat.turnSummary`. */
+    turnSummary: "workbench-turn-summary",
+    /** learn-05: the outline rail (desktop, ≥ 3 prompts), its list of prompts, and a tick (with `data-index`); the ticket's `chat.outline*`. */
+    outline: "workbench-chat-outline",
+    outlineList: "workbench-chat-outline-list",
+    outlineTick: "workbench-chat-outline-tick",
+    /** learn-05: the chat's find bar and its controls; the ticket's `chat.find*`. */
+    chatFind: "workbench-chat-find",
+    chatFindInput: "workbench-chat-find-input",
+    chatFindCount: "workbench-chat-find-count",
+    chatFindPrev: "workbench-chat-find-prev",
+    chatFindNext: "workbench-chat-find-next",
     chatSend: "workbench-chat-send",
     inlineInput: "workbench-inline-input",
     inlineSend: "workbench-inline-send",
@@ -102,13 +125,16 @@ export const TESTID = {
     /** learn-06: the earlier-pages control at the top of the chat transcript (button, or the same row busy while loading) and its end line. */
     chatLoadEarlier: "workbench-chat-load-earlier",
     chatNoEarlier: "workbench-chat-no-earlier",
-    /** VS Code-style right dock + header tool toggles. */
+    /** VS Code-style right dock + header tool toggles. The tabs carry `data-count` (learn-08: the badge's number, "" at 0). */
     rightPanel: "workbench-right-panel",
-    rightTabAgent: "workbench-right-tab-agent",
-    rightTabFiles: "workbench-right-tab-files",
-    rightTabGit: "workbench-right-tab-git",
     headerGit: "workbench-header-git",
     headerFiles: "workbench-header-files",
+  },
+  /** learn-08: the right bar's tabs and their counts (a tab shows no badge when it has no count). */
+  rightbar: {
+    tabAgent: "rightbar-tab-agent",
+    tabFiles: "rightbar-tab-files",
+    tabGit: "rightbar-tab-git",
   },
   /** Ticket 06: the Machines screen. Rows carry `data-kind`, `data-health` and `data-key` beside the testid. */
   machines: {
@@ -118,6 +144,8 @@ export const TESTID = {
     statSaved: "machines-stat-saved",
     statUnreachable: "machines-stat-unreachable",
     search: "machines-search",
+    /** learn-08: the sort control in the page frame's toolbar (a menu of orders). */
+    sort: "machines-sort",
     table: "machines-table",
     row: "machines-row",
     rowName: "machines-row-name",
@@ -153,6 +181,7 @@ export const TESTID = {
     connection: "machines-connection",
     connectionError: "machines-connection-error",
     bridgeUrl: "machines-bridge-url",
+    bridgeToken: "machines-bridge-token",
     bridgeConnect: "machines-bridge-connect",
     gateUrl: "machines-gate-url",
     ownerToken: "machines-owner-token",
@@ -398,9 +427,25 @@ export const TESTID = {
     screen: "settings-screen",
     chatDefault: "settings-chat-default",
     desktopKeyBar: "settings-desktop-key-bar",
+    /** learn-01: Settings › Terminal › Send shortcut (Enter / Ctrl+Enter). */
+    sendShortcut: "settings-send-shortcut",
     wakeLock: "settings-wake-lock",
     kbChange: "settings-kb-change",
     kbReset: "settings-kb-reset",
+    /** learn-04: the Appearance "Chat display" segmented row (Full / Collapse tool calls / Collapse turns); the ticket's `chat.displayLevel`. */
+    displayLevel: "settings-chat-display",
+    /** learn-09: one row of the search results (`data-setting-id`), every `SettingRow` (`data-setting-id`), and the row while the deep link has it lit. */
+    result: "settings-result",
+    row: "settings-row",
+    highlight: "settings-highlight",
+    /** learn-10: a machine's row in Settings › Machines (`data-machine-id`, `data-state`), its page, and the page's parts. */
+    machineRow: "settings-machine-row",
+    machinePage: "settings-machine-page",
+    machineConnection: "settings-machine-connection",
+    machineAttempts: "settings-machine-attempts",
+    machineMuteAlerts: "settings-machine-mute-alerts",
+    /** learn-10: the reserved one-line box under every `SettingRow`'s label, in one of four states (`data-status`). */
+    rowHint: "settings-row-hint",
   },
   // Ticket 11: shell chrome and the Explorer. Append-only.
   shell: {
@@ -418,6 +463,7 @@ export const TESTID = {
     newOpen: "shell-new-open",
     newDialog: "shell-new",
     newSubmit: "shell-new-submit",
+    newRefusal: "shell-new-refusal",
     tipsOpen: "shell-tips-open",
     tips: "shell-tips",
     away: "shell-away",
@@ -435,6 +481,7 @@ export const TESTID = {
     needsYou: "shell-needs-you",
     needsYouRow: "shell-needs-you-row",
     needsYouBlock: "shell-needs-you-block",
+    needsFinished: "shell-needs-finished",
     footer: "shell-sidebar-footer",
     machinesList: "shell-machines-list",
     machineRow: "shell-machine-row",
@@ -479,6 +526,8 @@ export const TESTID = {
     actionClose: "explorer-action-close",
     rowMenu: "explorer-row-menu",
     filter: "explorer-filter",
+    /** learn-10: "Machine settings" in a machine's row menu: the way to the machine's page from the tree. */
+    actionMachineSettings: "explorer-action-machine-settings",
   },
   catalog: {
     screen: "catalog-screen",
@@ -530,13 +579,29 @@ export const TESTID = {
     subPhase: "agents-sub-phase",
     subOutcome: "agents-sub-outcome",
     subVerdict: "agents-sub-verdict",
+    /** learn-usage 03: the failed request's class word and its one ticking reset span (03-spec §5). */
+    subRequest: "agents-sub-request",
+    requestReset: "agents-sub-request-reset",
     subAction: "agents-sub-action",
     evidence: "agents-evidence",
     evidenceState: "agents-evidence-state",
     evidenceReport: "agents-evidence-report",
     evidenceSuites: "agents-evidence-suites",
-    evidenceMetrics: "agents-evidence-metrics",
     evidenceCopy: "agents-evidence-copy",
+    /** learn-usage 02: the Evidence fold's Usage block (03-spec §4). */
+    usage: "agents-usage",
+    usageFigures: "agents-usage-figures",
+    usageCost: "agents-usage-cost",
+    usageContext: "agents-usage-context",
+    usageDuration: "agents-usage-duration",
+    usageParts: "agents-usage-parts",
+    usageFacts: "agents-usage-facts",
+    usageState: "agents-usage-state",
+    usageFreshness: "agents-usage-freshness",
+    /** learn-usage 05: the worker's Usage fold — the fold, the sum line and the model rows (03-spec §10). */
+    usageFold: "agents-usage-fold",
+    usageSum: "agents-usage-sum",
+    usageModels: "agents-usage-models",
     diffOpen: "agents-diff-open",
     diff: "agents-diff",
     diffState: "agents-diff-state",
@@ -566,6 +631,8 @@ export const TESTID = {
     timeline: "agents-timeline",
     timelineRow: "agents-timeline-row",
     timelineMore: "agents-timeline-more",
+    /** learn-usage 04: the Timeline fold's context line — Context and Cost figures from the trace's usage (03-spec §6). */
+    timelineContext: "agents-timeline-context",
     subRead: "agents-sub-read",
     reviewDetail: "agents-review-detail",
     /** Ticket 21: agent control from the web — results, verdict, verify, diff/log, recall, delegate (`forget`/`retire` stay parent-Pi-only). */
@@ -580,9 +647,19 @@ export const TESTID = {
     laneFilter: "agents-lane-filter",
     doneCard: "agents-done-card",
     doneRow: "agents-done-row",
+    /** learn-07: the finished lane on Needs you. */
+    finishedSection: "agents-finished-section",
+    finishedHeader: "agents-finished-header",
+    finishedCard: "agents-finished-card",
+    finishedLine: "agents-finished-line",
   },
   /** Ticket 12: the rename dialog (a pane from the pane menu; a pane, tab or space from the Explorer's row actions). */
-  rename: {
+  attention: {
+    muteMachine: "attention-mute-machine",
+    muteSpace: "attention-mute-space",
+    finishedDot: "attention-finished-dot",
+  },
+rename: {
     dialog: "rename-dialog",
     field: "rename-field",
     save: "rename-save",

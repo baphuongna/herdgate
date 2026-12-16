@@ -7,7 +7,6 @@
  * Keyboard: the touch key row (reorder, remove, add) and every shortcut grouped by where it works.
  * Quick replies: the templates offered when an agent asks (add, move, remove, reset), capped by `QUICK_REPLY_LIMIT`.
  */
-import { Badge } from "@tavrix/components/badge";
 import { Button } from "@tavrix/components/button";
 import { Kbd } from "@tavrix/components/kbd";
 import { Select } from "@tavrix/components/select";
@@ -15,8 +14,8 @@ import { TextField } from "@tavrix/components/text-field";
 import { useEffect, useState } from "react";
 import { TESTID } from "../../../scripts/testids.ts";
 import { ConfirmGate, toast } from "@/components/kit";
-import { hostLabelOf, useHosts, useHostState } from "@/lib/client/hosts";
-import type { HostSession } from "@/lib/client/hosts";
+import { hostLabelOf, useHosts } from "@/lib/client/hosts";
+import { MachineSettingsSection } from "@/ui/settings/machine/machine-section.tsx";
 import {
   chordFromEvent,
   chordText,
@@ -39,17 +38,6 @@ import { useT } from "@/lib/i18n";
 import { countCached, usePrefsVersion, useSaved } from "@/ui/settings/shared";
 import { Group, PrefSwitch, SettingBlockRow } from "./settings-ui.tsx";
 
-function HostRow({ host }: { host: HostSession }) {
-  const { t } = useT();
-  const state = useHostState(host);
-  return (
-    <li data-testid={TESTID.settings.machines} data-key={host.id} data-kind={host.kind} data-health={state.status} className="flex items-center gap-2 px-4 py-2.5 text-sm">
-      <span className="min-w-0 flex-1 truncate font-medium text-(--aui-ink)">{hostLabelOf(host)}</span>
-      <Badge>{state.status === "online" ? t("set4.machines.connected") : t(`set4.about.${state.status === "connecting" || state.status === "reconnecting" ? state.status : "offline"}` as "set4.about.offline")}</Badge>
-    </li>
-  );
-}
-
 export function MachinesSection() {
   const { t } = useT();
   const saved = useSaved();
@@ -60,11 +48,10 @@ export function MachinesSection() {
   const current = getPref<string>(SETTINGS_KEYS.defaultMachine, "");
   return (
     <div className="flex flex-col gap-5">
-      <Group title={t("set4.machines.list")} hint={t("set4.machines.listHint")}>
-        <ul className="divide-y divide-(--aui-border)">{fleet.hosts.map((host) => <HostRow key={host.id} host={host} />)}</ul>
-      </Group>
+      {/* learn-10: the rows open one machine's page; the fleet list, its chevrons and that page live in `ui/settings/machine`. */}
+      <MachineSettingsSection />
       <Group title={t("set4.machines.connection")}>
-        <SettingBlockRow>
+        <SettingBlockRow settingId="machines.default">
           <Select
             label={t("set4.machines.default")}
             hint={t("set4.machines.defaultHint")}
@@ -73,7 +60,7 @@ export function MachinesSection() {
             onChange={(value) => { setPref(SETTINGS_KEYS.defaultMachine, value); saved("set4.machines.default"); }}
           />
         </SettingBlockRow>
-        <PrefSwitch prefKey={SETTINGS_KEYS.autoReconnect} fallback label={t("set4.machines.reconnect")} hint={t("set4.machines.reconnectHint")} what="set4.machines.reconnect" />
+        <PrefSwitch prefKey={SETTINGS_KEYS.autoReconnect} fallback label={t("set4.machines.reconnect")} hint={t("set4.machines.reconnectHint")} what="set4.machines.reconnect" settingId="machines.autoReconnect" />
       </Group>
       <Group title={t("set4.machines.cache")} hint={t("set4.machines.cacheHint", { n: cached })}>
         <SettingBlockRow>
@@ -100,7 +87,7 @@ function KeyRowGroup() {
   const write = (next: string[]): void => { setPref(KEY_BAR_PREF, next); saved("set4.keys.row"); };
   const free = Object.keys(KEY_SPECS).filter((label) => !row.includes(label));
   return (
-    <Group title={t("set4.keys.row")} hint={t("set4.keys.rowHint")}>
+    <Group title={t("set4.keys.row")} hint={t("set4.keys.rowHint")} settingId="shortcuts.keyBar">
       <SettingBlockRow>
         <ul className="flex flex-wrap gap-2">
           {row.map((label, index) => (
@@ -215,7 +202,7 @@ function ShortcutGroup({
 }) {
   const { t } = useT();
   return (
-    <Group title={t(group.labelKey)}>
+    <Group title={t(group.labelKey)} settingId={`shortcuts.${group.id}`}>
       <ul className="divide-y divide-(--aui-border)">
         {SHORTCUTS.filter((shortcut) => group.where.includes(shortcut.where)).map((shortcut) => {
           const keys = shortcutKeys(shortcut, bindings);
@@ -273,7 +260,7 @@ export function RepliesSection() {
   const full = replies.length >= QUICK_REPLY_LIMIT;
   return (
     <div className="flex flex-col gap-5">
-      <Group title={t("set4.replies.label")} hint={t("set4.replies.hint", { n: QUICK_REPLY_LIMIT })}>
+      <Group title={t("set4.replies.label")} hint={t("set4.replies.hint", { n: QUICK_REPLY_LIMIT })} settingId="replies.list">
         <ul className="divide-y divide-(--aui-border)">
           {replies.map((reply, index) => (
             <li key={reply} className="flex items-center gap-2 px-4 py-2 text-sm">

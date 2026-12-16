@@ -7,9 +7,11 @@ import { afterLayerClosed } from "@/components/shell/after-layer";
 import { toast, type TreeNaming } from "@/components/kit";
 import type { MachineNode } from "@/lib/client/explorer-model";
 import { paneLink } from "@/lib/client/back-layers";
+import { attention } from "@/lib/client/attention-store";
 import { hosts } from "@/lib/client/hosts";
 import { useT } from "@/lib/i18n";
 import { machineShortLabel } from "@/ui/explorer/labels";
+import { useAttention } from "@/ui/attention/useAttention";
 import type { LiveSource, MachineSources } from "@/ui/explorer/useMachineSources";
 import { buildActions, movePane, moveTargetLabel, paneTitle, resolveTarget, type CloseRequest } from "./explorer-actions";
 import { type Arranged, type MoveTarget, moveTargets } from "./explorer-arrange";
@@ -80,6 +82,15 @@ export interface RowActionsState {
 
 export function useRowActions({ sources, prefs, arranged, naming, openPane }: RowActionsInput): RowActionsState {
   const { t } = useT();
+  // learn-07: the mute lists live in the attention store; both trees' row menus offer them.
+  const attentionSnapshot = useAttention();
+  const store = attention();
+  const attentionDeps = useMemo(() => ({
+    mutedMachines: attentionSnapshot.mutedMachines,
+    mutedSpaces: attentionSnapshot.mutedSpaces,
+    toggleMachine: (machineId: string, on: boolean) => store.toggleMachine(machineId, on),
+    toggleSpace: (spaceId: string, on: boolean) => store.toggleSpace(spaceId, on),
+  }), [attentionSnapshot.mutedMachines, attentionSnapshot.mutedSpaces, store]);
   const [actionsFor, openFor] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<RenameRequest | null>(null);
   const [closing, setClosing] = useState<CloseRequest | null>(null);
@@ -93,7 +104,7 @@ export function useRowActions({ sources, prefs, arranged, naming, openPane }: Ro
 
   return {
     actionsFor, openFor, close, title, targets,
-    actions: buildActions({ t, target, live, prefs, arranged, openPane, close, requestRename: setRenaming, requestClose: setClosing, paneName: (key) => paneTitle(target.machine, key, naming) }),
+    actions: buildActions({ t, target, live, prefs, arranged, openPane, close, requestRename: setRenaming, requestClose: setClosing, paneName: (key) => paneTitle(target.machine, key, naming), attention: attentionDeps }),
     targetLabel: (to) => moveTargetLabel(t, to),
     onMove: (to) => { close(); movePane(live, target.pane, to, t); },
     renaming,

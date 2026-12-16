@@ -256,3 +256,18 @@ export function hostOptions(hosts: readonly HostChoice[], words: Readonly<Record
 export function intentMatches(typed: string, intent: string): boolean {
   return intent.length > 0 && typed.trim() === intent;
 }
+
+// ---- Page frame bands -----------------------------------------------------------------------------------------
+
+/** The bands of a page frame, top to bottom. Only `header` and `body` always render. */
+export type PageFrameBand = "header" | "toolbar" | "notice" | "body";
+
+export const PAGE_FRAME_BANDS: readonly PageFrameBand[] = ["header", "toolbar", "notice", "body"];
+
+/**
+ * Which bands a frame renders, in order: a page with no toolbar (or no notice) has no such band at all, rather than
+ * an empty row keeping its height. `PageFrame` draws exactly this list, so the rule is testable without a DOM.
+ */
+export function pageFrameBands(has: { toolbar: boolean; notice: boolean }): PageFrameBand[] {
+  return PAGE_FRAME_BANDS.filter((band) => (band === "toolbar" ? has.toolbar : band === "notice" ? has.notice : true));
+}

@@ -215,7 +215,13 @@ test("after login the same machine, terminal and document operations reach the c
     client = await connect();
     assert.equal((await send({ t: "hello" })).scope, "act");
     const start = fake.rpcCalls.length;
-    for (const method of names) {
+    for (const [index, method] of names.entries()) {
+      // A socket may burst RATE_BURST (120) frames; past that the bridge drops it as "rate". The tui list alone is
+      // over 120 methods, so a fresh socket every 100 keeps the walk under the budget however fast it runs.
+      if (index > 0 && index % 100 === 0) {
+        client = await connect();
+        assert.equal((await send({ t: "hello" })).scope, "act");
+      }
       assert.deepEqual((await rpc(method, method, {}, backend)).payload,
         { hv: 1, kind: "rpc.result", id: method, ok: true, result: null }, `${backend}:${method} reaches the shared core`);
     }

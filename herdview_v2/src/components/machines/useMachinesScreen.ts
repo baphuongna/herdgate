@@ -13,7 +13,7 @@ import { hostsConnected } from "@/lib/client/fleet-counts";
 import { type HostSession, useHost, useSession } from "@/lib/client/hosts";
 import { herdrMachineState } from "@/lib/client/machine-directories";
 import { hostKey } from "@/lib/client/machines";
-import { type MachineTableRow, machineTableRows, rowHealth } from "@/lib/client/machines-table";
+import { type MachineSort, type MachineTableRow, machineTableRows, rowHealth, sortMachineRows } from "@/lib/client/machines-table";
 import { machineStateWord, parseMachine, type HcMachineView } from "@/lib/client/s6-machines-rpc";
 import { useT } from "@/lib/i18n";
 import type { HerdrMachine } from "@/lib/protocol/herdr-machines";
@@ -131,6 +131,7 @@ export function useMachinesScreen() {
   const herdr = useHerdrMachines(activeHost, state);
 
   const [filter, setFilter] = useState<MachineFilter>("all");
+  const [sort, setSort] = useState<MachineSort>("source");
   const [sourceFilter, setSourceFilter] = useState<MachineSourceFilter>("all");
   const [query, setQuery] = useState("");
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
@@ -207,6 +208,12 @@ export function useMachinesScreen() {
     });
   }, [allItems, filter, sourceFilter, needle, t]);
 
+  // `source` keeps today's order (hosts, then fleet machines, then SSH); the menu offers name and state.
+  const sortedItems = useMemo(
+    () => sortMachineRows(shownItems, sort, (item) => (item.kind === "host" ? rowName(item.row, t) : item.kind === "hc" ? item.machine.name : item.machine.label), itemOnline),
+    [shownItems, sort, t],
+  );
+
   const selectedItem = useMemo<UnifiedMachineItem | null>(() => {
     if (selectedKey !== null) {
       const hit = allItems.find((item) => item.key === selectedKey);
@@ -239,6 +246,8 @@ export function useMachinesScreen() {
     hasMultipleSources,
     query,
     setQuery,
+    sort,
+    setSort,
     selectedKey,
     setSelectedKey,
     selectedItem,
@@ -246,7 +255,7 @@ export function useMachinesScreen() {
     pairing,
     setPairing,
     allItems,
-    shownItems,
+    shownItems: sortedItems,
     failedGates,
     reloadAll,
     stats: machineStats(rawHostRows, allItems, roster),

@@ -14,6 +14,11 @@ import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 
 import { TESTID } from "../../../scripts/testids.ts";
 import { updateNow, useUpdateState } from "@/app/providers/UpdateProvider";
 import { useBoardRows, type BoardEntry } from "@/components/agents/useBoardRows";
+import { finishedCount, isMuted, paneIdOf, reasonFor, type AttentionSnapshot } from "@/lib/client/attention-store";
+import type { AttentionReason } from "@/lib/client/attention";
+import { AttentionRail } from "@/ui/attention/AttentionRail";
+import { FinishedHeader } from "@/ui/attention/FinishedHeader";
+import { useAttention } from "@/ui/attention/useAttention";
 import { RowActions } from "@/components/explorer/RowActions";
 import { useOpenPane, useRowActions, useRowFocus } from "@/components/explorer/useExplorerActions";
 import { useExplorerPrefs } from "@/components/explorer/useExplorerPrefs";
@@ -170,6 +175,9 @@ interface PaneRowProps {
   readonly onRowMenu: (rowId: string) => void;
   /** Ticket 07: the team member this pane runs, if any — its role nests the row and its last label is a chip. */
   readonly member?: TeamMember | null;
+  /** learn-07: the pane's attention reason and whether its machine or space is muted. */
+  readonly reason: AttentionReason | null;
+  readonly muted: boolean;
 }
 
 /** A team member's second line: its last turn's label as code parsed it, then its task and what it waits on. */
@@ -184,7 +192,7 @@ function MemberSub({ member }: { readonly member: TeamMember }) {
   );
 }
 
-function PaneTreeRow({ rowId, leaf, host, space, lone, paneIndex, active, sinceMs, now, phone, indent, branchOf, onOpenPane, onRowMenu, member = null }: PaneRowProps) {
+function PaneTreeRow({ rowId, leaf, host, space, lone, paneIndex, active, sinceMs, now, phone, indent, branchOf, onOpenPane, onRowMenu, reason, muted, member = null }: PaneRowProps) {
   const { t } = useT();
   const state = host.getState();
   const terminal = state.terminals.find((item) => item.key === leaf.key);
@@ -221,6 +229,7 @@ function PaneTreeRow({ rowId, leaf, host, space, lone, paneIndex, active, sinceM
         className={`flex min-w-0 flex-1 items-center gap-2 ${pad} py-1 text-left`}
       >
         <AgentMark tone={tone} seed={entry?.program ?? (leaf.state ? leaf.label : null)} />
+        <AttentionRail finished={reason === "finished"} muted={muted} />
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="flex min-w-0 items-center gap-2">
             <span
@@ -268,6 +277,7 @@ interface MachineBranchProps {
   readonly onOpenMachines: () => void;
   readonly onRowMenu: (rowId: string) => void;
   readonly filterQuery: string;
+  readonly attention: AttentionSnapshot;
 }
 
 /** "1 working · 2 waiting" for a set of panes; empty when nothing runs or waits. */
@@ -366,26 +376,31 @@ function MachineChildren(props: MachineBranchProps & { host: HostSession }) {
     const hay = [leaf.label, spaceLabel, term?.cwd, meta?.foregroundCwd, meta?.agentName, node.name, teamMember?.name, teamMember?.team, teamMember?.lastLabel].filter(Boolean).join(" ").toLowerCase();
     return hay.includes(needle);
   };
-  const rowOf = (leaf: PaneLeaf, space: string | null, lone: boolean, paneIndex: number, rowId = treeId.pane(node.id, leaf.key)) => (
-    <PaneTreeRow
-      key={leaf.key}
-      rowId={rowId}
-      leaf={leaf}
-      host={host}
-      space={space}
-      lone={lone}
-      paneIndex={paneIndex}
-      active={host.id === activeHostId && leaf.key === selectedPaneKey}
-      sinceMs={sinceByHostPane.get(`${host.id}:${leaf.key}`)}
-      now={now}
-      phone={phone}
-      indent={lone || space === null ? "host" : "space"}
-      branchOf={branchOf}
-      onOpenPane={onOpenPane}
-      onRowMenu={onRowMenu}
-      member={members.get(leaf.key) ?? null}
-    />
-  );
+  const rowOf = (leaf: PaneLeaf, space: string | null, lone: boolean, paneIndex: number, rowId = treeId.pane(node.id, leaf.key)) => {
+    const pane = props.attention.panes.get(paneIdOf(host.id, leaf.key));
+    return (
+      <PaneTreeRow
+        key={leaf.key}
+        rowId={rowId}
+        leaf={leaf}
+        host={host}
+        space={space}
+        lone={lone}
+        paneIndex={paneIndex}
+        active={host.id === activeHostId && leaf.key === selectedPaneKey}
+        sinceMs={sinceByHostPane.get(`${host.id}:${leaf.key}`)}
+        now={now}
+        phone={phone}
+        indent={lone || space === null ? "host" : "space"}
+        branchOf={branchOf}
+        onOpenPane={onOpenPane}
+        onRowMenu={onRowMenu}
+        reason={reasonFor(props.attention, host.id, leaf.key)}
+        muted={pane ? isMuted(props.attention, pane) : false}
+        member={members.get(leaf.key) ?? null}
+      />
+    );
+  };
   const spaces = needle
     ? node.spaces.map((space) => ({ ...space, panes: space.panes.filter((leaf) => leafMatches(leaf, space.label)) })).filter((space) => space.panes.length > 0 || space.label.toLowerCase().includes(needle))
     : node.spaces;
@@ -483,6 +498,7 @@ export function ShellSidebarContent({ onNavigate }: { readonly onNavigate?: () =
   const phone = usePhone();
   const fleet = useHosts();
   const board = useBoardRows();
+  const attention = useAttention();
   const sources = useMachineSources();
   const prefs = useExplorerPrefs();
   const tree = useExplorerTree(sources, prefs);
@@ -529,6 +545,7 @@ export function ShellSidebarContent({ onNavigate }: { readonly onNavigate?: () =
     <div data-testid={TESTID.explorer.panel} className="flex flex-col gap-1">
       <div data-testid={TESTID.shell.sidebar} className="flex flex-col gap-1">
         {!emptyFleet ? <NeedsYouSection waiting={waiting} now={now} onOpenPane={openPane} onOpenAgents={openAgents} /> : null}
+        {!emptyFleet ? <FinishedHeader count={finishedCount(attention)} onOpenAgents={openAgents} /> : null}
         <section className="flex flex-col gap-0.5" aria-label={t("view.machines")}>
           <div className="flex items-center justify-between gap-1">
             <button
@@ -596,6 +613,7 @@ export function ShellSidebarContent({ onNavigate }: { readonly onNavigate?: () =
                     onOpenMachines={openMachines}
                     onRowMenu={rows.openFor}
                     filterQuery={filterQuery}
+                    attention={attention}
                   />
                 ))}
               </div>

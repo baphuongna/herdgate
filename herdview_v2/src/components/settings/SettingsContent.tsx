@@ -1,13 +1,16 @@
 "use client";
 
 /*
- * Settings content, in two shapes (kit-first ticket 05 on sketches/a-set.jpg, re-cut by ticket 17):
+ * Settings content, in two shapes (kit-first ticket 05 on sketches/a-set.jpg, re-cut by ticket 17; a search names a row
+ * since learn-09):
  *
- *   - `page` (the `/settings` page): one long scroll, every section in turn under its own heading, as the
- *     sketch shows. A search finds a setting by its section's words; the left index (desktop) or the chip row
- *     (phone) jumps to a section and follows the scroll. Nothing is a click away that can simply be on the page.
- *   - `layer` (the `#settings/<section>` dialog): one section at a time, so every legacy deep link and the
- *     command palette still land on the one thing they named; a search narrows the menu.
+ *   - `page` (the `/settings` page): one long scroll, every section in turn under its own heading. A search finds rows,
+ *     not sections: while the field holds a query the results replace the sections entirely, Enter opens the first, and a
+ *     pick lands on the row with the focus in its control. A query that names no row says "0 settings" over an empty
+ *     page, which is the honest answer — the index is still one clear of the field away.
+ *   - `layer` (the `#settings/<section>` dialog): one section at a time, so every legacy deep link and the command
+ *     palette still land on the one thing they named; a search narrows the menu, and a `?setting=` link lands on its row
+ *     (the parent owns that reveal, because it owns the scroller the row sits in).
  *
  * Order: General, Terminal, Keys, Alerts, Machines & pairing, Quick replies, Data, About.
  */
@@ -16,11 +19,15 @@ import { useEffect, useMemo, useState, type ComponentType } from "react";
 import { TESTID } from "../../../scripts/testids.ts";
 import { matchSections, SECTION_META, type SettingsSection } from "@/lib/client/back-layers";
 import { useT, type MessageKey } from "@/lib/i18n";
+import { SettingResults } from "@/ui/settings/results";
+import { useSettingSearch } from "@/ui/settings/search";
+import type { SettingRevealRequest } from "@/ui/settings/reveal";
+import { MachineRouteProvider } from "@/ui/settings/machine/machine-route.tsx";
 import { AppearanceSection } from "./AppearanceSection.tsx";
 import { AboutSection, DataSection } from "./DataAboutSections.tsx";
 import { MachinesSection, RepliesSection, ShortcutsSection } from "./MachinesKeysRepliesSections.tsx";
 import { AlertsSection, TerminalSection } from "./TerminalAlertsSections.tsx";
-import { SectionHeading } from "./settings-ui.tsx";
+import { SectionHeading, SectionShape } from "./settings-ui.tsx";
 
 export const SECTIONS: Readonly<Record<SettingsSection, ComponentType>> = {
   appearance: AppearanceSection,
@@ -59,19 +66,25 @@ interface SettingsContentProps {
   readonly query: string;
   readonly onQuery: (query: string) => void;
   readonly onChoose: (section: SettingsSection) => void;
+  /** A row the reader picked; the page owns where it lands (learn-09). */
+  readonly onTarget: (target: SettingRevealRequest | null) => void;
+  /** The machine whose page is open (learn-10), and the write that opens or leaves one. */
+  readonly machine?: string | null;
+  readonly onMachine?: (id: string | null) => void;
   readonly mode?: "page" | "layer";
 }
 
-export function SettingsContent({ section, query, onQuery, onChoose, mode = "layer" }: SettingsContentProps) {
+export function SettingsContent({ section, query, onQuery, onChoose, onTarget, machine = null, onMachine, mode = "layer" }: SettingsContentProps) {
   const { t } = useT();
   const matches = useMemo(() => matchSections(query), [query]);
   const ordered = SKETCH_ORDER.filter((id) => matches.includes(id));
   const labelOf = (id: SettingsSection) => t(SKETCH_LABEL[id] ?? metaOf(id).label);
+  // The machine page's own route: the section that draws it reads this, and its two links to other sections go through
+  // `onChoose`, so a page is never a dead end on one panel and a jump on another.
+  const route = useMemo(() => ({ machine, open: (id: string | null) => onMachine?.(id), goTo: onChoose }), [machine, onMachine, onChoose]);
 
-  if (mode === "page") {
-    return <SettingsPage ordered={ordered} query={query} onQuery={onQuery} labelOf={labelOf} />;
-  }
-  return <SettingsSheet section={section} ordered={ordered} query={query} onQuery={onQuery} onChoose={onChoose} labelOf={labelOf} />;
+  if (mode === "page") return <MachineRouteProvider value={route}><SettingsPage ordered={ordered} query={query} onQuery={onQuery} onTarget={onTarget} labelOf={labelOf} /></MachineRouteProvider>;
+  return <MachineRouteProvider value={route}><SettingsSheet section={section} ordered={ordered} query={query} onQuery={onQuery} onChoose={onChoose} labelOf={labelOf} /></MachineRouteProvider>;
 }
 
 /* ---------- the one long page ---------- */
@@ -80,11 +93,13 @@ interface PageProps {
   readonly ordered: readonly SettingsSection[];
   readonly query: string;
   readonly onQuery: (query: string) => void;
+  readonly onTarget: (target: SettingRevealRequest | null) => void;
   readonly labelOf: (id: SettingsSection) => string;
 }
 
-function SettingsPage({ ordered, query, onQuery, labelOf }: PageProps) {
+function SettingsPage({ ordered, query, onQuery, onTarget, labelOf }: PageProps) {
   const { t } = useT();
+  const { rows, searching, summaryOf, pick, onFieldKey } = useSettingSearch({ query, onQuery, onTarget });
   // The section the reader is in, for the index and the chips; follows the scroll (see `followScroll`).
   const [current, setCurrent] = useState<SettingsSection | null>(null);
   // Which heading the reader asked for: the scroll goes there once, then the observer takes over again.
@@ -132,15 +147,14 @@ function SettingsPage({ ordered, query, onQuery, labelOf }: PageProps) {
           data-testid={TESTID.settings.search}
           className="w-full md:w-64 md:shrink-0"
           onChange={(event) => onQuery(event.currentTarget.value)}
+          onKeyDown={onFieldKey}
         />
       </div>
 
-      {ordered.length === 0 ? (
-        <p role="status" className="text-(length:--aui-text-13) text-(--aui-text)">
-          {t("settings.noMatch", { q: query })}
-        </p>
-      ) : null}
+      {searching ? <SettingResults query={query} rows={rows} sectionLabel={labelOf} summaryOf={summaryOf} onPick={pick} /> : null}
 
+      {/* L6: a query is a mode of the same page — the sections leave while it is non-blank, and come back with the field. */}
+      {searching ? null : (
       <div className="grid gap-6 lg:grid-cols-[12rem_minmax(0,1fr)]">
         {/* Desktop: an index that stays in view while the page scrolls. */}
         <nav aria-label={t("settings.index")} data-testid={TESTID.settings.nav} className="hidden lg:block">
@@ -197,13 +211,14 @@ function SettingsPage({ ordered, query, onQuery, labelOf }: PageProps) {
             const meta = metaOf(id);
             return (
               <section key={id} data-section-body={id} className="flex flex-col gap-4 pb-8 [&+section]:border-t [&+section]:border-(--aui-border) [&+section]:pt-8">
-                <SectionHeading id={id} title={labelOf(id)} desc={t(meta.desc)} />
-                <Body />
+                <SectionHeading id={id} title={labelOf(id)} info={t(meta.desc)} />
+                <SectionShape shape="page"><Body /></SectionShape>
               </section>
             );
           })}
         </div>
       </div>
+      )}
     </div>
   );
 }
@@ -264,9 +279,9 @@ function SettingsSheet({ section, ordered, query, onQuery, onChoose, labelOf }: 
         </ul>
       </nav>
       <div className="min-w-0" data-section-body={section}>
-        <SectionHeading id={section} title={labelOf(section)} desc={t(meta.desc)} />
+        <SectionHeading id={section} title={labelOf(section)} info={t(meta.desc)} />
         <div className="mt-4">
-          <Body />
+          <SectionShape shape="layer"><Body /></SectionShape>
         </div>
       </div>
     </div>

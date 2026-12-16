@@ -7,7 +7,8 @@ import { TextField } from "@tavrix/components/text-field";
 import { TESTID } from "../../../scripts/testids.ts";
 import { identityFacts, machineStateWord, NO_FINGERPRINT_NOTE, targetLine, type HcMachineView } from "@/lib/client/s6-machines-rpc";
 import { useT } from "@/lib/i18n";
-import type { Draft, MachineDialogRequest, MachineDialogState } from "./useMachineDialog";
+import type { MachineDraft } from "@/lib/client/machine-dialog-model";
+import type { MachineDialogRequest, MachineDialogState } from "./useMachineDialog";
 
 function IdentityPanel({ added }: { added: HcMachineView }) {
   const { t } = useT();
@@ -25,7 +26,7 @@ function IdentityPanel({ added }: { added: HcMachineView }) {
 function AddForm({ state }: { state: MachineDialogState }) {
   const { t } = useT();
   const { draft, busy, setDraft } = state;
-  const field = (key: keyof Omit<Draft, "temporary">) => ({ value: draft[key], disabled: busy, onChange: (event: { target: { value: string } }) => setDraft({ ...draft, [key]: event.target.value }) });
+  const field = (key: keyof Omit<MachineDraft, "temporary">) => ({ value: draft[key], disabled: busy, onChange: (event: { target: { value: string } }) => setDraft({ ...draft, [key]: event.target.value }) });
   return (
     <>
       <TextField label={t("machines.field.name")} optional placeholder={t("machines.namePlaceholder")} {...field("name")} />
@@ -58,15 +59,15 @@ function RemoveAsk({ machine }: { machine: HcMachineView }) {
   );
 }
 
-function ModeBody({ request, state }: { request: MachineDialogRequest | null; state: MachineDialogState }) {
-  if (state.added) return <IdentityPanel added={state.added} />;
-  if (request?.mode === "add") return <AddForm state={state} />;
-  if (request?.mode === "rename") return <RenameForm machine={request.machine} state={state} />;
-  if (request?.mode === "remove") return <RemoveAsk machine={request.machine} />;
-  return null;
+function ModeBody({ request, state }: { request: MachineDialogRequest; state: MachineDialogState }) {
+  // Ticket 12: the identity panel is part of the add mode's state machine, so a rename or remove never draws it.
+  if (state.phase === "added" && state.added) return <IdentityPanel added={state.added} />;
+  if (request.mode === "add") return <AddForm state={state} />;
+  if (request.mode === "rename") return <RenameForm machine={request.machine} state={state} />;
+  return <RemoveAsk machine={request.machine} />;
 }
 
-export function MachineDialogBody({ request, state }: { request: MachineDialogRequest | null; state: MachineDialogState }) {
+export function MachineDialogBody({ request, state }: { request: MachineDialogRequest; state: MachineDialogState }) {
   return (
     <div className="flex flex-col gap-3 text-sm">
       <ModeBody request={request} state={state} />
@@ -75,18 +76,18 @@ export function MachineDialogBody({ request, state }: { request: MachineDialogRe
   );
 }
 
-export function MachineDialogFooter({ request, state, onClose }: { request: MachineDialogRequest | null; state: MachineDialogState; onClose: () => void }) {
+export function MachineDialogFooter({ request, state, onClose }: { request: MachineDialogRequest; state: MachineDialogState; onClose: () => void }) {
   const { t } = useT();
   const { busy } = state;
-  if (state.added) {
+  if (state.phase === "added") {
     return <Button variant="primary" size="sm" data-testid={TESTID.machines.dialogConfirmIdentity} onClick={onClose}>{t("machines.confirmIdentity")}</Button>;
   }
   return (
     <>
       <Button variant="ghost" size="sm" disabled={busy} onClick={state.dismiss}>{t("common.cancel")}</Button>
-      {request?.mode === "add" && <Button variant="primary" size="sm" loading={busy} data-testid={TESTID.machines.dialogSubmit} onClick={() => void state.submitAdd()}>{t("machines.addMachine")}</Button>}
-      {request?.mode === "rename" && <Button variant="primary" size="sm" loading={busy} data-testid={TESTID.machines.dialogSubmit} onClick={() => void state.submitRename()}>{t("machines.renameMachine")}</Button>}
-      {request?.mode === "remove" && <Button variant="destructive" size="sm" loading={busy} data-testid={TESTID.machines.dialogRemoveConfirm} onClick={() => void state.submitRemove()}>{t("machines.removeMachine")}</Button>}
+      {request.mode === "add" && <Button variant="primary" size="sm" loading={busy} data-testid={TESTID.machines.dialogSubmit} onClick={() => void state.submitAdd()}>{t("machines.addMachine")}</Button>}
+      {request.mode === "rename" && <Button variant="primary" size="sm" loading={busy} data-testid={TESTID.machines.dialogSubmit} onClick={() => void state.submitRename()}>{t("machines.renameMachine")}</Button>}
+      {request.mode === "remove" && <Button variant="destructive" size="sm" loading={busy} data-testid={TESTID.machines.dialogRemoveConfirm} onClick={() => void state.submitRemove()}>{t("machines.removeMachine")}</Button>}
     </>
   );
 }

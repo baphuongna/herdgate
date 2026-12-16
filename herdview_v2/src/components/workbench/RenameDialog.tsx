@@ -8,23 +8,22 @@
  * the backend's own words (`role=alert`), never swallowed. The caller owns one `request` value (the 2f471ce5 rule: the
  * menu that opened the dialog is already gone, and this dialog's own close cannot clear a newer request).
  * Words: i18n only. Nothing in the terminal frame moves: this is a layer over it.
+ *
+ * Ticket 12: the form is `lib/client/rename-dialog-model.ts`, built once per open. This component is the seam: a request
+ * mounts a keyed form, no request renders nothing, so one open's text, error and `busy` never reach the next — the render
+ * phase reseed that used to cover `value`/`error` (and not `busy`) is gone with the instance it patched.
  */
 import { Button } from "@tavrix/components/button";
 import { Dialog } from "@tavrix/components/dialog";
 import { TextField } from "@tavrix/components/text-field";
-import { useRef, useState, type KeyboardEvent } from "react";
+import { useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import { TESTID } from "../../../scripts/testids.ts";
+import { openRenameForm, renameVerdict, type RenameFormModel, type RenameFormRequest } from "@/lib/client/rename-dialog-model";
 import { useT, type MessageKey } from "@/lib/i18n";
 
-export interface RenameRequest {
-  readonly kind: "pane" | "tab" | "space";
-  /** The name drawn now; the field starts on it. */
-  readonly current: string;
-  /** The write. A rejection is shown in the dialog. */
-  submit(label: string): Promise<unknown>;
-}
+export type RenameRequest = RenameFormRequest;
 
-const TITLE: Readonly<Record<RenameRequest["kind"], MessageKey>> = {
+const TITLE: Readonly<Record<RenameFormRequest["kind"], MessageKey>> = {
   pane: "rename.paneTitle",
   tab: "rename.tabTitle",
   space: "rename.spaceTitle",
@@ -33,38 +32,30 @@ const TITLE: Readonly<Record<RenameRequest["kind"], MessageKey>> = {
 const reasonOf = (failure: unknown): string => (failure instanceof Error ? failure.message : String(failure));
 
 export function RenameDialog({ request, onClose }: { request: RenameRequest | null; onClose(): void }) {
+  if (!request) return null;
+  // One instance per request: the kind and the name it renames are the identity of the open.
+  return <RenameForm key={`${request.kind}\u0000${request.current}`} request={request} onClose={onClose} />;
+}
+
+function RenameForm({ request, onClose }: { request: RenameRequest; onClose(): void }) {
   const { t } = useT();
-  const [value, setValue] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const inFlight = useRef(false);
-  const [shownFor, setShownFor] = useState<RenameRequest | null>(null);
+  const [model] = useState<RenameFormModel>(() => openRenameForm(request));
+  const form = useSyncExternalStore(model.subscribe, model.getState, model.getState);
+  const busy = form.busy;
 
-  // Each request starts on its own current name, with no error left over from the last one. Set while rendering (not in
-  // an effect) so the field already holds the name when the dialog focuses it, and the focus can select it.
-  if (shownFor !== request) {
-    setShownFor(request);
-    setValue(request?.current ?? "");
-    setError(null);
-  }
-
-  const dismiss = (): void => { if (!inFlight.current) onClose(); };
+  const dismiss = (): void => { if (busy) return; model.close(); onClose(); };
   const save = async (): Promise<void> => {
-    if (!request || inFlight.current) return;
-    const label = value.trim();
-    if (!label) { setError(t("rename.empty", { name: request.current })); return; }
-    if (label === request.current) { onClose(); return; }
-    inFlight.current = true;
-    setBusy(true);
-    setError(null);
+    if (busy) return;
+    const verdict = renameVerdict(form.value, form.current);
+    if (verdict.kind === "empty") { model.refuseEmpty(); return; }
+    if (verdict.kind === "unchanged") { model.close(); onClose(); return; }
+    if (!model.beginWrite()) return;
     try {
-      await request.submit(label);
+      await request.submit(verdict.label);
+      model.close();
       onClose();
     } catch (failure) {
-      setError(t("rename.refused", { reason: reasonOf(failure) }));
-    } finally {
-      inFlight.current = false;
-      setBusy(false);
+      model.failWrite(reasonOf(failure));
     }
   };
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>): void => {
@@ -75,16 +66,16 @@ export function RenameDialog({ request, onClose }: { request: RenameRequest | nu
 
   return (
     <Dialog
-      open={request !== null}
+      open
       onOpenChange={(next) => { if (!next) dismiss(); }}
-      title={request ? t(TITLE[request.kind]) : ""}
+      title={t(TITLE[form.kind])}
       size="sm"
       aria-busy={busy || undefined}
       closeButton={!busy}
       closeOnBackdrop={!busy}
       closeLabel={t("common.close")}
       data-testid={TESTID.rename.dialog}
-      data-kind={request?.kind}
+      data-kind={form.kind}
       footer={
         <>
           <Button variant="ghost" size="sm" disabled={busy} data-testid={TESTID.rename.cancel} onClick={dismiss}>{t("common.cancel")}</Button>
@@ -95,19 +86,23 @@ export function RenameDialog({ request, onClose }: { request: RenameRequest | nu
       <div className="flex flex-col gap-3 text-sm">
         <TextField
           label={t("rename.field")}
-          hint={request ? t("rename.hint", { name: request.current }) : undefined}
-          value={value}
-          error={error !== null}
+          hint={t("rename.hint", { name: form.current })}
+          value={form.value}
+          error={form.error !== null}
           disabled={busy}
           autoComplete="off"
           spellCheck={false}
           data-autofocus
           data-testid={TESTID.rename.field}
           onFocus={(event) => event.currentTarget.select()}
-          onChange={(event) => { setValue(event.currentTarget.value); if (error) setError(null); }}
+          onChange={(event) => model.setValue(event.currentTarget.value)}
           onKeyDown={onKeyDown}
         />
-        {error && <p role="alert" data-testid={TESTID.rename.error} className="wrap-anywhere text-xs text-(--aui-danger)">{error}</p>}
+        {form.error && (
+          <p role="alert" data-testid={TESTID.rename.error} className="wrap-anywhere text-xs text-(--aui-danger)">
+            {form.error.kind === "empty" ? t("rename.empty", { name: form.current }) : t("rename.refused", { reason: form.error.reason })}
+          </p>
+        )}
       </div>
     </Dialog>
   );

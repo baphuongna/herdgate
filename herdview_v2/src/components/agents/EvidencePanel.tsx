@@ -1,19 +1,20 @@
 "use client";
 
 /*
- * Evidence per request (jobs 5, 6): the report, the verification that was bound to it, the metrics, and the diff proof.
+ * Evidence per request (jobs 5, 6): the report, the verification that was bound to it, the usage block, and the diff proof.
  * Layout borrowed from the base `tool-call-card` (T3: a header with status, then folded details). Hand-built, and why:
  * `tool-call-card` hard-codes English ("Failed", "Show all", "Retry") and draws one JSON call, while a verification has
  * a state machine (verified / partial / failed / mismatch ...) that must read as words, never as colour alone.
  * Built from T2: base badge, button. The state rule is `ui/agents/evidence/evidence-model.ts`, unchanged: this file
- * presents `evidenceOf` and `metricsOf`, it never re-derives "verified".
+ * presents `evidenceOf` and the Usage block (`UsageBlock.tsx`, learn-usage 02); it never re-derives "verified".
  */
 import { Badge } from "@tavrix/components/badge";
 import { Button } from "@tavrix/components/button";
 import { TESTID } from "../../../scripts/testids.ts";
 import { toast } from "@/components/kit";
 import { useT, type MessageKey } from "@/lib/i18n";
-import { evidenceOf, formatCost, metricsOf, type EvidenceKind } from "@/ui/agents/evidence/evidence-model";
+import { evidenceOf, type EvidenceKind } from "@/ui/agents/evidence/evidence-model";
+import { UsageBlock } from "@/ui/agents/evidence/UsageBlock";
 import type { Subagent } from "@/lib/protocol/subagents";
 import { DiffProof } from "./DiffProof.tsx";
 import { useWorkerReport } from "./useWorkerDetail.ts";
@@ -22,11 +23,9 @@ const TONE: Record<EvidenceKind, "neutral" | "success" | "warning" | "danger" | 
   loading: "neutral", progress: "info", truncated: "warning", unverified: "neutral", mismatch: "danger",
   failed: "danger", dry_run: "warning", partial: "warning", verified: "success",
 };
-const UNIT: Record<string, MessageKey> = { turns: "ux.evidence.unit.turns", toolCalls: "ux.evidence.unit.calls", toolErrors: "ux.evidence.unit.calls", compactions: "ux.evidence.unit.times" };
 
 type State = ReturnType<typeof evidenceOf>;
 type Report = NonNullable<Parameters<typeof evidenceOf>[0]["report"]>;
-type Metrics = ReturnType<typeof metricsOf>;
 type Verification = NonNullable<State["verification"]>;
 
 const NO_VALUE = "—";
@@ -108,43 +107,11 @@ function SuiteFindings({ state }: { state: State }) {
   );
 }
 
-function MetricsTable({ rows }: { rows: Extract<Metrics, { rows: unknown }>["rows"] }) {
-  const { t } = useT();
-  return (
-    <table className="w-full border-collapse text-xs">
-      <thead><tr><th className="text-left font-normal text-(--aui-muted)">{t("ux.evidence.metricColumn")}</th><th className="text-right font-normal text-(--aui-muted)">{t("ux.evidence.valueColumn")}</th><th className="text-left font-normal text-(--aui-muted)">{t("ux.evidence.unitColumn")}</th></tr></thead>
-      <tbody>
-        {rows.map((row) => (
-          <tr key={row.key}>
-            <td>{t(`ux.evidence.metric.${row.key}` as MessageKey)}</td>
-            <td className="text-right tabular-nums">{row.value === null ? NO_VALUE : row.value.toLocaleString()}</td>
-            <td className="text-(--aui-muted)">{t(UNIT[row.key] ?? "ux.evidence.unit.tokens")}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  );
-}
-
-function MetricsBlock({ metrics }: { metrics: Metrics }) {
-  const { t } = useT();
-  return (
-    <div data-testid={TESTID.agents.evidenceMetrics}>
-      <h4 className="m-0 mb-1 text-xs font-semibold">{t("ux.evidence.metrics")}</h4>
-      {metrics.kind === "none" ? <p className="m-0 text-xs text-(--aui-muted)">{t("ux.evidence.noUsage")}</p> : <MetricsTable rows={metrics.rows} />}
-      {metrics.kind === "partial" && <p className="m-0 text-xs text-(--aui-warning)">{t("ux.evidence.incomplete")}</p>}
-      {metrics.cost !== null && <p className="m-0 text-xs">{t("ux.evidence.cost", { amount: formatCost(metrics.cost.total) })} · {t(`ux.evidence.costBasis.${metrics.cost.basis}` as MessageKey)}</p>}
-      {metrics.context !== null && <p className="m-0 text-xs">{t("ux.evidence.context", { used: metrics.context.used, limit: metrics.context.limit })}</p>}
-    </div>
-  );
-}
-
 export function EvidencePanel({ worker, requestId, current }: { worker: Pick<Subagent, "id" | "request">; requestId: string; current: boolean }) {
   const { t } = useT();
   const load = useWorkerReport(worker.id, requestId);
   const report = load.phase === "ready" ? load.data : null;
   const state = evidenceOf({ report, requestId, request: current ? worker.request : null, current, workerId: worker.id });
-  const metrics = metricsOf(report?.usage ?? null);
   const verification = state.verification;
 
   if (load.phase === "error") return <p role="alert" className="text-sm text-(--aui-danger)">{t("ux.evidence.readError")}</p>;
@@ -157,7 +124,7 @@ export function EvidencePanel({ worker, requestId, current }: { worker: Pick<Sub
       {verification === null && state.kind === "unverified" && <p className="m-0 text-xs text-(--aui-muted)">{t("ux.evidence.unverified")}</p>}
       {verification !== null && <VerificationFacts verification={verification} state={state} report={report} />}
       <SuiteFindings state={state} />
-      <MetricsBlock metrics={metrics} />
+      <UsageBlock usage={report?.usage ?? null} />
       {report !== null && state.kind !== "mismatch" && <DiffProof report={report} requestId={requestId} workerId={worker.id} />}
     </section>
   );

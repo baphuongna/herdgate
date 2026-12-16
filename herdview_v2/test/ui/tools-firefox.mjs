@@ -1,4 +1,4 @@
-// Ticket 09: the Git and Files pane tools and the Settings layer, 22 jobs, FAKE tui backend over the real /ws and the real
+// Ticket 09: the Git and Files pane tools and the Settings layer, 31 jobs (26 + learn-10's five), FAKE tui backend over the real /ws and the real
 // adapter bridge (the fake answers git.* and fs.* from an in-memory repo; the real git/fs adapters have their own unit tests).
 // Run: FIREFOX_BIN=... node test/ui/tools-firefox.mjs  (or `npm run verify -- --only tools`)
 //  Git (6):   G1 per-file stat staged vs unstaged, G2 branches and worktrees (a switch shows), G3 inline diff,
@@ -6,9 +6,14 @@
 //             G6 each failure names its cause.
 //  Files (6): F1 browse/filter/sort, F2 open and read, F3 breadcrumb and back, F4 copy path, F5 edit + Ctrl+S, unsaved marker,
 //             a lost race says so, nothing written on cancel, F6 a new file is refused when empty, invalid or taken.
-//  Settings (10): S1 search, S2 theme without a flash (first frame with light stored), S3 legacy #settings/<section>,
+//  Settings (17): S1 search, S1b learn-09 a query names a row and `?setting=` lands on it, S2 theme without a flash
+//             (first frame with light stored), S3 legacy #settings/<section>,
 //             S4 language, S5 persistence across reload, S6 About shows the build version, S7 terminal options,
-//             S8 notifications and quiet hours, S9 machines + keyboard + replies, S10 data export/import/reset + diagnostics.
+//             S7b learn-01 Send shortcut (Ctrl+Enter) → the /w chat field, S8 notifications and quiet hours,
+//             S9 machines + keyboard + replies, S10 data export/import/reset + diagnostics, S10b learn-02 reset clears drafts,
+//             S11 learn-10 a machine row is a detail row that opens its page, S12 an unknown id is the list,
+//             S13 restart asks first then says what happened, S14 the attempts block and the reserved hint lines,
+//             S15 the mute writes the tree's own list.
 // Shots (1440x900 and 390x844, dark and light) go to tickets/09-shots/.
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -456,6 +461,40 @@ try {
   };
   const closeSettings = async () => { await page.eval(() => { history.replaceState(null, "", location.pathname + location.search); window.dispatchEvent(new HashChangeEvent("hashchange")); }); await delay(300); };
 
+  await job("S1b learn-09: a query names a row, a pick lands on it lit and focused, and a ?setting= link lands the same way", async () => {
+    // What a revealed row looks like from the page: the row itself, in the viewport, with the reader's control focused.
+    const reveal = (sel) => page.eval((s) => {
+      const el = document.querySelector(s);
+      if (!el) return null;
+      const box = el.getBoundingClientRect();
+      const control = el.querySelector('input, select, textarea, button, [role="radio"], a[href]');
+      return { setting: el.dataset.settingId, inView: box.top >= 0 && box.bottom <= window.innerHeight, focused: !!control && document.activeElement === control };
+    }, sel);
+    await page.navigate(`${app.url}/settings`);
+    await page.until((sel) => !!document.querySelector(sel), "settings page", 10000, id(S.screen));
+    await fill(page, id(S.search), "zzzzzz");
+    await waitText(page, /0 settings/, "a query that names no row says so");
+    assert.equal(await count(page, id(S.result)), 0, "no result rows");
+    assert.equal(await count(page, id(S.section)), 0, "and the sections are gone while the field holds a query (L6)");
+    await fill(page, id(S.search), "font");
+    await page.until((sel) => document.querySelectorAll(sel).length > 0, "results", 3000, id(S.result));
+    assert.equal(await page.eval((sel) => document.querySelector(sel).dataset.settingId, id(S.result)), "terminal.fontSize", "\"font\" names the font-size row first, not only its section");
+    await page.click(id(S.result));
+    await delay(700); // the reveal scrolls smoothly (harness law), and the flash lasts 2 s
+    assert.deepEqual(await reveal(id(S.highlight)), { setting: "terminal.fontSize", inView: true, focused: true }, "the picked row is in view, lit and focused");
+    await delay(2200);
+    assert.equal(await count(page, id(S.highlight)), 0, "the flash ends after 2 s");
+    assert.equal(await page.eval((sel) => document.querySelector(sel)?.dataset.settingId, `[data-setting-id="terminal.fontSize"]`), "terminal.fontSize", "and the row stays where it was");
+    // The same landing, written as the link a shortcut or an error would carry.
+    await page.eval(() => { location.hash = "#settings/terminal?setting=terminal.lineHeight"; });
+    await page.until((sel) => !!document.querySelector(sel), "settings layer", 6000, id(S.layer));
+    await delay(700);
+    assert.deepEqual(await reveal(id(S.highlight)), { setting: "terminal.lineHeight", inView: true, focused: true }, "the deep-linked row is in view, lit and focused");
+    await closeSettings();
+    await page.navigate(`${app.url}/`);
+    await page.until(() => !!document.querySelector('[data-testid="workbench-pane"]'), "the workbench pane", 15000);
+  });
+
   await job("S3 legacy #settings/<section> opens the section it was folded into", async () => {
     for (const [hash, section] of [["#settings/language", "appearance"], ["#settings/keybar", "shortcuts"], ["#settings/devices", "machines"], ["#settings/setup", "about"], ["#settings/terminal", "terminal"]]) {
       await settings(hash);
@@ -527,6 +566,48 @@ try {
     await closeSettings();
   });
 
+  await job("S7b learn-01: Send shortcut Ctrl+Enter persists; the /w chat in Agent mode adds a line on Enter and sends on Ctrl+Enter, no reload", async () => {
+    const CHAT_INPUT = id(W.chatInput), SEND_MODE = id(W.sendMode);
+    await settings("#settings/terminal");
+    await page.eval((sel) => [...document.querySelectorAll(`${sel} button, ${sel} [role="radio"]`)].find((el) => /Ctrl\+Enter/.test(el.innerText))?.click(), id(S.sendShortcut));
+    await delay(300);
+    assert.equal(await prefOf(page, "s7.composer.sendShortcut"), JSON.stringify("mod-enter"), "the shortcut persisted");
+    await closeSettings();
+    // the Workbench chat view on the fake tui pane (Agent exists there); no reload between the setting and the field
+    await page.navigate(`${app.url}/w`);
+    await page.until((sel) => !!document.querySelector(sel), "chat toggle", 12000, id(W.viewChat));
+    await page.click(id(W.viewChat));
+    await page.until((sel) => !!document.querySelector(sel), "the chat field", 8000, CHAT_INPUT);
+    await page.click(SEND_MODE);
+    await page.until(() => !!document.querySelector('[role="menu"] [role="menuitemradio"]'), "the mode menu", 4000);
+    await page.textClick("Agent (prompt)", '[role="menuitemradio"]');
+    await page.until((sel) => document.querySelector(sel)?.dataset.mode === "agent", "agent mode", 4000, SEND_MODE);
+    const setDraft = (text) => page.eval((sel, value) => {
+      const el = document.querySelector(sel);
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(el, value);
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+      el.focus();
+      el.setSelectionRange(el.value.length, el.value.length);
+    }, CHAT_INPUT, text);
+    const value = () => page.eval((sel) => document.querySelector(sel).value, CHAT_INPUT);
+    const prompts = () => app.tui.rpcCalls.filter((call) => call.method === "agent.prompt");
+    await setDraft("first");
+    await page.key("\uE006"); // Enter
+    await delay(250);
+    assert.equal(await value(), "first\n", "Enter adds a line under the Ctrl+Enter shortcut");
+    assert.equal(prompts().length, 0, "Enter sent nothing");
+    await page.chord("\uE009", "\uE006"); // Ctrl+Enter
+    for (let waited = 0; prompts().length < 1 && waited < 6000; waited += 50) await delay(50);
+    assert.equal(prompts().length, 1, "Ctrl+Enter sent the prompt once");
+    assert.equal(prompts()[0].params.text, "first", "the line left as typed");
+    // back to Enter
+    await settings("#settings/terminal");
+    await page.eval((sel) => [...document.querySelectorAll(`${sel} button, ${sel} [role="radio"]`)].find((el) => el.innerText.trim() === "Enter")?.click(), id(S.sendShortcut));
+    await delay(300);
+    assert.equal(await prefOf(page, "s7.composer.sendShortcut"), JSON.stringify("enter"), "restored to Enter");
+    await closeSettings();
+  });
+
   await job("S8 notifications: quiet hours accept HH:MM and persist", async () => {
     await settings("#settings/alerts");
     await fill(page, `${id(S.quietFrom)}, ${id(S.quietFrom)} input`, "21:30");
@@ -567,6 +648,110 @@ try {
     await closeSettings();
   });
 
+  // ---------- learn-10: one page per machine ----------
+  /** The first machine row's id, from the list the section draws. */
+  const firstMachine = async () => {
+    await settings("#settings/machines");
+    await page.until((sel) => document.querySelectorAll(sel).length > 0, "a machine row", 6000, id(S.machineRow));
+    const machineId = await page.eval((sel) => document.querySelector(sel)?.dataset.machineId, id(S.machineRow));
+    assert.ok(machineId, "the row carries the tree's node id");
+    return machineId;
+  };
+  const openMachine = async (machineId) => {
+    await page.click(`${id(S.machineRow)}[data-machine-id="${machineId}"]`);
+    await page.until((sel) => !!document.querySelector(sel), "the machine page", 5000, id(S.machinePage));
+  };
+  const backToList = async () => {
+    await page.eval((sel) => {
+      const button = [...document.querySelectorAll(`${sel} header button`)].find((b) => b.innerText.trim() !== "" && !b.disabled);
+      if (!button) throw new Error("no back button in the page header");
+      button.click();
+    }, id(S.machinePage));
+    await page.until((sel) => document.querySelectorAll(sel).length > 0, "back on the list", 5000, id(S.machineRow));
+  };
+
+  /**
+   * Clicks the ConfirmGate's own action. `dialogClick` cannot: the Settings sheet is itself a `<dialog>`, so the first
+   * `dialog[open]` is the sheet and its buttons include the row button that opened the gate.
+   */
+  const gateClick = (label) => page.eval((testid, txt) => {
+    const root = document.querySelector(`[data-testid="${testid}"]`) ?? document.querySelector("[role=alertdialog]");
+    if (!root) throw new Error("no confirm gate open");
+    const button = [...root.querySelectorAll("button")].find((b) => b.textContent.trim() === txt && !b.disabled);
+    if (!button) throw new Error(`no enabled "${txt}" in the gate`);
+    button.click();
+  }, TESTID.kit.confirm, label);
+
+  await job("S11 learn-10: a machine row is a detail row with a chevron, and it opens that machine's page", async () => {
+    await settings("#settings/machines");
+    const rows = await page.eval((sel) => [...document.querySelectorAll(sel)].map((el) => ({ id: el.dataset.machineId, chevron: !!el.querySelector("svg"), state: el.dataset.state })), id(S.machineRow));
+    assert.ok(rows.length >= 1, "at least one machine row");
+    assert.ok(rows.every((row) => row.chevron), "every row carries the chevron that means a page behind it");
+    assert.ok(rows.every((row) => !!row.id), "and the tree's node id in data-machine-id");
+    await openMachine(rows[0].id);
+    assert.equal(await page.eval((sel) => document.querySelector(sel)?.dataset.machineId, id(S.machinePage)), rows[0].id, "the page is that machine's, not another's");
+    assert.equal(await page.eval(() => location.hash), `#settings/machines/${encodeURIComponent(rows[0].id)}`, "the link is written, so a reload lands here too");
+    assert.equal(await count(page, id(S.machineConnection)), 1, "with its Connection card");
+    const headings = await text(page, id(S.machinePage));
+    // Group titles are drawn uppercase by the card, so the words are matched without case.
+    for (const word of ["identity", "connection", "alerts for this machine", "terminal"]) assert.match(headings, new RegExp(word, "i"), `the page names ${word}`);
+    await backToList();
+    assert.equal(await count(page, id(S.machinePage)), 0, "Back leaves the page");
+    await closeSettings();
+  });
+
+  await job("S12 learn-10: an id no machine carries lands the list, not an error", async () => {
+    await settings("#settings/machines/host%3Anowhere");
+    assert.equal(await count(page, id(S.machinePage)), 0, "no page for an unknown id");
+    assert.ok(await count(page, id(S.machineRow)) >= 1, "the list instead");
+    const body = await text(page, id(S.layer));
+    assert.ok(!/error|not found|no such/i.test(body), `and no error word: ${body.slice(0, 120)}`);
+    await closeSettings();
+  });
+
+  await job("S13 learn-10: restarting the bridge asks first, then says what happened", async () => {
+    const machineId = await firstMachine();
+    await openMachine(machineId);
+    await page.textClick("Restart bridge", "button");
+    await page.until((sel) => !!document.querySelector(sel), "the restart gate", 4000, id(TESTID.kit.confirm));
+    assert.match(await text(page), /Every pane on this machine loses its link/, "the gate says what a restart costs");
+    await gateClick("Restart bridge");
+    await waitText(page, /Bridge restarted/i, "the result line after the write answered", 15000);
+    const spinning = await page.eval((sel) => [...document.querySelectorAll(sel)].filter((el) => el.dataset.status === "busy").length, id(S.rowHint));
+    assert.equal(spinning, 0, "no row is left spinning once the link settled");
+    assert.match(await text(page, id(S.machinePage)), /Bridge restarted/, "and the word stays on the row it belongs to");
+    await closeSettings();
+  });
+
+  await job("S14 learn-10: the Connection card lists the attempts, and every remote row keeps one reserved line", async () => {
+    const machineId = await firstMachine();
+    await openMachine(machineId);
+    await page.until((sel) => !!document.querySelector(sel), "the attempts block", 4000, id(S.machineAttempts));
+    const attempts = await page.eval((sel) => [...document.querySelectorAll(`${sel} li`)].map((li) => ({ at: li.children[0]?.textContent ?? "", method: li.children[1]?.textContent ?? "", code: li.children[2]?.textContent ?? "" })), id(S.machineAttempts));
+    assert.ok(attempts.length >= 1, `the restart S13 ran is an attempt this page recorded: ${JSON.stringify(attempts)}`);
+    assert.ok(attempts.every((row) => /^[a-z._-]+$/.test(row.method)), `a method is a token, never a path: ${attempts.map((row) => row.method).join(",")}`);
+    assert.ok(attempts.every((row) => !row.method.includes("/") && !row.code.includes("/")), "and no row holds a slash");
+    // Every row that does remote work keeps one reserved hint line under it, drawn or not (L9's 200 ms needs the box).
+    const hints = await page.eval((sel) => [...document.querySelectorAll(sel)].map((el) => el.getBoundingClientRect().height), id(S.rowHint));
+    const reserved = hints.filter((height) => height >= 16);
+    assert.ok(reserved.length >= 3, `reconnect, restart and the attempts block each keep a line: ${reserved.length} of ${hints.length}`);
+    assert.ok(reserved.every((height) => height <= 24), "one line each, never a growing box");
+    await closeSettings();
+  });
+
+  await job("S15 learn-10: muting from the page writes the list the tree's row menu writes", async () => {
+    const machineId = await firstMachine();
+    await openMachine(machineId);
+    const toggle = (sel) => page.eval((src) => { const box = document.querySelector(`${src} input`) ?? document.querySelector(src); box.click(); return box.checked; }, sel);
+    assert.equal(await toggle(id(S.machineMuteAlerts)), true, "the switch turns on");
+    await delay(200);
+    assert.deepEqual(JSON.parse(await prefOf(page, "attention.mutedMachines")), [machineId], "the write is the mute list itself");
+    assert.equal(await toggle(id(S.machineMuteAlerts)), false, "and off again");
+    await delay(200);
+    assert.deepEqual(JSON.parse(await prefOf(page, "attention.mutedMachines")), [], "which clears it");
+    await closeSettings();
+  });
+
   await job("S6 About shows the real build version and opens Diagnostics", async () => {
     await settings("#settings/about");
     const version = await text(page, id(S.version));
@@ -599,6 +784,19 @@ try {
     await page.navigate(`${app.url}/`);
     const after = await page.eval(() => Object.fromEntries(Object.keys(localStorage).filter((k) => /s8\.theme|s8\.lang|notify|quickReplies|s7/.test(k)).map((k) => [k, localStorage.getItem(k)])));
     assert.deepEqual(after, before);
+  });
+
+  await job("S10b learn-02: Reset all also clears the kept chat drafts", async () => {
+    await page.eval(() => localStorage.setItem("herdview.pref.s7.composer.draft.tui:w1:p1", JSON.stringify(`${Date.now()}\nkept`)));
+    await settings("#settings/data");
+    await page.click(id(S.dataReset));
+    await page.until((sel) => !!document.querySelector(sel), "typed gate", 4000, id(TESTID.kit.confirmType));
+    await fill(page, id(TESTID.kit.confirmType), "RESET");
+    await delay(100); // the gate unlocks a tick after the word lands
+    await page.eval((sel) => document.querySelector(sel).click(), id(TESTID.kit.confirmAction));
+    await delay(400);
+    assert.equal(await page.eval(() => localStorage.getItem("herdview.pref.s7.composer.draft.tui:w1:p1")), null, "the kept draft is gone with Reset all");
+    await closeSettings();
   });
 
   // ---------- shots: Sketch-A /settings page (ticket 05) + phone/desktop dark/light + pane tools ----------

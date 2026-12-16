@@ -375,20 +375,23 @@ export function scanKitUsage(appRoot = DEFAULT_ROOT) {
  *     member table on demand) and TeamThreadView (Thread as a third pane mode: messages as data, the owner's
  *     inform/steer composer). `needs-you` `maxLines` 1300 -> 1400 (measured 1325): TeamNeedsYou (approvals with
  *     the pinned hash, escalated questions, lessons). The protocol, adapter and model are outside `src/components`.
+ * - herdgate-teams merged with main (learn-07 attention): `needs-you` `maxLines` 1400 -> 1500 (measured 1418) and
+ *   `shell` `maxLines` 3500 -> 3650 (measured 3544): the team cards and SUP tree rows beside main's finished cards
+ *   and mute controls. `maxTotalHandWrittenLines` 20650 -> 22050 (measured 20982; +5% rounded up to 50).
  */
 export const THRESHOLDS = {
   maxTavrixScreens: 0,
   allowedForkedScreens: ["app-shell"],
   minDistinctTavrixComponents: 22,
-  maxTotalHandWrittenLines: 20650,
+  maxTotalHandWrittenLines: 22050,
   views: {
     workbench: { minTavrixComponents: 9, minKitImports: 76, maxLines: 8700 },
-    "needs-you": { minTavrixComponents: 7, minKitImports: 6, maxLines: 1400 },
+    "needs-you": { minTavrixComponents: 7, minKitImports: 6, maxLines: 1500 },
     activity: { minTavrixComponents: 11, minKitImports: 38, maxLines: 2450 },
     machines: { minTavrixComponents: 10, minKitImports: 49, maxLines: 2800 },
     settings: { minTavrixComponents: 11, minKitImports: 32, maxLines: 1900 },
     "first-run": { minTavrixComponents: 5, minKitImports: 6, maxLines: 550 },
-    shell: { minTavrixComponents: 7, minKitImports: 49, maxLines: 3500 },
+    shell: { minTavrixComponents: 7, minKitImports: 49, maxLines: 3650 },
   },
 };
 

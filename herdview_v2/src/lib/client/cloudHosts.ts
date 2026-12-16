@@ -24,6 +24,9 @@ export interface SavedHost {
   roomName?: string;
   roomId: string;
   scope: Scope;
+  /** learn-10: when this browser first remembered the key, for the machine page's "paired … ago"; absent on an entry
+   *  written before the time was kept (the page says the time was not recorded rather than inventing one). */
+  pairedAt?: number | null;
 }
 
 /** The Gate's host for display, or the whole endpoint when it does not parse (never throws). */
@@ -59,7 +62,7 @@ export function savedGates(storage: CredentialStorage | null = credentialStorage
   for (const gate of gates) {
     const hosts: SavedHost[] = [];
     for (const device of CloudDevice.saved(gate, storage)) {
-      hosts.push({ gate: device.gate, gateHost: gateHostOf(device.gate), deviceId: device.id, deviceName: device.name, roomName: device.roomName, roomId: device.roomId, scope: device.scope });
+      hosts.push({ gate: device.gate, gateHost: gateHostOf(device.gate), deviceId: device.id, deviceName: device.name, roomName: device.roomName, roomId: device.roomId, scope: device.scope, pairedAt: device.pairedAt });
       // Only metadata leaves this loop; the secret is never copied out of the device.
       device.discard();
     }

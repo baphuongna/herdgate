@@ -112,7 +112,7 @@ test("một làn một từ, tiếng Việt và tiếng Anh, không trùng nhau"
 test("dòng của cây: cờ cần chú ý > lỗi model > lỗi worker > kết quả đã có > phase > chưa biết; worker chưa có request thì không có dòng", () => {
   const gone = worker({ attention: "parent_gone" }, request("r", "settled", { outcome: "reply", delivery: "accepted" }));
   assert.equal(requestLine(t, gone), "Pane cha không còn", "an attention flag is the operator's question and comes first");
-  assert.equal(requestLine(t, worker({}, request("r", "working", { errorClass: "rate_limit" }))), "Lỗi model: rate_limit");
+  assert.equal(requestLine(t, worker({}, request("r", "working", { errorClass: "rate_limit" }))), "Giới hạn tốc độ");
   assert.equal(requestLine(t, worker({ error: "pi exited 1" }, request("r", "working"))), "pi exited 1");
   assert.equal(requestLine(t, worker({}, request("r", "settled", { outcome: "reply", delivery: "pending", waiting: "parent_gone" }))), "Chờ nhận (pane cha không còn)");
   assert.equal(requestLine(t, worker({}, request("r", "settled", { outcome: "reply", delivery: "accepted" }))), "Đã giao tin");

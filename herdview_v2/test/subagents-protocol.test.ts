@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { classify, TUI_READ_METHODS, TUI_WRITE_METHODS } from "../src/lib/protocol/hv.ts";
 import {
-  isSubagentMethod, parseSubagentCall, readReviewPage, readRunTrace, readSubagentHandoffs, readSubagentHistory, readSubagentList, readSubagentReport, SubagentParamError, toReviewPage, toRunTrace, toRunUsage, toSubagent, toSubagentHandoffs, toSubagentHistory, toSubagentList,
-  toSubagentReport, toSubagentScreen, toTree, toVerification, toVerificationFull, VERIFY_SKIP_KINDS, VERIFY_STATUSES, HANDOFF_PHASES, type SubagentRunEvent,
+  isSubagentMethod, parseSubagentCall, readReviewPage, readRunTrace, readSubagentHandoffs, readSubagentHistory, readSubagentList, readSubagentReport, readSubagentUsage, SubagentParamError, toReviewPage, toRunTrace, toRunUsage, toSubagent, toSubagentHandoffs, toSubagentHistory, toSubagentList,
+  toSubagentReport, toSubagentScreen, toSubagentUsageList, toTree, toVerification, toVerificationFull, VERIFY_SKIP_KINDS, VERIFY_STATUSES, HANDOFF_PHASES, type SubagentRunEvent,
 } from "../src/lib/protocol/subagents.ts";
 
 const worker = {
@@ -460,5 +460,53 @@ describe("O9-2: agents.review — the params and the review page shape", () => {
     assert.deepEqual(toReviewPage(null), { rows: [], nextCursor: null, sourceState: { reports: 0, skipped: 0, live: 0, since: null } });
     const flat = toReviewPage({ rows: [row({})] });
     assert.deepEqual(readReviewPage(JSON.parse(JSON.stringify({ rows: [row({})] }))), flat, "the device reads the same page back");
+  });
+});
+
+// learn-usage 05: `agents.usage` — one read per worker, the reader bounds it at the device (wrong shapes → empty/null).
+describe("learn-usage 05: agents.usage — the params and the reader", () => {
+  const ISO = "2026-12-06T01:00:01.000Z";
+  const usageRow = (extra: object = {}) => ({ requestId: "a1b2c3d4", startedAt: ISO, endedAt: ISO, usage: { v: 1, complete: true, model: "zai/glm-5.4", totalTokens: 270, cost: { total: 0.02, basis: "pi-price-table", fromProvider: false } }, reason: null, ...extra });
+
+  test("it is a read; the id is required", () => {
+    assert.ok((TUI_READ_METHODS as readonly string[]).includes("agents.usage"));
+    assert.equal(classify("tui", "agents.usage"), "read");
+    assert.deepEqual(parseSubagentCall("agents.usage", { id: "3f2a" }), { method: "agents.usage", id: "3f2a" });
+    assert.throws(() => parseSubagentCall("agents.usage", {}), SubagentParamError);
+    assert.throws(() => parseSubagentCall("agents.usage", { id: "../x" }), SubagentParamError);
+  });
+
+  test("toSubagentUsageList whitelists the rows: ids, ISO times or null, usage through toRunUsage, a reason cut at 40, never a path", () => {
+    const list = toSubagentUsageList({
+      workerId: "3f2a91c1-0000-4000-8000-000000000001",
+      requests: [usageRow(),
+        usageRow({ requestId: "b2c3d4e5", usage: null, reason: "no_proof", startedAt: "yesterday", endedAt: null, cwd: "/home/someone/repo", reply: "SECRET" }),
+        null, "x", { requestId: "" }, { usage: usageRow().usage }],
+      sum: { v: 1, complete: false, totalTokens: 270, cost: { total: 0.02, basis: "pi-price-table" } },
+      partial: { requests: 1, reason: "no_proof" },
+    });
+    assert.equal(list.workerId, "3f2a91c1-0000-4000-8000-000000000001");
+    assert.equal(list.requests.length, 2, "rows without an id are dropped");
+    assert.deepEqual(list.requests[0], { requestId: "a1b2c3d4", startedAt: ISO, endedAt: ISO, usage: toRunUsage(usageRow().usage), reason: null });
+    assert.deepEqual(list.requests[1], { requestId: "b2c3d4e5", startedAt: null, endedAt: null, usage: null, reason: "no_proof" });
+    assert.doesNotMatch(JSON.stringify(list), /SECRET|someone/, "nothing the report carried beyond the list's own fields travels");
+    assert.equal(list.sum!.complete, false);
+    assert.equal(list.sum!.totalTokens, 270);
+    assert.deepEqual(list.partial, { requests: 1, reason: "no_proof" });
+  });
+
+  test("toSubagentUsageList refuses junk: wrong shapes are an empty list and a null sum, and at most 200 rows", () => {
+    const empty = { workerId: null, requests: [], sum: null, partial: null };
+    for (const junk of [null, undefined, "x", 42, [], {}]) assert.deepEqual(toSubagentUsageList(junk), empty, JSON.stringify(junk));
+    assert.deepEqual(toSubagentUsageList({ requests: "junk", sum: "junk", partial: "junk", workerId: 7 }), empty);
+    assert.deepEqual(toSubagentUsageList({ requests: [usageRow()], partial: { requests: 0, reason: "x" } }).partial, null, "a zero count is no partial");
+    assert.deepEqual(toSubagentUsageList({ requests: [usageRow()], partial: { requests: -1, reason: "x" } }).partial, null);
+    assert.deepEqual(toSubagentUsageList({ requests: [usageRow()], partial: { requests: 2.7, reason: "x".repeat(200) } }).partial, { requests: 2, reason: "x".repeat(120) });
+    assert.equal(toSubagentUsageList({ requests: Array.from({ length: 250 }, (_, i) => usageRow({ requestId: `r${i}` })) }).requests.length, 200);
+    const long = usageRow({ requestId: "r".repeat(200), reason: "s".repeat(100) });
+    const cut = toSubagentUsageList({ requests: [long] }).requests[0]!;
+    assert.deepEqual([cut.requestId!.length, cut.reason!.length], [64, 40]);
+    const flat = toSubagentUsageList({ workerId: "w", requests: [usageRow()], sum: usageRow().usage, partial: null });
+    assert.deepEqual(readSubagentUsage(JSON.parse(JSON.stringify(flat))), flat, "the device reads the same list back");
   });
 });

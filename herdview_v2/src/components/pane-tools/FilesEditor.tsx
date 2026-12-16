@@ -12,7 +12,7 @@ import { TextField } from "@tavrix/components/text-field";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { TESTID } from "../../../scripts/testids.ts";
-import { ConfirmGate, toast } from "@/components/kit";
+import { ConfirmGate, FindBar, toast } from "@/components/kit";
 import { detectEditorLang } from "@/lib/client/editor-lang";
 import {
   ancestorsOf,
@@ -324,44 +324,35 @@ export function FilesEditor({ workspaceId, root, file, jumpLine, jumpSeq, onBack
       ) : null}
 
       {findOpen && !rasterImage && !binary && mode === "edit" ? (
-        <div data-testid={TESTID.files.editorFind} className="flex flex-col gap-1.5 border-b border-(--aui-border) bg-(--aui-surface) px-2.5 py-1.5">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <TextField
-              placeholder={t("files.editorFind")}
-              value={findQuery}
-              onChange={(e) => setFindQuery(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  if (e.shiftKey) editorRef.current?.findPrev();
-                  else editorRef.current?.findNext();
-                }
-                if (e.key === "Escape") { setFindOpen(false); editorRef.current?.focus(); }
-              }}
-              className="min-w-40 flex-1"
-            />
-            <span className={`text-xs tabular-nums ${searchStats.invalidRegex ? "text-(--aui-danger)" : "text-(--aui-muted)"}`}>
-              {searchStats.total > 0 ? t("files.editorFindCount", { current: searchStats.current, total: searchStats.total }) : "0/0"}
-            </span>
-            <Button size="sm" variant="ghost" disabled={searchStats.total === 0} onClick={() => editorRef.current?.findPrev()}>
-              {t("files.editorFindPrev")}
-            </Button>
-            <Button size="sm" variant="secondary" disabled={searchStats.total === 0} onClick={() => editorRef.current?.findNext()}>
-              {t("files.editorFindNext")}
-            </Button>
-            <Button size="sm" variant={caseSensitive ? "primary" : "ghost"} aria-pressed={caseSensitive} title={t("files.editorFindCase")} onClick={() => setCaseSensitive((v) => !v)}>
-              {t("files.editorFindCase")}
-            </Button>
-            <Button size="sm" variant={useRegex ? "primary" : "ghost"} aria-pressed={useRegex} title={t("files.editorFindRegex")} onClick={() => setUseRegex((v) => !v)}>
-              {t("files.editorFindRegex")}
-            </Button>
-            {canWrite ? (
-              <Button size="sm" variant={replaceOpen ? "primary" : "ghost"} aria-pressed={replaceOpen} aria-label={t("files.editorReplaceToggle")} onClick={() => setReplaceOpen((v) => !v)}>
-                {t("files.editorReplace")}
+        // learn-05: the bar is the kit's FindBar, shared with the chat; the toggles and the replace row are the editor's own
+        <FindBar
+          testId={TESTID.files.editorFind}
+          query={findQuery}
+          onQuery={setFindQuery}
+          placeholder={t("files.editorFind")}
+          current={searchStats.current}
+          total={searchStats.total}
+          invalid={searchStats.invalidRegex}
+          labels={{ count: (current, total) => t("files.editorFindCount", { current, total }), prev: t("files.editorFindPrev"), next: t("files.editorFindNext") }}
+          onPrev={() => editorRef.current?.findPrev()}
+          onNext={() => editorRef.current?.findNext()}
+          onClose={() => { setFindOpen(false); editorRef.current?.focus(); }}
+          extra={(
+            <>
+              <Button size="sm" variant={caseSensitive ? "primary" : "ghost"} aria-pressed={caseSensitive} title={t("files.editorFindCase")} onClick={() => setCaseSensitive((v) => !v)}>
+                {t("files.editorFindCase")}
               </Button>
-            ) : null}
-            <Button size="sm" variant="ghost" aria-label={t("common.close")} onClick={() => { setFindOpen(false); editorRef.current?.focus(); }}>×</Button>
-          </div>
+              <Button size="sm" variant={useRegex ? "primary" : "ghost"} aria-pressed={useRegex} title={t("files.editorFindRegex")} onClick={() => setUseRegex((v) => !v)}>
+                {t("files.editorFindRegex")}
+              </Button>
+              {canWrite ? (
+                <Button size="sm" variant={replaceOpen ? "primary" : "ghost"} aria-pressed={replaceOpen} aria-label={t("files.editorReplaceToggle")} onClick={() => setReplaceOpen((v) => !v)}>
+                  {t("files.editorReplace")}
+                </Button>
+              ) : null}
+            </>
+          )}
+        >
           {replaceOpen && canWrite ? (
             <div className="flex flex-wrap items-center gap-1.5">
               <TextField
@@ -383,7 +374,7 @@ export function FilesEditor({ workspaceId, root, file, jumpLine, jumpSeq, onBack
               </Button>
             </div>
           ) : null}
-        </div>
+        </FindBar>
       ) : null}
 
       {binaryLoading || buffer?.loading ? (

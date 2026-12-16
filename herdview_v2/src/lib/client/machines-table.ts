@@ -69,3 +69,20 @@ export function rowHealth(row: MachineTableRow): HostHealth {
   if (row.host && row.node.kind !== "fleet") return row.host.health;
   return NODE_HEALTH[row.node.state];
 }
+
+/** Ba cách sắp bảng Machines (learn-08): thứ tự nguồn (hôm nay), theo tên, và theo trạng thái (đang online trước). */
+export const MACHINE_SORTS = ["source", "name", "state"] as const;
+export type MachineSort = (typeof MACHINE_SORTS)[number];
+
+/**
+ * Sắp lại các hàng đã lọc. `source` trả lại đúng thứ tự nhận vào (host, rồi máy fleet, rồi SSH) — nên mặc định
+ * không đổi bảng. `name` và `state` so theo chữ người dùng thấy; hai hàng bằng nhau thì giữ thứ tự nguồn
+ * (`Array.prototype.sort` của Node là ổn định), để bảng không nhảy giữa hai lần vẽ.
+ */
+export function sortMachineRows<T>(items: readonly T[], sort: MachineSort, nameOf: (item: T) => string, onlineOf: (item: T) => boolean): T[] {
+  if (sort === "source") return [...items];
+  const byName = (a: T, b: T): number => nameOf(a).localeCompare(nameOf(b), undefined, { sensitivity: "base" });
+  const order = [...items].sort(byName);
+  if (sort === "name") return order;
+  return [...order].sort((a, b) => Number(onlineOf(b)) - Number(onlineOf(a)));
+}

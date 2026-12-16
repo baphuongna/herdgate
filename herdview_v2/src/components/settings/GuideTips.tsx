@@ -68,11 +68,13 @@ function TipsDialog({ open }: { open: boolean }) {
   const { t } = useT();
   const closeTips = (): void => { setPref(TIPS_KEY, true); show("none"); };
   const go = (hash: string): void => { show("none"); location.hash = hash; };
+  // learn-09 step 4: a tip names one row (the key bar, the Ctrl F binding), so its button lands on that row through the
+  // `?setting=` deep link rather than at the top of the section the row sits in — the reader wanted the row, not the page.
   const tips = [
     { id: "palette", title: t("tips.palette", { keys: "Ctrl K" }), description: t("tips.palette", { keys: "Ctrl K" }), action: t("tips.openPalette") },
     { id: "picker", title: t("tips.picker"), description: t("tips.picker"), action: t("tips.openPicker") },
-    { id: "repeat", title: t("tips.repeat"), description: t("tips.repeat"), action: t("tips.openKeybar"), onAction: () => go(settingsLink("shortcuts")) },
-    { id: "find", title: t("tips.find", { keys: "Ctrl F" }), description: t("tips.find", { keys: "Ctrl F" }), action: t("tips.openBindings"), onAction: () => go(settingsLink("shortcuts")) },
+    { id: "repeat", title: t("tips.repeat"), description: t("tips.repeat"), action: t("tips.openKeybar"), onAction: () => go(settingsLink("shortcuts", "shortcuts.keyBar")) },
+    { id: "find", title: t("tips.find", { keys: "Ctrl F" }), description: t("tips.find", { keys: "Ctrl F" }), action: t("tips.openBindings"), onAction: () => go(settingsLink("shortcuts", "shortcuts.terminal")) },
     { id: "handled", title: t("tips.handled"), description: t("tips.handled"), action: t("tips.openAgents") },
     { id: "reader", title: t("tips.reader"), description: t("tips.reader"), action: t("tips.openWorkbench") },
   ];

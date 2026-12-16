@@ -8,6 +8,8 @@
  *     straight into the pane. Lines sent from here are recorded too, so a plain shell keeps a log.
  *   - When the host has no session file for the pane (a plain shell, an SSH machine, a read-only scope) the
  *     view says so and offers Peek screen + Back to Terminal rather than inventing messages.
+ *   - learn-01: the composer is the shared `ChatDraftField` over the pane's one `ChatState` (draft kept across
+ *     Terminal ⇄ Chat and pane switches, Shell / Agent / Key from the composer mode table, the Send shortcut pref).
  */
 import { Button } from "@tavrix/components/button";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -16,6 +18,7 @@ import { toast } from "@/components/kit";
 import { AgentMark, compactAge, paneToneOf } from "@/components/shell/AgentMark";
 import { useShellChrome } from "@/components/shell/shell-chrome";
 import { agentEntryOf } from "@/lib/client/agent-roster";
+import { composerModePresentation } from "@/lib/client/composer-mode";
 import { useHost, useSession } from "@/lib/client/hosts";
 import type { AnswerOption } from "@/lib/client/prompt-choices";
 import { insertIntoDraft, readQuickReplies } from "@/lib/client/s7-prefs";
@@ -25,8 +28,16 @@ import type { Terminal, TerminalMeta } from "@/lib/model";
 import { Icon, PencilEdit02Icon, File01Icon, CommandLineIcon, MoreHorizontalIcon, Tick02Icon } from "@/screens/app-shell";
 import { useSubagents } from "@/ui/agents/useSubagents";
 import { earlierRow } from "@/ui/chat/earlier-pages";
+import { jumpLabel } from "@/ui/chat/follow-bottom";
+import { useChatDisplay } from "@/ui/chat/use-chat-display";
+import { ChatFindBar, useChatFind } from "@/ui/chat/ChatFind";
+import { ChatOutline, useOutlineShown } from "@/ui/chat/ChatOutline";
+import { groupTurns } from "@/lib/client/chat-display";
 import { AttachButton, DictationButton, MentionSection, RolesSection } from "./ComposerExtras";
-import { MessageBubble, TranscriptList, useFollowBottom } from "./ChatTranscript";
+import { ChatDraftField, useComposerModeContext } from "./ChatDraftField";
+import { ComposerModeChip } from "./ComposerModeChip";
+import { MessageBubble, useFollowBottom } from "./ChatTranscript";
+import { TranscriptList } from "@/ui/chat/TranscriptList";
 import type { ChatState } from "./use-chat-state";
 import { useTranscript } from "./use-transcript";
 
@@ -87,6 +98,7 @@ interface WorkbenchChatViewProps {
   readonly sinceMs?: number;
   readonly chat: ChatState;
   readonly sentMessages: readonly SentMessage[];
+  /** A numbered choice's key press, recorded for a pane without a transcript (text sends record themselves). */
   readonly onRecordSent: (text: string) => void;
   readonly onSwitchToTerminal: () => void;
 }
@@ -100,8 +112,10 @@ export function WorkbenchChatView({
   sentMessages,
   onRecordSent,
   onSwitchToTerminal,
-}: WorkbenchChatViewProps) {
+  findSignal = 0,
+}: WorkbenchChatViewProps & { findSignal?: number }) {
   const { t } = useT();
+  const rootRef = useRef<HTMLDivElement | null>(null);
   const chrome = useShellChrome();
   const session = useHost();
   const state = useSession();
@@ -116,20 +130,37 @@ export function WorkbenchChatView({
     [subagents.load, terminal.id],
   );
   const toolEvents = usePaneToolEvents(matchedWorker, online, noFile);
-  const [draft, setDraft] = useState("");
-  const [sending, setSending] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
-  const [secret, setSecret] = useState(false);
   const entry = agentEntryOf(terminal, meta);
+  const agentName = meta?.agentName;
+  const ctx = useComposerModeContext(terminal.backend === "tui");
+  const presentation = composerModePresentation(chat.mode, ctx);
+  const sending = chat.busy;
   const tone = paneToneOf(terminal.status?.state, terminal.status?.state === "blocked");
   const waiting = terminal.status?.state === "blocked";
   const resolvedChoices = useWaitingChoices(terminal, online);
   const age = compactAge(sinceMs);
-  const follow = useFollowBottom(`${transcript.version}:${sentMessages.length}:${waiting}:${toolEvents.length}`);
   const live = transcript.phase === "ready" && (transcript.entries.length > 0 || sentMessages.length > 0) || toolEvents.length > 0;
 
   // learn-06: earlier pages sit above the tail; the row at the top says whether more is coming, can be asked for, or is over.
   const allEntries = useMemo(() => [...transcript.earlier.entries, ...transcript.entries], [transcript.earlier.entries, transcript.entries]);
+  // learn-03: the pill above the composer — detached says how to get back, and how many lines arrived since (by id: the tail is a sliding window).
+  const shownIds = useMemo(() => [...transcript.entries.map((entry) => entry.id), ...toolEvents.map((ev) => `t:${ev.eventId}`), ...sentMessages.map((msg) => `s:${msg.id}`)], [transcript.entries, toolEvents, sentMessages]);
+  const follow = useFollowBottom(`${transcript.version}:${sentMessages.length}:${waiting}:${toolEvents.length}`, shownIds);
+  // learn-04: the display level is a pref; the turns the reader opened are this view's own (by id: stable across polls).
+  const display = useChatDisplay();
+  const [openTurns, setOpenTurns] = useState<ReadonlySet<string>>(() => new Set());
+  const toggleTurn = (id: string): void => setOpenTurns((prev) => { const next = new Set(prev); if (next.has(id)) next.delete(id); else next.add(id); return next; });
+  // learn-05: find over the loaded entries (Ctrl/Cmd+F, or the pane menu's "Find in chat" through `findSignal`); the outline rail
+  const find = useChatFind(allEntries, true);
+  useEffect(() => { if (findSignal > 0) find.reveal(); }, [findSignal]); // eslint-disable-line react-hooks/exhaustive-deps -- `find.reveal` is stable in effect
+  const outlineShown = useOutlineShown(allEntries, follow.ref);
+  // a match inside a turn the display level folded away: open the turn, the bar finds the row on its next pass
+  const revealEntry = (entryId: string): void => {
+    const turn = groupTurns(allEntries).find((candidate) => candidate.entries.some((e) => e.id === entryId));
+    if (turn) setOpenTurns((prev) => new Set(prev).add(turn.id));
+  };
+  const jump = jumpLabel(follow.stuck, follow.newCount);
   const topRow = earlierRow(transcript.earlier, transcript.truncated);
   const onScroll = (): void => {
     follow.onScroll();
@@ -148,67 +179,59 @@ export function WorkbenchChatView({
     if (grew) el.scrollTop += el.scrollHeight - was.height;
   }, [allEntries.length, transcript.earlier.entries.length]);
 
-  const sendLine = async (text: string, submit = true): Promise<void> => {
-    const trimmed = text.replace(/\n+$/, "");
-    if (!trimmed.trim() || !canAct || sending) return;
-    setSending(true);
-    try {
-      await session.sendPromptOrText(terminal, trimmed, { asAgentPrompt: false, submit });
-      if (!secret) onRecordSent(trimmed);
-      setDraft("");
-    } catch (failure) {
-      toast({ tone: "danger", message: `${t("agents.replyFailed")}: ${errorText(failure)}` });
-    } finally {
-      setSending(false);
-    }
-  };
   const insertDraft = (text: string): void => {
-    setDraft((prev) => insertIntoDraft(prev, text));
+    chat.setDraft(insertIntoDraft(chat.draft, text));
     inputRef.current?.focus();
   };
   const slashMatches = useMemo(() => {
-    if (!draft.startsWith("/")) return [];
-    const q = draft.slice(1).trim().toLowerCase();
+    if (!chat.draft.startsWith("/")) return [];
+    const q = chat.draft.slice(1).trim().toLowerCase();
     return readQuickReplies().filter((item) => !q || item.toLowerCase().includes(q));
-  }, [draft]);
+  }, [chat.draft]);
+  // learn-01 B: while the agent works, the note under the field names it (O4: Send stays enabled).
+  const note = terminal.status?.state === "working"
+    ? t("composer.agentRunning", { agent: agentName ?? entry?.program ?? t("composer.agentFallback") })
+    : t("workbench.chatNote");
 
   const sendChoice = async (option: AnswerOption): Promise<void> => {
     if (!canAct || sending) return;
     if (option.kind === "quick") {
-      await sendLine(option.text);
+      await chat.send(true, option.text);
       return;
     }
-    setSending(true);
     try {
       await session.sendKeys(terminal, [option.key]);
       onRecordSent(`${option.key}. ${option.label}`);
     } catch (failure) {
       toast({ tone: "danger", message: `${t("agents.replyFailed")}: ${errorText(failure)}` });
-    } finally {
-      setSending(false);
     }
   };
 
   // Escape goes back to the terminal when the input is empty (as the sheet closes on Escape).
-  const inputRef = useRef<HTMLInputElement | null>(null);
+  const inputRef = useRef<HTMLTextAreaElement | null>(null);
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
-      if (event.key !== "Escape" || event.defaultPrevented || draft !== "") return;
+      if (event.key !== "Escape" || event.defaultPrevented || chat.draft !== "") return;
       if (document.activeElement !== inputRef.current) return;
       event.preventDefault();
       onSwitchToTerminal();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [draft, onSwitchToTerminal]);
+  }, [chat.draft, onSwitchToTerminal]);
 
   return (
     <div
+      ref={rootRef}
       data-testid={TESTID.workbench.chatView}
       data-transcript={transcript.phase}
-      className="absolute inset-0 z-10 flex min-h-0 flex-col bg-(--aui-page) text-(--aui-text)"
+      tabIndex={-1}
+      className="absolute inset-0 z-10 flex min-h-0 flex-col bg-(--aui-page) text-(--aui-text) outline-none"
     >
-      <div ref={follow.ref} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto px-4 py-5">
+      <ChatFindBar find={find} loaded={allEntries.length} truncated={transcript.truncated} root={rootRef} rowsVersion={`${display}|${[...openTurns].sort().join(",")}`} onReveal={revealEntry} onClose={() => { find.close(); rootRef.current?.focus(); }} />
+      <div className="relative min-h-0 flex-1">
+      {/* learn-05: the rail sits in the scroller's right padding, which grows by 16 px only while it is shown */}
+      <div ref={follow.ref} onScroll={onScroll} className={`absolute inset-0 overflow-y-auto px-4 py-5 ${outlineShown ? "pr-8" : ""}`}>
         <div className="mx-auto flex w-full max-w-[720px] flex-col gap-3.5">
           {transcript.phase === "loading" ? (
             <div className="flex items-center gap-2 text-(length:--aui-text-12) text-(--aui-muted)">
@@ -257,7 +280,7 @@ export function WorkbenchChatView({
               {transcript.truncated && topRow === "none" ? (
                 <p className="m-0 text-center text-(length:--aui-text-11) text-(--aui-muted)">{t("workbench.chatEarlier")}</p>
               ) : null}
-              <TranscriptList entries={allEntries} seed={entry?.program ?? paneTitle} program={entry?.program ?? transcript.agent} loadBody={transcript.bodyOf} loadImage={transcript.imageOf} />
+              <TranscriptList entries={allEntries} seed={entry?.program ?? paneTitle} program={entry?.program ?? transcript.agent} loadBody={transcript.bodyOf} loadImage={transcript.imageOf} display={display} openTurns={openTurns} onToggleTurn={toggleTurn} scrollRef={follow.ref} />
             </>
           ) : null}
 
@@ -354,12 +377,26 @@ export function WorkbenchChatView({
           ) : null}
         </div>
       </div>
+      <ChatOutline entries={allEntries} scroller={follow.ref} shown={outlineShown} />
+      {jump.kind !== "hidden" ? (
+        <button
+          type="button"
+          data-testid={TESTID.workbench.jumpLatest}
+          onClick={follow.jump}
+          className="absolute bottom-2 left-1/2 z-10 flex h-7 -translate-x-1/2 items-center rounded-full border border-(--aui-border) bg-(--aui-surface) px-1 shadow-popover transition-colors hover:bg-(--aui-subtle)"
+        >
+          <span aria-live="polite" className="rounded-full px-2 py-0.5 text-(length:--aui-text-11) font-medium text-(--aui-ink)">
+            {jump.kind === "count" ? t("chat.jumpLatest", { n: jump.count }) : t("chat.jumpLatest.none")}
+          </span>
+        </button>
+      ) : null}
+      </div>
 
       <div className={chrome.phone ? "shrink-0 border-t border-(--aui-border) bg-(--aui-page) px-2 py-1" : "shrink-0 border-t border-(--aui-border) bg-(--aui-page) px-3.5 py-2.5"}>
         {slashMatches.length > 0 ? (
           <div className="mb-1.5 flex flex-wrap gap-1">
             {slashMatches.map((item) => (
-              <Button key={item} type="button" size="sm" variant="secondary" onClick={() => { setDraft(item); inputRef.current?.focus(); }}>
+              <Button key={item} type="button" size="sm" variant="secondary" onClick={() => { chat.setDraft(item); inputRef.current?.focus(); }}>
                 {item}
               </Button>
             ))}
@@ -377,19 +414,20 @@ export function WorkbenchChatView({
                 type="button"
                 size="sm"
                 variant="secondary"
-                aria-pressed={secret}
+                aria-pressed={chat.secret}
                 disabled={!canAct || chat.blockedReason !== null}
-                onClick={() => setSecret((was) => !was)}
+                data-testid={TESTID.workbench.secretToggle}
+                onClick={() => chat.setSecret((was) => !was)}
               >
-                {secret ? t("composer.secretOn") : t("composer.secretOff")}
+                {chat.secret ? t("composer.secretOn") : t("composer.secretOff")}
               </Button>
-              {terminal.backend === "tui" ? (
+              {presentation.showPasteOnly ? (
                 <Button
                   type="button"
                   size="sm"
                   variant="secondary"
-                  disabled={!canAct || sending || draft.trim() === ""}
-                  onClick={() => void sendLine(draft, false)}
+                  disabled={!canAct || chat.busy || chat.draft.trim() === ""}
+                  onClick={() => void chat.send(false)}
                 >
                   {t("workbench.chatPaste")}
                 </Button>
@@ -411,22 +449,17 @@ export function WorkbenchChatView({
             </div>
           </div>
         ) : null}
+        {/* learn-01: one bordered row — the mode chip, the shared field (the kit box's ring off inside the row), the tools toggle, Send. */}
         <form
-          onSubmit={(event) => { event.preventDefault(); void sendLine(draft); }}
+          onSubmit={(event) => { event.preventDefault(); void chat.send(true); }}
           className={chrome.phone
-            ? "flex h-9 items-center gap-1.5 rounded-[9px] border border-(--aui-border-strong) bg-(--aui-surface) pl-2.5 pr-1"
-            : "flex h-10 items-center gap-2 rounded-[10px] border border-(--aui-border-strong) bg-(--aui-surface) pl-3 pr-1.5"}
+            ? "flex h-9 items-end gap-1.5 rounded-[9px] border border-(--aui-border-strong) bg-(--aui-surface) pl-1 pr-1"
+            : "flex min-h-10 items-end gap-2 rounded-[10px] border border-(--aui-border-strong) bg-(--aui-surface) py-0.5 pl-1.5 pr-1.5"}
         >
-          <input
-            ref={inputRef}
-            type={secret ? "password" : "text"}
-            value={draft}
-            disabled={!canAct || sending}
-            onChange={(event) => setDraft(event.target.value)}
-            data-testid={TESTID.workbench.chatInput}
-            aria-label={t("workbench.chatPlaceholder", { pane: paneTitle })}
-            placeholder={secret ? t("composer.secretPlaceholder") : (chat.blockedReason ?? t(chrome.phone ? "workbench.typeShort" : "workbench.chatPlaceholder", { pane: paneTitle }))}
-            className="min-w-0 flex-1 bg-transparent text-(length:--aui-text-13) text-(--aui-ink) placeholder:text-(--aui-placeholder) focus:outline-none disabled:opacity-55"
+          <ComposerModeChip chat={chat} native={terminal.backend === "tui"} agentName={agentName} compact={chrome.phone} className={chrome.phone ? "mb-[3px]" : "mb-[5px]"} />
+          <ChatDraftField
+            chat={chat} paneName={paneTitle} paneKey={terminal.key} field={inputRef} ctx={ctx} testId={TESTID.workbench.chatInput} flat disabled={!canAct}
+            className="min-w-0 flex-1"
           />
           <button
             type="button"
@@ -435,7 +468,7 @@ export function WorkbenchChatView({
             aria-label={t("workbench.chatTools")}
             title={t("workbench.chatTools")}
             onClick={() => setToolsOpen((was) => !was)}
-            className={`grid size-7 shrink-0 place-items-center rounded-(--aui-radius-sm) transition-colors ${
+            className={`grid size-7 shrink-0 place-items-center rounded-(--aui-radius-sm) transition-colors ${chrome.phone ? "mb-[3px]" : "mb-[5px]"} ${
               toolsOpen ? "bg-(--aui-subtle) text-(--aui-ink)" : "text-(--aui-muted) hover:bg-(--aui-subtle) hover:text-(--aui-ink)"
             }`}
           >
@@ -443,15 +476,18 @@ export function WorkbenchChatView({
           </button>
           <button
             type="submit"
-            disabled={!canAct || sending || draft.trim() === ""}
+            disabled={!canAct || chat.busy || chat.draft.trim() === ""}
             data-testid={TESTID.workbench.chatSend}
-            className={`h-7 shrink-0 rounded-(--aui-radius) bg-(--aui-primary) text-(length:--aui-text-12) font-medium text-(--aui-on-primary) disabled:opacity-45 ${chrome.phone ? "px-2.5" : "px-3"}`}
+            className={`h-7 shrink-0 rounded-(--aui-radius) bg-(--aui-primary) text-(length:--aui-text-12) font-medium text-(--aui-on-primary) disabled:opacity-45 ${chrome.phone ? "mb-[3px] min-w-[72px] px-2.5" : "mb-[5px] min-w-[124px] px-3"}`}
           >
-            {chrome.phone ? t("workbench.sendToPane") : `${t("workbench.sendToPane")} ⏎`}
+            {chrome.phone ? t(presentation.sendLabelKey) : `${t(presentation.sendLabelKey)} ⏎`}
           </button>
         </form>
+        {chat.error ? (
+          <p role="alert" className="mt-1.5 mb-0 text-(length:--aui-text-12) text-(--aui-danger)">{chat.error}</p>
+        ) : null}
         {!chrome.phone ? (
-          <p className="mt-1.5 mb-0 text-(length:--aui-text-11) text-(--aui-muted)">{t("workbench.chatNote")}</p>
+          <p className="mt-1.5 mb-0 text-(length:--aui-text-11) text-(--aui-muted)">{note}</p>
         ) : null}
       </div>
     </div>

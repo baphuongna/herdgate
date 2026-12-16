@@ -19,6 +19,7 @@ import { useBackLayer, THEME_KEY, themeOf, paneLink } from "@/lib/client/back-la
 import { hosts, useHost, useSecondary, useSession, type HostId } from "@/lib/client/hosts";
 import { WAKE_LOCK_PREF } from "@/lib/client/input-mode";
 import { getPref, setPref, subscribePrefs } from "@/lib/client/prefs";
+import type { NewView } from "@/lib/client/new-dialog-model";
 import { usePhone } from "@/lib/client/use-phone";
 import { useSessionGuard } from "@/lib/client/use-session-guard";
 import { useUsableHeight } from "@/lib/client/use-usable-height";
@@ -62,7 +63,6 @@ function Bomb(): never {
   throw new Error("Test error thrown by the palette");
 }
 
-type NewView = "workbench" | "agents" | "machines" | "insights" | "catalog";
 const NEW_VIEW: Readonly<Record<string, NewView>> = {
   "/w": "workbench",
   "/needs-you": "agents",
@@ -394,7 +394,14 @@ export function ShellFrame({ children }: { children: ReactNode }) {
 
         {ready && (
           <>
-            <NewDialog open={newOpen} view={NEW_VIEW[current] ?? "workbench"} onClose={() => setNewOpen(false)} />
+            {/* Ticket 12: mounted only while open and keyed by host + view, so one open's form state cannot outlive it. */}
+            {newOpen ? (
+              <NewDialog
+                key={`${session.id}:${NEW_VIEW[current] ?? "workbench"}`}
+                view={NEW_VIEW[current] ?? "workbench"}
+                onClose={() => setNewOpen(false)}
+              />
+            ) : null}
             <DeepLinkChooser />
             <AwayNotice />
           </>

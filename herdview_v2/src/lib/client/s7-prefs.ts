@@ -29,6 +29,16 @@ export function readAgentsView(): AgentsViewPref {
   const stored = getPref<string>(AGENTS_VIEW_PREF, "board");
   return stored === "list" || stored === "subagents" ? stored : "board";
 }
+/** learn-01: which key sends from a multiline chat field; the other one, and Shift+Enter, make a line break. */
+export const SEND_SHORTCUT_PREF = "s7.composer.sendShortcut";
+export type SendShortcutPref = "enter" | "mod-enter";
+/** The stored shortcut, or `"enter"` for a value this build does not know. */
+export function readSendShortcut(): SendShortcutPref {
+  return getPref<string>(SEND_SHORTCUT_PREF, "enter") === "mod-enter" ? "mod-enter" : "enter";
+}
+export function writeSendShortcut(shortcut: SendShortcutPref): void {
+  setPref(SEND_SHORTCUT_PREF, shortcut === "mod-enter" ? "mod-enter" : "enter");
+}
 
 /**
  * F19's default set: short replies a person watching an agent sends most, not a guess about the

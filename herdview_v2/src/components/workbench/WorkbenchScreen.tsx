@@ -29,7 +29,7 @@ import {
   workbenchDock,
   type CenterTab,
 } from "@/lib/client/workbench-dock";
-import { useT } from "@/lib/i18n";
+import { useT, type MessageKey } from "@/lib/i18n";
 import type { Terminal, TerminalMeta } from "@/lib/model";
 import { useMachineSources } from "@/ui/explorer/useMachineSources";
 import { fileBuffers, useFileBuffersVersion } from "@/ui/files/filesMemory";
@@ -53,6 +53,7 @@ import { membersByPane, teamOf } from "@/lib/client/teams-model";
 import { useTeamBoard } from "@/ui/teams/useTeams";
 import { TeamBoardStrip } from "./TeamBoardStrip.tsx";
 import { TeamThreadView } from "./TeamThreadView.tsx";
+import { usePaneViewer } from "@/ui/attention/useAttention";
 
 const errorText = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
@@ -108,7 +109,7 @@ interface PaneMenuDeps {
   requestClose(terminal: Terminal): void;
 }
 
-function usePaneMenuItems({ session, openTool, selected, zoomed, nextSwapId, openFind, openTwoHosts, telexOn, canAct, openReading, requestRename, requestClose }: PaneMenuDeps) {
+function usePaneMenuItems({ session, openTool, selected, zoomed, nextSwapId, openFind, findLabel, openTwoHosts, telexOn, canAct, openReading, requestRename, requestClose }: PaneMenuDeps & { findLabel?: MessageKey }) {
   const { t } = useT();
   if (!selected) return null;
   return paneMenuItems({
@@ -117,6 +118,7 @@ function usePaneMenuItems({ session, openTool, selected, zoomed, nextSwapId, ope
     zoom: () => void guard(() => session.zoomTuiPane(selected.id)),
     swapNext: () => { if (nextSwapId) void guard(() => session.swapTuiPanes(selected.id, nextSwapId)); },
     openFind,
+    findLabel,
     openTwoHosts,
     openTool,
     openReading,
@@ -152,6 +154,7 @@ function SelectedPaneChatAndComposer({
   onSwitchToTerminal,
   onSendKeys,
   onFocusTerminal,
+  findSignal,
 }: {
   terminal: Terminal;
   meta: TerminalMeta | undefined;
@@ -160,13 +163,16 @@ function SelectedPaneChatAndComposer({
   live: boolean;
   canAct: boolean;
   viewMode: PaneViewMode;
+  /** learn-05: each increment opens the chat's find bar (the pane menu's "Find in chat"). */
+  findSignal: number;
   sentMessages: readonly SentMessage[];
   onRecordSent: (text: string) => void;
   onSwitchToTerminal: () => void;
   onSendKeys: (keys: string[]) => void;
   onFocusTerminal: () => void;
 }) {
-  const chat = useChatState(terminal);
+  // learn-01: the view's composer is this one state (draft per pane, mode, secret); a sent line is recorded for panes without a transcript.
+  const chat = useChatState(terminal, { onSent: onRecordSent });
   return (
     <>
       {viewMode === "chat" && (
@@ -179,6 +185,7 @@ function SelectedPaneChatAndComposer({
           sentMessages={sentMessages}
           onRecordSent={onRecordSent}
           onSwitchToTerminal={onSwitchToTerminal}
+          findSignal={findSignal}
         />
       )}
       {viewMode === "terminal" && (
@@ -221,6 +228,9 @@ function WorkbenchLive() {
   const { closing, setClosing, renaming, setRenaming, readingOpen, setReadingOpen, telexOn, armed } = useWorkbenchChrome(session, state);
   const { selected, workspaceId, tabs, activeTabId, layout, spaceLabel } = useWorkbenchView(state);
   const [viewMode, setViewMode] = useState<PaneViewMode>("terminal");
+  // learn-07: the selected pane is being seen (after a stay, at once in Chat view) — what clears a finished mark.
+  usePaneViewer(session.id, selected?.key ?? null, viewMode === "chat");
+  const [chatFindSignal, setChatFindSignal] = useState(0);
   const [twoHostsOpen, setTwoHostsOpen] = useState(false);
   const [tabMenuId, setTabMenuId] = useState<string | null>(null);
   const [chatDefaultForAgents] = usePrefState<boolean>(SETTINGS_KEYS.chatDefaultForAgents, false);
@@ -309,8 +319,11 @@ function WorkbenchLive() {
     session,
     openTool: (tool) => chrome.openRightTab(tool),
     selected, zoomed: Boolean(layout?.zoomed), nextSwapId, telexOn, canAct,
+    // learn-05: in Chat view the item finds in the chat (the only way on a phone); otherwise the pane's own find
+    findLabel: viewMode === "chat" ? "chat.find" : "pane.find",
     openFind: () => {
       if (!selected) return;
+      if (viewMode === "chat") { setChatFindSignal((n) => n + 1); return; }
       if (workspaceId) workbenchDock.showTerminal(hostKey, workspaceId);
       setViewMode("terminal");
       handles[selected.key]?.openFind?.();
@@ -440,6 +453,7 @@ function WorkbenchLive() {
             live={live[selected.key] === true}
             canAct={canAct}
             viewMode={viewMode}
+            findSignal={chatFindSignal}
             sentMessages={sentByPane[selected.key] ?? []}
             onRecordSent={(text) => recordSent(selected.key, text)}
             onSwitchToTerminal={() => setViewMode("terminal")}
