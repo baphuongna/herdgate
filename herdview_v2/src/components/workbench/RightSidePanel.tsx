@@ -7,6 +7,7 @@
  *   - Files (`FilesTool` tree + repo search; clicking a file opens a center File tab)
  *   - Git   (`GitTool` Changes/History/Branches/Stashes/Sync/Worktrees; clicking a file or commit
  *            opens a center Diff tab)
+ *   - Usage (`UsageTab`: the machine's agent quota accounts; offered for any pane — usage-quota 04)
  */
 import { TESTID } from "../../../scripts/testids.ts";
 import { Badge } from "@tavrix/components/badge";
@@ -27,6 +28,7 @@ import {
 import { useWaitingCount } from "@/ui/attention/useAttention";
 import { useGitChangedCount } from "@/ui/git/useGit";
 import { rightBarCounts } from "@/ui/rightbar/counts";
+import { UsageTab } from "@/ui/usage/UsageTab";
 import { AgentSidePanel } from "./AgentSidePanel";
 
 interface RightSidePanelProps {
@@ -86,6 +88,15 @@ export function RightSidePanel({
     gitChanged: toolsAvailable ? gitChanged : null,
     waiting: agentAvailable ? waiting : null,
   });
+  // usage-quota 04 (Q2): the Usage tab needs no agent pane and no workspace, so it is offered with every pane.
+  const usageGlyph = (
+    <svg aria-hidden="true" width="13" height="13" viewBox="0 0 13 13" fill="none" className="shrink-0">
+      <rect x="1" y="7" width="3" height="5" rx="0.75" fill="currentColor" />
+      <rect x="5" y="4" width="3" height="8" rx="0.75" fill="currentColor" />
+      <rect x="9" y="1" width="3" height="11" rx="0.75" fill="currentColor" />
+    </svg>
+  );
+
   const countBadge = (value: number | undefined): ReactNode => (
     <span className="inline-flex min-w-5 shrink-0 justify-center">
       {value ? (
@@ -167,6 +178,7 @@ export function RightSidePanel({
         {effectiveTab === "git" && toolsAvailable ? (
           <GitTool cwd={cwd} onOpenDiff={openDiff} />
         ) : null}
+        {effectiveTab === "usage" ? <UsageTab /> : null}
       </div>
     </div>
   );

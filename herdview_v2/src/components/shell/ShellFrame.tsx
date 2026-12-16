@@ -180,8 +180,10 @@ export function ShellFrame({ children }: { children: ReactNode }) {
   const workers = subagents.load.phase === "ready" ? subagents.load.list.workers : [];
   const agentAvailable = ready && current === "/w" && isAgentPane(selected, selectedMeta, workers);
   const toolsAvailable = ready && current === "/w" && Boolean(selected && selected.workspaceId);
+  // usage-quota 04: the Usage tab needs a pane and nothing else — a person on a terminal pane still wants to know
+  // what the agents on this machine have left.
   const rightPanelEligible = Boolean(
-    selected && (dock.rightTab === "agent" ? agentAvailable : toolsAvailable),
+    selected && (dock.rightTab === "agent" ? agentAvailable : dock.rightTab === "usage" ? true : toolsAvailable),
   );
   const panelAvailable = agentAvailable;
   const panelOpen = dock.rightOpen;

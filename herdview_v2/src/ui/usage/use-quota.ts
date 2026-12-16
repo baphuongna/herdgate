@@ -4,7 +4,7 @@
  * speaks them (round 2). One effect per (machine, on/off, refresh) keeps the cancellation local.
  */
 import { useEffect, useState } from "react";
-import { useHost } from "@/lib/client/hosts";
+import type { HostSession } from "@/lib/client/hosts";
 import { messageOf } from "@/ui/agents/useSubagents";
 import { QUOTA_METHOD, toHostQuota, type HostQuota } from "@/lib/protocol/quota";
 
@@ -28,13 +28,13 @@ interface Seen {
 
 const QUIET: Seen = { quota: null, error: null, code: null, loading: false };
 
-export function useQuota({ host, enabled }: { host: string | null; enabled: boolean }): QuotaState {
-  const session = useHost();
+/** `session` is the host's own session (the machine's document is read through it), `host` its id. */
+export function useQuota({ session, host, enabled }: { session: HostSession; host: string; enabled: boolean }): QuotaState {
   const [seen, setSeen] = useState<Seen>(QUIET);
   const [presses, setPresses] = useState(0);
 
   useEffect(() => {
-    if (!enabled || !host) return;
+    if (!enabled) return;
     let cancelled = false;
     let ticks = 0;
     const run = () => {

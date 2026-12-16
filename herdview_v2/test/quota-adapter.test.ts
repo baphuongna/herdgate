@@ -97,3 +97,14 @@ test("the reader remembers a machine for 60 s and shares one in-flight read", as
   assert.equal(reads.length, 3, "force reads");
   await settle();
 });
+
+test("the browser's \"local\" is this machine: read here, remembered under the hostname", async () => {
+  let reads = 0;
+  const quota = createQuota({ hostname: "lab", load: async () => ({ readHostQuota: async () => { reads += 1; return { ...DOCUMENT, host: "lab" }; } }) });
+  const first = await quota.call({ host: "local" });
+  const again = await quota.call({ host: "local" });
+  assert.equal(first.host, "lab");
+  assert.equal(again.host, "lab");
+  assert.equal(reads, 1, "one read, then the 60 s memory");
+  assert.equal((await quota.call({ host: "other" }).catch((error: unknown) => (error as { code: string }).code)), "quota_unavailable");
+});

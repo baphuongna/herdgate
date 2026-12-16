@@ -26,6 +26,8 @@ export interface QuotaOptions {
 }
 
 const UNAVAILABLE = "quota_unavailable";
+/** The browser names this machine "local" (`LOCAL_HOST`, src/lib/client/hosts.ts); the document names it by hostname. */
+const LOCAL_HOST = "local";
 const fail = (message: string): AdapterError => new AdapterError(UNAVAILABLE, message);
 
 /** Nạp mặc định: module của repo này, cạnh `herdview_v2/`; bản herdgate cũ không có file → lỗi câu chữ. */
@@ -48,7 +50,8 @@ export function createQuota(options: QuotaOptions = {}): Quota {
 
   return {
     async call(params) {
-      const host = typeof params["host"] === "string" && params["host"] !== "" ? params["host"] : here;
+      const asked = typeof params["host"] === "string" && params["host"] !== "" ? params["host"] : "";
+      const host = asked === LOCAL_HOST ? here : asked === "" ? here : asked;
       const force = params["force"] === true;
       if (host !== here) throw fail(`The quota of ${host} is read on that machine, not from here: update herdgate there first`);
       const cached = cache.get(host);

@@ -135,6 +135,18 @@ export const TESTID = {
     tabAgent: "rightbar-tab-agent",
     tabFiles: "rightbar-tab-files",
     tabGit: "rightbar-tab-git",
+    tabUsage: "rightbar-tab-usage",
+  },
+  /** usage-quota 04: the Usage tab (right bar). An account row carries `data-source`/`data-status`, a window row `data-window` (its id). */
+  usage: {
+    tab: "usage-tab",
+    host: "usage-host",
+    hostSwitch: "usage-host-switch",
+    account: "usage-account",
+    status: "usage-status",
+    refresh: "usage-refresh",
+    read: "usage-read",
+    window: "usage-window",
   },
   /** Ticket 06: the Machines screen. Rows carry `data-kind`, `data-health` and `data-key` beside the testid. */
   machines: {
