@@ -20,6 +20,7 @@ copy code (`/home/bom/source/source-refs/README.md`).
 | [02-gap-analysis.md](02-gap-analysis.md) | herdview v2 today, measured at `975a9ce9` with `herdview_v2/<path>:<line>`, beside each learning: keep, upgrade, add, or not taken — and why |
 | [03-spec.md](03-spec.md) | The contracts the tickets share: RPC names, the service worker, state files, the deep link, prefs keys, i18n and testid registries, test plan, what is not built |
 | `tickets/` | One file per ticket, numbered from `01` |
+| [../2026-12-16-herdview-v2-learn-orca-paseo-4/04-plan.md](../2026-12-16-herdview-v2-learn-orca-paseo-4/04-plan.md) | **The implementation plan for this spec and pass 4 together** (six rounds, two deploy checkpoints), written 2026-12-16 |
 
 Decisions here are **N**-numbered. They add to the K-series (kit-first), the L-series (learn-orca-paseo) and
 Q-series (usage-quota), which stay in force: kit components only, testids once, EN + VI in one commit, the

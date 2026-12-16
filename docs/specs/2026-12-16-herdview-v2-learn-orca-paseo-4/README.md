@@ -18,6 +18,7 @@ Commits read: `paseo` `24ca04fa4`, `orca` `f97c5b1dac3` (both pulled 2026-12-16)
 | [02-gap-analysis.md](02-gap-analysis.md) | herdview v2 and this machine today, measured at `975a9ce9` and by `herdr integration status`, beside each learning |
 | [03-spec.md](03-spec.md) | The contracts the tickets share: the sync law, the motion hook, the layer stack, the hook mapping and its install, quick commands' model, the update offer's cadence, i18n/testids, tests |
 | `tickets/` | One file per ticket, numbered from `01` |
+| [04-plan.md](04-plan.md) | **The implementation plan for both specs** (pass 3 + pass 4): ten tickets in four waves over six rounds, two deploy checkpoints, the owner's live checks, risks — written 2026-12-16 after the owner set O15 aside |
 
 Decisions here are **S**-numbered. The K-, L-, Q- and N-series stay in force.
 
@@ -42,7 +43,7 @@ Decisions here are **S**-numbered. The K-, L-, Q- and N-series stay in force.
 | 01 | [Chat sync law: backoff on failure, bounds that keep small strings whole, a first page that fills](tickets/01-chat-sync-law.md) | 1 | – |
 | 02 | [Running indicators: one motion hook, held when hidden, the waiting mark in the running ring's frame](tickets/02-running-indicators.md) | 1 | – |
 | 03 | [Phone layers: one position — measure, then make two-open unrepresentable](tickets/03-phone-layers-one-position.md) | 2 | – |
-| 04 | [Status from the agent: per-turn hooks for Claude and Codex into Herdr's `pane.report_agent`, measured against the screen](tickets/04-status-from-the-agent.md) | 2 | O15 |
+| 04 | [Status from the agent: per-turn hooks for Claude and Codex into Herdr's `pane.report_agent`, measured against the screen](tickets/04-status-from-the-agent.md) | — | **Deferred by the owner, 2026-12-16 (O15: "để tạm bỏ qua trước")** — not in [the plan](04-plan.md) |
 | 05 | [Quick commands: saved commands per machine, typed on tap](tickets/05-quick-commands.md) | 3 | 01 (a command's Enter) |
 | 06 | [Agent CLI update offer once a day; "Copy diagnostics" in the dialog](tickets/06-cli-update-offer-diagnostics-copy.md) | 3 | O16 |
 

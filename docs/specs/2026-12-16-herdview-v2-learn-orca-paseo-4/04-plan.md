@@ -1,0 +1,116 @@
+# 04 — Plan: both specs in six rounds
+
+**Owner, 2026-12-16:** *"O15 để tạm bỏ qua trước — lên kế hoạch triển khai cả 2 spec."* So the status-hook ticket
+([pass 4 / 04](tickets/04-status-from-the-agent.md)) leaves this plan; everything else of
+[pass 3](../2026-12-16-herdview-v2-learn-orca-paseo-3/README.md) and [pass 4](README.md) is scheduled below as
+**ten tickets in four waves over six rounds**, on one integration branch, two deploy checkpoints.
+
+## 1. Scope
+
+| Id | Ticket | Spec | Server? | New surface |
+|---|---|---|---|---|
+| **N1** | [Chat prose: headings, quotes, tables, links, copy; file links open at the line; `revealEntry`](../2026-12-16-herdview-v2-learn-orca-paseo-3/tickets/01-chat-prose-file-links.md) | pass 3 / 01 | no | the chat's blocks |
+| **N2** | [Web Push end to end: service worker, keys, sender, test button](../2026-12-16-herdview-v2-learn-orca-paseo-3/tickets/02-push-end-to-end.md) | pass 3 / 02 | yes (`server/push-*.ts`, `adapter/push.ts`) | Settings › Notifications rows |
+| **N3** | [The plan: presence heartbeats, edges from Herdr events, the preview, once per unread](../2026-12-16-herdview-v2-learn-orca-paseo-3/tickets/03-notification-plan.md) | pass 3 / 03 | yes (`server/attention-*.ts`, `adapter/presence.ts`) | the deep link `&entry=` |
+| **N4** | [Ports on the machine page](../2026-12-16-herdview-v2-learn-orca-paseo-3/tickets/04-ports-machine-page.md) | pass 3 / 04 | yes (`adapter/ports.ts`) | a section on the machine page |
+| **N5** | [Search across every session on the machine](../2026-12-16-herdview-v2-learn-orca-paseo-3/tickets/05-search-across-sessions.md) | pass 3 / 05 | yes (`adapter/transcript-search.ts`) | the page `#/search` |
+| **S1** | [Chat sync law: backoff, bounds, a first page that fills](tickets/01-chat-sync-law.md) | pass 4 / 01 | no | the chat's status line |
+| **S2** | [Running indicators: one motion hook, held when hidden, the waiting mark](tickets/02-running-indicators.md) | pass 4 / 02 | no | the tree row's marks |
+| **S3** | [Phone layers: one position — measure, then fix](tickets/03-phone-layers-one-position.md) | pass 4 / 03 | no | the shell's layers |
+| **S5** | [Quick commands: saved commands per machine, typed on tap](tickets/05-quick-commands.md) | pass 4 / 05 | no | the key bar's Quick row |
+| **S6** | [Agent CLI update offer once a day; Copy diagnostics](tickets/06-cli-update-offer-diagnostics-copy.md) | pass 4 / 06 | reads `<cli> --version` | the machine page's facts |
+| ~~S4~~ | [Status from the agent](tickets/04-status-from-the-agent.md) | pass 4 / 04 | — | **deferred by the owner (O15)**; the hc types regeneration it needed stays on the list as maintenance |
+
+Decisions the plan runs on, as recommended unless the owner says otherwise before round 1: **O10 yes** (push when
+no tab is open), **O11** finished off by default, **O12** ports local first, **O13** search live first, **O14**
+no kill, **O16 yes** (small), **O17 yes** (the Quick row collapsed by default).
+
+## 2. Order — six rounds, two tickets each
+
+```
+round 1   S1 sync law ─────────────┐           N2 push end to end ──┐
+round 2   N1 chat prose + links ───┤ uses S1's  S2 indicators ───────┤
+round 3   N3 the plan ─────────────┤ phase +   S3 phone layers ──────┤ uses S2's
+round 4   N4 ports ────────────────┤ revealEnt S5 quick commands ────┤  showing
+round 5   N5 search ───────────────┘  (N1)    S6 CLI offer + copy ──┘
+round 6   full gates → merge → deploy checkpoint 2 → push
+deploy checkpoint 1 after round 3 (push reaches the owner's phone)
+```
+
+| Round | Left (the parent builds) | Right (a worker tries first; the parent takes it on one failure) | Why this order |
+|---|---|---|---|
+| 1 | **N2** — the pipe: `public/sw.js` handlers, `push-store`, `push-send` (crypto in Node), `adapter/push.ts`, the Settings rows, the test button | **S1** — `read-backoff.ts`, `clip`'s bounds, `retrying`, the underfilled first page | The pipe has no dependency and the longest accept path (a real phone); S1 touches `use-transcript.ts` before N1 does |
+| 2 | **N1** — `prose-blocks.tsx`, `stabilize`, `file-links.ts`, `openFile(rel, { line })`, `revealEntry` | **S2** — `useIndicatorMotion`, the five `animate-pulse`, the waiting mark, the store's counts | N1 builds on S1's `use-transcript.ts`; S2 is self-contained in the shell |
+| 3 | **N3** — `attention-plan.ts`, `presence.heartbeat`, `attention-watch.ts`, the preview, once per unread, the deep link `&entry=` | **S3** — round 1 (the probe at 390 and 844 × 390); round 2 only if two layers can be open | N3 needs N1's `revealEntry` and N2's sender; S3's `showing` uses S2's hook |
+| 4 | **N4** — `adapter/ports.ts`, the model, `PortsSection`, the pane-menu item | **S5** — the model, the Quick row, the edit sheet, the send path | Both are pages/widgets on the existing frame |
+| 5 | **N5** — `transcript-search.ts`, `search-session.ts`, `SearchPage`, `#/search`, the palette command | **S6** — `agent-cli.ts`, the facts + the offer, Copy diagnostics | N5 needs N1's jump; S6 reads three CLIs on this machine |
+| 6 | full gates on the merged tree; deploy; the owner's checks; push | — | — |
+
+**Deploy checkpoint 1** comes after round 3: the push pipe and the plan are only proven by a real device (the
+service worker must be served from the public origin the phone uses). **Checkpoint 2** after round 6.
+
+## 3. Process rules (the ones that held)
+
+- One integration branch, **`herdview-v2-learn-3`**, off `main` at the start of round 1; one worktree per
+  builder under `/tmp/`; **no build in `/home/bom/source/herdgate`** except the two sanctioned deploy builds.
+- Every ticket opens with *today* measured at the branch head (`file:line`), then builds; commits are small
+  and named (`feat(herdview-v2): …`); `git checkout -- docs/` before a commit (suites re-shoot PNGs).
+- **Gates per ticket**: `typecheck` 0, `typecheck:test` ≤ 75 (baseline), the ticket's node tests, its Firefox
+  suite (`verify.mjs --only`), shingles 0 on new files (`provenance-shingles.py`), `allTestIds()` string
+  values, EN + VI in the same commit, kit-usage ceilings not raised.
+- **Gates per round** on a detached worktree with `node_modules` copied: `npm test` green (baseline 1673
+  passed / 0 failed / 15 skipped), `verify.mjs` for the touched suites.
+- **Before each merge**: `git merge-tree --write-tree main <branch>` (another session commits to `main`
+  continuously), full gates on the merged tree, `--no-ff`.
+- **Deploy** = build live → restart `herdview-v2` + `herdview-v2-operator` → reinstall the plugin bundle →
+  probe 7475/7848 → push, each on the owner's word.
+- Workers: Pi, one worktree per ticket, a **write-first brief** (the ticket file is the brief; the parent adds
+  the measured lines and the forbidden list), `--thinking max`; one try — on a failed round the parent builds
+  it in the next round. The plugin law (retire/forget) unchanged.
+- Tests never hit real endpoints: the push sender's fetch is injected; `<cli> --version` and `npm view` run
+  under `timeout 15` and only at accept; the ports scan reads `/proc` fixtures in tests.
+
+## 4. What each round leaves behind
+
+| Round | On screen | Proof |
+|---|---|---|
+| 1 | A "Push" row in Settings › Notifications with the permission state and **Send a test push**; the chat's status line says "Retrying in 4 s" after a failed read | `push-send.test.ts` (RFC 8291 round trip through WebCrypto), `push-firefox.mjs` (the worker shows the test notification); `read-backoff.test.ts`, `chat-sync-firefox.mjs` (five reads, not eight) |
+| 2 | Chat blocks: headings, quotes, tables, copy on code; `src/x.ts:12` opens the Files tool at line 12; the tree row shows the waiting mark in the running mark's box | `chat-prose-firefox.mjs`, `file-links.test.ts`, `stabilize`; `indicators-firefox.mjs` (`held`, `resting`, same box height) |
+| 3 | A pane that starts waiting while the phone's browser is closed shows a push with the pane's name; the tap opens the chat at the waiting line; the measured answer on phone layers | **Checkpoint 1** on the owner's desktop Firefox and Android phone; `phone-layers-firefox.mjs`'s probe |
+| 4 | The machine page lists the ports with owner and confidence; the key bar has a collapsed **Quick** row | `ports.test.ts`, `ports-firefox.mjs`; `quick-commands-firefox.mjs` |
+| 5 | `#/search` finds words across every session and jumps to the entry; the machine page shows claude/codex/pi versions and an update offer; Diagnostics has Copy | `transcript-search.test.ts`, `search-firefox.mjs`; `agent-cli.test.ts`, `machine-cli-firefox.mjs` |
+| 6 | Everything on the public URL | full gates on the merged tree; the owner's checks below |
+
+## 5. The owner's live checks (the only evidence that counts for these)
+
+| When | What the owner does | Passes when |
+|---|---|---|
+| after round 1 (desktop only) | Settings › Notifications → Turn on push → **Send a test push** | the notification appears in Firefox's notification centre; the row says "Sent to 1 devices" |
+| **checkpoint 1** | On the Android phone, open the public URL once (so the worker registers), close the browser; make a pane wait for input (a Claude permission prompt, or a Pi question) | the phone shows the push with the pane's name and the agent's words; tapping opens that pane's chat at the waiting line (after the operator password if Access asked) |
+| after round 3 | Rotate the phone with the drawer open; press Back with two layers' worth of history | one layer closes per Back; no layer half-way after rotation |
+| after round 4 | On the machine page: the Ports section beside `ss -ltnH` run by hand | the same listeners, the same count |
+| after round 4 | Add a quick command `npm test`, tap it on the phone | the pane receives the text and the Enter |
+| after round 5 | Search for a word the owner knows a worker said | found in under 2 s, the row opens the pane at the entry |
+| after round 5 | The machine page's three CLI versions beside `claude --version` run by hand | equal; the offer shows once |
+| **checkpoint 2** | The public URL end to end | every row above, from the phone |
+
+## 6. Risks and what the plan does about them
+
+| Risk | Handling |
+|---|---|
+| The zero-dependency sender disagrees with a real push service (VAPID strictness differs: `aud` exactly the origin, `exp` ≤ 24 h, `sub` a mailto or https) | The headers follow RFC 8292/8030 to the letter and the test asserts them; **if checkpoint 1 fails twice**, the owner decides on adding the `web-push` package (a dependency decision, not the builder's) |
+| The service worker change touches the PWA shell | Only handlers are added; the fetch/install code is untouched; the `sw` suite must stay byte-identical in behaviour; the new worker activates on the next load as today |
+| A cold tap meets an expired Cloudflare Access cookie | The tap opens the deep link; Access asks the password; the hash survives the login — asserted at checkpoint 1 |
+| iOS needs the PWA installed (16.4+) for Web Push | Stated in the Settings row's words; the owner's phone is Android (measured in earlier probes) |
+| Search over the real roots is slower than 2 s | The 2 s cap says so in words ("Stopped at 2 s — {n} files not opened"); N9's index is the follow-up, on the measurement |
+| Ports on a non-Linux machine | `/proc` absent → `unavailableReason` in words; `lsof` for macOS is a follow-up (O12: local first) |
+| Two layers can already never be open together | S3 round 1 is only a probe; round 2 is not built (the probe stays as the suite's assertion) |
+| The other session moves `main` under us | merge-tree before every merge; gates on the merged tree; no rebase of the integration branch after round 3 (merge `main` in instead) |
+| A worker fails a round | Write-first brief, one try; the parent builds it in the next round; the plan's six rounds assume at most two such takeovers |
+
+## 7. After the plan
+
+Deferred, to be reopened by the owner: **S4** status from the agent (O15) and the hc types regeneration it
+needs; `herdr integration install codex` (an owner action, one command); a search index (N9); remote machines
+for push, ports and search (Q4); a kill from the port list (O14); a changelog surface (no source of truth yet);
+the keyboard-shortcuts model (`paseo/docs/keyboard-shortcuts.md`) for the next learning pass.

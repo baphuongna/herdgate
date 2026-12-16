@@ -1,6 +1,6 @@
 # 04 — Status from the agent: per-turn hooks for Claude and Codex into Herdr's `pane.report_agent`, measured against the screen
 
-**Status:** needs-triage. **Wave:** 2. **Blocked by:** O15 (the owner's word on the install site). **Blocks:** –.
+**Status:** needs-info — **deferred by the owner, 2026-12-16** (O15: *"để tạm bỏ qua trước"*); not scheduled in [04-plan.md](../04-plan.md). Reopen on the owner's word; round 1 (the week of measurement) is the first step when it reopens. **Wave:** –. **Blocked by:** O15. **Blocks:** –.
 
 Spec: [03-spec §4, §7–§8](../03-spec.md). Decision: S7.
 
