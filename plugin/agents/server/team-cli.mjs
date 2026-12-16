@@ -109,7 +109,7 @@ export async function teamCommand(command, positionals, options, ctx) {
     if (sub === "lead") {
       const gate = leadGate(db, actor, options.name, { config });
       if (gate.error) return fail(`Refused: ${gate.error}`);
-      if (gate.pend) return pend(db, actor, command, positionals, { ...options, under: actor.id }, null, { why: `a Supervisor's Lead ${gate.why}` });
+      if (gate.pend) return pend(db, actor, command, positionals, { ...options, under: actor.id }, null, { why: `a Supervisor's Lead ${gate.why}`, placement: ctx.control?.placement ?? null });
     }
     if (sub === "charter") {
       const why = criticalText(positionals.join(" "), config);
@@ -124,7 +124,7 @@ export async function teamCommand(command, positionals, options, ctx) {
       if (lesson.state !== "proposed") return fail(`Lesson ${lesson.id.slice(0, 8)} is ${lesson.state}, not proposed`);
       positionals = ["approve", lesson.id, lessonHash(lesson)];
     }
-    return pend(db, actor, command, positionals, options, sub === "config_set" ? () => validateSet(config, positionals) : null, { herd });
+    return pend(db, actor, command, positionals, options, sub === "config_set" ? () => validateSet(config, positionals) : null, { herd, placement: ctx.control?.placement ?? null });
   }
   return execute(command, positionals, options, { ...ctx, config, loaded });
 }
@@ -135,9 +135,12 @@ function validateSet(config, [, key, value]) {
 }
 
 /** A command that needs the owner's confirmation: an `approvals` row, pinned to the exact action. */
-function pend(db, actor, command, positionals, options, check, { herd = false, why: reason = null } = {}) {
+function pend(db, actor, command, positionals, options, check, { herd = false, why: reason = null, placement = null } = {}) {
   try { check?.(); } catch (error) { return fail(error.message); }
-  const action = { command, args: positionals, options: pickOptions(options) };
+  // A start waits with the requester's pane pinned (part of the hashed action, set by code, never typed): once
+  // confirmed it opens there, whoever confirmed it and from wherever (herdview, a shell outside Herdr).
+  const placed = PLACED.has(command) && placement ? { placement } : {};
+  const action = { command, args: positionals, options: { ...pickOptions(options), ...placed } };
   const who = actor.id ?? `${actor.kind}:${actor.reason ?? "?"}`;
   const id = requestApproval(db, { action, requestedBy: herd ? `herd:${who}` : who });
   const why = reason ?? (herd ? "typed with /herd in an agent pane" : actor.kind === "owner" ? "a privileged change" : "typed from an agent pane");
@@ -167,7 +170,15 @@ export async function confirmApproval(id, { via = "cli", approve = true }, ctx) 
   const action = row.action;
   const config = ctx.config ?? loadTeams(db, ctx.state).config;
   const loaded = ctx.loaded ?? loadTeams(db, ctx.state);
-  const result = await execute(action.command, action.args, action.options ?? {}, { ...ctx, config, loaded, actor: { kind: "owner", id: OWNER } });
+  const { placement, ...options } = action.options ?? {};
+  const control = placement && ctx.control?.at ? ctx.control.at(placement) : ctx.control;
+  let result;
+  try {
+    result = await execute(action.command, action.args, options, { ...ctx, control, config, loaded, actor: { kind: "owner", id: OWNER } });
+  } catch (error) {
+    // A thrown action is a failed one: its reason is kept on the row, which stays `approved`.
+    result = fail(error instanceof Error ? error.message : String(error));
+  }
   recordApprovalResult(db, id, { ok: result.ok !== false, output: String(result.output ?? "").slice(0, 2000) });
   if (result.ok !== false) markExecuted(db, id, now);
   return { ...result, approval: id, state: result.ok !== false ? "executed" : "approved", output: `${id} approved: ${result.output}` };
@@ -190,6 +201,7 @@ export async function confirmByCode(code, ctx) {
   consumeCode(db, row.id);
   return confirmApproval(row.id, { via: "code" }, ctx);
 }
+const PLACED = new Set(["lead", "supervisor"]);
 const pickOptions = options => Object.fromEntries(["no-wait", "all", "kind", "name", "model", "thinking", "charter", "reason", "override", "evidence", "scope", "confidence", "drop", "quota", "under"].filter(key => options?.[key] !== undefined).map(key => [key, options[key]]));
 
 async function execute(command, positionals, options, ctx) {

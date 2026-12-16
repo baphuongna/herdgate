@@ -1341,7 +1341,9 @@ export function controller(herdr, store, dirs, selection, { scope, runner, sleep
     const roles = team?.create ? ["lead"] : team?.supervisor ? ["supervisor"] : workflows[mode];
     // A worker's reply is evidence for its parent, not a reason to spend more:
     // the parent, or the person, decides on the next workflow. A Lead's Peers are its own work.
-    if (!team?.lead && dbRows().some(({ worker }) => worker.paneId === selection.pane && !STOPPED.has(worker.status))) {
+    // Only a real pane matches: a caller outside any pane (the owner's shell, herdview) has no pane id, and an old
+    // record that never got one (launch_failed) has none either; `undefined === undefined` is not "this pane".
+    if (!team?.lead && selection.pane && dbRows().some(({ worker }) => worker.paneId && worker.paneId === selection.pane && !STOPPED.has(worker.status))) {
       throw new PlacementError("worker_caller", "This pane is a Herdgate Agents worker; a worker does not start workers. Answer in this session with what you have and what you could not do; the parent decides the next step");
     }
     const snapshot = await herdr.snapshot();
@@ -3080,7 +3082,12 @@ export function controller(herdr, store, dirs, selection, { scope, runner, sleep
     return milestonesOf({ reports, live });
   }
 
-  return { status: ref => refresh(ref ? [resolve(ref)] : undefined), start, run, report, trace, usage, results, reply, recall, verdict, history, view, verify, gc, snap, forget, forgetDead, reconcile, reviewIndex, milestoneIndex,
+  return {
+    // Where this controller places what it starts (the caller's pane), and the same controller placed elsewhere:
+    // an approved `lead`/`supervisor` runs where it was requested, never where the owner happened to confirm it.
+    placement: selection?.pane && selection.terminal ? { pane: selection.pane, workspace: selection.workspace, tab: selection.tab, terminal: selection.terminal } : null,
+    at: place => controller(herdr, store, dirs, place, { scope: place.terminal, runner, sleep }),
+    status: ref => refresh(ref ? [resolve(ref)] : undefined), start, run, report, trace, usage, results, reply, recall, verdict, history, view, verify, gc, snap, forget, forgetDead, reconcile, reviewIndex, milestoneIndex,
     team: { lead: startLead, supervisor: startSupervisor, pump: teamPump, statuses, interrupt: teamInterrupt, stop: teamStop, config: teams, setPaused: (id, paused) => setPaused(store.db, id, paused), member: id => getMember(store.db, id),
       retire: teamRetire, release: teamRelease, gc: (options = {}) => teamGc(store.db, dirs.state, options), worker: id => store.get(id)?.worker ?? null } };
 }
