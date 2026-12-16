@@ -54,6 +54,31 @@ test("runNow raises a job and runs it inline, once per (kind, subject, epoch); b
   assert.ok(id);
 });
 
+test("runNow: a refusal is not an outcome — asked again under the same (kind, subject, epoch) the job runs against the state of now; an outcome stays recorded", async t => {
+  const { db } = registry(t);
+  let passed = false;
+  let calls = 0;
+  const jobs = { merge: () => { calls++; return passed ? { ok: true, kind: "fast-forward", commit: "c2" } : { ok: false, reason: "gate", detail: "task t-1 has not passed the gate" }; } };
+  const job = { kind: "merge", subject: "lead:t-1", epoch: "c2:c1", payload: { op: "task" } };
+  // The Lead accepts before the gate has run: refused, and recorded as handled (the old code's row too).
+  assert.deepEqual(await runNow(db, job, { jobs }), { ok: false, reason: "gate", detail: "task t-1 has not passed the gate" });
+  assert.equal(getEvent(db, 1)!.handledAt !== null, true);
+  assert.deepEqual(await drain(db, { jobs }), [], "a refusal is not left open for a runner to take as work");
+  passed = true;
+  // Found on real panes: the gate passed at the same head and int, and every accept was answered with the recorded refusal.
+  assert.deepEqual(await runNow(db, job, { jobs }), { ok: true, kind: "fast-forward", commit: "c2" }, "asked again, it runs");
+  assert.deepEqual(await runNow(db, job, { jobs }), { ok: true, kind: "fast-forward", commit: "c2" }, "an outcome is returned as recorded");
+  assert.equal(calls, 2);
+  assert.equal(getEvent(db, 1)!.attempts, 1, "a refusal is not a failed attempt");
+  // A merge that conflicted is an outcome: recorded, not attempted again.
+  let conflicts = 0;
+  const conflicting = { merge: () => { conflicts++; return { ok: false, reason: "conflict", conflicts: ["src/x/f.txt"] }; } };
+  const other = { kind: "merge", subject: "lead:t-2", epoch: "c9:c1", payload: { op: "task" } };
+  assert.equal((await runNow(db, other, { jobs: conflicting })).reason, "conflict");
+  assert.equal((await runNow(db, other, { jobs: conflicting })).reason, "conflict");
+  assert.equal(conflicts, 1);
+});
+
 test("a failing job gives its lease back and is recorded as failed after its last attempt", async t => {
   const { db } = registry(t);
   raiseEvent(db, { kind: "flaky", subject: "x" });

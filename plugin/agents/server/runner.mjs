@@ -74,15 +74,19 @@ export async function runOnce(db, options = {}) {
 /**
  * Raise one job (idempotent on kind, subject, epoch) and run it here and now, for a caller that waits on
  * its outcome (a verdict's merge). Its lease keeps any runner off it meanwhile; a job already handled
- * returns its recorded result, one leased elsewhere is `busy`.
+ * returns its recorded result, one leased elsewhere is `busy`. A refusal it recorded is not that result:
+ * what it asked (a gate) may have changed under the same key, so asking again runs the job.
  */
 export async function runNow(db, { kind, subject, epoch = "", payload = null }, { jobs = JOBS, state = null, holder = `inline:${process.pid}:${randomUUID()}`, leaseMs = 10 * 60_000, now = () => Date.now() } = {}) {
   raiseEvent(db, { kind, subject, epoch, payload, now: now() });
   const row = db.prepare("SELECT id FROM events WHERE kind = ? AND subject = ? AND epoch = ?").get(kind, subject, String(epoch));
   const done = getEvent(db, row.id);
-  if (done.handledAt) return done.error ? { ok: false, reason: "error", detail: done.error } : done.result;
-  const leased = db.prepare(`UPDATE events SET lease_holder = ?, lease_until = ?, attempts = attempts + 1
-    WHERE id = ? AND handled_at IS NULL AND (lease_until IS NULL OR lease_until <= ?) RETURNING *`).get(holder, now() + leaseMs, row.id, now());
+  const again = refused(done);
+  if (done.handledAt && !again) return done.error ? { ok: false, reason: "error", detail: done.error } : done.result;
+  // A refused row is opened again under this lease; its refusal was no failed attempt.
+  const leased = db.prepare(`UPDATE events SET lease_holder = ?, lease_until = ?, attempts = ?${again ? ", handled_at = NULL, result = NULL, error = NULL" : ""}
+    WHERE id = ? AND (handled_at IS NULL OR ?) AND (lease_until IS NULL OR lease_until <= ?) RETURNING *`)
+    .get(holder, now() + leaseMs, again ? 1 : done.attempts + 1, row.id, again ? 1 : 0, now());
   if (!leased) return { ok: false, reason: "busy", detail: "this job is running elsewhere; try again shortly" };
   const event = decodeEventRow(leased);
   try {
@@ -97,6 +101,15 @@ export async function runNow(db, { kind, subject, epoch = "", payload = null }, 
     return { ok: false, reason: "error", detail: message };
   }
 }
+
+/**
+ * A job's answer that is not its outcome: a precondition that does not hold *now* — a gate not passed
+ * yet, an ordering not met yet, a Lead outside any repository. It can hold later under the same
+ * (kind, subject, epoch): a Lead accepts while the gate runs on its branch, the gate passes at the same
+ * head, and before this the recorded refusal answered every accept (found on real panes).
+ */
+const REFUSED = new Set(["gate", "after", "no_git"]);
+const refused = event => Boolean(event.handledAt) && event.result?.ok === false && REFUSED.has(event.result.reason);
 
 const SELF = fileURLToPath(import.meta.url);
 

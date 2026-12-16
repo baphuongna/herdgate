@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { briefFor, charterText, createCharter, parseCharter, scopeWithin } from "../plugin/agents/server/charter.mjs";
-import { drain } from "../plugin/agents/server/runner.mjs";
+import { drain, runNow } from "../plugin/agents/server/runner.mjs";
 import { takeSnapshot } from "../plugin/agents/server/snapshot.mjs";
 import { databasePath, Store } from "../plugin/agents/server/state.mjs";
 import {
@@ -461,6 +461,40 @@ test("what passed the gate is what merges: a branch that moved since goes back t
   await runGate(w.db, w.state, { lead: w.lead, task: "t-1", turn: w.turn(p.member) });
   assert.equal((await mergeTask(w.db, { lead: w.lead, task: "t-1", holder: "h" })).ok, true);
   assert.notEqual(await commitOf(w.main, "refs/heads/team/auth/int"), gated);
+});
+
+test("a verdict's accept is a job under (head, int): one refused by the gate is not its outcome, so asking again runs it — found on real panes", async t => {
+  const w = await world(t);
+  const int = await commitOf(w.main, "refs/heads/team/auth/int");
+  // What `verdict accept` raises: the merge of a task, keyed by its branch's head and int at that moment.
+  const accept = (p: { task: string }, head: string) => runNow(w.db, { kind: "merge", subject: `${w.lead}:${p.task}`, epoch: `${head}:${int}`, payload: { op: "task", lead: w.lead, task: p.task, override: null } }, { state: w.state });
+  // The Lead accepts while the gate still runs on the branch.
+  const p = w.peer("t-1");
+  const head = commitFile(p.path, "src/auth/b.txt", "b\n");
+  assert.deepEqual([await accept(p, head)].map(r => [r.ok, r.reason]), [[false, "gate"]]);
+  assert.equal(getTask(w.db, w.lead, "t-1")!.state, "running", "nothing merged");
+  await runGate(w.db, w.state, { lead: w.lead, task: "t-1", turn: w.turn(p.member) });
+  assert.equal(getTask(w.db, w.lead, "t-1")!.state, "passed");
+  // Same head, same int: before the fix every accept was answered with the recorded refusal.
+  const accepted = await accept(p, head);
+  assert.equal(accepted.ok, true, JSON.stringify(accepted));
+  assert.equal(await commitOf(w.main, "refs/heads/team/auth/int"), head);
+  assert.equal(getTask(w.db, w.lead, "t-1")!.state, "accepted");
+  // A branch that moved since it passed is refused under its new head, and merges after it passes there.
+  const q = w.peer("t-2");
+  const passed = commitFile(q.path, "src/auth/c.txt", "c\n");
+  await runGate(w.db, w.state, { lead: w.lead, task: "t-2", turn: w.turn(q.member) });
+  const moved = commitFile(q.path, "src/auth/d.txt", "d\n");
+  assert.equal((await accept(q, moved)).reason, "gate");
+  assert.equal(getTask(w.db, w.lead, "t-2")!.state, "running");
+  await runGate(w.db, w.state, { lead: w.lead, task: "t-2", turn: w.turn(q.member) });
+  assert.equal(getTask(w.db, w.lead, "t-2")!.state, "passed");
+  const again = await accept(q, moved);
+  assert.equal(again.ok, true, JSON.stringify(again));
+  assert.equal(await commitOf(w.main, "refs/heads/team/auth/int"), moved);
+  assert.notEqual(passed, moved);
+  // Asking a third time is the recorded outcome, not a third merge.
+  assert.equal((await accept(q, moved)).commit, again.commit);
 });
 
 // ---------------- part (c): orphans and crashes (02 §6), the board (03 §5) ----------------

@@ -642,6 +642,25 @@ test("accept before the gate is refused; --override merges, is logged and report
   assert.equal(w.db.prepare("SELECT COUNT(*) AS n FROM events WHERE kind = 'override'").get()!.n, 1);
 });
 
+test("an accept refused while the gate still runs is not answered with that refusal once the gate has passed (found on real panes)", async t => {
+  const { w, leadId, task } = await gitTeam(t);
+  const started = await task("t-1", ["src/x/**"]);
+  const peerId = started.workers[0].id as string;
+  const peer = w.store.get(peerId).worker;
+  const head = commitIn(peer.worktree.path, "src/x/f.txt", "x\n");
+  // The Lead accepts as soon as the branch has its commit, before the gate has run on it.
+  assert.match((await w.run(w.actor(leadId), "verdict", [peerId.slice(0, 8), "accept"])).output, /accept refused: task t-1 has not passed the gate/);
+  w.answer(peerId, "CANDIDATE: commit on my branch");
+  await w.ownerControl.reconcile();
+  assert.equal(getTask(w.db, leadId, "t-1")!.state, "passed");
+  // Same branch, same int: before the fix this accept was answered with the recorded refusal, for good.
+  const accepted = await w.run(w.actor(leadId), "verdict", [peerId.slice(0, 8), "accept"]);
+  assert.equal(accepted.ok, true, accepted.output);
+  assert.equal(okGit(w.main, "rev-parse", "team/auth/int"), head);
+  assert.equal(getTask(w.db, leadId, "t-1")!.state, "accepted");
+  assert.equal(getMember(w.db, peerId)!.state, "retired");
+});
+
 test("integrate, the workstream verdict and merge-main: refused before acceptance, then held for the owner while main is checked out", async t => {
   const { w, leadId } = await gitTeam(t);
   const leadPath = w.store.get(leadId).worker.worktree.path;
