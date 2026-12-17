@@ -136,3 +136,27 @@ test("the pane is read when the row runs, not when the row was made", async () =
   assert.deepEqual(host.sent.map((sent) => sent.key), ["tui:p2"]);
   assert.deepEqual(tracker.view, { busy: false, error: null });
 });
+
+test("clearing forgets the last error and leaves a run that is going alone", async () => {
+  const refused = new FakeHost();
+  refused.kind = "cloud";
+  const first = trackerFor(refused);
+  first.tracker.start(shell);
+  await settle();
+  const heard = first.seen.length;
+  first.tracker.clear();
+  assert.deepEqual(first.tracker.view, { busy: false, error: null });
+  assert.equal(first.seen.length, heard + 1);
+  first.tracker.clear();
+  assert.equal(first.seen.length, heard + 1);
+  const going = new FakeHost();
+  const second = trackerFor(going, () => fresh(prompt));
+  second.tracker.start(prompt);
+  await settle();
+  const before = second.seen.length;
+  second.tracker.clear();
+  assert.deepEqual(second.tracker.view, { busy: true, error: null });
+  assert.equal(second.seen.length, before);
+  second.tracker.dispose();
+  assert.equal(going.listenerCount, 0);
+});

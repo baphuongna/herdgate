@@ -729,7 +729,7 @@ rename: {
     lessonApprove: "teams-lesson-approve",
     lessonReject: "teams-lesson-reject",
   },
-  keybar: { quick: "keybar-quick", quickRow: "keybar-quick-row", quickChip: "keybar-quick-chip", quickEdit: "keybar-quick-edit", quickStop: "keybar-quick-stop", quickAlert: "keybar-quick-alert", quickSheet: "keybar-quick-sheet", quickLabel: "keybar-quick-label", quickText: "keybar-quick-text", quickEnter: "keybar-quick-enter", quickAgent: "keybar-quick-agent", quickAdd: "keybar-quick-add", quickDelete: "keybar-quick-delete", quickUp: "keybar-quick-up", quickDown: "keybar-quick-down" },
+  keybar: { quick: "keybar-quick", quickRow: "keybar-quick-row", quickChip: "keybar-quick-chip", quickEdit: "keybar-quick-edit", quickStop: "keybar-quick-stop", quickAlert: "keybar-quick-alert", quickSheet: "keybar-quick-sheet", quickLabel: "keybar-quick-label", quickText: "keybar-quick-text", quickEnter: "keybar-quick-enter", quickNotice: "keybar-quick-notice", quickKind: "keybar-quick-kind", quickDismiss: "keybar-quick-dismiss", quickAgent: "keybar-quick-agent", quickAdd: "keybar-quick-add", quickDelete: "keybar-quick-delete", quickUp: "keybar-quick-up", quickDown: "keybar-quick-down", quickOpen: "keybar-quick-open", quickSave: "keybar-quick-save" },
 } as const;
 
 /** Every testid string, flattened (for a test that proves no two screens share one). */

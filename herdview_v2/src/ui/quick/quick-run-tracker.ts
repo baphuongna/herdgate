@@ -67,6 +67,12 @@ export class QuickRunTracker {
     this.#running?.abort();
   }
 
+  /** Forgets the last error; a run that is going is left alone. */
+  clear(): void {
+    if (this.#view.error === null) return;
+    this.#put({ busy: this.#view.busy, error: null });
+  }
+
   /** The composer is gone: the run that is going stops and nothing is reported from it. */
   dispose(): void {
     this.#disposed = true;
