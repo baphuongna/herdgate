@@ -5,7 +5,9 @@
  * mảng part `{type: text|thinking|toolCall}`): một lượt assistant có thể chứa nhiều part; toolResult mang
  * `toolCallId` khớp `toolCall.id`. Claude Code (`type: "assistant"|"user"`, `message.content` là mảng
  * `{type: text|tool_use|tool_result}`; `tool_result` nằm trong mục `user` và mang `tool_use_id`; `isSidechain`
- * đánh dấu lượt của subagent — bỏ).
+ * đánh dấu lượt của subagent — bỏ). Codex: dòng `type: "response_item"` với `payload{type: "message", role: "user"|"assistant",
+ * content: [{type: "input_text"|"output_text", text}]}`; `developer`/`system`/tool/reasoning, khối `environment_context`
+ * và các bản sao `event_msg` bị bỏ; các dòng khác (`session_meta`, …) không biết thì bỏ qua.
  *
  * Luật: chỉ giữ những gì người đọc cần — lời người, lời assistant (text), MỘT dòng mỗi lượt tool (tên + tóm tắt
  * + trạng thái + input/output khi mở). Bỏ thinking, ảnh, system, entry meta (model_change, compaction, …).
@@ -137,6 +139,9 @@ const textOf = (content: unknown): string => {
   return "";
 };
 
+/** Khối ngữ cảnh môi trường Codex tự chèn vào lượt người: không phải lời người. */
+const codexEnv = (text: string): boolean => /^\s*<environment_context>/i.test(text);
+
 function partsOf(line: unknown, at_: number): Part[] {
   if (!isRec(line)) return [];
   const type = str(line["type"]);
@@ -165,6 +170,20 @@ function partsOf(line: unknown, at_: number): Part[] {
       return [{ role: "tool", result: { id: str(msg["toolCallId"]), text: textOf(content), isError: msg["isError"] === true, images: imagesOf(content) }, at_, at, durationMs }];
     }
     return [];
+  }
+  if (type === "response_item") {
+    // Codex: `payload.message`; one entry per message/byte offset, text parts joined.
+    const payload = isRec(line["payload"]) ? line["payload"] : null;
+    if (!payload || str(payload["type"]) !== "message") return [];
+    const role = str(payload["role"]);
+    if (role !== "user" && role !== "assistant") return [];
+    const content = payload["content"];
+    if (!Array.isArray(content)) return [];
+    const wanted = role === "user" ? "input_text" : "output_text";
+    const text = content.filter(isRec).filter((p) => p["type"] === wanted).map((p) => str(p["text"]) ?? "").filter((t) => t.trim()).join("\n");
+    if (!text.trim()) return [];
+    if (role === "user" && (codexEnv(text) || isSystemNoise(text))) return [];
+    return [{ role, text, at_, at }];
   }
   // Claude Code
   if (line["isSidechain"] === true) return [];
@@ -224,7 +243,7 @@ function toolEntry(id: string, call: Part, out: Part | undefined): { entry: Tran
  */
 export interface ParsedTranscript {
   readonly entries: TranscriptEntry[];
-  readonly agent: "pi" | "claude" | null;
+  readonly agent: "pi" | "claude" | "codex" | null;
   /** `t:<offset>` (tool) → thân; user/assistant đã đủ trong entry. */
   readonly bodies: ReadonlyMap<string, TranscriptToolBody>;
 }
@@ -251,13 +270,14 @@ export function parseTranscript(text: string, base = 0): ParsedTranscript {
   const { lines, offsets } = splitLines(text, base);
   if (lines.length && !text.endsWith("\n")) lines.pop();
   const parts: Part[] = [];
-  let sawPi = false, sawClaude = false;
+  let sawPi = false, sawClaude = false, sawCodex = false;
   for (let i = 0; i < lines.length; i++) {
     let raw: unknown;
     try { raw = JSON.parse(lines[i]!); } catch { continue; }
     if (!isRec(raw)) continue;
     if (str(raw["type"]) === "message" && isRec(raw["message"]) && str(raw["message"]["role"])) sawPi = true;
     else if (raw["parentUuid"] !== undefined || raw["sessionId"] !== undefined || raw["isSidechain"] !== undefined) sawClaude = true;
+    else if (str(raw["type"]) === "response_item" || str(raw["type"]) === "session_meta") sawCodex = true;
     parts.push(...partsOf(raw, offsets[i]!));
   }
   // Ghép tool: call theo id; kết quả đi vào call khớp (nhiều kết quả cùng id thì nối text, gộp ảnh).
@@ -292,7 +312,7 @@ export function parseTranscript(text: string, base = 0): ParsedTranscript {
       else if (imageCount > 0) entries.push({ kind: "user", id, text: "", at: q.at, imageCount });
     } else if (c) entries.push({ kind: "assistant", id, text: c.text, at: q.at });
   }
-  return { entries, bodies, agent: sawPi && !sawClaude ? "pi" : sawClaude && !sawPi ? "claude" : sawPi ? "pi" : sawClaude ? "claude" : null };
+  return { entries, bodies, agent: sawPi && !sawClaude ? "pi" : sawClaude && !sawPi ? "claude" : sawPi ? "pi" : sawClaude ? "claude" : sawCodex ? "codex" : null };
 }
 
 /**

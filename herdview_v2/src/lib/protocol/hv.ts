@@ -32,6 +32,7 @@ import { QUOTA_METHOD } from "./quota.ts";
 import { PUSH_METHODS } from "./push.ts";
 import { PORTS_LIST_METHOD, PORTS_PROBE_METHOD } from "./ports.ts";
 import { AGENT_CLI_METHOD, AGENT_CLI_LATEST_METHOD } from "./agent-cli.ts";
+import { SEARCH_METHODS } from "./transcript-search.ts";
 
 export const HV = 1;
 
@@ -192,6 +193,9 @@ export const TUI_WRITE_METHODS = [
   ...FS_METHODS,
   // Ticket 18: transcript của agent — đọc cũng cần `act` (một phiên có thể chứa secret; xem protocol/transcript.ts).
   ...TRANSCRIPT_METHODS,
+  // learn-3 ticket 05: search across session files — a snippet may hold a secret, so `act`; and the core
+  // refuses it through the Gate at any scope (localSearch), so a snippet never leaves the machine.
+  ...SEARCH_METHODS,
   // learn-3 ticket 04: the page probe opens a socket (to loopback) — on demand, so it needs scope `act`.
   PORTS_PROBE_METHOD,
 ] as const;

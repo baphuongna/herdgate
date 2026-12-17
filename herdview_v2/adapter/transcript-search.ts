@@ -1,0 +1,229 @@
+/*
+ * Search across the session files of THIS machine (learn-orca-paseo-3 ticket 05; protocol/transcript-search.ts).
+ * A live walk — no index: under the transcript adapter's session roots, `*.jsonl` files by modification time
+ * newest first, read one at a time inside a 2 s budget and a 16 MiB per-file cap. Each file goes through the one
+ * shared parser (`parseTranscript`), so the entries searched are the ones the Chat view draws (Pi, Claude, Codex
+ * shapes) and the hit carries the entry id the reveal asks for. A file larger than the cap, an unreadable file,
+ * or anything after the budget or the hit limit is counted in `unopened` and turns `truncated` on. Only regular
+ * files under the allowed roots are opened: symlinks are skipped, paths never come from the device.
+ *
+ * A snippet never leaves the machine through the gate: the core refuses `transcript.search` on a channel that
+ * is not local or the operator's. Nothing here logs the query or a snippet.
+ */
+import { readdir, readFile as readFileBase, realpath, stat as statFile } from "node:fs/promises";
+import { parseTranscript, splitLines } from "../src/lib/protocol/transcript-parse.ts";
+import { SEARCH_METHOD, parseSearchCall, snippetOf, toSearchReply, type SearchHit, type SearchReply, type SearchPane } from "../src/lib/protocol/transcript-search.ts";
+import { sessionRoots } from "./transcript.ts";
+import { AdapterError } from "./types.ts";
+
+export const SEARCH_BUDGET_MS = 2_000;
+export const MAX_SEARCH_FILE_BYTES = 16 * 1024 * 1024;
+
+export type SessionFileMap = Map<string, { agent: string | null; file: string }>;
+
+export interface FileInfo {
+  readonly mtimeMs: number;
+  readonly size: number;
+  readonly isFile: boolean;
+}
+
+export interface TranscriptSearchOptions {
+  /** The session roots allowed (default: the transcript adapter's own list). */
+  roots?: () => string[];
+  /** paneId → { agent, file }, Herdr's agent.list through the transcript adapter. */
+  files?: () => Promise<SessionFileMap> | SessionFileMap;
+  /** Pane titles, paneId → label (optional; a pane without one is titled by its key). */
+  titles?: () => Promise<Map<string, string>> | Map<string, string>;
+  readFile?: (path: string) => Promise<string>;
+  stat?: (path: string) => Promise<FileInfo | null>;
+  now?: () => number;
+  budgetMs?: number;
+  maxFileBytes?: number;
+  log?: (line: string) => void;
+}
+
+export interface TranscriptSearch {
+  call(method: string, params?: unknown): Promise<unknown>;
+  search(params: unknown): Promise<SearchReply>;
+}
+
+/** `session.snapshot` → paneId → title (`label`); [] on anything else. */
+export function paneTitlesOf(raw: unknown): Map<string, string> {
+  const out = new Map<string, string>();
+  const root = typeof raw === "object" && raw !== null ? (raw as Record<string, unknown>) : null;
+  const snapshot = root && typeof root["snapshot"] === "object" && root["snapshot"] !== null ? (root["snapshot"] as Record<string, unknown>) : root;
+  const panes = snapshot && Array.isArray(snapshot["panes"]) ? snapshot["panes"] : [];
+  for (const pane of panes) {
+    if (typeof pane !== "object" || pane === null) continue;
+    const row = pane as Record<string, unknown>;
+    if (typeof row["pane_id"] === "string" && typeof row["label"] === "string" && row["label"]) out.set(row["pane_id"], row["label"]);
+  }
+  return out;
+}
+
+interface Candidate {
+  readonly file: string;
+  readonly mtimeMs: number;
+  readonly size: number;
+}
+
+const errOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+
+export function createTranscriptSearch(options: TranscriptSearchOptions = {}): TranscriptSearch {
+  const roots = options.roots ?? sessionRoots;
+  const now = options.now ?? Date.now;
+  const budgetMs = options.budgetMs ?? SEARCH_BUDGET_MS;
+  const maxFileBytes = options.maxFileBytes ?? MAX_SEARCH_FILE_BYTES;
+  const log = options.log ?? (() => {});
+  const readFile = options.readFile ?? ((path: string) => readFileBase(path, "utf8"));
+  const stat = options.stat ?? (async (path: string): Promise<FileInfo | null> => {
+    try {
+      const info = await statFile(path);
+      return { mtimeMs: info.mtimeMs, size: info.size, isFile: info.isFile() };
+    } catch {
+      return null;
+    }
+  });
+
+  /** Resolved roots (only existing directories), and the candidates found before the budget ran out. */
+  async function collect(deadline: number): Promise<{ rootPaths: string[]; candidates: Candidate[]; cut: boolean }> {
+    const rootPaths: string[] = [];
+    const candidates: Candidate[] = [];
+    let cut = false;
+    for (const root of roots()) {
+      if (now() >= deadline) { cut = true; break; }
+      const realRoot = await realpath(root).catch(() => null);
+      if (realRoot === null) continue;
+      rootPaths.push(realRoot);
+      const queue: string[] = [realRoot];
+      while (queue.length > 0 && !cut) {
+        if (now() >= deadline) { cut = true; break; }
+        const dir = queue.shift()!;
+        let entries;
+        try { entries = await readdir(dir, { withFileTypes: true }); } catch { continue; }
+        for (const entry of entries) {
+          if (now() >= deadline) { cut = true; break; }
+          // Symlinks are never followed (directories or files): only a real directory or a real .jsonl file.
+          if (entry.isSymbolicLink()) continue;
+          const full = `${dir}/${entry.name}`;
+          if (entry.isDirectory()) { queue.push(full); continue; }
+          if (!entry.isFile() || !entry.name.endsWith(".jsonl")) continue;
+          // The root is already resolved and dirents are not symlinks: `full` is a real path under it.
+          const info = await stat(full);
+          if (info === null || !info.isFile) continue;
+          candidates.push({ file: full, mtimeMs: info.mtimeMs, size: info.size });
+        }
+      }
+    }
+    candidates.sort((a, b) => b.mtimeMs - a.mtimeMs || (a.file < b.file ? -1 : a.file > b.file ? 1 : 0));
+    return { rootPaths, candidates, cut };
+  }
+
+  async function search(params: unknown): Promise<SearchReply> {
+    const parsed = parseSearchCall(params);
+    if (!parsed.ok) throw new AdapterError(parsed.code, parsed.error);
+    const { q, limit } = parsed.value;
+    const started = now();
+    const deadline = started + budgetMs;
+
+    // The pane map rides inside the budget too: a slow agent.list eats the time the walk would have used.
+    let paneByReal = new Map<string, { paneKey: string; agent: string | null }>();
+    try {
+      const map = options.files ? await options.files() : new Map<string, { agent: string | null; file: string }>();
+      const known: Array<[string, { paneKey: string; agent: string | null; real: string }]> = [];
+      for (const [paneKey, session] of map) {
+        const real = await realpath(session.file).catch(() => session.file);
+        known.push([real, { paneKey, agent: session.agent, real }]);
+      }
+      for (const [real, value] of known) paneByReal.set(real, { paneKey: value.paneKey, agent: value.agent });
+    } catch (error) {
+      log(`transcript.search: pane map unavailable: ${errOf(error)}`);
+    }
+    let titles = new Map<string, string>();
+    try {
+      if (options.titles) titles = await options.titles();
+    } catch {
+      // titles are a nicety; the pane key is the fallback
+    }
+
+    const { rootPaths, candidates, cut: cutDuringWalk } = await collect(deadline);
+    const hits: SearchHit[] = [];
+    let filesRead = 0;
+    let truncated = cutDuringWalk;
+    let stopped = false;
+
+    for (let index = 0; index < candidates.length; index++) {
+      const candidate = candidates[index]!;
+      if (stopped) break;
+      if (now() >= deadline) { truncated = true; break; }
+      if (hits.length >= limit) { truncated = true; break; }
+      if (candidate.size > maxFileBytes) {
+        // Bigger than the cap: not opened, counted.
+        truncated = true;
+        continue;
+      }
+      let text: string;
+      try {
+        const remaining = Math.max(0, deadline - now());
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const timeout = new Promise<"timeout">((resolve) => { timer = setTimeout(() => resolve("timeout"), remaining); });
+        const read = readFile(candidate.file).then((value) => ({ value }), (error: unknown) => ({ error }));
+        const raced = await Promise.race([read, timeout]);
+        if (timer !== undefined) clearTimeout(timer);
+        if (raced === "timeout") {
+          truncated = true;
+          stopped = true;
+          break;
+        }
+        if ("error" in raced) {
+          // Unreadable counts as not opened; the walk goes on (the budget decides the rest).
+          truncated = true;
+          continue;
+        }
+        text = raced.value;
+      } catch (error) {
+        log(`transcript.search: a session file could not be read: ${errOf(error)}`);
+        truncated = true;
+        continue;
+      }
+      filesRead += 1;
+      const parsedFile = parseTranscript(text);
+      const { offsets } = splitLines(text, 0);
+      const lineAt = new Map<number, number>();
+      offsets.forEach((offset, lineIndex) => lineAt.set(offset, lineIndex + 1));
+      const paneInfo = paneByReal.get(candidate.file) ?? null;
+      const pane: SearchPane | null = paneInfo
+        ? { hostId: "local", paneKey: paneInfo.paneKey, title: titles.get(paneInfo.paneKey) ?? paneInfo.paneKey }
+        : null;
+      const agent = paneInfo?.agent ?? parsedFile.agent;
+      const seenLines = new Set<number>();
+      let cutInFile = false;
+      for (const entry of parsedFile.entries) {
+        if (entry.kind === "tool") continue; // user/assistant text only
+        if (now() >= deadline) { truncated = true; stopped = true; cutInFile = true; break; }
+        if (hits.length >= limit) { truncated = true; stopped = true; cutInFile = true; break; }
+        const line = lineAt.get(Number(entry.id.slice(2)));
+        if (line === undefined || seenLines.has(line)) continue;
+        const snippet = snippetOf(entry.text, q);
+        if (snippet === null) continue;
+        seenLines.add(line);
+        hits.push({ file: candidate.file, agent, pane, line, snippet, at: entry.at, entry: entry.id });
+      }
+      if (cutInFile) break;
+      if (now() >= deadline) { truncated = true; break; }
+    }
+
+    const unopened = Math.max(0, candidates.length - filesRead);
+    if (unopened > 0) truncated = true;
+    const ms = Math.max(0, now() - started);
+    return toSearchReply({ hits, files: filesRead, ms, truncated, unopened, roots: rootPaths })!;
+  }
+
+  return {
+    search,
+    async call(method: string, params?: unknown): Promise<unknown> {
+      if (method === SEARCH_METHOD) return search(params);
+      throw new AdapterError("unknown_method", method);
+    },
+  };
+}
