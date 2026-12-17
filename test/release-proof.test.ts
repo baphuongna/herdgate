@@ -7,10 +7,11 @@ import { join, dirname } from "node:path";
 import { tmpdir, homedir } from "node:os";
 import { createServer } from "node:http";
 import { append, assertFacts, assertRecord, boundedFile, evaluateStep, exitCode, makeRunner, newRecord, normalizeOrigin, prove, read, recordFile, recordsDir, run, save, serving, write } from "../bin/release-proof.mjs";
+import type { DeployRecord } from "../bin/release-proof.mjs";
 
 const pkg = "@bom0792/herdgate", version = "1.2.3", tag = "v1.2.3";
 const at = "2026-12-07T01:00:00.000Z", before = "2026-12-07T00:00:00.000Z";
-const done = (stdout = "") => ({ status: 0, stdout: typeof stdout === "string" ? stdout : JSON.stringify(stdout) });
+const done = (stdout: unknown = "") => ({ status: 0, stdout: typeof stdout === "string" ? stdout : JSON.stringify(stdout) });
 const error = (stderr: string) => ({ status: 1, stderr });
 const hashes = (bytes: string) => ["sha1", "sha512"].map((a, i) => createHash(a).update(bytes).digest(i ? "base64" : "hex"));
 const bytes = "fixture tarball bytes";
@@ -56,7 +57,7 @@ function fixture(t: TestContext, variant: { lockVersion?: string } = {}) {
   const calls: string[][] = [];
   let tapText = "";
   let verifyReport: unknown = null;
-  const runner = (cmd: string, args: string[], options: { cwd: string; timeout: number; scratch: string }) => {
+  const runner = (cmd: string, args: string[], options: { cwd: string; timeout: number; scratch?: string }) => {
     assert.ok(options.timeout > 0); calls.push([cmd, ...args]);
     if (cmd === "git" && args[0] !== "archive") return git(cmd, args, options); // includes clone: the prep step is real
     if (cmd === "git") return done();
@@ -283,7 +284,7 @@ function repoTrees(t: TestContext, wrap: (cmd: string, args: string[], options: 
   // the branch tip instead of the proven commit would look right in every other assertion here.
   const record = newRecord({ commit: shas[0]!, tag, version, package: pkg, at });
   const calls: string[][] = [];
-  const runner = (cmd: string, args: string[], options: { cwd: string; timeout: number; scratch: string }) => {
+  const runner = (cmd: string, args: string[], options: { cwd: string; timeout: number; scratch?: string }) => {
     assert.ok(options.timeout > 0); calls.push([cmd, ...args]); wrap(cmd, args, options);
     // Everything the preparation step does is real — clone, checkout, rev-parse, status, npm ci, git.
     if (cmd === "git" || cmd === "npm") return git(cmd, args, options);
@@ -333,7 +334,7 @@ test("suite preparation refuses a commit the clone cannot stand on, without runn
   const stranger = newRecord({ commit: "0".repeat(40), tag, version, package: pkg, at });
   const proof = (await f.p("package", stranger, { suites: true, tgz: undefined })).proofs[1];
   assert.equal(proof.status, "fail");
-  assert.match(proof.note, /checkout/);
+  assert.match(proof.note ?? "", /checkout/);
   assert.equal(proof.facts.checkout, "shared-clone");
   assert.ok(!f.calls.some(c => c.includes("--test")), "nothing ran against the wrong tree");
 });
@@ -347,7 +348,7 @@ test("a dirty clone tree is refused before the suite runs", async t => {
   });
   const proof = (await f.p("package", f.record, { suites: true, tgz: undefined })).proofs[1];
   assert.equal(proof.status, "fail");
-  assert.match(proof.note, /sạch/);
+  assert.match(proof.note ?? "", /sạch/);
   assert.ok(!f.calls.some(c => c.includes("--test")), "a dirty tree never reaches the suite");
 });
 
@@ -355,10 +356,10 @@ test("deployment requires owner and matching realpath; store only digests or bas
   const f = fixture(t);
   const pending = await f.p("deploy");
   assert.equal(pending.proofs[0].status, "pending");
-  assert.match(pending.proofs[0].note, /ownerApproval/);
+  assert.match(pending.proofs[0].note ?? "", /ownerApproval/);
   assert.equal(pending.record.deploys[0].ownerApproval, null);
   assert.equal(pending.proofs[0].facts.WorkingDirectory, "pin");
-  assert.match(pending.proofs[0].facts.pinSha256, /^[a-f0-9]{64}$/);
+  assert.match(String(pending.proofs[0].facts.pinSha256), /^[a-f0-9]{64}$/);
   const approved = { ...pending.record, steps: [...pending.record.steps, receipt("deploy", "pass", "owner", "local", { by: "fixture" })] };
   assert.equal((await f.p("deploy", approved)).proofs[0].status, "pass");
   const other = join(f.root, "other", "pin"); mkdirSync(other, { recursive: true }); f.cwd(other);
@@ -389,10 +390,10 @@ test("loopback: Host, same-sized changed bytes, missing and exact healthz", asyn
 
 test("serving requires owner, suites and a bound passing probe after deployment", t => {
   const { record } = fixture(t), deployId = "local@42";
-  const deploy = { deployId, environment: "local", unit: "herdgate.service", at: before, probe: "pass", ownerApproval: { at: before, by: "owner", note: "approved" } };
+  const deploy: DeployRecord = { deployId, environment: "local", unit: "herdgate.service", at: before, probe: "pass", facts: {}, rollbackOf: null, ownerApproval: { at: before, by: "owner", note: "approved" } };
   const steps = [receipt("bump"), receipt("tag"), receipt("package", "pass", "tarball"), receipt("registry"),
     ...["root-unit", "herdview-unit", "verify-full"].map(s => receipt("package", "pass", "suite", s))];
-  const view = (probe: ReturnType<typeof receipt>, d = deploy, prefix = steps) => serving({ ...record, steps: [...prefix, probe], deploys: [d] }).serving;
+  const view = (probe: ReturnType<typeof receipt>, d: DeployRecord = deploy, prefix = steps) => serving({ ...record, steps: [...prefix, probe], deploys: [d] }).serving;
   assert.equal(view(receipt("probe", "pass", "http", "gate.example.net", { deployId })), true);
   assert.equal(view(receipt("probe", "pass", "http", "gate.example.net", { deployId }, before)), false);
   assert.equal(view(receipt("probe", "pass", "http", "gate.example.net", { deployId: "other@42" })), false);
@@ -407,7 +408,7 @@ test("CLI record, prove, approve, show and list; all four exit codes", async t =
   const args = ["record", "--repo", f.inputs.repo, "--tag", tag, "--version", version, "--json"];
   const id = f.record.releaseId;
   assert.equal(await cli(...args), 3);
-  assert.equal(JSON.parse(out.at(-1)!).steps.find(p => p.source.kind === "tarball").status, "skipped");
+  assert.equal(JSON.parse(out.at(-1)!).steps.find((p: { source: { kind: string }; status: string }) => p.source.kind === "tarball").status, "skipped");
   assert.equal(await cli(...args), 3);
   assert.equal(read(id, { env: f.env }).steps.length, 18);
   assert.equal(await cli("prove", "tag", id, "--repo", f.inputs.repo), 0);

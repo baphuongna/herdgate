@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import type { SpawnOptions } from "node:child_process";
+import type { SpawnOptions, spawn } from "node:child_process";
 import test from "node:test";
 import { herdrChildEnv } from "../plugin/server/common.mjs";
 import { openTerminal } from "../plugin/server/mobile-tui-stream.mjs";
@@ -75,7 +75,7 @@ function captureSpawn() {
   const calls: Call[] = [];
   const error = new Error("test spawn stub");
   const spawnImpl = (...args: Call) => { calls.push(args); throw error; };
-  return { calls, error, spawnImpl };
+  return { calls, error, spawnImpl: spawnImpl as unknown as typeof spawn };
 }
 
 function assertScrubbed(env: NodeJS.ProcessEnv | undefined, session: string) {
@@ -94,8 +94,8 @@ const bridgeArgs = ["--session", bridgeSession, "remote-client-bridge"];
 const bridgeCmd = `printf '\n%s\n' 'herdr-remote-output-ready:1'\nexec ${herdrBin} ${bridgeArgs.join(" ")}`;
 
 for (const { scope, cmd, bin, args, session } of [
-  { scope: "act", cmd: bridgeCmd, bin: herdrBin, args: bridgeArgs, session: bridgeSession },
-  { scope: "read", cmd: "hc connect", bin: hcBin, args: ["connect"], session: sessionEnv.HERDR_SESSION },
+  { scope: "act" as const, cmd: bridgeCmd, bin: herdrBin, args: bridgeArgs, session: bridgeSession },
+  { scope: "read" as const, cmd: "hc connect", bin: hcBin, args: ["connect"], session: sessionEnv.HERDR_SESSION },
 ]) {
   test(`SSH bridge scrubs the environment for its ${scope} child (${args.at(-1)})`, () => {
     const restoreEnv = plantPublisherEnv();

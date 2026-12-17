@@ -7,21 +7,7 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
-// The transport modules ship as plain .mjs (the plugin directory stands alone).
-const stream = await import(new URL("../plugin/server/mobile-tui-stream.mjs", import.meta.url).pathname);
-const { cksum, openShellManager } = stream as {
-  cksum: (bytes: Buffer) => string;
-  openShellManager: (options?: { timeoutMs?: number }) => {
-    execute: (command: string) => Promise<{ stdout: Buffer; code: number }>;
-    reinit: () => void;
-    close: () => void;
-    readonly generation: number;
-    readonly state: string;
-    readonly fails: number;
-    readonly stats: { shells: number; shellRequests: number; fallbackRequests: number };
-  };
-};
-const PaneLiveInputQueueT = stream.PaneLiveInputQueue as typeof PaneLiveInputQueue;
+import { PaneLiveInputQueue, cksum, openShellManager } from "../plugin/server/mobile-tui-stream.mjs";
 
 test("persistent shell frames every command with a unique marker, strictly in order", { timeout: 8_000 }, async () => {
   const m = openShellManager();
@@ -79,10 +65,10 @@ test("a write failure kills the shell generation: the request is never retried, 
 });
 
 test("input queue: adjacent same-pane keystrokes coalesce and acks come back strictly in order", { timeout: 8_000 }, async () => {
-  const applied: Array<{ paneId: string; kind: string; text?: string; keys?: string[] }> = [];
+  const applied: Array<{ paneId: string; kind: string; text?: string; keys?: unknown[] }> = [];
   let release!: () => void;
   const gate = new Promise<void>((resolve) => (release = resolve));
-  const q = new PaneLiveInputQueueT(async (event) => {
+  const q = new PaneLiveInputQueue(async (event) => {
     if (!applied.length) await gate; // the first batch is in flight while the rest queue up
     applied.push(event);
   });
@@ -99,7 +85,7 @@ test("input queue: adjacent same-pane keystrokes coalesce and acks come back str
   assert.equal(q.acknowledgedCount, 5);
   assert.equal(q.state, "live");
   // A definitive host refusal fails only its own input; the queue drains on in order.
-  const q2 = new PaneLiveInputQueueT(async (event) => {
+  const q2 = new PaneLiveInputQueue(async (event) => {
     if (event.text === "no") throw Object.assign(new Error("herdr pane run exited 1"), { definitive: true });
   });
   const bad = q2.enqueue("p1", "text", { text: "no" });
@@ -113,7 +99,7 @@ test("input queue overflow drops everything and flags needsResync: the client re
   let writes = 0;
   let release!: () => void;
   const gate = new Promise<void>((resolve) => (release = resolve));
-  const q = new PaneLiveInputQueueT(async () => { writes++; await gate; }, { limit: 4 });
+  const q = new PaneLiveInputQueue(async () => { writes++; await gate; }, { limit: 4 });
   const pending = [];
   for (let i = 0; i < 4; i++) {
     const p = q.enqueue("pX", "text", { text: `t${i}` });
