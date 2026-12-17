@@ -133,9 +133,17 @@ try {
   writeFileSync(`${SHOTS}/ports-1440-dark.png`, await page.screenshot());
 
   // 6. the pane link lands in the Workbench at that pane
-  await page.eval((s) => document.querySelector(s).click(), `${row(4000)} ${T(M2.portsPane)}`);
-  await page.until(() => location.pathname === "/w" && /pane=w1%3Ap3/.test(location.hash), "workbench at the pane", 15000);
-  await page.until(() => /w1:p3/.test(decodeURIComponent(location.hash)) && document.querySelector('[data-testid="workbench-view-chat"]') !== null, "the pane is the selected one", 15000);
+  await page.eval((s) => document.querySelector(s).click(), `${row(3000)} ${T(M2.portsPane)}`);
+  await page.until(() => location.pathname === "/w" && /pane=w1%3Ap1/.test(location.hash), "workbench at the pane", 15000);
+  await page.until(() => /w1:p1/.test(decodeURIComponent(location.hash)) && document.querySelector('[data-testid="workbench-view-chat"]') !== null, "the pane is the selected one", 15000);
+
+  // 6b. that pane's menu offers its port: "Open port 3000…" (the store asked at most once, 1.5 s after the selection settled)
+  await new Promise((r) => setTimeout(r, 2500));
+  await click(page, T(TESTID.workbench.paneMenu));
+  const items = await page.eval(() => [...document.querySelectorAll('[role="menuitem"]')].map((e) => e.textContent.trim()));
+  assert.ok(items.includes("Open port 3000…"), `the pane menu offers the owned port: ${JSON.stringify(items)}`);
+  assert.ok(!items.includes("Open port 4000…") && !items.includes("Open port 8080…"), "only this pane's port, not another pane's");
+  await page.eval(() => document.dispatchEvent(new KeyboardEvent("keydown", { code: "Escape", key: "Escape", bubbles: true })));
 
   // 7. 390px: no sideways scroll
   const phone = await browser.page(`${app.url}/machines`, PHONE, { firstRun: true });
