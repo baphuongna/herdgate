@@ -155,7 +155,7 @@ try {
   // 6. 390px: the rows fit, no sideways scroll
   const phone = await browser.page(`${app.url}/machines`, PHONE, { firstRun: true });
   await openLocal(phone);
-  await phone.until((sel) => document.querySelectorAll(sel).length === 3, "phone rows", 15000, T(M2.cliVersion));
+  await phone.until((section, rows) => document.querySelector(section)?.dataset.state === "ok" && document.querySelectorAll(rows).length === 3, "phone rows", 15000, T(M2.cli), T(M2.cliVersion));
   assert.match(await text(phone, cliRow("claude")), /claude 2\.1\.348/);
   assert.equal(await phone.eval(() => document.documentElement.scrollWidth <= window.innerWidth), true, "no sideways scroll at 390");
   await phone.eval((sel) => document.querySelector(sel)?.scrollIntoView({ block: "start" }), T(M2.cli));
