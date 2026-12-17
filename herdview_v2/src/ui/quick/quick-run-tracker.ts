@@ -76,7 +76,6 @@ export class QuickRunTracker {
   /** The composer is gone: the run that is going stops and nothing is reported from it. */
   dispose(): void {
     this.#disposed = true;
-    this.#serial += 1;
     this.#running?.abort();
     this.#running = null;
   }

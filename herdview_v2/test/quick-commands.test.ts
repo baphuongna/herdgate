@@ -12,6 +12,14 @@ test("stored lists round trip and default Enter", () => {
   assert.equal(parseQuickCommands([old])?.[0]?.appendEnter, true);
 });
 
+test("a prompt is read without Enter, whoever stored it with one; a shell command keeps what it says", () => {
+  // a row saved by an older version: a prompt that says Enter
+  const prompt = { ...command("c"), kind: "agent-prompt" as const, agent: "pi", appendEnter: true };
+  assert.equal(parseQuickCommands([prompt])?.[0]?.appendEnter, false);
+  assert.equal(parseQuickCommands([command("a")])?.[0]?.appendEnter, true);
+  assert.equal(parseQuickCommands([{ ...command("d"), appendEnter: false }])?.[0]?.appendEnter, false);
+});
+
 test("unknown or oversized lists are rejected, not erased", () => {
   assert.equal(parseQuickCommands({}), null);
   assert.equal(parseQuickCommands([{}]), null);

@@ -29,8 +29,9 @@ export function parseQuickCommands(raw: unknown): QuickCommand[] | null {
         (row.appendEnter !== undefined && typeof row.appendEnter !== "boolean") ||
         (row.agent !== undefined && typeof row.agent !== "string")) return null;
     ids.add(row.id);
+    // A prompt never sends Enter, whoever stored it with one (an older version); a shell command keeps what it says.
     result.push({ id: row.id, hostId: row.hostId, label: row.label, text: row.text,
-      kind: row.kind, appendEnter: row.appendEnter ?? true,
+      kind: row.kind, appendEnter: row.kind === "agent-prompt" ? false : (row.appendEnter ?? true),
       ...(row.agent !== undefined ? { agent: row.agent } : {}) });
   }
   return result;

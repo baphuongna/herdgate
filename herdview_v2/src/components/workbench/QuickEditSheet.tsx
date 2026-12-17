@@ -103,7 +103,7 @@ export function QuickEditSheet({ host, onClose }: QuickEditSheetProps) {
                     <Button size="sm" variant="ghost" className="px-1.5" data-testid={TESTID.keybar.quickDown} aria-label={t("quick.downOf", { label: name })} disabled={index === saved.length - 1} onClick={() => write(reorder(saved, index, index + 1))}>
                       ↓
                     </Button>
-                    <Button size="sm" variant="secondary" className="min-w-0 flex-1 justify-start" data-testid={TESTID.keybar.quickOpen} title={command.text} onClick={() => setDraft({ ...command, appendEnter: command.kind === "agent-prompt" ? false : command.appendEnter })}>
+                    <Button size="sm" variant="secondary" className="min-w-0 flex-1 justify-start" data-testid={TESTID.keybar.quickOpen} title={command.text} onClick={() => setDraft({ ...command })}>
                       <span className="truncate">{name}</span>
                     </Button>
                     <Button size="sm" variant="ghost" className="px-1.5" data-testid={TESTID.keybar.quickDelete} aria-label={t("quick.deleteOf", { label: name })} onClick={() => write(remove(saved, command.id))}>
