@@ -49,6 +49,7 @@ import { paneMenuItems } from "./pane-menu.ts";
 import { useChatState } from "./use-chat-state.ts";
 import type { TerminalHandle } from "./use-terminal-mount";
 import { useDeepLinkFollow, useOpenFirstPane, usePanePrefixKeys } from "./use-workbench-effects.ts";
+import { guard, usePaneMenuItems } from "@/ui/workbench/pane-menu-items";
 import { clearRevealEntry, useRevealRequest } from "@/ui/chat/reveal-request.ts";
 import { useWorkbenchView } from "./use-workbench-view.ts";
 import { membersByPane, teamOf } from "@/lib/client/teams-model";
@@ -58,10 +59,6 @@ import { TeamThreadView } from "./TeamThreadView.tsx";
 import { usePaneViewer } from "@/ui/attention/useAttention";
 
 const errorText = (error: unknown): string => (error instanceof Error ? error.message : String(error));
-
-async function guard(action: () => Promise<unknown>): Promise<void> {
-  try { await action(); } catch (error) { toast({ tone: "danger", message: errorText(error) }); }
-}
 
 function withHandle(current: Record<string, TerminalHandle>, key: string, handle: TerminalHandle | null): Record<string, TerminalHandle> {
   if (handle !== null) return { ...current, [key]: handle };
@@ -94,41 +91,6 @@ function usePaneRegistry() {
   const onLive = (key: string, value: boolean): void => setLive((current) => (current[key] === value ? current : { ...current, [key]: value }));
   const onHandle = (key: string, handle: TerminalHandle | null): void => setHandles((current) => withHandle(current, key, handle));
   return { live, handles, onLive, onHandle };
-}
-
-interface PaneMenuDeps {
-  session: HostSession;
-  openTool(tool: "git" | "files"): void;
-  selected: Terminal | null;
-  zoomed: boolean;
-  nextSwapId: string | null;
-  openFind(): void;
-  openTwoHosts(): void;
-  telexOn: boolean;
-  canAct: boolean;
-  openReading(): void;
-  requestRename(terminal: Terminal): void;
-  requestClose(terminal: Terminal): void;
-}
-
-function usePaneMenuItems({ session, openTool, selected, zoomed, nextSwapId, openFind, findLabel, openTwoHosts, telexOn, canAct, openReading, requestRename, requestClose }: PaneMenuDeps & { findLabel?: MessageKey }) {
-  const { t } = useT();
-  if (!selected) return null;
-  return paneMenuItems({
-    t, terminal: selected, canAct, zoomed, canSwap: nextSwapId !== null, telexOn,
-    split: (direction) => void guard(() => session.splitTuiPane(selected, direction)),
-    zoom: () => void guard(() => session.zoomTuiPane(selected.id)),
-    swapNext: () => { if (nextSwapId) void guard(() => session.swapTuiPanes(selected.id, nextSwapId)); },
-    openFind,
-    findLabel,
-    openTwoHosts,
-    openTool,
-    openReading,
-    toggleTelex: () => setTelex(!telexOn),
-    copyId: () => void guard(() => navigator.clipboard.writeText(selected.id)),
-    requestRename: () => requestRename(selected),
-    requestClose: () => requestClose(selected),
-  });
 }
 
 function useWorkbenchChrome(session: HostSession, state: SessionState) {
@@ -339,6 +301,7 @@ function WorkbenchLive() {
       handles[selected.key]?.openFind?.();
     },
     openTwoHosts: () => setTwoHostsOpen(true),
+    setTelex,
     openReading: () => setReadingOpen(true), requestClose: setClosing,
     requestRename: (terminal) => setRenaming({ kind: "pane", current: paneTitle(terminal), submit: (label) => session.renameLevel({ kind: "pane", terminal }, label) }),
   });

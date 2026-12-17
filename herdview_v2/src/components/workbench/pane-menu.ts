@@ -9,7 +9,7 @@ import type { MessageKey } from "@/lib/i18n";
 import type { Terminal } from "@/lib/model";
 
 export interface PaneMenuInput {
-  t(key: MessageKey): string;
+  t(key: MessageKey, params?: Record<string, string | number>): string;
   terminal: Terminal;
   canAct: boolean;
   zoomed: boolean;
@@ -23,6 +23,7 @@ export interface PaneMenuInput {
   findLabel?: MessageKey;
   /** Ticket 21: open a pane of another machine beside this one (a view action; never disabled by scope). */
   openTwoHosts?(): void;
+  openPort?: { readonly port: number; readonly url: string }; // learn-3 04: the pane's lowest port, in a new tab
   openTool(tool: PaneTool): void;
   openReading(): void;
   toggleTelex(): void;
@@ -44,6 +45,7 @@ export function paneMenuItems(input: PaneMenuInput): DropdownMenuItem[] {
     ...(input.openTwoHosts ? [{ label: t("split.twoHosts"), onSelect: input.openTwoHosts }] : []),
     { label: t("git.open"), disabled: noCwd, onSelect: () => input.openTool("git") },
     { label: t("files.open"), disabled: noCwd, onSelect: () => input.openTool("files") },
+    ...(input.openPort ? [{ label: t("pane.openPort", { port: input.openPort.port }), onSelect: () => { const target = input.openPort; if (target) window.open(target.url, "_blank", "noopener,noreferrer"); } }] : []),
     { label: t("rt.title"), onSelect: input.openReading },
     { label: input.telexOn ? t("pane.telex.on") : t("pane.telex.off"), onSelect: input.toggleTelex },
     { label: t("pane.rename"), disabled: !canAct, onSelect: input.requestRename },

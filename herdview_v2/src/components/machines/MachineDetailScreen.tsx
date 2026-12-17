@@ -21,6 +21,7 @@ import { useT } from "@/lib/i18n";
 import { machineShortLabel } from "@/ui/explorer/labels";
 import { connectSaved, forgetSaved, retryHost, useMachineSources } from "@/ui/explorer/useMachineSources";
 import { HealthSection } from "./HealthSection.tsx";
+import { PortsSection } from "@/ui/machines/PortsSection";
 import { BackendsSection, DetailActions, DetailFacts, DetailHeader, DevicesSection, type DetailNode } from "./MachineDetailParts.tsx";
 
 /** The node of the route, its live session and the actions that act on that host. */
@@ -54,6 +55,8 @@ function DetailBody({ node, detail }: { node: DetailNode; detail: ReturnType<typ
       <DetailActions node={node} live={live} onConnect={detail.connect} onRetry={detail.retry} onForget={() => setForgetting(true)} />
 
       {live && <HealthSection host={live} hostName={name} />}
+      {/* learn-3 ticket 04: ports are read on the machine, through its own herdgate — the local host's list, the sentence for a remote one. */}
+      {live && live.kind === "local" ? <PortsSection host={live} hostName={name} /> : live ? <p data-testid={TESTID.machines.portsRemote} className="text-sm opacity-70">{t("ports.remote")}</p> : null}
 
       <ConfirmGate
         open={forgetting}
