@@ -217,7 +217,7 @@ test('pi-transcript parses model after the last model_change, context after comp
   writeFileSync(file, transcriptFixture().text);
 
   const parsed = parsePiTranscript(file);
-  assert.equal(parsed.error, undefined);
+  assert.ok(!("error" in parsed), JSON.stringify(parsed));
   assert.equal(parsed.sessionId, SID);
   assert.equal(parsed.model, 'claude-opus-4'); // the LAST model_change on the branch
   assert.equal(parsed.modelProvider, 'anthropic');
@@ -244,6 +244,7 @@ test('pi-transcript tail window drops the cut line and reports a lower-bound tot
   assert.ok(maxBytes > 0 && maxBytes < Buffer.byteLength(text));
 
   const parsed = parsePiTranscript(file, maxBytes);
+  assert.ok(!("error" in parsed), JSON.stringify(parsed));
   assert.equal(parsed.sessionId, SID); // header window still reaches the session line
   assert.equal(parsed.model, 'claude-opus-4');
   assert.equal(parsed.contextTokens, 950);
@@ -264,6 +265,7 @@ test('pi-transcript falls back to the assistant model and counter sums', () => {
   ].map(l => (typeof l === 'string' ? l : JSON.stringify(l)) + '\n').join(''));
 
   const parsed = parsePiTranscript(file);
+  assert.ok(!("error" in parsed), JSON.stringify(parsed));
   assert.equal(parsed.model, 'glm-4.6'); // no model_change → newest assistant message
   assert.equal(parsed.modelProvider, 'zai');
   assert.equal(parsed.contextTokens, 130); // no contextTokens/totalTokens → Σ of 4 counters
@@ -284,14 +286,17 @@ test('pi-transcript returns unreadable for broken, mismatched or absent transcri
 
   const badVersion = join(dir, `v2_${SID}.jsonl`);
   writeFileSync(badVersion, good.text.replace('"version":3', '"version":2'));
-  assert.equal(parsePiTranscript(badVersion).error, 'unreadable');
+  const unreadableBadVersion = parsePiTranscript(badVersion);
+  assert.ok("error" in unreadableBadVersion && unreadableBadVersion.error === 'unreadable');
 
   // Same bytes under a filename that does not carry the session id.
   const renamed = join(dir, '2026-07-20T03-00-00-000Z_deadbeef-0000-4000-8000-000000000000.jsonl');
   writeFileSync(renamed, good.text);
-  assert.equal(parsePiTranscript(renamed).error, 'unreadable');
+  const unreadableRenamed = parsePiTranscript(renamed);
+  assert.ok("error" in unreadableRenamed && unreadableRenamed.error === 'unreadable');
 
   const empty = join(dir, `${SID}.jsonl`);
   writeFileSync(empty, ''); // nothing written yet — not a guessable session
-  assert.equal(parsePiTranscript(empty).error, 'unreadable');
+  const unreadableEmpty = parsePiTranscript(empty);
+  assert.ok("error" in unreadableEmpty && unreadableEmpty.error === 'unreadable');
 });

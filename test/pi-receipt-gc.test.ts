@@ -102,6 +102,7 @@ test('dry-run: correct hand tally, touches no file', () => {
     del.map(e => [e.id, e.id === uid(6) ? 'bbbbbbbbbbbbbbbb' : 'aaaaaaaaaaaaaaaa', e.status]).sort(),
   );
   const withBody = r.candidates.find((c: any) => c.id === uid(1));
+  assert.ok(withBody, 'the entry with a body is a candidate');
   assert.equal(withBody.bytes, lineBytes(del[0]) + Buffer.byteLength(bodyText));
   assert.equal(r.bytesReclaimable, r.candidates.reduce((s: number, c: any) => s + c.bytes, 0));
 

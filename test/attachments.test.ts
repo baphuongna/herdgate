@@ -117,7 +117,7 @@ test('saveAttachment: refuses bad bytes, wrong magic, oversize, non-Buffer', () 
     assert.throws(() => saveAttachment(base, { name: 'big.png', bytes: Buffer.concat([PNG, Buffer.alloc(MAX_ATTACHMENT_BYTES)]) }),
       /too_large/, '4MiB+1 → too_large');
     assert.equal(PNG.length + MAX_ATTACHMENT_BYTES, MAX_ATTACHMENT_BYTES + PNG.length);
-    assert.throws(() => saveAttachment(base, { name: 'u8.png', bytes: new Uint8Array(PNG) }), /bad_bytes/,
+    assert.throws(() => saveAttachment(base, { name: 'u8.png', bytes: new Uint8Array(PNG) as unknown as Buffer }), /bad_bytes/,
       'only a real Buffer is accepted');
     assert.throws(() => saveAttachment(base, { name: 'z.png', bytes: Buffer.alloc(0) }), /empty/);
     const ok = saveAttachment(base, { name: 'cap.png', bytes: Buffer.concat([PNG, Buffer.alloc(MAX_ATTACHMENT_BYTES - PNG.length)]) });

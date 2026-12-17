@@ -8,9 +8,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
-// The policy module is plain ESM without sibling type declarations.
-declare module "*.mjs";
-
 import { appendHistory, compareVersions, parseVersion, policyFromEnv, relation } from "../windows/update-policy.mjs";
 
 const repo = join(import.meta.dirname, "..");
