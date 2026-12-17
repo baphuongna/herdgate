@@ -26,9 +26,10 @@ export function quickDraftProblem(draft: QuickCommand, saved: QuickCommand[]): Q
   return null;
 }
 
-/** The draft as it is saved: text and label without end spaces, Enter only on a shell command, an agent only on a prompt. */
+/** The draft as it is saved: the text as typed (a row sends what it holds), the label without end spaces and cut to
+ *  its cap, Enter only on a shell command, an agent only on a prompt. */
 export function quickDraftToCommand(draft: QuickCommand): QuickCommand {
-  const shared = { id: draft.id, hostId: draft.hostId, label: draft.label.trim().slice(0, QUICK_LABEL_LIMIT), text: draft.text.trim() };
+  const shared = { id: draft.id, hostId: draft.hostId, label: draft.label.trim().slice(0, QUICK_LABEL_LIMIT), text: draft.text };
   return draft.kind === "agent-prompt"
     ? { ...shared, kind: "agent-prompt", appendEnter: false, agent: draft.agent }
     : { ...shared, kind: "terminal-command", appendEnter: draft.appendEnter };

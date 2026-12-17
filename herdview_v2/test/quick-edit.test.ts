@@ -37,13 +37,13 @@ test("a shell command keeps its Enter choice and drops any agent", () => {
 });
 
 test("a prompt never sends Enter and keeps its agent", () => {
-  assert.deepEqual(quickDraftToCommand(row({ kind: "agent-prompt", agent: "codex", appendEnter: true, text: " review " })), row({ kind: "agent-prompt", agent: "codex", appendEnter: false, text: "review" }));
+  assert.deepEqual(quickDraftToCommand(row({ kind: "agent-prompt", agent: "codex", appendEnter: true, text: " review " })), row({ kind: "agent-prompt", agent: "codex", appendEnter: false, text: " review " }));
 });
 
-test("end spaces go from the text and the label; a long label is cut to the cap", () => {
+test("the text is saved as typed, spaces and all; end spaces go from the label, which is cut to the cap", () => {
   const saved = quickDraftToCommand(row({ label: `  ${"n".repeat(50)}  `, text: "  npm test \n" }));
   assert.equal(saved.label, "n".repeat(40));
-  assert.equal(saved.text, "npm test");
+  assert.equal(saved.text, "  npm test \n");
 });
 
 test("a saved row reads back whole through the parser and upsert keeps the list valid", () => {

@@ -15,6 +15,7 @@ import { Select } from "@tavrix/components/select";
 import { TextArea } from "@tavrix/components/text-area";
 import { TextField } from "@tavrix/components/text-field";
 import { useBackLayer } from "@/lib/client/back-layers";
+import { realHost } from "../../lib/client/host-identity.ts";
 import { useT, type MessageKey } from "@/lib/i18n";
 import type { HostSession } from "../../lib/client/hosts.ts";
 import {
@@ -53,21 +54,22 @@ export interface QuickEditSheetProps {
 export function QuickEditSheet({ host, onClose }: QuickEditSheetProps) {
   const { t } = useT();
   useBackLayer(true, onClose, "quick-edit");
-  // The machine this sheet opened for, held for its whole life: a machine switch under an open sheet does not
-  // move a half-typed row to another machine's list (where it would be dropped as a stranger's row).
-  const [openedFor] = useState(host);
-  const [raw] = usePrefState<string>(quickListPrefKey(openedFor.id), "");
-  const saved = useMemo(() => quickCommandsFromRaw(raw, openedFor.id), [raw, openedFor.id]);
+  // The machine this sheet opened for, as its id (the handle itself is a facade that follows the machine on
+  // screen): held for the sheet's whole life, a machine switch under an open sheet does not move a half-typed
+  // row to another machine's list, where it would be dropped as a stranger's row.
+  const [openedForId] = useState(() => realHost(host).id);
+  const [raw] = usePrefState<string>(quickListPrefKey(openedForId), "");
+  const saved = useMemo(() => quickCommandsFromRaw(raw, openedForId), [raw, openedForId]);
   // The row being added or changed; null while only the list shows.
   const [draft, setDraft] = useState<QuickCommand | null>(null);
-  const write = (next: QuickCommand[]): void => writeQuickCommands(openedFor.id, next);
+  const write = (next: QuickCommand[]): void => writeQuickCommands(openedForId, next);
 
   return (
     <Dialog
       open
       onOpenChange={(next) => { if (!next) onClose(); }}
       title={t("quick.edit")}
-      description={t("quick.hint")}
+      description={t("quick.sheetDesc")}
       size="sm"
       closeButton
       closeLabel={t("common.close")}
@@ -90,25 +92,29 @@ export function QuickEditSheet({ host, onClose }: QuickEditSheetProps) {
           <>
             <ul className="flex list-none flex-col gap-1 p-0 m-0">
               {saved.length === 0 && <li className="text-(length:--aui-text-13) text-(--aui-muted)">{t("quick.empty")}</li>}
-              {saved.map((command, index) => (
-                <li key={command.id} className="flex items-center gap-1 min-w-0">
-                  <Button size="sm" variant="ghost" className="px-1.5" data-testid={TESTID.keybar.quickUp} aria-label={t("quick.up")} disabled={index === 0} onClick={() => write(reorder(saved, index, index - 1))}>
-                    ↑
-                  </Button>
-                  <Button size="sm" variant="ghost" className="px-1.5" data-testid={TESTID.keybar.quickDown} aria-label={t("quick.down")} disabled={index === saved.length - 1} onClick={() => write(reorder(saved, index, index + 1))}>
-                    ↓
-                  </Button>
-                  <Button size="sm" variant="secondary" className="min-w-0 flex-1 justify-start" data-testid={TESTID.keybar.quickOpen} title={command.text} onClick={() => setDraft({ ...command })}>
-                    <span className="truncate">{command.label.trim() || command.text.trim().slice(0, 24) || "…"}</span>
-                  </Button>
-                  <Button size="sm" variant="ghost" className="px-1.5" data-testid={TESTID.keybar.quickDelete} aria-label={t("quick.delete")} onClick={() => write(remove(saved, command.id))}>
-                    ×
-                  </Button>
-                </li>
-              ))}
+              {saved.map((command, index) => {
+                // Each row's controls are named after the row, so no two buttons in the sheet share a name.
+                const name = command.label.trim() || command.text.trim().slice(0, 24) || "…";
+                return (
+                  <li key={command.id} className="flex items-center gap-1 min-w-0">
+                    <Button size="sm" variant="ghost" className="px-1.5" data-testid={TESTID.keybar.quickUp} aria-label={t("quick.upOf", { label: name })} disabled={index === 0} onClick={() => write(reorder(saved, index, index - 1))}>
+                      ↑
+                    </Button>
+                    <Button size="sm" variant="ghost" className="px-1.5" data-testid={TESTID.keybar.quickDown} aria-label={t("quick.downOf", { label: name })} disabled={index === saved.length - 1} onClick={() => write(reorder(saved, index, index + 1))}>
+                      ↓
+                    </Button>
+                    <Button size="sm" variant="secondary" className="min-w-0 flex-1 justify-start" data-testid={TESTID.keybar.quickOpen} title={command.text} onClick={() => setDraft({ ...command, appendEnter: command.kind === "agent-prompt" ? false : command.appendEnter })}>
+                      <span className="truncate">{name}</span>
+                    </Button>
+                    <Button size="sm" variant="ghost" className="px-1.5" data-testid={TESTID.keybar.quickDelete} aria-label={t("quick.deleteOf", { label: name })} onClick={() => write(remove(saved, command.id))}>
+                      ×
+                    </Button>
+                  </li>
+                );
+              })}
             </ul>
             <div className="justify-end flex">
-              <Button size="sm" variant="primary" data-testid={TESTID.keybar.quickAdd} disabled={saved.length >= QUICK_COMMAND_LIMIT} onClick={() => setDraft(blankQuickDraft(openedFor.id, saved))}>
+              <Button size="sm" variant="primary" data-testid={TESTID.keybar.quickAdd} disabled={saved.length >= QUICK_COMMAND_LIMIT} onClick={() => setDraft(blankQuickDraft(openedForId, saved))}>
                 {t("quick.add")}
               </Button>
             </div>
@@ -158,7 +164,7 @@ function QuickDraftForm({ draft, saved, onChange, onCancel, onSave }: QuickDraft
         />
       </div>
       <TextField label={t("quick.label")} size="sm" value={draft.label} maxLength={QUICK_LABEL_LIMIT} data-testid={TESTID.keybar.quickLabel} onChange={(event) => patch({ label: event.target.value })} />
-      <TextArea label={t("quick.text")} minRows={2} value={draft.text} maxLength={QUICK_TEXT_LIMIT} data-testid={TESTID.keybar.quickText} error={textReason} onChange={(event) => patch({ text: event.target.value })} />
+      <TextArea label={t("quick.text")} hint={t("quick.hint")} minRows={2} value={draft.text} maxLength={QUICK_TEXT_LIMIT} data-testid={TESTID.keybar.quickText} error={textReason} onChange={(event) => patch({ text: event.target.value })} />
       {draft.kind === "agent-prompt" ? (
         <div data-testid={TESTID.keybar.quickAgent}>
           <Select

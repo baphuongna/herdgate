@@ -65,7 +65,7 @@ export function QuickRow({ host, disabled, busy, onRun, onEdit }: QuickRowProps)
       ))}
       {open && (
         <Button variant="ghost" size="sm" data-testid={TESTID.keybar.quickEdit} disabled={busy} onClick={onEdit}>
-          {t("quick.edit")}
+          {t("quick.editChip")}
         </Button>
       )}
     </div>
