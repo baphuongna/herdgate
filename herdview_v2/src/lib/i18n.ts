@@ -2145,6 +2145,8 @@ const EN = {
   "ports.remote": "Ports are read on the machine — through its own herdgate",
   "pane.openPort": "Open port {port}…",
   // learn-4 ticket 06: the agent CLIs on the machine page, their update offer, and the guarded Update tap.
+  "machines.cli.title": "Agent CLIs",
+  "machines.cli.reading": "Reading the agent CLIs…",
   "machines.cli.version": "{agent} {version}",
   "machines.cli.missing": "{agent} — Not installed",
   "machines.cli.updateAvailable": "Update available: {v}",
@@ -2159,6 +2161,7 @@ const EN = {
   "machines.cli.refusedWorkspace": "No workspace to open a tab in — nothing was typed.",
   "machines.cli.refusedNoPane": "The new pane did not appear — nothing was typed.",
   "machines.cli.refusedNoBackend": "No online backend to open a pane on — nothing was typed.",
+  "machines.cli.unconfirmed": "Could not confirm delivery. Check the pane before trying again.",
 } as const;
 
 export type MessageKey = keyof typeof EN;

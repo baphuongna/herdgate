@@ -77,6 +77,8 @@ export function useAgentCli(host: HostSession): AgentCliView {
     busy.current = true;
     setPhase("reading");
     setIssue(null);
+    // An offer from the last read never outlives it: a refresh shows no Update button until it answers.
+    setOffers([]);
     try {
       const reply = toAgentCliReply(await host.rpc("tui", AGENT_CLI_METHOD, {}));
       if (!mounted.current) return;
@@ -92,34 +94,28 @@ export function useAgentCli(host: HostSession): AgentCliView {
       for (const row of reply.versions) before[row.agent] = readMemory(host.id, row.agent);
       // The registry is asked only when some agent's stored day has passed (never for a remote host: `local`).
       const due = reply.versions.some((row) => now - (before[row.agent]?.at ?? 0) >= UPDATE_OFFER_DAY_MS);
-      const answered: Partial<Record<AgentName, AgentCliLatestRow>> = {};
+      // `null` means the due read threw or was malformed: no offer comes from a failed read, cached or not.
+      let answered: Partial<Record<AgentName, AgentCliLatestRow>> | null = null;
       if (due) {
         setChecking(true);
         try {
           const parsed = toAgentCliLatestReply(await host.rpc("tui", AGENT_CLI_LATEST_METHOD, {}));
-          for (const row of parsed?.latest ?? []) answered[row.agent] = row;
+          if (parsed !== null) {
+            answered = {};
+            for (const row of parsed.latest) answered[row.agent] = row;
+          }
         } catch {
-          // A failed read changes nothing: the stored memory keeps its previous latest and day.
+          answered = null;
         } finally {
           if (mounted.current) setChecking(false);
         }
         if (!mounted.current) return;
       }
-      setLatest(answered);
-      const next: AgentCliOffer[] = [];
-      for (const row of reply.versions) {
-        const prior = before[row.agent] ?? parseMemory(undefined);
-        const fromRegistry = answered[row.agent];
-        const candidate = fromRegistry?.latest ?? prior.latest;
-        const line = updaterLine(row.agent);
-        if (line !== null && shouldOffer({ installed: row.installed, latest: candidate, memory: prior, now })) {
-          next.push({ agent: row.agent, installed: row.installed as string, latest: candidate as string, line });
-        }
-        if (fromRegistry !== undefined && (fromRegistry.lastAttemptAt > 0 || fromRegistry.latest !== null)) {
-          writeMemory(host.id, row.agent, remember(prior, fromRegistry.latest ?? prior.latest, now));
-        }
-      }
-      setOffers(next);
+      setLatest(answered ?? {});
+      const decided = offersFor({ versions: reply.versions, memory: before, answered, due, now });
+      for (const offer of decided.offers) writeMemory(host.id, offer.agent, remember(before[offer.agent] ?? parseMemory(undefined), offer.latest, now));
+      for (const row of decided.remember) writeMemory(host.id, row.agent, remember(before[row.agent] ?? parseMemory(undefined), row.latest, now));
+      setOffers(decided.offers);
     } catch (failure) {
       if (!mounted.current) return;
       setPhase("failed");
@@ -143,8 +139,51 @@ export function useAgentCli(host: HostSession): AgentCliView {
   return { phase, versions, latest, offers, checking, error: issue, refresh, dismissOffer };
 }
 
-/** The rows in the table's order, with agents the host did not report shown as not installed. */
+export interface OfferInputs {
+  readonly versions: readonly AgentCliRow[];
+  /** The stored memory per agent, read before this pass. */
+  readonly memory: Readonly<Partial<Record<AgentName, UpdateMemory>>>;
+  /** The registry's answer per agent, or null when the due read failed or was malformed. */
+  readonly answered: Readonly<Partial<Record<AgentName, AgentCliLatestRow>>> | null;
+  /** Whether this pass asked the registry at all. */
+  readonly due: boolean;
+  readonly now: number;
+}
+
+/**
+ * What this read offers, and which agents' day it uses. A failed or malformed registry answer offers nothing (a
+ * cached version never revives an offer by itself); an actual offer always uses that agent's day, even when the
+ * version came from the adapter's cache; an answered check with nothing to offer uses the day too. Dismissals are
+ * carried through `remember`, which never drops them.
+ */
+export function offersFor({ versions, memory, answered, due, now }: OfferInputs): {
+  offers: AgentCliOffer[];
+  remember: Array<{ agent: AgentName; latest: string | null }>;
+} {
+  const offers: AgentCliOffer[] = [];
+  const remember: Array<{ agent: AgentName; latest: string | null }> = [];
+  if (due && answered === null) return { offers, remember };
+  for (const row of versions) {
+    const prior = memory[row.agent] ?? parseMemory(undefined);
+    const line = updaterLine(row.agent);
+    const fromRegistry = answered?.[row.agent];
+    const candidate = due ? fromRegistry?.latest ?? null : prior.latest;
+    if (line !== null && shouldOffer({ installed: row.installed, latest: candidate, memory: prior, now })) {
+      offers.push({ agent: row.agent, installed: row.installed as string, latest: candidate as string, line });
+      continue;
+    }
+    if (due && fromRegistry !== undefined && (fromRegistry.lastAttemptAt > 0 || fromRegistry.latest !== null)) {
+      remember.push({ agent: row.agent, latest: fromRegistry.latest });
+    }
+  }
+  return { offers, remember };
+}
+
+/**
+ * The rows in the table's order. Only agents the host actually answered with are drawn: before the first answer
+ * (or after a failed one) there is nothing to say, so no CLI is called "Not installed" on a guess.
+ */
 export function drawnCliRows(versions: readonly AgentCliRow[]): ReadonlyArray<{ agent: AgentName; installed: string | null }> {
   const byAgent = new Map(versions.map((row) => [row.agent, row.installed]));
-  return AGENT_NAMES.map((agent) => ({ agent, installed: byAgent.get(agent) ?? null }));
+  return AGENT_NAMES.filter((agent) => byAgent.has(agent)).map((agent) => ({ agent, installed: byAgent.get(agent) ?? null }));
 }

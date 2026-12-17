@@ -5,7 +5,7 @@
  * browser): missing id, stale session and a missing act scope must never fall back to the selected pane.
  */
 import { AGENT_TABLE } from "../src/lib/protocol/agent-cli.ts";
-import { openUpdaterPane, UpdaterRefused } from "../src/ui/machines/agent-cli-actions.ts";
+import { openUpdaterPane, UpdaterRefused, UpdaterUnconfirmed } from "../src/ui/machines/agent-cli-actions.ts";
 import type { HostSession } from "../src/lib/client/hosts.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -320,4 +320,19 @@ test("createTuiTab (real Session) refuses a generic id fallback, a blank id and 
     assert.equal(await foreign.session.createTuiTab("w2", "pi"), null, "a pane listed in another workspace is not the requested workspace's new pane");
     assert.equal(foreign.session.state.selected, "tui:w1:p1");
   } finally { foreign.drop(); }
+});
+
+
+test("an ambiguous send or HC run surfaces uncertainty, never a nothing-typed claim", async () => {
+  const losing = fakeHost();
+  losing.host.sendPromptOrText = async () => { throw new Error("Timed out waiting for pane.send_input"); };
+  await assert.rejects(openUpdaterPane(losing.host, "pi", AGENT_TABLE.pi.update), (error: unknown) => error instanceof UpdaterUnconfirmed);
+
+  const hcNull = fakeHost({ tuiOnline: false, hcOnline: true });
+  hcNull.host.createHcTerminal = async () => null;
+  await assert.rejects(openUpdaterPane(hcNull.host, "codex", AGENT_TABLE.codex.update), (error: unknown) => error instanceof UpdaterUnconfirmed);
+
+  const hcThrow = fakeHost({ tuiOnline: false, hcOnline: true });
+  hcThrow.host.createHcTerminal = async () => { throw new Error("Disconnected"); };
+  await assert.rejects(openUpdaterPane(hcThrow.host, "claude", AGENT_TABLE.claude.update), (error: unknown) => error instanceof UpdaterUnconfirmed);
 });

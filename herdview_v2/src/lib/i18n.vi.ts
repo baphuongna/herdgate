@@ -2096,6 +2096,8 @@ export const VI = {
   "ports.confidence.none": "chưa có chủ",
   "ports.remote": "Cổng được đọc trên chính máy đó — qua herdgate của máy",
   "pane.openPort": "Mở cổng {port}…",
+  "machines.cli.title": "CLI agent",
+  "machines.cli.reading": "Đang đọc CLI agent…",
   "machines.cli.version": "{agent} {version}",
   "machines.cli.missing": "{agent} — Chưa cài",
   "machines.cli.updateAvailable": "Bản cập nhật: {v}",
@@ -2110,4 +2112,5 @@ export const VI = {
   "machines.cli.refusedWorkspace": "Không có space để mở tab — chưa gõ gì.",
   "machines.cli.refusedNoPane": "Pane mới không xuất hiện — chưa gõ gì.",
   "machines.cli.refusedNoBackend": "Không có backend trực tuyến để mở pane — chưa gõ gì.",
+  "machines.cli.unconfirmed": "Không xác nhận được việc gửi. Kiểm tra pane trước khi thử lại.",
 } satisfies Record<MessageKey, string>;

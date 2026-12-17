@@ -25,6 +25,14 @@ export class UpdaterRefused extends Error {
   }
 }
 
+/** The send or HC run was attempted and its delivery could not be confirmed; never claim nothing was typed. */
+export class UpdaterUnconfirmed extends Error {
+  constructor() {
+    super("unconfirmed");
+    this.name = "UpdaterUnconfirmed";
+  }
+}
+
 
 /** True when the host's hello names the backend as online and its inventory is confirmed. */
 function backendReady(host: HostSession, backend: "tui" | "hc"): boolean {
@@ -60,10 +68,20 @@ export async function openUpdaterPane(host: HostSession, agent: AgentName, line:
     if (!backendReady(host, "tui")) throw new UpdaterRefused("no-backend");
     const again = host.terminal(key);
     if (!again || again.backend !== "tui" || again.workspaceId !== workspace.id) throw new UpdaterRefused("no-new-pane");
-    await host.sendPromptOrText(again, line, { submit: true });
+    try {
+      await host.sendPromptOrText(again, line, { submit: true });
+    } catch {
+      throw new UpdaterUnconfirmed();
+    }
     return;
   }
   const hcNamed = host.state.hello?.backends.some((item) => item.backend === "hc" && item.online) === true;
   if (!hcNamed || !backendReady(host, "hc")) throw new UpdaterRefused("no-backend");
-  await host.createHcTerminal({ line });
+  let created: string | null;
+  try {
+    created = await host.createHcTerminal({ line });
+  } catch {
+    throw new UpdaterUnconfirmed();
+  }
+  if (created === null) throw new UpdaterUnconfirmed();
 }

@@ -199,6 +199,7 @@ export const TESTID = {
     portsRemote: "machines-ports-remote",
     /** learn-4 ticket 06: the agent CLIs section on the machine page (rows, offer, its two taps, the check, errors). */
     cli: "machines-cli",
+    cliReading: "machines-cli-reading",
     cliVersion: "machines-cli-version",
     cliUpdate: "machines-cli-update",
     cliUpdateNow: "machines-cli-update-now",
