@@ -186,8 +186,7 @@ export function WorkbenchChatView({
     window.addEventListener("hv:reveal-entry", onReveal);
     return () => window.removeEventListener("hv:reveal-entry", onReveal);
   }, []);
-  // ticket 03: a request made before this view existed (deep link, clicked push) is served once the transcript is
-  // read — only by the chat of the pane it names (or any pane, when it names none)
+  // learn-3 ticket 03: a reveal request made before this view existed is served once the transcript is read
   const revealRequest = useRevealRequest();
   const revealSeq = revealRequest?.seq ?? 0;
   useEffect(() => {

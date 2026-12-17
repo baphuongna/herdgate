@@ -15,7 +15,7 @@ import { useBoardRows } from "@/components/agents/useBoardRows";
 import { toast } from "@/components/kit";
 import { isAgentPane } from "@/components/workbench/AgentSidePanel";
 import { RightSidePanel } from "@/components/workbench/RightSidePanel";
-import { useBackLayer, THEME_KEY, themeOf, paneLink } from "@/lib/client/back-layers";
+import { useLayerHistory, useBackLayer, THEME_KEY, themeOf, paneLink } from "@/lib/client/back-layers";
 import { hosts, useHost, useSecondary, useSession, type HostId } from "@/lib/client/hosts";
 import { WAKE_LOCK_PREF } from "@/lib/client/input-mode";
 import { getPref, setPref, subscribePrefs } from "@/lib/client/prefs";
@@ -173,8 +173,12 @@ export function ShellFrame({ children }: { children: ReactNode }) {
 
   useShellPaletteSources(toggleSidebar, throwTest);
   useShellKeys(openPalette, toggleSidebar);
-  useBackLayer(paletteOpen, closePalette);
-  useBackLayer(drawerOpen, closeDrawer);
+  useBackLayer(paletteOpen, closePalette, "palette");
+  useBackLayer(drawerOpen, closeDrawer, "drawer");
+  // learn-orca-paseo-4 ticket 03: one layer at a time — New over the drawer closes the drawer; Back closes
+  // exactly one layer before it leaves the page
+  useBackLayer(newOpen, () => setNewOpen(false), "new");
+  useLayerHistory();
 
   const commands = useShellCommands(paletteOpen);
 

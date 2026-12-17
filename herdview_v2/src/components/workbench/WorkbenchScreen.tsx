@@ -16,6 +16,7 @@ import { useBoardRows } from "@/components/agents/useBoardRows";
 import { RowActions, type RowAction } from "@/components/explorer/RowActions";
 import { ConfirmGate, toast, type TabItem } from "@/components/kit";
 import { useShellChrome } from "@/components/shell/shell-chrome";
+import { useBackLayer } from "@/lib/client/back-layers";
 import { isAgentPane } from "./AgentSidePanel.tsx";
 import { isFirstRun } from "@/lib/client/first-run";
 import { hostLabelOf, type HostSession, useHost, useHosts, useSession } from "@/lib/client/hosts";
@@ -229,17 +230,17 @@ function WorkbenchLive() {
   const { closing, setClosing, renaming, setRenaming, readingOpen, setReadingOpen, telexOn, armed } = useWorkbenchChrome(session, state);
   const { selected, workspaceId, tabs, activeTabId, layout, spaceLabel } = useWorkbenchView(state);
   const [viewMode, setViewMode] = useState<PaneViewMode>("terminal");
-  // learn-orca-paseo-3 ticket 03: a deep link or a clicked push naming an entry opens the pane's chat to reveal it
-  const revealRequest = useRevealRequest();
+  const revealRequest = useRevealRequest(); // learn-3 ticket 03: a deep link / clicked push opens the chat for it
   const revealSeq = revealRequest?.seq ?? 0;
   useEffect(() => { if (revealSeq) setViewMode("chat"); }, [revealSeq]);
-  // a request for another pane than the one now shown is dropped (the pane it named was not opened)
   const selectedKey = selected?.key ?? null;
   useEffect(() => { if (revealRequest?.pane && selectedKey && revealRequest.pane !== selectedKey) clearRevealEntry(revealRequest.seq); }, [selectedKey, revealSeq]);
   // learn-07: the selected pane is being seen (after a stay, at once in Chat view) — what clears a finished mark.
   usePaneViewer(session.id, selected?.key ?? null, viewMode === "chat");
   const [chatFindSignal, setChatFindSignal] = useState(0);
   const [twoHostsOpen, setTwoHostsOpen] = useState(false);
+  useBackLayer(readingOpen, () => setReadingOpen(false), "reading"); // learn-4 ticket 03: the one layer stack
+  useBackLayer(twoHostsOpen, () => setTwoHostsOpen(false), "two-hosts");
   const [tabMenuId, setTabMenuId] = useState<string | null>(null);
   const [chatDefaultForAgents] = usePrefState<boolean>(SETTINGS_KEYS.chatDefaultForAgents, false);
   const lastPaneKey = useRef<string | null>(null);
