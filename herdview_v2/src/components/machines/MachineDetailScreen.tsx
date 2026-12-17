@@ -22,6 +22,7 @@ import { machineShortLabel } from "@/ui/explorer/labels";
 import { connectSaved, forgetSaved, retryHost, useMachineSources } from "@/ui/explorer/useMachineSources";
 import { HealthSection } from "./HealthSection.tsx";
 import { PortsSection } from "@/ui/machines/PortsSection";
+import { AgentCliSection } from "@/ui/machines/AgentCliSection";
 import { BackendsSection, DetailActions, DetailFacts, DetailHeader, DevicesSection, type DetailNode } from "./MachineDetailParts.tsx";
 
 /** The node of the route, its live session and the actions that act on that host. */
@@ -51,6 +52,7 @@ function DetailBody({ node, detail }: { node: DetailNode; detail: ReturnType<typ
       <DetailHeader node={node} name={name} />
       <DetailFacts node={node} />
       <BackendsSection node={node} />
+      {live && <AgentCliSection host={live} hostName={name} />}
       <DevicesSection devices={detail.devices} />
       <DetailActions node={node} live={live} onConnect={detail.connect} onRetry={detail.retry} onForget={() => setForgetting(true)} />
 

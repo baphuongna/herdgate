@@ -31,6 +31,7 @@ import { HERDR_MACHINE_METHOD } from "./herdr-machines.ts";
 import { QUOTA_METHOD } from "./quota.ts";
 import { PUSH_METHODS } from "./push.ts";
 import { PORTS_LIST_METHOD, PORTS_PROBE_METHOD } from "./ports.ts";
+import { AGENT_CLI_METHOD, AGENT_CLI_LATEST_METHOD } from "./agent-cli.ts";
 
 export const HV = 1;
 
@@ -144,6 +145,11 @@ export const TUI_READ_METHODS = [
   // O9-6a: chuỗi số liệu theo ngày — đếm CHÍNH các dòng mốc trên, cùng hai nguồn, cùng hostId, cùng một
   // lần gom. Không cursor (cửa sổ tường minh), không qua socket Herdr, chỉ đọc. Xem protocol/series.ts.
   ...SERIES_READ_METHODS,
+  // learn-orca-paseo-4 ticket 06: the agent CLIs on THIS machine (`--version`) and the latest version the npm
+  // registry publishes (`npm view`, at most once per agent per 24 h). Answered by the adapter, never Herdr, never
+  // a remote machine; nothing here runs an updater. Read at any scope: a version is not a secret.
+  AGENT_CLI_METHOD,
+  AGENT_CLI_LATEST_METHOD,
 ] as const;
 export const TUI_WRITE_METHODS = [
   "workspace.create",
