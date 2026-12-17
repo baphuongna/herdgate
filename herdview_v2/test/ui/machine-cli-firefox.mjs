@@ -9,7 +9,7 @@
 //   5. the diagnostics Copy button is a ghost labelled "Copy" with testid diagnosticsCopy, writes the report to
 //      the clipboard and says "Copied";
 //   6. 390px: no sideways scroll.
-// Shots (1440×900 and 390×844, dark) go to HV_LEARN_SHOTS or /tmp/hv-s4-06/shots.
+// Shots (1440×900 and 390×844, dark) go to HV_LEARN_SHOTS or ~/.cache/hv-learn/shots/learn4-06.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { firefox } from "./firefox.mjs";
 import { PHONE, click, count, text } from "./machines-harness.mjs";
@@ -17,7 +17,7 @@ import { startApp } from "../helpers.ts";
 import { TESTID } from "../../scripts/testids.ts";
 import assert from "node:assert/strict";
 
-const SHOTS = process.env.HV_LEARN_SHOTS ?? "/tmp/hv-s4-06/shots";
+const SHOTS = process.env.HV_LEARN_SHOTS ?? `${process.env.HOME ?? ""}/.cache/hv-learn/shots/learn4-06`;
 mkdirSync(SHOTS, { recursive: true });
 const M2 = TESTID.machines;
 const S = TESTID.settings;
