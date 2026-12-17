@@ -2138,6 +2138,23 @@ const EN = {
   "quick.result.switched-away": "Prompt not sent: you switched panes while the agent was starting. Check the pane, then tap again to open a new pane",
   "quick.result.host-lost": "Prompt not sent: the connection changed while the agent was starting, check the pane",
   "quick.result.failed": "Could not confirm delivery. Check the pane before trying again",
+  "quick.add": "Add a command",
+  "quick.hint": "Sends as typed",
+  "quick.label": "Label",
+  "quick.text": "Command or prompt",
+  "quick.kind": "Kind",
+  "quick.kind.terminal-command": "Shell command",
+  "quick.kind.agent-prompt": "Agent prompt",
+  "quick.enter": "Send Enter",
+  "quick.agent": "Agent",
+  "quick.delete": "Delete",
+  "quick.up": "Move up",
+  "quick.down": "Move down",
+  "quick.save": "Save",
+  "quick.form.blank-text": "Enter a command or a prompt",
+  "quick.form.text-too-long": "Keep it under 2,000 characters",
+  "quick.form.unknown-agent": "Pick an agent from the list",
+  "quick.form.list-full": "24 commands is the limit. Delete one to add another",
 } as const;
 
 export type MessageKey = keyof typeof EN;
