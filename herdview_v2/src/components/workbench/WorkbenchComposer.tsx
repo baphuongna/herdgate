@@ -35,6 +35,7 @@ import {
   RepliesSection,
 } from "./ChatSections";
 import { FrameKeyRow } from "./FrameKeyRow";
+import { QuickRow } from "./QuickRow";
 import { useChatShortcut, type ChatState } from "./use-chat-state";
 
 const QUICK_NUMBERS = ["1", "2", "3"] as const;
@@ -288,6 +289,9 @@ export function WorkbenchComposer({
   const [desktopKeyBar] = usePrefState<boolean>(SETTINGS_KEYS.desktopKeyBar, true);
   const [touchKeys] = usePrefState<boolean>(SETTINGS_KEYS.touchKeys, true);
   const showKeyBar = chrome.phone ? touchKeys : desktopKeyBar;
+  const quickWorkspaceId = terminal.workspaceId ?? session.state.workspaces.find((item) => item.focused)?.id ?? "";
+  // S5 step 4 opens the edit sheet.
+  const quickEdit = (): void => {};
   const keyBarKeys = readKeyBar(getPref<string[]>(KEY_BAR_PREF, [...DEFAULT_KEY_BAR]));
 
   const chatDialog = (
@@ -416,6 +420,9 @@ export function WorkbenchComposer({
                 <div className="shrink-0">
                   <FrameKeyRow keys={keyBarKeys} label={t("keybar.keys")} disabled={disabled} onKeys={onSendKeys} />
                 </div>
+                <div className="shrink-0">
+                  <QuickRow host={session} terminal={terminal} workspaceId={quickWorkspaceId} disabled={disabled} onEdit={quickEdit} />
+                </div>
                 <span aria-hidden="true" className="mx-0.5 h-4 w-px shrink-0 bg-(--aui-border)" />
               </>
             )}
@@ -509,12 +516,15 @@ export function WorkbenchComposer({
     <div className="flex shrink-0 flex-col gap-1.5 border-t border-(--aui-border) bg-(--aui-page) px-3 py-2">
       <div className="flex min-w-0 items-center gap-2">
         {showKeyBar ? (
-          <ScrollableKeyRow
-            keys={keyBarKeys}
-            label={t("keybar.keys")}
-            disabled={disabled}
-            onKeys={(keys) => { onSendKeys(keys); onFocusTerminal(); }}
-          />
+          <>
+            <ScrollableKeyRow
+              keys={keyBarKeys}
+              label={t("keybar.keys")}
+              disabled={disabled}
+              onKeys={(keys) => { onSendKeys(keys); onFocusTerminal(); }}
+            />
+            <QuickRow host={session} terminal={terminal} workspaceId={quickWorkspaceId} disabled={disabled} onEdit={quickEdit} />
+          </>
         ) : (
           <span className="flex-1" />
         )}
