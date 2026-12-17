@@ -47,7 +47,7 @@ test("loop plugin: self-contained, and shipped by npm", () => {
 
 // ---- harness ---------------------------------------------------------------
 
-function stubHerdr(dir, replies) {
+function stubHerdr(dir: string, replies: Record<string, unknown>) {
   // One JSON-RPC request per process: the stub logs the method and answers
   // from the per-case reply map, exactly like the real bridge contract.
   // It answers on the first complete line and exits — the EOF-answer shape
@@ -77,7 +77,7 @@ process.stdin.on("data", (d) => {
 // stdin after writing (spawnSync `input`) races EOF against the reply and
 // loses (observed: the server executed the request, the plugin saw
 // "no-reply" and died). This stub delays its reply and stays alive.
-function holdingStubHerdr(dir, replies, delayMs = 250) {
+function holdingStubHerdr(dir: string, replies: Record<string, unknown>, delayMs = 250) {
   const bin = join(dir, `herdr-hold-${Math.random().toString(36).slice(2)}.mjs`);
   const calls = join(dir, "calls.log");
   writeFileSync(bin, `#!/usr/bin/env node
@@ -99,7 +99,7 @@ process.stdin.on("data", (d) => {
   return { bin, calls };
 }
 
-function run(dir, argv, { event, config, state, bin } = {}) {
+function run(dir: string, argv: { cmd: string[]; stubReplies?: Record<string, unknown> }, { event, config, state, bin }: { event?: unknown; config?: unknown; state?: unknown; bin?: string } = {}) {
   const configDir = join(dir, "config");
   const stateDir = join(dir, "state");
   mkdirSync(configDir, { recursive: true });
@@ -132,7 +132,7 @@ function run(dir, argv, { event, config, state, bin } = {}) {
 
 const tmp = () => mkdtempSync(join(tmpdir(), "hg-loop-"));
 
-const goodConfig = (dir, over = {}) => ({
+const goodConfig = (dir: string, over: Record<string, unknown> = {}) => ({
   v: 1, label: "probe", promptFile: join(dir, "prompt.md"), cwd: dir, cooldownMs: 10_000, maxCycles: 0, ...over,
 });
 
@@ -294,8 +294,10 @@ test("loop start: boots the pane with a shell-neutral pi command, born in cfg.cw
     assert.equal(r.code, 0, r.stderr);
     assert.deepEqual(r.calls.map((c) => c.split(" ")[0]), ["workspace.list", "tab.create", "pane.send_text"], "reuses the labeled workspace, one request per process");
     const create = r.calls.find((c) => c.startsWith("tab.create"));
+    assert.ok(create, "the pane was created");
     assert.deepEqual(JSON.parse(create.slice("tab.create ".length)), { workspace_id: "w7", label: "probe", cwd: dir }, "the pane is born in cfg.cwd — the boot text carries no `cd`");
     const send = r.calls.find((c) => c.startsWith("pane.send_text"));
+    assert.ok(send, "the nudge was sent");
     const text = JSON.parse(send.slice("pane.send_text ".length)).text;
     // C11: `pi "$(cat …)"` was POSIX-only; @file is a plain quoted path —
     // passed verbatim by sh, PowerShell (quotes kill @ splatting) and cmd.
@@ -466,6 +468,7 @@ test("loop start: bootCommand override reaches the pane verbatim (substituted)",
       { config: goodConfig(dir, { bootCommand: 'cd /d {cwd} && pi "@{promptFile}" --mode text' }) });
     assert.equal(r.code, 0, r.stderr);
     const send = r.calls.find((c) => c.startsWith("pane.send_text"));
+    assert.ok(send, "the nudge was sent");
     const text = JSON.parse(send.slice("pane.send_text ".length)).text;
     assert.equal(text, `cd /d ${dir} && pi "@${join(dir, "prompt.md")}" --mode text\r`, "the owner's shell gets the owner's syntax; Enter still ours");
   } finally { rmSync(dir, { recursive: true, force: true }); }
@@ -498,7 +501,7 @@ test("loop stop/pause/resume: owned workspace only, already-gone is success", ()
 // works on the unborn branch too, but the seeded first commit (dated 2h ago,
 // OUTSIDE every classification window) keeps the fixture independent of git
 // versions and keeps the window clean of setup noise.
-function gitSeed(dir) {
+function gitSeed(dir: string) {
   const old = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
   const init = spawnSync("git", ["init", "-q", "-b", "main", dir], { encoding: "utf8" });
   assert.equal(init.status, 0, init.stderr);
@@ -511,7 +514,7 @@ function gitSeed(dir) {
   assert.equal(c.status, 0, c.stderr);
 }
 
-function gitCommit(dir, subject) {
+function gitCommit(dir: string, subject: string) {
   const c = spawnSync("git", ["-C", dir, "-c", "user.name=t", "-c", "user.email=t@t.t", "commit", "--allow-empty", "-q", "-m", subject], { encoding: "utf8" });
   assert.equal(c.status, 0, c.stderr);
 }
@@ -519,17 +522,17 @@ function gitCommit(dir, subject) {
 const idleEvent = { event: "pane.agent_status_changed", data: { pane_id: "wA:p1", agent_status: "idle" } };
 const nudgeReply = { "pane.send_text": { result: { type: "ok" } } };
 
-function c17State(over = {}) {
+function c17State(over: Record<string, unknown> = {}): Record<string, any> {
   // lastNudgeAt 60s back so the first settle is past cooldown; startedAt even
   // further back — the classifier window starts at the newer of the two.
   return { paneId: "wA:p1", status: "running", armed: true, cycles: 0, noopStreak: 0, lastNudgeAt: Date.now() - 60_000, startedAt: Date.now() - 120_000, ...over };
 }
 
-function readState(dir) {
+function readState(dir: string) {
   return JSON.parse(readFileSync(join(dir, "state", "state.json"), "utf8"));
 }
 
-function readLog(dir) {
+function readLog(dir: string) {
   return readFileSync(join(dir, "state", "loop.log"), "utf8");
 }
 
@@ -537,7 +540,7 @@ test("c17 config: noopPauseAfter/noopPattern validate fail-closed; defaults visi
   const dir = tmp();
   try {
     writeFileSync(join(dir, "prompt.md"), "probe");
-    const bad = [
+    const bad: [Record<string, unknown>, RegExp][] = [
       [{ noopPauseAfter: -1 }, /noopPauseAfter/],
       [{ noopPauseAfter: 1.5 }, /noopPauseAfter/],
       [{ noopPattern: "(" }, /noopPattern/],
@@ -639,7 +642,7 @@ test("c17: noopPauseAfter 0 disables auto-pause — no-op cycles keep nudging", 
     gitCommit(dir, "no-op — backlog trống");
     gitCommit(dir, "no-op — backlog trống");
     const cfg = goodConfig(dir, { noopPauseAfter: 0 });
-    let st = c17State();
+    let st: Record<string, any> = c17State();
     for (let i = 1; i <= 3; i++) {
       const r = run(dir, { cmd: ["event"], stubReplies: nudgeReply }, { config: cfg, state: st, event: idleEvent });
       assert.equal(r.code, 0, r.stderr);
@@ -745,6 +748,7 @@ test("loop kick: a live idle pane gets exactly one nudge, cooldown bypassed once
     assert.deepEqual(r.calls.map((c) => c.split(" ")[0]), ["pane.list", "pane.send_text"], "one status read, one nudge");
     assert.equal(JSON.parse(r.stdout).nudged, true);
     const send = r.calls.find((c) => c.startsWith("pane.send_text"));
+    assert.ok(send, "the nudge was sent");
     assert.equal(JSON.parse(send.slice("pane.send_text ".length)).text, "KICK-NUDGE-MARKER\r");
     const st = JSON.parse(readFileSync(join(dir, "state", "state.json"), "utf8"));
     assert.equal(st.cycles, 4, "a kick counts as one cycle");
@@ -1247,7 +1251,7 @@ process.stdin.on("data", (d) => {
 
 // ---- C26: workPauseAfter — a cap on consecutive WORK cycles ----------------
 
-const c26State = (over = {}) => ({ ...c17State(), ...over });
+const c26State = (over: Record<string, unknown> = {}): Record<string, any> => ({ ...c17State(), ...over });
 
 test("c26 T1: workPauseAfter validates fail-closed; default 0 and workStreak show in status", () => {
   const dir = tmp();
@@ -1306,7 +1310,7 @@ test("c26 T3: a no-op between works resets the work streak (and work resets noop
     // Commits carry explicit timestamps: the classify window is wall-clock
     // (lastNudgeAt..now), so a work commit must sit OUTSIDE the no-op window
     // the same way a real previous cycle does.
-    const gitCommitAt = (subject, msAgo) => {
+    const gitCommitAt = (subject: string, msAgo: number) => {
       const when = new Date(Date.now() - msAgo).toISOString();
       const c = spawnSync("git", ["-C", dir, "-c", "user.name=t", "-c", "user.email=t@t.t", "commit", "--allow-empty", "-q", "-m", subject], {
         encoding: "utf8", env: { ...process.env, GIT_AUTHOR_DATE: when, GIT_COMMITTER_DATE: when },
@@ -1315,7 +1319,7 @@ test("c26 T3: a no-op between works resets the work streak (and work resets noop
     };
     gitCommitAt("feat: work one", 120_000);
     const cfg = goodConfig(dir, { workPauseAfter: 2, noopPauseAfter: 2 });
-    let st = c26State({ lastNudgeAt: Date.now() - 130_000 });
+    let st: Record<string, any> = c26State({ lastNudgeAt: Date.now() - 130_000 });
     const run1 = run(dir, { cmd: ["event"], stubReplies: nudgeReply }, { config: cfg, state: st, event: idleEvent });
     assert.equal(run1.code, 0, run1.stderr);
     st = readState(dir);
@@ -1346,7 +1350,7 @@ test("c26 T4: workPauseAfter 0 (default) — a long work streak never pauses", (
     writeFileSync(join(dir, "prompt.md"), "probe");
     gitSeed(dir);
     const cfg = goodConfig(dir); // no workPauseAfter: default 0 = off
-    let st = c26State({ workStreak: 99 });
+    let st: Record<string, any> = c26State({ workStreak: 99 });
     for (let i = 0; i < 3; i++) {
       gitCommit(dir, `feat: work ${i}`);
       st.lastNudgeAt = Date.now() - 60_000;

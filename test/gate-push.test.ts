@@ -19,10 +19,10 @@ import {
 
 const SCRIPT = join(import.meta.dirname, "..", "scripts", "gate-push.mjs");
 const tmp = () => mkdtempSync(join(tmpdir(), "hg-gpush-"));
-const cli = (args, env) => spawnSync(process.execPath, [SCRIPT, ...args], { encoding: "utf8", timeout: 30_000, env });
-const mode = (p) => statSync(p).mode & 0o777;
+const cli = (args: string[], env?: NodeJS.ProcessEnv) => spawnSync(process.execPath, [SCRIPT, ...args], { encoding: "utf8", timeout: 30_000, env });
+const mode = (p: string) => statSync(p).mode & 0o777;
 
-function fakeBackup(root, name = "gate-2026-11-24T04-30-00-000Z") {
+function fakeBackup(root: string, name = "gate-2026-11-24T04-30-00-000Z") {
   const dir = join(root, name);
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, "state.json"), JSON.stringify({ v: 1, rooms: [{ id: "r_x" }] }));
@@ -88,14 +88,14 @@ test("gate-push: pushLatest happy path — BatchMode ssh, ciphertext on the wire
   try {
     const backupDir = fakeBackup(dir);
     const keyFile = join(dir, "k.key"); const key = loadKey(keyFile);
-    const calls = []; let stored = null;
+    const calls: { cmd: string; args: string[]; opts?: { input?: string | Buffer } }[] = []; let stored = null as Buffer | null;   // set by the fake ssh below
     setRunnerForTests(({ cmd, args, opts }) => {
       calls.push({ cmd, args, opts });
       if (cmd === "tar") return spawnSync(cmd, args, { encoding: "buffer", maxBuffer: 64 * 1024 * 1024, ...opts });
       if (cmd === "ssh") {
         const remote = args.filter((a) => !a.startsWith("-")).join(" ");
-        if (remote.includes("cat >")) { stored = Buffer.from(opts.input); return { status: 0, stdout: Buffer.alloc(0) }; }
-        if (remote.includes("sha256sum")) return { status: 0, stdout: Buffer.from(`${createHash("sha256").update(stored).digest("hex")}  ${remote.split(" ").pop()}\n`) };
+        if (remote.includes("cat >")) { stored = Buffer.from(opts?.input ?? ""); return { status: 0, stdout: Buffer.alloc(0) }; }
+        if (remote.includes("sha256sum")) return { status: 0, stdout: Buffer.from(`${createHash("sha256").update(stored ?? Buffer.alloc(0)).digest("hex")}  ${remote.split(" ").pop()}\n`) };
         if (remote.includes("ls -1")) return { status: 0, stdout: Buffer.from("gate-2026-11-24T04-30-00-000Z.tar.gz.enc\n") };
         if (remote.includes("rm -f")) return { status: 0, stdout: Buffer.alloc(0) };
       }
@@ -109,10 +109,12 @@ test("gate-push: pushLatest happy path — BatchMode ssh, ciphertext on the wire
       assert.ok(put, "must ssh-put the blob");
       assert.deepEqual(put.args.slice(0, 2), ["-o", "BatchMode=yes"], "unattended: never prompt");
       assert.ok(put.args.includes("2222"), "custom port passed");
-      assert.ok(stored.subarray(0, 4).equals(Buffer.from("HGP1")), "wire carries ciphertext, never plaintext");
-      assert.ok(!stored.includes(Buffer.from("MATERIAL")), "host-key material must not appear in the blob");
+      const sent = stored;
+      assert.ok(sent, "the push uploaded a blob");
+      assert.ok(sent.subarray(0, 4).equals(Buffer.from("HGP1")), "wire carries ciphertext, never plaintext");
+      assert.ok(!sent.includes(Buffer.from("MATERIAL")), "host-key material must not appear in the blob");
       // restore drill: the stored blob decrypts back to a byte-identical tree
-      const enc = join(dir, "b.enc"); writeFileSync(enc, stored);
+      const enc = join(dir, "b.enc"); writeFileSync(enc, sent);
       const out = join(dir, "restored");
       const d = decryptArchive({ inFile: enc, outDir: out, key: keyFile });
       assert.equal(d.code, 0, d.message);
@@ -145,12 +147,12 @@ test("gate-push: pushLatest failure classes — nothing to push, ssh down, check
       });
       assert.equal(pushLatest({ host: "b@vps", path: "/srv/hb", key: keyFile, backup: backupDir }).code, 5, "unverified push must not count");
       // prune: 16 on remote, keep 14 → rm the 2 oldest; rm failing is code 6 (push did land)
-      let blob = null;
+      let blob = null as Buffer | null;   // set by the fake ssh below
       setRunnerForTests(({ cmd, args, opts }) => {
         if (cmd === "tar") return spawnSync(cmd, args, { encoding: "buffer", ...opts });
         const remote = args.filter((a) => !a.startsWith("-")).join(" ");
-        if (remote.includes("cat >")) { blob = Buffer.from(opts.input); return { status: 0, stdout: Buffer.alloc(0) }; }
-        if (remote.includes("sha256sum")) return { status: 0, stdout: Buffer.from(`${createHash("sha256").update(blob).digest("hex")}  x\n`) };
+        if (remote.includes("cat >")) { blob = Buffer.from(opts?.input ?? ""); return { status: 0, stdout: Buffer.alloc(0) }; }
+        if (remote.includes("sha256sum")) return { status: 0, stdout: Buffer.from(`${createHash("sha256").update(blob ?? Buffer.alloc(0)).digest("hex")}  x\n`) };
         if (remote.includes("ls -1")) return {
           status: 0,
           stdout: Buffer.from(Array.from({ length: 15 }, (_, i) => `gate-2026-11-${String(1 + i).padStart(2, "0")}T00-00-00-000Z.tar.gz.enc`).join("\n") + "\ngate-2026-11-25T00-00-00-000Z.tar.gz.enc\n"),
@@ -164,8 +166,8 @@ test("gate-push: pushLatest failure classes — nothing to push, ssh down, check
       setRunnerForTests(({ cmd, args, opts }) => {
         if (cmd === "tar") return spawnSync(cmd, args, { encoding: "buffer", ...opts });
         const remote = args.filter((a) => !a.startsWith("-")).join(" ");
-        if (remote.includes("cat >")) { blob = Buffer.from(opts.input); return { status: 0, stdout: Buffer.alloc(0) }; }
-        if (remote.includes("sha256sum")) return { status: 0, stdout: Buffer.from(`${createHash("sha256").update(blob).digest("hex")}  x\n`) };
+        if (remote.includes("cat >")) { blob = Buffer.from(opts?.input ?? ""); return { status: 0, stdout: Buffer.alloc(0) }; }
+        if (remote.includes("sha256sum")) return { status: 0, stdout: Buffer.from(`${createHash("sha256").update(blob ?? Buffer.alloc(0)).digest("hex")}  x\n`) };
         if (remote.includes("ls -1")) return { status: 0, stdout: Buffer.from("gate-2026-11-01T00-00-00-000Z.tar.gz.enc\ngate-2026-11-25T00-00-00-000Z.tar.gz.enc\n") };
         if (remote.includes("rm -f")) return { status: 1, stderr: Buffer.from("rm failed") };
         return { status: 0, stdout: Buffer.alloc(0) };

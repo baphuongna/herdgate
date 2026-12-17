@@ -1,6 +1,8 @@
 // Types for scripts/gate-push.mjs (off-site encrypted backup push).
+import type { SpawnSyncReturns } from "node:child_process";
+/** A test's stand-in for the child processes a push runs (ssh, tar, …); `null` hands them back to the real runner. */
 export function setRunnerForTests(
-  fn: (call: { cmd: string; args: string[]; opts?: Record<string, unknown> }) => { status: number; stdout: unknown; stderr?: unknown },
+  fn: ((call: { cmd: string; args: string[]; opts?: { input?: string | Buffer } & Record<string, unknown> }) => SpawnSyncReturns<Buffer> | { status: number | null; stdout?: Buffer | string; stderr?: Buffer | string }) | null,
 ): void;
 export function loadKey(keyFile: string): Buffer;
 export function encryptBlob(key: Buffer, plain: Buffer): Buffer;

@@ -18,7 +18,7 @@ function home(t: TestContext, { claude = true, codex = true, zai = true, viaPi =
   const base = os.tmpdir();
   const dir = fs.mkdtempSync(path.join(base, "hg-quota-home "));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  const put = (relative, body) => {
+  const put = (relative: string, body: unknown) => {
     const file = path.join(dir, relative);
     const text = JSON.stringify(body);
     if (!fs.existsSync(path.dirname(file))) fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -33,7 +33,17 @@ function home(t: TestContext, { claude = true, codex = true, zai = true, viaPi =
 }
 
 // --- one local server standing in for all three providers, by path ---
-function providers(t: TestContext, handlers: Record<string, (req, res) => void>) {
+type Handler = (req: http.IncomingMessage, res: http.ServerResponse) => void;
+interface FakeProviders { seen: { path: string; headers: Record<string, string> }[]; url: (route: string) => string }
+
+/** The one account of `source`; a test that asks for it has just read the host. */
+function accountOf<Q extends { accounts: { source: string }[] }>(quota: Q, source: string): Q["accounts"][number] {
+  const account = quota.accounts.find(a => a.source === source);
+  assert.ok(account, `an account of ${source} was read`);
+  return account;
+}
+
+function providers(t: TestContext, handlers: Record<string, Handler>): Promise<FakeProviders> {
   const seen: { path: string; headers: Record<string, string> }[] = [];
   const server: http.Server = http.createServer((req, res) => {
     seen.push({ path: req.url ?? "", headers: req.headers as Record<string, string> });
@@ -47,7 +57,7 @@ function providers(t: TestContext, handlers: Record<string, (req, res) => void>)
     resolve({ seen, url: (route: string) => `http://127.0.0.1:${address.port}${route}` });
   }));
 }
-const json = (status: number, body: unknown) => (_request, res) => {
+const json = (status: number, body: unknown): Handler => (_request, res) => {
   const text = JSON.stringify(body);
   res.setHeader("Content-Type", "application/json");
   res.statusCode = status;
@@ -58,7 +68,7 @@ const CLAUDE_BODY = { five_hour: { utilization: 57, utilization_precise: 56.1, r
 const CODEX_BODY = { plan_type: "plus", rate_limit: { allowed: true, limit_reached: false, primary_window: { used_percent: 0, limit_window_seconds: 18000, reset_after_seconds: 18000, reset_at: 1797411331 }, secondary_window: { used_percent: 4, limit_window_seconds: 604800, reset_after_seconds: 604800, reset_at: 1797998131 } } };
 const ZAI_BODY = { code: 200, data: { level: "pro", limits: [{ type: "TIME_LIMIT", unit: 5, number: 1, usage: 1000, currentValue: 46, percentage: 4, nextResetTime: 1799397258997 }, { type: "TOKENS_LIMIT", unit: 3, number: 5, percentage: 51, nextResetTime: 1797397894563 }] }, success: true };
 
-async function urls(t: TestContext, handlers: Record<string, (req, res) => void>) {
+async function urls(t: TestContext, handlers: Record<string, Handler>): Promise<FakeProviders & { env: Record<string, string> }> {
   const p = await providers(t, handlers);
   const env = { HERDGATE_QUOTA_URL_CLAUDE: p.url("/claude"), HERDGATE_QUOTA_URL_CODEX: p.url("/codex"), HERDGATE_QUOTA_URL_ZAI: p.url("/zai"), HERDGATE_STATE_DIR: path.join(fs.mkdtempSync(path.join(os.tmpdir(), "hg-quota-state ")), "state") };
   return { ...p, env };
@@ -130,18 +140,19 @@ test("a 429 waits the floor, a second read makes no call, after retryAt the read
     "/codex": json(200, CODEX_BODY),
   });
   const first = await readHostQuota({ home: dir, env: p.env, now, snapshot: () => ({}) });
-  const claude = first.accounts.find(account => account.source === "claude");
+  const claude = accountOf(first, "claude");
   assert.equal(claude.status, "rate-limited");
   assert.equal(claude.why, "http-429");
-  assert.ok(claude.retryAt >= now + 300_000 && claude.retryAt <= now + 360_000, "the floor, with jitter");
+  const retryAt = claude.retryAt;
+  assert.ok(retryAt !== null && retryAt >= now + 300_000 && retryAt <= now + 360_000, "the floor, with jitter");
   const callsAfterFirst = p.seen.length;
   const second = await readHostQuota({ home: dir, env: p.env, now: now + 1000, snapshot: () => ({}) });
-  assert.equal(second.accounts.find(account => account.source === "claude").status, "rate-limited");
-  assert.equal(second.accounts.find(account => account.source === "claude").why, "backoff");
+  assert.equal(accountOf(second, "claude").status, "rate-limited");
+  assert.equal(accountOf(second, "claude").why, "backoff");
   assert.equal(p.seen.length, callsAfterFirst + 1, "only Codex was called again");
   claudeStatus = 200;
   const third = await readHostQuota({ home: dir, env: p.env, now: now + 3_700_000, snapshot: () => ({}) });
-  assert.equal(third.accounts.find(account => account.source === "claude").status, "ok");
+  assert.equal(accountOf(third, "claude").status, "ok");
   const book = JSON.parse(fs.readFileSync(path.join(p.env.HERDGATE_STATE_DIR, "quota", "backoff.json"), "utf8"));
   assert.equal(book.accounts.claude, undefined, "the success decayed the single strike away");
 });
@@ -169,7 +180,7 @@ test("an expired Claude token is an error with no call", async t => {
   const dir = home(t, { claudeExpiresAt: Date.now() - 1000 });
   const p = await urls(t, { "/claude": json(200, CLAUDE_BODY), "/codex": json(200, CODEX_BODY), "/zai": json(200, ZAI_BODY) });
   const quota = await readHostQuota({ home: dir, env: p.env, snapshot: () => ({}) });
-  const claude = quota.accounts.find(account => account.source === "claude");
+  const claude = accountOf(quota, "claude");
   assert.deepEqual([claude.status, claude.why], ["error", "token-expired"]);
   assert.ok(!p.seen.some(s => s.path === "/claude"));
 });
@@ -183,7 +194,7 @@ test("the guard removes every secret and the document carries no email", async t
   assert.ok(text.includes("<redacted>"));
   assert.ok(!JSON.stringify(quota).includes("secrets"), "the secrets list is not serialized");
   assert.ok(!/@/.test(text));
-  assert.equal(quota.accounts.find(account => account.source === "pi:chiase").why, "no-quota-api");
+  assert.equal(accountOf(quota, "pi:chiase").why, "no-quota-api");
 });
 
 test("a Pi pane's last provider is marked serving and reads first among the Pi accounts", async t => {
