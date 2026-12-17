@@ -466,6 +466,7 @@ export const VI = {
   "shell4.notify.onHost": "{body} · {host}",
   "shell4.notify.disconnected": "Mất kết nối",
   "shell4.notify.disconnectedBody": "herdview mất kết nối tới máy và đang thử lại",
+  "shell4.notify.finished": "Agent đã xong",
   /* D01 (O.5a): link không tự chọn được máy thì hỏi; chữ của trình chọn. */
   "link.chooseHost": "Mở pane này ở máy nào?",
   "link.why.legacy": "Link không ghi tên máy, và một máy khác cũng có thể chứa pane cùng tên.",

@@ -6,6 +6,7 @@
  */
 import { useEffect, useState } from "react";
 import { followDeepLink, parseDeepLink } from "@/lib/client/back-layers";
+import { requestRevealEntry } from "@/ui/chat/reveal-request.ts";
 import type { HostSession } from "@/lib/client/hosts";
 import { loadBindings, stepPrefix, terminalHasFocus } from "@/lib/client/key-bindings";
 import { subscribePrefs } from "@/lib/client/prefs";
@@ -59,7 +60,11 @@ export function useDeepLinkFollow(): void {
   useEffect(() => {
     const follow = (): (() => void) => {
       const link = parseDeepLink(location.hash);
-      return link && (link.kind === "pane" || link.kind === "host-pane") ? followDeepLink(link) : () => {};
+      if (!link || (link.kind !== "pane" && link.kind !== "host-pane")) return () => {};
+      const entry = link.entry;
+      return followDeepLink(link, { onResult: (result) => {
+        if (result.kind === "open" && entry) requestRevealEntry(entry, result.key);
+      } });
     };
     let stop = follow();
     const onHash = (): void => { stop(); stop = follow(); };

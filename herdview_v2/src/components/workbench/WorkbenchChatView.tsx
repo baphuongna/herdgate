@@ -47,6 +47,7 @@ import { useTranscript } from "./use-transcript";
 /** learn-06: the reader this close to the top of the transcript asks for the page above (Paseo's 96 px). */
 const EARLIER_TRIGGER_PX = 96;
 import { useWaitingChoices } from "./use-waiting-choices";
+import { clearRevealEntry, useRevealRequest } from "@/ui/chat/reveal-request.ts";
 
 const errorText = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
@@ -185,6 +186,16 @@ export function WorkbenchChatView({
     window.addEventListener("hv:reveal-entry", onReveal);
     return () => window.removeEventListener("hv:reveal-entry", onReveal);
   }, []);
+  // ticket 03: a request made before this view existed (deep link, clicked push) is served once the transcript is
+  // read — only by the chat of the pane it names (or any pane, when it names none)
+  const revealRequest = useRevealRequest();
+  const revealSeq = revealRequest?.seq ?? 0;
+  useEffect(() => {
+    if (!revealRequest || transcript.phase !== "ready") return;
+    if (revealRequest.pane !== null && revealRequest.pane !== terminal.key) return;
+    void revealRef.current(revealRequest.id);
+    clearRevealEntry(revealSeq);
+  }, [revealSeq, transcript.phase]); // eslint-disable-line react-hooks/exhaustive-deps -- serve once per request
   /** A file reference in the agent's words opens the Files tool of this pane's root, at the line and column named. */
   const openFileAt: OpenFileAt = (rel, line, column) => {
     const workspaceId = terminal.workspaceId;

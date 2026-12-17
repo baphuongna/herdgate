@@ -56,9 +56,10 @@ test("the VAPID key becomes 65 bytes (04 || X || Y) whatever padding the server 
 });
 
 test("the worker's click message is read, and anything else is ignored", () => {
-  assert.deepEqual(parsePushOpen({ type: "hv-push-open", host: "bom", pane: "pi@3" }), { type: "hv-push-open", host: "bom", pane: "pi@3" });
-  assert.deepEqual(parsePushOpen({ type: "hv-push-open" }), { type: "hv-push-open", host: null, pane: null });
-  assert.deepEqual(parsePushOpen({ type: "hv-push-open", pane: "x".repeat(201) }), { type: "hv-push-open", host: null, pane: null }, "an over-long field is dropped, not the message");
+  assert.deepEqual(parsePushOpen({ type: "hv-push-open", host: "bom", pane: "pi@3", entry: "a:12" }), { type: "hv-push-open", host: "bom", pane: "pi@3", entry: "a:12" }, "ticket 03: the entry comes along");
+  assert.deepEqual(parsePushOpen({ type: "hv-push-open", host: "bom", pane: "pi@3" }), { type: "hv-push-open", host: "bom", pane: "pi@3", entry: null });
+  assert.deepEqual(parsePushOpen({ type: "hv-push-open" }), { type: "hv-push-open", host: null, pane: null, entry: null });
+  assert.deepEqual(parsePushOpen({ type: "hv-push-open", pane: "x".repeat(201) }), { type: "hv-push-open", host: null, pane: null, entry: null }, "an over-long field is dropped, not the message");
   assert.equal(parsePushOpen({ type: "other" }), null);
   assert.equal(parsePushOpen(null), null);
   assert.equal(parsePushOpen("hv-push-open"), null);

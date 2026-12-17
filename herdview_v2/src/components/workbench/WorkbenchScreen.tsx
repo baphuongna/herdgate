@@ -48,6 +48,7 @@ import { paneMenuItems } from "./pane-menu.ts";
 import { useChatState } from "./use-chat-state.ts";
 import type { TerminalHandle } from "./use-terminal-mount";
 import { useDeepLinkFollow, useOpenFirstPane, usePanePrefixKeys } from "./use-workbench-effects.ts";
+import { clearRevealEntry, useRevealRequest } from "@/ui/chat/reveal-request.ts";
 import { useWorkbenchView } from "./use-workbench-view.ts";
 import { membersByPane, teamOf } from "@/lib/client/teams-model";
 import { useTeamBoard } from "@/ui/teams/useTeams";
@@ -228,6 +229,13 @@ function WorkbenchLive() {
   const { closing, setClosing, renaming, setRenaming, readingOpen, setReadingOpen, telexOn, armed } = useWorkbenchChrome(session, state);
   const { selected, workspaceId, tabs, activeTabId, layout, spaceLabel } = useWorkbenchView(state);
   const [viewMode, setViewMode] = useState<PaneViewMode>("terminal");
+  // learn-orca-paseo-3 ticket 03: a deep link or a clicked push naming an entry opens the pane's chat to reveal it
+  const revealRequest = useRevealRequest();
+  const revealSeq = revealRequest?.seq ?? 0;
+  useEffect(() => { if (revealSeq) setViewMode("chat"); }, [revealSeq]);
+  // a request for another pane than the one now shown is dropped (the pane it named was not opened)
+  const selectedKey = selected?.key ?? null;
+  useEffect(() => { if (revealRequest?.pane && selectedKey && revealRequest.pane !== selectedKey) clearRevealEntry(revealRequest.seq); }, [selectedKey, revealSeq]);
   // learn-07: the selected pane is being seen (after a stay, at once in Chat view) — what clears a finished mark.
   usePaneViewer(session.id, selected?.key ?? null, viewMode === "chat");
   const [chatFindSignal, setChatFindSignal] = useState(0);
@@ -249,8 +257,9 @@ function WorkbenchLive() {
       workbenchDock.showTerminal(String(session.id), selected.workspaceId);
     }
     const meta = state.metaByKey[selected.key];
-    setViewMode(chatDefaultForAgents && isAgentPane(selected, meta, []) ? "chat" : "terminal");
-  }, [selected, state.metaByKey, chatDefaultForAgents, session.id]);
+    // a pending reveal request (ticket 03) opens the chat too: it must not be overridden by the default
+    setViewMode(revealSeq > 0 || (chatDefaultForAgents && isAgentPane(selected, meta, [])) ? "chat" : "terminal");
+  }, [selected, state.metaByKey, chatDefaultForAgents, session.id, revealSeq]);
 
   const paneTitle = (terminal: Terminal): string => state.metaByKey[terminal.key]?.name ?? terminal.label;
   const hostKey = String(session.id);

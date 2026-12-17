@@ -93,6 +93,8 @@ export interface PushPayload {
   readonly title: string;
   readonly body: string;
   readonly url: string;
+  /** learn-3 ticket 03: the transcript entry the note is about (the worker's click names it to the page). */
+  readonly entry?: string;
   readonly host?: string;
   readonly pane?: string;
   readonly reason?: PushReason;

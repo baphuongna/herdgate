@@ -98,6 +98,8 @@ export interface PushOpenMessage {
   type: typeof PUSH_OPEN_TYPE;
   host: string | null;
   pane: string | null;
+  /** learn-3 ticket 03: a transcript entry the clicked note named; the chat reveals it. */
+  entry: string | null;
 }
 
 export function parsePushOpen(data: unknown): PushOpenMessage | null {
@@ -105,7 +107,7 @@ export function parsePushOpen(data: unknown): PushOpenMessage | null {
   if (asMessage === null || asMessage === undefined || typeof asMessage !== "object" || asMessage.type !== PUSH_OPEN_TYPE) return null;
   // An over-long or empty field is dropped, not the message: the pane opens on the host in view.
   const named = (field: unknown): string | null => (typeof field === "string" && field.length >= 1 && field.length <= 200 ? field : null);
-  return { type: PUSH_OPEN_TYPE, host: named(asMessage.host), pane: named(asMessage.pane) };
+  return { type: PUSH_OPEN_TYPE, host: named(asMessage.host), pane: named(asMessage.pane), entry: named(asMessage.entry) };
 }
 
 /** One sync: subscribe (or re-register) on this server when on; unsubscribe on it when off. Returns the state. */

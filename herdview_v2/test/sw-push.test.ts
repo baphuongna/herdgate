@@ -53,7 +53,7 @@ test("a push shows the server's payload once per pane, with a same-origin target
   await w.fire("push", { data: { json: () => ({ title: "Pi is waiting", body: "Approve the deploy?", host: "bom", pane: "pi@3", reason: "waiting" }) } });
   assert.equal(w.shown.length, 1);
   assert.equal(w.shown[0]!.title, "Pi is waiting");
-  assert.deepEqual(plain(w.shown[0]!.options.data), { url: "/#host=bom&pane=pi%403", host: "bom", pane: "pi@3" });
+  assert.deepEqual(plain(w.shown[0]!.options.data), { url: "/#pane=pi%403", host: "bom", pane: "pi@3", entry: "" }, "a host that is no fingerprint is left out of the link (the parser would refuse it)");
   assert.equal(w.shown[0]!.options.tag, "bom:pi@3");
   assert.equal(w.shown[0]!.options.renotify, true);
   assert.equal(w.shown[0]!.options.icon, "/icon-192.png");
@@ -61,7 +61,7 @@ test("a push shows the server's payload once per pane, with a same-origin target
   await w.fire("push", { data: { json: () => ({ title: "x".repeat(500), body: "y".repeat(1_000), url: "https://evil.example/", pane: "p" }) } });
   assert.equal(w.shown[1]!.title.length, 120, "the title is bounded");
   assert.equal((w.shown[1]!.options.body as string).length, 300, "the body is bounded");
-  assert.equal((w.shown[1]!.options.data as { url: string }).url, "/#host=&pane=p", "a foreign URL is replaced by our own path");
+  assert.equal((w.shown[1]!.options.data as { url: string }).url, "/#pane=p", "a foreign URL is replaced by a link of our own (no fingerprint, so the pane alone)");
 
   await w.fire("push", { data: { json: () => "not an object" } });
   await w.fire("push", { data: { json: () => { throw new Error("not json"); } } });
@@ -74,12 +74,12 @@ test("a clicked notification focuses a window of this origin and posts it the pa
   const other = { url: "https://other.example/w", focus: 0 };
   const w = worker([other, page]);
   let closed = 0;
-  await w.fire("notificationclick", { notification: { data: { url: "/#host=bom&pane=pi%403", host: "bom", pane: "pi@3" }, close: () => { closed += 1; } } });
+  await w.fire("notificationclick", { notification: { data: { url: "/#host=bom&pane=pi%403&entry=a%3A36926", host: "bom", pane: "pi@3", entry: "a:36926" }, close: () => { closed += 1; } } });
   assert.equal(closed, 1);
   assert.equal(w.opened.length, 0);
   assert.equal(w.posted.length, 1);
   assert.equal(w.posted[0]!.client, page);
-  assert.deepEqual(plain(w.posted[0]!.data), { type: "hv-push-open", host: "bom", pane: "pi@3" });
+  assert.deepEqual(plain(w.posted[0]!.data), { type: "hv-push-open", host: "bom", pane: "pi@3", entry: "a:36926" }, "ticket 03: an entry the note named travels with the pane");
   assert.equal(page.focus, 1, "the first window of this origin is focused and told the pane");
   assert.equal(other.focus, 0, "a window of another origin is never touched");
 

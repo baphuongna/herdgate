@@ -480,6 +480,7 @@ const EN = {
   "shell4.notify.onHost": "{body} · {host}",
   "shell4.notify.disconnected": "Connection lost",
   "shell4.notify.disconnectedBody": "herdview lost its host and is trying again",
+  "shell4.notify.finished": "Agent finished",
   /* D01 (O.5a): a pane link that cannot pick its host asks; the chooser's words. */
   "link.chooseHost": "Open this pane on which host?",
   "link.why.legacy": "The link does not name its host, and another host could hold a pane with the same name.",

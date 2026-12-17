@@ -271,6 +271,14 @@ self.addEventListener("message", (event) => {
 
 /* ---------- Web Push (learn-orca-paseo-3 ticket 02) ---------- */
 
+/** The link a click opens: the server's own when it names one (it knows the entry — ticket 03); else built here from the pane, naming the host only when it is a fingerprint (a saved machine), since the parser refuses anything else. */
+const clickTarget = (fromServer, host, pane, entry) => {
+  if (fromServer.includes("#")) return fromServer;
+  if (!pane) return "/";
+  const named = host && /^[0-9a-f]{12}$/.test(host) ? `#host=${encodeURIComponent(host)}&pane=${encodeURIComponent(pane)}` : `#pane=${encodeURIComponent(pane)}`;
+  return `/${named}${entry ? `&entry=${encodeURIComponent(entry)}` : ""}`;
+};
+
 const MAX_TITLE = 120;
 const MAX_BODY = 300;
 /** A same-origin path with a hash: `/#host=<fingerprint>&pane=<key>` (D12 deep link). Nothing else opens. */
@@ -289,14 +297,15 @@ self.addEventListener("push", (event) => {
   const pane = typeof payload.pane === "string" ? payload.pane : "";
   const host = typeof payload.host === "string" ? payload.host : "";
   const tag = pane ? `${host}:${pane}` : (typeof payload.reason === "string" ? payload.reason : "herdview");
-  const target = safeTarget(payload.url) + (pane ? `#host=${encodeURIComponent(host)}&pane=${encodeURIComponent(pane)}` : "");
+  const entry = typeof payload.entry === "string" ? payload.entry : "";
+  const target = clickTarget(safeTarget(payload.url), host, pane, entry);
   event.waitUntil(self.registration.showNotification(title, {
     body,
     icon: "/icon-192.png",
     badge: "/icon-192.png",
     tag,
     renotify: pane !== "",
-    data: { url: target, host, pane },
+    data: { url: target, host, pane, entry },
   }));
 });
 
@@ -305,6 +314,7 @@ self.addEventListener("notificationclick", (event) => {
   const target = safeTarget(data && data.url);
   const host = data && typeof data.host === "string" ? data.host : "";
   const pane = data && typeof data.pane === "string" ? data.pane : "";
+  const entry = data && typeof data.entry === "string" ? data.entry : "";
   event.notification.close();
   event.waitUntil((async () => {
     const clients = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
@@ -312,7 +322,7 @@ self.addEventListener("notificationclick", (event) => {
     const open = clients.find((client) => new URL(client.url, self.location.origin).origin === self.location.origin);
     if (open) {
       await open.focus();
-      open.postMessage({ type: "hv-push-open", host, pane });
+      open.postMessage({ type: "hv-push-open", host, pane, entry });
       return;
     }
     await self.clients.openWindow(target);

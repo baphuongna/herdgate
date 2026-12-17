@@ -5,6 +5,8 @@
  * the target are built here, shown by the caller.
  */
 
+import { isFingerprint } from "./host-fingerprint.ts";
+
 export interface WorkerNote {
   readonly title: string;
   readonly body: string;
@@ -12,12 +14,18 @@ export interface WorkerNote {
   /** The host's id and the pane's key (`tui:w1:p1`), as `openNotifiedPaneAt` reads them. */
   readonly host?: string;
   readonly pane?: string;
+  /** learn-3 ticket 03: the transcript entry the note is about; the click's deep link names it. */
+  readonly entry?: string;
 }
 
 /** The deep link a click opens when no window of this origin is open (the push handler builds the same one). */
 export function noteTarget(note: WorkerNote): string {
-  if (!note.host || !note.pane) return "/";
-  return `/#host=${encodeURIComponent(note.host)}&pane=${encodeURIComponent(note.pane)}`;
+  if (!note.pane) return "/";
+  const entry = note.entry ? `&entry=${encodeURIComponent(note.entry)}` : "";
+  // `#host=` names a host by its fingerprint only (a saved machine); the local host's browser id is "local",
+  // which the parser refuses — the pane-only link resolves it by the pane instead.
+  if (!note.host || !isFingerprint(note.host)) return `/#pane=${encodeURIComponent(note.pane)}${entry}`;
+  return `/#host=${encodeURIComponent(note.host)}&pane=${encodeURIComponent(note.pane)}${entry}`;
 }
 
 /** `showNotification`'s options for the note (`renotify` is in the spec, not yet in TypeScript's DOM library). */
@@ -30,7 +38,7 @@ export function workerNote(note: WorkerNote): WorkerNoteOptions {
     badge: "/icon-192.png",
     tag: note.tag,
     renotify: Boolean(note.pane),
-    data: { url: noteTarget(note), host: note.host ?? "", pane: note.pane ?? "" },
+    data: { url: noteTarget(note), host: note.host ?? "", pane: note.pane ?? "", entry: note.entry ?? "" },
   };
 }
 

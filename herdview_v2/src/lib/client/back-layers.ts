@@ -425,10 +425,10 @@ export function guideSteps(state: {
 }
 
 export type DeepLink =
-  /** `#pane=<key|id>` — the old link: names a pane, not its host. */
-  | { kind: "pane"; target: string }
-  /** `#host=<12 hex>&pane=<key|id>` — D01: names the host by its fingerprint. */
-  | { kind: "host-pane"; host: string; target: string }
+  /** `#pane=<key|id>` — the old link: names a pane, not its host. `entry` (learn-3 ticket 03): a transcript entry to reveal once the chat is open. */
+  | { kind: "pane"; target: string; entry?: string }
+  /** `#host=<12 hex>&pane=<key|id>` — D01: names the host by its fingerprint. `entry` as above. */
+  | { kind: "host-pane"; host: string; target: string; entry?: string }
   /** `#settings`, `#settings/<section>`, (learn-09) `…?setting=<row id>`: `setting` is present only for a row that exists, and (learn-10) `#settings/machines/<machine id>`: `machine` is the tree's node id, present only under the section that lists machines. */
   | { kind: "settings"; section: SettingsSection | null; setting?: string; machine?: string }
   | null;
@@ -503,10 +503,16 @@ export function parseDeepLink(hash: string): DeepLink {
       if (value === null) return null;
       fields.set(match[1], value);
     }
+    const entry = fields.get("entry");
+    fields.delete("entry");
     const host = fields.get("host");
     const target = fields.get("pane");
-    if (fields.size !== 2 || !isFingerprint(host) || !target || target.length > MAX_TARGET) return null;
-    return { kind: "host-pane", host, target };
+    if (!target || target.length > MAX_TARGET) return null;
+    if (entry !== undefined && (!entry || entry.length > MAX_TARGET)) return null;
+    const reveal = entry ? { entry } : {};
+    if (fields.size === 1) return { kind: "pane", target, ...reveal };
+    if (fields.size !== 2 || !isFingerprint(host)) return null;
+    return { kind: "host-pane", host, target, ...reveal };
   }
   const pane = /^pane=(.*)$/.exec(raw);
   if (pane) {

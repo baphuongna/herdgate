@@ -36,6 +36,8 @@ export interface Push {
   call(method: PushMethod, params?: unknown): Promise<unknown>;
   /** One push to one device through the whole path (encrypt, sign, POST, bookkeeping). */
   deliver(subscription: PushSubscriptionRecord, payload: PushPayload, reason: PushReason, topic?: string): Promise<PushDeliverResult>;
+  /** Every subscribed device with its prefs (ticket 03's watcher asks who may be told). */
+  subscriptions(): Promise<readonly PushSubscriptionRecord[]>;
 }
 
 export interface PushOptions {
@@ -147,5 +149,5 @@ export function createPush(options: PushOptions = {}): Push {
     }
   };
 
-  return { call, deliver };
+  return { call, deliver, subscriptions: () => store.list() };
 }

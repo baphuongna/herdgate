@@ -128,6 +128,8 @@ export const TUI_READ_METHODS = [
   // learn-3 ticket 02: push của server v2 này — đọc lẫn ghi kho đăng ký trên MÁY NÀY, không động vào Herdr
   // (protocol/push.ts); nằm cùng danh sách để client gọi với kiểu đúng.
   ...PUSH_METHODS,
+  /** learn-orca-paseo-3 ticket 03: answered by the core itself, bound to the calling socket. */
+  "presence.heartbeat",
   // O9-4: bằng chứng phát hành — adapter tự đọc kho `records/*.json` trên host
   // (adapter/release-records.ts), không qua socket Herdr: trả lời được cả khi Herdr chết, và chỉ đọc
   // (không có lệnh chạy/duyệt/deploy/rollback nào trong danh sách này). Xem protocol/release.ts.
@@ -304,6 +306,8 @@ export interface Hello {
   attachReady?: true;
   /** Connection-time fragment of what the adapter measured of this device's probes (O8 §3); never a browser sample. */
   health?: HealthSample[];
+  /** learn-orca-paseo-3 ticket 03: the server watches attention edges itself and sends `attention.notify`. */
+  attention?: true;
 }
 
 // ---- health (O8): what each side measured of its own round trips ----

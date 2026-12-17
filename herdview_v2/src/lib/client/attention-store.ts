@@ -183,6 +183,8 @@ export interface AttentionController {
   observePanes(hostId: string, panes: readonly PaneInput[], now?: number): void;
   /** The workbench shows this pane (or none); `chat` means its conversation is open, which counts at once. */
   viewing(hostId: string | null, paneKey: string | null, chat: boolean): void;
+  /** What `viewing` last named (learn-3 ticket 03's heartbeat reports it as the focus). */
+  viewingPane(): { hostId: string; paneKey: string; chat: boolean } | null;
   /** The person has seen these panes' news (the Needs you page listed them). */
   acknowledge(keys: readonly Readonly<{ hostId: string; paneKey: string }>[],
   ): void;
@@ -215,6 +217,7 @@ export function createAttention(options: { seen: SeenStore; timers?: Timers; now
   const controller: AttentionController = {
     getSnapshot: () => snapshot,
     subscribe(listener) { listeners.add(listener); return () => { listeners.delete(listener); }; },
+    viewingPane: () => (viewingHost === null || viewingPane === null ? null : { hostId: viewingHost, paneKey: viewingPane, chat: viewingChat }),
     observeHost(host, at) {
       const state = host.getState();
       if (state.snapshotAt === null) return;

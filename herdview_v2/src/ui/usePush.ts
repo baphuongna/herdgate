@@ -23,6 +23,7 @@ import {
   syncPush,
   type PushState,
 } from "@/lib/client/push-client";
+import { requestRevealEntry } from "@/ui/chat/reveal-request.ts";
 
 export interface PushStatus {
   supported: boolean;
@@ -124,6 +125,7 @@ export function usePush({ session, onOpenPaneAt }: { session: HostSession; onOpe
       const open = parsePushOpen(event.data);
       if (!open || !open.pane) return;
       onOpenPaneAt(open.host ?? session.id, open.pane);
+      if (open.entry) requestRevealEntry(open.entry, open.pane);
     };
     container.addEventListener("message", onMessage);
     const offPrefs = subscribePrefs(() => { void run(); });

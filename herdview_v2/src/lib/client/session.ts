@@ -303,6 +303,13 @@ export class Session {
     return () => this.#listeners.delete(listener);
   };
 
+  #attentionListeners = new Set<(data: unknown) => void>();
+  /** learn-orca-paseo-3 ticket 03: the server's `attention.notify` (an edge the watcher saw), as it arrives. */
+  onAttentionNotify = (listener: (data: unknown) => void): (() => void) => {
+    this.#attentionListeners.add(listener);
+    return () => this.#attentionListeners.delete(listener);
+  };
+
   #set(patch: Partial<SessionState>): void {
     this.#state = { ...this.#state, ...patch };
     for (const listener of this.#listeners) listener();
@@ -546,6 +553,7 @@ export class Session {
           : typeof dataRec?.["agent_status"] === "string"
             ? `${typeof dataRec["agent"] === "string" ? dataRec["agent"] + " → " : ""}${dataRec["agent_status"]}`
             : undefined;
+        if (payload.type === "attention.notify") for (const listener of this.#attentionListeners) listener(payload.data);
         const entry: SessionEventRecord = {
           id: this.#nextEventId++,
           at,
