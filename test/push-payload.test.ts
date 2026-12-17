@@ -10,7 +10,10 @@ import { encryptPayload, canPayload } from "../src/cloud/push.ts";
 import { generateVapidKeys } from "../src/cloud/vapid.ts";
 
 /** The user-agent side: derive CEK/nonce from the body and decrypt one record. */
-function uaDecrypt(body, uaKeys) {
+/** The user-agent side's subscription keys, as a phone would hold them. */
+interface UaKeys { publicKey: Buffer; privateKey: Buffer; auth: Buffer }
+
+function uaDecrypt(body: Buffer, uaKeys: UaKeys) {
   const salt = body.subarray(0, 16);
   const rs = body.readUInt32BE(16);
   const idLen = body[20];
@@ -55,7 +58,7 @@ test("push payload: deterministic with injected salt and ephemeral key", () => {
     salt: Buffer.alloc(16, 0xab),
     asKeys: { privateKey: as.getPrivateKey(), publicKey: as.getPublicKey() },
   };
-  const b64u = (b) => b.toString("base64url");
+  const b64u = (b: Buffer) => b.toString("base64url");
   const a = encryptPayload(Buffer.from("x"), b64u(ua.publicKey), b64u(ua.auth), seams);
   const b = encryptPayload(Buffer.from("x"), b64u(ua.publicKey), b64u(ua.auth), seams);
   assert.deepEqual(a, b, "same seams → byte-identical body");
@@ -75,7 +78,7 @@ test("push payload: rejects malformed subscriptions and oversize payloads", () =
 
 test("push decision: legacy, clear, suppress, show (with urgency + room deep-link)", async () => {
   await import(new URL("../src/web/push-decision.js", import.meta.url).href);
-  const decide = globalThis.hgDecidePush;
+  const decide = (globalThis as typeof globalThis & { hgDecidePush?: (data: unknown, visible: boolean) => { kind: string; tag?: string; urgent?: boolean; title?: string; body?: string; agent?: string } }).hgDecidePush;
   assert.ok(decide, "the module assigns onto globalThis for both worker and Node");
 
   // Legacy silent ping: no payload → the old wake-or-notify path.
@@ -94,12 +97,13 @@ test("push decision: legacy, clear, suppress, show (with urgency + room deep-lin
   assert.equal(show.kind, "show");
   assert.equal(show.tag, "hg:r_1");
   assert.equal(show.urgent, true);
-  assert.match(show.title, /cần bạn/);
+  assert.match(show.title ?? "", /cần bạn/);
   const settle = decide({ v: 1, kind: "settle", agent: "worker-a", room: "r_1" }, false);
   assert.equal(settle.urgent, false);
-  assert.match(settle.body, /worker-a/);
+  assert.match(settle.body ?? "", /worker-a/);
   const activity = decide({ v: 1, kind: "activity", room: "r_1" }, false);
   assert.equal(activity.agent, undefined);
+  assert.ok(activity.body !== undefined, "an activity still says something");
   assert.doesNotMatch(activity.body, /undefined/);
 });
 

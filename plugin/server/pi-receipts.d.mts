@@ -46,8 +46,8 @@ export function scopeFor(cwd: string): string;
 export function validEntry(entry: unknown): JournalEntry | null;
 export function readJournal(dir: string): JournalEntry[];
 export function findReceipt(base: string, id: string): JournalEntry | null;
-export function deriveTitle(prompt: string): string;
-export function publicReceipt(entry: JournalEntry | null): PublicReceipt;
+export function deriveTitle(prompt: unknown): string;
+export function publicReceipt(entry: Record<string, unknown> | null | undefined, options?: { withTitle?: boolean }): PublicReceipt;
 export function watchReceipts(
   base: string,
   onEntry: (entry: JournalEntry) => void,

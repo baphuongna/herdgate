@@ -73,7 +73,7 @@ type Rows = {
 };
 
 type WebApi = {
-  enrichRows(result: Record<string, unknown>): Rows;
+  enrichRows(result: Record<string, unknown> | null): Rows;
   contextPctOf(tokens: unknown, max?: unknown): number | null;
   enrichSnap(): { id: string; loading: boolean; error: string | null; result: Record<string, unknown> | null } | null;
   enrichToggle(id: string): void;

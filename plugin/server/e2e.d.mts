@@ -14,6 +14,11 @@ export declare function utf8d(u8: Uint8Array): string;
 export declare function concat(...parts: Uint8Array[]): Uint8Array;
 export declare function fingerprint(pub: Uint8Array): Promise<string>;
 export declare function generateKeyPair(): Promise<{ jwk: JsonWebKey; pub: Uint8Array }>;
+/** A session rekeys after this many messages, or this long since its handshake. */
+export declare const REKEY_AFTER_MESSAGES: number;
+export declare const REKEY_AFTER_MS: number;
+/** Whether a ready channel reached either bound; false for one that is not ready. */
+export declare function needsRekey(ch: DeviceChannel | HostChannel | null | undefined, now?: number): boolean;
 
 export interface NoiseWire {
   op: string;
@@ -27,6 +32,10 @@ export declare class DeviceChannel {
   begin(): Promise<{ e: string }>;
   acceptReply(msg: { e: string; c: string }, expectedHost?: string | null): Promise<{ c: string }>;
   ready(): boolean;
+  /** When the current keys were agreed; the rotation clock starts here. */
+  handshakeAt: number;
+  /** Messages sent and received under the current keys. */
+  usage(): number;
   hostFingerprint: string | null;
   send(obj: unknown): Promise<{ op: string; n: number; c: string }>;
   recv(msg: { op: string; n?: number; c: string }): Promise<Record<string, unknown>>;
@@ -37,6 +46,10 @@ export declare class HostChannel {
   acceptInit(msg: { e: string }): Promise<{ e: string; c: string }>;
   acceptFinish(msg: { c: string }): Promise<void>;
   ready(): boolean;
+  /** When the current keys were agreed; the rotation clock starts here. */
+  handshakeAt: number;
+  /** Messages sent and received under the current keys. */
+  usage(): number;
   deviceFingerprint: string | null;
   send(obj: unknown): Promise<{ op: string; n: number; c: string }>;
   recv(msg: { op: string; n?: number; c: string }): Promise<Record<string, unknown>>;

@@ -340,8 +340,9 @@ test("ssh leg: an authenticated connection is live in the roster — and the ros
     dev.sock.close(); // the pairing websocket is itself a live leg — we are testing the ssh one
     await waitFor(300); // let the close reach the gate before asserting the baseline
 
-    const roster = async (): Promise<{ host?: { connected?: boolean }; devices: { id: string; connected: boolean; legs?: string[] }[] }> =>
-      (await fetch(`${base}/v1/devices?room=${roomId}`, { headers: { authorization: `Bearer ${ACCOUNT}` } }).then((r) => r.json()));
+    interface Roster { host?: { connected?: boolean }; devices: { id: string; connected: boolean; legs?: string[] }[] }
+    const roster = async (): Promise<Roster> =>
+      (await fetch(`${base}/v1/devices?room=${roomId}`, { headers: { authorization: `Bearer ${ACCOUNT}` } }).then((r) => r.json())) as Roster;
 
     // Before any connection: not live, but the HOST is online — two different axes.
     const r0 = await roster();
@@ -408,11 +409,12 @@ test("ssh leg: short-lived bursts stay visible as lastSeen (the mobile native pa
     dev.sock.close(); // the pairing websocket is itself a web-leg sighting
     await waitFor(300);
 
-    const roster = async (): Promise<{ host?: { connected?: boolean }; devices: { id: string; connected: boolean; legs?: string[]; lastSeen?: { at: number; leg: string } | null }[] }> =>
-      (await fetch(`${base}/v1/devices?room=${roomId}`, { headers: { authorization: `Bearer ${ACCOUNT}` } }).then((r) => r.json()));
+    interface Roster { host?: { connected?: boolean }; devices: { id: string; connected: boolean; legs?: string[]; lastSeen?: { at: number; leg: string } | null }[] }
+    const roster = async (): Promise<Roster> =>
+      (await fetch(`${base}/v1/devices?room=${roomId}`, { headers: { authorization: `Bearer ${ACCOUNT}` } }).then((r) => r.json())) as Roster;
 
     // An ssh connection — held open first, to see both axes at once.
-    let open: Client | null = null;
+    let open = null as Client | null;   // the connect callback keeps the live socket
     const connect = (): { conn: Client; ready: Promise<void> } => {
       const conn = new Client();
       const ready = new Promise<void>((res, rej) => {

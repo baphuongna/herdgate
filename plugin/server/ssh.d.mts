@@ -42,4 +42,6 @@ export const LEGACY_SSH_LIMITS: Readonly<SshStreamLimitsInput>;
 export function sshStreamLimits(value: unknown): SshStreamLimitsInput | null;
 export const READ_METHODS: Set<string>;
 export function translateBootstrap(cmd: string): string | null;
+/** What a phone's `hc … connect` command means here (`["connect"]`); an older phone's adapter-script path maps by verb and is never spawned. */
+export function translateMobileCore(cmd: string): string[] | null;
 export function createSshBridge(options: SshBridgeOptions): SshBridge;

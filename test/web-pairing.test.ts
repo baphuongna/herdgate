@@ -101,8 +101,8 @@ test("web: the worker panel submits, tracks the settle push, fetches the report,
     let stopDrain = false;
     const draining = (async () => {
       while (!stopDrain) {
-        let message: { t?: string; payload?: { op?: string; id?: string } };
-        try { message = await agent.next(200) as { t?: string; payload?: { op?: string; id?: string } }; }
+        let message: { t?: string; payload?: { op?: string; id?: string; query?: string } };
+        try { message = await agent.next(200) as typeof message; }
         catch { continue; } // no frame this tick — keep draining
         if (message.t !== "frame") continue;
         const op = message.payload?.op;
