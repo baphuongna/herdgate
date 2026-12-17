@@ -118,3 +118,15 @@ the RPC before the permission.
 
 **Not verified:** a real delivery (needs the public origin, a real browser profile and a phone — checkpoint 1);
 `verify --only push` through the runner (run after the commit; see the plan's round-1 note).
+
+### Target 7 built (2026-12-17, round 2 — the parent): the Android page-Notification fallback
+
+Commit `a9287824`: `src/lib/client/worker-note.ts` (pure: `noteTarget`, `workerNote` → the options the worker
+shows — the push's own icon, tag and `data`, so a click takes the push's door; `showFromWorker`, false when no
+worker is registered — Firefox desktop); `src/ui/useNotifier.ts`'s `postOs` catch asks the worker with the same
+note. `renotify` is in the spec, not yet in TypeScript's DOM library (`WorkerNoteOptions`). Tests:
+`test/worker-note.test.ts` 3 (+2 for ticket 03's entry and the fingerprint rule). Round 3 changed the link the
+note builds: a host that is not a fingerprint (the local host's browser id is `"local"`) is left out — the
+parser refused it, so a cold open of that note went to `/` [Đ, fixed in `314c56d9`].
+
+**Not verified (target 7):** on an Android device (checkpoint 1).

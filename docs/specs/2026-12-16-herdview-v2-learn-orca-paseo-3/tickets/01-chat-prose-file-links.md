@@ -1,6 +1,7 @@
 # 01 — Chat prose: headings, quotes, tables, links, a copy control; file links open at the line
 
-**Status:** needs-triage. **Wave:** 1. **Blocked by:** –. **Blocks:** 05 (the jump to an entry).
+**Status:** ready-for-human — built on `herdview-v2-learn-3` (`5cb9161a`, round 2 of the plan); not deployed.
+**Wave:** 1. **Blocked by:** –. **Blocks:** 05 (the jump to an entry — it exists now: `hv:reveal-entry`).
 
 Spec: [03-spec §1](../03-spec.md) (`transcript.search` uses the jump), N7. Decisions: L4 (display levels stay
 as they are — this ticket changes what a block looks like, not which blocks are folded).
@@ -62,3 +63,40 @@ dòng {line}", "{n} more lines" for a table that scrolls / "Còn {n} dòng".
 
 The suite passes; the `usage`, `workbench-frame`, `learn-chat-*` suites unchanged (same DOM for the one-liner);
 kit-usage ceilings not raised; shingles 0 on new files.
+
+## Built, measured (2026-12-17, round 2 — the parent)
+
+Commit `5cb9161a` on `herdview-v2-learn-3` (after `e6e24c37`).
+
+- **Prose**: `src/lib/client/markdown-model.ts` `parseMarkdown(source, { keepLines })` (a paragraph keeps its
+  `lines`; the File preview's call is unchanged); `src/ui/chat/prose-path.ts` (`prosePath(text)` → `"plain"` |
+  `"blocks"`: a one-paragraph text keeps today's look — inline code/bold, a hanging bullet; anything with a block
+  of its own goes through the markdown model); `src/ui/chat/prose-blocks.tsx` (`ProseBlocks`: heading, list,
+  quote, fence with Copy (`chat-copy-block`), table — 12 rows shown then "+N more lines" (`chat-table`),
+  file links (`chat-file-link`), `OpenFileAt`); `src/lib/client/markdown-stabilize.ts` closes the open constructs
+  of the **live last text only** while the pane works.
+- **File links**: `src/lib/client/file-links.ts` — forms `path`, `:12`, `:12:5`, `:12-20`, `#L12[-L20]`,
+  `(12,5-20)`; `cleanPath` rejects `..`, outside-root, URL-like and backslash paths (extension set + known
+  names); `ChatTranscript.tsx` `proseOf(text, root, onOpenFile)`; `WorkbenchChatView.tsx` `openFileAt` →
+  `workbenchDock.openFileTab(..., { jumpLine, jumpColumn })`; **jump rule**: a column named → the cursor sits
+  there; none named → the whole line is selected (the existing rule). `FilesEditor`/`PaneToolHost`/
+  `CodeMirrorEditor` take `jumpColumn`.
+- **The jump to an entry** (ticket 05 and 03 will use it): `use-transcript.ts` `loadUntil(id)` (earlier pages,
+  ≤10, until the entry is loaded); `WorkbenchChatView.tsx` `revealEntry` — opens the turn, loads until the entry,
+  scrolls to the row, `.hv-revealed` glow, toast `chat.entryEarliest` when absent; `window` event
+  **`hv:reveal-entry`** `{ id }`.
+- **Two bugs the Firefox suite found**: (1) the listener held the first render's `revealEntry` (the IDLE
+  transcript: no-op `loadUntil`) — now `revealRef`, the latest closure; (2) the suite's own fixture wrote each
+  line with an extra newline (the parser's ids are byte offsets) — the fixture, not the code.
+- Tests [Đ]: `test/file-links.test.ts` 4, `test/markdown-prose.test.ts` 4, `workbench-dock.test.ts` +2
+  (`jumpColumn`); `test/ui/chat-prose-firefox.mjs` steps 1–4 pass (heading `Kết quả`, table 12 rows + "3 more
+  lines" inside the column, quote, fence + Copy → "Copied" → "Copy", links
+  `[#file=src%2Fx.ts&line=12 | docs/README.md]`, the unsafe link not an anchor, Files tool opens with the status
+  bar `Ln 12, Col 8 (7 sel)`, back through the tab strip; the reveal loads ≥2 earlier pages and the target row
+  carries `.hv-revealed`). Shot `~/.cache/hv-learn/shots/learn3-01/chat-prose-1440-dark.png` (read).
+- Gates at `5cb9161a` [Đ]: typecheck 0; typecheck:test 75 (the baseline); v2 `npm test` 1711 / 1710 pass /
+  0 fail / 1 skip; shingles: new files 0, `ChatTranscript.tsx` 53 (main 59), `WorkbenchChatView.tsx` 67 (= main);
+  `verify --only chat-prose` pass (re-run at `314c56d9` below: pass, 14 s).
+
+**Not verified:** the other browser suites on the branch (round 6); a live pane's long markdown (the suite's is
+synthetic); VI words in the suite (the fixture is VI, the UI EN).

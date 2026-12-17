@@ -95,6 +95,26 @@ service worker must be served from the public origin the phone uses). **Checkpoi
   the suite, merged (`0b453442`), finished (`e6e24c37`) — [learn-4 ticket 01](../tickets/01-chat-sync-law.md#built-measured-2026-12-17-round-1).
   **Round 1 is built; the branch `herdview-v2-learn-3` holds N2 + S1.**
 
+### Round 2 log
+
+- **N1 built** (2026-12-17, the parent; `5cb9161a`): [learn-3 ticket 01](../../2026-12-16-herdview-v2-learn-orca-paseo-3/tickets/01-chat-prose-file-links.md#built-measured-2026-12-17-round-2--the-parent).
+  Ticket 02's target 7 (the Android page-Notification fallback) built beside it (`a9287824`).
+- **S2 asked first** (worker `741da2fb`, branch `hv-s2-indicators` off `e6e24c37`): the codex account's 5-hour
+  cap ended the handoff before any work (`usage_limit`); resumed on `chiase/deepseek-v4.1-flash`; it answered
+  BLOCKED with readings (the ticket's "four reads" are three; `paneToneOf` lives in `shell-format.ts`; the aside
+  is `inert` only on the phone, so `showing={drawerOpen}` alone would hold the desktop sidebar) and the parent
+  answered (`~/.cache/hv-learn/brief-s2-answer-1.md`: `follow-bottom.ts`'s reduced-motion read stays — it is a
+  scroll behaviour; `waiting` counts `reasonFor(...) === "waiting"` literally; `showing = phone ? drawerOpen :
+  true`; `.hv-pulse` keyframes in `globals.css`; a `tree` testid group; shots only under
+  `~/.cache/hv-learn/shots/learn4-02/`). Building on `openai-codex/gpt-6.1-terra` (window 48 % at 10:30).
+
+### Round 3 log
+
+- **N3 built** (2026-12-17, the parent; `314c56d9`): [learn-3 ticket 03](../../2026-12-16-herdview-v2-learn-orca-paseo-3/tickets/03-notification-plan.md#built-measured-2026-12-17-round-3--the-parent).
+  Presence, the server-side watcher, once per unread, the OS note from `attention.notify`, entry links; suite
+  `attention-notify` green; `npm test` 1742/1741/0/1.
+- **S3 next** (phone layers, round 1 = measure). Deploy checkpoint 1 waits for the owner after S3.
+
 ## 5. The owner's live checks (the only evidence that counts for these)
 
 | When | What the owner does | Passes when |

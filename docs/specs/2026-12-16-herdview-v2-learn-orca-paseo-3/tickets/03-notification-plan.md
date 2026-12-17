@@ -1,6 +1,6 @@
 # 03 — The plan: presence heartbeats, edges from Herdr events, the preview, once per unread
 
-**Status:** needs-triage. **Wave:** 2. **Blocked by:** 02 (the sender). **Blocks:** –.
+**Status:** ready-for-human — built on `herdview-v2-learn-3` (`314c56d9`, round 3 of the plan); not deployed; the one real edge the acceptance asks for is checkpoint 1. **Wave:** 2. **Blocked by:** 02 (the sender). **Blocks:** –.
 
 Spec: [03-spec §1, §6, §7–§9](../03-spec.md). Decisions: N1 (a plan, not an edge), N3 (the server is the
 observer), N4 (what a notification says), N5 (once per unread), O11 (finished off).
@@ -74,3 +74,68 @@ pane's name and the machine when the fleet has more than one: "«title» · «ma
 The suites pass; the `notifier.test.ts` cases that describe the page-only watch stay green (the chip and the
 chime are unchanged); **one real edge** observed by the owner: a pane that starts waiting while the phone's
 browser is closed shows a push with the pane's name, and the tap opens that pane's chat at the waiting line.
+
+## Built, measured (2026-12-17, round 3 — the parent)
+
+Commit `314c56d9` on `herdview-v2-learn-3` (after N1 `5cb9161a`, target 7 `a9287824`).
+
+- **Target 1** `server/attention-plan.ts` (pure): `plan(clients, target, now, pushEligible)` — the four cases;
+  presence = the last **heartbeat** within `PRESENT_MS` (3 min; a page open but never touched is present — it
+  beats a push), `lastActivityAt` only breaks the tie (the client that touched the page last); a future stamp is
+  clamped to now at arrival (`adapter/presence.ts`); `edgeOf(next, prev, exited)`; `unreadKey`/`markUnread`/
+  `clearSeen`; `mutedBy` (a mute without a host covers the pane on any host).
+- **Target 2** `adapter/presence.ts`: the table behind **`presence.heartbeat`** — answered by the core for any
+  backend, bound to the calling socket (`state.device`), validated field by field (`lastActivityAt` number|null,
+  `appVisible` boolean, `focus {paneKey[, hostId]}|null`, `seen[]`, `muted[]` ≤ 200), forgotten on `dropDevice`.
+  Client: `src/lib/client/presence-tracker.ts` (pure: 15 s, activity throttled 5 s, visibility at once, nothing
+  while disconnected) + `src/ui/usePresence.ts` (mounted beside `usePush` in `ShellFrame`; sent only while
+  `hello.attention === true`; **the pane on screen counts as `seen` on every beat** — a mark that arrived since
+  the last beat must go while the owner is looking).
+- **Target 3** `adapter/attention-watch.ts`: subscribes on **every** backend as device `@attention` (tui
+  `pane.agent_status_changed`/`pane.exited`, hc `status`/`finished`/`removed`) at `buildCore`, never unsubscribes
+  until `close()`; `prevStatus` per pane; on an edge reads the pane's title (`session.snapshot`) and the agent's
+  last words (`transcript.read` tail → `notifyBody`, 220 chars, markdown stripped — `lib/client/notify-preview.ts`),
+  asks the plan, sends **`attention.notify`** `{ hostId, paneKey, reason, words, at, entry, title, body,
+  shouldNotify }` to every client (`shouldNotify` true only for the chosen in-app client and never for a client
+  that muted the pane), pushes through ticket 02's pipe to the subscriptions whose prefs allow the reason outside
+  quiet hours (`isQuietNow`, one function both sides); **any present client's mute blocks the push**. Push URL
+  `/#pane=<key>&entry=<id>` (+ `entry` in the payload). `adapter/index.ts` `buildCore` wires it (off with
+  `attention: false`); the hello says `attention: true`; `core.notifyDevice()`.
+- **Target 4** `src/ui/useNotifier.ts`: the chip/chime path is unchanged; on a host with `hello.attention` the page
+  posts **no** OS note of its own — it comes from `attention.notify` with `shouldNotify: true`: the worker first
+  (`showFromWorker`, Android-capable), the page's `Notification` as the fallback; title "Waiting for you · <pane>"
+  / "Agent finished · <pane>" (`shell4.notify.finished` EN+VI), body = the agent's words; a click opens the pane
+  and reveals the entry.
+- **Target 5** one switch for finishes: ticket 02's **`s12.push.finished`** ("Also push when an agent finishes")
+  governs the finish note both ways; `s9.notify.finished` was **not** added (two switches for one fact would
+  confuse). The mute the clients report in the heartbeat is what the watcher reads (ticket 07's lists).
+- **Target 6** deep links: `&entry=<id>` on both pane forms (`back-layers.ts`; an empty or >256-char entry is not
+  a link); `src/ui/chat/reveal-request.ts` — the store a deep link, a clicked push (`hv-push-open` now carries
+  `entry`) or a clicked note writes (`{ id, pane, seq }`); the workbench opens the chat for it (and its
+  "terminal by default on selection" effect no longer overrides it — found by the suite); the chat view **of that
+  pane** serves it once its transcript is read (a request for another pane than the one shown is dropped).
+- Bug found on the way: the worker's `notificationclick` and `noteTarget` built `#host=local&pane=…`, which the
+  parser refuses (a host must be a fingerprint) — a cold open went to `/`. Now a non-fingerprint host is left out
+  of the link (the pane-only form resolves by the pane).
+- Tests [Đ]: `attention-plan` 5, `attention-watch` 9 (edges, once-per-unread, push eligibility, quiet hours,
+  mute, focus, hc events, a failing pipe), `presence` 3, `presence-tracker`, `notify-preview`,
+  `attention-notify` 2, `deep-link-entry` 2, `reveal-request` 1; `push-client`/`sw-push`/`worker-note` updated.
+  `test/ui/attention-notify-firefox.mjs` + manifest row: two pages over the real bridge (fake Herdr) — A's
+  heartbeat says focus `tui:w1:p1`, visible, touched, `seen` ∋ the pane, `muted` []; B on Needs you, no focus;
+  A's tab goes hidden when B opens [Đ]; the edge → **one** OS note in the fleet, on B (`Waiting for you · deploy`
+  / `Deploy needs your approval.` / tag `<fingerprint>|tui:w1:p1`), none on A, journal 1, no push; A's next beat
+  clears the mark; blocked-again without a change is no edge; working → blocked is news again (B told twice, A
+  never); both closed → one push to the device that allowed waiting with
+  `/#pane=tui%3Aw1%3Ap1&entry=a%3A1752`; the link opened cold reveals `a:1752` in the chat view (shot
+  `~/.cache/hv-learn/shots/learn3-03/attention-notify-1440-dark.png`, read).
+- Gates at `314c56d9` [Đ]: typecheck 0; typecheck:test 75 (baseline); v2 `npm test` **1742 / 1741 pass / 0 fail /
+  1 skip**; shingles: new files TOTAL 0, changed = main (`core.ts` 35, `back-layers.ts` 25, `session.ts` 74 <
+  75, `WorkbenchChatView.tsx` 67, `WorkbenchScreen.tsx` 15, `sw.js` 1, `hv.ts` 27, `attention-store.ts` 13,
+  `use-workbench-effects.ts` 3, `ShellFrame.tsx` 4, `useNotifier.ts` 0; `usePush.ts` 2 and `helpers.ts` 32
+  unchanged from before); `verify --only attention-notify,chat-prose,chat-sync` → pass / pass / pass (22 s /
+  14 s / 45 s; log `/tmp/hv-learn-3-logs/verify-attention-1.log`), build `ANiNh8rwVAb5XI1QPImRA`.
+
+**Not verified:** the one real edge of the acceptance (checkpoint 1: a pane that starts waiting while the
+phone's browser is closed → a push with the pane's name → the tap opens that pane's chat at the waiting line);
+the OS note's look on Android; a fleet with two hosts (each adapter knows only its own clients — "a focused
+visible client suppresses for all" is per host); the other browser suites on the branch (round 6).
