@@ -395,8 +395,8 @@ export function ShellFrame({ children }: { children: ReactNode }) {
             commandOpen={paletteOpen}
             onCommandOpenChange={setPaletteOpen}
             commandTestId={TESTID.shell.palette}
-            sidebarContent={ready ? <ShellSidebarContent onNavigate={closeDrawer} /> : null}
-            sidebarFooter={ready ? <ShellSidebarFooter onNavigate={closeDrawer} /> : null}
+            sidebarContent={ready ? <ShellSidebarContent onNavigate={closeDrawer} showing={!phone || drawerOpen} /> : null}
+            sidebarFooter={ready ? <ShellSidebarFooter onNavigate={closeDrawer} showing={!phone || drawerOpen} /> : null}
             panel={rightPanel}
             panelTitle={ready ? t("workbench.agentPanel") : ""}
             panelHeader={false}

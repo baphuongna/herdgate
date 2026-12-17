@@ -31,6 +31,7 @@ import { earlierRow } from "@/ui/chat/earlier-pages";
 import { jumpBehavior, jumpLabel, prefersReducedMotion } from "@/ui/chat/follow-bottom";
 import type { OpenFileAt } from "@/ui/chat/prose-blocks";
 import { workbenchDock } from "@/lib/client/workbench-dock";
+import { useIndicatorMotion } from "@/ui/motion/use-indicator-motion";
 import { shouldFill } from "@/ui/chat/underfilled";
 import { useChatDisplay } from "@/ui/chat/use-chat-display";
 import { ChatFindBar, useChatFind } from "@/ui/chat/ChatFind";
@@ -119,6 +120,7 @@ export function WorkbenchChatView({
   findSignal = 0,
 }: WorkbenchChatViewProps & { findSignal?: number }) {
   const { t } = useT();
+  const motion = useIndicatorMotion();
   const rootRef = useRef<HTMLDivElement | null>(null);
   const chrome = useShellChrome();
   const session = useHost();
@@ -159,10 +161,9 @@ export function WorkbenchChatView({
   const find = useChatFind(allEntries, true);
   useEffect(() => { if (findSignal > 0) find.reveal(); }, [findSignal]); // eslint-disable-line react-hooks/exhaustive-deps -- `find.reveal` is stable in effect
   const outlineShown = useOutlineShown(allEntries, follow.ref);
-  // a match inside a turn the display level folded away: open the turn, the bar finds the row on its next pass
-  // learn-orca-paseo-3 ticket 01: the pages above are read until the entry is loaded (10 at most), then the row is
-  // scrolled to; a turn the display level folded is opened first so the row exists. `hv:reveal-entry` on window
-  // (detail `{ id }`) is the way a search result or a deep link asks for it.
+  // a match inside a turn the display level folded away: open the turn, the bar finds the row on its next pass.
+  // learn-orca-paseo-3 ticket 01: the pages above are read until the entry is loaded (≤10), then the row is scrolled
+  // to (a folded turn is opened first); `hv:reveal-entry` on window (detail `{ id }`) is how a search or a link asks.
   const revealEntry = async (entryId: string): Promise<void> => {
     const turn = groupTurns(allEntries).find((candidate) => candidate.entries.some((e) => e.id === entryId));
     if (turn) setOpenTurns((prev) => new Set(prev).add(turn.id));
@@ -186,8 +187,7 @@ export function WorkbenchChatView({
     window.addEventListener("hv:reveal-entry", onReveal);
     return () => window.removeEventListener("hv:reveal-entry", onReveal);
   }, []);
-  // learn-3 ticket 03: a reveal request made before this view existed is served once the transcript is read
-  const revealRequest = useRevealRequest();
+  const revealRequest = useRevealRequest(); // learn-3 ticket 03: a request made before this view existed
   const revealSeq = revealRequest?.seq ?? 0;
   useEffect(() => {
     if (!revealRequest || transcript.phase !== "ready") return;
@@ -288,7 +288,7 @@ export function WorkbenchChatView({
         <div className="mx-auto flex w-full max-w-[720px] flex-col gap-3.5">
           {transcript.phase === "loading" || transcript.phase === "retrying" ? (
             <div className="flex items-center gap-2 text-(length:--aui-text-12) text-(--aui-muted)">
-              <span className="inline-block h-2 w-2 animate-pulse rounded-full bg-(--aui-muted)" />
+              <span data-motion={motion} className="hv-pulse h-2 w-2 shrink-0 rounded-full inline-block bg-(--aui-muted)" />
               {t("workbench.chatLoading")}
             </div>
           ) : null}

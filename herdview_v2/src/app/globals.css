@@ -81,7 +81,7 @@
   }
 }
 
-/* Kit agent pixel mark (3x3 mirrored grid, twinkles when busy, honours reduced motion). */
+/* Kit agent mark: 3x3 pixel grid for a pane, or the waiting ring in the same box; motion comes from data-motion. */
 .hv-agent-mark {
   display: grid;
   flex: none;
@@ -92,6 +92,11 @@
   width: 14px;
   height: 14px;
 }
+.hv-agent-mark[data-ring] {
+  grid-template-columns: none;
+  grid-auto-rows: none;
+  gap: 0;
+}
 .hv-agent-mark i {
   display: block;
   border-radius: 1px;
@@ -101,7 +106,7 @@
 .hv-agent-mark i[data-on] {
   opacity: 0.92;
 }
-.hv-agent-mark[data-busy] i[data-on] {
+.hv-agent-mark[data-busy][data-motion="moving"] i[data-on] {
   animation: hv-agent-twinkle 1.2s ease-in-out infinite both;
 }
 @keyframes hv-agent-twinkle {
@@ -118,9 +123,15 @@
   from { background-color: var(--aui-subtle); }
   to { background-color: transparent; }
 }
+/* Pulsing placeholders and dots: opacity only, the same 2 s cadence the utility had. */
+.hv-pulse[data-motion="moving"] {
+  animation: hv-pulse 2s ease-in-out infinite;
+}
+@keyframes hv-pulse {
+  50% { opacity: 0.5; }
+}
 
 @media (prefers-reduced-motion: reduce) {
-  .hv-agent-mark[data-busy] i[data-on] { animation: none; }
   .hv-motion { transition-duration: 0ms; animation-duration: 0ms; }
 }
 

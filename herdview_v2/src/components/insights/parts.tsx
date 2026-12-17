@@ -8,6 +8,7 @@
 import { Button } from "@tavrix/components/button";
 import { StatCard } from "@tavrix/components/stat-card";
 import type { ReactNode } from "react";
+import { useIndicatorMotion } from "@/ui/motion/use-indicator-motion";
 
 export function Stat({ label, value, testId }: { label: string; value: number | string; testId?: string }) {
   return (
@@ -45,9 +46,10 @@ export function Notice({ text, why, action, testId }: { text: string; why?: stri
 }
 
 export function SkeletonRows({ rows = 4 }: { rows?: number }) {
+  const motion = useIndicatorMotion();
   return (
     <div aria-hidden className="flex flex-col gap-2">
-      {Array.from({ length: rows }, (_, index) => <div key={index} className="h-8 w-full animate-pulse rounded-md bg-(--aui-subtle)" />)}
+      {Array.from({ length: rows }, (_, index) => <div key={index} className="hv-pulse h-8 w-full rounded-md bg-(--aui-subtle)" data-motion={motion} />)}
     </div>
   );
 }

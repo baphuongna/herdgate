@@ -19,6 +19,7 @@ import { fileLinkOf, splitFileLinks, type FileLink } from "@/lib/client/file-lin
 import { stabilize } from "@/lib/client/markdown-stabilize";
 import { FileRef, ProseBlocks, proseBlocksOf, type OpenFileAt } from "@/ui/chat/prose-blocks";
 import { prosePath } from "@/ui/chat/prose-path";
+import { useIndicatorMotion } from "@/ui/motion/use-indicator-motion";
 
 export type LoadImage = (id: string, n: number) => Promise<string | null>;
 
@@ -187,6 +188,7 @@ export function ToolRow({ entry, last, loadBody, loadImage, open: controlled, on
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
 }) {
+  const motion = useIndicatorMotion();
   const [ownOpen, setOwnOpen] = useState(false);
   const open = controlled ?? ownOpen;
   const [body, setBody] = useState<TranscriptToolBody | null>(null);
@@ -219,7 +221,7 @@ export function ToolRow({ entry, last, loadBody, loadImage, open: controlled, on
         {entry.durationMs !== null ? <span className={`shrink-0 tabular-nums text-(--aui-muted) ${MONO}`}>{formatDuration(entry.durationMs)}</span> : null}
         {entry.status === "running" ? (
           <span className="shrink-0" aria-label="running">
-            <span className="inline-block h-2 w-2 animate-pulse rounded-full bg-(--aui-info)" />
+            <span data-motion={motion} className="hv-pulse h-2 w-2 shrink-0 rounded-full inline-block bg-(--aui-info)" />
           </span>
         ) : entry.status === "error" ? (
           <span className={`shrink-0 text-xs font-semibold ${tone}`}>✕</span>

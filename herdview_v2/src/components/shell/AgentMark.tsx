@@ -2,9 +2,12 @@
 
 /*
  * The 3×3 pixel mark for an agent pane (kit-first K8, sketch A): tinted by the pane's reported
- * lane (`waiting` amber, `running` blue, `done` green, `idle` muted), twinkling while running and
- * still under `prefers-reduced-motion`.
+ * lane (`waiting` amber, `running` blue, `done` green, `idle` muted), twinkling while running; motion and
+ * reduced motion come from `useIndicatorMotion`.
  */
+import { TESTID } from "../../../scripts/testids.ts";
+import { useIndicatorMotion } from "../../ui/motion/use-indicator-motion";
+import { dashArray } from "../../ui/motion/waiting-ring";
 import type { MarkTone } from "./shell-format";
 export { answerHintKeyOf, compactAge, paneToneOf, type MarkTone } from "./shell-format";
 
@@ -36,12 +39,29 @@ function patternFor(seed?: string | null): readonly number[] {
   return PATTERNS[Math.abs(hash) % PATTERNS.length]!;
 }
 
-export function AgentMark({ tone, seed, busy }: { tone: MarkTone; seed?: string | null; busy?: boolean }) {
+export function AgentMark({ tone, seed, busy, showing = true }: { tone: MarkTone; seed?: string | null; busy?: boolean; showing?: boolean }) {
+  const motion = useIndicatorMotion(showing);
+  if (tone === "waiting") {
+    return (
+      <span
+        className={`hv-agent-mark ${TONE_CLASS[tone]}`}
+        data-ring=""
+        data-motion={motion}
+        data-testid={TESTID.tree.waitingMark}
+        aria-hidden="true"
+      >
+        <svg viewBox="0 0 10 10" width="10" height="10" fill="none" aria-hidden="true">
+          <circle cx="5" cy="5" r="4" stroke="currentColor" strokeWidth="1" strokeDasharray={dashArray(4, 8)} />
+        </svg>
+      </span>
+    );
+  }
   const cells = patternFor(seed);
   return (
     <span
       className={`hv-agent-mark ${TONE_CLASS[tone]}`}
       data-busy={busy || tone === "running" ? "" : undefined}
+      data-motion={motion}
       aria-hidden="true"
     >
       {cells.map((on, index) => (
