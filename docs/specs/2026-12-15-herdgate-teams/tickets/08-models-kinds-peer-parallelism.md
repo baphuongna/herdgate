@@ -185,3 +185,22 @@ Commands run for this closing: `npm run check` → 0 errors; `node --test test/*
 Not this ticket's acceptance, left for the owner: the registry leftovers listed above, and the still-`active` charter
 `hc-haiku-08-604725c8` of the round that will not run — nothing closes a charter except a merge, so it refuses any
 new charter over its scope: ticket 09.
+
+**2026-12-17 — cleaned, on the owner's word ("dọn").** What went, and by what:
+
+- The eight `team/*` branches of retired members, by the plugin's own `agents gc --yes` (`teamGc`, 02 §8), each
+  reported "contained in" its `int` or in `main`. The live worker checkout of another session was listed "in use" and
+  not touched.
+- `team/haiku-08/work` and `team/haiku-08/int`, both contained in `main` (`f46afd7c`), by `git branch -d`:
+  `teamGc` skips them because their Lead is `gone`, not `retired` (ticket 10).
+- The worktrees `herdgate-teams-ui` and `herdgate-teams` with their branches: clean, tips in `main`, no process or pane
+  in them (`git worktree remove`, `git branch -d`).
+- Four `serve` processes leaked by test runs of 2026-12-16 (ticket 11), idle for a day. One had its working directory
+  in `herdgate-teams-ui`, which is why that worktree could not go before them.
+
+Corrected from "left as found" above: the two `launch_failed` records of 2026-11-27 and 2026-12-01 predate this ticket,
+and a worker record is history — nothing deletes one (`forget` drops a request, not a record). Kept on purpose: the
+answer `64f5c75c7b66` (no command withdraws a queued message, and its recipient is retired); the 47 queued messages to
+the owner — the owner's inbox, delivered and proven by `herdgate agents messages` in the owner's own shell, not by
+this session. And the five `refs/herdgate/premerge/*` are not leftovers: snapshots of `main` before code-made merges
+(02 §7.2), kept for `gc.snapshot_days` (14), until 2026-12-30.
