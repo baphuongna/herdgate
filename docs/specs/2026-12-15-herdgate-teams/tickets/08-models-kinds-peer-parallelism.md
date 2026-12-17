@@ -97,7 +97,7 @@ Commands and results:
 - `node --test test/agents-*.test.ts` → 476 tests, 474 pass, 0 fail, 2 skipped (also the gate on `team/adr-08/int`).
 - `npm run build:view` → exit 0.
 - `npm run check` → 315 errors, red before this work (329 at `8ec70e72`); the workstream added none and cleared the
-  14 in the teams area. The rest are modules without a `.d.mts` across the repo, outside this ticket.
+  14 in the teams area. Cleared to 0 later the same night — see "the debts, worked through" below.
 - kit-usage: no script by that name in this repo; not run.
 
 **2026-12-16, later — section C's switches, shown.** They have been in the build since `787781c1`
@@ -132,8 +132,32 @@ and moves no switch. Shots: `tickets/08-shots/settings-agents-*.png`.
   confirmed a command that could never run. The shape of `--model` and the level of `--thinking` are now checked
   before the approval is queued, for `lead` and `supervisor`, with the launch's own regex and levels. A Claude Lead is
   started as `--model anthropic/<name>`: the driver strips the provider for Claude.
-- Seen, not fixed: a Lead whose provider refuses at its first prompt sits as `done · keep open · unknown: provider
-  error`, not as a failed start; and the board prints a closed Lead's kind as `(pi)` (`team-board.mjs:44` falls back
-  when no live worker holds the kind).
-- Seen, not fixed: when a Peer's branch moves after it passed the gate, `mergeTask` returns the task to `running`
-  but never steers the Peer to a new CANDIDATE, and the inform still reads "has not passed the gate".
+**2026-12-17 — the debts, worked through** (the owner: "làm luôn các tồn đọng kỹ thuật"). Each was done test-first where
+behaviour changed, each commit names the evidence; `npm run check` is 0 errors and the root suite 1139 tests, 1122 pass,
+16 skipped, 0 fail.
+
+- Seen on the haiku attempt, fixed — `98b0db83`: a Peer whose branch moved after it passed the gate made `verdict accept`
+  refuse with `reason: "gate"` while its task held a passed gate, so the Lead read "has not passed the gate (accept
+  --override…)". The refusal now says `moved`, tells the truth, never invites an override, and the system steers the
+  Peer to end with CANDIDATE again, where the gate re-checks.
+- Fixed — `81a5b4c9`: a Lead the provider refuses for good (auth, billing) before it ever answered sat as `done ·
+  unknown: provider error`. The transcript's auth refusal is now classified `auth` (`transcript.mjs`), a Peer refused
+  for good has its task closed and its Lead told, a Lead refused for good tells the owner once, and the turn's result
+  carries the class.
+- Fixed — `f19eedb7`: the board printed a closed Lead's kind as `(pi)` because `memberEntry` fell back to it when no
+  live worker held the kind; `kindOf` now reads the kind from the workers table, and the status stays unknown rather
+  than faked.
+- Fixed — `80ff0627` (herdview_v2): the colour-literal lint walked files off the disk, so a sketch git does not track
+  turned the suite red on one machine; it now measures what the repo ships, with a probe written both ways.
+- Fixed — `b77ca41f`: `test/background-windows-hide.test.ts` had been red on `main` since `1b247413` — the quota read's
+  `execFile` had no `windowsHide`. Red on `origin/main`, green with the option.
+- Fixed, in nine commits (`b96624b1` … `a2cf3652`): `npm run check`, 315 → 0. Twenty-eight modules had no declaration
+  (`control.mjs`, `release-proof.mjs`, `skills.mjs`, `common.mjs`, the mirror, the loop audit, …) and nine
+  declarations lagged their code (`spawn-registry`, `pi-worker`, `pi-receipts`, `e2e`, `ssh`, `panel`, `team-git`,
+  `verify-proof`, `gate-push`). Every `.d.mts` was written by hand from the module beside it; where the declaration
+  met a test, the test was the narrow side (an untyped helper, an exit code typed as a string, a record without the
+  fields the code writes). `tsconfig` lib is ES2024 for the `Promise.withResolvers` the adapter already calls.
+- Left as found: the Claude round (above) and the registry leftovers — 10 approvals in `approved` state for commands
+  that were approved and then failed (by design), one answer `64f5c75c7b66` still `queued` (its Lead closed before
+  reading), 4 `launch_failed` worker records, and the merged `team/*` branches and the `herdgate-teams-ui` worktree,
+  which belong to the owner's nod to delete.
