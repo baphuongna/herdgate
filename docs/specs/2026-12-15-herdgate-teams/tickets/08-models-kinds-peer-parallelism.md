@@ -1,6 +1,6 @@
 # 08 — Models, allowed kinds, and Leads that use their Peers
 
-**Status:** ready-for-agent
+**Status:** done
 **Asked by the owner on 2026-12-16, during the real-pane trial:**
 - "với test thì chỉ chạy với model bé nhất là haiku low thôi"
 - "supervisor phải điều phối được lead nên dùng model nào, peer thì nên dùng model nào — phải hỗ trợ control được model thinking linh hoạt"
@@ -161,3 +161,27 @@ behaviour changed, each commit names the evidence; `npm run check` is 0 errors a
   that were approved and then failed (by design), one answer `64f5c75c7b66` still `queued` (its Lead closed before
   reading), 4 `launch_failed` worker records, and the merged `team/*` branches and the `herdgate-teams-ui` worktree,
   which belong to the owner's nod to delete.
+
+**2026-12-17 — closed on the owner's decision** (asked whether to enable Claude access for the haiku round or to close
+with a record that this host cannot run Claude, the owner chose the record). The acceptance list, item by item:
+
+- [x] `pickModel` and `memberProfile` have tests covering the default, a typed choice, the `allowed`/`max_thinking`
+  refusals, the owner being exempt, and kind fit — `test/agents-team-models.test.ts`.
+- [x] A real-pane run where a Lead starts two Peers in parallel on disjoint scopes with different models, gates them,
+  and integrates: the `adr-08` and `docs-pi` workstreams (`86f13f41`, `91058c88`). Bugs #6–#9 were found on those
+  panes and fixed (`656da00b`, `2e16117e`, `90b3a258`, `6eee51f9`).
+- [x] herdview shows the switches and the result of a change — `2902a970`, `f46afd7c`. Gates: `npm run check` 0 errors
+  (315 at the start of the ticket), kit-usage (no such script in this repo), the root suite 1139 tests / 0 fail,
+  `next build` clean.
+- [ ] "Tests use Claude haiku with thinking low" — **not met, and not runnable on this host.** Claude Code refuses the
+  subscription ("Your organization has disabled Claude subscription access for Claude Code") and Pi has no Anthropic
+  provider; the round was started and stopped on that (2026-12-16 23:53, the Lead closed, its worktree removed).
+  What it would have proven stays unproven on a real pane: a Claude member has been launched here but has never
+  completed a task; the Claude driver is covered by `test/agents-claude.test.ts` only.
+
+Commands run for this closing: `npm run check` → 0 errors; `node --test test/*.test.ts` → 1139 tests, 1122 pass,
+16 skipped, 0 fail (2026-12-17, 13 min). Closing commits: `8d334917` (the debts) and the commit that sets this status.
+
+Not this ticket's acceptance, left for the owner: the registry leftovers listed above, and the still-`active` charter
+`hc-haiku-08-604725c8` of the round that will not run — nothing closes a charter except a merge, so it refuses any
+new charter over its scope: ticket 09.
