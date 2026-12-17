@@ -1124,14 +1124,21 @@ export class Session {
     return null;
   }
 
-  async createTuiTab(workspaceId: string, label: string, cwd?: string): Promise<void> {
+  /** Creates a tab and answers the NEW pane's key (`tui:<root_pane.pane_id>`) when the tab's own answer named it, the
+   * session generation did not move and the refreshed inventory holds that terminal; otherwise null. Never the pane
+   * that was selected before: a caller that must type into the new pane refuses to type when this is null. */
+  async createTuiTab(workspaceId: string, label: string, cwd?: string): Promise<string | null> {
     const generation = this.#generation;
     const result = await this.rpc("tui", "tab.create", {
       workspace_id: workspaceId,
       label: label.trim() || "shell",
       ...(cwd?.trim() ? { cwd: cwd.trim() } : {}),
     });
-    await this.#showTuiResult(generation, resultId(result, "root_pane", "pane_id"));
+    const paneId = resultId(result, "root_pane", "pane_id");
+    await this.#showTuiResult(generation, paneId);
+    if (generation !== this.#generation || paneId === undefined) return null;
+    const key = `tui:${paneId}`;
+    return this.terminal(key) ? key : null;
   }
 
   async createTuiWorkspace(options: { label?: string; cwd?: string } = {}): Promise<void> {

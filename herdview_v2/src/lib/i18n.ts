@@ -406,8 +406,9 @@ const EN = {
   "diagnostics.keyboardHint": "Tap a terminal and type. Only event kinds, key codes and lengths are kept — never the characters.",
   "diagnostics.emptyLogHint": "Failed RPCs, attach closures and protocol mismatches are logged here.",
   "diagnostics.clear": "Clear feed",
-  "diagnostics.copyReport": "Copy report",
-  "diagnostics.copied": "Copied report",
+  "diagnostics.copy": "Copy",
+  "diagnostics.copied": "Copied",
+  "diagnostics.copyHint": "Could not copy — select the text instead",
   "diagnostics.copyFailed": "Could not copy the report.",
 
   "about.version": "Version",
@@ -2143,6 +2144,21 @@ const EN = {
   "ports.confidence.none": "no owner",
   "ports.remote": "Ports are read on the machine — through its own herdgate",
   "pane.openPort": "Open port {port}…",
+  // learn-4 ticket 06: the agent CLIs on the machine page, their update offer, and the guarded Update tap.
+  "machines.cli.version": "{agent} {version}",
+  "machines.cli.missing": "{agent} — Not installed",
+  "machines.cli.updateAvailable": "Update available: {v}",
+  "machines.cli.update": "Update",
+  "machines.cli.notNow": "Not now",
+  "machines.cli.checking": "Checking…",
+  "machines.cli.remote": "Versions are read on the machine — through its own herdgate",
+  "machines.cli.willType": "Will type: {line}",
+  "machines.cli.error": "Could not read the agent CLIs: {reason}",
+  "machines.cli.refusedOffline": "The host is offline — nothing was typed.",
+  "machines.cli.refusedAct": "This session cannot type into a pane — nothing was typed.",
+  "machines.cli.refusedWorkspace": "No workspace to open a tab in — nothing was typed.",
+  "machines.cli.refusedNoPane": "The new pane did not appear — nothing was typed.",
+  "machines.cli.refusedNoBackend": "No online backend to open a pane on — nothing was typed.",
 } as const;
 
 export type MessageKey = keyof typeof EN;

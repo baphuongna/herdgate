@@ -2,7 +2,9 @@
 
 /*
  * Diagnostics (ticket 09, Settings > About). Layout borrowed from the base `log-viewer` screen (T3, read, not imported):
- * three tabs (Live events, Adapter log, Keyboard), a monospace feed, "Copy report" and "Clear feed".
+ * three tabs (Live events, Adapter log, Keyboard), a monospace feed, a ghost "Copy" and "Clear feed" (learn-4 ticket
+ * 06: the button says "Copy", its toasts say "Copied" / "Could not copy — select the text instead"; the shared
+ * `diagnostics.copyFailed` stays for ViewErrorBoundary's own toast).
  * Built from T2: base dialog, segmented-control, button. The report is `buildReport` (Markdown, no secrets; the keyboard
  * tab holds event kinds, key codes and lengths, never characters). Clipboard failures are told, not swallowed.
  */
@@ -51,7 +53,7 @@ function useDiagnosticsActions(t: Translate) {
       await navigator.clipboard.writeText(report());
       toast({ tone: "ok", message: t("diagnostics.copied") });
     } catch {
-      toast({ tone: "danger", message: t("diagnostics.copyFailed") });
+      toast({ tone: "danger", message: t("diagnostics.copyHint") });
     }
   };
   const clear = (): void => { session.clearLog(); clearImeLog(); };
@@ -105,7 +107,7 @@ export function DiagnosticsDialog({ open, onOpenChange }: { open: boolean; onOpe
       footer={
         <>
           <Button variant="ghost" size="sm" onClick={clear}>{t("diagnostics.clear")}</Button>
-          <Button variant="secondary" size="sm" onClick={() => void copy()}>{t("diagnostics.copyReport")}</Button>
+          <Button variant="ghost" size="sm" data-testid={TESTID.settings.diagnosticsCopy} onClick={() => void copy()}>{t("diagnostics.copy")}</Button>
         </>
       }
     >
