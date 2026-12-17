@@ -87,6 +87,8 @@ export interface CodeMirrorEditorProps {
   readonly wordWrap: boolean;
   readonly ariaLabel: string;
   readonly jumpLine?: number;
+  /** The column of the jump (1-based); without it the whole line is selected as before. */
+  readonly jumpColumn?: number;
   readonly jumpSeq?: number;
   readonly findQuery: string;
   readonly replaceQuery: string;
@@ -243,6 +245,7 @@ export default function CodeMirrorEditor({
   wordWrap,
   ariaLabel,
   jumpLine,
+  jumpColumn,
   jumpSeq,
   findQuery,
   replaceQuery,
@@ -418,12 +421,14 @@ export default function CodeMirrorEditor({
     if (!view || !jumpLine || jumpLine < 1) return;
     const lineNum = Math.min(jumpLine, view.state.doc.lines);
     const line = view.state.doc.line(lineNum);
+    // with a column (learn-orca-paseo-3 ticket 01) the cursor lands there; without one the line is selected as before
+    const anchor = jumpColumn && jumpColumn > 1 ? Math.min(line.from + jumpColumn - 1, line.to) : line.from;
     view.dispatch({
-      selection: { anchor: line.from, head: line.to },
-      effects: EditorView.scrollIntoView(line.from, { y: "center" }),
+      selection: { anchor, head: jumpColumn ? anchor : line.to },
+      effects: EditorView.scrollIntoView(anchor, { y: "center" }),
     });
     view.focus();
-  }, [jumpLine, jumpSeq]);
+  }, [jumpLine, jumpColumn, jumpSeq]);
 
   return (
     <div

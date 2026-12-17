@@ -7,6 +7,7 @@ import { Badge } from "@tavrix/components/badge";
 import { Component, useMemo, useState, type ReactNode, type RefObject } from "react";
 import { AgentMark } from "@/components/shell/AgentMark";
 import { TOOL_ROW_CLASS, TranscriptImages, ToolRow, MessageBubble, type LoadImage } from "@/components/workbench/ChatTranscript";
+import type { OpenFileAt } from "@/ui/chat/prose-blocks";
 import { groupTurns, groupsTools, projectTurns, turnFailed, turnSummaryText, type ChatDisplay, type Turn } from "@/lib/client/chat-display";
 import { useT } from "@/lib/i18n";
 import type { TranscriptEntry, TranscriptToolBody } from "@/lib/protocol/transcript-read";
@@ -79,7 +80,7 @@ export class AnchoredRows extends Component<{ rows: ReactNode; fold: string; scr
  * (learn-06). Collapse turns draws a summary row per ended turn; the live one, the ones the reader opened and the ones
  * with a tool row open stay flat.
  */
-export function TranscriptList({ entries, seed, program, loadBody, loadImage, display = "collapse-tools", openTurns, onToggleTurn, scrollRef }: {
+export function TranscriptList({ entries, seed, program, loadBody, loadImage, display = "collapse-tools", openTurns, onToggleTurn, scrollRef, root, working = false, onOpenFile }: {
   entries: readonly TranscriptEntry[];
   seed: string;
   program: string | null;
@@ -91,6 +92,11 @@ export function TranscriptList({ entries, seed, program, loadBody, loadImage, di
   onToggleTurn?: (id: string) => void;
   /** The scroller, for the place-keeping across a fold. */
   scrollRef?: RefObject<HTMLDivElement | null>;
+  /** The pane's root: a file reference in the agent's words opens there (learn-orca-paseo-3 ticket 01). */
+  root?: string;
+  /** The agent is writing: its last text is stabilized (open fences and spans closed for the reader). */
+  working?: boolean;
+  onOpenFile?: OpenFileAt;
 }) {
   const turns = useMemo(() => groupTurns(entries), [entries]);
   // a turn with an open tool row stays open too (learn-04 rule)
@@ -103,6 +109,8 @@ export function TranscriptList({ entries, seed, program, loadBody, loadImage, di
   const model = useMemo(() => projectTurns(turns, display, openSet), [turns, display, openSet]);
   const cards = groupsTools(display);
   const last = turns[turns.length - 1];
+  // the text the agent is still writing: the last assistant line while the pane works
+  const liveEntry = working ? [...entries].reverse().find((e) => e.kind === "assistant") : undefined;
   const fold = `${display}|${[...openSet].sort().join(",")}|${last?.id ?? ""}|${last?.live ?? false}`;
   const setToolOpen = (id: string, next: boolean) => setOpenTools((current) => { const set = new Set(current); if (next) set.add(id); else set.delete(id); return set; });
 
@@ -151,7 +159,7 @@ export function TranscriptList({ entries, seed, program, loadBody, loadImage, di
       rows.push(
         <div key={e.id} data-row-key={e.id} data-turn={turnId} className="flex items-start gap-2.5">
           <div className="pt-1"><AgentMark tone="idle" seed={program ?? seed} /></div>
-          <div className="min-w-0 flex-1"><MessageBubble text={e.text} mine={false} /></div>
+          <div className="min-w-0 flex-1"><MessageBubble text={e.text} mine={false} root={root ?? ""} live={liveEntry?.id === e.id} onOpenFile={onOpenFile} /></div>
         </div>,
       );
     }

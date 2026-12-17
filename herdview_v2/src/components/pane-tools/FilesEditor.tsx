@@ -103,12 +103,13 @@ export interface FilesEditorProps {
   readonly root: string;
   readonly file: string;
   readonly jumpLine?: number;
+  readonly jumpColumn?: number;
   readonly jumpSeq?: number;
   readonly onBack: () => void;
   readonly onCrumb: (folder: string, open: boolean) => void;
 }
 
-export function FilesEditor({ workspaceId, root, file, jumpLine, jumpSeq, onBack, onCrumb }: FilesEditorProps) {
+export function FilesEditor({ workspaceId, root, file, jumpLine, jumpColumn, jumpSeq, onBack, onCrumb }: FilesEditorProps) {
   const { t } = useT();
   const phone = usePhone();
   const session = useHost();
@@ -415,6 +416,7 @@ export function FilesEditor({ workspaceId, root, file, jumpLine, jumpSeq, onBack
             wordWrap={wordWrap}
             ariaLabel={t("files.editor", { file })}
             jumpLine={jumpLine}
+            jumpColumn={jumpColumn}
             jumpSeq={jumpSeq}
             findQuery={findOpen ? findQuery : ""}
             replaceQuery={replaceQuery}

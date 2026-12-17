@@ -109,6 +109,16 @@
   50% { opacity: 0.25; }
 }
 
+/* learn-orca-paseo-3 ticket 01: a row a jump brought into view glows once (colour only) */
+.hv-revealed {
+  animation: hv-revealed 1.6s ease-out both;
+  border-radius: var(--aui-radius-sm);
+}
+@keyframes hv-revealed {
+  from { background-color: var(--aui-subtle); }
+  to { background-color: transparent; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .hv-agent-mark[data-busy] i[data-on] { animation: none; }
   .hv-motion { transition-duration: 0ms; animation-duration: 0ms; }

@@ -37,6 +37,7 @@ export function PaneToolHost({
           root={tab.root}
           file={tab.file}
           jumpLine={tab.jumpLine}
+          jumpColumn={tab.jumpColumn}
           jumpSeq={tab.jumpSeq}
           onBack={onOpenFilesSidebar}
           onCrumb={(dir, open) => {

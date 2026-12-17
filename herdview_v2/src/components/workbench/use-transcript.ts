@@ -30,13 +30,15 @@ export interface TranscriptState {
   /** learn-06: the pages above the tail, and the way to ask for the next one. */
   readonly earlier: EarlierPages;
   readonly loadEarlier: () => Promise<void>;
+  /** The pages above the tail are read until `id` is loaded (at most 10 pages); `true` when it is. */
+  readonly loadUntil: (id: string) => Promise<boolean>;
   /** The input and output of one tool entry, as the adapter kept them from the last read (null when gone). */
   readonly bodyOf: (id: string) => Promise<TranscriptToolBody | null>;
   /** Một ảnh của một mục, thành data URL (null khi không lấy được); nhớ theo id cho pane này. */
   readonly imageOf: (id: string, n: number) => Promise<string | null>;
 }
 
-const IDLE: TranscriptState = { phase: "idle", retryInMs: null, retry: () => {}, entries: [], agent: null, truncated: false, reason: null, version: 0, bodyOf: async () => null, imageOf: async () => null, earlier: EARLIER_IDLE, loadEarlier: async () => {} };
+const IDLE: TranscriptState = { phase: "idle", retryInMs: null, retry: () => {}, entries: [], agent: null, truncated: false, reason: null, version: 0, bodyOf: async () => null, imageOf: async () => null, earlier: EARLIER_IDLE, loadEarlier: async () => {}, loadUntil: async () => false };
 
 export function useTranscript(terminal: Terminal | null, active: boolean): TranscriptState {
   const session = useHost();
@@ -108,6 +110,19 @@ export function useTranscript(terminal: Terminal | null, active: boolean): Trans
     }
   }, [paneId, canRead, online, session, putEarlier]);
 
+  /** learn-orca-paseo-3 ticket 01: a jump to an entry reads the pages above until it is on screen, 10 pages at most. */
+  const loadUntil = useCallback(async (id: string): Promise<boolean> => {
+    const loaded = (): boolean => earlierRef.current.entries.some((e) => e.id === id) || entriesRef.current.some((e) => e.id === id);
+    for (let page = 0; page < 10; page++) {
+      if (loaded()) return true;
+      const before = earlierRef.current;
+      await loadEarlier();
+      if (loaded()) return true;
+      if (earlierRef.current === before || earlierRef.current.status !== "ready") break;
+    }
+    return false;
+  }, [loadEarlier]);
+
   const attemptRef = useRef<((manual: boolean) => Promise<void>) | null>(null);
   const retry = useCallback(() => { void attemptRef.current?.(true); }, []);
   useEffect(() => {
@@ -118,7 +133,7 @@ export function useTranscript(terminal: Terminal | null, active: boolean): Trans
     let timer: ReturnType<typeof setTimeout> | undefined;
     wanted.current = pane;
     paneRef.current = pane;
-    setSnapshot((prev) => (prev.phase === "ready" ? prev : { ...IDLE, phase: "loading", retry, bodyOf, imageOf, earlier: earlierRef.current, loadEarlier }));
+    setSnapshot((prev) => (prev.phase === "ready" ? prev : { ...IDLE, phase: "loading", retry, bodyOf, imageOf, earlier: earlierRef.current, loadEarlier, loadUntil }));
     const schedule = (ms: number): void => {
       clearTimeout(timer);
       timer = setTimeout(() => void attempt(false), ms);
@@ -137,7 +152,7 @@ export function useTranscript(terminal: Terminal | null, active: boolean): Trans
         failed = false;
         versionRef.current += 1;
         entriesRef.current = result.entries;
-        setSnapshot((prev) => ({ phase: "ready", retryInMs: null, retry, entries: result.entries, agent: result.agent, truncated: result.truncated, reason: null, version: versionRef.current, bodyOf, imageOf, earlier: prev.earlier, loadEarlier }));
+        setSnapshot((prev) => ({ phase: "ready", retryInMs: null, retry, entries: result.entries, agent: result.agent, truncated: result.truncated, reason: null, version: versionRef.current, bodyOf, imageOf, earlier: prev.earlier, loadEarlier, loadUntil }));
         const last = result.entries.at(-1);
         if (last?.kind === "tool" && last.status === "running") schedule(RUNNING_POLL_MS);
       } catch (failure) {
@@ -146,7 +161,7 @@ export function useTranscript(terminal: Terminal | null, active: boolean): Trans
         const code = (failure as { code?: unknown } | null)?.code;
         const message = failure instanceof Error ? failure.message : String(failure);
         const retryInMs = delays.next();
-        setSnapshot({ ...IDLE, phase: readFailed(manual, code), reason: typeof code === "string" ? code : message, retryInMs, retry, bodyOf, imageOf, earlier: earlierRef.current, loadEarlier });
+        setSnapshot({ ...IDLE, phase: readFailed(manual, code), reason: typeof code === "string" ? code : message, retryInMs, retry, bodyOf, imageOf, earlier: earlierRef.current, loadEarlier, loadUntil });
         schedule(retryInMs);
       } finally {
         inFlight = false;
@@ -163,7 +178,7 @@ export function useTranscript(terminal: Terminal | null, active: boolean): Trans
     attemptRef.current = attempt;
     void attempt(false);
     return () => { disposed = true; clearTimeout(timer); document.removeEventListener("visibilitychange", visible); attemptRef.current = null; wanted.current = null; };
-  }, [active, paneId, canRead, online, session, bodyOf, imageOf, loadEarlier, retry]);
+  }, [active, paneId, canRead, online, session, bodyOf, imageOf, loadEarlier, loadUntil, retry]);
 
   const previousAgent = useRef(agentState);
   useEffect(() => {

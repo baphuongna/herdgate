@@ -28,7 +28,9 @@ import type { Terminal, TerminalMeta } from "@/lib/model";
 import { Icon, PencilEdit02Icon, File01Icon, CommandLineIcon, MoreHorizontalIcon, Tick02Icon } from "@/screens/app-shell";
 import { useSubagents } from "@/ui/agents/useSubagents";
 import { earlierRow } from "@/ui/chat/earlier-pages";
-import { jumpLabel } from "@/ui/chat/follow-bottom";
+import { jumpBehavior, jumpLabel, prefersReducedMotion } from "@/ui/chat/follow-bottom";
+import type { OpenFileAt } from "@/ui/chat/prose-blocks";
+import { workbenchDock } from "@/lib/client/workbench-dock";
 import { shouldFill } from "@/ui/chat/underfilled";
 import { useChatDisplay } from "@/ui/chat/use-chat-display";
 import { ChatFindBar, useChatFind } from "@/ui/chat/ChatFind";
@@ -157,9 +159,38 @@ export function WorkbenchChatView({
   useEffect(() => { if (findSignal > 0) find.reveal(); }, [findSignal]); // eslint-disable-line react-hooks/exhaustive-deps -- `find.reveal` is stable in effect
   const outlineShown = useOutlineShown(allEntries, follow.ref);
   // a match inside a turn the display level folded away: open the turn, the bar finds the row on its next pass
-  const revealEntry = (entryId: string): void => {
+  // learn-orca-paseo-3 ticket 01: the pages above are read until the entry is loaded (10 at most), then the row is
+  // scrolled to; a turn the display level folded is opened first so the row exists. `hv:reveal-entry` on window
+  // (detail `{ id }`) is the way a search result or a deep link asks for it.
+  const revealEntry = async (entryId: string): Promise<void> => {
     const turn = groupTurns(allEntries).find((candidate) => candidate.entries.some((e) => e.id === entryId));
     if (turn) setOpenTurns((prev) => new Set(prev).add(turn.id));
+    const loaded = await transcript.loadUntil(entryId);
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    const scroller = follow.ref.current;
+    const row = scroller?.querySelector<HTMLElement>(`[data-row-key="${entryId}"], [data-entry="${entryId}"]`);
+    if (!row) { toast({ tone: "info", message: t("chat.entryEarliest") }); return; }
+    row.scrollIntoView({ block: "center", behavior: jumpBehavior(prefersReducedMotion()) });
+    row.classList.remove("hv-revealed");
+    void row.offsetWidth;
+    row.classList.add("hv-revealed");
+    if (!loaded) toast({ tone: "info", message: t("chat.entryEarliest") });
+  };
+  // the listener lives as long as the view; the function it calls is always this render's (a closure from the first
+  // render would hold the first, empty transcript)
+  const revealRef = useRef(revealEntry);
+  revealRef.current = revealEntry;
+  useEffect(() => {
+    const onReveal = (event: Event): void => { const id = (event as CustomEvent<{ id?: unknown }>).detail?.id; if (typeof id === "string" && id) void revealRef.current(id); };
+    window.addEventListener("hv:reveal-entry", onReveal);
+    return () => window.removeEventListener("hv:reveal-entry", onReveal);
+  }, []);
+  /** A file reference in the agent's words opens the Files tool of this pane's root, at the line and column named. */
+  const openFileAt: OpenFileAt = (rel, line, column) => {
+    const workspaceId = terminal.workspaceId;
+    const root = terminal.cwd;
+    if (!workspaceId || !root) return;
+    workbenchDock.openFileTab(String(session.id), workspaceId, root, rel, line === null ? undefined : { jumpLine: line, jumpColumn: column ?? undefined });
   };
   const jump = jumpLabel(follow.stuck, follow.newCount);
   const topRow = earlierRow(transcript.earlier, transcript.truncated);
@@ -240,7 +271,7 @@ export function WorkbenchChatView({
       tabIndex={-1}
       className="absolute inset-0 z-10 flex min-h-0 flex-col bg-(--aui-page) text-(--aui-text) outline-none"
     >
-      <ChatFindBar find={find} loaded={allEntries.length} truncated={transcript.truncated} root={rootRef} rowsVersion={`${display}|${[...openTurns].sort().join(",")}`} onReveal={revealEntry} onClose={() => { find.close(); rootRef.current?.focus(); }} />
+      <ChatFindBar find={find} loaded={allEntries.length} truncated={transcript.truncated} root={rootRef} rowsVersion={`${display}|${[...openTurns].sort().join(",")}`} onReveal={(id) => void revealEntry(id)} onClose={() => { find.close(); rootRef.current?.focus(); }} />
       <div className="relative min-h-0 flex-1">
       {/* learn-05: the rail sits in the scroller's right padding, which grows by 16 px only while it is shown */}
       <div ref={follow.ref} onScroll={onScroll} className={`absolute inset-0 overflow-y-auto px-4 py-5 ${outlineShown ? "pr-8" : ""}`}>
@@ -298,7 +329,7 @@ export function WorkbenchChatView({
               {transcript.truncated && topRow === "none" ? (
                 <p className="m-0 text-center text-(length:--aui-text-11) text-(--aui-muted)">{t("workbench.chatEarlier")}</p>
               ) : null}
-              <TranscriptList entries={allEntries} seed={entry?.program ?? paneTitle} program={entry?.program ?? transcript.agent} loadBody={transcript.bodyOf} loadImage={transcript.imageOf} display={display} openTurns={openTurns} onToggleTurn={toggleTurn} scrollRef={follow.ref} />
+              <TranscriptList entries={allEntries} seed={entry?.program ?? paneTitle} program={entry?.program ?? transcript.agent} loadBody={transcript.bodyOf} loadImage={transcript.imageOf} display={display} openTurns={openTurns} onToggleTurn={toggleTurn} scrollRef={follow.ref} root={terminal.cwd ?? ""} working={terminal.status?.state === "working"} onOpenFile={openFileAt} />
             </>
           ) : null}
 
