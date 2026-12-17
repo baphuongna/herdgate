@@ -94,6 +94,7 @@ class Attempt {
   readonly keysBefore: ReadonlySet<string>;
   readonly selectedBefore: string | null;
   #unlisten: (() => void) | null = null;
+  #wake: (() => void) | null = null;
   #look: ReturnType<typeof setInterval> | undefined;
   #deadline: ReturnType<typeof setTimeout> | undefined;
 
@@ -130,15 +131,15 @@ class Attempt {
   /** Waits at most QUICK_READY_MS for `inspect` to decide, looking again every LOOK_MS. */
   waitForReady(key: string, agent: QuickAgent): Promise<Ready | Failure> {
     return new Promise((resolve) => {
-      let done = false;
+      // The first decision wins; a timer that fires after it changes nothing.
+      let decided = false;
       const finish = (result: Ready | Failure): void => {
-        if (done) return;
-        done = true;
+        if (decided) return;
+        decided = true;
         this.close();
         resolve(result);
       };
       const look = (): void => {
-        if (done) return;
         const stopped = this.halt(key);
         if (stopped) return finish(stopped);
         const verdict = this.inspect(key, agent);
@@ -150,6 +151,9 @@ class Attempt {
         }
       };
       this.#unlisten = this.host.listen(look);
+      this.#wake = look;
+      // A stop ends the wait at once, not at the next look.
+      this.signal?.addEventListener("abort", look);
       this.#look = setInterval(look, LOOK_MS);
       this.#deadline = setTimeout(() => finish({ ok: false, reason: "not-ready" }), QUICK_READY_MS);
       look();
@@ -160,6 +164,8 @@ class Attempt {
   close(): void {
     this.#unlisten?.();
     this.#unlisten = null;
+    if (this.#wake) this.signal?.removeEventListener("abort", this.#wake);
+    this.#wake = null;
     clearInterval(this.#look);
     clearTimeout(this.#deadline);
   }
