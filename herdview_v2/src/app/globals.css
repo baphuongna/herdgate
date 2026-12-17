@@ -116,7 +116,7 @@
 
 /* Pulsing placeholders and dots: opacity only, the same 2 s cadence the utility had. */
 .hv-pulse[data-motion="moving"] {
-  animation: hv-pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  animation: hv-pulse 2s ease-in-out infinite;
 }
 @keyframes hv-pulse {
   50% { opacity: 0.5; }

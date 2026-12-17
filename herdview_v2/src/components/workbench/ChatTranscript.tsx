@@ -218,7 +218,7 @@ export function ToolRow({ entry, last, loadBody, loadImage, open: controlled, on
         {entry.durationMs !== null ? <span className={`shrink-0 tabular-nums text-(--aui-muted) ${MONO}`}>{formatDuration(entry.durationMs)}</span> : null}
         {entry.status === "running" ? (
           <span className="shrink-0" aria-label="running">
-            <span className="hv-pulse inline-block h-2 w-2 rounded-full bg-(--aui-info)" data-motion={motion} />
+            <span data-motion={motion} className="hv-pulse h-2 w-2 shrink-0 rounded-full inline-block bg-(--aui-info)" />
           </span>
         ) : entry.status === "error" ? (
           <span className={`shrink-0 text-xs font-semibold ${tone}`}>✕</span>

@@ -249,7 +249,7 @@ export function WorkbenchChatView({
         <div className="mx-auto flex w-full max-w-[720px] flex-col gap-3.5">
           {transcript.phase === "loading" || transcript.phase === "retrying" ? (
             <div className="flex items-center gap-2 text-(length:--aui-text-12) text-(--aui-muted)">
-              <span className="hv-pulse inline-block h-2 w-2 rounded-full bg-(--aui-muted)" data-motion={motion} />
+              <span data-motion={motion} className="hv-pulse h-2 w-2 shrink-0 rounded-full inline-block bg-(--aui-muted)" />
               {t("workbench.chatLoading")}
             </div>
           ) : null}

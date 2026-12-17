@@ -32,14 +32,16 @@ interface Environment {
 
 /** The server knows neither setting: nothing moves until the client can see the tab. */
 const SERVER: Environment = { reduced: false, visible: false };
-const listeners = new Set<() => void>();
+const subscribers = new Set<() => void>();
 let query: MediaQueryList | null = null;
 let environment: Environment | null = null;
 let attached = false;
 
+/** The single matchMedia query for this document, made on first use (absent during server render). */
 function mediaQuery(): MediaQueryList | null {
-  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return null;
-  if (query === null) query = window.matchMedia(QUERY);
+  const supported = typeof window !== "undefined" && typeof window.matchMedia === "function";
+  if (!supported) return null;
+  query ??= window.matchMedia(QUERY);
   return query;
 }
 
@@ -58,7 +60,7 @@ function refresh(): void {
   const next = readEnvironment();
   if (same(environment, next)) return;
   environment = next;
-  for (const listener of listeners) listener();
+  subscribers.forEach((notify) => notify());
 }
 
 function attach(): void {
@@ -68,11 +70,11 @@ function attach(): void {
   if (typeof document !== "undefined") document.addEventListener("visibilitychange", refresh);
 }
 
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener);
+function subscribe(onChange: () => void): () => void {
+  subscribers.add(onChange);
   attach();
   return () => {
-    listeners.delete(listener);
+    subscribers.delete(onChange);
   };
 }
 
