@@ -7,6 +7,7 @@ import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { appendJob, heartbeatPath, jobsFile, MAX_RUN, publicJob, queueDepth, readHeartbeat, readJobs, readWorkspaces, scheduledRunId, validJob, versionAtLeast, workspacesFile, writeHeartbeat, workerBase, JOB_ID, MIN_PI_VERSION } from '../plugin/server/pi-worker.mjs';
+import type { JobRecord } from "../plugin/server/pi-worker.mjs";
 import { findReceipt, journalBase, scopeFor } from '../plugin/server/pi-receipts.mjs';
 import { readSpawns } from '../experiments/pi-spawn/registry.mjs';
 
@@ -245,7 +246,7 @@ test('a schedule routed to a missing workspace is gone for good; a raw prompt sk
   jobs = readJobs(file);
   const routed = jobs.get(scheduledRunId('routed', Math.floor(t2 / 3_600_000)));
   assert.ok(routed?.workspace === 'nope', 'the job carries the routing key');
-  assert.ok(routed.prompt.includes('[herdgate-schedule id="routed"'), 'the wake frame rides the routed job');
+  assert.ok(routed.prompt?.includes('[herdgate-schedule id="routed"'), 'the wake frame rides the routed job');
   assert.ok(!jobs.has(scheduledRunId('routed', Math.floor(t0 / 3_600_000))),
     'buckets missed while gone never fire retroactively');
   // Raw prompts skip the frame entirely.
@@ -326,9 +327,9 @@ test('the recap pass summarizes cold replied sessions once, gated, capped and tr
   assert.equal(recap?.state, 'queued');
   assert.equal(recap?.ts, t0);
   assert.equal(recap?.workspace, undefined, 'recaps run in the default workspace');
-  assert.ok(recap?.prompt.startsWith(`[herdgate-recap session=${sessionA} file=${transcriptA}]\n\n`),
+  assert.ok(recap?.prompt?.startsWith(`[herdgate-recap session=${sessionA} file=${transcriptA}]\n\n`),
     'the recap frame names the session and transcript file');
-  assert.ok(recap.prompt.includes(`không sửa): ${transcriptA}.`), 'the prompt points at the transcript path');
+  assert.ok(recap.prompt?.includes(`không sửa): ${transcriptA}.`), 'the prompt points at the transcript path');
   assert.match(gateOn, /recap: enqueued 1 \(1 considered\)/);
 
   // Idempotent: a second tick adds nothing — one recap per session, ever.
@@ -459,7 +460,7 @@ test('the worker drains a seeded queue once and journals metadata-only receipts'
   assert.equal(selfEntry?.parentSessionId, 'pi-worker', 'a worker job declares its own parent');
   assert.equal(selfEntry?.id, selfEntry?.sessionId, 'one-id chain: the self entry is its own receipt id');
   assert.equal(selfEntry?.paneId, undefined, 'no pane — restore attaches one later');
-  assert.ok(selfEntry?.sessionFile && existsSync(selfEntry.sessionFile), 'the transcript path is recorded for exact restore');
+  assert.ok(selfEntry?.sessionFile && existsSync(String(selfEntry.sessionFile)), 'the transcript path is recorded for exact restore');
   assert.equal(selfEntry?.status, 'replied', 'the entry settles with the verdict, not the spawn-time status');
   const calls = () => events(fixtureDir).filter(e => e.event === 'call').length;
   assert.equal(calls(), 2);
@@ -887,7 +888,7 @@ test('gated run jobs execute in the workspace: exit 0 replies with output, exit!
   assert.equal(echoReceipt?.sessionId, echo);
   assert.equal(echoReceipt?.title, 'echo ok');
   assert.equal(echoReceipt?.principal, 'schedule:nightly-build', 'the principal rides run-job receipts too');
-  assert.ok(echoReceipt?.usage && Number.isFinite(echoReceipt.usage.durationMs) && echoReceipt.usage.durationMs > 0,
+  assert.ok(echoReceipt?.usage && Number.isFinite(echoReceipt.usage.durationMs) && (echoReceipt.usage.durationMs ?? 0) > 0,
     'usage carries the measured durationMs');
   const failReceipt = findReceipt(out.receiptsDir, fails);
   assert.equal(failReceipt?.status, 'failed');
@@ -926,7 +927,7 @@ test('a hung run job is bounded by --job-timeout: killed, failed/job_timeout, ne
 
 test('validJob admits bounded run jobs without a prompt and never leaks the command', () => {
   const id = '00000000-0000-4000-8000-000000000090';
-  const base = { v: 1, id, ts: 1, state: 'queued' };
+  const base: JobRecord = { v: 1, id, ts: 1, state: 'queued' };
   assert.equal(validJob({ ...base, run: 'echo hi' })?.run, 'echo hi', 'a prompt-less run job is admitted');
   assert.equal(validJob({ ...base, run: 'x'.repeat(MAX_RUN) })?.run?.length, MAX_RUN, 'the bound itself passes');
   assert.equal(validJob({ ...base, run: 'x'.repeat(MAX_RUN + 1) }), null);

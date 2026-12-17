@@ -110,11 +110,12 @@ test('findSpawn resolves duplicate names to the live record, then the newest ts'
   const base = root();
   const live = recordSpawn(base, { id: uuid(1), sessionId: uuid(1), paneId: 'w1:pLive', name: 'dup', ts: 1 });
   const orphan = recordSpawn(base, { id: uuid(2), sessionId: uuid(2), paneId: 'w1:pDead', name: 'dup', ts: 9 });
-  assert.equal(findSpawn(base, 'dup', ['w1:pLive']).id, live.id,
+  const found = (...args: Parameters<typeof findSpawn>) => { const record = findSpawn(...args); assert.ok(record, `a record answers ${args[1]}`); return record; };
+  assert.equal(found(base, 'dup', ['w1:pLive']).id, live.id,
     'a live pane beats a newer orphan — the 22/11 shadow-by-orphan bug');
-  assert.equal(findSpawn(base, 'dup').id, orphan.id,
+  assert.equal(found(base, 'dup').id, orphan.id,
     'with no liveness info the newest ts wins');
-  assert.equal(findSpawn(base, live.id, []).id, live.id,
+  assert.equal(found(base, live.id, []).id, live.id,
     'an exact id is unique and never tie-broken');
   assert.equal(findSpawn(base, 'nope'), null);
 });
@@ -181,7 +182,8 @@ function closeFixture(recordSession: string, pane: { pane_id: string; session?: 
 }
 
 interface CloseOut { id: string; name: string; closed: string | null; kind: string; closedBy: string | null; generation?: string }
-type ExecErr = NodeJS.ErrnoException & { stderr?: string };
+/** How a failed child process rejects: its exit code and what it printed. */
+type ExecErr = Error & { code: number | string; stderr?: string };
 
 test('close refuses a reused pane on generation mismatch — one attempt, nothing closed', async () => {
   const S1 = uuid(41);

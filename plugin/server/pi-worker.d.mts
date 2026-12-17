@@ -3,22 +3,29 @@ export type JobState = 'queued' | 'running' | 'replied' | 'failed' | 'canceled' 
 export interface JobRecord {
   v: 1;
   id: string;
-  prompt: string;
+  /** A model prompt, a shell command (a run job), or both: whichever is present is well-formed. */
+  prompt?: string;
+  run?: string;
   ts: number;
   state: JobState;
   /** Routing key resolved against the host's workspaces.json allowlist. */
   workspace?: string;
+  /** Who asked: the principal a run job runs as. */
+  principal?: string;
   sessionId?: string;
   reason?: string;
   requestEntryId?: string;
   responseEntryId?: string;
 }
 
+/** The answer for a device: the record without `v`, the prompt and the command. */
 export interface PublicJob {
   id?: string;
   state: JobState;
   ts?: number;
   reason?: string;
+  workspace?: string;
+  principal?: string;
   sessionId?: string;
   requestEntryId?: string;
   responseEntryId?: string;
@@ -26,6 +33,8 @@ export interface PublicJob {
 
 export const JOB_ID: RegExp;
 export const MAX_PROMPT: number;
+/** Admission bound for one shell command (run jobs). */
+export const MAX_RUN: number;
 export const MAX_PENDING: number;
 /** Oldest Pi release the experiments are verified against (floor, not a pin). */
 export const MIN_PI_VERSION: string;

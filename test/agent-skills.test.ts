@@ -8,9 +8,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
-// The module is plain ESM without sibling type declarations.
-declare module "*.mjs";
-
 import {
   applyCollisions, detectAgents, describeClaudePlugin, folderDigest, manifest, parseJsonLine, planCollisions, planInstall,
   removeAgentSkills, renameFrontmatter, syncAgentSkills, syncClaudePlugin, installAgentSkills, trySyncAgentSkills, rejectsJson,
@@ -32,7 +29,7 @@ function fixture() {
     writeFileSync(join(root, name, "SKILL.md"), text);
   };
   const lock = (skills: object) => writeFileSync(join(home, ".agents", ".skill-lock.json"), JSON.stringify({ version: 3, skills }));
-  const stubLib = ({ names = manifest().skills, installed, failed = [], commit = REF, calls = [] as Record<string, unknown>[] } = {}) => ({
+  const stubLib = ({ names = manifest().skills, installed, failed = [], commit = REF, calls = [] as Record<string, unknown>[] }: { names?: string[]; installed?: string[]; failed?: { message: string; [key: string]: string }[]; commit?: string; calls?: Record<string, unknown>[] } = {}) => ({
     calls,
     resolveSource: async (source: string, options: unknown) => {
       calls.push({ resolveSource: source, options });
@@ -50,7 +47,7 @@ function fixture() {
         }
         writeFileSync(file, JSON.stringify({ version: 3, skills: entries }));
       }
-      return { installed: (installed ?? options.skills).map(name => ({ skill: name, agent: (options.agents as string[])[0] })), failed, source: { commit } };
+      return { installed: (installed ?? options.skills as string[]).map(name => ({ skill: name, agent: (options.agents as string[])[0] })), failed, source: { commit } };
     },
     removeSkills: async (names: string[], options: unknown) => {
       calls.push({ removeSkills: names, options });
@@ -223,7 +220,7 @@ test("Claude Code: update when the plugin is installed, install when missing, re
   assert.deepEqual(syncClaudePlugin({ run: run({ "plugin list --json": [listed], [`plugin update ${id} --json`]: ['{"outcome":"ok","updateOutcome":"updated","oldVersion":"1.3.1","newVersion":"1.3.2"}'] }) }),
     { action: "update", outcome: "updated", version: "1.3.2", previous: "1.3.1" });
   assert.equal(describeClaudePlugin({ action: "update", outcome: "up_to_date", version: "1.3.1", previous: "1.3.1" }), "", "nothing to report when nothing changed");
-  const ok = ['{"command":"install","outcome":"ok","pluginId":"mattpocock-skills@claude-plugins-official"}\n✔ installed'];
+  const ok: [string] = ['{"command":"install","outcome":"ok","pluginId":"mattpocock-skills@claude-plugins-official"}\n✔ installed'];
   assert.deepEqual(syncClaudePlugin({ run: run({ "plugin list --json": ["[]"], [install.join(" ")]: ok }) }), { action: "install" });
   const notFound = ['{"outcome":"failed","failureCode":"not_found","message":"Plugin not found"}', 1] as [string, number?];
   const afterRefresh = run({
@@ -234,7 +231,7 @@ test("Claude Code: update when the plugin is installed, install when missing, re
   });
   let attempt = 0;
   const staleMarketplace = (args: string[]) => (args.join(" ") === install.join(" ") && attempt++ === 0)
-    ? { stdout: notFound[0], stderr: "", status: notFound[1] }
+    ? { stdout: notFound[0], stderr: "", status: notFound[1] ?? 1 }
     : afterRefresh(args);
   assert.deepEqual(syncClaudePlugin({ run: staleMarketplace }), { action: "install" }, "a marketplace that cannot refresh is added from its official source, then the install is retried once");
   let refreshed = 0;
@@ -244,7 +241,7 @@ test("Claude Code: update when the plugin is installed, install when missing, re
     [install.join(" ")]: ok,
   });
   const refreshOnly = (args: string[]) => {
-    if (args.join(" ") === install.join(" ") && refreshed === 0) return { stdout: notFound[0], stderr: "", status: notFound[1] };
+    if (args.join(" ") === install.join(" ") && refreshed === 0) return { stdout: notFound[0], stderr: "", status: notFound[1] ?? 1 };
     if (args[1] === "marketplace" && args[2] === "update") refreshed++;
     return knownMarketplace(args);
   };
@@ -283,8 +280,9 @@ test("Claude Code: a CLI that refuses `--json` on update|install still gets the 
   // A list without JSON cannot be read as "missing": that would record an install Herdgate did not make.
   const tableOnly = (args: string[]) => args[1] === "list" ? { stdout: "Installed plugins:\n  mattpocock-skills@claude-plugins-official 1.3.1", stderr: "", status: 0 } : { stdout: "", stderr: "", status: 0 };
   const result = syncClaudePlugin({ run: tableOnly });
-  assert.match(result.error ?? "", /prints no JSON for `plugin list`/, "it says what to run by hand instead of installing over the user's plugin");
-  assert.equal(result.action, undefined, "no install action is reported, so nothing is recorded as installed by Herdgate");
+  assert.ok("error" in result, JSON.stringify(result));
+  assert.match(result.error, /prints no JSON for `plugin list`/, "it says what to run by hand instead of installing over the user's plugin");
+  assert.ok(!("action" in result), "no install action is reported, so nothing is recorded as installed by Herdgate");
 });
 
 test("one sync covers every agent found, never overwrites silently, and reports both parts' failures together", async () => {
@@ -302,9 +300,13 @@ test("one sync covers every agent found, never overwrites silently, and reports 
     return args[1] === "list" ? { stdout: "[]", stderr: "", status: 0 } : { stdout: '{"outcome":"ok","pluginId":"x"}', stderr: "", status: 0 };
   };
   const result = await syncAgentSkills({ env, home, lib: lib as never, run: claude } as never);
+  assert.ok(!("skipped" in result), JSON.stringify(result));
   assert.deepEqual(result.agents, ["pi"]);
-  assert.deepEqual(result.installed?.installed, manifest().skills);
-  assert.equal(result.claude?.action, "install");
+  const installed = result.installed;
+  assert.ok(installed && !("error" in installed), JSON.stringify(result));
+  assert.deepEqual(installed.installed, manifest().skills);
+  assert.ok(result.claude && "action" in result.claude, JSON.stringify(result.claude));
+  assert.equal(result.claude.action, "install");
   assert.deepEqual(calls, [["plugin", "list", "--json"], ["plugin", "install", "mattpocock-skills@claude-plugins-official", "-y", "--json"]]);
   assert.equal(readdirSync(join(home, ".agents")).includes(".herdgate-skills.lock"), false, "the sync lock is released");
   assert.equal(JSON.parse(readFileSync(join(home, ".agents", ".herdgate-skills.json"), "utf8")).claudePlugin.id, "mattpocock-skills@claude-plugins-official", "a plugin Herdgate installed is remembered");

@@ -134,7 +134,7 @@ test('revive reopens only crash-lost children, each on its exact transcript', as
   assert.equal(readLog(f.log).filter(c => c.argv[1] === 'start').length, 1);
   await assert.rejects(
     execFile(process.execPath, [spawnCli, 'revive', '--name', 'nope'], { cwd: f.ws, env: f.env }),
-    (error: NodeJS.ErrnoException & { stderr?: string }) => error.code === 1 && /no spawn record for nope/.test(error.stderr ?? ''),
+    (error: Error & { code: number | string; stderr?: string }) => error.code === 1 && /no spawn record for nope/.test(error.stderr ?? ''),
     'an unknown name fails loudly instead of reviving silently nothing');
 });
 

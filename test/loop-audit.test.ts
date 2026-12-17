@@ -16,12 +16,12 @@ const INDEX = join(ROOT, "plugin", "loop", "server", "index.mjs");
 
 // ---- temp git repo ---------------------------------------------------------
 
-function git(args, cwd, env = {}) {
+function git(args: string[], cwd: string, env: Record<string, string> = {}) {
   return spawnSync("git", args, { cwd, encoding: "utf8", env: { ...process.env, ...env } });
 }
 
 /** A throwaway repo with a clean root commit (package.json v1.0.0). */
-function gitRepo(dir) {
+function gitRepo(dir: string) {
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "probe", version: "1.0.0" }, null, 2) + "\n");
   writeFileSync(join(dir, "notes.md"), "hello\n");
@@ -33,7 +33,7 @@ function gitRepo(dir) {
 }
 
 /** Commit AFTER `since` is taken: the window [since, now] must contain it. */
-function commitInWindow(dir, files, message, env = {}) {
+function commitInWindow(dir: string, _files: readonly string[], message: string, env: Record<string, string> = {}) {
   const c = git(["-c", "user.name=t", "-c", "user.email=t@t.t", "commit", "-q", "-m", message], dir, env);
   assert.equal(c.status, 0, c.stderr);
   return git(["rev-parse", "HEAD"], dir).stdout.trim();
@@ -41,7 +41,7 @@ function commitInWindow(dir, files, message, env = {}) {
 
 // ---- harness (same shape as loop-plugin.test.ts) ---------------------------
 
-function stubHerdr(dir, replies) {
+function stubHerdr(dir: string, replies: Record<string, unknown>) {
   const bin = join(dir, `herdr-stub-${Math.random().toString(36).slice(2)}.mjs`);
   const calls = join(dir, "calls.log");
   writeFileSync(bin, `#!/usr/bin/env node
@@ -62,7 +62,7 @@ process.stdin.on("data", (d) => {
   return { bin, calls };
 }
 
-function run(dir, argv, { event, config, state, bin } = {}) {
+function run(dir: string, argv: { cmd: string[]; stubReplies?: Record<string, unknown> }, { event, config, state, bin }: { event?: unknown; config?: unknown; state?: unknown; bin?: string } = {}) {
   const configDir = join(dir, "config");
   const stateDir = join(dir, "state");
   mkdirSync(configDir, { recursive: true });
