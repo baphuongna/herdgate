@@ -91,8 +91,9 @@ try {
   assert.match(await text(page, `${cliRow("claude")} ${T(M2.cliUpdate)}`), /Update available: 2\.1\.351/);
   const title = await page.eval((s) => document.querySelector(s)?.getAttribute("title"), `${cliRow("claude")} ${T(M2.cliUpdateNow)}`);
   assert.equal(title, "Will type: claude update", "the exact static line is shown before the tap");
-  const memory = await page.eval(() => localStorage.getItem("herdview.pref.s9.update.local.claude"));
-  assert.ok(memory && /"at":\d+/.test(memory), `the offer's day is remembered: ${memory}`);
+  const memoryRaw = await page.eval(() => localStorage.getItem("herdview.pref.s9.update.local.claude"));
+  const memory = JSON.parse(JSON.parse(memoryRaw ?? "null") ?? "null");
+  assert.ok(memory && typeof memory.at === "number" && memory.at > 0 && memory.latest === "2.1.351", `the offer's day is remembered: ${memoryRaw}`);
 
   // 3. Not now hides that version only; the pref records it
   await click(page, `${cliRow("claude")} ${T(M2.cliUpdateDismiss)}`);
@@ -109,7 +110,7 @@ try {
 
   // 4. the Update tap: a tab, then the line into the NEW pane with Enter (the offer needs a fresh version, so
   //    the fixture moves on and Check again finds it)
-  await page.eval(() => { const raw = JSON.parse(localStorage.getItem("herdview.pref.s9.update.local.claude")); raw.at = 0; localStorage.setItem("herdview.pref.s9.update.local.claude", JSON.stringify(JSON.stringify(raw))); });
+  await page.eval(() => { const raw = JSON.parse(JSON.parse(localStorage.getItem("herdview.pref.s9.update.local.claude"))); raw.at = 0; localStorage.setItem("herdview.pref.s9.update.local.claude", JSON.stringify(JSON.stringify(raw))); });
   tui.rpcHandler = (method) => {
     if (method === "agent.cli") return VERSIONS;
     if (method === "agent.cliLatest") return { checked: true, latest: LATEST.latest.map((row) => (row.agent === "claude" ? { ...row, latest: "2.1.360" } : row)) };
