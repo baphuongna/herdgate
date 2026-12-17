@@ -81,7 +81,7 @@
   }
 }
 
-/* Kit agent pixel mark (3x3 mirrored grid, twinkles when busy, honours reduced motion). */
+/* Kit agent mark: 3x3 pixel grid for a pane, or the waiting ring in the same box; motion comes from data-motion. */
 .hv-agent-mark {
   display: grid;
   flex: none;
@@ -91,6 +91,11 @@
   place-content: center;
   width: 14px;
   height: 14px;
+}
+.hv-agent-mark.hv-agent-ring {
+  grid-template-columns: none;
+  grid-auto-rows: none;
+  gap: 0;
 }
 .hv-agent-mark i {
   display: block;
