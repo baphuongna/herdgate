@@ -29,6 +29,7 @@ import { Icon, PencilEdit02Icon, File01Icon, CommandLineIcon, MoreHorizontalIcon
 import { useSubagents } from "@/ui/agents/useSubagents";
 import { earlierRow } from "@/ui/chat/earlier-pages";
 import { jumpLabel } from "@/ui/chat/follow-bottom";
+import { useIndicatorMotion } from "@/ui/motion/use-indicator-motion";
 import { shouldFill } from "@/ui/chat/underfilled";
 import { useChatDisplay } from "@/ui/chat/use-chat-display";
 import { ChatFindBar, useChatFind } from "@/ui/chat/ChatFind";
@@ -116,6 +117,7 @@ export function WorkbenchChatView({
   findSignal = 0,
 }: WorkbenchChatViewProps & { findSignal?: number }) {
   const { t } = useT();
+  const motion = useIndicatorMotion();
   const rootRef = useRef<HTMLDivElement | null>(null);
   const chrome = useShellChrome();
   const session = useHost();
@@ -247,7 +249,7 @@ export function WorkbenchChatView({
         <div className="mx-auto flex w-full max-w-[720px] flex-col gap-3.5">
           {transcript.phase === "loading" || transcript.phase === "retrying" ? (
             <div className="flex items-center gap-2 text-(length:--aui-text-12) text-(--aui-muted)">
-              <span className="inline-block h-2 w-2 animate-pulse rounded-full bg-(--aui-muted)" />
+              <span className="hv-pulse inline-block h-2 w-2 rounded-full bg-(--aui-muted)" data-motion={motion} />
               {t("workbench.chatLoading")}
             </div>
           ) : null}
