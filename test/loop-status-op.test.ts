@@ -27,7 +27,7 @@ async function fakeGate(dir: string, extraEnv: Record<string, string | undefined
   const device = { id: "d_c21", name: "c21", scope: "read" };
   const frames: Frame[] = [];
   let conn: WebSocket | null = null;
-  let onHello: (() => void) | null = null;
+  let onHello = null as (() => void) | null;   // set later by the test body
   let helloed = false;
   ws.on("connection", (c) => {
     conn = c;

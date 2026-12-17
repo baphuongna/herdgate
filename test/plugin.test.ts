@@ -199,7 +199,7 @@ test("plugin: a half-written config names the missing key instead of throwing a 
     mkdirSync(join(dir, "config"), { recursive: true });
     const serveChild = async () => {
       const r = await run(process.execPath, [INDEX, "serve"], { env }).catch((e: { stdout: string; stderr: string; code: number }) => e);
-      return { code: r.code ?? 0, stderr: String(r.stderr ?? "") };
+      return { code: "code" in r ? r.code : "status" in r ? (r.status ?? 0) : 0, stderr: String(r.stderr ?? "") };
     };
     writeFileSync(config, "HERDGATE_ROOM_TOKEN=half-config\n");
     const noUrl = await serveChild();

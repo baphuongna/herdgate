@@ -355,8 +355,8 @@ test('Pi receipt from an existing Herdr pane survives a Gate client reconnect wi
     if ('lastActivityAt' in remoteAfterRestart) assert.ok(Number.isFinite(remoteAfterRestart.lastActivityAt));
     // Evidence-v2 passthroughs (spawn 009049b5): same treatment — assert shape,
     // then deep-equal the op's core contract exactly.
-    if ('delivery' in remoteAfterRestart) assert.ok(['delivered', 'stalled', 'unverified'].includes(remoteAfterRestart.delivery));
-    if ('phase' in remoteAfterRestart) assert.ok(['dispatch', 'settled', 'failed_before_dispatch'].includes(remoteAfterRestart.phase));
+    if ('delivery' in remoteAfterRestart) assert.ok(['delivered', 'stalled', 'unverified'].includes(remoteAfterRestart.delivery as string));
+    if ('phase' in remoteAfterRestart) assert.ok(['dispatch', 'settled', 'failed_before_dispatch'].includes(remoteAfterRestart.phase as string));
     const { turns: _t, lastActivityAt: _a, delivery: _d, phase: _p, ...receiptCore } = remoteAfterRestart;
     assert.deepEqual(receiptCore, { op: 'receipt.result', id: first.id, status: 'replied',
       requestEntryId: received.requestEntryId, responseEntryId: replied.responseEntryId,

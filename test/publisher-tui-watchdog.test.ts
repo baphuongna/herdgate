@@ -185,6 +185,7 @@ test("tui watchdog: adopts a live publisher started without a supervisor, then b
     assert.equal(started.pid, worker.pid, "the existing publisher is adopted, not replaced");
     assert.ok(supervisorAliveIn(dir), "the adopter supervisor heartbeats");
 
+    assert.ok(worker.pid, "the worker has a pid");
     process.kill(worker.pid, "SIGKILL"); // now the adopted lineage must be respawned
     const next = await waitFor("adopted publisher respawned", 10_000, () =>
       ctl(script, dir, "status").then((st) => st.state === "connected" && st.pid !== worker.pid ? st : null).catch(() => null));
@@ -204,6 +205,7 @@ test("tui watchdog: a stale lock (dead publisher, no supervisor) heals on start"
     const worker = directWorker(script, dir);
     await waitFor("direct worker connected", 10_000, () =>
       ctl(script, dir, "status").then((st) => st.state === "connected" && st.pid === worker.pid ? st : null).catch(() => null));
+    assert.ok(worker.pid, "the worker has a pid");
     process.kill(worker.pid, "SIGKILL"); // no exit handler → the lock survives as stale
     const stale = await waitFor("lock gone stale", 10_000, () =>
       ctl(script, dir, "status").then((st) => st.state === "stale" ? st : null).catch(() => null));

@@ -230,7 +230,7 @@ test('two copies of one id in a single sweep collapse to the newest, emitted onc
   writeFileSync(file, line({ v: 1, id: other, status: 'replied', sessionId: 's', ts: 1 }), { mode: 0o600 }); // baseline
   const seen: { id: string; ts: number; status: string }[] = [];
   const delay = (ms: number) => new Promise(done => setTimeout(done, ms));
-  const stop = receipts.watchReceipts(baseDir, (e: { id: string; ts?: number; status: string }) => seen.push({ id: e.id, ts: e.ts, status: e.status }), { intervalMs: 150 });
+  const stop = receipts.watchReceipts(baseDir, (e: { id: string; ts: number; status: string }) => seen.push({ id: e.id, ts: e.ts, status: e.status }), { intervalMs: 150 });
   await delay(350);
   assert.equal(seen.length, 0, 'the baseline must not replay');
   // One mailbox write lands two copies of the same id (an event writer and a

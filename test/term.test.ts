@@ -221,7 +221,7 @@ test("publisher: pane-carrying replies are capped (a tab storm must not exceed t
     }
     throw new Error(`no ${op} reply; stderr: ${stderr.slice(0, 400)}`);
   };
-  const sendOp = (payload: Recv) => wss.clients.forEach((c) => c.send(JSON.stringify({ v: 1, t: "frame", device: "d1", payload })));
+  const sendOp = (payload: Record<string, unknown>) => wss.clients.forEach((c) => c.send(JSON.stringify({ v: 1, t: "frame", device: "d1", payload })));
   try {
     await new Promise<void>((res, rej) => {
       const t = setTimeout(() => rej(new Error("publisher did not connect")), 10_000);

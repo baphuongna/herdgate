@@ -52,7 +52,7 @@ test('Herdgate installs and refreshes its Pi skills without npm cache, settings 
     rmSync(installed, { recursive: true });
     invoke(['pi-skills']);
     const markerFile = join(installed, '.herdgate-skills-v1');
-    const folderOf = name => join(installed, name);
+    const folderOf = (name: string) => join(installed, name);
     rmSync(folderOf('herdr-workflow'), { recursive: true });
     writeFileSync(join(folderOf('herdr'), 'notes-from-the-old-release.txt'), 'a file this release no longer ships\n');
     const { createHash } = await import('node:crypto');

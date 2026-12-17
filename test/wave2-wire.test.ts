@@ -227,7 +227,9 @@ test('wave2 ops: sysmon.snapshot, ports.list, receipt.enrich over the device cha
     assert.ok(!('note' in ports), 'pid column present → no note');
     assert.ok(Array.isArray(ports.attributed) && Array.isArray(ports.unattributed));
     if (process.platform === 'linux') { // the gateway socket is owned by THIS process → provably attributed
-      const mine = ports.attributed.find(row => row.port === cloud.port && row.proto === 'tcp');
+      const gateway = cloud;
+      assert.ok(gateway, 'the cloud gateway is up');
+      const mine = ports.attributed.find(row => row.port === gateway.port && row.proto === 'tcp');
       assert.ok(mine, `cloud port ${cloud.port} must be attributed to the live child`);
       assert.equal(mine.ownerKey, 'w2child', 'owner is the spawn child the shell pid descends from');
       assert.equal(typeof mine.pid, 'number');
@@ -246,7 +248,9 @@ test('wave2 ops: sysmon.snapshot, ports.list, receipt.enrich over the device cha
     assert.deepEqual(blindPorts!.attributed, [], 'no shell pids → an owner is never invented');
     assert.match(blindPorts.note!, /no pid field/);
     if (process.platform === 'linux') {
-      assert.ok(blindPorts.unattributed.some(row => row.port === cloud.port),
+      const gateway = cloud;
+    assert.ok(gateway, 'the cloud gateway is up');
+    assert.ok(blindPorts.unattributed.some(row => row.port === gateway.port),
         'the cloud listener stays observable, just unattributed');
     }
     rmSync(noPidMarker);

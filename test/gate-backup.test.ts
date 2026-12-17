@@ -14,9 +14,9 @@ import test from "node:test";
 
 const SCRIPT = join(import.meta.dirname, "..", "scripts", "gate-backup.mjs");
 
-const run = (args, opts = {}) => spawnSync(process.execPath, [SCRIPT, ...args], { encoding: "utf8", timeout: 30_000, ...opts });
+const run = (args: string[], opts: { env?: NodeJS.ProcessEnv } = {}) => spawnSync(process.execPath, [SCRIPT, ...args], { encoding: "utf8", timeout: 30_000, ...opts });
 
-function synthGate(dir, { withOptional = true } = {}) {
+function synthGate(dir: string, { withOptional = true }: { withOptional?: boolean } = {}) {
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, "state.json"), JSON.stringify({ v: 1, rooms: [{ id: "r_test" }] }));
   writeFileSync(join(dir, "ssh_host_ed25519.json"), JSON.stringify({ priv: "MATERIAL" }));
@@ -33,7 +33,7 @@ function synthGate(dir, { withOptional = true } = {}) {
 }
 
 const tmp = () => mkdtempSync(join(tmpdir(), "hg-gbackup-"));
-const mode = (p) => statSync(p).mode & 0o777;
+const mode = (p: string) => statSync(p).mode & 0o777;
 
 test("gate-backup: full archive with manifest, sensitive mode preserved", () => {
   const dir = tmp();

@@ -1,10 +1,11 @@
 export interface JournalEntry {
-  v?: number;
+  /** 1, for every entry the module reads. */
+  v: number;
   id: string;
   status: string;
   reason?: string;
-  ts?: number;
-  sessionId?: string;
+  ts: number;
+  sessionId: string;
   paneId?: string;
   requestEntryId?: string;
   responseEntryId?: string;

@@ -490,7 +490,7 @@ else if (cmd === 'pane' && sub === 'run' && existsSync(${JSON.stringify(join(bas
   const t0 = Date.now();
   await assert.rejects(
     execFile(process.execPath, [spawnCli, 'arm', 'ackkid'], { cwd: ctrl, env: { ...env, HERDGATE_ARM_ACK_TIMEOUT_MS: '300' } }),
-    (error: NodeJS.ErrnoException & { stderr?: string }) => error.code === 1 && /no arm ack/i.test(error.stderr ?? ''),
+    (error: Error & { code: number | string; stderr?: string }) => error.code === 1 && /no arm ack/i.test(error.stderr ?? ''),
     'a missing ack must fail loudly');
   assert.ok(Date.now() - t0 < 5_000, 'the test timeout flag is honored');
 });
