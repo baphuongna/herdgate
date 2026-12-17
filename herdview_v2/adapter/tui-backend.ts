@@ -30,6 +30,8 @@ import { isPushMethod } from "../src/lib/protocol/push.ts";
 import { isPortsMethod } from "../src/lib/protocol/ports.ts";
 import { createPush, type Push } from "./push.ts";
 import { createPorts, paneFacts, type Ports } from "./ports.ts";
+import { isAgentCliMethod } from "../src/lib/protocol/agent-cli.ts";
+import { createAgentCli, type AgentCli } from "./agent-cli.ts";
 import { isReleaseMethod } from "../src/lib/protocol/release.ts";
 import { createReleaseStore, type ReleaseStore } from "./release-records.ts";
 import { isFsMethod } from "../src/lib/protocol/fs.ts";
@@ -98,6 +100,8 @@ export interface TuiBackendOptions {
   push?: Push;
   /** learn-3 ticket 04: the ports adapter (tests inject readers). */
   ports?: Ports;
+  /** learn-4 ticket 06: the agent CLIs on this machine and their registry versions (tests inject a runner and a temp state dir). */
+  agentCli?: AgentCli;
   /** O9-4: trả lời `release.list` / `release.read` (thay được trong test) — đọc kho trên máy này. */
   releases?: ReleaseStore;
   releaseEnv?: NodeJS.ProcessEnv;
@@ -201,6 +205,7 @@ export class TuiBackend implements BackendHandler {
   readonly #quota: Quota;
   readonly #push: Push;
   readonly #ports: Ports;
+  readonly #agentCli: AgentCli;
   readonly #releases: ReleaseStore;
   readonly #milestones: Milestones;
 
@@ -230,6 +235,8 @@ export class TuiBackend implements BackendHandler {
     this.#push = options.push ?? createPush({ env: process.env });
     // learn-3 ticket 04: the listeners of this machine; the pane facts come from Herdr (snapshot + process_info).
     this.#ports = options.ports ?? createPorts({ panes: () => paneFacts((method, params) => this.rpc(method, params)), log: this.#log });
+    // learn-4 ticket 06: the agent CLIs on this machine; no Herdr call, no remote, no updater.
+    this.#agentCli = options.agentCli ?? createAgentCli({ log: this.#log });
     // O9-4: the release-proof store on this machine — the same law: a host-local read, no Herdr call.
     this.#releases = options.releases ?? createReleaseStore({ env: options.releaseEnv, log: this.#log });
     // O9-5: the milestone index. Both sources are host-local (`subagents.milestoneIndex()` and the release
@@ -303,6 +310,8 @@ export class TuiBackend implements BackendHandler {
     if (isPushMethod(method)) return this.#push.call(method, params ?? {});
     // `ports.*` (learn-3 ticket 04): /proc and ss on this machine — not a Herdr method; answered here.
     if (isPortsMethod(method)) return this.#ports.call(method, params ?? {});
+    // `agent.cli` / `agent.cliLatest` (learn-4 ticket 06): this machine's binaries and the registry's versions.
+    if (isAgentCliMethod(method)) return this.#agentCli.call(method, params ?? {});
     // `release.*` (O9-4) cũng không phải method của Herdr: adapter đọc kho bằng chứng trên máy này.
     if (isReleaseMethod(method)) return this.#releases.call(method, params ?? {});
     // `milestone.list` (O9-5) cũng không phải method của Herdr: hai nguồn trên máy này, đọc thẳng — nên
