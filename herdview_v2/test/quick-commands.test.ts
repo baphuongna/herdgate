@@ -1,0 +1,36 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { newId, parseQuickCommands, remove, reorder, upsert } from "../src/lib/protocol/quick-commands.ts";
+import type { QuickCommand } from "../src/lib/protocol/quick-commands.ts";
+
+const command = (id: string): QuickCommand => ({ id, hostId: "host", label: "Test", kind: "terminal-command", text: "npm test", appendEnter: true });
+
+test("stored lists round trip and default Enter", () => {
+  const list = [command("a"), { ...command("b"), kind: "agent-prompt" as const, agent: "pi", appendEnter: false }];
+  assert.deepEqual(parseQuickCommands(JSON.parse(JSON.stringify(list))), list);
+  const { appendEnter: _, ...old } = list[0]!;
+  assert.equal(parseQuickCommands([old])?.[0]?.appendEnter, true);
+});
+
+test("unknown or oversized lists are rejected, not erased", () => {
+  assert.equal(parseQuickCommands({}), null);
+  assert.equal(parseQuickCommands([{}]), null);
+  assert.equal(parseQuickCommands([command("a"), command("a")]), null);
+  assert.equal(parseQuickCommands(Array.from({ length: 25 }, (_, i) => command(String(i)))), null);
+  assert.equal(parseQuickCommands([{ ...command("a"), text: "x".repeat(2001) }]), null);
+  assert.equal(parseQuickCommands([{ ...command("a"), label: "x".repeat(41) }]), null);
+  assert.notEqual(parseQuickCommands([{ ...command("a"), text: "x".repeat(2000), label: "x".repeat(40) }]), null);
+});
+
+test("edits preserve bounds and order without mutating input", () => {
+  const list = [command("a"), command("b"), command("c")];
+  assert.deepEqual(reorder(list, 0, 2).map((x) => x.id), ["b", "c", "a"]);
+  for (const [from, to] of [[-1, 0], [0, 3], [0.5, 1]]) assert.equal(reorder(list, from!, to!), list);
+  assert.deepEqual(list.map((x) => x.id), ["a", "b", "c"]);
+  assert.equal(upsert(list, { ...list[0]!, label: "Other" })[0]?.label, "Other");
+  assert.deepEqual(remove(list, "b").map((x) => x.id), ["a", "c"]);
+  const full = Array.from({ length: 24 }, (_, i) => command(String(i)));
+  assert.equal(upsert(full, command("extra")), full);
+  assert.equal(list.some((x) => x.id === newId(list)), false);
+  assert.equal(newId([command("quick-1")]), "quick-2");
+});
