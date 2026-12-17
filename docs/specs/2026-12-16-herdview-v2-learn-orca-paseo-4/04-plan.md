@@ -107,13 +107,23 @@ service worker must be served from the public origin the phone uses). **Checkpoi
   scroll behaviour; `waiting` counts `reasonFor(...) === "waiting"` literally; `showing = phone ? drawerOpen :
   true`; `.hv-pulse` keyframes in `globals.css`; a `tree` testid group; shots only under
   `~/.cache/hv-learn/shots/learn4-02/`). Building on `openai-codex/gpt-6.1-terra` (window 48 % at 10:30).
+- **S2 CANDIDATE → verified at source → merged** (`ab78027d`): 9 clean commits `ef00daaf`…`4ffcd846`; the
+  parent re-ran its gates in its worktree (typecheck 0, typecheck:test 75, `npm test` 1708/1707/0/1,
+  kit-usage PASSED, shingles 0); 5 conflicts resolved by hand (testids, manifest, `globals.css`, the two
+  chat files' imports); merged-tree gates: `npm test` 1750/1749/0/1, `verify --only` 8 rows pass —
+  [learn-4 ticket 02](../tickets/02-running-indicators.md#built-measured-2026-12-17-round-2--worker-741da2fb-verified-and-merged-by-the-parent).
+  **Round 2 is built; the branch holds N1, target 7, N3, S1, S2, S3.**
 
 ### Round 3 log
 
 - **N3 built** (2026-12-17, the parent; `314c56d9`): [learn-3 ticket 03](../../2026-12-16-herdview-v2-learn-orca-paseo-3/tickets/03-notification-plan.md#built-measured-2026-12-17-round-3--the-parent).
   Presence, the server-side watcher, once per unread, the OS note from `attention.notify`, entry links; suite
   `attention-notify` green; `npm test` 1742/1741/0/1.
-- **S3 next** (phone layers, round 1 = measure). Deploy checkpoint 1 waits for the owner after S3.
+- **S3 built** (`eb949581`): round 1 measured two layers open at once on the phone (the palette and New over
+  the still-open drawer) and nothing half-way after a turn; round 2 is the one layer stack —
+  [learn-4 ticket 03](../tickets/03-phone-layers-one-position.md#built-measured-2026-12-17-round-3--the-parent).
+  **Round 3 is built. Deploy checkpoint 1 (merge → build → restart → a real test push on desktop Firefox and
+  Android from the public origin, then the one real edge of learn-3 ticket 03) waits for the owner's word.**
 
 ## 5. The owner's live checks (the only evidence that counts for these)
 
