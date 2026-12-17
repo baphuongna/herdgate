@@ -1,0 +1,139 @@
+/*
+ * learn-orca-paseo-3 ticket 05 (N5) — the search session's law, apart from React and from the RPC: idle until asked;
+ * pending until the reply lands and landed once; rows keyed by `file:line`, so the same words asked again add only
+ * what is new below the rows already placed, and other words keep a placed row only while it still holds them; a
+ * reply to an ask that was replaced changes nothing; a source that fails is one error row. The source is injected
+ * (the page hands in the one source there is: this machine's session files).
+ */
+import { createSearchSession, type SearchErrorRow, type SearchRow } from "../src/ui/search/search-session.ts";
+import { MAX_SEARCH_HITS, type SearchHit, type SearchReply } from "../src/lib/protocol/transcript-search.ts";
+import { test } from "node:test";
+import assert from "node:assert/strict";
+
+const hit = (file: string, line: number, snippet: string): SearchHit =>
+  ({ file, agent: "pi", pane: { hostId: "local", paneKey: "tui:w1:p1", title: "deploy" }, line, snippet, at: null, entry: null });
+const reply = (hits: readonly SearchHit[], over: Partial<SearchReply> = {}): SearchReply =>
+  ({ hits, files: 3, ms: 12, truncated: false, unopened: 0, roots: ["/sessions"], ...over });
+
+/** A source whose answers the test holds and releases by hand. */
+function heldSource() {
+  const calls: { q: string; limit: number; settle: (outcome: SearchReply | Error) => void }[] = [];
+  const search = (q: string, limit: number): Promise<SearchReply> =>
+    new Promise((resolve, reject) => {
+      calls.push({ q, limit, settle: (outcome) => (outcome instanceof Error ? reject(outcome) : resolve(outcome)) });
+    });
+  return { calls, search };
+}
+const keys = (rows: readonly SearchRow[]) => rows.map((row) => row.key);
+
+test("a new session is idle: no words, no rows, nothing pending, nothing landed", () => {
+  const session = createSearchSession({ search: async () => reply([]) });
+  assert.deepEqual(session.snapshot(), { q: "", rows: [], files: 0, ms: 0, truncated: false, unopened: 0, pending: false, landed: false, errors: [] });
+});
+
+test("an ask is pending until its reply lands: no rows and not landed while it waits, then the reply's hits in its order", async () => {
+  const source = heldSource();
+  const session = createSearchSession({ search: source.search });
+  const asking = session.ask("herdgate usage");
+  const waiting = session.snapshot();
+  assert.deepEqual([waiting.q, waiting.pending, waiting.landed, waiting.rows.length], ["herdgate usage", true, false, 0], "while it waits nothing is landed");
+  source.calls[0]!.settle(reply([hit("/a.jsonl", 3, "run herdgate usage"), hit("/b.jsonl", 9, "herdgate usage --json")], { files: 2, ms: 7, unopened: 4, truncated: true }));
+  await asking;
+  const landed = session.snapshot();
+  assert.deepEqual([landed.pending, landed.landed, landed.files, landed.ms, landed.unopened, landed.truncated], [false, true, 2, 7, 4, true], "the reply's counts are the snapshot's");
+  assert.deepEqual(landed.rows.map((row) => [row.key, row.hit.file, row.hit.line]), [["/a.jsonl:3", "/a.jsonl", 3], ["/b.jsonl:9", "/b.jsonl", 9]], "a row is keyed by file and line");
+});
+
+test("the same words asked again keep every placed row where it was, with its own object, and land only what is new below them", async () => {
+  const source = heldSource();
+  const session = createSearchSession({ search: source.search });
+  const first = session.ask("usage");
+  source.calls[0]!.settle(reply([hit("/a.jsonl", 3, "usage one"), hit("/b.jsonl", 9, "usage two")]));
+  await first;
+  const placed = session.snapshot().rows;
+  const again = session.ask("usage");
+  const whileAsking = session.snapshot();
+  assert.deepEqual([whileAsking.pending, whileAsking.landed, whileAsking.rows.length], [true, true, 2], "once it landed, the list stays up during a second ask of the same words");
+  source.calls[1]!.settle(reply([hit("/b.jsonl", 9, "usage two, again"), hit("/c.jsonl", 1, "usage three")]));
+  await again;
+  const after = session.snapshot();
+  assert.deepEqual(keys(after.rows), ["/a.jsonl:3", "/b.jsonl:9", "/c.jsonl:1"], "the new row lands below the placed ones");
+  assert.equal(after.rows[1]!.hit, placed[1]!.hit, "a placed row is never replaced");
+});
+
+test("other words drop a placed row that no longer holds them and keep one that does, in its place", async () => {
+  const source = heldSource();
+  const session = createSearchSession({ search: source.search });
+  const first = session.ask("usage");
+  source.calls[0]!.settle(reply([hit("/a.jsonl", 3, "run herdgate usage"), hit("/b.jsonl", 9, "usage two")]));
+  await first;
+  const next = session.ask("herdgate");
+  const whileAsking = session.snapshot();
+  assert.deepEqual([whileAsking.q, whileAsking.pending, whileAsking.landed, keys(whileAsking.rows)], ["herdgate", true, false, ["/a.jsonl:3"]], "only the row that still holds the words stays, and it is not landed");
+  source.calls[1]!.settle(reply([hit("/a.jsonl", 3, "run herdgate usage"), hit("/c.jsonl", 1, "herdgate config")]));
+  await next;
+  const after = session.snapshot();
+  assert.deepEqual([keys(after.rows), after.landed], [["/a.jsonl:3", "/c.jsonl:1"], true]);
+});
+
+test("a reply to an ask that was replaced changes nothing", async () => {
+  const source = heldSource();
+  const session = createSearchSession({ search: source.search });
+  const old = session.ask("one thing");
+  const current = session.ask("two things");
+  source.calls[1]!.settle(reply([hit("/b.jsonl", 2, "two things")]));
+  await current;
+  const landed = session.snapshot();
+  source.calls[0]!.settle(reply([hit("/a.jsonl", 1, "one thing")]));
+  await old;
+  const after = session.snapshot();
+  assert.deepEqual([after.q, keys(after.rows), after.pending, after.landed], [landed.q, keys(landed.rows), false, true]);
+});
+
+test("a source that fails is one error row for that ask: nothing stays pending and the rows placed before stay", async () => {
+  const source = heldSource();
+  const session = createSearchSession({ search: source.search });
+  const first = session.ask("usage");
+  source.calls[0]!.settle(reply([hit("/a.jsonl", 3, "usage one")]));
+  await first;
+  const next = session.ask("usage");
+  source.calls[1]!.settle(new Error("not the operator"));
+  await next;
+  const after = session.snapshot();
+  assert.deepEqual([after.pending, after.landed, keys(after.rows), after.errors.length, after.errors[0]!.source], [false, true, ["/a.jsonl:3"], 1, "local"]);
+  assert.match(after.errors[0]!.message, /not the operator/);
+});
+
+test("the words are trimmed and the hit limit is the protocol's unless one is given", async () => {
+  const source = heldSource();
+  const session = createSearchSession({ search: source.search });
+  const asking = session.ask("  usage  ");
+  assert.deepEqual([source.calls[0]!.q, source.calls[0]!.limit], ["usage", MAX_SEARCH_HITS]);
+  source.calls[0]!.settle(reply([]));
+  await asking;
+  assert.equal(session.snapshot().q, "usage");
+  const limited = heldSource();
+  const other = createSearchSession({ search: limited.search, limit: 50 });
+  const last = other.ask("usage");
+  assert.equal(limited.calls[0]!.limit, 50);
+  limited.calls[0]!.settle(reply([]));
+  await last;
+});
+
+test("words of only spaces are not asked: the source is not called and the snapshot does not move", async () => {
+  const source = heldSource();
+  const session = createSearchSession({ search: source.search });
+  await session.ask("   ");
+  assert.deepEqual([source.calls.length, session.snapshot().pending, session.snapshot().q], [0, false, ""]);
+});
+
+test("an error row is a plain object with the source and the message, never the error itself", async () => {
+  const source = heldSource();
+  const session = createSearchSession({ search: source.search });
+  const asking = session.ask("usage");
+  source.calls[0]!.settle(new Error("scope"));
+  await asking;
+  const row: SearchErrorRow = session.snapshot().errors[0]!;
+  assert.deepEqual(Object.keys(row).sort(), ["message", "source"]);
+  assert.equal(row instanceof Error, false);
+});
