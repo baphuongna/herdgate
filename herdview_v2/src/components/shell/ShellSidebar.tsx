@@ -19,6 +19,7 @@ import type { AttentionReason } from "@/lib/client/attention";
 import { AttentionRail } from "@/ui/attention/AttentionRail";
 import { FinishedHeader } from "@/ui/attention/FinishedHeader";
 import { useAttention } from "@/ui/attention/useAttention";
+import { treeCounts, type TreeCounts } from "@/ui/attention/tree-counts";
 import { RowActions } from "@/components/explorer/RowActions";
 import { useOpenPane, useRowActions, useRowFocus } from "@/components/explorer/useExplorerActions";
 import { useExplorerPrefs } from "@/components/explorer/useExplorerPrefs";
@@ -33,7 +34,7 @@ import type { MachineNode, PaneLeaf } from "@/lib/client/explorer-model";
 import { hostLabelOf, hosts, useHosts, useSession, type HostSession } from "@/lib/client/hosts";
 import { notifyError } from "@/lib/client/notify";
 import { usePhone } from "@/lib/client/use-phone";
-import { useT } from "@/lib/i18n";
+import { useT, type Translator } from "@/lib/i18n";
 import type { Terminal, TerminalMeta } from "@/lib/model";
 import {
   Activity01Icon,
@@ -280,22 +281,14 @@ interface MachineBranchProps {
   readonly attention: AttentionSnapshot;
 }
 
-/** "1 working · 2 waiting" for a set of panes; empty when nothing runs or waits. */
-function useStateCounts(leaves: readonly PaneLeaf[]): { text: string; tone: MarkTone } | null {
-  const { t } = useT();
-  let running = 0;
-  let waiting = 0;
-  for (const leaf of leaves) {
-    const tone = paneToneOf(leaf.state, leaf.waiting);
-    if (tone === "running") running++;
-    else if (tone === "waiting") waiting++;
-  }
+/** "1 working · 2 waiting" from the store's count of waits and the panes' own runs; null when neither. */
+function countsOf(t: Translator["t"], n: TreeCounts): { text: string; tone: MarkTone } | null {
   const parts = [
-    ...(running > 0 ? [t("shell.countRunning", { n: running })] : []),
-    ...(waiting > 0 ? [t("shell.countWaiting", { n: waiting })] : []),
+    ...(n.running > 0 ? [t("shell.countRunning", { n: n.running })] : []),
+    ...(n.waiting > 0 ? [t("shell.countWaiting", { n: n.waiting })] : []),
   ];
   if (parts.length === 0) return null;
-  return { text: parts.join(" · "), tone: waiting > 0 ? "waiting" : "running" };
+  return { text: parts.join(" · "), tone: n.waiting > 0 ? "waiting" : "running" };
 }
 
 function MachineBranch(props: MachineBranchProps) {
@@ -308,7 +301,7 @@ function MachineBranch(props: MachineBranchProps) {
   const offlineAge = offline ? compactAge(node.lastSeenAt, now) : null;
   const height = phone ? "min-h-11" : "min-h-7";
   const allPanes = useMemo(() => [...node.spaces.flatMap((space) => space.panes), ...node.terminals], [node]);
-  const counts = useStateCounts(allPanes);
+  const counts = host ? countsOf(t, treeCounts(props.attention, host.id, allPanes)) : null;
 
   if (offline || !host) {
     return (
@@ -419,6 +412,8 @@ function MachineChildren(props: MachineBranchProps & { host: HostSession }) {
             <SpaceHeader
               label={space.label}
               panes={space.panes}
+              hostId={host.id}
+              attention={props.attention}
               open={spaceOpen}
               phone={phone}
               onToggle={() => onToggle(spaceId)}
@@ -448,16 +443,18 @@ function MachineChildren(props: MachineBranchProps & { host: HostSession }) {
   );
 }
 
-function SpaceHeader({ label, panes, open, phone, onToggle, onRowMenu }: {
+function SpaceHeader({ label, panes, hostId, attention, open, phone, onToggle, onRowMenu }: {
   label: string;
   panes: readonly PaneLeaf[];
+  hostId: string;
+  attention: AttentionSnapshot;
   open: boolean;
   phone: boolean;
   onToggle: () => void;
   onRowMenu: () => void;
 }) {
   const { t } = useT();
-  const counts = useStateCounts(panes);
+  const counts = countsOf(t, treeCounts(attention, hostId, panes));
   return (
     <div
       onContextMenu={(event) => { event.preventDefault(); onRowMenu(); }}
