@@ -113,7 +113,6 @@ export function useAgentCli(host: HostSession): AgentCliView {
       }
       setLatest(answered ?? {});
       const decided = offersFor({ versions: reply.versions, memory: before, answered, due, now });
-      for (const offer of decided.offers) writeMemory(host.id, offer.agent, remember(before[offer.agent] ?? parseMemory(undefined), offer.latest, now));
       for (const row of decided.remember) writeMemory(host.id, row.agent, remember(before[row.agent] ?? parseMemory(undefined), row.latest, now));
       setOffers(decided.offers);
     } catch (failure) {
@@ -153,8 +152,8 @@ export interface OfferInputs {
 /**
  * What this read offers, and which agents' day it uses. A failed or malformed registry answer offers nothing (a
  * cached version never revives an offer by itself); an actual offer always uses that agent's day, even when the
- * version came from the adapter's cache; an answered check with nothing to offer uses the day too. Dismissals are
- * carried through `remember`, which never drops them.
+ * version came from the adapter's cache or from the prior latest when no read was due; an answered check with
+ * nothing to offer uses the day too. Dismissals are carried through `remember`, which never drops them.
  */
 export function offersFor({ versions, memory, answered, due, now }: OfferInputs): {
   offers: AgentCliOffer[];
@@ -170,6 +169,8 @@ export function offersFor({ versions, memory, answered, due, now }: OfferInputs)
     const candidate = due ? fromRegistry?.latest ?? null : prior.latest;
     if (line !== null && shouldOffer({ installed: row.installed, latest: candidate, memory: prior, now })) {
       offers.push({ agent: row.agent, installed: row.installed as string, latest: candidate as string, line });
+      // Each actual offer uses that agent's day, including one served from the cached prior latest.
+      remember.push({ agent: row.agent, latest: candidate });
       continue;
     }
     if (due && fromRegistry !== undefined && (fromRegistry.lastAttemptAt > 0 || fromRegistry.latest !== null)) {
