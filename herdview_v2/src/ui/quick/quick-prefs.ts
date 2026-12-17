@@ -9,11 +9,19 @@ export function quickListPrefKey(hostId: string): string {
 }
 
 /** Decode one machine's stored list; a broken string scores as "no list", never as another host's rows. */
+/** The stored list as JSON, or null when the string is not JSON. */
+function decode(raw: string): { value: unknown } | null {
+  try {
+    return { value: JSON.parse(raw) };
+  } catch {
+    return null;
+  }
+}
+
+/** Decode one machine's stored list; a broken string scores as "no list", never as another host's rows. */
 export function quickCommandsFromRaw(raw: string, hostId: string): QuickCommand[] {
-  if (!raw) return [];
-  let value: unknown;
-  try { value = JSON.parse(raw); } catch { return []; }
-  const list = parseQuickCommands(value);
+  const decoded = raw ? decode(raw) : null;
+  const list = decoded ? parseQuickCommands(decoded.value) : null;
   if (!list) return [];
   return list.filter((entry) => entry.hostId === hostId);
 }

@@ -1,5 +1,5 @@
-import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
+import assert from "node:assert/strict";
 import { clearPref, getPref } from "../src/lib/client/prefs.ts";
 import type { QuickCommand } from "../src/lib/protocol/quick-commands.ts";
 import {
