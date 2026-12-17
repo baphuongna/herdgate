@@ -130,6 +130,10 @@ function QuickDraftForm({ draft, saved, onChange, onCancel, onSave }: QuickDraft
   const [attempted, setAttempted] = useState(false);
   const problem = quickDraftProblem(draft, saved);
   const reason = attempted && problem ? t(PROBLEM_KEY[problem]) : undefined;
+  // Each reason is said once, beside what holds the row back: under the text, under the agent, or alone for a full list.
+  const textReason = problem === "blank-text" || problem === "text-too-long" ? reason : undefined;
+  const agentReason = problem === "unknown-agent" ? reason : undefined;
+  const listReason = problem === "list-full" ? reason : undefined;
   const patch = (change: Partial<QuickCommand>): void => onChange({ ...draft, ...change });
   const submit = (event: FormEvent): void => {
     event.preventDefault();
@@ -151,7 +155,7 @@ function QuickDraftForm({ draft, saved, onChange, onCancel, onSave }: QuickDraft
         />
       </div>
       <TextField label={t("quick.label")} size="sm" value={draft.label} maxLength={QUICK_LABEL_LIMIT} data-testid={TESTID.keybar.quickLabel} onChange={(event) => patch({ label: event.target.value })} />
-      <TextArea label={t("quick.text")} minRows={2} value={draft.text} maxLength={QUICK_TEXT_LIMIT} data-testid={TESTID.keybar.quickText} error={reason} onChange={(event) => patch({ text: event.target.value })} />
+      <TextArea label={t("quick.text")} minRows={2} value={draft.text} maxLength={QUICK_TEXT_LIMIT} data-testid={TESTID.keybar.quickText} error={textReason} onChange={(event) => patch({ text: event.target.value })} />
       {draft.kind === "agent-prompt" ? (
         <div data-testid={TESTID.keybar.quickAgent}>
           <Select
@@ -159,15 +163,16 @@ function QuickDraftForm({ draft, saved, onChange, onCancel, onSave }: QuickDraft
             size="sm"
             options={QUICK_AGENTS.map((agent) => ({ value: agent, label: agent }))}
             value={draft.agent ?? null}
+            error={agentReason}
             onChange={(agent) => patch({ agent })}
           />
         </div>
       ) : (
         <Checkbox label={t("quick.enter")} checked={draft.appendEnter} data-testid={TESTID.keybar.quickEnter} onChange={(event) => patch({ appendEnter: event.target.checked })} />
       )}
-      {reason && (
+      {listReason && (
         <p role="alert" className="m-0 text-(length:--aui-text-12) text-(--aui-danger)">
-          {reason}
+          {listReason}
         </p>
       )}
       <div className="justify-end flex gap-2">

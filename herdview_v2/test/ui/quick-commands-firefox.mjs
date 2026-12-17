@@ -3,7 +3,10 @@
 // mount or on expanding; a tap on a saved shell command sends one pane.send_input with Enter, or without it when
 // the row says so; an agent prompt opens a tab, starts the agent in it and sends one agent.prompt only once the
 // pane says it takes input; a row that may not run says why under the key bar, where it stays with the chips
-// collapsed, until it is dismissed. A command is added through the edit sheet. Shots go to learn4-05/.
+// collapsed, until it is dismissed. The edit sheet adds (a blank row is refused and says why), renames, moves
+// and deletes rows, and sends nothing; the same row and sheet are read in Vietnamese. On the phone the row has
+// its own line under the scrolling key strip: inside it, the Quick chip sat past the keys, off a 390 screen.
+// Shots go to learn4-05/.
 //   FIREFOX_BIN=... node test/ui/quick-commands-firefox.mjs
 import { mkdirSync, writeFileSync } from "node:fs";
 import assert from "node:assert/strict";
@@ -170,6 +173,11 @@ try {
       Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), "value").set.call(el, text);
       el.dispatchEvent(new Event("input", { bubbles: true }));
     }, id, value);
+    // a reason is said once, by the field it describes: the field's aria-describedby points at it
+    const reasonUnder = (selector, want, label) => p.until((sel, text) => {
+      const ids = (document.querySelector(sel)?.getAttribute("aria-describedby") ?? "").split(/\s+/);
+      return ids.some((part) => document.getElementById(part)?.textContent.includes(text));
+    }, label, 8000, selector, want);
     const rowButton = (name, control) => p.eval((label, rowId, controlId) => {
       const row = [...document.querySelectorAll(`[data-testid="${rowId}"]`)].find((el) => el.textContent.trim() === label).closest("li");
       row.querySelector(`[data-testid="${controlId}"]`).click();
@@ -181,11 +189,15 @@ try {
     // a blank row is not saved, and the form says why
     await p.click(byTestId(K.quickAdd));
     await p.click(byTestId(K.quickSave));
-    await p.until(() => document.querySelector('[data-testid="keybar-quick-sheet"] [role="alert"]')?.textContent.includes("Enter a command or a prompt"), "the blank reason", 8000);
-    // an agent prompt for pi
+    await reasonUnder(`[data-testid="${K.quickText}"]`, "Enter a command or a prompt", "the blank reason");
+    // an agent prompt with no agent is held by the agent field, not the text
     await p.textClick("Agent prompt", '[data-testid="keybar-quick-kind"] [role="radio"]');
-    await setValue(K.quickLabel, "ship");
     await setValue(K.quickText, "git push");
+    await p.click(byTestId(K.quickSave));
+    await reasonUnder(`[data-testid="${K.quickAgent}"] [role="combobox"]`, "Pick an agent from the list", "the agent reason");
+    assert.equal(await p.eval(() => document.querySelectorAll('[data-testid="keybar-quick-sheet"] [role="alert"]').length), 0, `${device}: no second copy of a reason`);
+    // the agent named, the reason goes; a label finishes the row
+    await setValue(K.quickLabel, "ship");
     await p.click('[data-testid="keybar-quick-agent"] [role="combobox"]');
     await p.textClick("pi", '[role="option"]');
     await hold(300);
@@ -213,6 +225,23 @@ try {
     assert.equal(sent.length, before, `${device}: editing sends nothing`);
     if (!(await expanded())) await p.click(byTestId(K.quick));
     await p.until((names) => JSON.stringify([...document.querySelectorAll('[data-testid="keybar-quick-chip"]')].map((el) => el.textContent.trim())) === JSON.stringify(names), "the chips follow the edit", 8000, ["tests", "status", "deploy", "review"]);
+
+    // (h) the same row and sheet in Vietnamese, on screen
+    await p.eval(() => { localStorage.setItem("herdview.pref.s8.lang", JSON.stringify("vi")); });
+    await p.navigate(url);
+    await p.eval(() => { document.documentElement.dataset.theme = "dark"; });
+    await p.until((chipId) => document.querySelector(`[data-testid="${chipId}"]`)?.textContent.includes("Nhanh"), "the Quick chip in Vietnamese", 15000, K.quick);
+    if (!(await expanded())) await p.click(byTestId(K.quick));
+    await p.textClick("Sửa lệnh nhanh", "button");
+    await p.until(() => document.querySelector('[data-testid="keybar-quick-sheet"]')?.textContent.includes("Sửa lệnh nhanh"), "the sheet in Vietnamese", 8000);
+    await p.textClick("Thêm lệnh", "button");
+    await p.textClick("Lưu", "button");
+    await reasonUnder(`[data-testid="${K.quickText}"]`, "Hãy nhập một lệnh hoặc lời nhắn", "the blank reason in Vietnamese");
+    await hold(600); // the kit's reason and buttons blur in over a quarter second
+    if (device === "phone") writeFileSync(`${SHOTS}/quick-${device}-vi.png`, await p.screenshot());
+    await p.textClick("Huỷ", "button");
+    await p.textClick("Đóng", "button");
+    await p.until(() => !document.querySelector('[data-testid="keybar-quick-sheet"]'), "the sheet closed in Vietnamese", 8000);
     } catch (error) {
       // what the page said when it failed, for the log
       writeFileSync(`${SHOTS}/FAIL-${device}.png`, await p.screenshot());
