@@ -100,12 +100,13 @@ function StateWord({ tone, sinceMs, now }: { tone: MarkTone; sinceMs: number | u
 interface NeedsYouProps {
   readonly waiting: readonly BoardEntry[];
   readonly now: number;
+  readonly showing: boolean;
   readonly onOpenPane: (host: HostSession, paneKey: string) => void;
   readonly onOpenAgents: () => void;
 }
 
 /** Ticket 16: only drawn while an agent waits; the footer's Needs-you button reaches the view otherwise. */
-function NeedsYouSection({ waiting, now, onOpenPane, onOpenAgents }: NeedsYouProps) {
+function NeedsYouSection({ waiting, now, showing, onOpenPane, onOpenAgents }: NeedsYouProps) {
   const { t } = useT();
   const phone = usePhone();
   if (waiting.length === 0) return null;
@@ -137,7 +138,7 @@ function NeedsYouSection({ waiting, now, onOpenPane, onOpenAgents }: NeedsYouPro
             className={`flex ${phone ? "min-h-13" : "min-h-9"} w-full flex-col justify-center gap-0.5 rounded-(--aui-radius-sm) px-2 py-1 text-left transition-colors hover:bg-(--aui-subtle)`}
           >
             <span className="flex w-full items-center gap-2 text-(length:--aui-text-13)">
-              <AgentMark tone="waiting" seed={entry.row.agent ?? entry.row.title} />
+              <AgentMark tone="waiting" seed={entry.row.agent ?? entry.row.title} showing={showing} />
               <span className="min-w-0 flex-1 truncate">
                 <span className="font-medium text-(--aui-ink)">{entry.row.title}</span>
                 <span className="text-(--aui-muted)">{` · ${hostName}`}</span>
@@ -179,6 +180,8 @@ interface PaneRowProps {
   /** learn-07: the pane's attention reason and whether its machine or space is muted. */
   readonly reason: AttentionReason | null;
   readonly muted: boolean;
+  /** learn-04: false for a phone drawer that is closed (the mark holds instead of twinkling unseen). */
+  readonly showing: boolean;
 }
 
 /** A team member's second line: its last turn's label as code parsed it, then its task and what it waits on. */
@@ -193,7 +196,7 @@ function MemberSub({ member }: { readonly member: TeamMember }) {
   );
 }
 
-function PaneTreeRow({ rowId, leaf, host, space, lone, paneIndex, active, sinceMs, now, phone, indent, branchOf, onOpenPane, onRowMenu, reason, muted, member = null }: PaneRowProps) {
+function PaneTreeRow({ rowId, leaf, host, space, lone, paneIndex, active, sinceMs, now, phone, indent, branchOf, onOpenPane, onRowMenu, reason, muted, showing, member = null }: PaneRowProps) {
   const { t } = useT();
   const state = host.getState();
   const terminal = state.terminals.find((item) => item.key === leaf.key);
@@ -229,7 +232,7 @@ function PaneTreeRow({ rowId, leaf, host, space, lone, paneIndex, active, sinceM
         onClick={() => onOpenPane(host, leaf.key)}
         className={`flex min-w-0 flex-1 items-center gap-2 ${pad} py-1 text-left`}
       >
-        <AgentMark tone={tone} seed={entry?.program ?? (leaf.state ? leaf.label : null)} />
+        <AgentMark tone={tone} seed={entry?.program ?? (leaf.state ? leaf.label : null)} showing={showing} />
         <AttentionRail finished={reason === "finished"} muted={muted} />
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="flex min-w-0 items-center gap-2">
@@ -279,6 +282,7 @@ interface MachineBranchProps {
   readonly onRowMenu: (rowId: string) => void;
   readonly filterQuery: string;
   readonly attention: AttentionSnapshot;
+  readonly showing: boolean;
 }
 
 /** "1 working · 2 waiting" from the store's count of waits and the panes' own runs; null when neither. */
@@ -390,6 +394,7 @@ function MachineChildren(props: MachineBranchProps & { host: HostSession }) {
         onRowMenu={onRowMenu}
         reason={reasonFor(props.attention, host.id, leaf.key)}
         muted={pane ? isMuted(props.attention, pane) : false}
+        showing={props.showing}
         member={members.get(leaf.key) ?? null}
       />
     );
@@ -489,7 +494,7 @@ function SpaceHeader({ label, panes, hostId, attention, open, phone, onToggle, o
   );
 }
 
-export function ShellSidebarContent({ onNavigate }: { readonly onNavigate?: () => void }) {
+export function ShellSidebarContent({ onNavigate, showing = true }: { readonly onNavigate?: () => void; readonly showing?: boolean }) {
   const { t } = useT();
   const router = useRouter();
   const phone = usePhone();
@@ -541,7 +546,7 @@ export function ShellSidebarContent({ onNavigate }: { readonly onNavigate?: () =
   return (
     <div data-testid={TESTID.explorer.panel} className="flex flex-col gap-1">
       <div data-testid={TESTID.shell.sidebar} className="flex flex-col gap-1">
-        {!emptyFleet ? <NeedsYouSection waiting={waiting} now={now} onOpenPane={openPane} onOpenAgents={openAgents} /> : null}
+        {!emptyFleet ? <NeedsYouSection waiting={waiting} now={now} showing={showing} onOpenPane={openPane} onOpenAgents={openAgents} /> : null}
         {!emptyFleet ? <FinishedHeader count={finishedCount(attention)} onOpenAgents={openAgents} /> : null}
         <section className="flex flex-col gap-0.5" aria-label={t("view.machines")}>
           <div className="flex items-center justify-between gap-1">
@@ -611,6 +616,7 @@ export function ShellSidebarContent({ onNavigate }: { readonly onNavigate?: () =
                     onRowMenu={rows.openFor}
                     filterQuery={filterQuery}
                     attention={attention}
+                    showing={showing}
                   />
                 ))}
               </div>
@@ -660,7 +666,7 @@ export function ShellSidebarContent({ onNavigate }: { readonly onNavigate?: () =
 }
 
 /** Sidebar footer matching sketch A: Activity (/activity) on the left, Settings icon on the right. */
-export function ShellSidebarFooter({ onNavigate }: { readonly onNavigate?: () => void }) {
+export function ShellSidebarFooter({ onNavigate, showing = true }: { readonly onNavigate?: () => void; readonly showing?: boolean }) {
   const { t } = useT();
   const router = useRouter();
   const current = viewPathOf(usePathname());
@@ -730,7 +736,7 @@ export function ShellSidebarFooter({ onNavigate }: { readonly onNavigate?: () =>
             current === "/needs-you" ? "bg-(--aui-subtle)" : "hover:bg-(--aui-subtle)"
           }`}
         >
-          <AgentMark tone={waiting > 0 ? "waiting" : "idle"} />
+          <AgentMark tone={waiting > 0 ? "waiting" : "idle"} showing={showing} />
           <span className={`text-(length:--aui-text-11) font-semibold tabular-nums ${waiting > 0 ? "text-(--aui-warning)" : "text-(--aui-muted)"}`}>{waiting}</span>
         </button>
         <button
