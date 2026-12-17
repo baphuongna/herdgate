@@ -81,9 +81,10 @@ export type QuickRunResult =
 type Failure = Extract<QuickRunResult, { ok: false }>;
 type Ready = { terminal: Terminal };
 
-/** What a row sends: its text as typed, without the newlines at its end, the way the composer's own line goes. */
+/** What a row sends: its text as typed, without the line end at its end, the way the composer's own line goes. A
+ *  carriage return is an Enter key to a terminal, so it goes with the newlines, whoever stored it. */
 function sentText(command: QuickCommand): string {
-  return command.text.replace(/\n+$/, "");
+  return command.text.replace(/[\r\n]+$/, "");
 }
 
 /** The text a person can read out of whatever a call threw. */

@@ -178,19 +178,49 @@ test("aborting while waiting types nothing, also when the pane says ready later"
   const host = new FakeHost();
   const controller = new AbortController();
   const running = runQuickCommand(host, prompt, fresh(prompt), controller.signal);
+  let outcome: unknown;
+  const ended = running.then((result) => { outcome = result; return result; });
   await settle();
   controller.abort();
-  // no event helps: the abort alone must end the wait
-  assert.deepEqual(await running, { ok: false, reason: "aborted" });
+  await settle(); // one macrotask, no tick and no emit: the abort alone has had every chance to end the wait
+  // an assertion, not a hang, when the abort is not heard
+  assert.deepEqual(outcome, { ok: false, reason: "aborted" });
+  assert.deepEqual(await ended, { ok: false, reason: "aborted" });
   host.ready("tui:p9", "pi");
   host.emit();
   t.mock.timers.tick(QUICK_READY_MS);
   await settle();
-  assert.equal(host.sent.length, 0);
-  assert.equal(host.listenerCount, 0);
+  assert.deepEqual([host.sent.length, host.listenerCount], [0, 0]);
   host.seal();
   t.mock.timers.tick(30_000);
   await settle();
+});
+
+test("a row whose text ends with a carriage return does not press Enter with it", async () => {
+  for (const text of ["echo hi\r\n", "echo hi\r"]) {
+    const host = new FakeHost();
+    const command: QuickCommand = { ...shell, text, appendEnter: false };
+    assert.deepEqual(await runQuickCommand(host, command, fresh(command)), { ok: true, key: "tui:p1" }, JSON.stringify(text));
+    assert.deepEqual(host.sent, [{ key: "tui:p1", text: "echo hi", options: { submit: false } }], JSON.stringify(text));
+  }
+});
+
+test("a refresh still in flight when the wait ends is dropped: nothing reads the host after the attempt ended", async (t: TestContext) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "setInterval"] });
+  const host = new FakeHost();
+  host.holdRefresh(); // the bridge answers the first look's refresh only when the test says so
+  const running = runQuickCommand(host, prompt, fresh(prompt));
+  await settle();
+  assert.equal(host.refreshCalls, 1);
+  host.ready("tui:p9", "pi");
+  host.emit(); // the pane says it takes input while that refresh is still out
+  assert.deepEqual(await running, { ok: true, key: "tui:p9" });
+  assert.equal(host.sent.length, 1);
+  host.seal();
+  host.releaseRefresh(); // the late answer
+  await settle();
+  await settle();
+  assert.deepEqual([host.lateReads, host.listenerCount], [0, 0]);
 });
 
 test("a pane that stops being ready on the very event that said ready is not sent to", async (t: TestContext) => {

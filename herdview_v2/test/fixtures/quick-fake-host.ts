@@ -29,7 +29,9 @@ export class FakeHost implements QuickRunHost {
   kind: "local" | "cloud" = "local";
   status = "online";
   scope = "act";
-  canAct = true;
+  #canAct = true;
+  get canAct(): boolean { this.#check(); return this.#canAct; }
+  set canAct(value: boolean) { this.#canAct = value; }
   selected: string | null = "tui:p1";
   terminals: Terminal[] = [current];
   metas: Record<string, TerminalMeta> = {};
@@ -41,8 +43,11 @@ export class FakeHost implements QuickRunHost {
   startError: Error | null = null;
   sendError: Error | null = null;
   refreshCalls = 0;
+  /** Reads attempted after `seal()`: a runner that touches its host after the attempt ended leaves a count here. */
+  lateReads = 0;
   /** The real session tells its listeners after every refresh, each with a new state object. */
   refreshNotifies = false;
+  #held: (() => void) | null = null;
   #sealed = false;
   #listeners: (() => void)[] = [];
   #next = 9;
@@ -50,7 +55,17 @@ export class FakeHost implements QuickRunHost {
   /** From now on every read throws, so a runner that still polls its host after the attempt ended fails the test. */
   seal(): void { this.#sealed = true; }
   #check(): void {
-    if (this.#sealed) throw new Error("the runner read the host after the attempt ended");
+    if (this.#sealed) {
+      this.lateReads += 1;
+      throw new Error("the runner read the host after the attempt ended");
+    }
+  }
+  /** From now on every refresh answers only when `releaseRefresh()` says so: a bridge that is slow. */
+  holdRefresh(): void { this.#held = () => {}; }
+  releaseRefresh(): void {
+    const release = this.#held;
+    this.#held = null;
+    release?.();
   }
   get state(): QuickRunHost["state"] {
     this.#check();
@@ -76,7 +91,10 @@ export class FakeHost implements QuickRunHost {
   async refresh(): Promise<void> {
     this.#check();
     this.refreshCalls += 1;
+    // Bounded: a wait that feeds itself refreshes fails the next count, not on a hang (15 s of looks is 15).
+    if (this.refreshCalls > 200) throw new Error(`a wait asked for ${this.refreshCalls} refreshes`);
     // Bounded, so a runner that answers every notification with another refresh fails on the count, not on a hang.
+    if (this.#held) await new Promise<void>((done) => { this.#held = done; });
     if (this.refreshNotifies && this.refreshCalls <= 50) {
       await Promise.resolve();
       this.#listeners.slice().forEach((listener) => listener());

@@ -29,8 +29,9 @@ export function parseQuickCommands(raw: unknown): QuickCommand[] | null {
         (row.appendEnter !== undefined && typeof row.appendEnter !== "boolean") ||
         (row.agent !== undefined && typeof row.agent !== "string")) return null;
     ids.add(row.id);
-    // A prompt never sends Enter, whoever stored it with one (an older version); a shell command keeps what it says.
-    result.push({ id: row.id, hostId: row.hostId, label: row.label, text: row.text,
+    // Line ends stored another way (CRLF, a lone CR) are read as LF, the way a text area holds them. A prompt
+    // never sends Enter, whoever stored it with one (an older version); a shell command keeps what it says.
+    result.push({ id: row.id, hostId: row.hostId, label: row.label, text: row.text.replace(/\r\n?/g, "\n"),
       kind: row.kind, appendEnter: row.kind === "agent-prompt" ? false : (row.appendEnter ?? true),
       ...(row.agent !== undefined ? { agent: row.agent } : {}) });
   }

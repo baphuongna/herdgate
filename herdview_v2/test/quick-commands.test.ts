@@ -20,6 +20,11 @@ test("a prompt is read without Enter, whoever stored it with one; a shell comman
   assert.equal(parseQuickCommands([{ ...command("d"), appendEnter: false }])?.[0]?.appendEnter, false);
 });
 
+test("line ends stored another way (CRLF, a lone CR) are read as LF", () => {
+  const [row] = parseQuickCommands([{ ...command("e"), text: "echo a\r\nb\rc\n" }])!;
+  assert.equal(row.text, "echo a\nb\nc\n");
+});
+
 test("unknown or oversized lists are rejected, not erased", () => {
   assert.equal(parseQuickCommands({}), null);
   assert.equal(parseQuickCommands([{}]), null);
