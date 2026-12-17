@@ -81,9 +81,14 @@ export function usePush({ session, onOpenPaneAt }: { session: HostSession; onOpe
     // One sync at a time. A flag, not the promise: an async body that never awaits would clear the slot before
     // the assignment filled it (measured in Firefox: the second click never ran).
     let inFlight = false;
+    // Coalesce changes during an async registration read. The last tap must take effect even
+    // when the browser is still answering the previous one.
+    let pending = false;
     const run = async (): Promise<void> => {
-      if (inFlight) return;
+      if (cancelled) return;
+      if (inFlight) { pending = true; return; }
       inFlight = true;
+      pending = false;
       const enabled = pushEnabled();
       const permission = readPermission();
       try {
@@ -93,7 +98,7 @@ export function usePush({ session, onOpenPaneAt }: { session: HostSession; onOpe
           return;
         }
         const registration = await container.ready;
-        if (cancelled) return;
+        if (cancelled || pending) return;
         const { state } = await syncPush({
           rpc: (backend, method, params) => session.rpc(backend, method, params),
           registration,
@@ -102,9 +107,9 @@ export function usePush({ session, onOpenPaneAt }: { session: HostSession; onOpe
           device: deviceWords(),
           lang: document.documentElement.lang || "en",
         });
-        if (!cancelled) setStatus({ supported, state, permission, device: deviceWords(), error: null });
+        if (!cancelled && !pending) setStatus({ supported, state, permission, device: deviceWords(), error: null });
       } catch (error) {
-        if (cancelled) return;
+        if (cancelled || pending) return;
         setStatus({
           supported,
           state: pushState({ supported, enabled, permission, subscribed: false }),
@@ -114,6 +119,7 @@ export function usePush({ session, onOpenPaneAt }: { session: HostSession; onOpe
         });
       } finally {
         inFlight = false;
+        if (pending && !cancelled) void run();
       }
     };
     const sync = (): void => { void run(); };

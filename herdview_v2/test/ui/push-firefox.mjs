@@ -60,13 +60,28 @@ try {
     assert.equal(pushCalls().length, 0, "an off push makes no RPC at all");
     writeFileSync(join(SHOTS, "push-off-1440-dark.png"), await page.screenshot());
 
-    // ---- B. on: the browser has not been asked, so the word says so and the page does not ask
+    // ---- B. Turn on while an earlier Off sync is still reading the browser subscription.
+    await page.eval(async () => {
+      const container = navigator.serviceWorker;
+      const manager = (await container.ready).pushManager;
+      manager.getSubscription = () => new Promise((resolve) => {
+        window.releaseOffRead = () => {
+          delete manager.getSubscription;
+          resolve(null);
+        };
+      });
+      const message = { data: { type: "hv-push-resubscribe" } };
+      container.dispatchEvent(new MessageEvent("message", message));
+    });
+    await page.until(() => !!window.releaseOffRead, "the Off read started", 8000);
     await clickSwitch(page, S.push);
+    assert.equal(await page.eval(() => localStorage.getItem("herdview.pref.s12.push.enabled")), "true", "the tap persisted while the read was pending");
+    await page.eval(() => { window.releaseOffRead(); });
     await page.until((selector) => document.querySelector(selector)?.textContent?.trim() === "Allow notifications first", "the needs-permission word", 8000, id(S.pushStatus));
     assert.equal(await page.eval(() => Notification.permission), "default", "the page never asked the browser by itself");
     assert.equal(pushCalls().length, 0, "nothing is subscribed before the permission");
     // The status badge sits beside the buttons in one row: the badge's parent is that row.
-  const askVisible = await page.eval((s) => [...(document.querySelector(s)?.parentElement?.querySelectorAll("button") ?? [])].some((button) => /Allow notifications/.test(button.textContent ?? "") && button.getClientRects().length > 0), id(S.pushStatus));
+    const askVisible = await page.eval((s) => [...(document.querySelector(s)?.parentElement?.querySelectorAll("button") ?? [])].some((button) => /Allow notifications/.test(button.textContent ?? "") && button.getClientRects().length > 0), id(S.pushStatus));
     assert.equal(askVisible, true, "the permission button is offered");
     writeFileSync(join(SHOTS, "push-needs-permission-1440-dark.png"), await page.screenshot());
     await clickSwitch(page, S.push);
