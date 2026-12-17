@@ -6,7 +6,7 @@
  * mounted once per open by the composer; the draft is made at the tap from the row as it is then, is never rebuilt
  * from the live list, and the list changing under it only meets it at Save.
  */
-import { useMemo, useState, type FormEvent, useEffect, useRef } from "react";
+import { useMemo, useState, type FormEvent } from "react";
 import { Button } from "@tavrix/components/button";
 import { Checkbox } from "@tavrix/components/checkbox";
 import { Dialog } from "@tavrix/components/dialog";
@@ -58,14 +58,8 @@ export function QuickEditSheet({ host, onClose }: QuickEditSheetProps) {
   // screen): held for the sheet's whole life, so no row of this sheet is ever read from or written to another
   // machine's list, where it would be dropped as a stranger's row.
   const [openedForId] = useState(() => realHost(host).id);
-  // The sheet belongs to the composer it opened over. The Workbench does not remount when the machine on screen
-  // changes, so the sheet closes itself then: left open, it would show one machine's rows over another's panes.
-  const machineId = realHost(host).id;
-  const close = useRef(onClose);
-  close.current = onClose;
-  useEffect(() => {
-    if (machineId !== openedForId) close.current();
-  }, [machineId, openedForId]);
+  // The composer closes this sheet on the render that shows another machine (`useMachineFlag`); this id is the
+  // sheet's own hold on its machine, should that ever fail.
   const [raw] = usePrefState<string>(quickListPrefKey(openedForId), "");
   const saved = useMemo(() => quickCommandsFromRaw(raw, openedForId), [raw, openedForId]);
   // The row being added or changed; null while only the list shows.

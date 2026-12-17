@@ -16,6 +16,7 @@ import { flushSync } from "react-dom";
 import { TESTID } from "../../../scripts/testids.ts";
 import { planReply, REPLY_KINDS, type ReplyKind } from "@/components/agents/agents-model";
 import { useShellChrome } from "@/components/shell/shell-chrome";
+import { realHost } from "@/lib/client/host-identity";
 import { useHost } from "@/lib/client/hosts";
 import { useBackLayer } from "@/lib/client/back-layers";
 import { DEFAULT_KEY_BAR, KEY_BAR_PREF, readKeyBar } from "@/lib/client/keys";
@@ -38,6 +39,7 @@ import { FrameKeyRow } from "./FrameKeyRow";
 import { QuickNotice } from "./QuickNotice";
 import { QuickRow } from "./QuickRow";
 import { QuickEditSheet } from "./QuickEditSheet";
+import { useMachineFlag } from "@/ui/quick/use-machine-flag";
 import { useQuickCommand } from "@/ui/quick/use-quick-command";
 import { useChatShortcut, type ChatState } from "./use-chat-state";
 
@@ -294,7 +296,8 @@ export function WorkbenchComposer({
   const showKeyBar = chrome.phone ? touchKeys : desktopKeyBar;
   const quickWorkspaceId = terminal.workspaceId ?? session.state.workspaces.find((item) => item.focused)?.id ?? "";
   const quick = useQuickCommand({ host: session, terminal, workspaceId: quickWorkspaceId });
-  const [quickSheet, setQuickSheet] = useState(false);
+  // The sheet belongs to the machine on screen; it closes by itself when that machine changes.
+  const quickSheet = useMachineFlag(realHost(session).id);
   const keyBarKeys = readKeyBar(getPref<string[]>(KEY_BAR_PREF, [...DEFAULT_KEY_BAR]));
 
   const chatDialog = (
@@ -463,12 +466,12 @@ export function WorkbenchComposer({
         {/* measured: inside the scrolling strip the Quick chip sat past the keys, off a 390px screen; its own line is always in reach */}
         {showKeyBar && (
           <div className="px-1.5">
-            <QuickRow host={session} disabled={disabled} busy={quick.busy} onRun={(command) => { quick.run(command); }} onEdit={() => setQuickSheet(true)} />
+            <QuickRow host={session} disabled={disabled} busy={quick.busy} onRun={(command) => { quick.run(command); }} onEdit={quickSheet.show} />
           </div>
         )}
 
         <QuickNotice busy={quick.busy} error={quick.error} onStop={quick.cancel} onClear={quick.clear} />
-        {quickSheet && <QuickEditSheet host={session} onClose={() => setQuickSheet(false)} />}
+        {quickSheet.open && <QuickEditSheet host={session} onClose={quickSheet.hide} />}
         {chatDialog}
       </div>
     );
@@ -531,7 +534,7 @@ export function WorkbenchComposer({
               disabled={disabled}
               onKeys={(keys) => { onSendKeys(keys); onFocusTerminal(); }}
             />
-            <QuickRow host={session} disabled={disabled} busy={quick.busy} onRun={(command) => { quick.run(command); }} onEdit={() => setQuickSheet(true)} />
+            <QuickRow host={session} disabled={disabled} busy={quick.busy} onRun={(command) => { quick.run(command); }} onEdit={quickSheet.show} />
           </>
         ) : (
           <span className="flex-1" />
@@ -540,7 +543,7 @@ export function WorkbenchComposer({
         {modeSwitch}
       </div>
       <QuickNotice busy={quick.busy} error={quick.error} onStop={quick.cancel} onClear={quick.clear} />
-      {quickSheet && <QuickEditSheet host={session} onClose={() => setQuickSheet(false)} />}
+      {quickSheet.open && <QuickEditSheet host={session} onClose={quickSheet.hide} />}
 
       <form
         onSubmit={(event) => { event.preventDefault(); void submit(); }}
