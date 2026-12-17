@@ -2070,7 +2070,7 @@ export const VI = {
   "quick.title": "Nhanh",
   "quick.edit": "Sửa lệnh nhanh",
   "quick.editChip": "Sửa…",
-  "quick.sheetDesc": "Lưu trên máy này. Bấm vào chip sẽ gửi nội dung của nó; không có gì chạy từ bảng này.",
+  "quick.sheetDesc": "Lưu trên máy này. Bấm vào chip sẽ gửi nội dung của nó; không có gì được gửi từ bảng này.",
   "quick.stop": "Dừng",
   "quick.empty": "Chưa có lệnh nhanh",
   "quick.result.refused.remote-host": "Lệnh nhanh chỉ chạy trên máy này",

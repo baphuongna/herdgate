@@ -2118,7 +2118,7 @@ const EN = {
   "quick.title": "Quick",
   "quick.edit": "Edit quick commands",
   "quick.editChip": "Edit…",
-  "quick.sheetDesc": "Saved on this machine. A chip sends its text when tapped; nothing runs from this sheet.",
+  "quick.sheetDesc": "Saved on this machine. A chip sends its text when tapped; nothing is sent from this sheet.",
   "quick.stop": "Stop",
   "quick.empty": "No quick command yet",
   "quick.result.refused.remote-host": "Quick commands run on this machine only",

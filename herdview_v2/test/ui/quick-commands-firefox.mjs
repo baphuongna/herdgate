@@ -101,8 +101,9 @@ try {
     await p.eval(() => { document.documentElement.dataset.theme = "dark"; });
     await p.until((sel) => !!document.querySelector(sel), "the pane menu button", 15000, q(TESTID.workbench.paneMenu));
     await p.until((id) => !!document.querySelector(`[data-testid="${id}"]`), "the Quick chip", 15000, K.quick);
-    await hold(150); // a frame and a tick, for whatever mount scheduled; the proof is the count below the next rendered state
-    assert.equal(sent.length, 0, `${device}: nothing is sent on mount`);
+    await hold(150); // a frame and a tick, for whatever mount scheduled
+    // a quick failure only: the proof that nothing is sent on mount is `sent[0]` below, the first tapped row and nothing before it
+    assert.equal(sent.length, 0, `${device}: nothing is sent on mount (the proof is the first entry of what was sent)`);
     const tap = async (name) => {
       await p.until((chipId, label) => {
         const chip = [...document.querySelectorAll(`[data-testid="${chipId}"]`)].find((el) => el.textContent.trim() === label);
@@ -111,7 +112,6 @@ try {
       await p.eval((chipId, label) => { [...document.querySelectorAll(`[data-testid="${chipId}"]`)].find((el) => el.textContent.trim() === label).click(); }, K.quickChip, name);
     };
     const expanded = () => p.eval((id) => document.querySelector(`[data-testid="${id}"]`)?.getAttribute("aria-expanded") === "true", K.quick);
-    const chips = () => p.eval((id) => [...document.querySelectorAll(`[data-testid="${id}"]`)].map((el) => el.textContent.trim()), K.quickChip);
     assert.equal(await expanded(), device === "desktop", `${device}: the row starts ${device === "desktop" ? "open" : "collapsed"}`);
     // measured once: inside the phone's scrolling key strip the Quick chip sat past the keys, off a 390 screen
     const reach = await p.eval((chipId, stripId) => {
@@ -124,7 +124,7 @@ try {
     if (!(await expanded())) await p.click(byTestId(K.quick));
     await p.until((names, sel) => JSON.stringify([...document.querySelectorAll(sel)].map((el) => el.textContent.trim())) === JSON.stringify(names), "the saved chips", 8000, ["tests", "status", "review", "empty"], q(K.quickChip));
     await hold(150);
-    assert.equal(sent.length, 0, `${device}: nothing is sent on expanding`);
+    assert.equal(sent.length, 0, `${device}: nothing is sent on expanding (the proof is the first entry of what was sent)`);
     writeFileSync(`${SHOTS}/quick-${device}-expanded.png`, await p.screenshot());
 
     // (b) a shell command with Enter
@@ -212,14 +212,15 @@ try {
     await p.click(byTestId(K.quickSave));
     await reasonUnder(q(K.quickText), "Enter a command or a prompt", "the blank reason");
     // an agent prompt with no agent is held by the agent field, not the text
-    await p.textClick("Agent prompt", '[data-testid="keybar-quick-kind"] [role="radio"]');
+    await p.textClick("Agent prompt", `${q(K.quickKind)} [role="radio"]`);
     await setValue(K.quickText, "git push");
     await p.click(byTestId(K.quickSave));
-    await reasonUnder(`[data-testid="${K.quickAgent}"] [role="combobox"]`, "Pick an agent from the list", "the agent reason");
-    assert.equal(await p.eval(() => document.querySelectorAll('[data-testid="keybar-quick-sheet"] [role="alert"]').length), 0, `${device}: no second copy of a reason`);
+    await reasonUnder(`${q(K.quickAgent)} [role="combobox"]`, "Pick an agent from the list", "the agent reason");
+    // the kit's own reason is the only copy: nothing at the form level repeats it
+    assert.equal(await p.eval((sel) => document.querySelectorAll(`${sel} [role="alert"]`).length, q(K.quickSheet)), 0, `${device}: no second copy of a reason`);
     // the agent named, the reason goes; a label finishes the row
     await setValue(K.quickLabel, "ship");
-    await p.click('[data-testid="keybar-quick-agent"] [role="combobox"]');
+    await p.click(`${q(K.quickAgent)} [role="combobox"]`);
     await p.textClick("pi", '[role="option"]');
     await hold(300);
     if (device === "phone") writeFileSync(`${SHOTS}/quick-${device}-sheet.png`, await p.screenshot());
