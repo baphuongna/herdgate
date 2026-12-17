@@ -125,6 +125,21 @@ service worker must be served from the public origin the phone uses). **Checkpoi
   **Round 3 is built. Deploy checkpoint 1 (merge → build → restart → a real test push on desktop Firefox and
   Android from the public origin, then the one real edge of learn-3 ticket 03) waits for the owner's word.**
 
+### Round 4 log
+
+- **Operating change (the owner's word, 2026-12-17):** with many tasks in flight the parent is the **lead** and
+  hands tasks to workers that run **in parallel** on `chiase/deepseek-v4.1-flash` with thinking `max` (the owner
+  wrote "deepseek-4.1-flash"; the provider's id is the one the chain already uses). Round 5's two tickets were
+  handed out during round 4 for that reason. The lead verifies every answer at source before accept, as before.
+- **S5 dispatched** (worker `7d164122`, `hv-s5-quick`, brief `~/.cache/hv-learn/brief-s5-quick.md`, on the
+  plugin's default model — before the owner's word).
+- **N4 built** (the lead; `d6e38240` server, `c213eba9` client, `9d8fef6e` the suite's menu step) —
+  [learn-3 ticket 04](../../2026-12-16-herdview-v2-learn-orca-paseo-3/tickets/04-ports-machine-page.md#built-measured-2026-12-17-round-4--the-lead).
+  `ports.list` on this machine = `ss -ltnH` line for line (41); gates: typecheck 0, typecheck:test 75,
+  `npm test` 1769/1768/0/1, kit-usage PASSED, shingles 0.
+- **N5 dispatched** (worker `f5368bc6`, `hv-n5-search`, deepseek max) and **S6 dispatched** (worker `6a5e2179`,
+  `hv-s6-cli`, deepseek max) — round 5 started inside round 4; both base `c213eba9`.
+
 ## 5. The owner's live checks (the only evidence that counts for these)
 
 | When | What the owner does | Passes when |

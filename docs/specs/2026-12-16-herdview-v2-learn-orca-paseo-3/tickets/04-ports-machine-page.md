@@ -1,6 +1,7 @@
 # 04 — Ports on the machine page: read, attribute, probe, open
 
-**Status:** needs-triage. **Wave:** 3. **Blocked by:** –. **Blocks:** –.
+**Status:** ready-for-human — built on `herdview-v2-learn-3` (`d6e38240` + `c213eba9` + `9d8fef6e`, round 4 of the plan); not deployed.
+**Wave:** 3. **Blocked by:** –. **Blocks:** –.
 
 Spec: [03-spec §1, §4, §8–§9](../03-spec.md). Decisions: N8 (read, attribute, probe; no kill), O12 (the local
 machine first), O14 (kill is not taken).
@@ -57,3 +58,56 @@ on the owner's title: "by folder" / "theo thư mục", "by command" / "theo lệ
 
 The suite passes; `ports.list` on this machine beside `ss -ltnH` — the same listeners, the same count [Đ];
 the machine page at 1440 and 390 shot before/after (the section's rhythm measured like ticket 17's rows).
+
+## Built, measured (2026-12-17, round 4 — the lead)
+
+**Server** (`d6e38240`): `adapter/ports.ts` answers two RPCs the tui backend routes to it before the socket
+(`tui-backend.ts` `rpc()`, `hv.ts`: `ports.list` a read at any scope, `ports.probe` needs `act` — it opens a socket):
+listeners from `/proc/net/tcp{,6}` (`st 0A`, the kernel's little-endian words decoded, IPv6 compressed), pid and
+process name from `ss -ltnpH` when it reads, the owner from what Herdr names — `session.snapshot` (a pane's
+`cwd`, `foreground_cwd`, `terminal_title_stripped`) then `pane.process_info { pane_id }` per pane (its foreground
+pids) — **`pid` beats `cwd` beats `command`**; the kind from the pid's cgroup (`container`), a pane's process
+(`workspace`), else `external`. `ports.probe`: one `GET /` to loopback for 3 s, a redirect followed once inside
+loopback, `<title>` + icon or `not-page` / `refused` / `timeout` / `bad-response`. `src/lib/protocol/ports.ts`:
+the model, `toPortsResult` (unknown shape → `null`, never an empty list; rows one by one; cut at 256 and says
+`truncated`), `sortPorts`, `portUrl` (only an `http(s)` advertised URL is trusted), the param parsers — a remote
+machine and a non-loopback host are refused in words before any socket.
+
+**Changed from the spec, and why**: (1) a fourth confidence **`pid`** — the spec's three assumed only cwd and
+command; Herdr 0.9.5 names a pane's foreground processes with pids, the strongest evidence, so it ranks first.
+(2) `kind`: an unowned listener is `external` whatever its bind — the spec's rule would have called an unowned
+loopback listener "workspace". (3) `advertisedUrl` (optional in the spec) is **not built** — the row opens
+`http(s)://connectHost:port/`. (4) The list's "keep through one failed scan, clear on two" lives in the client
+store (`src/ui/machines/ports-store.ts`, `nextState` pure). (5) Testids are `machines.ports*` (the group is
+plural). (6) The pane menu's items moved out of `WorkbenchScreen.tsx` into `src/ui/workbench/pane-menu-items.ts`
+(the screen's kit-usage ceiling was 8700; the move keeps it under).
+
+**Client** (`c213eba9`): the store (one per app, a scan shared in flight, `scanIfStale` 30 s for whatever asks),
+`usePorts` (30 s while visible, a 10 s tick for "read {ago}", nothing while hidden or away), `PortsSection`
+before the long health table: rows (port · process · kind · confidence · bind), the owner as a link into the
+Workbench at the pane (`paneLink`), Copy URL, Open (new tab, `noopener,noreferrer`; the blocked-tab words), Probe
+with the refused/timeout/not-page words; a remote host's page says ports are read on that machine through its own
+herdgate. `pane-menu.ts` gains "Open port {n}…" only when the pane owns a port (its lowest): `useOwnedPort` asks
+the store 1.5 s after a selection settles.
+
+**Measured [Đ]**: on this machine `ports.list` → **41 listeners, `ss -ltnH` → 41 lines**; the operator's own 7475
+is `external` (started by systemd, not a pane); pane titles come out as Herdr's (`bom@…: ~/source/my_pi`).
+
+Tests [Đ]: `test/ports.test.ts` 9, `test/ports-adapter.test.ts` 6 (the RPC classified, a remote machine and a
+non-loopback host refused before any socket, `paneFacts` with a failing `process_info`), `test/ports-store.test.ts`
+4; suite `test/ui/ports-firefox.mjs` + manifest row `ports` (desktop + phone): owned rows first by strength then by
+port; the pane link's href; Copy writes the URL and says "Copied"; Open calls `window.open` with
+`noopener,noreferrer` (the advertised URL when there is one); Probe's RPC `{ host, port, protocol }` and the row's
+title/scheme, a refused probe in words; one failed scan keeps the rows and says why, two clear them, a good one
+brings them back; the pane link lands in the Workbench at the pane and that pane's menu offers "Open port 3000…"
+and not another pane's; no sideways scroll at 390. Shots `~/.cache/hv-learn/shots/learn3-04/ports-{1440,390}-dark.png`
+(read by the lead).
+
+Gates at `9d8fef6e`: typecheck 0; typecheck:test 75; `npm test` 1769 / 1768 pass / 0 fail / 1 skip; kit-usage
+PASSED; shingles TOTAL 0 on every new file and ≤ `main` on every changed one; `verify --only ports,
+attention-notify,layers,indicators` → GATE_PORTS_VERIFY.
+
+**Not verified:** a real Probe against a live dev server (the suite's is a fixture); a machine with more than 256
+listeners (`truncated` is unit-tested only); the owner's phone (390 is the harness); the "Open port…" item on a
+real pane (the suite's is the fake Herdr's); a remote host's sentence in a browser (no cloud host in the harness —
+the adapter's refusal is unit-tested).
