@@ -180,7 +180,7 @@ test("aborting while waiting types nothing, also when the pane says ready later"
   const running = runQuickCommand(host, prompt, fresh(prompt), controller.signal);
   await settle();
   controller.abort();
-  host.emit();
+  // no event helps: the abort alone must end the wait
   assert.deepEqual(await running, { ok: false, reason: "aborted" });
   host.ready("tui:p9", "pi");
   host.emit();
@@ -191,6 +191,49 @@ test("aborting while waiting types nothing, also when the pane says ready later"
   host.seal();
   t.mock.timers.tick(30_000);
   await settle();
+});
+
+test("a pane that stops being ready on the very event that said ready is not sent to", async (t: TestContext) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "setInterval"] });
+  const host = new FakeHost();
+  const running = runQuickCommand(host, prompt, fresh(prompt));
+  await settle();
+  host.ready("tui:p9", "pi");
+  // something else on that event has the agent start working before the send can run
+  host.emit(() => {
+    const opened = host.terminal("tui:p9")!;
+    opened.status = { state: "working" };
+    host.metas["tui:p9"] = { key: "tui:p9", agentName: "pi" };
+  });
+  assert.deepEqual(await running, { ok: false, reason: "not-ready" });
+  assert.deepEqual([host.sent.length, host.listenerCount], [0, 0]);
+});
+
+test("an agent named with other case or spaces still matches the row's agent", async (t: TestContext) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "setInterval"] });
+  const host = new FakeHost();
+  const running = runQuickCommand(host, prompt, fresh(prompt));
+  await settle();
+  host.ready("tui:p9", " PI ");
+  host.emit();
+  assert.deepEqual(await running, { ok: true, key: "tui:p9" });
+  assert.deepEqual(host.sent, [{ key: "tui:p9", text: "summarize the change", options: { asAgentPrompt: true } }]);
+});
+
+test("a row saved with trailing newlines sends its text without them; leading spaces stay", async (t: TestContext) => {
+  const host = new FakeHost();
+  const padded: QuickCommand = { ...shell, text: "  npm test\n\n" };
+  assert.deepEqual(await runQuickCommand(host, padded, fresh(padded)), { ok: true, key: "tui:p1" });
+  assert.deepEqual(host.sent, [{ key: "tui:p1", text: "  npm test", options: { submit: true } }]);
+  t.mock.timers.enable({ apis: ["setTimeout", "setInterval"] });
+  const other = new FakeHost();
+  const paddedPrompt: QuickCommand = { ...prompt, text: "summarize\n" };
+  const running = runQuickCommand(other, paddedPrompt, fresh(paddedPrompt));
+  await settle();
+  other.ready("tui:p9", "pi");
+  other.emit();
+  assert.deepEqual(await running, { ok: true, key: "tui:p9" });
+  assert.deepEqual(other.sent.map((sent) => sent.text), ["summarize"]);
 });
 
 test("a second tap after an abort opens another pane and sends once, to that pane only", async (t: TestContext) => {
@@ -249,4 +292,22 @@ test("on herdr-core a prompt opens a terminal running the agent and sends once h
   assert.deepEqual(await running, { ok: true, key: "hc:t9" });
   assert.deepEqual(host.sent, [{ key: "hc:t9", text: "summarize the change", options: {} }]);
   assert.equal(host.listenerCount, 0);
+});
+
+test("a refresh that ends in a state change is not answered with another one: one refresh per look, never a storm", async (t: TestContext) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "setInterval"] });
+  const host = new FakeHost();
+  host.refreshNotifies = true; // the real session tells its listeners after every refresh
+  let outcome: unknown;
+  const running = runQuickCommand(host, prompt, fresh(prompt)).then((result) => { outcome = result; return result; });
+  await settle();
+  await settle();
+  assert.deepEqual([outcome, host.refreshCalls], [undefined, 1]);
+  t.mock.timers.tick(3_000);
+  await settle();
+  assert.deepEqual([outcome, host.refreshCalls], [undefined, 4]); // the first look and one per tick
+  host.ready("tui:p9", "pi");
+  host.emit();
+  assert.deepEqual(await running, { ok: true, key: "tui:p9" });
+  assert.deepEqual([host.sent.length, host.refreshCalls], [1, 4]); // a state change is looked at, not refreshed
 });

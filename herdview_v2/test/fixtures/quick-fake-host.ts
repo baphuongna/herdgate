@@ -41,6 +41,8 @@ export class FakeHost implements QuickRunHost {
   startError: Error | null = null;
   sendError: Error | null = null;
   refreshCalls = 0;
+  /** The real session tells its listeners after every refresh, each with a new state object. */
+  refreshNotifies = false;
   #sealed = false;
   #listeners: (() => void)[] = [];
   #next = 9;
@@ -64,10 +66,22 @@ export class FakeHost implements QuickRunHost {
       if (at >= 0) list.splice(at, 1);
     };
   }
-  emit(): void { this.#listeners.slice().forEach((listener) => listener()); }
+  /** `after` runs on the same event, once every listener has returned: what else that event starts. */
+  emit(after?: () => void): void {
+    this.#listeners.slice().forEach((listener) => listener());
+    after?.();
+  }
   terminal(key: string | null): Terminal | null { this.#check(); return key ? this.terminals.find((item) => item.key === key) ?? null : null; }
   meta(key: string | null): TerminalMeta | undefined { this.#check(); return key ? this.metas[key] : undefined; }
-  async refresh(): Promise<void> { this.#check(); this.refreshCalls += 1; }
+  async refresh(): Promise<void> {
+    this.#check();
+    this.refreshCalls += 1;
+    // Bounded, so a runner that answers every notification with another refresh fails on the count, not on a hang.
+    if (this.refreshNotifies && this.refreshCalls <= 50) {
+      await Promise.resolve();
+      this.#listeners.slice().forEach((listener) => listener());
+    }
+  }
   async rpc(backend: "tui" | "hc", method: string, params?: object): Promise<unknown> {
     this.rpcs.push({ backend, method, params: params as Record<string, unknown> | undefined });
     if (method === "agent.start" && this.startError) throw this.startError;

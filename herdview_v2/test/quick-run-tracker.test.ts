@@ -157,6 +157,12 @@ test("clearing forgets the last error and leaves a run that is going alone", asy
   second.tracker.clear();
   assert.deepEqual(second.tracker.view, { busy: true, error: null });
   assert.equal(second.seen.length, before);
-  second.tracker.dispose();
+  // the run that was going is still the tracker's: how it ends is reported, not forgotten with the old error
+  going.sendError = new Error("Adapter not connected");
+  going.ready("tui:p9", "pi");
+  going.emit();
+  await settle();
+  assert.deepEqual(second.tracker.view, { busy: false, error: { key: "quick.result.failed", detail: "Adapter not connected" } });
   assert.equal(going.listenerCount, 0);
+  second.tracker.dispose();
 });

@@ -81,6 +81,11 @@ export type QuickRunResult =
 type Failure = Extract<QuickRunResult, { ok: false }>;
 type Ready = { terminal: Terminal };
 
+/** What a row sends: its text as typed, without the newlines at its end, the way the composer's own line goes. */
+function sentText(command: QuickCommand): string {
+  return command.text.replace(/\n+$/, "");
+}
+
 /** The text a person can read out of whatever a call threw. */
 function words(thrown: unknown): string {
   if (thrown instanceof Error) return thrown.message;
@@ -139,24 +144,30 @@ class Attempt {
         this.close();
         resolve(result);
       };
-      const look = (): void => {
+      // A state change is looked at, never answered with a refresh: the session tells its listeners after every
+      // refresh, so a listener that refreshed would not stop (measured: 49 refreshes in 0.6 s, then the bridge
+      // dropped the socket for rate). Only the ticks re-read the host.
+      const look = (refresh: boolean): void => {
         const stopped = this.halt(key);
         if (stopped) return finish(stopped);
         const verdict = this.inspect(key, agent);
         if (verdict) return finish(verdict);
+        if (!refresh) return;
         try {
           void this.host.refresh?.().catch(() => {});
         } catch {
           // A refresh that throws synchronously is treated like one that rejects: look again later.
         }
       };
-      this.#unlisten = this.host.listen(look);
-      this.#wake = look;
+      const onState = (): void => look(false);
+      const onTick = (): void => look(true);
+      this.#unlisten = this.host.listen(onState);
+      this.#wake = onState;
       // A stop ends the wait at once, not at the next look.
-      this.signal?.addEventListener("abort", look);
-      this.#look = setInterval(look, LOOK_MS);
+      this.signal?.addEventListener("abort", onState);
+      this.#look = setInterval(onTick, LOOK_MS);
       this.#deadline = setTimeout(() => finish({ ok: false, reason: "not-ready" }), QUICK_READY_MS);
-      look();
+      onTick();
     });
   }
 
@@ -195,7 +206,7 @@ async function runShell(host: QuickRunHost, command: QuickCommand, input: QuickR
   if (!target) return { ok: false, reason: "target-lost" };
   if (signal?.aborted) return { ok: false, reason: "aborted" };
   try {
-    await host.sendPromptOrText(target, command.text, { submit: command.appendEnter });
+    await host.sendPromptOrText(target, sentText(command), { submit: command.appendEnter });
   } catch (error) {
     return { ok: false, reason: "failed", message: words(error) };
   }
@@ -257,13 +268,14 @@ async function runPrompt(host: QuickRunHost, command: QuickCommand, input: Quick
   if ("ok" in ready) return ready;
   const stopped = attempt.halt(opened);
   if (stopped) return stopped;
+  // Looked at once more on the same turn as the send: a pane that stopped taking a prompt on the event that
+  // said it takes one is not sent to.
   const again = attempt.inspect(opened, agent);
-  if (again && "ok" in again) return again;
-  const target = again ? again.terminal : host.terminal(opened);
-  if (!target) return { ok: false, reason: "target-lost" };
+  if (!again || "ok" in again) return again ?? { ok: false, reason: "not-ready" };
+  const target = again.terminal;
   const options = target.backend === "tui" ? { asAgentPrompt: true } : {};
   try {
-    await host.sendPromptOrText(target, command.text, options);
+    await host.sendPromptOrText(target, sentText(command), options);
   } catch (error) {
     return { ok: false, reason: "failed", message: words(error) };
   }
