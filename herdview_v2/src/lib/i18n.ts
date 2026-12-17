@@ -2141,7 +2141,7 @@ const EN = {
   "quick.result.host-lost": "Prompt not sent: the connection changed while the agent was starting, check the pane",
   "quick.result.failed": "Could not confirm delivery. Check the pane before trying again",
   "quick.add": "Add a command",
-  "quick.hint": "Sends as typed",
+  "quick.hint": "Sent as typed, except for line breaks at the end",
   "quick.label": "Label",
   "quick.text": "Command or prompt",
   "quick.kind": "Kind",

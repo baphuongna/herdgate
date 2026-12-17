@@ -2093,7 +2093,7 @@ export const VI = {
   "quick.result.host-lost": "Chưa gửi lời nhắn: kết nối đã đổi trong lúc agent khởi động, hãy kiểm tra pane",
   "quick.result.failed": "Chưa xác nhận được việc gửi. Hãy kiểm tra pane trước khi thử lại",
   "quick.add": "Thêm lệnh",
-  "quick.hint": "Gửi như gõ",
+  "quick.hint": "Gửi như đã gõ, trừ xuống dòng ở cuối",
   "quick.label": "Tên",
   "quick.text": "Lệnh hoặc lời nhắn",
   "quick.kind": "Kiểu",

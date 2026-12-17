@@ -101,7 +101,6 @@ try {
     await p.eval(() => { document.documentElement.dataset.theme = "dark"; });
     await p.until((sel) => !!document.querySelector(sel), "the pane menu button", 15000, q(TESTID.workbench.paneMenu));
     await p.until((id) => !!document.querySelector(`[data-testid="${id}"]`), "the Quick chip", 15000, K.quick);
-    await hold(150); // a frame and a tick, for whatever mount scheduled
     // a quick failure only: the proof that nothing is sent on mount is `sent[0]` below, the first tapped row and nothing before it
     assert.equal(sent.length, 0, `${device}: nothing is sent on mount (the proof is the first entry of what was sent)`);
     const tap = async (name) => {
@@ -123,7 +122,6 @@ try {
     if (device === "phone") writeFileSync(`${SHOTS}/quick-${device}-collapsed.png`, await p.screenshot());
     if (!(await expanded())) await p.click(byTestId(K.quick));
     await p.until((names, sel) => JSON.stringify([...document.querySelectorAll(sel)].map((el) => el.textContent.trim())) === JSON.stringify(names), "the saved chips", 8000, ["tests", "status", "review", "empty"], q(K.quickChip));
-    await hold(150);
     assert.equal(sent.length, 0, `${device}: nothing is sent on expanding (the proof is the first entry of what was sent)`);
     writeFileSync(`${SHOTS}/quick-${device}-expanded.png`, await p.screenshot());
 
@@ -149,8 +147,12 @@ try {
     assert.equal(sent.length, 2, `${device}: nothing is typed before the pane is ready`);
     await hold(600); // the chip blur-in, for the shot
     if (device === "phone") writeFileSync(`${SHOTS}/quick-${device}-waiting.png`, await p.screenshot());
-    await p.click(byTestId(K.quickStop));
+    // Stop, pressed from the keyboard: the chip has focus and Enter presses it
+    await p.eval((sel) => document.querySelector(sel).focus(), q(K.quickStop));
+    await p.key("\uE006");
     await p.until((sel) => document.querySelector(sel)?.textContent.includes("Stopped, nothing was sent"), "the stopped reason", 8000, q(K.quickAlert));
+    // the Stop chip that had focus is gone: focus goes to the reason that took its place, not to the document
+    assert.equal(await p.eval((sel) => document.activeElement?.matches(sel) ?? false, q(K.quickAlert)), true, `${device}: focus moves to the reason after Stop (on ${JSON.stringify(await p.eval(() => document.activeElement?.tagName))})`);
     await p.until((sel) => !document.querySelector(sel), "the run ended", 8000, q(K.quickStop));
     assert.equal(sent.length, 2, `${device}: a stopped run sends nothing`);
     // the abandoned pane takes input from now on: the next tap still opens another pane, and sends there only
