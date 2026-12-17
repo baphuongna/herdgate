@@ -130,3 +130,11 @@ note builds: a host that is not a fingerprint (the local host's browser id is `"
 parser refused it, so a cold open of that note went to `/` [Đ, fixed in `314c56d9`].
 
 **Not verified (target 7):** on an Android device (checkpoint 1).
+
+### Round 4 regression: an On tap during an Off read
+
+Two nine-suite runs timed out at the permission label, though `push` passed by itself. The regression test now
+holds `getSubscription()` during an Off sync, switches On, checks the saved preference, then releases the read
+(`test/ui/push-firefox.mjs:63–80`). Before `69d72f0c` the label timed out even in isolation. `src/ui/usePush.ts:83–122`
+now remembers pending changes, ignores stale status and runs again with current preferences after the read.
+All nine selected suites passed together after the fix. This exercises the permission UI, not delivery to a phone.

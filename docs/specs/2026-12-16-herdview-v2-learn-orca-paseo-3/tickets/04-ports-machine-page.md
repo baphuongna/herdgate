@@ -1,6 +1,6 @@
 # 04 — Ports on the machine page: read, attribute, probe, open
 
-**Status:** ready-for-human — built on `herdview-v2-learn-3` (`d6e38240` + `c213eba9` + `9d8fef6e`, round 4 of the plan); not deployed.
+**Status:** ready-for-human — built on `herdview-v2-learn-3` (`d6e38240` + `c213eba9` + `9d8fef6e` + `1c3827a8`, round 4 of the plan); not deployed.
 **Wave:** 3. **Blocked by:** –. **Blocks:** –.
 
 Spec: [03-spec §1, §4, §8–§9](../03-spec.md). Decisions: N8 (read, attribute, probe; no kill), O12 (the local
@@ -84,8 +84,8 @@ plural). (6) The pane menu's items moved out of `WorkbenchScreen.tsx` into `src/
 
 **Client** (`c213eba9`): the store (one per app, a scan shared in flight, `scanIfStale` 30 s for whatever asks),
 `usePorts` (30 s while visible, a 10 s tick for "read {ago}", nothing while hidden or away), `PortsSection`
-before the long health table: rows (port · process · kind · confidence · bind), the owner as a link into the
-Workbench at the pane (`paneLink`), Copy URL, Open (new tab, `noopener,noreferrer`; the blocked-tab words), Probe
+after Health (`MachineDetailScreen.tsx:57–59`): rows (port · process · kind · confidence · bind), the owner as a link into the
+Workbench at the pane (`paneLink`), Copy URL, Open (new tab, `noopener,noreferrer`; a conditional hint if no tab appeared), Probe
 with the refused/timeout/not-page words; a remote host's page says ports are read on that machine through its own
 herdgate. `pane-menu.ts` gains "Open port {n}…" only when the pane owns a port (its lowest): `useOwnedPort` asks
 the store 1.5 s after a selection settles.
@@ -93,19 +93,25 @@ the store 1.5 s after a selection settles.
 **Measured [Đ]**: on this machine `ports.list` → **41 listeners, `ss -ltnH` → 41 lines**; the operator's own 7475
 is `external` (started by systemd, not a pane); pane titles come out as Herdr's (`bom@…: ~/source/my_pi`).
 
-Tests [Đ]: `test/ports.test.ts` 9, `test/ports-adapter.test.ts` 6 (the RPC classified, a remote machine and a
+**Review fixes** (`1c3827a8`): `adapter/ports.ts:256–273,349–377` caps the page prefix at 8 KiB and cancels
+the remaining stream. A redirect shares the same 3 s deadline and keeps the final scheme. The pane menu and store
+skip cloud hosts (`useOwnedPort.ts:19–30`, `ports-store.ts:125,154`). A failed scan is not a measured zero
+(`PortsSection.tsx:80,105,112`).
+
+Tests [Đ]: `test/ports.test.ts` 10, `test/ports-adapter.test.ts` 7 (the RPC classified, a remote machine and a
 non-loopback host refused before any socket, `paneFacts` with a failing `process_info`), `test/ports-store.test.ts`
-4; suite `test/ui/ports-firefox.mjs` + manifest row `ports` (desktop + phone): owned rows first by strength then by
+5; suite `test/ui/ports-firefox.mjs` + manifest row `ports` (desktop + phone): owned rows first by strength then by
 port; the pane link's href; Copy writes the URL and says "Copied"; Open calls `window.open` with
 `noopener,noreferrer` (the advertised URL when there is one); Probe's RPC `{ host, port, protocol }` and the row's
 title/scheme, a refused probe in words; one failed scan keeps the rows and says why, two clear them, a good one
-brings them back; the pane link lands in the Workbench at the pane and that pane's menu offers "Open port 3000…"
-and not another pane's; no sideways scroll at 390. Shots `~/.cache/hv-learn/shots/learn3-04/ports-{1440,390}-dark.png`
-(read by the lead).
+brings them back. The link switches from the focused `api` to `web`: the active row and the menu's sole
+"Open port 8080…" are both checked (`test/ui/ports-firefox.mjs:143–151`). No sideways scroll at 390. Shots:
+`~/.cache/hv-learn/shots/learn3-04/ports-{1440,390}-dark.png` (dimensions verified, not visually reviewed after this fix).
 
-Gates at `9d8fef6e`: typecheck 0; typecheck:test 75; `npm test` 1769 / 1768 pass / 0 fail / 1 skip; kit-usage
-PASSED; shingles TOTAL 0 on every new file and ≤ `main` on every changed one; `verify --only ports,
-attention-notify,layers,indicators` → GATE_PORTS_VERIFY.
+Gates [Đ] on the code committed as `69d72f0c`: typecheck 0; typecheck:test 75 errors (unchanged); `npm test`
+1772 / 1771 pass / 0 fail / 1 skip; kit-usage PASSED. Review diff shingles: 0 outside the dictionaries; the
+same 3 in English as on `main`. `verify --only ports,indicators,layers,attention-notify,chat-prose,chat-sync,push,workbench-chat,explorer`
+→ 9 pass / 0 fail after the [Push fix](02-push-end-to-end.md#round-4-regression-an-on-tap-during-an-off-read).
 
 **Not verified:** a real Probe against a live dev server (the suite's is a fixture); a machine with more than 256
 listeners (`truncated` is unit-tested only); the owner's phone (390 is the harness); the "Open port…" item on a
