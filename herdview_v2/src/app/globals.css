@@ -101,7 +101,7 @@
 .hv-agent-mark i[data-on] {
   opacity: 0.92;
 }
-.hv-agent-mark[data-busy] i[data-on] {
+.hv-agent-mark[data-busy][data-motion="moving"] i[data-on] {
   animation: hv-agent-twinkle 1.2s ease-in-out infinite both;
 }
 @keyframes hv-agent-twinkle {
@@ -110,7 +110,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .hv-agent-mark[data-busy] i[data-on] { animation: none; }
   .hv-motion { transition-duration: 0ms; animation-duration: 0ms; }
 }
 

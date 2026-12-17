@@ -2,9 +2,10 @@
 
 /*
  * The 3×3 pixel mark for an agent pane (kit-first K8, sketch A): tinted by the pane's reported
- * lane (`waiting` amber, `running` blue, `done` green, `idle` muted), twinkling while running and
- * still under `prefers-reduced-motion`.
+ * lane (`waiting` amber, `running` blue, `done` green, `idle` muted), twinkling while running; motion and
+ * reduced motion come from `useIndicatorMotion`.
  */
+import { useIndicatorMotion } from "../../ui/motion/use-indicator-motion";
 import type { MarkTone } from "./shell-format";
 export { answerHintKeyOf, compactAge, paneToneOf, type MarkTone } from "./shell-format";
 
@@ -36,12 +37,14 @@ function patternFor(seed?: string | null): readonly number[] {
   return PATTERNS[Math.abs(hash) % PATTERNS.length]!;
 }
 
-export function AgentMark({ tone, seed, busy }: { tone: MarkTone; seed?: string | null; busy?: boolean }) {
+export function AgentMark({ tone, seed, busy, showing = true }: { tone: MarkTone; seed?: string | null; busy?: boolean; showing?: boolean }) {
   const cells = patternFor(seed);
+  const motion = useIndicatorMotion(showing);
   return (
     <span
       className={`hv-agent-mark ${TONE_CLASS[tone]}`}
       data-busy={busy || tone === "running" ? "" : undefined}
+      data-motion={motion}
       aria-hidden="true"
     >
       {cells.map((on, index) => (
