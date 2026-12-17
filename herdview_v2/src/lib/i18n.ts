@@ -2127,7 +2127,7 @@ const EN = {
   "ports.notReadable": "Not readable: {reason}",
   "ports.copyUrl": "Copy URL",
   "ports.open": "Open",
-  "ports.openBlocked": "The browser blocked the new tab — copy the URL instead",
+  "ports.openBlocked": "If no tab opened, copy the URL instead.",
   "ports.probePage": "Probe",
   "ports.probing": "Probing…",
   "ports.probe.notPage": "not a page",

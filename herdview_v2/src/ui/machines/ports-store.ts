@@ -60,7 +60,7 @@ export function drawnPorts(state: PortsState): readonly Port[] {
 /** The lowest port a pane owns, if any (the pane menu's one item). */
 export function ownedPort(state: PortsState, paneKey: string): Port | null {
   let best: Port | null = null;
-  for (const port of state.result?.ports ?? []) {
+  for (const port of drawnPorts(state)) {
     if (port.owner?.paneKey !== paneKey) continue;
     if (best === null || port.port < best.port) best = port;
   }
@@ -122,6 +122,7 @@ export function createPortsStore(options: PortsStoreOptions = {}): PortsStore {
     for (const fn of subs) fn();
   };
   const scan = (host: HostSession): Promise<PortsState> => {
+    if (host.kind !== "local") return Promise.resolve(IDLE_PORTS);
     const id = host.id;
     const running = inflight.get(id);
     if (running) return running;
@@ -150,6 +151,7 @@ export function createPortsStore(options: PortsStoreOptions = {}): PortsStore {
     return scan(host);
   };
   const probe = async (host: HostSession, params: PortsProbeParams): Promise<PortsProbeResult> => {
+    if (host.kind !== "local") return { ok: false, reason: "refused" };
     const id = host.id;
     set(id, { ...get(id), probing: [...get(id).probing, params.port] });
     let answer: PortsProbeResult = { ok: false, reason: "bad-response" };

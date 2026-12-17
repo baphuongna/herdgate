@@ -155,10 +155,10 @@ export function connectHostOf(bindHost: string): string {
 
 const isIpv6 = (host: string): boolean => host.includes(":") && !host.startsWith("[");
 export const isLoopback = (host: string): boolean => {
-  const h = host.trim().toLowerCase().replace(/^\[(.*)\]$/, "$1");
-  if (h === "localhost" || h === "::1") return true;
-  if (!h.startsWith("127.")) return false;
-  return h.length <= 15 && h.split(".").every((part) => /^\d{1,3}$/.test(part));
+  if (host.toLowerCase() === "localhost" || host === "::1" || host === "[::1]") return true;
+  if (!host.startsWith("127.")) return false;
+  const tail = host.slice(4).split(".");
+  return tail.length === 3 && tail.every((part) => /^(?:0|[1-9]\d{0,2})$/.test(part) && Number(part) <= 255);
 };
 
 /** The URL a tap opens: the advertised one when the page printed one, else the scheme the row knows. */

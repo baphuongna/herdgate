@@ -68,6 +68,9 @@ test("connectHost: wildcards become localhost; a named address stays; loopback i
   assert.equal(isLoopback("localhost"), true);
   assert.equal(isLoopback("[::1]"), true);
   assert.equal(isLoopback("127.0.0.54"), true);
+  for (const invalid of ["127.1", "127.0.0.256", "127.0.0.01", "127.0.0.1.1", "[localhost]"]) {
+    assert.equal(isLoopback(invalid), false, invalid);
+  }
   assert.equal(isLoopback("0.0.0.0"), false);
   assert.equal(isLoopback("example.com"), false);
 });

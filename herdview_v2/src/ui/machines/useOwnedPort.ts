@@ -16,7 +16,7 @@ const SETTLE_MS = 1_500;
 
 export function useOwnedPort(session: HostSession, terminal: Terminal | null): OwnedPort | null {
   const id = session.id;
-  const paneId = terminal?.backend === "tui" ? terminal.id : "";
+  const paneId = session.kind === "local" && terminal?.backend === "tui" ? terminal.id : "";
   const state = useSyncExternalStore(
     (listener) => portsStore.subscribe(id, listener),
     () => portsStore.get(id),
@@ -25,9 +25,11 @@ export function useOwnedPort(session: HostSession, terminal: Terminal | null): O
   const online = session.state.status === "online";
   useEffect(() => {
     if (!paneId || !online) return;
-    const timer = setTimeout(() => { void portsStore.scanIfStale(session); }, SETTLE_MS);
+    const timer = setTimeout(() => {
+      if (document.visibilityState === "visible") void portsStore.scanIfStale(session);
+    }, SETTLE_MS);
     return () => clearTimeout(timer);
   }, [session, paneId, online]);
-  const port = ownedPort(state, paneId);
+  const port = paneId && ownedPort(state, paneId);
   return port ? { port: port.port, url: portUrl(port) } : null;
 }

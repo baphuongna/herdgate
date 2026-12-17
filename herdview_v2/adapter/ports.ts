@@ -4,7 +4,7 @@
  * Herdr names (`session.snapshot` for a pane's cwd and title, `pane.process_info` for its foreground pids), the
  * kind from the pid's cgroup and the owner. Pure parsers are exported for the tests; every read is injectable.
  * Nothing here talks to Herdr for the list itself (the pane facts do), nothing runs on a remote machine, and the
- * probe opens a socket to loopback only, once, for 3 s. Measured 2026-12-17 on this machine: `ss -ltnpH` prints
+ * probe stays on loopback with one deadline of 3 s. Measured 2026-12-17 on this machine: `ss -ltnpH` prints
  * `LISTEN 0 5 0.0.0.0:5901 0.0.0.0:* users:(("Xtigervnc",pid=2122,fd=9))` and a line without a process has no
  * `users:` token; `/proc/net/tcp` columns are `sl local_address rem_address st …`.
  */
@@ -15,10 +15,9 @@ import {
   type Confidence, type Port, type PortKind, type PortsMethod, type PortsProbeParams, type PortsProbeResult, type PortsResult,
 } from "../src/lib/protocol/ports.ts";
 import os from "node:os";
-import { readFile } from "node:fs/promises";
+import { readlink, readFile } from "node:fs/promises";
 import { AdapterError } from "./types.ts";
 import { promisify } from "node:util";
-import { readlink } from "node:fs/promises";
 
 export interface Listener { readonly bindHost: string; readonly port: number }
 export interface SsProcess { readonly pid: number; readonly processName: string }
@@ -253,8 +252,28 @@ const probeFailure = (error: unknown): "timeout" | "refused" => {
   return error.name === "TimeoutError" || error.name === "AbortError" ? "timeout" : "refused";
 };
 
-// ---- the adapter ----
+/** Read only the page prefix, even if a development server keeps its response open. */
+async function pagePrefix(page: Response): Promise<string> {
+  const reader = page.body?.getReader();
+  if (!reader) return "";
+  const bytes = new Uint8Array(8_192);
+  let used = 0;
+  try {
+    while (used < bytes.length) {
+      const part = await reader.read();
+      if (part.done) break;
+      const slice = part.value.subarray(0, bytes.length - used);
+      bytes.set(slice, used);
+      used += slice.length;
+    }
+  } finally {
+    void reader.cancel().catch(() => {});
+    reader.releaseLock();
+  }
+  return new TextDecoder().decode(bytes.subarray(0, used));
+}
 
+// ---- the adapter ----
 
 const readProcNetDefault = async (family: "tcp" | "tcp6"): Promise<string | null> => {
   try { return await readFile(`/proc/net/${family}`, "utf8"); } catch { return null; }
@@ -267,7 +286,8 @@ const procCwdDefault = (pid: number): Promise<string | null> => readlink(`/proc/
 /** The cgroup lines of a process; a container runtime's name in them is the `container` kind. */
 const procCgroupDefault = (pid: number): Promise<string | null> => readFile(`/proc/${pid}/cgroup`, "utf8").catch(() => null);
 
-export function createPorts(options: PortsOptions = {}): Ports {  const platform = options.platform ?? os.platform();
+export function createPorts(options: PortsOptions = {}): Ports {
+  const platform = options.platform ?? os.platform();
   const now = options.now ?? Date.now;
   const limit = options.limit ?? PORTS_LIMIT;
   const log = options.log ?? (() => {});
@@ -326,32 +346,38 @@ export function createPorts(options: PortsOptions = {}): Ports {  const platform
   const probe = async (params: PortsProbeParams): Promise<PortsProbeResult> => {
     const host = params.host.replace(/^\[(.*)\]$/, "$1");
     const urlHost = host.includes(":") ? `[${host}]` : host;
+    if (!isLoopback(params.host)) return { ok: false, reason: "refused" };
+    const signal = AbortSignal.timeout(PROBE_TIMEOUT_MS);
+    const request = (url: string) => fetchImpl(url, { signal, redirect: "manual", headers: { accept: "text/html,*/*;q=0.1" } });
+    const initial = `${params.protocol}://${urlHost}:${params.port}/`;
+    let protocol = params.protocol;
     let response: Response;
     try {
-      response = await fetchImpl(`${params.protocol}://${urlHost}:${params.port}/`, { redirect: "manual", signal: AbortSignal.timeout(PROBE_TIMEOUT_MS), headers: { accept: "text/html,*/*;q=0.1" } });
+      response = await request(initial);
+      if (response.status >= 300 && response.status < 400) {
+        void response.body?.cancel().catch(() => {});
+        const target = response.headers.get("location");
+        if (!target) return { ok: false, reason: "not-page" };
+        const next = new URL(target, initial);
+        if (!isLoopback(next.hostname) || (next.protocol !== "http:" && next.protocol !== "https:")) return { ok: false, reason: "not-page" };
+        protocol = next.protocol === "https:" ? "https" : "http";
+        response = await request(next.href);
+      }
     } catch (error) {
       return { ok: false, reason: probeFailure(error) };
     }
     const type = response.headers.get("content-type") ?? "";
-    if (response.status >= 300 && response.status < 400) {
-      // A redirect to another page on this machine is followed once; elsewhere it is "not-page" (never leaves loopback).
-      const target = response.headers.get("location");
-      if (!target) return { ok: false, reason: "not-page" };
-      try {
-        const next = new URL(target, `http://${urlHost}:${params.port}/`);
-        if (!isLoopback(next.hostname)) return { ok: false, reason: "not-page" };
-        response = await fetchImpl(next.toString(), { redirect: "manual", signal: AbortSignal.timeout(PROBE_TIMEOUT_MS), headers: { accept: "text/html,*/*;q=0.1" } });
-      } catch (error) {
-        return { ok: false, reason: probeFailure(error) };
-      }
+    if ((response.status >= 300 && response.status < 400) || !/html|text\/plain/i.test(type)) {
+      void response.body?.cancel().catch(() => {});
+      return { ok: false, reason: "not-page" };
     }
-    const finalType = response.headers.get("content-type") ?? "";
-    if (!/html/i.test(finalType) && !/text\/plain/i.test(finalType)) return { ok: false, reason: "not-page" };
-    let body = "";
-    try { body = (await response.text()).slice(0, 8_192); } catch { return { ok: false, reason: "bad-response" }; }
-    const head = parseHtmlHead(body);
-    if (!head) return { ok: false, reason: "not-page" };
-    return toPortsProbeResult({ ok: true, protocol: params.protocol, title: head.title, icon: head.icon })!;
+    try {
+      const head = parseHtmlHead(await pagePrefix(response));
+      if (!head) return { ok: false, reason: "not-page" };
+      return toPortsProbeResult({ ok: true, protocol, title: head.title, icon: head.icon }) ?? { ok: false, reason: "bad-response" };
+    } catch (error) {
+      return { ok: false, reason: signal.aborted || probeFailure(error) === "timeout" ? "timeout" : "bad-response" };
+    }
   };
 
   return {

@@ -109,6 +109,38 @@ test("ports.probe: a page's title through an injected fetch; a non-page, a redir
   assert.deepEqual(await createPorts(readers({ fetch: slow })).probe({ host: "localhost", port: 1, protocol: "http" }), { ok: false, reason: "timeout" });
 });
 
+test("a page probe stops at 8 KiB and cancels the rest, without waiting for the end", async () => {
+  let cancelled = false;
+  const pageStream = new ReadableStream<Uint8Array>({
+    start(stream) {
+      stream.enqueue(new TextEncoder().encode("<title>Found</title>".padEnd(8192)));
+    },
+    pull(stream) { stream.error(new Error("the rest must not be read")); },
+    cancel() { cancelled = true; },
+  }, { highWaterMark: 0 });
+  const fetch = async () => new Response(pageStream, { headers: { "content-type": "text/html" } });
+  const answer = await createPorts(readers({ fetch })).probe({ host: "localhost", port: 8080, protocol: "http" });
+  assert.deepEqual(answer, { ok: true, protocol: "http", title: "Found", icon: null });
+  assert.equal(cancelled, true);
+});
+
+test("a relative redirect keeps HTTPS and the same deadline; an upgrade reports the final scheme", async () => {
+  for (const protocol of ["http", "https"] as const) {
+    const calls: string[] = [];
+    const signals: unknown[] = [];
+    const fetch: typeof globalThis.fetch = async (input, init) => {
+      calls.push(String(input));
+      signals.push(init?.signal);
+      if (calls.length === 1) return redirect(protocol === "https" ? "/app/" : "https://localhost:8080/app/");
+      return new Response("<title>App</title>", { headers: { "content-type": "text/html" } });
+    };
+    const reply = await createPorts(readers({ fetch })).probe({ host: "localhost", port: 8080, protocol });
+    assert.deepEqual(calls, [`${protocol}://localhost:8080/`, "https://localhost:8080/app/"]);
+    assert.ok(signals[0] && signals[0] === signals[1]);
+    assert.deepEqual(reply, { ok: true, protocol: "https", title: "App", icon: null });
+  }
+});
+
 test("through TuiBackend with no Herdr socket: list is a read at any scope, probe needs act; a remote machine and a non-loopback host are refused in words", async () => {
   assert.equal(isPortsMethod("ports.list"), true);
   assert.equal(classify("tui", PORTS_LIST_METHOD), "read");

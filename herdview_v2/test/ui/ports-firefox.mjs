@@ -49,6 +49,7 @@ const app = await startApp({
       if (method === "session.snapshot") return { snapshot: { focused_pane_id: "w1:p1", workspaces: [{ workspace_id: "w1", label: "herdgate", focused: true }], tabs: [{ workspace_id: "w1", tab_id: "t1", label: "1", focused: true }], panes: [
         { workspace_id: "w1", tab_id: "t1", pane_id: "w1:p1", label: "api", focused: true, cwd: "/home/me/api" },
         { workspace_id: "w1", tab_id: "t1", pane_id: "w1:p2", label: "web", focused: false, cwd: "/home/me/web" },
+        { workspace_id: "w1", tab_id: "t1", pane_id: "w1:p3", label: "jobs", focused: false, cwd: "/home/me/jobs" },
       ], agents: [{ pane_id: "w1:p1", agent: "pi", app: "pi", agent_status: "working", msg: "Running" }], layouts: [] } };
       if (method === "agent.list") return { agents: [] };
       if (method === "agents.list") return { online: true, workers: [] };
@@ -86,7 +87,7 @@ try {
   assert.deepEqual(order, [3000, 4000, 8080, 22, 5432, 9000], "owned first by strength (pid, cwd, command), then by port");
   assert.equal(await count(page, T(M2.portsPane)), 3, "the three owned rows link to their pane");
   const href = await page.eval((s) => document.querySelector(s)?.getAttribute("href"), `${row(3000)} ${T(M2.portsPane)}`);
-  assert.match(href ?? "", /^\/w#host=local&pane=w1%3Ap1$|^\/w#host=[0-9a-f]{12}&pane=w1%3Ap1$/, `the pane link names the pane: ${href}`);
+  assert.match(href ?? "", /^\/w#host=[0-9a-f]{12}&pane=w1%3Ap1$/, `the pane link names the pane: ${href}`);
   assert.equal(await text(page, `${row(3000)} ${T(M2.portsPane)}`), "api");
   assert.match(await text(page, row(5432)), /postgres · container/, "a container's process, kind in words");
   assert.match(await text(page, row(9000)), /9000node · external · ::—/, "a wildcard bind is named beside the row; its advertised URL is what Open opens (step 3)");
@@ -101,12 +102,17 @@ try {
   await click(page, `${row(3000)} ${T(M2.portsOpen)}`);
   assert.deepEqual(await page.eval(() => window.__opened), [["http://localhost:9000/docs", "_blank", "noopener,noreferrer"], ["http://127.0.0.1:3000/", "_blank", "noopener,noreferrer"]]);
 
+  await page.eval(() => { window.open = () => null; });
+  await click(page, `${row(3000)} ${T(M2.portsOpen)}`);
+  assert.match(await text(page, T(M2.ports)), /If no tab opened, copy the URL instead/, "noopener does not prove a popup was blocked");
+
   // 4. probe: the RPC carries host/port/protocol; the row shows the page's title and scheme; a refused one says so
   await click(page, `${row(3000)} ${T(M2.portsProbe)}`);
   await page.until((sel) => document.querySelector(sel)?.dataset.protocol === "http", "probed", 8000, row(3000));
   const probeCall = tui.rpcCalls.filter((c) => c.method === "ports.probe").at(-1);
   assert.deepEqual(probeCall?.params, { host: "127.0.0.1", port: 3000, protocol: "http" });
   assert.match(await text(page, row(3000)), /Vite dev · node/, "the title replaces the process name, which stays beside it");
+  assert.match(await text(page, row(3000)), /\bhttp\b/, "the probed protocol is visible, not only a data attribute");
   await click(page, `${row(8080)} ${T(M2.portsProbe)}`);
   await page.until((sel) => document.querySelector(sel) !== null, "probe result line", 8000, T(M2.portsProbeResult));
   assert.match(await text(page, T(M2.portsProbeResult)), /8080: refused/);
@@ -121,6 +127,7 @@ try {
   await click(page, T(M2.portsCheck));
   await page.until((sel) => document.querySelectorAll(sel).length === 0, "cleared on the second", 8000, T(M2.portsRow));
   assert.match(await text(page, T(M2.portsError)), /Not readable: the backend failed/, "the reason stays");
+  assert.doesNotMatch(await text(page, T(M2.ports)), /0 listeners|No listener/, "a failed read is not a measured zero");
   app.failPorts = false;
   await click(page, T(M2.portsCheck));
   await page.until((section, rows) => document.querySelector(section)?.dataset.state === "ok" && document.querySelectorAll(rows).length === 6, "back", 8000, T(M2.ports), T(M2.portsRow));
@@ -132,17 +139,16 @@ try {
   await new Promise((r) => setTimeout(r, 300));
   writeFileSync(`${SHOTS}/ports-1440-dark.png`, await page.screenshot());
 
-  // 6. the pane link lands in the Workbench at that pane
-  await page.eval((s) => document.querySelector(s).click(), `${row(3000)} ${T(M2.portsPane)}`);
-  await page.until(() => location.pathname === "/w" && /pane=w1%3Ap1/.test(location.hash), "workbench at the pane", 15000);
-  await page.until(() => /w1:p1/.test(decodeURIComponent(location.hash)) && document.querySelector('[data-testid="workbench-view-chat"]') !== null, "the pane is the selected one", 15000);
+  // 6. Start with api focused. The link must select web, not just put its id in the URL.
+  await click(page, `${row(8080)} ${T(M2.portsPane)}`);
+  await page.until(() => location.pathname === "/w" && /pane=w1%3Ap2/.test(location.hash), "workbench at the pane", 15000);
+  await page.until((s) => document.querySelector(s)?.dataset.active === "true", "web is selected instead of api", 15000, `${T(TESTID.shell.paneRow)}[data-key="tui:w1:p2"]`);
 
-  // 6b. that pane's menu offers its port: "Open port 3000…" (the store asked at most once, 1.5 s after the selection settled)
-  await new Promise((r) => setTimeout(r, 2500));
+  // 6b. The fresh scan already covers web. No fixed wait for the settle timer.
   await click(page, T(TESTID.workbench.paneMenu));
+  await page.until(() => !!document.querySelector('[role="menuitem"]'), "pane menu opened", 5000);
   const items = await page.eval(() => [...document.querySelectorAll('[role="menuitem"]')].map((e) => e.textContent.trim()));
-  assert.ok(items.includes("Open port 3000…"), `the pane menu offers the owned port: ${JSON.stringify(items)}`);
-  assert.ok(!items.includes("Open port 4000…") && !items.includes("Open port 8080…"), "only this pane's port, not another pane's");
+  assert.deepEqual(items.filter((label) => label.startsWith("Open port ")), ["Open port 8080…"], "only web's port, not another pane's");
   await page.eval(() => document.dispatchEvent(new KeyboardEvent("keydown", { code: "Escape", key: "Escape", bubbles: true })));
 
   // 7. 390px: no sideways scroll

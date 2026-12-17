@@ -31,6 +31,7 @@ function CopyUrlButton({ url, label, copied, failed }: { url: string; label: str
     <Button
       size="sm" variant="ghost" data-testid={TESTID.machines.portsCopy} data-state={state}
       onClick={() => {
+        if (!navigator.clipboard?.writeText) { setState("failed"); return; }
         navigator.clipboard.writeText(url).then(() => setState("copied"), () => setState("failed"));
       }}
     >{state === "copied" ? copied : state === "failed" ? failed : label}</Button>
@@ -50,7 +51,7 @@ function PortRow({ port, probing, probe, onOpen, words }: { port: Port; probing:
   return (
     <li data-testid={TESTID.machines.portsRow} data-port={port.port} data-kind={port.kind} data-confidence={owner?.confidence ?? "none"} data-protocol={port.protocol}
       className="flex flex-wrap items-center hv-ports-row gap-x-3 gap-y-1 text-sm sm:grid sm:grid-cols-[3.5rem_minmax(0,1fr)_7rem_auto_auto_auto] sm:items-center sm:gap-x-3">
-      <span className="hv-ports-number tabular-nums font-medium">{port.port}</span>
+      <span className="hv-ports-number tabular-nums font-medium">{port.port}{probeResult && <small className="block"> {probeResult} </small>}</span>
       <span className="hv-ports-what truncate min-w-0">
         {port.title ?? port.processName ?? "—"}
         {port.title && port.processName ? <span className="opacity-60"> · {port.processName}</span> : null}
@@ -75,7 +76,8 @@ export function PortsSection({ host, hostName }: { host: HostSession; hostName: 
   const { t } = useT();
   const view = usePorts(host);
   const { state, rows } = view;
-  const [openFailed, setOpenFailed] = useState(false);
+  const [showOpenHint, setShowOpenHint] = useState(false);
+  const measuredEmpty = rows.length === 0 && state.status === "ok" && !state.error;
   const words: RowWords = {
     kind: (kind) => t(KIND_KEY[kind]),
     confidence: (confidence) => t(CONFIDENCE_KEY[confidence]),
@@ -84,7 +86,8 @@ export function PortsSection({ host, hostName }: { host: HostSession; hostName: 
   };
   const onOpen = (url: string): void => {
     const opened = window.open(url, "_blank", "noopener,noreferrer");
-    setOpenFailed(opened === null);
+    // noopener can return null even when the new tab opened.
+    setShowOpenHint(opened === null);
   };
   const failedProbe = (port: Port): boolean => state.probed[port.port]?.ok === false;
 
@@ -99,14 +102,14 @@ export function PortsSection({ host, hostName }: { host: HostSession; hostName: 
         <div className="hv-ports-tools flex flex-wrap items-center gap-2">
           <Badge tone={STATUS_TONE[state.status]} live={view.reading} data-testid={TESTID.machines.portsState}>{t(STATUS_KEY[state.status])}</Badge>
           {view.ago && <span data-testid={TESTID.machines.portsAgo} className="hv-ports-ago text-sm opacity-70">{t("ports.readAgo", { ago: view.ago })}</span>}
-          <span className="hv-ports-count text-sm opacity-70">{t("ports.count", { n: rows.length })}</span>
-          {state.result?.truncated ? <span className="hv-ports-cut text-sm opacity-70">{t("ports.truncated")}</span> : null}
+          {(rows.length > 0 || measuredEmpty) && <span className="hv-ports-count text-sm opacity-70">{t("ports.count", { n: rows.length })}</span>}
+          {rows.length > 0 && state.result?.truncated ? <span className="hv-ports-cut text-sm opacity-70">{t("ports.truncated")}</span> : null}
           <Button size="sm" variant="secondary" data-testid={TESTID.machines.portsCheck} disabled={view.reading} aria-label={`${t("ux.ops.checkAgain")}: ${t("ports.title")}`} onClick={view.scan}>{t("ux.ops.checkAgain")}</Button>
         </div>
       </header>
       {state.error && <p role="alert" data-testid={TESTID.machines.portsError} className="hv-ports-error text-sm">{t("ports.notReadable", { reason: state.error })}</p>}
-      {openFailed && <p role="alert" className="hv-ports-blocked text-sm">{t("ports.openBlocked")}</p>}
-      {rows.length === 0 && !state.error ? <p data-testid={TESTID.machines.portsEmpty} className="hv-ports-empty text-sm opacity-70">{t("ports.none")}</p> : null}
+      {showOpenHint && <p role="status" className="hv-ports-blocked text-sm">{t("ports.openBlocked")}</p>}
+      {measuredEmpty ? <p data-testid={TESTID.machines.portsEmpty} className="hv-ports-empty text-sm opacity-70">{t("ports.none")}</p> : null}
       {rows.length > 0 ? (
         <ul className="hv-ports-list flex flex-col gap-y-1">
           {rows.map((port) => (

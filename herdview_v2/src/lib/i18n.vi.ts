@@ -2079,7 +2079,7 @@ export const VI = {
   "ports.notReadable": "Không đọc được: {reason}",
   "ports.copyUrl": "Sao chép URL",
   "ports.open": "Mở",
-  "ports.openBlocked": "Trình duyệt chặn tab mới — hãy sao chép URL",
+  "ports.openBlocked": "Nếu không thấy thẻ mới, hãy sao chép URL.",
   "ports.probePage": "Thử trang",
   "ports.probing": "Đang thử…",
   "ports.probe.notPage": "không phải trang",

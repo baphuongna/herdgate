@@ -40,7 +40,7 @@ test("the store scans through the host's session, shares one in-flight scan, and
   let clock = 0;
   const rpc = async (h: { id: string }, method: string, params?: unknown) => { asked.push(`${h.id} ${method} ${JSON.stringify(params)}`); return LIST; };
   const store = createPortsStore({ rpc: rpc as never, now: () => clock });
-  const h = { id: "local" } as never;
+  const h = { id: "local", kind: "local" } as never;
   assert.equal(store.get("local"), IDLE_PORTS);
   const [a, b] = await Promise.all([store.scan(h), store.scan(h)]);
   assert.equal(a, b, "one scan shared");
@@ -66,7 +66,7 @@ test("a probe merges its title and protocol into the row; a failed probe keeps i
     return { ok: false, reason: "refused" };
   };
   const store = createPortsStore({ rpc: rpc as never });
-  const h = { id: "local" } as never;
+  const h = { id: "local", kind: "local" } as never;
   await store.scan(h);
   assert.equal(drawnPorts(store.get("local"))[0]!.protocol, "unknown");
   assert.deepEqual(await store.probe(h, { host: "127.0.0.1", port: 3000, protocol: "http" }), { ok: true, protocol: "http", title: "Vite", icon: null });
@@ -77,13 +77,25 @@ test("a probe merges its title and protocol into the row; a failed probe keeps i
   assert.equal(drawnPorts(store.get("local"))[1]!.protocol, "unknown");
   assert.deepEqual(store.get("local").probing, []);
   assert.equal(ownedPort(store.get("local"), "w1:p1")?.port, 3000);
+  assert.equal(ownedPort(store.get("local"), "w1:p1")?.protocol, "http", "menu and page use the same probed scheme");
   assert.equal(ownedPort(store.get("local"), "w1:p2"), null);
   assert.equal(ownedPort(IDLE_PORTS, "w1:p1"), null);
 });
 
+test("a remote workbench does not ask for ports, even once", async () => {
+  let requests = 0;
+  const store = createPortsStore({ rpc: async () => { requests++; return LIST; } });
+  const host = { id: "cloud:g:d", kind: "cloud" } as never;
+  await store.scanIfStale(host);
+  await store.scan(host);
+  await store.probe(host, { host: "localhost", port: 3000, protocol: "http" });
+  assert.equal(requests, 0);
+  assert.equal(store.get("cloud:g:d"), IDLE_PORTS);
+});
+
 test("an answer that is not a ports list is refused at the door, in words", async () => {
   const store = createPortsStore({ rpc: (async () => ({ nope: true })) as never });
-  const state = await store.scan({ id: "cloud:g:d" } as never);
+  const state = await store.scan({ id: "local", kind: "local" } as never);
   assert.equal(state.status, "failed");
   assert.match(state.error ?? "", /not a ports list/);
 });
