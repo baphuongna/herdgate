@@ -138,18 +138,19 @@ try {
   writeFileSync(`${SHOTS}/machine-cli-1440-dark.png`, await page.screenshot());
 
   // 5. diagnostics: the ghost Copy writes the report and says Copied
-  await page.eval(() => { window.__copied = []; navigator.clipboard.writeText = (t) => { window.__copied.push(t); return Promise.resolve(); }; });
-  await page.eval((sel) => document.querySelector(sel)?.click(), T(S.diagnosticsOpen));
-  await page.until((sel) => document.querySelector(sel) !== null, "the diagnostics dialog", 8000, T(S.diagnostics));
+  const diag = await browser.page(`${app.url}/settings#settings/about`, { width: 1440, height: 900 }, { firstRun: true });
+  await diag.eval(() => { localStorage.setItem("herdview.pref.s8.lang", "en"); window.__copied = []; navigator.clipboard.writeText = (t) => { window.__copied.push(t); return Promise.resolve(); }; });
+  await diag.until((sel) => document.querySelector(sel) !== null, "the diagnostics opener", 10000, T(S.diagnosticsOpen));
+  await click(diag, T(S.diagnosticsOpen));
+  await diag.until((sel) => document.querySelector(sel) !== null, "the diagnostics dialog", 8000, T(S.diagnostics));
   const copy = `${T(S.diagnosticsCopy)}`;
-  assert.equal(await text(page, copy), "Copy", "the button says Copy");
-  assert.equal(await page.eval((s) => document.querySelector(s)?.getAttribute("data-variant"), copy), "ghost", "the kit Button, ghost");
-  await click(page, copy);
-  await page.until(() => window.__copied.length === 1, "the report copied", 5000);
-  const report = await page.eval(() => window.__copied[0]);
+  assert.equal(await text(diag, copy), "Copy", "the button says Copy");
+  assert.equal(await diag.eval((s) => document.querySelector(s)?.getAttribute("data-variant"), copy), "ghost", "the kit Button, ghost");
+  await click(diag, copy);
+  await diag.until(() => window.__copied.length === 1, "the report copied", 5000);
+  const report = await diag.eval(() => window.__copied[0]);
   assert.match(report ?? "", /Herdview|hv|version/i, "the same report the dialog shows");
-  await page.until(() => document.body.textContent?.includes("Copied") === true, "the toast", 5000);
-  await click(page, copy);
+  await diag.until(() => document.body.textContent?.includes("Copied") === true, "the toast", 5000);
 
   // 6. 390px: the rows fit, no sideways scroll
   const phone = await browser.page(`${app.url}/machines`, PHONE, { firstRun: true });
@@ -161,6 +162,7 @@ try {
   await new Promise((r) => setTimeout(r, 300));
   writeFileSync(`${SHOTS}/machine-cli-390-dark.png`, await phone.screenshot());
   assert.deepEqual(page.err().filter((e) => !/favicon/.test(e)), [], "no page errors");
+  assert.deepEqual(diag.err().filter((e) => !/favicon/.test(e)), [], "no errors on the diagnostics page");
   console.log(`machine-cli ok — shots ${SHOTS}/machine-cli-{1440,390}-dark.png`);
 } finally {
   await browser.close();
