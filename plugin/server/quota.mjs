@@ -212,7 +212,7 @@ async function snapshotPanes(snapshot) {
   const bin = resolveHerdr(process.env);
   if (!bin) return [];
   return new Promise(resolve => {
-    execFile(bin, ["api", "snapshot"], { timeout: 4000, maxBuffer: 8 * 1024 * 1024 }, (error, stdout) => {
+    execFile(bin, ["api", "snapshot"], { timeout: 4000, maxBuffer: 8 * 1024 * 1024, windowsHide: true }, (error, stdout) => {
       if (error) return resolve([]);
       try { resolve(panesWithAgent(JSON.parse(stdout)?.result?.snapshot)); } catch { resolve([]); }
     });
