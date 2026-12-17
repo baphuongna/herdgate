@@ -26,20 +26,29 @@ const waitFor = async (predicate, label, ms = 8000) => {
   }
 };
 
-/** What the fake Herdr has: one workspace, one pane, and the tab a Quick prompt opens (with its agent). */
-const herdr = { opened: null, ready: false };
+/** What the fake Herdr has: one workspace, one pane, and a new tab (with its agent) for every tab a Quick
+ *  prompt opens. The last opened pane is the selected one; `ready` says every opened pane takes input. */
+const herdr = { opened: [], ready: false };
 const pane1 = { workspace_id: "w1", tab_id: "t1", pane_id: "w1:p1", label: "deploy", focused: true, cwd: "/home/bom/source/herdgate" };
+const lastOpened = () => herdr.opened.at(-1);
 const snapshot = () => ({
-  focused_pane_id: herdr.opened ?? "w1:p1",
+  focused_pane_id: lastOpened() ?? "w1:p1",
   workspaces: [{ workspace_id: "w1", label: "herdgate", focused: true }],
-  tabs: [{ workspace_id: "w1", tab_id: "t1", label: "deploy", focused: true }],
-  panes: [pane1, ...(herdr.opened ? [{ ...pane1, pane_id: herdr.opened, label: "review", focused: herdr.opened === (herdr.focused ?? herdr.opened) }] : [])],
+  tabs: [
+    { workspace_id: "w1", tab_id: "t1", label: "deploy", focused: herdr.opened.length === 0 },
+    ...herdr.opened.map((paneId, index) => ({ workspace_id: "w1", tab_id: `t${index + 2}`, label: "review", focused: paneId === lastOpened() })),
+  ],
+  panes: [
+    pane1,
+    ...herdr.opened.map((paneId) => ({ ...pane1, tab_id: `t${herdr.opened.indexOf(paneId) + 2}`, pane_id: paneId, label: "review", focused: paneId === lastOpened() })),
+  ],
   agents: [
     { pane_id: "w1:p1", agent: "pi", app: "pi", agent_status: "idle", msg: "" },
-    ...(herdr.opened && herdr.ready ? [{ pane_id: herdr.opened, agent: "pi", app: "pi", agent_status: "idle", msg: "", interactive_ready: true }] : []),
+    ...herdr.opened.map((paneId) => ({ pane_id: paneId, agent: "pi", app: "pi", agent_status: "idle", msg: "", ...(herdr.ready ? { interactive_ready: true } : {}) })),
   ],
   layouts: [],
 });
+const q = (id) => `[data-testid="${id}"]`;
 
 const sent = [];
 const tabs = [];
@@ -55,7 +64,7 @@ const app = await startApp({
       if (method === "agent.list") return { agents: [] };
       if (method === "pane.read") return { text: "ready$ ", complete: true };
       if (method === "terminal.list") return { terminals: [] };
-      if (method === "tab.create") { tabs.push(params); herdr.opened = "w1:p2"; return { root_pane: { pane_id: herdr.opened } }; }
+      if (method === "tab.create") { tabs.push(params); herdr.opened.push(`w1:p${herdr.opened.length + 2}`); return { root_pane: { pane_id: lastOpened() } }; }
       if (method === "agent.start") { starts.push(params); return { ok: true }; }
       if (method === "pane.send_input" || method === "agent.prompt" || method === "pane.send_keys") { sent.push({ method, params }); return { ok: true }; }
       return null;
@@ -79,7 +88,7 @@ const results = [];
 const browser = await firefox();
 try {
   for (const [device, size, dpr] of [["phone", { width: 390, height: 740 }, 3], ["desktop", { width: 1440, height: 900 }, 1]]) {
-    herdr.opened = null;
+    herdr.opened.length = 0;
     herdr.ready = false;
     sent.length = 0; tabs.length = 0; starts.length = 0;
     const url = `${app.url}/w`;
@@ -90,9 +99,9 @@ try {
     await p.eval((rows) => { localStorage.setItem("herdview.pref.s9.quick.local", JSON.stringify(JSON.stringify(rows))); localStorage.removeItem("herdview.pref.s9.quick.open"); }, COMMANDS);
     await p.navigate(url);
     await p.eval(() => { document.documentElement.dataset.theme = "dark"; });
-    await p.until(() => !!document.querySelector('[data-testid="workbench-pane-menu"]'), "the pane menu button", 15000);
+    await p.until((sel) => !!document.querySelector(sel), "the pane menu button", 15000, q(TESTID.workbench.paneMenu));
     await p.until((id) => !!document.querySelector(`[data-testid="${id}"]`), "the Quick chip", 15000, K.quick);
-    await hold(700);
+    await hold(150); // a frame and a tick, for whatever mount scheduled; the proof is the count below the next rendered state
     assert.equal(sent.length, 0, `${device}: nothing is sent on mount`);
     const tap = async (name) => {
       await p.until((chipId, label) => {
@@ -113,8 +122,8 @@ try {
     assert.ok(reach.left >= 0 && reach.right <= reach.frame, `${device}: the Quick chip is in view without scrolling (${JSON.stringify(reach)})`);
     if (device === "phone") writeFileSync(`${SHOTS}/quick-${device}-collapsed.png`, await p.screenshot());
     if (!(await expanded())) await p.click(byTestId(K.quick));
-    await p.until((names) => JSON.stringify([...document.querySelectorAll('[data-testid="keybar-quick-chip"]')].map((el) => el.textContent.trim())) === JSON.stringify(names), "the saved chips", 8000, ["tests", "status", "review", "empty"]);
-    await hold(500);
+    await p.until((names, sel) => JSON.stringify([...document.querySelectorAll(sel)].map((el) => el.textContent.trim())) === JSON.stringify(names), "the saved chips", 8000, ["tests", "status", "review", "empty"], q(K.quickChip));
+    await hold(150);
     assert.equal(sent.length, 0, `${device}: nothing is sent on expanding`);
     writeFileSync(`${SHOTS}/quick-${device}-expanded.png`, await p.screenshot());
 
@@ -122,36 +131,48 @@ try {
     await tap("tests");
     await waitFor(() => sent.length >= 1, "the first command sent");
     assert.deepEqual(sent[0], { method: "pane.send_input", params: { pane_id: "w1:p1", text: "npm test", keys: ["Enter"] } });
-    await p.until(() => !document.querySelector('[data-testid="keybar-quick-stop"]'), "the run finished", 8000);
+    await p.until((sel) => !document.querySelector(sel), "the run finished", 8000, q(K.quickStop));
 
     // (c) a shell command saved without Enter
     await tap("status");
     await waitFor(() => sent.length >= 2, "the second command sent");
     assert.deepEqual(sent[1], { method: "pane.send_input", params: { pane_id: "w1:p1", text: "git status", keys: [] } });
-    await p.until(() => !document.querySelector('[data-testid="keybar-quick-stop"]'), "the run finished", 8000);
+    await p.until((sel) => !document.querySelector(sel), "the run finished", 8000, q(K.quickStop));
 
-    // (d) an agent prompt: one tab, one start, one prompt once the pane says it takes input
+    // (d) an agent prompt: one tab, one start per tap, and a prompt only once the new pane says it takes input.
+    // A Stop while the agent starts is final: the pane is abandoned, and a later tap opens another pane.
     await tap("review");
     await waitFor(() => starts.length === 1, "the agent started");
     assert.deepEqual(tabs, [{ workspace_id: "w1", label: "review", cwd: "/home/bom/source/herdgate" }]);
     assert.deepEqual(starts[0], { name: "pi", kind: "pi", pane_id: "w1:p2" });
-    await p.until(() => !!document.querySelector('[data-testid="keybar-quick-stop"]'), "the Stop chip while the agent starts", 8000);
+    await p.until((sel) => !!document.querySelector(sel), "the Stop chip while the agent starts", 8000, q(K.quickStop));
     assert.equal(sent.length, 2, `${device}: nothing is typed before the pane is ready`);
+    await hold(600); // the chip blur-in, for the shot
     if (device === "phone") writeFileSync(`${SHOTS}/quick-${device}-waiting.png`, await p.screenshot());
+    await p.click(byTestId(K.quickStop));
+    await p.until((sel) => document.querySelector(sel)?.textContent.includes("Stopped, nothing was sent"), "the stopped reason", 8000, q(K.quickAlert));
+    await p.until((sel) => !document.querySelector(sel), "the run ended", 8000, q(K.quickStop));
+    assert.equal(sent.length, 2, `${device}: a stopped run sends nothing`);
+    // the abandoned pane takes input from now on: the next tap still opens another pane, and sends there only
     herdr.ready = true;
+    await tap("review");
+    await waitFor(() => starts.length === 2, "the agent started again");
+    assert.deepEqual(starts[1], { name: "pi", kind: "pi", pane_id: "w1:p3" });
     await waitFor(() => sent.length >= 3, "the prompt sent");
-    assert.deepEqual(sent[2], { method: "agent.prompt", params: { target: "w1:p2", text: "summarize the change" } });
-    await p.until(() => !document.querySelector('[data-testid="keybar-quick-stop"]'), "the run finished", 8000);
-    await hold(1200);
-    assert.equal(sent.length, 3, `${device}: the prompt goes once`);
+    assert.deepEqual(sent[2], { method: "agent.prompt", params: { target: "w1:p3", text: "summarize the change" } });
+    assert.equal(sent.filter((entry) => [entry.params?.target, entry.params?.pane_id].includes("w1:p2")).length, 0, `${device}: nothing ever goes to the abandoned pane`);
+    await p.until((sel) => !document.querySelector(sel), "the run finished", 8000, q(K.quickStop));
+    // the prompt went, so nothing is left to say: the reason of the run this one replaced went with it
+    await p.until((sel) => !document.querySelector(sel), "no reason after a run that went", 8000, q(K.quickAlert));
 
     // (f) a row that may not run says why, under the key bar, until dismissed
     await tap("empty");
-    await p.until(() => document.querySelector('[data-testid="keybar-quick-alert"]')?.textContent.includes("Nothing was sent: the command is empty"), "the reason", 8000);
-    assert.equal(sent.length, 3);
+    await p.until((sel) => document.querySelector(sel)?.textContent.includes("Nothing was sent: the command is empty"), "the reason", 8000, q(K.quickAlert));
+    // this further tap was handled after the prompt: the prompt went once, not twice
+    assert.equal(sent.length, 3, `${device}: the prompt goes once`);
     if (device === "phone") {
       await p.click(byTestId(K.quick)); // collapse the chips
-      await p.until(() => !document.querySelector('[data-testid="keybar-quick-chip"]'), "the chips collapsed", 8000);
+      await p.until((sel) => !document.querySelector(sel), "the chips collapsed", 8000, q(K.quickChip));
       await hold(400);
       const box = await p.eval((alertId, stripId) => {
         const rect = document.querySelector(`[data-testid="${alertId}"]`).getBoundingClientRect();
@@ -162,7 +183,7 @@ try {
       writeFileSync(`${SHOTS}/quick-${device}-reason.png`, await p.screenshot());
     }
     await p.click(byTestId(K.quickDismiss));
-    await p.until(() => !document.querySelector('[data-testid="keybar-quick-alert"]'), "the reason dismissed", 8000);
+    await p.until((sel) => !document.querySelector(sel), "the reason dismissed", 8000, q(K.quickAlert));
 
     // (g) the edit sheet: add, rename, move, delete. Editing sends nothing.
     const before = sent.length;
@@ -184,12 +205,12 @@ try {
     }, name, K.quickOpen, control);
     if (!(await expanded())) await p.click(byTestId(K.quick));
     await p.click(byTestId(K.quickEdit));
-    await p.until(() => !!document.querySelector(`[data-testid="keybar-quick-sheet"]`), "the sheet", 8000);
+    await p.until((sel) => !!document.querySelector(sel), "the sheet", 8000, q(K.quickSheet));
     await rowsAre(["tests", "status", "review", "empty"], "the saved rows listed");
     // a blank row is not saved, and the form says why
     await p.click(byTestId(K.quickAdd));
     await p.click(byTestId(K.quickSave));
-    await reasonUnder(`[data-testid="${K.quickText}"]`, "Enter a command or a prompt", "the blank reason");
+    await reasonUnder(q(K.quickText), "Enter a command or a prompt", "the blank reason");
     // an agent prompt with no agent is held by the agent field, not the text
     await p.textClick("Agent prompt", '[data-testid="keybar-quick-kind"] [role="radio"]');
     await setValue(K.quickText, "git push");
@@ -209,7 +230,7 @@ try {
     assert.deepEqual(stored[4], { id: "quick-5", hostId: "local", label: "ship", kind: "agent-prompt", text: "git push", appendEnter: false, agent: "pi" });
     // rename, then move up past two rows
     await rowButton("ship", K.quickOpen);
-    await p.until(() => document.querySelector('[data-testid="keybar-quick-label"]')?.value === "ship", "the form seeded from the row", 8000);
+    await p.until((sel) => document.querySelector(sel)?.value === "ship", "the form seeded from the row", 8000, q(K.quickLabel));
     await setValue(K.quickLabel, "deploy");
     await p.click(byTestId(K.quickSave));
     await rowsAre(["tests", "status", "review", "empty", "deploy"], "renamed");
@@ -221,10 +242,10 @@ try {
     await rowButton("empty", K.quickDelete);
     await rowsAre(["tests", "status", "deploy", "review"], "deleted");
     await p.textClick("Close", "button");
-    await p.until(() => !document.querySelector('[data-testid="keybar-quick-sheet"]'), "the sheet closed", 8000);
+    await p.until((sel) => !document.querySelector(sel), "the sheet closed", 8000, q(K.quickSheet));
     assert.equal(sent.length, before, `${device}: editing sends nothing`);
     if (!(await expanded())) await p.click(byTestId(K.quick));
-    await p.until((names) => JSON.stringify([...document.querySelectorAll('[data-testid="keybar-quick-chip"]')].map((el) => el.textContent.trim())) === JSON.stringify(names), "the chips follow the edit", 8000, ["tests", "status", "deploy", "review"]);
+    await p.until((names, sel) => JSON.stringify([...document.querySelectorAll(sel)].map((el) => el.textContent.trim())) === JSON.stringify(names), "the chips follow the edit", 8000, ["tests", "status", "deploy", "review"], q(K.quickChip));
 
     // (h) the same row and sheet in Vietnamese, on screen
     await p.eval(() => { localStorage.setItem("herdview.pref.s8.lang", JSON.stringify("vi")); });
@@ -232,20 +253,20 @@ try {
     await p.eval(() => { document.documentElement.dataset.theme = "dark"; });
     await p.until((chipId) => document.querySelector(`[data-testid="${chipId}"]`)?.textContent.includes("Nhanh"), "the Quick chip in Vietnamese", 15000, K.quick);
     if (!(await expanded())) await p.click(byTestId(K.quick));
-    await p.textClick("Sửa lệnh nhanh", "button");
-    await p.until(() => document.querySelector('[data-testid="keybar-quick-sheet"]')?.textContent.includes("Sửa lệnh nhanh"), "the sheet in Vietnamese", 8000);
+    await p.textClick("Sửa…", "button"); // the chip; the sheet it opens keeps its own name
+    await p.until((sel) => document.querySelector(sel)?.textContent.includes("Sửa lệnh nhanh"), "the sheet in Vietnamese", 8000, q(K.quickSheet));
     await p.textClick("Thêm lệnh", "button");
     await p.textClick("Lưu", "button");
-    await reasonUnder(`[data-testid="${K.quickText}"]`, "Hãy nhập một lệnh hoặc lời nhắn", "the blank reason in Vietnamese");
+    await reasonUnder(q(K.quickText), "Hãy nhập một lệnh hoặc lời nhắn", "the blank reason in Vietnamese");
     await hold(600); // the kit's reason and buttons blur in over a quarter second
     if (device === "phone") writeFileSync(`${SHOTS}/quick-${device}-vi.png`, await p.screenshot());
     await p.textClick("Huỷ", "button");
     await p.textClick("Đóng", "button");
-    await p.until(() => !document.querySelector('[data-testid="keybar-quick-sheet"]'), "the sheet closed in Vietnamese", 8000);
+    await p.until((sel) => !document.querySelector(sel), "the sheet closed in Vietnamese", 8000, q(K.quickSheet));
     } catch (error) {
       // what the page said when it failed, for the log
       writeFileSync(`${SHOTS}/FAIL-${device}.png`, await p.screenshot());
-      const said = await p.eval(() => [...document.querySelectorAll('[data-testid="keybar-quick-notice"], [data-testid="keybar-quick-sheet"] [role="alert"]')].map((el) => el.textContent.trim()).join(" | ")).catch(() => "unreachable");
+      const said = await p.eval((noticeSel, sheetSel) => [...document.querySelectorAll(`${noticeSel}, ${sheetSel} [role="alert"]`)].map((el) => el.textContent.trim()).join(" | "), q(K.quickNotice), q(K.quickSheet)).catch(() => "unreachable");
       console.log(`FAIL ${device}: notice "${said}"; page errors ${JSON.stringify(p.err()).slice(0, 600)}; starts ${JSON.stringify(starts)}; sent ${JSON.stringify(sent.map((entry) => entry.method))}`);
       throw error;
     }
