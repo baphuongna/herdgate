@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { newId, parseQuickCommands, remove, reorder, upsert } from "../src/lib/protocol/quick-commands.ts";
+import { newId, parseQuickCommands, quickCommandName, remove, reorder, upsert } from "../src/lib/protocol/quick-commands.ts";
 import type { QuickCommand } from "../src/lib/protocol/quick-commands.ts";
 
 const command = (id: string): QuickCommand => ({ id, hostId: "host", label: "Test", kind: "terminal-command", text: "npm test", appendEnter: true });
@@ -33,6 +33,13 @@ test("unknown or oversized lists are rejected, not erased", () => {
   assert.equal(parseQuickCommands([{ ...command("a"), text: "x".repeat(2001) }]), null);
   assert.equal(parseQuickCommands([{ ...command("a"), label: "x".repeat(41) }]), null);
   assert.notEqual(parseQuickCommands([{ ...command("a"), text: "x".repeat(2000), label: "x".repeat(40) }]), null);
+});
+
+test("a row goes by its label, else by the start of its text, else by \"...\": one rule for the chip and the sheet", () => {
+  assert.equal(quickCommandName(command("a")), "Test", "the label is the name");
+  assert.equal(quickCommandName({ ...command("a"), label: "   " }), "npm test", "a label of spaces is no label");
+  assert.equal(quickCommandName({ ...command("a"), label: "", text: "abcdefghijklmnopqrstuvwxyz" }), "abcdefghijklmnopqrstuvwx", "the text stands in for 24 characters");
+  assert.equal(quickCommandName({ ...command("a"), label: " ", text: " \n\t" }), "…", "a row from elsewhere, with neither, still has a name");
 });
 
 test("edits preserve bounds and order without mutating input", () => {

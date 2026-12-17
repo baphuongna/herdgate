@@ -9,6 +9,13 @@ export interface QuickCommand {
 }
 
 export const QUICK_COMMAND_LIMIT = 24;
+/** How many characters of a row's text stand in for a missing label. Not the row limit, though the number is the same. */
+export const QUICK_NAME_TEXT_LIMIT = 24;
+/** The name a row goes by, in the row and in the sheet: its label, else the start of its text, else "..." (a row
+ *  from elsewhere, with neither; the sheet cannot save one). */
+export function quickCommandName(command: Pick<QuickCommand, "label" | "text">): string {
+  return command.label.trim() || command.text.trim().slice(0, QUICK_NAME_TEXT_LIMIT) || "…";
+}
 export const QUICK_TEXT_LIMIT = 2_000;
 export const QUICK_LABEL_LIMIT = 40;
 
