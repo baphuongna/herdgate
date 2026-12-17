@@ -44,7 +44,8 @@ export function AgentMark({ tone, seed, busy, showing = true }: { tone: MarkTone
   if (tone === "waiting") {
     return (
       <span
-        className={`hv-agent-mark hv-agent-ring ${TONE_CLASS[tone]}`}
+        className={`hv-agent-mark ${TONE_CLASS[tone]}`}
+        data-ring=""
         data-motion={motion}
         data-testid={TESTID.tree.waitingMark}
         aria-hidden="true"

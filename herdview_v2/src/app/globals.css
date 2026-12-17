@@ -92,7 +92,7 @@
   width: 14px;
   height: 14px;
 }
-.hv-agent-mark.hv-agent-ring {
+.hv-agent-mark[data-ring] {
   grid-template-columns: none;
   grid-auto-rows: none;
   gap: 0;
