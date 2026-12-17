@@ -14,6 +14,7 @@ import { type HostId, hostLabelOf } from "@/lib/client/hosts";
 import { useFleetStates } from "@/ui/explorer/useMachineSources";
 import { displayTitle } from "@/lib/model";
 import { useT } from "@/lib/i18n";
+import { showFromWorker } from "@/lib/client/worker-note";
 
 /** Same key the Agents view and Settings use for the chime. */
 const SOUND_KEY = "s4.sound";
@@ -98,7 +99,10 @@ function postOs(event: NotifyEvent, t: ReturnType<typeof useT>["t"], open: (key:
       note.close();
     };
   } catch (error) {
-    // Android Chrome only posts from a service worker; the in-app chips still carry the event.
+    // Android Chrome only posts from a service worker: the worker is asked to show the same note (ticket 02, target 7),
+    // with the push's own data, so a click takes the same door. The in-app chips carry the event either way.
     console.warn("herdview: OS notification failed", error);
+    const pane = event.terminalKey || undefined;
+    void showFromWorker({ title, body: text, tag: hostId === undefined ? (pane ?? event.kind) : notificationTag(hostId, event), host: hostId, pane }).catch(() => false);
   }
 }
