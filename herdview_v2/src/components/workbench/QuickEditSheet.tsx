@@ -53,11 +53,14 @@ export interface QuickEditSheetProps {
 export function QuickEditSheet({ host, onClose }: QuickEditSheetProps) {
   const { t } = useT();
   useBackLayer(true, onClose, "quick-edit");
-  const [raw] = usePrefState<string>(quickListPrefKey(host.id), "");
-  const saved = useMemo(() => quickCommandsFromRaw(raw, host.id), [raw, host.id]);
+  // The machine this sheet opened for, held for its whole life: a machine switch under an open sheet does not
+  // move a half-typed row to another machine's list (where it would be dropped as a stranger's row).
+  const [openedFor] = useState(host);
+  const [raw] = usePrefState<string>(quickListPrefKey(openedFor.id), "");
+  const saved = useMemo(() => quickCommandsFromRaw(raw, openedFor.id), [raw, openedFor.id]);
   // The row being added or changed; null while only the list shows.
   const [draft, setDraft] = useState<QuickCommand | null>(null);
-  const write = (next: QuickCommand[]): void => writeQuickCommands(host.id, next);
+  const write = (next: QuickCommand[]): void => writeQuickCommands(openedFor.id, next);
 
   return (
     <Dialog
@@ -105,7 +108,7 @@ export function QuickEditSheet({ host, onClose }: QuickEditSheetProps) {
               ))}
             </ul>
             <div className="justify-end flex">
-              <Button size="sm" variant="primary" data-testid={TESTID.keybar.quickAdd} disabled={saved.length >= QUICK_COMMAND_LIMIT} onClick={() => setDraft(blankQuickDraft(host.id, saved))}>
+              <Button size="sm" variant="primary" data-testid={TESTID.keybar.quickAdd} disabled={saved.length >= QUICK_COMMAND_LIMIT} onClick={() => setDraft(blankQuickDraft(openedFor.id, saved))}>
                 {t("quick.add")}
               </Button>
             </div>
