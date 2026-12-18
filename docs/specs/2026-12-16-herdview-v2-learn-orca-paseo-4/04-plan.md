@@ -190,6 +190,31 @@ service worker must be served from the public origin the phone uses). **Checkpoi
   built. It says so now and points at [ticket 07](../tickets/07-quick-prompt-for-a-worker.md) (`needs-info`: the
   owner decides between building it and closing it).
 
+### Round 6 log
+
+- **The three suites are settled** — the worker `df9306f4`, three commits on `hv-r6-suites`, merged into
+  `herdview-v2-learn-3` as `81a1b800`. Two were stale counts, rewritten to what is true and named: `tools` S1
+  asserts the nine settings sections by their keys in order (`appearance … about`; it said eight); the
+  `workbench` suite counts the strip's tabs (`[data-testid="workbench-tabs"] [role="tab"]` → `t1`, `t2`; it
+  counted every `role="tab"` on the page, and learn-08's right bar adds three). The third was a real layout
+  failure: on `/needs-you` at 390 the lane filter's wrapper had `shrink-0`, so its 526 px of eight chips pushed
+  the toolbar band to a 558 px sideways scroller (the search box partly off-screen). It is
+  `min-w-0 max-w-full sm:shrink-0` now: the band is 390 wide in two rows (65 px), and the chips scroll inside
+  the kit's own segmented control (`.ui-segc__scroller`, by its design) — the last chip is a swipe away, which
+  is the owner's call to keep or to wrap the chips onto a second row.
+- **Gates on `81a1b800`:** typecheck 0; typecheck:test 75; `npm test` after the build 1915 tests — 1914 pass /
+  0 fail / 1 skipped; the whole verify **52 pass / 0 fail / 4 skipped** (643 s at `--concurrency 2`, sha256
+  `5d9dc0b1…`); shingles added 0; kit-usage PASSED. Measured without backends at 390, 640, 768, 1024 and 1440:
+  the band never overflows on the three frame pages.
+- **Lesson, measured:** the same whole verify at the default concurrency failed twice on this loaded machine
+  (load 6–10 on four cores), each time one different timing wait — the `shell` light-theme contrast audit read
+  a sidebar still `#161618` 250 ms after the switch, and `chat-prose`'s "the target row in view" — and both
+  passed on the next run with nothing changed. **The gate for a checkpoint runs at `--concurrency 2`**; a single
+  timing failure at the default concurrency is re-run, not believed.
+- **All six rounds are built.** `herdview-v2-learn-3` at `81a1b800` holds N2 S1 N1 N3 S2 S3 N4 S6 S5 N5 and the
+  three suite fixes; `main` is at `4add14a4` (docs) on `10466fa9`, the deployed shell. **Checkpoint 2 — merge to
+  `main`, build live, restart, `git push` — waits for the owner's word.**
+
 ## 5. The owner's live checks (the only evidence that counts for these)
 
 | When | What the owner does | Passes when |
