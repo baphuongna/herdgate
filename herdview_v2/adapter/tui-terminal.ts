@@ -144,6 +144,12 @@ interface Slot {
  * Herdr TUI keeps the pane at its own size. The device's real focus *leases* `control` in parallel and
  * swaps over on its first frame (no gap); blur releases it the same way. While a lease is pending, input
  * and scroll wait in a queue; an observe never writes.
+ *
+ * Herdr's observer takes its size at the handshake and reads nothing after it (`run_terminal_session_observe`
+ * in Herdr's client/mod.rs has no stdin thread; measured 2026-12-18: a `terminal.resize` written to an observer
+ * draws no frame). So a grid asked for while the pane is observed is another observer, swapped the same way
+ * (spec 2026-12-18-herdview-v2-observed-pane 01: an observed pane is asked for its own rows, which change with
+ * a release and with the box).
  */
 export class TuiTerminalControl {
   readonly ready: Promise<void>;
@@ -196,9 +202,13 @@ export class TuiTerminalControl {
       if (this.#next === next) this.#next = undefined;
       void next.child.close();
       if (target === "control") {
-        // Another device holds the pane, or the pane is gone: the observer stays, the device hears why.
+        // Another device holds the pane, or the pane is gone: the observer stays, the device hears why, and the
+        // grid asked meanwhile still reaches the pane (through another observer).
         this.#queue = [];
+        const resize = this.#pendingResize;
+        this.#pendingResize = undefined;
         this.#stream.lease?.("denied", error instanceof Error ? error.message : String(error));
+        if (resize) void this.#reopenObserver();
       }
       throw error;
     }
@@ -214,7 +224,42 @@ export class TuiTerminalControl {
     this.#queue = [];
     this.#pendingResize = undefined;
     if (target === "control") for (const line of queue) next.child.write(line);
-    if (resize) next.child.write(resize);
+    // A controller hears the grid asked while it was opening; an observer cannot: one is opened at it.
+    if (resize && target === "control") next.child.write(resize);
+    void previous.child.close();
+    if (resize && target === "observe") void this.#reopenObserver();
+  }
+
+  /**
+   * An observer at the grid asked for last, swapped over on its first frame like a lease (the frame is a full
+   * repaint, so there is no gap); the one before is released. One that cannot be opened leaves that one rendering.
+   * A grid that changed again meanwhile opens one more.
+   */
+  async #reopenObserver(): Promise<void> {
+    if (this.#closing || this.#next || this.#current.mode !== "observe") return;
+    const next = this.#slot("observe");
+    this.#next = next;
+    try {
+      await next.child.ready;
+    } catch {
+      if (this.#next === next) this.#next = undefined;
+      void next.child.close();
+      return;
+    }
+    if (this.#next !== next) return; // a lease superseded it while it was opening
+    this.#next = undefined;
+    if (this.#pendingResize) {
+      // The grid changed again while this one opened: a grid that is already old is never shown; the observer
+      // before keeps rendering until the one at the grid asked last is ready.
+      this.#pendingResize = undefined;
+      void next.child.close();
+      void this.#reopenObserver();
+      return;
+    }
+    const previous = this.#current;
+    this.#current = next;
+    for (const frame of next.frames) this.#stream.push(frame);
+    next.frames = [];
     void previous.child.close();
   }
 
@@ -241,9 +286,14 @@ export class TuiTerminalControl {
     this.#rows = rows;
     const line = resizeCommand(cols, rows);
     if (this.#next) {
-      // The child being opened was given the old grid; it hears the new one once it is current.
+      // The child being opened was given the old grid; it hears the new one once it is current (a controller takes
+      // the command, an observer is replaced — see `lease`).
       this.#pendingResize = line;
-      if (this.#current.mode === "observe") this.#current.child.write(line);
+      return;
+    }
+    if (this.#current.mode === "observe") {
+      // Herdr's observer never reads a command: another grid is another observer.
+      void this.#reopenObserver();
       return;
     }
     this.#current.child.write(line);

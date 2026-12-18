@@ -124,21 +124,33 @@ interface TerminalBodyProps {
   mount: TerminalMount;
 }
 
-/** Watches xterm's scroll viewport so a Jump-to-bottom button appears when scrolled into history. */
+/** Watches xterm's scroll viewport — and, for an observed Herdr pane, the padded box around it (spec 2026-12-18-herdview-v2-observed-pane 01) — so a Jump-to-bottom button appears when scrolled up. */
 function useScrollBottom(box: RefObject<HTMLDivElement | null>, mounts: number, view: TerminalMount["view"]) {
   const [scrolledUp, setScrolledUp] = useState(false);
   useEffect(() => {
     const vp = box.current?.querySelector<HTMLElement>(".xterm-viewport");
+    const outer = box.current?.parentElement ?? undefined;
     if (!vp) { setScrolledUp(false); return; }
+    const scrollers = outer ? [vp, outer] : [vp];
     const sync = (): void => {
-      const gap = vp.scrollHeight - vp.scrollTop - vp.clientHeight;
+      const gap = Math.max(...scrollers.map((el) => el.scrollHeight - el.scrollTop - el.clientHeight));
       setScrolledUp(gap > 64);
     };
     sync();
-    vp.addEventListener("scroll", sync, { passive: true });
-    return () => vp.removeEventListener("scroll", sync);
+    for (const el of scrollers) el.addEventListener("scroll", sync, { passive: true });
+    // A box that stops overflowing while nobody scrolls (a resize, a lease) is at its bottom without a scroll event.
+    const observer = outer ? new ResizeObserver(sync) : undefined;
+    if (outer && observer) observer.observe(outer);
+    return () => {
+      for (const el of scrollers) el.removeEventListener("scroll", sync);
+      observer?.disconnect();
+    };
   }, [box, mounts]);
   const jumpBottom = (): void => {
+    // The box first: pinning it is the view's (the next frame keeps it at the bottom).
+    const outer = box.current?.parentElement;
+    if (outer) outer.scrollTop = outer.scrollHeight;
+    view.current?.pinBottom();
     const vp = box.current?.querySelector<HTMLElement>(".xterm-viewport");
     if (vp) vp.scrollTop = vp.scrollHeight;
     setScrolledUp(false);
@@ -154,7 +166,9 @@ function TerminalBody({ box, backend, mount }: TerminalBodyProps) {
   const { scrolledUp, jumpBottom } = useScrollBottom(box, mount.mounts, mount.view);
   return (
     <div className="relative min-h-0 flex-1">
-      <div className="h-full overflow-hidden px-1.5 py-1">
+      {/* A Herdr pane observed taller than its box (spec 2026-12-18-herdview-v2-observed-pane 01) scrolls here, pinned to the
+          bottom. attach.ts lets the box scroll only while the pane is observed: a leased pane keeps its whole width. */}
+      <div className={backend === "tui" ? "h-full overflow-x-hidden overflow-y-auto px-1.5 py-1" : "h-full overflow-hidden px-1.5 py-1"}>
         <div ref={box} data-testid={backend === "tui" ? "herdr-native-terminal" : undefined} className="h-full" />
       </div>
       {mount.selected && (

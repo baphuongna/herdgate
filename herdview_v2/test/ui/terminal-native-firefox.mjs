@@ -2,7 +2,11 @@
 // disposable session (a private tmux server runs `herdr` at 126x42). Only a /tmp/hv-real.* fixture, never a live session.
 //   node test/ui/terminal-native-firefox.mjs <build> /tmp/hv-real.XXXXXX <herdr-bin>   (or `npm run verify -- --real --only terminal-native`)
 // What it proves through v2's DOM (scripts/testids.ts; `data-native-lease` is the frozen attach layer's own report):
-//  - opened from the Explorer, both panes of a Herdr split are observed: the TUI keeps each PTY at its own size;
+//  - opened from the Explorer, both panes of a Herdr split are observed: the TUI keeps each PTY at its own size, and
+//    each pane is DRAWN with its PTY's own rows (spec 2026-12-18-herdview-v2-observed-pane 01: Herdr answers an observer
+//    with the top-left part of the real screen at the size asked for, so the ask is the pane's rows, never the box's);
+//    a pane taller than its box (a 1200x430 page) keeps its rows at the 7 px floor, scrolls in its box pinned to the
+//    bottom with the prompt line in view, the PTY untouched; and a tap lands inside the visible part;
 //  - a real click leases one pane: its PTY takes the browser's grid (stty size = the rows and columns xterm draws) and
 //    the sibling stays the TUI's; clicking the sibling moves the lease and hands the first PTY back to the TUI;
 //  - the xterm grid sits inside the pane's padding on every side;
@@ -68,15 +72,27 @@ try {
   const leaseOf = (paneId) => page.eval((sel) => document.querySelector(`${sel} [data-native-lease]`)?.dataset.nativeLease ?? "none", pane(paneId));
   const untilLeases = (want, what) => page.until((a, b, l, r) => [a, b].map((sel) => document.querySelector(`${sel} [data-native-lease]`)?.dataset.nativeLease ?? "none").join() === [l, r].join(),
     what, 8000, pane(left), pane(right), ...want).catch(async (error) => { throw new Error(`${error.message}: ${await leaseOf(left)},${await leaseOf(right)}`); });
-  const screenPoint = (sel, dx = null, dy = null) => page.eval((sel, dx, dy) => { const r = document.querySelector(`${sel} .xterm-screen`).getBoundingClientRect(); return { x: dx === null ? r.left + r.width / 2 : r.left + dx, y: dy === null ? r.top + r.height / 2 : r.top + dy }; }, sel, dx, dy);
+  // A point in the grid; `dy` counts from the top of what is VISIBLE of it (an observed pane taller than its box is
+  // scrolled inside the box, so its grid starts above the pane).
+  const screenPoint = (sel, dx = null, dy = null) => page.eval((sel, dx, dy) => {
+    const r = document.querySelector(`${sel} .xterm-screen`).getBoundingClientRect();
+    const scroller = document.querySelector(`${sel} [data-testid="herdr-native-terminal"]`)?.parentElement?.getBoundingClientRect();
+    const top = scroller ? Math.max(r.top, scroller.top) : r.top;
+    const bottom = scroller ? Math.min(r.bottom, scroller.bottom) : r.bottom;
+    return { x: dx === null ? r.left + r.width / 2 : r.left + dx, y: dy === null ? top + (bottom - top) / 2 : top + dy };
+  }, sel, dx, dy);
   const drawnGrid = (sel) => page.eval((sel) => {
     const rows = [...document.querySelectorAll(`${sel} .xterm-rows > div`)];
     return [rows.length, Math.max(...rows.map((row) => row.textContent.length))];
   }, sel);
+  // The grid inside the pane's padding on every side. An observed pane taller than its box (ticket 01) runs past the
+  // bottom into the box's scroll, so the bottom is measured to the last row that is in view, not to the grid's end.
   const padding = (sel) => page.eval((sel) => {
     const outer = document.querySelector(sel).getBoundingClientRect();
     const screen = document.querySelector(`${sel} .xterm-screen`).getBoundingClientRect();
-    return [screen.left - outer.left, screen.top - outer.top, outer.right - screen.right, outer.bottom - screen.bottom].map((px) => Math.round(px * 10) / 10);
+    const scroller = document.querySelector(`${sel} [data-testid="herdr-native-terminal"]`)?.parentElement;
+    const inView = scroller ? Math.min(screen.bottom, scroller.getBoundingClientRect().bottom) : screen.bottom;
+    return [screen.left - outer.left, screen.top - outer.top, outer.right - screen.right, outer.bottom - inView].map((px) => Math.round(px * 10) / 10);
   }, sel);
   const command = (paneId, text) => api.request("pane.send_input", { pane_id: paneId, text, keys: ["Enter"] });
   // The PTY's size straight from the kernel: works while the page is hidden and the renderer is paused.
@@ -114,6 +130,12 @@ try {
     tuiSize = [ptySize(left), ptySize(right)];
     // The TUI is 126x42: its two side-by-side panes share its width, less borders.
     assert.ok(tuiSize.every(([rows, cols]) => rows < 42 && cols < 63), `the TUI's own pane sizes: ${JSON.stringify(tuiSize)}`);
+    // Spec 2026-12-18-herdview-v2-observed-pane 01: an observed pane is drawn with its PTY's own rows — Herdr's
+    // answer to an observer is cropped to whatever was asked for.
+    for (const [index, paneId] of [left, right].entries()) {
+      const [drawnRows] = await drawnGrid(pane(paneId));
+      assert.equal(drawnRows, tuiSize[index][0], `${paneId} is drawn with its PTY's ${tuiSize[index][0]} rows`);
+    }
     for (const paneId of [left, right]) {
       const px = await padding(pane(paneId));
       assert.ok(px.every((value, side) => value >= [5, 3, 5, 3][side]), `the grid sits inside the padding of ${paneId}: ${px}`);
@@ -151,10 +173,13 @@ try {
   });
 
   await step("a divider drag: Herdr's split moves, the observed PTY follows the TUI's layout, a leased one its drawn grid", async () => {
-    const start = await page.eval((sel, right) => { const box = document.querySelector(sel).getBoundingClientRect(); return { x: box.left + box.width / 2, y: box.top + box.height / 2, rightWidth: document.querySelector(right).getBoundingClientRect().width }; }, id(W.divider), pane(right));
+    const start = await page.eval((sel, right) => { const box = document.querySelector(sel).getBoundingClientRect(); return { x: box.left + box.width / 2, y: box.top + box.height / 2, rightWidth: document.querySelector(right).getBoundingClientRect().width, areaWidth: document.querySelector('[data-testid="workbench-area"]').getBoundingClientRect().width }; }, id(W.divider), pane(right));
     await page.drag(start, { x: start.x + 130, y: start.y }, { held: async () => {
       const edge = await page.eval((sel) => document.querySelector(sel).getBoundingClientRect().right, pane(left));
-      assert.ok(Math.abs(edge - start.x - 130) < 3, `the left pane's edge follows the held pointer: ${edge} vs ${start.x + 130}`);
+      // The preview snaps the split to 1% of the area (`dragRatio`, ui/workbench/s5.ts — v1's behaviour, kept), so the edge
+      // rests within half a step of the pointer: 4.2 px in an 834 px area. Measured 2026-12-18: 3.43 px (65.59% -> 66%).
+      const halfStep = start.areaWidth * 0.005;
+      assert.ok(Math.abs(edge - start.x - 130) <= halfStep + 0.5, `the left pane's edge follows the held pointer to within the split's 1% step: ${edge} vs ${start.x + 130} (half a step ${Math.round(halfStep * 10) / 10} px)`);
     } });
     // The divider is a focusable separator (arrow keys move it): pressing it takes the focus from the terminal, so the
     // right pane is observed after the drag and its PTY is the TUI's again. A click on it leases the narrower box.
@@ -205,19 +230,73 @@ try {
     console.log(`  scroll: wheel offset ${scrolled} -> 0, Page Up/Down through Herdr, sibling 0`);
   });
 
+  await step("a box far shorter than the observed pane: the pane keeps its PTY's rows, the font stops at the floor, the box scrolls pinned to the bottom and the prompt line stays in view", async () => {
+    // Spec 2026-12-18-herdview-v2-observed-pane 01 — the owner's case on a real Herdr: a pane whose screen has more
+    // rows than the box drawn in. The left pane is leased from the paging step: its program is ended and the pane observed.
+    await api.request("pane.send_text", { pane_id: left, text: "\x03" });
+    await page.eval((sel) => document.querySelector(sel)?.blur(), `${pane(left)} textarea.xterm-helper-textarea`);
+    await untilLeases(["observe", "observe"], "the left pane is observed again (the right was released by the click on the left)");
+    await sleep(1200);
+    console.log("DEBUG rows", JSON.stringify(await page.eval((sel) => { const rows = [...document.querySelectorAll(`${sel} .xterm-rows > div`)].map((row) => row.textContent.trimEnd()); const nonEmpty = rows.map((t, i) => [i + 1, t.trim()]).filter(([, t]) => t); return { count: rows.length, first: nonEmpty[0], last: nonEmpty.slice(-3), lease: document.querySelector(`${sel} [data-native-lease]`)?.dataset.nativeLease }; }, pane(left))), "pty", JSON.stringify(ptySize(left)), "scroll", JSON.stringify((await snapshot()).panes.find((p) => p.pane_id === left).scroll));
+    let screenTui = ""; screenTui = tmux("capture-pane", "-p").toString(); console.log("DEBUG tui tail", JSON.stringify(screenTui.split("\n").map((l) => l.trimEnd()).filter((l) => l).slice(-6)));
+    const before = ptySize(left);
+    await page.viewport({ width: 1200, height: 430 });
+    await page.until((sel) => {
+      const scroller = document.querySelector(`${sel} [data-testid="herdr-native-terminal"]`)?.parentElement;
+      return scroller && scroller.scrollHeight - scroller.clientHeight > 0;
+    }, "the pane is taller than its box and the box overflows", 8000, pane(left));
+    const grid = await drawnGrid(pane(left));
+    assert.equal(grid[0], before[0], `the observed pane is still drawn with its PTY's ${before[0]} rows (got ${grid[0]})`);
+    assert.deepEqual(ptySize(left), before, "and the PTY is untouched: the TUI's size");
+    const view = await page.eval((sel) => {
+      const paneEl = document.querySelector(sel);
+      const scroller = paneEl.querySelector('[data-testid="herdr-native-terminal"]').parentElement;
+      const rows = [...paneEl.querySelectorAll(".xterm-rows > div")];
+      const last = rows.at(-1)?.getBoundingClientRect();
+      return { font: parseFloat(getComputedStyle(paneEl.querySelector(".xterm-rows")).fontSize), gap: Math.round(scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight), overflow: scroller.scrollHeight - scroller.clientHeight,
+        lastTop: last?.top ?? 0, lastBottom: last?.bottom ?? 0, frameTop: scroller.getBoundingClientRect().top, frameBottom: scroller.getBoundingClientRect().bottom, side: scroller.scrollWidth - scroller.clientWidth, lease: paneEl.querySelector("[data-native-lease]")?.dataset.nativeLease };
+    }, pane(left));
+    assert.ok(view.overflow > 0, `the box is shorter than the pane (${view.overflow} px of it below the fold)`);
+    assert.equal(view.font, 7, `the font stopped at the desk's floor (${view.font} px)`);
+    assert.ok(view.gap <= 1, `pinned to the bottom (gap ${view.gap})`);
+    assert.ok(view.lastTop >= view.frameTop - 1 && view.lastBottom <= view.frameBottom + 1, `the pane's last row — the prompt — is inside the visible box (${view.lastTop}..${view.lastBottom} in ${view.frameTop}..${view.frameBottom})`);
+    assert.equal(view.side, 0, "no sideways scroll");
+    assert.equal(view.lease, "observe", "observed, not leased");
+    writeFileSync(new URL("terminal-native-tall.png", SHOTS), await page.screenshot());
+    console.log(`  tall box: observed ${before.join("x")} in a 1200x430 page: ${view.overflow} px overflow at ${view.font} px, pinned, prompt in view`);
+    await page.viewport({ width: 1200, height: 770 });
+    // Tall again: the box holds the whole pane (the font steps down from the reading size only as far as it needs to).
+    await page.until((sel) => { const scroller = document.querySelector(`${sel} [data-testid="herdr-native-terminal"]`)?.parentElement; return scroller && scroller.scrollHeight - scroller.clientHeight <= 0 && document.querySelectorAll(`${sel} .xterm-rows > div`).length === 39; }, "the box is tall again: the whole pane in it", 8000, pane(left));
+    assert.equal((await drawnGrid(pane(left)))[0], before[0], "still the PTY's rows");
+    assert.deepEqual(ptySize(left), before, "the PTY is still the TUI's");
+  });
+
   await step("390 px: observed keeps the TUI's PTY, a tap leases the phone grid, a slow touch drag scrolls, a hidden page releases, coming back re-leases", async () => {
     await page.eval((sel) => document.querySelector(sel)?.blur(), `${pane(left)} textarea.xterm-helper-textarea`);
     await page.viewport({ width: 390, height: 740 });
     await untilLeases(["observe", "none"], "the phone page observes the selected pane after the blur; a phone shows one pane per screen, as v1 (ticket 11)");
-    // The Explorer that was open beside the desk is a modal bottom sheet at 390 px: the user closes it to reach the pane.
-    if (await page.eval(() => !!document.querySelector("dialog[open]"))) {
-      await page.key("\uE00C");
-      await page.until(() => !document.querySelector("dialog[open]"), "the Explorer sheet closed", 6000);
+    // The Explorer that was open beside the desk covers the phone with a scrim at 390 px: the user taps the scrim to
+    // close it and reach the pane (the shell's panel; an older frame showed a dialog there, closed with Escape — a key
+    // that must not go into a terminal). Measured 2026-12-18: with the panel open, a tap on the pane hit `div.ui-as-scrim`.
+    const covering = () => page.eval(() => !!document.querySelector("dialog[open], .ui-as-app[data-panel='open']"));
+    if (await covering()) {
+      const scrim = await page.eval(() => {
+        for (const y of [60, 90, 130, 200, 300, 450]) for (const x of [8, 195, 382]) {
+          if (document.elementFromPoint(x, y)?.classList.contains("ui-as-scrim")) return { x, y };
+        }
+        return null;
+      });
+      assert.ok(scrim, "the Explorer's scrim on the phone");
+      await page.clickAt(scrim);
+      await page.until(async () => !(await covering()), "the Explorer closed over the phone pane", 6000);
     }
     const observed = await ptyBecomes(left, (g) => g.join() === after.join(), "observing at 390 keeps the TUI's PTY size");
     const px = await padding(pane(left));
     assert.ok(px.every((value, side) => value >= [5, 3, 5, 3][side]), `padding on the phone: ${px}`);
     const tap = await screenPoint(pane(left), 24, 60);
+    // The scrim fades out over 300 ms after the panel closes: a tap before that hits the scrim, not the pane
+    // (measured 2026-12-18: panel closed, `elementFromPoint` still `div.ui-as-scrim`). Wait until nothing covers it.
+    await page.until((sel, point) => { const hit = document.elementFromPoint(point.x, point.y); return !!hit && document.querySelector(sel).contains(hit); }, "nothing covers the phone pane", 6000, pane(left), tap);
     await page.clickAt(tap);
     await untilLeases(["control", "none"], "the tap leases the left pane");
     const grid = await drawnGrid(pane(left));

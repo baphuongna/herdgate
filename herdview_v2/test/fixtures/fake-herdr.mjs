@@ -3,8 +3,10 @@
 //   FAKE_HERDR_LOG=<file>      every start, command and release is appended as JSON lines
 //   FAKE_HERDR_DENY_CONTROL=1  a control attach is refused like a takeover: `terminal.closed` then exit
 //   FAKE_HERDR_SLOW=1          the first frame waits 300 ms, so a lease is still pending when a test writes
+//   FAKE_HERDR_FAIL_OBSERVE=1  every observer but the first is refused (`terminal.closed`): a grid asked for an
+//                              observed pane that cannot be opened (spec 2026-12-18-herdview-v2-observed-pane 01)
 import { createInterface } from "node:readline";
-import { appendFileSync } from "node:fs";
+import { appendFileSync, readFileSync } from "node:fs";
 
 // argv: terminal session <mode> <pane> --cols N --rows N
 const [mode, pane, ...rest] = process.argv.slice(4);
@@ -15,6 +17,14 @@ const frame = (text, full = false) => {
 };
 let cols = arg("--cols", 80);
 const rows = arg("--rows", 24);
+if (mode === "observe" && process.env.FAKE_HERDR_FAIL_OBSERVE === "1") {
+  let observers = 0;
+  try { observers = readFileSync(process.env.FAKE_HERDR_LOG, "utf8").split("\n").filter((line) => line && JSON.parse(line).event === "start" && JSON.parse(line).mode === "observe").length; } catch {}
+  if (observers >= 1) {
+    process.stdout.write(JSON.stringify({ type: "terminal.closed", reason: "observer refused" }) + "\n");
+    process.exit(0);
+  }
+}
 log("start", { cols, rows });
 if (mode === "control" && process.env.FAKE_HERDR_DENY_CONTROL === "1") {
   process.stdout.write(JSON.stringify({ type: "terminal.closed", reason: "terminal attach taken over" }) + "\n");
@@ -22,6 +32,14 @@ if (mode === "control" && process.env.FAKE_HERDR_DENY_CONTROL === "1") {
 }
 const open = () => frame(`[${mode} ${cols}x${rows}]\r\n`, true);
 if (process.env.FAKE_HERDR_SLOW === "1") setTimeout(open, 300); else open();
+// Herdr 0.9.5's observer reads nothing from stdin: `run_terminal_session_observe` (client/mod.rs) only writes the
+// stream, so its size is the handshake's for good — a `terminal.resize` written to it draws no frame (measured
+// 2026-12-18). Only a controller has the stdin thread. An observer goes when its stdin ends (the adapter's release).
+if (mode === "observe") {
+  process.stdin.on("end", () => { log("release"); process.exit(0); });
+  process.stdin.resume();
+  process.stdin.on("error", () => process.exit(0));
+} else {
 const lines = createInterface({ input: process.stdin });
 lines.on("line", (line) => {
   let msg;
@@ -32,3 +50,4 @@ lines.on("line", (line) => {
   if (msg.type === "terminal.scroll") { frame(`<${mode} scroll ${msg.direction} ${msg.lines}>`); return; }
   if (msg.type === "terminal.resize") { cols = msg.cols; frame(`<${mode} resize ${msg.cols}x${msg.rows}>`); }
 });
+}

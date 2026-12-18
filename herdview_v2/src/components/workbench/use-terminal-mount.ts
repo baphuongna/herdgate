@@ -21,6 +21,10 @@ export interface MountedView {
   setFontSize(size: number): void;
   fontSize(): number;
   applyReading(): void;
+  /** Spec 2026-12-18-herdview-v2-observed-pane 01: Herdr's row count of the pane; an observed pane is drawn with it. */
+  setViewportRows(rows: number | undefined): void;
+  /** Spec 2026-12-18-herdview-v2-observed-pane 01: back to the pane's last row, kept in view. */
+  pinBottom(): void;
 }
 
 export interface TerminalHandle { focus: () => void; copy: () => string; openFind?: () => void }
@@ -55,6 +59,7 @@ interface MountSinks {
   focusedNow: RefObject<(() => void) | undefined>;
   liveNow: RefObject<((live: boolean) => void) | undefined>;
   handleNow: RefObject<((handle: TerminalHandle | null) => void) | undefined>;
+  viewportRowsNow: RefObject<number | undefined>;
 }
 
 type Hello = NonNullable<HostSession["state"]["hello"]>;
@@ -82,6 +87,7 @@ function xtermOptions(run: AttachRun, sinks: MountSinks): XtermOptions {
     },
     onInputError: (message: string | null) => { if (!run.cancelled) sinks.setInputError(message); },
     onSelectionChange: (value: boolean) => { if (!run.cancelled) sinks.setSelected(value); },
+    viewportRows: sinks.viewportRowsNow.current,
   };
 }
 
@@ -165,6 +171,8 @@ export function useTerminalMount(box: RefObject<HTMLDivElement | null>, options:
   const focusedNow = useLatest(onFocused);
   const liveNow = useLatest(onLive);
   const handleNow = useLatest(onHandle);
+  const viewportRows = meta?.viewportRows;
+  const viewportRowsNow = useLatest(viewportRows);
 
   useLayoutEffect(() => {
     const container = box.current;
@@ -173,10 +181,14 @@ export function useTerminalMount(box: RefObject<HTMLDivElement | null>, options:
     setInputError(null);
     liveNow.current?.(false);
     if (!container || !hello?.attachStreamIds || !hello.backends.some((b) => b.backend === backend && b.online)) return;
-    const sinks: MountSinks = { view, setLive, setEnded, setInputError, setFinder, setSelected, setMounts, piLatest, autoFocusNow, focusedNow, liveNow, handleNow };
+    const sinks: MountSinks = { view, setLive, setEnded, setInputError, setFinder, setSelected, setMounts, piLatest, autoFocusNow, focusedNow, liveNow, handleNow, viewportRowsNow };
     return attachWhenReady(container, session, hello, { backend, id, key }, sinks);
     // Only the identity of the pane, the host's hello and a reopen rebuild the terminal: the props are read through refs.
-  }, [backend, id, key, hello, retry, session, box, liveNow, autoFocusNow, focusedNow, piLatest, handleNow]);
+  }, [backend, id, key, hello, retry, session, box, liveNow, autoFocusNow, focusedNow, piLatest, handleNow, viewportRowsNow]);
+
+  // A snapshot that reports other rows for the pane (it was released, the Herdr TUI resized it) redraws an observed
+  // pane with them (spec 2026-12-18-herdview-v2-observed-pane 01); the mount reads the same ref, so no remount.
+  useLayoutEffect(() => { view.current?.setViewportRows(viewportRows); }, [viewportRows, view]);
 
   // A changed reading preference lands on the live xterm without a remount (A18/A19/A23/A27).
   useEffect(() => subscribePrefs(() => {
