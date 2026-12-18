@@ -240,7 +240,7 @@ try {
   await vi.eval(() => { localStorage.setItem("herdview.pref.s8.lang", JSON.stringify("vi")); localStorage.setItem("herdview.pref.s2.theme", "dark"); });
   await vi.eval(() => { document.documentElement.dataset.theme = "dark"; });
   await vi.navigate(`${app.url}/search`);
-  await vi.until((sel) => { const node = document.querySelector(sel); return node !== null && Object.keys(node).some((k) => k.startsWith("__react")) && document.documentElement.lang === "vi"; }, "the search field in Vietnamese", 15000, field);
+  await vi.until((sel) => { const node = document.querySelector(sel); return node !== null && Object.keys(node).some((k) => k.startsWith("__react")) && document.documentElement.lang === "vi" && node.placeholder === "Tìm trong mọi phiên trên máy này" && document.body.innerText.includes("Đã kết nối"); }, "the search field in Vietnamese (chunk loaded, hydrated, connected)", 15000, field);
   const before = searches.length;
   await typeIn(vi, "h");
   await vi.key(ENTER);
@@ -258,6 +258,34 @@ try {
   await vi.until((sel) => document.querySelector(sel)?.textContent === "Không đọc được câu trả lời tìm kiếm.", "the unreadable reply in one error row of the page's words", 8000, status);
   assert.equal(await vi.eval((sel) => document.querySelectorAll(sel).length, row), 0, "an unreadable answer draws no row");
   await vi.close();
+
+  // 10. Enter during an IME composition does not ask; the next real Enter asks once (Vietnamese is typed with composition)
+  const ime = await browser.page(`${app.url}/search`, { width: 1440, height: 900 }, { firstRun: true });
+  await ime.eval(() => { localStorage.setItem("herdview.pref.s8.lang", "en"); localStorage.setItem("herdview.pref.s2.theme", "dark"); });
+  await ime.navigate(`${app.url}/search`);
+  await ime.eval(() => { document.documentElement.dataset.theme = "dark"; });
+  await ime.until((sel) => { const node = document.querySelector(sel); return node !== null && Object.keys(node).some((k) => k.startsWith("__react")) && /Connected/.test(document.body.innerText); }, "the field hydrated for the IME test", 15000, field);
+  await typeIn(ime, "herdgate usage");
+  const beforeIme = searches.length;
+  const composing = await ime.eval((sel) => {
+    const node = document.querySelector(sel);
+    node.focus();
+    node.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true, data: "her" }));
+    const event = new KeyboardEvent("keydown", { cancelable: true, bubbles: true, key: "Enter" });
+    Object.defineProperty(event, "isComposing", { value: true });
+    node.dispatchEvent(event);
+    node.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true, data: "her" }));
+    return event.isComposing;
+  }, field);
+  assert.equal(composing, true, "the dispatched keydown said it was composing");
+  await pause(400);
+  assert.equal(searches.length, beforeIme, "Enter while composing sends no transcript.search");
+  assert.equal(await statusText(ime), "", "and nothing is asked: the status stays empty");
+  await ime.key(ENTER);
+  await ime.until((sel) => document.querySelectorAll(sel).length >= 1, "the real Enter after the composition asks", 10000, row);
+  await pause(300);
+  assert.equal(searches.length, beforeIme + 1, "the real Enter sends exactly one transcript.search");
+  await ime.close();
 
   console.log(JSON.stringify({ verified: "search", searches: searches.length, rows: shown.length, entry: ENTRY_ID }));
   await page.close();

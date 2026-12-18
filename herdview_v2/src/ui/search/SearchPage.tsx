@@ -191,7 +191,12 @@ export function SearchPage(): ReactNode {
             value={draft}
             maxLength={200}
             onChange={(event) => setDraft(event.currentTarget.value)}
-            onKeyDown={(event) => { if (event.key !== "Enter") return; event.preventDefault(); ask(draft); }}
+            onKeyDown={(event) => {
+              if (event.key !== "Enter") return;
+              event.preventDefault();
+              if (event.nativeEvent.isComposing) return;
+              ask(draft);
+            }}
           />
         </form>
         <p data-testid={TESTID.search.status} role="status" className="hv-search-status">
