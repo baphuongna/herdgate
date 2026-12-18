@@ -202,7 +202,8 @@ try {
   const tui = herdr.tui;
   const hp = await browser.page(`${herdr.url}/`, { width: 1440, height: 900 });
   await until(async () => (await hp.eval(() => document.querySelectorAll('[data-testid="workbench-pane"]').length)) === 2, "two panes of the split", 12000);
-  assert.equal(await hp.eval(() => document.querySelectorAll('[role="tab"]').length), 2, "two tabs");
+  const strip = await hp.eval(() => [...document.querySelectorAll('[data-testid="workbench-tabs"] [role="tab"]')].map((el) => el.dataset.tab));
+  assert.deepEqual(strip, ["t1", "t2"], `two tabs in the workbench strip: ${strip}`);
   assert.equal(await hp.eval(() => document.querySelectorAll('[data-testid="workbench-divider"]').length), 1, "one divider");
   const boxes = await hp.eval(() => [...document.querySelectorAll('[data-testid="workbench-pane"]')].map((el) => Math.round(el.getBoundingClientRect().width)));
   assert.ok(Math.abs(boxes[0] / (boxes[0] + boxes[1]) - 0.6) < 0.03, `the split follows Herdr's 60/40 (${boxes})`);
