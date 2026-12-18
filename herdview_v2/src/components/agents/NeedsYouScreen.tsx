@@ -336,7 +336,7 @@ export function NeedsYouScreen() {
                 />
               </div>
             )}
-            <div data-testid={TESTID.agents.laneFilter} className="shrink-0">
+            <div data-testid={TESTID.agents.laneFilter} className="min-w-0 max-w-full sm:shrink-0">
               <SegmentedControl<LaneFilter>
                 aria-label={t("agents6.modes")}
                 size="sm"
