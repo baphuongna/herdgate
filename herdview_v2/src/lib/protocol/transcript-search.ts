@@ -17,10 +17,16 @@ export const MAX_SEARCH_CHARS = 200;
 export const MAX_SEARCH_HITS = 200;
 export const SEARCH_RADIUS = 80;
 export const SEARCH_SNIPPET_MAX = 1_000;
+/** Law 8's cut for one answer: 200 KiB of JSON (the frame itself is 256 KiB). */
+export const MAX_SEARCH_REPLY_BYTES = 200 * 1024;
 const FILE_MAX = 4_096;
 const NAME_MAX = 200;
 const AT_MAX = 64;
 const ENTRY_ID = /^[tua]:[0-9]+$/;
+const utf8 = new TextEncoder();
+
+/** UTF-8 size of a string, in the browser and in Node alike. */
+const bytesOf = (value: unknown): number => utf8.encode(JSON.stringify(value)).byteLength;
 
 export interface SearchPane {
   readonly hostId: string;
@@ -154,12 +160,18 @@ export function toSearchReply(raw: unknown): SearchReply | null {
     if (value === null) return null;
     roots.push(value);
   }
+  // The byte budget is Law 8's: the whole reply as JSON stays under MAX_SEARCH_REPLY_BYTES. Each row's
+  // own size is measured, and the first row that would pass the budget ends the list (`truncated`).
+  let budget = MAX_SEARCH_REPLY_BYTES - bytesOf({ hits: [], files, ms, truncated, unopened, roots });
   const hits: SearchHit[] = [];
   let over = false;
   for (const row of raw["hits"]) {
     const hit = toSearchHit(row);
     if (hit === null) continue;
     if (hits.length >= MAX_SEARCH_HITS) { over = true; break; }
+    const size = bytesOf(hit) + 1;
+    if (size > budget) { over = true; break; }
+    budget -= size;
     hits.push(hit);
   }
   return { hits, files, ms, truncated: truncated || over, unopened, roots };

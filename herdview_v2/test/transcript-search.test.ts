@@ -7,6 +7,11 @@
  * Fixtures are written to temp roots; the real HOME is never read.
  */
 import { after, before, describe, test } from "node:test";
+import { once } from "node:events";
+import { type AddressInfo } from "node:net";
+import { decode as unenvelope, encode as envelope } from "../src/lib/protocol/envelope.ts";
+import { createBridge } from "../server/bridge.ts";
+import { default as SocketClient } from "ws";
 import * as fsSync from "node:fs";
 import { tmpdir as tempRoot } from "node:os";
 import * as pathLib from "node:path";
@@ -14,13 +19,15 @@ import * as pathLib from "node:path";
 const joinPath = pathLib.join;
 import assert from "node:assert/strict";
 import { createTranscriptSearch, MAX_SEARCH_FILE_BYTES, paneTitlesOf, SEARCH_BUDGET_MS, type FileInfo } from "../adapter/transcript-search.ts";
+import { LIMITS } from "../src/lib/protocol/hv.ts";
 import { HerdviewCore } from "../adapter/core.ts";
 import { HV } from "../src/lib/protocol/hv.ts";
-import { FAST_PACE, FakeBackend, FakeDevice, rpcResultOf, until } from "./helpers.ts";
+import { FAST_PACE, FakeBackend, FakeDevice, rpcResultOf, stubHandler, until } from "./helpers.ts";
 import { AdapterError } from "../adapter/types.ts";
 import { parseTranscript } from "../src/lib/protocol/transcript-parse.ts";
 import {
-  findMatch, fold, MAX_SEARCH_HITS, parseSearchCall, SEARCH_METHOD, snippetAround, snippetOf, toSearchReply, toSearchHit,
+  findMatch, fold, MAX_SEARCH_HITS, MAX_SEARCH_REPLY_BYTES, parseSearchCall, SEARCH_METHOD, SEARCH_SNIPPET_MAX,
+  snippetAround, snippetOf, toSearchReply, toSearchHit,
 } from "../src/lib/protocol/transcript-search.ts";
 
 let base = "";
@@ -172,6 +179,30 @@ describe("transcript.search: protocol door", () => {
     const cut = toSearchReply({ hits: many, files: 1, ms: 4, truncated: false, unopened: 0, roots: ["/r"] });
     assert.equal(cut?.hits.length, MAX_SEARCH_HITS);
     assert.equal(cut?.truncated, true);
+  });
+
+  test("Law 8: 200 hits with a 1,000-character snippet each and the longest strings still fit 200 KiB — the rest is cut", () => {
+    const longFile = "/" + "a".repeat(4_095);
+    const longName = "n".repeat(200);
+    const worst = (snippet: string) => ({
+      file: longFile, agent: longName, pane: { hostId: longName, paneKey: longName, title: longName },
+      line: 1, snippet, at: "a".repeat(64), entry: "u:123456",
+    });
+    const rows = Array.from({ length: MAX_SEARCH_HITS }, (_, i) => ({ ...worst("x".repeat(SEARCH_SNIPPET_MAX)), line: i + 1 }));
+    const reply = toSearchReply({ hits: rows, files: 999, ms: 1_999, truncated: false, unopened: 999, roots: [longFile] });
+    assert.ok(reply !== null);
+    const frame = JSON.stringify({ hv: 1, kind: "rpc.result", id: "r", ok: true, result: reply });
+    const bytes = Buffer.byteLength(frame);
+    assert.ok(bytes <= MAX_SEARCH_REPLY_BYTES, `the reply is ${bytes} bytes, over ${MAX_SEARCH_REPLY_BYTES}`);
+    assert.ok(reply.hits.length > 0 && reply.hits.length < MAX_SEARCH_HITS, `kept ${reply.hits.length} of ${MAX_SEARCH_HITS}`);
+    assert.equal(reply.truncated, true, "the cut says truncated");
+    assert.ok(bytes <= LIMITS.frameBytes, "and under the frame limit");
+    // A multi-byte snippet is measured in bytes, not characters: fewer rows fit, still under the cut.
+    const wide = Array.from({ length: MAX_SEARCH_HITS }, (_, i) => ({ ...worst("ж".repeat(SEARCH_SNIPPET_MAX)), line: i + 1 }));
+    const wideReply = toSearchReply({ hits: wide, files: 1, ms: 1, truncated: false, unopened: 0, roots: [longFile] });
+    assert.ok(wideReply !== null && wideReply.truncated);
+    assert.ok(Buffer.byteLength(JSON.stringify(wideReply)) < MAX_SEARCH_REPLY_BYTES);
+    assert.ok(wideReply.hits.length < reply.hits.length, "wide characters cost more bytes per row");
   });
 });
 
@@ -328,6 +359,10 @@ describe("transcript.search: the walk", () => {
   });
 });
 
+function listenLoopback(server: { listen(port: number, host: string, onDone: () => void): unknown }): Promise<void> {
+  return new Promise((settled) => { server.listen(0, "::ffff:127.0.0.1", settled); });
+}
+
 describe("transcript.search: no snippet leaves the machine through the Gate", () => {
   const setup = () => {
     const tui = new FakeBackend("tui");
@@ -375,6 +410,62 @@ describe("transcript.search: no snippet leaves the machine through the Gate", ()
     assert.equal(refused.ok, false);
     assert.equal(refused.ok === false && refused.error.code, "act_required");
     assert.equal(tui.rpcCalls.length, 2, "read scope never reaches the backend either");
+  });
+
+  test("through the real bridge, a socket that is not loopback and has no operator lease is refused before the backend", async (t) => {
+    const tui = new FakeBackend("tui");
+    tui.rpcHandler = (method) => (method === SEARCH_METHOD ? { hits: [{ file: "/s.jsonl", agent: "pi", pane: null, line: 1, snippet: "herdgate usage in a session", at: null, entry: null }], files: 1, ms: 1, truncated: false, unopened: 0, roots: ["/sessions"] } : null);
+    const core = new HerdviewCore({ backends: [tui] });
+    // A bridge bound outside loopback (server/main.ts `loopback: false`), no operator access layer: a Gate host's shape.
+    const bridge = createBridge({ core, handler: stubHandler, scope: "act", token: null, loopback: false });
+    const sockets: WebSocket[] = [];
+    t.after(async () => { for (const ws of sockets) ws.terminate(); bridge.close(); });
+    await listenLoopback(bridge.server);
+    const gatePort = (bridge.server.address() as AddressInfo).port;
+    const gateWs = new SocketClient(`ws://127.0.0.1:${gatePort}/ws`, { headers: { host: `127.0.0.1:${gatePort}`, origin: `http://127.0.0.1:${gatePort}` } });
+    sockets.push(gateWs);
+    gateWs.on("error", () => {});
+    await once(gateWs, "open");
+    const reply = once(gateWs, "message");
+    gateWs.send(envelope({ t: "hello" }));
+    const hello = unenvelope(String((await reply)[0]));
+    assert.equal(hello?.t, "hello");
+    const got = once(gateWs, "message");
+    gateWs.send(envelope({ t: "frame", payload: { hv: 1, kind: "rpc", backend: "tui", id: "g1", method: SEARCH_METHOD, params: { q: "herdgate usage" } } }));
+    const frame = unenvelope(String((await got)[0]));
+    const payload = (frame as { payload?: { ok?: boolean; error?: { code?: string } } }).payload;
+    assert.equal(payload?.ok, false);
+    assert.equal(payload?.error?.code, "search_local_only");
+    assert.equal(tui.rpcCalls.length, 0, "a Gate-shaped socket never reaches the search backend");
+
+    // The operator's schema: an access layer that grants a lease → the same RPC is allowed (the operator window).
+    const leased = createBridge({ core, handler: stubHandler, scope: "act", token: null, loopback: true, access: {
+      http: (_req, res, serve) => serve("/"),
+      upgrade: () => ({ valid: () => true }),
+    } });
+    t.after(async () => { leased.close(); });
+    await listenLoopback(leased.server);
+    const lport = (leased.server.address() as AddressInfo).port;
+    const lws = new SocketClient(`ws://127.0.0.1:${lport}/ws`, { headers: { host: `127.0.0.1:${lport}`, origin: `http://127.0.0.1:${lport}` } });
+    sockets.push(lws);
+    lws.on("error", () => {});
+    await once(lws, "open");
+    lws.send(envelope({ t: "hello" }));
+    await once(lws, "message");
+    const okReply = once(lws, "message");
+    lws.send(envelope({ t: "frame", payload: { hv: 1, kind: "rpc", backend: "tui", id: "o1", method: SEARCH_METHOD, params: { q: "herdgate usage" } } }));
+    const okFrame = unenvelope(String((await okReply)[0])) as { payload?: { ok?: boolean; result?: { hits?: unknown[] } } };
+    assert.equal(okFrame?.payload?.ok, true);
+    assert.equal(okFrame?.payload?.result?.hits?.length, 1);
+    assert.equal(tui.rpcCalls.length, 1);
+
+    // The Gate host adapter's own channel (src/host/herdview.ts) passes no flag: refused by the core.
+    const hostCore = new HerdviewCore({ backends: [tui] });
+    const hostDevice = new FakeDevice("gate-host", "act");
+    hostCore.handle(hostDevice.channel, { hv: HV, kind: "rpc", id: "h1", backend: "tui", method: SEARCH_METHOD, params: { q: "herdgate usage" } });
+    await until(() => hostDevice.sent.some((p) => p.kind === "rpc.result" && p.id === "h1"));
+    assert.equal(rpcResultOf(hostDevice.sent, "h1").ok, false);
+    assert.equal(tui.rpcCalls.length, 1, "the Gate host never reaches the search backend either");
   });
 
   test("a channel reused without the flag loses the right: the flag is refreshed on every handle, never sticky", async () => {
