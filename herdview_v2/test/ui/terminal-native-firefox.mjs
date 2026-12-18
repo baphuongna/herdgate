@@ -5,8 +5,9 @@
 //  - opened from the Explorer, both panes of a Herdr split are observed: the TUI keeps each PTY at its own size, and
 //    each pane is DRAWN with its PTY's own rows (spec 2026-12-18-herdview-v2-observed-pane 01: Herdr answers an observer
 //    with the top-left part of the real screen at the size asked for, so the ask is the pane's rows, never the box's);
-//    a pane taller than its box (a 1200x430 page) keeps its rows at the 7 px floor, scrolls in its box pinned to the
-//    bottom with the prompt line in view, the PTY untouched; and a tap lands inside the visible part;
+//    a pane taller than its box (a 1200x430 page) keeps its rows at the 7 px floor, scrolls in its box pinned to its
+//    last row that shows something (the prompt's), which is in view, the PTY untouched; and a tap lands inside the
+//    visible part;
 //  - a real click leases one pane: its PTY takes the browser's grid (stty size = the rows and columns xterm draws) and
 //    the sibling stays the TUI's; clicking the sibling moves the lease and hands the first PTY back to the TUI;
 //  - the xterm grid sits inside the pane's padding on every side;
@@ -237,8 +238,8 @@ try {
     await page.eval((sel) => document.querySelector(sel)?.blur(), `${pane(left)} textarea.xterm-helper-textarea`);
     await untilLeases(["observe", "observe"], "the left pane is observed again (the right was released by the click on the left)");
     await sleep(1200);
-    console.log("DEBUG rows", JSON.stringify(await page.eval((sel) => { const rows = [...document.querySelectorAll(`${sel} .xterm-rows > div`)].map((row) => row.textContent.trimEnd()); const nonEmpty = rows.map((t, i) => [i + 1, t.trim()]).filter(([, t]) => t); return { count: rows.length, first: nonEmpty[0], last: nonEmpty.slice(-3), lease: document.querySelector(`${sel} [data-native-lease]`)?.dataset.nativeLease }; }, pane(left))), "pty", JSON.stringify(ptySize(left)), "scroll", JSON.stringify((await snapshot()).panes.find((p) => p.pane_id === left).scroll));
-    let screenTui = ""; screenTui = tmux("capture-pane", "-p").toString(); console.log("DEBUG tui tail", JSON.stringify(screenTui.split("\n").map((l) => l.trimEnd()).filter((l) => l).slice(-6)));
+    // Numbers only, never the pane's text: how many rows, which is the last one with something in it, the PTY and Herdr's count.
+    console.log("  tall box, before:", JSON.stringify(await page.eval((sel) => { const rows = [...document.querySelectorAll(`${sel} .xterm-rows > div`)]; return { rows: rows.length, lastRowWithText: rows.findLastIndex((row) => row.textContent.trim()) + 1, lease: document.querySelector(`${sel} [data-native-lease]`)?.dataset.nativeLease }; }, pane(left))), "pty", ptySize(left).join("x"), "viewport_rows", (await snapshot()).panes.find((p) => p.pane_id === left).scroll?.viewport_rows);
     const before = ptySize(left);
     await page.viewport({ width: 1200, height: 430 });
     await page.until((sel) => {
@@ -252,18 +253,24 @@ try {
       const paneEl = document.querySelector(sel);
       const scroller = paneEl.querySelector('[data-testid="herdr-native-terminal"]').parentElement;
       const rows = [...paneEl.querySelectorAll(".xterm-rows > div")];
-      const last = rows.at(-1)?.getBoundingClientRect();
+      const promptRow = rows.findLastIndex((row) => row.textContent.trim());
+      const prompt = rows[promptRow]?.getBoundingClientRect();
       return { font: parseFloat(getComputedStyle(paneEl.querySelector(".xterm-rows")).fontSize), gap: Math.round(scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight), overflow: scroller.scrollHeight - scroller.clientHeight,
-        lastTop: last?.top ?? 0, lastBottom: last?.bottom ?? 0, frameTop: scroller.getBoundingClientRect().top, frameBottom: scroller.getBoundingClientRect().bottom, side: scroller.scrollWidth - scroller.clientWidth, lease: paneEl.querySelector("[data-native-lease]")?.dataset.nativeLease };
+        promptRow: promptRow + 1, rows: rows.length, cell: prompt?.height ?? 0, promptTop: prompt?.top ?? 0, promptBottom: prompt?.bottom ?? 0, frameTop: scroller.getBoundingClientRect().top, frameBottom: scroller.getBoundingClientRect().bottom, side: scroller.scrollWidth - scroller.clientWidth, lease: paneEl.querySelector("[data-native-lease]")?.dataset.nativeLease, jump: !!document.querySelector('[data-testid="workbench-jump-bottom"]') };
     }, pane(left));
     assert.ok(view.overflow > 0, `the box is shorter than the pane (${view.overflow} px of it below the fold)`);
     assert.equal(view.font, 7, `the font stopped at the desk's floor (${view.font} px)`);
-    assert.ok(view.gap <= 1, `pinned to the bottom (gap ${view.gap})`);
-    assert.ok(view.lastTop >= view.frameTop - 1 && view.lastBottom <= view.frameBottom + 1, `the pane's last row — the prompt — is inside the visible box (${view.lastTop}..${view.lastBottom} in ${view.frameTop}..${view.frameBottom})`);
+    // The pin is the pane's last row that shows something — the prompt's row: it sits at the bottom of the box, not
+    // the blank rows under it if the screen has any (the same law as the fake suite's steps 8 and 9).
+    assert.ok(view.promptRow > 0, `a row with the prompt was found in the ${view.rows} drawn`);
+    assert.ok(view.promptTop >= view.frameTop - 1 && view.promptBottom <= view.frameBottom + 1, `the prompt's row — the pane's row ${view.promptRow} — is inside the visible box (${view.promptTop}..${view.promptBottom} in ${view.frameTop}..${view.frameBottom})`);
+    const under = view.frameBottom - view.promptBottom;
+    assert.ok(under >= 3 && under < view.cell + 3, `pinned to it: at the bottom of the box with the tail padding under it (${Math.round(under * 10) / 10} px of a ${view.cell} px row; gap to the grid's end ${view.gap})`);
+    assert.equal(view.jump, false, "no Jump-to-bottom: the prompt is in view");
     assert.equal(view.side, 0, "no sideways scroll");
     assert.equal(view.lease, "observe", "observed, not leased");
     writeFileSync(new URL("terminal-native-tall.png", SHOTS), await page.screenshot());
-    console.log(`  tall box: observed ${before.join("x")} in a 1200x430 page: ${view.overflow} px overflow at ${view.font} px, pinned, prompt in view`);
+    console.log(`  tall box: observed ${before.join("x")} in a 1200x430 page: ${view.overflow} px overflow at ${view.font} px, pinned to the prompt's row ${view.promptRow}, prompt in view`);
     await page.viewport({ width: 1200, height: 770 });
     // Tall again: the box holds the whole pane (the font steps down from the reading size only as far as it needs to).
     await page.until((sel) => { const scroller = document.querySelector(`${sel} [data-testid="herdr-native-terminal"]`)?.parentElement; return scroller && scroller.scrollHeight - scroller.clientHeight <= 0 && document.querySelectorAll(`${sel} .xterm-rows > div`).length === 39; }, "the box is tall again: the whole pane in it", 8000, pane(left));

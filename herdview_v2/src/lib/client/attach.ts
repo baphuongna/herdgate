@@ -799,7 +799,7 @@ export function mountXterm(
     syncTail();
     // The grid was just re-fitted and the pane has not redrawn it: `lastRow` is the one the last frame left.
     pinned = atPin;
-    if (atPin) toPin(); else { pinSet = -1; box.scrollTop = keptScrollTop(gap, box.scrollHeight, box.clientHeight); }
+    if (pinned) toPin(); else { pinSet = -1; box.scrollTop = keptScrollTop(gap, box.scrollHeight, box.clientHeight); }
     controller?.resize(term.cols, term.rows);
   };
   // Four pixels under the pane's last row while the box scrolls. A scroller does not scroll through its own end padding
@@ -826,7 +826,6 @@ export function mountXterm(
     // with no lease; past the box's end the step is Herdr's (below), which leases as before.
     if (native && !wantLease && wheelTarget(steps, box.scrollTop, box.scrollHeight, box.clientHeight) === "box") {
       box.scrollTop += steps * cellHeight();
-      pinned = isPinned(box.scrollTop, pinSet); // now, not when the scroll event comes
       return;
     }
     // A wheel or a page key over an observed pane is a user's hold on it: lease first (Herdr only scrolls a
