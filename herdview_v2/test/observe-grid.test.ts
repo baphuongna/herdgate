@@ -6,7 +6,7 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { OBSERVED_ROWS_MAX, OBSERVED_ROWS_MIN, keptScrollTop, observedFont, observedPaneRows, stepDown, wheelTarget } from "../src/lib/client/observe-grid.ts";
+import { OBSERVED_ROWS_MAX, OBSERVED_ROWS_MIN, isPinned, keptScrollTop, observedFont, observedPaneRows, pinTarget, stepDown, wheelTarget } from "../src/lib/client/observe-grid.ts";
 
 /* ---------- rows ---------- */
 
@@ -115,4 +115,33 @@ test("01 rest: a box pinned to the bottom stays pinned, one the user scrolled ke
   assert.equal(keptScrollTop(300, 900, 600), 0, "the box grew: the same distance, clamped at the top");
   assert.equal(keptScrollTop(300, 600, 600), 0, "the overflow is gone: there is nowhere to be");
   assert.equal(keptScrollTop(-4, 800, 600), 200, "a negative gap (a rounding ghost) is the bottom");
+});
+
+/* ---------- where a pinned box rests (the live pane, 2026-12-19: 89 rows, the last row with text was row 25 at the phone's width) ---------- */
+
+test("01 pin: the end while the pane's last row shows something", () => {
+  assert.equal(pinTarget(74, 75, 9, 679, 500), 179, "a 75-row pane at 9 px in a 500 px box: the end");
+  assert.equal(pinTarget(75, 75, 9, 679, 500), 179, "a row past the grid is the end too");
+  assert.equal(pinTarget(74, 75, 9, 500, 500), 0, "no overflow: nowhere to be but the top");
+});
+
+test("01 pin: blank rows under the last one with text are not what the box opens on", () => {
+  // 75 rows at 9 px (675) + the 4 px tail in a 500 px box: the end is 179.
+  assert.equal(pinTarget(60, 75, 9, 679, 500), 179 - 14 * 9, "text down to row 60: fourteen blank rows (126 px) are not shown, the box rests 53 px from the top");
+  assert.equal(pinTarget(11, 75, 9, 679, 500), 0, "a pane that printed twelve lines: they fit the box, its prompt is at the bottom of the text, the box at its top");
+  assert.equal(pinTarget(25, 89, 12, 1072, 754), 0, "the live pane at the phone's width: rows 0-25 (312 px) fit the box, so its top");
+  assert.equal(pinTarget(70, 89, 12, 1072, 754), 318 - 18 * 12, "the same pane with text down to row 70 (852 px, taller than the box): row 70's end, 216 px above the end");
+  assert.equal(pinTarget(0, 75, 9, 679, 500), 0, "one line at the top: the top");
+  assert.equal(pinTarget(-1, 75, 9, 679, 500), 0, "nothing in the frame: the top (where a cursor about to print is)");
+  assert.equal(pinTarget(11, 75, 0, 679, 500), 179, "no row height measured yet: the end");
+  assert.equal(pinTarget(11, 75, 9, 500, 500), 0, "no overflow: the top");
+});
+
+test("01 pin: a box rests on its pin within a pixel", () => {
+  assert.equal(isPinned(179, 179), true);
+  assert.equal(isPinned(178.6, 179), true, "a fraction off on a zoomed screen");
+  assert.equal(isPinned(180, 179), true, "a pixel off is still on it");
+  assert.equal(isPinned(181, 179), false, "two pixels off is not");
+  assert.equal(isPinned(100, 179), false, "scrolled up by the user");
+  assert.equal(isPinned(300, 179), false, "past it, into the blank rows below");
 });

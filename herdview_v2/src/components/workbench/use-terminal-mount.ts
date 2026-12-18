@@ -23,8 +23,10 @@ export interface MountedView {
   applyReading(): void;
   /** Spec 2026-12-18-herdview-v2-observed-pane 01: Herdr's row count of the pane; an observed pane is drawn with it. */
   setViewportRows(rows: number | undefined): void;
-  /** Spec 2026-12-18-herdview-v2-observed-pane 01: back to the pane's last row, kept in view. */
+  /** Spec 2026-12-18-herdview-v2-observed-pane 01: back to the pane's last row that shows something, kept in view. */
   pinBottom(): void;
+  /** Spec 2026-12-18-herdview-v2-observed-pane 01: whether the pane's box rests on that row; a Herdr pane's only. */
+  boxPinned?(): boolean;
 }
 
 export interface TerminalHandle { focus: () => void; copy: () => string; openFind?: () => void }

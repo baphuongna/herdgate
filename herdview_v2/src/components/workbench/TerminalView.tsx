@@ -133,8 +133,15 @@ function useScrollBottom(box: RefObject<HTMLDivElement | null>, mounts: number, 
     if (!vp) { setScrolledUp(false); return; }
     const scrollers = outer ? [vp, outer] : [vp];
     const sync = (): void => {
-      const gap = Math.max(...scrollers.map((el) => el.scrollHeight - el.scrollTop - el.clientHeight));
-      setScrolledUp(gap > 64);
+      const gapOf = (el: HTMLElement): number => el.scrollHeight - el.scrollTop - el.clientHeight;
+      if (view.current?.boxPinned) {
+        // A Herdr pane observed taller than its box rests on its last row that shows something — attach.ts knows where
+        // that is, and the blank rows under it are not "scrolled up" (spec 2026-12-18-herdview-v2-observed-pane 01).
+        // What still is: its own viewport scrolled back (a leased pane's scrollback).
+        setScrolledUp(!view.current.boxPinned() || gapOf(vp) > 64);
+        return;
+      }
+      setScrolledUp(Math.max(...scrollers.map(gapOf)) > 64);
     };
     sync();
     for (const el of scrollers) el.addEventListener("scroll", sync, { passive: true });
@@ -150,6 +157,7 @@ function useScrollBottom(box: RefObject<HTMLDivElement | null>, mounts: number, 
     // The box first: pinning it is the view's (the next frame keeps it at the bottom).
     const outer = box.current?.parentElement;
     if (outer) outer.scrollTop = outer.scrollHeight;
+    // A Herdr pane: the pin is its last row that shows something, and the next frame keeps it there (spec 2026-12-18-…-observed-pane 01).
     view.current?.pinBottom();
     const vp = box.current?.querySelector<HTMLElement>(".xterm-viewport");
     if (vp) vp.scrollTop = vp.scrollHeight;
@@ -168,7 +176,8 @@ function TerminalBody({ box, backend, mount }: TerminalBodyProps) {
     <div className="relative min-h-0 flex-1">
       {/* A Herdr pane observed taller than its box (spec 2026-12-18-herdview-v2-observed-pane 01) scrolls here, pinned to the
           bottom. attach.ts lets the box scroll only while the pane is observed: a leased pane keeps its whole width. */}
-      <div className={backend === "tui" ? "h-full overflow-x-hidden overflow-y-auto px-1.5 py-1" : "h-full overflow-hidden px-1.5 py-1"}>
+      {/* attach.ts sets the box's overflow-y itself (a style of its own): "auto" while the pane is observed, "hidden" while leased. */}
+      <div className={backend === "tui" ? "h-full overflow-x-hidden px-1.5 py-1" : "h-full overflow-hidden px-1.5 py-1"}>
         <div ref={box} data-testid={backend === "tui" ? "herdr-native-terminal" : undefined} className="h-full" />
       </div>
       {mount.selected && (

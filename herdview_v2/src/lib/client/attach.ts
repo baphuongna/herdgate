@@ -11,7 +11,7 @@ import "@xterm/xterm/css/xterm.css";
 import type { Terminal } from "@/lib/model";
 import { attachSearch, revealInViewports, watchTerminalTheme, type TerminalFinder } from "./find.ts";
 import { FONT_MAX, foldColsFor, fontMinFor, foldAnsiLines, fontStack, readCursor, readCursorBlink, readFontFamily, readFontSize, readLineHeight, readScreenReader } from "./read-options.ts";
-import { keptScrollTop, observedFont, observedPaneRows, wheelTarget } from "./observe-grid.ts";
+import { isPinned, keptScrollTop, observedFont, observedPaneRows, pinTarget, wheelTarget } from "./observe-grid.ts";
 import { decodeTerminalInput, type InputItem } from "./keys.ts";
 import { watchIme } from "./ime-watch.ts";
 import { createTelex } from "./telex.ts";
@@ -684,8 +684,10 @@ export function mountXterm(
   fontSize(): number;
   /** Spec 2026-12-18-herdview-v2-observed-pane 01: Herdr's row count of the pane (a snapshot); the observed grid follows it. */
   setViewportRows(rows: number | undefined): void;
-  /** Spec 2026-12-18-herdview-v2-observed-pane 01: back to the pane's last row (the Jump-to-bottom button), and it stays in view. */
+  /** Spec 2026-12-18-herdview-v2-observed-pane 01: back to the pane's last row that shows something (the Jump-to-bottom button), and it stays in view. */
   pinBottom(): void;
+  /** Spec 2026-12-18-herdview-v2-observed-pane 01: whether the pane's box rests on that row; a Herdr pane's only. */
+  boxPinned?(): boolean;
   /** The DOM element whose rows the fold and the touch gestures read. */
   element(): HTMLElement;
   /** B11: the text currently selected in this pane, for the copy button (local, never sent). */
@@ -718,8 +720,10 @@ export function mountXterm(
   let paneRows: number | undefined = options.viewportRows;
   /** The size the reading settings ask for. An observed pane's font is stepped down from it and never remembered. */
   let readingSize = term.options.fontSize ?? readFontSize();
-  /** True while the box shows the pane's last row; a scroll up by the user lifts it until the bottom is reached again. */
+  /** True while the box was left on the pane's last row that shows something; read through `onPin()`, never alone. */
   let pinned = true;
+  /** The scrollTop the box was last pinned to: what "still on its pin" is measured against. */
+  let pinSet = -1;
   const refit = (): void => {
     try { fit.fit(); } catch { /* a transient layout: the observer fits again */ }
   };
@@ -727,6 +731,43 @@ export function mountXterm(
   const cellHeight = (): number => {
     const screen = container.querySelector(".xterm-screen")?.getBoundingClientRect().height ?? 0;
     return screen > 0 && term.rows > 0 ? screen / term.rows : 0;
+  };
+  // The pin is the pane's last row that shows something, not the grid's last row (measured on the live Herdr,
+  // 2026-12-19: an 89-row pane whose text stopped at row 25 at the phone's width opened on 63 blank rows; a pane that
+  // printed less than a screenful is the common case). As the pane prints further the pin follows it down.
+  /** The grid's last row with something in the columns on screen (−1 for none). Measured after a frame and at a pin only: between a re-fit and the frame that redraws it, the buffer is cut. */
+  let lastRow = -1;
+  const contentEnd = (): number => {
+    const buffer = term.buffer.active;
+    const cell = buffer.getLine(buffer.viewportY)?.getCell(0);
+    for (let y = term.rows - 1; y >= 0; y--) {
+      const line = buffer.getLine(buffer.viewportY + y);
+      if (!line) continue;
+      for (let x = term.cols - 1; x >= 0; x--) {
+        // Cell by cell: a frame pads its blank rows with spaces, which xterm keeps as space cells (its own
+        // `translateToString(true)` does not trim them — measured 2026-12-19) while it draws nothing for them.
+        const chars = line.getCell(x, cell)?.getChars();
+        if (chars && chars.trim()) return y;
+      }
+    }
+    return -1;
+  };
+  const pinAt = (): number => pinTarget(lastRow, term.rows, cellHeight(), box.scrollHeight, box.clientHeight);
+  /**
+   * Whether the box is still on the pin it was left on — asked of the box, never of the flag alone: a scroll the
+   * user made (a wheel, a touch) is in the box before its scroll event is, and a frame or a re-fit that trusted the
+   * flag in that window put the box back (measured in Firefox under load: the event came 700 ms late). It is the
+   * place the box was pinned to, not the pin worked out again: that moves with the row height and the pane's text
+   * before the box is moved to it. A box the browser clamped to the end (its room grew) is on its pin too.
+   */
+  const onPin = (): boolean => pinned && (isPinned(box.scrollTop, pinSet) || isPinned(box.scrollTop, box.scrollHeight - box.clientHeight));
+  /** The box goes to its pin and that is where it is left. */
+  const toPin = (): void => { pinSet = pinAt(); box.scrollTop = pinSet; };
+  /** After a frame: a box on its pin follows the pane; one the user moved is left alone. */
+  const follow = (): void => {
+    if (!onPin()) { pinned = false; return; }
+    lastRow = contentEnd();
+    toPin();
   };
   /**
    * The grid for the pane's state now, and the box's place after it: the browser's at the reading size while
@@ -737,6 +778,7 @@ export function mountXterm(
   const fitGrid = (): void => {
     if (!native) { refit(); return; }
     const gap = box.scrollHeight - box.scrollTop - box.clientHeight;
+    const atPin = onPin(); // before anything below changes the box and the grid
     // The box's scrollbar takes room only while the pane is observed and taller than its box. A leased pane keeps its
     // whole width, as before this ticket (no gutter kept back for a scrollbar that is not there).
     box.style.overflowY = wantLease ? "hidden" : "auto";
@@ -755,7 +797,9 @@ export function mountXterm(
       }
     }
     syncTail();
-    box.scrollTop = pinned ? box.scrollHeight : keptScrollTop(gap, box.scrollHeight, box.clientHeight);
+    // The grid was just re-fitted and the pane has not redrawn it: `lastRow` is the one the last frame left.
+    pinned = atPin;
+    if (atPin) toPin(); else { pinSet = -1; box.scrollTop = keptScrollTop(gap, box.scrollHeight, box.clientHeight); }
     controller?.resize(term.cols, term.rows);
   };
   // Four pixels under the pane's last row while the box scrolls. A scroller does not scroll through its own end padding
@@ -769,8 +813,8 @@ export function mountXterm(
     const grid = container.querySelector(".xterm-screen")?.getBoundingClientRect().height ?? 0;
     term.element.style.paddingBottom = !wantLease && grid > room ? "4px" : "";
   };
-  const pinBottom = (): void => { pinned = true; box.scrollTop = box.scrollHeight; };
-  const onBoxScroll = (): void => { pinned = box.scrollHeight - box.scrollTop - box.clientHeight <= 1; };
+  const pinBottom = (): void => { lastRow = contentEnd(); pinned = true; toPin(); };
+  const onBoxScroll = (): void => { pinned = isPinned(box.scrollTop, pinSet); };
   if (native) box.addEventListener("scroll", onBoxScroll, { passive: true });
   let wantLease = false;
   let leaseSent: boolean | undefined;
@@ -782,6 +826,7 @@ export function mountXterm(
     // with no lease; past the box's end the step is Herdr's (below), which leases as before.
     if (native && !wantLease && wheelTarget(steps, box.scrollTop, box.scrollHeight, box.clientHeight) === "box") {
       box.scrollTop += steps * cellHeight();
+      pinned = isPinned(box.scrollTop, pinSet); // now, not when the scroll event comes
       return;
     }
     // A wheel or a page key over an observed pane is a user's hold on it: lease first (Herdr only scrolls a
@@ -910,7 +955,12 @@ export function mountXterm(
       },
       // Pass bytes directly: xterm keeps its UTF-8 decoder across chunk boundaries.
       onChunk: (seq, bytes) => {
-        if (active) term.write(bytes, () => { if (active) controller?.ack(seq); });
+        if (!active) return;
+        term.write(bytes, () => {
+          if (!active) return;
+          controller?.ack(seq);
+          follow();
+        });
       },
       onEnd: (reason) => {
         if (!active) return;
@@ -1054,6 +1104,7 @@ export function mountXterm(
       fitGrid();
     },
     pinBottom,
+    boxPinned: native ? () => onPin() : undefined,
     element: () => term.element ?? container,
     getSelection: () => term.getSelection(),
     dispose() {

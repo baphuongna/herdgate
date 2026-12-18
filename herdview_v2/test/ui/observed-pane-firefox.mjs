@@ -9,14 +9,23 @@
 //      is pinned to the bottom: the input box's last line (row 75) is inside the visible box;
 //   3. the wheel scrolls the box first with NO lease (no attach.focus); past the box's top the wheel is Herdr's and
 //      leases; a scroll up shows Jump-to-bottom, which pins the box again;
+//   3b. with the browser's scroll events held back, a resize right after a wheel does not pin the box back (the
+//      wheel's scroll is in the box before its event is: measured 700 ms late under load);
 //   4. a scroll the user made is kept across a resize (the distance to the bottom);
 //   5. a pointer click leases as before: the browser's grid is sent BEFORE attach.focus (the PTY takes that one), the
 //      pane is drawn at it; blur releases: attach.focus(false) comes before the pane's rows are asked again, the pane
 //      is back at 75 rows, pinned;
 //   6. a pane of 30 rows is drawn at the reading size stepped down on the half-pixel grid until its 30 rows fit
 //      (10 px in this box), no overflow, 30 rows asked;
-//   7. a pane Herdr reports no rows for is drawn at the box's grid, as before.
-// Phone 390x844 coarse: a 60-row pane at the phone's floor (9 px), pinned, no sideways scroll.
+//   7. a pane Herdr reports no rows for is drawn at the box's grid, as before;
+//   8. a pane that printed twelve lines of its seventy-five rests on row 12 — its input box — not on the blank rows
+//      under it, with no Jump-to-bottom; a wheel down still scrolls the box first, with no lease;
+//   9. the same with text down to row 60: the box rests on row 60's end, above the grid's blank tail (measured on the
+//      live Herdr 2026-12-19: an 89-row pane whose text stopped at row 25 opened on 63 blank rows);
+//   11–13. the pane redraws while observed (a live TUI does): a box on its pin follows the text down (short -> full)
+//      and up (full -> short) on its own; a box the user scrolled up is left where it is.
+// Phone 390x844 coarse: a 60-row pane at the phone's floor (9 px), pinned, no sideways scroll; 10. the live pane's
+// shape (89 rows, text down to row 26) rests on row 26.
 // Shots go to the spec's tickets/01-shots/.
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -53,11 +62,14 @@ const snapshotFor = (paneRows) => ({
 });
 
 /** The app with a fake Herdr that crops and pads like the real one, and a log of what the adapter was asked. */
-const herdrApp = async (paneRows) => {
+const herdrApp = async (paneRows, lines = paneRows ?? 40) => {
   const events = [];
   let leased = false;
   let attached = null;
-  let screen = appScreen(paneRows ?? 40);
+  /** The app's screen: `lines` lines of text (the input box on the last three of them), blank rows under them. */
+  const screenOf = () => { const full = appScreen(lines); return lines >= (paneRows ?? 40) ? full : full.concat(Array((paneRows ?? 40) - lines).fill("")); };
+  let screen = screenOf();
+  let redraw = () => {};
   const app = await startApp({ fixture: "fake", seed: (hc) => { hc.online = false; }, seedTui: (tui) => {
     tui.nativeTerminal = true;
     tui.rpcHandler = (method, params) => {
@@ -77,6 +89,8 @@ const herdrApp = async (paneRows) => {
       for (let r = 1; r <= asked.rows; r++) lines.push(`\x1b[${r};1H${(source[r - 1] ?? "").slice(0, asked.cols).padEnd(asked.cols)}`);
       stream.push(bytesOf(lines.join("")));
     };
+    // The app redraws its screen while the pane is observed (a live TUI does, frame after frame).
+    redraw = (lines) => { screen = lines; render(); };
     const openAttach = tui.openAttach.bind(tui);
     tui.openAttach = async (device, params, stream) => { await openAttach(device, params, stream); attached = stream; events.push({ kind: "open", cols: params.cols, rows: params.rows }); render(); };
     const resizeAttach = tui.resizeAttach.bind(tui);
@@ -88,12 +102,12 @@ const herdrApp = async (paneRows) => {
       leased = focused;
       // A lease: the PTY takes the grid sent just before, the app redraws at it. A release: the pane's own size is
       // back; the frame at the pane's rows comes with the resize that follows (as the real adapter hands it over).
-      if (focused) { screen = appScreen(tui.resizes.at(-1).rows); render(); } else screen = appScreen(paneRows ?? 40);
+      if (focused) { screen = appScreen(tui.resizes.at(-1).rows); render(); } else screen = screenOf();
       // ...and reports who owns the size once the swap is over (the real one: `TuiTerminalControl.lease`).
       attached?.lease?.(focused ? "control" : "observe");
     };
   } });
-  return { app, tui: app.tui, events };
+  return { app, tui: app.tui, events, redraw };
 };
 
 /** What the page shows of the pane: the grid's rows, the last one, and where the box is scrolled. */
@@ -105,9 +119,13 @@ const shown = (page) => page.eval((paneSel, boxSel) => {
   const last = rows.at(-1)?.getBoundingClientRect();
   const frame = scroller.getBoundingClientRect();
   const cs = getComputedStyle(scroller);
+  const textRows = rows.map((r, i) => ((r.textContent ?? "").trim() ? i : -1)).filter((i) => i >= 0);
+  const textRow = rows[textRows.at(-1)]?.getBoundingClientRect();
   return {
     rowCount: rows.length, lastText: rows.at(-1)?.textContent ?? "", firstText: rows[0]?.textContent ?? "",
     lastTop: last?.top ?? 0, lastBottom: last?.bottom ?? 0, frameTop: frame.top, frameBottom: frame.bottom,
+    // the last row that shows something (what the box is pinned to) and where it is
+    lastTextRow: textRows.at(-1) ?? -1, textTop: textRow?.top ?? 0, textBottom: textRow?.bottom ?? 0,
     scrollTop: Math.round(scroller.scrollTop), gap: Math.round(scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight),
     overflow: scroller.scrollHeight - scroller.clientHeight, overflowY: cs.overflowY, scrollbar: scroller.offsetWidth - scroller.clientWidth,
     // what is left of the box's inner width beyond the grid's columns (a kept-back scrollbar gutter would show here)
@@ -137,11 +155,15 @@ const apps = [];
 try {
   // every app is started up front: Next's handler in this process is made once, and a second one after a
   // close trips an invariant of its own ("waitUntil() on an AwaiterOnce that was already awaited")
-  const { app, tui, events } = await herdrApp(75);
+  const { app, tui, events, redraw } = await herdrApp(75);
   const small = await herdrApp(30);
   const unknown = await herdrApp(undefined);
   const mobile = await herdrApp(60);
-  apps.push(app, small.app, unknown.app, mobile.app);
+  const shortTop = await herdrApp(75, 12);
+  const shortMid = await herdrApp(75, 60);
+  const mobileShort = await herdrApp(89, 26);
+  const follow = await herdrApp(75, 12);
+  apps.push(app, small.app, unknown.app, mobile.app, shortTop.app, shortMid.app, mobileShort.app, follow.app);
   const page = await desk.page(`${app.url}/`, { width: 1280, height: 600 });
   await until(() => tui.attachOpens.length === 1, "the pane attached");
   const open = tui.attachOpens[0].params;
@@ -193,6 +215,24 @@ try {
   await page.click('[data-testid="workbench-jump-bottom"]');
   await until(async () => { const now = await shown(page); return now.gap <= 1 && !now.jump; }, "3. the button pinned the box and went away");
   assert.equal(tui.focuses.filter((entry) => entry.focused).length, 1, "3. Jump-to-bottom did not lease");
+
+  // 3b. A scroll is in the box before its scroll event is (measured in Firefox under load: 700 ms late). A re-fit
+  //     that comes in that window — a resize here — must read the box, not the flag: the wheel's place stays.
+  const colsAt3b = tui.resizes.at(-1)?.cols;
+  await page.eval(() => { window.__holdScroll = (event) => event.stopImmediatePropagation(); window.addEventListener("scroll", window.__holdScroll, true); });
+  await page.wheel(at, -100);
+  await until(async () => { const now = await shown(page); return now.scrollTop > 0 && now.scrollTop < now.overflow - 2; }, "3b. the box scrolled up");
+  const before3b = await shown(page);
+  await page.viewport({ width: 1480, height: 600 });
+  await delay(600);
+  s = await shown(page);
+  assert.ok(s.gap > 0, `3b. still scrolled up after the resize, with no scroll event delivered (gap ${s.gap}; the wheel left ${before3b.gap})`);
+  await page.eval(() => window.removeEventListener("scroll", window.__holdScroll, true));
+  await page.viewport({ width: 1280, height: 600 });
+  await until(async () => { const now = await shown(page); return now.rowCount === 75 && tui.resizes.at(-1)?.cols === colsAt3b; }, "3b. back at 1280");
+  await page.until(() => !!document.querySelector('[data-testid="workbench-jump-bottom"]'), "3b. the button is back with the scroll events");
+  await page.click('[data-testid="workbench-jump-bottom"]');
+  await until(async () => { const now = await shown(page); return now.gap <= 1 && !now.jump; }, "3b. pinned again");
 
   // 4. a scroll the user made is kept across a resize: the distance to the bottom stays.
   await page.wheel(at, -100);
@@ -270,6 +310,73 @@ try {
   s = await shown(p7);
   assert.equal(s.font, 13, "7. at the reading size");
 
+  // 8. a pane that printed twelve lines of its seventy-five: the box rests on row 12, the input box's last line.
+  const p8 = await desk.page(`${shortTop.app.url}/`, { width: 1280, height: 600 });
+  await until(() => shortTop.tui.attachOpens.length === 1, "8. attached");
+  assert.equal(shortTop.tui.attachOpens[0].params.rows, 75, "8. Herdr is still asked for the pane's 75 rows");
+  await until(async () => (await shown(p8)).rowCount === 75, "8. 75 rows in xterm", 12000);
+  await until(async () => (await shown(p8)).lastTextRow === 11, "8. the text ends at row 12", 12000);
+  s = await shown(p8);
+  s = await shown(p8);
+  assert.equal(s.font, 7, `8. at the floor (got ${s.font})`);
+  assert.ok(s.overflow > 0, `8. the grid overflows the box (${s.overflow} px)`);
+  assert.ok(s.scrollTop <= 1, `8. the box rests on the pane's last line, not on the blank rows under it (scrollTop ${s.scrollTop} of ${s.overflow})`);
+  assert.ok(s.textTop >= s.frameTop - 1 && s.textBottom <= s.frameBottom + 1, `8. row 12 inside the visible box (${s.textTop}..${s.textBottom} in ${s.frameTop}..${s.frameBottom})`);
+  assert.equal(s.jump, false, "8. no Jump-to-bottom: the pane's last line is in view");
+  assert.equal(leasesOf(shortTop.tui), 0, "8. no lease");
+  await shot(p8, "observed-short-desk-1280x600.png");
+  const at8 = await centre(p8);
+  await p8.wheel(at8, 100);
+  await until(async () => (await shown(p8)).scrollTop > 8, "8. a wheel down scrolls the box through the blank rows");
+  assert.equal(leasesOf(shortTop.tui), 0, "8. and that was no lease either");
+
+  // The pane redraws while observed, as a live TUI does (measured on the live Herdr 2026-12-19: the same 89-row pane
+  // showed a full screen, then one with text down to row 26 only): a box on its pin follows the text both ways.
+  // 11. short -> full: down to the grid's end again.
+  const full = await desk.page(`${follow.app.url}/`, { width: 1280, height: 600 });
+  await until(() => follow.tui.attachOpens.length === 1, "11. attached");
+  await until(async () => (await shown(full)).lastTextRow === 11, "11. the short screen is drawn", 12000);
+  await until(async () => { const now = await shown(full); return now.rowCount === 75 && now.font === 7 && now.scrollTop <= 1; }, "11. resting on row 12", 12000);
+  follow.redraw(appScreen(75));
+  await until(async () => { const now = await shown(full); return now.lastTextRow === 74 && now.gap <= 1; }, "11. the full screen came: the box followed it down to the end", 12000);
+  s = await shown(full);
+  assert.equal(s.jump, false, "11. no Jump-to-bottom at the end");
+  assert.equal(leasesOf(follow.tui), 0, "11. no lease");
+  // 12. full -> short: back up to row 12, on its own.
+  follow.redraw(appScreen(12).concat(Array(63).fill("")));
+  await until(async () => { const now = await shown(full); return now.lastTextRow === 11 && now.scrollTop <= 1 && !now.jump; }, "12. the short screen came back: the box followed it up to row 12", 12000);
+  s = await shown(full);
+  assert.ok(s.textBottom <= s.frameBottom + 1, "12. row 12 in view");
+  assert.equal(leasesOf(follow.tui), 0, "12. no lease");
+  // 13. a box the user scrolled up is not dragged back by the pane's next frames.
+  follow.redraw(appScreen(75));
+  await until(async () => { const now = await shown(full); return now.lastTextRow === 74 && now.gap <= 1 && !now.jump; }, "13. the full screen again: at the end", 12000);
+  const atF = await centre(full);
+  await full.wheel(atF, -100);
+  await until(async () => { const now = await shown(full); return now.gap > 64 && now.jump; }, "13. scrolled up: the button shows");
+  const before13 = await shown(full);
+  follow.redraw(appScreen(75).map((line, i) => (i === 2 ? "ROW-03 changed by the app" : line)));
+  follow.redraw(appScreen(75));
+  await delay(600);
+  s = await shown(full);
+  assert.equal(s.scrollTop, before13.scrollTop, `13. the box stays where the user left it (scrollTop ${before13.scrollTop} before, ${s.scrollTop} after two frames)`);
+  assert.equal(s.jump, true, "13. and the button is still offered");
+
+  // 9. text down to row 60: the box rests on that row's end, above the grid's blank tail.
+  const p9 = await desk.page(`${shortMid.app.url}/`, { width: 1280, height: 600 });
+  await until(() => shortMid.tui.attachOpens.length === 1, "9. attached");
+  await until(async () => (await shown(p9)).lastTextRow === 59, "9. the text ends at row 60", 12000);
+  await until(async () => { const now = await shown(p9); return now.rowCount === 75 && now.font === 7; }, "9. 75 rows at the floor", 12000);
+  s = await shown(p9);
+  assert.ok(s.overflow > 0, `9. the grid overflows the box (${s.overflow} px)`);
+  assert.ok(s.scrollTop > 0, `9. the box is scrolled down to the text (scrollTop ${s.scrollTop})`);
+  assert.ok(s.scrollTop < s.overflow - 1, `9. but not to the grid's end: fifteen blank rows (135 px) stay under the box (${s.scrollTop} of ${s.overflow})`);
+  const under = s.frameBottom - s.textBottom;
+  assert.ok(under >= 3 && under < s.cell + 3, `9. row 60's end is at the bottom of the box, the tail padding under it (${Math.round(under * 10) / 10} px of a ${s.cell} px row)`);
+  assert.equal(s.jump, false, "9. no Jump-to-bottom");
+  assert.equal(leasesOf(shortMid.tui), 0, "9. no lease");
+  await shot(p9, "observed-short60-desk-1280x600.png");
+
   // ---- phone, coarse pointer: a 60-row pane at the phone's floor ----
   const pp = await phone.page(`${mobile.app.url}/`, { width: 390, height: 844 });
   await until(() => mobile.tui.attachOpens.length === 1, "phone: attached");
@@ -284,7 +391,22 @@ try {
   assert.equal(leasesOf(mobile.tui), 0, "phone: no lease");
   await shot(pp, "observed-60-phone-390x844.png");
 
-  for (const p of [page, p6, p7, pp]) assert.deepEqual(await p.err(), [], "no page errors");
+  // 10. the phone, the live pane's shape: 89 rows, text down to row 26 (the rest of the bottom was drawn outside the
+  //     phone's columns): the box rests on row 26, at its top, not on the 63 blank rows under it.
+  const p10 = await phone.page(`${mobileShort.app.url}/`, { width: 390, height: 844 });
+  await until(() => mobileShort.tui.attachOpens.length === 1, "10. attached");
+  assert.equal(mobileShort.tui.attachOpens[0].params.rows, 89, "10. Herdr is asked for 89 rows");
+  await until(async () => (await shown(p10)).lastTextRow === 25, "10. the text ends at row 26", 12000);
+  await until(async () => { const now = await shown(p10); return now.rowCount === 89 && now.font === 9; }, "10. 89 rows at the phone's floor", 12000);
+  s = await shown(p10);
+  assert.ok(s.overflow > 0, `10. the grid overflows the box (${s.overflow} px)`);
+  assert.ok(s.scrollTop <= 1, `10. the box rests on row 26 — its top — not on the blank rows under it (scrollTop ${s.scrollTop} of ${s.overflow})`);
+  assert.ok(s.textTop >= s.frameTop - 1 && s.textBottom <= s.frameBottom + 1, `10. row 26 inside the visible box (${s.textTop}..${s.textBottom} in ${s.frameTop}..${s.frameBottom})`);
+  assert.equal(s.jump, false, "10. no Jump-to-bottom");
+  assert.equal(leasesOf(mobileShort.tui), 0, "10. no lease");
+  await shot(p10, "observed-short-phone-390x844.png");
+
+  for (const p of [page, p6, p7, p8, p9, pp, p10, full]) assert.deepEqual(await p.err(), [], "no page errors");
   console.log("observed-pane ok");
 } finally {
   await desk.close();
