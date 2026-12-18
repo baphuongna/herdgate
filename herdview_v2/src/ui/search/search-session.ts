@@ -4,7 +4,7 @@
  * test/search-session.test.ts; each function here says which test holds it. Bodies are the worker's to fill, one
  * test at a time: an empty body throws, so a test is red until its body is written.
  */
-import { MAX_SEARCH_HITS, type SearchHit, type SearchReply } from "../../lib/protocol/transcript-search.ts";
+import { findMatch, MAX_SEARCH_HITS, type SearchHit, type SearchReply } from "../../lib/protocol/transcript-search.ts";
 
 /** A hit as the page places it: the key is `file:line`, so the same place is one row whatever asked. */
 export interface SearchRow {
@@ -53,20 +53,74 @@ export interface SearchSessionOptions {
   readonly limit?: number;
 }
 
-const notBuilt = (what: string): never => {
-  throw new Error(`search-session: not built yet — ${what}`);
-};
-
 /** The key of a hit: its file and its line. */
 export function rowKey(hit: Pick<SearchHit, "file" | "line">): string {
-  return notBuilt("rowKey");
+  return `${hit.file}:${hit.line}`;
 }
 
 /** Whether a placed row still belongs under these words (a new ask); the same words asked again keeps every row. */
 export function stillMatches(hit: SearchHit, query: string): boolean {
-  return notBuilt("stillMatches");
+  return findMatch(hit.snippet, query) !== null;
 }
 
+const IDLE: SearchSnapshot = {
+  q: "",
+  rows: [],
+  files: 0,
+  ms: 0,
+  truncated: false,
+  unopened: 0,
+  pending: false,
+  landed: false,
+  errors: [],
+};
+
 export function createSearchSession(options: SearchSessionOptions): SearchSession {
-  return notBuilt("createSearchSession");
+  const limit = options.limit ?? MAX_SEARCH_HITS;
+  let snapshot: SearchSnapshot = IDLE;
+  let seq = 0;
+
+  const settle = (next: Partial<SearchSnapshot>): void => {
+    snapshot = { ...snapshot, ...next };
+  };
+
+  async function ask(raw: string): Promise<void> {
+    const query = raw.trim();
+    if (query.length === 0) return;
+    const mine = ++seq;
+    const same = query === snapshot.q;
+    // The same words asked again keep the list up and stay landed; other words drop what no longer holds them.
+    const kept = same ? snapshot.rows : snapshot.rows.filter((row) => stillMatches(row.hit, query));
+    settle({ q: query, rows: kept, pending: true, landed: same ? snapshot.landed : false, errors: [] });
+    try {
+      const reply = await options.search(query, limit);
+      if (mine !== seq) return;
+      const placed = new Set(kept.map((row) => row.key));
+      const added: SearchRow[] = [];
+      for (const hit of reply.hits) {
+        const key = rowKey(hit);
+        if (placed.has(key)) continue;
+        placed.add(key);
+        added.push({ key, hit });
+      }
+      settle({
+        rows: [...kept, ...added],
+        files: reply.files,
+        ms: reply.ms,
+        truncated: reply.truncated,
+        unopened: reply.unopened,
+        pending: false,
+        landed: true,
+      });
+    } catch (failure) {
+      if (mine !== seq) return;
+      const message = failure instanceof Error ? failure.message : String(failure);
+      settle({ pending: false, landed: true, errors: [{ source: "local", message }] });
+    }
+  }
+
+  return {
+    ask,
+    snapshot: () => snapshot,
+  };
 }
