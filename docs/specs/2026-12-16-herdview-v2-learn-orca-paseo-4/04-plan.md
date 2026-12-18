@@ -158,11 +158,19 @@ service worker must be served from the public origin the phone uses). **Checkpoi
   looked for the word; fixed in `16d1bbaa` before this deploy.
 - **S6 accepted** at `1d0e1dcd` and merged (`5ddf8d5c`) —
   [ticket 06](../tickets/06-cli-update-offer-diagnostics-copy.md#built-measured-2026-12-17-round-5--the-worker-accepted-by-the-lead).
-- **S5 built** to `77fa27a6` on `hv-s5-lead`, gates green, nine review rounds; not merged — the trial merge
-  conflicts in the two i18n files only —
+- **S5 accepted and merged** — ten review rounds; review 10 said MERGEABLE (one major, reproduced on the built
+  app and fixed, six minors, one nit). `hv-s5-lead` ends at `ab26e458`; merged into `herdview-v2-learn-3` as
+  `ceee587f`, then `c3a56bff`. The first merged-tree verify failed `workbench-frame`: on the phone the Quick chip
+  stood on a line of its own, the bottom chrome was 70 px where v1 has 47, and the pane lost two rows. The toggle
+  now sits in the key row; measured 46 px and 53 rows, as v1. Gates on `c3a56bff`: typecheck 0; `npm test` 1859
+  tests — 1858 pass / 0 fail / 1 skipped; the whole verify **48 pass / 3 fail / 4 skipped** (the three are
+  `main`'s own) —
   [ticket 05](../tickets/05-quick-commands.md#built-measured-2026-12-17-to-18-round-5--the-worker-then-the-lead).
-  An independent review of the lead's last three commits (request 10) is in flight. The kit-usage ceiling
-  8700 → 9500 (measured 9054, the script's own convention) goes with it, on the owner's word above.
+  **Lesson for round 6, and from now on:** a ticket's own two suites did not run the parity gate its layout
+  touches; from this merge on every merge into the integration branch runs the whole verify. The kit-usage
+  ceiling 8700 → 9500 (the script's own convention) went with it, taken as approved by the owner's word above.
+  **For the owner:** the phone's scrolling strip is 60 px narrower — one key fewer in view at rest — or, for a
+  line of its own, a change to the parity gate.
 - **N5**: the worker `f5368bc6` was interrupted (its Space lost its parent when Herdr restarted). Its nine draft
   files are kept, byte for byte, as `ecfa2f14` on `hv-n5-lead` — rebased by the lead onto the integration head
   (one conflict: two import lines) — with the lead's test and typed door for the search session (`38abbc75`:

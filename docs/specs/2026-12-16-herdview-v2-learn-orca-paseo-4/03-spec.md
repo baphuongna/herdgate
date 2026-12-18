@@ -88,7 +88,9 @@ Measured at `975a9ce9`. Paths relative to `herdview_v2/` unless they start with 
 - Model, `src/lib/protocol/quick-commands.ts`: `{ id, label, kind: "terminal-command" | "agent-prompt", text,
   appendEnter: boolean (default true), agent?: string, hostId }`; stored in prefs under `s9.quick.<hostId>`
   (≤ 24 per machine, text ≤ 2 000 chars); EN + VI labels are the owner's own text (no i18n).
-- The key bar's "Quick" row (`src/components/kit/KeyBar.tsx`): collapsed by default on the phone, a chip per
+- The key bar's "Quick" row (`src/components/workbench/QuickRow.tsx` beside the key bar, its rules under
+  `src/ui/quick/`): on the phone its toggle is in the key row, the chips collapsed by default and, only while
+  open, on a line under the keys — the bottom chrome stays one row at rest, as tall as v1's; a chip per
   command, "Edit…" opens a sheet with add / rename / delete / reorder; a tap sends `text` through the pane's
   input path — `appendEnter` adds `\r` — exactly as the terminal composer sends (the same `input-mode`
   guards, IME untouched); an `agent-prompt` command opens a pane with that agent (`NewDialog`'s agent target)
