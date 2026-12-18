@@ -5,7 +5,7 @@
  * reply to an ask that was replaced changes nothing; a source that fails is one error row. The source is injected
  * (the page hands in the one source there is: this machine's session files).
  */
-import { createSearchSession, readSearchReply, type SearchErrorRow, type SearchRow } from "../src/ui/search/search-session.ts";
+import { createSearchSession, hitAge, readSearchReply, statusWords, type SearchErrorRow, type SearchRow } from "../src/ui/search/search-session.ts";
 import { MAX_SEARCH_HITS, type SearchHit, type SearchReply } from "../src/lib/protocol/transcript-search.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -13,7 +13,7 @@ import assert from "node:assert/strict";
 const hit = (file: string, line: number, snippet: string): SearchHit =>
   ({ file, agent: "pi", pane: { hostId: "local", paneKey: "tui:w1:p1", title: "deploy" }, line, snippet, at: null, entry: null });
 const reply = (hits: readonly SearchHit[], over: Partial<SearchReply> = {}): SearchReply =>
-  ({ hits, files: 3, ms: 12, truncated: false, unopened: 0, roots: ["/sessions"], ...over });
+  ({ hits, files: 3, ms: 12, truncated: false, stoppedBy: null, unopened: 0, roots: ["/sessions"], ...over });
 
 /** A source whose answers the test holds and releases by hand. */
 function heldSource() {
@@ -28,7 +28,7 @@ const keys = (rows: readonly SearchRow[]) => rows.map((row) => row.key);
 
 test("a new session is idle: no words, no rows, nothing pending, nothing landed", () => {
   const session = createSearchSession({ search: async () => reply([]) });
-  assert.deepEqual(session.snapshot(), { q: "", rows: [], files: 0, ms: 0, truncated: false, unopened: 0, pending: false, landed: false, errors: [] });
+  assert.deepEqual(session.snapshot(), { q: "", rows: [], files: 0, ms: 0, truncated: false, stoppedBy: null, limit: MAX_SEARCH_HITS, unopened: 0, pending: false, landed: false, errors: [] });
 });
 
 test("an ask is pending until its reply lands: no rows and not landed while it waits, then the reply's hits in its order", async () => {
@@ -161,4 +161,34 @@ test("a raw answer is read through the protocol's door: an unknown shape is a sh
   if (!read.ok) return;
   assert.deepEqual(read.reply.hits.map((h) => [h.file, h.line]), [["/a.jsonl", 4]], "the bad row is dropped, the good one kept");
   assert.equal(read.reply.files, 1);
+});
+
+test("the status line says what stopped the walk: the budget's words, the limit's count, or only the files not opened", async () => {
+  const t = (key: string, vars?: Record<string, string | number>) => [key, vars ?? null].map((x) => (typeof x === "object" && x !== null ? JSON.stringify(x) : String(x))).join("|");
+  const source = heldSource();
+  const session = createSearchSession({ search: source.search, limit: 5 });
+  assert.equal(session.snapshot().limit, 5, "the snapshot carries the ask's limit");
+  const first = session.ask("usage");
+  const five = [1, 2, 3, 4, 5].map((line) => hit("/a.jsonl", line, "usage one"));
+  source.calls[0]!.settle(reply(five, { truncated: true, stoppedBy: "limit", unopened: 2 }));
+  await first;
+  assert.equal(statusWords(session.snapshot(), t), 'search.limit|{"limit":5,"n":2}', "a limit stop names the limit and the files not opened");
+  const second = session.ask("usage");
+  source.calls[1]!.settle(reply([hit("/a.jsonl", 3, "usage one")], { truncated: true, stoppedBy: "files", unopened: 4 }));
+  await second;
+  assert.equal(statusWords(session.snapshot(), t), 'search.unopened|{"n":4}', "skipped files alone: no stopped-at");
+  const third = session.ask("usage");
+  source.calls[2]!.settle(reply([hit("/a.jsonl", 3, "usage one")], { truncated: true, stoppedBy: "budget", unopened: 9 }));
+  await third;
+  assert.equal(statusWords(session.snapshot(), t), 'search.truncated|{"n":9}', "the budget's words are what they were");
+  const fourth = session.ask("usage");
+  source.calls[3]!.settle(reply([hit("/a.jsonl", 3, "usage one")], { stoppedBy: null, truncated: false }));
+  await fourth;
+  assert.equal(statusWords(session.snapshot(), t), 'search.count|{"n":5,"files":3}', "nothing stopped: the count of the rows placed");
+});
+
+test("an entry whose timestamp is not a date has no age; a real one is a span since it", () => {
+  assert.equal(hitAge(null, 1_000), "", "no date carried");
+  assert.equal(hitAge("not-a-date", 1_000), "", "an unparseable date gives no age, never NaN");
+  assert.equal(hitAge("2026-12-16T08:00:00.000Z", Date.parse("2026-12-16T08:00:30.000Z")), "30s", "a real date reads as the age");
 });

@@ -2170,6 +2170,8 @@ const EN = {
   "search.count": "{n} matches in {files} files",
   "search.noMatches": "No matches",
   "search.truncated": "Stopped at 2 s — {n} files not opened. Narrow the words.",
+  "search.limit": "Stopped at {limit} hits — {n} files not opened. Narrow the words.",
+  "search.unopened": "{n} files not opened.",
   "search.stillSearching": "Still searching {n} files",
   "search.closedSession": "closed session",
   "search.copyPath": "Copy path",

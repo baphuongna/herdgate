@@ -128,3 +128,38 @@ test("sources that answer only after their share are left out, and the walk stil
   assert.equal(reply.hits[0]!.pane, null, "by a closed-session row: the pane was not known in time");
   assert.ok(reply.ms < 1_500, `it took ${reply.ms} ms`);
 });
+
+test("each walk names its stopper: nothing, files (over the cap), the limit, or the budget", async () => {
+  const root = join(base, "stoppers");
+  fs.mkdirSync(root, { recursive: true });
+  const small = join(root, "small.jsonl");
+  fs.writeFileSync(small, piLine("herdgate usage quiet") + "\n");
+  const read = async (path: string) => (await import("node:fs/promises")).readFile(path, "utf8");
+  // nothing stopped: one file, one hit, all opened
+  const quiet = await createTranscriptSearch({ roots: () => [root] }).search({ q: "herdgate usage" });
+  assert.deepEqual([quiet.truncated, quiet.stoppedBy, quiet.unopened], [false, null, 0], "a complete walk has no stopper");
+  // only files skipped: the cap, no time or limit involved
+  const bound = join(base, "stoppers-cap");
+  fs.mkdirSync(bound, { recursive: true });
+  fs.writeFileSync(join(bound, "small.jsonl"), piLine("herdgate usage quiet") + "\n");
+  fs.writeFileSync(join(bound, "big.jsonl"), piLine("herdgate usage big") + "\n");
+  const capped = await createTranscriptSearch({
+    roots: () => [bound],
+    stat: async (path) => ({ mtimeMs: path.endsWith("big.jsonl") ? 2 : 1, size: path.endsWith("big.jsonl") ? MAX_SEARCH_FILE_BYTES + 1 : 10, isFile: true }),
+    readFile: read,
+  }).search({ q: "herdgate usage" });
+  assert.deepEqual([capped.truncated, capped.stoppedBy, capped.unopened, capped.hits.length], [true, "files", 1, 1], "over the cap: files, not budget");
+  // the limit stopped the walk
+  const twoLines = join(base, "stoppers-limit");
+  fs.mkdirSync(twoLines, { recursive: true });
+  fs.writeFileSync(join(twoLines, "two.jsonl"), [1, 2].map(() => piLine("herdgate usage again")).join("\n") + "\n");
+  const limited = await createTranscriptSearch({ roots: () => [twoLines] }).search({ q: "herdgate usage", limit: 1 });
+  assert.deepEqual([limited.truncated, limited.stoppedBy, limited.hits.length], [true, "limit", 1], "the limit names itself");
+  // the budget timed out on a slow reader
+  const slow = await createTranscriptSearch({
+    roots: () => [root],
+    readFile: async (path) => { await new Promise((done) => setTimeout(done, 80)); return read(path); },
+    budgetMs: 10,
+  }).search({ q: "herdgate usage" });
+  assert.deepEqual([slow.truncated, slow.stoppedBy, slow.hits.length], [true, "budget", 0], "a read past the deadline is the budget's stop");
+});

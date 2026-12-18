@@ -12,7 +12,7 @@
  */
 import { readdir, readFile as readFileBase, realpath, stat as statFile } from "node:fs/promises";
 import { parseTranscript, splitLines } from "../src/lib/protocol/transcript-parse.ts";
-import { SEARCH_METHOD, parseSearchCall, snippetOf, toSearchReply, type SearchHit, type SearchReply, type SearchPane } from "../src/lib/protocol/transcript-search.ts";
+import { SEARCH_METHOD, parseSearchCall, snippetOf, toSearchReply, type SearchHit, type SearchReply, type SearchPane, type SearchStop } from "../src/lib/protocol/transcript-search.ts";
 import { sessionRoots } from "./transcript.ts";
 import { AdapterError } from "./types.ts";
 
@@ -170,17 +170,17 @@ export function createTranscriptSearch(options: TranscriptSearchOptions = {}): T
     const { rootPaths, candidates, cut: cutDuringWalk } = await collect(deadline);
     const hits: SearchHit[] = [];
     let filesRead = 0;
-    let truncated = cutDuringWalk;
+    // One stopper per run: the budget (time out, read timed out, listing cut), the hit limit, or only skipped
+    // files (over the cap, unreadable). A walk with a stopper never also reports the other.
+    let stop: SearchStop | null = cutDuringWalk ? "budget" : null;
     let stopped = false;
 
-    const pending = candidates;
-    for (const candidate of pending) {
+    for (const next of candidates) {
       if (stopped) break;
-      if (now() >= deadline) { truncated = true; break; }
-      if (hits.length >= limit) { truncated = true; break; }
-      if (candidate.size > maxFileBytes) {
+      if (now() >= deadline) { stop ??= "budget"; break; }
+      if (hits.length >= limit) { stop ??= "limit"; break; }
+      if (next.size > maxFileBytes) {
         // Bigger than the cap: not opened, counted.
-        truncated = true;
         continue;
       }
       let text: string;
@@ -188,23 +188,21 @@ export function createTranscriptSearch(options: TranscriptSearchOptions = {}): T
         const remaining = Math.max(0, deadline - now());
         let handle: ReturnType<typeof setTimeout> | undefined;
         const stalled = new Promise<{ timedOut: true }>((resolve) => { handle = setTimeout(() => resolve({ timedOut: true }), remaining); });
-        const incoming = readFile(candidate.file).then((value) => ({ value }), (error: unknown) => ({ error }));
+        const incoming = readFile(next.file).then((value) => ({ value }), (error: unknown) => ({ error }));
         const raced = await Promise.race([incoming, stalled]);
         clearTimeout(handle);
         if ("timedOut" in raced) {
-          truncated = true;
+          stop ??= "budget";
           stopped = true;
           break;
         }
         if ("error" in raced) {
           // Unreadable counts as not opened; the walk goes on (the budget decides the rest).
-          truncated = true;
           continue;
         }
         text = raced.value;
       } catch (error) {
         log(`transcript.search: a session file could not be read: ${describeCause(error)}`);
-        truncated = true;
         continue;
       }
       filesRead += 1;
@@ -212,7 +210,7 @@ export function createTranscriptSearch(options: TranscriptSearchOptions = {}): T
       const { offsets } = splitLines(text, 0);
       const lineAt = new Map<number, number>();
       offsets.forEach((offset, lineIndex) => lineAt.set(offset, lineIndex + 1));
-      const paneInfo = paneByReal.get(candidate.file) ?? null;
+      const paneInfo = paneByReal.get(next.file) ?? null;
       const pane: SearchPane | null = paneInfo
         ? { hostId: "local", paneKey: paneInfo.paneKey, title: titles.get(paneInfo.paneKey) ?? paneInfo.paneKey }
         : null;
@@ -221,23 +219,24 @@ export function createTranscriptSearch(options: TranscriptSearchOptions = {}): T
       let cutInFile = false;
       for (const entry of parsedFile.entries) {
         if (entry.kind === "tool") continue; // user/assistant text only
-        if (now() >= deadline) { truncated = true; stopped = true; cutInFile = true; break; }
-        if (hits.length >= limit) { truncated = true; stopped = true; cutInFile = true; break; }
+        if (now() >= deadline) { stop ??= "budget"; stopped = true; cutInFile = true; break; }
+        if (hits.length >= limit) { stop ??= "limit"; stopped = true; cutInFile = true; break; }
         const line = lineAt.get(Number(entry.id.slice(2)));
         if (line === undefined || seenLines.has(line)) continue;
         const snippet = snippetOf(entry.text, q);
         if (snippet === null) continue;
         seenLines.add(line);
-        hits.push({ file: candidate.file, agent, pane, line, snippet, at: entry.at, entry: entry.id });
+        hits.push({ file: next.file, agent, pane, line, snippet, at: entry.at, entry: entry.id });
       }
       if (cutInFile) break;
-      if (now() >= deadline) { truncated = true; break; }
+      if (now() >= deadline) { stop ??= "budget"; break; }
     }
 
     const unopened = Math.max(0, candidates.length - filesRead);
-    if (unopened > 0) truncated = true;
+    if (stop === null && unopened > 0) stop = "files";
+    const truncated = stop !== null;
     const ms = Math.max(0, now() - started);
-    return toSearchReply({ hits, files: filesRead, ms, truncated, unopened, roots: rootPaths })!;
+    return toSearchReply({ hits, files: filesRead, ms, truncated, stoppedBy: stop, unopened, roots: rootPaths })!;
   }
 
   return {

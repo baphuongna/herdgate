@@ -4,7 +4,9 @@
  * test/search-session.test.ts; each function here says which test holds it. Bodies are the worker's to fill, one
  * test at a time: an empty body throws, so a test is red until its body is written.
  */
-import { findMatch, MAX_SEARCH_HITS, toSearchReply, type SearchHit, type SearchReply } from "../../lib/protocol/transcript-search.ts";
+import { findMatch, MAX_SEARCH_HITS, toSearchReply, type SearchHit, type SearchReply, type SearchStop } from "../../lib/protocol/transcript-search.ts";
+import { formatSince } from "../../lib/client/agent-clock.ts";
+import type { MessageKey } from "../../lib/i18n.ts";
 
 /** A hit as the page places it: the key is `file:line`, so the same place is one row whatever asked. */
 export interface SearchRow {
@@ -32,6 +34,10 @@ export interface SearchSnapshot {
   readonly ms: number;
   /** The last landed reply stopped early. */
   readonly truncated: boolean;
+  /** What stopped the last landed reply's walk (budget, limit, or only skipped files); null when truncated is false. */
+  readonly stoppedBy: SearchStop | null;
+  /** The hit limit of this session's asks (the protocol's unless given). */
+  readonly limit: number;
   /** Files the last landed reply did not open. */
   readonly unopened: number;
   /** An ask is out and its reply has not landed. */
@@ -83,6 +89,8 @@ const IDLE: SearchSnapshot = {
   files: 0,
   ms: 0,
   truncated: false,
+  stoppedBy: null,
+  limit: MAX_SEARCH_HITS,
   unopened: 0,
   pending: false,
   landed: false,
@@ -91,7 +99,7 @@ const IDLE: SearchSnapshot = {
 
 export function createSearchSession(options: SearchSessionOptions): SearchSession {
   const limit = options.limit ?? MAX_SEARCH_HITS;
-  let snapshot: SearchSnapshot = IDLE;
+  let snapshot: SearchSnapshot = { ...IDLE, limit };
   let seq = 0;
 
   const settle = (next: Partial<SearchSnapshot>): void => {
@@ -122,6 +130,8 @@ export function createSearchSession(options: SearchSessionOptions): SearchSessio
         files: reply.files,
         ms: reply.ms,
         truncated: reply.truncated,
+        stoppedBy: reply.stoppedBy,
+        limit: reply.stoppedBy === "limit" ? reply.hits.length : snapshot.limit,
         unopened: reply.unopened,
         pending: false,
         landed: true,
@@ -141,4 +151,36 @@ export function createSearchSession(options: SearchSessionOptions): SearchSessio
     ask,
     snapshot: () => snapshot,
   };
+}
+
+/** A row's age from its entry's timestamp: nothing when the format carried no date or gave something unreadable. */
+export function hitAge(at: string | null, now: number): string {
+  if (at === null) return "";
+  const at_ms = Date.parse(at);
+  if (!Number.isFinite(at_ms)) return "";
+  return formatSince(Math.max(0, now - at_ms));
+}
+
+/** The page's words for one error row: the refusal codes it knows by name, else the source's own message. */
+function errorWords(error: SearchErrorRow, t: (key: MessageKey, vars?: Record<string, string | number>) => string): string {
+  if (error.code === "search_query_short") return t("search.tooShort");
+  if (error.code === "search_remote") return t("search.remote");
+  if (error.code === "search_local_only") return t("search.gateRefused");
+  if (error.code === "search_bad_reply") return t("search.badReply");
+  return error.message;
+}
+
+/** The status line's words: pending says Searching…; "No matches" only when landed; truncated says what stopped it. */
+export function statusWords(snapshot: SearchSnapshot, t: (key: MessageKey, vars?: Record<string, string | number>) => string): string {
+  if (snapshot.errors.length > 0) return errorWords(snapshot.errors[0]!, t);
+  if (snapshot.pending && !snapshot.landed) return t("search.searching");
+  if (snapshot.pending && snapshot.landed) return t("search.stillSearching", { n: snapshot.unopened });
+  if (!snapshot.landed) return "";
+  if (snapshot.truncated) {
+    if (snapshot.stoppedBy === "limit") return t("search.limit", { limit: snapshot.limit, n: snapshot.unopened });
+    if (snapshot.stoppedBy === "files") return t("search.unopened", { n: snapshot.unopened });
+    return t("search.truncated", { n: snapshot.unopened });
+  }
+  if (snapshot.rows.length === 0) return t("search.noMatches");
+  return t("search.count", { n: snapshot.rows.length, files: snapshot.files });
 }

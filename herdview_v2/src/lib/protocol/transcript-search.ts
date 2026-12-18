@@ -48,6 +48,9 @@ export interface SearchHit {
   readonly entry: string | null;
 }
 
+/** What stopped a truncated walk: the time (`budget`), the hit limit (`limit`), or only skipped files (`files`). */
+export type SearchStop = "budget" | "limit" | "files";
+
 export interface SearchReply {
   readonly hits: readonly SearchHit[];
   /** Files whose contents were read. */
@@ -56,6 +59,8 @@ export interface SearchReply {
   readonly ms: number;
   /** The walk stopped early (budget, hit limit, or a file not opened). */
   readonly truncated: boolean;
+  /** What stopped it; `null` when `truncated` is false. */
+  readonly stoppedBy: SearchStop | null;
   /** Files under the roots that were not opened. */
   readonly unopened: number;
   readonly roots: readonly string[];
@@ -165,6 +170,15 @@ export function toSearchReply(raw: unknown): SearchReply | null {
   if (typeof ms !== "number") return null;
   if (!(ms >= 0 && ms < Number.POSITIVE_INFINITY)) return null;
   if (typeof truncated !== "boolean" || typeof unopened !== "number" || !Number.isInteger(unopened) || unopened < 0) return null;
+  const rawStop = raw["stoppedBy"];
+  let stoppedBy: SearchStop | null = null;
+  if (rawStop !== undefined && rawStop !== null) {
+    if (rawStop !== "budget" && rawStop !== "limit" && rawStop !== "files") return null;
+    stoppedBy = rawStop;
+  }
+  // The cause and `truncated` agree: a truncated reply names its cause (a missing or null one is refused), and an
+  // untruncated reply names none. The door's law.
+  if (truncated !== (stoppedBy !== null)) return null;
   if (!Array.isArray(raw["hits"]) || !Array.isArray(raw["roots"])) return null;
   const roots: string[] = [];
   for (const root of raw["roots"]) {
@@ -174,19 +188,20 @@ export function toSearchReply(raw: unknown): SearchReply | null {
   }
   // The byte budget is Law 8's: the whole reply as JSON stays under MAX_SEARCH_REPLY_BYTES. Each row's
   // own size is measured, and the first row that would pass the budget ends the list (`truncated`).
-  let budget = MAX_SEARCH_REPLY_BYTES - bytesOf({ hits: [], files, ms, truncated, unopened, roots });
+  const frame = { hv: 1, kind: "rpc.result", id: "", ok: true, result: { hits: [], files, ms, truncated, stoppedBy: stoppedBy ?? "budget", unopened, roots } };
+  let budget = MAX_SEARCH_REPLY_BYTES - bytesOf(frame);
   const hits: SearchHit[] = [];
-  let over = false;
+  let cut: SearchStop | null = null;
   for (const row of raw["hits"]) {
     const hit = toSearchHit(row);
     if (hit === null) continue;
-    if (hits.length >= MAX_SEARCH_HITS) { over = true; break; }
+    if (hits.length >= MAX_SEARCH_HITS) { cut = "limit"; break; }
     const size = bytesOf(hit) + 1;
-    if (size > budget) { over = true; break; }
+    if (size > budget) { cut = "budget"; break; }
     budget -= size;
     hits.push(hit);
   }
-  return { hits, files, ms, truncated: truncated || over, unopened, roots };
+  return { hits, files, ms, truncated: truncated || cut !== null, stoppedBy: cut ?? stoppedBy, unopened, roots };
 }
 
 /** `transcript.search { q, limit? }`. A query shorter than two characters is refused in words; a host other

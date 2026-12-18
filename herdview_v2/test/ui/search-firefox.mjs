@@ -74,6 +74,9 @@ const search = createTranscriptSearch({
   titles: async () => new Map([["w1:p1", "deploy"]]),
 });
 const searches = [];
+let causeNext = null;
+const capSearch = createTranscriptSearch({ roots: () => [sessions], files: async () => new Map([["w1:p1", { agent: "pi", file }]]), titles: async () => new Map([["w1:p1", "deploy"]]), maxFileBytes: 1 });
+const budgetSearch = createTranscriptSearch({ roots: () => [sessions], files: async () => new Map([["w1:p1", { agent: "pi", file }]]), titles: async () => new Map([["w1:p1", "deploy"]]), budgetMs: 1 });
 let holdNext = null;
 let refuseNext = null;
 let badShapeNext = false;
@@ -81,6 +84,9 @@ const answerSearch = async (params) => {
   searches.push(params);
   if (refuseNext !== null) { const why = refuseNext; refuseNext = null; throw new AdapterError("search_local_only", why); }
   if (badShapeNext) { badShapeNext = false; return { nonsense: true }; }
+  if (causeNext === "limit") { causeNext = null; return search.search({ ...params, limit: 1 }); }
+  if (causeNext === "budget") { causeNext = null; return budgetSearch.search(params); }
+  if (causeNext === "files") { causeNext = null; return capSearch.search(params); }
   if (holdNext !== null) { const release = holdNext; holdNext = null; await release; }
   return search.search(params);
 };
@@ -306,6 +312,24 @@ try {
   await pause(300);
   assert.equal(searches.length, beforeIme + 1, "the real Enter sends exactly one transcript.search");
   await ime.close();
+
+  // 11. the status line says what stopped the walk: the time, the hit limit, or only the files not opened
+  const causes = await browser.page(`${app.url}/search`, { width: 1440, height: 900 }, { firstRun: true });
+  await causes.eval(() => { localStorage.setItem("herdview.pref.s8.lang", "en"); localStorage.setItem("herdview.pref.s2.theme", "dark"); });
+  await causes.navigate(`${app.url}/search`);
+  await causes.eval(() => { document.documentElement.dataset.theme = "dark"; });
+  await causes.until((sel) => { const node = document.querySelector(sel); return node !== null && Object.keys(node).some((k) => k.startsWith("__react")) && /Connected/.test(document.body.innerText); }, "the field hydrated for the stop causes", 15000, field);
+  for (const [cause, words] of [
+    ["budget", /^Stopped at 2 s — \d+ files not opened\. Narrow the words\.$/],
+    ["limit", /^Stopped at 1 hits — \d+ files not opened\. Narrow the words\.$/],
+    ["files", /^\d+ files not opened\.$/],
+  ]) {
+    causeNext = cause;
+    await typeIn(causes, "herdgate usage");
+    await causes.key(ENTER);
+    await causes.until((sel, source) => new RegExp(source).test(document.querySelector(sel)?.textContent ?? ""), `the ${cause} status`, 10000, status, words.source);
+  }
+  await causes.close();
 
   console.log(JSON.stringify({ verified: "search", searches: searches.length, rows: shown.length, entry: ENTRY_ID }));
   await page.close();

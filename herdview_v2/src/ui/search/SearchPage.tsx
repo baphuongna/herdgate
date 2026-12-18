@@ -19,13 +19,12 @@ import { TESTID } from "../../../scripts/testids.ts";
 import { PageFrame } from "@/components/kit";
 import { AgentMark } from "@/components/shell/AgentMark";
 import { paneLink } from "@/lib/client/back-layers";
-import { formatSince } from "@/lib/client/agent-clock";
 import { fileLinkOf } from "@/lib/client/file-links";
 import { useHost } from "@/lib/client/hosts";
-import { type SearchHit, findMatch } from "@/lib/protocol/transcript-search";
+import { type SearchHit, findMatch, MAX_SEARCH_HITS } from "@/lib/protocol/transcript-search";
 import { useT } from "@/lib/i18n";
 import { MIN_SEARCH_CHARS } from "@/lib/protocol/transcript-search";
-import { createSearchSession, readSearchReply, rowKey, type SearchErrorRow, type SearchRow, type SearchSnapshot } from "./search-session";
+import { createSearchSession, hitAge, readSearchReply, rowKey, statusWords, type SearchRow, type SearchSnapshot } from "./search-session";
 
 /** Safari reports a composing press as keyCode 229 where `isComposing` can lie (the chat field's own two checks). */
 const IME_PRESS = 229;
@@ -65,7 +64,7 @@ function HitRow({ row, query, onOpen, onCopy, copied }: {
   const { t } = useT();
   const hit = row.hit;
   const fileLink = fileLinkOf(hit.file, folderOf(hit.file));
-  const age = hit.at === null ? "" : formatSince(Math.max(0, Date.now() - Date.parse(hit.at)));
+  const age = hitAge(hit.at, Date.now());
   const paneWord = hit.pane ? hit.pane.title : t("search.closedSession");
   const placed = hit.pane ? hit.pane.paneKey : folderOf(hit.file);
   return (
@@ -109,33 +108,13 @@ function HitRow({ row, query, onOpen, onCopy, copied }: {
   );
 }
 
-/** An error row's words in the page's language: the refusal codes the page knows by name, else the source's own. */
-function errorWords(error: SearchErrorRow, t: ReturnType<typeof useT>["t"]): string {
-  if (error.code === "search_query_short") return t("search.tooShort");
-  if (error.code === "search_remote") return t("search.remote");
-  if (error.code === "search_local_only") return t("search.gateRefused");
-  if (error.code === "search_bad_reply") return t("search.badReply");
-  return error.message;
-}
-
-/** The status line's words: pending → "Searching…"; "No matches" only when landed; truncated says what was not opened. */
-function statusWords(snapshot: SearchSnapshot, t: ReturnType<typeof useT>["t"]): string {
-  if (snapshot.errors.length > 0) return errorWords(snapshot.errors[0]!, t);
-  if (snapshot.pending && !snapshot.landed) return t("search.searching");
-  if (snapshot.pending && snapshot.landed) return t("search.stillSearching", { n: snapshot.unopened });
-  if (!snapshot.landed) return "";
-  if (snapshot.truncated) return t("search.truncated", { n: snapshot.unopened });
-  if (snapshot.rows.length === 0) return t("search.noMatches");
-  return t("search.count", { n: snapshot.rows.length, files: snapshot.files });
-}
-
 export function SearchPage(): ReactNode {
   const { t } = useT();
   const host = useHost();
   const router = useRouter();
   const [draft, setDraft] = useState("");
   const [snapshot, setSnapshot] = useState<SearchSnapshot>(() => ({
-    q: "", rows: [], files: 0, ms: 0, truncated: false, unopened: 0, pending: false, landed: false, errors: [],
+    q: "", rows: [], files: 0, ms: 0, truncated: false, stoppedBy: null, limit: MAX_SEARCH_HITS, unopened: 0, pending: false, landed: false, errors: [],
   }));
   const [copied, setCopied] = useState<string | null>(null);
   const [localRefusal, setLocalRefusal] = useState<string | null>(null);

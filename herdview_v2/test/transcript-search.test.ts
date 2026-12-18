@@ -181,6 +181,22 @@ describe("transcript.search: protocol door", () => {
     assert.equal(cut?.truncated, true);
   });
 
+  test("toSearchReply: stoppedBy is one of budget, limit, files or null, and agrees with truncated", () => {
+    const base = { hits: [], files: 0, ms: 1, unopened: 0, roots: ["/r"] };
+    assert.equal(toSearchReply(base), null, "missing stoppedBy is refused");
+    assert.equal(toSearchReply({ ...base, truncated: false, stoppedBy: "budget" }), null, "a cause with truncated false is refused");
+    assert.equal(toSearchReply({ ...base, truncated: true, stoppedBy: null }), null, "truncated true needs a cause");
+    assert.equal(toSearchReply({ ...base, truncated: true }), null, "truncated true with no field is refused");
+    assert.equal(toSearchReply({ ...base, truncated: true, stoppedBy: "other" }), null, "a cause outside the three is refused");
+    assert.equal(toSearchReply({ ...base, truncated: true, stoppedBy: 1 }), null, "a cause that is not a string is refused");
+    const quiet = toSearchReply({ ...base, truncated: false, stoppedBy: null });
+    assert.deepEqual([quiet?.truncated, quiet?.stoppedBy], [false, null], "the untruncated reply carries null");
+    for (const cause of ["budget", "limit", "files"] as const) {
+      const cut = toSearchReply({ ...base, truncated: true, stoppedBy: cause });
+      assert.deepEqual([cut?.truncated, cut?.stoppedBy], [true, cause], `the ${cause} cause rides through`);
+    }
+  });
+
   test("Law 8: 200 hits with a 1,000-character snippet each and the longest strings still fit 200 KiB — the rest is cut", () => {
     const longFile = "/" + "a".repeat(4_095);
     const longName = "n".repeat(200);
