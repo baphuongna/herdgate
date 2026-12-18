@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { newId, parseQuickCommands, quickCommandName, remove, reorder, upsert } from "../src/lib/protocol/quick-commands.ts";
+import { newId, parseQuickCommands, quickCommandName, quickRowNames, remove, reorder, upsert } from "../src/lib/protocol/quick-commands.ts";
 import type { QuickCommand } from "../src/lib/protocol/quick-commands.ts";
 
 const command = (id: string): QuickCommand => ({ id, hostId: "host", label: "Test", kind: "terminal-command", text: "npm test", appendEnter: true });
@@ -40,6 +40,23 @@ test("a row goes by its label, else by the start of its text, else by \"...\": o
   assert.equal(quickCommandName({ ...command("a"), label: "   " }), "npm test", "a label of spaces is no label");
   assert.equal(quickCommandName({ ...command("a"), label: "", text: "abcdefghijklmnopqrstuvwxyz" }), "abcdefghijklmnopqrstuvwx", "the text stands in for 24 characters");
   assert.equal(quickCommandName({ ...command("a"), label: " ", text: " \n\t" }), "…", "a row from elsewhere, with neither, still has a name");
+  // the cut falls on a space: the name does not end with it ("Move <name> up" would carry it into the sentence)
+  assert.equal(quickCommandName({ ...command("a"), label: "", text: "abcdefghijklmnopqrstuvw xyz" }), "abcdefghijklmnopqrstuvw", "a space at the cut is not part of the name");
+});
+
+test("a name two rows share takes each row's position in the list; a name one row has is left alone", () => {
+  const row = (id: string, label: string, text: string): QuickCommand => ({ ...command(id), label, text });
+  // two rows the sheet saved alike: the labels are the same, the rows are not
+  assert.deepEqual(quickRowNames([row("a", "tests", "npm test"), row("b", "tests", "npm run build")]), ["tests (1)", "tests (2)"]);
+  // two rows from elsewhere with a label of spaces: the text stands in, and it is the same text
+  assert.deepEqual(quickRowNames([row("a", "  ", "git status"), row("b", "", "git status")]), ["git status (1)", "git status (2)"]);
+  // two rows with neither: still two names
+  assert.deepEqual(quickRowNames([row("a", "  ", " "), row("b", "", "\t")]), ["… (1)", "… (2)"]);
+  // the position is the row's in the whole list, not its count among the rows of that name
+  assert.deepEqual(quickRowNames([row("a", "x", "1"), row("b", "tests", "2"), row("c", "x", "3")]), ["x (1)", "tests", "x (3)"]);
+  // a name borne by one row is the row's own, wherever the row sits
+  assert.deepEqual(quickRowNames([row("a", "tests", "npm test"), row("b", "status", "git status"), row("c", "   ", "  ")]), ["tests", "status", "…"]);
+  assert.deepEqual(quickRowNames([]), []);
 });
 
 test("edits preserve bounds and order without mutating input", () => {

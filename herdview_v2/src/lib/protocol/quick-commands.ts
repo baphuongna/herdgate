@@ -14,7 +14,15 @@ export const QUICK_NAME_TEXT_LIMIT = 24;
 /** The name a row goes by, in the row and in the sheet: its label, else the start of its text, else "..." (a row
  *  from elsewhere, with neither; the sheet cannot save one). */
 export function quickCommandName(command: Pick<QuickCommand, "label" | "text">): string {
-  return command.label.trim() || command.text.trim().slice(0, QUICK_NAME_TEXT_LIMIT) || "…";
+  return command.label.trim() || command.text.trim().slice(0, QUICK_NAME_TEXT_LIMIT).trimEnd() || "…";
+}
+/** The names the rows of a list go by, in the chips and in the sheet. A name one row has is the row's own; a name
+ *  more than one row has (two saved with the same label, two from elsewhere with neither) takes each row's position
+ *  in the list, so no two rows of one list answer to the same name. */
+export function quickRowNames(commands: readonly Pick<QuickCommand, "label" | "text">[]): string[] {
+  const names = commands.map(quickCommandName);
+  const shared = (name: string) => names.filter((other) => other === name).length > 1;
+  return names.map((name, index) => (shared(name) ? `${name} (${index + 1})` : name));
 }
 export const QUICK_TEXT_LIMIT = 2_000;
 export const QUICK_LABEL_LIMIT = 40;

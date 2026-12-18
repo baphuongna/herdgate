@@ -381,7 +381,7 @@ export function scanKitUsage(appRoot = DEFAULT_ROOT) {
  * - herdgate-teams ticket 08 C (Settings → Agents: the kinds herdgate agents may launch, per host): `settings`
  *   `maxLines` 1900 -> 2100 (measured 1991; +5% rounded up to 50). The protocol and adapter are outside `src/components`.
  * - learn-orca-paseo-4 ticket 05 (Quick commands under the key bar): `workbench` `maxLines` 8700 -> 9500 (measured
- *   9017; +5% rounded up to 50): QuickRow (the chips), QuickNotice (Stop, the reason, dismiss) and QuickEditSheet
+ *   9017 when raised, 9059 after review; +5% rounded up to 50): QuickRow (the chips), QuickNotice (Stop, the reason, dismiss) and QuickEditSheet
  *   (add, rename, move, delete). The runner, the tracker and the edit rules sit under `src/ui/quick`, outside
  *   `src/components`.
  */

@@ -22,7 +22,7 @@ import {
   QUICK_COMMAND_LIMIT,
   QUICK_LABEL_LIMIT,
   QUICK_TEXT_LIMIT,
-  quickCommandName,
+  quickRowNames,
   remove,
   reorder,
   upsert,
@@ -95,9 +95,10 @@ export function QuickEditSheet({ host, onClose }: QuickEditSheetProps) {
           <>
             <ul className="flex list-none flex-col gap-1 p-0 m-0">
               {saved.length === 0 && <li className="text-(length:--aui-text-13) text-(--aui-muted)">{t("quick.empty")}</li>}
-              {saved.map((command, index) => {
-                // Each row's controls are named after the row, so no two buttons in the sheet share a name.
-                const name = quickCommandName(command);
+              {quickRowNames(saved).map((name, index) => {
+                // Each row goes by its own name, here and on its controls: a name two rows would share takes the
+                // row's position, so no two buttons in the sheet answer to the same name.
+                const command = saved[index];
                 return (
                   <li key={command.id} className="flex items-center gap-1 min-w-0">
                     <Button size="sm" variant="ghost" className="px-1.5" data-testid={TESTID.keybar.quickUp} aria-label={t("quick.upOf", { label: name })} disabled={index === 0} onClick={() => write(reorder(saved, index, index - 1))}>

@@ -281,26 +281,31 @@ try {
     if (!(await expanded())) await p.click(byTestId(K.quick));
     await p.until((names, sel) => JSON.stringify([...document.querySelectorAll(sel)].map((el) => el.textContent.trim())) === JSON.stringify(names), "the chips follow the edit", 8000, ["tests", "status", "deploy", "review"], q(K.quickChip));
 
-    // (i) a stored row with neither a label nor text (which the sheet cannot save: a row from elsewhere) is a chip
-    // like any other, named "...": it says why it sends nothing, and the sheet lists it, so it can be deleted.
+    // (i) stored rows with neither a label nor text (which the sheet cannot save: rows from elsewhere) are chips
+    // like any other, named "..."; two of them, like two rows labelled alike, go by their positions in the list.
+    // The chip says why it sends nothing, and the sheet lists both, so each is deleted by its own name; the one
+    // left is the only one of its name again, and goes by that name alone.
     await p.eval(() => {
       const rows = JSON.parse(JSON.parse(localStorage.getItem("herdview.pref.s9.quick.local")));
       rows.push({ id: "quick-9", label: "   ", kind: "terminal-command", text: "  ", appendEnter: true, hostId: "local" });
+      rows.push({ id: "quick-10", label: "", kind: "terminal-command", text: "", appendEnter: true, hostId: "local" });
       localStorage.setItem("herdview.pref.s9.quick.local", JSON.stringify(JSON.stringify(rows)));
     });
     await p.navigate(url);
     await p.eval(() => { document.documentElement.dataset.theme = "dark"; });
     await p.until((sel) => !!document.querySelector(sel), "the Quick chip after the reload", 15000, q(K.quick));
     if (!(await expanded())) await p.click(byTestId(K.quick));
-    await p.until((names, sel) => JSON.stringify([...document.querySelectorAll(sel)].map((el) => el.textContent.trim())) === JSON.stringify(names), "the nameless row's chip", 8000, ["tests", "status", "deploy", "review", "…"], q(K.quickChip));
-    await tap("…");
+    await p.until((names, sel) => JSON.stringify([...document.querySelectorAll(sel)].map((el) => el.textContent.trim())) === JSON.stringify(names), "the nameless rows' chips", 8000, ["tests", "status", "deploy", "review", "… (5)", "… (6)"], q(K.quickChip));
+    await tap("… (5)");
     await p.until((sel) => document.querySelector(sel)?.textContent.includes("Nothing was sent: the command is empty"), "the nameless row's reason", 8000, q(K.quickAlert));
     await p.click(byTestId(K.quickDismiss));
     await p.until((sel) => !document.querySelector(sel), "the reason dismissed", 8000, q(K.quickAlert));
     await p.click(byTestId(K.quickEdit));
-    await rowsAre(["tests", "status", "deploy", "review", "…"], "the nameless row listed, so it can be deleted");
+    await rowsAre(["tests", "status", "deploy", "review", "… (5)", "… (6)"], "both nameless rows listed, by position");
+    await rowButton("… (6)", K.quickDelete);
+    await rowsAre(["tests", "status", "deploy", "review", "…"], "the second nameless row deleted by its own name; the one left goes by its name alone again");
     await rowButton("…", K.quickDelete);
-    await rowsAre(["tests", "status", "deploy", "review"], "the nameless row deleted");
+    await rowsAre(["tests", "status", "deploy", "review"], "the nameless rows deleted");
     await p.textClick("Close", "button");
     await p.until((sel) => !document.querySelector(sel), "the sheet closed", 8000, q(K.quickSheet));
     assert.equal(sent.length, before, `${device}: a nameless row sends nothing`);

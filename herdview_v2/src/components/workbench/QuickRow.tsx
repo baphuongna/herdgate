@@ -12,7 +12,7 @@ import { useShellChrome } from "@/components/shell/shell-chrome";
 import { useT } from "@/lib/i18n";
 import { usePrefState } from "@/ui/settings/shared";
 import type { HostSession } from "../../lib/client/hosts.ts";
-import { quickCommandName, type QuickCommand } from "../../lib/protocol/quick-commands.ts";
+import { quickRowNames, type QuickCommand } from "../../lib/protocol/quick-commands.ts";
 import { QUICK_OPEN_PREF, quickCommandsFromRaw, quickListPrefKey } from "../../ui/quick/quick-prefs.ts";
 import { TESTID } from "../../../scripts/testids.ts";
 
@@ -32,8 +32,9 @@ export function QuickRow({ host, disabled, busy, onRun, onEdit }: QuickRowProps)
   const [open, setOpen] = usePrefState<boolean>(QUICK_OPEN_PREF, !chrome.phone);
   const [raw] = usePrefState<string>(quickListPrefKey(host.id), "");
   // Every saved row is a chip, a nameless one too (it is named "…"): it says why it sends nothing, and the
-  // sheet lists it, so it can be deleted.
+  // sheet lists it, so it can be deleted. The names are the sheet's, so a row is called the same in both.
   const commands = useMemo(() => quickCommandsFromRaw(raw, host.id), [raw, host.id]);
+  const names = quickRowNames(commands);
   const waiting = disabled || busy;
   return (
     <div data-testid={TESTID.keybar.quickRow} className="flex flex-wrap gap-1 min-w-0 items-center">
@@ -49,7 +50,7 @@ export function QuickRow({ host, disabled, busy, onRun, onEdit }: QuickRowProps)
       {open && commands.length === 0 && (
         <span className="text-(length:--aui-text-12) text-(--aui-muted)">{t("quick.empty")}</span>
       )}
-      {open && commands.map((command) => (
+      {open && commands.map((command, index) => (
         <Button
           key={command.id}
           variant="secondary"
@@ -59,7 +60,7 @@ export function QuickRow({ host, disabled, busy, onRun, onEdit }: QuickRowProps)
           disabled={waiting}
           onClick={() => onRun(command)}
         >
-          {quickCommandName(command)}
+          {names[index]}
         </Button>
       ))}
       {open && (
