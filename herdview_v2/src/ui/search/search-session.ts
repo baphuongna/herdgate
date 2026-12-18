@@ -4,7 +4,7 @@
  * test/search-session.test.ts; each function here says which test holds it. Bodies are the worker's to fill, one
  * test at a time: an empty body throws, so a test is red until its body is written.
  */
-import { findMatch, MAX_SEARCH_HITS, type SearchHit, type SearchReply } from "../../lib/protocol/transcript-search.ts";
+import { findMatch, MAX_SEARCH_HITS, toSearchReply, type SearchHit, type SearchReply } from "../../lib/protocol/transcript-search.ts";
 
 /** A hit as the page places it: the key is `file:line`, so the same place is one row whatever asked. */
 export interface SearchRow {
@@ -53,6 +53,18 @@ export interface SearchSessionOptions {
   readonly search: (query: string, limit: number) => Promise<SearchReply>;
   /** How many hits at most one ask asks for; the protocol's own limit unless given. */
   readonly limit?: number;
+}
+
+/** What a raw RPC answer says: a reply through the protocol's door, or a shape the page cannot read. */
+export type SearchReplyReading =
+  | { readonly ok: true; readonly reply: SearchReply }
+  | { readonly ok: false; readonly reason: "shape" };
+
+/** Reads a raw `transcript.search` answer through `toSearchReply`: unknown shapes never reach the page as a reply. */
+export function readSearchReply(raw: unknown): SearchReplyReading {
+  const reply = toSearchReply(raw);
+  if (reply === null) return { ok: false, reason: "shape" };
+  return { ok: true, reply };
 }
 
 /** The key of a hit: its file and its line. */

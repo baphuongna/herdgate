@@ -22,10 +22,10 @@ import { paneLink } from "@/lib/client/back-layers";
 import { formatSince } from "@/lib/client/agent-clock";
 import { fileLinkOf } from "@/lib/client/file-links";
 import { useHost } from "@/lib/client/hosts";
-import { type SearchHit, type SearchReply, findMatch } from "@/lib/protocol/transcript-search";
+import { type SearchHit, findMatch } from "@/lib/protocol/transcript-search";
 import { useT } from "@/lib/i18n";
 import { MIN_SEARCH_CHARS } from "@/lib/protocol/transcript-search";
-import { createSearchSession, rowKey, type SearchErrorRow, type SearchRow, type SearchSnapshot } from "./search-session";
+import { createSearchSession, readSearchReply, rowKey, type SearchErrorRow, type SearchRow, type SearchSnapshot } from "./search-session";
 
 /** The folder a hit's file sits in: the last path segment dropped, so a closed session still says where it lives. */
 function folderOf(file: string): string {
@@ -105,6 +105,7 @@ function errorWords(error: SearchErrorRow, t: ReturnType<typeof useT>["t"]): str
   if (error.code === "search_query_short") return t("search.tooShort");
   if (error.code === "search_remote") return t("search.remote");
   if (error.code === "search_local_only") return t("search.gateRefused");
+  if (error.code === "search_bad_reply") return t("search.badReply");
   return error.message;
 }
 
@@ -140,8 +141,10 @@ export function SearchPage(): ReactNode {
   if (modelRef.current === null) {
     modelRef.current = createSearchSession({
       search: async (query: string, limit: number) => {
-        const reply = await hostRef.current.rpc("tui", "transcript.search", { q: query, limit });
-        return reply as SearchReply;
+        const raw = await hostRef.current.rpc("tui", "transcript.search", { q: query, limit });
+        const read = readSearchReply(raw);
+        if (!read.ok) throw Object.assign(new Error("the search answer could not be read"), { code: "search_bad_reply" });
+        return read.reply;
       },
     });
   }

@@ -76,9 +76,11 @@ const search = createTranscriptSearch({
 const searches = [];
 let holdNext = null;
 let refuseNext = null;
+let badShapeNext = false;
 const answerSearch = async (params) => {
   searches.push(params);
   if (refuseNext !== null) { const why = refuseNext; refuseNext = null; throw new AdapterError("search_local_only", why); }
+  if (badShapeNext) { badShapeNext = false; return { nonsense: true }; }
   if (holdNext !== null) { const release = holdNext; holdNext = null; await release; }
   return search.search(params);
 };
@@ -250,6 +252,11 @@ try {
   await vi.key(ENTER);
   await vi.until((sel) => document.querySelector(sel)?.textContent === "Tìm kiếm chạy tại đây, không qua cổng.", "search.gateRefused in Vietnamese by error code", 8000, status);
   assert.equal(searches.length, before + 1, "the gate refusal did reach the fake once");
+  badShapeNext = true;
+  await typeIn(vi, "herdgate");
+  await vi.key(ENTER);
+  await vi.until((sel) => document.querySelector(sel)?.textContent === "Không đọc được câu trả lời tìm kiếm.", "the unreadable reply in one error row of the page's words", 8000, status);
+  assert.equal(await vi.eval((sel) => document.querySelectorAll(sel).length, row), 0, "an unreadable answer draws no row");
   await vi.close();
 
   console.log(JSON.stringify({ verified: "search", searches: searches.length, rows: shown.length, entry: ENTRY_ID }));

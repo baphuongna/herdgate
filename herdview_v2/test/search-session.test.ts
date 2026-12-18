@@ -5,7 +5,7 @@
  * reply to an ask that was replaced changes nothing; a source that fails is one error row. The source is injected
  * (the page hands in the one source there is: this machine's session files).
  */
-import { createSearchSession, type SearchErrorRow, type SearchRow } from "../src/ui/search/search-session.ts";
+import { createSearchSession, readSearchReply, type SearchErrorRow, type SearchRow } from "../src/ui/search/search-session.ts";
 import { MAX_SEARCH_HITS, type SearchHit, type SearchReply } from "../src/lib/protocol/transcript-search.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -147,4 +147,18 @@ test("a refusal's code rides the error row so the page can say it in its own wor
   await asking;
   const row = session.snapshot().errors[0]!;
   assert.deepEqual([row.source, row.code, row.message], ["local", "search_local_only", "Search runs here, not through the gate."]);
+});
+
+test("a raw answer is read through the protocol's door: an unknown shape is a shape, and a bad row drops only itself", () => {
+  assert.deepEqual(readSearchReply(null), { ok: false, reason: "shape" });
+  assert.deepEqual(readSearchReply({}), { ok: false, reason: "shape" });
+  assert.deepEqual(readSearchReply({ hits: [], files: "three", ms: 1, truncated: false, unopened: 0, roots: [] }), { ok: false, reason: "shape" });
+  assert.deepEqual(readSearchReply({ hits: "none", files: 0, ms: 0, truncated: false, unopened: 0, roots: [] }), { ok: false, reason: "shape" });
+  const good = { file: "/a.jsonl", agent: "pi", pane: null, line: 4, snippet: "herdgate usage", at: null, entry: "a:10" };
+  const bad = { file: "/b.jsonl", line: 0, snippet: "line zero is not a line" };
+  const read = readSearchReply({ hits: [bad, good], files: 1, ms: 5, truncated: false, unopened: 0, roots: ["/sessions"] });
+  assert.equal(read.ok, true);
+  if (!read.ok) return;
+  assert.deepEqual(read.reply.hits.map((h) => [h.file, h.line]), [["/a.jsonl", 4]], "the bad row is dropped, the good one kept");
+  assert.equal(read.reply.files, 1);
 });

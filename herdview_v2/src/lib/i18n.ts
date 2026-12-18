@@ -2179,6 +2179,7 @@ const EN = {
   "search.tooShort": "Type at least 2 characters to search",
   "search.remote": "Search runs on the machine — through its own herdgate",
   "search.gateRefused": "Search runs here, not through the gate.",
+  "search.badReply": "Could not read the search answer.",
   "shell.search": "Search",
   "palette.search": "Search sessions",
 } as const;

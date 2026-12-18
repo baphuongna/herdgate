@@ -2130,6 +2130,7 @@ export const VI = {
   "search.tooShort": "Gõ ít nhất 2 ký tự để tìm",
   "search.remote": "Tìm kiếm chạy trên chính máy đó — qua herdgate của máy",
   "search.gateRefused": "Tìm kiếm chạy tại đây, không qua cổng.",
+  "search.badReply": "Không đọc được câu trả lời tìm kiếm.",
   "shell.search": "Tìm kiếm",
   "palette.search": "Tìm phiên",
 } satisfies Record<MessageKey, string>;
