@@ -97,3 +97,34 @@ test("the pane map and the titles ride inside the budget: sources that never ans
   assert.equal(reply.hits.length, 1, "the walk ran without a pane map");
   assert.ok(reply.ms < 1_500, `it took ${reply.ms} ms`);
 });
+
+/** A root with one line holding the words; the sources answer `after` ms later, naming its file as pane `w1:p4`. */
+function sourcedRoot(name: string, after: number) {
+  const root = join(base, name);
+  const file = join(root, "one.jsonl");
+  fs.mkdirSync(root, { recursive: true });
+  fs.writeFileSync(file, piLine("herdgate usage once") + "\n");
+  const late = <T>(value: T) => () => new Promise<T>((resolve) => { setTimeout(() => resolve(value), after); });
+  return {
+    root,
+    files: late(new Map([["w1:p4", { agent: "pi", file }]])),
+    titles: late(new Map([["w1:p4", "Quick run"]])),
+  };
+}
+
+test("sources that answer inside their share name the pane", async () => {
+  const { root, files, titles } = sourcedRoot("sources-in-time", 20);
+  const search = createTranscriptSearch({ roots: () => [root], files, titles, budgetMs: 400 });
+  const reply = await search.search({ q: "herdgate usage" });
+  assert.equal(reply.hits.length, 1);
+  assert.deepEqual(reply.hits[0]!.pane, { hostId: "local", paneKey: "w1:p4", title: "Quick run" }, "the pane is named, with its title");
+});
+
+test("sources that answer only after their share are left out, and the walk still answers", async () => {
+  const { root, files, titles } = sourcedRoot("sources-late", 80);
+  const search = createTranscriptSearch({ roots: () => [root], files, titles, budgetMs: 200 });
+  const reply = await search.search({ q: "herdgate usage" });
+  assert.equal(reply.hits.length, 1, "the words are found");
+  assert.equal(reply.hits[0]!.pane, null, "by a closed-session row: the pane was not known in time");
+  assert.ok(reply.ms < 1_500, `it took ${reply.ms} ms`);
+});

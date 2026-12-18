@@ -17,6 +17,8 @@ import { sessionRoots } from "./transcript.ts";
 import { AdapterError } from "./types.ts";
 
 export const SEARCH_BUDGET_MS = 2_000;
+/** The share of the budget the pane map and the titles may take: the walk keeps the rest. */
+export const SEARCH_SOURCE_SHARE = 0.25;
 export const MAX_SEARCH_FILE_BYTES = 16 * 1024 * 1024;
 
 export type SessionFileMap = Map<string, { agent: string | null; file: string }>;
@@ -69,6 +71,17 @@ interface Candidate {
 
 function describeCause(failure: unknown): string {
   return failure instanceof Error ? failure.message : `${failure}`;
+}
+
+/** A source's answer while the time lasts: `null` when it has not answered by `until`. */
+async function within<T>(source: Promise<T>, until: number, now: () => number): Promise<T | null> {
+  let handle: ReturnType<typeof setTimeout> | undefined;
+  const unanswered = new Promise<null>((resolve) => { handle = setTimeout(() => resolve(null), Math.max(0, until - now())); });
+  try {
+    return await Promise.race([source, unanswered]);
+  } finally {
+    clearTimeout(handle);
+  }
 }
 
 export function createTranscriptSearch(options: TranscriptSearchOptions = {}): TranscriptSearch {
@@ -133,25 +146,26 @@ export function createTranscriptSearch(options: TranscriptSearchOptions = {}): T
     const started = now();
     const deadline = started + budgetMs;
 
-    // The pane map rides inside the budget too: a slow agent.list eats the time the walk would have used.
-    let paneByReal = new Map<string, { paneKey: string; agent: string | null }>();
-    try {
+    // The pane map and the titles are two calls to Herdr. Both start now and each has its share of the budget:
+    // a source that has not answered by then is left out, and the walk keeps the rest of the time.
+    const sourcesBy = started + Math.floor(budgetMs * SEARCH_SOURCE_SHARE);
+    const paneMapReady = (async () => {
+      const paneByReal = new Map<string, { paneKey: string; agent: string | null }>();
       const map = options.files ? await options.files() : new Map<string, { agent: string | null; file: string }>();
-      const known: Array<[string, { paneKey: string; agent: string | null; real: string }]> = [];
       for (const [paneKey, session] of map) {
         const real = await realpath(session.file).catch(() => session.file);
-        known.push([real, { paneKey, agent: session.agent, real }]);
+        paneByReal.set(real, { paneKey, agent: session.agent });
       }
-      for (const [real, value] of known) paneByReal.set(real, { paneKey: value.paneKey, agent: value.agent });
-    } catch (error) {
+      return paneByReal;
+    })().catch((error: unknown) => {
       log(`transcript.search: pane map unavailable: ${describeCause(error)}`);
-    }
-    let titles = new Map<string, string>();
-    try {
-      if (options.titles) titles = await options.titles();
-    } catch {
-      // titles are a nicety; the pane key is the fallback
-    }
+      return new Map<string, { paneKey: string; agent: string | null }>();
+    });
+    // Titles are a nicety; the pane key is the fallback.
+    const noTitles = () => new Map<string, string>();
+    const titlesReady = Promise.resolve(options.titles ? options.titles() : noTitles()).catch(noTitles);
+    const paneByReal = (await within(paneMapReady, sourcesBy, now)) ?? new Map<string, { paneKey: string; agent: string | null }>();
+    const titles = (await within(titlesReady, sourcesBy, now)) ?? new Map<string, string>();
 
     const { rootPaths, candidates, cut: cutDuringWalk } = await collect(deadline);
     const hits: SearchHit[] = [];
