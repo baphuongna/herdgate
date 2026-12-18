@@ -92,8 +92,9 @@ Measured at `975a9ce9`. Paths relative to `herdview_v2/` unless they start with 
   command, "Edit…" opens a sheet with add / rename / delete / reorder; a tap sends `text` through the pane's
   input path — `appendEnter` adds `\r` — exactly as the terminal composer sends (the same `input-mode`
   guards, IME untouched); an `agent-prompt` command opens a pane with that agent (`NewDialog`'s agent target)
-  and sends the prompt when the pane's agent is ready, or queues it in the Agents queue when the agent is a
-  worker. Nothing runs without the tap; the row never sends on mount.
+  and sends the prompt when the pane's agent is ready (the agent is Claude, Codex or Pi; queueing a prompt for a
+  worker in the Agents queue is not built — ticket 07, amended 2026-12-18). Nothing runs without the tap; the row
+  never sends on mount.
 - Testids: `keybar.quick`, `keybar.quickRow`, `keybar.quickChip`, `keybar.quickEdit`.
 
 ## 6. The update offer and the diagnostics copy (ticket 06)

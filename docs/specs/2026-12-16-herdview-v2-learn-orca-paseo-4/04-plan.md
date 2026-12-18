@@ -142,6 +142,35 @@ service worker must be served from the public origin the phone uses). **Checkpoi
 - **N5 dispatched** (worker `f5368bc6`, `hv-n5-search`, deepseek max) and **S6 dispatched** (worker `6a5e2179`,
   `hv-s6-cli`, deepseek max) — round 5 started inside round 4; both base `c213eba9`.
 
+### Round 5 log
+
+- **Deploy checkpoint 1 done** (2026-12-18 00:16:57 UTC, on the owner's word "chạy tiếp đi"): `main` fast-forwarded
+  to `10466fa9`, the `--no-ff` merge of `herdview-v2-learn-3` at `16d1bbaa` (N2 S1 N1 N3 S2 S3 N4, the round-4
+  fix, S6); built live (shell `1ceb112b363c`, 69 assets); both units restarted; 7475 serves the new shell, 7848
+  answers, the public origin answers through Cloudflare Access. The plugin bundle was not reinstalled — no file
+  outside `herdview_v2/` and `docs/` changed. Nothing pushed. Gates on `10466fa9` in a clean detached worktree:
+  typecheck 0; typecheck:test 75 (the baseline); `npm test` 1808 tests — 1807 pass / 0 fail / 1 skipped; the
+  whole verify **44 pass / 3 fail / 7 skipped** (385 s). The three — `workbench` ("two tabs"), `tools` ("eight
+  sections"), `shell` (the learn-08 right-bar counts) — fail with the same words on `main` before the merge
+  (`34237047`, measured in a worktree of it): suites older than the arcs that changed what they count. **Round 6
+  settles them — rewritten to what is true, or `knownFail` with the reason — before checkpoint 2.** A fourth,
+  `ime`, passed on `main` and failed on the merged tree: S6 had renamed "Copy report" to "Copy" and the suite
+  looked for the word; fixed in `16d1bbaa` before this deploy.
+- **S6 accepted** at `1d0e1dcd` and merged (`5ddf8d5c`) —
+  [ticket 06](../tickets/06-cli-update-offer-diagnostics-copy.md#built-measured-2026-12-17-round-5--the-worker-accepted-by-the-lead).
+- **S5 built** to `77fa27a6` on `hv-s5-lead`, gates green, nine review rounds; not merged — the trial merge
+  conflicts in the two i18n files only —
+  [ticket 05](../tickets/05-quick-commands.md#built-measured-2026-12-17-to-18-round-5--the-worker-then-the-lead).
+  An independent review of the lead's last three commits (request 10) is in flight. The kit-usage ceiling
+  8700 → 9500 (measured 9054, the script's own convention) goes with it, on the owner's word above.
+- **N5**: the worker `f5368bc6` was interrupted (its Space lost its parent when Herdr restarted). Its nine draft
+  files are kept, byte for byte, as `ecfa2f14` on `hv-n5-lead` — rebased by the lead onto the integration head
+  (one conflict: two import lines) — with the lead's test and typed door for the search session (`38abbc75`:
+  9 tests, red by design). A second worker continues from there.
+- **Spec §5**: the sentence "or queues it in the Agents queue when the agent is a worker" promised what was never
+  built. It says so now and points at [ticket 07](../tickets/07-quick-prompt-for-a-worker.md) (`needs-info`: the
+  owner decides between building it and closing it).
+
 ## 5. The owner's live checks (the only evidence that counts for these)
 
 | When | What the owner does | Passes when |
