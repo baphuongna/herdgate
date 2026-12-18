@@ -215,6 +215,30 @@ service worker must be served from the public origin the phone uses). **Checkpoi
   three suite fixes; `main` is at `4add14a4` (docs) on `10466fa9`, the deployed shell. **Checkpoint 2 — merge to
   `main`, build live, restart, `git push` — waits for the owner's word.**
 
+### After round 6 — the owner's decisions, the too-big count, the terminal report
+
+- **The owner decided (2026-12-18):** run checkpoint 2; **2(a)** keep the 16 MiB cap and say how many files were
+  too large (built — learn-3 ticket 05, `d821868d`); **3(a)** keep the live 2 s search, look again in about a week,
+  N9's index if search becomes the primary way in; **4(a)** the lane filter scrolls inside its control, the owner
+  will look on a real device; the phone's key row stays; `search.gateRefused` stays as worded; a different-vendor
+  reviewer for large tickets only; ticket 07 closed (its spec was already corrected).
+- **Gates on `d821868d`:** typecheck 0 / 75; `npm test` 1919 — 1918 / 0 / 1; the whole verify at `--concurrency 2`
+  51 / 1 / 4 (593 s), the one a `decision-card` timing wait that passed unchanged 2/2 right after; shingles 0.
+- **A bug report before the deploy:** "some terminals do not show their whole pane — the lower part is missing,
+  the input line among it; it still works but cannot be seen." **Not reproduced, measured [Đ] eight ways:** on a
+  real disposable Herdr session (TUI 126×44) — one pane observed and leased at 1440×900 and 390×740, two panes
+  stacked, the viewport shrunk by 220 px while leased (the PTY followed: 20 → 14 rows), wheel over the leased
+  pane; and read-only against the live bridge at 1440×900, 1366×625 and 390×740 (the live Herdr's own area is
+  120×40; eight panes, one 60×40 side-by-side split). In every measurement the frame's rows equalled xterm's
+  rows, the PTY took the browser's grid on a lease, and the last drawn row's bottom edge lay inside the clipped
+  box (3–16 px to spare). The first probe had matched a stale desktop attach connection and sent frames taller
+  than the box (a 60-row grid into 41 rows); Herdr never sends such a frame, so that was the probe, not the
+  product. **The deploy waits for one fact from the owner:** which pane (the Explorer names it `w…:p…`), on what
+  device and browser, and whether the lower part was missing before a click, after it, or after the keyboard
+  opened — or a screenshot. A v1-style bottom pin and a scrollable mirror (`TuiTerminalView.tsx:346`, `:455`)
+  is the candidate fix if the cause turns out to be a box shorter than the grid.
+- **Checkpoint 2 is authorised and not run:** it is sequenced after the terminal question above.
+
 ## 5. The owner's live checks (the only evidence that counts for these)
 
 | When | What the owner does | Passes when |

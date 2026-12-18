@@ -1,6 +1,6 @@
 # 05 — Search across every session on the machine
 
-**Status:** ready-for-human — merged into `herdview-v2-learn-3` (`a1dbe6e2`: the worker's thirteen commits, then nine by the lead, the last `317ddcca`); gates green on the merged tree; not deployed.
+**Status:** ready-for-human — merged into `herdview-v2-learn-3` (`a1dbe6e2`: the worker's thirteen commits, then nine by the lead, the last `317ddcca`; the too-big count `d821868d`); gates green on the merged tree; not deployed.
 **Wave:** 3. **Blocked by:** 01 (the jump to an entry). **Blocks:** –.
 
 Spec: [03-spec §1, §5, §8–§10](../03-spec.md). Decisions: N9 (live, bounded, honest), O13 (live before an index).
@@ -118,3 +118,30 @@ Not deployed.
   `act` against a real Herdr; proven on fixtures in §12 of the suite); the production hop
   `tui-backend → transcript.search` with a real pane map (the adapter alone and the suite's seam); the contrast
   of `<mark>`; VI by precedent, not a native check.
+
+## The owner's decisions, 2026-12-18 — and the too-big count
+
+The owner chose: **2(a)** the 16 MiB cap stays and the page says how many files were too large to open;
+**3(a)** the live 2 s search stays, to be looked at again after about a week (an index, N9, if search becomes the
+primary way in); the gate's wording and the phone's key row stay as they are.
+
+**Built (`hv-toobig`, merged as `d821868d`).** The worker `df9306f4`: `a4149fec` — `SearchReply.tooBig`, the
+words `search.tooBig` (EN "{n} files are too large to open.", VI "{n} tệp quá lớn nên chưa mở."), the sentence
+after the status in every landed state and never in a pending one. The lead: `40250aec` — two things the
+worker's count got wrong. (1) It counted a file only when the reader reached it, so a walk stopped by the hit
+limit or the budget never reported the over-cap files behind the stop; the count is now taken over the whole
+listing, the same whatever stopped the walk. (2) The door did not tie the count to the unopened files; a file
+over the cap is never opened, so it is always among the unopened, and the door now refuses `tooBig > unopened`.
+A consequence written down: the adapter can never land an *untruncated* reply with files over the cap
+(unopened files stop the walk), so on the real path the sentence follows the files words — "N files not opened.
+M files are too large to open." — and never "N matches in M files. …". The worker's suite step and session
+test had used that impossible shape (`tooBig: 2, unopened: 0, truncated: false`); they now use the adapter's.
+
+**Measured on the merged tree `d821868d`:** typecheck 0 / typecheck:test 75 (the baseline); `npm test` after the
+build 1919 — 1918 pass / 0 fail / 1 skipped; the whole verify at `--concurrency 2` 51 pass / 1 fail / 4 skipped
+(593 s, sha256 `7fa02492…`), the one `decision-card` "own answer reached the host" — a timing wait that passed
+unchanged twice in a row right after (2/2), the known flake shape; shingles added 0 (`i18n.ts` 3 = `main`).
+Mutants 5/5 dead by a named assertion (`/tmp/hv-tb-mutants-lead.sh`: the door's bound, the boundary, an under-cap
+file counted, a negative count, the sentence dropped in No matches). Review test 33 counts the over-cap file
+behind a limit stop and behind a budget stop; test 34 refuses the impossible count at the door.
+- **Not verified:** the sentence on a real device; VI by precedent.
