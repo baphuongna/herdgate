@@ -118,7 +118,7 @@ export function SearchPage(): ReactNode {
   const router = useRouter();
   const [draft, setDraft] = useState("");
   const [snapshot, setSnapshot] = useState<SearchSnapshot>(() => ({
-    q: "", rows: [], files: 0, ms: 0, truncated: false, stoppedBy: null, limit: MAX_SEARCH_HITS, unopened: 0, pending: false, landed: false, errors: [],
+    q: "", rows: [], files: 0, ms: 0, truncated: false, stoppedBy: null, limit: MAX_SEARCH_HITS, unopened: 0, tooBig: 0, pending: false, landed: false, errors: [],
   }));
   const [copied, setCopied] = useState<string | null>(null);
   const [localRefusal, setLocalRefusal] = useState<string | null>(null);

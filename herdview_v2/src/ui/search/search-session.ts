@@ -40,6 +40,8 @@ export interface SearchSnapshot {
   readonly limit: number;
   /** Files the last landed reply did not open. */
   readonly unopened: number;
+  /** Files among those over the per-file cap, never opened. */
+  readonly tooBig: number;
   /** An ask is out and its reply has not landed. */
   readonly pending: boolean;
   /** The current words have landed once (and stay landed while the same words are asked again). */
@@ -92,6 +94,7 @@ const IDLE: SearchSnapshot = {
   stoppedBy: null,
   limit: MAX_SEARCH_HITS,
   unopened: 0,
+  tooBig: 0,
   pending: false,
   landed: false,
   errors: [],
@@ -133,6 +136,7 @@ export function createSearchSession(options: SearchSessionOptions): SearchSessio
         stoppedBy: reply.stoppedBy,
         limit: reply.stoppedBy === "limit" ? reply.hits.length : snapshot.limit,
         unopened: reply.unopened,
+        tooBig: reply.tooBig,
         pending: false,
         landed: true,
       });
@@ -179,11 +183,16 @@ export function statusWords(snapshot: SearchSnapshot, t: (key: MessageKey, vars?
     return snapshot.rows.length === 0 ? t("search.noMatchesYet") : t("search.stillSearching", { n: snapshot.unopened });
   }
   if (!snapshot.landed) return "";
-  if (snapshot.truncated) {
-    if (snapshot.stoppedBy === "limit") return t("search.limit", { limit: snapshot.limit, n: snapshot.unopened });
-    if (snapshot.stoppedBy === "files") return t("search.unopened", { n: snapshot.unopened });
-    return t("search.truncated", { n: snapshot.unopened });
-  }
-  if (snapshot.rows.length === 0) return t("search.noMatches");
-  return t("search.count", { n: snapshot.rows.length, files: snapshot.files });
+  const base = (): string => {
+    if (snapshot.truncated) {
+      if (snapshot.stoppedBy === "limit") return t("search.limit", { limit: snapshot.limit, n: snapshot.unopened });
+      if (snapshot.stoppedBy === "files") return t("search.unopened", { n: snapshot.unopened });
+      return t("search.truncated", { n: snapshot.unopened });
+    }
+    if (snapshot.rows.length === 0) return t("search.noMatches");
+    return t("search.count", { n: snapshot.rows.length, files: snapshot.files });
+  };
+  const words = base();
+  if (snapshot.tooBig > 0) return `${words.endsWith(".") ? words : `${words}.`} ${t("search.tooBig", { n: snapshot.tooBig })}`;
+  return words;
 }

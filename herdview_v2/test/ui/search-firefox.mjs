@@ -81,6 +81,7 @@ const budgetSearch = createTranscriptSearch({ roots: () => [sessions], files: as
 let holdNext = null;
 let refuseNext = null;
 let badShapeNext = false;
+let tooBigNext = false;
 const answerSearch = async (params) => {
   searches.push(params);
   if (refuseNext !== null) { const why = refuseNext; refuseNext = null; throw new AdapterError("search_local_only", why); }
@@ -89,7 +90,9 @@ const answerSearch = async (params) => {
   if (causeNext === "budget") { causeNext = null; return budgetSearch.search(params); }
   if (causeNext === "files") { causeNext = null; return capSearch.search(params); }
   if (holdNext !== null) { const release = holdNext; holdNext = null; await release; }
-  return search.search(params);
+  const reply = await search.search(params);
+  // A reply with two over-cap files is shaped the way the adapter shapes it: the over-cap files are among the unopened.
+  return tooBigNext ? { ...reply, tooBig: 2, unopened: reply.unopened + 2, truncated: true, stoppedBy: "files" } : reply;
 };
 
 const app = await startApp({
@@ -316,6 +319,7 @@ try {
   await ime.close();
 
   // 11. the status line says what stopped the walk: the time, the hit limit, or only the files not opened
+  //     (capSearch caps at one byte, so every file is too big: the too-big sentence follows the files words)
   const causes = await browser.page(`${app.url}/search`, { width: 1440, height: 900 }, { firstRun: true });
   await causes.eval(() => { localStorage.setItem("herdview.pref.s8.lang", "en"); localStorage.setItem("herdview.pref.s2.theme", "dark"); });
   await causes.navigate(`${app.url}/search`);
@@ -324,7 +328,7 @@ try {
   for (const [cause, words] of [
     ["budget", /^Stopped at 2 s — \d+ files not opened\. Narrow the words\.$/],
     ["limit", /^Stopped at 1 hits — \d+ files not opened\. Narrow the words\.$/],
-    ["files", /^\d+ files not opened\.$/],
+    ["files", /^\d+ files not opened\. \d+ files are too large to open\.$/],
   ]) {
     causeNext = cause;
     await typeIn(causes, "herdgate usage");
@@ -360,6 +364,32 @@ try {
   const bar = await open.eval(() => document.querySelector('[data-testid="files-status-bar"]')?.textContent ?? "");
   assert.match(bar, /^Ln 12, Col /, "opened at line 12");
   await open.close();
+
+  // 13. files over the cap: the reply's tooBig count is a sentence after the status, EN and VI; never while pending.
+  //     The adapter never lands an untruncated reply with files over the cap (they are unopened, and unopened
+  //     files stop the walk), so the fixture's reply carries the same shape: stopped by the files, two more unopened.
+  const big = await browser.page(`${app.url}/search`, { width: 1440, height: 900 }, { firstRun: true });
+  await big.eval(() => { localStorage.setItem("herdview.pref.s8.lang", "en"); localStorage.setItem("herdview.pref.s2.theme", "dark"); });
+  await big.navigate(`${app.url}/search`);
+  await big.eval(() => { document.documentElement.dataset.theme = "dark"; });
+  await big.until((sel) => { const node = document.querySelector(sel); return node !== null && Object.keys(node).some((k) => k.startsWith("__react")) && document.body.innerText.includes("Connected"); }, "the field hydrated for the too-big step", 15000, field);
+  tooBigNext = true;
+  const releaseBig = holdReply();
+  await typeIn(big, "herdgate usage");
+  await big.key(ENTER);
+  await big.until((sel) => /Searching/.test(document.querySelector(sel)?.textContent ?? ""), "Searching… for the too-big ask", 6000, status);
+  const pendingText = await statusText(big);
+  assert.equal(/too large/.test(pendingText), false, "pending: the too-big sentence is not spoken yet");
+  releaseBig();
+  await big.until((sel) => /^\d+ files not opened\. 2 files are too large to open\.$/.test(document.querySelector(sel)?.textContent ?? ""), "the too-big sentence in English after the count", 10000, status);
+  await big.eval(() => { localStorage.setItem("herdview.pref.s8.lang", JSON.stringify("vi")); });
+  await big.navigate(`${app.url}/search`);
+  await big.until((sel) => { const node = document.querySelector(sel); return node !== null && Object.keys(node).some((k) => k.startsWith("__react")) && document.documentElement.lang === "vi" && node.placeholder === "Tìm trong mọi phiên trên máy này" && document.body.innerText.includes("Đã kết nối"); }, "the field in Vietnamese for the too-big step", 15000, field);
+  await typeIn(big, "herdgate usage");
+  await big.key(ENTER);
+  await big.until((sel) => /^\d+ tệp chưa mở\. 2 tệp quá lớn nên chưa mở\.$/.test(document.querySelector(sel)?.textContent ?? ""), "the too-big sentence in Vietnamese after the count", 10000, status);
+  tooBigNext = false;
+  await big.close();
 
   console.log(JSON.stringify({ verified: "search", searches: searches.length, rows: shown.length, entry: ENTRY_ID }));
   await page.close();

@@ -63,6 +63,8 @@ export interface SearchReply {
   readonly stoppedBy: SearchStop | null;
   /** Files under the roots that were not opened. */
   readonly unopened: number;
+  /** Files among the candidates over the per-file cap: never opened, counted in `unopened` too. */
+  readonly tooBig: number;
   readonly roots: readonly string[];
 }
 
@@ -166,10 +168,15 @@ export function toSearchReply(raw: unknown): SearchReply | null {
   const ms = raw["ms"];
   const truncated = raw["truncated"];
   const unopened = raw["unopened"] === undefined ? 0 : raw["unopened"];
+  // `tooBig` arrived after the first replies: a missing field is none over the cap, so an older reply still lands.
+  const tooBig = raw["tooBig"] === undefined ? 0 : raw["tooBig"];
   if (typeof files !== "number" || !Number.isInteger(files) || files < 0) return null;
   if (typeof ms !== "number") return null;
   if (!(ms >= 0 && ms < Number.POSITIVE_INFINITY)) return null;
   if (typeof truncated !== "boolean" || typeof unopened !== "number" || !Number.isInteger(unopened) || unopened < 0) return null;
+  if (typeof tooBig !== "number" || !Number.isInteger(tooBig) || tooBig < 0) return null;
+  // Too-large files are never opened, so there cannot be more of them than unopened files.
+  if (tooBig > unopened) return null;
   // The cause is a field of every reply, `null` or one of the three: a reply without it is not a reply.
   const rawStop = raw["stoppedBy"];
   if (rawStop === undefined) return null;
@@ -189,7 +196,7 @@ export function toSearchReply(raw: unknown): SearchReply | null {
   }
   // The byte budget is Law 8's: the whole reply as JSON stays under MAX_SEARCH_REPLY_BYTES. Each row's
   // own size is measured, and the first row that would pass the budget ends the list (`truncated`).
-  const frame = { hv: 1, kind: "rpc.result", id: "", ok: true, result: { hits: [], files, ms, truncated, stoppedBy: stoppedBy ?? "budget", unopened, roots } };
+  const frame = { hv: 1, kind: "rpc.result", id: "", ok: true, result: { hits: [], files, ms, truncated, stoppedBy: stoppedBy ?? "budget", unopened, tooBig, roots } };
   let budget = MAX_SEARCH_REPLY_BYTES - bytesOf(frame);
   const hits: SearchHit[] = [];
   let cut: SearchStop | null = null;
@@ -202,7 +209,7 @@ export function toSearchReply(raw: unknown): SearchReply | null {
     budget -= size;
     hits.push(hit);
   }
-  return { hits, files, ms, truncated: truncated || cut !== null, stoppedBy: cut ?? stoppedBy, unopened, roots };
+  return { hits, files, ms, truncated: truncated || cut !== null, stoppedBy: cut ?? stoppedBy, unopened, tooBig, roots };
 }
 
 /** `transcript.search { q, limit? }`. A query shorter than two characters is refused in words; a host other

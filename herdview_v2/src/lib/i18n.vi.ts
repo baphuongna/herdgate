@@ -2167,6 +2167,7 @@ export const VI = {
   "search.truncated": "Dừng ở 2 s — {n} tệp chưa mở. Hãy thu hẹp từ khoá.",
   "search.limit": "Dừng ở {limit} kết quả — {n} tệp chưa mở. Hãy thu hẹp từ khoá.",
   "search.unopened": "{n} tệp chưa mở.",
+  "search.tooBig": "{n} tệp quá lớn nên chưa mở.",
   "search.stillSearching": "Vẫn đang tìm {n} tệp",
   "search.closedSession": "phiên đã đóng",
   "search.copyPath": "Sao chép đường dẫn",

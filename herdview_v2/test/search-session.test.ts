@@ -7,13 +7,14 @@
  */
 import { createSearchSession, hitAge, readSearchReply, statusWords, type SearchErrorRow, type SearchRow } from "../src/ui/search/search-session.ts";
 import { MAX_SEARCH_HITS, type SearchHit, type SearchReply } from "../src/lib/protocol/transcript-search.ts";
+import { translate, type MessageKey } from "../src/lib/i18n.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
 const hit = (file: string, line: number, snippet: string): SearchHit =>
   ({ file, agent: "pi", pane: { hostId: "local", paneKey: "tui:w1:p1", title: "deploy" }, line, snippet, at: null, entry: null });
 const reply = (hits: readonly SearchHit[], over: Partial<SearchReply> = {}): SearchReply =>
-  ({ hits, files: 3, ms: 12, truncated: false, stoppedBy: null, unopened: 0, roots: ["/sessions"], ...over });
+  ({ hits, files: 3, ms: 12, truncated: false, stoppedBy: null, unopened: 0, tooBig: 0, roots: ["/sessions"], ...over });
 
 /** A source whose answers the test holds and releases by hand. */
 function heldSource() {
@@ -28,7 +29,7 @@ const keys = (rows: readonly SearchRow[]) => rows.map((row) => row.key);
 
 test("a new session is idle: no words, no rows, nothing pending, nothing landed", () => {
   const session = createSearchSession({ search: async () => reply([]) });
-  assert.deepEqual(session.snapshot(), { q: "", rows: [], files: 0, ms: 0, truncated: false, stoppedBy: null, limit: MAX_SEARCH_HITS, unopened: 0, pending: false, landed: false, errors: [] });
+  assert.deepEqual(session.snapshot(), { q: "", rows: [], files: 0, ms: 0, truncated: false, stoppedBy: null, limit: MAX_SEARCH_HITS, unopened: 0, tooBig: 0, pending: false, landed: false, errors: [] });
 });
 
 test("an ask is pending until its reply lands: no rows and not landed while it waits, then the reply's hits in its order", async () => {
@@ -210,4 +211,41 @@ test("asked again over an empty list the status says nothing has matched yet; ov
   assert.equal(statusWords(session.snapshot(), t), "search.stillSearching", "over a row that holds the words: still reading");
   source.calls[2]!.settle(reply([hit("/a.jsonl", 3, "usage one")]));
   await third;
+});
+
+test("the too-big sentence follows the status in every landed state and never in a pending one", async () => {
+  const t = (key: MessageKey, vars?: Record<string, string | number>) => translate("en", key, vars);
+  const source = heldSource();
+  const session = createSearchSession({ search: source.search, limit: 5 });
+  const first = session.ask("usage");
+  assert.equal(statusWords(session.snapshot(), t), "Searching…", "pending: the sentence is not spoken yet");
+  source.calls[0]!.settle(reply([hit("/a.jsonl", 3, "usage one")], { tooBig: 2, unopened: 2, truncated: true, stoppedBy: "files" }));
+  await first;
+  assert.equal(session.snapshot().tooBig, 2, "the reply's tooBig is the snapshot's");
+  assert.equal(statusWords(session.snapshot(), t), "2 files not opened. 2 files are too large to open.", "landed with matches: the files words, then the too-big sentence (the adapter's only shape with over-cap files)");
+  const again = session.ask("usage");
+  assert.equal(statusWords(session.snapshot(), t), "Still searching 2 files", "pending over placed rows: no too-big sentence while waiting");
+  source.calls[1]!.settle(reply([hit("/a.jsonl", 3, "usage one")], { tooBig: 2, unopened: 2, truncated: true, stoppedBy: "files" }));
+  await again;
+  assert.equal(statusWords(session.snapshot(), t), "2 files not opened. 2 files are too large to open.", "landed again: files words and sentence");
+  const second = session.ask("quiet");
+  source.calls[2]!.settle(reply([], { tooBig: 2, unopened: 2, truncated: true, stoppedBy: "files" }));
+  await second;
+  assert.equal(statusWords(session.snapshot(), t), "2 files not opened. 2 files are too large to open.", "landed with none: the files words, then the too-big sentence");
+  const third = session.ask("usage");
+  source.calls[3]!.settle(reply([hit("/a.jsonl", 3, "usage one")], { truncated: true, stoppedBy: "budget", unopened: 9, tooBig: 3 }));
+  await third;
+  assert.equal(statusWords(session.snapshot(), t), "Stopped at 2 s — 9 files not opened. Narrow the words. 3 files are too large to open.", "the budget's words, then the too-big sentence");
+  const fourth = session.ask("usage");
+  source.calls[4]!.settle(reply([hit("/a.jsonl", 3, "usage one")], { truncated: true, stoppedBy: "limit", unopened: 4, tooBig: 1 }));
+  await fourth;
+  assert.equal(statusWords(session.snapshot(), t), "Stopped at 1 hits — 4 files not opened. Narrow the words. 1 files are too large to open.", "the limit's words (the reply's own hit count), then the too-big sentence");
+  const fifth = session.ask("usage");
+  source.calls[5]!.settle(reply([hit("/a.jsonl", 3, "usage one")], { truncated: true, stoppedBy: "files", unopened: 4, tooBig: 4 }));
+  await fifth;
+  assert.equal(statusWords(session.snapshot(), t), "4 files not opened. 4 files are too large to open.", "skipped files alone, then the too-big sentence");
+  const sixth = session.ask("usage");
+  source.calls[6]!.settle(reply([hit("/a.jsonl", 3, "usage one")], { tooBig: 0 }));
+  await sixth;
+  assert.equal(statusWords(session.snapshot(), t), "1 matches in 3 files", "tooBig 0: no sentence at all, and the words are unchanged");
 });
