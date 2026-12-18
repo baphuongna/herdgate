@@ -421,3 +421,8 @@ test("`file` rides on both pane links, read by the prose's rule against the root
   assert.equal(parseDeepLink("#pane=tui%3Aw1%3Ap1&file=" + "a".repeat(260) + ".md"), null, "over-long");
   assert.equal(parseDeepLink("#host=local&pane=tui%3Aw1%3Ap1&file=docs%2Fx.md"), null, "the host form still wants a fingerprint");
 });
+
+test("`file` is a file of the pane's root, never an absolute path: read against `/` it would come back relative and open the wrong file", () => {
+  assert.equal(parseDeepLink("#pane=tui%3Aw1%3Ap1&file=%2Fetc%2Fa.md"), null, "an absolute path is not a link");
+  assert.equal(parseDeepLink("#host=0123456789ab&pane=tui%3Aw1%3Ap1&file=%2Fhome%2Fx%2Fa.ts%3A3"), null, "on the host form either");
+});

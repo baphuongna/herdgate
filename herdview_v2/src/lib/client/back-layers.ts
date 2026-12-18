@@ -531,11 +531,12 @@ export function parseDeepLink(hash: string): DeepLink {
     const target = fields.get("pane");
     if (!target || target.length > MAX_TARGET) return null;
     if (entry !== undefined && (!entry || entry.length > MAX_TARGET)) return null;
-    // `file=<rel>[:line[:column]]` — read by the prose's own rule against the root `/`; a malformed or over-long
-    // value is not a link at all (the grammar's law for a bad field).
+    // `file=<rel>[:line[:column]]` — a file OF THE PANE'S ROOT, read by the prose's own rule; a malformed,
+    // over-long or absolute value is not a link at all (the grammar's law for a bad field: read against `/`,
+    // an absolute path would come back relative and open another file).
     let file: FileLink | undefined;
     if (fileValue !== undefined) {
-      if (!fileValue || fileValue.length > MAX_TARGET) return null;
+      if (!fileValue || fileValue.length > MAX_TARGET || fileValue.startsWith("/")) return null;
       const parsed = fileLinkOf(fileValue, "/");
       if (parsed === null) return null;
       file = parsed;
