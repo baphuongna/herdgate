@@ -76,7 +76,8 @@ function HitRow({ row, query, onOpen, onCopy, copied }: {
               className="hv-search-open"
               onClick={() => onOpen(hit)}
             >{paneWord}</button>
-            <span className="hv-search-where">{placed} · {hit.line}</span>
+            <span className="hv-search-where">{placed}</span>
+            <span className="hv-search-at"> · {hit.line}</span>
             {age ? <span className="hv-search-age">{age}</span> : null}
           </div>
           <p data-testid={TESTID.search.hit} className="hv-search-hit">

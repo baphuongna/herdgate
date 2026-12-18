@@ -189,7 +189,9 @@
 }
 .hv-search-open:is(button) { text-decoration-line: none; }
 .hv-search-open:hover { text-decoration: underline; }
-.hv-search-where { flex-shrink: 0; font-family: var(--aui-font-mono, monospace); font-size: var(--aui-text-11); color: var(--aui-muted); overflow-x: clip; }
+.hv-search-where { font-family: var(--aui-font-mono, monospace); font-size: var(--aui-text-11); color: var(--aui-muted); }
+.hv-search-head > .hv-search-where { flex: 0 1 auto; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; min-width: 0; }
+.hv-search-at { flex: 0 0 auto; font-family: var(--aui-font-mono, monospace); font-size: var(--aui-text-11); color: var(--aui-muted); }
 .hv-search-age { margin-left: auto; flex-shrink: 0; font-variant-numeric: tabular-nums; font-size: var(--aui-text-11); color: var(--aui-muted); }
 .hv-search-hit { margin: 0.25rem 0 0; overflow-wrap: anywhere; font-size: var(--aui-text-12); color: var(--aui-text); }
 .hv-search-mark { border-radius: var(--aui-radius-sm); padding: 0 0.125rem; color: var(--aui-ink); background: color-mix(in srgb, var(--aui-warning) 25%, transparent); }

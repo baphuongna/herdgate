@@ -48,7 +48,8 @@ const offsets = [];
 for (const text of rows) { offsets.push(bytes); bytes += Buffer.byteLength(text) + 1; }
 writeFileSync(file, rows.join("\n") + "\n");
 const ENTRY_ID = `a:${offsets[1]}`;
-const closed = under(sessions, "closed.jsonl");
+const closed = under(sessions, "a".repeat(40), "b".repeat(40), "c".repeat(40), "closed.jsonl");
+fsMod.mkdirSync(under(sessions, "a".repeat(40), "b".repeat(40), "c".repeat(40)), { recursive: true });
 writeFileSync(closed, [
   line("user", "a closed session mentions herdgate usage too", "2026-12-15T08:00:00.000Z"),
   line("assistant", "older words", "2026-12-15T08:00:05.000Z"),
@@ -197,6 +198,8 @@ try {
   // 7. a refused ask is one error row in words, nothing pending, no row drawn
   await page.navigate(`${app.url}/search`);
   await page.until((sel) => !!document.querySelector(sel), "back on the search field", 10000, field);
+  // the page was navigated to anew: wait until React owns the field and the local host is connected (act scope) before typing
+  await page.until((sel) => { const node = document.querySelector(sel); return node !== null && Object.keys(node).some((k) => k.startsWith("__react")) && /Connected/.test(document.body.innerText); }, "the field hydrated on a connected host", 15000, field);
   refuseNext = "Search runs here, not through the gate.";
   await typeIn(page, "herdgate");
   await page.key(ENTER);
@@ -211,9 +214,21 @@ try {
   await typeIn(phone, "herdgate usage");
   await phone.key(ENTER);
   await phone.until((sel) => document.querySelectorAll(sel).length >= 1, "rows at 390", 10000, row);
-  const fit = await phone.eval((sel) => ({ scrollWidth: document.documentElement.scrollWidth, inner: window.innerWidth, field: document.querySelector(sel)?.getBoundingClientRect().right ?? -1 }), field);
+  const fit = await phone.eval((sel, rowSel, atSel, ageSel, closedKey) => {
+    const box = (node) => node === null ? null : { right: node.getBoundingClientRect().right, text: node.textContent };
+    const closedRow = [...document.querySelectorAll(rowSel)].find((el) => el.dataset.key === closedKey) ?? null;
+    return {
+      scrollWidth: document.documentElement.scrollWidth, inner: window.innerWidth,
+      field: document.querySelector(sel)?.getBoundingClientRect().right ?? -1,
+      where: box(closedRow?.querySelector(".hv-search-where") ?? null), at: box(closedRow?.querySelector(atSel) ?? null), age: box(closedRow?.querySelector(ageSel) ?? null),
+    };
+  }, field, row, ".hv-search-at", ".hv-search-age", `${closed}:1`);
   assert.equal(fit.scrollWidth, 390, `no sideways scroll at 390 (${fit.scrollWidth})`);
   assert.ok(fit.field > 0 && fit.field <= 390, `the field fits (${fit.field})`);
+  assert.ok(fit.where !== null && fit.where.right > 0 && fit.where.right <= 390, `the folder is inside the viewport (${JSON.stringify(fit.where)})`);
+  assert.ok(fit.at !== null && fit.at.right > 0 && fit.at.right <= 390, `the line number stays in view (${JSON.stringify(fit.at)})`);
+  assert.ok(fit.age !== null && fit.age.right > 0 && fit.age.right <= 390, `the age stays in view (${JSON.stringify(fit.age)})`);
+  assert.ok(fit.at !== null && fit.where !== null && fit.where.right < fit.at.right, "the long folder gives way to the line number");
   writeFileSync(`${SHOTS}/search-390-dark.png`, await phone.screenshot());
   await phone.close();
 
