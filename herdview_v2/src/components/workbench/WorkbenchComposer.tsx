@@ -16,6 +16,7 @@ import { flushSync } from "react-dom";
 import { TESTID } from "../../../scripts/testids.ts";
 import { planReply, REPLY_KINDS, type ReplyKind } from "@/components/agents/agents-model";
 import { useShellChrome } from "@/components/shell/shell-chrome";
+import { realHost } from "@/lib/client/host-identity";
 import { useHost } from "@/lib/client/hosts";
 import { useBackLayer } from "@/lib/client/back-layers";
 import { DEFAULT_KEY_BAR, KEY_BAR_PREF, readKeyBar } from "@/lib/client/keys";
@@ -35,6 +36,11 @@ import {
   RepliesSection,
 } from "./ChatSections";
 import { FrameKeyRow } from "./FrameKeyRow";
+import { QuickNotice } from "./QuickNotice";
+import { QuickRow } from "./QuickRow";
+import { QuickEditSheet } from "./QuickEditSheet";
+import { useMachineFlag } from "@/ui/quick/use-machine-flag";
+import { useQuickCommand } from "@/ui/quick/use-quick-command";
 import { useChatShortcut, type ChatState } from "./use-chat-state";
 
 const QUICK_NUMBERS = ["1", "2", "3"] as const;
@@ -288,6 +294,10 @@ export function WorkbenchComposer({
   const [desktopKeyBar] = usePrefState<boolean>(SETTINGS_KEYS.desktopKeyBar, true);
   const [touchKeys] = usePrefState<boolean>(SETTINGS_KEYS.touchKeys, true);
   const showKeyBar = chrome.phone ? touchKeys : desktopKeyBar;
+  const quickWorkspaceId = terminal.workspaceId ?? session.state.workspaces.find((item) => item.focused)?.id ?? "";
+  const quick = useQuickCommand({ host: session, terminal, workspaceId: quickWorkspaceId });
+  // The sheet belongs to the machine on screen; it closes by itself when that machine changes.
+  const quickSheet = useMachineFlag(realHost(session).id);
   const keyBarKeys = readKeyBar(getPref<string[]>(KEY_BAR_PREF, [...DEFAULT_KEY_BAR]));
 
   const chatDialog = (
@@ -453,7 +463,15 @@ export function WorkbenchComposer({
             <Icon icon={KeyboardIcon} size={16} />
           </button>
         </div>
+        {/* measured: inside the scrolling strip the Quick chip sat past the keys, off a 390px screen; its own line is always in reach */}
+        {showKeyBar && (
+          <div className="px-1.5">
+            <QuickRow host={session} disabled={disabled} busy={quick.busy} onRun={(command) => { quick.run(command); }} onEdit={quickSheet.show} />
+          </div>
+        )}
 
+        <QuickNotice busy={quick.busy} error={quick.error} onStop={quick.cancel} onClear={quick.clear} />
+        {quickSheet.open && <QuickEditSheet host={session} onClose={quickSheet.hide} />}
         {chatDialog}
       </div>
     );
@@ -509,18 +527,23 @@ export function WorkbenchComposer({
     <div className="flex shrink-0 flex-col gap-1.5 border-t border-(--aui-border) bg-(--aui-page) px-3 py-2">
       <div className="flex min-w-0 items-center gap-2">
         {showKeyBar ? (
-          <ScrollableKeyRow
-            keys={keyBarKeys}
-            label={t("keybar.keys")}
-            disabled={disabled}
-            onKeys={(keys) => { onSendKeys(keys); onFocusTerminal(); }}
-          />
+          <>
+            <ScrollableKeyRow
+              keys={keyBarKeys}
+              label={t("keybar.keys")}
+              disabled={disabled}
+              onKeys={(keys) => { onSendKeys(keys); onFocusTerminal(); }}
+            />
+            <QuickRow host={session} disabled={disabled} busy={quick.busy} onRun={(command) => { quick.run(command); }} onEdit={quickSheet.show} />
+          </>
         ) : (
           <span className="flex-1" />
         )}
         {quickNumbers}
         {modeSwitch}
       </div>
+      <QuickNotice busy={quick.busy} error={quick.error} onStop={quick.cancel} onClear={quick.clear} />
+      {quickSheet.open && <QuickEditSheet host={session} onClose={quickSheet.hide} />}
 
       <form
         onSubmit={(event) => { event.preventDefault(); void submit(); }}

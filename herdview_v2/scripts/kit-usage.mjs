@@ -380,6 +380,10 @@ export function scanKitUsage(appRoot = DEFAULT_ROOT) {
  *   and mute controls. `maxTotalHandWrittenLines` 20650 -> 22050 (measured 20982; +5% rounded up to 50).
  * - herdgate-teams ticket 08 C (Settings → Agents: the kinds herdgate agents may launch, per host): `settings`
  *   `maxLines` 1900 -> 2100 (measured 1991; +5% rounded up to 50). The protocol and adapter are outside `src/components`.
+ * - learn-orca-paseo-4 ticket 05 (Quick commands under the key bar): `workbench` `maxLines` 8700 -> 9500 (measured
+ *   9017 when raised, 9059 after review; +5% rounded up to 50): QuickRow (the chips), QuickNotice (Stop, the reason, dismiss) and QuickEditSheet
+ *   (add, rename, move, delete). The runner, the tracker and the edit rules sit under `src/ui/quick`, outside
+ *   `src/components`.
  */
 export const THRESHOLDS = {
   maxTavrixScreens: 0,
@@ -387,7 +391,7 @@ export const THRESHOLDS = {
   minDistinctTavrixComponents: 22,
   maxTotalHandWrittenLines: 22050,
   views: {
-    workbench: { minTavrixComponents: 9, minKitImports: 76, maxLines: 8700 },
+    workbench: { minTavrixComponents: 9, minKitImports: 76, maxLines: 9500 },
     "needs-you": { minTavrixComponents: 7, minKitImports: 6, maxLines: 1500 },
     activity: { minTavrixComponents: 11, minKitImports: 38, maxLines: 2450 },
     machines: { minTavrixComponents: 10, minKitImports: 49, maxLines: 2800 },
