@@ -208,11 +208,19 @@ test("a non-ASCII file is still checked with fold: a decomposed letter in the te
   const root = join(base, "preparse-unicode");
   fs.mkdirSync(root, { recursive: true });
   fs.writeFileSync(join(root, "u.jsonl"), piLine("ran cafe\u0301 usage twice") + "\n");
+  // An ASCII query over a non-ASCII text goes through fold too: a fullwidth letter is the words once folded, and
+  // toLowerCase() alone would not see it.
+  fs.writeFileSync(join(root, "f.jsonl"), piLine("ran \uFF48erdgate usage twice") + "\n");
   let calls = 0;
   const realParse = (await import("../src/lib/protocol/transcript-parse.ts")).parseTranscript;
-  const reply = await createTranscriptSearch({ roots: () => [root], parse: (text) => { calls += 1; return realParse(text); } }).search({ q: "café usage" });
+  const search = createTranscriptSearch({ roots: () => [root], parse: (text) => { calls += 1; return realParse(text); } });
+  const reply = await search.search({ q: "café usage" });
   assert.equal(calls, 1, "the file holds the words after NFKC, so it was parsed");
   assert.equal(reply.hits.length, 1, "and the hit is found");
+  calls = 0;
+  const wideReply = await search.search({ q: "herdgate usage" });
+  assert.equal(calls, 1, "the fullwidth file holds the words once folded: toLowerCase() alone would have skipped it");
+  assert.equal(wideReply.hits.length, 1, "and the hit is found");
 });
 
 test("a query with a character JSON escapes is parsed without trusting the raw text: a backslash is not a pre-check miss", async () => {
@@ -222,7 +230,52 @@ test("a query with a character JSON escapes is parsed without trusting the raw t
   fs.writeFileSync(join(root, "e.jsonl"), text + "\n");
   let calls = 0;
   const realParse = (await import("../src/lib/protocol/transcript-parse.ts")).parseTranscript;
-  const reply = await createTranscriptSearch({ roots: () => [root], parse: (t) => { calls += 1; return realParse(t); } }).search({ q: "\\usage" });
-  assert.equal(calls, 1, "the raw text cannot be trusted for an escaped query: the file is parsed");
+  fs.writeFileSync(join(root, "q.jsonl"), piLine('say "usage" now') + "\n");
+  const search = createTranscriptSearch({ roots: () => [root], parse: (t) => { calls += 1; return realParse(t); } });
+  const reply = await search.search({ q: "\\usage" });
+  assert.equal(calls, 2, "the raw text cannot be trusted for an escaped query: no file is pre-checked, both are parsed");
   assert.equal(reply.hits.length, 1, "and the words are found");
+  calls = 0;
+  const quoted = await search.search({ q: 'say "usage"' });
+  assert.equal(calls, 2, "a quote travels escaped in the raw text: no file is pre-checked, both are parsed");
+  assert.equal(quoted.hits.length, 1, "and the words are found");
+});
+
+test("a file whose raw text hides letters or slashes behind escapes is parsed, not decided by its raw text", async () => {
+  const realParse = (await import("../src/lib/protocol/transcript-parse.ts")).parseTranscript;
+  const root = join(base, "preparse-escape-ascii");
+  fs.mkdirSync(root, { recursive: true });
+  const WIDE = String.fromCharCode(0xff48);
+  const wide = piLine(`${WIDE}erdgate usage wide`).replace(WIDE, String.raw`\uff48`);
+  const slashed = piLine("the path src/a.ts usage").replace("src/a.ts", String.raw`src\/a.ts`);
+  assert.ok(!/[^\x00-\x7F]/.test(wide) && wide.includes(String.raw`\u`), "the first line is ASCII-only: its letter travels as a backslash-u escape");
+  assert.ok(slashed.includes(String.raw`\/`), "the second line writes its slash as an escaped slash");
+  fs.writeFileSync(join(root, "w.jsonl"), wide + "\n");
+  fs.writeFileSync(join(root, "s.jsonl"), slashed + "\n");
+  let parsed = 0;
+  const search = createTranscriptSearch({ roots: () => [root], parse: (text) => { parsed += 1; return realParse(text); } });
+  const first = await search.search({ q: "herdgate usage wide" });
+  const second = await search.search({ q: "src/a.ts usage" });
+  assert.equal(first.hits.length, 1, "the escaped-letter file holds the words once read: it was parsed and the hit is there");
+  assert.equal(second.hits.length, 1, "the escaped-slash file too");
+  assert.ok(parsed >= 2, `both files were parsed (${parsed})`);
+});
+
+test("an escape that writes a control character hides no letter: a file of colour codes is still pre-checked, not parsed", async () => {
+  const root = join(base, "preparse-control-escape");
+  fs.mkdirSync(root, { recursive: true });
+  const ESC = String.fromCharCode(0x1b);
+  const coloured = piLine(`ran ${ESC}[0m herdgate usage ${ESC}[1;32mtwice in src/x.md`).replace("src/x.md", String.raw`src\/x.md`);
+  assert.ok(coloured.includes(String.raw`\u001b`) && !coloured.includes(ESC), "the colour codes travel as control escapes in the raw text");
+  assert.ok(coloured.includes(String.raw`\/`), "and it writes a slash escaped, under a query with none");
+  fs.writeFileSync(join(root, "c.jsonl"), coloured + "\n");
+  let parsed = 0;
+  const realParse = (await import("../src/lib/protocol/transcript-parse.ts")).parseTranscript;
+  const search = createTranscriptSearch({ roots: () => [root], parse: (text) => { parsed += 1; return realParse(text); } });
+  const miss = await search.search({ q: "other usage" });
+  assert.equal(parsed, 0, "the words are not there and no escape could stand for one of their letters: the file is not parsed");
+  assert.equal(miss.hits.length, 0, "and nothing is found");
+  const hit = await search.search({ q: "herdgate usage" });
+  assert.equal(parsed, 1, "a file holding the words is parsed once the raw check sees them");
+  assert.equal(hit.hits.length, 1, "and the hit is found");
 });

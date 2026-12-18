@@ -172,15 +172,23 @@ export function createTranscriptSearch(options: TranscriptSearchOptions = {}): T
 
     const { rootPaths, candidates, cut: cutDuringWalk } = await collect(deadline);
     // The whole file text is checked for the folded words before it is parsed: parse and line offsets are the
-    // expensive part and most files hold nothing. An ASCII query over an ASCII-only text folds to toLowerCase()
-    // exactly (NFKC is identity on ASCII); anything else — non-ASCII text or query — goes through fold. A query
-    // holding a character JSON escapes (quote, backslash, control) cannot be checked on the raw file text, so
-    // such a file is parsed as before.
+    // expensive part and most files hold nothing. The raw file text stands in for the decoded one only where the
+    // two read the same. A query holding a character JSON escapes (quote, backslash, control) is not checked on
+    // the raw text. So is a file whose escapes may stand for a letter of the words: a `\uXXXX` other than a
+    // control character (terminal colour codes hide nothing a query holds), and a `\/` under a query with a
+    // slash. Elsewhere an ASCII query over ASCII-only text folds to toLowerCase() exactly (NFKC is identity on
+    // ASCII); anything else goes through fold.
     const needle = fold(q);
     const needleAscii = /^[\x00-\x7F]*$/.test(needle);
     const rawCheckable = !/["\\\x00-\x1F]/.test(needle);
+    const slashed = needle.includes("/");
     const isAscii = (text: string): boolean => /^[\x00-\x7F]*$/.test(text);
-    const holds = (text: string): boolean => (needleAscii && isAscii(text) ? text.toLowerCase().includes(needle) : fold(text).includes(needle));
+    const hidesLetter = (text: string): boolean =>
+      /\\u(?!00[01][0-9a-f])[0-9a-f]{4}/i.test(text) || (slashed && /\\\//.test(text));
+    const holds = (text: string): boolean => {
+      if (hidesLetter(text)) return true;
+      return needleAscii && isAscii(text) ? text.toLowerCase().includes(needle) : fold(text).includes(needle);
+    };
     const hits: SearchHit[] = [];
     let filesRead = 0;
     // One stopper per run: the budget (time out, read timed out, listing cut), the hit limit, or only skipped
