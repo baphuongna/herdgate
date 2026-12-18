@@ -30,7 +30,17 @@ test("NFKC is applied across characters: a decomposed text is found by the compo
   assert.notEqual(findMatch("ran cafe\u0301 usage twice", "café usage"), null, "decomposed text, composed words");
   assert.notEqual(findMatch("ran cafe\u0301 usage twice", "cafe\u0301 usage"), null, "decomposed text, decomposed words");
   assert.notEqual(findMatch("ran café usage twice", "cafe\u0301 usage"), null, "composed text, decomposed words");
+  assert.deepEqual(findMatch("ran cafe\u0301 usage twice", "café usage"), { at: 4, end: 15 }, "the place is in the written text: the mark is part of the matched letters");
+  assert.equal(snippetOf("Cafe\u0301 USAGE twice", "café usage"), "Cafe\u0301 USAGE twice", "the snippet is the written text, its case kept");
   assert.ok(snippetOf("ran cafe\u0301 usage twice", "café usage")?.includes("usage"), "the snippet is cut around the place the words are");
+});
+
+test("the offsets are places in the written text, whatever a grapheme folds to", () => {
+  assert.deepEqual(findMatch("one two NEEDLE three", "needle"), { at: 8, end: 14 }, "plain text: unit by unit");
+  assert.deepEqual(findMatch("ran café usage twice", "usage"), { at: 9, end: 14 }, "past a composed letter");
+  assert.deepEqual(findMatch("the ﬁle usage", "ile usage"), { at: 4, end: 13 }, "a match that starts inside a grapheme starts at the grapheme");
+  assert.deepEqual(findMatch("usage cafe\u0301 ran", "usage café"), { at: 0, end: 11 }, "and one that ends on a decomposed letter ends after its mark");
+  assert.deepEqual(findMatch("ran café usage twice", "sage"), { at: 10, end: 14 }, "past a composed letter, inside a word");
 });
 
 test("NFKC folds what one character can become: a ligature and a full-width letter are the plain letters", () => {

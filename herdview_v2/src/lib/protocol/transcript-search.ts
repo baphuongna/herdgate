@@ -79,30 +79,42 @@ function nonEmpty(candidate: unknown, cap: number): string | null {
   return candidate.length <= cap ? candidate : null;
 }
 
+const ASCII = /^[\x00-\x7F]*$/;
+const Segmenter = Intl.Segmenter;
+const graphemes = new Segmenter("en", { granularity: "grapheme" });
+
 /**
- * The folded match of `query` in `text`, as offsets into the ORIGINAL string. Folding can grow a character
- * (`ﬁ` → `fi`), so the map is built per code point; the match's first and last folded units give whole original
- * character bounds.
+ * The folded match of `query` in `text`, as offsets into the WRITTEN string, so a snippet keeps its case.
+ *
+ * The words are looked for in the whole text folded once: a letter and its combining mark compose there
+ * (`cafe\u0301` is `café`), where one character at a time they never do. The place that was found is then
+ * carried back to the written text grapheme by grapheme: each unit a grapheme folds to points at that
+ * grapheme's own bounds. Folding can grow a grapheme (`ﬁ` → `fi`), so the match's first and last folded units
+ * give whole written characters. A plain-ASCII text folds unit by unit and needs no map at all.
  */
 export function findMatch(text: string, query: string): { readonly at: number; readonly end: number } | null {
   const needle = fold(query);
   if (needle.length === 0) return null;
-  let hay = "";
-  const lo: number[] = [];
-  const hi: number[] = [];
-  for (const ch of text) {
-    const part = fold(ch);
-    if (part.length === 0) continue;
-    const base = lo.length === 0 ? 0 : hi[hi.length - 1]!;
-    for (let k = 0; k < part.length; k++) {
-      lo.push(base);
-      hi.push(base + ch.length);
-    }
-    hay += part;
-  }
+  const hay = fold(text);
   const hit = hay.indexOf(needle);
   if (hit < 0) return null;
-  return { at: lo[hit]!, end: hi[hit + needle.length - 1]! };
+  if (ASCII.test(text) && ASCII.test(needle)) return { at: hit, end: hit + needle.length };
+  const lo: number[] = [];
+  const hi: number[] = [];
+  let byGrapheme = "";
+  for (const { segment, index } of graphemes.segment(text)) {
+    const part = fold(segment);
+    for (let k = 0; k < part.length; k++) {
+      lo.push(index);
+      hi.push(index + segment.length);
+    }
+    byGrapheme += part;
+  }
+  // The two readings of one text differ in a unit here and there (a word-final Greek sigma), never in how
+  // many; should they, the map and the place are read on the same one.
+  const at = byGrapheme.length === hay.length ? hit : byGrapheme.indexOf(needle);
+  if (at < 0) return null;
+  return { at: lo[at]!, end: hi[at + needle.length - 1]! };
 }
 
 /** The snippet around a match: at most SEARCH_RADIUS characters on each side, the match kept whole. */
