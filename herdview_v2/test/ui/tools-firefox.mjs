@@ -505,8 +505,9 @@ try {
 
   await job("S1 search narrows the sections and says when nothing matches", async () => {
     await settings("#settings");
-    const all = await count(page, id(S.section));
-    assert.equal(all, 8, "eight sections");
+    const all = await page.eval((sel) => [...document.querySelectorAll(sel)].map((el) => el.dataset.key), id(S.section));
+    const nine = ["appearance", "terminal", "shortcuts", "alerts", "machines", "agents", "replies", "data", "about"];
+    assert.deepEqual(all, nine, `the nine section keys in order: ${all}`);
     await fill(page, id(S.search), "quiet");
     await page.until((sel) => document.querySelectorAll(sel).length === 1, "one match", 3000, id(S.section));
     assert.equal(await page.eval((sel) => document.querySelector(sel).dataset.key, id(S.section)), "alerts");
@@ -514,6 +515,7 @@ try {
     await page.until((sel) => document.querySelectorAll(sel).length === 0, "no match", 3000, id(S.section));
     assert.match(await text(page, id(S.nav)), /zzzzzz/);
     await fill(page, id(S.search), "");
+    await page.until((sel) => document.querySelectorAll(sel).length === 9, "nine sections back when the field clears", 3000, id(S.section));
   });
 
   await job("S4 language: English by default, Vietnamese switches without a reload", async () => {
