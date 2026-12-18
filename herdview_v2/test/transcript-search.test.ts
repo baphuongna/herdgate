@@ -166,24 +166,25 @@ describe("transcript.search: protocol door", () => {
   test("toSearchReply: unknown top level is null, a wrong row is dropped alone, more than 200 rows is cut and says truncated", () => {
     assert.equal(toSearchReply({}), null);
     assert.equal(toSearchReply(null), null);
-    assert.equal(toSearchReply({ hits: [], files: 0, ms: 1, truncated: false, unopened: 0, roots: [1] }), null);
+    assert.equal(toSearchReply({ hits: [], files: 0, ms: 1, truncated: false, stoppedBy: null, unopened: 0, roots: [1] }), null);
     const rawHit = { file: "/x.jsonl", agent: "pi", pane: null, line: 2, snippet: "needle", at: null, entry: "u:10" };
     assert.deepEqual(toSearchHit(rawHit), rawHit);
     assert.equal(toSearchHit({ ...rawHit, line: 0 }), null);
     assert.equal(toSearchHit({ ...rawHit, pane: { hostId: "local" } }), null);
     assert.equal(toSearchHit({ ...rawHit, entry: "not-an-id" }), null);
-    const reply = toSearchReply({ hits: [rawHit, { bad: true }, { ...rawHit, line: 9 }], files: 1, ms: 4, truncated: false, unopened: 0, roots: ["/r"] });
+    const reply = toSearchReply({ hits: [rawHit, { bad: true }, { ...rawHit, line: 9 }], files: 1, ms: 4, truncated: false, stoppedBy: null, unopened: 0, roots: ["/r"] });
     assert.equal(reply?.hits.length, 2);
     assert.equal(reply?.truncated, false);
     const many = Array.from({ length: MAX_SEARCH_HITS + 5 }, (_, i) => ({ ...rawHit, line: i + 1 }));
-    const cut = toSearchReply({ hits: many, files: 1, ms: 4, truncated: false, unopened: 0, roots: ["/r"] });
+    const cut = toSearchReply({ hits: many, files: 1, ms: 4, truncated: false, stoppedBy: null, unopened: 0, roots: ["/r"] });
     assert.equal(cut?.hits.length, MAX_SEARCH_HITS);
     assert.equal(cut?.truncated, true);
   });
 
   test("toSearchReply: stoppedBy is one of budget, limit, files or null, and agrees with truncated", () => {
     const base = { hits: [], files: 0, ms: 1, unopened: 0, roots: ["/r"] };
-    assert.equal(toSearchReply(base), null, "missing stoppedBy is refused");
+    assert.equal(toSearchReply(base), null, "no truncated, no stoppedBy: not a reply");
+    assert.equal(toSearchReply({ ...base, truncated: false }), null, "an untruncated reply still carries its cause, as null: a missing field is refused");
     assert.equal(toSearchReply({ ...base, truncated: false, stoppedBy: "budget" }), null, "a cause with truncated false is refused");
     assert.equal(toSearchReply({ ...base, truncated: true, stoppedBy: null }), null, "truncated true needs a cause");
     assert.equal(toSearchReply({ ...base, truncated: true }), null, "truncated true with no field is refused");
@@ -205,7 +206,7 @@ describe("transcript.search: protocol door", () => {
       line: 1, snippet, at: "a".repeat(64), entry: "u:123456",
     });
     const rows = Array.from({ length: MAX_SEARCH_HITS }, (_, i) => ({ ...worst("x".repeat(SEARCH_SNIPPET_MAX)), line: i + 1 }));
-    const reply = toSearchReply({ hits: rows, files: 999, ms: 1_999, truncated: false, unopened: 999, roots: [longFile] });
+    const reply = toSearchReply({ hits: rows, files: 999, ms: 1_999, truncated: false, stoppedBy: null, unopened: 999, roots: [longFile] });
     assert.ok(reply !== null);
     const frame = JSON.stringify({ hv: 1, kind: "rpc.result", id: "r", ok: true, result: reply });
     const bytes = Buffer.byteLength(frame);
@@ -215,7 +216,7 @@ describe("transcript.search: protocol door", () => {
     assert.ok(bytes <= LIMITS.frameBytes, "and under the frame limit");
     // A multi-byte snippet is measured in bytes, not characters: fewer rows fit, still under the cut.
     const wide = Array.from({ length: MAX_SEARCH_HITS }, (_, i) => ({ ...worst("ж".repeat(SEARCH_SNIPPET_MAX)), line: i + 1 }));
-    const wideReply = toSearchReply({ hits: wide, files: 1, ms: 1, truncated: false, unopened: 0, roots: [longFile] });
+    const wideReply = toSearchReply({ hits: wide, files: 1, ms: 1, truncated: false, stoppedBy: null, unopened: 0, roots: [longFile] });
     assert.ok(wideReply !== null && wideReply.truncated);
     assert.ok(Buffer.byteLength(JSON.stringify(wideReply)) < MAX_SEARCH_REPLY_BYTES);
     assert.ok(wideReply.hits.length < reply.hits.length, "wide characters cost more bytes per row");
@@ -382,7 +383,7 @@ function listenLoopback(server: { listen(port: number, host: string, onDone: () 
 describe("transcript.search: no snippet leaves the machine through the Gate", () => {
   const setup = () => {
     const tui = new FakeBackend("tui");
-    tui.rpcHandler = (method) => (method === SEARCH_METHOD ? { hits: [], files: 1, ms: 1, truncated: false, unopened: 0, roots: [] } : null);
+    tui.rpcHandler = (method) => (method === SEARCH_METHOD ? { hits: [], files: 1, ms: 1, truncated: false, stoppedBy: null, unopened: 0, roots: [] } : null);
     const core = new HerdviewCore({ backends: [tui], ...FAST_PACE, tickMs: 1, statusMs: 50 });
     return { tui, core };
   };
@@ -430,7 +431,7 @@ describe("transcript.search: no snippet leaves the machine through the Gate", ()
 
   test("through the real bridge, a socket that is not loopback and has no operator lease is refused before the backend", async (t) => {
     const tui = new FakeBackend("tui");
-    tui.rpcHandler = (method) => (method === SEARCH_METHOD ? { hits: [{ file: "/s.jsonl", agent: "pi", pane: null, line: 1, snippet: "herdgate usage in a session", at: null, entry: null }], files: 1, ms: 1, truncated: false, unopened: 0, roots: ["/sessions"] } : null);
+    tui.rpcHandler = (method) => (method === SEARCH_METHOD ? { hits: [{ file: "/s.jsonl", agent: "pi", pane: null, line: 1, snippet: "herdgate usage in a session", at: null, entry: null }], files: 1, ms: 1, truncated: false, stoppedBy: null, unopened: 0, roots: ["/sessions"] } : null);
     const core = new HerdviewCore({ backends: [tui] });
     // A bridge bound outside loopback (server/main.ts `loopback: false`), no operator access layer: a Gate host's shape.
     const bridge = createBridge({ core, handler: stubHandler, scope: "act", token: null, loopback: false });

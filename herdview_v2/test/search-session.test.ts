@@ -156,7 +156,7 @@ test("a raw answer is read through the protocol's door: an unknown shape is a sh
   assert.deepEqual(readSearchReply({ hits: "none", files: 0, ms: 0, truncated: false, unopened: 0, roots: [] }), { ok: false, reason: "shape" });
   const good = { file: "/a.jsonl", agent: "pi", pane: null, line: 4, snippet: "herdgate usage", at: null, entry: "a:10" };
   const bad = { file: "/b.jsonl", line: 0, snippet: "line zero is not a line" };
-  const read = readSearchReply({ hits: [bad, good], files: 1, ms: 5, truncated: false, unopened: 0, roots: ["/sessions"] });
+  const read = readSearchReply({ hits: [bad, good], files: 1, ms: 5, truncated: false, stoppedBy: null, unopened: 0, roots: ["/sessions"] });
   assert.equal(read.ok, true);
   if (!read.ok) return;
   assert.deepEqual(read.reply.hits.map((h) => [h.file, h.line]), [["/a.jsonl", 4]], "the bad row is dropped, the good one kept");

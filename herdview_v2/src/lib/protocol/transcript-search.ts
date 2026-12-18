@@ -170,14 +170,15 @@ export function toSearchReply(raw: unknown): SearchReply | null {
   if (typeof ms !== "number") return null;
   if (!(ms >= 0 && ms < Number.POSITIVE_INFINITY)) return null;
   if (typeof truncated !== "boolean" || typeof unopened !== "number" || !Number.isInteger(unopened) || unopened < 0) return null;
+  // The cause is a field of every reply, `null` or one of the three: a reply without it is not a reply.
   const rawStop = raw["stoppedBy"];
+  if (rawStop === undefined) return null;
   let stoppedBy: SearchStop | null = null;
-  if (rawStop !== undefined && rawStop !== null) {
+  if (rawStop !== null) {
     if (rawStop !== "budget" && rawStop !== "limit" && rawStop !== "files") return null;
     stoppedBy = rawStop;
   }
-  // The cause and `truncated` agree: a truncated reply names its cause (a missing or null one is refused), and an
-  // untruncated reply names none. The door's law.
+  // The cause and `truncated` agree: a truncated reply names its cause, and an untruncated reply names none.
   if (truncated !== (stoppedBy !== null)) return null;
   if (!Array.isArray(raw["hits"]) || !Array.isArray(raw["roots"])) return null;
   const roots: string[] = [];

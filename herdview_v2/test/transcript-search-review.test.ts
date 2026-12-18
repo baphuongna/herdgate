@@ -17,7 +17,7 @@ import { after, before, test } from "node:test";
 import * as fs from "node:fs";
 // the adapter under test and the protocol's own matching rules
 import { createTranscriptSearch, MAX_SEARCH_FILE_BYTES } from "../adapter/transcript-search.ts";
-import { findMatch, snippetOf } from "../src/lib/protocol/transcript-search.ts";
+import { findMatch, MAX_SEARCH_HITS, SEARCH_SNIPPET_MAX, snippetOf, toSearchReply } from "../src/lib/protocol/transcript-search.ts";
 
 let base = "";
 before(() => { base = fs.mkdtempSync(join(tmpdir(), "hv-search-review-")); });
@@ -162,4 +162,27 @@ test("each walk names its stopper: nothing, files (over the cap), the limit, or 
     budgetMs: 10,
   }).search({ q: "herdgate usage" });
   assert.deepEqual([slow.truncated, slow.stoppedBy, slow.hits.length], [true, "budget", 0], "a read past the deadline is the budget's stop");
+});
+
+test("the limit's stop is named between two files too, and a listing that ran out of time is the budget's", async () => {
+  const root = join(base, "stoppers-more");
+  fs.mkdirSync(root, { recursive: true });
+  fs.writeFileSync(join(root, "one.jsonl"), piLine("herdgate usage one") + "\n");
+  fs.writeFileSync(join(root, "two.jsonl"), piLine("herdgate usage two") + "\n");
+  const between = await createTranscriptSearch({ roots: () => [root] }).search({ q: "herdgate usage", limit: 1 });
+  assert.deepEqual([between.stoppedBy, between.hits.length, between.unopened], ["limit", 1, 1], "the first file filled the limit: the second was left for the limit's sake");
+  let clock = 1_000;
+  const cut = await createTranscriptSearch({ roots: () => [root], now: () => (clock += 1_000), budgetMs: 2_000 }).search({ q: "herdgate usage" });
+  assert.deepEqual([cut.truncated, cut.stoppedBy, cut.hits.length], [true, "budget", 0], "a walk that ran out of time before a file was listed is the budget's stop");
+});
+
+test("the door's own cuts name themselves: bytes are the budget's, a list past 200 rows is the limit's; a reply carries its cause or nothing", () => {
+  const row = (n: number) => ({ file: `/sessions/${n}.jsonl`, agent: "pi", pane: null, line: 1, snippet: "x".repeat(SEARCH_SNIPPET_MAX), at: null, entry: "u:0" });
+  const quiet = { hits: [], files: 1, ms: 1, truncated: false, stoppedBy: null, unopened: 0, roots: ["/sessions"] };
+  const wide = toSearchReply({ ...quiet, hits: Array.from({ length: 400 }, (_, n) => row(n)) });
+  assert.deepEqual([wide?.truncated, wide?.stoppedBy], [true, "budget"], "cut by bytes: the budget");
+  const many = toSearchReply({ ...quiet, hits: Array.from({ length: 250 }, (_, n) => ({ ...row(n), snippet: "herdgate usage" })) });
+  assert.deepEqual([many?.hits.length, many?.truncated, many?.stoppedBy], [MAX_SEARCH_HITS, true, "limit"], "cut at 200 rows: the limit");
+  const { stoppedBy: dropped, ...withoutCause } = quiet;
+  assert.equal(toSearchReply(withoutCause), null, "a reply carries its cause, null or not: a missing field is not a reply");
 });
