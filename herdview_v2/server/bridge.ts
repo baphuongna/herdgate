@@ -345,7 +345,10 @@ export function createBridge({ core, handler, scope, token, loopback, devOrigin,
       if (envelope.t === "hello") return disconnect(1002, "duplicate hello");
       if (envelope.t === "ping") return send({ t: "pong", n: envelope["n"] });
       if (envelope.t !== "frame") return send({ t: "error", code: "unknown_type", message: envelope.t });
-      core.handle({ device, scope, send: (payload) => send({ t: "frame", payload }) }, envelope["payload"]);
+      // Internal flag (never from the payload): search is allowed only on a loopback bridge or behind the
+      // operator's access lease; a paired Gate host passes neither and is refused in the core.
+      const localSearch = access !== undefined || loopback === true;
+      core.handle({ device, scope, send: (payload) => send({ t: "frame", payload }), localSearch }, envelope["payload"]);
     });
   }
 

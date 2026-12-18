@@ -11,7 +11,7 @@
  * (lib/client/back-layers.ts) binds it to the owners and `useLayerHistory` holds the one history entry.
  */
 
-export type LayerTarget = "drawer" | "right-panel" | "chat-sheet" | "pane-menu" | "palette" | "new" | "reading" | "two-hosts" | "settings";
+export type LayerTarget = "drawer" | "right-panel" | "chat-sheet" | "pane-menu" | "palette" | "new" | "reading" | "two-hosts" | "settings" | "quick-edit";
 
 export interface LayerStackState {
   readonly target: LayerTarget | null;

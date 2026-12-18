@@ -20,6 +20,7 @@ export const VIEW_ITEMS: readonly ViewItem[] = [
   { path: "/machines", labelKey: "view.machines", digit: "3" },
   { path: "/activity", labelKey: "shell.activity", digit: "4" },
   { path: "/catalog", labelKey: "view.catalog", digit: "" },
+  { path: "/search", labelKey: "palette.search", digit: "" },
 ];
 
 /** `/` và `/w` là cùng một view (Workbench); `/agents` → `/needs-you`; `/insights` → `/activity`; `/machines/<id>` thuộc Machines. */

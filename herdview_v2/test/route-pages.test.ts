@@ -11,7 +11,7 @@ import { pathOfHash, pathOfRoute, routeOfPagePath } from "../src/ui/route/route-
 const appDir = fileURLToPath(new URL("../src/app", import.meta.url));
 
 /** Exhaustive by construction: adding a member to `RouteView` makes this object a type error until the test names it. */
-const VIEWS: Record<RouteView, true> = { workspaces: true, agents: true, machines: true, insights: true, catalog: true };
+const VIEWS: Record<RouteView, true> = { workspaces: true, agents: true, machines: true, insights: true, catalog: true, search: true };
 
 /** The reference gallery (tickets 03 and 04), not product routes: no RouteView and no hash alias. */
 const GALLERY_DIRS = new Set(["base", "design-system", "kit"]);
@@ -35,14 +35,14 @@ test("every RouteView has a page, and the set of views reached equals the RouteV
   assert.deepEqual([...reached].sort(), Object.keys(VIEWS).sort());
 });
 
-test("the route tree is exactly /, /w, /agents, /needs-you, /machines, /machines/[id], /insights, /activity, /settings, /catalog", () => {
+test("the route tree is exactly /, /w, /agents, /needs-you, /machines, /machines/[id], /insights, /activity, /settings, /catalog, /search", () => {
   const paths = pages(appDir).map((page) => "/" + page.replaceAll("\\", "/").replace(/(^|\/)page\.tsx$/, "")).sort();
-  assert.deepEqual(paths, ["/", "/activity", "/agents", "/catalog", "/insights", "/machines", "/machines/[id]", "/needs-you", "/settings", "/w"]);
+  assert.deepEqual(paths, ["/", "/activity", "/agents", "/catalog", "/insights", "/machines", "/machines/[id]", "/needs-you", "/search", "/settings", "/w"]);
 });
 
 test("parseRoute and formatRoute round-trip (route.ts is unchanged)", () => {
   const routes: Route[] = [
-    { view: "workspaces" }, { view: "agents" }, { view: "machines" }, { view: "insights" }, { view: "catalog" },
+    { view: "workspaces" }, { view: "agents" }, { view: "machines" }, { view: "insights" }, { view: "catalog" }, { view: "search" },
     { view: "machines", machineId: "host-1" }, { view: "machines", machineId: "a b/c" },
   ];
   for (const route of routes) assert.deepEqual(parseRoute(formatRoute(route)), route);

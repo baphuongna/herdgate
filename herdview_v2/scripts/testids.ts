@@ -534,6 +534,7 @@ export const TESTID = {
     spaceRow: "shell-space-row",
     paneRow: "shell-pane-row",
     activityLink: "shell-activity",
+    searchLink: "shell-search",
     settingsOpen: "shell-settings-open",
     userMenu: "shell-user-menu",
     phoneBar: "shell-phone-bar",
@@ -722,6 +723,8 @@ rename: {
     error: "first-run-error",
     langSwitch: "first-run-lang-switch",
   },
+  /** learn-orca-paseo-3 ticket 05: the Search page (across every session on this machine). */
+  search: { input: "search-input", status: "search-status", row: "search-row", hit: "search-hit", line: "search-line" },
   /** Ticket 07 (herdgate teams, sketch B): tree chips, the board strip, the Thread mode, Needs you's owner decisions. */
   teams: {
     roleChip: "teams-role-chip",
@@ -757,6 +760,7 @@ rename: {
     lessonApprove: "teams-lesson-approve",
     lessonReject: "teams-lesson-reject",
   },
+  keybar: { quick: "keybar-quick", quickRow: "keybar-quick-row", quickChip: "keybar-quick-chip", quickEdit: "keybar-quick-edit", quickStop: "keybar-quick-stop", quickAlert: "keybar-quick-alert", quickSheet: "keybar-quick-sheet", quickLabel: "keybar-quick-label", quickText: "keybar-quick-text", quickEnter: "keybar-quick-enter", quickNotice: "keybar-quick-notice", quickKind: "keybar-quick-kind", quickDismiss: "keybar-quick-dismiss", quickAgent: "keybar-quick-agent", quickAdd: "keybar-quick-add", quickDelete: "keybar-quick-delete", quickUp: "keybar-quick-up", quickDown: "keybar-quick-down", quickOpen: "keybar-quick-open", quickSave: "keybar-quick-save" },
 } as const;
 
 /** Every testid string, flattened (for a test that proves no two screens share one). */

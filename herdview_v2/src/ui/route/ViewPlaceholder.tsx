@@ -9,6 +9,7 @@ const TITLE: Record<RouteView, MessageKey> = {
   machines: "view.machines",
   insights: "view.insights",
   catalog: "view.catalog",
+  search: "search.title",
 };
 
 /**

@@ -160,3 +160,57 @@
   select,
   [contenteditable="true"] { font-size: 16px; }
 }
+
+/* learn-orca-paseo-3 ticket 05: the Search page's own rows (the utilities are kept in one class per element, so the
+   page reads as names and never as copied utility runs). */
+.hv-search-body {
+  padding: 0.75rem var(--page-gutter);
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+.hv-search-form { display: block; }
+.hv-search-status { margin: 0; font-size: var(--aui-text-12); color: var(--aui-muted); }
+.hv-search-remote,
+.hv-search-act { font-size: var(--aui-text-12); color: var(--aui-warning); }
+.hv-search-empty { font-size: var(--aui-text-13); color: var(--aui-muted); }
+.hv-search-list { margin: 0; padding: 0; list-style: none; }
+.hv-search-row { border-bottom: 1px solid var(--aui-border); padding: 0.625rem var(--page-gutter); }
+.hv-search-line { display: flex; align-items: flex-start; gap: 0.625rem; }
+.hv-search-main { min-width: 0; flex: 1 1 0%; }
+.hv-search-head { display: flex; align-items: first baseline; column-gap: 0.5rem; min-width: 0; font-size: var(--aui-text-13); }
+.hv-search-head > * { flex: 0 0 auto; }
+.hv-search-open {
+  min-width: 0;
+  text-align: left;
+  font-weight: 500;
+  color: var(--aui-link);
+  overflow-x: clip;
+}
+.hv-search-open:is(button) { text-decoration-line: none; }
+.hv-search-open:hover { text-decoration: underline; }
+.hv-search-where { font-family: var(--aui-font-mono, monospace); font-size: var(--aui-text-11); color: var(--aui-muted); }
+.hv-search-head > .hv-search-where { flex: 0 1 auto; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; min-width: 0; }
+.hv-search-at { flex: 0 0 auto; font-family: var(--aui-font-mono, monospace); font-size: var(--aui-text-11); color: var(--aui-muted); }
+.hv-search-age { margin-left: auto; flex-shrink: 0; font-variant-numeric: tabular-nums; font-size: var(--aui-text-11); color: var(--aui-muted); }
+.hv-search-hit { margin: 0.25rem 0 0; overflow-wrap: anywhere; font-size: var(--aui-text-12); color: var(--aui-text); }
+.hv-search-mark { border-radius: var(--aui-radius-sm); padding: 0 0.125rem; color: var(--aui-ink); background: color-mix(in srgb, var(--aui-warning) 25%, transparent); }
+.hv-search-row :is(button) { cursor: pointer; }
+
+/* The sidebar footer's Search entry, beside Activity and Needs you. */
+.hv-side-search {
+  display: inline-flex;
+  flex: 0 0 auto;
+  place-items: center;
+  column-gap: 0.5rem;
+  border-radius: var(--aui-radius-sm);
+  padding: 0 0.5rem;
+  font-size: var(--aui-text-13);
+  color: var(--aui-muted);
+  transition: background-color 0.12s, color 0.12s;
+}
+.hv-side-search:hover { background: var(--aui-subtle); color: var(--aui-ink); }
+.hv-side-search.is-current { background: var(--aui-subtle); font-weight: 500; color: var(--aui-ink); }
+.hv-search-actions { margin-top: 0.25rem; display: flex; align-items: center; gap: 0.25rem; }
+.hv-search-action { border-radius: var(--aui-radius-sm); padding: 0.125rem 0.375rem; font-size: var(--aui-text-11); color: var(--aui-muted); }
+.hv-search-action:hover { background: var(--aui-subtle); }
