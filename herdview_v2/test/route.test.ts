@@ -8,6 +8,8 @@ describe("hash routes", () => {
     assert.deepEqual(parseRoute("#/agents"), { view: "agents" });
     assert.deepEqual(parseRoute("#/machines"), { view: "machines" });
     assert.deepEqual(parseRoute("#/catalog"), { view: "catalog" });
+    assert.deepEqual(parseRoute("#/search"), { view: "search" });
+    assert.equal(formatRoute({ view: "search" }), "#/search");
     assert.deepEqual(parseRoute("#/insights"), { view: "insights" });
     assert.equal(formatRoute({ view: "insights" }), "#/insights");
   });

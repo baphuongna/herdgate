@@ -418,7 +418,7 @@ describe("transcript.search: no snippet leaves the machine through the Gate", ()
     const core = new HerdviewCore({ backends: [tui] });
     // A bridge bound outside loopback (server/main.ts `loopback: false`), no operator access layer: a Gate host's shape.
     const bridge = createBridge({ core, handler: stubHandler, scope: "act", token: null, loopback: false });
-    const sockets: WebSocket[] = [];
+    const sockets: InstanceType<typeof SocketClient>[] = [];
     t.after(async () => { for (const ws of sockets) ws.terminate(); bridge.close(); });
     await listenLoopback(bridge.server);
     const gatePort = (bridge.server.address() as AddressInfo).port;
@@ -475,7 +475,7 @@ describe("transcript.search: no snippet leaves the machine through the Gate", ()
     assert.equal((await ask(core, device)).ok, true);
     device.channel.localSearch = false;
     const refused = await ask(core, device);
-    assert.equal(refused.ok === false && refused.error.code, "search_local_only", true);
+    assert.equal(refused.ok === false && refused.error.code, "search_local_only", "the flag is not sticky");
     assert.equal(tui.rpcCalls.length, 1);
   });
 });

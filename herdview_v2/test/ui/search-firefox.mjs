@@ -1,0 +1,226 @@
+// learn-orca-paseo-3 ticket 05 — search across every session file on this machine, over the real bridge with a fake
+// Herdr TUI (behaviour, not the real-herdr row):
+//   1. the page's empty state says in one clause that it searches this machine, and through the gate only the
+//      operator's window reaches it;
+//   2. typing `herdgate usage` while the reply is held shows "Searching…" — the status never says "No matches"
+//      before the reply lands (asserted by timing: the answer is held by the test);
+//   3. the reply's rows draw: one row per hit keyed `file:line`, the match marked in the snippet, a mapped pane
+//      titled from the snapshot, a closed session said in words with its folder; the status is "{n} matches in
+//      {files} files";
+//   4. the same words asked again keep the placed rows and land only what is new below them;
+//   5. other words drop a row that no longer holds them; "No matches" shows only once the reply landed empty;
+//   6. a click on a row opens the Workbench on that pane and the chat reveals the entry (`hv-revealed`);
+//   7. a refused ask (the Gate's `search_local_only` words) is one error row, nothing pending, no row drawn;
+//   8. 390 px: no sideways scroll, the field, status and rows fit.
+// Shots (1440×900 and 390×844, dark) go to HV_LEARN_SHOTS or /tmp/hv-learn3-05/shots.
+import assert from "node:assert/strict";
+import * as fsMod from "node:fs";
+import { tmpdir as tempDir } from "node:os";
+import { AdapterError } from "../../adapter/index.ts";
+import { createTranscript } from "../../adapter/transcript.ts";
+import { createTranscriptSearch } from "../../adapter/transcript-search.ts";
+import { startApp } from "../helpers.ts";
+import { firefox } from "./firefox.mjs";
+import { TESTID } from "../../scripts/testids.ts";
+const { mkdirSync, mkdtempSync, utimesSync, writeFileSync } = fsMod;
+const pause = (ms) => new Promise((done) => { const t = setTimeout(() => done(true), ms); if (typeof t === "object") t.unref?.(); });
+const under = (...parts) => parts.join("/");
+
+const SHOTS = process.env.HV_LEARN_SHOTS ?? "/tmp/hv-learn3-05/shots";
+fsMod.mkdirSync(SHOTS, { recursive: true });
+const S = TESTID.search;
+const T = (value) => `[data-testid="${value}"]`;
+const ENTER = "\uE007";
+
+// ---- the fixture roots: one mapped session file and one closed session file, pi's shape ----
+const base = mkdtempSync(under(tempDir(), "hv-search-ui-"));
+const sessions = under(base, "sessions");
+fsMod.mkdirSync(sessions, { recursive: true });
+const file = under(sessions, "hits.jsonl");
+const line = (role, text, timestamp) => JSON.stringify({ type: "message", id: "x", timestamp, message: { role, content: [{ type: "text", text }] } });
+const rows = [
+  line("user", "we should check herdgate usage before the release", "2026-12-16T08:00:00.000Z"),
+  line("assistant", "I ran `herdgate usage` and the quota is fine.", "2026-12-16T08:00:05.000Z"),
+  line("assistant", "nothing about that word here", "2026-12-16T08:01:00.000Z"),
+];
+let bytes = 0;
+const offsets = [];
+for (const text of rows) { offsets.push(bytes); bytes += Buffer.byteLength(text) + 1; }
+writeFileSync(file, rows.join("\n") + "\n");
+const ENTRY_ID = `a:${offsets[1]}`;
+const closed = under(sessions, "closed.jsonl");
+writeFileSync(closed, [
+  line("user", "a closed session mentions herdgate usage too", "2026-12-15T08:00:00.000Z"),
+  line("assistant", "older words", "2026-12-15T08:00:05.000Z"),
+].join("\n") + "\n");
+// the mapped file is the newest by mtime, the closed one older: the walk reads them in that order
+utimesSync(closed, new Date("2026-12-15T09:00:00Z"), new Date("2026-12-15T09:00:00Z"));
+utimesSync(file, new Date("2026-12-16T09:00:00Z"), new Date("2026-12-16T09:00:00Z"));
+
+const snapshot = {
+  focused_pane_id: "w1:p1",
+  workspaces: [{ workspace_id: "w1", label: "herdgate", focused: true }],
+  tabs: [{ workspace_id: "w1", tab_id: "t1", label: "deploy", focused: true }],
+  panes: [{ workspace_id: "w1", tab_id: "t1", pane_id: "w1:p1", label: "deploy", focused: true, cwd: "/home/bom/source/herdgate" }],
+  agents: [{ pane_id: "w1:p1", agent: "pi", app: "pi", agent_status: "done", msg: "Done" }],
+  layouts: [],
+};
+const agentsOf = () => ({ agents: [{ agent: "pi", pane_id: "w1:p1", agent_session: { agent: "pi", kind: "path", source: "herdr:pi", value: file } }] });
+const transcript = createTranscript({ listAgents: async () => agentsOf(), roots: () => [sessions], log: () => {} });
+const search = createTranscriptSearch({
+  roots: () => [sessions],
+  files: async () => new Map([["w1:p1", { agent: "pi", file }]]),
+  titles: async () => new Map([["w1:p1", "deploy"]]),
+});
+const searches = [];
+let holdNext = null;
+let refuseNext = null;
+const answerSearch = async (params) => {
+  searches.push(params);
+  if (refuseNext !== null) { const why = refuseNext; refuseNext = null; throw new AdapterError("search_local_only", why); }
+  if (holdNext !== null) { const release = holdNext; holdNext = null; await release; }
+  return search.search(params);
+};
+
+const app = await startApp({
+  fixture: "fake",
+  seed: (hc) => { hc.rpcHandler = (m) => (m === "terminal.list" ? { machines: [], terminals: [] } : null); },
+  seedTui: (tui) => {
+    tui.nativeTerminal = true;
+    tui.rpcHandler = (method, params) => {
+      if (method === "session.snapshot") return { snapshot };
+      if (method === "agents.list") return { online: true, workers: [] };
+      if (method === "agent.list") return agentsOf();
+      if (method === "transcript.search") return answerSearch(params ?? {});
+      if (method === "transcript.read" || method === "transcript.entry" || method === "transcript.image") return transcript.call(method, params ?? {});
+      if (method === "pane.read") return { text: "ready$ ", complete: true };
+      return null;
+    };
+    const origOpen = tui.openAttach.bind(tui);
+    tui.openAttach = async (device, params, stream) => { await origOpen(device, params, stream); setTimeout(() => { try { stream.push(new TextEncoder().encode("ready$ ")); } catch {} }, 50); };
+  },
+});
+
+const field = T(S.input);
+const status = T(S.status);
+const row = T(S.row);
+const hit = T(S.hit);
+const statusText = (p) => p.eval((sel) => document.querySelector(sel)?.textContent ?? "", status);
+const typeIn = (p, text) => p.eval((sel, value) => {
+  const node = document.querySelector(sel);
+  node.focus();
+  const proto = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
+  proto.set.call(node, value);
+  node.dispatchEvent(new Event("input", { bubbles: true }));
+}, field, text);
+const rowKeys = (p) => p.eval((sel) => [...document.querySelectorAll(sel)].map((el) => el.dataset.key), row);
+const holdReply = () => {
+  let release;
+  holdNext = new Promise((resolve) => { release = resolve; });
+  return () => release();
+};
+
+// Functions sent to the page are serialized: no Node-side binding may appear inside them (the harness notes).
+const browser = await firefox();
+try {
+  const page = await browser.page(`${app.url}/search`, { width: 1440, height: 900 }, { firstRun: true });
+  await page.eval(() => { localStorage.setItem("herdview.pref.s8.lang", "en"); localStorage.setItem("herdview.pref.s2.theme", "dark"); });
+  await page.eval(() => { document.documentElement.dataset.theme = "dark"; });
+  await page.until((sel) => !!document.querySelector(sel), "the search field", 15000, field);
+
+  // 1. the empty state, one clause: this machine, and through the gate only the operator's window
+  const emptyWords = await page.eval((sel) => document.body.innerText, status);
+  assert.match(emptyWords, /Search every session on this machine/, "the empty state says it searches this machine");
+  assert.match(emptyWords, /through the gate only the operator['’]s window reaches it/i, "and what reaches it through the gate");
+  assert.equal(await page.eval((sel) => document.querySelector(sel)?.textContent, status), "", "nothing landed yet: the status is empty, not No matches");
+  writeFileSync(`${SHOTS}/search-empty-1440-dark.png`, await page.screenshot());
+
+  // 2. typing shows Searching… while the reply is held; never No matches before it lands
+  const releaseFirst = holdReply();
+  await typeIn(page, "herdgate usage");
+  await page.key(page, ENTER);
+  await page.until((sel) => /Searching/.test(document.querySelector(sel)?.textContent ?? ""), "Searching… while the reply is out", 6000, status);
+  assert.equal(await page.eval((sel) => /No matches/.test(document.body.innerText), status), false, "no No matches before the reply lands");
+  assert.equal(searches.length, 1, "one transcript.search for one Enter");
+  assert.deepEqual(searches[0], { q: "herdgate usage", limit: 200 }, "the field's words, the protocol's limit");
+  await pause(200);
+  assert.match(await statusText(page), /Searching/, "still searching while the reply is held");
+  releaseFirst();
+
+  // 3. the reply's rows: mapped pane titled, closed session in words with its folder, the match marked
+  await page.until((sel) => document.querySelectorAll(sel).length === 3, "three rows (two mapped, one closed)", 10000, row);
+  assert.deepEqual(await rowKeys(page), [`${file}:1`, `${file}:2`, `${closed}:1`], "rows keyed file:line, newest file first, the line order the parser gave");
+  const shown = await page.eval((sel, mark) => [...document.querySelectorAll(sel)].map((el) => ({
+    key: el.dataset.key, pane: el.dataset.pane, line: el.dataset.line, text: el.textContent,
+    marks: [...el.querySelectorAll("mark")].map((m) => m.textContent),
+    hit: el.querySelector(mark)?.textContent ?? "",
+  })), row, hit);
+  assert.equal(shown[0].pane, "w1:p1", "the mapped hit names its pane");
+  assert.match(shown[0].text, /deploy/, "the mapped pane is titled from the snapshot");
+  assert.match(shown[0].text, /w1:p1 · 1/, "the row names the pane key and the line");
+  assert.equal(shown[2].pane, "", "a closed session has no pane");
+  assert.match(shown[2].text, /closed session/, "said in words");
+  assert.match(shown[2].text, /a closed session mentions herdgate usage too/, "with the snippet");
+  assert.ok(shown.some((r) => r.marks.some((m) => /herdgate usage/i.test(m))), "the match is marked in the snippet");
+  assert.match(await statusText(page), /^3 matches in 2 files$/, `the count line: ${await statusText(page)}`);
+  writeFileSync(`${SHOTS}/search-1440-dark.png`, await page.screenshot());
+
+  // 4. the same words asked again keep the placed rows and land only what is new below them
+  writeFileSync(file, rows.join("\n") + "\n" + line("user", "and another herdgate usage line", "2026-12-16T08:02:00.000Z") + "\n");
+  await page.key(page, ENTER);
+  await page.until((sel) => document.querySelectorAll(sel).length === 4, "the new row landed below the placed ones", 10000, row);
+  assert.deepEqual((await rowKeys(page)).slice(0, 3), [`${file}:1`, `${file}:2`, `${closed}:1`], "the placed rows kept their place");
+  assert.equal((await rowKeys(page))[3], `${file}:4`, "the new hit is the file's fourth line");
+
+  // 5. other words: a row that no longer holds them is dropped; No matches only once the reply lands empty
+  const releaseSecond = holdReply();
+  await typeIn(page, "zzz-no-such-words");
+  await page.key(page, ENTER);
+  await page.until((sel) => /Searching/.test(document.querySelector(sel)?.textContent ?? ""), "Searching… for the other words", 6000, status);
+  assert.equal(await page.eval((sel) => document.querySelectorAll(sel).length, row), 0, "no placed row holds the new words");
+  assert.equal(await page.eval(() => /No matches/.test(document.body.innerText)), false, "still searching: no No matches yet");
+  releaseSecond();
+  await page.until((sel) => /^No matches$/.test(document.querySelector(sel)?.textContent ?? ""), "No matches once landed empty", 10000, status);
+
+  // 6. a click on a row opens the Workbench on that pane and the chat reveals the entry
+  await typeIn(page, "herdgate usage");
+  await page.key(page, ENTER);
+  await page.until((sel) => document.querySelectorAll(sel).length >= 1, "rows back for the mapped words", 10000, row);
+  await page.eval((sel) => { const el = document.querySelector(`${sel}[data-pane="w1:p1"]`)?.querySelector("button.hv-search-open"); el.click(); }, row);
+  await page.until((sel) => document.querySelector('.hv-revealed[data-row-key="' + sel + '"]') !== null, "the entry revealed in the chat", 25000, ENTRY_ID).catch(async (error) => {
+    const diag = await page.eval(() => ({ href: location.href, rows: document.querySelectorAll("[data-row-key]").length, revealed: [...document.querySelectorAll(".hv-revealed")].map((el) => el.getAttribute("data-row-key")), body: document.body.innerText.slice(0, 200) }));
+    throw new Error(`${error.message} :: ${JSON.stringify(diag)}`);
+  });
+  assert.equal(await page.eval(() => document.querySelector('[data-testid="workbench-chat-view"]')?.dataset.transcript), "ready", "the chat view opened for the pane");
+  assert.equal(await page.eval((sel) => document.querySelector(`.hv-revealed[data-row-key="${sel}"]`) !== null, ENTRY_ID), true, "the entry's own row wears the revealed mark");
+
+  // 7. a refused ask is one error row in words, nothing pending, no row drawn
+  await page.navigate(`${app.url}/search`);
+  await page.until((sel) => !!document.querySelector(sel), "back on the search field", 10000, field);
+  refuseNext = "Search runs here, not through the gate.";
+  await typeIn(page, "herdgate");
+  await page.key(page, ENTER);
+  await page.until((sel) => /not through the gate/.test(document.querySelector(sel)?.textContent ?? ""), "the refusal in words", 8000, status);
+  assert.equal(await page.eval((sel) => document.querySelectorAll(sel).length, row), 0, "a refused ask draws no row");
+
+  // 8. 390 px: no sideways scroll, the field, status and rows fit
+  const phone = await browser.page(`${app.url}/search`, { width: 390, height: 844 }, { firstRun: true });
+  await phone.eval(() => { localStorage.setItem("herdview.pref.s8.lang", "en"); localStorage.setItem("herdview.pref.s2.theme", "dark"); });
+  await phone.eval(() => { document.documentElement.dataset.theme = "dark"; });
+  await phone.until((sel) => !!document.querySelector(sel), "the search field at 390", 15000, field);
+  await typeIn(phone, "herdgate usage");
+  await phone.key(ENTER);
+  await phone.until((sel) => document.querySelectorAll(sel).length >= 1, "rows at 390", 10000, row);
+  const fit = await phone.eval((sel) => ({ scrollWidth: document.documentElement.scrollWidth, inner: window.innerWidth, field: document.querySelector(sel)?.getBoundingClientRect().right ?? -1 }), field);
+  assert.equal(fit.scrollWidth, 390, `no sideways scroll at 390 (${fit.scrollWidth})`);
+  assert.ok(fit.field > 0 && fit.field <= 390, `the field fits (${fit.field})`);
+  writeFileSync(`${SHOTS}/search-390-dark.png`, await phone.screenshot());
+  await phone.close();
+
+  console.log(JSON.stringify({ verified: "search", searches: searches.length, rows: shown.length, entry: ENTRY_ID }));
+  await page.close();
+  console.log("search ok");
+} finally {
+  await browser.close();
+  await app.close();
+}

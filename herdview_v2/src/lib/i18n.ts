@@ -2162,6 +2162,25 @@ const EN = {
   "machines.cli.refusedNoPane": "The new pane did not appear — nothing was typed.",
   "machines.cli.refusedNoBackend": "No online backend to open a pane on — nothing was typed.",
   "machines.cli.unconfirmed": "Could not confirm delivery. Check the pane before trying again.",
+  // learn-orca-paseo-3 ticket 05: Search across every session file on this machine.
+  "search.title": "Search",
+  "search.placeholder": "Search every session on this machine",
+  "search.empty": "Search every session on this machine. It runs here; through the gate only the operator's window reaches it.",
+  "search.searching": "Searching…",
+  "search.count": "{n} matches in {files} files",
+  "search.noMatchesYet": "No matches yet — still searching",
+  "search.noMatches": "No matches",
+  "search.truncated": "Stopped at 2 s — {n} files not opened. Narrow the words.",
+  "search.stillSearching": "Still searching {n} files",
+  "search.closedSession": "closed session",
+  "search.copyPath": "Copy path",
+  "search.openFile": "Open the file",
+  "search.copied": "Copied",
+  "search.tooShort": "Type at least 2 characters to search",
+  "search.remote": "Search runs on the machine — through its own herdgate",
+  "search.gateRefused": "Search runs here, not through the gate.",
+  "shell.search": "Search",
+  "palette.search": "Search sessions",
 } as const;
 
 export type MessageKey = keyof typeof EN;
