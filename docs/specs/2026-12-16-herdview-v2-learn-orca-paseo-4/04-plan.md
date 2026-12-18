@@ -237,6 +237,28 @@ service worker must be served from the public origin the phone uses). **Checkpoi
   device and browser, and whether the lower part was missing before a click, after it, or after the keyboard
   opened — or a screenshot. A v1-style bottom pin and a scrollable mirror (`TuiTerminalView.tsx:346`, `:455`)
   is the candidate fix if the cause turns out to be a box shorter than the grid.
+- **The terminal report, reproduced and explained after the deploy** (the owner: test it through the localhost
+  link). The "not reproduced" above had measured an empty grid: on `127.0.0.1:7475` no Herdr pane can attach at
+  all — `herdview-v2.service` sets no `HERDVIEW_HERDR_BIN`, and without the binary `tui-backend.ts:275` turns the
+  native terminal off, so every pane there says "Live attach is not available"; only the operator window has it.
+  The panes were then read through a second, temporary bridge from the same checkout and build (loopback, port
+  7479, `HERDVIEW_HERDR_BIN` set, stopped after each run), observe only: no key, click or wheel reached a pane.
+  **The PTYs of all eight live panes are browser-sized — 75–89 rows × 144–324 columns — against a Herdr TUI of
+  120×40.** **The cause:** an unfocused pane is observed by a frame asked at the browser's box (`attach.ts:800,
+  812, 896` send `term.cols × term.rows`; the control starts at the pane's own grid, `tui-terminal.ts:169`) and
+  xterm is fitted to that box; Herdr answers with the top-left part of the pane's real screen. Measured on
+  `wR:p1` and `wR:p5P` (PTY 75×144): at a box of 76 or 82 rows the input box's borders sit at rows 68 and 70; at
+  41, 25, 23 and 12 rows they are not in the frame, and nothing scrolls (a native pane's scrollback is 0, the box
+  is `overflow-hidden`). A focused pane is leased, its PTY takes the browser's grid and the app redraws — which is
+  why it "still works". The sizing code is not among the files this deploy changed (`tui-backend.ts` and
+  `WorkbenchScreen.tsx` are; `attach.ts`, `tui-terminal.ts`, `TerminalView.tsx` are not): the report is older
+  than checkpoint 2. v1 met the same Herdr behaviour with a mirror at the pane's own grid, a font scaled to fit
+  and a scroller pinned to the bottom (`TuiTerminalView.tsx:346`, `:455`); v2 dropped it. **Candidate fix:** an
+  observed pane keeps its own grid (`params.cols × params.rows`), the font scales down to the floor, and the box
+  scrolls, pinned to the bottom-left; a lease goes on resizing the PTY to the browser's grid as now. Not built.
+- **Also seen on live since Dec 16 19:54:** `rpc tui agents.list refused: frame_too_large (300035 bytes)` — 93
+  times on Dec 18, from every page session, the operator's poll included. The Agents list's reply is over
+  `LIMITS.frameBytes` (`adapter/core.ts:445`). Its own ticket; not touched.
 - **Checkpoint 2, run 2026-12-18 14:09:46 UTC** on the standing authorisation (the measurements above show
   the build neither fixes nor worsens the terminal report; the fact asked from the owner still stands).
   `herdview-v2-learn-3` (`d821868d`) merged into `main` as `9ac68569`. Measured before the build: the merged app
