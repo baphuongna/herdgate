@@ -2119,7 +2119,6 @@ export const VI = {
   "search.empty": "Tìm trong mọi phiên trên máy này. Chạy tại đây; qua cổng chỉ cửa sổ điều khiển mới tới được.",
   "search.searching": "Đang tìm…",
   "search.count": "{n} kết quả trong {files} tệp",
-  "search.noMatchesYet": "Chưa có kết quả — vẫn đang tìm",
   "search.noMatches": "Không có kết quả",
   "search.truncated": "Dừng ở 2 s — {n} tệp chưa mở. Hãy thu hẹp từ khoá.",
   "search.stillSearching": "Vẫn đang tìm {n} tệp",

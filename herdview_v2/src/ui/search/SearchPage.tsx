@@ -27,6 +27,15 @@ import { useT } from "@/lib/i18n";
 import { MIN_SEARCH_CHARS } from "@/lib/protocol/transcript-search";
 import { createSearchSession, readSearchReply, rowKey, type SearchErrorRow, type SearchRow, type SearchSnapshot } from "./search-session";
 
+/** Safari reports a composing press as keyCode 229 where `isComposing` can lie (the chat field's own two checks). */
+const IME_PRESS = 229;
+
+/** Enter asks only when no IME composition is under way: a composing Enter is left to the IME, never swallowed. */
+function enterAsks(event: { key: string; keyCode: number; nativeEvent: { isComposing: boolean } }): boolean {
+  if (event.nativeEvent.isComposing || event.keyCode === IME_PRESS) return false;
+  return event.key === "Enter";
+}
+
 /** The folder a hit's file sits in: the last path segment dropped, so a closed session still says where it lives. */
 function folderOf(file: string): string {
   const cut = file.lastIndexOf("/");
@@ -78,7 +87,7 @@ function HitRow({ row, query, onOpen, onCopy, copied }: {
               onClick={() => onOpen(hit)}
             >{paneWord}</button>
             <span className="hv-search-where">{placed}</span>
-            <span className="hv-search-at"> · {hit.line}</span>
+            <span data-testid={TESTID.search.line} className="hv-search-at"> · {hit.line}</span>
             {age ? <span className="hv-search-age">{age}</span> : null}
           </div>
           <p data-testid={TESTID.search.hit} className="hv-search-hit">
@@ -152,7 +161,7 @@ export function SearchPage(): ReactNode {
 
   const ask = useCallback((words: string): void => {
     if (!canAct) return;
-    if ([...words.trim()].length < MIN_SEARCH_CHARS) {
+    if ([...words.normalize("NFKC").trim()].length < MIN_SEARCH_CHARS) {
       setLocalRefusal(t("search.tooShort"));
       return;
     }
@@ -192,9 +201,8 @@ export function SearchPage(): ReactNode {
             maxLength={200}
             onChange={(event) => setDraft(event.currentTarget.value)}
             onKeyDown={(event) => {
-              if (event.key !== "Enter") return;
+              if (!enterAsks(event)) return;
               event.preventDefault();
-              if (event.nativeEvent.isComposing) return;
               ask(draft);
             }}
           />

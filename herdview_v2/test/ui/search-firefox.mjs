@@ -219,12 +219,13 @@ try {
   const fit = await phone.eval((sel, rowSel, atSel, ageSel, closedKey) => {
     const box = (node) => node === null ? null : { right: node.getBoundingClientRect().right, text: node.textContent };
     const closedRow = [...document.querySelectorAll(rowSel)].find((el) => el.dataset.key === closedKey) ?? null;
+    const lineNode = closedRow === null ? null : closedRow.querySelector(`[data-testid="${atSel}"]`);
     return {
       scrollWidth: document.documentElement.scrollWidth, inner: window.innerWidth,
       field: document.querySelector(sel)?.getBoundingClientRect().right ?? -1,
-      where: box(closedRow?.querySelector(".hv-search-where") ?? null), at: box(closedRow?.querySelector(atSel) ?? null), age: box(closedRow?.querySelector(ageSel) ?? null),
+      where: box(closedRow?.querySelector(".hv-search-where") ?? null), at: box(lineNode), age: box(closedRow?.querySelector(ageSel) ?? null),
     };
-  }, field, row, ".hv-search-at", ".hv-search-age", `${closed}:1`);
+  }, field, row, S.line, ".hv-search-age", `${closed}:1`);
   assert.equal(fit.scrollWidth, 390, `no sideways scroll at 390 (${fit.scrollWidth})`);
   assert.ok(fit.field > 0 && fit.field <= 390, `the field fits (${fit.field})`);
   assert.ok(fit.where !== null && fit.where.right > 0 && fit.where.right <= 390, `the folder is inside the viewport (${JSON.stringify(fit.where)})`);
@@ -247,13 +248,21 @@ try {
   await vi.until((sel) => document.querySelector(sel)?.textContent === "Gõ ít nhất 2 ký tự để tìm", "search.tooShort in Vietnamese", 6000, status);
   assert.equal(searches.length, before, "a one-character query is refused locally: no transcript.search reaches the fake");
   assert.equal(await vi.eval((sel) => document.querySelectorAll(sel).length, row), 0, "no row for a refused short query");
+  // one grapheme that folds to two letters (ﬁ → fi) is two characters after NFKC: the adapter takes it, so the page asks
+  await typeIn(vi, "\uFB01");
+  await vi.key(ENTER);
+  let waited = 0;
+  while (searches.length === before && waited < 6000) { await pause(100); waited += 100; }
+  assert.equal(searches.length, before + 1, "the ligature query reaches the fake once");
+  assert.deepEqual(searches[searches.length - 1], { q: "\uFB01", limit: 200 }, "the ligature is sent as typed; the adapter counts it after NFKC");
+  await vi.until((sel) => !/Đang tìm/.test(document.querySelector(sel)?.textContent ?? ""), "the ligature reply landed", 8000, status);
   refuseNext = "Search runs here, not through the gate.";
   await typeIn(vi, "herdgate");
   await vi.key(ENTER);
   await vi.until((sel) => document.querySelector(sel)?.textContent === "Tìm kiếm chạy tại đây, không qua cổng.", "search.gateRefused in Vietnamese by error code", 8000, status);
-  assert.equal(searches.length, before + 1, "the gate refusal did reach the fake once");
+  assert.equal(searches.length, before + 2, "the gate refusal did reach the fake once");
   badShapeNext = true;
-  await typeIn(vi, "herdgate");
+  await typeIn(vi, "no such words");
   await vi.key(ENTER);
   await vi.until((sel) => document.querySelector(sel)?.textContent === "Không đọc được câu trả lời tìm kiếm.", "the unreadable reply in one error row of the page's words", 8000, status);
   assert.equal(await vi.eval((sel) => document.querySelectorAll(sel).length, row), 0, "an unreadable answer draws no row");
@@ -281,6 +290,17 @@ try {
   await pause(400);
   assert.equal(searches.length, beforeIme, "Enter while composing sends no transcript.search");
   assert.equal(await statusText(ime), "", "and nothing is asked: the status stays empty");
+  // keyCode 229 is what a composing press reports where isComposing is not reliable (Safari); it sends nothing too
+  await ime.eval((sel) => {
+    const node = document.querySelector(sel);
+    node.focus();
+    const event = new KeyboardEvent("keydown", { cancelable: true, bubbles: true, key: "Enter", keyCode: 229 });
+    Object.defineProperty(event, "keyCode", { value: 229 });
+    node.dispatchEvent(event);
+  }, field);
+  await pause(400);
+  assert.equal(searches.length, beforeIme, "a keydown Enter with keyCode 229 sends no transcript.search");
+  assert.equal(await statusText(ime), "", "and asks nothing either");
   await ime.key(ENTER);
   await ime.until((sel) => document.querySelectorAll(sel).length >= 1, "the real Enter after the composition asks", 10000, row);
   await pause(300);
