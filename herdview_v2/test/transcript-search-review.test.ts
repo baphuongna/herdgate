@@ -1,0 +1,89 @@
+/*
+ * learn-orca-paseo-3 ticket 05 — review 1 (the lead): what the first suite let through. Every test here was a
+ * living mutant or a measured gap before it was written:
+ *   - NFKC one character at a time: a decomposed sequence in the text was never found (measured: 68 lines of
+ *     the owner's own sessions carry combining marks), and no test held NFKC at all (a mutant without it lived);
+ *   - the cap: the first test's reader threw, so a mutant that opened the big file lived;
+ *   - the limit's word: a cut inside the last file said nothing when no file was left unopened;
+ *   - the pane map and the titles: two calls to Herdr that no budget bounded (a source that never answers held
+ *     the search past 3 s under a 200 ms budget).
+ * Fixtures are written to temp roots; the real HOME is never read.
+ */
+import assert from "node:assert/strict";
+import { join } from "node:path";
+// fixtures live in temp roots only; the real HOME is never read
+import { tmpdir } from "node:os";
+import { after, before, test } from "node:test";
+import * as fs from "node:fs";
+// the adapter under test and the protocol's own matching rules
+import { createTranscriptSearch, MAX_SEARCH_FILE_BYTES } from "../adapter/transcript-search.ts";
+import { findMatch, snippetOf } from "../src/lib/protocol/transcript-search.ts";
+
+let base = "";
+before(() => { base = fs.mkdtempSync(join(tmpdir(), "hv-search-review-")); });
+after(() => { fs.rmSync(base, { recursive: true, force: true }); });
+const STAMP = "2026-12-16T08:00:00.000Z";
+/** One Pi-shaped line: the shared parser reads it as one user entry. */
+const piLine = (text: string) => JSON.stringify({ message: { role: "user", content: [{ type: "text", text }] }, timestamp: STAMP, type: "message", id: "m" });
+
+test("NFKC is applied across characters: a decomposed text is found by the composed words, and by the same decomposed words", () => {
+  assert.notEqual(findMatch("ran cafe\u0301 usage twice", "café usage"), null, "decomposed text, composed words");
+  assert.notEqual(findMatch("ran cafe\u0301 usage twice", "cafe\u0301 usage"), null, "decomposed text, decomposed words");
+  assert.notEqual(findMatch("ran café usage twice", "cafe\u0301 usage"), null, "composed text, decomposed words");
+  assert.ok(snippetOf("ran cafe\u0301 usage twice", "café usage")?.includes("usage"), "the snippet is cut around the place the words are");
+});
+
+test("NFKC folds what one character can become: a ligature and a full-width letter are the plain letters", () => {
+  assert.notEqual(findMatch("the ﬁle usage", "file usage"), null, "the ligature ﬁ is fi");
+  assert.notEqual(findMatch("ｈerdgate usage", "herdgate usage"), null, "full-width h is h");
+  assert.notEqual(findMatch("HERDGATE USAGE", "herdgate"), null, "case is folded");
+});
+
+test("a file over the cap is never asked for: the reader is not called on it, its words are not found, and it is counted as not opened", async () => {
+  const root = join(base, "cap");
+  fs.mkdirSync(root, { recursive: true });
+  fs.writeFileSync(join(root, "small.jsonl"), piLine("herdgate usage small") + "\n");
+  fs.writeFileSync(join(root, "big.jsonl"), piLine("herdgate usage big") + "\n");
+  const asked: string[] = [];
+  const search = createTranscriptSearch({
+    roots: () => [root],
+    stat: async (path) => ({ mtimeMs: path.endsWith("big.jsonl") ? 2 : 1, size: path.endsWith("big.jsonl") ? MAX_SEARCH_FILE_BYTES + 1 : 10, isFile: true }),
+    readFile: async (path) => { asked.push(path); return (await import("node:fs/promises")).readFile(path, "utf8"); },
+  });
+  const reply = await search.search({ q: "herdgate usage" });
+  assert.deepEqual(asked, [join(root, "small.jsonl")], "only the small file was read");
+  assert.equal(reply.hits.length, 1, "the words of the big file are not among the hits");
+  assert.equal(reply.unopened, 1, "the big file is counted as not opened");
+  assert.equal(reply.truncated, true);
+});
+
+test("the limit's cut says truncated when it falls inside the last file and no file is left unopened", async () => {
+  const root = join(base, "limit");
+  fs.mkdirSync(root, { recursive: true });
+  fs.writeFileSync(join(root, "one.jsonl"), [1, 2, 3].map(() => piLine("herdgate usage again")).join("\n") + "\n");
+  const search = createTranscriptSearch({ roots: () => [root] });
+  const reply = await search.search({ q: "herdgate usage", limit: 1 });
+  assert.equal(reply.files, 1);
+  assert.equal(reply.hits.length, 1);
+  assert.equal(reply.unopened, 0, "every file was opened");
+  assert.equal(reply.truncated, true, "and still the answer is cut: two lines hold the words and are not shown");
+});
+
+test("the pane map and the titles ride inside the budget: sources that never answer do not hold the search", async () => {
+  const root = join(base, "sources");
+  fs.mkdirSync(root, { recursive: true });
+  fs.writeFileSync(join(root, "one.jsonl"), piLine("herdgate usage once") + "\n");
+  const search = createTranscriptSearch({
+    roots: () => [root],
+    files: () => new Promise(() => {}),
+    titles: () => new Promise(() => {}),
+    budgetMs: 200,
+  });
+  const reply = await Promise.race([
+    search.search({ q: "herdgate usage" }),
+    new Promise<string>((resolve) => { setTimeout(() => resolve("still waiting"), 1_500); }),
+  ]);
+  if (typeof reply === "string") assert.fail(reply);
+  assert.equal(reply.hits.length, 1, "the walk ran without a pane map");
+  assert.ok(reply.ms < 1_500, `it took ${reply.ms} ms`);
+});
