@@ -36,8 +36,10 @@ import { isReleaseMethod } from "../src/lib/protocol/release.ts";
 import { createReleaseStore, type ReleaseStore } from "./release-records.ts";
 import { isFsMethod } from "../src/lib/protocol/fs.ts";
 import { isTranscriptMethod } from "../src/lib/protocol/transcript.ts";
+import { isSearchMethod } from "../src/lib/protocol/transcript-search.ts";
 import { createFs } from "./fs.ts";
 import { createTranscript } from "./transcript.ts";
+import { createTranscriptSearch, paneTitlesOf, type TranscriptSearch } from "./transcript-search.ts";
 import { rpcObserver, type RpcObserver } from "./transport.ts";
 import { AdapterError, type BackendHandler, type EventFields, type Notify, type AttachParams, type AttachStream } from "./types.ts";
 
@@ -88,7 +90,9 @@ export interface TuiBackendOptions {
   /** Thay adapter file (test). Mặc định đọc/ghi trên host, giới hạn trong `worktree.list` của Herdr này. */
   fs?: { call(method: string, params: unknown): Promise<unknown> };
   /** Ticket 18: thay adapter transcript (test). Mặc định đọc file phiên của đúng pane `agent.list` đã tên, dưới một thư mục phiên. */
-  transcript?: { call(method: string, params: unknown): Promise<unknown> };
+  transcript?: { call(method: string, params: unknown): Promise<unknown>; files?: () => Promise<Map<string, { agent: string | null; file: string }>> };
+  /** learn-3 ticket 05: thay adapter search (test); mặc định đi cùng adapter transcript ở trên. */
+  search?: TranscriptSearch;
   /** Thay phần đọc máy SSH của Herdr TUI (test). Mặc định chạy `herdr machine list/status --json`. */
   herdrMachines?: HerdrMachines;
   /** D13: trả lời `loop.status` (thay được trong test); `loopEnv` là env để tìm state.json của plugin vòng lặp. */
@@ -199,7 +203,8 @@ export class TuiBackend implements BackendHandler {
   readonly #git: { call(method: string, params: unknown): Promise<unknown> };
   readonly #fs: { call(method: string, params: unknown): Promise<unknown> };
   readonly #teams: { call(method: string, params: unknown): Promise<unknown> };
-  readonly #transcript: { call(method: string, params: unknown): Promise<unknown> };
+  readonly #transcript: { call(method: string, params: unknown): Promise<unknown>; files?: () => Promise<Map<string, { agent: string | null; file: string }>> };
+  readonly #search: TranscriptSearch;
   readonly #herdrMachines: HerdrMachines;
   readonly #loopStatus: LoopStatus;
   readonly #quota: Quota;
@@ -228,6 +233,12 @@ export class TuiBackend implements BackendHandler {
     });
     // Ticket 18: the session file of the one pane asked for, as Herdr's agent.list names it.
     this.#transcript = options.transcript ?? createTranscript({ listAgents: () => this.rpc("agent.list", {}), log: this.#log });
+    // learn-3 ticket 05: search reads the session files under the same roots, with the pane map of the transcript adapter.
+    this.#search = options.search ?? createTranscriptSearch({
+      files: () => (this.#transcript.files ? this.#transcript.files() : new Map()),
+      titles: async () => paneTitlesOf(await this.rpc("session.snapshot", {})),
+      log: this.#log,
+    });
     this.#herdrMachines = options.herdrMachines ?? createHerdrMachines({ herdrBin: cli, log: this.#log });
     // D13: the dev-loop plugin's state.json on this machine — a read, never a Herdr call, never its log.
     this.#loopStatus = options.loopStatus ?? createLoopStatus({ env: options.loopEnv, log: this.#log });
@@ -301,6 +312,8 @@ export class TuiBackend implements BackendHandler {
     if (isFsMethod(method)) return this.#fs.call(method, params ?? {});
     // `transcript.*` (ticket 18): adapter đọc file phiên của đúng pane đó, trong thư mục phiên của agent.
     if (isTranscriptMethod(method)) return this.#transcript.call(method, params ?? {});
+    // `transcript.search` (learn-3 ticket 05): the walk over this machine's session files; act scope, local only.
+    if (isSearchMethod(method)) return this.#search.call(method, params ?? {});
     // Máy SSH của Herdr TUI: Herdr chưa mở qua socket, adapter chạy lệnh CLI read-only của nó.
     if (method === HERDR_MACHINE_METHOD) return this.#herdrMachines.call();
     if (method === LOOP_STATUS_METHOD) return this.#loopStatus.call();

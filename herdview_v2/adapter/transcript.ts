@@ -322,6 +322,10 @@ export function createTranscript({ listAgents, roots = sessionRoots, now = Date.
   }
 
   return {
+    /** The pane → session-file map Herdr's agent.list gave (read fresh, 3 s cache); for `transcript.search`. */
+    async files(): Promise<Map<string, { agent: string | null; file: string }>> {
+      return sessions();
+    },
     async call(method: string, params: Record<string, unknown>): Promise<unknown> {
       if (method === "transcript.read") return read(params);
       if (method === "transcript.entry") return entry(params);

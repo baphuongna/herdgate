@@ -534,6 +534,7 @@ export const TESTID = {
     spaceRow: "shell-space-row",
     paneRow: "shell-pane-row",
     activityLink: "shell-activity",
+    searchLink: "shell-search",
     settingsOpen: "shell-settings-open",
     userMenu: "shell-user-menu",
     phoneBar: "shell-phone-bar",
@@ -722,6 +723,8 @@ rename: {
     error: "first-run-error",
     langSwitch: "first-run-lang-switch",
   },
+  /** learn-orca-paseo-3 ticket 05: the Search page (across every session on this machine). */
+  search: { input: "search-input", status: "search-status", row: "search-row", hit: "search-hit", line: "search-line" },
   /** Ticket 07 (herdgate teams, sketch B): tree chips, the board strip, the Thread mode, Needs you's owner decisions. */
   teams: {
     roleChip: "teams-role-chip",

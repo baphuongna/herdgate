@@ -45,6 +45,7 @@ import {
   Icon,
   MoreHorizontalIcon,
   PlusSignIcon,
+  Search01Icon,
   SettingsIcon,
 } from "@/screens/app-shell";
 import { useMachineSources } from "@/ui/explorer/useMachineSources";
@@ -724,6 +725,17 @@ export function ShellSidebarFooter({ onNavigate, showing = true }: { readonly on
         >
           <Icon icon={Activity01Icon} size={15} />
           <span className="truncate">{t("shell.activity")}</span>
+        </button>
+        <button
+          type="button"
+          data-testid={TESTID.shell.searchLink}
+          aria-current={current === "/search" ? "page" : undefined}
+          onClick={() => { afterLayerClosed(() => router.push("/search")); onNavigate?.(); }}
+          className={`hv-side-search ${phone ? "h-11" : "h-8"} ${current === "/search" ? "is-current" : ""}`}
+          aria-label={t("shell.search")}
+          title={t("shell.search")}
+        >
+          <Icon icon={Search01Icon} size={15} />
         </button>
         <button
           type="button"

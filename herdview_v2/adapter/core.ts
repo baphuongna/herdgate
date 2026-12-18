@@ -49,10 +49,18 @@ export interface CoreOptions {
   statusMs?: number;
 }
 
+import { SEARCH_METHOD } from "../src/lib/protocol/transcript-search.ts";
+
 export interface DeviceChannel {
   device: string;
   scope: Scope;
   send: (payload: AdapterPayload) => void;
+  /**
+   * Internal, set by the transport only: true when the caller is a local loopback bridge or a validated
+   * operator lease (server/bridge.ts). Never read from a payload. `transcript.search` refuses without it —
+   * a snippet never travels through the Gate, at any scope.
+   */
+  localSearch?: boolean;
 }
 
 interface DeviceState extends DeviceChannel {
@@ -357,6 +365,7 @@ export class HerdviewCore {
     } else {
       state.scope = channel.scope;
       state.send = channel.send;
+      state.localSearch = channel.localSearch === true;
       state.outbox.reattach(channel.send as (payload: AdapterPayloadLike) => void);
     }
     return state;
@@ -411,6 +420,11 @@ export class HerdviewCore {
     if (sort === "unknown") return void reply({ hv: HV, kind: "rpc.result", id: payload.id, ok: false, error: { code: "unknown_method", message: payload.method, backend: payload.backend } });
     if (sort === "write" && state.scope !== "act") return void reply({ hv: HV, kind: "rpc.result", id: payload.id, ok: false, error: { code: "act_required", message: `${payload.method} needs scope act`, backend: payload.backend } });
     if (state.scope === "read" && isRemoteTarget(payload.params)) return void reply({ hv: HV, kind: "rpc.result", id: payload.id, ok: false, error: { code: "act_required", message: `${payload.method} with a remote machine needs scope act`, backend: payload.backend } });
+    // No snippet leaves this machine through the Gate: search runs only on a local loopback bridge or a
+    // validated operator lease (`localSearch`, set by the transport, never by the device). Default deny.
+    if (payload.method === SEARCH_METHOD && state.localSearch !== true) {
+      return void reply({ hv: HV, kind: "rpc.result", id: payload.id, ok: false, error: { code: "search_local_only", message: "Search runs here, not through the gate.", backend: payload.backend } });
+    }
     const t0 = performance.now();
     let answered = false;
     try {

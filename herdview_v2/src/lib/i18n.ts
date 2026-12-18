@@ -2205,6 +2205,28 @@ const EN = {
   "quick.form.text-too-long": "Use at most 2,000 characters",
   "quick.form.unknown-agent": "Pick an agent from the list",
   "quick.form.list-full": "24 commands is the limit. Delete one to add another",
+  // learn-orca-paseo-3 ticket 05: Search across every session file on this machine.
+  "search.title": "Search",
+  "search.placeholder": "Search every session on this machine",
+  "search.empty": "Search every session on this machine. It runs here; through the gate only the operator's window reaches it.",
+  "search.searching": "Searching…",
+  "search.count": "{n} matches in {files} files",
+  "search.noMatchesYet": "No matches yet — still searching",
+  "search.noMatches": "No matches",
+  "search.truncated": "Stopped at 2 s — {n} files not opened. Narrow the words.",
+  "search.limit": "Stopped at {limit} hits — {n} files not opened. Narrow the words.",
+  "search.unopened": "{n} files not opened.",
+  "search.stillSearching": "Still searching {n} files",
+  "search.closedSession": "closed session",
+  "search.copyPath": "Copy path",
+  "search.openFile": "Open the file",
+  "search.copied": "Copied",
+  "search.tooShort": "Type at least 2 characters to search",
+  "search.remote": "Search runs on the machine — through its own herdgate",
+  "search.gateRefused": "Search runs here, not through the gate.",
+  "search.badReply": "Could not read the search answer.",
+  "shell.search": "Search",
+  "palette.search": "Search sessions",
 } as const;
 
 export type MessageKey = keyof typeof EN;
