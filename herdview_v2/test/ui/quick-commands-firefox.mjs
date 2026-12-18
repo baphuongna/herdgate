@@ -123,10 +123,37 @@ try {
     }, K.quick, TESTID.workbench.phoneKeyScroll);
     assert.equal(reach.inStrip, false, `${device}: the Quick chip is not inside the scrolling key strip`);
     assert.ok(reach.left >= 0 && reach.right <= reach.frame, `${device}: the Quick chip is in view without scrolling (${JSON.stringify(reach)})`);
-    if (device === "phone") writeFileSync(`${SHOTS}/quick-${device}-collapsed.png`, await p.screenshot());
+    if (device === "phone") {
+      // the phone's law for its bottom chrome (WorkbenchComposer): one row at rest, no taller than v1's 47 px.
+      // Measured once with the Quick chip on a line of its own: 70 px, and two rows fewer in the pane.
+      const rest = await p.eval((stripId, chipId) => {
+        const strip = document.querySelector(`[data-testid="${stripId}"]`);
+        const row = strip.parentElement.getBoundingClientRect();
+        const chrome = strip.parentElement.parentElement.getBoundingClientRect();
+        const chip = document.querySelector(`[data-testid="${chipId}"]`).getBoundingClientRect();
+        return { chromeHeight: Math.round(chrome.height * 100) / 100, chipInKeyRow: chip.top >= row.top && chip.bottom <= row.bottom, rowBottom: Math.round(row.bottom), chipBottom: Math.round(chip.bottom) };
+      }, TESTID.workbench.phoneKeyScroll, K.quick);
+      assert.equal(rest.chipInKeyRow, true, `phone: the Quick chip sits in the key row, not on a line of its own (row ends ${rest.rowBottom}px, chip ends ${rest.chipBottom}px)`);
+      assert.ok(rest.chromeHeight <= 47, `phone: at rest the bottom chrome is one row, no taller than v1's 47 px (${rest.chromeHeight}px)`);
+    }
+    if (device === "phone") {
+      await hold(600); // the chip's blur-in, for the shot
+      writeFileSync(`${SHOTS}/quick-${device}-collapsed.png`, await p.screenshot());
+    }
     if (!(await expanded())) await p.click(byTestId(K.quick));
     await p.until((names, sel) => JSON.stringify([...document.querySelectorAll(sel)].map((el) => el.textContent.trim())) === JSON.stringify(names), "the saved chips", 8000, ["tests", "status", "review", "empty"], q(K.quickChip));
     assert.equal(sent.length, 0, `${device}: nothing is sent on expanding (the proof is the first entry of what was sent)`);
+    if (device === "phone") {
+      // the chips take a line under the keys: the key row itself is whole, keyboard toggle included
+      const keyRow = await p.eval((stripId, keyboardId) => {
+        const keys = document.querySelector(`[data-testid="${stripId}"]`).getBoundingClientRect();
+        const keyboard = document.querySelector(`[data-testid="${keyboardId}"]`).getBoundingClientRect();
+        return { stays: keyboard.top >= keys.top && keyboard.bottom <= keys.bottom, keysBottom: Math.round(keys.bottom), keyboardBottom: Math.round(keyboard.bottom) };
+      }, TESTID.workbench.phoneKeyScroll, TESTID.workbench.phoneKeyboard);
+      assert.equal(keyRow.stays, true, `phone: with the chips open, the keyboard toggle stays in the key row (keys end ${keyRow.keysBottom}px, keyboard ends ${keyRow.keyboardBottom}px)`);
+    }
+    // the chips' blur-in, and the pane's fit to the row they take on the phone, for the shot
+    await hold(700);
     writeFileSync(`${SHOTS}/quick-${device}-expanded.png`, await p.screenshot());
 
     // (b) a shell command with Enter

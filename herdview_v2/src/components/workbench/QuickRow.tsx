@@ -36,21 +36,23 @@ export function QuickRow({ host, disabled, busy, onRun, onEdit }: QuickRowProps)
   const commands = useMemo(() => quickCommandsFromRaw(raw, host.id), [raw, host.id]);
   const names = quickRowNames(commands);
   const waiting = disabled || busy;
-  return (
-    <div data-testid={TESTID.keybar.quickRow} className="flex flex-wrap gap-1 min-w-0 items-center">
-      <Button
-        variant="secondary"
-        size="sm"
-        data-testid={TESTID.keybar.quick}
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-      >
-        {t("quick.title")} <span aria-hidden="true">{open ? "▾" : "▸"}</span>
-      </Button>
-      {open && commands.length === 0 && (
+  const toggle = (
+    <Button
+      variant="secondary"
+      size="sm"
+      data-testid={TESTID.keybar.quick}
+      aria-expanded={open}
+      onClick={() => setOpen(!open)}
+    >
+      {t("quick.title")} <span aria-hidden="true">{open ? "▾" : "▸"}</span>
+    </Button>
+  );
+  const chips = open ? (
+    <>
+      {commands.length === 0 && (
         <span className="text-(length:--aui-text-12) text-(--aui-muted)">{t("quick.empty")}</span>
       )}
-      {open && commands.map((command, index) => (
+      {commands.map((command, index) => (
         <Button
           key={command.id}
           variant="secondary"
@@ -63,11 +65,27 @@ export function QuickRow({ host, disabled, busy, onRun, onEdit }: QuickRowProps)
           {names[index]}
         </Button>
       ))}
-      {open && (
-        <Button variant="ghost" size="sm" data-testid={TESTID.keybar.quickEdit} disabled={busy} onClick={onEdit}>
-          {t("quick.editChip")}
-        </Button>
-      )}
+      <Button variant="ghost" size="sm" data-testid={TESTID.keybar.quickEdit} disabled={busy} onClick={onEdit}>
+        {t("quick.editChip")}
+      </Button>
+    </>
+  ) : null;
+  // The phone's bottom chrome is one row at rest (WorkbenchComposer's own law, no taller than v1's 47 px): there
+  // the toggle stands in the key row, and the chips, only while open, take a line under the keys. This element
+  // itself is no box (`contents`), so the key row lays its children out. The desktop has the room for one line.
+  if (chrome.phone) {
+    return (
+      <div data-testid={TESTID.keybar.quickRow} className="contents">
+        {toggle}
+        {/* last in the row's order, so the keyboard toggle after it in the DOM stays on the line of the keys */}
+        {chips && <div className="order-last flex basis-full flex-wrap gap-1 pt-1 min-w-0 items-center">{chips}</div>}
+      </div>
+    );
+  }
+  return (
+    <div data-testid={TESTID.keybar.quickRow} className="flex flex-wrap gap-1 min-w-0 items-center">
+      {toggle}
+      {chips}
     </div>
   );
 }

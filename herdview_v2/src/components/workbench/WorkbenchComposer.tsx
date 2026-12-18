@@ -419,7 +419,8 @@ export function WorkbenchComposer({
           </div>
         )}
 
-        <div className="flex items-center gap-0.5 px-1.5 shadow-[inset_0_1px_0_var(--aui-border)]">
+        {/* wraps only while the Quick chips are open: they take a line under the keys then (QuickRow) */}
+        <div className="flex flex-wrap gap-x-0.5 gap-y-1 px-1.5 items-center shadow-[inset_0_1px_0_var(--aui-border)]">
           <PhoneKeyScroll count={keyBarKeys.length}>
             {showKeyBar && (
               <>
@@ -447,6 +448,12 @@ export function WorkbenchComposer({
               ))}
             </div>
           </PhoneKeyScroll>
+          {/* beside the keyboard toggle, outside the scrolling strip: always in reach, and the row stays the one
+              compact row this layout promises. Measured once, with the chip on a separate line below the keys:
+              the bottom chrome was 70 px where v1 has 47, and the pane lost two rows. */}
+          {showKeyBar && (
+            <QuickRow host={session} disabled={disabled} busy={quick.busy} onRun={(command) => { quick.run(command); }} onEdit={quickSheet.show} />
+          )}
           <button
             type="button"
             data-testid={TESTID.workbench.phoneKeyboard}
@@ -463,12 +470,6 @@ export function WorkbenchComposer({
             <Icon icon={KeyboardIcon} size={16} />
           </button>
         </div>
-        {/* measured: inside the scrolling strip the Quick chip sat past the keys, off a 390px screen; its own line is always in reach */}
-        {showKeyBar && (
-          <div className="px-1.5">
-            <QuickRow host={session} disabled={disabled} busy={quick.busy} onRun={(command) => { quick.run(command); }} onEdit={quickSheet.show} />
-          </div>
-        )}
 
         <QuickNotice busy={quick.busy} error={quick.error} onStop={quick.cancel} onClear={quick.clear} />
         {quickSheet.open && <QuickEditSheet host={session} onClose={quickSheet.hide} />}
