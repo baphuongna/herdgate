@@ -53,6 +53,9 @@ const q = (id) => `[data-testid="${id}"]`;
 const sent = [];
 const tabs = [];
 const starts = [];
+// step (e) holds the answer to one prompt: it has left, and is not yet answered
+let promptGate = null;
+let promptOnItsWay = () => {};
 const app = await startApp({
   fixture: "fake",
   seed: (hc) => { hc.rpcHandler = (m) => (m === "terminal.list" ? { machines: [], terminals: [] } : null); },
@@ -66,6 +69,7 @@ const app = await startApp({
       if (method === "terminal.list") return { terminals: [] };
       if (method === "tab.create") { tabs.push(params); herdr.opened.push(`w1:p${herdr.opened.length + 2}`); return { root_pane: { pane_id: lastOpened() } }; }
       if (method === "agent.start") { starts.push(params); return { ok: true }; }
+      if (method === "agent.prompt" && promptGate) { promptOnItsWay(); return promptGate.then(() => { sent.push({ method, params }); return { ok: true }; }); }
       if (method === "pane.send_input" || method === "agent.prompt" || method === "pane.send_keys") { sent.push({ method, params }); return { ok: true }; }
       return null;
     };
@@ -167,11 +171,38 @@ try {
     // the prompt went, so nothing is left to say: the reason of the run this one replaced went with it
     await p.until((sel) => !document.querySelector(sel), "no reason after a run that went", 8000, q(K.quickAlert));
 
+    // (e) a Stop that lands while the prompt is on its way out: it cannot call the prompt back, the run ends with
+    // nothing to say, and the focus the Stop chip had is not kept for a reason that comes later from another row.
+    // The fake holds its answer to this one prompt, so Stop lands after the prompt left.
+    let answerPrompt = () => {};
+    promptGate = new Promise((resolve) => { answerPrompt = resolve; });
+    // told by the fake once the prompt has reached it
+    let promptHasLeft = false;
+    promptOnItsWay = () => { promptHasLeft = true; };
+    await tap("review");
+    await waitFor(() => promptHasLeft, "the prompt on its way out");
+    await p.until((sel) => !!document.querySelector(sel), "the Stop chip while the prompt is on its way out", 8000, q(K.quickStop));
+    await p.eval((sel) => document.querySelector(sel).focus(), q(K.quickStop));
+    await p.key("\uE006");
+    answerPrompt();
+    promptGate = null;
+    promptOnItsWay = () => {};
+    await p.until((sel) => !document.querySelector(sel), "the run ended", 8000, q(K.quickStop));
+    assert.equal(await p.eval((sel) => !!document.querySelector(sel), q(K.quickAlert)), false, `${device}: a Stop on a prompt that had left has nothing to say`);
+    assert.deepEqual(sent[3], { method: "agent.prompt", params: { target: "w1:p4", text: "summarize the change" } }, `${device}: the prompt that had left went once`);
+    // the focus is elsewhere when a reason comes from another row: it stays there
+    await p.eval((sel) => document.querySelector(sel).focus(), q(K.quick));
+    await tap("empty");
+    await p.until((sel) => !!document.querySelector(sel), "the reason from another row", 8000, q(K.quickAlert));
+    assert.equal(await p.eval((sel) => document.activeElement?.matches(sel) ?? false, q(K.quick)), true, `${device}: a later reason does not take the focus the Stop chip had (on ${JSON.stringify(await p.eval(() => document.activeElement?.textContent?.trim().slice(0, 40)))})`);
+    await p.click(byTestId(K.quickDismiss));
+    await p.until((sel) => !document.querySelector(sel), "the reason dismissed", 8000, q(K.quickAlert));
+
     // (f) a row that may not run says why, under the key bar, until dismissed
     await tap("empty");
     await p.until((sel) => document.querySelector(sel)?.textContent.includes("Nothing was sent: the command is empty"), "the reason", 8000, q(K.quickAlert));
-    // this further tap was handled after the prompt: the prompt went once, not twice
-    assert.equal(sent.length, 3, `${device}: the prompt goes once`);
+    // this further tap was handled after the prompts: each went once, not twice
+    assert.equal(sent.length, 4, `${device}: the prompts go once`);
     if (device === "phone") {
       await p.click(byTestId(K.quick)); // collapse the chips
       await p.until((sel) => !document.querySelector(sel), "the chips collapsed", 8000, q(K.quickChip));

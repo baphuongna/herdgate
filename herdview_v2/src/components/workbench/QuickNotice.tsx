@@ -24,8 +24,11 @@ export function QuickNotice({ busy, error, onStop, onClear }: QuickNoticeProps) 
   const reason = useRef<HTMLParagraphElement>(null);
   const focusReason = useRef(false);
   useEffect(() => {
-    if (!focusReason.current || !reason.current) return;
+    // Read and dropped on every change: a run that ends with nothing to say (a Stop on a prompt that had already
+    // left) owes its focus to no later reason.
+    const owed = focusReason.current;
     focusReason.current = false;
+    if (!owed || !reason.current) return;
     reason.current.focus();
   }, [busy, error]);
   if (!busy && !error) return null;
