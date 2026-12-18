@@ -195,7 +195,8 @@ const kindOf = (a) => {
   if (AGENT_IDS.includes(key)) return key;
   const name = (a?.app ?? "").toLowerCase();
   if (key === "antigravity" || /\b(agy|antigravity)\b/.test(name)) return "agy";
-  return AGENT_IDS.find((id) => id !== "agy" && name.includes(id)) ?? null;
+  if (/\bpi\b/.test(name)) return "pi"; // a word of its own: letters inside "copilot" are not it
+  return AGENT_IDS.find((id) => id !== "agy" && id !== "pi" && name.includes(id)) ?? null;
 };
 // A limit's window: Copilot's month (its view has `month`), else a week.
 const windowOf = (w) => (w?.month ? w.end - (w.windowStart ?? w.start) : WEEK_MS);

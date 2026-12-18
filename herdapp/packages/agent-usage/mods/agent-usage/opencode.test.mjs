@@ -702,7 +702,8 @@ test('the dialog identifies live OpenCode agents and Settings describes their us
   const { kindOf } = functionsFrom(main, { ...host, View: class {} }, ['kindOf']);
   assert.equal(kindOf({ program: { key: 'opencode' }, app: 'claude' }), 'opencode');
   assert.equal(kindOf({ app: 'opencode' }), 'opencode');
-  for (const app of ['pi', 'cursor']) assert.equal(kindOf({ app }), null);
+  assert.equal(kindOf({ app: 'cursor' }), null);
+  assert.equal(kindOf({ app: 'pi' }), 'pi'); // an agent of its own now, with sessions under ~/.pi
   assert.equal(kindOf({ program: { key: 'agent' }, app: 'claude-code' }), 'claude');
 
   const settingsRows = new Map();

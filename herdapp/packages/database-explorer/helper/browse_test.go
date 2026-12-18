@@ -13,9 +13,11 @@ import (
 
 func TestTablesQueryBindsFilter(t *testing.T) {
 	const filter = "x' OR 1=1 --"
-	for engine, mark := range map[string]string{"sqlite": "?", "mysql": "?", "mariadb": "?", "postgres": "$1"} {
+	tails := map[string]string{"sqlite": " ORDER BY 1,2 LIMIT 101 OFFSET 200", "mysql": " ORDER BY 1,2 LIMIT 101 OFFSET 200", "mariadb": " ORDER BY 1,2 LIMIT 101 OFFSET 200",
+		"postgres": " ORDER BY 1,2 LIMIT 101 OFFSET 200", "oracle": " ORDER BY 1,2 OFFSET 200 ROWS FETCH NEXT 101 ROWS ONLY"}
+	for engine, mark := range map[string]string{"sqlite": "?", "mysql": "?", "mariadb": "?", "postgres": "$1", "oracle": ":1"} {
 		s, args := tablesQuery(engine, filter, 2)
-		if strings.Contains(s, "1=1") || !strings.Contains(s, "LIKE LOWER("+mark+") ESCAPE '!'") || !strings.HasSuffix(s, "LIMIT 101 OFFSET 200") {
+		if strings.Contains(s, "1=1") || !strings.Contains(s, "LIKE LOWER("+mark+") ESCAPE '!'") || !strings.HasSuffix(s, tails[engine]) {
 			t.Fatalf("%s: %s", engine, s)
 		}
 		if len(args) != 1 || args[0] != "%"+filter+"%" {
@@ -30,6 +32,53 @@ func TestTablesQueryBindsFilter(t *testing.T) {
 	}
 	if s, _ := tablesQuery("postgres", "a", 0); !strings.Contains(s, "table_schema || '.' || table_name") {
 		t.Fatalf("postgres matches schema.table: %s", s)
+	}
+	// The session's own schema, its tables and views, paged as Oracle pages.
+	if s, args := tablesQuery("oracle", "a", 0); len(args) != 1 || !strings.Contains(s, "all_tables WHERE owner=SYS_CONTEXT('USERENV','CURRENT_SCHEMA')") ||
+		!strings.Contains(s, "UNION ALL SELECT owner,view_name,'VIEW' FROM all_views") || !strings.HasSuffix(s, "FETCH NEXT 101 ROWS ONLY") {
+		t.Fatal("oracle tables:", s, args)
+	}
+}
+
+// Oracle, which no test server here runs: the statements the helper would send, each with
+// its owner and table as bound values, and a write's preview paged as Oracle pages.
+func TestOracleStatements(t *testing.T) {
+	for action, wants := range map[string][]string{
+		"structure": {"FROM all_tab_columns WHERE owner=:1 AND table_name=:2", "THEN 'YES' ELSE 'NO' END,data_default"},
+		"indexes":   {"FROM all_indexes", "all_ind_columns", "ic.column_position"},
+		"relations": {"constraint_type='R'", "c.r_constraint_name", "rc.position=cc.position"},
+	} {
+		s := oracleCatalog(action)
+		for _, want := range wants {
+			if !strings.Contains(s, want) || strings.Contains(s, ";") {
+				t.Fatalf("%s lacks %q: %s", action, want, s)
+			}
+		}
+	}
+	c := Connection{Engine: "oracle", Database: "XEPDB1", User: "scott", Port: 1521}
+	if r, err := classify(Request{Conn: c, SQL: "DELETE FROM SAMPLE_BOOKS WHERE ID = 1"}); err != nil || r.Preview != "SELECT * FROM SAMPLE_BOOKS WHERE ID = 1 OFFSET 0 ROWS FETCH FIRST 100 ROWS ONLY" {
+		t.Fatal("oracle preview:", r.Preview, err)
+	}
+	if r, err := classify(Request{Conn: c, SQL: "DROP TABLE sample_books"}); err != nil || r.Target != "sample_books" || r.Write != "DROP" {
+		t.Fatal("oracle drop:", r.Target, r.Write, err)
+	}
+	if r, err := classify(Request{Conn: c, SQL: "SELECT * FROM sample_books FOR UPDATE"}); err == nil || r.Write != "" {
+		t.Fatal("a locking read passes:", r.Write)
+	}
+	db, err := c.open(false)
+	if err != nil || db == nil {
+		t.Fatal("oracle open:", err)
+	}
+	db.Close()
+	// A page's order: a table without a key by its orderable columns, each by its position.
+	for want, got := range map[string]string{
+		" ORDER BY 1,3":           oraOrder(0, nil, []string{"NUMBER", "OCICLOBLOCATOR", "VARCHAR"}),
+		" ORDER BY 2 DESC,\"ID\"": oraOrder(-2, []string{"ID"}, nil),
+		"":                        oraOrder(0, nil, []string{"OCIBLOBLOCATOR", "LONG"}),
+	} {
+		if got != want {
+			t.Fatalf("%q != %q", got, want)
+		}
 	}
 }
 

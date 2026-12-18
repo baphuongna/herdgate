@@ -21,7 +21,7 @@ On Windows, if you selected a WSL distribution for **This computer**, install No
 | GitHub Copilot CLI | Session files and credits or premium requests | Cached monthly quota or Free balances. An [online check](#online-quota-checks) is optional. |
 | Antigravity CLI | Local planner replies, without prices | Weekly and five-hour limits require an [online check](#online-quota-checks). |
 | OpenCode | Database records and reported costs ([SQLite required](#where-the-figures-come-from)) | No built-in quota source. |
-| Pi | No session import | The [optional extension](#set-up-pi) saves Claude or Codex limits included in replies. |
+| Pi | Session transcripts and reported costs | No built-in quota source. The [optional extension](#set-up-pi) saves Claude or Codex limits included in replies. |
 
 Using another app? It can [write a local quota file](#add-a-local-quota-source) without a separate monitoring service. Agent Usage reads these files on this computer only.
 
@@ -103,7 +103,7 @@ For Pi running on this computer, open **Subscriptions → Set up Pi**. The first
 
 **Using ChatGPT through Pi?** The extension accepts both `openai` and `openai-codex`. Some replies contain no quota headers or events. If the Codex windows are missing or look old, sign in to Codex CLI with the same ChatGPT subscription, then turn on **Subscriptions → Codex → Check online**. Press `r` in Agent Usage and look for **Codex CLI** under **Additional sources**. You can [link it](#link-two-readings) to Codex after confirming the accounts match. The [online check](#online-quota-checks) works without a Codex conversation or a Pi extension.
 
-The extension only observes quota fields already present in responses. It makes no requests, saves no credentials and needs no Claude Code statusline. Availability depends on the provider and transport. A normal API key may supply no subscription reading. This integration does not import Pi sessions, tokens or costs.
+The extension only observes quota fields already present in responses. It makes no requests, saves no credentials and needs no Claude Code statusline. Availability depends on the provider and transport. A normal API key may supply no subscription reading. The extension itself imports nothing: Agent Usage reads Pi's sessions, tokens and costs from [Pi's session files](#where-the-figures-come-from) on this computer.
 
 ### Online quota checks
 
@@ -174,13 +174,13 @@ Agent Usage skips full session, project, cost and devcontainer scans on all mach
 
 #### Agents and devcontainers
 
-Under **Agents**, choose which apps Agent Usage reads on this computer and connected machines. All five agents are on by default. Turning off an agent skips its files and online checks and preserves its history. Imported subscriptions still work. The dashboard refreshes immediately. The sidebar also checks again when you change an agent with a quota.
+Under **Agents**, choose which apps Agent Usage reads on this computer and connected machines. All six agents are on by default. Turning off an agent skips its files and online checks and preserves its history. Imported subscriptions still work. The dashboard refreshes immediately. The sidebar also checks again when you change an agent with a quota.
 
 **Collect devcontainer usage** is on by default for Claude Code and Codex. If you only run agents on the host, turn it off to skip Docker on every machine at the next refresh. Turning it back on restores saved container usage. A Docker warning’s **Open settings** link takes you straight to this switch.
 
 ### Models
 
-The **Other models** list includes third-party models found through Claude Code or Codex, plus models with rules or prices. **Show all** includes the rest. Leave a model on **Auto** to use [automatic classification](#how-automatic-model-classification-works), or choose **Other**, **Claude** or **Codex** to correct its classification. OpenCode and Antigravity stay in their own groups. Copilot calls on your own key count as Other without a custom price.
+The **Other models** list includes third-party models found through Claude Code or Codex, plus models with rules or prices. **Show all** includes the rest. Leave a model on **Auto** to use [automatic classification](#how-automatic-model-classification-works), or choose **Other**, **Claude** or **Codex** to correct its classification. OpenCode, Antigravity and Pi stay in their own groups. Copilot calls on your own key count as Other without a custom price.
 
 Choose **Set price…** beside an unpriced third-party model on the dashboard, or **Price…** in **Models**. Enter input and output prices in USD per million tokens. If you leave cached input blank, it uses the input price. Press Enter or **Save**. Switching to another price keeps your unfinished entries under **Resume draft** until you close Settings. **Cancel** discards the current draft. Estimates are marked ≈. A saved price applies only while a model counts as Other.
 
@@ -244,12 +244,13 @@ The default `keys.json` binds `cmd-shift-u` to `mod.open:agent-usage` in `global
 
 By default the collector reads files on each machine. Only [online quota checks](#online-quota-checks) ask an enabled CLI to contact its provider.
 
-Tokens include input, output, cache writes and cache reads. Claude Code and OpenCode report costs. Agent Usage estimates Codex costs from its price table and other model costs from your [custom prices](#models). The ≈ symbol marks an estimate. Copilot charges appear in [credits or requests](#copilot-quota-and-charges).
+Tokens include input, output, cache writes and cache reads. Claude Code, OpenCode and Pi report costs. Agent Usage estimates Codex costs from its price table and other model costs from your [custom prices](#models). The ≈ symbol marks an estimate. Copilot charges appear in [credits or requests](#copilot-quota-and-charges).
 
 - **Claude Code and Codex.** The [collector](../packages/agent-usage/mods/agent-usage/collect.mjs) reads Claude Code transcripts and cost records in `~/.claude/projects` and Codex sessions in `~/.codex/sessions`. It uses ripgrep when available.
 - **GitHub Copilot CLI.** The collector reads `~/.copilot/session-state/<session>/events.jsonl` or the corresponding folder under `COPILOT_HOME`. [Quota and charge details](#copilot-quota-and-charges) explain why project usage can differ from the account balance.
 - **Antigravity CLI.** The collector reads planner responses in `~/.gemini/antigravity-cli/brain/<id>/.system_generated/logs/transcript.jsonl`, once per step. Session titles, projects and subagent details come from `conversation_summaries.db` when available. The project can also come from `history.jsonl`. Agy models stay in their own group, with no price.
 - **OpenCode.** The collector reads `~/.local/share/opencode/opencode.db` read-only through Node’s built-in `node:sqlite`, or the `sqlite3` command when Node lacks read-only SQLite support. It honors `XDG_DATA_HOME` and `OPENCODE_DB`. If the database is locked or unreadable, or neither SQLite reader is available, Agent Usage skips the OpenCode scan and still collects the other agents. OpenCode 2 assistant replies and compaction usage count toward tokens and reported dollars. Older databases and sessions awaiting migration are supported. A zero or missing cost shows as “no price”. OpenCode has no quota reading of its own. If you use a Claude or ChatGPT subscription through OpenCode, those calls consume the subscription’s quota. The built-in quota breakdown can only attribute that usage to projects recorded by Claude Code or Codex.
+- **Pi.** The collector reads the session files of `~/.pi/agent/sessions/<folder>/*.jsonl` on this machine: an assistant reply's usage, and the usage that a compaction, a branch summary or a `usage` entry carries. A reply's tokens are as Pi wrote them, with the reasoning tokens inside the output and the cache apart from the input. A session's folder is its header's and its name a `session_info` entry's. A copy of a session file beside it (`.bak-<date>.jsonl`) is not read. Pi's own figure for a reply's cost is shown when it is above zero; on a plan it is 0 and the reply shows “no price”. Pi has no quota reading of its own.
 - **Codex session limits.** The collector skips copies of a parent session’s readings in subagents and model-specific limits such as Spark. A drop of at least three percentage points within the same window needs a second low reading at least ten minutes later to confirm a reset.
 - **Claude limits.** The built-in reader uses [the statusline cache](#set-up-claude-code) at `~/.claude/statusline/.usage-cache.json`. An idle session can write an older reading over a newer one. A custom statusline that tracks the last reading per session (`week.seen`) can report a reset immediately. Otherwise the reader waits for a second low reading at least ten minutes later, with no intervening higher reading.
 - **Plugin evals.** Each `claude plugin eval` session has its own config folder. Agent Usage reads results from `evals/results` or the folder the plugin manifest specifies. It counts costs under the plugin’s project. Tokens require a retained trace (`--keep-temp`) and stay in history once read. Look under **Machines → Plugin evals**. Results written elsewhere with `--output-dir` are outside the scan.

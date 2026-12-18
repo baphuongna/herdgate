@@ -11,6 +11,7 @@ import {
   inspect,
   numeric,
   panelPath,
+  PORTS,
   rangeText,
   secretOf,
   selection,
@@ -156,11 +157,12 @@ test("numbers are told from text by the type each engine names", () => {
     ...["INTEGER", "INT", "REAL", "decimal(8,2)", "DOUBLE PRECISION", "UNSIGNED BIG INT", "tinyint(1)"],
     ...["INT2", "INT4", "INT8", "FLOAT4", "FLOAT8", "NUMERIC", "MONEY", "OID"],
     ...["TINYINT", "UNSIGNED INT", "UNSIGNED BIGINT", "MEDIUMINT", "DECIMAL", "DOUBLE", "FLOAT", "YEAR"],
+    ...["NUMBER", "BFLOAT", "BDOUBLE"], // Oracle, as its driver names them
   ];
   for (const type of numbers) assert.equal(numeric(type), true, type);
   const other = [
     ...["", null, undefined, "TEXT", "VARCHAR(20)", "BLOB", "DATETIME", "BOOLEAN", "BOOL", "BIT", "JSON"],
-    ...["_INT4", "INT4RANGE", "INTERVAL", "POINT", "TIMESTAMPTZ", "UUID", "ENUM", "PRINT", "DECIMALS"],
+    ...["_INT4", "INT4RANGE", "INTERVAL", "POINT", "TIMESTAMPTZ", "UUID", "ENUM", "PRINT", "DECIMALS", "VARCHAR", "TIMESTAMPDTY"],
   ];
   for (const type of other) assert.equal(numeric(type), false, String(type));
 });
@@ -302,7 +304,7 @@ test("a connection keeps only its own fields, and never a password", () => {
     null,
     "mysql",
     [],
-    { ...server, Engine: "oracle" },
+    { ...server, Engine: "oracles" },
     { ...server, Port: "3306" },
     { ...server, Port: 70000 },
     { ...server, Database: "" },
@@ -454,6 +456,11 @@ test("a connection reads as its database, its engine by name and its port or fil
   assert.equal(compose.full, "PostgreSQL · no database yet · 127.0.0.1:5400 · api-db-1");
   // Never a password or a keyring entry's name.
   assert.ok(!saved.full.includes("s-1"));
+  // Oracle: the database is the service name, kept as any server's connection is.
+  const oracle = { Engine: "oracle", Source: "Host", Port: 1521, Database: "XEPDB1", User: "scott", Secret: "s-2" };
+  assert.equal(describe(oracle).full, "Oracle · XEPDB1 · 127.0.0.1:1521 · user scott");
+  assert.deepEqual(sessionOf([{ Conn: oracle, title: "Query 1", SQL: "SELECT 1" }], 0, 1, []).tabs[0].Conn, oracle);
+  assert.deepEqual(PORTS, { mysql: "3306", mariadb: "3306", postgres: "5432", oracle: "1521" });
 });
 
 test("the panel marks the table the pane of the Herdr tab looked at shows, on that connection", () => {

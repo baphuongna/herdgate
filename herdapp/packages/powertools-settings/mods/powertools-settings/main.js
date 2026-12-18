@@ -239,15 +239,14 @@ export default class PowerToolsSettings extends View {
   findUsage(cx) {
     const present = (file, mod = "agent-usage") => readTextFile(`${appHome()}/mods/${mod}/${file}`).then(text => text != null, () => false);
     cx.spawn(async cx => {
-      const [installed, claude, pi, spotify, stats, spaces, simple, forecast, database, list] = await Promise.all([
+      const [installed, claude, pi, stats, spaces, simple, forecast, database, list] = await Promise.all([
         present("mod.json"), present("claude-statusline.mjs"), present("pi-quotas.js"),
-        present("mod.json", "spotify-mini"), present("mod.json", "machine-stats"), present("mod.json", "spaces-sidebar"), present("compact.js"),
+        present("mod.json", "machine-stats"), present("mod.json", "spaces-sidebar"), present("compact.js"),
         present("forecast-schedule.js"), present("mod.json", "database-explorer"), present("mod.json", "mark-agents-unread"),
       ]);
       // Agent tasks are drawn by the agents list, or by the spaces sidebar under its spaces.
       this.available = {
         agent_usage: installed,
-        spotify_mini: spotify,
         machine_stats: stats,
         container_discovery: spaces,
         database_explorer: database,
@@ -268,11 +267,9 @@ export default class PowerToolsSettings extends View {
   features(t) {
     const prefs = featurePrefs();
     const feature = (key, title, detail) => {
-      const supported = key !== "spotify_mini" || this.platform === "macos";
       const available = this.available?.[key];
-      if (!supported || !available) {
-        const why = !supported ? "Requires macOS" : available == null ? "Checking…" : "Not installed";
-        return row(t, title, detail, div().text_size(12).text_color(t.dim).child(why));
+      if (!available) {
+        return row(t, title, detail, div().text_size(12).text_color(t.dim).child(available == null ? "Checking…" : "Not installed"));
       }
       const on = prefs[key] !== false;
       return row(t, title, detail, toggle(t, "feature-" + key, title, on, () => this.setFeature(key, !on)));
@@ -291,9 +288,7 @@ export default class PowerToolsSettings extends View {
         feature("container_discovery", "Docker and DDEV in Spaces", "Find and control containers. Agent Usage has its own devcontainer setting."),
         feature("agent_tasks", "Agent tasks", "Show each agent's task list under it, in the agents list or under its space, read from its session log."),
       ])))
-      .child(v_flex().w_full().child(heading(t, "Status bar")).child(card(t, [
-        feature("spotify_mini", "Spotify Mini", "Show playback controls and enable the player and its shortcuts."),
-      ])).child(caption(t, "Turning a feature off stops its background work across layouts. Commands already running can finish.")));
+      .child(caption(t, "Turning a feature off stops its background work across layouts. Commands already running can finish."));
   }
 
   // The tab bar's toolbar: names beside its buttons, or icons only (tabs-names reads the key on its next draw).

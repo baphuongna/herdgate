@@ -44,7 +44,7 @@ Settled:
 - 13. Notes: the script bridge moved to `crates/herdr-shell`; add `api/released` to step 5; powertools-settings note on layout options — made
 - 15. settings.json: Herdr rewrote the tracked file (number format, `layouts.main`) — commit it or not, owner's decision — no change needed: it holds only display preferences and layout options, nothing private
 - Also found while retaking the pictures, made: the status-row items' top lines removed; the status bar's labels truncate; the Quick Actions dialog fits its content; tasks started from `render()` wait `cx.sleep(0)` instead of `await null` in every mod (a continuation could run as another mod, whose reload released the editor's text); the sidebar's "Search or run" field removed (owner's choice); the color dot made 12 px (owner's choice)
-- Also taken from sheet-side and sheet-tabs at the owner's request, made: the space menu's Color picker, the branch tooltip, `spaceLocations()`, the instant pin (`hc label`), `formatShortcut` in file-editor, file-explorer and spotify-mini (`shortcut.js` family), `under()` in go-to-file and project-search; and drag feedback in tabs-names (Herdr's sheet-tabs has none)
+- Also taken from sheet-side and sheet-tabs at the owner's request, made: the space menu's Color picker, the branch tooltip, `spaceLocations()`, the instant pin (`hc label`), `formatShortcut` in file-editor, file-explorer, pane-menu and the sidebars (`shortcut.js` family), `under()` in go-to-file and project-search; and drag feedback in tabs-names (Herdr's sheet-tabs has none)
 
 ## 2026-12-02: 0.1.18 → 0.1.18, core 0.1.22 → 0.1.23
 

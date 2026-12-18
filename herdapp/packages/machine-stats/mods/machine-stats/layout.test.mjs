@@ -7,7 +7,7 @@ const layout = JSON.parse(readFileSync(new URL("../../../../layouts/herdr-powert
 
 test("the Power Tools layout loads without this package", () => {
   // Herdr asks for the mod of every block unless the block is hidden in the file or the `set`
-  // of some option hides it or a node above it (Spotify Mini's notes, issue #19).
+  // of some option hides it or a node above it (issue #19).
   const hideable = new Set(Object.values(layout.options ?? {}).flatMap(option => Object.values(option.set ?? {}))
     .flatMap(patches => Object.entries(patches)).filter(([, patch]) => patch.hidden === true).map(([id]) => id));
   const required = [], blocks = [];

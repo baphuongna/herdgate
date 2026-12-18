@@ -229,7 +229,7 @@ def main():
     mode.add_argument("--watch", action="store_true", help="sync when the sources change")
     mode.add_argument("--check", action="store_true", help="change nothing; fail if a copy differs from the checkout")
     parser.add_argument("--skip", action="append", default=[], metavar="MOD",
-                        help="leave this mod out (spotify-mini, which works on macOS only); repeatable")
+                        help="leave this mod out; repeatable")
     args = parser.parse_args()
     # rsync where there is one; else the same mirror in Python (Windows has no rsync).
     rsync = shutil.which("rsync")

@@ -45,6 +45,8 @@ test("Collection toggles local and remote scans with the existing keys, independ
   collectionSettings({});
   const { detail, control } = h.rows.get("OpenCode");
   assert.equal(detail, "~/.local/share/opencode. Usage only, no limit.");
+  assert.equal(h.rows.get("Pi").detail, "~/.pi/agent/sessions. Usage only, no limit."); // usage only, as OpenCode
+  assert.equal(h.rows.get("Pi").control.on, true);
   assert.equal(control.on, true);
   assert.equal(h.rows.get("Collect devcontainer usage").control.on, false);
   h.rows.get("Collect devcontainer usage").control.click();

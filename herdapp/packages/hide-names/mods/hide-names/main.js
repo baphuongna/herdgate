@@ -6,7 +6,7 @@
 
 import { View, div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { props, notify, layoutOptions, spaces, agents, theme, run, window, keys, shared, setShared, nextCommand, exec, checking } from "herdr";
+import { props, notify, spaces, agents, theme, run, window, keys, shared, setShared, nextCommand, exec, checking } from "herdr";
 import { importFeatures, followBlocks } from "./feature-blocks.js";
 import * as alias from "./alias.js";
 
@@ -100,20 +100,7 @@ export default class WorkspaceStatus extends View {
     return key ? `${key}  commands` : "commands";
   }
 
-  // names: this part of the status row stays visible when Spotify Mini is hidden.
-  // Remember each switch-off even if it happens entirely within a Spotify command.
-  noteSpotifySwitch() {
-    const on = (shared("powertools.features") ?? layoutOptions()).spotify_mini !== false;
-    const turnedOff = this.spotifyOn === true && on === false;
-    this.spotifyOn = on;
-    if (turnedOff) {
-      const key = "spotify-mini.generation";
-      setShared(key, (Number(shared(key)) || 0) + 1);
-    }
-  }
-
   render(cx) {
-    this.noteSpotifySwitch();
     if (this.manageFeatures) followBlocks(this, cx);
     const t = theme();
     const space = spaces().find(s => s.active);

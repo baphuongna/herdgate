@@ -85,8 +85,10 @@ export function connection(base, [Database, User, port, password], mint) {
   return { ...base, Database, User, Port, Secret: password ? mint() : base.Secret || "" };
 }
 
-// The engines as they are called. The values stay sqlite, mysql, mariadb and postgres.
-export const ENGINE = { sqlite: "SQLite", mysql: "MySQL", mariadb: "MariaDB", postgres: "PostgreSQL" };
+// The engines as they are called. The values stay sqlite, mysql, mariadb, postgres and oracle.
+export const ENGINE = { sqlite: "SQLite", mysql: "MySQL", mariadb: "MariaDB", postgres: "PostgreSQL", oracle: "Oracle" };
+// The port each server engine answers on by default, on this computer.
+export const PORTS = { mysql: "3306", mariadb: "3306", postgres: "5432", oracle: "1521" };
 
 // How a connection reads: `name` is what it is called in a list (the database, a SQLite
 // file's name, or where a service without a database yet came from), `engine` its engine as
@@ -129,7 +131,7 @@ export function selection(editor) {
 // Whether a database type holds numbers, as a driver names it (INT4, UNSIGNED BIGINT) or as
 // a SQLite table declares it (decimal(8,2)). Arrays, ranges, bits and booleans do not.
 const NUMBERS =
-  /\b(?:INT|INTEGER|TINYINT|SMALLINT|MEDIUMINT|BIGINT|INT2|INT4|INT8|SERIAL|SMALLSERIAL|BIGSERIAL|FLOAT|FLOAT4|FLOAT8|DOUBLE|REAL|DEC|DECIMAL|NUMERIC|NUMBER|MONEY|YEAR|OID)\b/i;
+  /\b(?:INT|INTEGER|TINYINT|SMALLINT|MEDIUMINT|BIGINT|INT2|INT4|INT8|SERIAL|SMALLSERIAL|BIGSERIAL|FLOAT|FLOAT4|FLOAT8|DOUBLE|REAL|DEC|DECIMAL|NUMERIC|NUMBER|MONEY|YEAR|OID|BFLOAT|BDOUBLE)\b/i;
 export function numeric(type) {
   return NUMBERS.test(type || "");
 }
@@ -300,7 +302,7 @@ export const SESSION = {
   filter: 1024,
   name: 512,
 };
-const ENGINES = ["sqlite", "mysql", "mariadb", "postgres"];
+const ENGINES = ["sqlite", "mysql", "mariadb", "postgres", "oracle"];
 const MODES = ["data", "structure", "indexes", "relations"];
 const TEXTS = { Engine: 16, Database: 1024, Source: 256, User: 256, Secret: 256 };
 

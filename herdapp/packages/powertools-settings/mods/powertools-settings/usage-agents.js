@@ -26,6 +26,7 @@ export const AGENTS = [
     limit: "Rate limits from Codex sessions", window: "week", cost: "estimate", otherRules: true },
   { id: "copilot", name: "Copilot", long: "GitHub Copilot CLI", icon: "icons/copilot.svg", tint: true, files: "~/.copilot/session-state",
     limit: "Newest monthly quota across machines", window: "month", cost: "requests" },
+  { id: "pi", name: "Pi", long: "Pi", icon: "icons/pi.svg", tint: true, files: "~/.pi/agent/sessions", cost: "usd" },
   { id: "opencode", name: "OpenCode", long: "OpenCode", icon: "icons/opencode.svg", tint: true,
     files: "~/.local/share/opencode", cost: "usd" },
   { id: "agy", name: "Agy", long: "Antigravity CLI", icon: "icons/antigravity.svg", files: "~/.gemini/antigravity-cli/brain",

@@ -8,11 +8,16 @@ import (
 	"os"
 	"strconv"
 	"testing"
+
+	"github.com/zalando/go-keyring"
 )
 
-// Use only disposable local fixtures with an empty database named books.
+// Use only disposable local fixtures with an empty database named books. Oracle: a service on the
+// port (HERDR_DB_TEST_oracle_service, else XE), a user (HERDR_DB_TEST_oracle_user, else books)
+// and its password (HERDR_DB_TEST_oracle_password), which the helper reads from the keyring,
+// mocked here; the user's own schema is the schema.
 func TestServers(t *testing.T) {
-	for _, engine := range []string{"postgres", "mysql", "mariadb"} {
+	for _, engine := range []string{"postgres", "mysql", "mariadb", "oracle"} {
 		t.Run(engine, func(t *testing.T) {
 			port, _ := strconv.Atoi(os.Getenv("HERDR_DB_TEST_" + engine))
 			if port == 0 {
@@ -20,20 +25,40 @@ func TestServers(t *testing.T) {
 			}
 			c := Connection{Engine: engine, Database: "books", User: "root", Port: port}
 			schema := "books"
-			if engine == "postgres" {
+			drop := "DROP TABLE IF EXISTS sample_books"
+			switch engine {
+			case "postgres":
 				schema = "public"
 				c.User = "postgres"
+			case "oracle":
+				keyring.MockInit()
+				if c.Database = os.Getenv("HERDR_DB_TEST_oracle_service"); c.Database == "" {
+					c.Database = "XE"
+				}
+				if c.User = os.Getenv("HERDR_DB_TEST_oracle_user"); c.User == "" {
+					c.User = "books"
+				}
+				c.Secret = "oracle-test"
+				if e := keyring.Set("herdr-db", c.Secret, os.Getenv("HERDR_DB_TEST_oracle_password")); e != nil {
+					t.Fatal(e)
+				}
+				drop = "DROP TABLE sample_books" // no IF EXISTS: the drop may fail once the table is gone
 			}
 			db, err := c.open(true)
 			if err != nil {
 				t.Fatal(err)
 			}
 			defer db.Close()
+			if engine == "oracle" {
+				if err = db.QueryRow("SELECT SYS_CONTEXT('USERENV','CURRENT_SCHEMA') FROM dual").Scan(&schema); err != nil {
+					t.Fatal(err)
+				}
+			}
 			_, err = db.Exec("CREATE TABLE sample_books (id INTEGER PRIMARY KEY, title VARCHAR(50))")
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer db.Exec("DROP TABLE IF EXISTS sample_books")
+			defer db.Exec(drop)
 			q := Request{Conn: c, Schema: schema, Table: "sample_books"}
 			check := func(action string) Result {
 				q.Action = action
@@ -61,7 +86,10 @@ func TestServers(t *testing.T) {
 			}
 			check("apply")
 			// The driver's names: the grid right-aligns the first and marks it as the key.
-			id := map[bool]string{true: "INT4", false: "INT"}[engine == "postgres"]
+			id := map[string]string{"postgres": "INT4", "oracle": "NUMBER"}[engine]
+			if id == "" {
+				id = "INT"
+			}
 			if r := check("data"); fmt.Sprint(r.Types) != "["+id+" VARCHAR]" || fmt.Sprint(r.Keys) != "[id]" {
 				t.Fatal("types and keys", r.Types, r.Keys)
 			}
@@ -89,7 +117,10 @@ func TestServers(t *testing.T) {
 				t.Fatal("update")
 			}
 			q.SQL = "SELECT COUNT(*) AS n, 1.5 AS f, title FROM sample_books GROUP BY title"
-			want := map[bool]string{true: "[INT8 NUMERIC VARCHAR]", false: "[BIGINT DECIMAL VARCHAR]"}[engine == "postgres"]
+			want := map[string]string{"postgres": "[INT8 NUMERIC VARCHAR]", "oracle": "[NUMBER NUMBER VARCHAR]"}[engine]
+			if want == "" {
+				want = "[BIGINT DECIMAL VARCHAR]"
+			}
 			if r := check("run"); fmt.Sprint(r.Types) != want || r.Keys != nil {
 				t.Fatal("expression types", r.Types, r.Keys)
 			}

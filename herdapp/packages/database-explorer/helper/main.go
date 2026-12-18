@@ -10,11 +10,13 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/go-sql-driver/mysql"
 	_ "github.com/lib/pq"
+	go_ora "github.com/sijms/go-ora/v2"
 	"github.com/zalando/go-keyring"
 	_ "modernc.org/sqlite"
 )
@@ -87,11 +89,16 @@ func (c Connection) open(write bool) (*sql.DB, error) {
 			return nil, err
 		}
 		return sql.OpenDB(driver), nil
+	case "oracle":
+		// Pure Go: no Oracle client to install. The database is the service name (ORCL, XEPDB1).
+		return sql.Open("oracle", go_ora.BuildUrl(addr, c.Port, c.Database, c.User, pass, map[string]string{"CONNECTION TIMEOUT": "4"}))
 	}
 	return nil, errors.New("unsupported database")
 }
 
-func grid(rows *sql.Rows, err error) (Result, error) {
+// The values are text: numbers without an exponent (an identifier of nine digits stays one),
+// and, on Oracle, whose driver returns time.Time, a date or time as the grid shows it.
+func grid(c Connection, rows *sql.Rows, err error) (Result, error) {
 	var r Result
 	if err != nil {
 		return r, err
@@ -136,9 +143,19 @@ func grid(rows *sql.Rows, err error) (Result, error) {
 					r.Types[i] = "REAL"
 				}
 			}
-			s := fmt.Sprint(v)
-			if b, ok := v.([]byte); ok {
-				s = string(b)
+			var s string
+			switch x := v.(type) {
+			case []byte:
+				s = string(x)
+			case float64:
+				s = strconv.FormatFloat(x, 'f', -1, 64)
+			case time.Time:
+				s = fmt.Sprint(x)
+				if c.Engine == "oracle" {
+					s = x.Format("2006-01-02 15:04:05.999999999")
+				}
+			default:
+				s = fmt.Sprint(x)
 			}
 			budget -= len(s)
 			if budget < 0 {

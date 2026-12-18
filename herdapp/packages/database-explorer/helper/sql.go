@@ -33,6 +33,11 @@ func classify(q Request) (Result, error) {
 		return r, errors.New("use one statement without comments or embedded semicolons")
 	}
 	op := strings.ToUpper(strings.Fields(s)[0])
+	// The page of a write's preview: as the engine pages. Oracle has no LIMIT.
+	page := " LIMIT 100"
+	if q.Conn.Engine == "oracle" {
+		page = " OFFSET 0 ROWS FETCH FIRST 100 ROWS ONLY"
+	}
 	switch op {
 	case "SELECT", "WITH":
 		if unsafeRead.MatchString(s) {
@@ -46,7 +51,7 @@ func classify(q Request) (Result, error) {
 				r.Warning = "No WHERE clause. This may affect every row."
 			}
 			if m := simple.FindStringSubmatch(s); m != nil {
-				r.Preview = "SELECT * FROM " + m[1] + m[2] + m[3] + " LIMIT 100"
+				r.Preview = "SELECT * FROM " + m[1] + m[2] + m[3] + page
 			}
 		}
 	case "DROP", "TRUNCATE":
@@ -85,6 +90,8 @@ func identities(ctx context.Context, db querier, c Connection) ([]string, error)
 		var s string
 		err := db.QueryRowContext(ctx, "SELECT CAST(pg_postmaster_start_time() AS TEXT) || ' ' || CAST(oid AS TEXT) FROM pg_database WHERE datname=current_database()").Scan(&s)
 		return []string{s}, err
+	case "oracle":
+		return oracleIdentities(ctx, db)
 	}
 	// MySQL and MariaDB keep no start time: it is now less the uptime, both in whole
 	// seconds and read one after the other.
@@ -109,6 +116,25 @@ func identities(ctx context.Context, db querier, c Connection) ([]string, error)
 	ids := []string{}
 	for _, d := range []int64{0, -1, 1, -2, 2, -startSlack, startSlack} {
 		ids = append(ids, fmt.Sprintf("%s %s %s %s %d", host, dir, version, uuid, now-up+d))
+	}
+	return ids, nil
+}
+
+// Which database an Oracle port reaches, readable by any session: the database, instance and
+// server names from the session's context, and the instance's start. That is now, in UTC, less
+// DBMS_UTILITY.GET_TIME, the centiseconds since the instance started; to the second, with
+// the readings around it as the same start (as MySQL's).
+func oracleIdentities(ctx context.Context, db querier) ([]string, error) {
+	var names string
+	var start int64
+	const q = "SELECT SYS_CONTEXT('USERENV','DB_NAME') || ' ' || SYS_CONTEXT('USERENV','INSTANCE_NAME') || ' ' || SYS_CONTEXT('USERENV','SERVER_HOST'), " +
+		"ROUND((CAST(SYSTIMESTAMP AT TIME ZONE 'UTC' AS DATE) - DATE '1970-01-01') * 86400 - DBMS_UTILITY.GET_TIME() / 100) FROM dual"
+	if err := db.QueryRowContext(ctx, q).Scan(&names, &start); err != nil {
+		return nil, err
+	}
+	ids := []string{}
+	for _, d := range []int64{0, -1, 1, -2, 2, -startSlack, startSlack} {
+		ids = append(ids, fmt.Sprintf("%s %d", names, start+d))
 	}
 	return ids, nil
 }
@@ -152,6 +178,8 @@ func execute(ctx context.Context, q Request) (Result, error) {
 	}
 	defer db.Close()
 	sqlite := q.Conn.Engine == "sqlite"
+	// Oracle's driver refuses a read-only transaction. Its reads still run in one, rolled back.
+	oracle := q.Conn.Engine == "oracle"
 	// MySQL and MariaDB reject even COM_STMT_PREPARE for DML in a
 	// read-only transaction. Compile and immediately close the handle.
 	// No execute command is sent on this path.
@@ -186,7 +214,7 @@ func execute(ctx context.Context, q Request) (Result, error) {
 			return Result{}, err
 		}
 	}
-	tx, err := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: !write && !sqlite})
+	tx, err := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: !write && !sqlite && !oracle})
 	if err != nil {
 		return Result{}, err
 	}
@@ -225,7 +253,16 @@ func execute(ctx context.Context, q Request) (Result, error) {
 		if sqlite {
 			prefix = "EXPLAIN QUERY PLAN "
 		}
-		plan, err := grid(tx.QueryContext(ctx, prefix+q.SQL))
+		if oracle {
+			// EXPLAIN PLAN writes the statement's plan into PLAN_TABLE; DBMS_XPLAN reads it.
+			if _, err = tx.ExecContext(ctx, "EXPLAIN PLAN FOR "+q.SQL); err != nil {
+				return Result{}, err
+			}
+			rows, e := tx.QueryContext(ctx, "SELECT plan_table_output FROM TABLE(DBMS_XPLAN.DISPLAY())")
+			return grid(q.Conn, rows, e)
+		}
+		planRows, e := tx.QueryContext(ctx, prefix+q.SQL)
+		plan, err := grid(q.Conn, planRows, e)
 		if mysql && r.Write != "" {
 			plan.Message = "Plan for preview SELECT only"
 		}
@@ -251,5 +288,6 @@ func execute(ctx context.Context, q Request) (Result, error) {
 		r.Message = "Statement prepared successfully"
 		return r, nil
 	}
-	return grid(stmt.QueryContext(ctx))
+	rows, e := stmt.QueryContext(ctx)
+	return grid(q.Conn, rows, e)
 }

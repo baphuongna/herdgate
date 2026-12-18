@@ -6,8 +6,7 @@
 1. Checks what the tools need: Git for Windows (its sh.exe runs the mods' scripts), Node
    (Agent Usage), ripgrep (Project Search, Go to File). `gh` is optional (the Git panel's
    GitHub marks).
-2. Copies every packaged mod and the layout into the Herdr home (docs/sync-mods.py), except
-   Spotify Mini, which works on macOS only: without it the layout hides its block by itself.
+2. Copies every packaged mod and the layout into the Herdr home (docs/sync-mods.py).
 3. Merges keys.windows.json into the home's keys.json: a key the person already binds keeps
    its action, and is listed. The old file is kept as keys.json.bak-powertools.
 4. Runs `herdr-app check` on each mod, then switches the window to the layout. Ctrl+Shift+L
@@ -25,7 +24,7 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-SKIP = ["spotify-mini"]
+SKIP = []
 LAYOUT = "herdr-powertools"
 
 

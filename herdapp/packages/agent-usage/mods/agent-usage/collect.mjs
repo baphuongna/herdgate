@@ -1,4 +1,4 @@
-// collect.mjs: Claude Code, Codex, Copilot, OpenCode, Antigravity CLI and local subscription
+// collect.mjs: Claude Code, Codex, Copilot, Pi, OpenCode, Antigravity CLI and local subscription
 // readings on this machine, as one JSON document.
 //
 //   node collect.mjs [flags]
@@ -10,7 +10,7 @@
 //   --no-rg         don't use ripgrep even when it is on PATH
 //   --now <ms>      the time to count days from (tests)
 //   --no-devcontainers  skip Docker and show only host usage, without removing container history
-//   --no-claude, --no-codex, --no-copilot, --no-opencode, --no-agy  skip that agent and leave its history,
+//   --no-claude, --no-codex, --no-copilot, --no-pi, --no-opencode, --no-agy  skip that agent and leave its history,
 //                   limits and models out of the answer (kept on disk)
 //   --docker-timeout <ms>  how long docker may take to answer (default 3000; a copy gets 10 times that)
 //   --pretty        indent the JSON
@@ -187,7 +187,13 @@ const isOpenAI = (provider) => typeof provider !== 'string' || provider === '' |
 const CLAUDE_NEEDLES = ['"usage":{', '"type":"cost-state"', '"type":"ai-title"'];
 const CODEX_NEEDLES = ['"type":"session_meta"', '"type":"turn_context"', '"type":"token_count"'];
 const COPILOT_NEEDLES = ['"type":"assistant.message"', '"type":"session.model_change"', '"type":"session.shutdown"', '"type":"session.start"', '"type":"session.resume"', '"type":"session.usage_record"', '"premium_interactions":{'];
-const NEEDLES = { claude: CLAUDE_NEEDLES, codex: CODEX_NEEDLES, copilot: COPILOT_NEEDLES };
+// Pi writes a session's usage in the entries that have some (its assistant replies, compactions,
+// branch summaries, `usage` entries), its folder and id in the header, its name in session_info
+// and its model in model_change, for the entries that have none.
+const PI_NEEDLES = ['"type":"session"', '"type":"session_info"', '"type":"model_change"', '"usage":{'];
+// A copy of a session file beside the live one (the same header id, its own entries): not Pi's.
+const PI_BAK = /\.bak-[^/\\]*\.jsonl$/;
+const NEEDLES = { claude: CLAUDE_NEEDLES, codex: CODEX_NEEDLES, copilot: COPILOT_NEEDLES, pi: PI_NEEDLES };
 const AGENTS = [...Object.keys(NEEDLES), 'opencode', 'agy'];
 
 // ---------------------------------------------------------------- arguments
@@ -324,10 +330,11 @@ function hasRg() {
   try { return spawnSync('rg', ['--version'], { stdio: 'ignore' }).status === 0; } catch { return false; }
 }
 
-// ripgrep prefilter: onLine(file, line) for every matching line under roots.
-function rgScan(roots, needles, onLine) {
+// ripgrep prefilter: onLine(file, line) for every matching line under roots. exclude: globs of
+// files left out (a later -g wins over the *.jsonl one).
+function rgScan(roots, needles, onLine, exclude = []) {
   return new Promise((resolve, reject) => {
-    const args = ['--no-config', '-uu', '-a', '-F', '-H', '--null', '-N', '--no-heading', '--color', 'never', '-g', '*.jsonl'];
+    const args = ['--no-config', '-uu', '-a', '-F', '-H', '--null', '-N', '--no-heading', '--color', 'never', '-g', '*.jsonl', ...exclude.flatMap((g) => ['-g', g])];
     for (const n of needles) args.push('-e', n);
     args.push('--', ...roots);
     const rg = spawn('rg', args, { stdio: ['ignore', 'pipe', 'pipe'] });
@@ -425,8 +432,10 @@ function findSources(home, copilotHome = path.join(home, '.copilot'), off = []) 
   add('claude', [path.join(home, '.claude', 'projects')]);
   add('codex', [path.join(home, '.codex', 'sessions'), path.join(home, '.codex', 'archived_sessions')]);
   add('copilot', [path.join(copilotHome, 'session-state')]);
+  add('pi', [path.join(home, '.pi', 'agent', 'sessions')]);
   for (const s of src) {
     for (const r of s.roots) walk(r, s.files);
+    if (s.agent === 'pi') s.files = s.files.filter((f) => !PI_BAK.test(f)); // a copy beside the live file would count it twice
     s.files.sort();
     for (const f of s.files) { try { s.bytes += fs.statSync(f).size; } catch {} }
   }
@@ -1652,6 +1661,7 @@ class Collector {
     this.claude = new Map(); // file -> state
     this.codex = new Map();
     this.copilot = new Map();
+    this.pi = new Map();
     this.heads = new Map(); // file -> its first cwd, for files that are not on this disk
   }
 
@@ -1665,6 +1675,7 @@ class Collector {
     if (!o || typeof o !== 'object') { this.bad++; return; }
     if (src.agent === 'claude') this.claudeLine(src, file, o);
     else if (src.agent === 'copilot') this.copilotLine(src, file, o);
+    else if (src.agent === 'pi') this.piLine(src, file, o);
     else this.codexLine(src, file, o);
   }
 
@@ -1821,6 +1832,56 @@ class Collector {
     const point = premiumReading(ts, Date.parse(q.resetDate), q.remainingPercentage, q.entitlementRequests, q.isUnlimitedEntitlement, q.hasQuota);
     if (point) st.quota.push(point);
   }
+
+  // A file's usage entries are kept as 8 numbers each in one double array, [ts, replies, input,
+  // output, cache read, cache write, cost or NaN, model index], with its models beside: on a
+  // corpus of 300,000 entries that is 20 MB, where an object per entry would take 85.
+  piFile(src, file) {
+    let st = this.pi.get(file);
+    if (!st) { st = { src, file, id: null, cwd: null, title: null, model: null, models: [], modelIdx: new Map(), msgs: [] }; this.pi.set(file, st); }
+    return st;
+  }
+
+  // The lines of a Pi session that carry usage, with its header (id, folder), name and model.
+  // A reply's tokens are as Pi wrote them: `reasoning` is part of `output`, the cache apart from
+  // `input`. `cost.total` is the provider's own figure, 0 on most plans: a reply that cost 0 has
+  // no price (null), as OpenCode's. A compaction, a branch summary or a `usage` entry adds its
+  // tokens to the model's row without being a reply, and so does a tool result that reports
+  // usage. An entry with neither tokens nor cost is no reply (a 429 retry with stopReason error).
+  // Pi appends each entry once, and a file's entry ids (8 hex digits) are unique only in that
+  // file: entries are matched nowhere, and copies beside a live file are left out by name (PI_BAK).
+  piLine(src, file, o) {
+    const st = this.piFile(src, file);
+    if (o.type === 'session') {
+      if (typeof o.id === 'string' && o.id) st.id ??= o.id;
+      if (typeof o.cwd === 'string' && o.cwd) st.cwd = o.cwd;
+      return;
+    }
+    if (o.type === 'session_info') { if (typeof o.name === 'string' && o.name.trim()) st.title = o.name.trim().slice(0, 200); return; }
+    if (o.type === 'model_change') { if (typeof o.modelId === 'string' && o.modelId) st.model = o.modelId; return; }
+    const m = o.type === 'message' ? o.message : null;
+    let u, count = 0;
+    if (m && typeof m === 'object') {
+      if (m.role === 'assistant') count = 1;
+      else if (m.role !== 'toolResult') return;
+      u = m.usage;
+    } else if (o.type === 'compaction' || o.type === 'branch_summary' || o.type === 'usage') u = o.usage;
+    else return;
+    if (!u || typeof u !== 'object') return;
+    let ts = typeof o.timestamp === 'string' ? Date.parse(o.timestamp) : NaN;
+    if (!Number.isFinite(ts)) ts = typeof m?.timestamp === 'number' ? m.timestamp : NaN;
+    if (!Number.isFinite(ts)) { this.bad++; return; }
+    const named = typeof m?.model === 'string' && m.model ? m.model : typeof o.model === 'string' && o.model ? o.model : null;
+    const num = (x) => (typeof x === 'number' && Number.isFinite(x) && x > 0 ? x : 0);
+    const total = u.cost && typeof u.cost === 'object' ? u.cost.total : null;
+    const cost = typeof total === 'number' && Number.isFinite(total) && total > 0 ? total : null;
+    const inTok = num(u.input), out = num(u.output), cr = num(u.cacheRead), cw = num(u.cacheWrite);
+    if (!(inTok + out + cr + cw) && cost === null) return; // no reply: a 429 retry (stopReason error)
+    const model = named || st.model || 'unknown';
+    let k = st.modelIdx.get(model);
+    if (k === undefined) { k = st.models.length; st.models.push(model); st.modelIdx.set(model, k); }
+    st.msgs.push(ts, count, inTok, out, cr, cw, cost ?? NaN, k);
+  }
 }
 
 // ---------------------------------------------------------------- projects
@@ -1851,6 +1912,13 @@ function claudeWorktree(p) {
 function decodeProjdir(dir) {
   // Lossy: Claude Code writes every '/', '.' and '_' as '-'. Used only when no transcript says its cwd.
   return path.basename(dir).replace(/-/g, '/') || '/';
+}
+
+// The folder of a Pi session file whose header is missing (a torn first line), from its folder's
+// name: `--home-me-app--` is /home/me/app. Lossy in the same way; used only then.
+function decodePiDir(dir) {
+  const m = /^--(.+)--$/.exec(path.basename(dir));
+  return m ? '/' + m[1].replace(/-/g, '/') : '/';
 }
 
 // Maps raw project paths to the paths rows show.
@@ -2257,6 +2325,13 @@ function finish(col, sources, home, now, evals = null, cpCache = [], openCode = 
     if (st.src.where === 'host') raws.push({ path: r.cwd, where: st.src.where });
   }
 
+  // --- Pi: a file's header names its folder; a file without one, its folder's name.
+  const pifiles = [...col.pi.values()].sort((a, b) => (a.file < b.file ? -1 : 1));
+  for (const st of pifiles) {
+    st.raw = st.cwd || decodePiDir(path.dirname(st.file));
+    if (st.src.where === 'host') raws.push({ path: st.raw, where: st.src.where });
+  }
+
   // --- Which models were priced, and which ran only where nothing knew a price (otherModels).
   const seen = { claude: { flagged: new Set(), priced: new Set() }, codex: { flagged: new Set(), priced: new Set() } };
   for (const st of col.claude.values()) for (const c of st.costs) for (const model of Object.keys(c.modelUsage)) {
@@ -2492,6 +2567,38 @@ function finish(col, sources, home, now, evals = null, cpCache = [], openCode = 
     // byokTok: its tokens on the person's own key, an other model's (prepare() weighs them).
     const { models, use, byokTok, ...rest } = x;
     tops.push({ ...rest, model, sub: 0, models: useOut(use), ...(byokTok ? { byokTok } : {}) });
+  }
+
+  // --- Pi: every entry of every file once (Pi appends each once, and copies beside a live file
+  // are not read); a session is the id in its header, over the files that carry it (a named
+  // session, run again).
+  const piTops = new Map();
+  for (const st of pifiles) {
+    const a = st.msgs;
+    if (!a.length) continue;
+    const base = from({ agent: 'pi', where: st.src.where, box: st.src.box, project: st.src.project || mapProject(st.raw) }, st.raw);
+    const sessionId = st.id || path.basename(st.file, '.jsonl');
+    const key = `${st.src.id}:${sessionId}`;
+    let top = piTops.get(key);
+    if (!top) {
+      top = { agent: 'pi', where: base.where, box: base.box, project: base.project, title: st.title, sessionId, first: Infinity, last: -Infinity, n: 0, tok: 0, cost: null, use: new Map() };
+      piTops.set(key, top);
+    }
+    if (st.title) top.title = st.title;
+    for (let i = 0; i < a.length; i += 8) {
+      const cost = Number.isNaN(a[i + 6]) ? null : a[i + 6];
+      const m = { ts: a[i], model: st.models[a[i + 7]], sub: false, count: a[i + 1], in: a[i + 2], out: a[i + 3], cr: a[i + 4], cw: a[i + 5] };
+      add(base, m, cost, key);
+      top.n += m.count;
+      top.tok += tokSum(m);
+      if (cost !== null) top.cost = (top.cost ?? 0) + cost;
+      if (m.ts < top.first) top.first = m.ts;
+      if (m.ts > top.last) top.last = m.ts;
+      used(top.use, m, cost);
+    }
+  }
+  for (const { use, ...top } of piTops.values()) {
+    tops.push({ ...top, cost: top.cost === null ? null : round6(top.cost), model: dominantModel(use), sub: 0, models: useOut(use) });
   }
 
   // Agy can use other agents' repository folders to resolve its worktrees. Letting
@@ -3287,7 +3394,7 @@ function cmp(a, b) {
   return 0;
 }
 
-const HELP = `usage: node collect.mjs [--home <dir>] [--state <dir> | --no-state] [--no-rg] [--now <ms>] [--no-devcontainers] [--no-claude] [--no-codex] [--no-copilot] [--no-opencode] [--no-agy] [--no-quotas] [--docker-timeout <ms>] [--pretty] [--limits | --agy-limits] [--agy-quota-network] [--copilot-quota-network] [--codex-quota-network]\n`;
+const HELP = `usage: node collect.mjs [--home <dir>] [--state <dir> | --no-state] [--no-rg] [--now <ms>] [--no-devcontainers] [--no-claude] [--no-codex] [--no-copilot] [--no-pi] [--no-opencode] [--no-agy] [--no-quotas] [--docker-timeout <ms>] [--pretty] [--limits | --agy-limits] [--agy-quota-network] [--copilot-quota-network] [--codex-quota-network]\n`;
 
 async function main(argv) {
   const t0 = Date.now();
@@ -3362,7 +3469,7 @@ async function main(argv) {
       return rgScan(roots, needles, (file, line) => {
         if (file !== lastFile) { lastFile = file; lastSrc = owner(file); }
         if (lastSrc) col.line(lastSrc, file, line);
-      });
+      }, agent === 'pi' ? ['!*.bak-*.jsonl'] : []); // as findSources (PI_BAK)
     };
     await Promise.all(Object.entries(NEEDLES).map(([agent, needles]) => run(agent, needles)));
   } else {

@@ -5,6 +5,7 @@ go 1.24
 require (
 	github.com/go-sql-driver/mysql v1.9.3
 	github.com/lib/pq v1.10.9
+	github.com/sijms/go-ora/v2 v2.9.0
 	github.com/zalando/go-keyring v0.2.6
 	modernc.org/sqlite v1.38.2
 )

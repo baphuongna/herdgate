@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strconv"
 	"strings"
 )
 
@@ -13,19 +14,25 @@ var likeEscape = strings.NewReplacer("!", "!!", "%", "!%", "_", "!_")
 // The filter is a bound value with its LIKE wildcards escaped, never SQL.
 func tablesQuery(engine, filter string, page int) (string, []any) {
 	s, name, mark := "SELECT table_schema,table_name,table_type FROM information_schema.tables WHERE table_schema=DATABASE()", "table_name", "?"
+	and, tail := " AND ", fmt.Sprintf(" ORDER BY 1,2 LIMIT 101 OFFSET %d", 100*max(page, 0))
 	switch engine {
 	case "postgres":
 		s = "SELECT table_schema,table_name,table_type FROM information_schema.tables WHERE table_schema NOT IN ('pg_catalog','information_schema')"
 		name, mark = "table_schema || '.' || table_name", "$1"
 	case "sqlite":
 		s, name = "SELECT 'main',name,type FROM sqlite_schema WHERE type IN ('table','view')", "name"
+	case "oracle":
+		// The session's own schema. Its unquoted names are upper case, as the catalog keeps them.
+		s = "SELECT * FROM (SELECT owner,table_name,'TABLE' AS table_type FROM all_tables WHERE owner=SYS_CONTEXT('USERENV','CURRENT_SCHEMA')" +
+			" UNION ALL SELECT owner,view_name,'VIEW' FROM all_views WHERE owner=SYS_CONTEXT('USERENV','CURRENT_SCHEMA'))"
+		name, mark, and, tail = "table_name", ":1", " WHERE ", fmt.Sprintf(" ORDER BY 1,2 OFFSET %d ROWS FETCH NEXT 101 ROWS ONLY", 100*max(page, 0))
 	}
 	var args []any
 	if filter != "" {
-		s += " AND LOWER(" + name + ") LIKE LOWER(" + mark + ") ESCAPE '!'"
+		s += and + "LOWER(" + name + ") LIKE LOWER(" + mark + ") ESCAPE '!'"
 		args = append(args, "%"+likeEscape.Replace(filter)+"%")
 	}
-	return s + fmt.Sprintf(" ORDER BY 1,2 LIMIT 101 OFFSET %d", 100*max(page, 0)), args
+	return s + tail, args
 }
 
 // A table's primary key columns in the key's order, read from the catalog before its
@@ -55,6 +62,9 @@ func primaryKey(ctx context.Context, tx *sql.Tx, q Request, name string) []strin
 		return keys
 	case "sqlite":
 		s, args = "SELECT name FROM pragma_table_info(?) WHERE pk>0 ORDER BY pk", []any{q.Table}
+	case "oracle":
+		s = "SELECT cc.column_name FROM all_constraints c JOIN all_cons_columns cc ON cc.owner=c.owner AND cc.constraint_name=c.constraint_name WHERE c.constraint_type='P' AND c.owner=:1 AND c.table_name=:2 ORDER BY cc.position"
+		args = []any{q.Schema, q.Table}
 	}
 	keys, _ := readKeys(ctx, tx, s, args)
 	return keys
@@ -114,24 +124,40 @@ func rowOrder(sort int, keys, names []string, pg bool, quote func(string) string
 func browse(ctx context.Context, tx *sql.Tx, q Request) (Result, error) {
 	pg := q.Conn.Engine == "postgres"
 	lite := q.Conn.Engine == "sqlite"
-	run := func(s string, args ...any) (Result, error) { return grid(tx.QueryContext(ctx, s, args...)) }
+	ora := q.Conn.Engine == "oracle"
+	run := func(s string, args ...any) (Result, error) {
+		rows, e := tx.QueryContext(ctx, s, args...)
+		return grid(q.Conn, rows, e)
+	}
 	if q.Action == "tables" {
 		s, args := tablesQuery(q.Conn.Engine, q.Filter, q.Page)
 		return run(s, args...)
 	}
 	delim := "\x60"
-	if pg || lite {
+	if pg || lite || ora {
 		delim = "\x22"
 	}
 	quote := func(s string) string { return delim + strings.ReplaceAll(s, delim, delim+delim) + delim }
 	name := quote(q.Schema) + "." + quote(q.Table)
-	columns := func() ([]string, error) {
-		cols, e := tx.QueryContext(ctx, "SELECT * FROM "+name+" LIMIT 0")
+	// A table's columns and, from the same statement, the driver's names of their types.
+	empty := " LIMIT 0"
+	if ora {
+		empty = " WHERE 1=0"
+	}
+	columns := func() ([]string, []string, error) {
+		cols, e := tx.QueryContext(ctx, "SELECT * FROM "+name+empty)
 		if e != nil {
-			return nil, e
+			return nil, nil, e
 		}
 		defer cols.Close()
-		return cols.Columns()
+		types := make([]string, 0)
+		if ct, e := cols.ColumnTypes(); e == nil {
+			for _, t := range ct {
+				types = append(types, strings.ToUpper(t.DatabaseTypeName()))
+			}
+		}
+		names, e := cols.Columns()
+		return names, types, e
 	}
 	// The rows a filter keeps: every column as text, matched against one bound value.
 	// A page and its count share it, so the total is of the rows the pages show.
@@ -139,7 +165,7 @@ func browse(ctx context.Context, tx *sql.Tx, q Request) (Result, error) {
 		if q.Filter == "" {
 			return "", nil, nil
 		}
-		names, e := columns()
+		names, types, e := columns()
 		if e != nil {
 			return "", nil, e
 		}
@@ -150,6 +176,24 @@ func browse(ctx context.Context, tx *sql.Tx, q Request) (Result, error) {
 			if pg {
 				typ = "TEXT"
 				mark = fmt.Sprintf("$%d", i+1)
+			}
+			if ora {
+				// As the grid shows each column: a date or time in one format, a CLOB by its
+				// start, and no binary or structured value, which has no text to match.
+				expr := "CAST(" + quote(col) + " AS VARCHAR2(4000))"
+				if i < len(types) {
+					switch types[i] {
+					case "OCIBLOBLOCATOR", "OCIFILELOCATOR", "RAW", "LONGRAW", "LONGVARRAW", "VARRAW", "XMLTYPE", "OCIREF", "REFCURSOR":
+						continue
+					case "OCICLOBLOCATOR":
+						expr = "DBMS_LOB.SUBSTR(" + quote(col) + ", 4000, 1)"
+					case "DATE", "TIMESTAMP", "TIMESTAMPDTY", "TIMESTAMPTZ", "TIMESTAMPTZ_DTY", "TIMESTAMPLTZ", "TIMESTAMPLTZ_DTY", "TIMETZ":
+						expr = "TO_CHAR(" + quote(col) + ", 'YYYY-MM-DD HH24:MI:SS')"
+					}
+				}
+				parts = append(parts, expr+" LIKE :"+strconv.Itoa(len(args)+1))
+				args = append(args, "%"+q.Filter+"%")
+				continue
 			}
 			parts = append(parts, "CAST("+quote(col)+" AS "+typ+") LIKE "+mark)
 			args = append(args, "%"+q.Filter+"%")
@@ -173,20 +217,29 @@ func browse(ctx context.Context, tx *sql.Tx, q Request) (Result, error) {
 			return Result{}, e
 		}
 		keys := primaryKey(ctx, tx, q, name)
-		var names []string
+		var names, types []string
 		if len(keys) == 0 {
-			if names, e = columns(); e != nil {
+			if names, types, e = columns(); e != nil {
 				return Result{}, e
 			}
 		}
-		s := "SELECT * FROM " + name + where + rowOrder(q.Sort, keys, names, pg, quote)
-		r, e := run(s+fmt.Sprintf(" LIMIT 101 OFFSET %d", 100*q.Page), args...)
+		page := fmt.Sprintf(" LIMIT 101 OFFSET %d", 100*q.Page)
+		order := rowOrder(q.Sort, keys, names, pg, quote)
+		if ora {
+			page = fmt.Sprintf(" OFFSET %d ROWS FETCH NEXT 101 ROWS ONLY", 100*q.Page)
+			order = oraOrder(q.Sort, keys, types)
+		}
+		s := "SELECT * FROM " + name + where + order
+		r, e := run(s+page, args...)
 		r.Keys = keys
 		return r, e
 	}
 	if lite {
 		f := map[string]string{"structure": "table_info", "indexes": "index_list", "relations": "foreign_key_list"}[q.Action]
 		return run("SELECT * FROM pragma_"+f+"(?)", q.Table)
+	}
+	if ora {
+		return run(oracleCatalog(q.Action), q.Schema, q.Table)
 	}
 	s := "SELECT column_name,data_type,is_nullable,column_default FROM information_schema.columns WHERE table_schema=? AND table_name=? ORDER BY ordinal_position"
 	if q.Action == "indexes" {
@@ -205,4 +258,55 @@ func browse(ctx context.Context, tx *sql.Tx, q Request) (Result, error) {
 		s = strings.Replace(strings.Replace(s, "?", "$1", 1), "?", "$2", 1)
 	}
 	return run(s, q.Schema, q.Table)
+}
+
+// The order of an Oracle page: the sorted column, then the key's columns; a table without a
+// key by its columns that have an order, each by its position (a LOB, a LONG or an XML value
+// has none, and sorting on one is an error there; a column left out keeps its position).
+func oraOrder(sort int, keys, types []string) string {
+	var by []string
+	if sort != 0 {
+		dir := " ASC"
+		if sort < 0 {
+			sort, dir = -sort, " DESC"
+		}
+		by = append(by, fmt.Sprintf("%d%s", sort, dir))
+	}
+	for _, k := range keys {
+		by = append(by, "\x22"+strings.ReplaceAll(k, "\x22", "\x22\x22")+"\x22")
+	}
+	if len(keys) == 0 {
+		for i, t := range types {
+			switch t {
+			case "OCICLOBLOCATOR", "OCIBLOBLOCATOR", "OCIFILELOCATOR", "LONG", "LONGVARCHAR", "LONGRAW", "LONGVARRAW", "XMLTYPE", "OCIREF", "REFCURSOR":
+				continue
+			}
+			by = append(by, strconv.Itoa(i+1))
+		}
+	}
+	if len(by) == 0 {
+		return ""
+	}
+	return " ORDER BY " + strings.Join(by, ",")
+}
+
+// A table's structure, indexes or foreign keys on Oracle, from its catalog: the columns as
+// information_schema names them (type, YES or NO, default), each index with its columns in
+// order, and each foreign key with the table and column it points to. :1 is the owner, :2 the table.
+func oracleCatalog(action string) string {
+	switch action {
+	case "structure":
+		return "SELECT column_name,data_type || CASE WHEN data_type IN ('CHAR','NCHAR','VARCHAR2','NVARCHAR2','RAW') THEN '(' || data_length || ')'" +
+			" WHEN data_type='NUMBER' AND data_precision IS NOT NULL THEN '(' || data_precision || CASE WHEN data_scale>0 THEN ',' || data_scale ELSE '' END || ')' ELSE '' END," +
+			" CASE WHEN nullable='Y' THEN 'YES' ELSE 'NO' END,data_default FROM all_tab_columns WHERE owner=:1 AND table_name=:2 ORDER BY column_id"
+	case "indexes":
+		return "SELECT i.index_name,i.uniqueness,ic.column_position,ic.column_name,i.index_type FROM all_indexes i" +
+			" JOIN all_ind_columns ic ON ic.index_owner=i.owner AND ic.index_name=i.index_name WHERE i.owner=:1 AND i.table_name=:2 ORDER BY i.index_name,ic.column_position"
+	default:
+		return "SELECT c.constraint_name,cc.column_name,r.table_name AS referenced_table_name,rc.column_name AS referenced_column_name FROM all_constraints c" +
+			" JOIN all_cons_columns cc ON cc.owner=c.owner AND cc.constraint_name=c.constraint_name" +
+			" JOIN all_constraints r ON r.owner=c.r_owner AND r.constraint_name=c.r_constraint_name" +
+			" JOIN all_cons_columns rc ON rc.owner=r.owner AND rc.constraint_name=r.constraint_name AND rc.position=cc.position" +
+			" WHERE c.constraint_type='R' AND c.owner=:1 AND c.table_name=:2 ORDER BY c.constraint_name,cc.position"
+	}
 }

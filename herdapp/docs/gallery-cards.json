@@ -102,13 +102,6 @@
       {"picture": "workspace-tools", "crop": [129, 253, 571, 121], "at": [652, 510], "width": 537}
     ]
   },
-  "spotify-mini": {
-    "caption": "Control Spotify on your Mac and open your pinned playlists.",
-    "shots": [
-      {"crop": [300, 42, 846, 861], "at": [620, 52], "width": 570},
-      {"crop": [865, 925, 640, 54], "at": [570, 669], "width": 640}
-    ]
-  },
   "file-explorer": {
     "caption": "Browse files with icons and Git status. Move, rename, or search.",
     "shots": [

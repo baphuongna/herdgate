@@ -184,9 +184,8 @@ test("Features switches share choices across layouts and keep the interval throu
     toggle: (_t, id, label, on, click) => controls.set(id, { on, click }),
     segmented: (_t, id, choices, value, click) => controls.set(id, { choices, value, click }),
   });
-  const keys = ["machine_stats", "spotify_mini", "agent_usage", "container_discovery", "agent_tasks"];
+  const keys = ["machine_stats", "agent_usage", "container_discovery", "agent_tasks"];
   mod.available = Object.fromEntries(keys.map(k => [k, true]));
-  mod.platform = "macos";
   mod.features({});
   const refresh = controls.get("stats-refresh");
   assert.deepEqual(Array.from(refresh.choices, c => c[0]), ["10", "30", "60"]);
@@ -203,10 +202,8 @@ test("Features switches share choices across layouts and keep the interval throu
   for (const k of keys) assert.equal(controls.get("feature-" + k).on, false);
   controls.get("feature-machine_stats").click();
   controls.clear();
-  mod.platform = "windows";
   mod.available.agent_usage = false;
   mod.features({});
-  assert.equal(controls.has("feature-spotify_mini"), false);
   assert.equal(controls.has("feature-agent_usage"), false);
   assert.equal(controls.get("stats-refresh").value, "30");
   assert.equal(state["powertools.features"].container_discovery, false);

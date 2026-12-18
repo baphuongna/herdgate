@@ -8,7 +8,7 @@ It is not an IDE. It covers what a session with an agent needs: reading the code
 
 ![Herdr Power Tools showing a weekly usage forecast, project folders and a Git graph](docs/images/power-tools.webp)
 
-**Agent support.** Agent Usage reads Claude Code, Codex, GitHub Copilot CLI, OpenCode and Antigravity CLI. Pi can supply quota readings. The optional Git commit-message writer can use Claude, Codex or Copilot. The file editor, search, Git tools and the Spaces sidebar work with ordinary terminals. Agents appear in the [Agents Sidebar](docs/unread-agents.md) once they report their status to Herdr.
+**Agent support.** Agent Usage reads Claude Code, Codex, GitHub Copilot CLI, Pi, OpenCode and Antigravity CLI. Pi can also supply quota readings. The optional Git commit-message writer can use Claude, Codex or Copilot. The file editor, search, Git tools and the Spaces sidebar work with ordinary terminals. Agents appear in the [Agents Sidebar](docs/unread-agents.md) once they report their status to Herdr.
 
 [See the whole window](docs/images/overview.webp) · [Install and update](#install) · [Upgrading an earlier install](#upgrading-an-earlier-install)
 
@@ -32,7 +32,6 @@ Each feature has a page with everything it does: every key, limit and edge case.
 | [Back and Forward](docs/back-forward.md) | Return to the tab and pane you left | `back-and-forward` |
 | [Power Tools Settings](docs/powertools-settings.md) | Enable features and configure external apps, Quick Actions, Agent Usage and tab labels | `powertools-settings` |
 | [Quick Actions](docs/quick-actions.md) | Run saved commands for the current project | `quick-actions` |
-| [Spotify Mini](docs/spotify-mini.md) | Control the Mac's Spotify player, open a song to save it and open pinned playlists | `spotify-mini` |
 | [Go To](docs/go-to.md) | Preview waiting agents and jump to a specific pane | `go-to` |
 | [Go to File](docs/go-to-file.md) | Any file of the project, by some of its name | `go-to-file` |
 | [File Explorer](docs/file-actions.md) | The Files panel with icons, change marks, drag and drop and search shortcuts | `file-explorer` |
@@ -41,7 +40,7 @@ Each feature has a page with everything it does: every key, limit and edge case.
 
 The `herdr-powertools` layout puts Editor, Files, Search and Git together on the tab bar and shows all of the above, with the panes you're not in faded and the dividers lit on hover. The repository also includes my key bindings and settings, notes for coding agents, and the [scripts that take these pictures](docs/screenshots/README.md).
 
-Open **[Power Tools Settings](docs/powertools-settings.md) → Features** from the command palette to turn Spotify Mini, Machine stats, Agent Usage or Docker and DDEV in Spaces on or off. You can also choose how often to refresh stats. These preferences apply across layouts. **Settings → Look** controls pane gaps, the sidebar button, space marks and how agents and helpers appear.
+Open **[Power Tools Settings](docs/powertools-settings.md) → Features** from the command palette to turn Machine stats, Agent Usage or Docker and DDEV in Spaces on or off. You can also choose how often to refresh stats. These preferences apply across layouts. **Settings → Look** controls pane gaps, the sidebar button, space marks and how agents and helpers appear.
 
 ## The tour
 
@@ -92,7 +91,7 @@ See who needs you and what each agent is working on. Group agents by priority or
 
 ![Local database pane](docs/images/database-explorer.webp)
 
-Browse SQLite, MySQL, MariaDB and PostgreSQL in the current space. Check SQL and preview supported writes before confirming. [Build the helper and connect](docs/database-explorer.md).
+Browse SQLite, MySQL, MariaDB, PostgreSQL and Oracle in the current space. Check SQL and preview supported writes before confirming. [Build the helper and connect](docs/database-explorer.md).
 
 ### Git Panel
 
@@ -189,12 +188,6 @@ Use the status bar arrows, <kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>←</kbd>/<kbd>�
 
 [Back and Forward](docs/back-forward.md) · [Quick Actions](docs/quick-actions.md)
 
-### Spotify Mini
-
-The status equalizer moves while Spotify plays. Pause keeps the song, artist and controls in place. Long names scroll. **Ctrl+Cmd+P** plays or pauses from a terminal, and **Ctrl+Cmd+M** opens the player with artwork, volume and pinned playlists. Works with the Spotify desktop app on macOS and a Free account. [Spotify Mini controls and setup](docs/spotify-mini.md)
-
-![Spotify Mini with pinned playlists, and its controls in the status row while playing and paused](docs/images/spotify-mini.webp)
-
 ## The same everywhere
 
 Three things hold for every feature, so the pages don't repeat them:
@@ -219,7 +212,6 @@ All in `keys.json`. A feature's page says what each key does; this is what to co
 | Go to File | the section `mod:go-to-file > Input`, and `cmd-o` from `global` |
 | Back and Forward | `cmd-shift-left` and `cmd-shift-right` from `global` |
 | Quick Actions | `alt-q` from `global` |
-| Spotify Mini | The `spotify-mini` actions in `global` (Ctrl+Cmd with M, P, arrows or L) |
 | Hide Names | `cmd-shift-h` from `global` |
 | Usage | `cmd-shift-u` from `global` |
 | Jumping to an agent | `cmd-alt-p` for the next one needing attention and `cmd-alt-1` to `cmd-alt-9` from `global` |
@@ -227,6 +219,8 @@ All in `keys.json`. A feature's page says what each key does; this is what to co
 Commands without a key (folders, the Git panel's, the diff's, more of the editor's) are in the command palette, Cmd+Shift+P, and listed on each page.
 
 ## Install
+
+**From the `herdgate` npm package.** This tree also ships inside `@bom0792/herdgate`, without the docs. `herdgate mods list` shows what is bundled and what the Herdr home holds; `herdgate mods install <package>…`, or `--layout --keys` for everything the layout needs, copies it in and loads each mod once with `herdr-app check`; `herdgate mods installed | uninstall | check` manage it from there. Herdr 0.1.21 or newer for all of it.
 
 ### Install and update with herdr-pkg
 
@@ -270,9 +264,9 @@ python3 "$pkg" install "$repo/packages/agent-usage" --yes
 
 The feature recipes explain where to place the mods and which companion tools they open. Resolve any shortcut conflicts the manager reports.
 
-**On Windows.** These notes come from a report on Windows 11 with Herdr 0.1.20 ([#14](https://github.com/stefanoginella/herdr-powertools/issues/14)); I have no Windows machine to try them on. Run the scripts above in Git Bash, with `py -3` in place of `python3`, which on Windows is often only the Microsoft Store's alias. `jq` and ripgrep install with winget (`jqlang.jq`, `BurntSushi.ripgrep.MSVC`). The `file-explorer` package takes about ten minutes, because its roughly 1,280 files are fetched one by one. Spotify Mini works on macOS only, and the layout does without its package (see the dependencies below).
+**On Windows.** These notes come from a report on Windows 11 with Herdr 0.1.20 ([#14](https://github.com/stefanoginella/herdr-powertools/issues/14)); I have no Windows machine to try them on. Run the scripts above in Git Bash, with `py -3` in place of `python3`, which on Windows is often only the Microsoft Store's alias. `jq` and ripgrep install with winget (`jqlang.jq`, `BurntSushi.ripgrep.MSVC`). The `file-explorer` package takes about ten minutes, because its roughly 1,280 files are fetched one by one.
 
-**On Windows, from a clone.** Install [Git for Windows](https://git-scm.com/download/win), Node.js and ripgrep (`rg.exe` on the PATH; winget's `BurntSushi.ripgrep.MSVC`, or the zip from its releases where there is no winget), start Herdr once, then from a clone of this repository run `py -3 docs\install-windows.py`. It copies every mod but Spotify Mini into the Herdr home, adds `keys.windows.json`'s shortcuts where your `keys.json` has the key free (the old file is kept as `keys.json.bak-powertools`), checks each mod and switches to the layout. Run it again after a `git pull`. On Windows:
+**On Windows, from a clone.** Install [Git for Windows](https://git-scm.com/download/win), Node.js and ripgrep (`rg.exe` on the PATH; winget's `BurntSushi.ripgrep.MSVC`, or the zip from its releases where there is no winget), start Herdr once, then from a clone of this repository run `py -3 docs\install-windows.py`. It copies every mod into the Herdr home, adds `keys.windows.json`'s shortcuts where your `keys.json` has the key free (the old file is kept as `keys.json.bak-powertools`), checks each mod and switches to the layout. Run it again after a `git pull`. On Windows:
 
 - The mods run their file and Git scripts with Git for Windows' `sh.exe`: Herdr's own `exec` finds no `sh` on the Windows PATH (`sh.js`).
 - Move to Recycle Bin, its undo, and Copy and Paste of files go through File Explorer's Recycle Bin and clipboard. On a drive with no Recycle Bin (a network drive, a USB stick) Move to Recycle Bin refuses, rather than have Windows delete the file for good, and a file too big for the bin gets Windows' own question, as in File Explorer.
@@ -295,8 +289,7 @@ If you use both Agent Usage and Power Tools Settings, update both packages for t
 - The layout can load without `agent-usage`. When installed, it needs Node.js 18 or later on each machine it reads. [OpenCode](docs/usage.md#where-the-figures-come-from) needs either Node’s read-only SQLite support or the `sqlite3` command.
 - `editor-links` is turned on by the layout's `"link_handlers": ["editor-links"]` (Herdr adds it to a layout of your own the first time it sees the mod).
 - `go-to`, `go-to-file` and the `agent-usage` dialog are in no layout: their keys open them.
-- `machine-stats` draws nothing itself in the layout: `spaces-sidebar` draws its rows. The layout does without it, as with Spotify Mini: its **Machine stats** switch hides the collector's block. On a Mac, temperature and power need [macmon](https://github.com/vladkens/macmon); GPU figures on Linux and Windows need `nvidia-smi`.
-- `spotify-mini` works on macOS only. Without it, the layout leaves its space free.
+- `machine-stats` draws nothing itself in the layout: `spaces-sidebar` draws its rows. The layout does without it: its **Machine stats** switch hides the collector's block. On a Mac, temperature and power need [macmon](https://github.com/vladkens/macmon); GPU figures on Linux and Windows need `nvidia-smi`.
 - The Hide Names package provides the toggle. Agent Usage, Power Tools Settings and other participating mods [disguise names](docs/hide-names.md) when it’s on.
 
 To place an individual mod in your layout, set the `spaces` block to `{ "mod": "spaces-sidebar" }`, the `agents` block to `{ "mod": "mark-agents-unread" }`, the `files` block to `{ "mod": "file-explorer" }`, or the `changes` block to `{ "mod": "git-panel" }`. The usage widget takes a 62 px block with `{ "mod": "agent-usage", "props": { "role": "side" } }`. Machine stats takes a 0 px block with `{ "mod": "machine-stats", "props": { "headless": true } }`, and `spaces-sidebar` draws the rows. As shown in `herdr-powertools.json`, `project-search` needs the panel and an always-visible block with props `{ "keys": true, "show": { ... } }`. That block can be 0 px tall and handles Cmd+Shift+F. Clone a shipped layout before editing it.
@@ -339,4 +332,4 @@ To send a fix or propose a feature, read [CONTRIBUTING.md](CONTRIBUTING.md) firs
 
 ## License
 
-Herdr Power Tools and the parts derived from Herdr are Apache-2.0. The bundled Material Icon Theme icons, Back and Forward, Quick Actions and the macOS notification listener adapted for Spotify Mini are MIT. [LICENSE](LICENSE) · [NOTICE](NOTICE)
+Herdr Power Tools and the parts derived from Herdr are Apache-2.0. The bundled Material Icon Theme icons, Back and Forward and Quick Actions are MIT. [LICENSE](LICENSE) · [NOTICE](NOTICE)

@@ -14,7 +14,7 @@
         "name": "database-explorer"
       },
       "group": "Databases",
-      "words": "database explorer sql tables sqlite mysql mariadb postgres panel"
+      "words": "database explorer sql tables sqlite mysql mariadb postgres oracle panel"
     }
   ]
 }

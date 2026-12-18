@@ -19,7 +19,7 @@ import {
 } from "herdr";
 import { cancel, discover, request } from "./client.js";
 import * as fieldKeys from "./fieldkeys.js";
-import { ENGINE, connection, describe, panelPath, secretOf, shownTable, spaceFolders, unclaimed } from "./model.js";
+import { ENGINE, PORTS, connection, describe, panelPath, secretOf, shownTable, spaceFolders, unclaimed } from "./model.js";
 import { Confirm, Launch, Menu, menuHeight } from "./overlays.js";
 import { CHROME, ICON, button, empty, field, finder, heading, icon, segmented, working } from "./ui.js";
 import { alias, privateConnection } from "./privacy.js";
@@ -40,7 +40,7 @@ function cleanupNotes() {
     pending: n.pending === true || n.at != null,
   }));
 }
-const ENGINES = ["mysql", "mariadb", "postgres"].map((e) => [e, ENGINE[e]]);
+const ENGINES = ["mysql", "mariadb", "postgres", "oracle"].map((e) => [e, ENGINE[e]]);
 
 // A connection in a few words, for its menu and the question before forgetting it.
 function label(c) {
@@ -410,11 +410,11 @@ export default class Explorer extends View {
         h_flex().child(
           segmented("engine", ENGINES, c.Engine, (e) => {
             c.Engine = e;
-            this.fields[2].set_value(e === "postgres" ? "5432" : "3306");
+            this.fields[2].set_value(PORTS[e] ?? "3306");
           }),
         ),
       )
-      .child(div().text_size(11.5).text_color(t.dim).child("On this computer, 127.0.0.1" + from))
+      .child(div().text_size(11.5).text_color(t.dim).child("On this computer, 127.0.0.1" + from + (c.Engine === "oracle" ? " · the database is the service name, ORCL or XEPDB1" : "")))
       .child(named(0))
       .child(h_flex().gap(6).child(named(1).flex_1()).child(named(2).flex_none().w(84)))
       .child(named(3))

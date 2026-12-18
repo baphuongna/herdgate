@@ -66,8 +66,11 @@ test("publishing limits preserves disabled quotas and OpenCode uses a tinted ico
   assert.equal(limits.quotas[0].week.trail, undefined);
   assert.equal(quotas[0].week.trail.length, 1);
   assert.equal(Object.hasOwn(limits, "opencode"), false);
+  assert.equal(Object.hasOwn(limits, "pi"), false); // usage only, as OpenCode
   const icon = agentIcon("opencode", 11);
   assert.deepEqual([icon.path, icon.color], ["icons/opencode.svg", "#abc"]);
+  const piIcon = agentIcon("pi", 11); // a one-color glyph, tinted as Herdr's own Pi program entry
+  assert.deepEqual([piIcon.path, piIcon.color], ["icons/pi.svg", "#abc"]);
   assert.equal(agentIcon("q:claude:pi:demo", 11).path, "icons/claude.svg");
   assert.equal(agentIcon("q:unknown:client:demo", 11).path, "mods/agent-usage/other.svg");
 });
@@ -138,7 +141,10 @@ test("a live agent's known program key wins, with its reported app as a fallback
   assert.equal(kindOf({ program: { key: "opencode" }, app: "claude" }), "opencode");
   assert.equal(kindOf({ app: "OpenCode" }), "opencode");
   assert.equal(kindOf({ program: { key: "agent" }, app: "claude-code" }), "claude");
-  for (const app of ["pi", "cursor", "gemini"]) assert.equal(kindOf({ program: { key: app }, app }), null);
+  for (const app of ["cursor", "gemini"]) assert.equal(kindOf({ program: { key: app }, app }), null);
+  assert.equal(kindOf({ program: { key: "pi" }, app: "pi" }), "pi");
+  assert.equal(kindOf({ program: { key: "agent" }, app: "pi-crew: build" }), "pi"); // the word, not letters inside another
+  assert.equal(kindOf({ program: { key: "agent" }, app: "copilot" }), "copilot");
 });
 
 test("every host runs the collector from a file locally and through runRemote on connected machines", async () => {

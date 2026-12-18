@@ -18,7 +18,7 @@ function setup(readTextFile) {
 }
 
 test("the active layout seeds shared preferences once, without other layout fields", async () => {
-  const saved = { spotify_mini: false, machine_stats: true, stats_interval: "60", container_discovery: false };
+  const saved = { machine_stats: true, stats_interval: "60", container_discovery: false };
   let reads = 0;
   const h = setup(async () => {
     reads++;
@@ -43,11 +43,11 @@ test("late migration cannot overwrite a change or an active layout switch", asyn
 });
 
 test("the status block shows only installed, enabled features and hides them without editing the layout file", async () => {
-  const h = setup(async path => path.includes("/spotify-mini/") ? null : "{}");
+  const h = setup(async path => path.includes("/database-explorer/") ? null : "{}"); // database-explorer is not installed
   assert.equal(h.find(layout, "status").content.props.manageFeatures, true);
   h.values[key] = { agent_usage: false };
   await h.syncBlocks();
-  assert.deepEqual(h.calls, [["layout.show", "database"], ["layout.show", "machine-stats"]]);
+  assert.deepEqual(h.calls, [["layout.show", "machine-stats"]]); // and no show for the missing package
   const block = h.find(layout, "machine-stats");
   assert.equal(block.hidden, true);
   block.hidden = false;
@@ -62,7 +62,7 @@ test("late manifest replies do not show disabled blocks", async () => {
   const h = setup(async () => "{}");
   h.values[key] = {};
   const pending = h.syncBlocks();
-  h.values[key] = { agent_usage: false, machine_stats: false, database_explorer: false, spotify_mini: false };
+  h.values[key] = { agent_usage: false, machine_stats: false, database_explorer: false };
   await pending;
   assert.deepEqual(h.calls, []);
 });
@@ -79,12 +79,12 @@ test("watch only for missing enabled packages, and release the watch on disable"
     pending.cancel = () => { cancels++; resolve([]); };
     return pending;
   };
-  h.values[key] = { machine_stats: false, database_explorer: false, agent_usage: false };
+  h.values[key] = { machine_stats: false, database_explorer: false };
   h.followBlocks(owner, cx);
   h.followBlocks(owner, cx);
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(watches, 1);
-  h.values[key].spotify_mini = false;
+  h.values[key].agent_usage = false;
   h.followBlocks(owner, cx);
   await Promise.all(tasks);
   assert.equal(cancels, 1);
