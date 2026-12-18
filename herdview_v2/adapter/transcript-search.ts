@@ -49,16 +49,16 @@ export interface TranscriptSearch {
 
 /** `session.snapshot` → paneId → title (`label`); [] on anything else. */
 export function paneTitlesOf(raw: unknown): Map<string, string> {
-  const out = new Map<string, string>();
+  const byPane = new Map<string, string>();
   const root = typeof raw === "object" && raw !== null ? (raw as Record<string, unknown>) : null;
   const snapshot = root && typeof root["snapshot"] === "object" && root["snapshot"] !== null ? (root["snapshot"] as Record<string, unknown>) : root;
   const panes = snapshot && Array.isArray(snapshot["panes"]) ? snapshot["panes"] : [];
   for (const pane of panes) {
     if (typeof pane !== "object" || pane === null) continue;
     const row = pane as Record<string, unknown>;
-    if (typeof row["pane_id"] === "string" && typeof row["label"] === "string" && row["label"]) out.set(row["pane_id"], row["label"]);
+    if (typeof row["pane_id"] === "string" && typeof row["label"] === "string" && row["label"]) byPane.set(row["pane_id"], row["label"]);
   }
-  return out;
+  return byPane;
 }
 
 interface Candidate {
@@ -67,12 +67,14 @@ interface Candidate {
   readonly size: number;
 }
 
-const errOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+function describeCause(failure: unknown): string {
+  return failure instanceof Error ? failure.message : `${failure}`;
+}
 
 export function createTranscriptSearch(options: TranscriptSearchOptions = {}): TranscriptSearch {
   const roots = options.roots ?? sessionRoots;
-  const now = options.now ?? Date.now;
   const budgetMs = options.budgetMs ?? SEARCH_BUDGET_MS;
+  const now = options.now ?? Date.now;
   const maxFileBytes = options.maxFileBytes ?? MAX_SEARCH_FILE_BYTES;
   const log = options.log ?? (() => {});
   const readFile = options.readFile ?? ((path: string) => readFileBase(path, "utf8"));
@@ -99,15 +101,16 @@ export function createTranscriptSearch(options: TranscriptSearchOptions = {}): T
       while (queue.length > 0 && !cut) {
         if (now() >= deadline) { cut = true; break; }
         const dir = queue.shift()!;
-        let entries;
-        try { entries = await readdir(dir, { withFileTypes: true }); } catch { continue; }
-        for (const entry of entries) {
+        let listed;
+        try { listed = await readdir(dir, { withFileTypes: true }); } catch { continue; }
+        for (const dirent of listed) {
           if (now() >= deadline) { cut = true; break; }
           // Symlinks are never followed (directories or files): only a real directory or a real .jsonl file.
-          if (entry.isSymbolicLink()) continue;
-          const full = `${dir}/${entry.name}`;
-          if (entry.isDirectory()) { queue.push(full); continue; }
-          if (!entry.isFile() || !entry.name.endsWith(".jsonl")) continue;
+          if (dirent.isSymbolicLink()) continue;
+          const full = `${dir}/${dirent.name}`;
+          if (dirent.isDirectory()) { queue.push(full); continue; }
+          const jsonl = dirent.name.endsWith(".jsonl");
+          if (!dirent.isFile() || !jsonl) continue;
           // The root is already resolved and dirents are not symlinks: `full` is a real path under it.
           const info = await stat(full);
           if (info === null || !info.isFile) continue;
@@ -115,7 +118,11 @@ export function createTranscriptSearch(options: TranscriptSearchOptions = {}): T
         }
       }
     }
-    candidates.sort((a, b) => b.mtimeMs - a.mtimeMs || (a.file < b.file ? -1 : a.file > b.file ? 1 : 0));
+    candidates.sort((left, right) => {
+      const age = right.mtimeMs - left.mtimeMs;
+      if (age !== 0) return age;
+      return left.file.localeCompare(right.file);
+    });
     return { rootPaths, candidates, cut };
   }
 
@@ -137,7 +144,7 @@ export function createTranscriptSearch(options: TranscriptSearchOptions = {}): T
       }
       for (const [real, value] of known) paneByReal.set(real, { paneKey: value.paneKey, agent: value.agent });
     } catch (error) {
-      log(`transcript.search: pane map unavailable: ${errOf(error)}`);
+      log(`transcript.search: pane map unavailable: ${describeCause(error)}`);
     }
     let titles = new Map<string, string>();
     try {
@@ -152,8 +159,8 @@ export function createTranscriptSearch(options: TranscriptSearchOptions = {}): T
     let truncated = cutDuringWalk;
     let stopped = false;
 
-    for (let index = 0; index < candidates.length; index++) {
-      const candidate = candidates[index]!;
+    const pending = candidates;
+    for (const candidate of pending) {
       if (stopped) break;
       if (now() >= deadline) { truncated = true; break; }
       if (hits.length >= limit) { truncated = true; break; }
@@ -165,12 +172,12 @@ export function createTranscriptSearch(options: TranscriptSearchOptions = {}): T
       let text: string;
       try {
         const remaining = Math.max(0, deadline - now());
-        let timer: ReturnType<typeof setTimeout> | undefined;
-        const timeout = new Promise<"timeout">((resolve) => { timer = setTimeout(() => resolve("timeout"), remaining); });
-        const read = readFile(candidate.file).then((value) => ({ value }), (error: unknown) => ({ error }));
-        const raced = await Promise.race([read, timeout]);
-        if (timer !== undefined) clearTimeout(timer);
-        if (raced === "timeout") {
+        let handle: ReturnType<typeof setTimeout> | undefined;
+        const stalled = new Promise<{ timedOut: true }>((resolve) => { handle = setTimeout(() => resolve({ timedOut: true }), remaining); });
+        const incoming = readFile(candidate.file).then((value) => ({ value }), (error: unknown) => ({ error }));
+        const raced = await Promise.race([incoming, stalled]);
+        clearTimeout(handle);
+        if ("timedOut" in raced) {
           truncated = true;
           stopped = true;
           break;
@@ -182,7 +189,7 @@ export function createTranscriptSearch(options: TranscriptSearchOptions = {}): T
         }
         text = raced.value;
       } catch (error) {
-        log(`transcript.search: a session file could not be read: ${errOf(error)}`);
+        log(`transcript.search: a session file could not be read: ${describeCause(error)}`);
         truncated = true;
         continue;
       }
@@ -221,9 +228,9 @@ export function createTranscriptSearch(options: TranscriptSearchOptions = {}): T
 
   return {
     search,
-    async call(method: string, params?: unknown): Promise<unknown> {
-      if (method === SEARCH_METHOD) return search(params);
-      throw new AdapterError("unknown_method", method);
+    async call(name: string, input?: unknown): Promise<unknown> {
+      if (name === SEARCH_METHOD) return search(input);
+      throw new AdapterError("unknown_method", name);
     },
   };
 }

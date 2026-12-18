@@ -61,7 +61,8 @@ export type SearchParamVerdict =
 
 /** NFKC + lowercase, nothing else: an accent stays an accent. */
 export function fold(text: string): string {
-  return text.normalize("NFKC").toLowerCase();
+  const composed = text.normalize("NFKC");
+  return composed.toLowerCase();
 }
 
 /** A plain object (not null, not an array, not a boxed primitive). */

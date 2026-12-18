@@ -6,11 +6,13 @@
  * refused in words, and the protocol door (`toSearchReply` drops what is not a hit, cuts at 200).
  * Fixtures are written to temp roots; the real HOME is never read.
  */
-import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
+import * as fsSync from "node:fs";
+import { tmpdir as tempRoot } from "node:os";
+import * as pathLib from "node:path";
+
+const joinPath = pathLib.join;
+import assert from "node:assert/strict";
 import { createTranscriptSearch, MAX_SEARCH_FILE_BYTES, paneTitlesOf, SEARCH_BUDGET_MS, type FileInfo } from "../adapter/transcript-search.ts";
 import { HerdviewCore } from "../adapter/core.ts";
 import { HV } from "../src/lib/protocol/hv.ts";
@@ -40,39 +42,39 @@ const codexLine = (role: "user" | "assistant", text: string, timestamp = "2026-1
 
 function touch(path: string, iso: string): void {
   const when = new Date(iso);
-  utimesSync(path, when, when);
+  fsSync.utimesSync(path, when, when);
 }
 
 before(() => {
-  base = mkdtempSync(join(tmpdir(), "hv-search-"));
-  piRoot = join(base, "pi");
-  claudeRoot = join(base, "claude");
-  codexRoot = join(base, "codex");
-  mkdirSync(piRoot, { recursive: true });
-  mkdirSync(claudeRoot, { recursive: true });
-  mkdirSync(join(codexRoot, "2026", "12"), { recursive: true });
-  piFile = join(piRoot, "newest.jsonl");
-  claudeFile = join(claudeRoot, "mid.jsonl");
-  codexFile = join(codexRoot, "2026", "12", "older.jsonl");
-  writeFileSync(piFile, [
+  base = fsSync.mkdtempSync(joinPath(tempRoot(), "hv-search-"));
+  piRoot = joinPath(base, "pi");
+  claudeRoot = joinPath(base, "claude");
+  codexRoot = joinPath(base, "codex");
+  fsSync.mkdirSync(piRoot, { recursive: true });
+  fsSync.mkdirSync(claudeRoot, { recursive: true });
+  fsSync.mkdirSync(joinPath(codexRoot, "2026", "12"), { recursive: true });
+  piFile = joinPath(piRoot, "newest.jsonl");
+  claudeFile = joinPath(claudeRoot, "mid.jsonl");
+  codexFile = joinPath(codexRoot, "2026", "12", "older.jsonl");
+  fsSync.writeFileSync(piFile, [
     JSON.stringify({ type: "session", id: "s1" }),
     piLine("user", "please measure herdgate usage now"),
     piLine("assistant", "I measured `herdgate usage` and the quota came back."),
     piLine("assistant", "Cà phê sáng nay ngon lắm"),
-    JSON.stringify({ type: "message", timestamp: "2026-12-16T08:00:02.000Z", message: { role: "assistant", content: [{ type: "toolCall", id: "c1", name: "bash", arguments: { command: "grep herdgate usage" } }] } }),
-    JSON.stringify({ type: "message", timestamp: "2026-12-16T08:00:03.000Z", message: { role: "toolResult", toolCallId: "c1", content: [{ type: "text", text: "herdgate usage in a tool result is not searched" }] } }),
+    JSON.stringify({ type: "message", timestamp: "2026-12-16T08:00:07.000Z", message: { content: [{ name: "shell", arguments: { cmd: "grep herdgate usage" }, id: "call-77", type: "toolCall" }], role: "assistant" } }),
+    JSON.stringify({ type: "message", timestamp: "2026-12-16T08:00:03.000Z", message: { role: "toolResult", toolCallId: "call-77", content: [{ type: "text", text: "herdgate usage in a tool result is not searched" }] } }),
   ].join("\n") + "\n");
-  writeFileSync(claudeFile, [
+  fsSync.writeFileSync(claudeFile, [
     JSON.stringify({ sessionId: "c", type: "summary", summary: "not a message" }),
     claudeLine("user", "Claude asks about ca phe and Cà phê"),
     claudeLine("assistant", "Claude looked at herdgate usage too"),
   ].join("\n") + "\n");
-  writeFileSync(codexFile, [
+  fsSync.writeFileSync(codexFile, [
     JSON.stringify({ timestamp: "2026-12-14T07:59:59.000Z", type: "session_meta", payload: { id: "x", cwd: "/tmp" } }),
     codexLine("user", "<environment_context>herdgate usage lives in the environment context</environment_context>"),
     codexLine("user", "codex wants the herdgate usage numbers"),
     JSON.stringify({ timestamp: "2026-12-14T08:00:01.000Z", type: "event_msg", payload: { type: "user_message", message: "herdgate usage mirror should not count" } }),
-    JSON.stringify({ timestamp: "2026-12-14T08:00:02.000Z", type: "response_item", payload: { type: "message", role: "developer", content: [{ type: "input_text", text: "herdgate usage developer instruction" }] } }),
+    JSON.stringify({ timestamp: "2026-12-14T08:00:02.000Z", type: "response_item", payload: { role: "developer", content: [{ type: "input_text", text: "herdgate usage developer instruction" }], type: "message" } }),
     JSON.stringify({ timestamp: "2026-12-14T08:00:03.000Z", type: "response_item", payload: { type: "reasoning", summary: [{ type: "summary_text", text: "herdgate usage reasoning" }] } }),
     JSON.stringify({ timestamp: "2026-12-14T08:00:04.000Z", type: "response_item", payload: { type: "function_call", name: "shell", arguments: "{\"cmd\":\"herdgate usage\"}" } }),
     codexLine("assistant", "Codex answered about herdgate usage"),
@@ -81,7 +83,7 @@ before(() => {
   touch(claudeFile, "2026-12-15T09:00:00Z");
   touch(codexFile, "2026-12-14T09:00:00Z");
 });
-after(() => rmSync(base, { recursive: true, force: true }));
+after(() => fsSync.rmSync(base, { recursive: true, force: true }));
 
 const roots = (): string[] => [piRoot, claudeRoot, codexRoot];
 const files = (map: Record<string, string> = { [MAPPED]: piFile }) => async () => {
@@ -276,10 +278,10 @@ describe("transcript.search: the walk", () => {
   });
 
   test("a file bigger than the cap is not opened and is counted in unopened", async () => {
-    const bigRoot = join(base, "big");
-    mkdirSync(bigRoot, { recursive: true });
-    const big = join(bigRoot, "big.jsonl");
-    writeFileSync(big, piLine("user", "herdgate usage big") + "\n");
+    const bigRoot = joinPath(base, "big");
+    fsSync.mkdirSync(bigRoot, { recursive: true });
+    const big = joinPath(bigRoot, "big.jsonl");
+    fsSync.writeFileSync(big, piLine("user", "herdgate usage big") + "\n");
     const info: FileInfo = { mtimeMs: 1, size: MAX_SEARCH_FILE_BYTES + 1, isFile: true };
     const search = createTranscriptSearch({
       roots: () => [bigRoot], files: files(),
@@ -294,19 +296,19 @@ describe("transcript.search: the walk", () => {
   });
 
   test("only regular .jsonl files under the roots are opened: symlinks to outside, non-jsonl files and big trees skipped", async () => {
-    const outsideDir = join(base, "outside");
-    mkdirSync(outsideDir, { recursive: true });
-    const secret = join(outsideDir, "secret.jsonl");
-    writeFileSync(secret, piLine("user", "herdgate usage secret outside") + "\n");
-    const root = join(base, "linked");
-    mkdirSync(join(root, "sub"), { recursive: true });
-    writeFileSync(join(root, "notes.txt"), "herdgate usage in a txt file\n");
-    symlinkSync(secret, join(root, "link.jsonl"));
-    symlinkSync(outsideDir, join(root, "linkdir"));
-    writeFileSync(join(root, "sub", "real.jsonl"), piLine("user", "herdgate usage inside") + "\n");
+    const outsideDir = joinPath(base, "outside");
+    fsSync.mkdirSync(outsideDir, { recursive: true });
+    const secret = joinPath(outsideDir, "secret.jsonl");
+    fsSync.writeFileSync(secret, piLine("user", "herdgate usage secret outside") + "\n");
+    const root = joinPath(base, "linked");
+    fsSync.mkdirSync(joinPath(root, "sub"), { recursive: true });
+    fsSync.writeFileSync(joinPath(root, "notes.txt"), "herdgate usage in a txt file\n");
+    fsSync.symlinkSync(secret, joinPath(root, "link.jsonl"));
+    fsSync.symlinkSync(outsideDir, joinPath(root, "linkdir"));
+    fsSync.writeFileSync(joinPath(root, "sub", "real.jsonl"), piLine("user", "herdgate usage inside") + "\n");
     const search = createTranscriptSearch({ roots: () => [root], files: files() });
     const reply = await search.search({ q: "herdgate usage" });
-    assert.deepEqual(reply.hits.map((h) => h.file), [join(root, "sub", "real.jsonl")]);
+    assert.deepEqual(reply.hits.map((h) => h.file), [joinPath(root, "sub", "real.jsonl")]);
     assert.equal(reply.files, 1);
     assert.equal(reply.unopened, 0);
   });
@@ -321,7 +323,7 @@ describe("transcript.search: the walk", () => {
   test("the mtime order is newest first regardless of root order", async () => {
     const search = createTranscriptSearch({ roots: () => [codexRoot, claudeRoot, piRoot], files: files() });
     const reply = await search.search({ q: "herdgate usage" });
-    const mtimes = reply.hits.map((h) => statSync(h.file).mtimeMs);
+    const mtimes = reply.hits.map((h) => fsSync.statSync(h.file).mtimeMs);
     assert.deepEqual([...mtimes].sort((a, b) => b - a), mtimes);
   });
 });

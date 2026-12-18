@@ -176,8 +176,8 @@ function partsOf(line: unknown, at_: number): Part[] {
     const payload = isRec(line["payload"]) ? line["payload"] : null;
     if (!payload || str(payload["type"]) !== "message") return [];
     const role = str(payload["role"]);
-    if (role !== "user" && role !== "assistant") return [];
     const content = payload["content"];
+    if (role !== "user" && role !== "assistant") return [];
     if (!Array.isArray(content)) return [];
     const wanted = role === "user" ? "input_text" : "output_text";
     const text = content.filter(isRec).filter((p) => p["type"] === wanted).map((p) => str(p["text"]) ?? "").filter((t) => t.trim()).join("\n");
