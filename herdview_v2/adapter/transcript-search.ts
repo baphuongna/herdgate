@@ -103,8 +103,8 @@ export function createTranscriptSearch(options: TranscriptSearchOptions = {}): T
     }
   });
 
-  /** Resolved roots (only existing directories), and the candidates found before the budget ran out. */
-  async function collect(deadline: number): Promise<{ rootPaths: string[]; candidates: Candidate[]; cut: boolean }> {
+  /** Resolved roots (only existing directories), the candidates found before the budget ran out, and how many of them are over the cap. */
+  async function collect(deadline: number): Promise<{ rootPaths: string[]; candidates: Candidate[]; cut: boolean; tooBig: number }> {
     const rootPaths: string[] = [];
     const candidates: Candidate[] = [];
     let cut = false;
@@ -139,7 +139,10 @@ export function createTranscriptSearch(options: TranscriptSearchOptions = {}): T
       if (age !== 0) return age;
       return left.file.localeCompare(right.file);
     });
-    return { rootPaths, candidates, cut };
+    // Every oversized file is too big, whether the reader reaches it or not: the count is taken over the
+    // listing, so a walk stopped by the limit or the budget still reports the ones left behind.
+    const tooBig = candidates.filter((candidate) => candidate.size > maxFileBytes).length;
+    return { rootPaths, candidates, cut, tooBig };
   }
 
   async function search(params: unknown): Promise<SearchReply> {
@@ -170,7 +173,7 @@ export function createTranscriptSearch(options: TranscriptSearchOptions = {}): T
     const paneByReal = (await within(paneMapReady, sourcesBy, now)) ?? new Map<string, { paneKey: string; agent: string | null }>();
     const titles = (await within(titlesReady, sourcesBy, now)) ?? new Map<string, string>();
 
-    const { rootPaths, candidates, cut: cutDuringWalk } = await collect(deadline);
+    const { rootPaths, candidates, cut: cutDuringWalk, tooBig } = await collect(deadline);
     // The whole file text is checked for the folded words before it is parsed: parse and line offsets are the
     // expensive part and most files hold nothing. The raw file text stands in for the decoded one only where the
     // two read the same. A query holding a character JSON escapes (quote, backslash, control) is not checked on
@@ -195,15 +198,13 @@ export function createTranscriptSearch(options: TranscriptSearchOptions = {}): T
     // files (over the cap, unreadable). A walk with a stopper never also reports the other.
     let stop: SearchStop | null = cutDuringWalk ? "budget" : null;
     let stopped = false;
-    let tooBig = 0;
 
     for (const next of candidates) {
       if (stopped) break;
       if (now() >= deadline) { stop ??= "budget"; break; }
       if (hits.length >= limit) { stop ??= "limit"; break; }
       if (next.size > maxFileBytes) {
-        // Bigger than the cap: not opened, counted (and counted among the unopened too).
-        tooBig += 1;
+        // Bigger than the cap: not opened (and counted among the unopened too).
         continue;
       }
       let text: string;

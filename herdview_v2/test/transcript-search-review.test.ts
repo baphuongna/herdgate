@@ -280,14 +280,14 @@ test("an escape that writes a control character hides no letter: a file of colou
   assert.equal(hit.hits.length, 1, "and the hit is found");
 });
 
-test("files over the cap are counted as tooBig in the reply: one under the cap is read, one over is not, and both are in unopened", async () => {
+test("only the file over the cap is both tooBig and unopened", async () => {
   const root = join(base, "toobig");
   fs.mkdirSync(root, { recursive: true });
   const small = join(root, "small.jsonl");
   const big = join(root, "big.jsonl");
   fs.writeFileSync(small, piLine("herdgate usage small") + "\n");
   fs.writeFileSync(big, piLine("herdgate usage big") + "\n" + piLine("padding".repeat(60)) + "\n");
-  const cap = fs.statSync(small).size + 1;
+  const cap = fs.statSync(small).size;
   assert.ok(fs.statSync(big).size > cap, "the big fixture really is over the injected cap");
   const asked: string[] = [];
   const search = createTranscriptSearch({
@@ -303,6 +303,29 @@ test("files over the cap are counted as tooBig in the reply: one under the cap i
   assert.equal(reply.files, 1, "one file read");
 });
 
+test("the listing counts oversized files even after the last file the reader reaches", async () => {
+  const root = join(base, "cap-before-stop");
+  fs.mkdirSync(root);
+  for (const name of ["new", "old"]) fs.writeFileSync(join(root, `${name}.jsonl`), "");
+  for (const reason of ["limit", "budget"]) {
+    let clock = 0;
+    const search = createTranscriptSearch({
+      roots: () => [root], now: () => clock, budgetMs: 100,
+      stat: async (path) => path.endsWith("old.jsonl")
+        ? { mtimeMs: 1, size: MAX_SEARCH_FILE_BYTES + 1, isFile: true }
+        : { mtimeMs: 2, size: 200, isFile: true },
+      readFile: async () => {
+        if (reason === "budget") clock = 101;
+        return piLine("herdgate usage") + "\n";
+      },
+    });
+    const reply = await search.search({ q: "herdgate usage", limit: 1 });
+    assert.equal(reply.stoppedBy, reason);
+    assert.equal(reply.unopened, 1);
+    assert.equal(reply.tooBig, 1, `the listed file beyond the ${reason} still counts`);
+  }
+});
+
 test("the door reads tooBig: a reply from before the field lands with 0, a negative or fractional count is refused", () => {
   const base = { hits: [], files: 1, ms: 4, truncated: false, stoppedBy: null, unopened: 2, roots: ["/r"] };
   const old = toSearchReply(base);
@@ -311,6 +334,7 @@ test("the door reads tooBig: a reply from before the field lands with 0, a negat
   const honest = toSearchReply({ ...base, tooBig: 2 });
   assert.equal(honest?.tooBig, 2, "a count in the field rides through");
   assert.equal(toSearchReply({ ...base, tooBig: 0 })?.tooBig, 0, "zero is read as zero");
+  assert.equal(toSearchReply({ ...base, tooBig: 3 }), null, "more too-large files than unopened files is impossible");
   assert.equal(toSearchReply({ ...base, tooBig: -1 }), null, "a negative count is refused");
   assert.equal(toSearchReply({ ...base, tooBig: 1.5 }), null, "a fractional count is refused");
   assert.equal(toSearchReply({ ...base, tooBig: "1" }), null, "a count that is not a number is refused");

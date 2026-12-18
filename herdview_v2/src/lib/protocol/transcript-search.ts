@@ -175,6 +175,8 @@ export function toSearchReply(raw: unknown): SearchReply | null {
   if (!(ms >= 0 && ms < Number.POSITIVE_INFINITY)) return null;
   if (typeof truncated !== "boolean" || typeof unopened !== "number" || !Number.isInteger(unopened) || unopened < 0) return null;
   if (typeof tooBig !== "number" || !Number.isInteger(tooBig) || tooBig < 0) return null;
+  // Too-large files are never opened, so there cannot be more of them than unopened files.
+  if (tooBig > unopened) return null;
   // The cause is a field of every reply, `null` or one of the three: a reply without it is not a reply.
   const rawStop = raw["stoppedBy"];
   if (rawStop === undefined) return null;
