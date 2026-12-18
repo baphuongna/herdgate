@@ -192,3 +192,22 @@ test("an entry whose timestamp is not a date has no age; a real one is a span si
   assert.equal(hitAge("not-a-date", 1_000), "", "an unparseable date gives no age, never NaN");
   assert.equal(hitAge("2026-12-16T08:00:00.000Z", Date.parse("2026-12-16T08:00:30.000Z")), "30s", "a real date reads as the age");
 });
+
+test("asked again over an empty list the status says nothing has matched yet; over a row that holds the words it still reads", async () => {
+  const t = (key: string) => key;
+  const source = heldSource();
+  const session = createSearchSession({ search: source.search });
+  const first = session.ask("usage");
+  assert.equal(statusWords(session.snapshot(), t), "search.searching", "the first ask has landed nothing");
+  source.calls[0]!.settle(reply([]));
+  await first;
+  assert.equal(statusWords(session.snapshot(), t), "search.noMatches", "landed, and empty");
+  const again = session.ask("usage");
+  assert.equal(statusWords(session.snapshot(), t), "search.noMatchesYet", "the same words over an empty list: nothing has matched YET");
+  source.calls[1]!.settle(reply([hit("/a.jsonl", 3, "usage one")]));
+  await again;
+  const third = session.ask("usage");
+  assert.equal(statusWords(session.snapshot(), t), "search.stillSearching", "over a row that holds the words: still reading");
+  source.calls[2]!.settle(reply([hit("/a.jsonl", 3, "usage one")]));
+  await third;
+});

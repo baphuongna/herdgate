@@ -2168,6 +2168,7 @@ const EN = {
   "search.empty": "Search every session on this machine. It runs here; through the gate only the operator's window reaches it.",
   "search.searching": "Searching…",
   "search.count": "{n} matches in {files} files",
+  "search.noMatchesYet": "No matches yet — still searching",
   "search.noMatches": "No matches",
   "search.truncated": "Stopped at 2 s — {n} files not opened. Narrow the words.",
   "search.limit": "Stopped at {limit} hits — {n} files not opened. Narrow the words.",

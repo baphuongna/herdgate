@@ -174,7 +174,10 @@ function errorWords(error: SearchErrorRow, t: (key: MessageKey, vars?: Record<st
 export function statusWords(snapshot: SearchSnapshot, t: (key: MessageKey, vars?: Record<string, string | number>) => string): string {
   if (snapshot.errors.length > 0) return errorWords(snapshot.errors[0]!, t);
   if (snapshot.pending && !snapshot.landed) return t("search.searching");
-  if (snapshot.pending && snapshot.landed) return t("search.stillSearching", { n: snapshot.unopened });
+  if (snapshot.pending && snapshot.landed) {
+    // Asked again over an empty list: nothing has matched YET. Over rows that hold: still reading the rest.
+    return snapshot.rows.length === 0 ? t("search.noMatchesYet") : t("search.stillSearching", { n: snapshot.unopened });
+  }
   if (!snapshot.landed) return "";
   if (snapshot.truncated) {
     if (snapshot.stoppedBy === "limit") return t("search.limit", { limit: snapshot.limit, n: snapshot.unopened });
