@@ -232,6 +232,26 @@ try {
   writeFileSync(`${SHOTS}/search-390-dark.png`, await phone.screenshot());
   await phone.close();
 
+  // 9. Vietnamese: a query under two characters is refused locally in the page's own words (no call reaches Herdr),
+  //    and the Gate's refusal is the page's Vietnamese gateRefused, not the adapter's English message
+  const vi = await browser.page(`${app.url}/search`, { width: 1440, height: 900 }, { firstRun: true });
+  await vi.eval(() => { localStorage.setItem("herdview.pref.s8.lang", JSON.stringify("vi")); localStorage.setItem("herdview.pref.s2.theme", "dark"); });
+  await vi.eval(() => { document.documentElement.dataset.theme = "dark"; });
+  await vi.navigate(`${app.url}/search`);
+  await vi.until((sel) => { const node = document.querySelector(sel); return node !== null && Object.keys(node).some((k) => k.startsWith("__react")) && document.documentElement.lang === "vi"; }, "the search field in Vietnamese", 15000, field);
+  const before = searches.length;
+  await typeIn(vi, "h");
+  await vi.key(ENTER);
+  await vi.until((sel) => document.querySelector(sel)?.textContent === "Gõ ít nhất 2 ký tự để tìm", "search.tooShort in Vietnamese", 6000, status);
+  assert.equal(searches.length, before, "a one-character query is refused locally: no transcript.search reaches the fake");
+  assert.equal(await vi.eval((sel) => document.querySelectorAll(sel).length, row), 0, "no row for a refused short query");
+  refuseNext = "Search runs here, not through the gate.";
+  await typeIn(vi, "herdgate");
+  await vi.key(ENTER);
+  await vi.until((sel) => document.querySelector(sel)?.textContent === "Tìm kiếm chạy tại đây, không qua cổng.", "search.gateRefused in Vietnamese by error code", 8000, status);
+  assert.equal(searches.length, before + 1, "the gate refusal did reach the fake once");
+  await vi.close();
+
   console.log(JSON.stringify({ verified: "search", searches: searches.length, rows: shown.length, entry: ENTRY_ID }));
   await page.close();
   console.log("search ok");

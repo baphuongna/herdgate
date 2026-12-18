@@ -137,3 +137,14 @@ test("an error row is a plain object with the source and the message, never the 
   assert.deepEqual(Object.keys(row).sort(), ["message", "source"]);
   assert.equal(row instanceof Error, false);
 });
+
+test("a refusal's code rides the error row so the page can say it in its own words; an error without one keeps the bare row", async () => {
+  const source = heldSource();
+  const session = createSearchSession({ search: source.search });
+  const asking = session.ask("usage");
+  const refused = Object.assign(new Error("Search runs here, not through the gate."), { code: "search_local_only" });
+  source.calls[0]!.settle(refused);
+  await asking;
+  const row = session.snapshot().errors[0]!;
+  assert.deepEqual([row.source, row.code, row.message], ["local", "search_local_only", "Search runs here, not through the gate."]);
+});

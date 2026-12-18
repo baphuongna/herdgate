@@ -24,7 +24,8 @@ import { fileLinkOf } from "@/lib/client/file-links";
 import { useHost } from "@/lib/client/hosts";
 import { type SearchHit, type SearchReply, findMatch } from "@/lib/protocol/transcript-search";
 import { useT } from "@/lib/i18n";
-import { createSearchSession, rowKey, type SearchRow, type SearchSnapshot } from "./search-session";
+import { MIN_SEARCH_CHARS } from "@/lib/protocol/transcript-search";
+import { createSearchSession, rowKey, type SearchErrorRow, type SearchRow, type SearchSnapshot } from "./search-session";
 
 /** The folder a hit's file sits in: the last path segment dropped, so a closed session still says where it lives. */
 function folderOf(file: string): string {
@@ -99,9 +100,17 @@ function HitRow({ row, query, onOpen, onCopy, copied }: {
   );
 }
 
+/** An error row's words in the page's language: the refusal codes the page knows by name, else the source's own. */
+function errorWords(error: SearchErrorRow, t: ReturnType<typeof useT>["t"]): string {
+  if (error.code === "search_query_short") return t("search.tooShort");
+  if (error.code === "search_remote") return t("search.remote");
+  if (error.code === "search_local_only") return t("search.gateRefused");
+  return error.message;
+}
+
 /** The status line's words: pending → "Searching…"; "No matches" only when landed; truncated says what was not opened. */
 function statusWords(snapshot: SearchSnapshot, t: ReturnType<typeof useT>["t"]): string {
-  if (snapshot.errors.length > 0) return snapshot.errors[0]!.message;
+  if (snapshot.errors.length > 0) return errorWords(snapshot.errors[0]!, t);
   if (snapshot.pending && !snapshot.landed) return t("search.searching");
   if (snapshot.pending && snapshot.landed) return t("search.stillSearching", { n: snapshot.unopened });
   if (!snapshot.landed) return "";
@@ -119,6 +128,7 @@ export function SearchPage(): ReactNode {
     q: "", rows: [], files: 0, ms: 0, truncated: false, unopened: 0, pending: false, landed: false, errors: [],
   }));
   const [copied, setCopied] = useState<string | null>(null);
+  const [localRefusal, setLocalRefusal] = useState<string | null>(null);
   const local = host.kind === "local";
   const canAct = host.canAct;
 
@@ -139,10 +149,15 @@ export function SearchPage(): ReactNode {
 
   const ask = useCallback((words: string): void => {
     if (!canAct) return;
+    if ([...words.trim()].length < MIN_SEARCH_CHARS) {
+      setLocalRefusal(t("search.tooShort"));
+      return;
+    }
+    setLocalRefusal(null);
     const run = model.ask(words);
     setSnapshot(model.snapshot());
     void run.then(() => setSnapshot(model.snapshot()));
-  }, [model, canAct]);
+  }, [model, canAct, t]);
 
   const onOpen = useCallback((hit: SearchHit) => {
     if (!hit.pane) return;
@@ -159,7 +174,7 @@ export function SearchPage(): ReactNode {
     }, () => {});
   }, []);
 
-  const status = statusWords(snapshot, t);
+  const status = localRefusal ?? statusWords(snapshot, t);
   const empty = snapshot.rows.length === 0 && !snapshot.landed && !snapshot.pending;
 
   return (

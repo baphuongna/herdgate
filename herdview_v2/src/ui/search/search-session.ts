@@ -12,10 +12,12 @@ export interface SearchRow {
   readonly hit: SearchHit;
 }
 
-/** A source that failed for one ask: which one, in words. */
+/** A source that failed for one ask: which one, in words, and the code the refusal carried when it had one. */
 export interface SearchErrorRow {
   readonly message: string;
   readonly source: string;
+  /** The `error.code` of an RPC refusal (`search_local_only`, `search_remote`, `search_query_short`…), when it had one. */
+  readonly code?: string;
 }
 
 /** What the page shows for the current ask. */
@@ -114,8 +116,12 @@ export function createSearchSession(options: SearchSessionOptions): SearchSessio
       });
     } catch (failure) {
       if (mine !== seq) return;
-      const message = failure instanceof Error ? failure.message : String(failure);
-      settle({ pending: false, landed: true, errors: [{ source: "local", message }] });
+      const named = failure instanceof Error ? failure : null;
+      const why = named === null ? String(failure) : named.message;
+      const rawCode = named === null ? undefined : (named as { code?: unknown }).code;
+      const code = typeof rawCode === "string" && rawCode.length > 0 ? rawCode : null;
+      const row: SearchErrorRow = code === null ? { source: "local", message: why } : { source: "local", message: why, code };
+      settle({ pending: false, landed: true, errors: [row] });
     }
   }
 
