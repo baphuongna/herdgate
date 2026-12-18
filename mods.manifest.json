@@ -1,0 +1,216 @@
+{
+  "$comment": "The Herdr app mods bundled under herdapp/ (a copy of stefanoginella/herdr-powertools): what each package is for, what it needs beside Herdr, the oldest Herdr each mod is known to load on (measured with `herdr-app check`, see docs/research/2026-12-18-herdr-powertools), and which package draws or registers it. `herdgate mods` reads this file and the tree under herdapp/packages/. `docs` is the feature page of a package under herdapp/ (shipped with the package; the same page upstream at `docsUrl` + ref). Bump ref and the tree together.",
+  "source": "stefanoginella/herdr-powertools",
+  "ref": "5b698f57a68e86d279f06847f166fff4ce347603",
+  "refDate": "2026-12-16",
+  "license": "Apache-2.0 (herdapp/LICENSE, herdapp/NOTICE)",
+  "builtFor": "0.1.21",
+  "layout": "herdr-powertools",
+  "docsUrl": "https://github.com/stefanoginella/herdr-powertools/blob/",
+  "packages": [
+    {
+      "name": "git-panel",
+      "summary": "Commit history, refs, branch review and everyday Git actions",
+      "needs": [
+        "git",
+        "gh (optional: PRs and checks)"
+      ],
+      "herdr": "0.1.16",
+      "docs": "docs/git-panel.md",
+      "mods": [
+        "git-panel"
+      ]
+    },
+    {
+      "name": "git-diff",
+      "summary": "A diff pane, side by side, with the changed words marked",
+      "needs": [
+        "git"
+      ],
+      "herdr": "0.1.21",
+      "docs": "docs/git-diff.md",
+      "mods": [
+        "git-diff"
+      ]
+    },
+    {
+      "name": "file-explorer",
+      "summary": "The Files panel with icons, change marks, drag and drop and search shortcuts",
+      "needs": [
+        "git (change marks)"
+      ],
+      "herdr": "0.1.21",
+      "docs": "docs/file-actions.md",
+      "mods": [
+        "file-explorer"
+      ]
+    },
+    {
+      "name": "file-editor",
+      "summary": "Edit and preview files in a pane, also from a path Cmd-clicked in a terminal",
+      "needs": [
+        "python3 (previews of some formats)",
+        "soffice, pdftoppm or Chromium (optional: Office, PDF, HTML previews)"
+      ],
+      "herdr": "0.1.21",
+      "docs": "docs/file-editor.md",
+      "mods": [
+        "file-editor",
+        {
+          "id": "editor-links",
+          "registeredBy": "layout"
+        }
+      ]
+    },
+    {
+      "name": "project-search",
+      "summary": "Search and replace in every file of the project",
+      "needs": [
+        "ripgrep (rg)"
+      ],
+      "herdr": "0.1.16",
+      "docs": "docs/project-search.md",
+      "mods": [
+        "project-search"
+      ]
+    },
+    {
+      "name": "go-to",
+      "summary": "Preview waiting agents and jump to a specific pane",
+      "herdr": "0.1.16",
+      "docs": "docs/go-to.md",
+      "mods": [
+        "go-to"
+      ]
+    },
+    {
+      "name": "go-to-file",
+      "summary": "Any file of the project, by some of its name",
+      "needs": [
+        "ripgrep (rg)"
+      ],
+      "herdr": "0.1.16",
+      "docs": "docs/go-to-file.md",
+      "mods": [
+        "go-to-file"
+      ]
+    },
+    {
+      "name": "back-and-forward",
+      "summary": "Return to the tab and pane you left",
+      "herdr": "0.1.21",
+      "docs": "docs/back-forward.md",
+      "mods": [
+        "back-and-forward"
+      ]
+    },
+    {
+      "name": "pane-menu",
+      "summary": "The pane menu's Equalize panes",
+      "herdr": "0.1.16",
+      "docs": "docs/pane-menu.md",
+      "mods": [
+        "pane-menu"
+      ]
+    },
+    {
+      "name": "quick-actions",
+      "summary": "Run saved commands for the current project",
+      "herdr": "0.1.21",
+      "docs": "docs/quick-actions.md",
+      "mods": [
+        "quick-actions"
+      ]
+    },
+    {
+      "name": "mark-agents-unread",
+      "summary": "Track tasks, pin agents and mark idle agents unread",
+      "herdr": "0.1.21",
+      "docs": "docs/unread-agents.md",
+      "mods": [
+        "mark-agents-unread"
+      ]
+    },
+    {
+      "name": "spaces-sidebar",
+      "summary": "Group spaces, see agent activity and open local DDEV services",
+      "needs": [
+        "docker (optional: containers)",
+        "ddev (optional)"
+      ],
+      "herdr": "0.1.21",
+      "docs": "docs/spaces-sidebar.md",
+      "mods": [
+        "spaces-sidebar"
+      ]
+    },
+    {
+      "name": "machine-stats",
+      "summary": "CPU, GPU, RAM, disk, power and temperature of every machine, under its name in the sidebar",
+      "needs": [
+        "spaces-sidebar (draws its rows)",
+        "nvidia-smi (optional: GPU on Linux and Windows)",
+        "macmon (optional: macOS temperature and power)"
+      ],
+      "herdr": "0.1.21",
+      "docs": "docs/machine-stats.md",
+      "mods": [
+        "machine-stats"
+      ]
+    },
+    {
+      "name": "hide-names",
+      "summary": "Disguise the names of spaces, folders, tabs, panes and toasts in screenshots",
+      "herdr": "0.1.16",
+      "docs": "docs/hide-names.md",
+      "mods": [
+        "hide-names",
+        "pane-names",
+        "toast-names",
+        {
+          "id": "side-names",
+          "herdr": "0.1.21"
+        },
+        {
+          "id": "tabs-names",
+          "herdr": "0.1.21"
+        }
+      ]
+    },
+    {
+      "name": "database-explorer",
+      "summary": "Browse local tables and review SQL writes (SQLite, MySQL, MariaDB, PostgreSQL, Oracle)",
+      "needs": [
+        "Go 1.24+ to build the herdr-db helper (packages/database-explorer/helper)",
+        "docker (optional: discovered containers)"
+      ],
+      "herdr": "0.1.21",
+      "docs": "docs/database-explorer.md",
+      "mods": [
+        "database-explorer"
+      ]
+    },
+    {
+      "name": "agent-usage",
+      "summary": "Subscription limits, token use and costs of Claude Code, Codex, Copilot, Pi, OpenCode and Antigravity",
+      "needs": [
+        "Node.js 18+ on each machine read",
+        "ripgrep (optional: faster scans)"
+      ],
+      "herdr": "0.1.21",
+      "docs": "docs/usage.md",
+      "mods": [
+        "agent-usage"
+      ]
+    },
+    {
+      "name": "powertools-settings",
+      "summary": "Enable features and configure external apps, Quick Actions, Agent Usage and tab labels",
+      "herdr": "0.1.21",
+      "docs": "docs/powertools-settings.md",
+      "mods": [
+        "powertools-settings"
+      ]
+    }
+  ]
+}

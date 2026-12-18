@@ -92,6 +92,12 @@ Cài ZIP không tự migrate hay nâng cấp máy nhà, Gate hoặc VPS.
     windows/               → bộ cài và CLI publisher Windows
     templates/herdgate-via.mjs → cầu SSH qua WSS/443
 
+## Mod khác của Herdr (Power Tools: editor, Git panel, search, usage…)
+
+Không nằm trong ZIP này. Chúng đi theo bản npm của Herdgate: `npx --yes @bom0792/herdgate@latest mods`
+mở danh sách các mod kèm trạng thái đã cài, đánh dấu rồi áp dụng (`herdgate mods --help` ngoài terminal).
+Cần Herdr 0.1.21 trở lên để tất cả load được.
+
 ## Gỡ
 
 Dừng publisher trước. Để chỉ gỡ mod, xóa thư mục

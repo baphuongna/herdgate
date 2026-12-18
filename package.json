@@ -87,6 +87,20 @@
     "templates/cloud/*.service",
     "./tsconfig.json",
     "./tsconfig.cloud.json",
-    "windows/*.mjs"
+    "windows/*.mjs",
+    "mods.manifest.json",
+    "herdapp/README.md",
+    "herdapp/LICENSE",
+    "herdapp/NOTICE",
+    "herdapp/keys.json",
+    "herdapp/layouts/*.json",
+    "herdapp/packages/*/keys.json",
+    "herdapp/packages/*/mods/**",
+    "herdapp/docs/*.md",
+    "herdapp/docs/agents/*.md",
+    "herdapp/packages/database-explorer/helper/*.{go,mod,sum}",
+    "!herdapp/packages/*/mods/**/*.test.mjs",
+    "!herdapp/**/*.d.ts",
+    "!herdapp/**/jsconfig.json"
   ]
 }

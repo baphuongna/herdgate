@@ -58,6 +58,10 @@ const help = `herdgate — every machine, one herd
       Install or refresh the third-party agent skills listed in skills.manifest.json
       for the agents found on this machine: Pi and OpenCode through skills.sh,
       Claude Code through its official plugin. Automatic setup runs the same sync.
+  herdgate mods [--all] [--layout] [--switch] [--keys]
+      The Herdr app mods bundled in this package under herdapp/ (the Power Tools collection).
+      In a terminal: one live list with what the Herdr home holds — space marks, ↵ installs or
+      removes, l adds the layout. Outside one: herdgate mods list | install | uninstall | check | docs.
 
   Compatibility commands:
   herdgate setup-host [--cloud <url>] [--name <machine-name>] [--app-home <dir>]
@@ -638,6 +642,7 @@ try {
   } else if (cmd === "view") await (await import("../src/host/view.mjs")).runView(args);
   else if (cmd === "release") process.exitCode = await (await import("./release-proof.mjs")).run(args, process.env);
   else if (cmd === "usage") process.exitCode = await (await import("./quota.mjs")).run(args, process.env, console, { version: pkgVersion() });
+  else if (cmd === "mods") process.exitCode = await (await import("./mods.mjs")).run(args, process.env, console, { version: pkgVersion() });
   else if (["setup", "migrate", "start", "stop", "status", "update"].includes(cmd)) managePublisher(cmd, args);
   else if (cmd === "home-tui") runNode(join(HERE, "home-tui.mjs"), args);
   else if (cmd === "install") {

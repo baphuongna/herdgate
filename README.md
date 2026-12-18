@@ -148,6 +148,25 @@ account (two bars, reset words, one line per status), read on the machine that h
 once a minute while the tab is open; `Read again` forces a read. Spec:
 `docs/specs/2026-12-16-herdview-v2-usage-quota/`.
 
+### Herdr app mods — `herdgate mods`
+
+In a terminal, `herdgate mods` is one live list of the Herdr app mods bundled in this package under
+`herdapp/` — the Power Tools collection ([stefanoginella/herdr-powertools](https://github.com/stefanoginella/herdr-powertools),
+vendored at `5b698f5`; Apache-2.0 with MIT parts, see `herdapp/NOTICE`) — each package with what it is
+for, what it needs beside Herdr, the oldest Herdr it loads on, and whether the Herdr home holds it. `↑ ↓`
+move, `space` marks the row under the cursor (install what is not there, remove what is), `↵` applies the
+marks into `~/.config/herdr-app` (`--app-home <dir>` elsewhere), merges the keys of what is installed,
+loads each installed mod once with `herdr-app check` and shows the outcome under the list; `a` marks
+every package not installed yet, `l` also brings the `herdr-powertools` layout and the mods it needs,
+`k` turns the keys off, `q` leaves. A mod that cannot load on the installed Herdr is installed all the
+same and reported: 14 of the 22 need Herdr 0.1.21, the version upstream builds for. Outside a terminal,
+`herdgate mods list` prints the table (`--json` too) and `install <package or mod>… | uninstall |
+installed | check | layout` do the same steps one at a time (`--all`, `--layout`, `--switch`, `--keys`,
+`--dry-run`, `--no-check`). Each package's feature page ships with the package:
+`herdgate mods docs <package>` says where (and gives the same page upstream). Bindings you set in `keys.json` stay
+(the first merge keeps `keys.json.bak-powertools`); mods Herdr installed itself are never touched. Herdr reads its mods at
+start: restart the app after a change. Nothing here talks to a running window, except `--switch`.
+
 ## Quickstart
 
 ```sh
