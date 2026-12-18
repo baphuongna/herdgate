@@ -14,6 +14,8 @@ import { chrome } from "./chrome.mjs";
 const input = ".xterm-helper-textarea";
 const DIAG = `[data-testid="${TESTID.settings.diagnostics}"]`;
 const KEYBOARD = `[data-testid="${TESTID.settings.diagnosticsKeyboard}"]`;
+// The button said "Copy report" until learn-4 ticket 06 made it "Copy"; an id does not change with a word.
+const COPY = `[data-testid="${TESTID.settings.diagnosticsCopy}"]`;
 const bytesOf = (text) => new TextEncoder().encode(text);
 const app = await startApp({ fixture: "fake", seed: (backend) => {
   backend.rpcHandler = (method) => (method === "terminal.list" ? { terminals: [{ address: "t1" }] } : null);
@@ -63,13 +65,13 @@ try {
   for (const word of ["compositionstart", "via=xterm"]) assert.ok(tab.includes(word), `the tab shows "${word}"`);
   for (const typed of ["chào", "chao"]) assert.equal(tab.includes(typed), false, `the tab never shows the typed text "${typed}"`);
 
-  // "Copy report": the same section, on the clipboard (faked).
+  // "Copy": the same section, on the clipboard (faked).
   await p.eval(() => {
     const writes = [];
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: (text) => { writes.push(text); return Promise.resolve(); } } });
     window.__reportWrites = writes;
   });
-  await p.eval((sel) => { [...document.querySelectorAll(`${sel} button`)].find((b) => b.getClientRects().length && (b.innerText ?? "").trim() === "Copy report")?.click(); }, DIAG);
+  await p.eval((sel) => { [...document.querySelectorAll(sel)].find((b) => b.getClientRects().length)?.click(); }, COPY);
   await p.until(() => (window.__reportWrites ?? []).length === 1, "one clipboard write", 4000);
   const report = await p.eval(() => window.__reportWrites[0]);
   assert.match(report, /^## Keyboard \(IME\)$/m, "the report carries the Keyboard section");

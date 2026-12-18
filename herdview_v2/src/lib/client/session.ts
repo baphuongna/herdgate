@@ -303,6 +303,13 @@ export class Session {
     return () => this.#listeners.delete(listener);
   };
 
+  #attentionListeners = new Set<(data: unknown) => void>();
+  /** learn-orca-paseo-3 ticket 03: the server's `attention.notify` (an edge the watcher saw), as it arrives. */
+  onAttentionNotify = (listener: (data: unknown) => void): (() => void) => {
+    this.#attentionListeners.add(listener);
+    return () => this.#attentionListeners.delete(listener);
+  };
+
   #set(patch: Partial<SessionState>): void {
     this.#state = { ...this.#state, ...patch };
     for (const listener of this.#listeners) listener();
@@ -546,6 +553,7 @@ export class Session {
           : typeof dataRec?.["agent_status"] === "string"
             ? `${typeof dataRec["agent"] === "string" ? dataRec["agent"] + " → " : ""}${dataRec["agent_status"]}`
             : undefined;
+        if (payload.type === "attention.notify") for (const listener of this.#attentionListeners) listener(payload.data);
         const entry: SessionEventRecord = {
           id: this.#nextEventId++,
           at,
@@ -1116,14 +1124,34 @@ export class Session {
     return null;
   }
 
-  async createTuiTab(workspaceId: string, label: string, cwd?: string): Promise<void> {
+  /** Creates a tab and answers the NEW pane's key (`tui:<root_pane.pane_id>`) when the tab's own answer named it, the
+   * session generation did not move and the refreshed inventory holds that terminal; otherwise null. Never the pane
+   * that was selected before: a caller that must type into the new pane refuses to type when this is null. */
+  async createTuiTab(workspaceId: string, label: string, cwd?: string): Promise<string | null> {
     const generation = this.#generation;
+    const initialKeys = new Set(this.#state.terminals.map((item) => item.key));
+    const initialSelected = this.#state.selected;
     const result = await this.rpc("tui", "tab.create", {
       workspace_id: workspaceId,
       label: label.trim() || "shell",
       ...(cwd?.trim() ? { cwd: cwd.trim() } : {}),
     });
-    await this.#showTuiResult(generation, resultId(result, "root_pane", "pane_id"));
+    if (generation !== this.#generation) return null;
+    await this.#refreshBackend("tui");
+    if (generation !== this.#generation) return null;
+    // Only the exact `root_pane.pane_id` (never the generic `id` fallback) can be a new pane's key,
+    // and only when it is nonblank, was not in the inventory before the call, and the refreshed
+    // inventory lists it in the requested workspace. A bad answer selects nothing.
+    const box = typeof result === "object" && result !== null ? result as Record<string, unknown> : null;
+    const root = box && typeof box["root_pane"] === "object" && box["root_pane"] !== null ? box["root_pane"] as Record<string, unknown> : null;
+    const raw = root?.["pane_id"];
+    if (typeof raw !== "string" || raw.trim() === "") return null;
+    const key = `tui:${raw}`;
+    if (initialKeys.has(key) || key === initialSelected) return null;
+    const terminal = this.terminal(key);
+    if (!terminal || terminal.backend !== "tui" || terminal.id !== raw || terminal.workspaceId !== workspaceId) return null;
+    this.select(key);
+    return key;
   }
 
   async createTuiWorkspace(options: { label?: string; cwd?: string } = {}): Promise<void> {

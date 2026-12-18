@@ -210,6 +210,22 @@ export const SETTING_META: readonly SettingMeta[] = [
     summary: on(false),
   },
   {
+    id: "alerts.push",
+    section: "alerts",
+    labelKey: "set4.push.on",
+    keywords: { en: ["push", "web push", "phone", "closed tab", "wake"], vi: ["đẩy", "thông báo đẩy", "điện thoại", "đóng thẻ", "đánh thức"] },
+    prefKey: "s12.push.enabled",
+    summary: on(false),
+  },
+  {
+    id: "alerts.pushFinished",
+    section: "alerts",
+    labelKey: "set4.push.finished",
+    keywords: { en: ["push finished", "done", "agent finished"], vi: ["đẩy khi xong", "xong việc", "agent xong"] },
+    prefKey: "s12.push.finished",
+    summary: on(false),
+  },
+  {
     id: "alerts.quiet",
     section: "alerts",
     labelKey: "set4.notify.quietOn",

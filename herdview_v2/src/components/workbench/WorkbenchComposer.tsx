@@ -17,6 +17,7 @@ import { TESTID } from "../../../scripts/testids.ts";
 import { planReply, REPLY_KINDS, type ReplyKind } from "@/components/agents/agents-model";
 import { useShellChrome } from "@/components/shell/shell-chrome";
 import { useHost } from "@/lib/client/hosts";
+import { useBackLayer } from "@/lib/client/back-layers";
 import { DEFAULT_KEY_BAR, KEY_BAR_PREF, readKeyBar } from "@/lib/client/keys";
 import { getPref } from "@/lib/client/prefs";
 import { SETTINGS_KEYS } from "@/lib/client/settings-data";
@@ -230,6 +231,7 @@ export function WorkbenchComposer({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
+  useBackLayer(sheetOpen, () => setSheetOpen(false), "chat-sheet"); // learn-4 ticket 03: one layer stack
   const [inputOpen, setInputOpen] = useState(false);
   const inlineInputRef = useRef<HTMLInputElement>(null);
   const sheetField = useRef<HTMLTextAreaElement>(null);

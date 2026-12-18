@@ -8,7 +8,9 @@
  *                   Terminal⇄Chat switch, and top ⋯ menu (Needs you / Machines / Activity / Settings
  *                   plus pane actions). Every icon-only button carries an aria-label.
  */
+import { useState } from "react";
 import { DropdownMenu, type DropdownMenuItem } from "@tavrix/components/dropdown-menu";
+import { useBackLayer } from "@/lib/client/back-layers";
 import { TESTID } from "../../../scripts/testids.ts";
 import { AgentMark, compactAge, paneToneOf } from "@/components/shell/AgentMark";
 import { PhoneDrawerButton, usePhoneNavItems } from "@/components/shell/PhoneNavChrome";
@@ -147,6 +149,8 @@ function ViewSwitch({
 
 export function WorkbenchHeader(props: WorkbenchHeaderProps) {
   const { t } = useT();
+  const [paneMenuOpen, setPaneMenuOpen] = useState(false); // learn-4 ticket 03: controlled for the one layer stack
+  useBackLayer(paneMenuOpen, () => setPaneMenuOpen(false), "pane-menu");
   const chrome = useShellChrome();
   const phoneNavItems = usePhoneNavItems("workbench");
   const {
@@ -199,6 +203,8 @@ export function WorkbenchHeader(props: WorkbenchHeaderProps) {
         <DropdownMenu
           items={phoneMenuItems}
           align="end"
+          open={paneMenuOpen}
+          onOpenChange={setPaneMenuOpen}
           aria-label={t("pane.menu")}
           trigger={({ toggle, triggerProps }) => (
             <button
@@ -300,6 +306,8 @@ export function WorkbenchHeader(props: WorkbenchHeaderProps) {
           <DropdownMenu
             items={menuItems}
             align="end"
+            open={paneMenuOpen}
+            onOpenChange={setPaneMenuOpen}
             aria-label={t("pane.menu")}
             trigger={({ toggle, triggerProps }) => (
               <button

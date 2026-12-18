@@ -80,6 +80,35 @@ export function watchStep(prev: Watch, input: WatchInput, now = Date.now()): { w
 }
 
 /** The events this device wants now: its switches, outside quiet hours, with somewhere to go. */
+/** What the server's `attention.notify` carries (adapter/attention-watch.ts); anything else is ignored. */
+export interface AttentionNotify {
+  readonly paneKey: string;
+  readonly reason: "waiting" | "finished";
+  readonly entry: string | null;
+  readonly title: string;
+  readonly body: string;
+  readonly shouldNotify: boolean;
+}
+
+/** The message when it is the shape, else null (untrusted: it came over a socket). */
+export function parseAttentionNotify(data: unknown): AttentionNotify | null {
+  if (typeof data !== "object" || data === null) return null;
+  const raw = data as Record<string, unknown>;
+  const paneKey = typeof raw["paneKey"] === "string" && raw["paneKey"].length >= 1 && raw["paneKey"].length <= 200 ? raw["paneKey"] : null;
+  if (paneKey === null) return null;
+  const reason = raw["reason"] === "waiting" || raw["reason"] === "finished" ? raw["reason"] : null;
+  if (reason === null) return null;
+  const text = (field: unknown, max: number): string => (typeof field === "string" ? field.slice(0, max) : "");
+  return {
+    paneKey,
+    reason,
+    entry: typeof raw["entry"] === "string" && raw["entry"] ? raw["entry"].slice(0, 200) : null,
+    title: text(raw["title"], 200),
+    body: text(raw["body"], 300),
+    shouldNotify: raw["shouldNotify"] === true,
+  };
+}
+
 export function deliverable(events: readonly NotifyEvent[], prefs: NotifyPrefs, date: Date): NotifyEvent[] {
   if (!prefs.os && !prefs.sound) return [];
   if (prefs.quiet && isQuietNow(prefs.quietStart, prefs.quietEnd, date)) return [];

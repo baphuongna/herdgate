@@ -218,6 +218,13 @@ export interface StartedApp {
   readonly tui: FakeBackend | null;
   /** Cut every socket and keep serving: the client reconnects (ticket 07). */
   dropConnections(): void;
+  /** learn-3 ticket 03: the presence table and the watcher, when the suite asked for them (`attention` option). */
+  readonly attention: {
+    readonly presence: import("../adapter/presence.ts").PresenceTable;
+    readonly watch: import("../adapter/attention-watch.ts").AttentionWatch;
+    /** Every push the watcher decided, as it was handed to the pipe. */
+    readonly pushed: Array<{ subscription: import("../src/lib/protocol/push.ts").PushSubscriptionRecord; payload: Record<string, unknown> }>;
+  } | null;
   close(): Promise<void>;
 }
 
@@ -230,7 +237,25 @@ export interface StartedApp {
  * `createBridge`'s `handler` option and `server/` + `adapter/` arrive with ticket 02; the imports are
  * dynamic so the fakes above load without them.
  */
-export async function startApp({ fixture = "fake", dir, seed, seedTui, scope = "act", credentials, port: listenPort = 0 }: { fixture?: "fake"; dir?: string; credentials?: import("../server/device-store.ts").DeviceStore; seed?: (backend: FakeBackend) => void; seedTui?: (backend: FakeBackend) => void; scope?: "act" | "read"; /** A fixed port (a screenshot run); 0 picks a free one. */ port?: number } = {}): Promise<StartedApp> {
+/** learn-3 ticket 03: what a suite may seed into the watcher (the pane's title, the agent's words, the push subscriptions the pipe would find). */
+export interface AttentionSeed {
+  paneTitle?: import("../adapter/attention-watch.ts").AttentionWatchOptions["paneTitle"];
+  preview?: import("../adapter/attention-watch.ts").AttentionWatchOptions["preview"];
+  subscriptions?: readonly import("../src/lib/protocol/push.ts").PushSubscriptionRecord[];
+}
+
+export async function startApp({ fixture = "fake", dir, seed, seedTui, scope = "act", credentials, attention: attentionSeed, port: listenPort = 0 }: {
+  fixture?: "fake";
+  dir?: string;
+  credentials?: import("../server/device-store.ts").DeviceStore;
+  scope?: "act" | "read";
+  seed?: (backend: FakeBackend) => void;
+  seedTui?: (backend: FakeBackend) => void;
+  /** learn-3 ticket 03: the server-side watcher over the fake backends; its presence table and pushes come back. */
+  attention?: AttentionSeed;
+  /** A fixed port (a screenshot run); 0 picks a free one. */
+  port?: number;
+} = {}): Promise<StartedApp> {
   if (fixture !== "fake") throw new Error(`startApp: fixture "${fixture}" is not wired yet (real fixtures come with ticket 07)`);
   const root = dir ?? fileURLToPath(new URL("../", import.meta.url));
   const [{ createApp }, { HerdviewCore }, { createBridge }] = await Promise.all([
@@ -246,8 +271,30 @@ export async function startApp({ fixture = "fake", dir, seed, seedTui, scope = "
   const backends: FakeBackend[] = [hc];
   let tui: FakeBackend | null = null;
   if (seedTui) { tui = new FakeBackend("tui"); seedTui(tui); backends.push(tui); }
+  let attention: StartedApp["attention"] = null;
+  const coreOptions: ConstructorParameters<typeof HerdviewCore>[0] = { backends };
+  if (attentionSeed) {
+    const [{ createPresence }, { createAttentionWatch }] = await Promise.all([import("../adapter/presence.ts"), import("../adapter/attention-watch.ts")]);
+    const presence = createPresence();
+    const pushed: NonNullable<StartedApp["attention"]>["pushed"] = [];
+    const watch = createAttentionWatch({
+      backends,
+      presence,
+      paneTitle: attentionSeed.paneTitle ?? (async () => null),
+      preview: attentionSeed.preview ?? (async () => null),
+      push: {
+        subscriptions: async () => attentionSeed.subscriptions ?? [],
+        deliver: async (subscription, payload) => { pushed.push({ subscription, payload: payload as Record<string, unknown> }); return "sent" as never; },
+      },
+      notify: (device, data) => { core.notifyDevice(device, data); },
+      log: () => {},
+    });
+    coreOptions.attention = { presence, watch };
+    attention = { presence, watch, pushed };
+  }
+  const core = new HerdviewCore(coreOptions);
   const bridge = createBridge({
-    core: new HerdviewCore({ backends }),
+    core,
     handler: app.handler,
     scope,
     token: null,
@@ -263,6 +310,7 @@ export async function startApp({ fixture = "fake", dir, seed, seedTui, scope = "
     hc,
     tui,
     dropConnections: () => bridge.dropConnections(),
+    attention,
     async close() {
       const closed = once(bridge.server, "close");
       bridge.close();

@@ -61,7 +61,8 @@ test("Batch 1 wiring stays connected in source (no dead orphans restored)", () =
     ["src/components/shell/NewDialog.tsx", "createTuiWorktree"],
     ["src/components/explorer/explorer-actions.ts", "closeTuiWorkspace"],
     ["src/components/workbench/WorkbenchScreen.tsx", "moveTuiTab"],
-    ["src/components/workbench/WorkbenchScreen.tsx", "swapTuiPanes"],
+    // learn-3 04: the pane menu's items moved to `ui/workbench/pane-menu-items.ts` (the screen's kit-usage ceiling); the swap is still wired there.
+    ["src/ui/workbench/pane-menu-items.ts", "swapTuiPanes"],
     ["src/components/workbench/TerminalView.tsx", "jumpBottom"],
     ["src/components/workbench/WorkbenchChatView.tsx", "AttachButton"],
     ["src/components/settings/TerminalAlertsSections.tsx", "probeWakeLock"],

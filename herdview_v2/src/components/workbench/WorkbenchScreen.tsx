@@ -16,6 +16,7 @@ import { useBoardRows } from "@/components/agents/useBoardRows";
 import { RowActions, type RowAction } from "@/components/explorer/RowActions";
 import { ConfirmGate, toast, type TabItem } from "@/components/kit";
 import { useShellChrome } from "@/components/shell/shell-chrome";
+import { useBackLayer } from "@/lib/client/back-layers";
 import { isAgentPane } from "./AgentSidePanel.tsx";
 import { isFirstRun } from "@/lib/client/first-run";
 import { hostLabelOf, type HostSession, useHost, useHosts, useSession } from "@/lib/client/hosts";
@@ -48,6 +49,8 @@ import { paneMenuItems } from "./pane-menu.ts";
 import { useChatState } from "./use-chat-state.ts";
 import type { TerminalHandle } from "./use-terminal-mount";
 import { useDeepLinkFollow, useOpenFirstPane, usePanePrefixKeys } from "./use-workbench-effects.ts";
+import { guard, usePaneMenuItems } from "@/ui/workbench/pane-menu-items";
+import { clearRevealEntry, useRevealRequest } from "@/ui/chat/reveal-request.ts";
 import { useWorkbenchView } from "./use-workbench-view.ts";
 import { membersByPane, teamOf } from "@/lib/client/teams-model";
 import { useTeamBoard } from "@/ui/teams/useTeams";
@@ -56,10 +59,6 @@ import { TeamThreadView } from "./TeamThreadView.tsx";
 import { usePaneViewer } from "@/ui/attention/useAttention";
 
 const errorText = (error: unknown): string => (error instanceof Error ? error.message : String(error));
-
-async function guard(action: () => Promise<unknown>): Promise<void> {
-  try { await action(); } catch (error) { toast({ tone: "danger", message: errorText(error) }); }
-}
 
 function withHandle(current: Record<string, TerminalHandle>, key: string, handle: TerminalHandle | null): Record<string, TerminalHandle> {
   if (handle !== null) return { ...current, [key]: handle };
@@ -92,41 +91,6 @@ function usePaneRegistry() {
   const onLive = (key: string, value: boolean): void => setLive((current) => (current[key] === value ? current : { ...current, [key]: value }));
   const onHandle = (key: string, handle: TerminalHandle | null): void => setHandles((current) => withHandle(current, key, handle));
   return { live, handles, onLive, onHandle };
-}
-
-interface PaneMenuDeps {
-  session: HostSession;
-  openTool(tool: "git" | "files"): void;
-  selected: Terminal | null;
-  zoomed: boolean;
-  nextSwapId: string | null;
-  openFind(): void;
-  openTwoHosts(): void;
-  telexOn: boolean;
-  canAct: boolean;
-  openReading(): void;
-  requestRename(terminal: Terminal): void;
-  requestClose(terminal: Terminal): void;
-}
-
-function usePaneMenuItems({ session, openTool, selected, zoomed, nextSwapId, openFind, findLabel, openTwoHosts, telexOn, canAct, openReading, requestRename, requestClose }: PaneMenuDeps & { findLabel?: MessageKey }) {
-  const { t } = useT();
-  if (!selected) return null;
-  return paneMenuItems({
-    t, terminal: selected, canAct, zoomed, canSwap: nextSwapId !== null, telexOn,
-    split: (direction) => void guard(() => session.splitTuiPane(selected, direction)),
-    zoom: () => void guard(() => session.zoomTuiPane(selected.id)),
-    swapNext: () => { if (nextSwapId) void guard(() => session.swapTuiPanes(selected.id, nextSwapId)); },
-    openFind,
-    findLabel,
-    openTwoHosts,
-    openTool,
-    openReading,
-    toggleTelex: () => setTelex(!telexOn),
-    copyId: () => void guard(() => navigator.clipboard.writeText(selected.id)),
-    requestRename: () => requestRename(selected),
-    requestClose: () => requestClose(selected),
-  });
 }
 
 function useWorkbenchChrome(session: HostSession, state: SessionState) {
@@ -228,10 +192,17 @@ function WorkbenchLive() {
   const { closing, setClosing, renaming, setRenaming, readingOpen, setReadingOpen, telexOn, armed } = useWorkbenchChrome(session, state);
   const { selected, workspaceId, tabs, activeTabId, layout, spaceLabel } = useWorkbenchView(state);
   const [viewMode, setViewMode] = useState<PaneViewMode>("terminal");
+  const revealRequest = useRevealRequest(); // learn-3 ticket 03: a deep link / clicked push opens the chat for it
+  const revealSeq = revealRequest?.seq ?? 0;
+  useEffect(() => { if (revealSeq) setViewMode("chat"); }, [revealSeq]);
+  const selectedKey = selected?.key ?? null;
+  useEffect(() => { if (revealRequest?.pane && selectedKey && revealRequest.pane !== selectedKey) clearRevealEntry(revealRequest.seq); }, [selectedKey, revealSeq]);
   // learn-07: the selected pane is being seen (after a stay, at once in Chat view) — what clears a finished mark.
   usePaneViewer(session.id, selected?.key ?? null, viewMode === "chat");
   const [chatFindSignal, setChatFindSignal] = useState(0);
   const [twoHostsOpen, setTwoHostsOpen] = useState(false);
+  useBackLayer(readingOpen, () => setReadingOpen(false), "reading"); // learn-4 ticket 03: the one layer stack
+  useBackLayer(twoHostsOpen, () => setTwoHostsOpen(false), "two-hosts");
   const [tabMenuId, setTabMenuId] = useState<string | null>(null);
   const [chatDefaultForAgents] = usePrefState<boolean>(SETTINGS_KEYS.chatDefaultForAgents, false);
   const lastPaneKey = useRef<string | null>(null);
@@ -249,8 +220,9 @@ function WorkbenchLive() {
       workbenchDock.showTerminal(String(session.id), selected.workspaceId);
     }
     const meta = state.metaByKey[selected.key];
-    setViewMode(chatDefaultForAgents && isAgentPane(selected, meta, []) ? "chat" : "terminal");
-  }, [selected, state.metaByKey, chatDefaultForAgents, session.id]);
+    // a pending reveal request (ticket 03) opens the chat too: it must not be overridden by the default
+    setViewMode(revealSeq > 0 || (chatDefaultForAgents && isAgentPane(selected, meta, [])) ? "chat" : "terminal");
+  }, [selected, state.metaByKey, chatDefaultForAgents, session.id, revealSeq]);
 
   const paneTitle = (terminal: Terminal): string => state.metaByKey[terminal.key]?.name ?? terminal.label;
   const hostKey = String(session.id);
@@ -329,6 +301,7 @@ function WorkbenchLive() {
       handles[selected.key]?.openFind?.();
     },
     openTwoHosts: () => setTwoHostsOpen(true),
+    setTelex,
     openReading: () => setReadingOpen(true), requestClose: setClosing,
     requestRename: (terminal) => setRenaming({ kind: "pane", current: paneTitle(terminal), submit: (label) => session.renameLevel({ kind: "pane", terminal }, label) }),
   });

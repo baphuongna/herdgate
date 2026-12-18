@@ -28,7 +28,11 @@ import type { Terminal, TerminalMeta } from "@/lib/model";
 import { Icon, PencilEdit02Icon, File01Icon, CommandLineIcon, MoreHorizontalIcon, Tick02Icon } from "@/screens/app-shell";
 import { useSubagents } from "@/ui/agents/useSubagents";
 import { earlierRow } from "@/ui/chat/earlier-pages";
-import { jumpLabel } from "@/ui/chat/follow-bottom";
+import { jumpBehavior, jumpLabel, prefersReducedMotion } from "@/ui/chat/follow-bottom";
+import type { OpenFileAt } from "@/ui/chat/prose-blocks";
+import { workbenchDock } from "@/lib/client/workbench-dock";
+import { useIndicatorMotion } from "@/ui/motion/use-indicator-motion";
+import { shouldFill } from "@/ui/chat/underfilled";
 import { useChatDisplay } from "@/ui/chat/use-chat-display";
 import { ChatFindBar, useChatFind } from "@/ui/chat/ChatFind";
 import { ChatOutline, useOutlineShown } from "@/ui/chat/ChatOutline";
@@ -44,6 +48,7 @@ import { useTranscript } from "./use-transcript";
 /** learn-06: the reader this close to the top of the transcript asks for the page above (Paseo's 96 px). */
 const EARLIER_TRIGGER_PX = 96;
 import { useWaitingChoices } from "./use-waiting-choices";
+import { clearRevealEntry, useRevealRequest } from "@/ui/chat/reveal-request.ts";
 
 const errorText = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
@@ -115,6 +120,7 @@ export function WorkbenchChatView({
   findSignal = 0,
 }: WorkbenchChatViewProps & { findSignal?: number }) {
   const { t } = useT();
+  const motion = useIndicatorMotion();
   const rootRef = useRef<HTMLDivElement | null>(null);
   const chrome = useShellChrome();
   const session = useHost();
@@ -123,7 +129,7 @@ export function WorkbenchChatView({
   const canAct = session.canAct && online;
   const transcript = useTranscript(terminal, true);
   // Herdgate Agents workers have no session file: their timeline is the one tool record (ticket 18, second source).
-  const noFile = transcript.phase === "unavailable" || transcript.phase === "failed";
+  const noFile = transcript.phase === "unavailable" || transcript.phase === "failed" || transcript.phase === "retrying";
   const subagents = useSubagents(online && terminal.backend === "tui" && noFile);
   const matchedWorker = useMemo(
     () => (subagents.load.phase === "ready" ? subagents.load.list.workers.find((w) => w.paneId === terminal.id) ?? null : null),
@@ -155,10 +161,46 @@ export function WorkbenchChatView({
   const find = useChatFind(allEntries, true);
   useEffect(() => { if (findSignal > 0) find.reveal(); }, [findSignal]); // eslint-disable-line react-hooks/exhaustive-deps -- `find.reveal` is stable in effect
   const outlineShown = useOutlineShown(allEntries, follow.ref);
-  // a match inside a turn the display level folded away: open the turn, the bar finds the row on its next pass
-  const revealEntry = (entryId: string): void => {
+  // a match inside a turn the display level folded away: open the turn, the bar finds the row on its next pass.
+  // learn-orca-paseo-3 ticket 01: the pages above are read until the entry is loaded (≤10), then the row is scrolled
+  // to (a folded turn is opened first); `hv:reveal-entry` on window (detail `{ id }`) is how a search or a link asks.
+  const revealEntry = async (entryId: string): Promise<void> => {
     const turn = groupTurns(allEntries).find((candidate) => candidate.entries.some((e) => e.id === entryId));
     if (turn) setOpenTurns((prev) => new Set(prev).add(turn.id));
+    const loaded = await transcript.loadUntil(entryId);
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    const scroller = follow.ref.current;
+    const row = scroller?.querySelector<HTMLElement>(`[data-row-key="${entryId}"], [data-entry="${entryId}"]`);
+    if (!row) { toast({ tone: "info", message: t("chat.entryEarliest") }); return; }
+    row.scrollIntoView({ block: "center", behavior: jumpBehavior(prefersReducedMotion()) });
+    row.classList.remove("hv-revealed");
+    void row.offsetWidth;
+    row.classList.add("hv-revealed");
+    if (!loaded) toast({ tone: "info", message: t("chat.entryEarliest") });
+  };
+  // the listener lives as long as the view; the function it calls is always this render's (a closure from the first
+  // render would hold the first, empty transcript)
+  const revealRef = useRef(revealEntry);
+  revealRef.current = revealEntry;
+  useEffect(() => {
+    const onReveal = (event: Event): void => { const id = (event as CustomEvent<{ id?: unknown }>).detail?.id; if (typeof id === "string" && id) void revealRef.current(id); };
+    window.addEventListener("hv:reveal-entry", onReveal);
+    return () => window.removeEventListener("hv:reveal-entry", onReveal);
+  }, []);
+  const revealRequest = useRevealRequest(); // learn-3 ticket 03: a request made before this view existed
+  const revealSeq = revealRequest?.seq ?? 0;
+  useEffect(() => {
+    if (!revealRequest || transcript.phase !== "ready") return;
+    if (revealRequest.pane !== null && revealRequest.pane !== terminal.key) return;
+    void revealRef.current(revealRequest.id);
+    clearRevealEntry(revealSeq);
+  }, [revealSeq, transcript.phase]); // eslint-disable-line react-hooks/exhaustive-deps -- serve once per request
+  /** A file reference in the agent's words opens the Files tool of this pane's root, at the line and column named. */
+  const openFileAt: OpenFileAt = (rel, line, column) => {
+    const workspaceId = terminal.workspaceId;
+    const root = terminal.cwd;
+    if (!workspaceId || !root) return;
+    workbenchDock.openFileTab(String(session.id), workspaceId, root, rel, line === null ? undefined : { jumpLine: line, jumpColumn: column ?? undefined });
   };
   const jump = jumpLabel(follow.stuck, follow.newCount);
   const topRow = earlierRow(transcript.earlier, transcript.truncated);
@@ -167,6 +209,17 @@ export function WorkbenchChatView({
     const el = follow.ref.current;
     if (el && el.scrollTop < EARLIER_TRIGGER_PX) void transcript.loadEarlier();
   };
+  const fill = useRef<{ pane: string | null; asked: boolean }>({ pane: null, asked: false });
+  useEffect(() => {
+    const el = follow.ref.current;
+    if (!el) return;
+    if (fill.current.pane !== terminal.id) fill.current = { pane: terminal.id, asked: false };
+    if (shouldFill(el.scrollHeight, el.clientHeight, transcript.truncated, fill.current.asked)) {
+      fill.current.asked = true;
+      void transcript.loadEarlier();
+    }
+  }, [terminal.id, follow.ref, transcript.version, transcript.truncated, transcript.phase, transcript.loadEarlier]);
+
   // When a page is prepended, the scroller's content grows above the reader: move scrollTop by the same height, so the
   // line under the reader's eyes stays there (measured before the browser paints).
   const geometry = useRef({ earlier: transcript.earlier.entries.length, height: 0 });
@@ -228,15 +281,21 @@ export function WorkbenchChatView({
       tabIndex={-1}
       className="absolute inset-0 z-10 flex min-h-0 flex-col bg-(--aui-page) text-(--aui-text) outline-none"
     >
-      <ChatFindBar find={find} loaded={allEntries.length} truncated={transcript.truncated} root={rootRef} rowsVersion={`${display}|${[...openTurns].sort().join(",")}`} onReveal={revealEntry} onClose={() => { find.close(); rootRef.current?.focus(); }} />
+      <ChatFindBar find={find} loaded={allEntries.length} truncated={transcript.truncated} root={rootRef} rowsVersion={`${display}|${[...openTurns].sort().join(",")}`} onReveal={(id) => void revealEntry(id)} onClose={() => { find.close(); rootRef.current?.focus(); }} />
       <div className="relative min-h-0 flex-1">
       {/* learn-05: the rail sits in the scroller's right padding, which grows by 16 px only while it is shown */}
       <div ref={follow.ref} onScroll={onScroll} className={`absolute inset-0 overflow-y-auto px-4 py-5 ${outlineShown ? "pr-8" : ""}`}>
         <div className="mx-auto flex w-full max-w-[720px] flex-col gap-3.5">
-          {transcript.phase === "loading" ? (
+          {transcript.phase === "loading" || transcript.phase === "retrying" ? (
             <div className="flex items-center gap-2 text-(length:--aui-text-12) text-(--aui-muted)">
-              <span className="inline-block h-2 w-2 animate-pulse rounded-full bg-(--aui-muted)" />
+              <span data-motion={motion} className="hv-pulse h-2 w-2 shrink-0 rounded-full inline-block bg-(--aui-muted)" />
               {t("workbench.chatLoading")}
+            </div>
+          ) : null}
+          {transcript.retryInMs !== null ? (
+            <div className="flex gap-2 items-center text-(length:--aui-text-12) text-(--aui-muted)">
+              <span data-testid={TESTID.chat.retry} role="status">{t("ux.chat.retry.status", { s: transcript.retryInMs / 1000 })}</span>
+              {transcript.phase === "failed" || transcript.phase === "unavailable" ? <Button type="button" size="sm" variant="secondary" data-testid={TESTID.chat.retryButton} onClick={transcript.retry}>{t("ux.chat.retry.button")}</Button> : null}
             </div>
           ) : null}
           {topRow === "loading" ? (
@@ -280,7 +339,7 @@ export function WorkbenchChatView({
               {transcript.truncated && topRow === "none" ? (
                 <p className="m-0 text-center text-(length:--aui-text-11) text-(--aui-muted)">{t("workbench.chatEarlier")}</p>
               ) : null}
-              <TranscriptList entries={allEntries} seed={entry?.program ?? paneTitle} program={entry?.program ?? transcript.agent} loadBody={transcript.bodyOf} loadImage={transcript.imageOf} display={display} openTurns={openTurns} onToggleTurn={toggleTurn} scrollRef={follow.ref} />
+              <TranscriptList entries={allEntries} seed={entry?.program ?? paneTitle} program={entry?.program ?? transcript.agent} loadBody={transcript.bodyOf} loadImage={transcript.imageOf} display={display} openTurns={openTurns} onToggleTurn={toggleTurn} scrollRef={follow.ref} root={terminal.cwd ?? ""} working={terminal.status?.state === "working"} onOpenFile={openFileAt} />
             </>
           ) : null}
 
@@ -341,7 +400,7 @@ export function WorkbenchChatView({
             </div>
           ) : null}
 
-          {!live && !waiting && transcript.phase !== "loading" ? (
+          {!live && !waiting && transcript.phase !== "loading" && transcript.phase !== "retrying" ? (
             <div className="flex flex-col gap-2 rounded-(--aui-radius-md) border border-(--aui-border) bg-(--aui-surface) p-3 text-(length:--aui-text-12) text-(--aui-muted)">
               <p className="m-0">
                 {transcript.phase === "unavailable"

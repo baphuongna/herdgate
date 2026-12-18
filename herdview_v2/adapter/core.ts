@@ -13,6 +13,8 @@
  */
 
 import { Buffer } from "node:buffer";
+import { createPresence, type PresenceTable } from "./presence.ts";
+import type { AttentionWatch } from "./attention-watch.ts";
 import type { AdapterPayload, AttachOpen, Backend, DevicePayload, Hello, Rpc } from "../src/lib/protocol/hv.ts";
 import { HV, LIMITS, classify, decodeBase64, frame, isDevicePayload } from "../src/lib/protocol/hv.ts";
 import { encode, type Scope } from "../src/lib/protocol/envelope.ts";
@@ -32,6 +34,8 @@ const BACKEND_ERROR_MESSAGE = "the backend failed; the detail is in the herdview
 
 export interface CoreOptions {
   backends: readonly BackendHandler[];
+  /** learn-orca-paseo-3 ticket 03: the presence table and the watcher behind `presence.heartbeat` / `attention.notify`. */
+  attention?: { readonly presence: PresenceTable; readonly watch: AttentionWatch };
   log?: (line: string) => void;
   /** The gate closes a socket past LIMITS; the core keeps under it. */
   msgPerS?: number;
@@ -194,6 +198,10 @@ function redactArgv(value: unknown): unknown {
   return out;
 }
 
+/** Ticket 03: the device's heartbeat, answered by the core itself; and the server's own event to one device. */
+export const PRESENCE_METHOD = "presence.heartbeat";
+export const ATTENTION_NOTIFY_TYPE = "attention.notify";
+
 /** An `on` naming another machine is a remote target: only an act device may point the core there. */
 const isRemoteTarget = (params: Record<string, unknown> | undefined): boolean => params?.["on"] !== undefined && params["on"] !== null;
 
@@ -213,9 +221,12 @@ export class HerdviewCore {
   readonly #chunkBytes: number;
   readonly #tickMs: number;
   readonly #statusMs: number;
+  readonly #attention: { readonly presence: PresenceTable; readonly watch: AttentionWatch } | null;
 
   constructor(options: CoreOptions) {
     for (const backend of options.backends) this.#backends.set(backend.backend, backend);
+    this.#attention = options.attention ?? null;
+    this.#attention?.watch.start();
     this.#log = options.log ?? (() => {});
     this.#msgPerS = options.msgPerS ?? Math.max(1, LIMITS.msgPerS - 10);
     this.#burst = options.burst ?? Math.max(1, LIMITS.burst - 20);
@@ -244,7 +255,7 @@ export class HerdviewCore {
         }
       }),
     );
-    const hello: Hello = { hv: HV, kind: "hello", scope, backends, limits: LIMITS, attachStreamIds: true, attachReady: true };
+    const hello: Hello = { hv: HV, kind: "hello", scope, backends, limits: LIMITS, attachStreamIds: true, attachReady: true, ...(this.#attention ? { attention: true as const } : {}) };
     return device ? { ...hello, health: this.#healthSamples(device) } : hello;
   }
 
@@ -271,6 +282,15 @@ export class HerdviewCore {
         state.send(healthPayload(this.#healthSamples(state.device)));
         return;
       case "rpc":
+        // ticket 03: the heartbeat is answered here, bound to this socket; no backend is touched
+        if ((payload.method as string) === PRESENCE_METHOD && this.#attention) {
+          const reply = this.#attention.presence.heartbeat(state.device, payload.params);
+          if (reply.ok) this.#attention.watch.seen(this.#attention.presence.get(state.device)?.seen ?? []);
+          state.send(reply.ok
+            ? { hv: HV, kind: "rpc.result", id: payload.id, ok: true, result: { ok: true, seen: reply.seen } }
+            : { hv: HV, kind: "rpc.result", id: payload.id, ok: false, error: { code: "invalid_params", message: reply.error, backend: payload.backend } });
+          return;
+        }
         if (state.rpcInFlight >= MAX_RPC_IN_FLIGHT) {
           state.send({ hv: HV, kind: "rpc.result", id: payload.id, ok: false, error: { code: "busy", message: "too many requests in flight; retry", backend: payload.backend } });
           return;
@@ -294,9 +314,23 @@ export class HerdviewCore {
   }
 
   /** The device left the room: its subscriptions and attaches go with it. */
+  /** Ticket 03: one client's `attention.notify` (the plan's verdict is already in `data.shouldNotify`). */
+  notifyDevice(device: string, data: unknown): boolean {
+    const state = this.#devices.get(device);
+    if (!state) return false;
+    state.outbox.push({ hv: HV, kind: "event", backend: "tui", type: ATTENTION_NOTIFY_TYPE, data } as AdapterPayloadLike);
+    return true;
+  }
+
+  /** The presence and the watcher (ticket 03), for the process that wires them; null when the core runs without. */
+  attention(): { readonly presence: PresenceTable; readonly watch: AttentionWatch } | null {
+    return this.#attention;
+  }
+
   dropDevice(device: string): void {
     const state = this.#devices.get(device);
     this.#devices.delete(device);
+    this.#attention?.presence.forget(device);
     this.#health.forget(devicePrefix(device));
     if (!state) return;
     for (const pump of state.pumps.values()) pump.end("device_left");
@@ -307,6 +341,7 @@ export class HerdviewCore {
   }
 
   close(): void {
+    this.#attention?.watch.stop();
     for (const device of [...this.#devices.keys()]) this.dropDevice(device);
     for (const backend of this.#backends.values()) {
       backend.dropDevice("*");

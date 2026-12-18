@@ -29,6 +29,9 @@ import { SUBAGENT_READ_METHODS, SUBAGENT_WRITE_METHODS } from "./subagents.ts";
 import { TEAM_READ_METHODS, TEAM_WRITE_METHODS } from "./teams.ts";
 import { HERDR_MACHINE_METHOD } from "./herdr-machines.ts";
 import { QUOTA_METHOD } from "./quota.ts";
+import { PUSH_METHODS } from "./push.ts";
+import { PORTS_LIST_METHOD, PORTS_PROBE_METHOD } from "./ports.ts";
+import { AGENT_CLI_METHOD, AGENT_CLI_LATEST_METHOD } from "./agent-cli.ts";
 
 export const HV = 1;
 
@@ -124,6 +127,14 @@ export const TUI_READ_METHODS = [
   LOOP_STATUS_METHOD,
   // usage-quota (ticket 04): quota của provider trên máy này — họ `usage`, adapter tự đọc (`herdgate usage`), không qua socket Herdr.
   QUOTA_METHOD,
+  // learn-3 ticket 02: push của server v2 này — đọc lẫn ghi kho đăng ký trên MÁY NÀY, không động vào Herdr
+  // (protocol/push.ts); nằm cùng danh sách để client gọi với kiểu đúng.
+  ...PUSH_METHODS,
+  /** learn-orca-paseo-3 ticket 03: answered by the core itself, bound to the calling socket. */
+  "presence.heartbeat",
+  // learn-3 ticket 04: the listeners of THIS machine from /proc and ss — the adapter's own read, no Herdr call
+  // for the list (the pane facts are). Read at any scope: a listener's name and owner are not a secret.
+  PORTS_LIST_METHOD,
   // O9-4: bằng chứng phát hành — adapter tự đọc kho `records/*.json` trên host
   // (adapter/release-records.ts), không qua socket Herdr: trả lời được cả khi Herdr chết, và chỉ đọc
   // (không có lệnh chạy/duyệt/deploy/rollback nào trong danh sách này). Xem protocol/release.ts.
@@ -134,6 +145,11 @@ export const TUI_READ_METHODS = [
   // O9-6a: chuỗi số liệu theo ngày — đếm CHÍNH các dòng mốc trên, cùng hai nguồn, cùng hostId, cùng một
   // lần gom. Không cursor (cửa sổ tường minh), không qua socket Herdr, chỉ đọc. Xem protocol/series.ts.
   ...SERIES_READ_METHODS,
+  // learn-orca-paseo-4 ticket 06: the agent CLIs on THIS machine (`--version`) and the latest version the npm
+  // registry publishes (`npm view`, at most once per agent per 24 h). Answered by the adapter, never Herdr, never
+  // a remote machine; nothing here runs an updater. Read at any scope: a version is not a secret.
+  AGENT_CLI_METHOD,
+  AGENT_CLI_LATEST_METHOD,
 ] as const;
 export const TUI_WRITE_METHODS = [
   "workspace.create",
@@ -176,6 +192,8 @@ export const TUI_WRITE_METHODS = [
   ...FS_METHODS,
   // Ticket 18: transcript của agent — đọc cũng cần `act` (một phiên có thể chứa secret; xem protocol/transcript.ts).
   ...TRANSCRIPT_METHODS,
+  // learn-3 ticket 04: the page probe opens a socket (to loopback) — on demand, so it needs scope `act`.
+  PORTS_PROBE_METHOD,
 ] as const;
 export type TuiMethod = (typeof TUI_READ_METHODS)[number] | (typeof TUI_WRITE_METHODS)[number];
 
@@ -300,6 +318,8 @@ export interface Hello {
   attachReady?: true;
   /** Connection-time fragment of what the adapter measured of this device's probes (O8 §3); never a browser sample. */
   health?: HealthSample[];
+  /** learn-orca-paseo-3 ticket 03: the server watches attention edges itself and sends `attention.notify`. */
+  attention?: true;
 }
 
 // ---- health (O8): what each side measured of its own round trips ----

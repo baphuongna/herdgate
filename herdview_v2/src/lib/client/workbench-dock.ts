@@ -21,6 +21,8 @@ export type CenterTab =
       readonly root: string;
       readonly file: string;
       readonly jumpLine?: number;
+      /** learn-orca-paseo-3 ticket 01: a column the writer named (`path:12:5`); the cursor lands there, else at the line's start. */
+      readonly jumpColumn?: number;
       readonly jumpSeq?: number;
       readonly mode?: "auto" | "edit" | "preview";
     }
@@ -71,14 +73,14 @@ export function openFileInDock(
   ws: WorkspaceDock,
   root: string,
   file: string,
-  opts?: { jumpLine?: number; mode?: "auto" | "edit" | "preview" },
+  opts?: { jumpLine?: number; jumpColumn?: number; mode?: "auto" | "edit" | "preview" },
 ): WorkspaceDock {
   const id = fileTabId(root, file);
   const existing = ws.tabs.find((t) => t.id === id);
   if (existing && existing.kind === "file") {
     const nextTab: CenterTab = {
       ...existing,
-      ...(opts?.jumpLine !== undefined ? { jumpLine: opts.jumpLine, jumpSeq: (existing.jumpSeq ?? 0) + 1 } : {}),
+      ...(opts?.jumpLine !== undefined ? { jumpLine: opts.jumpLine, jumpColumn: opts.jumpColumn, jumpSeq: (existing.jumpSeq ?? 0) + 1 } : {}),
       ...(opts?.mode !== undefined ? { mode: opts.mode } : {}),
     };
     const changed = nextTab !== existing;
@@ -92,7 +94,7 @@ export function openFileInDock(
     id,
     root,
     file,
-    ...(opts?.jumpLine !== undefined ? { jumpLine: opts.jumpLine, jumpSeq: 1 } : {}),
+    ...(opts?.jumpLine !== undefined ? { jumpLine: opts.jumpLine, jumpColumn: opts.jumpColumn, jumpSeq: 1 } : {}),
     ...(opts?.mode !== undefined ? { mode: opts.mode } : {}),
   };
   const trimmed = ws.tabs.length >= MAX_CENTER_TABS ? ws.tabs.slice(-(MAX_CENTER_TABS - 1)) : ws.tabs;
@@ -208,7 +210,7 @@ export function createWorkbenchDock() {
       emit();
     },
 
-    openFileTab: (hostKey: string, workspaceId: string, root: string, file: string, opts?: { jumpLine?: number; mode?: "auto" | "edit" | "preview" }): void => {
+    openFileTab: (hostKey: string, workspaceId: string, root: string, file: string, opts?: { jumpLine?: number; jumpColumn?: number; mode?: "auto" | "edit" | "preview" }): void => {
       updateWorkspace(hostKey, workspaceId, (ws) => openFileInDock(ws, root, file, opts));
     },
     setFileTabMode: (hostKey: string, workspaceId: string, tabId: string, mode: "auto" | "edit" | "preview"): void => {

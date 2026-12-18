@@ -16,6 +16,7 @@ import {
   EMPTY_WORKSPACE_DOCK,
   fileTabId,
   isCenterTabId,
+  type CenterTab,
   MAX_CENTER_TABS,
   openDiffInDock,
   openFileInDock,
@@ -56,6 +57,13 @@ describe("workbench-dock", () => {
     assert.equal(ws.tabs.length, 1);
     assert.equal(ws.tabs[0]!.kind === "file" ? ws.tabs[0]!.jumpLine : 0, 42);
     assert.equal(ws.tabs[0]!.kind === "file" ? ws.tabs[0]!.jumpSeq : 0, 1);
+
+    // learn-orca-paseo-3 ticket 01: a jump may name a column; a later jump without one clears it (the line's start again).
+    const jump = (tab: CenterTab | undefined) => (tab?.kind === "file" ? [tab.jumpLine, tab.jumpColumn, tab.jumpSeq] : null);
+    ws = openFileInDock(ws, "/r", "src/a.ts", { jumpLine: 42, jumpColumn: 5 });
+    assert.deepEqual(jump(ws.tabs[0]), [42, 5, 2]);
+    ws = openFileInDock(ws, "/r", "src/a.ts", { jumpLine: 7 });
+    assert.deepEqual(jump(ws.tabs[0]), [7, undefined, 3]);
 
     ws = openDiffInDock(ws, "/r", { kind: "file", file: "src/a.ts", side: "staged" });
     ws = openDiffInDock(ws, "/r", { kind: "commit", hash: "abcdef1234567890", subject: "fix" });

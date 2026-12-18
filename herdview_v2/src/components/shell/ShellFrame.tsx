@@ -15,7 +15,7 @@ import { useBoardRows } from "@/components/agents/useBoardRows";
 import { toast } from "@/components/kit";
 import { isAgentPane } from "@/components/workbench/AgentSidePanel";
 import { RightSidePanel } from "@/components/workbench/RightSidePanel";
-import { useBackLayer, THEME_KEY, themeOf, paneLink } from "@/lib/client/back-layers";
+import { useLayerHistory, useBackLayer, THEME_KEY, themeOf, paneLink } from "@/lib/client/back-layers";
 import { hosts, useHost, useSecondary, useSession, type HostId } from "@/lib/client/hosts";
 import { WAKE_LOCK_PREF } from "@/lib/client/input-mode";
 import { getPref, setPref, subscribePrefs } from "@/lib/client/prefs";
@@ -39,6 +39,8 @@ import {
 } from "@/screens/app-shell";
 import { useSubagents } from "@/ui/agents/useSubagents";
 import { useNotifier } from "@/ui/useNotifier";
+import { usePush } from "@/ui/usePush";
+import { usePresence } from "@/ui/usePresence";
 import { langSettled, langSettledOnServer, subscribeLangReady } from "@/ui/route/lang-ready";
 import { switchLang } from "@/ui/settings/lang-switch";
 import { paintChrome, usePrefState } from "@/ui/settings/shared";
@@ -171,8 +173,12 @@ export function ShellFrame({ children }: { children: ReactNode }) {
 
   useShellPaletteSources(toggleSidebar, throwTest);
   useShellKeys(openPalette, toggleSidebar);
-  useBackLayer(paletteOpen, closePalette);
-  useBackLayer(drawerOpen, closeDrawer);
+  useBackLayer(paletteOpen, closePalette, "palette");
+  useBackLayer(drawerOpen, closeDrawer, "drawer");
+  // learn-orca-paseo-4 ticket 03: one layer at a time — New over the drawer closes the drawer; Back closes
+  // exactly one layer before it leaves the page
+  useBackLayer(newOpen, () => setNewOpen(false), "new");
+  useLayerHistory();
 
   const commands = useShellCommands(paletteOpen);
 
@@ -304,6 +310,10 @@ export function ShellFrame({ children }: { children: ReactNode }) {
     router.push(`/w${paneLink({ host: hostId, key })}`);
   }, [router]);
   useNotifier({ chimeHere: current !== "/needs-you", onOpenPane: openNotifiedPane, onOpenPaneAt: openNotifiedPaneAt });
+  // learn-orca-paseo-3 ticket 02: the same door for a clicked push; the device is subscribed on the host in view.
+  usePush({ session, onOpenPaneAt: openNotifiedPaneAt });
+  // learn-orca-paseo-3 ticket 03: the page says it is here, so the server can decide who is told
+  usePresence(session);
   // Ticket 19: hold a screen wake lock while actively using a Workbench terminal (releases after 5 min idle).
   useEffect(() => {
     if (current !== "/w") return;
@@ -385,8 +395,8 @@ export function ShellFrame({ children }: { children: ReactNode }) {
             commandOpen={paletteOpen}
             onCommandOpenChange={setPaletteOpen}
             commandTestId={TESTID.shell.palette}
-            sidebarContent={ready ? <ShellSidebarContent onNavigate={closeDrawer} /> : null}
-            sidebarFooter={ready ? <ShellSidebarFooter onNavigate={closeDrawer} /> : null}
+            sidebarContent={ready ? <ShellSidebarContent onNavigate={closeDrawer} showing={!phone || drawerOpen} /> : null}
+            sidebarFooter={ready ? <ShellSidebarFooter onNavigate={closeDrawer} showing={!phone || drawerOpen} /> : null}
             panel={rightPanel}
             panelTitle={ready ? t("workbench.agentPanel") : ""}
             panelHeader={false}

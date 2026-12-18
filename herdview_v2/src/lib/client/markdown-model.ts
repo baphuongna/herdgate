@@ -19,7 +19,7 @@ export type MdBlock =
   | { readonly kind: "quote"; readonly lines: readonly InlineSpan[][] }
   | { readonly kind: "list"; readonly ordered: boolean; readonly items: readonly InlineSpan[][] }
   | { readonly kind: "table"; readonly head: readonly InlineSpan[][]; readonly rows: readonly (readonly InlineSpan[][])[] }
-  | { readonly kind: "paragraph"; readonly spans: readonly InlineSpan[] };
+  | { readonly kind: "paragraph"; readonly spans: readonly InlineSpan[]; readonly lines?: readonly string[] };
 
 const SAFE_HREF = /^(?:https?:\/\/|mailto:|#)/i;
 
@@ -48,7 +48,7 @@ export function parseInline(text: string): InlineSpan[] {
 const isTableDivider = (line: string): boolean => /^\s*\|?(?:\s*:?-+:?\s*\|)+\s*:?-+:?\s*\|?\s*$/.test(line);
 const splitTableCells = (line: string): string[] => line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => c.trim());
 
-export function parseMarkdown(source: string): MdBlock[] {
+export function parseMarkdown(source: string, opts?: { readonly keepLines?: boolean }): MdBlock[] {
   const lines = source.replace(/\r\n/g, "\n").split("\n");
   const blocks: MdBlock[] = [];
   let i = 0;
@@ -140,7 +140,8 @@ export function parseMarkdown(source: string): MdBlock[] {
       para.push(lines[i]!);
       i += 1;
     }
-    blocks.push({ kind: "paragraph", spans: parseInline(para.join(" ")) });
+    // `keepLines` (the chat): the paragraph keeps its own lines, so a single newline inside it stays a line break.
+    blocks.push({ kind: "paragraph", spans: parseInline(para.join(" ")), ...(opts?.keepLines ? { lines: para } : {}) });
   }
   return blocks;
 }

@@ -15,6 +15,11 @@ import type { TranscriptEntry, TranscriptToolBody } from "@/lib/protocol/transcr
 import type { TranscriptState } from "./use-transcript";
 import { TESTID } from "../../../scripts/testids.ts";
 import { arrivedSince, atEnd, followCount, jumpBehavior, prefersReducedMotion } from "@/ui/chat/follow-bottom";
+import { fileLinkOf, splitFileLinks, type FileLink } from "@/lib/client/file-links";
+import { stabilize } from "@/lib/client/markdown-stabilize";
+import { FileRef, ProseBlocks, proseBlocksOf, type OpenFileAt } from "@/ui/chat/prose-blocks";
+import { prosePath } from "@/ui/chat/prose-path";
+import { useIndicatorMotion } from "@/ui/motion/use-indicator-motion";
 
 export type LoadImage = (id: string, n: number) => Promise<string | null>;
 
@@ -96,35 +101,34 @@ export function TranscriptImages({ id, count, loadImage, eager }: { id: string; 
 
 const MONO = "font-mono text-(length:--aui-text-12)";
 
-/** Inline `code` and **bold** in an agent's prose; a line that starts with `- ` or `* ` hangs as a bullet.
- *  Nothing else is interpreted (no HTML, no links, no headings). */
-export function proseOf(text: string): ReactNode[] {
+/** Inline `code` and **bold** in an agent's prose, a file reference as a link; a line that starts with `- ` or `* ` hangs as a bullet. */
+export function proseOf(text: string, root: string, onOpenFile: OpenFileAt): ReactNode[] {
   const out: ReactNode[] = [];
-  const re = /(`[^`\n]+`|\*\*[^*\n]+\*\*)/g;
-  let last = 0;
-  let m: RegExpExecArray | null;
+  const re = /(`[^`\n]+`|\*\*[^*\n]+\*\*|[^`*\n]+|\n)/g;
   let i = 0;
-  while ((m = re.exec(text)) !== null) {
-    if (m.index > last) out.push(text.slice(last, m.index));
-    const token = m[0];
-    const key = `t${i++}`;
-    if (token.startsWith("`")) out.push(<code key={key} className={`rounded-(--aui-radius-sm) bg-(--aui-subtle) px-1 ${MONO}`}>{token.slice(1, -1)}</code>);
-    else out.push(<strong key={key} className="font-semibold text-(--aui-ink)">{token.slice(2, -2)}</strong>);
-    last = m.index + token.length;
+  const ref = (link: FileLink & { text: string }) => <FileRef key={`f${i++}`} link={link} onOpenFile={onOpenFile} />;
+  for (const match of text.matchAll(re)) {
+    const token = match[0];
+    if (token.startsWith("`")) {
+      const link = fileLinkOf(token.slice(1, -1), root);
+      out.push(link ? ref({ ...link, text: token.slice(1, -1) }) : <code key={`t${i++}`} className={`rounded-(--aui-radius-sm) bg-(--aui-subtle) px-1 ${MONO}`}>{token.slice(1, -1)}</code>);
+    } else if (token.startsWith("**")) out.push(<strong key={`t${i++}`} className="font-semibold text-(--aui-ink)">{token.slice(2, -2)}</strong>);
+    else for (const part of splitFileLinks(token, root)) out.push(part.kind === "link" ? ref(part) : part.text);
   }
-  if (last < text.length) out.push(text.slice(last));
   return out;
 }
 
-/** Lines of the prose, with `- `/`* ` lines drawn as bullets (a hanging marker, no list markup). */
-export function Prose({ text }: { text: string }) {
-  const lines = text.split("\n");
+/** Lines of the prose: today's look for a one-paragraph text (a hanging marker, no list markup); the model's blocks otherwise. A live text (`live`) is stabilized first. */
+export function Prose({ text, root, live = false, onOpenFile }: { text: string; root: string; live?: boolean; onOpenFile: OpenFileAt }) {
+  const shown = live ? stabilize(text) : text;
+  if (prosePath(shown) === "blocks") return <ProseBlocks blocks={proseBlocksOf(shown)} root={root} onOpenFile={onOpenFile} />;
+  const lines = shown.split("\n");
   const blocks: ReactNode[] = [];
   let para: string[] = [];
   let key = 0;
   const flushPara = () => {
     if (para.length === 0) return;
-    blocks.push(<p key={`p${key++}`} className="m-0 whitespace-pre-wrap">{proseOf(para.join("\n"))}</p>);
+    blocks.push(<p key={`p${key++}`} className="m-0 whitespace-pre-wrap">{proseOf(para.join("\n"), root, onOpenFile)}</p>);
     para = [];
   };
   for (const line of lines) {
@@ -134,7 +138,7 @@ export function Prose({ text }: { text: string }) {
       blocks.push(
         <div key={`b${key++}`} className="flex gap-2 pl-3">
           <span className="shrink-0 text-(--aui-muted)" aria-hidden="true">•</span>
-          <span className="min-w-0 whitespace-pre-wrap break-words">{proseOf(bullet[1]!)}</span>
+          <span className="min-w-0 whitespace-pre-wrap break-words">{proseOf(bullet[1]!, root, onOpenFile)}</span>
         </div>,
       );
       continue;
@@ -146,7 +150,7 @@ export function Prose({ text }: { text: string }) {
   return <div className="flex flex-col gap-1.5">{blocks}</div>;
 }
 
-export function MessageBubble({ text, mine, images, rowKey, turn }: { text: string; mine: boolean; images?: ReactNode; rowKey?: string; turn?: string }) {
+export function MessageBubble({ text, mine, images, rowKey, turn, root = "", live = false, onOpenFile = () => {} }: { text: string; mine: boolean; images?: ReactNode; rowKey?: string; turn?: string; /** The pane's root (file references in the agent's words). */ root?: string; /** The text is still being written: its open constructs are closed for the reader. */ live?: boolean; onOpenFile?: OpenFileAt }) {
   return (
     <div
       data-row-key={rowKey}
@@ -157,7 +161,7 @@ export function MessageBubble({ text, mine, images, rowKey, turn }: { text: stri
           : "flex max-w-[92%] flex-col gap-2 text-(length:--aui-text-13) leading-relaxed text-(--aui-ink)"
       }
     >
-      {text ? <div className="whitespace-pre-wrap break-words">{mine ? text : <Prose text={text} />}</div> : null}
+      {text ? <div className="whitespace-pre-wrap break-words">{mine ? text : <Prose text={text} root={root} live={live} onOpenFile={onOpenFile} />}</div> : null}
       {images}
     </div>
   );
@@ -184,6 +188,7 @@ export function ToolRow({ entry, last, loadBody, loadImage, open: controlled, on
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
 }) {
+  const motion = useIndicatorMotion();
   const [ownOpen, setOwnOpen] = useState(false);
   const open = controlled ?? ownOpen;
   const [body, setBody] = useState<TranscriptToolBody | null>(null);
@@ -216,7 +221,7 @@ export function ToolRow({ entry, last, loadBody, loadImage, open: controlled, on
         {entry.durationMs !== null ? <span className={`shrink-0 tabular-nums text-(--aui-muted) ${MONO}`}>{formatDuration(entry.durationMs)}</span> : null}
         {entry.status === "running" ? (
           <span className="shrink-0" aria-label="running">
-            <span className="inline-block h-2 w-2 animate-pulse rounded-full bg-(--aui-info)" />
+            <span data-motion={motion} className="hv-pulse h-2 w-2 shrink-0 rounded-full inline-block bg-(--aui-info)" />
           </span>
         ) : entry.status === "error" ? (
           <span className={`shrink-0 text-xs font-semibold ${tone}`}>✕</span>

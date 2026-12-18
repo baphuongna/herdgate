@@ -20,6 +20,7 @@ import { KEY_BAR_PREF } from "../src/lib/client/keys.ts";
 import { FONT_KEYS } from "../src/lib/client/read-options.ts";
 import { QUICK_REPLIES_PREF, SEND_SHORTCUT_PREF } from "../src/lib/client/s7-prefs.ts";
 import { NOTIFY_KEYS, SETTINGS_KEYS } from "../src/lib/client/settings-data.ts";
+import { PUSH_PREF_KEYS } from "../src/lib/client/push-client.ts";
 import { matchSettings, SETTING_META, settingById, settingValue } from "../src/lib/client/settings-meta.ts";
 
 const ids = (query: string): string[] => matchSettings(query).map((meta) => meta.id);
@@ -91,7 +92,7 @@ function prefKeysTheSectionsWrite(): Set<string> {
     ...FONT_KEYS,
     THEME_KEY, DENSITY_KEY, STYLE_KEY, UI_SCALE_KEY, CHAT_DISPLAY_PREF, SEND_SHORTCUT_PREF, QUICK_REPLIES_PREF,
     KEY_BAR_PREF, WAKE_LOCK_PREF, BINDINGS_PREF,
-    ...Object.values(SETTINGS_KEYS), ...Object.values(NOTIFY_KEYS),
+    ...Object.values(SETTINGS_KEYS), ...Object.values(NOTIFY_KEYS), ...Object.values(PUSH_PREF_KEYS),
     "s8.lang",
   ]);
   // The literals a section passes to the store itself: `setPref("s2.cursor", …)`, `prefKey="s2.cursorBlink"`, `usePrefState<…>("chat.display")`.
