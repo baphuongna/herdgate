@@ -51,6 +51,7 @@ import type { TerminalHandle } from "./use-terminal-mount";
 import { useDeepLinkFollow, useOpenFirstPane, usePanePrefixKeys } from "./use-workbench-effects.ts";
 import { guard, usePaneMenuItems } from "@/ui/workbench/pane-menu-items";
 import { clearRevealEntry, useRevealRequest } from "@/ui/chat/reveal-request.ts";
+import { clearRevealFile, useRevealFileRequest } from "@/ui/files/reveal-file.ts";
 import { useWorkbenchView } from "./use-workbench-view.ts";
 import { membersByPane, teamOf } from "@/lib/client/teams-model";
 import { useTeamBoard } from "@/ui/teams/useTeams";
@@ -197,6 +198,18 @@ function WorkbenchLive() {
   useEffect(() => { if (revealSeq) setViewMode("chat"); }, [revealSeq]);
   const selectedKey = selected?.key ?? null;
   useEffect(() => { if (revealRequest?.pane && selectedKey && revealRequest.pane !== selectedKey) clearRevealEntry(revealRequest.seq); }, [selectedKey, revealSeq]);
+  // learn-3 ticket 05: "Open the file" asks the workbench for a file of the selected pane's root (Files tool at the line).
+  const revealFile = useRevealFileRequest();
+  const revealFileSeq = revealFile?.seq ?? 0;
+  const selectedCwd = selected?.cwd ?? null;
+  const selectedWorkspace = selected?.workspaceId ?? null;
+  useEffect(() => {
+    if (!revealFile || !selectedKey || !selectedWorkspace || !selectedCwd) return;
+    if (revealFile.pane !== null && revealFile.pane !== selectedKey) { clearRevealFile(revealFile.seq); return; }
+    const file = revealFile.file;
+    workbenchDock.openFileTab(String(session.id), selectedWorkspace, selectedCwd, file.rel, file.line === null ? undefined : { jumpLine: file.line, jumpColumn: file.column ?? undefined });
+    clearRevealFile(revealFile.seq);
+  }, [revealFileSeq, selectedKey, selectedWorkspace, selectedCwd, session.id]); // eslint-disable-line react-hooks/exhaustive-deps -- serve once per request
   // learn-07: the selected pane is being seen (after a stay, at once in Chat view) — what clears a finished mark.
   usePaneViewer(session.id, selected?.key ?? null, viewMode === "chat");
   const [chatFindSignal, setChatFindSignal] = useState(0);

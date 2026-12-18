@@ -19,11 +19,11 @@ import { TESTID } from "../../../scripts/testids.ts";
 import { PageFrame } from "@/components/kit";
 import { AgentMark } from "@/components/shell/AgentMark";
 import { paneLink } from "@/lib/client/back-layers";
-import { fileLinkOf } from "@/lib/client/file-links";
-import { useHost } from "@/lib/client/hosts";
+import { useHost, useSession } from "@/lib/client/hosts";
 import { type SearchHit, findMatch, MAX_SEARCH_HITS } from "@/lib/protocol/transcript-search";
 import { useT } from "@/lib/i18n";
 import { MIN_SEARCH_CHARS } from "@/lib/protocol/transcript-search";
+import { fileNamedBy } from "./open-file";
 import { createSearchSession, hitAge, readSearchReply, rowKey, statusWords, type SearchRow, type SearchSnapshot } from "./search-session";
 
 /** Safari reports a composing press as keyCode 229 where `isComposing` can lie (the chat field's own two checks). */
@@ -54,16 +54,19 @@ function Snippet({ hit, query }: { hit: SearchHit; query: string }): ReactNode {
   );
 }
 
-function HitRow({ row, query, onOpen, onCopy, copied }: {
+function HitRow({ row, query, root, onOpen, onOpenFile, onCopy, copied }: {
   row: SearchRow;
   query: string;
+  /** The pane's working directory from the host's live state, when the pane is known and has one. */
+  root: string | null;
   onOpen: (hit: SearchHit) => void;
+  onOpenFile: (hit: SearchHit, rel: string, line: number | null) => void;
   onCopy: (hit: SearchHit) => void;
   copied: string | null;
 }) {
   const { t } = useT();
   const hit = row.hit;
-  const fileLink = fileLinkOf(hit.file, folderOf(hit.file));
+  const named = root !== null ? fileNamedBy(hit.snippet, root) : null;
   const age = hitAge(hit.at, Date.now());
   const paneWord = hit.pane ? hit.pane.title : t("search.closedSession");
   const placed = hit.pane ? hit.pane.paneKey : folderOf(hit.file);
@@ -96,8 +99,8 @@ function HitRow({ row, query, onOpen, onCopy, copied }: {
             <button type="button" className="hv-search-action" onClick={() => onCopy(hit)}>
               {copied === row.key ? t("search.copied") : t("search.copyPath")}
             </button>
-            {fileLink ? (
-              <button type="button" className="hv-search-action" onClick={() => onOpen(hit)}>
+            {named ? (
+              <button type="button" className="hv-search-action" onClick={() => onOpenFile(hit, named.rel, named.line)}>
                 {t("search.openFile")}
               </button>
             ) : null}
@@ -111,6 +114,7 @@ function HitRow({ row, query, onOpen, onCopy, copied }: {
 export function SearchPage(): ReactNode {
   const { t } = useT();
   const host = useHost();
+  const state = useSession();
   const router = useRouter();
   const [draft, setDraft] = useState("");
   const [snapshot, setSnapshot] = useState<SearchSnapshot>(() => ({
@@ -157,6 +161,13 @@ export function SearchPage(): ReactNode {
     router.push(`/w${link}${entry}`);
   }, [router]);
 
+  const onOpenFile = useCallback((hit: SearchHit, rel: string, line: number | null) => {
+    if (!hit.pane) return;
+    const link = paneLink({ host: hit.pane.hostId, key: hit.pane.paneKey });
+    const where = line === null ? rel : `${rel}:${line}`;
+    router.push(`/w${link}&file=${encodeURIComponent(where)}`);
+  }, [router]);
+
   const onCopy = useCallback((hit: SearchHit) => {
     if (!navigator.clipboard?.writeText) return;
     navigator.clipboard.writeText(hit.file).then(() => {
@@ -200,7 +211,16 @@ export function SearchPage(): ReactNode {
         ) : null}
         <ul className="hv-search-list">
           {snapshot.rows.map((row) => (
-            <HitRow key={row.key} row={row} query={snapshot.q} onOpen={onOpen} onCopy={onCopy} copied={copied} />
+            <HitRow
+              key={row.key}
+              row={row}
+              query={snapshot.q}
+              root={row.hit.pane ? (state.terminals.find((item) => item.key === `tui:${row.hit.pane!.paneKey}`)?.cwd ?? null) : null}
+              onOpen={onOpen}
+              onOpenFile={onOpenFile}
+              onCopy={onCopy}
+              copied={copied}
+            />
           ))}
         </ul>
       </div>

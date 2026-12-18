@@ -40,7 +40,7 @@ const file = under(sessions, "hits.jsonl");
 const line = (role, text, timestamp) => JSON.stringify({ type: "message", id: "x", timestamp, message: { role, content: [{ type: "text", text }] } });
 const rows = [
   line("user", "we should check herdgate usage before the release", "2026-12-16T08:00:00.000Z"),
-  line("assistant", "I ran `herdgate usage` and the quota is fine.", "2026-12-16T08:00:05.000Z"),
+  line("assistant", "I ran `herdgate usage` and the quota is fine. The table is in docs/x.md:12.", "2026-12-16T08:00:05.000Z"),
   line("assistant", "nothing about that word here", "2026-12-16T08:01:00.000Z"),
 ];
 let bytes = 0;
@@ -73,6 +73,7 @@ const search = createTranscriptSearch({
   files: async () => new Map([["w1:p1", { agent: "pi", file }]]),
   titles: async () => new Map([["w1:p1", "deploy"]]),
 });
+const FILE_TEXT = Array.from({ length: 30 }, (_, i) => `line ${i + 1}`).join("\n");
 const searches = [];
 let causeNext = null;
 const capSearch = createTranscriptSearch({ roots: () => [sessions], files: async () => new Map([["w1:p1", { agent: "pi", file }]]), titles: async () => new Map([["w1:p1", "deploy"]]), maxFileBytes: 1 });
@@ -101,6 +102,7 @@ const app = await startApp({
       if (method === "agents.list") return { online: true, workers: [] };
       if (method === "agent.list") return agentsOf();
       if (method === "transcript.search") return answerSearch(params ?? {});
+      if (method === "fs.read") return { text: FILE_TEXT, mtimeMs: 1, size: FILE_TEXT.length };
       if (method === "transcript.read" || method === "transcript.entry" || method === "transcript.image") return transcript.call(method, params ?? {});
       if (method === "pane.read") return { text: "ready$ ", complete: true };
       return null;
@@ -330,6 +332,34 @@ try {
     await causes.until((sel, source) => new RegExp(source).test(document.querySelector(sel)?.textContent ?? ""), `the ${cause} status`, 10000, status, words.source);
   }
   await causes.close();
+
+  // 12. "Open the file": a hit whose words name docs/x.md:12 offers the action; a tap lands on the workbench with
+  //     &file= in the link and the Files tool opens that file at line 12; a closed session (no root) offers none
+  const open = await browser.page(`${app.url}/search`, { width: 1440, height: 900 }, { firstRun: true });
+  await open.eval(() => { localStorage.setItem("herdview.pref.s8.lang", "en"); localStorage.setItem("herdview.pref.s2.theme", "dark"); });
+  await open.navigate(`${app.url}/search`);
+  await open.eval(() => { document.documentElement.dataset.theme = "dark"; });
+  await open.until((sel) => { const node = document.querySelector(sel); return node !== null && Object.keys(node).some((k) => k.startsWith("__react")) && document.body.innerText.includes("Connected"); }, "the field hydrated for the open-file step", 15000, field);
+  await typeIn(open, "herdgate usage");
+  await open.key(ENTER);
+  await open.until((sel) => document.querySelectorAll(sel).length === 4, "four rows for the open-file step", 10000, row);
+  const actions = await open.eval((sel) => [...document.querySelectorAll(sel)].map((el) => ({
+    key: el.dataset.key, open: [...el.querySelectorAll("button.hv-search-action")].some((b) => /Open the file/.test(b.textContent ?? "")),
+  })), row);
+  assert.deepEqual(actions.map((a) => a.open), [false, true, false, false], "only the row whose snippet names docs/x.md:12 offers the action; the closed session has no root");
+  const clicked = await open.eval((sel, key) => {
+    const rowEl = [...document.querySelectorAll(sel)].find((el) => el.dataset.key === key);
+    const button = [...rowEl.querySelectorAll("button.hv-search-action")].find((b) => /Open the file/.test(b.textContent ?? ""));
+    button.click();
+    return true;
+  }, row, `${file}:2`);
+  assert.equal(clicked, true);
+  await open.until(() => /[?&]file=docs%2Fx.md%3A12/.test(location.href), "the workbench link carries &file=docs/x.md:12", 15000);
+  await open.until(() => !!document.querySelector('[data-testid="files-editor"] .cm-content'), "the Files tool's editor", 20000);
+  await open.until(() => /Ln 12, Col \d+/.test(document.querySelector('[data-testid="files-status-bar"]')?.textContent ?? ""), "the Files tool at line 12", 15000);
+  const bar = await open.eval(() => document.querySelector('[data-testid="files-status-bar"]')?.textContent ?? "");
+  assert.match(bar, /^Ln 12, Col /, "opened at line 12");
+  await open.close();
 
   console.log(JSON.stringify({ verified: "search", searches: searches.length, rows: shown.length, entry: ENTRY_ID }));
   await page.close();

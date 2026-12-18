@@ -20,6 +20,7 @@ import { getPref, setPref, subscribePrefs } from "./prefs.ts";
 import { hosts, type HostId, type PaneRef } from "./hosts.ts";
 import { settingById } from "./settings-meta.ts";
 import { hostFingerprint, isFingerprint } from "./host-fingerprint.ts";
+import { fileLinkOf, type FileLink } from "./file-links.ts";
 import type { Backend } from "../protocol/hv.ts";
 import type { InventoryStatus } from "./session.ts";
 import type { TransportStatus } from "./transport.ts";
@@ -444,10 +445,10 @@ export function guideSteps(state: {
 }
 
 export type DeepLink =
-  /** `#pane=<key|id>` — the old link: names a pane, not its host. `entry` (learn-3 ticket 03): a transcript entry to reveal once the chat is open. */
-  | { kind: "pane"; target: string; entry?: string }
-  /** `#host=<12 hex>&pane=<key|id>` — D01: names the host by its fingerprint. `entry` as above. */
-  | { kind: "host-pane"; host: string; target: string; entry?: string }
+  /** `#pane=<key|id>` — the old link: names a pane, not its host. `entry` (learn-3 ticket 03): a transcript entry to reveal once the chat is open; `file` (learn-3 ticket 05): a file of that pane's root to open in the Files tool. */
+  | { kind: "pane"; target: string; entry?: string; file?: FileLink }
+  /** `#host=<12 hex>&pane=<key|id>` — D01: names the host by its fingerprint. `entry` and `file` as above. */
+  | { kind: "host-pane"; host: string; target: string; entry?: string; file?: FileLink }
   /** `#settings`, `#settings/<section>`, (learn-09) `…?setting=<row id>`: `setting` is present only for a row that exists, and (learn-10) `#settings/machines/<machine id>`: `machine` is the tree's node id, present only under the section that lists machines. */
   | { kind: "settings"; section: SettingsSection | null; setting?: string; machine?: string }
   | null;
@@ -524,11 +525,22 @@ export function parseDeepLink(hash: string): DeepLink {
     }
     const entry = fields.get("entry");
     fields.delete("entry");
+    const fileValue = fields.get("file");
+    fields.delete("file");
     const host = fields.get("host");
     const target = fields.get("pane");
     if (!target || target.length > MAX_TARGET) return null;
     if (entry !== undefined && (!entry || entry.length > MAX_TARGET)) return null;
-    const reveal = entry ? { entry } : {};
+    // `file=<rel>[:line[:column]]` — read by the prose's own rule against the root `/`; a malformed or over-long
+    // value is not a link at all (the grammar's law for a bad field).
+    let file: FileLink | undefined;
+    if (fileValue !== undefined) {
+      if (!fileValue || fileValue.length > MAX_TARGET) return null;
+      const parsed = fileLinkOf(fileValue, "/");
+      if (parsed === null) return null;
+      file = parsed;
+    }
+    const reveal = { ...(entry ? { entry } : {}), ...(file ? { file } : {}) };
     if (fields.size === 1) return { kind: "pane", target, ...reveal };
     if (fields.size !== 2 || !isFingerprint(host)) return null;
     return { kind: "host-pane", host, target, ...reveal };

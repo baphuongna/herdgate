@@ -408,3 +408,16 @@ test("the notification tag carries the host, so two hosts with the same key neve
   assert.notEqual(notificationTag(A, { kind: "disconnected" }), notificationTag(B, { kind: "disconnected" }));
   assert.equal(notificationTag(A, { kind: "waiting" }), `${hostFingerprint(A)}|waiting`, "an event without a pane keeps its kind");
 });
+
+test("`file` rides on both pane links, read by the prose's rule against the root, and with `entry` both ride", () => {
+  const link = { rel: "docs/x.md", line: 12, column: null, endLine: null, endColumn: null };
+  assert.deepEqual(parseDeepLink("#host=0123456789ab&pane=tui%3Aw1%3Ap1&file=docs%2Fx.md%3A12"), { kind: "host-pane", host: "0123456789ab", target: "tui:w1:p1", file: link });
+  assert.deepEqual(parseDeepLink("#pane=tui%3Aw1%3Ap1&file=docs%2Fx.md"), { kind: "pane", target: "tui:w1:p1", file: { ...link, line: null } }, "no line: the top of the file");
+  assert.deepEqual(parseDeepLink("#host=0123456789ab&pane=tui%3Aw1%3Ap1&entry=a%3A1&file=docs%2Fx.md%3A12%3A5"), { kind: "host-pane", host: "0123456789ab", target: "tui:w1:p1", entry: "a:1", file: { ...link, column: 5 } }, "both fields ride together");
+  // A bad or over-long `file` makes the whole link null (the grammar's law for a bad field).
+  assert.equal(parseDeepLink("#pane=tui%3Aw1%3Ap1&file="), null, "empty");
+  assert.equal(parseDeepLink("#pane=tui%3Aw1%3Ap1&file=no-extension-here"), null, "not a path by the prose rule");
+  assert.equal(parseDeepLink("#pane=tui%3Aw1%3Ap1&file=../outside.md"), null, "outside the root");
+  assert.equal(parseDeepLink("#pane=tui%3Aw1%3Ap1&file=" + "a".repeat(260) + ".md"), null, "over-long");
+  assert.equal(parseDeepLink("#host=local&pane=tui%3Aw1%3Ap1&file=docs%2Fx.md"), null, "the host form still wants a fingerprint");
+});

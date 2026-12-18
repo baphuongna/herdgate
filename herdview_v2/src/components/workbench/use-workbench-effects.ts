@@ -7,6 +7,7 @@
 import { useEffect, useState } from "react";
 import { followDeepLink, parseDeepLink } from "@/lib/client/back-layers";
 import { requestRevealEntry } from "@/ui/chat/reveal-request.ts";
+import { requestRevealFile } from "@/ui/files/reveal-file.ts";
 import type { HostSession } from "@/lib/client/hosts";
 import { loadBindings, stepPrefix, terminalHasFocus } from "@/lib/client/key-bindings";
 import { subscribePrefs } from "@/lib/client/prefs";
@@ -62,8 +63,11 @@ export function useDeepLinkFollow(): void {
       const link = parseDeepLink(location.hash);
       if (!link || (link.kind !== "pane" && link.kind !== "host-pane")) return () => {};
       const entry = link.entry;
+      const file = link.file;
       return followDeepLink(link, { onResult: (result) => {
-        if (result.kind === "open" && entry) requestRevealEntry(entry, result.key);
+        if (result.kind !== "open") return;
+        if (entry) requestRevealEntry(entry, result.key);
+        if (file) requestRevealFile(file, result.key);
       } });
     };
     let stop = follow();
