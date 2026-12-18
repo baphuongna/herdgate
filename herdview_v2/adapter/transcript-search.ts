@@ -195,13 +195,15 @@ export function createTranscriptSearch(options: TranscriptSearchOptions = {}): T
     // files (over the cap, unreadable). A walk with a stopper never also reports the other.
     let stop: SearchStop | null = cutDuringWalk ? "budget" : null;
     let stopped = false;
+    let tooBig = 0;
 
     for (const next of candidates) {
       if (stopped) break;
       if (now() >= deadline) { stop ??= "budget"; break; }
       if (hits.length >= limit) { stop ??= "limit"; break; }
       if (next.size > maxFileBytes) {
-        // Bigger than the cap: not opened, counted.
+        // Bigger than the cap: not opened, counted (and counted among the unopened too).
+        tooBig += 1;
         continue;
       }
       let text: string;
@@ -258,7 +260,7 @@ export function createTranscriptSearch(options: TranscriptSearchOptions = {}): T
     if (stop === null && unopened > 0) stop = "files";
     const truncated = stop !== null;
     const ms = Math.max(0, now() - started);
-    return toSearchReply({ hits, files: filesRead, ms, truncated, stoppedBy: stop, unopened, roots: rootPaths })!;
+    return toSearchReply({ hits, files: filesRead, ms, truncated, stoppedBy: stop, unopened, tooBig, roots: rootPaths })!;
   }
 
   return {

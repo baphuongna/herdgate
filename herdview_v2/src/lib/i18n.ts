@@ -2216,6 +2216,7 @@ const EN = {
   "search.truncated": "Stopped at 2 s — {n} files not opened. Narrow the words.",
   "search.limit": "Stopped at {limit} hits — {n} files not opened. Narrow the words.",
   "search.unopened": "{n} files not opened.",
+  "search.tooBig": "{n} files are too large to open.",
   "search.stillSearching": "Still searching {n} files",
   "search.closedSession": "closed session",
   "search.copyPath": "Copy path",
