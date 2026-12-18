@@ -1,0 +1,11 @@
+# Herdview v2 — an observed Herdr pane shows all of its rows
+
+A bug fix cut on 2026-12-18 from the owner's report on the live site: *"một số terminal không hiển thị hết được
+trong pane, bị mất 1 phần dưới không hiển thị được, phần mất nó có cả phần nhập input, tuy vẫn sử dụng được nhưng
+không xem được."* Measured, reproduced and explained the same day; the record of the measurements is in learn-4's
+plan (`2026-12-16-herdview-v2-learn-orca-paseo-4/04-plan.md`, "After round 6").
+
+- `01-observed-pane-keeps-its-rows.md` — the fix: an unfocused pane is drawn at its own rows, the box scrolls
+  pinned to the bottom, a lease goes on as before.
+- Not in this spec, found on the way and written down for triage: `agents.list` on live is refused as
+  `frame_too_large` (300,035 bytes) since Dec 16 19:54.
