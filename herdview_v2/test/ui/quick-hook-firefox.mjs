@@ -156,40 +156,57 @@ try {
   await p.until(() => !!window.probe, "the hooks mounted", 15000);
   out = await p.eval(async () => {
     const { hosts, a, b, latest, committed, committedRun, switchTo } = window.probe;
-    const tick = (ms = 80) => new Promise((done) => setTimeout(done, ms));
+    const tick = (ms) => new Promise((done) => setTimeout(done, ms));
+    // Looks every 10 ms until a value is as wanted, for up to a bound, and hands back the value it last saw: one
+    // never as wanted reaches the assertion, which says so by name. A page under load may commit a frame late; a
+    // fixed wait would read the frame before it.
+    const settle = async (read, wanted, bound = 2000) => {
+      for (let waited = 0; ; waited += 10) {
+        const value = read();
+        if (wanted(value) || waited >= bound) return value;
+        await tick(10);
+      }
+    };
+    // For what must not happen: a while with nothing, longer than a look takes
+    const quiet = () => tick(300);
     const out = {};
     for (const name of ["strict", "plain"]) {
-      const accepted = latest[name].run(latest[name + "Row"]);
-      await tick();
+      const controls = latest[name];
+      const accepted = controls.run(latest[name + "Row"]);
+      // seen going, then seen done: everything the run sent is in by then
+      if (accepted) await settle(() => latest[name].busy, Boolean);
+      await settle(() => latest[name].busy, (busy) => !busy);
       out[name] = { accepted, sent: hosts[name].sent.map((entry) => [entry.text, entry.options.submit]) };
     }
     out.started = latest.switched.run(latest.switchedRow);
-    await tick();
+    await settle(() => latest.switched.busy, Boolean);
     out.waitingOnA = { busy: latest.switched.busy, error: latest.switched.error };
     latest.flag.show();
-    await tick();
+    await settle(() => latest.flag.open, Boolean);
     out.flagOnA = latest.flag.open;
+    const framesBefore = committedRun.length;
     window.redraw();
-    await tick();
+    await settle(() => committedRun.length, (count) => count > framesBefore);
     out.flagAfterRedraw = latest.flag.open;
     committed.length = 0;
     committedRun.length = 0;
     switchTo(b);
-    await tick();
-    await tick();
+    await settle(() => committed.length, (count) => count >= 1);
+    await tick(80); // the while a second frame would arrive in (there is none to arrive)
     out.flagOnB = { open: latest.flag.open, framesOpenOverB: committed.filter((frame) => frame.machine === "b" && frame.open).length, framesCommitted: committed.length };
     out.viewOnB = { busy: latest.switched.busy, error: latest.switched.error };
     out.firstRunFrameOnB = committedRun.find((frame) => frame.machine === "b") ?? null;
     a.ready("tui:p9", "pi");
     a.emit();
-    await tick();
+    await quiet();
     out.sentToA = a.sent.length;
     out.tapOnB = latest.switched.run(latest.switchedRow);
-    await tick();
+    if (out.tapOnB) await settle(() => latest.switched.busy, Boolean);
+    await settle(() => b.creates.length, (count) => count >= 1);
     out.bOpens = b.creates.length;
     b.ready("tui:p9", "pi");
     b.emit();
-    await tick();
+    await settle(() => latest.switched.busy, (busy) => !busy);
     out.sentOnB = b.sent.map((entry) => [entry.key, entry.text]);
     return out;
   });
