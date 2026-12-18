@@ -138,7 +138,7 @@ try {
   // 2. typing shows Searching… while the reply is held; never No matches before it lands
   const releaseFirst = holdReply();
   await typeIn(page, "herdgate usage");
-  await page.key(page, ENTER);
+  await page.key(ENTER);
   await page.until((sel) => /Searching/.test(document.querySelector(sel)?.textContent ?? ""), "Searching… while the reply is out", 6000, status);
   assert.equal(await page.eval((sel) => /No matches/.test(document.body.innerText), status), false, "no No matches before the reply lands");
   assert.equal(searches.length, 1, "one transcript.search for one Enter");
@@ -167,7 +167,7 @@ try {
 
   // 4. the same words asked again keep the placed rows and land only what is new below them
   writeFileSync(file, rows.join("\n") + "\n" + line("user", "and another herdgate usage line", "2026-12-16T08:02:00.000Z") + "\n");
-  await page.key(page, ENTER);
+  await page.key(ENTER);
   await page.until((sel) => document.querySelectorAll(sel).length === 4, "the new row landed below the placed ones", 10000, row);
   assert.deepEqual((await rowKeys(page)).slice(0, 3), [`${file}:1`, `${file}:2`, `${closed}:1`], "the placed rows kept their place");
   assert.equal((await rowKeys(page))[3], `${file}:4`, "the new hit is the file's fourth line");
@@ -175,7 +175,7 @@ try {
   // 5. other words: a row that no longer holds them is dropped; No matches only once the reply lands empty
   const releaseSecond = holdReply();
   await typeIn(page, "zzz-no-such-words");
-  await page.key(page, ENTER);
+  await page.key(ENTER);
   await page.until((sel) => /Searching/.test(document.querySelector(sel)?.textContent ?? ""), "Searching… for the other words", 6000, status);
   assert.equal(await page.eval((sel) => document.querySelectorAll(sel).length, row), 0, "no placed row holds the new words");
   assert.equal(await page.eval(() => /No matches/.test(document.body.innerText)), false, "still searching: no No matches yet");
@@ -184,9 +184,9 @@ try {
 
   // 6. a click on a row opens the Workbench on that pane and the chat reveals the entry
   await typeIn(page, "herdgate usage");
-  await page.key(page, ENTER);
+  await page.key(ENTER);
   await page.until((sel) => document.querySelectorAll(sel).length >= 1, "rows back for the mapped words", 10000, row);
-  await page.eval((sel) => { const el = document.querySelector(`${sel}[data-pane="w1:p1"]`)?.querySelector("button.hv-search-open"); el.click(); }, row);
+  await page.eval((sel, key) => { const el = [...document.querySelectorAll(sel)].find((r) => r.dataset.key === key)?.querySelector("button.hv-search-open"); el.click(); }, row, `${file}:2`);
   await page.until((sel) => document.querySelector('.hv-revealed[data-row-key="' + sel + '"]') !== null, "the entry revealed in the chat", 25000, ENTRY_ID).catch(async (error) => {
     const diag = await page.eval(() => ({ href: location.href, rows: document.querySelectorAll("[data-row-key]").length, revealed: [...document.querySelectorAll(".hv-revealed")].map((el) => el.getAttribute("data-row-key")), body: document.body.innerText.slice(0, 200) }));
     throw new Error(`${error.message} :: ${JSON.stringify(diag)}`);
@@ -199,7 +199,7 @@ try {
   await page.until((sel) => !!document.querySelector(sel), "back on the search field", 10000, field);
   refuseNext = "Search runs here, not through the gate.";
   await typeIn(page, "herdgate");
-  await page.key(page, ENTER);
+  await page.key(ENTER);
   await page.until((sel) => /not through the gate/.test(document.querySelector(sel)?.textContent ?? ""), "the refusal in words", 8000, status);
   assert.equal(await page.eval((sel) => document.querySelectorAll(sel).length, row), 0, "a refused ask draws no row");
 
