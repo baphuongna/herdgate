@@ -1,6 +1,6 @@
 # 05 — Search across every session on the machine
 
-**Status:** ready-for-human — merged into `herdview-v2-learn-3` (`a1dbe6e2`: the worker's thirteen commits, then nine by the lead, the last `317ddcca`; the too-big count `d821868d`); gates green on the merged tree; not deployed.
+**Status:** ready-for-human — merged into `herdview-v2-learn-3` (`a1dbe6e2`: the worker's thirteen commits, then nine by the lead, the last `317ddcca`; the too-big count `d821868d`); gates green on the merged tree; **deployed at checkpoint 2** (`main` `9ac68569`, shell `1a2c2c0affcd`, 2026-12-18 14:09:46 UTC).
 **Wave:** 3. **Blocked by:** 01 (the jump to an entry). **Blocks:** –.
 
 Spec: [03-spec §1, §5, §8–§10](../03-spec.md). Decisions: N9 (live, bounded, honest), O13 (live before an index).
@@ -145,3 +145,5 @@ Mutants 5/5 dead by a named assertion (`/tmp/hv-tb-mutants-lead.sh`: the door's 
 file counted, a negative count, the sentence dropped in No matches). Review test 33 counts the over-cap file
 behind a limit stop and behind a budget stop; test 34 refuses the impossible count at the door.
 - **Not verified:** the sentence on a real device; VI by precedent.
+- **Deployed** at checkpoint 2 — `main` `9ac68569`, shell `1a2c2c0affcd`, 2026-12-18 14:09:46 UTC; the record is
+  in learn-4's plan ("After round 6").

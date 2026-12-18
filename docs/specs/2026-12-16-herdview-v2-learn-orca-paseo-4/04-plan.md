@@ -237,7 +237,29 @@ service worker must be served from the public origin the phone uses). **Checkpoi
   device and browser, and whether the lower part was missing before a click, after it, or after the keyboard
   opened — or a screenshot. A v1-style bottom pin and a scrollable mirror (`TuiTerminalView.tsx:346`, `:455`)
   is the candidate fix if the cause turns out to be a box shorter than the grid.
-- **Checkpoint 2 is authorised and not run:** it is sequenced after the terminal question above.
+- **Checkpoint 2, run 2026-12-18 14:09:46 UTC** on the standing authorisation (the measurements above show
+  the build neither fixes nor worsens the terminal report; the fact asked from the owner still stands).
+  `herdview-v2-learn-3` (`d821868d`) merged into `main` as `9ac68569`. Measured before the build: the merged app
+  code (`src`, `adapter`, `server`, `scripts`, `next.config.ts`, `package.json`, `public`) is byte-identical to
+  the gated tree `d821868d`; against the deployed `10466fa9` the only new files are 58 under `herdview_v2/`
+  (4 adapter, 2 scripts, 1 server, 31 src, 20 test); the one file both sides had touched since the merge base,
+  `test/ui/manifest.json`, merged to a valid list of 57 suites, no duplicate. `npm run build` in the checkout
+  (17 s, cached): shell **`1a2c2c0affcd`**, BUILD_ID `aZW6txfNdSKEdbbxnpZ9X`; both units restarted;
+  `7475/shell.json` answered the new shell after 1 s. The operator window `7848`, asked as cloudflared forwards
+  a request (Host, `x-forwarded-proto`, `cf-visitor`), was logged in with its own password file (never
+  printed): `/shell.json` 200 `1a2c2c0affcd`, `/` 200; the probe logged out. 0 error lines in both journals
+  since the restart. The terminal geometry on the new build, read-only at 1440×900, 1366×625 and 390×740, is the
+  same as before the deploy (41 / 25 / 45 rows, the grid's bottom inside the clipped box).
+- **Gates on the deployed tree `9ac68569`** (a detached worktree, hard-linked `node_modules`, no install): cold
+  typecheck 0 / typecheck:test 75; a build from an empty cache gives the same shell `1a2c2c0affcd`; `npm test`
+  after the build 1919 — 1918 / 0 / 1; the whole verify at `--concurrency 2` **52 pass / 1 fail / 4 skipped**
+  (664 s, sha256 `f2fb8fa0…`) over the 57 suites. The one is `search` step 7, "the refusal in words" — a
+  navigate → type → Enter step whose path (a refusal by error code) the merge does not touch; the search suite
+  takes no failure shot, so the page's state at the timeout was not read. It passed 3/3 unchanged right after on
+  the same tree (load 7.8 meanwhile). Counted as one timing failure under load, not as a pass.
+- **Not verified at checkpoint 2:** the public origin behind Zero Trust — unauthenticated, it answers `302` to
+  the Access login (`dellred.cloudflareaccess.com`, `server: cloudflare`), which proves the edge, not the origin;
+  the owner's login is that check. The terminal report on the owner's device.
 
 ## 5. The owner's live checks (the only evidence that counts for these)
 
