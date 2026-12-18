@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: A problem in Herdr itself
+    url: https://github.com/herdrdev/herdr-app/issues
+    about: Terminals, panes, spaces, Herdr's own layouts and mods, and anything that also happens without Power Tools belong in Herdr's tracker.

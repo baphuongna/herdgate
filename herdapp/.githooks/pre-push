@@ -1,0 +1,57 @@
+#!/bin/sh
+# Before a push: the Herdr home, which Herdr runs, holds what the checkout does (so what was tried
+# is what is pushed), the tests of every package the push changes pass, and the gallery files are up to
+# date. It checks the files as they are in the checkout. `git push --no-verify` skips it.
+# Turned on per clone with `git config core.hooksPath .githooks` (see the README).
+cd "$(git rev-parse --show-toplevel)" || exit 1
+fail() { echo "error: pre-push: $1" >&2; exit 1; }
+
+python3 docs/check-shared.py || fail "shared mod helpers differ"
+# The home holds the main checkout's copies, so a linked worktree (git worktree add) is not
+# compared with it, unless POWERTOOLS_SYNC=1.
+if [ "$(git rev-parse --path-format=absolute --git-dir)" = "$(git rev-parse --path-format=absolute --git-common-dir)" ] ||
+  [ "$POWERTOOLS_SYNC" = 1 ]; then
+  python3 docs/sync-mods.py --check || fail "the Herdr home is not what the checkout holds: sync, try it in Herdr, then push"
+else
+  echo "pre-push: a linked worktree, so the Herdr home is not compared (POWERTOOLS_SYNC=1 compares it)" >&2
+fi
+git diff --quiet HEAD -- packages || echo "pre-push: packages/ has changes not committed; they are what is checked" >&2
+
+# The files under packages/ the pushed commits change: each pushed ref against its remote one, or,
+# for a new branch (or a remote one not here), the commits no remote has. A deleted ref is all 0s.
+pushed_files() {
+  while read -r _ local _ remote; do
+    case $local in
+      *[!0]*) ;;
+      *) continue ;;
+    esac
+    if git cat-file -e "$remote^{commit}" 2>/dev/null; then
+      git diff --name-only "$remote" "$local" -- packages
+    else
+      git log --format= --name-only "$local" --not --remotes -- packages
+    fi
+  done
+}
+changed=$(pushed_files | sed -n 's|^packages/\([^/]*\)/.*|\1|p' | sort -u)
+for pkg in $changed; do
+  tests=$(git ls-files "packages/$pkg/*.test.mjs")
+  [ -n "$tests" ] || continue
+  command -v node >/dev/null || fail "node is needed for the tests of $pkg"
+  echo "pre-push: testing $pkg" >&2
+  # Package paths have no spaces: the list splits on them. The tests run without Git's own
+  # variables: in a linked worktree Git gives a hook GIT_DIR, and a test's fixture commands
+  # (git init, commit, config) would then run against this repository.
+  out=$(unset $(git rev-parse --local-env-vars); node --test $tests 2>&1) || { printf '%s\n' "$out" | tail -n 40 >&2; fail "the tests of $pkg fail"; }
+done
+
+gallery_python=python3
+if [ -x .venv/bin/python ]; then
+  gallery_python=.venv/bin/python
+fi
+"$gallery_python" -c 'from PIL import Image, ImageDraw, ImageFilter, ImageFont' 2>/dev/null ||
+  fail "the gallery check needs Pillow. Run python3 -m venv .venv and .venv/bin/python -m pip install Pillow"
+out=$("$gallery_python" docs/gallery.py --check 2>&1) || {
+  printf '%s\n' "$out" >&2
+  fail "the gallery check failed. To regenerate the gallery, run $gallery_python docs/gallery.py"
+}
+exit 0

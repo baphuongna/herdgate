@@ -1,0 +1,31 @@
+{
+  "option_as_alt": "auto",
+  "zoom": 1.3,
+  "sounds": {
+    "enabled": true
+  },
+  "font": "MesloLGS NF",
+  "font_size": 15,
+  "font_weight": 400,
+  "font_ligatures": false,
+  "terminal_line_height": 1.3,
+  "terminal_cell_width": 1,
+  "terminal_scroll_speed": 1,
+  "telemetry": false,
+  "minimum_contrast": 1,
+  "appearance": "dark",
+  "layouts": {
+    "herdr-powertools": {
+      "pane_gaps": "4",
+      "space_marks": "color",
+      "helpers": "show",
+      "sidebar_button": "rail"
+    },
+    "main": {
+      "pane_gaps": "4",
+      "space_marks": "color",
+      "helpers": "show",
+      "sidebar_button": "rail"
+    }
+  }
+}

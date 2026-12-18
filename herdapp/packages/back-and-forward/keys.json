@@ -1,0 +1,6 @@
+{
+  "global": {
+    "cmd-shift-left": "back-and-forward.back",
+    "cmd-shift-right": "back-and-forward.forward"
+  }
+}

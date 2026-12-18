@@ -1,0 +1,366 @@
+diff --git a/vendor/gpui-kit/crates/base/src/input/base/element.rs b/vendor/gpui-kit/crates/base/src/input/base/element.rs
+index 59203d2..449cbfe 100644
+--- a/vendor/gpui-kit/crates/base/src/input/base/element.rs
++++ b/vendor/gpui-kit/crates/base/src/input/base/element.rs
+@@ -4200,8 +4200,7 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
+         };
+ 
+         let hover_definition_hitbox = M::hover_definition_hitbox(state, window, cx);
+-        let indent_guides_path =
+-            self.layout_indent_guides(state, &bounds, &last_layout, &text_style, window);
++        let indent_guides_path = self.layout_indent_guides(state, &bounds, &last_layout);
+         state
+             .editor_scrollbar_snapshot
+             .set(Some(EditorScrollbarSnapshot::new(
+diff --git a/vendor/gpui-kit/crates/base/src/input/editor/display_map/inline_line.rs b/vendor/gpui-kit/crates/base/src/input/editor/display_map/inline_line.rs
+index 626dee2..62f3032 100644
+--- a/vendor/gpui-kit/crates/base/src/input/editor/display_map/inline_line.rs
++++ b/vendor/gpui-kit/crates/base/src/input/editor/display_map/inline_line.rs
+@@ -72,6 +72,45 @@ impl InputLine {
+             }
+         }
+     }
++    /// Like x_for_index for a sequence of increasing byte offsets. Guide
++    /// painting visits every indent level of a line, so keep the glyph cursor.
++    pub(crate) fn forward_x_positions(&self) -> impl FnMut(usize) -> Pixels + '_ {
++        let (mut fragment, mut run, mut glyph) = (0, 0, 0);
++        move |ix| {
++            let (line, index, origin) = match &self.content {
++                Content::Text(line) => (&**line, ix, px(0.)),
++                Content::Inline(parts) => {
++                    while parts.get(fragment).is_some_and(|p| ix >= p.range.end) {
++                        fragment += 1;
++                        run = 0;
++                        glyph = 0;
++                    }
++                    let Some(part) = parts.get(fragment) else {
++                        return self.width;
++                    };
++                    let Some(line) = &part.text else {
++                        return if ix <= part.range.start {
++                            part.x
++                        } else {
++                            part.x + part.width
++                        };
++                    };
++                    (line, ix.saturating_sub(part.range.start), part.x)
++                }
++            };
++            while let Some(font_run) = line.runs.get(run) {
++                while let Some(g) = font_run.glyphs.get(glyph) {
++                    if g.index >= index {
++                        return origin + g.position.x;
++                    }
++                    glyph += 1;
++                }
++                run += 1;
++                glyph = 0;
++            }
++            origin + line.width
++        }
++    }
+     pub(crate) fn closest_index_for_x(&self, x: Pixels) -> usize {
+         match &self.content {
+             Content::Text(line) => line.closest_index_for_x(x),
+diff --git a/vendor/gpui-kit/crates/base/src/input/editor/display_map/text_wrapper.rs b/vendor/gpui-kit/crates/base/src/input/editor/display_map/text_wrapper.rs
+index 53930aa..8616801 100644
+--- a/vendor/gpui-kit/crates/base/src/input/editor/display_map/text_wrapper.rs
++++ b/vendor/gpui-kit/crates/base/src/input/editor/display_map/text_wrapper.rs
+@@ -47,7 +47,7 @@ fn measured_wrap_boundaries(
+ ) -> Vec<gpui::Boundary> {
+     let indent = if wrapping_indent == WrappingIndent::Same {
+         text.chars()
+-            .take_while(|&c| c == ' ')
++            .take_while(|&c| matches!(c, ' ' | '\t'))
+             .count()
+             .min(gpui::LineWrapper::MAX_INDENT as usize)
+     } else {
+@@ -187,7 +187,7 @@ fn measured_wrap_ranges(
+     let mut valid_widths = WidthRange::all();
+     let indent = if wrapping_indent == WrappingIndent::Same {
+         text.chars()
+-            .take_while(|&c| c == ' ')
++            .take_while(|&c| matches!(c, ' ' | '\t'))
+             .count()
+             .min(gpui::LineWrapper::MAX_INDENT as usize)
+     } else {
+@@ -1906,6 +1906,7 @@ mod tests {
+         };
+         assert_eq!(wrap("hello world", 8., WrappingIndent::None), vec![6]);
+         assert_eq!(wrap("a👩‍💻b", 2., WrappingIndent::None), vec!["a👩‍💻".len()]);
++        assert_eq!(wrap("\t abcdefgh", 5., WrappingIndent::Same), vec![5, 8]);
+         assert_eq!(wrap("  abcdefgh", 5., WrappingIndent::Same), vec![5, 8]);
+         assert_eq!(wrap("  abcdefgh", 5., WrappingIndent::None), vec![2, 7]);
+         assert!(wrap("", 0., WrappingIndent::None).is_empty());
+@@ -1914,6 +1915,28 @@ mod tests {
+         assert_eq!(wrap("你好，世界", 2., WrappingIndent::None), vec![3, 9]);
+     }
+ 
++    #[test]
++    fn measured_wrap_carries_a_tab_indent() {
++        let wrap = |text: &str| {
++            let measure = |s: &str| {
++                px(s.chars().map(|c| if c == '\t' { 4. } else { 1. }).sum::<f32>())
++            };
++            let wrap = measured_wrap(
++                text,
++                px(9.),
++                WrappingIndent::Same,
++                &mut WrapScratch::default(),
++                measure,
++            );
++            wrap.boundaries
++                .into_iter()
++                .map(|b| (b.ix, b.next_indent))
++                .collect::<Vec<_>>()
++        };
++        assert_eq!(wrap("\t abc defg hij"), vec![(6, 2), (10, 2)]);
++        assert_eq!(wrap("     abc defg hij"), vec![(9, 5), (13, 5)]);
++    }
++
+     #[test]
+     fn rope_lines_walk_matches_line_lookups() {
+         let long = "x".repeat(5000);
+diff --git a/vendor/gpui-kit/crates/base/src/input/editor/indent.rs b/vendor/gpui-kit/crates/base/src/input/editor/indent.rs
+index ec36cc5..7b0d97c 100644
+--- a/vendor/gpui-kit/crates/base/src/input/editor/indent.rs
++++ b/vendor/gpui-kit/crates/base/src/input/editor/indent.rs
+@@ -1,12 +1,9 @@
+ use crate::input::{EditorLineNumberRenderer, InputModeKind};
+ use crate::input::{
+     Indent, IndentInline, InputBaseState, Outdent, OutdentInline, RopeExt, cursor::CursorSelection,
+-    element::TextElement, layout::LastLayout, mode::LayoutMode,
+-};
+-use gpui::{
+-    Bounds, Context, Hsla, Path, PathBuilder, Pixels, SharedString, TextRun, TextStyle, Window,
+-    point, px,
++    display_map::LineLayout, element::TextElement, layout::LastLayout, mode::LayoutMode,
+ };
++use gpui::{Bounds, Context, Path, PathBuilder, Pixels, SharedString, TextAlign, Window, point, px};
+ use ropey::RopeSlice;
+ 
+ #[derive(Debug, Copy, Clone)]
+@@ -84,84 +81,96 @@ impl LayoutMode {
+     }
+ }
+ 
+-impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
+-    /// Measure the indent width in pixels for given column count.
+-    fn measure_indent_width(&self, style: &TextStyle, column: usize, window: &Window) -> Pixels {
+-        let font_size = style.font_size.to_pixels(window.rem_size());
+-        let layout = window.text_system().shape_line(
+-            SharedString::from(" ".repeat(column)),
+-            font_size,
+-            &[TextRun {
+-                len: column,
+-                font: style.font(),
+-                color: Hsla::default(),
+-                background_color: None,
+-                strikethrough: None,
+-                underline: None,
+-            }],
+-            None,
+-        );
+-
+-        layout.width
++impl LineLayout {
++    // HERDR: guide segments use the same shaped rows and hanging indent as
++    // text and carets, so they meet literal tabs at the width the platform
++    // draws them and continue down the carried indentation of wrapped rows.
++    // Columns follow tab stops, as `TabSize::indent_count` does.
++    fn each_indent_guide(
++        &self,
++        step: usize,
++        line_height: Pixels,
++        content_width: Pixels,
++        mut segment: impl FnMut(Pixels, Pixels, Pixels),
++    ) {
++        if step == 0 {
++            return;
++        }
++        let height = self.wrapped_lines.len() * line_height;
++        let carried = self.align == TextAlign::Left;
++        let mut column = 0;
++        'rows: for (i, row) in self.wrapped_lines.iter().enumerate() {
++            // A row away from the viewport is not shaped: nothing to measure.
++            if row.text.len() != row.len {
++                break;
++            }
++            let mut x_for_index = row.forward_x_positions();
++            let origin = self.row_x(i, content_width);
++            for (ix, byte) in row.text.bytes().enumerate() {
++                let at_stop = column % step == 0;
++                column += match byte {
++                    b' ' => 1,
++                    b'\t' => step - column % step,
++                    _ => break 'rows,
++                };
++                if !at_stop {
++                    continue;
++                }
++                let x = x_for_index(ix);
++                let top = i * line_height;
++                let bottom = if i == 0 && carried && x < self.wrap_indent {
++                    height
++                } else {
++                    top + line_height
++                };
++                segment(origin + x, top, bottom);
++            }
++        }
+     }
++}
+ 
++impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
+     pub(super) fn layout_indent_guides(
+         &self,
+         state: &InputBaseState<M>,
+         bounds: &Bounds<Pixels>,
+         last_layout: &LastLayout,
+-        text_style: &TextStyle,
+-        window: &mut Window,
+     ) -> Option<Path> {
+         if !state.is_multi_line() || !state.mode.has_indent_guides() {
+             return None;
+         }
+ 
+-        let indent_width =
+-            self.measure_indent_width(text_style, state.mode.tab_size().tab_size, window);
+-
+-        let tab_size = state.mode.tab_size();
++        let step = state.mode.tab_size().tab_size;
+         let line_height = last_layout.line_height;
++        let origin = last_layout.text_origin_x;
+         let mut builder = PathBuilder::stroke(px(1.));
+-        let mut offset_y = last_layout.visible_top;
+         let mut last_indents = vec![];
+ 
+-        for (ix, (&buffer_line, line_layout)) in last_layout
++        // Rows sit where they are painted: past the spacers and ghost lines above them.
++        for ((&buffer_line, line_layout), (top, height)) in last_layout
+             .visible_buffer_lines
+             .iter()
+             .zip(last_layout.lines.iter())
+-            .enumerate()
++            .zip(last_layout.row_extents())
+         {
+-            let (spacer_above, spacer_below) = last_layout.spacers(ix);
+-            offset_y += spacer_above;
+-            let line = state.text.slice_line(buffer_line);
+-            let mut current_indents = vec![];
+-            if line.len() > 0 {
+-                let indent_count = tab_size.indent_count(&line);
+-                for offset in (0..indent_count).step_by(tab_size.tab_size) {
+-                    let x = if indent_count > 0 {
+-                        indent_width * offset as f32 / tab_size.tab_size as f32
+-                    } else {
+-                        px(0.)
+-                    };
+-
+-                    let pos = point(x + last_layout.text_origin_x, offset_y);
+-
+-                    builder.move_to(pos);
+-                    builder.line_to(point(pos.x, pos.y + line_height));
+-                    current_indents.push(pos.x);
+-                }
+-            } else if last_indents.len() > 0 {
+-                for x in &last_indents {
+-                    let pos = point(*x, offset_y);
+-                    builder.move_to(pos);
+-                    builder.line_to(point(pos.x, pos.y + line_height));
++            if state.text.slice_line(buffer_line).len() == 0 {
++                for &x in &last_indents {
++                    builder.move_to(point(origin + x, top));
++                    builder.line_to(point(origin + x, top + height));
+                 }
+-                current_indents = last_indents.clone();
++            } else {
++                last_indents.clear();
++                line_layout.each_indent_guide(
++                    step,
++                    line_height,
++                    last_layout.content_width,
++                    |x, from, to| {
++                        builder.move_to(point(origin + x, top + from));
++                        builder.line_to(point(origin + x, top + to));
++                        last_indents.push(x);
++                    },
++                );
+             }
+-
+-            offset_y += line_layout.wrapped_lines.len() * line_height + spacer_below;
+-            last_indents = current_indents;
+         }
+ 
+         builder.translate(bounds.origin);
+@@ -479,6 +488,70 @@ mod tests {
+         assert_eq!(tab.to_string(), "\t");
+     }
+ 
++    #[test]
++    fn guides_use_shaped_tabs_and_stop_at_the_carried_indent() {
++        use crate::input::display_map::{InlineFragment, InputLine, LineLayout};
++        use gpui::px;
++
++        let row = |text: &'static str, widths: &[f32]| {
++            let mut x = px(0.);
++            let fragments = widths
++                .iter()
++                .enumerate()
++                .map(|(i, &w)| {
++                    let fragment = InlineFragment {
++                        range: i..i + 1,
++                        x,
++                        width: px(w),
++                        text: None,
++                    };
++                    x += px(w);
++                    fragment
++                })
++                .collect();
++            InputLine::inline(text.into(), fragments)
++        };
++        let guides = |layout: LineLayout| {
++            let mut guides = Vec::new();
++            layout.each_indent_guide(4, px(20.), px(400.), |x, y, end| {
++                guides.push((x, y, end))
++            });
++            guides
++        };
++
++        // A space is 5px and the tabs are 12px, not a multiple of it. The
++        // first tab ends at the tab stop after two spaces, so the second
++        // guide is where the second tab starts. Only guides left of the
++        // hanging indent continue down the wrapped row.
++        let rows = [row("  \t\tx", &[5., 5., 12., 12., 5.]), row("x", &[5.])];
++        let layout = LineLayout::new()
++            .inline_lines(rows.into_iter().collect())
++            .wrap_indent(px(17.));
++        assert_eq!(
++            guides(layout),
++            vec![(px(0.), px(0.), px(40.)), (px(22.), px(0.), px(20.))]
++        );
++
++        // An indent longer than a row goes on in the next one, from its own start.
++        let rows = [row("\t\t", &[12., 12.]), row("\tx", &[12., 5.])];
++        let layout = LineLayout::new()
++            .inline_lines(rows.into_iter().collect())
++            .wrap_indent(px(30.));
++        assert_eq!(
++            guides(layout),
++            vec![
++                (px(0.), px(0.), px(40.)),
++                (px(12.), px(0.), px(40.)),
++                (px(30.), px(20.), px(40.)),
++            ]
++        );
++
++        // A row that was not shaped has nothing to measure.
++        let rows = [row("\t", &[12.]), InputLine::unshaped(2)];
++        let layout = LineLayout::new().inline_lines(rows.into_iter().collect());
++        assert_eq!(guides(layout), vec![(px(0.), px(0.), px(20.))]);
++    }
++
+     #[test]
+     fn test_tab_size_indent_count() {
+         let tab = TabSize {

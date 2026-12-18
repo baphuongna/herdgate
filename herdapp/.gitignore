@@ -1,0 +1,50 @@
+# Herdr Power Tools.
+#
+# Herdr runs copies of these files in its own folder, the Herdr home (python3 docs/sync-mods.py
+# puts them there), so nothing Herdr writes lands in this checkout.
+
+.DS_Store
+__pycache__/
+node_modules/
+
+# Local tools: the gallery check's Python, a patched Herdr build
+/.venv/
+/build/
+
+# Herdr's typings and error reports, written into every mod folder and home it loads
+*.d.ts
+jsconfig.json
+*.error
+
+# Settings of coding agents. The skills are tracked.
+/.claude/*
+!/.claude/skills/
+
+# A safety net. This checkout is never a Herdr home, but one that was (or is, by mistake) holds
+# a person's state and settings: space names, folder paths, project names. None of it is ever
+# tracked. A new layout of this repository needs its own `!` line below.
+/mods/
+/data/
+/frame/
+/icons/
+/themes/
+/update-notes-media/
+/layouts/*
+!/layouts/herdr-powertools.json
+/settings.json
+/programs.json
+/shared.json*
+/view.json
+/seen.json
+/installed.json
+/window.json
+/windows.json
+/update-notes.json
+/update-notes-cache.md
+/herdr-app.sock
+/AGENTS.local.md
+/post-sync
+/*.local.json
+/external-apps.json
+*.reset-*
+*.old-*
