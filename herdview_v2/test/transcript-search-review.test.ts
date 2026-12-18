@@ -186,3 +186,43 @@ test("the door's own cuts name themselves: bytes are the budget's, a list past 2
   const { stoppedBy: dropped, ...withoutCause } = quiet;
   assert.equal(toSearchReply(withoutCause), null, "a reply carries its cause, null or not: a missing field is not a reply");
 });
+
+test("a file is read and checked for the words before it is parsed: three files, one holds the words, parse runs once", async () => {
+  const root = join(base, "preparse");
+  const { mkdirSync, writeFileSync } = fs;
+  mkdirSync(root, { recursive: true });
+  writeFileSync(join(root, "a.jsonl"), piLine("nothing about the words here") + "\n");
+  writeFileSync(join(root, "b.jsonl"), piLine("another quiet file") + "\n");
+  writeFileSync(join(root, "c.jsonl"), piLine("the herdgate usage line") + "\n");
+  const plain = await createTranscriptSearch({ roots: () => [root] }).search({ q: "herdgate usage" });
+  let calls = 0;
+  const realParse = (await import("../src/lib/protocol/transcript-parse.ts")).parseTranscript;
+  const counted = await createTranscriptSearch({ roots: () => [root], parse: (text) => { calls += 1; return realParse(text); } }).search({ q: "herdgate usage" });
+  assert.equal(calls, 1, "parse ran only on the one file holding the folded words");
+  assert.equal(counted.files, 3, "all three files were opened and counted");
+  assert.deepEqual(counted.hits.map((h) => [h.file, h.line, h.snippet, h.entry]), plain.hits.map((h) => [h.file, h.line, h.snippet, h.entry]), "the hits are the same as without the seam");
+  assert.deepEqual([counted.truncated, counted.stoppedBy, counted.unopened], [plain.truncated, plain.stoppedBy, plain.unopened]);
+});
+
+test("a non-ASCII file is still checked with fold: a decomposed letter in the text is found through the pre-check", async () => {
+  const root = join(base, "preparse-unicode");
+  fs.mkdirSync(root, { recursive: true });
+  fs.writeFileSync(join(root, "u.jsonl"), piLine("ran cafe\u0301 usage twice") + "\n");
+  let calls = 0;
+  const realParse = (await import("../src/lib/protocol/transcript-parse.ts")).parseTranscript;
+  const reply = await createTranscriptSearch({ roots: () => [root], parse: (text) => { calls += 1; return realParse(text); } }).search({ q: "café usage" });
+  assert.equal(calls, 1, "the file holds the words after NFKC, so it was parsed");
+  assert.equal(reply.hits.length, 1, "and the hit is found");
+});
+
+test("a query with a character JSON escapes is parsed without trusting the raw text: a backslash is not a pre-check miss", async () => {
+  const root = join(base, "preparse-escape");
+  fs.mkdirSync(root, { recursive: true });
+  const text = JSON.stringify({ message: { role: "user", content: [{ type: "text", text: "a \\usage path" }] }, timestamp: STAMP, type: "message", id: "m" });
+  fs.writeFileSync(join(root, "e.jsonl"), text + "\n");
+  let calls = 0;
+  const realParse = (await import("../src/lib/protocol/transcript-parse.ts")).parseTranscript;
+  const reply = await createTranscriptSearch({ roots: () => [root], parse: (t) => { calls += 1; return realParse(t); } }).search({ q: "\\usage" });
+  assert.equal(calls, 1, "the raw text cannot be trusted for an escaped query: the file is parsed");
+  assert.equal(reply.hits.length, 1, "and the words are found");
+});

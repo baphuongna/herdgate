@@ -12,7 +12,7 @@
  */
 import { readdir, readFile as readFileBase, realpath, stat as statFile } from "node:fs/promises";
 import { parseTranscript, splitLines } from "../src/lib/protocol/transcript-parse.ts";
-import { SEARCH_METHOD, parseSearchCall, snippetOf, toSearchReply, type SearchHit, type SearchReply, type SearchPane, type SearchStop } from "../src/lib/protocol/transcript-search.ts";
+import { SEARCH_METHOD, fold, parseSearchCall, snippetOf, toSearchReply, type SearchHit, type SearchReply, type SearchPane, type SearchStop } from "../src/lib/protocol/transcript-search.ts";
 import { sessionRoots } from "./transcript.ts";
 import { AdapterError } from "./types.ts";
 
@@ -38,6 +38,8 @@ export interface TranscriptSearchOptions {
   titles?: () => Promise<Map<string, string>> | Map<string, string>;
   readFile?: (path: string) => Promise<string>;
   stat?: (path: string) => Promise<FileInfo | null>;
+  /** The parser the walk uses (test seam; default the shared `parseTranscript`). */
+  parse?: typeof parseTranscript;
   now?: () => number;
   budgetMs?: number;
   maxFileBytes?: number;
@@ -91,6 +93,7 @@ export function createTranscriptSearch(options: TranscriptSearchOptions = {}): T
   const maxFileBytes = options.maxFileBytes ?? MAX_SEARCH_FILE_BYTES;
   const log = options.log ?? (() => {});
   const readFile = options.readFile ?? ((path: string) => readFileBase(path, "utf8"));
+  const parse = options.parse ?? parseTranscript;
   const stat = options.stat ?? (async (path: string): Promise<FileInfo | null> => {
     try {
       const info = await statFile(path);
@@ -168,6 +171,16 @@ export function createTranscriptSearch(options: TranscriptSearchOptions = {}): T
     const titles = (await within(titlesReady, sourcesBy, now)) ?? new Map<string, string>();
 
     const { rootPaths, candidates, cut: cutDuringWalk } = await collect(deadline);
+    // The whole file text is checked for the folded words before it is parsed: parse and line offsets are the
+    // expensive part and most files hold nothing. An ASCII query over an ASCII-only text folds to toLowerCase()
+    // exactly (NFKC is identity on ASCII); anything else — non-ASCII text or query — goes through fold. A query
+    // holding a character JSON escapes (quote, backslash, control) cannot be checked on the raw file text, so
+    // such a file is parsed as before.
+    const needle = fold(q);
+    const needleAscii = /^[\x00-\x7F]*$/.test(needle);
+    const rawCheckable = !/["\\\x00-\x1F]/.test(needle);
+    const isAscii = (text: string): boolean => /^[\x00-\x7F]*$/.test(text);
+    const holds = (text: string): boolean => (needleAscii && isAscii(text) ? text.toLowerCase().includes(needle) : fold(text).includes(needle));
     const hits: SearchHit[] = [];
     let filesRead = 0;
     // One stopper per run: the budget (time out, read timed out, listing cut), the hit limit, or only skipped
@@ -206,7 +219,8 @@ export function createTranscriptSearch(options: TranscriptSearchOptions = {}): T
         continue;
       }
       filesRead += 1;
-      const parsedFile = parseTranscript(text);
+      if (rawCheckable && !holds(text)) continue;
+      const parsedFile = parse(text);
       const { offsets } = splitLines(text, 0);
       const lineAt = new Map<number, number>();
       offsets.forEach((offset, lineIndex) => lineAt.set(offset, lineIndex + 1));
