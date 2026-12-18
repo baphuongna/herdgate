@@ -1,0 +1,502 @@
+# Đánh giá hiệu năng và hiệu quả — herdr-powertools trong herdgate (`herdapp/`)
+
+- **Ngày**: 2026-12-18. **Trạng thái**: đã commit trên `main` (chưa push): `3548a987` vendor nguyên bản, `0de22e00` Pi + Oracle + xoá spotify, `00dd39e7` `herdgate mods`, rồi commit docs — spec ở `docs/specs/2026-12-18-herdr-powertools/`. ĐÁNH GIÁ xong; **đã bổ sung Pi (Agent Usage) và Oracle (Database Explorer) trong `herdapp/`** (mục 7), **đã xoá `spotify-mini`** (7.5), **đã có lệnh `herdgate mods`** (7.6; upstream `/tmp/herdr-powertools` không đổi).
+- **Nguồn**: `stefanoginella/herdr-powertools` @ `5b698f57a68e86d279f06847f166fff4ce347603` (2026-12-16),
+  Apache-2.0 (`LICENSE`, `NOTICE` giữ nguyên trong `herdapp/`).
+- **Bản đã nhập**: toàn bộ cây upstream tại `herdapp/` (1896 tệp, 12 MB apparent / 18 MB disk,
+  `git archive HEAD` nên không có `.git`; đã xoá 22 cặp `*.d.ts` / `jsconfig.json` do
+  `herdr-app check` sinh ra, `.gitignore` của `herdapp/` đã bỏ qua các tệp đó).
+- **Môi trường đo**: Linux, Node **v22.23.5**, `herdr-app 0.1.16`, `herdr 0.9.5`, `hc 0.1.21`,
+  `LANG=en_US.UTF-8` nhưng **`LC_NUMERIC=vi_VN`**; có `rg 14.1.0`, `gh 2.45.0`, `docker`, `jq`,
+  `python3 3.12`, `soffice`, `pdftoppm`, `nvidia-smi`; **không có** `go`, `ddev`, `sqlite3`,
+  `osascript` (macOS). Không có cửa sổ Herdr đang chạy (`herdr-app status` → `Connection refused`),
+  nên **không có phép đo trong cửa sổ sống** (FPS, CPU của app khi vẽ); mọi số dưới đây là đo
+  trên tệp / tiến trình con / `herdr-app check` tĩnh.
+
+Không có số nào là suy đoán từ mã nguồn: chỗ suy ra từ mã thì ghi rõ "theo mã". Con số đã đo ghi
+kèm lệnh hoặc bối cảnh ở cột đo.
+
+## 1. Kết luận điều hành
+
+1. **Phần lớn mod vừa nặng mà không mang lại giá trị tương xứng.** `agent-usage` chiếm
+   **10.250/47.724 dòng** (21 %) và **529 KB** runtime, nhưng khi chạy thật ngốn **80 MB RSS,
+   0,5–1,0 s CPU, mở 64 tệp JSONL / 152 MB** mỗi lần quét (đo `node collect.mjs`:
+   wall 0.89–1.00 s, maxrss 80.756 KB), và bộ test của nó chiếm **70.8 s / 62.4 s** tổng thời gian
+   test. Đây là mod duy nhất có chi phí "cảm nhận được".
+2. **`file-explorer` là mod nặng đĩa nhất**: **5.680 KB / 1.368 KB apparent** chỉ vì bộ 1.259 icon SVG
+   Material Icon Theme nằm dưới `icons/` (còn lại 68 KB mã). Nhưng nó lại là mod được dùng nhiều
+   nhất (thay cho `files` của Herdr) — nên giữ, chỉ cần quyết định có bán theo dõi 5,4 MB icon
+   trong repo herdgate hay không.
+3. **15/23 mod không chạy được trên Herdr 0.1.16 đang cài** (`layoutOptions`, `pickFiles`,
+   nút `back`, `on_window_mouse_move` là API 0.1.19–0.1.21). Upstream khai "built against
+   Herdr 0.1.21; layout cần 0.1.19+". Đây là **chặn cứng**: nhập về mà không nâng Herdr (hoặc
+   port 4 API đó) thì người dùng 0.1.16 chỉ dùng được **7/23** mod (`git-panel`, `go-to`,
+   `go-to-file`, `pane-menu`, `project-search`, `pane-names`, `toast-names`).
+4. **Hiệu quả test rất lệch**: 887 pass / 19 skip / 0 fail, nhưng `quick-actions` **0 test**,
+   `project-search` **4 test**, `pane-menu` 3, `powertools-settings` 9. Ba mod 0–4 test này đều
+   có shell/exec (quick-actions 15 lệnh `sh`, 4 timer) — điểm mù rủi ro.
+5. **Trùng lặp có chủ đích nhưng tốn kém**: 210 tệp `.js/.mjs` runtime, **151 nội dung khác nhau**
+   → 59 bản sao (352 KB), `sh.js` chép **11 lần**, `alias.js` **12 lần**, `task-processes.mjs`,
+   `agent-row.js`, `agent-menu.js`, `tasks.js` (21.887 byte) chép 2 lần. Không thể import chéo
+   giữa mod (mod chỉ import được tệp trong thư mục của nó) nên đây là **giá phải trả của nền
+   tảng**, không phải lỗi — nhưng nên biết khi sửa bug phải sửa đủ N bản.
+6. **Khoá phím**: `keys.json` upstream có **88 phím global**, trong đó **75 phím chưa có trong
+   `~/.config/herdr-app/keys.json`**, **9 phím đụng cùng tổ hợp** (`ctrl-1..9`: local
+   `tab.select:N` vs upstream `space.select:N` — **không thuộc mod nào**, là hành vi Herdr), và
+   **8 mục `mod:*` chưa tồn tại** local. Không có xung đột nào với action do powertools tạo.
+7. **Locale là lỗi thật**: trên máy `LC_NUMERIC=vi_VN`, script Linux của `machine-stats` in
+   `cpu=47,5` và `parseSh` đọc thành `cpu=47` (mất phần thập phân); 2 test `parse.test.mjs` fail
+   nếu không có `LC_ALL=C`. TEST ĐO: `LC_NUMERIC=vi_VN node --test …parse.test.mjs` → 2 fail;
+   chạy thật: `parseSh` cho `{"cpu":76,"ram":45}` (node) so với `{"cpu":64.1,"ram":45.3}` (C).
+   Test hiện chỉ xanh vì CI/upstream chạy `LC_ALL=C`.
+8. **Mod phụ thuộc công cụ ngoài**: `database-explorer` cần helper **Go ≥1.24** tự build
+   (`helper/`, máy này không có `go`) → chưa dùng được; `spotify-mini` **chỉ macOS** (đã xoá, 7.5)
+   (`osascript`, không có trên Linux); `file-editor` cần `python3` (có), `soffice`/`pdftoppm`
+   hoặc Chromium cho preview Office/HTML (có LibreOffice, **không có chromium**); `project-search`
+   & `go-to-file` cần `rg` (có); `git-panel` cần `gh` và (tuỳ chọn) `claude|codex|copilot` (có
+   `gh`); `spaces-sidebar` cần `ddev` / `docker` (có docker, **không có ddev**).
+9. **Hầu hết mod có "cổng" chuẩn để không đốt CPU khi Herdr không ở trước**: 13/18 package kiểm
+   `window()?.active` hoặc `window()?.visible` trước khi đọc; `machine-stats` còn backoff
+   `next` ×2 tới 300 s, `file-explorer`/`git-panel`/`git-diff`/`file-editor` có cache + `pollAt`
+   + `cost*4`/`FRESH`, `spaces-sidebar` chỉ poll docker khi `window()?.active`. Điểm mở là
+   **`quick-actions`**: 4 `timer.every` chạy **bất kể active hay không** (chỉ kiểm `visible`) —
+   beat 500 ms + track 1000 ms + refresh 1000 ms + preview 400 ms = **4 timer, 2.4 lần/giây**,
+   suốt thời gian Herdr mở. Và `mark-agents-unread`/`spaces-sidebar` poll task mỗi 4 s chỉ khi
+   `visible`.
+
+## 2. Bảng đo từng module
+
+Cột *Runtime* = `.js/.mjs` không kể test, *KB* = dung lượng apparent của mod trừ test/README/preview.
+*Timer* = `cx.timer.every` (không tính `timer.after` dùng một lần). *exec* = số lần gọi `exec()`/`sh()`.
+*Cổng* = có kiểm `window()?.active` / `visible` trước khi đọc không. *Test* = số test thực chạy (`pass + skip`) trong package; *ms* = thời gian chạy riêng package (`LC_ALL=C node --test`). *Check 0.1.16* = kết quả
+`herdr-app check` trên `herdr-app` 0.1.16.
+
+| Package | Mod | Runtime LOC | KB | Timer | exec | Cổng | Test | ms | Check 0.1.16 |
+|---|---|---:|---:|---:|---:|---|---:|---:|---|
+| agent-usage | `agent-usage` | 10.250 | 529 | 2 | 24 | active | 326 | 70.752 | FAIL `layoutOptions` |
+| spaces-sidebar | `spaces-sidebar` | 5.392 | 270 | 4 | 49 | active+visible | 56 | 457 | FAIL `layoutOptions` |
+| file-editor | `file-editor`, `editor-links` | 4.657 | 249 | 1 | 41 | active | 89 | 783 | FAIL `on_window_mouse_move` / không có `main.js` (link handler) |
+| git-panel | `git-panel` | 3.428 | 199 | 1 | 38 | active | 82 | 1.639 | **OK** |
+| hide-names | `hide-names`, `tabs-names`, `side-names`, `pane-names`, `toast-names` | 3.310 | 172 | 3 | 27 | active+visible | 24 | 210 | 2 OK (`pane-names`, `toast-names`); 3 FAIL `layoutOptions` |
+| database-explorer | `database-explorer` | 2.695 | 154 | 0 | 4 | — | 35 | 515 | FAIL `pickFiles` (+ cần Go helper) |
+| git-diff | `git-diff` | 2.450 | 131 | 1 | 21 | active | 24 | 1.664 | FAIL nút `back` |
+| file-explorer | `file-explorer` | 2.416 | 1.368 | 1 | 37 | active | 35 | 314 | FAIL `pickFiles` |
+| mark-agents-unread | `mark-agents-unread` | 2.361 | 117 | 2 | 16 | visible | 57 | 1.523 | FAIL `layoutOptions` |
+| quick-actions | `quick-actions` | 2.315 | 122 | **4** (2 vĩnh viễn) | 15 | visible (chỉ dialog) | **0** | 13 | FAIL `pickFiles` |
+| powertools-settings | `powertools-settings` | 2.115 | 117 | 0 | 2 | — | 9 | 139 | FAIL `layoutOptions` |
+| project-search | `project-search` | 1.871 | 96 | 0 | 24 | active | 4 | 106 | **OK** |
+| machine-stats | `machine-stats` | 1.608 | 91 | 1 | 17 | active | 106 | 514 | FAIL `layoutOptions` |
+| go-to-file | `go-to-file` | 783 | 40 | 0 | 11 | — | 10 | 625 | **OK** |
+| spotify-mini | `spotify-mini` | 775 | 50 | 0 | 5 | active+visible | 20 | 167 | **ĐÃ XOÁ** khỏi `herdapp/` (macOS-only; xem 7.5) |
+| go-to | `go-to` | 576 | 28 | 1 | 1 | active+visible | 14 | 117 | **OK** |
+| back-and-forward | `back-and-forward` | 404 | 21 | 0 | 1 | — | 12 | 112 | FAIL nút `back` |
+| pane-menu | `pane-menu` | 318 | 14 | 0 | 9 | — | 3 | 94 | **OK** |
+| **Tổng** | 23 thư mục mod | **47.724** | 3.858 | **21** | 321 | | **887 pass, 19 skip = 906** | **62.4 s** | **7 OK / 15 FAIL** (+1 link handler) |
+
+### 2.1 Chi phí đo được của từng mod nặng
+
+**agent-usage** — `node collect.mjs` (đo 3 lần):
+- wall **0.89 s / 1.00 s / 0.51 s** (lần đầu sau khi cache hết), **maxrss 80.756 KB** (node trống ~42 MB);
+- `node collect.mjs --limits` (nhịp 60 s của sidebar): **0.14 s, 48.976 KB RSS**;
+- `strace`: mở **64 tệp `.jsonl` / 152 MB** (máy này: `~/.claude/projects` 159 MB / 207 tệp;
+  `~/.codex` 638 MB — **không** nằm trong lần quét này), **31 lần `execve`** (rg + docker);
+- test: 318 pass / 8 skip, 29 tệp test, **70,8 s** (riêng `quota-lifecycle` 30,4 s, `collect` 26,6 s).
+
+**machine-stats** — script `SH` trên Linux:
+- có `sleep 1` bắt buộc để lấy 2 mẫu `/proc/stat` → **wall 1,07–1,29 s**, `sh` maxrss 21,5 MB
+  (node + sh 46,5 MB), dù chỉ 445 byte output;
+- vòng lặp đọc `sh` mỗi 10 s khi Herdr active (tối thiểu 5 s, backoff tới 300 s khi lỗi) → **~1 s
+  CPU/10 s = 10 % CPU** (theo mã + đo wall; đây là mod tốn CPU nền nhiều thứ hai sau agent-usage);
+- bug locale: xem §1.7.
+
+**file-explorer**:
+- `icons/`: **1.259 tệp SVG, 1.368 KB apparent / 5.680 KB disk** (do block nhỏ trên ext4), 1256 map;
+  `import icons/map.js` 24,5 ms, 47 MB RSS (node trống 42 MB), 2000 lookup `fileIcon` 6,2 ms → **rẻ
+  khi dùng**, nhưng đĩa đắt;
+- timer 500 ms gọi `refreshIfDue` (rẻ: trả về ngay nếu `!active || loading`); `refresh` chạy
+  `git status --porcelain -z --ignored=matching` (đo 0,16 s, 8 MB) với cache `max(10 s, delay)`;
+  `watchFolder` + `pollAt` 10 s; `atRoot` chỉ quét 1 lần/`scan` theo `repo`.
+
+**spaces-sidebar / mark-agents-unread**:
+- `TaskReader` (cùng một tệp `tasks.js`, 21,9 KB, chép 2 lần) quét log agent mỗi **4 s** khi
+  `visible`; `sh` 1 lần cho tất cả agent, paged 128 KiB, batch 32 agent, timeout 20 s;
+- `spaces-sidebar` còn `timer.every(250 ms)` `checkNew` (rẻ khi không có gì mới), `15 s`
+  `refreshMachines` (`hc machine ls` đo 8 ms), `2 s` `pollStacks` **chỉ khi `window()?.active`**
+  (`ddev list` — không có ddev → lỗi ngay; `docker compose ls` 145 ms, `docker ps` 45 ms,
+  `STACK_POLL` 15 s, `STACK_FIND` 300 s);
+- cả hai có nhánh `window()?.visible === false` để dừng đọc khi cửa sổ ẩn.
+
+**git-panel / git-diff / file-editor** (nhóm đọc git/file):
+- `git-panel`: `TICK` 1,5 s nhưng `HERE_EVERY` 15 s / `THERE_EVERY` 8 s, cache `cost*4`,
+  bỏ qua khi `app()?.active === false`, `HUB_EVERY` 60 s hoặc `HUB_RUNNING` 15 s cho GitHub;
+  `git log -300` 0,01 s, `for-each-ref` 0,02 s, `diff HEAD` 0,02 s → **rất rẻ**;
+- `git-diff`: `TICK` 2 s, `THERE_EVERY` 8 s, `FRESH` 10 s, chỉ đọc khi active;
+- `file-editor`: `LOOK_TICK` 1 s, `LOOK_EVERY` 5 s, `HEAD_EVERY` 2 s, chỉ đọc khi active;
+  12 `timer.after` chỉ là refocus/undo/refresh một lần; preview media dùng `python3`,
+  `soffice`, `pdftoppm` hoặc Chromium (máy này thiếu Chromium).
+
+**quick-actions** — bất thường:
+- `part === "status"` (một block luôn hiện trong layout) chạy **2 timer vĩnh viễn, không kiểm `active` hay `visible`**: `BEAT_MS` 500 ms
+  (`setShared` khi focus đổi, `ALIVE_MS` 20 s) và 1000 ms `track` (kiểm job nền);
+- `part === "dialog"` chạy thêm 2 timer 1000 ms/400 ms khi `visible` (refresh + preview), rồi tự dừng khi ẩn;
+- không kiểm `window()?.active` ở đâu cả; **0 test**; `kitOff()` chỉ kiểm `shared("herdr-mods.disabled")`,
+  không kiểm `powertools.features` → **không tắt được qua Power Tools Settings**.
+
+**hide-names** — 3 timer (`30 s` notify, `15 s` machines + `250 ms` checkNew trong `side-names`/`tabs-names`)
+chỉ khi `visible`; chủ yếu là bản sao `sheet-*` của Herdr nên cần đồng bộ khi Herdr đổi giao diện.
+
+## 3. Hiệu quả theo từng module (giữ / cân nhắc / bỏ)
+
+Xếp theo *giá trị cho herdgate* — nhớ rằng herdgate **đã có** herdview (web) với Files/Git/Usage
+riêng bằng React (`herdview_v2/src/components/pane-tools/` 14 tệp, 2.919 dòng; `UsageTab`,
+`FilesTool`, `GitTool`). Vì vậy tiêu chí là **bổ sung cho herdview**, không phải thay nó.
+
+| Module | Giá trị | Hiệu quả | Kết luận |
+|---|---|---|---|
+| `file-explorer` | Cao: thay `files` của Herdr, icon + git marks + kéo thả, mở bằng `file-editor` | 1.368 KB / 1.259 icon, 37 exec; rẻ khi chạy | **Giữ**, cân nhắc nén icon hoặc sinh lại từ theme; cần `pickFiles` |
+| `file-editor` + `editor-links` | Cao: editor trong pane, Cmd-click path, preview Markdown/PDF/Office | 4.657 dòng, 41 exec, cần python3/soffice/Chromium | **Giữ**, tài liệu rõ phụ thuộc; cần `on_window_mouse_move` |
+| `git-panel` | Cao: graph + action git + `gh` PR/checks | Rẻ (đo 0,01–0,16 s), 1.639 ms test | **Giữ** — mod "xịn" nhất về tỉ lệ giá trị/chi phí |
+| `git-diff` | Cao: diff cạnh nhau, word-diff, review branch | 2.450 dòng, 1.664 ms test, rẻ | **Giữ** (cần nút `back` hoặc thay bằng chuột trái) |
+| `project-search` | Trung bình–cao: `rg` trong project, thay tìm kiếm cơ bản | 4 test, 24 exec, `rg` đo 93 ms/9091 tệp | **Giữ**, **bổ sung test** (4 quá ít cho 1.871 dòng) |
+| `go-to`, `go-to-file` | Trung bình: nhảy agent/pane, mở tệp theo tên | Rẻ, test 10–14, OK 0.1.16 | **Giữ** |
+| `machine-stats` | Trung bình: CPU/RAM/đĩa các máy, sống dưới `spaces-sidebar` | **1 s wall / 10 s** (sleep 1 trong script), 17 exec, 103 test, bug locale | **Giữ có điều kiện**: sửa locale (`LC_ALL=C` trong script + `parseSh` nhận dấu phẩy) và giãn `DEFAULT_SEC`; cần `layoutOptions` |
+| `mark-agents-unread` | Trung bình–cao: task list, mark unread, pin | 4 s TaskReader, 57 test, 1.523 ms | **Giữ**; đừng bật cùng `spaces-sidebar` ở chế độ `agents: spaces` (trùng `TaskReader`) |
+| `spaces-sidebar` | Trung bình: folder spaces, container ddev/docker | 4 timer (2 s docker khi active), 49 exec, 56 test | **Giữ có điều kiện**: chỉ khi có `ddev`/docker; trùng việc với `mark-agents-unread` |
+| `powertools-settings` | Trung bình: bật/tắt tính năng, cấu hình | 2 exec, 9 test | **Giữ** (cần `layoutOptions` hoặc thay bằng `shared`) |
+| `hide-names` (+4 mod con) | Thấp–trung bình: ẩn tên khi screenshot | 3310 dòng; bản sao nội bộ Herdr, dễ vỡ khi Herdr đổi | **Cân nhắc**: chỉ giữ nếu cần chụp/stream; 3/5 mod cần `layoutOptions` |
+| `back-and-forward` | Thấp–trung bình | 404 dòng, rẻ, cần nút `back` | **Cân nhắc** |
+| `pane-menu` | Thấp: 1 mục menu "Equalize panes" | 318 dòng, OK | **Giữ** (rẻ) |
+| `database-explorer` | Trung bình nếu dùng DB | Cần **Go ≥1.24** build helper; `docker ps`; 35 test | **Cân nhắc**: chỉ khi có `go` + nhu cầu SQL |
+| `agent-usage` | Cao về ý tưởng (quota Claude/Codex/Copilot/OpenCode/Agy + dự báo), nhưng **herdview v2 đã có UsageTab** | **80 MB RSS, 1 s CPU, 152 MB đọc mỗi quét**, 70,8 s test, 529 KB | **Không nên bật mặc định**; nếu cần thì chỉ dùng chế độ "Simple" (dừng quét) hoặc giữ phía herdview |
+| `spotify-mini` | Thấp trên Linux, thấp cả trên macOS (chỉ Spotify) | 775 dòng, `osascript` | **Đã xoá** khỏi `herdapp/` theo yêu cầu (7.5) |
+| `quick-actions` | Trung bình: lưu lệnh hay dùng | **0 test**, 4 timer vĩnh viễn, không tắt qua Settings | **Cân nhắc**: chỉ giữ sau khi có test + cổng `active` + cổng tính năng |
+| `agent-usage/collect.mjs` (như dịch vụ) | — | 1 tiến trình node riêng mỗi lần quét | Nếu herdgate cần quota, **dùng `plugin/server` hoặc `src/host` sẵn có** thay vì spawn node mỗi 2 phút |
+
+## 4. Tương thích Herdr 0.1.16 — 15 mod không load được
+
+`herdr-app check` trên 23 thư mục mod: **7 OK** (`git-panel`, `go-to`, `go-to-file`, `pane-menu`,
+`project-search`, `pane-names`, `toast-names`), **15 FAIL**, 1 là link handler không có `main.js`
+(`editor-links`, đúng như thiết kế — nhưng 0.1.16 không có `link_handlers` trong `herdr.d.ts`).
+
+Nguyên nhân FAIL (đều là API Herdr mới hơn 0.1.16):
+
+| API thiếu | Mod bị |
+|---|---|
+| `layoutOptions` export từ `herdr` | `agent-usage`, `hide-names`, `side-names`, `tabs-names`, `machine-stats`, `mark-agents-unread`, `powertools-settings`, `spaces-sidebar`, `spotify-mini` |
+| `pickFiles` export từ `herdr` | `database-explorer`, `file-explorer`, `quick-actions` |
+| `on_mouse_down("back")` / `"forward"` (MouseButton chỉ left/right/middle) | `back-and-forward`, `git-diff`, (và `hide-names/pane-names` nhưng check OK vì nhánh khác) |
+| `on_window_mouse_move` (element method) | `file-editor` |
+| `link_handlers` trong layout | `editor-links` |
+
+Ba lựa chọn cho herdgate:
+1. **Yêu cầu Herdr ≥0.1.21** (upstream khai vậy) — đơn giản, đúng thiết kế upstream.
+2. **Port xuống 0.1.16**: `layoutOptions` → `shared("powertools.features") ?? {}` (đã có sẵn
+   fallback trong mã!), `pickFiles` → `pickFolder` (có trong `herdr.d.ts` 0.1.16), nút `back`/
+   `forward` bỏ hoặc đổi sang `"left"`, `on_window_mouse_move` → `on_mouse_move` (0.1.16 không
+   theo dõi pointer ngoài element — mất tính năng kéo). **Không nhỏ**: ~17 tệp, sửa tay, dễ trôi
+   khi upstream đổi. Chỉ nên làm nếu herdgate phải hỗ trợ 0.1.16.
+3. **Chỉ ship nhóm OK 0.1.16 (7 mod)** trong khi chờ nâng Herdr.
+
+Khuyến nghị: **(1)** — ghim Herdr ≥0.1.19 (layout cần 0.1.19, mã cần 0.1.21) và ghi rõ trong README;
+không port vì chi phí bảo trì cao hơn lợi ích.
+
+## 5. Những việc còn lại (chưa làm — chờ chủ dự án quyết)
+
+1. **`package.json.files` + release**: hiện chỉ có `app-mod/herdgate/*`; nếu ship `herdapp/` trong
+   npm thì cần thêm glob `herdapp/packages/*/mods/*/**` (loại test/README/preview) — sẽ đội tarball
+   từ 3,7 MB lên ~10 MB (toàn bộ 18 MB cây). Hoặc **không ship `herdapp/` trong npm**, chỉ để trong
+   repo và cài bằng `herdgate appmod install` (chưa có lệnh này).
+2. **`bin/herdgate.mjs`**: thêm lệnh cài powertools (hiện `setup-host` chỉ copy `app-mod/herdgate`);
+   cần chọn layout nào là mặc định (`herdgate-main` hiện có vs `herdr-powertools`), và xử lý xung
+   đột `keys.json` (9 phím `ctrl-1..9` + 8 mục `mod:*`).
+3. **Kiểm tra sống**: cần mở Herdr để `herdr-app check` thật và đo FPS/CPU app; hiện socket chết.
+4. **`herdr-app check` sinh `*.d.ts`/`jsconfig.json`** trong từng thư mục mod — `/home/bom/source/herdgate/herdapp/.gitignore`
+   đã bỏ qua, nên nhớ đừng commit chúng (đã xoá 22 cặp sau lần check ở trên).
+5. **Sửa locale `machine-stats`** nếu giữ: thêm `LC_ALL=C` vào `SH` hoặc cho `num()` đọc dấu phẩy,
+   và thêm test chạy dưới `LC_NUMERIC=vi_VN`.
+6. **Cập nhật `docs/research` / README** khi chốt phương án nhập.
+7. **Cache cho reader Pi** (mục 7.3): một lần quét với Pi mất ~10 s vì corpus 3,15 GB trong khi chỉ
+   3 tệp đổi mỗi ngày; đã đề xuất, chưa làm vì đổi thiết kế "quét lại toàn bộ" của upstream.
+8. **Oracle chưa chạy thật**: không có Oracle server; chỉ kiểm tra hình dạng câu lệnh + build
+   (mục 7.4). Cần một Oracle XE/Free (Docker `gvenzl/oracle-free`) để chạy `TestServers/oracle`.
+
+## 6. Lệnh đã chạy (tái lập)
+
+```sh
+# Vào repo, đưa toàn bộ upstream vào herdapp/ (không .git)
+git -C /tmp/herdr-powertools archive HEAD | tar -x -C /home/bom/source/herdgate/herdapp
+
+# Dọn tệp do herdr-app check sinh ra
+find herdapp -name '*.d.ts' -delete; find herdapp -name jsconfig.json -delete
+
+# Kiểm từng mod trên herdr-app 0.1.16
+for d in herdapp/packages/*/mods/*/; do herdr-app check "$d"; done   # 7 OK / 15 FAIL
+
+# Test toàn bộ (LC_ALL=C): 906 test, 887 pass, 19 skip, 0 fail, 62,4 s
+LC_ALL=C node --test herdapp/packages/*/mods/*/*.test.mjs
+
+# Lỗi locale (tái hiện)
+LC_NUMERIC=vi_VN LC_ALL=vi_VN.utf8 node --test herdapp/packages/machine-stats/mods/machine-stats/parse.test.mjs
+# -> 2 fail (expected 47.0 / 50.0, got 47,0 / 50,0)
+
+# agent-usage
+cd herdapp/packages/agent-usage/mods/agent-usage
+/usr/bin/time -f 'wall=%es maxrss=%MKB' node collect.mjs        # 0.89–1.00 s, ~80 MB
+/usr/bin/time -f 'wall=%es maxrss=%MKB' node collect.mjs --limits # 0.14 s, ~49 MB
+strace -f -e trace=openat -o /tmp/au-open.txt node collect.mjs  # 64 jsonl, 152 MB
+
+# machine-stats
+node --input-type=module -e 'import {SH} from "./parse.js"; import {execFileSync} from "node:child_process"; ...'
+# sh full: 1,07–1,29 s; node+SH: 1,44 s; maxrss sh 21,5 MB
+
+# file-explorer icon map
+node --input-type=module -e 'const t=performance.now(); await import("./.../icons/map.js"); ...'  # 24,5 ms
+```
+
+## 7. Bổ sung đã làm trong `herdapp/`: Pi trong Agent Usage, Oracle trong Database Explorer
+
+Yêu cầu: "usage thì bổ sung thêm pi, sql thì thêm oracle". Mọi sửa đổi nằm trong cây đã nhập
+`herdapp/`; `/tmp/herdr-powertools` giữ nguyên để đối chiếu. Test toàn bộ sau khi sửa:
+`LC_ALL=C node --test packages/*/mods/*/*.test.mjs` → **908 test, 889 pass, 0 fail, 19 skip, 62,9 s**
+(trước: 906 / 887 / 0 / 19). `python3 docs/check-shared.py` và `python3 docs/gallery.py --check` sạch.
+
+### 7.1 Pi — `packages/agent-usage` (collector `collect.mjs`, registry `usage-agents.js`)
+
+Đo trên corpus thật `~/.pi/agent/sessions` (load máy 3–4 trên 4 lõi, lấy 2 lần chạy):
+
+| Việc | Số đo | Bối cảnh |
+|---|---|---|
+| Corpus | **8.850 tệp `.jsonl`, 3,15 GB**, 1.016 thư mục; 2 tệp `.bak-*` (72 + 119 MB) đã loại | `find` + `collect.mjs --no-state` |
+| Dòng khớp needle (4 needle) | 340.044 dòng / 1,08 GB; **4 dòng hỏng** (ghi đứt) | `took.lines`, `took.bad` |
+| Chỉ Pi, đường `rg` | **wall 9,8 s, user 10,8–10,9 s, maxrss 208–226 MB** | `/usr/bin/time node collect.mjs --no-state --no-devcontainers --no-claude … --no-agy` |
+| Chỉ Pi, đường thuần Node (`--no-rg`) | wall 15,1 s, user 14,5 s, maxrss 192 MB | cùng lệnh + `--no-rg` |
+| Cả sáu agent (không docker) | **wall 10,4 s, user 11,6 s, maxrss 235 MB** — trước khi thêm Pi, chỉ Claude: 1,0 s / 77 MB | `collect.mjs --no-state --no-devcontainers` |
+| Tệp đổi trong 24 h | **3 tệp**; 2,63 GB (84 % byte) đứng yên ≥ 24 h | `find -mmin` |
+
+Quyết định thiết kế (đều từ dữ liệu đo, không suy đoán):
+
+- **Needle** `PI_NEEDLES = ["type":"session" | "session_info" | "model_change" | "usage":{]`:
+  339.665 dòng / 1,08 GB so với bộ 5 `"type":"…"` (765.093 dòng / 3,23 GB, parse 20,9 s) —
+  mọi entry có usage đều chứa `"usage":{`, decoy trong chuỗi JSON là bất khả thi vì `"` luôn bị
+  escape. Header cần cho `cwd`/`id`, `model_change` cho model của compaction (không có model riêng).
+- **Entry id của Pi chỉ là 8 hex** (134.980 id mẫu, 100 % dài 8; header id là UUID) → **không**
+  khử trùng theo entry id giữa các tệp (sẽ va chạm ~80 lần trên 832k entry); đếm theo tệp, gộp
+  phiên theo id header (phiên `crew-*` chạy lại 3 lần → 1 phiên).
+- **`.bak-*.jsonl` và `.jsonl.tmp`**: Pi không bao giờ ghi (dist grep), cùng id header nhưng entry
+  rời nhau → quét mù sẽ đếm đôi; loại ở `findSources` (PI_BAK) và ở `rg` (`-g '!*.bak-*.jsonl'`,
+  test chứng minh rg == thuần Node).
+- **Dòng usage toàn 0 = `stopReason:"error"` (429 retry)** → không phải một reply, bỏ.
+- **`reasoning` là tập con của `output`** (19.173/19.173), `totalTokens = input+output+cacheRead+cacheWrite`
+  (29.396/29.396) → lấy nguyên `in/out/cr/cw`, không cộng reasoning, không trừ cache khỏi input.
+  Compaction/branch_summary/`usage` entry và `toolResult` có usage cộng vào dòng model, `n` không tăng
+  (như "title/summary calls" của Claude). `cost.total` = 0 → `null` ("no price", như OpenCode).
+- **Bộ nhớ**: bản đầu giữ một object 9 trường cho mỗi entry → **heap sống 86 MB trước `finish()`,
+  OOM ở cap 96 MB** (đo bằng bản copy gắn `global.gc()`); đổi sang **8 số/entry trong một mảng
+  double** (64 B, không object, không box double vì Node không có pointer compression) → chạy được
+  với `--max-old-space-size=64`. RSS đỉnh ~200–235 MB là rác tạm (bằng nhau ở cả hai bản), heap sống < 64 MB.
+- Registry: `{ id: "pi", tint: true, files: "~/.pi/agent/sessions", cost: "usd" }`, không `limit`/`window`
+  (usage-only, như OpenCode), không `otherRules`. Icon `icons/pi.svg` là mask trắng, Herdr tự khai
+  `"pi": { tint: true }` trong bảng program builtin. `kindOf()` nhận `pi` là **từ** (`\bpi\b`) để
+  "copilot" không bị nhận nhầm. `--no-pi` tự có qua `AGENTS`; `HELP`, `docs/usage.md`, `README.md`,
+  `RECIPE.md`, `docs/agents/usage.md` đã cập nhật ("five agents" → "six").
+- Test mới `pi.test.mjs` (2 test: fixture header/model_change/usage/retry-429/compaction/session_info/
+  `.bak`/`.tmp`/phiên crew 2 tệp/dòng đứt/không header; rg == thuần Node; `--no-pi`). Test cũ sửa:
+  `switches.test.mjs` (`kindOf`, icon tinted, `limits` không có pi), `settings.test.mjs` (dòng Pi),
+  `opencode.test.mjs` (`kindOf({app:'pi'})` giờ là `'pi'`).
+
+**Chi phí để chủ dự án quyết (mục 7.3):** với người có corpus Pi lớn, một lần quét mỗi 2–5 phút
+đi từ ~1 s lên **~10 s wall, +150 MB RSS**. Người không có `~/.pi` không mất gì (`findSources` chỉ
+thêm nguồn khi thư mục tồn tại); tắt được trong Settings → Collection → Pi.
+
+### 7.2 Oracle — `packages/database-explorer` (helper Go + mod JS)
+
+| Việc | Số đo | Bối cảnh |
+|---|---|---|
+| Driver | `github.com/sijms/go-ora/v2 v2.9.0` thuần Go, **duy nhất 1 module thêm** (`go version -m`), ~102k dòng | `go mod tidy` |
+| `herdr-db` binary | **15,4 MB → 29,9 MB (+14,5 MB)** | build upstream và bản sửa bằng `/tmp/go/bin/go` (1.24.11) |
+| `go vet` / `go test ./...` | sạch / **pass** (7,2 s; `TestServers` skip cả 4 engine, không có server) | không `LC_ALL=C` cần |
+| Mod JS | **35/35 test** pass (`model.test.mjs`, `privacy.test.mjs`) | `LC_ALL=C node --test` |
+| Chạy thật với Oracle | **chưa** — chỉ `TestOracleStatements` kiểm hình dạng câu lệnh | chặn: không có Oracle server |
+
+Những điểm phải biết về Oracle (khác MySQL/PostgreSQL, xử lý trong code):
+
+- `BeginTx(ReadOnly)` bị go-ora từ chối (`"readonly transaction is not supported"`) → transaction
+  thường, đọc xong rollback; `classify()` đã chặn `FOR UPDATE` qua needle `UPDATE`.
+- Không có `LIMIT`: `OFFSET n ROWS FETCH NEXT m ROWS ONLY` (trang, preview của write, bảng).
+- Catalog: `ALL_TABLES`/`ALL_VIEWS`/`ALL_TAB_COLUMNS`/`ALL_CONSTRAINTS`+`ALL_CONS_COLUMNS`/
+  `ALL_INDEXES`+`ALL_IND_COLUMNS`, schema hiện hành = `SYS_CONTEXT('USERENV','CURRENT_SCHEMA')`,
+  tên không quote viết HOA; bind `:1`,`:2`.
+- **Bảng không khóa**: Oracle không sắp được CLOB/BLOB/LONG → `oraOrder()` chỉ sắp các cột có thứ
+  tự, giữ đúng vị trí cột (tránh ORA-00932).
+- **Filter**: `filter()` ép kiểu theo từng cột (go-ora đặt tên kiểu TNS: `TIMESTAMP`, `TimeStampDTY`,
+  `OCIClobLocator`…): ngày/giờ `TO_CHAR(...,'YYYY-MM-DD HH24:MI:SS')`, CLOB `DBMS_LOB.SUBSTR`, bỏ
+  BLOB/RAW/XML; grid in `time.Time` cùng định dạng, số không dạng mũ (`strconv.FormatFloat 'f' -1`,
+  áp dụng cho mọi engine — INTEGER 9 chữ số của SQLite REAL trước đây in `1.23456789e+08`).
+- `EXPLAIN PLAN FOR` + `DBMS_XPLAN.DISPLAY()` (plan_table công cộng); identity cho token write:
+  `DB_NAME`/`INSTANCE_NAME`/`SERVER_HOST` + thời điểm khởi động (now − `DBMS_UTILITY.GET_TIME`, sai số ±3 s
+  như MySQL). ** Hai câu này chưa từng chạy trên server thật** — nếu `GET_TIME` không tính từ lúc khởi động
+  thì write luôn bị từ chối "review again" (an toàn nhưng phiền); đọc/duyệt không ảnh hưởng.
+- JS: `ENGINE`/`ENGINES`/`PORTS` (1521), gợi ý "database is the service name", `numeric()` thêm
+  `BFLOAT|BDOUBLE`; palette thêm "oracle"; docs (`docs/database-explorer.md`, `README.md`,
+  `RECIPE.md`, `docs/agents/database-explorer.md`) đã cập nhật, ghi rõ phần chưa thử.
+
+### 7.3 Đề xuất giảm chi phí Pi (chưa làm)
+
+Đo cho thấy chỉ **3/8.850 tệp đổi trong 24 h**. Một cache `(đường dẫn, size, mtime) → 8 số/entry`
+trong `~/.local/state/herdr-usage/` (~20 MB cho 320k entry) và chỉ đưa cho `rg` các tệp đổi
+(`rg … -- <tệp>`) sẽ đưa một lần quét từ **~10 s về ~1 s** và bỏ gần như toàn bộ `JSON.parse`.
+Chưa làm vì: (1) đổi hợp đồng "collector quét lại toàn bộ, chỉ ghép ngày đã settle" của upstream;
+(2) thêm một tệp state phải xử lý tệp bị cắt/ghi đè (torn write); (3) cần quyết định của chủ dự án
+về việc Pi có bật mặc định không. Phương án rẻ hơn ngay được: tắt Pi theo mặc định cho herdgate
+(`agent-usage.pi: false` khi cài) và để người dùng bật trong Collection.
+
+### 7.4 Lệnh tái lập cho mục 7
+
+```sh
+cd herdapp/packages/agent-usage/mods/agent-usage
+F="--no-state --no-devcontainers --no-claude --no-codex --no-copilot --no-opencode --no-agy --no-quotas"
+LC_ALL=C /usr/bin/time -f 'wall %es user %Us maxrss %MKB' node collect.mjs $F            # rg: 9.8 s
+LC_ALL=C /usr/bin/time -f 'wall %es user %Us maxrss %MKB' node collect.mjs $F --no-rg     # 15.1 s
+node --max-old-space-size=64 collect.mjs $F >/dev/null && echo OK                       # heap sống < 64 MB
+LC_ALL=C node --test pi.test.mjs                                                          # 2 pass
+find ~/.pi/agent/sessions -name '*.jsonl' ! -name '*.bak-*' -mmin -1440 | wc -l           # 3
+
+cd ../../../database-explorer/helper
+GOFLAGS=-mod=mod /tmp/go/bin/go mod tidy && /tmp/go/bin/go vet ./... && /tmp/go/bin/go test ./...
+/tmp/go/bin/go build -o /tmp/herdr-db . && ls -l /tmp/herdr-db     # 29.9 MB (upstream: 15.4 MB)
+cd ../mods/database-explorer && LC_ALL=C node --test *.test.mjs   # 35 pass
+```
+
+### 7.5 Đã xoá `spotify-mini` (theo yêu cầu)
+
+Dọn toàn bộ vết, không để lại công tắc chết: package `packages/spotify-mini/`; block
+`spotify-status` trong `layouts/herdr-powertools.json`; 7 phím `ctrl-cmd-*` trong `keys.json`;
+công tắc `spotify_mini` + card "Status bar" trong `powertools-settings` (`main.js`, `mod.json`,
+test); block + `noteSpotifySwitch()` + import `layoutOptions` trong `hide-names` (code, 5 test,
+`RECIPE.md`); chú thích trong 5 bản sao `shortcut.js` và `docs/check-shared.py`; card trong
+`docs/gallery-cards.json` (+ ảnh `docs/images/spotify-mini.webp`); bước chụp màn hình
+(`shoot.sh`, `build.sh`, `pictures.json`, xoá `spotify-osascript.sh`); `docs/spotify-mini.md`,
+`docs/agents/spotify-mini.md`; đoạn MIT của `jeffarese/herdr-spotify` trong `NOTICE`; các danh sách
+trong `README.md`, `AGENTS.md`, `RECIPE.md`, `docs/powertools-settings.md`, `docs/agents/*.md`,
+issue templates, `install-windows.py` (`SKIP = []`), `sync-mods.py`.
+
+Kết quả: **17 package / 22 mod**; `check-shared.py`, `gallery.py --check` sạch; full suite
+**888 test, 869 pass, 0 fail, 19 skip, 61,3 s** (trước xoá: 908 / 889). Hiệu ứng phụ: `hide-names`
+không còn import `layoutOptions` từ `main.js` — một trong 4 API làm mod này fail trên Herdr 0.1.16
+(chưa kiểm lại vì không có cửa sổ Herdr).
+
+```sh
+grep -rIil spotify herdapp | wc -l                      # 0
+LC_ALL=C node --test herdapp/packages/*/mods/*/*.test.mjs
+```
+
+
+### 7.6 Lệnh `herdgate mods` — một danh sách sống: xem trạng thái, đánh dấu, áp dụng (theo yêu cầu)
+
+Đã làm ở phía herdgate (không đổi `herdapp/` ngoài một đoạn chú thích cài đặt trong `herdapp/README.md`).
+Bản đầu tách thành `list` / `install` / `uninstall` / `check`; theo phản hồi "hiển thị danh sách có
+sẵn trạng thái và chọn dòng luôn, không chia nhiều lệnh", bản này gộp lại:
+
+- `mods.manifest.json` (theo mẫu `skills.manifest.json`): 17 package, mỗi package mô tả một dòng,
+  công cụ cần thêm ngoài Herdr, **Herdr tối thiểu** lấy từ đo `herdr-app check` ở mục 4, mod do
+  layout đăng ký (`editor-links`). Đọc lười, chỉ khi có lệnh cần.
+- `bin/mods.mjs` (+ `bin/mods.d.mts`), gọi từ `bin/herdgate.mjs` (`herdgate mods …`, thêm dòng help):
+  - **Trong terminal** (stdin và stdout đều là TTY), `herdgate mods` hoặc `herdgate mods list` mở
+    **một màn hình duy nhất**: hai dòng đầu (nguồn, home, `herdr-app` đang có, số mod cần Herdr mới
+    hơn), một dòng mỗi package (số thứ tự, tên, trạng thái `yes` / `partly` / `changed` / `-`,
+    Herdr tối thiểu với `!` nếu máy đang cũ hơn, mô tả), dưới đó là các mod của dòng con trỏ
+    (chỗ hiện ra, Herdr, trạng thái) và dòng `needs:`, rồi kết quả lần áp dụng trước và dòng phím.
+    Phím: `↑ ↓` di chuyển, `space` đánh dấu dòng (chưa cài → `install`, đã cài → `remove`, gõ lần
+    nữa bỏ dấu), `↵` áp dụng, `a` đánh dấu mọi package chưa cài, `c` xoá mọi dấu, `l` bật/tắt
+    "kèm layout" (layout `herdr-powertools` **và mọi mod layout đó tên** — Herdr giấu layout thiếu
+    block mod), `k` bật/tắt gộp keys (mặc định bật: gộp `keys.json` của mọi package bundled home
+    đang giữ, phím người dùng đã đặt được giữ và báo ra, bản đầu giữ `keys.json.bak-powertools`),
+    `q` thoát. Sau `↵`: chép (chỉ tệp `shipped()` — không `*.test.mjs`, `*.d.ts`, `jsconfig.json`),
+    xoá, cài layout, chạy `herdr-app check` từng mod vừa cài và in kết quả ngay dưới danh sách;
+    dấu và công tắc `l` là một lần (one-shot), danh sách refresh trạng thái. Mod không load được
+    **vẫn được cài** (tệp vô hại) nhưng báo FAIL + lý do, exit 1. Vẽ lại bằng dịch con trỏ lên +
+    `\x1b[0J`, raw mode qua `readline.emitKeypressEvents`, màu ANSI khi có TTY và không có
+    `NO_COLOR`; canh lề trước khi tô màu để cột không lệch.
+  - Tùy chọn của dòng lệnh **tiền chọn** trong màn hình này: `--all` (đánh dấu mọi package chưa
+    cài), `--layout`, `--switch` (app đang chạy: `herdr-app do layout.switch`; app tắt: ghi
+    `shared.json`), `--dry-run` (chỉ báo "would …", giữ dấu), `--no-check`.
+  - Ngoài terminal (script, pipe) vẫn là các lệnh riêng lẻ: `list` in bảng (`--json`), `installed` liệt kê
+    mọi thư mục dưới `<home>/mods` với nguồn `herdgate` / `herdr` (có trong `installed.json`) /
+    `other`; `install <tên…>` (tên là package hoặc mod → cả package), `uninstall <tên…>` (chỉ mod
+    bundled, mod trong `installed.json` của Herdr giữ nguyên, cảnh báo layout mất block), `check`
+    (exit 1 khi FAIL, xoá stub `gpui-kit.d.ts` / `jsconfig.json` mà `check` sinh ra), `layout`.
+- Logic tách khỏi vòng lặp stdin để test được: `createSession` (trạng thái thuần), `press`
+  (một phím → `"apply"` / `"quit"` / null), `applySession` (áp dụng, trả `notes` / `fails` /
+  `changed`), `renderSession` (cả màn hình thành text).
+- `package.json` `files`: `mods.manifest.json`, `herdapp/{README.md,LICENSE,NOTICE,keys.json}`,
+  `herdapp/layouts/*.json`, `herdapp/packages/*/keys.json`, `herdapp/packages/*/mods/**`, nguồn Go
+  của helper, và ba mẫu phủ định (`!…*.test.mjs`, `!…*.d.ts`, `!…jsconfig.json`) — npm 10.9.9
+  honour phủ định trong `files` (đo: 0 tệp test trong packlist).
+- `test/mods.test.ts` (13 test, `herdr-app` giả trên PATH — cả trong tiến trình test cho các hàm
+  gọi tại chỗ — nên không phụ thuộc máy), đoạn README "Herdr app mods — `herdgate mods`".
+
+Số đo (2026-12-18, máy này, `herdr-app 0.1.16`, không có cửa sổ Herdr):
+
+| Việc | Kết quả |
+|---|---|
+| `herdr-app check` 22 mod bundled | **8 OK** (git-panel, go-to-file, go-to, hide-names, pane-names, toast-names, pane-menu, project-search) / **14 FAIL**: `layoutOptions` ×7 (agent-usage, side-names, tabs-names, machine-stats, mark-agents-unread, powertools-settings, spaces-sidebar), `pickFiles` ×3 (database-explorer, file-explorer, quick-actions), "`back`/nút chuột" ×2 (back-and-forward, git-diff), `on_window_mouse_move` ×1 (file-editor), không có `main.js` ×1 (editor-links — link handler, đúng ra là không check) |
+| `node --test test/mods.test.ts` | 13 / 13 pass |
+| `npx tsc -p tsconfig.json` | sạch (exit 0) |
+| full suite herdgate `node --test test/*.test.ts` | **1152 test, 1136 pass, 0 fail, 16 skip, 635,8 s** (bản 13 test này) |
+| `node --test test/release-shape.test.ts` | 5 / 5 (packlist khô == tarball thật) |
+| `npm pack --dry-run --json` | 2881 tệp, 16,0 MB giải nén; `herdapp/` chiếm 1638 tệp (riêng icon `file-explorer` 1280), **0** `*.test.mjs`, **0** `*.d.ts` |
+| TTY giả (`script -qec`, phím gửi theo thì): `space ↓ space ↵ q` vào home trống | cài agent-usage + back-and-forward, `keys.json: 3 added`, `check … 0 of 2 load` kèm lý do, hai dòng thành `yes`, exit 1 |
+| TTY giả: `l ↵ q` với `--switch --no-check` | layout + 12 package của layout (18 mod trong home), `shared.json` `layout: herdr-powertools`, exit 0 |
+| TTY giả: `Home ↓×7 space ↵ q` trên home có go-to | `removed go-to`, 0 mod còn lại |
+
+Lỗi tìm được nhờ chạy TTY thật: bản picker in số (đã bỏ) lấy `status` từ `ctx.mods` nên home trống
+vẫn hiện `partly`; và ở bản màn hình sống, `padEnd` tính cả mã ANSI làm lệch cột khi có màu — cả hai đã sửa
+và có test (`pickerRows`, `renderSession` với `color: true`). Test tự động không phủ được vòng lặp
+stdin (stdin không phải TTY → `herdgate mods` in help, `list` in bảng, `install` không tên báo lỗi —
+đều có test); vòng lặp thật đã kiểm tay qua `script` như bảng trên.
+
+Chưa làm / chưa đo: `--switch` khi app đang chạy (không có cửa sổ); Windows (`herdr-app.exe`, dấu `\`
+trong đường dẫn, raw mode qua console); `--keys` chỉ gộp `keys.json` của 11 package có file, không
+gộp mục `terminal` của `keys.json` gốc upstream (11 phím, 9 đã có trong home của máy này); không
+cập nhật lại số mục 4 cho `hide-names` (giờ OK trên 0.1.16 nhờ bỏ import `layoutOptions` ở 7.5 —
+đã xác nhận bằng `herdr-app check`).
+
+```sh
+node bin/herdgate.mjs mods                      # trong terminal: danh sách sống
+node bin/herdgate.mjs mods list                 # ngoài terminal: bảng (--json để máy đọc)
+node bin/herdgate.mjs mods install go-to git-panel --keys   # script: thẳng tuột
+node --test test/mods.test.ts && npx tsc -p tsconfig.json
+# vòng lặp TTY không tương tác được:
+( sleep 1; printf ' '; sleep .3; printf '\n'; sleep 3; printf q ) | script -qec "node bin/herdgate.mjs mods --app-home /tmp/h" /dev/null
+```
+
+### 7.7 Tài liệu theo quy ước của repo (sau câu hỏi "đã đủ readme và docs chưa")
+
+Rà soát: lệnh có README (mục "Herdr app mods"), help của `herdgate` và của `bin/mods.mjs`, và mục 7.6 của báo cáo
+này; **thiếu** những gì mọi feature khác ở đây đều có, và người dùng bản npm không với tới một trang tài liệu tính
+năng nào. Đã bổ sung:
+
+- `docs/specs/2026-12-18-herdr-powertools/` — entry README (lời yêu cầu của chủ dự án, quyết định Q1–Q8, cách đọc,
+  frontier) + 11 ticket theo `docs/agents/issue-tracker.md`: 01 đánh giá, 02 Pi, 03 Oracle, 04 xoá `spotify-mini`,
+  05 `herdgate mods`, 06 tài liệu — `done`; 07 chi phí quét Pi — `needs-triage`; 08 Oracle chạy thật —
+  `ready-for-agent`; 09 kiểm trên Herdr 0.1.21 — `needs-info`; 10 locale `machine-stats` — `ready-for-agent`;
+  11 commit & release — `needs-triage`.
+- `docs/adr/0003-herdr-powertools-vendored-under-herdapp.md` — vì sao vendor chứ không submodule/dependency/
+  `herdr-pkg`; các lựa chọn đã loại; hệ quả (sync thủ công theo `ref`, ~3,9 MB ship, ZIP không có, các quy tắc
+  lệnh không "sửa").
+- `GLOSSARY.md` — mục "Herdr and its mods": Herdr home, mod, Herdr's own mod, mod package, Power Tools, layout.
+- Trang tính năng đi kèm bản npm: `mods.manifest.json` có `docs` (trang trong `herdapp/`) và `docsUrl` (cùng trang
+  upstream tại `ref`); `package.json` `files` thêm `herdapp/docs/*.md`, `herdapp/docs/agents/*.md` (36 tệp, không
+  ảnh, +0,6 MB → tarball 2917 tệp, 16,6 MB); `herdgate mods docs <tên>` in đường dẫn ở đây + URL upstream; danh
+  sách sống và bảng `list` ghi `docs: herdapp/docs/<trang>.md`.
+- `dist-readme.md` (README của host ZIP): ZIP này không có `bin/herdgate.mjs` lẫn `herdapp/` → ghi chú trỏ sang bản
+  npm cho Power Tools. `herdapp/README.md` đã có đoạn cài từ herdgate (7.6).
+
+Số đo sau bổ sung: `node --test test/mods.test.ts` **13 / 13** (thêm kiểm: mọi package có `docs` và tệp tồn tại,
+URL upstream, `mods docs`, dòng `docs:` trong màn hình); `npx tsc -p tsconfig.json` sạch; `release-shape` 5/5;
+`npm pack --dry-run` 2917 tệp, 16,6 MB (trước: 2881 / 16,0).
+
+```sh
+node bin/herdgate.mjs mods docs hide-names            # đường dẫn ở đây + URL upstream tại ref
+node bin/herdgate.mjs mods list | grep -c "docs:"     # 17
+```
