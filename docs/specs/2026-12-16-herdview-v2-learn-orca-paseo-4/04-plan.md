@@ -175,6 +175,17 @@ service worker must be served from the public origin the phone uses). **Checkpoi
   files are kept, byte for byte, as `ecfa2f14` on `hv-n5-lead` — rebased by the lead onto the integration head
   (one conflict: two import lines) — with the lead's test and typed door for the search session (`38abbc75`:
   9 tests, red by design). A second worker continues from there.
+- **N5 accepted and merged** — seven rounds with the worker `df9306f4` and the lead; `hv-n5-lead` ends at
+  `317ddcca`, merged into `herdview-v2-learn-3` as `a1dbe6e2`. Gates on the merged tree: typecheck 0; `npm test`
+  1915 tests — 1914 pass / 0 fail / 1 skipped; the whole verify **49 pass / 3 fail / 4 skipped** (the three are
+  `main`'s own, the same signatures) —
+  [ticket 05](../2026-12-16-herdview-v2-learn-orca-paseo-3/tickets/05-search-across-sessions.md#built-measured-2026-12-17-to-18).
+  Measured on this machine: the query lands in 2 s with its 1 hit over 32–44 files (0.4% of the corpus); one
+  231 MB file is never searched (the 16 MiB cap). **Lessons, written at source:** the lead's brief was wrong
+  twice (an oversized ten-step brief; "search is a read" when `transcript.search` is `act` by design) — a brief's
+  claims are checked against the file before they are sent, and a worker's BLOCKED is read in the transcript from
+  the report's offset before it is believed. **For the owner:** the cap, the coverage (N9), and the
+  `search.gateRefused` words on a read-scope loopback bridge.
 - **Spec §5**: the sentence "or queues it in the Agents queue when the agent is a worker" promised what was never
   built. It says so now and points at [ticket 07](../tickets/07-quick-prompt-for-a-worker.md) (`needs-info`: the
   owner decides between building it and closing it).

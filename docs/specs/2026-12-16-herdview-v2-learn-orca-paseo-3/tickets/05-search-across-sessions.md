@@ -1,6 +1,7 @@
 # 05 — Search across every session on the machine
 
-**Status:** needs-triage. **Wave:** 3. **Blocked by:** 01 (the jump to an entry). **Blocks:** –.
+**Status:** ready-for-human — merged into `herdview-v2-learn-3` (`a1dbe6e2`: the worker's thirteen commits, then nine by the lead, the last `317ddcca`); gates green on the merged tree; not deployed.
+**Wave:** 3. **Blocked by:** 01 (the jump to an entry). **Blocks:** –.
 
 Spec: [03-spec §1, §5, §8–§10](../03-spec.md). Decisions: N9 (live, bounded, honest), O13 (live before an index).
 
@@ -67,3 +68,53 @@ not opened. Narrow the words." / "Dừng ở 2 s — {n} tệp chưa mở. Hãy 
 
 The suite passes; one real query on this machine (`herdgate usage` as the words) returns in under 2 s with the
 hits the owner expects [Đ]; the page at 1440 and 390 shot on the page frame.
+
+## Built, measured 2026-12-17 to 18
+
+`hv-n5-lead` ends at `317ddcca`; merged into `herdview-v2-learn-3` as `a1dbe6e2` (parents `c3a56bff`, `317ddcca`).
+Not deployed.
+
+- **What it is.** `adapter/transcript-search.ts` walks the session roots live (no index — N9): `*.jsonl` by
+  modification time, never through a symlink, a file over 16 MiB left unopened. A file is read, checked for the
+  folded words on its raw text, and parsed only when it may hold them. `src/lib/protocol/transcript-search.ts`
+  matches in the whole text folded once (NFKC + case) and maps each offset back to the written text by grapheme
+  (`Intl.Segmenter`), so the snippet keeps its case and its decomposed letters. A reply is 200 KiB / 200 rows at
+  most and always carries `stoppedBy` — `"budget" | "limit" | "files" | null`, exactly one stopper per run.
+  The pane map and the titles get a quarter of the budget; a late one is left out and the row says "closed
+  session". `SearchPage.tsx` asks through the bridge (`transcript.search` is a write method: a snippet may hold a
+  secret, and the core refuses it through the Gate at any scope), refuses in words by error code, ignores an
+  IME's Enter (`isComposing`, keyCode 229), and offers "Open the file" when the shown words name a path and the
+  pane's root is known (`&file=<rel>[:line[:column]]`; the Files tool opens at the line).
+- **Measured on this machine** (8,906 session files, 3.25 GB; the query `herdgate usage`): listing + stat 0.09 s;
+  inside 2 s, 32–44 files read and the 1 hit found (ten interleaved runs); a full scan of 8,893 files in 45 s
+  (38 s before the lead's last hardening), the same 1 hit. 598 of the 600 newest files are not ASCII, so on real
+  data the pre-check goes through `fold`. Twelve files are over the 16 MiB cap; one of 231 MB carries 9 real hits
+  and is never searched.
+- **Through the page** (the real bridge, the real adapter over the real roots, a fake Herdr for the panes;
+  1440×900 and 390×740, fine and coarse pointer, EN and VI): one row with its where-line in view, the status
+  "Stopped at 2 s — {n} files not opened", Enter to row 2.0–2.1 s.
+- **Rounds.** The worker `df9306f4`: `8bcbde18` … `d527cf8f` (thirteen commits). The lead: `5c6a9269` (the typed
+  door, the review tests), `57056d4f` (NFKC across characters — folding each character apart missed a letter
+  written after a combining mark), `623d2082` (the sources inside the budget), `16c9f4c6` (the door refused
+  nothing: a reply without `stoppedBy` came through), `f82f9415` (`search.noMatchesYet` restored — the lead's own
+  brief had ordered its deletion against the word list), `00c2b21f` (a letter behind a `\uXXXX` escape or a slash
+  behind `\/` was a false miss: among 62,095 escapes in the 600 newest files, 645 are Latin-1 letters and 2,513
+  other BMP characters; such a file is parsed), `317ddcca` (an absolute `&file=` is not a link). Two briefs of the
+  lead were wrong at source and are written down as lessons: round 2 (ten steps — the worker stopped by itself;
+  the lead built the core and sent small briefs from then on) and round 6 ("search is a read" — it is `act` by
+  design; the step was re-cut over fake panes so that no real pane could be typed into).
+- **Gates on the merged tree `a1dbe6e2`:** typecheck 0; typecheck:test 75 (the baseline); `npm test` after the
+  build 1915 tests — 1914 pass / 0 fail / 1 skipped; the whole verify **49 pass / 3 fail / 4 skipped** (484 s,
+  sha256 `801f1aa9…`); the three are `main`'s own (`workbench`, `tools`, `shell`, the same signatures as at
+  `c3a56bff`). 44 mutants across four rounds, each dead by a named assertion (one more was equivalent and was
+  replaced by the true one). Shingles added 0 against `main`.
+- **For the owner:** (1) the 16 MiB cap — one 231 MB file is never searched: raise it, or split it where it is
+  written; (2) coverage — about 0.4% of the files inside 2 s; an index (N9) is the answer if that is not enough;
+  (3) `search.gateRefused` ("Search runs here, not through the gate.") also shows on a loopback bridge started
+  with `HERDVIEW_SCOPE=read`, where no gate is involved — a word-list change if wanted; (4) "the hits the owner
+  expects" is the owner's look: the shots are `/tmp/hv-n5-shots-lead/search-real-{coarse,fine}-*.png` on this
+  machine, not in the repo.
+- **Not verified:** a real phone and a real keyboard (IME); Safari; "Open the file" on a real pane (it needs
+  `act` against a real Herdr; proven on fixtures in §12 of the suite); the production hop
+  `tui-backend → transcript.search` with a real pane map (the adapter alone and the suite's seam); the contrast
+  of `<mark>`; VI by precedent, not a native check.
