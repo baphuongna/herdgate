@@ -3,7 +3,7 @@
 // no longer end the turn as unverified, while the lineage, the prompt match and the torn-write rules hold.
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { appendFileSync, mkdirSync, mkdtempSync, rmSync, statSync, truncateSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
@@ -276,4 +276,39 @@ test("the whole conversation's model and thinking changes are listed oldest firs
 test("a worker without a saved conversation has no model changes: the same shape as an empty list, never a bare array", t => {
   const s = session(t);
   assert.deepEqual(transcriptEvents(s.state, randomUUID()), { events: [] });
+});
+
+// ---- spec 2026-12-19-herdview-v2-performance 03: a conversation's model is read once per change of its file ----
+
+test("a conversation's model is read from its file once per change: an unchanged file is answered from memory, a changed one is read again", t => {
+  const s = session(t);
+  const { id, file } = s.open();
+  writeFileSync(file, jsonl([{ type: "session", version: 3, id }, modelChange("m1", null, "2026-12-02T08:15:00.900Z", "openai-codex", "gpt-6.1-terra")]));
+  // Read syscalls so far, from the counter the kernel keeps for this process (`resourceUsage().syscr` is undefined on
+  // Node 22). Reading the counter is itself two reads (the file, then its end), which the next call sees: each earlier
+  // call's two are taken out here, so a difference between two calls is exactly what happened in between.
+  let measured = 0;
+  const reads = () => { measured++; return Number(/^syscr: (\d+)$/m.exec(readFileSync("/proc/self/io", "utf8"))![1]) - 2 * (measured - 1); };
+  const first = sessionModel(s.state, id);
+  assert.equal(first?.model, "openai-codex/gpt-6.1-terra");
+  const before = reads();
+  for (let at = 0; at < 50; at++) {
+    const again = sessionModel(s.state, id);
+    assert.deepEqual(again, first);
+    assert.notEqual(again, first, "every caller still gets its own object");
+  }
+  assert.equal(reads() - before, 0, "an unchanged conversation is not read again");
+  // The same size and another model, rewritten in place: the stamp moved, so it is read again.
+  writeFileSync(file, jsonl([{ type: "session", version: 3, id }, modelChange("m1", null, "2026-12-02T08:15:00.900Z", "openai-codex", "gpt-5.1-terra")]));
+  assert.equal(sessionModel(s.state, id)?.model, "openai-codex/gpt-5.1-terra");
+  // Appended to: read again, and the answer carries the new row.
+  appendFileSync(file, jsonl([modelChange("m2", "m1", "2026-12-02T08:16:00.000Z", "zai", "glm-5.3-flash")]));
+  assert.deepEqual([sessionModel(s.state, id)?.model, sessionModel(s.state, id)?.modelChangedAt], ["zai/glm-5.3-flash", "2026-12-02T08:16:00.000Z"]);
+  // A conversation whose file is gone answers null, not the remembered answer.
+  rmSync(file);
+  assert.equal(sessionModel(s.state, id), null);
+  // Another conversation is another entry.
+  const other = s.open();
+  writeFileSync(other.file, jsonl([{ type: "session", version: 3, id: other.id }, modelChange("m1", null, "2026-12-02T08:15:00.900Z", "anthropic", "claude-sonnet-5")]));
+  assert.equal(sessionModel(s.state, other.id)?.model, "anthropic/claude-sonnet-5");
 });

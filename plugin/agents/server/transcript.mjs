@@ -58,6 +58,20 @@ function segment(fd, count, offset) {
 }
 const sameStamp = (a, b) => a.dev === b.dev && a.ino === b.ino && a.size === b.size && a.mtimeMs === b.mtimeMs && a.ctimeMs === b.ctimeMs;
 
+// Spec 2026-12-19-herdview-v2-performance 03: a conversation's model is read from its file once per change of the
+// file. `agents.list` asks for every Pi worker's model on every poll (311 workers, 312 MiB of conversations, 1.3 s a
+// sweep on the machine this was measured on) and between two polls almost no conversation changes. The key is the
+// stamp `sameStamp` compares: a file whose stamp did not move is answered from memory and never opened. A read that
+// gave up inside its budget is remembered too (the same file gives up again); a file that changes is read as before.
+// What is remembered is what the file said; `source` also depends on the caller's log, so it is said per call.
+const MODEL_CACHE_MAX = 512;
+const modelCache = new Map();
+const fileStamp = stat => `${stat.dev}:${stat.ino}:${stat.size}:${stat.mtimeMs}:${stat.ctimeMs}`;
+const modelAnswer = (read, log) => !read || "unknown" in read ? read && { ...read } : {
+  model: read.model, thinking: read.thinking, modelChangedAt: read.modelChangedAt, thinkingChangedAt: read.thinkingChangedAt,
+  source: read.change ? modelSource({ model: read.change.value, thinking: null, at: read.change.at, root: read.change.root, log }) : null,
+};
+
 function withSnapshot(path, id, use) {
   const fd = openSync(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
   try {
@@ -421,7 +435,17 @@ export function sessionModel(state, id, { log } = {}) {
   try {
     const path = locate(state, id);
     if (!path) return null;
-    return withSnapshot(path, id, (fd, stat, head) => {
+    let before;
+    try { before = statSync(path); } catch (error) { if (error.code === "ENOENT") return null; throw error; }
+    const remembered = modelCache.get(path);
+    if (remembered?.stamp === fileStamp(before)) {
+      modelCache.delete(path);
+      modelCache.set(path, remembered);
+      return modelAnswer(remembered.value, log);
+    }
+    let stamp;
+    const value = withSnapshot(path, id, (fd, stat, head) => {
+      stamp = fileStamp(stat);
       if (stat.size <= head) return null;
       const found = { model: null, thinking: null, rowModel: null, rowThinking: null };
       let read = 0;
@@ -453,10 +477,16 @@ export function sessionModel(state, id, { log } = {}) {
       return {
         model: model?.value ?? null, thinking: thinking?.value ?? null,
         modelChangedAt: iso(model?.at), thinkingChangedAt: iso(thinking?.at),
-        // From an assistant row alone nothing says who set the model.
-        source: found.model ? modelSource({ model: found.model.value, thinking: null, at: found.model.at, root: found.model.root, log }) : null,
+        // The change entry the source is said from; from an assistant row alone nothing says who set the model.
+        change: found.model,
       };
     });
+    // The stamp is the one taken inside the read, which `withSnapshot` checked against the file after it.
+    if (stamp) {
+      modelCache.set(path, { stamp, value });
+      while (modelCache.size > MODEL_CACHE_MAX) modelCache.delete(modelCache.keys().next().value);
+    }
+    return modelAnswer(value, log);
   } catch { return null; }
 }
 

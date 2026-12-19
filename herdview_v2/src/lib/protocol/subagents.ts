@@ -41,6 +41,8 @@ const WORKER_ID = /^[0-9a-f]{4}[0-9a-f-]{0,32}$/;
 const REQUEST_ID = /^[0-9a-f][0-9a-f-]{3,40}$/;
 /** `agents.timeline`: con trỏ là eventId của plugin — `<entry id>` hoặc `<entry id>#<block>`. */
 const EVENT_CURSOR = /^[A-Za-z0-9#@._-]{1,80}$/;
+/** Spec 2026-12-19-herdview-v2-performance 02: con trỏ của một trang `agents.list` — rỗng (từ đầu) hoặc `<id ảnh>:<vị trí>` (`next` của trang trước). */
+const LIST_CURSOR = /^(?:[0-9a-f]{8,64}:\d{1,7})?$/;
 /** `agents.review` (O9-2): con trỏ của plugin — `<startedAt epoch-ms>:<request id>`. */
 const REVIEW_CURSOR = /^\d+:[0-9a-f][0-9a-f-]{0,63}$/;
 /** Bốn phán quyết của cha (`plugin/agents/server/control.mjs` `DECISIONS`); khác thì null, không bịa. */
@@ -76,7 +78,7 @@ export interface DelegateParent {
 }
 
 export type SubagentCall =
-  | { method: "agents.list" }
+  | { method: "agents.list"; cursor?: string }
   | { method: "agents.report"; id: string; requestId?: string }
   | { method: "agents.timeline"; id: string; requestId?: string; cursor?: string; limit?: number }
   | { method: "agents.history"; id: string }
@@ -114,8 +116,12 @@ export function parseSubagentCall(method: string, raw: unknown): SubagentCall {
   if (!isSubagentMethod(method)) throw new SubagentParamError(`unknown method ${method}`);
   const params = isRecord(raw) ? raw : {};
   switch (method) {
-    case "agents.list":
-      return { method };
+    case "agents.list": {
+      // Không có `cursor`: client từ trước khi chia trang — một frame như cũ. Có `cursor` (kể cả rỗng): đọc theo trang.
+      const cursor = params["cursor"];
+      if (cursor !== undefined && (typeof cursor !== "string" || !LIST_CURSOR.test(cursor))) throw new SubagentParamError("cursor must be a list cursor: empty, or the next of a page");
+      return cursor === undefined ? { method } : { method, cursor };
+    }
     case "agents.report": {
       const requestId = params["requestId"];
       if (requestId !== undefined && (typeof requestId !== "string" || !REQUEST_ID.test(requestId))) throw new SubagentParamError("requestId must be a request ID");
@@ -404,6 +410,8 @@ export interface Subagent {
 export interface SubagentList {
   online: boolean;
   workers: Subagent[];
+  /** Spec 2026-12-19-herdview-v2-performance 02: con trỏ của phần còn lại khi danh sách đến theo trang; vắng nếu đây là trang cuối. */
+  next?: string;
 }
 
 const text = (value: unknown, max = 200): string | null => (typeof value === "string" && value !== "" ? stripControls(value).slice(0, max) : null);
@@ -1087,7 +1095,10 @@ export function readSubagent(raw: unknown): Subagent | null {
 export function readSubagentList(raw: unknown): SubagentList {
   const value = isRecord(raw) ? raw : {};
   const workers = Array.isArray(value["workers"]) ? value["workers"].map(readSubagent).filter((item): item is Subagent => item !== null) : [];
-  return { online: value["online"] !== false, workers };
+  // A cursor that is there but not a cursor would cut the list short without a word: said, not dropped.
+  const next = value["next"];
+  if (next !== undefined && (typeof next !== "string" || next === "" || !LIST_CURSOR.test(next))) throw new Error("the list cursor for the rest is malformed");
+  return { online: value["online"] !== false, workers, ...(typeof next === "string" ? { next } : {}) };
 }
 
 export function readSubagentReport(raw: unknown): SubagentReport {

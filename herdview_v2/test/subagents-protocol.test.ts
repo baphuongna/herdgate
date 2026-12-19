@@ -462,3 +462,13 @@ describe("O9-2: agents.review — the params and the review page shape", () => {
     assert.deepEqual(readReviewPage(JSON.parse(JSON.stringify({ rows: [row({})] }))), flat, "the device reads the same page back");
   });
 });
+
+// Spec 2026-12-19-herdview-v2-performance 02: the list may come in pages; the reader keeps the cursor of the rest.
+describe("agents.list pages — the reader", () => {
+  test("readSubagentList keeps a well-formed `next` and refuses a malformed one", () => {
+    assert.deepEqual(readSubagentList({ online: true, workers: [], next: "abcd1234ab12cd34ef56000000000000:150" }).next, "abcd1234ab12cd34ef56000000000000:150");
+    assert.equal(readSubagentList({ online: true, workers: [] }).next, undefined);
+    assert.throws(() => readSubagentList({ online: true, workers: [], next: 7 }), /cursor/);
+    assert.throws(() => readSubagentList({ online: true, workers: [], next: "not a cursor" }), /cursor/);
+  });
+});

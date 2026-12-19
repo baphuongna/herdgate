@@ -11,7 +11,7 @@ import { renderStatus } from "../plugin/agents/server/panel.mjs";
 import inbox, { type InboxEventHandler } from "../plugin/agents/server/pi-inbox.mjs";
 import { databasePath, Store } from "../plugin/agents/server/state.mjs";
 import { annotateReport, readReport, writeReport } from "../plugin/agents/server/report.mjs";
-import { beforePrompt, outcome, sessionDir } from "../plugin/agents/server/transcript.mjs";
+import { beforePrompt, outcome, sessionDir, sessionModel } from "../plugin/agents/server/transcript.mjs";
 import type { RequestTree, VerifyProof } from "../plugin/agents/server/verify-proof.mjs";
 
 const root = join(import.meta.dirname, "..");
@@ -4049,4 +4049,49 @@ test("a turn's end snapshots the worker's checkout without touching HEAD, index 
   assert.equal(kept.state, "kept");
   assert.match(kept.reason, /no snapshot of its current state/);
   assert.ok(existsSync(other.cwd));
+});
+
+// ---- spec 2026-12-19-herdview-v2-performance 03: refresh lets the thread run between groups of workers ----
+
+test("status() over many Pi workers lets the thread run between groups, and answers what a direct read answers", async t => {
+  const state = mkdtempSync(join(tmpdir(), "hg-agents-yield-"));
+  t.after(() => rmSync(state, { recursive: true, force: true }));
+  // Through a name, as test/agents-core-tables.test.ts does: a literal would be typed, and the cast refused.
+  const controlModulePath = "../plugin/agents/server/control.mjs";
+  const controlModule = await import(controlModulePath) as { controller: (...args: unknown[]) => { status(): Promise<{ online: boolean; workers: Array<{ id: string; sessionModel: unknown }> }> }, REFRESH_GROUP: number, endsSlice: (at: number, elapsedMs: number) => boolean };
+  const { REFRESH_GROUP, endsSlice } = controlModule;
+  // A slice ends when the group is full, or when the turn has used its time, whichever comes first.
+  assert.deepEqual([0, 1, REFRESH_GROUP - 2].map(at => endsSlice(at, 0)), [false, false, false]);
+  assert.equal(endsSlice(REFRESH_GROUP - 1, 0), true, "a full group");
+  assert.equal(endsSlice(0, 1_000), true, "a turn that used its time, even at the first worker");
+  const rows = Array.from({ length: REFRESH_GROUP * 3 + 1 }, (_, at) => {
+    const id = randomUUID();
+    const model = at % 2 ? "glm-5.3-flash" : "gpt-6.1-terra";
+    mkdirSync(sessionDir(state, id), { recursive: true });
+    writeFileSync(join(sessionDir(state, id), `2026-01-01T00-00-00_${id}.jsonl`), [{ type: "session", version: 3, id },
+      { type: "model_change", id: "m1", parentId: null, timestamp: "2026-12-02T08:15:00.900Z", provider: "zai", modelId: model }]
+      .map(row => JSON.stringify(row)).join("\n") + "\n");
+    return { id, workflowId: randomUUID(), name: `worker-${at}`, role: "worker", mode: "advisor", createdAt: 1, status: "closed", statusSince: 1, cwd: "/tmp",
+      paneId: `w1:p${at + 2}`, tabId: "w1:t1", workspaceId: "w1", terminalId: `term_worker_${at}`,
+      parent: { paneId: "w1:p1", terminalId: "term_parent", workspaceId: "w1", tabId: "w1:t1" }, profile: {}, log: [] };
+  });
+  const store = new Store(databasePath(state));
+  t.after(() => store.close());
+  store.add(rows as never);
+  const snapshot = { workspaces: [{ workspace_id: "w1" }],
+    panes: [{ pane_id: "w1:p1", terminal_id: "term_parent", workspace_id: "w1", tab_id: "w1:t1", cwd: state }],
+    agents: [{ pane_id: "w1:p1", terminal_id: "term_parent", workspace_id: "w1", tab_id: "w1:t1", name: "parent", agent: "pi", agent_status: "idle" }] };
+  const control = controlModule.controller({ snapshot: async () => JSON.parse(JSON.stringify(snapshot)) }, store, { state, config: join(state, "config") }, {});
+  // One callback per turn of the event loop, counted until status() has answered.
+  let answered = false;
+  let turns = 0;
+  const tick = () => { if (answered) return; turns++; setImmediate(tick); };
+  setImmediate(tick);
+  const pending = control.status().then(list => { answered = true; return list; });
+  const list = await pending;
+  assert.ok(turns >= Math.floor(rows.length / REFRESH_GROUP), `the thread ran between groups (${turns} turns)`);
+  assert.equal(list.online, true);
+  assert.equal(list.workers.length, rows.length);
+  const byId = new Map(list.workers.map(worker => [worker.id, worker.sessionModel]));
+  for (const row of rows) assert.deepEqual(byId.get(row.id), sessionModel(state, row.id), `worker ${row.name}`);
 });
