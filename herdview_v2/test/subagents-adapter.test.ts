@@ -5,7 +5,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { describe, test } from "node:test";
-import { createSubagents, pluginEnv, type PluginModules } from "../adapter/subagents.ts";
+import { LIST_KEEP_MS, LIST_PAGE_BYTES, createListPager, createSubagents, pluginEnv, type PluginModules } from "../adapter/subagents.ts";
+import { parseSubagentCall, readSubagentList, type SubagentList } from "../src/lib/protocol/subagents.ts";
+import { SubagentParamError } from "../src/lib/protocol/subagents.ts";
 import { TuiBackend } from "../adapter/tui-backend.ts";
 import { AdapterError } from "../adapter/types.ts";
 
@@ -221,5 +223,98 @@ describe("TuiBackend", () => {
     assert.deepEqual(await backend.rpc("agents.list", undefined), { ok: true });
     assert.deepEqual(seen, ["agents.list"]);
     await assert.rejects(backend.rpc("pane.list", {}), (error: unknown) => error instanceof AdapterError && error.code === "socket");
+  });
+});
+
+// Spec 2026-12-19-herdview-v2-performance 02: the list fits a frame again. Measured on live: 311 workers, 302,186 bytes,
+// refused as frame_too_large since Dec 16. A page is packed under LIST_PAGE_BYTES; the pages of one read come from one
+// snapshot; a request with no `cursor` field is an old client and gets one frame, as before.
+const fleet = (n: number) => ({
+  online: true,
+  workers: Array.from({ length: n }, (_, i) => ({ id: (i + 1).toString(16).padStart(8, "0"), role: "advisor", status: "closed", mode: "review", request: { id: `r${i}`, text: "x".repeat(300), phase: "done" } })),
+});
+const bytes = (value: unknown) => Buffer.byteLength(JSON.stringify(value));
+
+describe("agents.list in pages", () => {
+  /** The plugin's one read, answering a fixed list (a bare worker is enough here: the pager moves rows, it does not read them). */
+  const readOf = (list: unknown): (() => Promise<SubagentList>) => async () => list as SubagentList;
+  test("a list under the byte budget is one page, without a cursor for more", async () => {
+    const pager = createListPager();
+    const out = await pager.page({ cursor: "" }, readOf({ online: true, workers: [{ id: "3f2a91c1" }] })) as { workers: unknown[]; next?: string };
+    assert.equal(out.workers.length, 1);
+    assert.equal(out.next, undefined);
+  });
+
+  test("a list over the budget comes in pages each under the budget; the cursors return all of it, in order, from one status()", async () => {
+    let reads = 0;
+    const read = async (): Promise<SubagentList> => { reads += 1; return fleet(3000) as unknown as SubagentList; };
+    const pager = createListPager();
+    const ids: string[] = [];
+    let pages = 0;
+    let cursor = "";
+    for (;;) {
+      const page = await pager.page({ cursor }, read) as { workers: Array<{ id: string }>; next?: string };
+      pages += 1;
+      assert.ok(bytes(page.workers) <= LIST_PAGE_BYTES, `page ${pages}: ${bytes(page.workers)} bytes`);
+      ids.push(...page.workers.map((worker) => worker.id));
+      if (page.next === undefined) break;
+      cursor = page.next;
+      assert.ok(pages < 200, "the cursors end");
+    }
+    assert.equal(reads, 1, "one snapshot for every page");
+    assert.equal(ids.length, 3000);
+    assert.deepEqual([ids[0], ids[2999]], ["00000001", "00000bb8"]);
+    assert.ok(pages >= 2);
+  });
+
+  test("a page is never empty while workers remain, even when one worker is over the budget", async () => {
+    const pager = createListPager({ pageBytes: 200 });
+    const first = await pager.page({ cursor: "" }, readOf(fleet(5))) as { workers: unknown[]; next?: string };
+    assert.equal(first.workers.length, 1, "a worker bigger than the page travels alone");
+    assert.ok(first.next !== undefined);
+  });
+
+  test("a cursor of another snapshot, or one older than LIST_KEEP_MS, is refused as cursor_expired", async () => {
+    let now = 1_000_000;
+    const pager = createListPager({ now: () => now });
+    const first = await pager.page({ cursor: "" }, readOf(fleet(3000))) as { next?: string };
+    const cursor = first.next!;
+    await assert.rejects(pager.page({ cursor: "00000000-0000-4000-8000-000000000000:5" }, readOf(fleet(1))), { code: "cursor_expired" });
+    now += LIST_KEEP_MS + 1;
+    await assert.rejects(pager.page({ cursor }, readOf(fleet(1))), { code: "cursor_expired" });
+    // A new read from another screen does not take the first one's rest away: two lists can be followed at once.
+    now += 1;
+    const a = await pager.page({ cursor: "" }, readOf(fleet(3000))) as { next?: string };
+    const b = await pager.page({ cursor: "" }, readOf(fleet(7))) as { next?: string };
+    assert.equal(((await pager.page({ cursor: a.next! }, readOf(fleet(1)))) as { workers: unknown[] }).workers.length > 0, true);
+  });
+
+  test("a bad cursor is refused before the plugin is asked", async () => {
+    assert.throws(() => parseSubagentCall("agents.list", { cursor: 5 }), SubagentParamError);
+    assert.throws(() => parseSubagentCall("agents.list", { cursor: "../../etc" }), SubagentParamError);
+    assert.deepEqual(parseSubagentCall("agents.list", {}), { method: "agents.list" });
+    assert.deepEqual(parseSubagentCall("agents.list", { cursor: "" }), { method: "agents.list", cursor: "" });
+  });
+
+  test("through the adapter: a request with a cursor field gets pages, one without gets one frame as before", async () => {
+    const plugin = fakePlugin({ status: async () => fleet(3000) });
+    const subagents = make(plugin);
+    const whole = await subagents.call("agents.list", {}) as { workers: unknown[]; next?: string };
+    assert.equal(whole.workers.length, 3000);
+    assert.equal(whole.next, undefined, "an old client's answer carries no cursor");
+    const first = await subagents.call("agents.list", { cursor: "" }) as { workers: unknown[]; next?: string };
+    assert.ok(bytes(first.workers) <= LIST_PAGE_BYTES);
+    assert.ok(first.next !== undefined);
+    const rest = await subagents.call("agents.list", { cursor: first.next }) as { workers: unknown[]; next?: string };
+    assert.ok(rest.workers.length > 0);
+    assert.equal(plugin.calls.filter((call) => call.op === "status").length, 2, "one status() for the old client, one for the paged read");
+    assert.equal(plugin.closed(), 3, "the registry is closed after every call");
+  });
+
+  test("the client's reader keeps a well-formed cursor and refuses a malformed one", () => {
+    assert.deepEqual(readSubagentList({ online: true, workers: [], next: "abcd1234ab12cd34ef56000000000000:150" }).next, "abcd1234ab12cd34ef56000000000000:150");
+    assert.equal(readSubagentList({ online: true, workers: [] }).next, undefined);
+    assert.throws(() => readSubagentList({ online: true, workers: [], next: 7 }), /cursor/);
+    assert.throws(() => readSubagentList({ online: true, workers: [], next: "not a cursor" }), /cursor/);
   });
 });

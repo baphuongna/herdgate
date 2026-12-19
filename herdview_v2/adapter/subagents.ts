@@ -13,11 +13,12 @@
  *   → plugin tự kiểm Pi rảnh, không focus… rồi đóng pane → { ok: true }.
  */
 import { execFile } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { isAbsolute, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import {
-  parseSubagentCall, toReviewPage, stripControls, SubagentParamError, toRunTrace, toSubagent, toSubagentDelegated, toSubagentDone, toSubagentHandoffs, toSubagentHistory, toSubagentList, toSubagentRecall, toSubagentReply, toSubagentReport, toSubagentResults, toSubagentScreen, toSubagentView,
+  parseSubagentCall, toReviewPage, stripControls, SubagentParamError, toRunTrace, toSubagent, toSubagentDelegated, toSubagentDone, toSubagentHandoffs, toSubagentHistory, toSubagentList, type SubagentList, toSubagentRecall, toSubagentReply, toSubagentReport, toSubagentResults, toSubagentScreen, toSubagentView,
   type DelegateParent, type SubagentCall,
 } from "../src/lib/protocol/subagents.ts";
 import { AdapterError } from "./types.ts";
@@ -124,12 +125,66 @@ export function pluginEnv(base: NodeJS.ProcessEnv, socketPath: string, herdrBin?
   return env;
 }
 
+/** Spec 2026-12-19-herdview-v2-performance 02: một trang `agents.list` chứa vừa một frame (256 KiB), chừa chỗ cho phong bì. */
+export const LIST_PAGE_BYTES = 192 * 1024;
+/** Ảnh giữ bao lâu cho các trang sau trang đầu; con trỏ già hơn bị từ chối. */
+export const LIST_KEEP_MS = 30_000;
+/** Bao nhiêu ảnh cùng lúc: hai màn hình đọc cùng lúc không cướp phần còn lại của nhau. */
+const LIST_SNAPSHOTS = 4;
+
+interface ListSnapshot { id: string; at: number; online: boolean; workers: SubagentList["workers"] }
+
+/**
+ * Chia `agents.list` thành trang. Đo trên live 2026-12-19: 311 worker, 302.186 byte, bị từ chối `frame_too_large`
+ * từ 16/12. Trang đầu của một lần đọc gọi `read` một lần và giữ ảnh; các trang sau cắt từ ảnh đó, nên không trộn hai
+ * câu trả lời và không hỏi plugin lần hai.
+ */
+export function createListPager({ now = Date.now, pageBytes = LIST_PAGE_BYTES }: { now?: () => number; pageBytes?: number } = {}) {
+  const snapshots = new Map<string, ListSnapshot>();
+  const expired = (): AdapterError => new AdapterError("cursor_expired", "The rest of that list is gone; ask for the list again");
+  return {
+    /** Một trang. `cursor` rỗng mở một ảnh mới; con trỏ khác tiếp tục ảnh mà nó gọi tên. */
+    async page({ cursor }: { cursor: string }, read: () => Promise<SubagentList>): Promise<SubagentList> {
+      let snapshot: ListSnapshot;
+      let from = 0;
+      if (cursor === "") {
+        const list = await read();
+        for (const [id, kept] of snapshots) if (now() - kept.at > LIST_KEEP_MS) snapshots.delete(id);
+        if (snapshots.size >= LIST_SNAPSHOTS) snapshots.delete(snapshots.keys().next().value!);
+        snapshot = { id: randomUUID().replace(/-/g, ""), at: now(), online: list.online, workers: list.workers };
+        snapshots.set(snapshot.id, snapshot);
+      } else {
+        const cut = cursor.lastIndexOf(":");
+        const found = cut > 0 ? snapshots.get(cursor.slice(0, cut)) : undefined;
+        from = Number(cursor.slice(cut + 1));
+        if (!found || now() - found.at > LIST_KEEP_MS || from >= found.workers.length) throw expired();
+        snapshot = found;
+      }
+      const workers: SubagentList["workers"] = [];
+      let bytes = 2;
+      for (let at = from; at < snapshot.workers.length; at++) {
+        const size = Buffer.byteLength(JSON.stringify(snapshot.workers[at])) + 1;
+        // A worker bigger than a page travels alone (the bridge then says it is too large); a page is never empty.
+        if (workers.length > 0 && bytes + size > pageBytes) return { online: snapshot.online, workers, next: `${snapshot.id}:${at}` };
+        workers.push(snapshot.workers[at]);
+        bytes += size;
+      }
+      snapshots.delete(snapshot.id);
+      return { online: snapshot.online, workers };
+    },
+  };
+}
+
 /** Một lệnh đã kiểm tham số → lời gọi plugin → kết quả đã lọc. */
-async function dispatch(control: PluginControl, call: SubagentCall): Promise<unknown> {
+async function dispatch(control: PluginControl, call: SubagentCall, pager: ReturnType<typeof createListPager>): Promise<unknown> {
   const done = (result: unknown) => ({ ok: !(isRecord(result) && result["ok"] === false), worker: isRecord(result) ? toSubagent(result["worker"]) : null });
   const missing = (what: string): AdapterError => new AdapterError("subagents_unavailable", `The installed Herdgate Agents plugin has no ${what} yet: install the new bundle (herdgate agents install)`);
   switch (call.method) {
-    case "agents.list": return toSubagentList(await control.status());
+    case "agents.list": {
+      const read = async (): Promise<SubagentList> => toSubagentList(await control.status());
+      // Không có `cursor`: client từ trước khi chia trang — một frame như cũ (bridge từ chối nếu quá lớn). Có: theo trang.
+      return call.cursor === undefined ? read() : pager.page({ cursor: call.cursor }, read);
+    }
     case "agents.report": return toSubagentReport(await control.report(call.id, call.requestId));
     case "agents.history": { const history = await control.history(call.id); return { events: toSubagentHistory(history), handoffs: toSubagentHandoffs(history) }; }
     case "agents.timeline": {
@@ -220,7 +275,8 @@ export function createSubagents({ socketPath, herdrBin, env = process.env, load 
       store.close();
     }
   }
-  const run = (call: SubagentCall): Promise<unknown> => withControl((control) => dispatch(control, call), selectionOf(call));
+  const pager = createListPager();
+  const run = (call: SubagentCall): Promise<unknown> => withControl((control) => dispatch(control, call, pager), selectionOf(call));
   /** Xếp hàng một lượt đọc và biến lỗi lạ thành câu từ chối có code, như `call`. */
   async function queued<T>(what: string, run: () => Promise<T>): Promise<T> {
     const next = queue.then(run);
