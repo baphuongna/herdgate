@@ -4,7 +4,9 @@
  * Herdr executable *and* Herdr's client socket is live beside the API socket, and the `herdr` child it
  * runs is told the socket the way Herdr on that platform reads it. Found 04/12/2026 on a Windows
  * machine running `herdgate view` 0.16.1: no executable was passed, every pane was a mirror (small
- * type, no resize on focus), and nothing said so.
+ * type, no resize on focus), and nothing said so. Since 2026-12-20 (observed pane ticket 02) a backend
+ * with no runnable Herdr also says why in `status()` (`nativeTerminalOff`), says it once at start, and
+ * the executable stays the host's explicit choice: the read-only lookups' variables do not turn it on.
  */
 
 import assert from "node:assert/strict";
@@ -14,6 +16,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { clientSocketPath, herdrSocketPath, socketListed } from "../adapter/discovery.ts";
+import { buildCore } from "../adapter/index.ts";
 import { TuiBackend } from "../adapter/tui-backend.ts";
 import { herdrClientEnv } from "../adapter/tui-terminal.ts";
 import type { AttachParams, AttachStream } from "../adapter/types.ts";
@@ -120,7 +123,7 @@ const sink = (): AttachStream & { calls: string[] } => {
   return { calls, push: () => calls.push("push"), acknowledge: () => calls.push("ack"), end: (reason) => calls.push(`end ${reason}`) };
 };
 
-test("status advertises the native terminal only with a runnable Herdr and a live client socket", async (t) => {
+test("status advertises the native terminal only with a runnable Herdr and a live client socket, and says when the Herdr is missing", async (t) => {
   const good = herdr(t, { mode: 0o755 });
   const a = new TuiBackend({ socketPath: good.socketPath, terminalBin: good.terminalBin });
   t.after(() => a.close());
@@ -129,17 +132,46 @@ test("status advertises the native terminal only with a runnable Herdr and a liv
   const noClient = herdr(t, { mode: 0o755, client: false });
   const b = new TuiBackend({ socketPath: noClient.socketPath, terminalBin: noClient.terminalBin });
   t.after(() => b.close());
-  assert.deepEqual(await b.status(), { online: true }, "no client socket: the pane stays a mirror");
+  assert.deepEqual(await b.status(), { online: true }, "no client socket: the pane stays a mirror, and the words stay general (Herdr's server is down)");
 
   const notRunnable = herdr(t);
   const c = new TuiBackend({ socketPath: notRunnable.socketPath, terminalBin: notRunnable.terminalBin });
   t.after(() => c.close());
-  assert.deepEqual(await c.status(), { online: true }, "a Herdr this user may not run is no Herdr");
+  assert.deepEqual(await c.status(), { online: true, nativeTerminalOff: "no_herdr_bin" }, "a Herdr this user may not run is no Herdr, and the page is told");
 
   const none = herdr(t, { mode: 0o755 });
   const d = new TuiBackend({ socketPath: none.socketPath });
   t.after(() => d.close());
-  assert.deepEqual(await d.status(), { online: true }, "no executable given at all (what `herdgate view` 0.16.1 did)");
+  assert.deepEqual(await d.status(), { online: true, nativeTerminalOff: "no_herdr_bin" }, "no executable given at all (what `herdgate view` 0.16.1 did, and 7475 until 2026-12-20)");
+});
+
+test("a backend given no Herdr terminal binary says so once at start and in the refusal", async (t) => {
+  const lines: string[] = [];
+  const h = herdr(t, { mode: 0o755 });
+  const backend = new TuiBackend({ socketPath: h.socketPath, log: (line) => lines.push(line) });
+  t.after(() => backend.close());
+  assert.deepEqual(lines, ["tui: native terminals are off — this bridge was given no Herdr terminal binary (HERDVIEW_HERDR_BIN); every Herdr pane will say so"]);
+  const stream = sink();
+  await assert.rejects(backend.openAttach("device", pane, stream), (error: unknown) => {
+    const { code, message } = error as { code?: string; message?: string };
+    return code === "native_pane_unavailable" && /HERDVIEW_HERDR_BIN/.test(message ?? "");
+  });
+  assert.deepEqual(stream.calls, []);
+});
+
+test("the native terminal stays the host's explicit choice: the lookups' variables and ~/.local/bin do not turn it on", async (t) => {
+  const h = herdr(t, { mode: 0o755 });
+  const names = ["HERDVIEW_HERDR_BIN", "HERDGATE_HERDR_BIN", "HERDR_BIN_PATH"] as const;
+  const saved = { ...process.env };
+  t.after(() => { for (const name of names) { if (saved[name] === undefined) delete process.env[name]; else process.env[name] = saved[name]; } });
+  delete process.env.HERDVIEW_HERDR_BIN;
+  // What a bridge started from an agent's shell inherits (the plugin's environment).
+  process.env.HERDGATE_HERDR_BIN = h.terminalBin;
+  process.env.HERDR_BIN_PATH = h.terminalBin;
+  const build = () => { const core = buildCore({ backends: ["tui"], hcSocketPath: null, tuiSocketPath: h.socketPath, attention: false }); t.after(() => core.close()); return core; };
+  assert.deepEqual((await build().hello("act")).backends, [{ backend: "tui", online: true, nativeTerminalOff: "no_herdr_bin" }], "the lookups find Herdr; the pane still waits for the host's word");
+  process.env.HERDVIEW_HERDR_BIN = h.terminalBin;
+  assert.deepEqual((await build().hello("act")).backends, [{ backend: "tui", online: true, nativeTerminal: true }], "said, it is on");
 });
 
 test("without the native terminal a pane cannot be attached: the device is told, nothing is pushed", async (t) => {

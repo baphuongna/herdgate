@@ -7,7 +7,7 @@
 
 import { accessSync, constants, statSync } from "node:fs";
 import { Buffer } from "node:buffer";
-import type { TerminalScroll } from "../src/lib/protocol/hv.ts";
+import type { NativeTerminalOff, TerminalScroll } from "../src/lib/protocol/hv.ts";
 import { TuiTerminalControl } from "./tui-terminal.ts";
 import { clientSocketPath, herdrCliPath, socketListed, tuiSocketPath, type DiscoverOptions } from "./discovery.ts";
 import { NdjsonClient, RpcError } from "./ndjson.ts";
@@ -220,6 +220,11 @@ export class TuiBackend implements BackendHandler {
     this.#log = options.log ?? (() => {});
     this.#observe = options.observe ?? rpcObserver("tui");
     this.#terminalBin = options.terminalBin;
+    // Said once, at the start, when Herdr's server is there and only the pane is dead: a bridge that was not told where
+    // the Herdr terminal binary is (systemd's PATH has no ~/.local/bin; an agent's shell carries HERDGATE_HERDR_BIN and
+    // HERDR_BIN_PATH, not this one) shows no pane, and the reason used to be found only by reading the adapter
+    // (2026-12-19, 20 minutes of a session). With no Herdr server at all, that is the louder fact and is logged by status().
+    if (!this.#terminalBin && this.#socketPath !== null) this.#log("tui: native terminals are off — this bridge was given no Herdr terminal binary (HERDVIEW_HERDR_BIN); every Herdr pane will say so");
     this.#socketOptions = { platform: options.platform ?? process.platform, pipes: options.pipes };
     // Read-only CLI lookups need Herdr even when native terminal control is not opted into.
     const cli = this.#terminalBin ?? herdrCliPath() ?? undefined;
@@ -271,19 +276,34 @@ export class TuiBackend implements BackendHandler {
     return this.#client;
   }
 
-  #hasNativeTerminal(): boolean {
-    if (!this.#socketPath || !this.#terminalBin) return false;
-    const client = clientSocketPath(this.#socketPath, this.#socketOptions.platform);
+  #runnable(file: string): boolean {
     try {
-      accessSync(this.#terminalBin, constants.X_OK);
-      // Windows has no socket file to stat: Herdr's client pipe is found by name there.
-      return statSync(this.#terminalBin).isFile() && socketListed(client, this.#socketOptions);
+      accessSync(file, constants.X_OK);
+      return statSync(file).isFile();
     } catch {
       return false;
     }
   }
 
-  async status(): Promise<{ online: boolean; detail?: string; nativeTerminal?: true }> {
+  #hasNativeTerminal(): boolean {
+    if (!this.#socketPath || !this.#terminalBin) return false;
+    const client = clientSocketPath(this.#socketPath, this.#socketOptions.platform);
+    try {
+      // Windows has no socket file to stat: Herdr's client pipe is found by name there.
+      return this.#runnable(this.#terminalBin) && socketListed(client, this.#socketOptions);
+    } catch {
+      return false;
+    }
+  }
+
+  /** What the hello says of Herdr's native terminal: on; off because this bridge has no runnable Herdr terminal binary
+   *  (the page names that); or off with the client socket missing — Herdr's server is down, which the pane's general words cover. */
+  #nativeTerminalStatus(): { nativeTerminal: true } | { nativeTerminalOff: NativeTerminalOff } | Record<never, never> {
+    if (!this.#terminalBin || !this.#runnable(this.#terminalBin)) return { nativeTerminalOff: "no_herdr_bin" };
+    return this.#hasNativeTerminal() ? { nativeTerminal: true } : {};
+  }
+
+  async status(): Promise<{ online: boolean; detail?: string; nativeTerminal?: true; nativeTerminalOff?: NativeTerminalOff }> {
     if (this.#socketPath === null) {
       this.#log("tui: no Herdr server socket found");
       return { online: false, detail: SOCKET_UNAVAILABLE };
@@ -293,7 +313,7 @@ export class TuiBackend implements BackendHandler {
       const pong = await this.#connect().request<Record<string, unknown>>("ping", {}, 1500);
       this.#observe("ping");
       const version = typeof pong?.version === "string" && pong.version.trim() ? pong.version.trim() : undefined;
-      return { online: true, ...(version ? { detail: version } : {}), ...(this.#hasNativeTerminal() ? { nativeTerminal: true } : {}) };
+      return { online: true, ...(version ? { detail: version } : {}), ...this.#nativeTerminalStatus() };
     } catch (error) {
       this.#observe("ping", true);
       this.#log(`tui status ${this.#socketPath}: ${errorText(error)}`);
@@ -461,13 +481,14 @@ export class TuiBackend implements BackendHandler {
 
   async openAttach(device: string, params: AttachParams, stream: AttachStream): Promise<void> {
     const pane = /^tui:(w[0-9A-Za-z]+:p[0-9A-Za-z]+)$/.exec(params.terminal)?.[1];
-    if (!pane || !this.#terminalBin || !this.#socketPath || !this.#hasNativeTerminal()) {
-      throw new AdapterError("native_pane_unavailable", "Herdr native terminal control is not available");
+    const bin = this.#terminalBin;
+    if (!pane || !bin || !this.#socketPath || !this.#hasNativeTerminal()) {
+      throw new AdapterError("native_pane_unavailable", bin ? "Herdr native terminal control is not available" : "Herdr native terminal control is off on this bridge: no terminal binary was given (HERDVIEW_HERDR_BIN)");
     }
     const active = this.#controls.get(device);
     if ((active?.size ?? 0) >= 24 || this.#children.size >= 48) throw new AdapterError("stream_limit", "Too many open Herdr panes");
     const controls = active ?? new Map();
-    const control = new TuiTerminalControl(this.#terminalBin, this.#socketPath, pane, params, stream, () => {
+    const control = new TuiTerminalControl(bin, this.#socketPath, pane, params, stream, () => {
       this.#children.delete(control);
       if (controls.get(params.terminal) === control) controls.delete(params.terminal);
       if (controls.size === 0 && this.#controls.get(device) === controls) this.#controls.delete(device);

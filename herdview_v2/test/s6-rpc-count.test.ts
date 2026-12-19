@@ -180,7 +180,7 @@ test("a real backend counts what it sent and returns exactly what it returned be
     assert.deepEqual(await backend.rpc("pane.read", { pane_id: "p1", source: "visible" }), { text: "hello", truncated: false });
     // status() names no socket path while online (9a8bacc5: devices must not learn host paths);
     // a reason travels only when the backend cannot answer, and it is a fixed one.
-    assert.deepEqual(await backend.status(), { online: true }, "an online status says nothing of the socket path");
+    assert.deepEqual(await backend.status(), { online: true, nativeTerminalOff: "no_herdr_bin" }, "an online status says nothing of the socket path; the native terminal's absence is a fixed word, not a path");
     assert.deepEqual(seen, ["pane.read", "ping"], "the same RPCs went to the server, in the same order");
     assert.deepEqual(counter.totals(), [
       { backend: "tui", method: "pane.read", calls: 1, failed: 0 },

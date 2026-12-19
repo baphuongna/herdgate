@@ -72,6 +72,12 @@ test("a Cloud hello keeps the native-terminal mark the adapter advertised, and i
   assert.equal(kept?.attachStreamIds, true);
   const absent = adapterHello({ ...base, scope: "read", backends: [{ backend: "tui", online: true }, { backend: "hc", online: true, nativeTerminal: "yes", extra: 1 }] });
   assert.deepEqual(absent?.backends, [{ backend: "tui", online: true }, { backend: "hc", online: true }]);
+  // The TUI backend's reason for having none rides beside the mark (observed pane 02, 2026-12-20): kept in the one
+  // shape and on the one backend the protocol names it for, dropped elsewhere — as `nativeTerminal: "yes"` is.
+  const reason = adapterHello({ ...base, backends: [{ backend: "tui", online: true, nativeTerminalOff: "no_herdr_bin" }, { backend: "hc", online: true, nativeTerminalOff: "no_herdr_bin" }] });
+  assert.deepEqual(reason?.backends, [{ backend: "tui", online: true, nativeTerminalOff: "no_herdr_bin" }, { backend: "hc", online: true }]);
+  const otherReason = adapterHello({ ...base, backends: [{ backend: "tui", online: true, nativeTerminalOff: "no_socket" }] });
+  assert.deepEqual(otherReason?.backends, [{ backend: "tui", online: true }]);
 });
 
 test("owner roster → default read grant → new device-only hello, with no secret in callbacks", (t) => {

@@ -141,8 +141,9 @@ test("eventOfLine names Herdr 0.9.5's underscored session events by their dotted
 test("status is online over the socket, and says why when there is none", async () => {
   const { server, cleanup } = await withServer();
   try {
-    // No socket path in an online answer: devices hear it on every hello (tui-robust.test.ts).
-    assert.deepEqual(await backendOn(server).status(), { online: true });
+    // No socket path in an online answer: devices hear it on every hello (tui-robust.test.ts). The fixed reason the
+    // backend has no native terminal (no terminal binary was given) is the one thing an online answer adds (observed pane 02).
+    assert.deepEqual(await backendOn(server).status(), { online: true, nativeTerminalOff: "no_herdr_bin" });
   } finally {
     await cleanup();
   }
