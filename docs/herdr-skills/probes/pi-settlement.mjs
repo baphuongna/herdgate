@@ -42,7 +42,8 @@ async function run(label, body, { responses = [{}], hooks = () => {}, retry = fa
   const settingsManager = SettingsManager.inMemory({
     compaction: { enabled: false }, retry: { enabled: retry, maxRetries: 1, baseDelayMs: 1 },
   }, { projectTrusted: false });
-  settingsManager.setEnableInstallTelemetry(false);
+  // Pi 1.7.0 removed install telemetry together with this setter; older releases still have it.
+  if (typeof settingsManager.setEnableInstallTelemetry === 'function') settingsManager.setEnableInstallTelemetry(false);
   const modelRuntime = await ModelRuntime.create({
     modelsPath: null, modelsStore: new InMemoryModelsStore(), authPath: join(agentDir, 'auth.json'),
     allowModelNetwork: false, refreshOnCreate: false,
