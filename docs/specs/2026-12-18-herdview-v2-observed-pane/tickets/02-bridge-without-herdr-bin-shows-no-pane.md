@@ -1,6 +1,6 @@
 # 02 — A bridge that was not told where `herdr` is shows no pane at all
 
-**Status:** needs-triage
+**Status:** claimed
 **Wave:** 1
 **Blocked by:** —
 **Blocks:** —
