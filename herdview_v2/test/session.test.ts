@@ -388,16 +388,19 @@ test("read scope receives and acknowledges UTF-8 chunks but never sends resize/i
   link.wire.length = 0;
   const decoder = new TextDecoder();
   let decoded = "";
+  const grids: Array<[number, number] | undefined> = [];
   const controller = session.attach(session.terminal("hc:hc1")!, {
-    onChunk(seq, bytes) { decoded += decoder.decode(bytes, { stream: true }); controller.ack(seq); },
+    onChunk(seq, bytes, grid) { decoded += decoder.decode(bytes, { stream: true }); grids.push(grid); controller.ack(seq); },
     onEnd: () => {},
   });
   const streamId = link.wire.find((p) => p.kind === "attach.open")?.streamId;
   const bytes = new TextEncoder().encode("Tiếng Việt 😀");
+  // The last chunk names the grid it was drawn for (a Herdr frame): it reaches the pane's handler as it came.
   for (const [seq, chunk] of [bytes.slice(0, 3), bytes.slice(3, -2), bytes.slice(-2)].entries()) {
-    link.push({ hv: 1, kind: "attach.data", terminal: "hc1", streamId, seq, chunk: encodeBase64(chunk) });
+    link.push({ hv: 1, kind: "attach.data", terminal: "hc1", streamId, seq, chunk: encodeBase64(chunk), ...(seq === 2 ? { grid: [104, 30] as [number, number] } : {}) });
   }
   assert.equal(decoded, "Tiếng Việt 😀");
+  assert.deepEqual(grids, [undefined, undefined, [104, 30]], "the grid of each chunk, absent when it names none");
   controller.resize(100, 31);
   controller.input("é🤖");
   controller.focus(true);
@@ -479,6 +482,62 @@ test("closing/selection/reconnect drops late attach callbacks, preserving UTF-8 
   assert.deepEqual(link.wire.filter((p) => p.kind.startsWith("attach.")).map((p) => p.kind), [
     "attach.open", "attach.close", "attach.open", "attach.open", "attach.resize", "attach.focus", "attach.input",
   ]);
+});
+
+test("a controller asks for the screen again as `attach.repaint` while its stream is current, and never after it ended", async (t) => {
+  const { session, link } = await connected(t);
+  const ended: string[] = [];
+  session.select("hc:hc1");
+  const controller = session.attach(session.terminal(session.state.selected)!, { onChunk: () => {}, onEnd: (reason: string) => ended.push(reason) }, { cols: 90, rows: 30 });
+  await tick();
+  const open = link.wire.find((p) => p.kind === "attach.open");
+  controller.repaint();
+  await tick();
+  assert.deepEqual(link.wire.filter((p) => p.kind === "attach.repaint"), [{ hv: 1, terminal: "hc1", streamId: open?.streamId, kind: "attach.repaint" }], "the ask names the stream, nothing else: the grid is the adapter's to keep");
+  assert.deepEqual(ended, []);
+  link.push({ hv: 1, kind: "attach.end", terminal: "hc1", streamId: open?.streamId, reason: "closed_by_device" });
+  assert.deepEqual(ended, ["closed_by_device"]);
+  controller.repaint();
+  controller.resize(100, 32);
+  await tick();
+  assert.equal(link.wire.filter((p) => p.kind === "attach.repaint").length, 1, "an ended stream asks for nothing");
+});
+
+test("a device that only watches asks for the screen as well: the ask needs no act scope", async (t) => {
+  const { session, link } = await connected(t, "read");
+  assert.equal(session.canAct, false);
+  session.select("hc:hc1");
+  const controller = session.attach(session.terminal(session.state.selected)!, { onChunk: () => {}, onEnd: () => {} }, { cols: 90, rows: 30 });
+  controller.repaint();
+  await tick();
+  assert.equal(link.wire.filter((p) => p.kind === "attach.repaint").length, 1, "sent under `read`");
+  controller.resize(100, 32);
+  await tick();
+  assert.equal(link.wire.filter((p) => p.kind === "attach.resize").length, 0, "while a resize, which changes the pane, is not");
+});
+
+test("the ask waits for the stream to be ready: nothing before Herdr's attach.ready", async (t) => {
+  const { session, link } = await connected(t);
+  // the adapter's promise is said at the hello, and a hello is heard once per connection: reconnect with it
+  Object.assign(link.hello, { attachReady: true });
+  link.setStatus("reconnecting");
+  link.setStatus("online");
+  link.sendHello();
+  for (let i = 0; i < 20 && session.state.syncStatus !== "ready"; i++) await tick();
+  assert.deepEqual([session.state.syncStatus, session.state.hello?.attachReady], ["ready", true]);
+  const ready: string[] = [];
+  session.select("hc:hc1");
+  const controller = session.attach(session.terminal(session.state.selected)!, { onChunk: () => {}, onReady: () => ready.push("ready"), onEnd: () => {} }, { cols: 90, rows: 30 });
+  const open = link.wire.find((p) => p.kind === "attach.open");
+  assert.equal(open?.notifyReady, true, "the adapter will say when the stream is up");
+  controller.repaint();
+  await tick();
+  assert.deepEqual([ready, link.wire.filter((p) => p.kind === "attach.repaint").length], [[], 0], "not yet");
+  link.push({ hv: 1, kind: "attach.ready", terminal: "hc1", streamId: open?.streamId });
+  await tick();
+  controller.repaint();
+  await tick();
+  assert.deepEqual([ready, link.wire.filter((p) => p.kind === "attach.repaint").length], [["ready"], 1], "then at once");
 });
 
 // ---- E4: moving a pane into another tab (or a new one) of its space ----

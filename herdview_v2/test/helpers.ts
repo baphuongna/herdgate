@@ -80,6 +80,7 @@ export class FakeBackend implements BackendHandler {
   readonly attachOpens: Array<{ device: string; params: AttachParams }> = [];
   readonly attachCloses: Array<{ device: string; terminal: string }> = [];
   readonly resizes: Array<{ device: string; terminal: string; cols: number; rows: number }> = [];
+  readonly repaints: Array<{ device: string; terminal: string }> = [];
   readonly inputs: Array<{ device: string; terminal: string; bytes: Uint8Array }> = [];
   readonly focuses: Array<{ device: string; terminal: string; focused: boolean }> = [];
   readonly credits: Array<{ device: string; terminal: string; bytes: number }> = [];
@@ -129,6 +130,10 @@ export class FakeBackend implements BackendHandler {
 
   resizeAttach(device: string, terminal: string, cols: number, rows: number): void {
     this.resizes.push({ device, terminal, cols, rows });
+  }
+
+  repaintAttach(device: string, terminal: string): void {
+    this.repaints.push({ device, terminal });
   }
 
   inputAttach(device: string, terminal: string, bytes: Uint8Array): void {

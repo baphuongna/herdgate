@@ -35,7 +35,7 @@ import { currentLang, translate } from "../i18n.ts";
 
 export interface AttachHandlers {
   onReady?(): void;
-  onChunk(seq: number, bytes: Uint8Array): void;
+  onChunk(seq: number, bytes: Uint8Array, grid?: [number, number]): void;
   onEnd(reason: string): void;
   /** A Herdr TUI pane: who owns its PTY size now, and why a lease was refused. */
   onLease?(state: "observe" | "control" | "denied", reason?: string): void;
@@ -45,6 +45,8 @@ export interface AttachHandlers {
 export interface AttachController {
   ack(seq: number): void;
   resize(cols: number, rows: number): void;
+  /** Asks for the whole screen again at the grid asked last: after a frame the terminal could not draw. */
+  repaint(): void;
   scroll?(scroll: import("../protocol/hv.ts").TerminalScroll): void;
   input(text: string): boolean;
   focus(focused: boolean): void;
@@ -517,7 +519,7 @@ export class Session {
         let bytes: Uint8Array;
         try { bytes = decodeBase64(payload.chunk); } catch { return; }
         stream.nextSeq++;
-        stream.handlers.onChunk(payload.seq, bytes);
+        stream.handlers.onChunk(payload.seq, bytes, payload.grid);
         return;
       }
       case "attach.ready": {
@@ -967,6 +969,10 @@ export class Session {
       },
       resize: (cols, rows) => {
         if (this.canAct && current() && stream.ready) this.#send({ ...target, kind: "attach.resize", cols, rows });
+      },
+      // No `canAct`: the screen is asked for, not changed — a device that only watches a pane may ask too.
+      repaint: () => {
+        if (current() && stream.ready) this.#send({ ...target, kind: "attach.repaint" });
       },
       scroll: (scroll) => {
         if (backend === "tui" && this.canAct && current() && stream.ready) this.#send({ ...scroll, ...target, kind: "attach.scroll" });

@@ -21,7 +21,7 @@ import { encode, type Scope } from "../src/lib/protocol/envelope.ts";
 import { SampleRing } from "../src/lib/protocol/health.ts";
 import { Outbox, Pacer, type AdapterPayloadLike } from "./pacer.ts";
 import { devicePrefix, healthPayload, recordProbe, rpcKey, samplesFor, statusKey } from "./health.ts";
-import { AdapterError, type BackendHandler } from "./types.ts";
+import { AdapterError, type BackendHandler, type FrameGrid } from "./types.ts";
 
 /** Attaches one device may hold open: the TUI backend's own cap, enforced here first. */
 export const MAX_ATTACHES_PER_DEVICE = 24;
@@ -85,7 +85,8 @@ class Pump {
   private readonly acknowledged: (bytes: number) => void;
   private acked = -1;
   private sizes = new Map<number, number>();
-  private parts: Uint8Array[] = [];
+  /** output waiting for a chunk, each with the grid it was drawn for (frames without one share `undefined`) */
+  private parts: { bytes: Uint8Array; grid?: FrameGrid }[] = [];
   private buffered = 0;
   private inFlight = 0;
   private timer: ReturnType<typeof setTimeout> | undefined;
@@ -115,9 +116,9 @@ class Pump {
     return this.chunkBytes > 0;
   }
 
-  push(bytes: Uint8Array): void {
+  push(bytes: Uint8Array, grid?: FrameGrid): void {
     if (this.ended || bytes.length === 0) return;
-    this.parts.push(bytes);
+    this.parts.push({ bytes, grid });
     this.buffered += bytes.length;
     // An idle pump (nothing in flight) flushes at once: an interactive echo must not wait for the coalescing
     // tick. While a chunk is in flight the tick batches a burst, counted from the last chunk that left: the
@@ -162,20 +163,26 @@ class Pump {
     const length = Math.min(this.buffered, this.chunkBytes, this.windowBytes - this.inFlight);
     if (this.ended || length <= 0) return; // waits for the device's ack when the window is full
     const bytes = Buffer.allocUnsafe(length);
-    for (let at = 0; at < length;) {
+    // A chunk carries one grid: bytes drawn for another one wait for the next chunk, so the device can tell.
+    const gridKey = (grid?: FrameGrid): string => (grid ? `${grid.cols}x${grid.rows}` : "");
+    const grid = this.parts[0]!.grid;
+    const key = gridKey(grid);
+    const same = (): boolean => this.parts[0] !== undefined && gridKey(this.parts[0]!.grid) === key;
+    let sent = 0;
+    for (; sent < length && same();) {
       const head = this.parts[0]!;
-      const count = Math.min(head.length, length - at);
-      bytes.set(head.subarray(0, count), at);
-      at += count;
-      if (count === head.length) this.parts.shift();
-      else this.parts[0] = head.subarray(count);
+      const count = Math.min(head.bytes.length, length - sent);
+      bytes.set(head.bytes.subarray(0, count), sent);
+      sent += count;
+      if (count === head.bytes.length) this.parts.shift();
+      else this.parts[0] = { bytes: head.bytes.subarray(count), grid: head.grid };
     }
-    this.buffered -= length;
-    this.inFlight += length;
+    this.buffered -= sent;
+    this.inFlight += sent;
     this.lastFlush = performance.now();
     const seq = this.seq++;
-    this.sizes.set(seq, length);
-    this.outbox.push({ hv: HV, kind: "attach.data", ...this.target, seq, chunk: bytes.toString("base64") });
+    this.sizes.set(seq, sent);
+    this.outbox.push({ hv: HV, kind: "attach.data", ...this.target, seq, chunk: bytes.toString("base64", 0, sent), ...(grid ? { grid: [grid.cols, grid.rows] as [number, number] } : {}) });
     if (!this.ended && this.buffered > 0 && this.inFlight < this.windowBytes && this.timer === undefined) this.timer = setTimeout(this.flush, 0);
   };
 }
@@ -389,6 +396,11 @@ export class HerdviewCore {
       pump.ack(payload.seq);
       return;
     }
+    // Before the act gate: the screen is asked for, not changed, so a device that only watches may ask.
+    if (payload.kind === "attach.repaint") {
+      pump.backend?.repaintAttach?.(state.device, terminal);
+      return;
+    }
     // The new pump can be visible before the backend releases the old terminal handle.
     if (state.scope !== "act" || !pump.backendStarted) return;
     const backend = pump.backend;
@@ -551,7 +563,7 @@ export class HerdviewCore {
         if (!owns()) return; // close, drop or another open won while waiting
         // a `read` device watches: it never takes the terminal's size or focus
         await backend.openAttach?.(state.device, { terminal, cols: payload.cols, rows: payload.rows, history: clampHistory(payload.history), observe: state.scope !== "act" || payload.observe === true }, {
-          push: (bytes) => pump.push(bytes), end, acknowledge: () => {} /* the pump's own accounting drives the credit */,
+          push: (bytes, grid) => pump.push(bytes, grid), end, acknowledge: () => {} /* the pump's own accounting drives the credit */,
           // A Herdr TUI pane reports who owns its size; the device shows it and tells the user why a lease was refused.
           lease: (mode, reason) => { if (owns()) state.outbox.push({ hv: HV, kind: "attach.lease", ...target, state: mode, ...(reason ? { reason } : {}) }); },
         });

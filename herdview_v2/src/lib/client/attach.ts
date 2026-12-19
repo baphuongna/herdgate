@@ -5,12 +5,14 @@
  */
 
 import { FitAddon } from "@xterm/addon-fit";
+import { FrameGate } from "./frame-gate.ts";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import { Terminal as Xterm, type ITheme } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import type { Terminal } from "@/lib/model";
 import { attachSearch, revealInViewports, watchTerminalTheme, type TerminalFinder } from "./find.ts";
 import { FONT_MAX, foldColsFor, fontMinFor, foldAnsiLines, fontStack, readCursor, readCursorBlink, readFontFamily, readFontSize, readLineHeight, readScreenReader } from "./read-options.ts";
+import { browserCutTheRoom, isPinned, keptScrollTop, observedFont, observedPaneRows, pinTarget, wheelTarget } from "./observe-grid.ts";
 import { decodeTerminalInput, type InputItem } from "./keys.ts";
 import { watchIme } from "./ime-watch.ts";
 import { createTelex } from "./telex.ts";
@@ -18,6 +20,7 @@ import type { GhostCell } from "./local-echo.ts";
 import { createTouchWheelPacer, dragSteps, wheelSpeed } from "./touch-wheel-pacer.ts";
 import { WHEEL_SPEED_PREF, copyOnSelect, matchMediaTouch, storedRange } from "./input-mode.ts";
 import { subscribePrefs } from "./prefs.ts";
+import { frameLoss, guardTerminal, resizeWithRoom } from "./whole-screen.ts";
 import { offerOsc52, parseOsc52 } from "./osc52.ts";
 
 /** The one clipboard write the pane uses: a refusal is reported, never retried. */
@@ -613,6 +616,23 @@ function dragScrollsGrid(element: HTMLElement, term: Xterm, scroll = (steps: num
 }
 
 /**
+ * xterm's scrollable element — the screen in it, xterm's own scrollbar track and slider beside it, the keyboard's
+ * hidden textarea and the IME's composition view in the screen — is clipped to the screen's box, so that nothing in
+ * it widens the box's scroll range. Through a re-fit that makes the cell smaller, the textarea (at the cursor's row ×
+ * the last render's cell height) and the track keep their last measures until xterm's next render, a frame away —
+ * and on a still pane that render does not come. Measured 2026-12-19: on a real pane, 546 px of range for a 351 px
+ * grid and the box pinned 195 px under its last row; in the fixture, in the frame of the shrink (Herdr's frame for the
+ * new grid held back), the textarea under the grid and 643 px of range for a grid of 272 px, clipped none.
+ * The element's own box is the screen's (laid out with it), and nothing of this app's leaves the screen: xterm keeps
+ * the element unclipped for decorations (scrollableElement.ts), which it does not use. Clipped, not hidden: `hidden`
+ * would make it a scroll container of its own, with the grid in it and a stale track under it.
+ */
+function clipXtermLayers(container: HTMLElement): void {
+  const scrollable = container.querySelector<HTMLElement>(".xterm-scrollable-element");
+  if (scrollable) scrollable.style.overflow = "clip";
+}
+
+/**
  * A20: a tap on a link. A phone sends no mousemove, and xterm's linkifier only activates a link it
  * has already resolved under the pointer, so a tap is replayed as the sequence it expects: a move to
  * the point, then a press and a release there once the cursor shows a link. A drag is not a tap, and
@@ -668,7 +688,7 @@ export function mountXterm(
   session: Session,
   terminal: Terminal,
   onEnd: (reason: string) => void,
-  options: { fontSize?: number; autoFocus?: boolean; interactive?: boolean; onReady?: () => void; onInputError?: (message: string | null) => void; onSelectionChange?: (selected: boolean) => void; onFocused?: () => void; onGrid?: (cols: number, rows: number) => void; piLatest?: () => boolean; onLease?: (state: "observe" | "control" | "denied", reason?: string) => void } = {},
+  options: { fontSize?: number; autoFocus?: boolean; interactive?: boolean; onReady?: () => void; onInputError?: (message: string | null) => void; onSelectionChange?: (selected: boolean) => void; onFocused?: () => void; onGrid?: (cols: number, rows: number) => void; piLatest?: () => boolean; onLease?: (state: "observe" | "control" | "denied", reason?: string) => void; viewportRows?: number } = {},
 ): {
   dispose(): void;
   focus(): void;
@@ -681,6 +701,12 @@ export function mountXterm(
   setFontSize(size: number): void;
   /** The current font size, for the pinch's starting point. */
   fontSize(): number;
+  /** Spec 2026-12-18-herdview-v2-observed-pane 01: Herdr's row count of the pane (a snapshot); the observed grid follows it. */
+  setViewportRows(rows: number | undefined): void;
+  /** Spec 2026-12-18-herdview-v2-observed-pane 01: back to the pane's last row that shows something (the Jump-to-bottom button), and it stays in view. */
+  pinBottom(): void;
+  /** Spec 2026-12-18-herdview-v2-observed-pane 01: whether the pane's box rests on that row; a Herdr pane's only. */
+  boxPinned?(): boolean;
   /** The DOM element whose rows the fold and the touch gestures read. */
   element(): HTMLElement;
   /** B11: the text currently selected in this pane, for the copy button (local, never sent). */
@@ -703,13 +729,185 @@ export function mountXterm(
   const find = attachSearch(term);
   const unfollowTheme = followTerminalTheme(term, container, () => find.refreshTheme());
   term.open(container);
+  clipXtermLayers(container);
   const untap = term.element ? tapLinks(term.element) : () => {};
+  // ---- spec 2026-12-18-herdview-v2-observed-pane, ticket 01: an observed Herdr pane's own grid ----
+  // Herdr draws an observer's frame at the size asked for (the top-left part of the real screen) and a frame never
+  // says how big that screen is. So an unfocused pane is asked for its own rows and its font steps down until they
+  // fit; below the screen's floor the pane's box — the padded box `TerminalView` mounts xterm in, which scrolls —
+  // shows the bottom of it. A lease takes the browser's grid at the reading size, as before.
+  const box = container.parentElement ?? container;
+  let paneRows: number | undefined = options.viewportRows;
+  /** The size the reading settings ask for. An observed pane's font is stepped down from it and never remembered. */
+  let readingSize = term.options.fontSize ?? readFontSize();
+  /** True while the box was left on the pane's last row that shows something; read through `onPin()`, never alone. */
+  let pinned = true;
+  /** The scrollTop the box was last pinned to: what "still on its pin" is measured against. */
+  let pinSet = -1;
+  // The fit addon's own fit, through `resizeWithRoom` (whole-screen.ts): a narrower grid must not reflow Herdr's
+  // full-width rows out of a screen that keeps no scrollback.
+  const refit = (): void => {
+    try {
+      const dims = fit.proposeDimensions();
+      if (dims && !Number.isNaN(dims.cols) && !Number.isNaN(dims.rows)) resizeWithRoom(term, dims.cols, dims.rows);
+    } catch { /* a transient layout: the observer fits again */ }
+  };
+  /** One row of the grid in px (0 before the first layout). */
+  const cellHeight = (): number => {
+    const screen = container.querySelector(".xterm-screen")?.getBoundingClientRect().height ?? 0;
+    return screen > 0 && term.rows > 0 ? screen / term.rows : 0;
+  };
+  // The pin is the pane's last row that shows something, not the grid's last row (measured on the live Herdr,
+  // 2026-12-19: an 89-row pane whose text stopped at row 25 at the phone's width opened on 63 blank rows; a pane that
+  // printed less than a screenful is the common case). As the pane prints further the pin follows it down.
+  /** The grid's last row with something in the columns on screen (−1 for none). Measured after a frame and at a pin only: between a re-fit and the frame that redraws it, the buffer is cut. */
+  let lastRow = -1;
+  const contentEnd = (): number => {
+    const buffer = term.buffer.active;
+    const cell = buffer.getLine(buffer.viewportY)?.getCell(0);
+    for (let y = term.rows - 1; y >= 0; y--) {
+      const line = buffer.getLine(buffer.viewportY + y);
+      if (!line) continue;
+      for (let x = term.cols - 1; x >= 0; x--) {
+        // Cell by cell: a frame pads its blank rows with spaces, which xterm keeps as space cells (its own
+        // `translateToString(true)` does not trim them — measured 2026-12-19) while it draws nothing for them.
+        const chars = line.getCell(x, cell)?.getChars();
+        if (chars && chars.trim()) return y;
+      }
+    }
+    return -1;
+  };
+  const pinAt = (): number => pinTarget(lastRow, term.rows, cellHeight(), box.scrollHeight, box.clientHeight);
+  /**
+   * Whether the box is still on the pin it was left on — asked of the box, never of the flag alone: a scroll the
+   * user made (a wheel, a touch) is in the box before its scroll event is, and a frame or a re-fit that trusted the
+   * flag in that window put the box back (measured in Firefox under load: the event came 700 ms late). It is the
+   * place the box was pinned to, not the pin worked out again: that moves with the row height and the pane's text
+   * before the box is moved to it. Nor is the box's end the pin: wheeled into the blank rows down to the very end,
+   * the box is off its pin, and a frame before the scroll event dragged it back up (measured 2026-12-19). A box the
+   * browser cut down to its end goes back on its pin by the scroll event that cut causes (`onBoxScroll`).
+   */
+  const boxEnd = (): number => box.scrollHeight - box.clientHeight;
+  const onPin = (): boolean => pinned && isPinned(box.scrollTop, pinSet);
+  /**
+   * The box's end as the box last saw it at a scroll of its own. The page's own changes (a resize, a late redraw) move
+   * that end without a word, so a fit asking whether the box sat at its end before the change asks this, not the end
+   * it has now.
+   */
+  let endSet = 0;
+  /** The box goes to its pin and that is where it is left. */
+  const toPin = (): void => { pinSet = pinAt(); box.scrollTop = pinSet; };
+  /**
+   * The box on its pin, or at the box's end because the browser cut the room away under it (a taller page). The
+   * clamp is at once, its scroll event a frame away, and a frame or a re-fit that comes in between must not read it
+   * as a scroll the user made: measured 2026-12-19 under load — a frame parsed 20 ms after the page grew left the
+   * box off its pin for good, the button offered over a pane in view.
+   */
+  const onPinOrCut = (): boolean => onPin() || browserCutTheRoom(pinned, box.scrollTop, pinSet, boxEnd());
+  /** After a frame: a box on its pin follows the pane; one the user moved is left alone. */
+  const follow = (): void => {
+    if (!onPinOrCut()) { pinned = false; return; }
+    lastRow = contentEnd();
+    toPin();
+  };
+  /**
+   * The grid for the pane's state now, and the box's place after it: the browser's at the reading size while
+   * leased, the box's columns × the pane's own rows while observed (the reading size, stepped down by half a pixel
+   * until the rows fit the box, never below the screen's floor; then the box scrolls). Herdr hears the grid at
+   * once: a lease must not carry the observed rows to the PTY, and a release must not leave the pane cropped.
+   */
+  // A frame still queued in xterm when the grid changes would be parsed at the new one (FrameGate: measured on the
+  // real bridge, xterm's TypeError on a row beyond the rows, the pane dark). A change of grid waits for the queue
+  // and runs from the parse that drained it. A lease whose fit waits asks the controller only once the grid was
+  // applied — whichever fit applies it — as when nothing was queued (`askAfterFit`, read when the grid is applied).
+  const gate = new FrameGate();
+  let askAfterFit = false;
+  const fitGrid = (): boolean => {
+    if (!native) { refit(); return true; }
+    const waits = (): boolean => gate.waits(() => fitGrid());
+    // Asked of the box against the end it last saw, not of the box as it is: by the time the observer runs, the page
+    // has already changed under it. A box at the end it knew goes to the new one; one the browser already took down
+    // to the new end is there either way.
+    const top = box.scrollTop;
+    const wasAtEnd = isPinned(top, endSet); // a box the user wheeled to its end stays there
+    const atPin = onPinOrCut(); // before anything below changes the box and the grid
+    // The box's scrollbar takes room only while the pane is observed and taller than its box. A leased pane keeps its
+    // whole width, as before this ticket (no gutter kept back for a scrollbar that is not there).
+    box.style.overflowY = wantLease ? "hidden" : "auto";
+    if (term.element) term.element.style.paddingBottom = "";
+    const rows = wantLease ? null : observedPaneRows(paneRows);
+    if (rows === null) {
+      term.options.fontSize = readingSize;
+      const dims = fit.proposeDimensions();
+      if (dims && !Number.isNaN(dims.cols) && (dims.cols !== term.cols || dims.rows !== term.rows) && waits()) return false;
+      refit();
+    } else {
+      // The pane's rows are kept through the whole fit. A fit that first shrank the grid to what the box holds at a
+      // bigger size cut the pane's top lines out of xterm for good (a native pane keeps no scrollback), and the rows
+      // put back under them were blank: measured 2026-12-19 on the fixture, the last four rows of a seventy-five-row
+      // pane after its mount. Only a frame from Herdr mends that, and none comes when the grid settles where it was
+      // (the adapter hears no resize: adapter/tui-terminal.ts, `resize`). So each size is measured, never applied:
+      // the addon's own arithmetic for the box, on the rows the pane has.
+      const dimsAt = (size: number): { cols: number; rows: number } | undefined => { term.options.fontSize = size; return fit.proposeDimensions(); };
+      const { size } = observedFont(readingSize, minFontNow(), rows, (candidate) => dimsAt(candidate)?.rows ?? 0);
+      // Exactly the pane's rows, the box's columns: Herdr is asked for that grid. (The addon's arithmetic reads the
+      // box as laid out, the scrollbar in it included: the columns are right the first time — measured 2026-12-19.)
+      const dims = dimsAt(size);
+      const moves = dims !== undefined && !Number.isNaN(dims.cols) && (dims.cols !== term.cols || dims.rows !== term.rows);
+      if (moves && waits()) return false;
+      if (dims && !Number.isNaN(dims.cols)) resizeWithRoom(term, dims.cols, rows);
+    }
+    syncTail();
+    // The grid was just re-fitted and the pane has not redrawn it: `lastRow` is the one the last frame left.
+    pinned = atPin;
+    // Scrolled up by the user: the rows being read stay put (the box keeps its place from the top of the grid).
+    if (pinned) toPin(); else { pinSet = -1; box.scrollTop = keptScrollTop(top, wasAtEnd, box.scrollHeight, box.clientHeight); }
+    controller?.resize(term.cols, term.rows);
+    gate.cancel(); // applied without waiting: nothing waits for the queue anymore
+    if (askAfterFit) { askAfterFit = false; controller?.focus(true); }
+    return true;
+  };
+  // Four pixels under the pane's last row while the box scrolls. A scroller does not scroll through its own end padding
+  // (measured in Firefox: the scroll range is the top padding and the rows), so a row pinned to the end would sit flush
+  // against the pane's edge, as if it were cut. It is xterm's own padding (a sibling element or a margin is not part of
+  // the range: measured), which the fit addon subtracts — so it comes off before every fit and goes back on after.
+  const syncTail = (): void => {
+    if (!native || !term.element) return;
+    const style = getComputedStyle(box);
+    const room = box.clientHeight - (parseFloat(style.paddingTop) || 0) - (parseFloat(style.paddingBottom) || 0);
+    const grid = container.querySelector(".xterm-screen")?.getBoundingClientRect().height ?? 0;
+    term.element.style.paddingBottom = !wantLease && grid > room ? "4px" : "";
+  };
+  const pinBottom = (): void => { lastRow = contentEnd(); pinned = true; toPin(); };
+  /**
+   * The box's own scroll events. The browser cutting the box's room away under a box nobody moved is not a scroll:
+   * xterm draws its rows a frame after a re-fit (measured on a real pane 2026-12-19: 309 px of range became 118, 400 ms
+   * after the fit), and the event that followed left the box unpinned for good, its button offered over a prompt that
+   * was in view. The sign of it is in the pin: a box on its pin that sits at the box's end while its pin is beyond
+   * that end was put there by the browser — nobody can wheel a box past its pin to an end above it. It goes back on
+   * its pin, for the room it has now. Any other event is a scroll: the box is on its pin or it is not (one the user
+   * had moved, cut down to its end, is left there — off its pin, the button offered), and the end it sees now is the
+   * one it knows from now on.
+   */
+  const onBoxScroll = (): void => {
+    const end = boxEnd();
+    if (browserCutTheRoom(pinned, box.scrollTop, pinSet, end)) { toPin(); return; }
+    endSet = end;
+    pinned = isPinned(box.scrollTop, pinSet);
+  };
+  if (native) box.addEventListener("scroll", onBoxScroll, { passive: true });
   let wantLease = false;
   let leaseSent: boolean | undefined;
   let programmaticAt = -1e9;
   let lease: ((on: boolean) => void) | undefined;
   const scroll = (steps: number, source: "wheel" | "page_key" = "wheel", event?: WheelEvent): void => {
     if (steps === 0 || !active || !ready) return;
+    // Spec 2026-12-18-herdview-v2-observed-pane 01: a pane taller than its box scrolls the box first, one row a step,
+    // with no lease; past the box's end the step is Herdr's (below), which leases as before.
+    if (native && !wantLease && wheelTarget(steps, box.scrollTop, box.scrollHeight, box.clientHeight) === "box") {
+      box.scrollTop += steps * cellHeight();
+      return;
+    }
     // A wheel or a page key over an observed pane is a user's hold on it: lease first (Herdr only scrolls a
     // controller) and, when typing is allowed, focus it too, so the one leased pane is the one that is focused.
     lease?.(true);
@@ -749,11 +947,7 @@ export function mountXterm(
     container.addEventListener("keydown", onPageKey, true);
   }
   const undrag = term.element ? dragScrollsGrid(term.element, term, native ? scroll : undefined) : () => {};
-  try {
-    fit.fit();
-  } catch {
-    /* container may have 0×0 dimensions before first layout */
-  }
+  refit(); // a container may have 0×0 dimensions before first layout: nothing to fit yet
 
   let active = true;
   let ready = false;
@@ -766,6 +960,7 @@ export function mountXterm(
   const piLink = native ? linkPiLatest(term, () => active && ready && session.canAct && options.piLatest?.() === true,
     () => { controller?.input("\x1b[1;5F"); }) : undefined;
   let resizeTimer: ReturnType<typeof setTimeout> | undefined;
+  let rowsTimer: ReturnType<typeof setTimeout> | undefined;
   // B13: the program's OSC 52 is gated by the composer's policy; the write itself is the same one
   // the toolbar's copy button uses, so a refused write is reported and never retried.
   const osc = term.parser.registerOscHandler(52, (data) => {
@@ -803,6 +998,18 @@ export function mountXterm(
     }
     syncLease(); // the lease needs `act` too: a focus that came before the scope allowed it is not lost
   };
+  // Spec 2026-12-18-herdview-v2-observed-pane 01: the grid Herdr is asked for at the open is already the observed
+  // one (the pane's own rows), so the first frame is not a crop at the browser's size.
+  fitGrid();
+  // WholeScreen: a frame xterm cannot draw is lost, not the pane — xterm's write loop has no guard of its own, and
+  // one exception in it leaves every later write unparsed (whole-screen.ts). The pane counts what it lost
+  // (`data-frames-lost`) and asks for the screen again (`frameLoss`: at most three times in ten seconds, so a frame
+  // that keeps failing cannot storm Herdr).
+  const frameLost = frameLoss({
+    count: () => { container.dataset.framesLost = String(Number(container.dataset.framesLost ?? 0) + 1); },
+    repaint: () => { if (native) controller?.repaint(); },
+  });
+  guardTerminal(term, frameLost);
   controller = session.attach(
     terminal,
     {
@@ -820,6 +1027,8 @@ export function mountXterm(
       onLease: (state, reason) => {
         if (!active) return;
         container.dataset.nativeLease = state;
+        // Spec 2026-12-18-herdview-v2-observed-pane 01: observed again — the pane's last row is back in view.
+        if (state === "observe") pinBottom();
         if (state === "denied") options.onInputError?.(reason ?? "This pane is controlled elsewhere");
         options.onLease?.(state, reason);
       },
@@ -829,8 +1038,20 @@ export function mountXterm(
         if (!disposed) options.onInputError?.(`${chars} character${chars === 1 ? " was" : "s were"} not sent: the live stream closed before they could be sent.`);
       },
       // Pass bytes directly: xterm keeps its UTF-8 decoder across chunk boundaries.
-      onChunk: (seq, bytes) => {
-        if (active) term.write(bytes, () => { if (active) controller?.ack(seq); });
+      onChunk: (seq, bytes, grid) => {
+        if (!active) return;
+        // Drawn for another grid than the terminal's now (the grid was asked again while this frame was in
+        // flight): credited and dropped, never parsed at a grid it was not drawn for. The adapter's observer at the
+        // asked grid brings the pane's next frame.
+        if (!FrameGate.fits(grid, term.cols, term.rows)) { controller?.ack(seq); return; }
+        gate.written(seq);
+        term.write(bytes, () => {
+          if (!active) return;
+          const run = gate.parsed(seq); // the grid change that waited for this frame, when it was the last queued
+          controller?.ack(seq);
+          follow();
+          run?.();
+        });
       },
       onEnd: (reason) => {
         if (!active) return;
@@ -858,7 +1079,20 @@ export function mountXterm(
     if (leaseSent === next) return;
     leaseSent = next;
     // The pane's label waits for the adapter's report (`attach.lease`): the swap is real only once the controller's first frame arrived.
-    controller?.focus(next);
+    // Spec 2026-12-18-herdview-v2-observed-pane 01: leasing, the grid is the browser's before the controller is asked
+    // for, so the PTY takes that one; releasing, the controller is let go first, so the PTY never takes the observed
+    // rows, and the pane's own grid follows (the adapter hands the new size to the observer it is opening).
+    // A fit that waits for queued frames takes the ask with it: nothing is asked before the grid is applied.
+    if (native && next) { askAfterFit = true; if (!fitGrid()) return; }
+    else controller?.focus(next);
+    if (native && !next) {
+      askAfterFit = false;
+      fitGrid();
+      // The pane's PTY is the Herdr TUI's again a moment after the controller is let go: ask now for the snapshot that
+      // carries its real rows (the one in hand still says the leased grid's), not at the next poll.
+      clearTimeout(rowsTimer);
+      rowsTimer = setTimeout(() => { if (active) void session.refresh().catch(() => {}); }, 400);
+    }
   }
   function focusTerm(): void { programmaticAt = performance.now(); term.focus(); }
   const gesture = (): void => lease?.(true);
@@ -927,14 +1161,17 @@ export function mountXterm(
     if (rafId) cancelAnimationFrame(rafId);
     rafId = requestAnimationFrame(() => {
       rafId = 0;
-      try {
-        fit.fit();
-      } catch {
-        /* ignore transient layout states */
-      }
+      fitGrid();
     });
   });
   observer.observe(native ? container : pane);
+  // xterm draws its rows a frame after a fit changed their size, and the pin worked out at the fit was worked out on
+  // the old rows (measured on a real pane 2026-12-19: the box came to rest 195 px under the pane's last line and
+  // stayed there — a pane that does not redraw sends no frame to mend it). Once the grid has its new size, a box on
+  // its pin goes on it; one the user moved is left alone.
+  const gridObserver = new ResizeObserver(() => { if (pinned) toPin(); });
+  const screen = container.querySelector(".xterm-screen");
+  if (native && screen) gridObserver.observe(screen);
 
   return {
     find,
@@ -948,15 +1185,26 @@ export function mountXterm(
       // so it follows the scope and only then the preference.
       applyReading(term, { cursor: true, blink: act });
       // xterm re-measures its cells on a font change; the fit must follow so the grid stays in the viewport.
-      try { fit.fit(); } catch { /* a transient layout still catches up on the observer */ }
+      fitGrid();
     },
     setFontSize(size) {
+      readingSize = size;
       // A18: only the drawing changes here. `act` decides whether a resize may go back (never under read).
+      if (native) { fitGrid(); return; } // the observed pane's own steps start from the new reading size
       if (term.options.fontSize === size) return;
       term.options.fontSize = size;
-      try { fit.fit(); } catch { /* ignored: the next layout pass fits again */ }
+      refit();
     },
-    fontSize: () => term.options.fontSize ?? readFontSize(),
+    // An observed pane is drawn below the reading size; the pinch starts from the size the settings ask for.
+    fontSize: () => (native ? readingSize : term.options.fontSize ?? readFontSize()),
+    setViewportRows(rows) {
+      paneRows = rows;
+      if (!native) return;
+      pinned = true; // the pane's last row is in view when its row count changes
+      fitGrid();
+    },
+    pinBottom,
+    boxPinned: native ? () => onPin() : undefined,
     element: () => term.element ?? container,
     getSelection: () => term.getSelection(),
     dispose() {
@@ -964,8 +1212,12 @@ export function mountXterm(
       disposed = true;
       if (rafId) cancelAnimationFrame(rafId);
       clearTimeout(resizeTimer);
+      clearTimeout(rowsTimer);
       unsubscribe();
       observer.disconnect();
+      gridObserver.disconnect();
+      box.removeEventListener("scroll", onBoxScroll);
+      if (term.element) term.element.style.paddingBottom = "";
       untap();
       undrag();
       piLink?.dispose();
