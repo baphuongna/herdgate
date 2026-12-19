@@ -486,6 +486,10 @@ export class TuiBackend implements BackendHandler {
     this.#controls.get(device)?.get(terminal)?.resize(cols, rows);
   }
 
+  repaintAttach(device: string, terminal: string): void {
+    this.#controls.get(device)?.get(terminal)?.repaint();
+  }
+
   /** The device's real focus takes the pane's size; blur gives it back to the Herdr TUI. */
   focusAttach(device: string, terminal: string, focused: boolean): void {
     const control = this.#controls.get(device)?.get(terminal);

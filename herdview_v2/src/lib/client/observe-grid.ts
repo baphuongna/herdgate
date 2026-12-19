@@ -51,19 +51,25 @@ const AT_EDGE = 1;
  * lease; past the box's end the step is Herdr's (its scrollback), which leases the pane as before.
  */
 export function wheelTarget(steps: number, scrollTop: number, scrollHeight: number, clientHeight: number): "box" | "herdr" {
-  if (scrollHeight - clientHeight <= AT_EDGE) return "herdr";
+  // A box with a pixel of range or less is Herdr's too, by the two tests below: neither holds for it. (It had a
+  // line of its own once; a mutant of that line survived every test on 2026-12-19 — the lines after gave the same
+  // answer — so the line is gone and observe-grid.test.ts keeps the case.)
   if (steps > 0 && scrollTop + clientHeight < scrollHeight - AT_EDGE) return "box";
   if (steps < 0 && scrollTop > AT_EDGE) return "box";
   return "herdr";
 }
 
 /**
- * Where the box rests after it changed size (a resize, a font step, a row count): pinned to the bottom it stays
- * there; scrolled up by the user, the distance to the bottom that was there stays.
+ * Where a box the user scrolled rests after the box or the grid changed size (a resize, a font step, a row count):
+ * its place from the top of the grid stays — the rows being read stay put, whatever changes the box under them.
+ * (Measured 2026-12-19: a page made 100 px shorter moved a box that kept its distance from the end by those 100 px,
+ * off the rows it was reading; a keyboard opening on a phone does the same.) As far as the box's new range allows;
+ * a box at its end stays at its end.
  */
-export function keptScrollTop(gapBefore: number, scrollHeight: number, clientHeight: number): number {
+export function keptScrollTop(topBefore: number, atEnd: boolean, scrollHeight: number, clientHeight: number): number {
   const max = Math.max(0, scrollHeight - clientHeight);
-  return gapBefore <= AT_EDGE ? max : Math.max(0, max - gapBefore);
+  if (atEnd) return max;
+  return Math.min(Math.max(0, topBefore), max);
 }
 
 /**
@@ -81,4 +87,14 @@ export function pinTarget(lastRow: number, rows: number, cellHeight: number, scr
 /** Whether a box that scrolled rests on its pin (a fraction of a pixel off on some zoom levels is still on it). */
 export function isPinned(scrollTop: number, target: number): boolean {
   return Math.abs(scrollTop - target) <= AT_EDGE;
+}
+
+/**
+ * Whether a box that is not at its pin was put where it is by the browser cutting its room away (the page grew): it
+ * sits at the box's end while its pin lies beyond that end — nobody can wheel a box past its pin to an end above it.
+ * The browser clamps the box at once and its scroll event is a frame away; a frame or a re-fit that comes in between
+ * must not read the clamp as a scroll the user made.
+ */
+export function browserCutTheRoom(pinned: boolean, scrollTop: number, pinSet: number, end: number): boolean {
+  return pinned && isPinned(scrollTop, end) && end < pinSet - 1;
 }

@@ -290,6 +290,14 @@ export interface AttachFocus extends AttachTarget {
   kind: "attach.focus";
   focused: boolean;
 }
+/**
+ * The device lost a frame it could not draw: asks for the whole screen again at the grid asked last (a controller's
+ * resize request, an observer reopened — both draw a full frame). No scope needed: neither the grid nor the focus moves.
+ */
+export interface AttachRepaint extends AttachTarget {
+  hv: typeof HV;
+  kind: "attach.repaint";
+}
 /** The device wrote everything up to `seq` to the screen. The adapter keeps its credit with the core in step. */
 export interface AttachAck extends AttachTarget {
   hv: typeof HV;
@@ -376,6 +384,8 @@ export interface AttachData extends AttachTarget {
   kind: "attach.data";
   seq: number;
   chunk: string;
+  /** The grid (`[cols, rows]`) a Herdr TUI chunk was drawn for: the device drops a chunk that arrives after its terminal moved to another one. */
+  grid?: [number, number];
 }
 export interface AttachReady extends AttachTarget {
   hv: typeof HV;
@@ -427,7 +437,7 @@ export interface Health {
   kind: "health";
   samples: HealthSample[];
 }
-export type DevicePayload = HelloAsk | HealthAsk | Rpc | Subscribe | Unsubscribe | AttachOpen | AttachResize | AttachScroll | AttachInput | AttachFocus | AttachAck | AttachClose;
+export type DevicePayload = HelloAsk | HealthAsk | Rpc | Subscribe | Unsubscribe | AttachOpen | AttachResize | AttachScroll | AttachInput | AttachFocus | AttachAck | AttachRepaint | AttachClose;
 export type AdapterPayload = Hello | RpcResult | AttachData | AttachReady | AttachEnd | AttachLease | Event | HvError | Health;
 export type HvPayload = DevicePayload | AdapterPayload;
 
@@ -443,6 +453,7 @@ const DEVICE_KINDS: ReadonlySet<string> = new Set([
   "attach.input",
   "attach.focus",
   "attach.ack",
+  "attach.repaint",
   "attach.close",
 ]);
 const ADAPTER_KINDS: ReadonlySet<string> = new Set(["hello", "health", "rpc.result", "attach.data", "attach.ready", "attach.lease", "attach.end", "event", "error"]);

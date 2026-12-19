@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { HerdviewCore, MAX_ATTACHES_PER_DEVICE, MAX_HISTORY_LINES, MAX_RPC_IN_FLIGHT } from "../adapter/core.ts";
 import { AdapterError } from "../adapter/types.ts";
-import { HV, LIMITS, encodeBase64, frame } from "../src/lib/protocol/hv.ts";
+import { HV, LIMITS, decodeBase64, encodeBase64, frame } from "../src/lib/protocol/hv.ts";
 import { encode } from "../src/lib/protocol/envelope.ts";
 import { FAST_PACE, FakeBackend, FakeDevice, bytesOf, dataOf, rpcResultOf, until, wait } from "./helpers.ts";
 
@@ -98,12 +98,15 @@ test("native TUI attach requires act; resize, wheel and close stay with the owni
   assert.equal(tui.attachOpens.length, 1);
   assert.equal(hc.attachOpens.length, 0);
   core.handle(writer.channel, { ...target, kind: "attach.resize", cols: 91, rows: 25 });
+  core.handle(writer.channel, { ...target, kind: "attach.repaint" });
   const wheel = { ...target, kind: "attach.scroll", direction: "up", lines: 3, source: "wheel" };
   core.handle(writer.channel, { ...wheel, streamId: "b".repeat(32) });
   core.handle(writer.channel, wheel);
   assert.deepEqual(tui.resizes, [{ device: "writer", terminal: target.terminal, cols: 91, rows: 25 }]);
   assert.deepEqual(wheels, [["writer", target.terminal, wheel]]);
+  assert.deepEqual(tui.repaints, [{ device: "writer", terminal: target.terminal }], "a lost frame is asked back from the backend that owns the pane");
   assert.deepEqual(hc.resizes, []);
+  assert.deepEqual(hc.repaints, []);
   core.handle(writer.channel, { ...target, kind: "attach.close" });
   await until(() => tui.attachCloses.length === 1);
   assert.deepEqual(hc.attachCloses, []);
@@ -283,6 +286,8 @@ test("under `read`, attach input, resize and focus never reach a backend", async
   assert.equal(device.ofKind("attach.end").length, 2); // refused the same way
   core.handle(device.channel, { hv: HV, kind: "attach.resize", terminal: "t9", cols: 100, rows: 30 });
   assert.equal(device.sent.length, 2); // a resize under `read` is silently ignored
+  core.handle(device.channel, { hv: HV, kind: "attach.repaint", terminal: "t9" });
+  assert.equal(device.sent.length, 2); // no stream to ask for: nothing, and no end either
   assert.equal(hc.inputs.length + hc.focuses.length + hc.resizes.length, 0);
 });
 
@@ -297,6 +302,12 @@ test("an attach opened by a `read` device watches; an `act` device takes the ter
   await until(() => hc.attachOpens.length === 2);
   assert.deepEqual(hc.attachOpens[0], { device: "d1", params: { terminal: "t1", cols: 80, rows: 24, history: 500, observe: true } });
   assert.deepEqual(hc.attachOpens[1], { device: "d2", params: { terminal: "t2", cols: 120, rows: 30, history: undefined, observe: false } });
+  // The screen may be asked for under `read` — it is not changed — and goes to the pane's own stream.
+  core.handle(reader.channel, { hv: HV, kind: "attach.repaint", terminal: "t1" });
+  core.handle(actor.channel, { hv: HV, kind: "attach.repaint", terminal: "t2" });
+  await until(() => hc.repaints.length === 2);
+  assert.deepEqual(hc.repaints, [{ device: "d1", terminal: "t1" }, { device: "d2", terminal: "t2" }]);
+  assert.deepEqual(reader.sent.filter((p) => p.kind === "attach.end"), [], "watching may ask");
 });
 
 test("forbidden attach input ends a read-only stream without reaching the backend", async (t) => {
@@ -385,6 +396,34 @@ test("attach data leaves in order, numbered, and never more than the window unac
   await until(() => dataOf(device.sent, "t1").length === 4);
   assert.deepEqual([...dataOf(device.sent, "t1")[3]!.bytes], [...bytesOf("uvwxyz")]);
   assert.equal(unackedAfter(1), 16); // still under the window
+});
+
+test("attach.data names the grid its bytes were drawn for, and a chunk carries one grid", async () => {
+  // Spec 2026-12-18-herdview-v2-observed-pane 01: a Herdr frame is drawn for one grid, and the device drops a chunk
+  // that arrives after its terminal moved to another one (attach.ts, FrameGate) — so it must know the grid, and a
+  // chunk that merged two grids could be neither dropped nor parsed.
+  const hc = new FakeBackend("hc");
+  const core = coreOf([hc], { windowBytes: 100, chunkBytes: 10 });
+  const device = new FakeDevice("d1", "act");
+  core.handle(device.channel, { hv: HV, kind: "attach.open", backend: "hc", terminal: "t1", cols: 80, rows: 24, history: 2000 });
+  await until(() => hc.attachOpens.length === 1);
+  const stream = hc.streamOf("d1", "t1")!;
+  stream.push(bytesOf("AAAA"), { cols: 80, rows: 24 });
+  stream.push(bytesOf("BBBBBBBB"), { cols: 80, rows: 24 }); // the same grid: coalesces with the bytes before it, up to the chunk
+  stream.push(bytesOf("CC"), { cols: 100, rows: 30 }); // another grid: its own chunk, never merged with the grid before
+  stream.push(bytesOf("DD")); // drawn for no grid (a plain PTY's output): untagged
+  await until(() => dataOf(device.sent, "t1").length === 4);
+  await wait(20); // nothing more leaves
+  const sent = device.ofKind("attach.data");
+  assert.deepEqual(sent.map((p) => (p.kind === "attach.data" ? { grid: p.grid, text: new TextDecoder().decode(decodeBase64(p.chunk)) } : null)), [
+    { grid: [80, 24], text: "AAAABBBBBB" },
+    { grid: [80, 24], text: "BB" },
+    { grid: [100, 30], text: "CC" },
+    { grid: undefined, text: "DD" },
+  ]);
+  assert.deepEqual(dataOf(device.sent, "t1").map((chunk) => chunk.seq), [0, 1, 2, 3], "numbered as before");
+  assert.equal("grid" in sent[3]!, false, "an untagged chunk carries no grid at all");
+  assert.equal(dataOf(device.sent, "t1").reduce((sum, chunk) => sum + chunk.bytes.length, 0), 16, "every byte left");
 });
 
 test("an echo after a quiet spell leaves at once, even while an earlier chunk awaits its coalesced ack", async (t) => {

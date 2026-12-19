@@ -6,7 +6,7 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { OBSERVED_ROWS_MAX, OBSERVED_ROWS_MIN, isPinned, keptScrollTop, observedFont, observedPaneRows, pinTarget, stepDown, wheelTarget } from "../src/lib/client/observe-grid.ts";
+import { OBSERVED_ROWS_MAX, OBSERVED_ROWS_MIN, browserCutTheRoom, isPinned, keptScrollTop, observedFont, observedPaneRows, pinTarget, stepDown, wheelTarget } from "../src/lib/client/observe-grid.ts";
 
 /* ---------- rows ---------- */
 
@@ -108,13 +108,15 @@ test("01 wheel: past the box's end the step is Herdr's, which leases the pane", 
 
 /* ---------- where the box rests ---------- */
 
-test("01 rest: a box pinned to the bottom stays pinned, one the user scrolled keeps its distance", () => {
-  assert.equal(keptScrollTop(0, 1200, 600), 600, "pinned: to the new end");
-  assert.equal(keptScrollTop(1, 1200, 600), 600, "a pixel off the end is the end");
-  assert.equal(keptScrollTop(300, 1200, 600), 300, "300 px above the end before, 300 after");
-  assert.equal(keptScrollTop(300, 900, 600), 0, "the box grew: the same distance, clamped at the top");
-  assert.equal(keptScrollTop(300, 600, 600), 0, "the overflow is gone: there is nowhere to be");
-  assert.equal(keptScrollTop(-4, 800, 600), 200, "a negative gap (a rounding ghost) is the bottom");
+test("01 rest: a box the user scrolled keeps its place from the top, a box at its end stays at its end", () => {
+  assert.equal(keptScrollTop(300, false, 1200, 600), 300, "300 px down the grid before, 300 after");
+  assert.equal(keptScrollTop(300, false, 1500, 600), 300, "the grid grew under it: the rows being read stay put");
+  assert.equal(keptScrollTop(300, false, 900, 600), 300, "the box grew: the same");
+  assert.equal(keptScrollTop(300, false, 700, 600), 100, "the range shrank under it: as far as it allows");
+  assert.equal(keptScrollTop(300, false, 600, 600), 0, "the overflow is gone: there is nowhere to be");
+  assert.equal(keptScrollTop(-4, false, 800, 600), 0, "a negative offset (a rounding ghost) is the top");
+  assert.equal(keptScrollTop(600, true, 1200, 600), 600, "at the end: still at the end");
+  assert.equal(keptScrollTop(600, true, 1500, 600), 900, "the range grew: at the new end");
 });
 
 /* ---------- where a pinned box rests (the live pane, 2026-12-19: 89 rows, the last row with text was row 25 at the phone's width) ---------- */
@@ -144,4 +146,14 @@ test("01 pin: a box rests on its pin within a pixel", () => {
   assert.equal(isPinned(181, 179), false, "two pixels off is not");
   assert.equal(isPinned(100, 179), false, "scrolled up by the user");
   assert.equal(isPinned(300, 179), false, "past it, into the blank rows below");
+});
+
+test("01 pin: a box at the box's end with its pin beyond that end was put there by the browser, not the user", () => {
+  // The page grew and the range was cut: the box on its pin (272) is clamped to the new end (0) before its scroll event comes.
+  assert.equal(browserCutTheRoom(true, 0, 272, 0), true, "the clamp: at the end, the pin beyond it");
+  assert.equal(browserCutTheRoom(true, 269.6, 272, 270), true, "a fraction of a pixel off the end is at it");
+  assert.equal(browserCutTheRoom(true, 0, 1, 0), false, "a pin a pixel from the end is on it anyway (isPinned)");
+  assert.equal(browserCutTheRoom(false, 0, 272, 0), false, "a box the user had moved is nobody's to bring back");
+  assert.equal(browserCutTheRoom(true, 100, 272, 0), false, "not at the end: a scroll of the user's, still before its event");
+  assert.equal(browserCutTheRoom(true, 272, 100, 272), false, "the user wheeled down past a pin above the end");
 });

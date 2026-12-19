@@ -113,6 +113,7 @@ ui.start();
   });
 
   assert.deepEqual(page.err(), [], "no console errors");
+  assert.deepEqual(await page.eval(() => [...document.querySelectorAll("[data-frames-lost]")].map((pane) => `${pane.tagName}#${pane.id}:${pane.dataset.framesLost}`)), [], "no frame was lost to xterm (whole-screen: a pane counts what it could not draw)");
   console.log(`Firefox ${browser.ver}: Pi fullscreen (pi-tui ${piTui.split("/releases/")[1]?.split("/")[0] ?? piTui}) in v2's native Herdr pane: Ctrl+Home scrolls Pi, a click on Pi's own row reaches the latest message; no Herdview jump button`);
 } finally {
   await browser?.close();

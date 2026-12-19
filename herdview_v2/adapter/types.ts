@@ -17,9 +17,16 @@ export class AdapterError extends Error {
   }
 }
 
+/** The grid a Herdr TUI frame was drawn for (its session's `cols` × `rows` when the frame came). */
+export interface FrameGrid {
+  cols: number;
+  rows: number;
+}
+
 /** The output of one attach, as the backend hands it to the core, which paces it to the device. */
 export interface AttachStream {
-  push(bytes: Uint8Array): void;
+  /** `grid`: the grid the bytes were drawn for, when the backend knows it (Herdr TUI frames): the device drops a chunk that arrives after its terminal moved to another one. */
+  push(bytes: Uint8Array, grid?: FrameGrid): void;
   /** The device wrote `bytes` of what was pushed: the backend may let the core send that much more. */
   acknowledge(bytes: number): void;
   end(reason: string): void;
@@ -51,6 +58,8 @@ export interface BackendHandler {
   openAttach?(device: string, params: AttachParams, stream: AttachStream): Promise<void>;
   closeAttach?(device: string, terminal: string): Promise<void>;
   resizeAttach?(device: string, terminal: string, cols: number, rows: number): void;
+  /** The device lost a frame it could not draw: the pane is drawn in full again at the grid asked last. */
+  repaintAttach?(device: string, terminal: string): void;
   inputAttach?(device: string, terminal: string, bytes: Uint8Array): void;
   scrollAttach?(device: string, terminal: string, scroll: TerminalScroll): void;
   focusAttach?(device: string, terminal: string, focused: boolean): void;

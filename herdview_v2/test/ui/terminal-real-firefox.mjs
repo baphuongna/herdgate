@@ -350,6 +350,7 @@ try {
   });
 
   assert.deepEqual(page.err(), [], "no console errors");
+  assert.deepEqual(await page.eval(() => [...document.querySelectorAll("[data-frames-lost]")].map((pane) => `${pane.tagName}#${pane.id}:${pane.dataset.framesLost}`)), [], "no frame was lost to xterm (whole-screen: a pane counts what it could not draw)");
   console.log(`Firefox ${browser.ver}: real isolated Herdr 0.9.5 + hc 0.1.21 in v2: New tab + pane and tab rename in Herdr + split + confirmed close, paste vs Enter at 390, a divider drag Herdr applies, wheel scrollback, PTY grid = drawn grid, colour, readline ArrowUp, bracketed paste, hc Shift+PageUp/PageDown`);
 } finally {
   await browser?.close();

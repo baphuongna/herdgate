@@ -32,6 +32,7 @@ const devicePayloads: HvPayload[] = [
   { hv: 1, kind: "attach.scroll", terminal: "tui:w1:p1", streamId: "a".repeat(32), direction: "up", lines: 3, source: "wheel", column: 12, row: 4 },
   { hv: 1, kind: "attach.focus", terminal: "t1", focused: true },
   { hv: 1, kind: "attach.ack", terminal: "t1", seq: 3 },
+  { hv: 1, kind: "attach.repaint", terminal: "t1" },
   { hv: 1, kind: "attach.close", terminal: "t1" },
 ];
 
