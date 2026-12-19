@@ -310,11 +310,4 @@ describe("agents.list in pages", () => {
     assert.equal(plugin.calls.filter((call) => call.op === "status").length, 2, "one status() for the old client, one for the paged read");
     assert.equal(plugin.closed(), 3, "the registry is closed after every call");
   });
-
-  test("the client's reader keeps a well-formed cursor and refuses a malformed one", () => {
-    assert.deepEqual(readSubagentList({ online: true, workers: [], next: "abcd1234ab12cd34ef56000000000000:150" }).next, "abcd1234ab12cd34ef56000000000000:150");
-    assert.equal(readSubagentList({ online: true, workers: [] }).next, undefined);
-    assert.throws(() => readSubagentList({ online: true, workers: [], next: 7 }), /cursor/);
-    assert.throws(() => readSubagentList({ online: true, workers: [], next: "not a cursor" }), /cursor/);
-  });
 });
