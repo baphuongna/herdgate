@@ -70,3 +70,11 @@
   262144-byte frame limit" — as on the deployed build. `{cursor: "zz"}` → `invalid_params`, the plugin not asked.
   `/activity#subagents` in a headless Chrome against that bridge draws 311 worker rows (the deployed build: the error state).
 - Gates: cold typecheck 0 / 75; unit 1982 / 0 / 1 skipped; `s4-agents` lane passes.
+
+### 2026-12-19 — deployed: `main` `9b5db571`, release 0.19.1 [Đ]
+
+On the owner's word; the record is the README's "Deployed". Measured 2026-12-20 on the deployed build: the live unit
+7475's first `agents.list` after the restart answers 2 pages (1,776 + 58 ms, cold), 311 workers, 302,301 bytes on the
+wire; on a second bridge of the deployed checkout, 311 workers in 2 pages, 302,303 bytes, 343–771 ms warm; an old
+client's call (no cursor) is refused `frame_too_large` after 296 ms (0.19.0: 1,467 ms per try, then again). The page:
+311 rows on 7475.

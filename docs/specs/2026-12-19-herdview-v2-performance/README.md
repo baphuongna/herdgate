@@ -38,8 +38,9 @@ on the bridge's one thread: 1.29–1.33 s per call. Measured as ping stalls with
 - `04-the-terminals-code-is-asked-for-with-the-route.md` — **wontfix**: built both ways and measured; the first terminal text
   does not wait for that chunk, and on a slow link the earlier ask costs more than it gains. Its guard stays.
 
-Code on `herdview-v2-performance` (`4f6c9520`, `f906a5a1`, `e434f2bd`, `5e9bcd25`, `d63ce8d0`); merge, push, the plugin's
-install and the deploy are the owner's word.
+Code on `herdview-v2-performance` (`4f6c9520`, `f906a5a1`, `e434f2bd`, `5e9bcd25`, `d63ce8d0`). On the owner's word,
+2026-12-19: merged into `main` (`1e7951bf`), released as 0.19.1 (`9b5db571`, tag `v0.19.1`, pushed), the plugin installed,
+deployed — "Deployed" below.
 
 ## Result on the branch, 2026-12-19 [Đ]
 
@@ -69,6 +70,57 @@ reads LCP inside a 1.5 s window: on the deployed build the largest element (the 
 at ~3.9 s, outside it, so the probe reported a shell element; on the branch it arrives at ~1.6–1.75 s and is reported. The
 number moved from "~3.9 s, unseen" to "~1.6–1.75 s, seen" — the probe's medians are not a before and after.
 
+## Deployed, 2026-12-19 [Đ]
+
+On the owner's word, in this order.
+
+**Release.** `herdview-v2-performance` merged into `main` with `--no-ff` (`1e7951bf`; `herdview_v2/` byte-identical to
+the branch). Gates run again in the live checkout before the build: cold typecheck 0 / 75; unit 1982 pass, 0 fail,
+1 skipped; root `npm run check` clean. No feature and three fixes shipped, so 0.19.0 → **0.19.1**: the three version strings
+of the root `package.json` and `package-lock.json`, as 0.19.0's bump did (`9b5db571`), the annotated tag `v0.19.1`; `main`
+and the tag pushed. `main` moved on after that (`bbd5bd10`, another worker, 23:46: `docs/herdr-skills/probes/` and
+`experiments/` only — nothing served).
+
+**The plugin.** `node bin/herdgate.mjs agents install`: the active bundle `74fe8f…` → `3e13edc8…`, enabled; its
+`control.mjs` and `transcript.mjs` byte-identical to the repo, the fix markers present (`REFRESH_SLICE_MS`, `endsSlice`,
+`MODEL_CACHE_MAX`, `modelCache`); the Pi-inbox loader left as it was (the install keeps a previous one).
+
+**The deploy** is DEPLOY.md's live shape. The old `.next` kept at `/tmp/hv-next-bak-310da961145f`; then `rm -rf .next &&
+npm run build` in `herdview_v2/` (33.1 s, exit 0, the manifest at `.next/shell/shell.json`) and `systemctl --user restart
+herdview-v2.service herdview-v2-operator.service`. The first answer from 7475 came 0.95 s after the restart, 34.5 s after the
+build began. Shell `310da961145f` → **`5569afad6785`**, the shell id of the branch's last build — so "Result on the branch"
+above is the deployed build's result too. 8 chunk names are new; the poller's message "the workers list did not end" is in
+1 served chunk and in 0 of the old build. Each unit holds one process, the node server, cwd the checkout, both active since
+22:29:51 — the second the manifest was written, by one clock (`ActiveEnterTimestamp` against the manifest's mtime). The
+tunnel unit was not touched (active since Dec 17) and the public URL answers 302, as before.
+
+**The operator window (7848) was not read for its shell id.** Its `/shell.json` is behind the operator session (401 with
+Cloudflare's two headers, 308 without them) and no probe used the owner's password. What is known: its unit restarted in
+the same command, 0.4 s after the 7475 one by one clock, from the same checkout.
+
+**Measured on the deployed build, 2026-12-20 00:04–00:35 [Đ].** The live unit 7475, read-only over its socket: its first
+`agents.list` after the restart — 2 pages, 311 workers, 302,301 bytes, 1,776 + 58 ms (cold: the plugin's first read of
+every file); idle pings 0.5–0.8 ms. `/activity#subagents` in a headless Chrome against 7475 draws **311 worker rows**
+(0.19.0: the error state). Then the whole run on a second bridge of the deployed checkout on `127.0.0.1:7479` — the
+installed bundle, no shim — with `fix-stall.mjs` (ping every 25 ms), stopped with SIGINT after, its cwd checked first:
+
+| | 0.19.0, 2026-12-19 | deployed 0.19.1, 2026-12-20 |
+|---|---|---|
+| the bridge's first `agents.list` | refused after 1,467 ms, each try | 2 pages, 311 workers, 1,921 ms; ping p50 10, p95 37, **max 88 ms** |
+| the next four, 1 s apart | 1,290–1,325 ms each | 407 / 771 / 664 / 667 ms; ping max 44 ms |
+| three at the page's 5 s cadence | — | 343 / 553 / 269 ms; ping max 45 ms |
+| an old client's call (no cursor) | refused after 1,467 ms | refused `frame_too_large` after 296 ms |
+| idle | p50 1.1 ms | p50 0, p95 1, max 3 ms |
+
+88 ms against 66–72 on the worktree's bridges: another worker's headless Chrome ran on the machine during this one. All
+under the 100 ms of ticket 03's second box. Logs `/tmp/hv-perf/live-after-7475.log`, `live-stall-7479.log`,
+`live-agents-page-7475.log`.
+
+**Two probe mistakes, kept in the record.** A light probe for the live unit sent its RPC outside the `frame` envelope and
+waited for an answer the bridge never gives; and the second bridge's starter was run through a pipe, so its line never
+came and that bridge died with the aborted command — a wrong timeout (hours, meant for a minute) let it sit. Neither
+touched the deployed units: 7475 answered `/shell.json` with 200 throughout, and the bridge was started again, detached.
+
 ## Looked at and left alone
 
 - **`worktree.list`, seven times per page load.** Seven folders, one read each per minute (`herdview_v2/src/components/
@@ -81,6 +133,6 @@ number moved from "~3.9 s, unseen" to "~1.6–1.75 s, seen" — the probe's medi
 
 - INP on a large fleet (`test/perf/fleet-inp.mjs`, last run Dec 11), a real phone, terminal throughput on a pane that
   is streaming, the public path behind a sign-in, memory drift over hours.
-- The branch on live: everything in "Result" is a second bridge, until the owner's word for the merge, the plugin's
-  install and the deploy. Ticket 03's second acceptance box waits for that.
+- The operator's own window (7848) and the public URL behind the sign-in: no probe used the owner's password. The live
+  unit 7475 and a second bridge of the deployed checkout were measured instead ("Deployed").
 - The 1.6 s between the mount and the first frame (above).

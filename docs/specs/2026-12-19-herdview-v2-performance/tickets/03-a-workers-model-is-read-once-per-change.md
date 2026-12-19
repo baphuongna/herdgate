@@ -50,7 +50,7 @@ Out of scope: the Workbench's share of the payload (ticket 02), the scan's own c
 ## Acceptance
 
 - [x] Second `sessionModel` on an unchanged conversation: 0 read syscalls; a changed one answers the new model.
-- [ ] `status()` over 311 workers on this machine: the longest ping through a bridge that hosts the fixed plugin is
+- [x] `status()` over 311 workers on this machine: the longest ping through a bridge that hosts the fixed plugin is
       under 100 ms (was 1,467 ms) — measured after `herdgate agents install`, on the owner's word.
 - [x] Root `npm test` green (1,154 tests: 1,138 pass / 0 fail / 16 skipped); `npm run check` clean.
 
@@ -87,3 +87,16 @@ Out of scope: the Workbench's share of the payload (ticket 02), the scan's own c
   and the restart of the two units are the owner's word. The bridge loads the installed bundle 0.13.3, not this repo, until then.
 - Root gates: `npm run check` clean; `npm test` 1154 tests, 1138 pass / 0 fail / 16 skipped (two release tests need
   `herdview/node_modules` in the tree, linked as `scripts/verify.mjs` links it).
+
+### 2026-12-19 — installed and deployed: `main` `9b5db571`, release 0.19.1 [Đ]
+
+`node bin/herdgate.mjs agents install` on the owner's word: the active bundle `74fe8f…` → `3e13edc8…`, enabled; its
+`control.mjs` and `transcript.mjs` byte-identical to the repo (`REFRESH_SLICE_MS`, `endsSlice`, `MODEL_CACHE_MAX`,
+`modelCache` present). Both units restarted with the deploy at 22:29:51; the record is the README's "Deployed".
+
+The second box, measured 2026-12-20 00:34 on a second bridge of the deployed checkout on `127.0.0.1:7479` — the
+installed bundle, no shim; `/tmp/hv-perf/fix-stall.mjs`, a ping every 25 ms; stopped with SIGINT after, its cwd
+checked first. The bridge's first `agents.list` over the 311 workers: 1,921 ms, ping p50 10 / p95 37 / **max 88 ms**
+(under 100; was 1,467). The next four, 1 s apart: 407–771 ms, ping max 44 ms. Three at the 5 s cadence: ping max
+45 ms. Idle: p50 0, max 3 ms. 88 against 66–72 on the worktree's bridges — another worker's headless Chrome ran on the
+machine during this one. Log `/tmp/hv-perf/live-stall-7479.log`.

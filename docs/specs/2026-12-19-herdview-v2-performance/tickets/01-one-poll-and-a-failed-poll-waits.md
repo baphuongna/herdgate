@@ -70,3 +70,11 @@ tick asks again. Each mounted consumer starts its own poll: on the Workbench `Sh
   `npm run verify -- --only agents-poll,attach-chunk,s4-agents,shell,workbench,workbench-chat,observed-pane,whole-screen,layers,
   attention-notify,quick-commands,machine-cli,chat-sync` — 13 / 13 pass, report sha256 `9bbbd42435e77e11…`.
 - Not on live yet: the owner's word for merge, release and deploy. The comment that records the deploy goes here.
+
+### 2026-12-19 — deployed: `main` `9b5db571`, release 0.19.1 [Đ]
+
+On the owner's word; the release, the plugin's install and the deploy are in the README's "Deployed". On the deployed
+build (2026-12-20): `/activity#subagents` against the live unit 7475 draws 311 worker rows (0.19.0: the error state),
+and the client it serves carries this ticket's poller — "the workers list did not end" in 1 served chunk, in 0 of the
+old build. The cadence was not re-timed in a browser on live: the `agents-poll` lane ran on the branch, whose build is
+the deployed one (the same shell `5569afad6785`).
