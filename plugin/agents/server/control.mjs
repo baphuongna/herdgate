@@ -55,6 +55,15 @@ const BLOCKED_MS = 10 * 60_000;
 // Herdr's completion signal can precede Pi's final append. Hooks re-read the
 // transcript inside this window before a request ends as unverified.
 const SETTLE_GRACE_MS = 2_500;
+// Spec 2026-12-19-herdview-v2-performance 03: `agents.list` observes the whole fleet (311 workers on the machine this
+// was measured on) on the thread of the bridge, which also carries every pane. `refresh` yields one turn
+// (`setImmediate`) after this many workers, or as soon as a turn has used this much time, so frames keep moving
+// between slices; the longest block is one worker's read (measured over the 311 on a cold sweep: 147 ms with 8 to a
+// group, 116 ms with 4 — a group holding the slowest conversation — and the slice rule below).
+export const REFRESH_GROUP = 8;
+export const REFRESH_SLICE_MS = 16;
+/** Whether the worker at `at` (0-based) ends a slice: the group is full, or the turn has used its time. */
+export const endsSlice = (at, elapsedMs) => at % REFRESH_GROUP === REFRESH_GROUP - 1 || elapsedMs >= REFRESH_SLICE_MS;
 const SETTLE_RETRY_MS = [400, 900, 1800];
 const READY = new Set(["idle", "done"]);
 const STATES = new Set([...READY, "working", "blocked", "unknown"]);
@@ -758,6 +767,13 @@ export function controller(herdr, store, dirs, selection, { scope, runner, sleep
     if (!ownedBy(rows[0].worker)) throw new Error("Worker is not a subagent of this Herdr terminal");
     return rows[0];
   };
+  const yieldTurn = () => new Promise(resolve => setImmediate(resolve));
+  /** Ends the slice if `endsSlice` says so; answers the start of the next turn. */
+  async function sliced(at, turn) {
+    if (!endsSlice(at, performance.now() - turn)) return turn;
+    await yieldTurn();
+    return performance.now();
+  }
   async function refresh(rows = dbRows().filter(({ worker }) => ownedBy(worker))) {
     let snapshot;
     try { snapshot = await herdr.snapshot(); }
@@ -768,20 +784,25 @@ export function controller(herdr, store, dirs, selection, { scope, runner, sleep
     // they are now rather than as the previous sweep left them.
     const { autoRetireMs } = config();
     const observed = [];
-    for (const row of rows) {
+    let turn = performance.now();
+    for (const [at, row] of rows.entries()) {
       const { worker, parentSession, untracked } = observe(row.worker, snapshot, dirs.state, { checkpoint });
       store.observe(row, worker);
       observed.push({ worker: await withTreeEnd(row, worker), parentSession, untracked });
+      turn = await sliced(at, turn);
     }
     const siblings = dbRows().map(entry => entry.worker);
     const terminals = new Set(snapshot.panes.map(p => p.terminal_id));
-    const workers = observed.map(({ worker, parentSession, untracked }) => {
+    const workers = [];
+    turn = performance.now();
+    for (const [at, { worker, parentSession, untracked }] of observed.entries()) {
       const warning = attention(worker, Date.now(), { parentGone: !terminals.has(worker.parent?.terminalId) });
       const sessionModel = driverOf(worker).kind === "pi" ? readSessionModel(dirs.state, worker.id, { log: worker.log }) : null;
       // A turn typed in the pane that this observation could not turn into a request: said out loud,
       // once, instead of a pane that works while the record says nothing happened.
-      return { ...publicWorker(worker, { parentSession, autoRetire: groupDue(worker, siblings, autoRetireMs), sessionModel, warning: untracked ? "pane_turn_untracked" : undefined }), ...(warning ? { attention: warning } : {}) };
-    });
+      workers.push({ ...publicWorker(worker, { parentSession, autoRetire: groupDue(worker, siblings, autoRetireMs), sessionModel, warning: untracked ? "pane_turn_untracked" : undefined }), ...(warning ? { attention: warning } : {}) });
+      turn = await sliced(at, turn);
+    }
     return { online: true, workers };
   }
 
