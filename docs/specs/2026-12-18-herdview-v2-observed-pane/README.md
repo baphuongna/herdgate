@@ -6,7 +6,7 @@ không xem được."* Measured, reproduced and explained the same day; the reco
 plan (`2026-12-16-herdview-v2-learn-orca-paseo-4/04-plan.md`, "After round 6").
 
 - `01-observed-pane-keeps-its-rows.md` — the fix: an unfocused pane is drawn at its own rows, the box scrolls
-  pinned to the bottom, a lease goes on as before.
+  pinned to the bottom, a lease goes on as before. Done, merged and deployed 2026-12-19 (`main` `0a1a5edd`, 0.19.0).
 - `02-bridge-without-herdr-bin-shows-no-pane.md` — found on the way, filed for triage: a bridge that was not told
   where `herdr` is (the local review bridge on 7475, a bridge started from an agent's shell) shows no pane at all.
 - Not in this spec, found on the way and written down for triage: `agents.list` on live is refused as

@@ -244,3 +244,38 @@ or wheel; stopped after). The workbench's pane was `w8:p1`, PTY 50×73.
 **Not done here.** Columns: Herdr reports none (target 7). Seen in traces and not classified: repeated read-scope
 `wait`/`resize` pairs at about 500 ms on observed panes, harmless. The live service still runs `9ac68569`: deploy
 is the owner's word. `agents.list` refused as `frame_too_large` on live has no ticket yet.
+
+### 2026-12-19 — deployed: `main` `0a1a5edd`, release 0.19.0 [Đ]
+
+On the owner's word. `herdview-v2-observed-pane` merged into `main` (`7d83a263`), the version bumped 0.18.0 → 0.19.0
+and tagged `v0.19.0` (`0a1a5edd`); `main` and the tag pushed. What carries the gates over: `herdview_v2/` on `main`
+is byte-identical to `996a934c` (empty `git diff`), and the live checkout's `node_modules` carries the same hidden
+lockfile as the tree the r9 gates ran on. Run again in the live checkout at `0a1a5edd`, before the build: cold
+typecheck 0 / 75; unit 1964 pass, 0 fail, 1 skipped.
+
+The deploy is DEPLOY.md's live shape: `rm -rf .next && npm run build` in `herdview_v2/` (25 s), then
+`systemctl --user restart herdview-v2.service herdview-v2-operator.service`. Shell `1a2c2c0affcd` → `310da961145f`;
+3 client chunks replaced; `framesLost`, a name only the new client has, is in 2 served chunks and in 0 of the old build
+(the old `.next` is kept at `/tmp/hv-next-bak-1a2c2c0affcd`). Each unit held one process, the node server, so the
+restart ended nothing else. The tunnel unit was not touched; the public URL answers as before (302 to Access).
+
+**One stumble, kept in the record.** The first build of the deploy was good (exit 0) but the success check looked
+for `.next/shell.json`, which does not exist — the manifest is `.next/shell/shell.json`. The script took the good
+build for a bad one, put the old build back and restarted both units; the second build, 26 s from its start to the
+restart, is the one serving. About a minute down in two windows instead of one, and the owner signed in twice.
+The check was written from an assumption, not from a look.
+
+**On the deployed build**, the same checkout through a second bridge on `127.0.0.1:7479`, observe only, stopped after.
+Pane `w8:p1`, PTY 52×73 today (50 yesterday): 52 xterm rows at 1440×900 (10 px, overflow 0), 1280×600 (7 px, the
+floor; 65 px overflow, at the bottom) and 390×844 (11 px, overflow 0); the last row with text (51) is in view in
+all three. Pane `wR:p1`, same PTY: the input box's two borders (rows 46 and 48) in view in all three.
+
+**Beside it, the old build** (`9ac68569` with the saved `.next`, on port 7477, same moment, same deep link, three
+loads each): 41 xterm rows at 1440×900 and 23 at 1280×600 — the crop this ticket is about — against 52 and 52 on the
+new build.
+
+**Seen once, not reproduced, not classified:** on a phone viewport the deep link `#pane=tui:wR:p1` showed `hc:t8`
+instead of the pane — 1 of 5 loads of the new build (the first), 0 of 4 of the old. Not this ticket's subject; a
+ticket of its own if the owner sees it again.
+
+Still true after the deploy: `127.0.0.1:7475` shows no pane (ticket 02; its unit is unchanged).
