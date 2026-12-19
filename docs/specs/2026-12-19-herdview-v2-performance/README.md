@@ -37,6 +37,9 @@ on the bridge's one thread: 1.29–1.33 s per call. Measured as ping stalls with
   stays the same, and lets the thread run between slices. Reaches live only after `herdgate agents install` and a restart.
 - `04-the-terminals-code-is-asked-for-with-the-route.md` — **wontfix**: built both ways and measured; the first terminal text
   does not wait for that chunk, and on a slow link the earlier ask costs more than it gains. Its guard stays.
+- `05-the-first-text-waits-behind-the-fits-measures.md` — **done** on the branch (`928e74bc`, 2026-12-20; it waits for the
+  owner's word): the fit is a search, not a walk; a fit that reads nothing new measures nothing; the open's grid is the
+  settled one. Cold first text 2.59 → 1.25 s, no long task over 107 ms.
 
 Code on `herdview-v2-performance` (`4f6c9520`, `f906a5a1`, `e434f2bd`, `5e9bcd25`, `d63ce8d0`). On the owner's word,
 2026-12-19: merged into `main` (`1e7951bf`), released as 0.19.1 (`9b5db571`, tag `v0.19.1`, pushed), the plugin installed,
@@ -69,6 +72,10 @@ Gates on the branch: cold typecheck 0 / 75; unit 1,983 tests, 1,982 pass, 0 fail
 reads LCP inside a 1.5 s window: on the deployed build the largest element (the terminal's first frame, 10,686 px²) arrived
 at ~3.9 s, outside it, so the probe reported a shell element; on the branch it arrives at ~1.6–1.75 s and is reported. The
 number moved from "~3.9 s, unseen" to "~1.6–1.75 s, seen" — the probe's medians are not a before and after.
+Measured again on 2026-12-20 (ticket 05): the attach was not the wait — the bridge answers `attach.ready` in 25–45 ms;
+the page's character measures were (nine fits before the first text, fourteen measures each). On the branch the first
+text is 1,361 / 1,224 / 1,246 ms cold and no long task over 107 ms. The half second between `hello` (~510 ms) and
+`attach.open` (~1,050 ms) is left.
 
 ## Deployed, 2026-12-19 [Đ]
 
@@ -135,4 +142,4 @@ touched the deployed units: 7475 answered `/shell.json` with 200 throughout, and
   is streaming, the public path behind a sign-in, memory drift over hours.
 - The operator's own window (7848) and the public URL behind the sign-in: no probe used the owner's password. The live
   unit 7475 and a second bridge of the deployed checkout were measured instead ("Deployed").
-- The 1.6 s between the mount and the first frame (above).
+- The half second between `hello` and `attach.open` (ticket 05 measured and closed the rest of the mount's 1.6 s).
