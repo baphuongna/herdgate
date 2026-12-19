@@ -1,6 +1,6 @@
 # 03 — A worker's model is read once per change of its conversation
 
-**Status:** claimed
+**Status:** done
 **Wave:** 1
 **Blocked by:** —
 **Blocks:** —
@@ -49,7 +49,41 @@ Out of scope: the Workbench's share of the payload (ticket 02), the scan's own c
 
 ## Acceptance
 
-- [ ] Second `sessionModel` on an unchanged conversation: 0 read syscalls; a changed one answers the new model.
+- [x] Second `sessionModel` on an unchanged conversation: 0 read syscalls; a changed one answers the new model.
 - [ ] `status()` over 311 workers on this machine: the longest ping through a bridge that hosts the fixed plugin is
       under 100 ms (was 1,467 ms) — measured after `herdgate agents install`, on the owner's word.
-- [ ] Root `npm test` green; `npm run check` clean.
+- [x] Root `npm test` green (1,154 tests: 1,138 pass / 0 fail / 16 skipped); `npm run check` clean.
+
+## Comments
+
+### 2026-12-19 — done on `herdview-v2-performance` (`e434f2bd`) [Đ]
+
+- `plugin/agents/server/transcript.mjs`: `sessionModel` remembers what a file said, keyed by its stamp (`dev:ino:size:
+  mtimeMs:ctimeMs`, the fields `sameStamp` compares): unchanged → answered from memory, never opened; changed → read as before;
+  gone → null; `MODEL_CACHE_MAX` 512, least recent dropped. `source` depends on the caller's `log`, so it is said per call
+  (`modelAnswer`); every caller gets its own object.
+- `plugin/agents/server/control.mjs`: `refresh` yields one turn after `REFRESH_GROUP` (8) workers or as soon as a turn has used
+  `REFRESH_SLICE_MS` (16) — `endsSlice` — in both loops. Why the second rule: with 8 to a group the cold sweep over the 311
+  left blocks of 124–147 ms, with 4 still 116 ms (a group holding the slowest conversation, 65 ms); the slice rule bounds a
+  block by one worker's read.
+- `test/agents-transcript.test.ts`: 50 calls on an unchanged conversation are 0 read syscalls — `/proc/self/io`'s `syscr`
+  (`process.resourceUsage().syscr` is undefined on Node 22; the counter read is itself two reads, taken out); the same size with
+  another model is read again; an appended row too; a gone file is null; another conversation is another entry. The test as the
+  ticket named it (`resourceUsage().syscr`) cannot run on this Node: the counter is named above instead.
+- `test/agents-plugin.test.ts`: `status()` over 13 Pi workers lets a callback scheduled before it run before it answers (turns
+  counted: 0 without the yield — a mutant with the two yields removed says `the thread ran between groups (0 turns)`);
+  `endsSlice` on both rules; every worker answers what a direct read answers. A mutant with `MODEL_CACHE_MAX = 0` fails the
+  syscr test.
+- Measured, `sessionModel` over every Pi worker of this session, three passes in one process (a fresh process twice):
+  1297 / 10 / 10 ms and 1295 / 12 / 11 ms. Before: 1,290–1,325 ms every pass.
+- Measured through a bridge that hosts this plugin: a second bridge from the branch (own port, stopped after) whose `herdr`
+  is a shim that answers `plugin list` with the worktree's plugin root and forwards everything else; a raw client pings every
+  25 ms and asks `agents.list` (2 pages, 311 workers). Two fresh bridges: the first call (cold cache) 1,798 and 1,848 ms, ping
+  p50 9–10 / p95 41 / **max 66 and 72 ms**; warm calls 204–312 ms, ping max 11–38 ms; three calls 5 s apart: worst 30 ms;
+  an old client's call: refused in 166–173 ms, ping max 18 ms; idle p50 1 / max 2–3 ms. Before: p50 117 / p95 1,317 / max
+  1,467 ms. (About 100 ms of each warm call is the shim's `herdr plugin list`, run through Python twice; the plugin modules
+  import in 54–55 ms.)
+- The second acceptance box is open on purpose: it asks for the measurement after `herdgate agents install`, and the install
+  and the restart of the two units are the owner's word. The bridge loads the installed bundle 0.13.3, not this repo, until then.
+- Root gates: `npm run check` clean; `npm test` 1154 tests, 1138 pass / 0 fail / 16 skipped (two release tests need
+  `herdview/node_modules` in the tree, linked as `scripts/verify.mjs` links it).

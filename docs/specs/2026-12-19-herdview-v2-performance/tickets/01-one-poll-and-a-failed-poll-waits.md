@@ -1,6 +1,6 @@
 # 01 — One poll for the workers list, and a failed poll waits longer
 
-**Status:** claimed
+**Status:** done
 **Wave:** 1
 **Blocked by:** —
 **Blocks:** 02
@@ -45,8 +45,28 @@ tick asks again. Each mounted consumer starts its own poll: on the Workbench `Sh
 
 ## Acceptance
 
-- [ ] With two consumers mounted, one window of `POLL_MS` holds one `agents.list` on the wire.
-- [ ] After a failure the next ask is not before `POLL_MS × 2`; the fifth failure waits `MAX_POLL_MS`.
-- [ ] A success after failures asks again after `POLL_MS`.
-- [ ] The Agents page and the Workbench show the same states as before (`agents`, `s4-agents` suites pass).
-- [ ] Cold typecheck 0 / 75; unit suite green.
+- [x] With two consumers mounted, one window of `POLL_MS` holds one `agents.list` on the wire.
+- [x] After a failure the next ask is not before `POLL_MS × 2`; the fifth failure waits `MAX_POLL_MS`.
+- [x] A success after failures asks again after `POLL_MS`.
+- [x] The Agents page and the Workbench show the same states as before (`agents`, `s4-agents` suites pass).
+- [x] Cold typecheck 0 / 75; unit suite green.
+
+## Comments
+
+### 2026-12-19 — done on `herdview-v2-performance` (`f906a5a1`; `4f6c9520` before it carries the reader's pages) [Đ]
+
+- `herdview_v2/src/ui/agents/subagent-poller.ts`: `createSubagentListStore(read, timers, visible, watch)` — one list per host
+  session (`listStoreOf`, a WeakMap), one ask per `POLL_MS`, an ask in flight shared, a hidden tab stops, a screen that goes
+  away stops nothing another needs; `backoffMs(failures)` = `POLL_MS × 2^failures` capped at `MAX_POLL_MS`. `useSubagents.ts`
+  is a wrapper over it and keeps `loading` / `ready` / `unavailable` / `error` and `act`.
+- `test/subagent-poller.test.ts` 11/11: one ask per tick however many screens; an in-flight ask shared; waits 10 / 20 / 40 / 60 / 60 s;
+  a success back to 5 s; `act` once; a screen away; a hidden tab; the paged read (ticket 02) whole, failed, refused, never-ending.
+- `test/ui/agents-poll-firefox.mjs` (manifest `agents-poll`), two screens on `/w` over the real `/ws`, the fake Herdr counting:
+  - on a copy of the deployed build (`HV_APP_DIR=…/live-0.19.0`): red — `a poll every 5000 ms (got 2 ms)`: asks come in pairs
+    2 ms apart, one per consumer;
+  - on the branch: `three polls, three asks: gaps 5053, 5006, 5004 ms`; `after the failing ask: asked again 10004 ms later`;
+    `after the success: asked again 5004 ms later`.
+- Gates on the branch: cold typecheck 0 / 75 (baseline); unit 1983 tests, 1982 pass / 0 fail / 1 skipped;
+  `npm run verify -- --only agents-poll,attach-chunk,s4-agents,shell,workbench,workbench-chat,observed-pane,whole-screen,layers,
+  attention-notify,quick-commands,machine-cli,chat-sync` — 13 / 13 pass, report sha256 `9bbbd42435e77e11…`.
+- Not on live yet: the owner's word for merge, release and deploy. The comment that records the deploy goes here.

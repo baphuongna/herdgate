@@ -1,6 +1,6 @@
 # 02 — `agents.list` comes in pages that fit a frame
 
-**Status:** claimed
+**Status:** done
 **Wave:** 1
 **Blocked by:** 01
 **Blocks:** —
@@ -44,7 +44,29 @@
 
 ## Acceptance
 
-- [ ] On this machine (311 workers) the Agents page lists all 311, through pages each under `LIST_PAGE_BYTES`.
-- [ ] The reply to a request with no `cursor` field is unchanged from before (existing `subagents-adapter` tests).
-- [ ] A cursor is refused once its snapshot is gone; the client recovers by starting over.
-- [ ] Cold typecheck 0 / 75; unit suite green; `agents` suite passes.
+- [x] On this machine (311 workers) the Agents page lists all 311, through pages each under `LIST_PAGE_BYTES`.
+- [x] The reply to a request with no `cursor` field is unchanged from before (existing `subagents-adapter` tests).
+- [x] A cursor is refused once its snapshot is gone; the client recovers by starting over.
+- [x] Cold typecheck 0 / 75; unit suite green; `agents` suite passes.
+
+## Comments
+
+### 2026-12-19 — done on `herdview-v2-performance` (`4f6c9520`, `d63ce8d0`; the client's reader in `f906a5a1`) [Đ]
+
+- `src/lib/protocol/subagents.ts`: `LIST_CURSOR`, `cursor?` on the call, `next?` on the list; absent cursor = an old client.
+  `adapter/subagents.ts`: `createListPager` — `LIST_PAGE_BYTES` 192 KiB, `LIST_KEEP_MS` 30 s, `LIST_SNAPSHOTS` 4; one
+  `status()` per list; `cursor_expired` for an unknown or old cursor; a worker bigger than a page travels alone.
+  `subagent-poller.ts`: `readWholeList` follows `next`; a page that fails fails the read.
+- One word of the Target corrected: a failed read is the `error` state a screen always saw for a failed read — a screen is never
+  shown half a list; the store keeps no earlier list to fall back on, before or after.
+- Tests: `subagents-adapter.test.ts` (one page under the budget; 3000 workers in pages each under it, in order, from one
+  `status()`; a page never empty; `cursor_expired`; the cursor validated before the plugin is asked; through the adapter with and
+  without a cursor field; two lists at once), `subagents-protocol.test.ts` (the reader keeps a well-formed `next`, refuses a
+  malformed one), `subagent-poller.test.ts` (three pages read whole; a failing page fails the read and the next one starts over;
+  a list whose pages never end is refused).
+- On this machine, through a second bridge from the branch (own port, stopped after), raw WebSocket client:
+  `{cursor: ""}` → 193 workers, `next: "7107f4e6…:193"`, a 196,142-byte frame; the rest → 118 workers; 311 in 2 pages,
+  302,303 bytes on the wire. `{}` (an old client) → `frame_too_large`, "the agents.list reply would be 302189 bytes, over the
+  262144-byte frame limit" — as on the deployed build. `{cursor: "zz"}` → `invalid_params`, the plugin not asked.
+  `/activity#subagents` in a headless Chrome against that bridge draws 311 worker rows (the deployed build: the error state).
+- Gates: cold typecheck 0 / 75; unit 1982 / 0 / 1 skipped; `s4-agents` lane passes.
