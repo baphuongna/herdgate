@@ -15,14 +15,15 @@ const ANDROID_UA = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 
 
 /**
  * One headless Chrome and one page. `mobile` emulates a phone: a 390x844 frame at 3x, touch, a coarse
- * pointer and an Android user agent, so the app takes its phone shape by its own rules.
- * @param {{ mobile?: boolean, width?: number, height?: number }} [options]
+ * pointer and an Android user agent, so the app takes its phone shape by its own rules. `scrollbars` keeps the
+ * browser's classic scrollbars (hidden by default): a suite about a box's scrollbar needs them (fit-once).
+ * @param {{ mobile?: boolean, width?: number, height?: number, scrollbars?: boolean }} [options]
  */
-export async function chrome({ mobile = true, width = 390, height = 844 } = {}) {
+export async function chrome({ mobile = true, width = 390, height = 844, scrollbars = false } = {}) {
   const profile = await mkdtemp(join(tmpdir(), "herdview-chrome-"));
   const processHandle = spawn(CHROME_BIN, [
     "--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run", "--no-default-browser-check",
-    "--disable-gpu", "--hide-scrollbars", "about:blank",
+    "--disable-gpu", ...(scrollbars ? [] : ["--hide-scrollbars"]), "about:blank",
   ], { stdio: ["ignore", "ignore", "pipe"] });
   const exit = once(processHandle, "exit").catch(() => {});
   const endpoint = await new Promise((resolve, reject) => {

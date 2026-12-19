@@ -12,7 +12,7 @@ import "@xterm/xterm/css/xterm.css";
 import type { Terminal } from "@/lib/model";
 import { attachSearch, revealInViewports, watchTerminalTheme, type TerminalFinder } from "./find.ts";
 import { FONT_MAX, foldColsFor, fontMinFor, foldAnsiLines, fontStack, readCursor, readCursorBlink, readFontFamily, readFontSize, readLineHeight, readScreenReader } from "./read-options.ts";
-import { browserCutTheRoom, isPinned, keptScrollTop, observedFont, observedPaneRows, pinTarget, wheelTarget } from "./observe-grid.ts";
+import { browserCutTheRoom, fitKey, isPinned, keptScrollTop, observedFont, observedPaneRows, pinTarget, wheelTarget } from "./observe-grid.ts";
 import { decodeTerminalInput, type InputItem } from "./keys.ts";
 import { watchIme } from "./ime-watch.ts";
 import { createTelex } from "./telex.ts";
@@ -822,9 +822,35 @@ export function mountXterm(
   // applied — whichever fit applies it — as when nothing was queued (`askAfterFit`, read when the grid is applied).
   const gate = new FrameGate();
   let askAfterFit = false;
+  // Spec 2026-12-19-herdview-v2-performance, ticket 05: a fit that reads nothing new measures nothing. What the
+  // fit reads is the key: the lease, the pane's rows, the reading size, the floor, the font its cells are measured
+  // with, the room the terminal is fitted into. Every preference written on the page runs a fit (a changed reading
+  // lands without a remount) and the box's observer runs one each time the layout settles — measured 2026-12-20 on
+  // the live pane: nine fits before the first text (1.6 s) and two after it (1.8 s more), fourteen measures each,
+  // where one fit of each kind was wanted. The key is the fit's own memory: nothing else
+  // changes the grid or the room it was fitted to (a reconnect remounts, and starts over). A fit that runs still
+  // tells the controller its grid, the same one included: the adapter takes a repeated ask as the retry of an
+  // observer it could not open (adapter/tui-terminal.ts, `resize`), so the wire keeps its ways.
+  let lastFit = "";
   const fitGrid = (): boolean => {
     if (!native) { refit(); return true; }
     const waits = (): boolean => gate.waits(() => fitGrid());
+    const rows = wantLease ? null : observedPaneRows(paneRows);
+    // The room by its fraction of a pixel: the fit's arithmetic truncates the computed width (the fit addon's
+    // `parseInt`), so a box 655.9 px wide holds a column less than one 656.0 px wide, and a layout transition runs
+    // through both under one rounded `clientWidth` (measured 2026-12-20 on the observed-pane suite: a fit between
+    // the frames of the shell's 420 ms grid transition asked 155 columns for a box whose settled 156 an earlier
+    // fit had found, and the settled layout, rounded the same, was never fitted again).
+    const room = container.getBoundingClientRect();
+    const key = fitKey({ lease: wantLease, rows, reading: readingSize, floor: minFontNow(), fontFamily: term.options.fontFamily, lineHeight: term.options.lineHeight, width: room.width, height: room.height });
+    // Nothing the fit reads has changed: the grid is the one it found and the box is where it left it, so nothing
+    // is measured or laid out again. The grid is still told, as every fit does (a lease whose fit waits asks the
+    // controller once the grid was applied — as here, where an earlier fit with the same key applied it).
+    if (key === lastFit) {
+      controller?.resize(term.cols, term.rows);
+      if (askAfterFit) { askAfterFit = false; controller?.focus(true); }
+      return true;
+    }
     // Asked of the box against the end it last saw, not of the box as it is: by the time the observer runs, the page
     // has already changed under it. A box at the end it knew goes to the new one; one the browser already took down
     // to the new end is there either way.
@@ -835,7 +861,6 @@ export function mountXterm(
     // whole width, as before this ticket (no gutter kept back for a scrollbar that is not there).
     box.style.overflowY = wantLease ? "hidden" : "auto";
     if (term.element) term.element.style.paddingBottom = "";
-    const rows = wantLease ? null : observedPaneRows(paneRows);
     if (rows === null) {
       term.options.fontSize = readingSize;
       const dims = fit.proposeDimensions();
@@ -847,21 +872,43 @@ export function mountXterm(
       // put back under them were blank: measured 2026-12-19 on the fixture, the last four rows of a seventy-five-row
       // pane after its mount. Only a frame from Herdr mends that, and none comes when the grid settles where it was
       // (the adapter hears no resize: adapter/tui-terminal.ts, `resize`). So each size is measured, never applied:
-      // the addon's own arithmetic for the box, on the rows the pane has.
-      const dimsAt = (size: number): { cols: number; rows: number } | undefined => { term.options.fontSize = size; return fit.proposeDimensions(); };
-      const { size } = observedFont(readingSize, minFontNow(), rows, (candidate) => dimsAt(candidate)?.rows ?? 0);
+      // the addon's own arithmetic for the box, on the rows the pane has. The size the search ends on is the answer
+      // (`observedFont` leaves it there), and its measure is kept: the columns come off it, not off a new measure.
+      let measured: { size: number; dims: { cols: number; rows: number } | undefined } | undefined;
+      const dimsAt = (size: number): { cols: number; rows: number } | undefined => {
+        if (measured?.size === size) return measured.dims;
+        term.options.fontSize = size;
+        measured = { size, dims: fit.proposeDimensions() };
+        return measured.dims;
+      };
+      const { size, fits } = observedFont(readingSize, minFontNow(), rows, (candidate) => dimsAt(candidate)?.rows ?? 0);
+      // Spec 2026-12-19-herdview-v2-performance, ticket 05: the box's scrollbar comes with the answer — a pane taller
+      // than its box scrolls, and a classic scrollbar takes room off the columns — so it is there while the columns
+      // are measured, and nowhere else. The rows were measured without it (a scrollbar takes no height). Measured
+      // with it missing (2026-12-20): the mount's grid was two columns wide of the box's, the open asked for that
+      // one, and the pane's first frame was dropped on arrival for a grid the terminal had already left; on a
+      // 150 ms / 1.6 Mbit/s link the right frame came 760 ms after it.
+      box.style.overflowY = "hidden";
+      if (!fits) { box.style.overflowY = "scroll"; measured = undefined; } // the columns are measured again, the scrollbar there
       // Exactly the pane's rows, the box's columns: Herdr is asked for that grid. (The addon's arithmetic reads the
-      // box as laid out, the scrollbar in it included: the columns are right the first time — measured 2026-12-19.)
+      // box as laid out; a scrollbar that is not there yet is not in it — hence the lines above.)
       const dims = dimsAt(size);
       const moves = dims !== undefined && !Number.isNaN(dims.cols) && (dims.cols !== term.cols || dims.rows !== term.rows);
-      if (moves && waits()) return false;
+      if (moves && waits()) { box.style.overflowY = "auto"; return false; }
       if (dims && !Number.isNaN(dims.cols)) resizeWithRoom(term, dims.cols, rows);
+      box.style.overflowY = "auto"; // a box that scrolls keeps the scrollbar the grid was measured with; one that does not has none
     }
     syncTail();
     // The grid was just re-fitted and the pane has not redrawn it: `lastRow` is the one the last frame left.
     pinned = atPin;
     // Scrolled up by the user: the rows being read stay put (the box keeps its place from the top of the grid).
     if (pinned) toPin(); else { pinSet = -1; box.scrollTop = keptScrollTop(top, wasAtEnd, box.scrollHeight, box.clientHeight); }
+    // Applied: from now on the same key has nothing to measure.
+    lastFit = key;
+    // Herdr hears the grid at once, as before this ticket (measured 2026-12-20 on the observed-pane suite: left to
+    // `term.onResize`'s settled tell 90 ms later, the pane's frame at the tall page's grid came after the suite held
+    // its frames). A repeated ask is the adapter's retry (adapter/tui-terminal.ts, `resize`), so the settled tell
+    // that follows costs nothing.
     controller?.resize(term.cols, term.rows);
     gate.cancel(); // applied without waiting: nothing waits for the queue anymore
     if (askAfterFit) { askAfterFit = false; controller?.focus(true); }
