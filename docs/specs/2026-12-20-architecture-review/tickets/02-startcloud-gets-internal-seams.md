@@ -19,3 +19,21 @@ test seams and tunables.
 - [ ] Cold `npm run check` is 0 errors.
 
 Not a change in behaviour: every wire-level test of the Gate stays as it is.
+
+## Comments — 2026-12-21
+
+Not started. Of the ten tickets this is the one that is a refactor of 2,193 lines inside one closure
+(`src/cloud/gateway.ts:205–2397`) with ~40 configuration fields, and the cloud tests are the only net;
+it was put last on purpose and the session ended before it. What the measurement for it already says:
+
+- `startCloud` closes over the WebSocket servers for the two legs, the SSH leg, the pairing store, the
+  admin page, the key store and the backup timer; the seams are where a `const` group ends and the next
+  `ws.on("connection")` begins. The first cut proposed: `src/cloud/legs/agent.ts`, `legs/device.ts`,
+  `legs/ssh.ts`, `pairing.ts`, `admin.ts`, each taking the `CloudConfig` fields it needs, with
+  `startCloud` reduced to wiring (target: no function over 300 lines, `gateway.ts` split by leg).
+- Gate for it: `npm run check`, the cloud tests (`test/cloud-*.test.ts`, `test/device-key.test.ts`,
+  `test/web-admin.test.ts`), then the full root suite; and a byte-identical `cloud/main.js` build is
+  *not* possible (the function boundaries move), so the proof is the suite plus the gate's own
+  integration test (`test/cloud-gateway.test.ts`).
+- Deploy is a separate word: the gate runs from `/home/bom/apps/herdgate-gate/herdgate-cloud-0.21.0/`,
+  and only a release moves it.

@@ -69,6 +69,24 @@ interface; the release set is audited before it is published.
 Code goes to one integration branch, `architecture-review`, from `main` @ `33473472`; merged when the
 owner says so. Ticket 01 is work on this machine, not in the tree.
 
-## Progress
+## Progress — 2026-12-21
 
-Filled in as tickets close.
+On the owner's word of 2026-12-20 ("chạy toàn bộ findings"). The code is nine commits on the local branch
+`architecture-review` (from `main` @ `33473472`), **not pushed, not merged** — the owner's word for that.
+Branch tip `8e152378`: `npm run check` 0 errors; `npm test` 1,138 — 1,120 pass / 0 fail / 18 skipped.
+
+| # | State | Where |
+| --- | --- | --- |
+| 01 | done, on this machine | both Herdview v2 units from a worktree of tag `v0.21.0`; gate backup/push from the pinned release; the failed frontend unit disabled; [`evidence/production-runs-released-code.log.txt`](evidence/production-runs-released-code.log.txt) |
+| 02 | not started | the `startCloud` seams — the one refactor of the ten; plan in the ticket's comments |
+| 03 | done | `6e7ae982`, `a3ed4873`, `544b4d64` |
+| 04 | done | `6694cd79` |
+| 05 | done | `89ef9a2e` |
+| 06 | done | `accabbdb` |
+| 07 | done | `4b00645c`; the hook's duration in the ticket |
+| 08 | done | `b50ae26e`; term anchors in the ticket |
+| 09 | needs-triage | measured: `createOperator` already takes `handler`; path written in the ticket |
+| 10 | done | `8e152378`; counts and the rule in the ticket, the script in `evidence/test-on-source.mjs` |
+
+What the owner decides next: push and merge `architecture-review`; ticket 02 (a session of its own);
+ticket 09; whether the PWA gets a browser harness (ticket 10's open line).
