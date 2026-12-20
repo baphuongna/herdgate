@@ -1,6 +1,6 @@
 # 06 — `ssh.data` on the agent leg is binary
 
-**Status:** ready-for-agent
+**Status:** claimed
 **Wave:** 3
 **Blocked by:** 05
 **Blocks:** —
