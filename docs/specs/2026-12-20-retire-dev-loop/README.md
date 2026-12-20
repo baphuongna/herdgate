@@ -97,8 +97,41 @@ Cut from `remove-old-herdview` @ `3238b438`; one commit, 36 files, +22 / −3,83
 Gates on the final tree: root cold `npm run check` 0; root `npm test` **1,074 = 1,058 pass / 0 fail / 16
 skipped** (−77); v2 cold typecheck 0, `tsc -p tsconfig.test.json` 66 = the baseline 73 minus the removed
 test's seven, unit **1,985 = 1,984 / 0 / 1** (−10), clean build 40 s, `verify` 62 = 58 pass / 0 fail / 4
-skipped (611 s); shape tests green, the tarball 1,915 files (−5). Not merged, not pushed; nothing was
-disabled or removed on any machine.
+skipped (611 s); shape tests green, the tarball 1,915 files (−5).
+
+## Merged, pushed, and this machine — 2026-12-20, on the owner's "thực hiện tiếp" [Đ]
+
+- **Merged into `main`**: `a14dc5e9` (Merge remove-old-herdview — this branch is stacked on it) then
+  `a8700aa3` (Merge retire-dev-loop). The code of `main` after both merges is byte-identical to the gated
+  tip `60f8fc6b` outside `docs/specs` (`git diff retire-dev-loop main -- . ':!docs/specs'` is empty), so the
+  gates above are the gates of the merged tree.
+- **Pushed**: `origin/main` `afc1206e` → `a8700aa3` (12 commits: the two merges, three code commits, seven
+  docs commits; 5,157 files, +1,143 / −130,728, 4,444 of them renames at 100 %).
+- **Not released, not deployed.** npm still serves 0.19.2 (with `plugin/loop` and Herdview v1), and the
+  public site runs the live checkout, which is still on the other worker's `gate-data-plane`.
+- **This machine**:
+  - `herdr plugin disable dev.herdgate.loop` → `herdr plugin list` shows `dev.herdgate.loop (herdgate-loop)
+    disabled [local:/home/bom/source/herdgate/plugin/loop]`. In Herdr's source (ref `9450b16`,
+    `src/app/api/plugins/runtime.rs:228`) event hooks are offered only to a plugin that is `enabled`, read
+    at each dispatch — so the two hooks stop at the next settle without a reload (read in the source, not
+    instrumented on the installed 0.9.5).
+  - Removed, after a copy into `evidence/` here: `~/.config/systemd/user/herdgate-dev-loop.service`,
+    `herdgate-devloopd.service`, `herdgate-dev-loop.service.d/` (one drop-in) and
+    `~/.local/bin/herdgate-dev-loop.sh`; then `systemctl --user daemon-reload`. Both units: `LoadState=
+    not-found`, listed by neither `list-units --all` nor `list-unit-files`. Nothing else referenced them
+    (no timer, no cron, no shell rc). The five units in `failed` state on this machine were failed before
+    and are unrelated (`herdgate-frontend`, `mya-gateway`, two portals, `xfce4-notifyd`); the two
+    `herdview-v2` units stayed `active`, 7475 answers 200, the public site 302.
+  - Left as they were, the owner's word each: the plugin is still **installed** (disabled) —
+    `herdr plugin uninstall dev.herdgate.loop` is the one step not in the list the owner saw; its config
+    (`loop.json`), its state directory (the evidence), a config directory of a plugin id no longer
+    installed (`~/.config/herdr/plugins/config/dev.herdgate.devloop`, 2026-11-23), and the first driver's
+    log `~/.local/state/herdgate-dev-loop.log` (1,133 bytes, 2026-11-23).
+
+## Evidence
+
+`evidence/` — the plugin's log, state and config, and the older driver's two units, its drop-in and its
+script, copied before anything was removed from the machine.
 
 ## Tickets
 

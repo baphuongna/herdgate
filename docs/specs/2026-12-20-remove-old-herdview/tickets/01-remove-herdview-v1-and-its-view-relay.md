@@ -1,13 +1,13 @@
 # 01 — Remove Herdview v1 and its relay; `herdgate view` serves v2; move the vendor catalogs to v2
 
-**Status:** ready-for-human
+**Status:** done
 **Wave:** 1
 **Blocked by:** —
 **Blocks:** —
 
 Scope and numbers: `../README.md`. One integration branch, `remove-old-herdview`, from `main` @ `bd72036f`;
 the code is two commits: `4f563086` (the removal) and `3238b438` (`herdgate view` → Herdview v2, the owner's
-correction to the first). Merged only on the owner's word — that is the step left, hence the label.
+correction to the first). Merged on the owner's word.
 
 ## What changes
 
@@ -115,5 +115,13 @@ keeps its handles; and `assert.throws(fn, /…/)` matches `String(error)`, not `
 `{ message: /…/ }`. The verify suites rewrote 220 screenshots under `docs/specs/**` once more: restored
 before the commit (0 docs files in it).
 
-Not this ticket: merge, push, release, the deploy leftovers on the serving machine (README, "Out of scope"),
-and whether Herdview v2 should ever ship inside the npm package (README, the correction's last two bullets).
+## Closing — 2026-12-20
+
+Merged `a14dc5e9` ("Merge remove-old-herdview"); pushed with the stacked loop branch, `origin/main`
+`afc1206e` → `a8700aa3`. The merged code is byte-identical to `3238b438` outside `docs/specs`. Every box
+above is ticked.
+
+Not this ticket: the release that carries it; the deploy leftovers on the serving machine (README, "Out of
+scope" — they outlive the live checkout's move to `main`, since `herdview/` will be gone from the tree and
+the ignored directories will not); and whether Herdview v2 should ever ship inside the npm package (README,
+the correction's last two bullets) — still the owner's decision, asked again on 2026-12-20.

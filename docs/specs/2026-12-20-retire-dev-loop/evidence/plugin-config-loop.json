@@ -1,0 +1,9 @@
+{
+  "v": 1,
+  "label": "dev-loop",
+  "promptFile": "/home/bom/source/herdgate/docs/DEV-LOOP/AUTO.md",
+  "cwd": "/home/bom/source/herdgate",
+  "cooldownMs": 60000,
+  "maxCycles": 0,
+  "workPauseAfter": 12
+}

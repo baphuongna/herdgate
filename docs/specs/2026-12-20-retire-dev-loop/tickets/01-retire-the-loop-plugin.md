@@ -1,8 +1,8 @@
 # 01 — Retire the loop plugin: the plugin, its op, its two screens and their tests; one stale docs line
 
-**Status:** ready-for-human
+**Status:** done
 **Wave:** 1
-**Blocked by:** `remove-old-herdview` (stacked on it: Herdview v1's loop files left with v1 there)
+**Blocked by:** — (`remove-old-herdview`, stacked on it: merged first, `a14dc5e9`)
 **Blocks:** —
 
 Scope and numbers: `../README.md`. One integration branch, `retire-dev-loop`, cut from `remove-old-herdview` @
@@ -57,6 +57,13 @@ Scope and numbers: `../README.md`. One integration branch, `retire-dev-loop`, cu
 - [x] README.md and `package.json` no longer list the plugin or the op; the npm tarball carries no
       `plugin/loop/**`: 1,915 files (was 1,920 — the plugin's five); the three shape tests green.
 
+## Closing — 2026-12-20
+
+Merged `a8700aa3` ("Merge retire-dev-loop") after `a14dc5e9` ("Merge remove-old-herdview"); pushed
+`origin/main` `afc1206e` → `a8700aa3`. On this machine, on the owner's word: the plugin **disabled**; the two
+units, the drop-in and the script **removed** (copies in `../evidence/`). Commands and results in
+`../README.md`, "Merged, pushed, and this machine". Every box above is ticked.
+
 ## Not this ticket (the owner's word each)
 
 - On this machine (README, "What changes"): `herdr plugin disable dev.herdgate.loop` (then uninstall), keep
@@ -70,7 +77,11 @@ Scope and numbers: `../README.md`. One integration branch, `retire-dev-loop`, cu
   `plugin/loop` (what Herdr does with an enabled plugin whose directory is gone was not measured here; its
   two `[[events]]` hooks are what would be looked for on every settle). The same holds for a machine whose
   installed copy came from the npm package, at its next update.
-- Merge (after `remove-old-herdview`), push, the release that carries it, `herdgate update` on the laptop.
+- Done since: merge, push; on this machine the disable and the removal of the units and the script.
+- Still the owner's word: `herdr plugin uninstall dev.herdgate.loop` (it is disabled, still installed);
+  the three leftovers named in `../README.md`; the release that carries all of this, `herdgate update` on
+  the laptop — where an installed copy of the plugin, if it came from the package, loses its directory at
+  that update while it is still enabled (Herdr's behaviour then was not measured); disable it there first.
 
 ## Comments
 

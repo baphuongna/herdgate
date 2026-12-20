@@ -100,6 +100,19 @@ test 1,140 = 1,124 pass / 0 fail / 16 skipped; v2 cold typecheck 0, unit 1,994 =
 `verify` 62 = 58 pass / 0 fail / 4 skipped; the three shape tests green. No conflict with `gate-data-plane`
 (`git merge-tree`). Not merged, not pushed.
 
+## Merged and pushed — 2026-12-20, on the owner's "thực hiện tiếp" [Đ]
+
+`a14dc5e9` (Merge remove-old-herdview: `4f563086` + `3238b438`), then — stacked on it — `a8700aa3` (Merge
+retire-dev-loop). `origin/main` `afc1206e` → `a8700aa3`. The merged code is byte-identical to the gated tip
+outside `docs/specs`. **Not released, not deployed**: npm still serves 0.19.2, which carries `herdview/` and
+the v1 `herdgate view`; the public site still runs the live checkout, on the other worker's
+`gate-data-plane`. So on this machine v1 is served from and present in that checkout until it moves to
+`main` and the two units restart — and when it moves, `herdview/` will simply not be there: the ignored
+`herdview/dist`, `herdview/node_modules` and `dist/view-runtime` named under "Out of scope" stay behind as
+stray directories until the owner has them removed. The other worker's branch meets these merges in one
+line (the publisher's `hello`), and three one-hunk conflicts in the stacked loop branch — merged forms in
+that spec's ticket 01.
+
 ## Tickets
 
 - `tickets/01-remove-herdview-v1-and-its-view-relay.md` — the removal, the move and the gates.
