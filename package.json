@@ -1,6 +1,6 @@
 {
   "name": "@bom0792/herdgate",
-  "version": "0.19.2",
+  "version": "0.20.0",
   "license": "Apache-2.0",
   "description": "Cloud relay hub for herdr-core: every machine dials out, phones and browsers follow (PWA + SSH leg, E2E payloads).",
   "type": "module",
