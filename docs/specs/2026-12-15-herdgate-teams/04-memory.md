@@ -109,6 +109,7 @@ P1 · Bài học dự án  ──(muốn thành quy ước lâu dài)──►  
 
 **Độ tươi**
 - Lúc dựng gói, code kiểm bằng chứng của từng mục **trên commit gốc của lần khởi chạy**. Bằng chứng lưu kèm blob id của file và hash của các dòng được trích. Phép kiểm là `git cat-file`/`ls-tree` trên đúng các đường dẫn đó, không quét repo, nên rẻ cả với repo lớn. Blob đổi thì so lại hash các dòng; dòng mất thì cách ly mục khỏi gói và đưa vào hàng chờ chủ dự án xem lại.
+- **Trích dẫn trong tài liệu nghiên cứu** dùng cùng dạng bằng chứng: `key@sha:path:line[-line]`, snippet nguyên văn trong `"…" (key@sha:path:line)`; `docs/specs/tools/cite.py` kiểm bằng `git cat-file`/`show` trên commit ghim, chỉ các trích dẫn trên dòng thêm mới so với `main`; đăng ký như một tên trong `test_commands` để task research có cổng kiểm ([2026-12-20-agents-brief-inputs-and-evidence](../2026-12-20-agents-brief-inputs-and-evidence/README.md)).
 - Agent nào thấy repo trái với một bài học thì báo bằng `contradicts <id> --evidence <file:line|commit>`. Code kiểm bằng chứng tồn tại, giới hạn 3 lần mỗi thành viên mỗi ngày, rồi hạ bài học về `pending` và báo chủ dự án. Repo luôn thắng, nhưng chỉ khi có bằng chứng.
 - Độ tin của một ý kiến chỉ đổi khi có bằng chứng lặp lại, không nhảy theo một lần quan sát.
 - Chủ dự án có `herdgate agents lessons [list|show|edit|retire]` để quản lý bài học.

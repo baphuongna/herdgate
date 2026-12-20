@@ -121,7 +121,7 @@ const common = { json: option, model: { type: "string" }, thinking: { type: "str
   cursor: { type: "string" }, limit: { type: "string" }, reason: { type: "string" }, dead: option,
   stat: option, base: { type: "string" }, setup: { type: "string" }, "dry-run": option,
   // herdgate-teams: a Lead's start names its Peer's declared scope and contracts; lead takes a name and kind.
-  scope: { type: "string", multiple: true }, contracts: { type: "string", multiple: true }, name: { type: "string" }, kind: { type: "string" }, "no-wait": option,
+  scope: { type: "string", multiple: true }, contracts: { type: "string", multiple: true }, inputs: { type: "string", multiple: true }, name: { type: "string" }, kind: { type: "string" }, "no-wait": option,
   // part (b): a Peer's task, its order and test; the charter a Lead starts from; a verdict's override; merge-main's evidence.
   task: { type: "string" }, after: { type: "string", multiple: true }, test: { type: "string" }, charter: { type: "string" }, override: { type: "string" }, evidence: { type: "string", multiple: true },
   // approver grant: the process the owner lends approve/reject to, and for how long.
@@ -308,7 +308,7 @@ export async function delegate(command, args, env) {
       const content = values["brief-file"] ? readBrief(values["brief-file"]) : await briefFrom(body);
       if (values.worktree === "" || values.base === "") throw new Error("Worktree branch and base must be nonempty");
       // A Lead's start makes Peers of its own team; a Peer's is refused for depth (herdgate-teams 03 §2).
-      const teamOptions = teamWorkflow ? teamStart(team.actor, loadTeams(store.db, dirs.state).config, { scope: values.scope ?? [], contracts: values.contracts ?? [], task: values.task, after: values.after, test: values.test }) : null;
+      const teamOptions = teamWorkflow ? teamStart(team.actor, loadTeams(store.db, dirs.state).config, { scope: values.scope ?? [], contracts: values.contracts ?? [], inputs: values.inputs ?? [], task: values.task, after: values.after, test: values.test }) : null;
       const result = await rescan(await control.start(mode, content, { ...(teamOptions ? { team: teamOptions, name: values.name, ...(values.kind ? { kind: values.kind } : {}) } : {}), model: values.model, thinking: values.thinking, branch: values.worktree, base: values.base, space: values.space === true, keep: values.keep === true,
         onError: values["on-error"], setup: values.setup, from: values.from }));
       if (result.waiting) return values.json ? result : { ok: true, output: `task ${result.task} waits until ${result.after.join(", ")} ${result.after.length === 1 ? "is" : "are"} merged into int; its Peer starts then` };

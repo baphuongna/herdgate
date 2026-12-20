@@ -237,10 +237,11 @@ Lead: merge-main → code: kiểm thứ tự, snapshot, merge, áp chính sách 
 
 ### 4.2 Brief task (Lead → Peer)
 
-Có cùng khung với hiến chương nhưng nhỏ hơn: `goal`, `scope` (phải nằm trong `scope` của Lead), `done_when`, `test`, `after`, `contracts` (các hợp đồng chung task này được đọc mà không được đổi). Code dựng brief cuối cùng như sau:
+Có cùng khung với hiến chương nhưng nhỏ hơn: `goal`, `scope` (phải nằm trong `scope` của Lead), `done_when`, `test`, `after`, `contracts` (các hợp đồng chung task này được đọc mà không được đổi), `inputs` (các đường dẫn trên `int` mà Peer đọc trước — một gợi ý, không phải rào; code kiểm mỗi path có mặt trên `int` lúc giao, từ chối nếu không). `test` của task (`--test <name>`, một tên trong `teams.json test_commands`) thay test của hiến chương cho cổng kiểm của chính task đó — cách duy nhất một task research có cổng kiểm ([2026-12-20-agents-brief-inputs-and-evidence](../2026-12-20-agents-brief-inputs-and-evidence/README.md)). Code dựng brief cuối cùng như sau:
 - thẻ vai và hợp đồng trả lời;
+- Scope, Contracts, rồi **Inputs** (nếu có) dưới header do code dựng, rồi Test — phần có cấu trúc đều do code viết;
 - trích kho kiến thức team ([04-memory](04-memory.md));
-- phần Lead viết.
+- phần Lead viết, luôn ở cuối.
 
 ### 4.3 Cổng kiểm task (code chạy trước khi Lead được `accept`)
 
@@ -248,7 +249,7 @@ Có cùng khung với hiến chương nhưng nhỏ hơn: `goal`, `scope` (phải
 2. Nhánh có commit, hoặc có snapshot với diff khác rỗng.
 3. Mọi file đổi nằm trong `scope`. File `shared` chỉ được đổi khi đang giữ khoá lần lượt.
 4. Không có hợp đồng chung nào trong `contracts` bị đổi.
-5. **Merge thử** (`git merge-tree --write-tree`) lên nhánh tích hợp hiện tại không xung đột, và lệnh `test` chạy xanh **trên kết quả merge thử**, trong một worktree tạm.
+5. **Merge thử** (`git merge-tree --write-tree`) lên nhánh tích hợp hiện tại không xung đột, và lệnh `test` — của task nếu nó đặt `--test`, không thì của hiến chương — chạy xanh **trên kết quả merge thử**, trong một worktree tạm.
 
 Cổng kiểm do **bộ chạy hệ thống** chạy trong worktree tạm, với môi trường đã làm sạch (02 §5). Trượt cổng thì code tự gửi lý do cho Peer như một `steer`, tối đa 3 lần liên tiếp; sau đó báo Lead. Lead không phải làm gì. Lead vẫn có thể `accept --override "<lý do>"`; lý do này được ghi nhật ký và báo lên trên.
 

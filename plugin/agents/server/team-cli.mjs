@@ -30,7 +30,7 @@ const MSG_ID = /^[0-9a-f]{12}$/;
 export const TEAM_USAGE = `Teams (herdgate-teams; off unless teams.json enabled is true):
   charter --name <team> <text | @file | ->   Store a workstream's charter (owner only): frontmatter goal, scope, out_of_scope, done_when, test [, shared, after, critical, budget, base]
   lead --name <n> [--charter <id>] [--kind pi|claude] [brief | @file | -]   Start the team's Lead from its charter (owner only): a long-lived agent on team/<n>/work
-  handoff --task <t> --scope <glob> [--contracts <path>] [--after <t>] [--test <name>] "<brief>"   (a Lead) a Peer's task, its branch from team/<lead>/int
+  handoff --task <t> --scope <glob> [--contracts <path>] [--inputs <path>] [--after <t>] [--test <name>] "<brief>"   (a Lead) a Peer's task, its branch from team/<lead>/int; --inputs: files on int its Peer reads first
   verdict <member> accept|reject [--reason "<why>"] [--override "<why>"]   (its owner) accept merges a Peer's task into int and retires it; a Lead's runs the workstream gate
   tasks [<lead>]                      A Lead's tasks: state, branch, gate
   integrate [<lead>]                  Merge the Lead's work branch into its int (code merges; nothing checked out)
@@ -68,14 +68,14 @@ function resolveApproval(db, ref) {
 const line = message => `${message.msgId} ${message.state} ${message.kind}${message.meta?.label ? ` ${message.meta.label}` : ""} from ${message.from} to ${message.to} hop ${message.hop}${message.meta?.reason ? ` (${message.meta.reason})` : ""}`;
 
 /** The team options of a `start` (advisor/committee/handoff) by `actor`, or `null` for the unchanged legacy path. Throws on depth. */
-export function teamStart(actor, config, { scope = [], contracts = [], task = undefined, after = undefined, test = undefined } = {}) {
+export function teamStart(actor, config, { scope = [], contracts = [], inputs = [], task = undefined, after = undefined, test = undefined } = {}) {
   if (!config.enabled) return null;
   // A Supervisor starts no worker of any kind (depth): only Leads, through lead.
   if (actor.kind === "supervisor") throw new Error(canCreatePeer(actor).reason);
   if (actor.kind !== "lead" && actor.kind !== "peer") return null;
   const allowed = canCreatePeer(actor);
   if (!allowed.ok) throw new Error(allowed.reason);
-  return { lead: actor, config, scope, contracts, ...(task ? { task } : {}), ...(after?.length ? { after } : {}), ...(test ? { test } : {}) };
+  return { lead: actor, config, scope, contracts, inputs, ...(task ? { task } : {}), ...(after?.length ? { after } : {}), ...(test ? { test } : {}) };
 }
 
 /** Whether a `verdict` is a team verdict: teams on, `accept|reject` on a team member. Else the legacy verdict runs, unchanged. */

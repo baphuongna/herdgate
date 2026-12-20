@@ -9,6 +9,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpath
 import { randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import test, { type TestContext } from "node:test";
 import { databasePath, Store } from "../plugin/agents/server/state.mjs";
 import { getMember, getMessage, getTurn, putMember, type Message } from "../plugin/agents/server/tables.mjs";
@@ -18,7 +19,7 @@ import { teamCommand, teamStart } from "../plugin/agents/server/team-cli.mjs";
 import { sessionDir } from "../plugin/agents/server/transcript.mjs";
 import { createCharter } from "../plugin/agents/server/charter.mjs";
 import { runOnce } from "../plugin/agents/server/runner.mjs";
-import { charterOfTeam, getTask, updateTask } from "../plugin/agents/server/tables.mjs";
+import { charterOfTeam, getTask, putTask, updateTask } from "../plugin/agents/server/tables.mjs";
 import { HerdrError } from "../plugin/agents/server/herdr.mjs";
 
 const charterOf = (scope: string, extra = "") => `---\ngoal: the workstream's goal\nscope: [${scope}]\nout_of_scope: everything else\ndone_when: [it works]\ntest: unit\n${extra}---\nNotes of the owner.\n`;
@@ -582,6 +583,94 @@ test("a Peer's task: branch team/<lead>/t/<task> from int, hooks bound to its wo
   const waiting = await task("t-2", ["src/y/**"], { after: ["t-1"] });
   assert.deepEqual([waiting.ok, waiting.waiting, waiting.workers.length], [true, true, 0]);
   assert.equal(getTask(w.db, leadId, "t-2")!.state, "waiting");
+});
+
+// ---------------- brief inputs and the task's own test (03 §4.2–§4.3) ----------------
+
+test("a Lead is told about --test and --inputs: in its first prompt's instructions and in its memory pack's role card", async t => {
+  const w = world(t);
+  const lead = await w.run(w.owner, "lead", ["Drive the auth workstream"], { name: "auth" });
+  assert.equal(lead.ok, true, lead.output);
+  const leadId = lead.workers[0].id as string;
+  const name = w.store.get(leadId).worker.name;
+  const prompt = w.prompts(name)[0];
+  assert.match(prompt, /handoff --task <name> --scope <glob> \[--contracts <path>\] \[--inputs <path>\] \[--after <task>\] \[--test <name>\]/);
+  assert.match(prompt, /--test is a name from teams\.json test_commands, else the charter's/);
+  const start = w.herdr.calls.find(c => c[0] === "agent" && c[1] === "start" && c[2] === name)!;
+  const pack = readFileSync(start[start.indexOf("--append-system-prompt") + 1], "utf8");
+  assert.match(pack, /\[--inputs <path>\] \[--test <name>\]/);
+  assert.match(pack, /name what to read first with --inputs/);
+});
+
+test("--inputs: code lists them in the Peer's brief between Contracts and Test, the Lead's text last; they are stored on the task; a path not on int, a glob, .. or an absolute path is refused with nothing written", async t => {
+  const { w, leadId, task } = await gitTeam(t);
+  const started = await task("t-1", ["src/x/**"], { inputs: ["src/a.txt", "README", "./src/", "src"], test: "unit" });
+  assert.equal(started.ok, true, JSON.stringify(started));
+  const brief = w.prompts(w.store.get(started.workers[0].id as string).worker.name)[0];
+  const at = (text: string) => brief.indexOf(text);
+  const header = "Inputs (read these first, before exploring; the brief may name more):";
+  assert.ok(at(header) > at("Contracts (read, never change):") && at(header) < at("Test: unit,"), `between Contracts and Test:\n${brief}`);
+  for (const line of ["  - src/a.txt", "  - README", "  - src"]) assert.ok(brief.includes(`\n${line}\n`), `lists ${line}:\n${brief}`);
+  assert.ok(brief.trimEnd().endsWith("do t-1"), `the Lead's text is last:\n${brief}`);
+  // `./src/` and `src` are one input; a folder is as good as a file.
+  assert.deepEqual(getTask(w.db, leadId, "t-1")!.inputs, ["src/a.txt", "README", "src"]);
+  const cases: [string[], RegExp][] = [
+    [["src/missing.txt"], /--inputs names nothing on team\/auth\/int: src\/missing\.txt/],
+    [["src/**"], /repo-relative paths/],
+    [["../elsewhere/a.txt"], /repo-relative paths/],
+    [["/etc/passwd"], /repo-relative paths/],
+    [[""], /repo-relative paths/],
+  ];
+  for (const [inputs, reason] of cases) {
+    await assert.rejects(() => task("t-2", ["src/y/**"], { inputs }), reason);
+    assert.equal(getTask(w.db, leadId, "t-2") ?? null, null, `nothing written for ${JSON.stringify(inputs)}`);
+  }
+  // Without --inputs the brief carries no Inputs block at all.
+  const plain = await task("t-3", ["src/z/**"]);
+  assert.equal(w.prompts(w.store.get(plain.workers[0].id as string).worker.name)[0].includes("Inputs ("), false);
+});
+
+test("--inputs survive a task held by --after: duplicates collapse, and the brief it is released with lists them", async t => {
+  const { w, leadId, task } = await gitTeam(t);
+  const first = await task("t-1", ["src/x/**"]);
+  const peerId = first.workers[0].id as string;
+  const peer = w.store.get(peerId).worker;
+  const held = await task("t-2", ["src/y/**"], { after: ["t-1"], inputs: ["README", "README", "src/a.txt"], brief: "build on t-1" });
+  assert.equal(held.waiting, true);
+  assert.deepEqual(getTask(w.db, leadId, "t-2")!.inputs, ["README", "src/a.txt"]);
+  // t-1 passes the gate and is accepted; t-2 is released and starts.
+  commitIn(peer.worktree.path, "src/x/f.txt", "x\n");
+  w.answer(peerId, "CANDIDATE: commit on my branch");
+  await w.ownerControl.reconcile();
+  assert.equal(getTask(w.db, leadId, "t-1")!.state, "passed");
+  const accepted = await w.run(w.actor(leadId), "verdict", [peerId.slice(0, 8), "accept"]);
+  assert.equal(accepted.ok, true, accepted.output);
+  assert.deepEqual(accepted.released.map((r: Json) => [r.task, r.ok]), [["t-2", true]]);
+  const second = w.store.get(getTask(w.db, leadId, "t-2")!.member!).worker;
+  const brief = w.prompts(second.name)[0];
+  assert.match(brief, /Inputs \(read these first, before exploring; the brief may name more\):\n  - README\n  - src\/a\.txt\n/);
+  assert.ok(brief.trimEnd().endsWith("build on t-1"));
+});
+
+test("a registry made before --inputs existed gains the column on open: old tasks read as no inputs, new ones round-trip", t => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "hg-team-inputs-")));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const old = join(dir, "old");
+  mkdirSync(old);
+  const raw = new DatabaseSync(databasePath(old));
+  // team_tasks as step 2 made it (herdgate-teams 03 §4.2): no inputs column, rows already there.
+  raw.exec(`CREATE TABLE team_tasks (
+    lead TEXT NOT NULL, task TEXT NOT NULL, member TEXT, state TEXT NOT NULL, scope TEXT NOT NULL DEFAULT '[]',
+    contracts TEXT NOT NULL DEFAULT '[]', test TEXT, after TEXT NOT NULL DEFAULT '[]', brief TEXT, start TEXT, branch TEXT,
+    gate TEXT, gate_fails INTEGER NOT NULL DEFAULT 0, merged TEXT, note TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
+    PRIMARY KEY (lead, task));
+    INSERT INTO team_tasks (lead, task, state, scope, brief, created_at, updated_at) VALUES ('l1', 't-1', 'accepted', '["src/**"]', 'old brief', 1, 1);`);
+  raw.close();
+  const store = new Store(databasePath(old));
+  t.after(() => { try { store.close(); } catch { /* closed */ } });
+  assert.deepEqual(getTask(store.db, "l1", "t-1")!.inputs, []);
+  putTask(store.db, { lead: "l1", task: "t-2", state: "waiting", scope: ["src/**"], inputs: ["docs/adr"], after: ["t-1"] });
+  assert.deepEqual(getTask(store.db, "l1", "t-2")!.inputs, ["docs/adr"]);
 });
 
 test("a member whose provider refuses it for good is not left as done: a new Peer is released like one that never launched, the Lead and the owner are told", async t => {

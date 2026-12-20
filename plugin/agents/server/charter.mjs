@@ -148,12 +148,14 @@ export function scopeWithin(inner, outer) {
  * The brief a Peer reads (03 §4.2): its task card (scope, contracts, test, after), the team's latest
  * decisions, then the Lead's own words.
  */
-export function briefFor(db, { team, task, scope, contracts, test, after, text }) {
+export function briefFor(db, { team, task, scope, contracts, inputs = [], test, after, text }) {
   const decisions = decisionsOf(db, team, 10);
   return [
     `Task ${task} (team ${team}). Work on your branch only and commit there; end with CANDIDATE when the gate can check it.`,
     `Scope (the only files you may change):\n${bullets(scope)}`,
     `Contracts (read, never change):\n${bullets(contracts)}`,
+    // 03 §4.2: the Lead's --inputs, listed by code as the files to read before exploring (a hint, never a fence).
+    ...(inputs.length ? [`Inputs (read these first, before exploring; the brief may name more):\n${bullets(inputs)}`] : []),
     `Test: ${test ?? "(the charter's)"}, run by the gate on a trial merge; .herdgate/** is never yours to change.`,
     ...(after?.length ? [`Started after: ${after.join(", ")} (merged into the integration branch).`] : []),
     ...(decisions.length ? [`Team decisions so far:\n${decisions.map(d => `  - ${d.text.replace(/\s+/g, " ").slice(0, 300)}`).join("\n")}`] : []),
