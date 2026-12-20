@@ -85,3 +85,14 @@ window is the next limiter for big panes on a phone.
 - **2026-12-20 — the branch after `main` was merged into it** (`9c667c0b`): root check clean; root test 1,117 —
   1,101 pass, 0 fail, 16 skipped (the live suites, run apart: 27/27, `agents-plugin-e2e` test 1 failing once under
   load as it does and passing alone). Merge-ready: `git merge-tree` reports no conflict left with `main`.
+- **2026-12-20 — merged (`17bb0993`), released in 0.21.0 (`422ebdfc`, on npm 22:13), deployed here 22:49–22:52** (the owner's
+  "merge", then "làm"): the gate 0.16.11 → 0.21.0 (`herdgate.service`, `~/apps/herdgate-gate/herdgate-cloud-0.21.0`, built by
+  `scripts/build-release.sh` from `git archive v0.21.0`; its runtime is the registry package's `dist/cloud-runtime`, 17 files by
+  bytes); the home-TUI publisher and the mobile control 0.16.6 → 0.21.0 (`~/apps/herdgate-release/v0.21.0`: the registry package
+  + the tag's lock, `npm ci --omit=dev --ignore-scripts`, patch-ssh2). Rehearsed first on a copy of the state and the SSH host key
+  (ports 18833/12299): publishers 0.15.3, 0.16.6 and 0.21.0 and both mobile controls connect, the SSH leg carries both ways, the
+  gate's log holds no refusal; on that copy a `read` device ran `hc run` through the 0.16.6 publisher — CRITICAL-1, live until
+  then — and 0.21.0 refuses it. State and keys backed up under `~/.local/state/herdgate/backup-pre-0.21.0/` first. After the
+  switch: three agents back within a second (the laptop's old publisher among them), the phone's TUI on the 0.21.0 core,
+  `release prove probe` pass (17/17 files, healthz), `prove deploy` pending only on the record's approval — its suites were
+  never recorded, so `approve` would refuse. Each unit's `pin.conf.<old version>.bak` is the 30 s rollback.
