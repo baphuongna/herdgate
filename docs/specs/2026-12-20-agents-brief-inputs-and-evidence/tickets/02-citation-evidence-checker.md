@@ -29,7 +29,7 @@ Học từ ICM: *quote + cite, kiểm bằng script, không sửa cho dễ đọ
   `README.md:1-3` ok, `"openclaw" (…:README.md:1)` ok, `…:4000` → "beyond the end (539 lines at 3e6c623c)".
 - [ ] Chủ dự án đăng ký **một dòng** trong `teams.json`: `"citations": "python3 -I docs/specs/tools/cite.py --roots <path>/cite-roots.txt"`,
   và tạo `cite-roots.txt` (`openclaw = /home/bom/openclaw`, …). Chưa làm: cấu hình theo máy, là bước của chủ dự án; gate chỉ chạy tên có
-  trong `test_commands` (`charter.mjs:78`).
+  trong `test_commands` (`this@b349d475:plugin/agents/server/charter.mjs:78`).
 
 ## Open for triage
 
@@ -42,4 +42,4 @@ Học từ ICM: *quote + cite, kiểm bằng script, không sửa cho dễ đọ
 
 ## Comments
 
-**2026-12-20 — làm trên nhánh `agents-brief-inputs-and-evidence`.** Closing commit ghi ở README của spec.
+**2026-12-20 — làm trên nhánh `agents-brief-inputs-and-evidence`, closing commit `810595f8`.** Lệnh đã chạy: `node --test test/cite-tool.test.ts` → 5/5 pass; `python3 -I docs/specs/tools/cite.py` trên chính nhánh này → 12 pinned resolve, 7 warning (ví dụ minh hoạ), exit 0; `npm test` toàn suite → xem README.

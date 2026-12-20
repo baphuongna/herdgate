@@ -1,7 +1,10 @@
 # Herdgate Agents: brief có `inputs`, task có test riêng, bằng chứng trích dẫn kiểm được
 
 - **Ngày**: 2026-12-20. **Trạng thái**: built và test trên nhánh `agents-brief-inputs-and-evidence` (từ `main` @ `b349d475`), chờ chủ dự án
-  merge. Không gì được push, merge, hay cài trên máy nào bởi spec này.
+  merge. Commits: `2e9319b0` (tickets 01, 03), `810595f8` (ticket 02). **Đã chạy**: `npm run check` sạch; `npm test` toàn suite 1135 test →
+  1114 pass, 18 skipped, 2 fail + 1 cancelled đều là test đóng gói cần `npm --prefix herdview_v2 ci` thật trong worktree (pass ở checkout
+  chính), 1 test theo đồng hồ flaky dưới tải song song (pass khi chạy riêng và khi chạy lại cả file); `links.py` (ICM) trên các file đã đụng: sạch. Không gì được push, merge, hay cài trên máy nào bởi spec này.
+- **Trích dẫn trong spec này** ghim ở `this@b349d475` (main trước khi đổi); kiểm bằng `python3 -I docs/specs/tools/cite.py` từ gốc repo.
 - **Phạm vi**: `plugin/agents/` (brief của Peer, role card của Lead) và `docs/specs/tools/cite.py` (một test có tên, chủ dự án đăng ký).
 
 ## 1. Vì sao
@@ -11,9 +14,9 @@ architecture*) vào herdgate agents. Kết luận: **không lấy skill, lấy b
 
 | Bài học (ICM) | Lỗ hổng ở herdgate agents, đo ngày 20/12 | Ticket |
 |---|---|---|
-| Mỗi bước kết ở một kiểm, và kiểm là **tên** | `handoff --test <name>` có từ step 2 (`team-flow.mjs:95`, `team-cli.mjs:33`) nhưng role card của Lead (`control.mjs:107`, `:114`) nói "the charter's test" → Lead không dùng được | [01](tickets/01-lead-card-test-flag.md) |
+| Mỗi bước kết ở một kiểm, và kiểm là **tên** | `handoff --test <name>` có từ step 2 (`this@b349d475:plugin/agents/server/team-flow.mjs:95`, `this@b349d475:plugin/agents/server/team-cli.mjs:33`) nhưng role card của Lead (`this@b349d475:plugin/agents/server/control.mjs:107`, `:114`) nói "the charter's test" → Lead không dùng được | [01](tickets/01-lead-card-test-flag.md) |
 | Quote + cite, kiểm bằng script, không "sửa cho dễ đọc" | `docs/` có **5.575** trích dẫn `file:line`; chỉ **261 (4,7%)** resolve trong repo; 72% là tên trần (`control.mjs:421`); repo ngoài drift hoặc mất gốc (`store.ts:7803` không tồn tại ở clone openclaw nào trên máy). Task research **không có `test`** → không gate được | [02](tickets/02-citation-evidence-checker.md) |
-| Hợp đồng L2: inputs tách working/reference | Brief là free text ≤ 12 KiB (`control.mjs:46`; spec 04 §2 nói 2k token); card gợi ý `"<brief: goal, files, done when>"` nhưng `scope` là file *được sửa*, không có chỗ nào liệt kê file *nên đọc* | [03](tickets/03-brief-inputs.md) |
+| Hợp đồng L2: inputs tách working/reference | Brief là free text ≤ 12 KiB (`this@b349d475:plugin/agents/server/control.mjs:46`; spec 04 §2 nói 2k token); card gợi ý `"<brief: goal, files, done when>"` nhưng `scope` là file *được sửa*, không có chỗ nào liệt kê file *nên đọc* | [03](tickets/03-brief-inputs.md) |
 
 Đo bằng `links.py`/probe của ICM trên `docs/`: 12 link sai một tầng `../` trong 3 doc đang sống (sửa riêng, không thuộc spec này).
 
@@ -22,7 +25,7 @@ architecture*) vào herdgate agents. Kết luận: **không lấy skill, lấy b
 | # | Quyết định | Vì sao |
 |---|---|---|
 | **T1** | `--inputs` là **gợi ý, không rào**: code kiểm path tồn tại trên `int`, liệt kê dưới header do code dựng "read these first"; **không** inject nội dung, **không** có "do NOT load" ở v1 | Inject qua code là đi vòng qua allowlist đọc của Claude Lead; "do NOT load" sai một dòng là hại |
-| **T2** | Test của task (`--test <name>`) thay test của hiến chương cho cổng kiểm của task đó; role card của Lead phải nói thế | Cơ chế có từ step 2 (`team-flow.mjs:95`), chỉ là Lead không biết |
+| **T2** | Test của task (`--test <name>`) thay test của hiến chương cho cổng kiểm của task đó; role card của Lead phải nói thế | Cơ chế có từ step 2 (`this@b349d475:plugin/agents/server/team-flow.mjs:95`), chỉ là Lead không biết |
 | **T3** | Bằng chứng trích dẫn: `` `key@sha:path:line[-line]` `` (L1) và `"nguyên văn" (key@sha:path:line)` (L2). `sha` là commit, không bao giờ nhánh | Cùng định dạng với 04 §7 (blob id + hash dòng); nhánh thì trôi, bằng chứng thì không |
 | **T4** | Checker `docs/specs/tools/cite.py` chỉ kiểm **trích dẫn trên dòng thêm mới** so với `main`; trích dẫn cũ là lịch sử | 5.575 trích dẫn cũ không verify được; kéo vào là gate đỏ vĩnh viễn. Đúng luật "spec cũ là lịch sử" |
 | **T5** | Roots (`key = /path`) nằm trong **cấu hình chủ dự án**, cạnh `teams.json`; dòng lệnh trong `test_commands` trỏ vào nó | Đường dẫn theo máy không thuộc repo |
@@ -33,7 +36,7 @@ architecture*) vào herdgate agents. Kết luận: **không lấy skill, lấy b
 - **`check.md` pass/fail** → cổng kiểm của herdgate mạnh hơn (merge-tree, scope, contracts, test trên merge thử).
 - **State trong tree, agent tự ghi markdown state** → 04 §1–§2; `git check-ignore`: 10/10 file ICM sẽ commit.
 - **Luận đề "một agent thay framework"** → teams tồn tại để làm điều ngược lại.
-- **Cài skill cho Lead/Peer** → `driver.mjs:36`: chỉ Supervisor có `--no-skills`. Giữ ở `/tmp`, phiên nào cần thì đọc theo đường dẫn.
+- **Cài skill cho Lead/Peer** → `this@b349d475:plugin/agents/server/driver.mjs:36`: chỉ Supervisor có `--no-skills`. Giữ ở `/tmp`, phiên nào cần thì đọc theo đường dẫn.
 
 ## 4. Ngoài phạm vi (docs process, không phải agents)
 
