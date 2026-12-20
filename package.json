@@ -1,6 +1,6 @@
 {
   "name": "@bom0792/herdgate",
-  "version": "0.20.0",
+  "version": "0.21.0",
   "license": "Apache-2.0",
   "description": "Cloud relay hub for herdr-core: every machine dials out, phones and browsers follow (PWA + SSH leg, E2E payloads).",
   "type": "module",
@@ -16,7 +16,7 @@
     "bench:gate": "node test/tools/gate-data-bench.mjs all",
     "build:cloud": "tsc -p tsconfig.cloud.json",
     "build:view": "node scripts/build-view.mjs",
-"build:release": "bash scripts/build-release.sh",
+    "build:release": "bash scripts/build-release.sh",
     "ssh-bridge": "node src/cloud/ssh-bridge.ts",
     "ssh-tcp-edge": "node src/cloud/ssh-tcp-edge.ts",
     "mobile-tui": "node src/host/mobile-tui.ts",
