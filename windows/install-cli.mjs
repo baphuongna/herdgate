@@ -34,8 +34,9 @@ export async function inputs(root = source) {
   // package's own package.json — a staged release must carry it (npm layouts
   // have it; older ZIP bundles may not, hence the guard).
   if (stat(join(root, "package.json"))?.isFile()) assets.push("package.json");
-  // `herdgate view` is one file; whether it has a Herdview v2 to serve is what it says when run.
-  if (stat(join(root, "src/host/view.mjs"))?.isFile()) assets.push("src/host/view.mjs");
+  // The command modules the CLI entry imports (bin/herdgate.mjs reaches them through src/host/): `view` is one
+  // file, and whether it has a Herdview v2 to serve is what it says when run.
+  if (stat(join(root, "src/host"))?.isDirectory()) assets.push(...files(root, "src/host").filter(name => name.endsWith(".mjs")));
   // From an npm install it serves what the package built: the server as plain JS (dist/view-v2) and the static
   // pages (herdview_v2/out-pkg). As with v1's two directories, both or neither: a release with half of it is refused
   // here, not left for `herdgate view` to find.
@@ -49,7 +50,7 @@ export async function inputs(root = source) {
     assets.push(...files(root, viewServer).filter(name => name.endsWith(".js")), ...files(root, viewPages));
   }
   if (stat(join(root, ".agents", "skills"))?.isDirectory()) {
-    const { piSkillFiles } = await import("../bin/pi-skills.mjs");
+    const { piSkillFiles } = await import("../src/host/pi-skills.mjs");
     assets.push(...piSkillFiles.map(name => `.agents/skills/${name}`));
   }
   const entries = assets.sort().map(name => [name, join(root, name)]);
@@ -238,10 +239,10 @@ if (process.argv[1] && samePath(realpathSync(process.argv[1]), realpathSync(file
       console.log(`Herdgate TUI CLI: ${id}\nShim: ${join(root, "bin", "herdgate-tui.cmd")}`);
     }
     // Stage/rollback never install skills; sync only after a successful install or CLI refresh.
-    if (!stage && (command || !use) && stat(join(source, "bin", "pi-skills.mjs"))?.isFile()) {
-      const { trySyncPiSkills } = await import("../bin/pi-skills.mjs");
+    if (!stage && (command || !use) && stat(join(source, "src/host", "pi-skills.mjs"))?.isFile()) {
+      const { trySyncPiSkills } = await import("../src/host/pi-skills.mjs");
       trySyncPiSkills();
-      await (await import("../bin/skills.mjs")).trySyncAgentSkills();
+      await (await import("../src/host/skills.mjs")).trySyncAgentSkills();
     }
   } finally {
     rmSync(lock, { force: true, recursive: true });

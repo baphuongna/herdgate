@@ -1,4 +1,4 @@
-// Tests for bin/skills.mjs: third-party skills reach only the agents found on the machine, a skill
+// Tests for src/host/skills.mjs: third-party skills reach only the agents found on the machine, a skill
 // Herdgate did not install is renamed aside instead of being overwritten, a locally edited copy is
 // left alone, and Claude Code gets its plugin (installed when missing, updated when present).
 import assert from "node:assert/strict";
@@ -11,7 +11,7 @@ import test from "node:test";
 import {
   applyCollisions, detectAgents, describeClaudePlugin, folderDigest, manifest, parseJsonLine, planCollisions, planInstall,
   removeAgentSkills, renameFrontmatter, syncAgentSkills, syncClaudePlugin, installAgentSkills, trySyncAgentSkills, rejectsJson,
-} from "../bin/skills.mjs";
+} from "../src/host/skills.mjs";
 
 // The manifest's own ref, not a copy of it: a fixture built at a different commit than the pin reads as
 // outdated, which silently turns the plan tests into assertions about the wrong state.

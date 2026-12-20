@@ -20,7 +20,7 @@ function fixture(t: TestContext) {
   const npmCache = join(root, "temporary npm extract");
   mkdirSync(config, { recursive: true });
   mkdirSync(npmCache);
-  for (const part of ["bin", "plugin", "windows"]) cpSync(join(repo, part), join(npmCache, part), { recursive: true });
+  for (const part of ["bin", "plugin", "windows", "src/host"]) cpSync(join(repo, part), join(npmCache, part), { recursive: true });
   const published = join(npmCache, "bin", "herdgate.mjs");
   const regular = join(repo, "bin", "herdgate.mjs");
   const keep = { plugin_id: "dev.herdgate.host", enabled: true, source: { kind: "local" }, plugin_root: "/never-touch" };

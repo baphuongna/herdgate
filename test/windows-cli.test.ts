@@ -21,6 +21,7 @@ test("per-user CLI keeps immutable releases, switches the junction and preserves
     cpSync(join(repo, "bin"), join(source, "bin"), { recursive: true });
     cpSync(join(repo, "plugin"), join(source, "plugin"), { recursive: true });
     cpSync(join(repo, "windows"), join(source, "windows"), { recursive: true });
+    cpSync(join(repo, "src", "host"), join(source, "src", "host"), { recursive: true });
     const pairing = join(appHome, "herdgate", "config", "herdgate.env");
     mkdirSync(join(appHome, "herdgate", "config"), { recursive: true });
     writeFileSync(pairing, "test pairing unchanged\n");
@@ -66,7 +67,7 @@ test("the npm installer leaves a standalone herdgate command after its source is
   const base = join(tmp, "user", "Herdgate", "cli");
   const env = { ...process.env, LOCALAPPDATA: join(tmp, "not-the-install-root"), XDG_CONFIG_HOME: join(tmp, "config"), HERDGATE_NO_SKILLS: '1' };
   try {
-    for (const dir of ["bin", "plugin", "windows", "templates", "app-mod"]) {
+    for (const dir of ["bin", "plugin", "windows", "src/host", "templates", "app-mod"]) {
       cpSync(join(repo, dir), join(source, dir), { recursive: true });
     }
     const cli = (...args: string[]) => execFileSync(process.execPath, [join(source, "bin", "herdgate.mjs"), ...args], { env, encoding: "utf8" });
@@ -204,7 +205,7 @@ console.log(JSON.stringify({state:existsSync(file)?'connected':'stopped'}));
   const calls = () => readFileSync(log, "utf8").trim().split("\n").map(line => JSON.parse(line));
   const bad = (...args: string[]) => spawnSync(process.execPath, [entry, "tui", ...args], { env, encoding: "utf8" });
   try {
-    for (const dir of ["bin", "plugin", "windows", join(".agents", "skills")]) cpSync(join(repo, dir), join(source, dir), { recursive: true });
+    for (const dir of ["bin", "plugin", "windows", "src/host", join(".agents", "skills")]) cpSync(join(repo, dir), join(source, dir), { recursive: true });
     mkdirSync(join(env.HERDR_APP_HOME, "herdgate", "config"), { recursive: true });
     writeFileSync(pair, "pair stays unchanged\n");
     const herdr = join(tmp, "A Space", "herdr.exe");

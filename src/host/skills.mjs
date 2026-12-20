@@ -8,7 +8,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 // Read on first use, so importing this module never fails (a scratch install may lack the file).
-const manifestPath = fileURLToPath(new URL('../skills.manifest.json', import.meta.url));
+const manifestPath = fileURLToPath(new URL('../../skills.manifest.json', import.meta.url));
 let manifestCache = null;
 export function manifest() {
   return manifestCache ??= JSON.parse(readFileSync(manifestPath, 'utf8'));
