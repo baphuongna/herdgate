@@ -52,6 +52,28 @@ const RESUME_BYTES = 256 * 1024;
 const QUEUE_MAX_BYTES = 1024 * 1024;
 const STALL_MS_DEFAULT = 30_000;
 
+// Binary `bridge.data` frames (gate-data-plane #05): after a hello in which both sides said
+// `binary: true`, a session's SSH bytes ride one binary WebSocket frame each,
+// `[1 byte sid length n, 1..64][n bytes sid][payload]` — no JSON, no base64. The same codec as
+// src/protocol/envelope.ts, copied because this file ships alone (zero dependencies).
+const SID_MAX = 64;
+function encodeBridgeBinary(sid: string, payload: Uint8Array): Uint8Array | null {
+  const id = new TextEncoder().encode(sid);
+  if (id.length < 1 || id.length > SID_MAX) return null;
+  const out = new Uint8Array(1 + id.length + payload.length);
+  out[0] = id.length;
+  out.set(id, 1);
+  out.set(payload, 1 + id.length);
+  return out;
+}
+function decodeBridgeBinary(frame: ArrayBuffer): { sid: string; payload: Uint8Array } | null {
+  const bytes = new Uint8Array(frame);
+  if (bytes.length < 2) return null;
+  const n = bytes[0];
+  if (n < 1 || n > SID_MAX || bytes.length < 1 + n) return null;
+  return { sid: new TextDecoder().decode(bytes.subarray(1, 1 + n)), payload: bytes.subarray(1 + n) };
+}
+
 export interface BridgeHandle {
   port: number;
   /** Resolves once the cloud accepted our hello — phones can dial from then on. */
@@ -69,6 +91,8 @@ export function startSshBridge(o: BridgeOptions): Promise<BridgeHandle> {
   const port = o.port ?? 2299;
 
   let ws: WebSocket | null = null;
+  /** The gate answered `binary: true` on the current socket (gate-data-plane #05). */
+  let binary = false;
   let backoff = 1_000;
   let closing = false;
   let sidSeq = 0;
@@ -122,7 +146,12 @@ export function startSshBridge(o: BridgeOptions): Promise<BridgeHandle> {
 
     sock.on("data", (d: Buffer) => {
       if (ws?.readyState !== WebSocket.OPEN) return;
-      ws.send(enc({ t: "bridge.data", sid, b64: d.toString("base64") }));
+      if (binary) {
+        const frame = encodeBridgeBinary(sid, d);
+        if (frame) ws.send(frame);
+      } else {
+        ws.send(enc({ t: "bridge.data", sid, b64: d.toString("base64") }));
+      }
       if (!pausedForGate && ws.bufferedAmount > PAUSE_BYTES) {
         pausedForGate = true;
         sock.pause();
@@ -152,24 +181,37 @@ export function startSshBridge(o: BridgeOptions): Promise<BridgeHandle> {
       return retry();
     }
     ws = sock2;
+    sock2.binaryType = "arraybuffer";
+    // Ask for binary frames; the gate's hello says whether it will (an older gate does not, and the
+    // text path stays). Binary is only ever used after the gate said yes.
     sock2.onopen = () => {
       sock2.send(enc({
         t: "hello",
         bridgeToken: o.token,
         ...(o.advertise ? { advertise: o.advertise } : {}),
+        binary: true,
       }));
     };
     sock2.onmessage = (ev) => {
-      let m: { t?: string; sid?: string; b64?: string; ok?: boolean };
+      if (typeof ev.data !== "string") {
+        // A binary frame from the gate: `bridge.data` on the binary path ([n][sid][payload]).
+        const frame = ev.data instanceof ArrayBuffer ? decodeBridgeBinary(ev.data) : null;
+        if (!frame) return log("bridge: a malformed binary frame from the gate — closing");
+        const s = sessions.get(frame.sid);
+        if (s && !s.destroyed) s.write(Buffer.from(frame.payload.buffer, frame.payload.byteOffset, frame.payload.byteLength));
+        return;
+      }
+      let m: { t?: string; sid?: string; b64?: string; ok?: boolean; binary?: boolean };
       try {
-        m = JSON.parse(typeof ev.data === "string" ? ev.data : String(ev.data));
+        m = JSON.parse(ev.data);
       } catch {
         return;
       }
       if (m.t === "hello" && m.ok === true) {
+        binary = m.binary === true;
         backoff = 1_000;
         readyOk();
-        log(`connected to ${o.cloudUrl}${o.advertise ? ` (advertising ${o.advertise.host}:${o.advertise.port})` : ""}`);
+        log(`connected to ${o.cloudUrl}${o.advertise ? ` (advertising ${o.advertise.host}:${o.advertise.port})` : ""}${binary ? " — binary frames" : ""}`);
         return;
       }
       if (m.t === "bridge.data" && m.sid && typeof m.b64 === "string") {
@@ -198,6 +240,7 @@ export function startSshBridge(o: BridgeOptions): Promise<BridgeHandle> {
       for (const s of sessions.values()) s.destroy();
       sessions.clear();
       ws = null;
+      binary = false; // the next gate says again whether it speaks binary
       retry();
     };
     sock2.onerror = () => {

@@ -1,6 +1,6 @@
 # 05 — Bridge frames are binary, like the TCP edge
 
-**Status:** claimed
+**Status:** done
 **Wave:** 2
 **Blocked by:** 01
 **Blocks:** 06
@@ -63,3 +63,14 @@ on the gate**. `/v1/ssh/ws` and the TCP edge (`ssh-tcp-edge.ts:66-74`) already c
 - [ ] Commit: `gate: bridge.data rides binary frames after a negotiated hello — text stays for old bridges`.
 
 ## Comments
+- Closing commit: `gate: bridge.data rides binary frames after a negotiated hello — text stays for old bridges`.
+- `src/protocol/envelope.ts`: `encodeBridgeBinary` / `decodeBridgeBinary` (`[n][sid][payload]`, sid ≤ 64 bytes).
+  `src/cloud/gateway.ts` `attachBridge`: `binary: true` echoed only when asked; binary frames only after both
+  hellos (before: 1003), malformed header: 1002 `bad-frame`; text `bridge.data` still accepted on a binary socket.
+  `src/cloud/ssh-bridge.ts`: the same codec copied (ships alone); `binaryType = "arraybuffer"`; asks `binary: true`
+  in its hello and uses it only when the gate answered so; reset on reconnect. `templates/herdgate-via.mjs` speaks
+  `/v1/ssh/ws` (already binary) — untouched.
+- Commands: `test/ssh-bridge-binary.test.ts` 4/4 (codec; binary both ways through a fake gate; text fallback both
+  ways; the gate's four refusals); `test/ssh-bridge.test.ts` + `test/herdr-bridge.test.ts` 9/9 through the binary
+  path; `npm run check` green.
+- Bench (`gate-data-bench.mjs bridge`, 64 KiB blocks): text 0.91 Gbps, +33% wire → binary 1.48 Gbps, 0% — §6.

@@ -33,6 +33,31 @@ export const SEND_RESUME_BYTES = 256 * 1024;
 /** The most one socket's held sends may add up to; past it the socket is closed `stalled` at once. */
 export const HELD_MAX_BYTES = 4 * 1024 * 1024;
 
+/**
+ * Binary `bridge.data` frames on the bridge socket (gate-data-plane #05): after a `hello` in which both
+ * sides said `binary: true`, the SSH bytes of a session ride one binary WebSocket frame each,
+ * `[1 byte sid length n, 1..64][n bytes sid, UTF-8][payload]` — no JSON, no base64 (measured: +33% on
+ * the wire and a 9–18 ms loop block per frame on the text path; `01-measurements.md` §1). Every other
+ * message on the socket stays a text envelope. Zero dependencies, so the bridge file can carry a copy.
+ */
+export const BRIDGE_BINARY_SID_MAX = 64;
+
+/** The binary frame for `sid`'s `payload`, or null for a sid that does not fit. */
+export function encodeBridgeBinary(sid: string, payload: Buffer | Uint8Array): Buffer | null {
+  const id = Buffer.from(sid, "utf8");
+  if (id.length < 1 || id.length > BRIDGE_BINARY_SID_MAX) return null;
+  return Buffer.concat([Buffer.from([id.length]), id, payload]);
+}
+
+/** A binary bridge frame taken apart; null when the header is malformed (the caller closes 1002). */
+export function decodeBridgeBinary(frame: Buffer | Uint8Array): { sid: string; payload: Buffer } | null {
+  if (frame.length < 2) return null;
+  const n = frame[0];
+  if (n < 1 || n > BRIDGE_BINARY_SID_MAX || frame.length < 1 + n) return null;
+  const bytes = Buffer.isBuffer(frame) ? frame : Buffer.from(frame.buffer, frame.byteOffset, frame.byteLength);
+  return { sid: bytes.subarray(1, 1 + n).toString("utf8"), payload: bytes.subarray(1 + n) };
+}
+
 /** `HERDGATE_STALL_MS` as a positive integer, else the default. Read once, at start. */
 export function stallMsFromEnv(env: NodeJS.ProcessEnv = process.env): number {
   const n = Number(env.HERDGATE_STALL_MS);

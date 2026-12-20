@@ -29,7 +29,9 @@ import { Duplex } from "node:stream";
 import { WebSocket, WebSocketServer } from "ws";
 import {
   decode,
+  decodeBridgeBinary,
   encode,
+  encodeBridgeBinary,
   HELD_MAX_BYTES,
   HELLO_TIMEOUT_MS,
   isScope,
@@ -996,6 +998,8 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
     let done = false;
     let openedAt = 0;
     const sessions = new Map<string, VirtualSshSocket>();
+    /** Set by the hello: both sides said `binary: true` (gate-data-plane #05). */
+    let binary = false;
     const take = bucket(600, 1200); // SSH chunks: higher ceiling than interactive legs
     const helloTimer = setTimeout(() => {
       if (!done) {
@@ -1009,7 +1013,19 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
       // A closing socket still drains what the peer already sent; the rest of a burst that got
       // it closed is not a second offence (one flood, one verdict, one line).
       if (ws.readyState !== WebSocket.OPEN) return;
-      if (isBinary) return ws.close(1003, "text only");
+      // gate-data-plane #05: on a socket whose two hellos said `binary: true`, `bridge.data` rides a
+      // binary frame ([n][sid][payload]); anything else on the socket is still a text envelope.
+      if (isBinary) {
+        if (!binary) return ws.close(1003, "text only");
+        const frame = decodeBridgeBinary(data as Buffer);
+        if (!frame) return ws.close(1002, "bad-frame");
+        if (!take()) {
+          refuse("bridge", ip, "rate", "rate");
+          return ws.close(1008, "rate");
+        }
+        sessions.get(frame.sid)?.push(frame.payload);
+        return;
+      }
       const m = decode(String(data));
       if (!m) return fail(ws, "bad-message", "not a v1 envelope");
       if (conn && !take()) {
@@ -1043,8 +1059,9 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
         conn = { ws, account, advertise };
         openedAt = Date.now();
         bridges.add(conn);
-        log(`bridge (${account.name}) connected${advertise ? ` — phones dial ${advertise.host}:${advertise.port}` : ""}`);
-        send(ws, { t: "hello", ok: true });
+        binary = m.binary === true;
+        log(`bridge (${account.name}) connected${advertise ? ` — phones dial ${advertise.host}:${advertise.port}` : ""}${binary ? " — binary frames" : ""}`);
+        send(ws, { t: "hello", ok: true, ...(binary ? { binary: true } : {}) });
         return;
       }
 
@@ -1055,7 +1072,11 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
           if (!sshd) return fail(ws, "no-ssh", "ssh leg disabled");
           const sock = new VirtualSshSocket("bridge");
           sessions.set(sid, sock);
-          sock.on("tobytes", (chunk: Buffer) => send(ws, { t: "bridge.data", sid, b64: chunk.toString("base64") }));
+          sock.on("tobytes", (chunk: Buffer) => {
+            const frame = binary ? encodeBridgeBinary(sid, chunk) : null;
+            if (frame) sendText(ws, frame);
+            else send(ws, { t: "bridge.data", sid, b64: chunk.toString("base64") });
+          });
           sock.on("close", () => {
             sessions.delete(sid);
             send(ws, { t: "bridge.close", sid });

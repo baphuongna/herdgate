@@ -92,7 +92,7 @@ runs it.
 
 | Path | Before | After | Ticket |
 |---|---|---|---|
-| Bridge socket, `bridge.data` | text: (row A) | binary: | 05 |
+| Bridge socket, `bridge.data`, 64 KiB blocks (`gate-data-bench.mjs bridge`) | text: 0.91 Gbps, +33% wire | binary `[n][sid][payload]`: **1.48 Gbps, 0%** | 05 done |
 | Agent leg, `ssh.data` | text: | binary: | 06 |
 | Longest loop block on the gate during a 4 MiB upload | — | | 03 |
 | Reader paused 10 s on the gate's TCP / the edge | closed (1 MiB terminate / 512 KiB destroy) | open, whole — `test/tunnel-slow-reader.test.ts` | 04 done |
