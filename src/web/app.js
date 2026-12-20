@@ -557,7 +557,7 @@ const ATTACH_ERROR_CODES = new Set(["attachment"]);
  *  composer is rebuilt on every render of the worker box, so every 📎 on the page is synced. */
 function syncAttachScope() {
   const may = state.deviceScope === "act";
-  for (const clip of document.querySelectorAll("button.attach")) {
+  for (const clip of document.querySelectorAll?.("button.attach") ?? []) {
     clip.hidden = !may;
     clip.title = may
       ? "Đính kèm ảnh (image/*, tối đa 4MB) — tải về máy agent"
