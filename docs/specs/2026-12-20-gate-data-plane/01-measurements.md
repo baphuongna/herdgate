@@ -93,7 +93,7 @@ runs it.
 | Path | Before | After | Ticket |
 |---|---|---|---|
 | Bridge socket, `bridge.data`, 64 KiB blocks (`gate-data-bench.mjs bridge`) | text: 0.91 Gbps, +33% wire | binary `[n][sid][payload]`: **1.48 Gbps, 0%** | 05 done |
-| Agent leg, `ssh.data` | text: | binary: | 06 |
+| Agent leg, `ssh.data`, 64 KiB blocks (the bridge's `FLUSH_BYTES`; `gate-data-bench.mjs agent`) | text: 0.54 Gbps, 0.97 ms/frame, 5.4 ms loop block, +33% wire | binary `[len][header][bytes]`: **0.82 Gbps, 0.64 ms/frame, 0.5 ms loop block, 0%** (180 KiB: 0.51 → 0.82 Gbps, 6.7 → 0.1 ms loop block) | 06 done |
 | Longest loop block on the gate during a 4 MiB upload | — | | 03 |
 | Reader paused 10 s on the gate's TCP / the edge | closed (1 MiB terminate / 512 KiB destroy) | open, whole — `test/tunnel-slow-reader.test.ts` | 04 done |
 | A reader that never returns | closed with no reason | channel closed `stalled` after `HERDGATE_STALL_MS`, publisher up | 04 done |

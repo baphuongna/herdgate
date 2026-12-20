@@ -101,3 +101,27 @@ ngừng đẩy". RustDesk's relay never kills for buffering — it waits with a 
   `test/ssh-bridge-backpressure.test.ts` 2/2; the ssh/gateway/edge/bridge/mobile set → 161/161; `npm run check` green.
 - Acceptance "no terminate/destroy on the data path by buffering alone": the remaining `terminate()` calls are
   hello/rate/protocol failures and a send that throws on a closed socket.
+
+### Found while proving 06 (2026-12-20) — a held channel's final frames could wait forever
+
+`tunnel-slow-reader.test.ts`, the edge road with a 10 s pause, hung 4 times in 12 on the **text** path (1 in 12 on
+the binary path of #06 — the new timing only made it easier to see). Captured with the publisher's pacer
+instrumented: the gate held the channel (`ssh.flow paused:true`), the device resumed, the gate released, the
+publisher's pacer — its budget refilled over the pause — put the rest of the stream on the wire in one burst, the
+gate held again (the edge's buffer was still draining), **the child exited**, and `proc.on("close")` deleted the
+channel from the bridge's map *before* queueing its last frame and `ssh.closed`. Those frames waited for the
+release as every held channel's do — but the release (`ssh.flow paused:false`) looked the channel up in the map,
+found nothing, and did nothing. The device had every byte (12 MiB) and a stream that never closed: the terminal
+that stays open after its last output.
+
+**Fix** (`plugin/server/ssh.mjs`): a channel retires — leaves the map — only once its last queued frame is gone
+(`retire(c)`; `c.queued` counts frames in both lanes); `kill`, the child's `close`, and the device's `ssh.close`
+queue their final frames before retiring; the `ssh.flow` handler releases the queue even when the child is gone;
+a `ssh.close` for a channel already closing drops its waiting frames instead of stranding them.
+`test/ssh-pacer.test.ts` "a channel the gate holds whose child exits — its final frames wait for the release,
+then leave; the channel retires" 1/1. The edge road with a 10 s pause: 0 hangs in 16 runs (8 text, 8 binary).
+
+Also: `test/ssh-stream-rate.test.ts` "a device slower than its host" asserted exactly one hold and one release;
+under a loaded box the refilled pacer can fill the gate's buffer a second time (`[true, false, true, false]`).
+The assertion now reads: held first, released last, never twice in a row.
+
