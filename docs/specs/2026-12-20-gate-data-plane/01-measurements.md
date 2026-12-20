@@ -99,3 +99,34 @@ runs it.
 | A reader that never returns | closed with no reason | channel closed `stalled` after `HERDGATE_STALL_MS`, publisher up | 04 done |
 | `SSH_FLOW_BACKLOG_LIMIT` at 4 MiB (tried) | — | a 12 MiB stream through a 2 s pause cut at 6.06 MiB on both roads — reverted to 64 MiB (the host's burst budget) | 04 |
 | Kernel, a paused loopback socket | — | ~3.5 MiB absorbed before any user-space buffer grows | 04 |
+
+## 7. F2 — the native reader's cap, and the door that does not open (2026-12-20)
+
+Two ad hoc probes on Herdr 0.9.5, each on an isolated server and home (nothing of the owner's sessions touched);
+the regression tests of ticket 09 carry the claim from here.
+
+**How long is one Herdr frame?** One pane whose program repaints every cell in its own truecolour foreground and
+background every 150 ms; the controller attached with `herdr terminal session control <pane> --takeover --cols C
+--rows R` for 3 s; every line of its stdout measured.
+
+| geometry | lines in 3 s | largest `terminal.frame` line | past 1 MiB (1,048,576) |
+|---|---|---|---|
+| 80×24 | 40 | 92,709 bytes | 0 |
+| 300×100 | 61 | 1,442,220 bytes | 2 |
+
+A frame is one JSON line, `bytes` the paint in base64: 48 bytes of ANSI per styled cell, 64 on the line. Herdr
+accepted 1000×300 without a word (a blank shell pane there is 403,312 bytes — a blank cell is one byte when its
+neighbours share the style; the cap was about *styled* cells). The mobile reader refused everything past 1 MiB —
+about 22,000 styled cells — while the core asks for up to 500×300.
+
+**What does a `read` device see of the Herdr TUI?** Nothing: `herdr machine add` answers "remote platform
+detection failed: exit status: 111; machine was not saved". Herdr's platform detection is a script on stdin; the
+bridge answers a stdin probe only for `act` (`plugin/server/ssh.mjs:560-568`). The same flow with an `act` device
+runs end to end — machine saved, workspace listed, pane read, the TUI client drawing the host's pane. H2b's
+downgrade (`framed:true` to line mode for `read`) is behind that refusal.
+
+**What is left for the owner.** If the failing session was the native app's TUI, 09 is the fix: update the
+publisher and try the same pane. If it was the Herdr TUI on an `act` device, it is none of H2a–d as written — the
+publisher and gate log lines around one failure would say. By its arithmetic the next limiter for big panes on a
+phone is the transport's credit window (`windowBytes`, 64 KiB): a 1.4 MB repaint is 44 pieces and about 22 credit
+round trips — above a second at 50 ms RTT.

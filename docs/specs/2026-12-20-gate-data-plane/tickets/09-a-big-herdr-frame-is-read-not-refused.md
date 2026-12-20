@@ -1,6 +1,6 @@
 # 09 — A big Herdr frame is read, not refused
 
-**Status:** claimed
+**Status:** done
 **Wave:** 3
 **Blocked by:** —
 **Blocks:** —
@@ -43,3 +43,19 @@ list, pane read, the TUI client drawing the host's pane).
 3. `test/mobile-frame-size.test.ts`: the reader with a 1.44 MB line (whole, with the frame after it; no byte
    copied twice); 33 MiB without a newline still refused; through the core, a 1.4 MB first frame attaches and
    arrives whole in its 32 KiB pieces; a stream Herdr breaks off is closed and says why on stderr.
+
+## Comments
+
+**Done 2026-12-20.** Code and tests in the closing commit; `npm run check` clean.
+
+- `node --test --test-force-exit test/mobile-frame-size.test.ts` → 5 pass, 0 fail. With the old reader in place,
+  three are red (the 1.44 MB line, the copy count, the 1.4 MB first frame through the core); 33 MiB without a
+  newline is refused by both, as meant.
+- `node --test --test-force-exit test/mobile-frame-size.test.ts test/mobile-tui.test.ts test/mobile-transport.test.ts
+  test/herdr-child-env.test.ts` → 23 pass, 0 fail.
+
+Deviations from the target: none in behaviour. The cap's number is a judgment — 32 MiB is thrice the worst frame of
+500×300 at 64 bytes a cell — not a measurement of Herdr's own ceiling, which showed none at 1000×300.
+
+Not done here, on purpose: the credit window of the mobile transport (`windowBytes`, 64 KiB) is the next limiter
+for big panes on a phone; it is a protocol number the phone app shares, so it is the owner's call.

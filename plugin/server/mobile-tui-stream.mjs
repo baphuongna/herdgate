@@ -7,7 +7,14 @@ import { execFile, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { herdrChildEnv } from "./common.mjs";
 
-const maxLine = 1024 * 1024;
+// One Herdr frame is one JSON line, its `bytes` the paint in base64. How long it gets follows the
+// geometry and the styling: a cell painted in its own foreground and background is 48 bytes of
+// ANSI, 64 on the line. Measured 2026-12-20 (spec 2026-12-20-gate-data-plane, F2): a full truecolour
+// repaint is 92,709 bytes at 80×24 and 1,442,220 at 300×100. The old 1 MiB cap refused everything
+// past about 22,000 styled cells — the core allows 500×300 — so the TUI closed mid-stream on the
+// phone, or the attach failed on its first frame, and nothing said why. 32 MiB is thrice the worst
+// frame the largest geometry can paint; past it the child is broken, not the terminal big.
+const maxLine = 32 * 1024 * 1024;
 
 /** The persistent shell must be a real POSIX sh — the framing (`{ cmd ; }
  *  </dev/null; printf …`) is sh syntax. On Windows that means Git-for-Windows'
@@ -62,16 +69,28 @@ export async function openTerminal(bin, id, cols, rows, spawnImpl = spawn) {
   }
 }
 
+/** The lines of Herdr's stdout as paints. The chunks of a line are held in a list and joined once
+ *  when its newline arrives: a frame of megabytes must not be copied again at every 64 KiB chunk,
+ *  as a concat per chunk would (quadratic in the line — seconds of a blocked core at 32 MiB). */
 async function* readFrames(stdout) {
-  let pending = Buffer.alloc(0);
-  for await (const chunk of stdout) {
-    pending = Buffer.concat([pending, chunk]);
+  let parts = []; // the bytes of the line being read, in arrival order
+  let length = 0; // and their total
+  for await (let chunk of stdout) {
     for (;;) {
-      const end = pending.indexOf(10);
-      if (end > maxLine || (end < 0 && pending.length > maxLine)) throw new Error("Herdr terminal frame too large");
-      if (end < 0) break;
-      const msg = JSON.parse(pending.subarray(0, end).toString("utf8"));
-      pending = pending.subarray(end + 1);
+      const end = chunk.indexOf(10);
+      if (end < 0) {
+        parts.push(chunk);
+        length += chunk.length;
+        if (length > maxLine) throw new Error("Herdr terminal frame too large");
+        break;
+      }
+      parts.push(chunk.subarray(0, end));
+      if (length + end > maxLine) throw new Error("Herdr terminal frame too large");
+      const line = parts.length === 1 ? parts[0] : Buffer.concat(parts, length + end);
+      parts = [];
+      length = 0;
+      chunk = chunk.subarray(end + 1);
+      const msg = JSON.parse(line.toString("utf8"));
       if (msg.type === "terminal.closed") return;
       if (msg.type !== "terminal.frame" || msg.encoding !== "ansi" || typeof msg.bytes !== "string") continue;
       if (!validDimension(msg.width) || !validDimension(msg.height)) throw new Error("Invalid Herdr terminal geometry");
