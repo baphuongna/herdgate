@@ -1,0 +1,84 @@
+== Ticket 01 — production runs released code, not the working checkout. Executed 2026-12-21 01:38–01:46 (+07).
+== Every line below is a command's output, abbreviated only where marked "…". Nothing here is inferred.
+
+-- BEFORE (01:38:13)
+herdview-v2.service            active running  since 2026-12-20 19:00:12  enabled
+  WorkingDirectory=/home/bom/source/herdgate/herdview_v2
+  ExecStart=…/node/v22.23.5/bin/node --disable-warning=ExperimentalWarning server/main.ts
+  Environment=HERDVIEW_V2_HOST=127.0.0.1  HERDVIEW_V2_PORT=7475  HERDVIEW_HERDR_BIN=/home/bom/.local/bin/herdr
+herdview-v2-operator.service   active running  since 2026-12-20 19:00:12  enabled
+  WorkingDirectory=/home/bom/source/herdgate/herdview_v2
+  ExecStart=…/node … server/operator-main.ts
+  Environment=HERDVIEW_OPERATOR_PORT=7848  HERDVIEW_OPERATOR_ORIGIN=https://herdview.phuongnb.io.vn  HERDVIEW_OPERATOR_RESIDENT=1  …
+herdgate-gate-backup.service   static; drop-in pin-node.conf: WorkingDirectory=%h/source/herdgate, ExecStart=… node scripts/gate-backup.mjs  (relative: the checkout)
+herdgate-gate-push.service     static; drop-in pin-node.conf: ExecStart=… node /home/bom/source/herdgate/scripts/gate-push.mjs auto
+herdgate-frontend.service       failed  enabled   since 2026-12-17 16:30:25   (ExecStart names %h/.local/share/herdgate/frontend/5fa96e8bb/… — a command removed 2026-12-01)
+listeners: 127.0.0.1:7475 (pid 666852)  127.0.0.1:7848 (pid 666851)  127.0.0.1:8833 + 127.0.0.1:2299 (pid 1140286, the gate from the 0.21.0 cloud archive)
+http: 7475 / -> 200, CSP present; 7848 / -> 421 (no Host header); public / -> 302 (to the Cloudflare Access login host)
+live checkout: branch gate-data-plane, HEAD 3f44605e, 0 status entries
+disk: 15G free (94% used)
+
+-- STEP 1: a worktree of the tag, installed and built clean (01:38:59–01:39:36)
+$ git -C /home/bom/source/herdgate worktree add --detach /home/bom/apps/herdview-v2-v0.21.0 v0.21.0
+HEAD is now at 422ebdfc   (tag v0.21.0)   status entries: 0
+$ npm --prefix …/herdview_v2 ci --ignore-scripts        exit 0, "found 0 vulnerabilities"
+$ rm -rf .next out-next && npm run build                exit 0 (28 s)
+postbuild: / -> 8 inline script hashes … shell c61a0bf71fe1, 70 assets, 10 documents
+.next 232M   (node_modules 580M before it)
+
+-- STEP 2: the build serves on a temporary port before the switch (01:42)
+$ HERDVIEW_V2_HOST=127.0.0.1 HERDVIEW_V2_PORT=17475 HERDVIEW_HERDR_BIN=/home/bom/.local/bin/herdr node … server/main.ts   (from the worktree)
+/                      -> 200   content-security-policy: default-src 'none'; script-src 'self' 'sha256-I3zEnS2wqHnrLqlhuQvpyNzj93hGvd15to1cRrcZgSQ=' …   cache-control: no-cache
+/shell.json            -> 200   cache-control: no-cache
+/_next/static/chunks/2hjs0b5wq1aug.js -> 200   cache-control: public, max-age=31536000, immutable
+/no/such               -> 404
+server log: 0 lines matching /error/i; the process was stopped by its pid.
+
+-- STEP 3: the switch (01:43:15–01:43:40)
+Both unit files: WorkingDirectory=/home/bom/apps/herdview-v2-v0.21.0/herdview_v2 (one line changed each; the files as they were are kept in
+~/.local/state/herdgate/unit-backups/{herdview-v2,herdview-v2-operator}.service.before-2026-12-21, sha256 29e565f22cdb… / 84cb477e54a5…).
+$ systemctl --user daemon-reload && systemctl --user restart herdview-v2.service herdview-v2-operator.service
+herdview-v2            active running  MainPID 1546024  WorkingDirectory=/home/bom/apps/herdview-v2-v0.21.0/herdview_v2
+herdview-v2-operator   active running  MainPID 1546031  WorkingDirectory=/home/bom/apps/herdview-v2-v0.21.0/herdview_v2
+/proc/1546024/cwd -> /home/bom/apps/herdview-v2-v0.21.0/herdview_v2   cmdline: node --disable-warning=ExperimentalWarning server/main.ts
+/proc/1546031/cwd -> /home/bom/apps/herdview-v2-v0.21.0/herdview_v2   cmdline: node --disable-warning=ExperimentalWarning server/operator-main.ts
+journal (the restart): 0 lines matching /error|exception|unhandled|EADDR|throw/i;
+  herdview_v2-server: up on 127.0.0.1:7475 · hc: online (0.1.21) · tui: online (0.9.5)   (journal, the first line abbreviated)
+  Herdview operator ready on 127.0.0.1:7848; resident; pairings remembered in /home/bom/.local/state/herdgate/view/devices.json
+http after:
+7475 /                      -> 200, 8 CSP hashes (the first is I3zEnS2wqHnrLqlhuQvpyNzj93hGvd15to1cRrcZgSQ=, as before)
+7475 /shell.json            -> 200
+7848 / (Host: herdview.phuongnb.io.vn, X-Forwarded-Proto: https, cf-visitor: {"scheme":"https"} — what cloudflared sends; without them the operator answers 308 to its origin, server/operator.ts:94)
+                            -> 200, 2,047 bytes, <title>Herdview · Terminal</title>, "Mật khẩu điều khiển", one credential field, cache-control: private, no-store, CSP default-src 'none'
+public https://herdview.phuongnb.io.vn/ -> 302 to the Cloudflare Access login host (as before; Access precedes the operator's own page)
+
+-- STEP 4: the two gate jobs run from the pinned release (01:44–01:45)
+~/apps/herdgate-release/v0.21.0/scripts/gate-backup.mjs and gate-push.mjs: sha256 5446daf30acb4524… and fcba4302d54d86ae… — equal to `git show v0.21.0:scripts/…`; neither imports a relative module.
+New drop-in for each unit, ~/.config/systemd/user/herdgate-gate-{backup,push}.service.d/zz-pinned-release.conf (lexically after the existing pin-node.conf, so it wins):
+  [Service] WorkingDirectory=/home/bom/apps/herdgate-release/v0.21.0
+  ExecStart= / ExecStart=…/node/v22.23.5/bin/node /home/bom/apps/herdgate-release/v0.21.0/scripts/gate-backup.mjs      (…/gate-push.mjs auto)
+$ systemctl --user daemon-reload
+herdgate-gate-backup: WorkingDirectory=/home/bom/apps/herdgate-release/v0.21.0  argv=… node /home/bom/apps/herdgate-release/v0.21.0/scripts/gate-backup.mjs
+herdgate-gate-push:   WorkingDirectory=/home/bom/apps/herdgate-release/v0.21.0  argv=… node /home/bom/apps/herdgate-release/v0.21.0/scripts/gate-push.mjs auto
+$ systemctl --user start herdgate-gate-backup.service      Result: success
+  backup OK: /home/bom/.local/state/herdgate/backups/gate-2026-12-20T18-45-17-717Z (5/6 entries, keep 14)
+gate-push was not started by hand (it may notify paired devices); its timer next runs 04:45, the backup's 04:30.
+A first attempt named the scripts wrong (backup.mjs, push.mjs — a shell substitution stripped one word too many): that run exited 1 before touching anything, and was corrected before the successful one above.
+
+-- STEP 5: the failed frontend unit (01:45:50)
+$ systemctl --user stop herdgate-frontend.service && systemctl --user disable herdgate-frontend.service
+Removed "~/.config/systemd/user/default.target.wants/herdgate-frontend.service".
+Moved aside, not deleted: ~/.config/systemd/user/disabled-2026-12-21/herdgate-frontend.service and herdgate-frontend.service.d/
+$ systemctl --user daemon-reload && systemctl --user reset-failed herdgate-frontend.service
+herdgate-frontend: LoadState=not-found ActiveState=inactive; list-units mentions: 0
+
+-- AFTER (01:46)
+herdview-v2 active running · herdview-v2-operator active running · herdgate active running · herdgate-home-tui active running · herdgate-mobile-tui-control active running · herdgate-tunnel + herdview-tunnel active running
+herdgate-gate-backup.timer active waiting · herdgate-gate-push.timer active waiting
+live checkout: branch gate-data-plane, HEAD 3f44605e, 0 status entries — untouched
+disk: 14G free (94% used); the worktree is 1.1G (580M node_modules + 232M .next)
+
+-- What this does not change
+The two Herdview units still run TypeScript sources (server/main.ts, server/operator-main.ts) — from a clean worktree of the released tag now, not from a
+working checkout. The operator is not in the npm package (ticket 09), so a package install cannot serve it yet; the main unit could point at the package's
+built static pages (`herdgate view`) but shares its tree with the operator, and one tree for both is the smaller change.

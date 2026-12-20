@@ -1,0 +1,152 @@
+# Architecture measurements — main @ 33473472, 2026-12-20 23:42 +07. Scripts: depgraph.mjs, hubs.mjs, edges.mjs (this directory).
+
+## sizes (tracked files; lines of ts/tsx/mjs/js, images and archives excluded)
+     9 files  .agents
+     3 files  app-mod
+    11 files  bin
+   920 files  docs
+    46 files  experiments
+  1873 files  herdapp
+  5333 files  herdview_v2
+   148 files  plugin
+    15 files  (root)
+    10 files  scripts
+     1 files  specs
+    49 files  src
+    11 files  templates
+   150 files  test
+     8 files  windows
+
+## cross-area import graph
+== files / lines per area (non-test, non-vendor, non-herdapp)
+    1     559 app-mod
+    8    3241 bin
+   32    8048 hv2/adapter
+    1     340 hv2/public
+   13    1349 hv2/server
+  447   70037 hv2/src
+   47   13566 plugin/agents
+    5     723 plugin/mirror
+   28    8436 plugin/server
+    1       6 src(root)
+    3     364 src/agent
+   13    5060 src/cloud
+    2     134 src/dev
+    6     999 src/host
+    4     732 src/protocol
+    8    6151 src/web
+    6     875 windows
+
+== cross-area edges (import count)
+   3 bin -> plugin/server
+   1 bin -> src/host
+   2 bin -> windows
+   3 hv2/adapter -> hv2/server
+  48 hv2/adapter -> hv2/src
+   6 hv2/server -> hv2/adapter
+   1 hv2/server -> hv2/src
+   1 hv2/server -> src/cloud
+   4 hv2/src -> src/protocol
+   2 src(root) -> src/agent
+   3 src(root) -> src/cloud
+   3 src/agent -> src/protocol
+   5 src/cloud -> src/protocol
+   3 src/host -> plugin/server
+   5 src/host -> src/agent
+   2 src/host -> src/protocol
+   3 windows -> bin
+
+== bare (npm) specifiers per area, non-builtin
+   2 bin -> skills
+   2 hv2/server -> next
+   1 hv2/server -> ws
+1011 hv2/src -> @
+  21 hv2/src -> @codemirror
+ 252 hv2/src -> @tavrix
+   7 hv2/src -> @xterm
+  36 hv2/src -> next
+ 196 hv2/src -> react
+   1 hv2/src -> react-dom
+   1 plugin/server -> ws
+   1 src/agent -> qrcode-terminal
+   1 src/agent -> ws
+   1 src/cloud -> ssh2
+   2 src/cloud -> ws
+   4 src/web -> 
+
+== unresolved relative imports: 0
+
+## fan-in / fan-out (relative imports only; the @/ alias inside herdview_v2 is not resolved)
+== fan-in hubs (importers -> module), excluding i18n dictionaries
+ 129 herdview_v2/scripts/testids.ts
+  44 src/cloud/gateway.ts
+  33 plugin/agents/server/tables.mjs
+  27 plugin/server/pi-receipts.mjs
+  27 src/protocol/envelope.ts
+  27 plugin/agents/server/teams-config.mjs
+  27 test/util2.ts
+  26 plugin/agents/server/state.mjs
+  21 herdview_v2/src/lib/client/prefs.ts
+  19 herdview_v2/adapter/types.ts
+  19 plugin/agents/server/team.mjs
+  19 src/cloud/stores.ts
+  18 herdview_v2/src/lib/model.ts
+  18 src/agent/index.ts
+  17 herdview_v2/src/lib/protocol/hv.ts
+  15 plugin/agents/server/herdr.mjs
+  14 herdview_v2/src/lib/protocol/envelope.ts
+  14 plugin/agents/server/transcript.mjs
+  14 src/agent/adapter.ts
+  13 experiments/pi-spawn/registry.mjs
+  13 plugin/agents/server/bus.mjs
+  12 herdview_v2/src/ui/route/ViewMount.tsx
+
+== relative-import fan-out per module (n=824): median 1, p90 5, max 35
+== fan-in over imported modules (n=463): modules imported by exactly 1 file: 217 (47%), by 0: 370 of 824 modules are never imported
+
+## selected counts
+startCloud: gateway.ts:205-2397 = 2193 lines
+src/web/app.js: 4686 lines, 156 top-level functions
+plugin/agents/server/control.mjs: 3218 lines
+plugin/server/index.mjs: 1797 lines, device ops dispatched: 36
+env names: 163 distinct (HERDGATE_ 120, HERDVIEW_ 20, HERDR_ 24); read in src/cloud/main.ts: 24
+root tests: 137 files; reading source text: 86; asserting on it (heuristic): 46
+v2 tests: 236 unit files, 72 browser suites
+docs/specs: 25 specs, 860 files, tickets 121
+CI: none; hooksPath: (default)
+
+## deployment on this machine at measure time (systemd --user; Environment values not recorded)
+herdgate.service                     result=success  since=2026-12-20 22:49
+    node /home/bom/apps/herdgate-gate/herdgate-cloud-0.21.0/runtime/cloud/main.js 
+    WD /home/bom/apps/herdgate-gate/herdgate-cloud-0.21.0
+herdgate-home-tui.service            result=success  since=2026-12-20 22:50
+    node /home/bom/apps/herdgate-release/v0.21.0/plugin/server/index.mjs serve 
+    WD /home/bom/apps/herdgate-release/v0.21.0
+herdgate-mobile-tui-control.service  result=success  since=2026-12-20 22:51
+    node /home/bom/apps/herdgate-release/v0.21.0/src/host/mobile-tui.ts 
+    WD /home/bom/apps/herdgate-release/v0.21.0
+herdview-v2.service                  result=success  since=2026-12-20 19:00
+    node --disable-warning=ExperimentalWarning server/main.ts 
+    WD /home/bom/source/herdgate/herdview_v2
+herdview-v2-operator.service         result=success  since=2026-12-20 19:00
+    node --disable-warning=ExperimentalWarning server/operator-main.ts 
+    WD /home/bom/source/herdgate/herdview_v2
+herdgate-frontend.service            result=exit-code since=2026-12-17 16:30
+    /usr/bin/env node /home/bom/.local/share/herdgate/frontend/5fa96e8bb/bin/herdgate.mjs frontend 
+    WD !/home/bom
+herdgate-tunnel.service              result=success  since=2026-12-17 16:30
+    /usr/local/bin/cloudflared --no-autoupdate --config /home/bom/.cloudflared/herdgate.yml tunnel run herdgate 
+    WD !/home/bom
+herdview-tunnel.service              result=success  since=2026-12-17 16:30
+    /usr/local/bin/cloudflared --no-autoupdate --config /home/bom/.cloudflared/herdview-operator.yml tunnel run herdview-operator 
+    WD !/home/bom
+herdgate-gate-backup.service         result=success  since=
+    node scripts/gate-backup.mjs 
+    WD /home/bom/source/herdgate
+herdgate-gate-push.service           result=success  since=
+    node /home/bom/source/herdgate/scripts/gate-push.mjs auto 
+    WD /home/bom/source/herdgate
+live checkout: gate-data-plane@3f44605e
+pinned host release: dist-0.15.3 v0.14.1 v0.15.0 v0.15.2-hotfix-d3f805a9 v0.15.3 v0.16.6 v0.21.0 
+gate listens: 127.0.0.1:8833 127.0.0.1:2299 
+herdgate/herdview units+timers: 16 | cloudflared processes: 6
