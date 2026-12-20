@@ -17,6 +17,28 @@ export const MAX_FRAME_BYTES = 256 * 1024;
 /** A socket that has not sent a valid `hello` by then is closed (4001). */
 export const HELLO_TIMEOUT_MS = 10_000;
 
+/**
+ * How long a sink (a device, agent or bridge WebSocket, a local TCP socket) may make no progress
+ * while the gate holds bytes for it, before the gate closes **that one** channel or tunnel with
+ * 1013 `stalled`. Overridable with `HERDGATE_STALL_MS` (tests use seconds). Before gate-data-plane
+ * #04 the gate terminated a socket for buffering over a mark — a phone crossing a dead spot lost
+ * its session with no reason; now it is paused, and only a sink that stays silent for this long is
+ * closed, with the reason on the wire and in the log (docs/specs/2026-12-20-gate-data-plane, D2).
+ */
+export const STALL_MS = 30_000;
+/** A send that would push a socket's buffer past this waits instead (the source is paused). */
+export const SEND_PAUSE_BYTES = 1024 * 1024;
+/** … and goes out again once the buffer is under this. */
+export const SEND_RESUME_BYTES = 256 * 1024;
+/** The most one socket's held sends may add up to; past it the socket is closed `stalled` at once. */
+export const HELD_MAX_BYTES = 4 * 1024 * 1024;
+
+/** `HERDGATE_STALL_MS` as a positive integer, else the default. Read once, at start. */
+export function stallMsFromEnv(env: NodeJS.ProcessEnv = process.env): number {
+  const n = Number(env.HERDGATE_STALL_MS);
+  return Number.isSafeInteger(n) && n > 0 ? n : STALL_MS;
+}
+
 /** Message-rate ceiling per socket: sustained msgs/s and burst capacity. */
 export const RATE_MSG_PER_S = 60;
 export const RATE_BURST = 120;

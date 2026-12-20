@@ -71,3 +71,51 @@ for (const road of roads) {
     await run(road, { afterMs: 150, forMs: PAUSE_MS });
   });
 }
+
+/** The publisher is still connected: a fresh device hello lists the room's agent as online. */
+async function agentOnline(t: Tunnel): Promise<boolean> {
+  const WebSocket = (await import("ws")).default;
+  const ws = new WebSocket(t.base.replace("http", "ws") + "/v1/device/ws");
+  await new Promise<void>((res, rej) => { ws.once("open", () => res()); ws.once("error", rej); });
+  try {
+    return await new Promise<boolean>((res, rej) => {
+      const timer = setTimeout(() => rej(new Error("no hello")), 5_000);
+      ws.on("message", (d) => {
+        const m = JSON.parse(String(d));
+        if (m.t !== "hello") return;
+        clearTimeout(timer);
+        res(Array.isArray(m.agents) && m.agents.some((a: { online?: boolean }) => a.online === true));
+      });
+      ws.send(encode({ t: "hello", device: t.dev.id, deviceSecret: t.dev.secret, name: "probe" }));
+    });
+  } finally {
+    ws.close();
+  }
+}
+
+for (const road of roads) {
+  test(`${road} road, a reader gone for 10 s: the stream waits and arrives whole after the pause`, async () => {
+    await run(road, { afterMs: 150, forMs: 10_000 });
+  });
+
+  test(`${road} road, a reader that never comes back: the channel is closed "stalled" within the deadline, the publisher stays up`, async () => {
+    const lines: string[] = [];
+    const stallMs = 3_000;
+    const t = await startTunnel({ cloud: { stallMs }, log: (l) => lines.push(l) });
+    const edge = road === "edge" ? await startTcpEdge({ gate: t.base, host: "127.0.0.1", port: 0, stallMs, log: (l) => lines.push(l) }) : null;
+    const port = edge ? edge.port : t.sshPort;
+    try {
+      // The reader stops at 150 ms and only looks again well after the deadline: what the gate did
+      // it did on its own (the log says so), and what the reader then finds is a closed stream, not a
+      // silent half of the burst.
+      const result = await readBurst(port, t.dev.id, t.dev.secret, { afterMs: 150, forMs: stallMs + 4_000 });
+      assert.ok(lines.some((l) => /stalled|no progress/.test(l)), `the reason is on the log: ${lines.filter((l) => /stall|progress/.test(l)).join(" | ")}`);
+      assert.ok(result.bytes < TOTAL, `the stream was cut, not delivered (${result.bytes} of ${TOTAL} bytes)`);
+      assert.ok(!result.error || /ended by peer|ECONNRESET/.test(result.error), `no odd error: ${result.error}`);
+      assert.ok(await agentOnline(t), "the publisher's socket is still up — only the one channel was closed");
+    } finally {
+      await edge?.close();
+      await t.close();
+    }
+  });
+}

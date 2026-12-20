@@ -60,7 +60,14 @@ const toBuf = (data) => {
   return Buffer.from(String(data), "utf8");
 };
 
-/** stdin/stdout ↔ the gate's SSH-over-WebSocket leg. */
+/** stdin/stdout ↔ the gate's SSH-over-WebSocket leg.
+ *  Both directions are bounded (gate-data-plane #04): ssh's stdin is paused while the gate has more
+ *  than PAUSE_BYTES of ours waiting, and resumed under RESUME_BYTES; ssh's stdout is watched — a
+ *  stdout that stays over QUEUE_MAX_BYTES for HERDGATE_STALL_MS (30 s) ends the tunnel. Node's global
+ *  WebSocket cannot be paused, so the gate→ssh direction is bounded by watching, not by pausing. */
+const PAUSE_BYTES = 512 * 1024;
+const RESUME_BYTES = 256 * 1024;
+const QUEUE_MAX_BYTES = 1024 * 1024;
 function tunnel() {
   let ws;
   try {
@@ -69,8 +76,37 @@ function tunnel() {
   } catch (e) {
     die(`cannot build ${wsUrl}: ${e?.message ?? e}`);
   }
+  let paused = false;
+  const gatePoll = setInterval(() => {
+    if (!paused) return;
+    if (ws.readyState !== WebSocket.OPEN) return clearInterval(gatePoll);
+    if (ws.bufferedAmount < RESUME_BYTES) {
+      paused = false;
+      process.stdin.resume();
+    }
+  }, 100);
+  const stallMs = Number(process.env.HERDGATE_STALL_MS) > 0 ? Number(process.env.HERDGATE_STALL_MS) : 30_000;
+  let lastHeld = 0;
+  let silentSince = Date.now();
+  setInterval(() => {
+    const held = process.stdout.writableLength;
+    if (held < lastHeld - 1024 || held <= RESUME_BYTES) {
+      lastHeld = held;
+      silentSince = Date.now();
+      return;
+    }
+    if (held > QUEUE_MAX_BYTES && Date.now() - silentSince >= stallMs) {
+      console.error(`herdgate-via: ssh is not reading its stdout (held ${(held / 1048576).toFixed(1)} MiB for ${Math.round(stallMs / 1000)} s) — closing the tunnel`);
+      process.exit(3);
+    }
+  }, 1000);
   const pump = () => process.stdin.on("data", (d) => {
-    if (ws.readyState === WebSocket.OPEN) ws.send(d);
+    if (ws.readyState !== WebSocket.OPEN) return;
+    ws.send(d);
+    if (!paused && ws.bufferedAmount > PAUSE_BYTES) {
+      paused = true;
+      process.stdin.pause();
+    }
   });
   ws.onopen = () => pump();
   ws.onmessage = (ev) => process.stdout.write(toBuf(ev.data));

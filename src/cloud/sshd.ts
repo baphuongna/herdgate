@@ -17,6 +17,7 @@
  */
 
 import { createHash, createPublicKey, verify as cryptoVerify, type KeyObject } from "node:crypto";
+import { STALL_MS } from "../protocol/index.ts";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer as tcpServer, type Socket } from "node:net";
 import { dirname } from "node:path";
@@ -42,6 +43,12 @@ const MAX_CHANNELS_PER_DEVICE = 3;
  * A host that predates or ignores it keeps the stream coming — this cap turns that into a
  * closed channel (exit 111, "too slow") rather than a gate growing with every image.
  */
+/** How much of one channel's data the gate holds for a device that stopped reading before it closes
+ *  that channel. It cannot sit under the host's burst budget (`RATE_SSH_BURST_BYTES`, 64 MiB): the
+ *  host may lawfully put a whole burst on the wire before `ssh.flow paused` reaches it, and a paused
+ *  device leaves all of it in this channel's write queue. Measured 2026-12-20: with a 4 MiB limit a
+ *  12 MiB stream through a 2 s pause was cut at 6.06 MiB on both roads. The deadline for a device
+ *  that never comes back is `stallMs` (gate-data-plane #04), not this number. */
 export const SSH_FLOW_BACKLOG_LIMIT = 64 * 1024 * 1024;
 const AUTH_STRIKES = 5;
 const AUTH_BLOCK_MS = 60_000;
@@ -126,6 +133,9 @@ export interface SshConfig {
   authTimeoutMs?: number;
   /** Test seam: the host key generator. Default: ssh2's ed25519 pair. */
   mintKey?: () => { private: string; public: string };
+  /** How long a held channel — the device stopped reading, the host is holding — may make no progress
+   *  before that one channel is closed with the reason (gate-data-plane #04). Default 30 s. */
+  stallMs?: number;
 }
 
 export interface SshDeps {
@@ -165,6 +175,8 @@ export interface SshHandle {
   close(): Promise<void>;
   /** Gateway calls this when a HOST sends an `ssh.*` frame to a device. */
   onHostFrame(deviceId: string, payload: Record<string, unknown>): boolean;
+  /** The device an injected transport authenticated as (null before auth or for a stranger). */
+  deviceOf(socket: Duplex): string | null;
 }
 
 interface ChannelStream {
@@ -183,6 +195,8 @@ interface Channel {
   stream: ChannelStream | null;
   /** The phone keeps sending after we asked the host to stop; drop until CLOSE arrives. */
   closing: boolean;
+  /** The no-progress watch while the device is holding this channel (see `holdChannel`). */
+  stallTimer?: NodeJS.Timeout;
   /** The gate asked the host to hold this channel (`ssh.flow paused`): the device's window is shut. */
   flowPaused?: boolean;
 }
@@ -311,6 +325,8 @@ export async function startSshd(deps: SshDeps): Promise<SshHandle | null> {
     const owned = new Map<string, Channel>();
     const closeChannel = (channel: Channel) => {
       const { deviceId, ch } = channel;
+      if (channel.stallTimer) clearInterval(channel.stallTimer);
+      channel.stallTimer = undefined;
       owned.delete(ch);
       if (!channels.delete(channelKey(deviceId, ch))) return;
       toHost(deviceId, { op: "ssh.close", ch });
@@ -373,6 +389,8 @@ export async function startSshd(deps: SshDeps): Promise<SshHandle | null> {
           stream.on?.("drain", () => {
             if (!channel.flowPaused) return;
             channel.flowPaused = false;
+            if (channel.stallTimer) clearInterval(channel.stallTimer);
+            channel.stallTimer = undefined;
             toHost(dvc.id, { op: "ssh.flow", ch, paused: false });
           });
         });
@@ -412,7 +430,37 @@ export async function startSshd(deps: SshDeps): Promise<SshHandle | null> {
     if (channel.flowPaused) return;
     channel.flowPaused = true;
     toHost(channel.deviceId, { op: "ssh.flow", ch: channel.ch, paused: true });
+    // … and watched: a device that makes no progress for `stallMs` (a phone that left) loses this one
+    // channel, with the reason, instead of holding the host's process forever (gate-data-plane #04).
+    const { deviceId, ch } = channel;
+    let last = channel.stream?.writableLength ?? 0;
+    let silentSince = Date.now();
+    if (channel.stallTimer) clearInterval(channel.stallTimer);
+    channel.stallTimer = setInterval(() => {
+      if (channel.closing || !channel.flowPaused) return clearInterval(channel.stallTimer);
+      const now = channel.stream?.writableLength ?? 0;
+      if (now < last - 1024 || now === 0) {
+        last = now;
+        silentSince = Date.now();
+        return;
+      }
+      if (Date.now() - silentSince < stallMs) return;
+      clearInterval(channel.stallTimer);
+      deps.log(`ssh: ${deviceId}/${ch} closed: no progress for ${Math.round(stallMs / 1000)} s (held ${(now / 1048576).toFixed(1)} MiB for the device)`);
+      channel.closing = true;
+      channels.delete(channelKey(deviceId, ch));
+      toHost(deviceId, { op: "ssh.close", ch });
+      try {
+        channel.stream?.write(Buffer.from("herdgate: closed: no progress for too long — your link stalled\r\n"));
+        channel.stream?.exit(111);
+        channel.stream?.end();
+      } catch {
+        /* already gone */
+      }
+    }, 1_000);
+    channel.stallTimer.unref?.();
   };
+  const stallMs = deps.config.stallMs ?? STALL_MS;
 
   const inject = (socket: Transport): void => {
     const ip = socket.remoteAddress ?? "?";
@@ -462,6 +510,10 @@ export async function startSshd(deps: SshDeps): Promise<SshHandle | null> {
       }
     },
     /** The HOST's ssh.* frames come back through the agent leg; write them into the phone's stream. */
+    deviceOf(socket) {
+      const peer = peers.get(socket as Transport);
+      return peer?.deviceId ?? null;
+    },
     onHostFrame(deviceId, payload) {
       const op = typeof payload.op === "string" ? payload.op : "";
       const ch = typeof payload.ch === "string" ? payload.ch : "";

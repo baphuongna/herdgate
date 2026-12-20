@@ -37,7 +37,20 @@ export interface BridgeOptions {
   /** Tell phones (via the device hello) to dial this address instead of the gate. */
   advertise?: { host: string; port: number } | null;
   log?: (line: string) => void;
+  /** How long a side may make no progress before its session is closed (gate-data-plane #04).
+   *  Default `HERDGATE_STALL_MS`, else 30 s. */
+  stallMs?: number;
 }
+
+// Held sinks (gate-data-plane #04). The bridge runs on Node's global WebSocket, which cannot be
+// paused, so each direction is bounded its own way: the local TCP socket is paused while the gate
+// has more than PAUSE_BYTES waiting and resumed under RESUME_BYTES; gate→TCP writes are watched,
+// and a TCP end that stays over QUEUE_MAX_BYTES for `stallMs` has its session closed. Before this
+// the bridge pumped both ways with no backpressure at all.
+const PAUSE_BYTES = 512 * 1024;
+const RESUME_BYTES = 256 * 1024;
+const QUEUE_MAX_BYTES = 1024 * 1024;
+const STALL_MS_DEFAULT = 30_000;
 
 export interface BridgeHandle {
   port: number;
@@ -61,6 +74,9 @@ export function startSshBridge(o: BridgeOptions): Promise<BridgeHandle> {
   let sidSeq = 0;
   const sessions = new Map<string, Socket>();
 
+  const envStall = Number(process.env.HERDGATE_STALL_MS);
+  const stallMs = o.stallMs ?? (Number.isSafeInteger(envStall) && envStall > 0 ? envStall : STALL_MS_DEFAULT);
+
   const server = tcpServer((sock) => {
     const sid = `bs_${++sidSeq}`;
     if (!ws || ws.readyState !== WebSocket.OPEN) {
@@ -69,8 +85,48 @@ export function startSshBridge(o: BridgeOptions): Promise<BridgeHandle> {
     }
     sessions.set(sid, sock);
     ws.send(enc({ t: "bridge.open", sid }));
+
+    // TCP → gate: pause the phone's socket while the gate has more than PAUSE_BYTES of ours.
+    let pausedForGate = false;
+    const gatePoll = setInterval(() => {
+      if (!pausedForGate) return;
+      if (!ws || ws.readyState !== WebSocket.OPEN) return clearInterval(gatePoll);
+      if (ws.bufferedAmount < RESUME_BYTES) {
+        pausedForGate = false;
+        sock.resume();
+      }
+    }, 100);
+    gatePoll.unref?.();
+
+    // Gate → TCP: a phone that stops reading is watched, not guessed at; past QUEUE_MAX_BYTES for
+    // `stallMs` its session is closed with the reason.
+    let lastHeld = 0;
+    let silentSince = Date.now();
+    const stallPoll = setInterval(() => {
+      if (sock.destroyed) return clearInterval(stallPoll);
+      if (sock.writableLength < lastHeld - 1024 || sock.writableLength <= RESUME_BYTES) {
+        lastHeld = sock.writableLength;
+        silentSince = Date.now();
+        return;
+      }
+      if (sock.writableLength > QUEUE_MAX_BYTES && Date.now() - silentSince >= stallMs) {
+        log(`bridge: ${sid} closed: the phone made no progress for ${Math.round(stallMs / 1000)} s (held ${(sock.writableLength / 1048576).toFixed(1)} MiB for it)`);
+        clearInterval(stallPoll);
+        sessions.delete(sid);
+        if (ws?.readyState === WebSocket.OPEN) ws.send(enc({ t: "bridge.close", sid }));
+        sock.destroy();
+      }
+    }, 1_000);
+    stallPoll.unref?.();
+    sock.once("close", () => { clearInterval(gatePoll); clearInterval(stallPoll); });
+
     sock.on("data", (d: Buffer) => {
-      if (ws?.readyState === WebSocket.OPEN) ws.send(enc({ t: "bridge.data", sid, b64: d.toString("base64") }));
+      if (ws?.readyState !== WebSocket.OPEN) return;
+      ws.send(enc({ t: "bridge.data", sid, b64: d.toString("base64") }));
+      if (!pausedForGate && ws.bufferedAmount > PAUSE_BYTES) {
+        pausedForGate = true;
+        sock.pause();
+      }
     });
     const bye = (): void => {
       if (sessions.delete(sid) && ws?.readyState === WebSocket.OPEN) ws.send(enc({ t: "bridge.close", sid }));

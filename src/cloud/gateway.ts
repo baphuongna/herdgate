@@ -30,6 +30,7 @@ import { WebSocket, WebSocketServer } from "ws";
 import {
   decode,
   encode,
+  HELD_MAX_BYTES,
   HELLO_TIMEOUT_MS,
   isScope,
   isSshFrame,
@@ -39,6 +40,8 @@ import {
   RATE_MSG_PER_S,
   type SshStreamLimits,
   SSH_STREAM_LIMITS,
+  SEND_PAUSE_BYTES,
+  stallMsFromEnv,
   type DeviceView,
   type Envelope,
   type Scope,
@@ -122,6 +125,14 @@ export interface CloudConfig {
   heartbeatMs?: number;
   /** How long a websocket may stay silent before its hello is due. Default HELLO_TIMEOUT_MS. */
   helloTimeoutMs?: number;
+  /** How long a sink may make no progress while the gate holds bytes for it before it is closed
+   *  1013 `stalled`. Default `HERDGATE_STALL_MS`, else STALL_MS (gate-data-plane #04). */
+  stallMs?: number;
+  /** Test seams for the held-sink marks (gate-data-plane #04): the buffer a socket may have waiting
+   *  before the gate holds its sends (default SEND_PAUSE_BYTES), and the most one socket's held sends
+   *  may add up to before it is closed `stalled` (default HELD_MAX_BYTES). */
+  sendPauseBytes?: number;
+  heldMaxBytes?: number;
   /** Device sign-in keys (G2, keys.ts): `false` is the emergency off switch — a hello by key is a
    *  bad hello, `key.*` answers `unsupported`, `/v1/auth/challenge` is 404 — while passwords and
    *  tokens carry on exactly as before. Default on. */
@@ -244,6 +255,8 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
     ` code=${code} reason="${String(reason).replace(/[^\x20-\x7e]/g, "?").slice(0, 64)}" after=${Math.max(0, Math.round((Date.now() - since) / 1000))}s`;
   const codes = new AgentCodes(Date.now, cfg.publicUrl ?? null, cfg.maxPendingCodes ?? 256);
   let sshd: SshHandle | null = null;
+  /** Every `/v1/ssh/ws` tunnel: its WebSocket and the virtual socket the sshd was given (held sinks pause them). */
+  const sshTunnelSockets = new Map<WebSocket, VirtualSshSocket>();
 
   const agentByRoom = new Map<string, AgentConn>(); // roomId → conn
   const deviceConns = new Set<DeviceConn>();
@@ -364,8 +377,9 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
       this.emit("tobytes", chunk);
       cb(null);
     }
+    /** The sshd wants more bytes: the tunnel's handler resumes the WebSocket (gate-data-plane #04). */
     _read(): void {
-      /* pushed from the bridge leg */
+      this.emit("want");
     }
   }
 
@@ -522,11 +536,101 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
   const MINTS_MAX = 4_096;
   const pruneMints = (): void => pruneBudget(mints, MINTS_MAX, MINT_WINDOW_MS);
 
+  // ---- held sinks (gate-data-plane #04) ----
+  // A socket whose buffer would pass SEND_PAUSE_BYTES gets no terminate. What it is owed waits here,
+  // in order; the sources feeding an agent socket are paused while it is held and resumed when its
+  // buffer is under SEND_RESUME_BYTES. A sink that makes no progress for `stallMs` — or one whose
+  // held sends pass HELD_MAX_BYTES — is closed 1013 `stalled`: that socket, never the publisher's
+  // because a phone stalled, and never a phone because the publisher did. Before this the gate
+  // terminated on the mark, and a 1 MiB mark sat under the SSH window it was holding for the device.
+  const stallMs = cfg.stallMs ?? stallMsFromEnv();
+  const pauseBytes = cfg.sendPauseBytes ?? SEND_PAUSE_BYTES;
+  const resumeBytes = Math.max(1, Math.floor(pauseBytes / 4));
+  const heldMaxBytes = cfg.heldMaxBytes ?? HELD_MAX_BYTES;
+  interface Held {
+    items: (string | Buffer)[];
+    bytes: number;
+    lastAmount: number;
+    silentSince: number;
+    timer: NodeJS.Timeout | null;
+    /** Sockets this hold paused (device and tunnel sockets of the room); resumed on release. */
+    paused: WebSocket[];
+  }
+  const held = new Map<WebSocket, Held>();
+  const sizeOf = (text: string | Buffer): number => (typeof text === "string" ? Buffer.byteLength(text) : text.length);
+  const sendNow = (ws: WebSocket, text: string | Buffer): void => {
+    try { ws.send(text); } catch { ws.terminate(); }
+  };
+  /** The device and tunnel sockets of an agent socket's room — what feeds it. */
+  const sourcesOfAgent = (ws: WebSocket): WebSocket[] => {
+    let roomId: string | null = null;
+    for (const c of agentByRoom.values()) if (c.ws === ws) roomId = c.room.id;
+    if (!roomId) return [];
+    const out: WebSocket[] = [];
+    for (const c of deviceConns) if (c.device?.roomId === roomId && c.ws.readyState === WebSocket.OPEN) out.push(c.ws);
+    for (const [tws, tsock] of sshTunnelSockets) {
+      const deviceId = sshd?.deviceOf(tsock);
+      if (deviceId && state.deviceById(deviceId)?.roomId === roomId && tws.readyState === WebSocket.OPEN) out.push(tws);
+    }
+    return out;
+  };
+  const releaseHeld = (ws: WebSocket, why: string): void => {
+    const h = held.get(ws);
+    if (!h) return;
+    held.delete(ws);
+    if (h.timer) clearTimeout(h.timer);
+    for (const p of h.paused) if (p.readyState === WebSocket.OPEN) p.resume();
+    if (h.items.length) log(`gate: a held socket released with ${h.items.length} send(s) undelivered (${why})`);
+  };
+  const closeStalled = (ws: WebSocket, why: string): void => {
+    log(`gate: socket closed 1013 stalled — ${why}`);
+    releaseHeld(ws, why);
+    if (ws.readyState === WebSocket.OPEN) ws.close(1013, "stalled");
+    else if (ws.readyState !== WebSocket.CLOSED) ws.terminate();
+  };
+  const flushHeld = (ws: WebSocket): void => {
+    const h = held.get(ws);
+    if (!h) return;
+    h.timer = null;
+    if (ws.readyState !== WebSocket.OPEN) return releaseHeld(ws, "socket closed");
+    // One frame bigger than the mark goes out alone rather than never (the mark is a buffer
+    // budget, not a frame cap — `maxPayload` is the cap).
+    while (h.items.length && (ws.bufferedAmount === 0 || ws.bufferedAmount + sizeOf(h.items[0]) <= pauseBytes)) {
+      const text = h.items.shift()!;
+      h.bytes -= sizeOf(text);
+      sendNow(ws, text);
+    }
+    if (ws.bufferedAmount <= resumeBytes) {
+      for (const p of h.paused) if (p.readyState === WebSocket.OPEN) p.resume();
+      h.paused = [];
+      if (!h.items.length) return releaseHeld(ws, "drained");
+    }
+    const now = Date.now();
+    if (ws.bufferedAmount < h.lastAmount - 1024) {
+      h.lastAmount = ws.bufferedAmount;
+      h.silentSince = now;
+    } else if (now - h.silentSince >= stallMs) {
+      return closeStalled(ws, `no progress for ${Math.round((now - h.silentSince) / 1000)} s (buffered ${(ws.bufferedAmount / 1048576).toFixed(1)} MiB, ${h.items.length} held)`);
+    }
+    h.timer = setTimeout(() => flushHeld(ws), 100);
+    h.timer.unref?.();
+  };
   const sendText = (ws: WebSocket, text: string | Buffer): void => {
     if (ws.readyState !== WebSocket.OPEN) return;
-    const size = typeof text === "string" ? Buffer.byteLength(text) : text.length;
-    if (ws.bufferedAmount + size > 1024 * 1024) return ws.terminate();
-    try { ws.send(text); } catch { ws.terminate(); }
+    const size = sizeOf(text);
+    if (!held.has(ws) && (ws.bufferedAmount === 0 || ws.bufferedAmount + size <= pauseBytes)) return sendNow(ws, text);
+    let h = held.get(ws);
+    if (!h) {
+      h = { items: [], bytes: 0, lastAmount: ws.bufferedAmount, silentSince: Date.now(), timer: null, paused: sourcesOfAgent(ws) };
+      for (const p of h.paused) p.pause();
+      held.set(ws, h);
+      ws.once("close", () => releaseHeld(ws, "socket closed"));
+      log(`gate: a socket is held — buffer over ${pauseBytes} B; ${h.paused.length} source(s) paused`);
+    }
+    h.items.push(text);
+    h.bytes += size;
+    if (h.bytes > heldMaxBytes) return closeStalled(ws, `held sends passed ${(heldMaxBytes / 1048576).toFixed(0)} MiB`);
+    if (!h.timer) flushHeld(ws);
   };
   const send = (ws: WebSocket, msg: Record<string, unknown>): void => sendText(ws, encode(msg));
   const fail = (ws: WebSocket, code: string, message: string): void => send(ws, { t: "error", code, message });
@@ -1015,18 +1119,23 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
     sshTunnels.set(key, n + 1);
     keepAlive(ws);
     const sock = new VirtualSshSocket(key);
+    sshTunnelSockets.set(ws, sock);
     let closed = false;
     const bye = (): void => {
       if (closed) return;
       closed = true;
+      sshTunnelSockets.delete(ws);
       const left = (sshTunnels.get(key) ?? 1) - 1;
       if (left > 0) sshTunnels.set(key, left);
       else sshTunnels.delete(key);
     };
+    // The device's bytes in: when the sshd has more than it has read (its window, its parse), the
+    // WebSocket is paused until the sshd asks for more — not terminated, as before #04.
     ws.on("message", (data, isBinary) => {
       if (!isBinary) return ws.close(1003, "binary only");
-      if (!sock.push(Buffer.from(data as Buffer))) ws.terminate();
+      if (!sock.push(Buffer.from(data as Buffer))) ws.pause();
     });
+    sock.on("want", () => { if (ws.readyState === WebSocket.OPEN) ws.resume(); });
     ws.on("close", () => {
       bye();
       sock.push(null); // EOF: the sshd hangs up cleanly
@@ -2169,7 +2278,7 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
       // The cloud resolves only once the leg is up or has failed, so callers see the truth.
       const sshPromise: Promise<SshHandle | null> = cfg.ssh
         ? startSshd({
-            config: cfg.ssh,
+            config: { ...cfg.ssh, stallMs: cfg.ssh.stallMs ?? stallMs },
             state,
             log,
             sendAsDevice: (deviceId, payload) => {
