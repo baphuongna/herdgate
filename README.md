@@ -304,7 +304,9 @@ For new Advisor, Committee and Handoff requests, use [Herdgate Agents](plugin/ag
 · `usage.rollup` · `diff.get` (hardened git: hooks off, env scrubbed, `~ ^` refs)
 · `sysmon.snapshot` (per-agent CPU/RAM from /proc, cutime-aware) · `ports.list` (listeners attributed
 by process ancestry; unattributed stay honest) · `attachment.upload/list` (magic-byte photos from
-the phone to the agent's own disk, 0700/0600, uuid names)
+the phone to the agent's own disk, 0700/0600, uuid names; the PWA sends a photo in 64 KiB blocks —
+`attachment.begin/chunk/commit`, spooled to disk, 2 sessions per device, 4 MiB each — because the gate
+caps one frame at 256 KiB)
 · `loop.status` (the dev-loop plugin's state.json + capped log tail, read-only; missing state answers `unknown` honestly) — plus the SSH/mobile leg below.
 
 ### Mobile transport

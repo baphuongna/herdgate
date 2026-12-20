@@ -17,6 +17,7 @@ import { gitRead, diffRepoDir } from "./git-safe.mjs";
 import { createSshBridge } from "./ssh.mjs";
 import { findBody, findReceipt, journalBase as receiptJournalBase, publicReceipt, watchReceipts } from "./pi-receipts.mjs";
 import { listAttachments, saveAttachment } from "./attachments.mjs";
+import { createUploads, UPLOAD_BLOCK_BYTES } from "./uploads.mjs";
 import { searchReceipts, sessionRoots as piSessionRoots, findSessionFile } from "./pi-receipt-search.mjs";
 import { usageRollup } from "./pi-usage.mjs";
 import { readAllSpawns } from "./pi-wake.mjs";
@@ -37,6 +38,12 @@ const SELF = fileURLToPath(import.meta.url);
 const MAX_DIFF_BYTES = 128 * 1024;
 const MAX_PANES = 200; // pane-carrying replies (term.list, fleet.detail) — a tab storm must not push the reply past the gate's 256KiB frame cap
 const MAX_ATTACHMENTS = 200; // attachment.list reply cap — attachments accumulate monthly; the newest 200 are a screen's worth
+/** Uploads in progress (gate-data-plane #03), made on the first attachment op that needs the state dir. */
+let uploads = null;
+const UPLOAD_ERRORS = {
+  bad_id: "invalid upload id (1–64 of A–Z a–z 0–9 _ -)", bad_name: "invalid name", empty: "size must be a positive integer",
+  too_large: "the file is over 4 MiB", too_many: "too many uploads at once — wait for one to finish", in_progress: "an upload with that id is already in progress",
+};
 const MAX_FILE_ENTRIES = 5000; // file.tree cap — the fuzzy finder ranks within this
 const MAX_FILE_BYTES = 128 * 1024; // file.read cap — same class as diffs, and well under the gate's 256KiB frame limit
 const MAX_REVIEW_FILES = 5000; // review.files entries cap (one screen's worth of scrolling)
@@ -1072,6 +1079,73 @@ async function publisherLoop() {
           }
           log(`worker: ${m.device} submitted ${jobId} (${prompt.length} chars${workspaceName ? `, ws ${workspaceName}` : ""})`);
           return void replyTo({ op: "worker.submitted", id: jobId, state: "queued", duplicate: false });
+        }
+        if (op === "attachment.begin" || op === "attachment.chunk" || op === "attachment.commit" || op === "attachment.abort") {
+          // gate-data-plane #03 — a photo in 64 KiB blocks (uploads.mjs): the gate caps a frame at
+          // 256 KiB, so a whole photo in one frame never crossed. The one-frame `attachment.upload`
+          // below stays for small files and old PWAs.
+          if (!D.stateDir) {
+            return void replyTo({ op: "error", code: "attachment", message: "no plugin state dir — attachments unavailable" });
+          }
+          if (!uploads) {
+            uploads = createUploads({ base: D.stateDir });
+            uploads.cleanLeftovers();
+            setInterval(() => uploads?.sweep(), 60_000).unref();
+          }
+          const uploadId = typeof payload.id === "string" ? payload.id : "";
+          if (op === "attachment.begin") {
+            try {
+              const started = uploads.begin(m.device, { id: uploadId, name: payload.name, size: payload.size });
+              log(`attachment: ${m.device} begin ${uploadId} "${started.name}" (${started.size}B)`);
+              return void replyTo({ op: "attachment.begun", id: uploadId, blockSize: UPLOAD_BLOCK_BYTES });
+            } catch (e) {
+              const why = e instanceof Error ? e.message : String(e);
+              log(`attachment: ${m.device} begin ${uploadId} refused: ${why}`);
+              return void replyTo({ op: "error", code: "attachment", id: uploadId, message: `attachment.begin refused: ${UPLOAD_ERRORS[why] ?? why}` });
+            }
+          }
+          const session = uploads.get(m.device, uploadId);
+          if (!session) {
+            return void replyTo({ op: "error", code: "attachment", id: uploadId, message: "no such upload — it expired, was aborted, or was never begun" });
+          }
+          if (op === "attachment.chunk") {
+            const dataBase64 = typeof payload.dataBase64 === "string" ? payload.dataBase64 : "";
+            if (!dataBase64 || !/^[A-Za-z0-9+/]+={0,2}$/.test(dataBase64) || dataBase64.length % 4 !== 0) {
+              uploads.abort(session);
+              log(`attachment: ${m.device} ${uploadId} aborted: bad base64`);
+              return void replyTo({ op: "error", code: "attachment", id: uploadId, message: "attachment.chunk data is not valid base64" });
+            }
+            const bytes = Buffer.from(dataBase64, "base64");
+            if (bytes.length > UPLOAD_BLOCK_BYTES) {
+              uploads.abort(session);
+              log(`attachment: ${m.device} ${uploadId} aborted: chunk of ${bytes.length}B over ${UPLOAD_BLOCK_BYTES}B`);
+              return void replyTo({ op: "error", code: "attachment", id: uploadId, message: `attachment.chunk is over one block (${UPLOAD_BLOCK_BYTES} bytes)` });
+            }
+            try {
+              if (uploads.append(session, payload.seq, bytes)) replyTo({ op: "attachment.progress", id: uploadId, received: session.received });
+            } catch (e) {
+              const why = e instanceof Error ? e.message : String(e);
+              uploads.abort(session);
+              log(`attachment: ${m.device} ${uploadId} aborted: ${why} at seq ${String(payload.seq)}`);
+              return void replyTo({ op: "error", code: "attachment", id: uploadId, message: `attachment.chunk refused: ${why === "bad_seq" ? "chunks arrived out of order" : why}` });
+            }
+            return;
+          }
+          if (op === "attachment.abort") {
+            uploads.abort(session);
+            log(`attachment: ${m.device} ${uploadId} aborted by the device after ${session.received}B`);
+            return;
+          }
+          try {
+            const saved = uploads.commit(session);
+            log(`attachment: ${m.device} uploaded "${session.name}" (${session.size}B, ${Math.ceil(session.size / UPLOAD_BLOCK_BYTES)} blocks) -> ${saved.id}`);
+            return void replyTo({ op: "attachment.uploaded", id: uploadId, path: saved.path,
+              hint: `Please open and inspect this image: ${saved.path}` });
+          } catch (e) {
+            const why = e instanceof Error ? e.message : String(e);
+            log(`attachment: ${m.device} ${uploadId} commit refused: ${why}`);
+            return void replyTo({ op: "error", code: "attachment", id: uploadId, message: `attachment.commit failed: ${why}` });
+          }
         }
         if (op === "attachment.upload" || op === "attachment.list") {
           // Wave C3 — photo/file attachments from the PWA composer (the herdcats

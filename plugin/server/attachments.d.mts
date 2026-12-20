@@ -19,3 +19,7 @@ export interface GcReport {
 }
 /** The attachments older than `days`, counted; deleted only when `apply` is set. */
 export declare function gcAttachments(base: string, options?: { days?: number; apply?: boolean; now?: number }): GcReport;
+/** base/<parts…> made one 0700 level at a time; a level that is a symlink is refused. */
+export declare function ensureLevels(base: string, parts: string[]): string;
+/** Stores a file whose type was sniffed, written by `write(fd)` in whatever blocks it likes. */
+export declare function storeAttachment(base: string, file: { name: string; type: "png" | "jpg" | "gif" | "webp"; size: number; write: (fd: number) => void }): { id: string; path: string };

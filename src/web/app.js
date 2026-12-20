@@ -141,6 +141,8 @@ function clearStream(roomId) {
 }
 
 const state = {
+  /** The upload in progress ({ id, failed, size }) or null — attachment.progress / refusals route by it. */
+  attach: null,
   token: localStorage.getItem(TOKEN_KEY) ?? "",
   cloud: localStorage.getItem(CLOUD_KEY) ?? "",
   deviceId: localStorage.getItem(DEVICE_KEY) ?? "",
@@ -1740,10 +1742,12 @@ function renderWorkerBox(box) {
   const submit = document.createElement("button");
   submit.type = "submit";
   submit.textContent = "Submit job";
-  // 📎 — attach a photo from the phone: capped 4MB client-side, read as base64,
-  // uploaded to the AGENT MACHINE (attachment.upload), and the returned hint
-  // ("Please open and inspect this image: <path>") lands in the prompt box so
-  // the user sees — and sends — exactly the instruction the agent will act on.
+  // 📎 — attach a photo from the phone: capped 4MB client-side, uploaded to the
+  // AGENT MACHINE in 64 KiB blocks (attachment.begin / chunk / commit — the gate
+  // caps one frame at 256 KiB, so a whole photo in one frame never crossed;
+  // docs/specs/2026-12-20-gate-data-plane), and the returned hint
+  // ("Please open and inspect this image: <path>") lands in the prompt box so the user
+  // sees — and sends — exactly the instruction the agent will act on.
   const attach = document.createElement("button");
   attach.type = "button";
   attach.className = "attach";
@@ -1762,28 +1766,7 @@ function renderWorkerBox(box) {
       toast("Ảnh quá lớn — tối đa 4MB");
       return;
     }
-    const reader = new FileReader();
-    reader.onerror = () => toast("Không đọc được ảnh đã chọn");
-    reader.onload = () => {
-      const url = String(reader.result ?? "");
-      const comma = url.indexOf(",");
-      const dataBase64 = comma >= 0 ? url.slice(comma + 1) : "";
-      if (!dataBase64) {
-        toast("Không đọc được ảnh đã chọn");
-        return;
-      }
-      void (async () => {
-        const reply = await opFetch("attachment.upload", "attachment.uploaded",
-          { name: picked.name || "photo", dataBase64 },
-          { key: `attach:${picked.name}:${picked.size}:${picked.lastModified}`, fresh: true, errCodes: ATTACH_ERROR_CODES });
-        if (!reply || reply.op !== "attachment.uploaded" || typeof reply.hint !== "string") {
-          toast((reply && reply.message) || "Không tải được ảnh lên máy agent");
-          return; // nothing is inserted into the prompt
-        }
-        prompt.value = prompt.value ? `${prompt.value.replace(/\s+$/, "")}\n${reply.hint}` : reply.hint;
-      })();
-    };
-    reader.readAsDataURL(picked);
+    void uploadAttachment(picked);
   });
   const formError = document.createElement("p");
   formError.className = "error small";
@@ -3260,6 +3243,72 @@ async function sendPayload(message) {
   if (!pinnedHost() && !ch?.ready()) send({ t: "frame", payload: message });
 }
 
+/** One block of an upload: 64 KiB raw → ~87 KB base64, a ~90 KB frame, well under the gate's 256 KiB. */
+const ATTACH_BLOCK = 64 * 1024;
+/** Blocks per second: the device socket's bucket is 60 messages a second, 120 burst. */
+const ATTACH_BLOCKS_PER_S = 40;
+
+/** The base64 of a slice of a file, read the way the composer always read it (FileReader). */
+function readSliceBase64(file, start, end) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("read"));
+    reader.onload = () => {
+      const url = String(reader.result ?? "");
+      const comma = url.indexOf(",");
+      const dataBase64 = comma >= 0 ? url.slice(comma + 1) : "";
+      if (!dataBase64) reject(new Error("read"));
+      else resolve(dataBase64);
+    };
+    reader.readAsDataURL(file.slice(start, end));
+  });
+}
+
+/**
+ * Upload a photo in blocks: begin → chunk* → commit. The host answers `attachment.uploaded` with the
+ * hint; every refusal is an `error { code: "attachment", id }` that `applyPayload` hands to
+ * `state.attach.failed`. Nothing is inserted into the prompt unless the host stored the file.
+ */
+async function uploadAttachment(file) {
+  const name = file.name || "photo";
+  const id = `u_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+  const key = `attach:${id}`;
+  state.attach = { id, failed: null, size: file.size };
+  try {
+    const begun = await opFetch("attachment.begin", "attachment.begun", { id, name, size: file.size },
+      { key, fresh: true, errCodes: ATTACH_ERROR_CODES });
+    if (!begun || begun.op !== "attachment.begun") {
+      toast((begun && begun.message) || "Không bắt đầu được lượt tải ảnh lên máy agent");
+      return;
+    }
+    const total = Math.ceil(file.size / ATTACH_BLOCK);
+    for (let seq = 0; seq < total; seq++) {
+      if (state.attach?.failed) {
+        toast(state.attach.failed);
+        sendPayload({ op: "attachment.abort", id });
+        return;
+      }
+      if (!transportOpen()) {
+        toast("Mất kết nối tới máy — ảnh chưa tải xong");
+        return;
+      }
+      const dataBase64 = await readSliceBase64(file, seq * ATTACH_BLOCK, (seq + 1) * ATTACH_BLOCK);
+      await sendPayload({ op: "attachment.chunk", id, seq, dataBase64 });
+      if (seq % ATTACH_BLOCKS_PER_S === ATTACH_BLOCKS_PER_S - 1 && seq < total - 1) await new Promise((r) => setTimeout(r, 1000));
+    }
+    const reply = await opFetch("attachment.commit", "attachment.uploaded", { id }, { key, fresh: true, errCodes: ATTACH_ERROR_CODES });
+    if (!reply || reply.op !== "attachment.uploaded" || typeof reply.hint !== "string") {
+      toast((reply && reply.message) || state.attach?.failed || "Không tải được ảnh lên máy agent");
+      return; // nothing is inserted into the prompt
+    }
+    prompt.value = prompt.value ? `${prompt.value.replace(/\s+$/, "")}\n${reply.hint}` : reply.hint;
+  } catch {
+    toast("Không đọc được ảnh đã chọn");
+  } finally {
+    if (state.attach?.id === id) state.attach = null;
+  }
+}
+
 function askView() {
   return sendPayload({ op: "view" });
 }
@@ -3433,6 +3482,14 @@ function applyPayload(payload) {
     state.worker.error = payload.message ?? payload.code ?? "the host refused";
     state.worker.health = null;
     state.roomUi?.updateWorker?.(true);
+    return;
+  } else if (payload && typeof payload === "object" && payload.op === "attachment.progress" && state.attach?.id === payload.id) {
+    toast(`Đang tải ảnh… ${Math.round(((Number(payload.received) || 0) / Math.max(1, state.attach.size || 0)) * 100)}%`);
+    return;
+  } else if (payload && typeof payload === "object" && payload.op === "error" && payload.code === "attachment" && state.attach) {
+    // An upload in progress was refused mid-way: the loop in uploadAttachment stops and says so; the
+    // view stays.
+    state.attach.failed = payload.message ?? "attachment refused";
     return;
   } else if (payload && typeof payload === "object" && payload.op === "error") {
     // The host refused or could not answer: an op we may not use, or its Herdr is down.
