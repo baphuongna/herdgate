@@ -61,9 +61,10 @@ argument ("the type system validates the wire") bought in TypeScript for an afte
 
 ## D5 — `hc` argv is an allowlist per scope
 
-**What.** `plugin/server/ssh.mjs` gets one table, re-exported by `src/host/ssh.ts` (which already imports from it):
-`read` → `connect` only (its JSON-RPC filtered by `READ_METHODS`, as today); `act` → `connect`, `run`, `exec`,
-`send`, `kill`, `file`. Any other verb — `server`, `update`, `machine`, `plugin`, `config`, `rm`, `put`… — is
+**What.** `plugin/server/ssh.mjs` gets one table (`HC_ARGV`), re-exported by `src/host/ssh.ts` (which already imports from
+it): `read` → `connect` (its JSON-RPC filtered by `READ_METHODS`, as today) plus the probes herdr-core's
+`machine add` sends through the tunnel — `--version`, `-V`, `server status`; `act` → the same plus `run`, `exec`,
+`send`, `kill`, `file`. Any other verb — `server stop`, `update`, `machine add`, `rm`, `put`, `attach`… — is
 `ssh.denied`, whatever the scope. The owner widens `act` by adding a verb to the table, never by removing the check.
 
 **Why.** A `read` device today runs `hc exec -- sh -c …` on the host. The list is the smallest that keeps `act`

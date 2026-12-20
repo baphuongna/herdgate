@@ -33,6 +33,26 @@ export const READ_METHODS = new Set([
   "machine.list",
 ]);
 
+/**
+ * What a remote device may run as `hc <verb>`, by scope (gate-data-plane D5). `read` gets the
+ * attach transport (`connect`; its flags are the transport's) and the probes herdr-core's
+ * `machine add` sends (`--version`, `-V`, `server status`); `act` adds the verbs that do things.
+ * Anything else — `server stop`, `update`, `machine add`, `rm`, `put`, `kill` for `read`… — is
+ * `ssh.denied`, whatever the scope. Until 2026-12-20 the plugin ran any `hc` argv a paired `read`
+ * phone asked for, `hc exec -- sh -c …` included.
+ */
+export const HC_ARGV = Object.freeze({
+  read: Object.freeze(["connect", "--version", "-V", "server status"]),
+  act: Object.freeze(["connect", "--version", "-V", "server status", "run", "exec", "send", "kill", "file"]),
+});
+
+/** The verb of an `hc …` argv as the allowlist names it: `hc` alone is `""`; `server` keeps its sub-verb. */
+export function hcVerb(parts) {
+  if (!parts[1]) return "";
+  if (parts[1] === "server") return parts[2] ? `server ${parts[2]}` : "server";
+  return parts[1];
+}
+
 const FLUSH_MS = 20;
 const FLUSH_BYTES = 64 * 1024;
 const MAX_MALFORMED = 50;
@@ -470,6 +490,12 @@ export function createSshBridge({ send, scopeOf, log = () => {}, resolve = resol
           }
         }
         if (tuiOnly || parts.length === 0 || parts[0] !== "hc") {
+          send(device, { op: "ssh.denied", ch, reason: scope === "read" ? "this command is not available to read devices" : "not a supported Herdr or herdr-core command" });
+          return true;
+        }
+        const verb = hcVerb(parts);
+        if (!HC_ARGV[scope].includes(verb)) {
+          log(`ssh: ${device}/${ch} denied: hc ${verb || "(no verb)"} (${scope})`);
           send(device, { op: "ssh.denied", ch, reason: scope === "read" ? "this command is not available to read devices" : "not a supported Herdr or herdr-core command" });
           return true;
         }

@@ -41,6 +41,10 @@ export interface SshBridge {
 export const LEGACY_SSH_LIMITS: Readonly<SshStreamLimitsInput>;
 export function sshStreamLimits(value: unknown): SshStreamLimitsInput | null;
 export const READ_METHODS: Set<string>;
+/** What a remote device may run as `hc <verb>`, by scope (gate-data-plane D5). */
+export const HC_ARGV: Readonly<Record<"read" | "act", readonly string[]>>;
+/** The verb of an `hc …` argv as the allowlist names it; `""` for `hc` alone. */
+export function hcVerb(parts: string[]): string;
 export function translateBootstrap(cmd: string): string | null;
 /** What a phone's `hc … connect` command means here (`["connect"]`); an older phone's adapter-script path maps by verb and is never spawned. */
 export function translateMobileCore(cmd: string): string[] | null;
