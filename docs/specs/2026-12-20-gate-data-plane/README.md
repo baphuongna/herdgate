@@ -1,0 +1,71 @@
+# Gate data plane — a photo crosses, a terminal fills, nothing is killed for being slow
+
+Asked for on 2026-12-20, the day after the Gate's security review: *"không truyền ảnh được"*, *"terminal hiển thị
+không đẩy đủ"*, then *"nếu lấy RustDesk làm core thì hiệu năng và bảo mật tốt hơn không"* and *"làm plan theo khuyến
+nghị"*. Every number below was measured on this machine that day (`01-measurements.md`); the harnesses that produced
+them lived outside the tree (`/tmp/hg-tunnel/`, `/tmp/hg-bench/`) — ticket 01 brings them in so the fixes have loops.
+
+Code goes to the branch `gate-data-plane`, merged on the owner's word. Ticket 02 is a hotfix candidate on its own.
+
+## What was found
+
+| | Measured 2026-12-20 [Đ] |
+|---|---|
+| A 300 KiB photo from the PWA | **never crosses.** The PWA sends the whole photo base64 in one text frame (`src/web/app.js:1744-1780`): 410 KB, over the gate's `MAX_FRAME_BYTES` 256 KiB (`src/protocol/envelope.ts:15` → `maxPayload`, `src/cloud/gateway.ts:689`) → the device socket is closed **1009**. The host allows 4 MiB (`plugin/server/attachments.mjs:23`), so anything over ~190 KiB raw is lost. Deterministic: `upload-frame` harness, red; the old attachment test is green because it bypasses the gate. |
+| The gate's data path, text JSON + base64 (`gateway.ts:966` shape), 180 KiB blocks | 0.61 Gbps, **event-loop block up to 18.4 ms per frame**, +33% bytes on the wire (i5-6300HQ, loopback, 512 MiB) |
+| Same path, 64 KiB blocks | 0.99 Gbps, block 9.2 ms |
+| Binary frames — what `ssh-tcp-edge.ts:66-74` already does | **1.39–1.44 Gbps, block 0.02 ms, 0% overhead** |
+| 12 MiB through the SSH leg with the reader paused 2 s, `SO_RCVBUF` 16 KiB | green, every byte in order — the SSH window + `ssh.flow` (`src/cloud/sshd.ts:376,414`) is sound; what is not sound is the policy around it |
+| Where the data plane kills or drops instead of waiting | `gateway.ts:528` terminate when `bufferedAmount + size > 1 MiB`; `gateway.ts:1028` terminate when the sshd socket's `push` returns false; `ssh-tcp-edge.ts:66` destroy over 512 KiB buffered; `src/cloud/sshd.ts:484` and `plugin/server/ssh.mjs:489` **silently drop** a `ssh.data` whose `b64` is over 400 000 characters; `ssh-bridge.ts:60-78` pumps with no backpressure at all |
+| A `read` device's `hc <verb>` | `ssh.granted` for `hc run id`, `hc exec -- sh -c …`, `hc send …`, `hc server stop` — `plugin/server/ssh.mjs:470-477` spawns any `hc` argv for both scopes; `READ_METHODS` (`:22-34`) filters only the JSON-RPC inside `hc connect`. **CRITICAL-1** of the review, and it is the control plane, not the data plane. |
+| Would a Rust relay exe fix any of this? | Throughput ceiling yes (~5–10×, estimated, not measured), the user's symptoms no (traffic is 1–5 Mbps against a 600–1000 Mbps path); security findings **none** — `02-rust-relay.md`. |
+
+## Decisions, one line each (the long form is `00-decisions.md`)
+
+1. The gate's 256 KiB frame cap stays; things that are bigger travel in blocks under it.
+2. A slow reader is paused and given a deadline; it is never terminated for buffering.
+3. Binary frames replace JSON + base64 on the hot paths, negotiated in `hello`, text kept as the fallback.
+4. Every inbound frame is checked against one table; an oversized `ssh.data` is answered and logged, never dropped.
+5. `hc` argv is an allowlist per scope; anything not on the list is `ssh.denied`.
+6. Rust only at the written thresholds, and then it **replaces** the pump — it is never a third implementation beside the Node fallback. No AGPL code.
+
+## The tickets
+
+- `01-the-harnesses-live-in-the-tree.md` — **ready-for-agent**: the two tunnel harnesses and the bench move from
+  `/tmp` into `test/`; the photo stays red as a `todo` until 03.
+- `02-a-read-device-runs-only-the-probes.md` — **ready-for-agent**, hotfix candidate: the `hc` argv allowlist per
+  scope. No wire change. Closes CRITICAL-1.
+- `03-a-photo-crosses-the-gate-in-blocks.md` — **ready-for-agent** (after 01): `attachment.begin / chunk / commit`,
+  48 KiB raw blocks, reassembled on the host by the code that saves today. Turns 01's red test green.
+- `04-a-slow-reader-is-paused-not-killed.md` — **ready-for-agent** (after 01): every kill point on the data plane
+  becomes pause + 30 s no-progress deadline, closed with a reason.
+- `05-bridge-frames-are-binary-like-the-tcp-edge.md` — **ready-for-agent** (after 01): the `herdgate-via` bridge
+  socket carries `bridge.data` as binary frames after a negotiated `hello`; text stays for old bridges.
+- `06-ssh-data-on-the-agent-leg-is-binary.md` — **ready-for-agent** (after 05): the publisher↔gate leg carries
+  `ssh.data` bytes in binary frames, negotiated in the agent `hello`; pacing and `ssh.flow` unchanged.
+- `07-every-frame-is-checked-against-one-table.md` — **ready-for-agent** (after 01): one shape table for every
+  inbound `t` and `payload.op`; the 400 000-character `ssh.data` becomes an answered, logged `ssh.error`.
+- `08-attachments-need-act-and-a-quota.md` — **needs-triage** (after 03): uploads are a write on the agent machine;
+  the owner decides whether `read` loses them (M-2 of the review).
+
+## Open questions — F2, "terminal hiển thị không đẩy đủ"
+
+Ranked hypotheses and where each is settled:
+
+| | Hypothesis | Settled by |
+|---|---|---|
+| H2a | A 180 KiB frame blocks the loop for 18 ms while another session's output waits | 05 + 06 (binary frames), measured by 01's bench |
+| H2b | `framed:true` is downgraded to line mode for `read` devices (`plugin/server/ssh.mjs:293-297`) | **not covered** — needs the client, scope and logs below |
+| H2c | The mobile adapter throws on a line over 1 MiB (`src/cloud/mobile-tui-stream.mjs:10,70-71`) | **not covered** — needs a case |
+| H2d | A `ssh.data` over 400 000 characters is dropped in silence | 07 |
+
+To settle H2b/H2c, the owner sends, for one failing session: which client (Herdr TUI through `hc machine add --via`,
+the native app, or the PWA), the device's scope (`read`/`act`), what "not enough" looked like (missing lines, a stale
+screen, a half-drawn TUI), and the publisher and gate log lines around it.
+
+## Not in this spec
+
+- The Rust relay — `02-rust-relay.md` holds the evaluation, the thresholds, the npm packaging model and the license
+  boundary. Nothing is built until a threshold is met.
+- Gate identity (B2–B4 of the review: Gate Key, sshd on the host, `e2e-required`, a scoped bridge token, per-IP caps
+  with `trustedProxy` on by default): a sibling spec, not written yet.
