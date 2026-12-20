@@ -13,9 +13,11 @@ import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
 import type { ChildProcess } from "node:child_process";
 import test from "node:test";
+import { sshDataBytes } from "../plugin/server/agent-binary.mjs";
 import { createSshBridge, LEGACY_SSH_LIMITS } from "../plugin/server/ssh.mjs";
 
-type Payload = Record<string, unknown> & { op: string; ch?: string; b64?: string; code?: number };
+/** A frame the bridge sends: an `ssh.data` carries its bytes raw (`bytes`, gate-data-plane #06). */
+type Payload = Record<string, unknown> & { op: string; ch?: string; b64?: string; bytes?: Buffer; code?: number };
 type Budget = { msgPerS: number; msgBurst: number; bytesPerS: number; burstBytes: number };
 
 /** A child whose stdout/stderr are plain streams the test writes to and inspects. */
@@ -55,7 +57,7 @@ function bridgeOver(procs: ChildProcess[], limits: Budget, pauseChars?: number) 
     },
   });
   const data = () => sent.filter((p) => p.op === "ssh.data");
-  const text = (ch: string) => data().filter((p) => p.ch === ch).map((p) => shape(Buffer.from(String(p.b64), "base64")));
+  const text = (ch: string) => data().filter((p) => p.ch === ch).map((p) => shape(sshDataBytes(p) as Buffer));
   return { bridge, sent, data, text, lanes: () => data().map((p) => p.ch) };
 }
 
@@ -136,6 +138,43 @@ test("pacer: past queuePauseChars the host stops reading its children, and reads
   assert.deepEqual(text("c"), Array.from({ length: 8 }, (_, i) => `${String.fromCharCode(65 + i)}×65536`), "everything left at the sustained rate, in order");
   assert.equal(proc.stdout.isPaused(), false, "and the child is read again");
   bridge.closeAll();
+});
+
+test("pacer: a channel the gate holds whose child exits — its final frames wait for the release, then leave; the channel retires", (t) => {
+  // Seen as a 1-in-3 hang of the edge road with a 10 s pause (2026-12-20): the child exited while the
+  // gate held the channel, the channel was deleted on exit, and the release that came found nothing —
+  // the device got every byte and a stream that never closed.
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  const proc = fakeProc();
+  const { bridge, sent, text } = bridgeOver([proc], { msgPerS: 100, msgBurst: 10, bytesPerS: 1e9, burstBytes: 1e9 });
+  bridge.handle("phone", { op: "ssh.open", ch: "c", cmd: "hc connect" });
+  proc.stdout.write(frame(0));
+  assert.deepEqual(text("c"), ["A×65536"]);
+  proc.stdout.write(Buffer.alloc(1000, 66)); // read before the hold arrived: in the channel's buffer, waiting for its flush
+  bridge.handle("phone", { op: "ssh.flow", ch: "c", paused: true });
+  proc.emit("close", 0); // the child is done; its last frame and `ssh.closed` are queued under the hold
+  pump(t, 2);
+  assert.deepEqual(sent.map((p) => p.op), ["ssh.granted", "ssh.data"], "nothing leaves while the gate holds");
+  bridge.handle("phone", { op: "ssh.flow", ch: "c", paused: false });
+  assert.deepEqual(text("c"), ["A×65536", "B×1000"], "the held frame leaves on the release");
+  assert.deepEqual(sent.map((p) => p.op), ["ssh.granted", "ssh.data", "ssh.data", "ssh.closed"], "and the close after it");
+  assert.equal(sent.at(-1)?.code, 0);
+  // A second release, or a device's ssh.close for the retired channel, is a no-op.
+  bridge.handle("phone", { op: "ssh.flow", ch: "c", paused: false });
+  bridge.handle("phone", { op: "ssh.close", ch: "c" });
+  assert.equal(sent.length, 4, "the grant, two frames, the close — a second release and the retired channel's ssh.close add nothing");
+  // The same with the device closing the channel under a hold: the frames are dropped, not stranded.
+  const proc2 = fakeProc();
+  const b2 = bridgeOver([proc2], { msgPerS: 100, msgBurst: 10, bytesPerS: 1e9, burstBytes: 1e9 });
+  b2.bridge.handle("phone", { op: "ssh.open", ch: "c2", cmd: "hc connect" });
+  b2.bridge.handle("phone", { op: "ssh.flow", ch: "c2", paused: true });
+  proc2.stdout.write(Buffer.alloc(1000, 68));
+  proc2.emit("close", 0); // queued under the hold, child gone
+  b2.bridge.handle("phone", { op: "ssh.close", ch: "c2" });
+  pump(t, 2);
+  assert.equal(b2.sent.filter((p) => p.ch === "c2" && p.op === "ssh.data").length, 0, "nothing was sent while held");
+  b2.bridge.handle("phone", { op: "ssh.flow", ch: "c2", paused: false });
+  assert.deepEqual(b2.sent.filter((p) => p.ch === "c2").map((p) => p.op), ["ssh.granted"], "only the grant: the closed channel's frames were dropped, not sent later");
 });
 
 test("pacer: a dropped device's queued frames never leave; other devices' still do", (t) => {

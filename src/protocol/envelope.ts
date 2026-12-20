@@ -43,12 +43,15 @@ export const HELD_MAX_BYTES = 4 * 1024 * 1024;
  */
 export type SocketKind = "agent" | "bridge" | "device";
 export interface FieldShape {
-  type: "string" | "number" | "boolean" | "object" | "array";
+  /** `bytes`: a Buffer/Uint8Array of at most `maxBytes` (a decoded binary frame's payload — never JSON). */
+  type: "string" | "number" | "boolean" | "object" | "array" | "bytes";
   optional?: boolean;
   /** Longest string accepted (UTF-16 units, as `String.prototype.length`). */
   maxLen?: number;
   /** Shortest string accepted (an id is never empty). */
   minLen?: number;
+  /** Longest `bytes` accepted. */
+  maxBytes?: number;
 }
 export interface FrameShape {
   fields: Record<string, FieldShape>;
@@ -56,6 +59,9 @@ export interface FrameShape {
 
 /** Caps the handlers already enforced by hand, now in one place. */
 export const SSH_DATA_B64_MAX = 400_000; // base64 characters of one ssh.data (300 000 raw bytes)
+/** Raw bytes of one binary `ssh.data` on the agent leg (ticket 06): 192 KiB is the largest block the text
+ *  path could carry whole — 262 144 characters of base64, the agent socket's 256 KiB cap minus the envelope. */
+export const SSH_DATA_BYTES_MAX = 192 * 1024;
 export const SSH_CMD_MAX = 16 * 1024;
 export const SID_MAX = 64;
 export const CH_MAX = 64;
@@ -70,11 +76,12 @@ const I = (maxLen = 128): FieldShape => ({ type: "string", minLen: 1, maxLen });
 const N = (optional = false): FieldShape => ({ type: "number", optional });
 const B = (optional = true): FieldShape => ({ type: "boolean", optional });
 const O = (optional = false): FieldShape => ({ type: "object", optional });
+const BY = (maxBytes: number): FieldShape => ({ type: "bytes", optional: true, maxBytes });
 
 /** What each socket kind accepts. The hello flows are lenient on purpose: their own checks stay. */
 export const FRAME_SHAPES: Readonly<Record<SocketKind, Readonly<Record<string, FrameShape>>>> = Object.freeze({
   agent: Object.freeze({
-    hello: { fields: { roomToken: I(512), info: O(true) } },
+    hello: { fields: { roomToken: I(512), info: O(true), binary: B() } },
     frame: { fields: { device: I(128), payload: O() } },
     "pair.response": { fields: { requestId: I(128), ok: B() } },
     presence: { fields: { online: B(false) } },
@@ -110,7 +117,7 @@ export const FRAME_SHAPES: Readonly<Record<SocketKind, Readonly<Record<string, F
  */
 export const PAYLOAD_SHAPES: Readonly<Record<string, FrameShape>> = Object.freeze({
   "ssh.open": { fields: { ch: I(CH_MAX), cmd: S(SSH_CMD_MAX), scope: S(16, true) } },
-  "ssh.data": { fields: { ch: I(CH_MAX), b64: S(SSH_DATA_B64_MAX), stderr: B() } },
+  "ssh.data": { fields: { ch: I(CH_MAX), b64: S(SSH_DATA_B64_MAX, true), bytes: BY(SSH_DATA_BYTES_MAX), stderr: B() } },
   "ssh.eof": { fields: { ch: I(CH_MAX) } },
   "ssh.close": { fields: { ch: I(CH_MAX) } },
   "ssh.closed": { fields: { ch: I(CH_MAX), code: N(true) } },
@@ -139,6 +146,9 @@ export function checkShape(obj: unknown, shape: FrameShape): string | null {
       if (typeof v !== "string") return name;
       if (want.maxLen !== undefined && v.length > want.maxLen) return name;
       if (want.minLen !== undefined && v.length < want.minLen) return name;
+    } else if (want.type === "bytes") {
+      if (!Buffer.isBuffer(v) && !(v instanceof Uint8Array)) return name;
+      if (want.maxBytes !== undefined && v.byteLength > want.maxBytes) return name;
     } else if (want.type === "number") {
       if (typeof v !== "number" || !Number.isFinite(v)) return name;
     } else if (want.type === "boolean") {
@@ -168,7 +178,82 @@ export function checkPayload(payload: unknown): string | null {
   const shape = PAYLOAD_SHAPES[op];
   if (!shape) return null; // a control op: the plugin's own dispatch decides
   const field = checkShape(payload, shape);
-  return field ? `${op}.${field}` : null;
+  if (field) return `${op}.${field}`;
+  // A `ssh.data` carries its bytes one way — base64 in the text envelope, or raw in a binary frame (06).
+  if (op === "ssh.data") {
+    const p = payload as { b64?: unknown; bytes?: unknown };
+    if ((p.b64 === undefined) === (p.bytes === undefined)) return "ssh.data.b64";
+  }
+  return null;
+}
+
+/**
+ * `ssh.data` on the agent leg, binary (gate-data-plane #06). Once both `hello`s said `binary: true`
+ * (`HERDGATE_AGENT_BINARY=off` on either side refuses), a `frame` whose payload is an `ssh.data` rides
+ * `[2 bytes LE: header length n][n bytes: the envelope as JSON, without b64][the bytes]`; the receiver
+ * gets the same envelope with `payload.bytes` set to a Buffer. Every other message stays text, and a
+ * text `ssh.data` on a binary socket is still accepted (a peer of another version). Zero dependencies,
+ * so the publisher (`plugin/server/agent-binary.mjs`) carries a copy that `test/agent-binary-frames.test.ts`
+ * checks against this one.
+ */
+export const AGENT_BINARY_HEADER_MAX = 64 * 1024;
+export const AGENT_BINARY_VERSION = 1;
+
+/** `HERDGATE_AGENT_BINARY` not `off`. Read per call, so a test can flip it. */
+export function agentBinaryEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  return env.HERDGATE_AGENT_BINARY !== "off";
+}
+
+/** `frame` minus the bytes, as the sender's envelope: `{ v, t: "frame", device, payload: { op, ch, … } }`. */
+export function binaryFrameHeader(device: string, payload: Record<string, unknown>): Record<string, unknown> {
+  const { b64: _b64, bytes: _bytes, ...rest } = payload;
+  return { v: PROTOCOL_VERSION, t: "frame", device, payload: rest };
+}
+
+/** The bytes an `ssh.data` payload carries, whichever way (`bytes` raw, or `b64` decoded); null for neither. */
+export function sshDataBytes(payload: Record<string, unknown>): Buffer | null {
+  if (Buffer.isBuffer(payload.bytes) || payload.bytes instanceof Uint8Array) return Buffer.isBuffer(payload.bytes) ? payload.bytes : Buffer.from(payload.bytes as Uint8Array);
+  if (typeof payload.b64 === "string") return Buffer.from(payload.b64, "base64");
+  return null;
+}
+
+/** The wire frame for `header` (a text envelope) followed by `bytes`; null for a header that does not fit. */
+export function encodeAgentBinary(header: Record<string, unknown>, bytes: Buffer | Uint8Array): Buffer | null {
+  const json = Buffer.from(JSON.stringify(header), "utf8");
+  if (json.length > AGENT_BINARY_HEADER_MAX) return null;
+  const out = Buffer.alloc(2 + json.length + bytes.byteLength);
+  out.writeUInt16LE(json.length, 0);
+  json.copy(out, 2);
+  Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).copy(out, 2 + json.length);
+  return out;
+}
+
+/** A binary agent frame taken apart: the envelope and the bytes (a view into `frame`). Null when malformed. */
+export function decodeAgentBinary(frame: Buffer | Uint8Array | ArrayBuffer): { header: Envelope & { payload: Record<string, unknown> }; bytes: Buffer } | null {
+  // An ArrayBuffer (a browser-style WebSocket's `binaryType = "arraybuffer"`) or a view into one.
+  const buf = Buffer.isBuffer(frame) ? frame : frame instanceof ArrayBuffer ? Buffer.from(frame) : Buffer.from(frame.buffer, frame.byteOffset, frame.byteLength);
+  if (buf.length < 2) return null;
+  const n = buf.readUInt16LE(0);
+  if (n < 2 || n > AGENT_BINARY_HEADER_MAX || buf.length < 2 + n) return null;
+  let header: unknown;
+  try {
+    header = JSON.parse(buf.subarray(2, 2 + n).toString("utf8"));
+  } catch {
+    return null;
+  }
+  if (typeof header !== "object" || header === null || Array.isArray(header)) return null;
+  const h = header as Envelope & { payload?: unknown };
+  if (h.v !== PROTOCOL_VERSION || h.t !== "frame" || typeof h.device !== "string" || typeof h.payload !== "object" || h.payload === null || Array.isArray(h.payload)) return null;
+  return { header: { ...h, payload: h.payload as Record<string, unknown> }, bytes: buf.subarray(2 + n) };
+}
+
+/**
+ * What a frame costs the stream byte bucket. The budget (16 MiB/s) was set when every byte was base64 in
+ * JSON, so a binary frame is charged as the text it would have been — the budget means the same raw bytes
+ * on both paths (ticket 06, target 4). The envelope's own ~96 bytes are included as before.
+ */
+export function streamCharge(textBytes: number, binaryRawBytes = 0): number {
+  return binaryRawBytes > 0 ? Math.ceil((binaryRawBytes * 4) / 3) + 96 : textBytes;
 }
 
 /**

@@ -30,6 +30,12 @@ import { WebSocket, WebSocketServer } from "ws";
 import {
   decode,
   checkFrame,
+  agentBinaryEnabled,
+  binaryFrameHeader,
+  decodeAgentBinary,
+  encodeAgentBinary,
+  sshDataBytes,
+  streamCharge,
   decodeBridgeBinary,
   encode,
   encodeBridgeBinary,
@@ -164,6 +170,8 @@ export interface CloudConfig {
 interface AgentConn {
   ws: WebSocket;
   room: RoomRecord;
+  /** Both hellos said `binary: true`: `ssh.data` rides binary frames in both directions (gate-data-plane #06). */
+  binary: boolean;
 }
 interface DeviceConn {
   ws: WebSocket;
@@ -860,17 +868,32 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
       // A closing socket still drains what the peer already sent; the rest of a burst that got
       // it closed is not a second offence (one flood, one verdict, one line).
       if (ws.readyState !== WebSocket.OPEN) return;
-      if (isBinary) return ws.close(1003, "text only");
       // Size is enforced by `maxPayload` on the server; decode still guards shape. The budget is
       // chosen per message (a stream frame is not a reply), so the envelope is read first: a bad
       // one closes the socket on the spot, and an over-budget one costs one parse.
-      const text = String(data);
-      const m = decode(text);
-      if (!m) return fail(ws, "bad-message", "not a v1 envelope");
-      const badShape = checkFrame(m, "agent");
-      if (badShape) return fail(ws, "bad-message", badShape);
+      let m: Envelope;
+      let charge: number;
+      if (isBinary) {
+        // gate-data-plane #06: a binary frame is a negotiated `ssh.data` and nothing else — before
+        // the negotiation it is a protocol error (1003), a malformed one closes 1002.
+        if (!conn?.binary) return ws.close(1003, "binary not negotiated");
+        const bin = decodeAgentBinary(data as Buffer);
+        if (!bin || bin.header.payload.op !== "ssh.data") return ws.close(1002, "bad binary frame");
+        m = { ...bin.header, payload: { ...bin.header.payload, bytes: bin.bytes } };
+        charge = streamCharge(0, bin.bytes.length);
+      } else {
+        const text = String(data);
+        const parsed = decode(text);
+        if (!parsed) return fail(ws, "bad-message", "not a v1 envelope");
+        m = parsed;
+        charge = Buffer.byteLength(text);
+      }
+      // Authenticated sockets: the shape of every frame is the table's call (gate-data-plane #07). A hello
+      // that is not shaped as one is the refusal the hello branch has always given (a strike, 4001).
       if (conn) {
-        const over = isSshFrame(m) ? !(takeStream() && takeStreamBytes(Buffer.byteLength(text))) : !take();
+        const badShape = checkFrame(m, "agent");
+        if (badShape) return fail(ws, "bad-message", badShape);
+        const over = isSshFrame(m) ? !(takeStream() && takeStreamBytes(charge)) : !take();
         if (over) {
           refuse("agent", ip, "rate", "rate");
           return ws.close(1008, "rate");
@@ -878,7 +901,7 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
       }
 
       if (!conn) {
-        if (m.t !== "hello") { // the table has already named a missing or mistyped roomToken
+        if (m.t !== "hello" || checkFrame(m, "agent")) {
           strike(ip);
           refuse("agent", ip, "bad hello", "hello");
           return ws.close(4001, "bad hello");
@@ -897,7 +920,8 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
           send(old.ws, { t: "error", code: "superseded", message: "another connection took this room" });
           old.ws.close(4000, "superseded");
         }
-        conn = { ws, room };
+        // The binary path is taken only when the host asked and neither side was forced off (#06).
+        conn = { ws, room, binary: (m as { binary?: unknown }).binary === true && agentBinaryEnabled() };
         openedAt = Date.now();
         agentByRoom.set(room.id, conn);
         // Host info: absent key → honest absence (clear stale); present but
@@ -909,7 +933,7 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
           if (parsed) state.setRoomHostInfo(room.id, parsed);
         }
         log(`agent ${room.id} (${room.name}) connected`);
-        send(ws, { t: "hello", roomId: room.id, roomName: room.name, devices: deviceViews(room.id), resumed: false, limits: { ssh: streamLimits } });
+        send(ws, { t: "hello", roomId: room.id, roomName: room.name, devices: deviceViews(room.id), resumed: false, limits: { ssh: streamLimits }, ...(conn.binary ? { binary: true } : {}) });
         pushPresence(room, true);
         return;
       }
@@ -1030,15 +1054,17 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
       }
       const m = decode(String(data));
       if (!m) return fail(ws, "bad-message", "not a v1 envelope");
-      const badShape = checkFrame(m, "bridge");
-      if (badShape) return fail(ws, "bad-message", badShape);
+      if (conn) {
+        const badShape = checkFrame(m, "bridge");
+        if (badShape) return fail(ws, "bad-message", badShape);
+      }
       if (conn && !take()) {
         refuse("bridge", ip, "rate", "rate");
         return ws.close(1008, "rate");
       }
 
       if (!conn) {
-        if (m.t !== "hello") { // the table has already named a missing or mistyped bridgeToken
+        if (m.t !== "hello" || checkFrame(m, "bridge")) {
           strike(ip);
           refuse("bridge", ip, "bad hello", "hello");
           return ws.close(4001, "bad hello");
@@ -2314,6 +2340,20 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
               if (!dev) return false;
               const agent = agentByRoom.get(dev.roomId);
               if (!agent) return false;
+              // #06: on a binary socket an `ssh.data` goes as `[len][header][bytes]` — the sshd hands the
+              // raw Buffer (`bytes`), the base64 is never made. A text socket takes the same frame as
+              // `b64` (the bytes are decoded once, here).
+              if (payload.op === "ssh.data") {
+                const bytes = sshDataBytes(payload);
+                if (bytes && agent.binary) {
+                  const frame = encodeAgentBinary(binaryFrameHeader(deviceId, payload), bytes);
+                  if (frame) {
+                    sendText(agent.ws, frame);
+                    return true;
+                  }
+                }
+                if (bytes) payload = { ...payload, bytes: undefined, b64: bytes.toString("base64") };
+              }
               send(agent.ws, { t: "frame", device: deviceId, payload });
               return true;
             },

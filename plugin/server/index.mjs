@@ -15,6 +15,7 @@ import { fileURLToPath } from "node:url";
 import { dirs, readConfig, writeConfig, readState, writeState, herdrSnapshot, summarize, herdrPanes, herdrRead, runHerdr as run, pkgVersion, nextPublishDelay, withTimeout, herdrChildEnv } from "./common.mjs";
 import { gitRead, diffRepoDir } from "./git-safe.mjs";
 import { createSshBridge } from "./ssh.mjs";
+import { agentBinaryEnabled, binaryFrameHeader, decodeAgentBinary, encodeAgentBinary, sshDataBytes } from "./agent-binary.mjs";
 import { findBody, findReceipt, journalBase as receiptJournalBase, publicReceipt, watchReceipts } from "./pi-receipts.mjs";
 import { listAttachments, saveAttachment } from "./attachments.mjs";
 import { createUploads, UPLOAD_BLOCK_BYTES } from "./uploads.mjs";
@@ -477,6 +478,22 @@ async function publisherLoop() {
   };
 
   let wsRef = null;
+  /** True once the current socket's hello (the gate's) said `binary: true` — `ssh.data` frames go out as binary (gate-data-plane #06). */
+  let agentBinary = false;
+  /** A `frame` to a device: an `ssh.data` binary on a negotiated socket, the text envelope otherwise. */
+  const sendFrame = (socket, device, payload) => {
+    if (socket?.readyState !== 1) return;
+    if (agentBinary && payload && typeof payload === "object" && payload.op === "ssh.data") {
+      const bytes = sshDataBytes(payload);
+      const frame = bytes ? encodeAgentBinary(binaryFrameHeader(device, payload), bytes) : null;
+      if (frame) return socket.send(frame);
+    }
+    // Text: raw bytes (the bridge's shape now) are base64 here — the wire is the same as before #06.
+    const wire = payload && typeof payload === "object" && Buffer.isBuffer(payload.bytes)
+      ? { ...payload, bytes: undefined, b64: payload.bytes.toString("base64") }
+      : payload;
+    socket.send(JSON.stringify({ v: 1, t: "frame", device, payload: wire }));
+  };
 
   // ---- E2E payloads: the host speaks Noise_XX to every paired device ----
   // Handshake + transport live inside frame.payload; the cloud routes them blind.
@@ -566,7 +583,7 @@ async function publisherLoop() {
     } : null,
     send: (device, payload) => {
       // sshd is the SSH endpoint; a concurrent PWA session must not seal these frames.
-      if (wsRef?.readyState === 1) wsRef.send(JSON.stringify({ v: 1, t: "frame", device, payload }));
+      sendFrame(wsRef, device, payload);
     },
     scopeOf: (device) => devices.find((d) => d.id === device)?.scope ?? null,
     log,
@@ -719,33 +736,47 @@ async function publisherLoop() {
 
   const connect = () => {
     const ws = openSocket();
+    // gate-data-plane #06: a binary message arrives as its bytes (Node's default is a Blob).
+    ws.binaryType = "arraybuffer";
     wsRef = ws;
     let helloed = false;
+    agentBinary = false; // true once this socket's hello said so
     // Any frame from the cloud is proof of life; the keepalive below reads it.
     let lastInbound = Date.now();
     ws.onopen = () => {
       // Advertise honestly: `act` only when the owner's switch allows it.
       let allowAct = false;
       try { allowAct = (JSON.parse(readFileSync(SETTINGS, "utf8")) ?? {}).allowAct === true; } catch { /* no settings yet */ }
-      ws.send(JSON.stringify({ v: 1, t: "hello", roomToken: token, info: { name: NAME, version: pkgVersion(), capabilities: ["dev.herdgate.host", allowAct ? "act" : "read-only", ...(herdview ? ["herdview"] : [])] } }));
+      ws.send(JSON.stringify({ v: 1, t: "hello", roomToken: token, info: { name: NAME, version: pkgVersion(), capabilities: ["dev.herdgate.host", allowAct ? "act" : "read-only", ...(herdview ? ["herdview"] : [])] }, ...(agentBinaryEnabled() ? { binary: true } : {}) }));
     };
     ws.onmessage = (ev) => {
       lastInbound = Date.now();
       void (async () => {
         try {
       let m;
-      try {
-        m = JSON.parse(typeof ev.data === "string" ? ev.data : String(ev.data));
-      } catch {
-        return;
+      if (typeof ev.data !== "string") {
+        // gate-data-plane #06: a negotiated `ssh.data` — the envelope's header plus the raw bytes.
+        const bin = decodeAgentBinary(ev.data);
+        if (!bin) {
+          log("agent: dropped a malformed binary frame");
+          return;
+        }
+        m = { ...bin.header, payload: { ...bin.header.payload, bytes: bin.bytes } };
+      } else {
+        try {
+          m = JSON.parse(ev.data);
+        } catch {
+          return;
+        }
       }
       if (!helloed && m.t === "hello") {
         helloed = true;
+        agentBinary = m.binary === true;
         backoff = 1_000;
         devices = m.devices ?? [];
         herdview?.onDevices(devices);
         lifecycle?.setConnected(true);
-        log(`connected to ${url}${loopbackPort ? ` via loopback 127.0.0.1:${loopbackPort}` : ""} (room ${m.roomId}, ${devices.length} device(s), publish ${PUBLISH_MS}ms adaptive→${PUBLISH_MAX_MS}ms)`);
+        log(`connected to ${url}${loopbackPort ? ` via loopback 127.0.0.1:${loopbackPort}` : ""} (room ${m.roomId}, ${devices.length} device(s), publish ${PUBLISH_MS}ms adaptive→${PUBLISH_MAX_MS}ms${agentBinary ? ", binary ssh.data" : ""})`);
         // A gate that names its stream budget is told no more than that; an older one keeps the
         // default that fits its per-message ceiling (see LEGACY_SSH_LIMITS).
         if (ssh.setLimits(m.limits?.ssh)) log(`ssh: stream budget ${ssh.limits.msgPerS}/s (${ssh.limits.msgBurst} burst, ${(ssh.limits.bytesPerS / 1048576).toFixed(1)} MiB/s, ${(ssh.limits.burstBytes / 1048576).toFixed(1)} MiB burst)`);

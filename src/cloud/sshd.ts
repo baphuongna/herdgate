@@ -17,7 +17,7 @@
  */
 
 import { createHash, createPublicKey, verify as cryptoVerify, type KeyObject } from "node:crypto";
-import { STALL_MS, checkPayload } from "../protocol/index.ts";
+import { SSH_DATA_B64_MAX, SSH_DATA_BYTES_MAX, STALL_MS, checkPayload, sshDataBytes } from "../protocol/index.ts";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer as tcpServer, type Socket } from "node:net";
 import { dirname } from "node:path";
@@ -373,7 +373,9 @@ export async function startSshd(deps: SshDeps): Promise<SshHandle | null> {
 
           stream.on("data", (buf: Buffer) => {
             if (channel.closing) return;
-            toHost(dvc.id, { op: "ssh.data", ch, b64: buf.toString("base64") });
+            // The raw Buffer: on a binary agent socket the gate frames it as is (gate-data-plane #06),
+            // on a text one it makes the base64 — the sshd never does.
+            toHost(dvc.id, { op: "ssh.data", ch, bytes: buf });
           });
           stream.on("end", () => {
             // The client closed its stdin (an exec script is complete): tell the
@@ -538,10 +540,16 @@ export async function startSshd(deps: SshDeps): Promise<SshHandle | null> {
         const bad = checkPayload(payload);
         if (bad) {
           const { deviceId, ch } = channel;
-          deps.log(`ssh: ${deviceId}/${ch} closed: ${bad === "ssh.data.b64" ? "frame too large" : `bad shape (${bad})`} from the host`);
+          // The table names the field; whether it was the length is read here, so a mistyped field is not
+          // called "too large". Raw bytes on the binary path (06), base64 characters on the text one.
+          const b64Len = typeof payload.b64 === "string" ? payload.b64.length : 0;
+          const rawLen = Buffer.isBuffer(payload.bytes) ? payload.bytes.length : 0;
+          const tooLarge = b64Len > SSH_DATA_B64_MAX || rawLen > SSH_DATA_BYTES_MAX;
+          const why = tooLarge ? "frame too large" : `bad shape (${bad})`;
+          deps.log(`ssh: ${deviceId}/${ch} closed: ${why} from the host (${b64Len ? `${b64Len} chars` : `${rawLen} bytes`})`);
           channel.closing = true;
           channels.delete(channelKey(deviceId, ch));
-          toHost(deviceId, { op: "ssh.error", ch, reason: bad === "ssh.data.b64" ? "frame too large" : `bad shape: ${bad}` });
+          toHost(deviceId, { op: "ssh.error", ch, reason: tooLarge ? "frame too large" : `bad shape: ${bad}` });
           toHost(deviceId, { op: "ssh.close", ch });
           try {
             channel.stream?.write(Buffer.from("herdgate: closed: a frame from the host was too large\r\n"));
@@ -552,8 +560,7 @@ export async function startSshd(deps: SshDeps): Promise<SshHandle | null> {
           }
           return true;
         }
-        const b64 = payload.b64 as string;
-        const buf = Buffer.from(b64, "base64");
+        const buf = sshDataBytes(payload) as Buffer; // raw on the binary path, decoded once on the text one
         try {
           // Only the data stream's backpressure holds the channel; stderr is a trickle, and its
           // drain is not the one `drain` below listens for.

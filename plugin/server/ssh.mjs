@@ -18,9 +18,11 @@ import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { herdrChildEnv } from "./common.mjs";
+import { SSH_DATA_BYTES_MAX, frameChars, sshDataBytes } from "./agent-binary.mjs";
 
 /** Longest `b64` of one `ssh.data` (base64 characters) — the same number as src/protocol/envelope.ts. */
 export const SSH_DATA_B64_MAX = 400_000;
+export { SSH_DATA_BYTES_MAX };
 
 export const READ_METHODS = new Set([
   "hello",
@@ -204,7 +206,9 @@ export function createSshBridge({ send, scopeOf, log = () => {}, resolve = resol
       msgDebt += 1;
       byteDebt += frame.chars;
       queuedChars -= frame.chars;
+      frame.c.queued -= 1;
       send(frame.c.device, frame.payload);
+      retire(frame.c);
     }
     if (childrenPaused && queuedChars <= pauseChars / 4) setChildrenPaused(false);
     const lane = small.length && next(small) >= 0 ? small : bulk;
@@ -218,7 +222,8 @@ export function createSshBridge({ send, scopeOf, log = () => {}, resolve = resol
   };
 
   const enqueue = (c, payload) => {
-    const frame = { c, payload, chars: String(payload.b64 ?? "").length + 96 };
+    const frame = { c, payload, chars: frameChars(payload) };
+    c.queued = (c.queued ?? 0) + 1;
     const lane = bulkChannels.has(c) || frame.chars > BULK_CHARS ? bulk : small;
     if (lane === bulk) {
       bulkChannels.add(c);
@@ -235,13 +240,22 @@ export function createSshBridge({ send, scopeOf, log = () => {}, resolve = resol
   };
 
   /** Forget the queued frames of channels `gone(c)` selects; nothing of them leaves afterwards. */
+  /** A closed channel leaves the map only once its last queued frame is gone. Until then the gate's
+   *  `ssh.flow` still finds it: a channel the gate held when its child exited kept its final frames
+   *  waiting for a release that, with the channel already deleted, never came (a terminal that stayed
+   *  open after its last byte — seen as a 1-in-3 hang of tunnel-slow-reader's edge road, 2026-12-20). */
+  const retire = (c) => {
+    if (c.closed && (c.queued ?? 0) <= 0) channels.delete(key(c.device, c.ch));
+  };
   const dropQueued = (gone) => {
     for (const lane of [small, bulk]) {
       for (let i = lane.length - 1; i >= 0; i--) {
         if (!gone(lane[i].c)) continue;
         const [frame] = lane.splice(i, 1);
         queuedChars -= frame.chars;
+        frame.c.queued -= 1;
         if (lane === bulk) frame.c.bulkQueued -= 1;
+        retire(frame.c);
       }
     }
     for (const c of bulkChannels) if ((c.bulkQueued ?? 0) <= 0) bulkChannels.delete(c);
@@ -254,7 +268,8 @@ export function createSshBridge({ send, scopeOf, log = () => {}, resolve = resol
 
   const sendOut = (c, final, code, reason) => {
     if (c.outBuf.length > 0) {
-      enqueue(c, { op: "ssh.data", ch: c.ch, b64: c.outBuf.toString("base64") });
+      // Raw bytes: the publisher's `send` frames them binary on a negotiated socket, base64 otherwise (#06).
+      enqueue(c, { op: "ssh.data", ch: c.ch, bytes: c.outBuf });
       c.outBuf = Buffer.alloc(0);
     }
     if (final) {
@@ -330,8 +345,8 @@ export function createSshBridge({ send, scopeOf, log = () => {}, resolve = resol
     if (c.flushTimer) clearTimeout(c.flushTimer);
     if (c.deadline) clearTimeout(c.deadline);
     c.proc?.kill("SIGKILL");
-    channels.delete(key(c.device, c.ch));
     sendOut(c, true, 130, reason);
+    retire(c);
   };
 
   const start = (device, ch, scope, bin, args, tui = false, closeStdin = false, mobile = false) => {
@@ -367,9 +382,9 @@ export function createSshBridge({ send, scopeOf, log = () => {}, resolve = resol
     proc.stdout?.on("data", onData);
     if (childrenPaused) proc.stdout?.pause();
     if (tui || trusted) {
-      if (tui) send(device, { op: "ssh.data", ch, b64: Buffer.from(MARKER).toString("base64") });
+      if (tui) send(device, { op: "ssh.data", ch, bytes: Buffer.from(MARKER) });
       proc.stderr?.on("data", (buf) => {
-        if (!c.closed) enqueue(c, { op: "ssh.data", ch, stderr: true, b64: buf.toString("base64") });
+        if (!c.closed) enqueue(c, { op: "ssh.data", ch, stderr: true, bytes: buf });
       });
     } else {
       proc.stderr?.on("data", onData);
@@ -395,15 +410,15 @@ export function createSshBridge({ send, scopeOf, log = () => {}, resolve = resol
       c.closed = true;
       if (c.flushTimer) clearTimeout(c.flushTimer);
       if (c.deadline) clearTimeout(c.deadline);
-      channels.delete(key(device, ch));
       sendOut(c, true, code ?? (signal ? 130 : 1), signal ? `terminated by ${signal}` : undefined);
+      retire(c);
     });
     log(`ssh: ${device}/${ch} → ${tui ? "herdr " : "hc "}${args.join(" ")} (${scope})`);
   };
 
   const handleTui = (device, ch, scope, bin, result) => {
     if (result.reply !== undefined) {
-      if (result.reply) send(device, { op: "ssh.data", ch, b64: Buffer.from(result.reply).toString("base64") });
+      if (result.reply) send(device, { op: "ssh.data", ch, bytes: Buffer.from(result.reply) });
       send(device, { op: "ssh.closed", ch, code: result.code ?? 0 });
     } else {
       start(device, ch, scope, bin, result.args, true, result.closeStdin);
@@ -423,18 +438,21 @@ export function createSshBridge({ send, scopeOf, log = () => {}, resolve = resol
         // let other channels pass. A publisher that predates this never sees the frame; one that
         // ignores it costs the gate memory, bounded by the gate's own backlog cap.
         const c = channels.get(key(device, ch));
-        const out = c?.proc?.stdout;
+        if (!c) return true;
+        c.flowPaused = payload.paused === true;
+        const out = c.proc?.stdout;
         if (out) {
-          c.flowPaused = payload.paused === true;
           if (c.flowPaused) out.pause();
           else if (!childrenPaused) out.resume();
-          if (!c.flowPaused) {
-            if (drainTimer) {
-              clearTimeout(drainTimer);
-              drainTimer = null;
-            }
-            drain();
+        }
+        // The release is for the queued frames as much as for the child: a channel whose child is gone
+        // (its final frames are in a lane) is released here too, or they would never leave.
+        if (!c.flowPaused) {
+          if (drainTimer) {
+            clearTimeout(drainTimer);
+            drainTimer = null;
           }
+          drain();
         }
         return true;
       }
@@ -514,16 +532,17 @@ export function createSshBridge({ send, scopeOf, log = () => {}, resolve = resol
           kill(c, "device permission changed");
           return true;
         }
-        // gate-data-plane #07: a `ssh.data` past the budget (400 000 base64 characters) is answered
-        // and logged, and the channel closes with the reason — it used to be dropped in silence.
+        // gate-data-plane #07: a `ssh.data` past the budget (400 000 base64 characters, or 192 KiB raw on
+        // the binary path of #06) is answered and logged, and the channel closes with the reason — it
+        // used to be dropped in silence.
         const b64 = typeof payload.b64 === "string" ? payload.b64 : "";
-        if (b64.length > SSH_DATA_B64_MAX) {
-          log(`ssh: ${device}/${ch} closed: frame too large from the device (${b64.length} chars)`);
+        const buf = sshDataBytes(payload) ?? Buffer.alloc(0);
+        if (b64.length > SSH_DATA_B64_MAX || buf.length > SSH_DATA_BYTES_MAX) {
+          log(`ssh: ${device}/${ch} closed: frame too large from the device (${b64 ? `${b64.length} chars` : `${buf.length} bytes`})`);
           send(device, { op: "ssh.error", ch, reason: "frame too large" });
           kill(c, "frame too large");
           return true;
         }
-        const buf = Buffer.from(b64, "base64");
         if (c.script) {
           if (c.script.length + buf.length > 8192) kill(c, "Herdr probe stdin limit");
           else c.script = Buffer.concat([c.script, buf]);
@@ -544,8 +563,8 @@ export function createSshBridge({ send, scopeOf, log = () => {}, resolve = resol
             handleTui(device, ch, c.scope, c.bin, result);
           } else {
             log(`ssh: ${device}/${ch} rejected Herdr stdin probe (${c.script.length} bytes)`);
-            const b64 = Buffer.from("herdgate: unsupported Herdr probe or device permission changed; no shell executed\n").toString("base64");
-            send(device, { op: "ssh.data", ch, b64, stderr: true });
+            const bytes = Buffer.from("herdgate: unsupported Herdr probe or device permission changed; no shell executed\n");
+            send(device, { op: "ssh.data", ch, bytes, stderr: true });
             send(device, { op: "ssh.closed", ch, code: 111 });
           }
         } else if (c.proc?.stdin?.writable) {
@@ -557,12 +576,19 @@ export function createSshBridge({ send, scopeOf, log = () => {}, resolve = resol
       if (op === "ssh.close") {
         const c = channels.get(key(device, ch));
         if (!c) return true;
+        if (c.closed) {
+          // Already closing (its child exited under a hold): its waiting frames are for a channel the
+          // device no longer wants — drop them and let it go.
+          dropQueued((q) => q === c);
+          channels.delete(key(device, ch));
+          return true;
+        }
         c.closed = true;
         if (c.flushTimer) clearTimeout(c.flushTimer);
         if (c.deadline) clearTimeout(c.deadline);
         c.proc?.kill("SIGTERM");
-        channels.delete(key(device, ch));
         sendOut(c, true, 0, "closed by the device");
+        retire(c);
         return true;
       }
 

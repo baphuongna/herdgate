@@ -51,6 +51,18 @@ export interface TunnelOptions {
   cloud?: Partial<CloudConfig>;
   /** Sees every frame the gate delivers to the host, before the bridge answers it. */
   tap?: (device: string, payload: unknown) => void;
+  /** Whether the agent asks for binary `ssh.data` (gate-data-plane #06); default true. */
+  binary?: boolean;
+}
+
+/** Provision one room (the device flow, both ends here): its id and token. */
+export async function mintRoom(base: string, accountToken: string, name = "tunnel-host"): Promise<{ roomId: string; roomToken: string }> {
+  const json = (method: string, path: string, body?: unknown, headers: Record<string, string> = {}) =>
+    fetch(`${base}${path}`, { method, headers: { "content-type": "application/json", ...headers }, body: body === undefined ? undefined : JSON.stringify(body) }).then((r) => r.json());
+  const mint = (await json("POST", "/v1/agent/code", { name })) as { code: string };
+  await fetch(`${base}/v1/agent/approve`, { method: "POST", headers: { authorization: `Bearer ${accountToken}`, "content-type": "application/json" }, body: JSON.stringify({ code: mint.code }) });
+  const st = (await json("GET", `/v1/agent/code/${mint.code}/status`)) as { roomId?: string; roomToken?: string };
+  return { roomId: st.roomId!, roomToken: st.roomToken! };
 }
 
 /** Boot the cloud, the agent and the bridge; pair one `act` device. Call `close()` when done. */
@@ -84,11 +96,8 @@ export async function startTunnel(o: TunnelOptions = {}): Promise<Tunnel> {
   const sentToHost: Record<string, unknown>[] = [];
   const cloud = await startCloud({ ...o.cloud, accounts: [{ id: "a1", name: "owner", token: accountToken }], log, ssh: { port: 0, keyPath: join(dir, "hostkey.json"), ...(o.cloud?.ssh ?? {}) } });
   const base = `http://127.0.0.1:${cloud.port}`;
-  const mint = (await fetch(`${base}/v1/agent/code`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "tunnel-host" }) }).then((r) => r.json())) as { code: string };
-  await fetch(`${base}/v1/agent/approve`, { method: "POST", headers: { authorization: `Bearer ${accountToken}`, "content-type": "application/json" }, body: JSON.stringify({ code: mint.code }) });
-  const st = (await fetch(`${base}/v1/agent/code/${mint.code}/status`).then((r) => r.json())) as { roomId?: string; roomToken?: string };
-  const roomId = st.roomId!;
-  agent = new HerdGateAgent({ endpoint: base.replace("http", "ws") + "/v1/agent/ws", roomToken: st.roomToken!, adapter, log: () => {} });
+  const { roomId, roomToken } = await mintRoom(base, accountToken);
+  agent = new HerdGateAgent({ endpoint: base.replace("http", "ws") + "/v1/agent/ws", roomToken, adapter, log: () => {}, binary: o.binary });
   agent.start();
   await agent.firstHello;
   const dev = await pairAct(base, accountToken, roomId);
