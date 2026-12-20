@@ -1,0 +1,36 @@
+# Root suite on package-herdview-v2 @ ecc07855 (merged with main @ 17bb0993): npm test = node --test test/*.test.ts — 2026-12-20
+# tests 1121
+# suites 0
+# pass 1105
+# fail 0
+# cancelled 0
+# skipped 16
+# todo 0
+# duration_ms 813824.818677
+
+## The tests of this work
+ok 697 - npm package: laid out like an install and started with `cloud serve`, it is a gate — and `view` serves Herdview v2 from it
+ok 537 - release set contains a clean compiled Cloud that serves the PWA and preserves pairing and pins
+ok 1108 - a staged release carries Herdview v2 whole or not at all: the compiled server's .js and the static pages, refused when a page is missing
+ok 1000 - HERDVIEW_V2_STATIC is the command's to set: one found in the environment does not turn a checkout's server away from Next
+ok 1010 - from an npm install, the view serves what the package carries: the compiled server with the pages directory, and --dev is refused
+ok 1011 - a package that carries half of Herdview v2, or no ws beside it, is named before anything starts
+ok 1012 - view serves the real herdview_v2/ when it is built in this checkout
+
+## Skipped (environment-gated: a real Pi / Herdr binary)
+      3 # SKIP
+      3 # SKIP requires TEST_HERDR_BIN and TEST_PI_BIN on Linux
+      1 # SKIP requires TEST_HERDR_BIN, TEST_PI_BIN and tmux on Linux
+      1 # SKIP requires TEST_PI_BIN
+      8 # SKIP requires TEST_PI_BIN on Linux
+
+# herdview_v2 (tree unchanged since b044ca7d: git diff --stat b044ca7d ecc07855 -- herdview_v2 is empty) — run on the merged tree, 2026-12-20
+typecheck: exit 0, 0 errors | typecheck:test: 66 errors = main @ 17bb0993's 66 (file + code + message)
+# tests 1996
+# pass 1993
+# fail 2
+# cancelled 0
+# skipped 1
+not ok (both red on main too, umask 0002):
+not ok 314 - a damaged or too-open file is replaced by the next change, never by a read
+not ok 315 - a store that cannot be written says so: a read-only directory fails the change and keeps what was there

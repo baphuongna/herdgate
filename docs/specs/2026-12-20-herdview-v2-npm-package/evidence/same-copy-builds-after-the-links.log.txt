@@ -1,0 +1,9 @@
+# Same tree, same bytes; only node_modules/.bin/* changed from absolute links into /tmp/hv-pkg to the original relative targets.
+10:▲ Next.js 16.5.1 (Turbopack)
+14:✓ Compiled successfully in 14.7s
+18:  Generating static pages using 3 workers (0/295) ...
+19:  Generating static pages using 3 workers (73/295) 
+20:  Generating static pages using 3 workers (147/295) 
+21:  Generating static pages using 3 workers (221/295) 
+22:✓ Generating static pages using 3 workers (295/295) in 4.3s
+exit=0 errors=0

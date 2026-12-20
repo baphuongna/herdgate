@@ -1,0 +1,11 @@
+10:▲ Next.js 16.5.1 (Turbopack)
+13:  Creating an optimized production build ...
+14:✓ Compiled successfully in 14.3s
+18:  Generating static pages using 3 workers (0/295) ...
+19:Error occurred prerendering page "/_global-error". Read more: https://nextjs.org/docs/messages/prerender-error
+20:Error occurred prerendering page "/base/components/memory-panel". Read more: https://nextjs.org/docs/messages/prerender-error
+21:Error occurred prerendering page "/base/screens/agent-usage". Read more: https://nextjs.org/docs/messages/prerender-error
+22:TypeError: Cannot read properties of null (reading 'useContext')
+26:TypeError: Cannot read properties of null (reading 'useEffect')
+37:TypeError: Cannot read properties of null (reading 'useEffect')
+48:Export encountered an error on /_global-error/page: /_global-error, exiting the build.

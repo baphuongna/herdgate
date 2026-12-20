@@ -1,0 +1,39 @@
+# npm pack --dry-run --json --ignore-scripts, after `npm run build:view` (50 s) — 2026-12-20, /tmp/hv-pkg @ ecc07855, tree clean
+files: 4094 | unpacked: 64.15 MB | tarball (dry-run size): 15.03 MB
+0.20.0 for comparison (the published tarball): 1,933 files, 2,149,587 B
+
+By top-level entry:
+  herdview_v2/out-pkg    2106 files    56.54 MB
+  herdapp/               1674 files     4.28 MB
+  plugin/                 144 files     1.56 MB
+  dist/view-v2             67 files     0.68 MB
+  src/                     47 files     0.62 MB
+  bin/                      8 files     0.17 MB
+  .agents/                  9 files     0.06 MB
+  README.md                 1 files     0.04 MB
+
+herdview_v2/out-pkg by kind:
+  documents (.html)         296 files    21.09 MB
+  RSC payloads (.txt)       882 files    20.65 MB
+  _next/static (assets)     649 files    13.26 MB
+  other                     270 files     1.20 MB
+  root files                  9 files     0.35 MB
+
+Root files of out-pkg/: 404.html __next.__PAGE__.txt __next._tree.txt _not-found.html _not-found.txt activity.html activity.txt agents.html agents.txt apple-touch-icon.png base.html base.txt catalog.html catalog.txt csp-hashes.json design-system.html design-system.txt icon-192.png icon-512.png icon-maskable-512.png index.html index.txt insights.html insights.txt kit.html kit.txt lang-boot.js machines.html machines.txt manifest.webmanifest needs-you.html needs-you.txt offline.html search.html search.txt settings.html settings.txt shell.json sw.js w.html w.txt
+
+  ships csp-hashes.json    true
+  ships shell.json         true
+  ships sw.js              true
+  ships lang-boot.js       true
+  ships _not-found.html    true
+  ships index.html         true
+  ships offline.html       true
+  ships machines/_.html    true
+  ships dist/view-v2/herdview_v2/server/main.js              true
+  ships dist/view-v2/herdview_v2/server/static-app.js        true
+  ships dist/view-v2/herdview_v2/adapter/quota.js            true
+  ships dist/view-v2/src/cloud/static.js                     true
+  ships plugin/server/quota.mjs                              true
+  ships windows/install-cli.d.mts                            false
+  herdview_v2/ paths shipped outside out-pkg/: 0
+  dist/view-v2 files: 67, non-.js among them: 0
