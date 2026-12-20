@@ -54,7 +54,6 @@ import { MilestonesTab } from "./MilestonesTab.tsx";
 import { NotesTab } from "./NotesTab.tsx";
 import { SkeletonRows } from "./parts.tsx";
 import { TrendsTab } from "./TrendsTab.tsx";
-import { LoopStatusCard } from "./LoopStatusCard.tsx";
 import { WorthALook } from "./WorthALook.tsx";
 
 const SubagentsPanel = dynamic(
@@ -70,7 +69,7 @@ const ReleasePanel = dynamic(
   { ssr: false },
 );
 
-export type ActivitySubView = "timeline" | "notes" | "milestones" | "trends" | "subagents" | "review" | "releases" | "loop" | "worth";
+export type ActivitySubView = "timeline" | "notes" | "milestones" | "trends" | "subagents" | "review" | "releases" | "worth";
 
 const HASH_TO_SUBVIEW: Readonly<Record<string, ActivitySubView>> = {
   "#notes": "notes",
@@ -79,7 +78,6 @@ const HASH_TO_SUBVIEW: Readonly<Record<string, ActivitySubView>> = {
   "#subagents": "subagents",
   "#review": "review",
   "#releases": "releases",
-  "#loop": "loop",
   "#worth": "worth",
 };
 
@@ -325,9 +323,6 @@ function MoreToolsRow({ onSelect }: { readonly onSelect: (view: Exclude<Activity
       <Button size="sm" variant="secondary" onClick={() => onSelect("releases")}>
         {t("ux.release.history")}
       </Button>
-      <Button size="sm" variant="secondary" data-testid={TESTID.insights.activityLoopBtn} onClick={() => onSelect("loop")}>
-        {t("activity.loopTitle")}
-      </Button>
       <Button size="sm" variant="secondary" data-testid={TESTID.insights.activityWorthBtn} onClick={() => onSelect("worth")}>
         {t("activity.worthTitle")}
       </Button>
@@ -494,10 +489,6 @@ export function ActivityScreen() {
         ) : subView === "releases" ? (
           <SubViewFrame title={t("ux.release.history")} subView="releases" onBack={() => chooseSubView("timeline")}>
             <ReleasePanel />
-          </SubViewFrame>
-        ) : subView === "loop" ? (
-          <SubViewFrame title={t("activity.loopTitle")} subView="loop" onBack={() => chooseSubView("timeline")}>
-            <LoopStatusCard />
           </SubViewFrame>
         ) : subView === "worth" ? (
           <SubViewFrame title={t("activity.worthTitle")} subView="worth" onBack={() => chooseSubView("timeline")}>

@@ -71,7 +71,6 @@ test("Batch 1 wiring stays connected in source (no dead orphans restored)", () =
     ["src/components/agents/SubagentDetail.tsx", "RunTimelinePanel"],
     ["src/components/agents/SubagentDetail.tsx", "agents.read"],
     ["src/components/agents/ReviewPanel.tsx", "reviewDetail"],
-    ["src/components/insights/ActivityScreen.tsx", "LoopStatusCard"],
     ["src/components/insights/ActivityScreen.tsx", "WorthALook"],
   ];
   for (const [file, token] of mustImport) {

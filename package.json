@@ -59,8 +59,6 @@
     "plugin/server/*.d.mts",
     "plugin/mirror/herdr-plugin.toml",
     "plugin/mirror/server/*.mjs",
-    "plugin/loop/herdr-plugin.toml",
-    "plugin/loop/server/*.mjs",
     "plugin/agents/herdr-plugin.toml",
     "plugin/agents/README.md",
     "plugin/agents/server/*.mjs",
