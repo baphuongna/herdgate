@@ -17,8 +17,10 @@ const DOC = join(ROOT, "docs", "ENVIRONMENT.md");
 const DESCRIPTIONS = join(ROOT, "scripts", "env-descriptions.json");
 const NAME = /\b(HERDGATE_[A-Z0-9_]+|HERDVIEW_[A-Z0-9_]+|HERDR_[A-Z0-9_]+)/g;
 
-// Where a name is seen, by the directory that decides who reads it.
+// Where a name is seen, by the directory that decides who reads it. The CLI's command modules live in
+// src/host/ (cli-*.mjs, commands.mjs, the two skills modules) and are read by the CLI, as bin/ is.
 const AREA = [
+  ["src/host/cli-", "cli"], ["src/host/commands.mjs", "cli"], ["src/host/skills.mjs", "cli"], ["src/host/pi-skills.mjs", "cli"],
   ["src/cloud/", "gate"], ["src/protocol/", "protocol"], ["src/agent/", "host"], ["src/host/", "host"],
   ["src/web/", "pwa"], ["src/dev/", "dev"], ["plugin/server/", "publisher"], ["plugin/agents/", "agents"],
   ["plugin/mirror/", "mirror"], ["bin/", "cli"], ["windows/", "windows"], ["scripts/", "scripts"],

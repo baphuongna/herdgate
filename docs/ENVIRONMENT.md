@@ -38,7 +38,7 @@ prefix: the code builds the rest of the name at run time.
 | `HERDGATE_EDGE_CERT` | dev | — | The edge simulator (`npm run edge`): its TLS certificate file. |
 | `HERDGATE_EDGE_KEY` | dev | — | The edge simulator: its TLS key file. |
 | `HERDGATE_ENABLE_PUSH` | gate, templates | `0` | `1` enables wake by web push (VAPID); off by default. |
-| `HERDGATE_ENTRY` | cli, agents | — | Set by the `agents install --shim` launcher: the entry that started the Agents plugin. |
+| `HERDGATE_ENTRY` | agents, cli | — | Set by the `agents install --shim` launcher: the entry that started the Agents plugin. |
 | `HERDGATE_GID` | templates | `1000` | The Compose template: the group id the Gate runs as. |
 | `HERDGATE_HC_BIN` | publisher | — | The `herdr-core` binary the publisher is to use, when it is not on PATH. |
 | `HERDGATE_HERDR_BIN` | herdview, publisher, host, windows | `herdr` | The `herdr` binary to spawn — publisher, standalone host, Windows; `herdr` on PATH by default. |
@@ -133,7 +133,7 @@ prefix: the code builds the rest of the name at run time.
 | `HERDGATE_UPDATE_PACKAGE` | windows | — | The Windows updater: the package to update, instead of `@bom0792/herdgate`. |
 | `HERDGATE_UPDATE_POLICY` | windows | — | The Windows updater: `auto` applies an update without asking, when the installed version allows that policy. |
 | `HERDGATE_UPDATE_STATE_DIR` | windows | — | The Windows updater: where it keeps its state. |
-| `HERDGATE_URL` | app-mod, cli, publisher, gate, host, templates | — | The Gate's URL — what a host, a publisher, the Mirror and the command dial. |
+| `HERDGATE_URL` | app-mod, publisher, gate, cli, host, templates | — | The Gate's URL — what a host, a publisher, the Mirror and the command dial. |
 | `HERDGATE_VIEW_STATE` | herdview, host | — | `herdgate view`'s state directory, where its pairings are remembered. |
 | `HERDGATE_WAKE_HEARTBEAT_STALE_MS` | publisher | — | The publisher's wake: a child's heartbeat older than this means it is gone (ms). |
 | `HERDGATE_WAKE_LOCK_STALE_MS` | publisher | — | The publisher's wake: a lock older than this is taken as abandoned (ms). |
