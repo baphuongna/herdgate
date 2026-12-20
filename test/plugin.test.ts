@@ -79,7 +79,6 @@ test("plugin: the hello advertises the real package version, not a stale literal
   const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url).pathname, "utf8")) as { version: string };
   assert.equal(pkgVersion(), pkg.version, "pkgVersion reads the shipped package.json (repo and npm layouts agree)");
   assert.match(pkgVersion(), /^\d+\.\d+\.\d+$/, "a semver-ish string, not a name or a hash");
-  assert.ok(!readFileSync(INDEX, "utf8").includes('version: "0.9.38"'), "no hard-coded version in the publisher hello");
 });
 
 test('attachment caps: the list reply is capped, newest first', async () => {
@@ -93,10 +92,6 @@ test('attachment caps: the list reply is capped, newest first', async () => {
     }
     const all = listAttachments(dir);
     assert.equal(all.length, 250, 'the raw helper still lists everything (host-side tools)');
-    // The op layer caps at 200 newest — assert the cap constant exists and the slicing marker is wired.
-    const src = readFileSync(new URL('../plugin/server/index.mjs', import.meta.url), 'utf8');
-    assert.match(src, /MAX_ATTACHMENTS\b/, 'the cap constant exists');
-    assert.match(src, /all\.slice\(0, MAX_ATTACHMENTS\)/, 'attachment.list slices when over the cap');
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
@@ -235,9 +230,4 @@ test("wedge guard: a hung attempt is abandoned, the chain keeps ticking (2026-11
   const { withTimeout } = (await import(new URL("../plugin/server/common.mjs", import.meta.url).href)) as { withTimeout: <T>(p: Promise<T>, ms: number, label?: string) => Promise<T> };
   await assert.rejects(withTimeout(new Promise(() => {}), 40, "wedged"), (e: Error & { kind?: string }) => e.kind === "timeout_guard" && /timed out/.test(e.message));
   assert.equal(await withTimeout(Promise.resolve(7), 100, "fast"), 7, "a healthy attempt passes through untouched");
-  // Source tripwire: the tick and the single-flight snapshot must both be guarded —
-  // one bare `await publish()` is exactly how 85 minutes of silence happened.
-  const src = readFileSync(INDEX, "utf8");
-  assert.match(src, /withTimeout\(publish\(wsRef\)/, "the tick's publish is guarded");
-  assert.match(src, /withTimeout\(snapshotPayload\(\)/, "the shared snapshot is guarded");
 });

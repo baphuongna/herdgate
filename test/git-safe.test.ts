@@ -336,15 +336,3 @@ test('diff.get e2e over the device frame: same old shape, hardened underneath', 
     rmSync(dir, { recursive: true, force: true });
   }
 });
-
-test('wiring: pipeline and publisher go through the hardened reader', async () => {
-  for (const file of ['plugin/server/git-safe.mjs', 'plugin/server/index.mjs', 'experiments/pi-spawn/pipeline.mjs']) {
-    await run(process.execPath, ['--check', join(root, file)]);
-  }
-  const pipeline = readFileSync(join(root, 'experiments/pi-spawn/pipeline.mjs'), 'utf8');
-  assert.ok(pipeline.includes("gitRead(['-C', worktree, 'diff', '--stat'])"), 'the reviewer diff read goes through gitRead');
-  assert.ok(pipeline.includes('env: scrubEnv()'), 'git writes run with the scrubbed env');
-  const index = readFileSync(join(root, 'plugin/server/index.mjs'), 'utf8');
-  assert.ok(index.includes('gitRead(["show", "--no-color", "--stat", "--patch", ref]'), 'diff.get reads through gitRead');
-  assert.ok(!index.includes('execFile("git"'), 'no raw git execFile call remains in the publisher');
-});

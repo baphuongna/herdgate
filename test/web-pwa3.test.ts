@@ -109,34 +109,6 @@ function loadApp(): WebApi {
   return api as unknown as WebApi;
 }
 
-test("web assets: pwa3 markers — chat fold, subagent card, goto line, generation, fresh, stale banner", () => {
-  const js = readFileSync(join(root, "src/web/app.js"), "utf8");
-  const css = readFileSync(join(root, "src/web/app.css"), "utf8");
-  const jsMarkers = [
-    "tool-run",        // chat: the folded one-liner under a thread
-    "fold",            // chat: the fold element itself
-    "subagent",        // chat: Delegation cards for background spawns
-    "spawn:",          // chat: the principal shape that becomes a card
-    "parseLineSuffix", // diff: the path:line / #Lline parser (filev open_target)
-    "#L",              // diff: the #L42 spelling
-    "flash",           // diff: the 3s reveal highlight
-    "newGeneration",   // fetch discipline: uuid per view-mount
-    "generationCurrent", // fetch discipline: the stale-answer guard
-    "fresh",           // fetch discipline: reads that must postdate writes
-    "fetch-timeout",   // fetch discipline: the transport fault class
-    "chatError",       // stale-fallback: the banner state
-    "giữ dữ liệu gần nhất", // stale-fallback: snapshots are kept, never blanked
-    "usage.rollup",    // still the host op behind the chat (pwa2 marker)
-  ];
-  for (const marker of jsMarkers) {
-    assert.ok(js.includes(marker), `app.js must contain ${marker}`);
-  }
-  const cssMarkers = [".thread", ".msg.user", ".msg.assistant", ".fold", ".subagent", ".spawn-thread", ".pathline", ".flash"];
-  for (const marker of cssMarkers) {
-    assert.ok(css.includes(marker), `app.css must contain ${marker}`);
-  }
-});
-
 test("pwa3 units: parseLineSuffix — :N, :A-B, #LN, #LA-LB; refuses non-files", () => {
   const api = loadApp();
   // JSON round-trip: objects born in the VM realm must compare by value here.

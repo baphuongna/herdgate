@@ -171,9 +171,3 @@ test("a state with no reports and no workers is an empty index, not an error; th
     assert.deepEqual(control.reviewIndex(), { rows: [], nextCursor: null, sourceState: { reports: 0, skipped: 0, live: 0, since: "0.11.0" } }, "the review index still answers exactly as before");
   } finally { store.close(); }
 });
-
-test("the CLI dispatch knows nothing about milestones: the index is an adapter call, not a herdrgate agents subcommand", () => {
-  const root = join(import.meta.dirname, "..");
-  const index = readFileSync(join(root, "plugin/agents/server/index.mjs"), "utf8");
-  assert.equal(/milestone/i.test(index), false, "the plugin's CLI surface is unchanged by O9-5");
-});

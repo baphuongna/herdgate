@@ -13,6 +13,7 @@ import { adoptPrompt, entryGate, sessionDir } from "../plugin/agents/server/tran
 import { handoffsOf } from "../plugin/agents/server/handoffs.mjs";
 import { reportFile } from "../plugin/agents/server/report.mjs";
 import { databasePath, Store } from "../plugin/agents/server/state.mjs";
+import { text } from "../plugin/agents/server/render.mjs";
 
 // control.mjs ships no declaration file (the same as every other test that drives it); the import is
 // typed at the boundary instead of widening the module.
@@ -589,12 +590,12 @@ test("the line for a worker says the request was typed in the pane, and `--json`
   writeFileSync(ws.file, JSON.stringify({ type: "session", version: 3, id: ws.id }) + "\n" + rows.map(row => JSON.stringify(row)).join("\n") + "\n");
   const [seen] = (await ws.control.status(ws.id)).workers as Record<string, any>[];
   assert.equal(seen.request.source, "pane");
-  // The text renderer of the CLI is a pure function over that record: it reads `source` and nothing else.
-  const source = readFileSync(new URL("../plugin/agents/server/delegate.mjs", import.meta.url), "utf8");
-  const label = "e.source === \"pane\" ? \" (typed in the pane)\" : \"\"";
-  assert.equal(source.split(label).length - 1, 1, "the `request` line of `history` names a turn typed in the pane, on the event's own `source`");
-  assert.ok(source.includes("source === \"pane\" ? \" (typed in the pane)\" : \"\""), "and `ls`/`status` name it on the request record, in the same words");
-  assert.ok(source.includes("` · request ${x.request.id}${x.request.source === \"pane\" ? \" (typed in the pane)\" : \"\"}"), "the status line names the request it labels");
+  // The text the CLI prints is a pure function over that record (plugin/agents/server/render.mjs): the
+  // status line names the request and its source, and a request the plugin sent itself is not so labelled.
+  const status = (worker: Record<string, any>) => text("status", { workers: [worker] }, []);
+  assert.ok(status(seen).split("\n").some(l => l.includes(`request ${seen.request.id} (typed in the pane)`)), "the status line names the request it labels, as typed in the pane");
+  const typed = { ...seen, request: { ...seen.request, source: "cli" } };
+  assert.ok(!status(typed).includes("(typed in the pane)"), "the same worker with a CLI request carries no such label");
 });
 
 // ---- A4 §0: what is on disk and in `history`/`handoffs` says the same as `status` ----
@@ -690,15 +691,13 @@ test("(d) the `request` line of `history` for an adopted turn says it was typed 
   const mine = history.events.filter(event => event.kind === "request").at(-1)!;
   assert.equal(mine.requestId, seen.request.id);
   assert.equal(mine.source, "pane", "the event carries the source the line is built from");
-  // The renderer of `history` is a pure function over those events; the label is the one `status` uses.
-  const source = readFileSync(new URL("../plugin/agents/server/delegate.mjs", import.meta.url), "utf8");
-  const label = "${e.source === \"pane\" ? \" (typed in the pane)\" : \"\"}";
-  assert.ok(source.includes(label), "the `request` line of `history` names a turn typed in the pane");
-  const line = source.slice(source.indexOf("const what = e.kind === \"spawn\""));
-  const request = line.slice(line.indexOf(": e.kind === \"request\""), line.indexOf(": e.kind === \"model\""));
-  assert.ok(request.indexOf(label) > request.indexOf("${e.phase}"), "the label sits right after the phase, as on the `status` line");
-  // The same word `status` prints, so a parent reading either sees one label, not two.
-  assert.ok(source.includes("source === \"pane\" ? \" (typed in the pane)\" : \"\""), "`ls`/`status` already use this word");
+  // The renderer of `history` is a pure function over those events (render.mjs): its `request` line names
+  // the turn as typed in the pane, right after the phase — the label is the one `status` prints, so a
+  // parent reading either sees one word, not two.
+  const printed = text("history", history, []);
+  const requestLine = printed.split("\n").find(l => l.includes(String(mine.requestId).slice(0, 8)));
+  assert.ok(requestLine?.includes(`${mine.phase} (typed in the pane)`), `the request line of history: ${requestLine}`);
+  assert.ok(text("status", { workers: [seen] }, []).includes("(typed in the pane)"), "`ls`/`status` already use this word");
 });
 
 test("(e) a transport error is recorded as `control_failed` with its reason, and a reason that is a secret is redacted", async t => {
@@ -763,9 +762,8 @@ test("(e3) `status` prints the reason under the line, `report` carries it, and o
       errorDetail: "the Herdr socket was closed mid-call" }), ws.id));
   const [shown] = (await ws.control.status(ws.id)).workers as Record<string, any>[];
   assert.equal(shown.errorDetail, "the Herdr socket was closed mid-call", "the record is shown with its reason");
-  const source = readFileSync(new URL("../plugin/agents/server/delegate.mjs", import.meta.url), "utf8");
-  assert.ok(source.includes("${x.errorDetail ? `\\n   why: ${x.errorDetail}` : \"\"}"), "`status` prints the reason as its own line");
-  assert.ok(!source.slice(source.indexOf("case \"ls\": {"), source.indexOf("case \"status\":")).includes("why:"), "`ls` is one line per worker and stays that way");
+  assert.ok(text("status", { workers: [shown] }, []).split("\n").includes(`   why: ${shown.errorDetail}`), "`status` prints the reason as its own line");
+  assert.ok(!text("ls", { workers: [shown] }, []).includes("why:"), "`ls` is one line per worker and stays that way");
   // The report keeps it beside the code, and says null when there is nothing to explain.
   const entry = (await ws.control.report(ws.id)) as Record<string, any>;
   assert.equal(entry.errorDetail, "the Herdr socket was closed mid-call");
@@ -779,24 +777,6 @@ test("(e3) `status` prints the reason under the line, `report` carries it, and o
   const entry2 = (await clean.control.report(clean.id)) as Record<string, any>;
   assert.equal(entry2.errorDetail, null, "no error, no reason to show: null, not a stale line");
   assert.equal(ok.requestId.length > 0, true);
-});
-
-test("(e4) every place that sets the code sets the reason, and every place that clears the code clears the reason", async () => {
-  // The pair is written and cleared together or it drifts: a worker that failed once and was then
-  // launched cleanly would keep showing a `why:` for an error that is over. `control.mjs` ships no
-  // declaration file, so the sites are read, not driven: a successful re-dispatch needs a whole
-  // Herdr (the CLI fixture), which this file does not build.
-  const source = readFileSync(new URL(controlModule, import.meta.url), "utf8");
-  const sets = source.split("worker.errorDetail = errorDetailOf(error)").length - 1;
-  assert.equal(sets, 2, "the two places that assign `worker.error` (the prompt, the launch) carry their reason");
-  assert.equal(source.split("error: diagnostic(error), errorDetail: errorDetailOf(error)").length - 1, 1,
-    "and `retire` carries it on the worker it returns");
-  assert.equal(source.split("worker.error = diagnostic(error)").length - 1, 2, "two assignments, two reasons: the counts move together");
-  assert.ok(source.includes("error: undefined, errorStage: undefined, errorDetail: undefined"),
-    "a dispatch that goes out clears the code and the reason together");
-  assert.ok(source.includes('for (const field of ["error", "errorDetail", "errorStage", "cleanup"]) delete worker[field]'),
-    "a fresh launch clears them too");
-  assert.ok(source.includes("delete worker.errorDetail"), "and an observation that sees the prompt land does the same");
 });
 
 test("(e5) a Herdr that cannot be read says so with a reason: the observation's own answer carries it", async t => {

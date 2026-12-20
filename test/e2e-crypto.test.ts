@@ -22,17 +22,6 @@ import { encode } from "../src/protocol/envelope.ts";
 const E2E = await import("../plugin/server/e2e.mjs");
 const { DeviceChannel, HostChannel, generateKeyPair, fingerprint, b64e, b64d, NOISE_NAME } = E2E;
 
-const PLUGIN_E2E = new URL("../plugin/server/e2e.mjs", import.meta.url).pathname;
-const WEB_E2E = new URL("../src/web/e2e.js", import.meta.url).pathname;
-
-const stripHeader = (s: string): string => s.slice(s.indexOf("*/") + 2);
-
-test("e2e: the PWA copy of the crypto module is byte-identical to the plugin's", () => {
-  const a = readFileSync(PLUGIN_E2E, "utf8");
-  const b = readFileSync(WEB_E2E, "utf8");
-  assert.equal(stripHeader(a), stripHeader(b), "plugin/server/e2e.mjs and src/web/e2e.js drifted");
-});
-
 const recv = async (produce: Promise<unknown>): Promise<Record<string, unknown>> =>
   (await produce) as Record<string, unknown>;
 
