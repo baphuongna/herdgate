@@ -48,6 +48,9 @@ Code goes to the branch `gate-data-plane`, merged on the owner's word. Ticket 02
 - `08-attachments-need-act-and-a-quota.md` — **done** (`3efcf756`; the owner confirmed both proposed answers on
   2026-12-20, each one constant): uploads are a write on the agent machine; a `read` device is refused, each
   device gets 20 files / 40 MiB an hour (M-2 of the review).
+- `09-a-big-herdr-frame-is-read-not-refused.md` — **done** (`01e655b8`): the native Herdr reader's cap is 32 MiB,
+  not 1 MiB (a 300×100 truecolour repaint is 1,442,220 bytes on the line); it joins a line once; a stream that
+  ends early says why on stderr. F2's H2c.
 
 ## Open questions — F2, "terminal hiển thị không đẩy đủ"
 
@@ -56,13 +59,14 @@ Ranked hypotheses and where each is settled:
 | | Hypothesis | Settled by |
 |---|---|---|
 | H2a | A 180 KiB frame blocks the loop for 18 ms while another session's output waits | 05 + 06 (binary frames), measured by 01's bench |
-| H2b | `framed:true` is downgraded to line mode for `read` devices (`plugin/server/ssh.mjs:293-297`) | **not covered** — needs the client, scope and logs below |
-| H2c | The mobile adapter throws on a line over 1 MiB (`src/cloud/mobile-tui-stream.mjs:10,70-71`) | **not covered** — needs a case |
+| H2b | `framed:true` is downgraded to line mode for `read` devices (`plugin/server/ssh.mjs:293-297`) | **a door that does not open** (2026-12-20): a `read` device is refused at `herdr machine add` — "remote platform detection failed: exit status: 111" — the bridge answers Herdr's stdin probe only for `act` |
+| H2c | The mobile adapter throws on a line over 1 MiB (`plugin/server/mobile-tui-stream.mjs:10,70-71`) | **reproduced, fixed — 09**: 92,709 bytes on the line at 80×24, 1,442,220 at 300×100, against a 1 MiB cap and a core that asks for 500×300 |
 | H2d | A `ssh.data` over 400 000 characters is dropped in silence | 07 |
 
-To settle H2b/H2c, the owner sends, for one failing session: which client (Herdr TUI through `hc machine add --via`,
-the native app, or the PWA), the device's scope (`read`/`act`), what "not enough" looked like (missing lines, a stale
-screen, a half-drawn TUI), and the publisher and gate log lines around it.
+What is left for the owner (`01-measurements.md` §7): whether the failing session was the native app's TUI — then
+09 is the fix; update the publisher and try the same pane — or the Herdr TUI on an `act` device, which is none of
+H2a–d as written: the publisher and gate log lines around one failure would say. The transport's 64 KiB credit
+window is the next limiter for big panes on a phone.
 
 ## Not in this spec
 
