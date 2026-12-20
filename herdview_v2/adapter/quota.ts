@@ -4,7 +4,7 @@
  * dưới timeout, nhớ 60 giây mỗi máy. Máy khác: chưa đọc từ đây (S6 cần `herdgate` trên máy đó) → ném
  * AdapterError("quota_unavailable") và câu chữ nói vậy. Không bao giờ ném số; lỗi thành câu.
  */
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { AdapterError } from "./types.ts";
 import { hostname as osHostname } from "node:os";
 import { QUOTA_METHOD, toHostQuota, type HostQuota } from "../src/lib/protocol/quota.ts";
@@ -30,13 +30,22 @@ const UNAVAILABLE = "quota_unavailable";
 const LOCAL_HOST = "local";
 const fail = (message: string): AdapterError => new AdapterError(UNAVAILABLE, message);
 
-/** Nạp mặc định: module của repo này, cạnh `herdview_v2/`; bản herdgate cũ không có file → lỗi câu chữ. */
+/**
+ * Nạp mặc định: `plugin/server/quota.mjs` của repo này, ở chỗ đầu tiên trong hai nơi nó có thể đứng — cạnh
+ * `herdview_v2/` trong một checkout, rồi bốn cấp lên trong gói npm, nơi server được dịch vào
+ * `dist/view-v2/herdview_v2/adapter/` (tsconfig.view.json). Bản herdgate cũ không có file → lỗi câu chữ.
+ */
+const QUOTA_MODULE_PATHS: readonly string[] = ["../../plugin/server/quota.mjs", "../../../../plugin/server/quota.mjs"];
 export const loadQuotaModule: NonNullable<QuotaOptions["load"]> = async () => {
-  try {
-    return (await import(pathToFileURL(new URL("../../plugin/server/quota.mjs", import.meta.url).pathname).href)) as { readHostQuota: ReadHostQuota };
-  } catch {
-    throw fail("The installed herdgate has no usage read yet (plugin/server/quota.mjs): update herdgate");
+  for (const relative of QUOTA_MODULE_PATHS) {
+    try {
+      // fileURLToPath, not URL.pathname: a user name with a space or an accent must not arrive percent-encoded.
+    return (await import(pathToFileURL(fileURLToPath(new URL(relative, import.meta.url))).href)) as { readHostQuota: ReadHostQuota };
+    } catch {
+      // The next place; none of them loading is the herdgate too old to read usage.
+    }
   }
+  throw fail("The installed herdgate has no usage read yet (plugin/server/quota.mjs): update herdgate");
 };
 
 export function createQuota(options: QuotaOptions = {}): Quota {

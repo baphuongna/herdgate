@@ -7,6 +7,8 @@
  *   HERDVIEW_TOKEN      if set, the device's hello must carry it
  *   HERDVIEW_BACKENDS   comma list: hc,tui (default both; empty means neither)
  *   HERDVIEW_DEV_ORIGIN single trusted HTTP(S) origin for a dev client that bypasses the bridge's own origin
+ *   HERDVIEW_V2_STATIC a static build's directory (the npm package's herdview_v2/out-pkg/): the pages are served
+ *                      from it by server/static-app.ts and next is not loaded. `herdgate view` sets it from an install.
  *   --dev               next dev (Turbopack, HMR); no CSP (dev scripts are not hashable). Plain bridge only.
  *
  * Browser policy and the bind rule are v1's, unchanged: same-origin HTTP only; native clients still need
@@ -14,14 +16,15 @@
  */
 import { fileURLToPath } from "node:url";
 import { buildCore } from "../adapter/index.ts";
-import { createApp } from "./app-handler.ts";
 import { createBridge } from "./bridge.ts";
+import type { App } from "./app-policy.ts";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const env = process.env;
 const dev = process.argv.includes("--dev");
 const host = env["HERDVIEW_V2_HOST"] ?? "127.0.0.1";
 const port = Number(env["HERDVIEW_V2_PORT"] ?? 7475);
+const staticDir = env["HERDVIEW_V2_STATIC"] ?? "";
 const scope = env["HERDVIEW_SCOPE"] === "read" ? "read" : "act";
 const token = env["HERDVIEW_TOKEN"] || null;
 const backends = (env["HERDVIEW_BACKENDS"] ?? "hc,tui").split(",").filter((b): b is "hc" | "tui" => b === "hc" || b === "tui");
@@ -33,7 +36,15 @@ if (!loopback && (token === null || scope !== "read")) {
   process.exit(1);
 }
 
-const app = await createApp({ dir: root, dev, hostname: host, port });
+if (staticDir && dev) {
+  console.error("herdview_v2-server: --dev needs a checkout with herdview_v2/; a static build has no dev server");
+  process.exit(1);
+}
+
+// One of the two is loaded, never both: the packaged build's server runs where there is no `next` to import.
+const app: App = staticDir
+  ? (await import("./static-app.ts")).createStaticApp({ webRoot: staticDir })
+  : await (await import("./app-handler.ts")).createApp({ dir: root, dev, hostname: host, port });
 const bridge = createBridge({
   core: buildCore({ backends, log }),
   handler: app.handler,

@@ -1,0 +1,15 @@
+# npm reads .gitignore when a directory has no .npmignore; the static build under out-pkg/ ships in the package (root
+# package.json's files: herdview_v2/out-pkg/**), so these are .gitignore's rules without it — the bare file names
+# anchored, since `csp-hashes.json` is also the name of a file the build writes into out-pkg/ and the server reads.
+/node_modules/
+/.next/
+/out/
+/out-next/
+/next-env.d.ts
+/csp-hashes.json
+/tsconfig.tsbuildinfo
+/.tavrix/
+/.tmp/
+/test-artifacts/
+/public/lang-boot.js
+/public/catalog-docs/
