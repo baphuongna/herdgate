@@ -69,3 +69,11 @@ screen, a half-drawn TUI), and the publisher and gate log lines around it.
   boundary. Nothing is built until a threshold is met.
 - Gate identity (B2–B4 of the review: Gate Key, sshd on the host, `e2e-required`, a scoped bridge token, per-IP caps
   with `trustedProxy` on by default): a sibling spec, not written yet.
+
+## Release record
+
+- **2026-12-20 — 0.19.3** (tag `v0.19.3`, commit `3c290c00`, `@bom0792/herdgate@0.19.3` on npm): ticket 02's fix
+  released alone, cut from `v0.19.2` — one commit, `243853a0`, the code of `44fc6dc1` — plus the version strings.
+  `main` carries the same fix as `7bc16d67`. Tickets 01 and 03–08 (`gate-data-plane`) are not on that line; they
+  merge into `main` and ship with the next release. Proof record `rel_3c290c0_0.19.3`.
+- **2026-12-20 — license**: the repository is Apache-2.0 (`LICENSE` at the root, on `main`); `herdapp/` keeps its own.
