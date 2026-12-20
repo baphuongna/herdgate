@@ -1,0 +1,94 @@
+2026-11-23T03:52:28.190Z start: pane wF:p2 in ⚙ loop-probe (workspace wF)
+2026-11-23T03:52:29.958Z nudge #1 rc=ok (pane wF:p2)
+2026-11-23T03:52:40.659Z nudge #2 rc=ok (pane wF:p2)
+2026-11-23T03:52:43.968Z maxCycles 2 reached — loop done
+2026-11-23T03:53:09.939Z stop: workspace.close ok
+2026-11-23T03:54:08.268Z start: pane wE:p3 in ⚙ dev-loop (workspace wE)
+2026-11-23T03:54:10.036Z nudge #1 rc=ok (pane wE:p3)
+2026-11-23T04:10:12.838Z pause: nudges muted
+2026-11-23T04:15:44.599Z paused — no nudge
+2026-11-23T04:27:48.603Z stop: workspace.close ok
+2026-11-23T04:27:49.048Z start: pane wH:p2 in ⚙ dev-loop (workspace wH)
+2026-11-23T04:27:51.078Z armed: pane wH:p2 seen working — settles count from now on
+2026-11-23T04:44:23.879Z nudge #1 rc=ok (pane wH:p2)
+2026-11-23T05:02:58.519Z nudge #2 rc=ok (pane wH:p2)
+2026-11-23T05:11:49.892Z nudge #3 rc=ok (pane wH:p2)
+2026-11-23T05:13:58.542Z nudge #4 rc=ok (pane wH:p2)
+2026-11-23T05:31:37.239Z nudge #5 rc=ok (pane wH:p2)
+2026-11-23T05:35:51.767Z nudge #6 rc=ok (pane wH:p2)
+2026-11-23T06:49:07.492Z nudge #7 rc=ok (pane wH:p2)
+2026-11-23T06:49:08.359Z nudge suppressed (cooldown 60000ms)
+2026-11-23T07:08:27.965Z nudge #8 rc=ok (pane wH:p2)
+2026-11-23T07:12:22.523Z nudge #9 rc=ok (pane wH:p2)
+2026-11-23T07:12:51.738Z nudge suppressed (cooldown 60000ms)
+2026-11-23T07:22:54.999Z pause: nudges muted
+2026-11-23T09:57:08.985Z stop: workspace.close ok
+2026-11-23T09:57:09.508Z start: pane wK:p2 in ⚙ dev-loop (workspace wK)
+2026-11-23T09:57:11.465Z settle ignored — pane wK:p2 has done no work yet (birth idle is not a cycle)
+2026-11-23T09:57:11.863Z armed: pane wK:p2 seen working — settles count from now on
+2026-11-23T10:45:19.496Z nudge #1 rc=ok (pane wK:p2)
+2026-11-23T11:01:16.621Z nudge #2 rc=ok (pane wK:p2)
+2026-11-23T11:02:16.839Z nudge #3 rc=ok (pane wK:p2)
+2026-11-23T11:02:47.001Z nudge suppressed (cooldown 60000ms)
+2026-11-23T11:05:53.920Z pause: nudges muted
+2026-11-23T14:53:30.422Z stop: workspace.close ok
+2026-11-23T14:53:33.061Z start: pane wM:p2 in ⚙ dev-loop (workspace wM)
+2026-11-23T14:53:35.253Z armed: pane wM:p2 seen working — settles count from now on
+2026-11-23T15:15:13.287Z nudge #1 rc=ok (pane wM:p2)
+2026-11-23T15:16:20.892Z nudge #2 rc=ok (pane wM:p2)
+2026-11-23T15:16:44.644Z nudge suppressed (cooldown 60000ms)
+2026-11-23T15:33:40.268Z pause: nudges muted
+2026-11-23T16:15:42.378Z kick: nudged pane wM:p2
+2026-11-23T16:24:43.342Z AUDIT ok commits=20 tags=0 (5 token-shaped fixture/prose lines skipped)
+2026-11-23T16:24:43.450Z nudge #4 rc=ok (pane wM:p2)
+2026-11-23T16:25:17.823Z AUDIT ok commits=1 tags=0
+2026-11-23T16:25:17.827Z nudge suppressed (cooldown 60000ms)
+2026-11-23T17:57:08.709Z stop: workspace.close ok
+2026-11-23T17:57:09.345Z start: pane wP:p2 in ⚙ c23-verify (workspace wP)
+2026-11-23T17:57:10.815Z settle ignored — pane wP:p2 has done no work yet (birth idle is not a cycle)
+2026-11-23T17:57:11.040Z armed: pane wP:p2 seen working — settles count from now on
+2026-11-23T17:57:12.409Z AUDIT error fatal: not a git repository (or any of the parent directories): .git — fail-open: infra failure is not evidence of a violation; window re-audited next settle
+2026-11-23T17:57:12.526Z nudge #1 rc=ok (pane wP:p2)
+2026-11-23T17:57:15.754Z AUDIT error fatal: not a git repository (or any of the parent directories): .git — fail-open: infra failure is not evidence of a violation; window re-audited next settle
+2026-11-23T17:57:15.759Z nudge suppressed (cooldown 60000ms)
+2026-11-23T17:57:15.762Z deferred nudge scheduled in 57s (id 45c8b1e0)
+2026-11-23T17:58:12.688Z deferred nudge: firing (id 45c8b1e0)
+2026-11-23T17:58:12.801Z nudge #2 rc=ok (pane wP:p2)
+2026-11-23T17:58:15.615Z AUDIT error fatal: not a git repository (or any of the parent directories): .git — fail-open: infra failure is not evidence of a violation; window re-audited next settle
+2026-11-23T17:58:15.620Z nudge suppressed (cooldown 60000ms)
+2026-11-23T17:58:15.623Z deferred nudge scheduled in 57s (id 00c61423)
+2026-11-23T17:59:12.962Z deferred nudge: firing (id 00c61423)
+2026-11-23T17:59:13.069Z nudge #3 rc=ok (pane wP:p2)
+2026-11-23T17:59:15.464Z AUDIT error fatal: not a git repository (or any of the parent directories): .git — fail-open: infra failure is not evidence of a violation; window re-audited next settle
+2026-11-23T17:59:15.470Z maxCycles 3 reached — loop done
+2026-11-23T17:59:44.150Z stop: workspace.close ok
+2026-11-23T18:00:56.220Z start: pane wQ:p2 in ⚙ dev-loop (workspace wQ)
+2026-11-23T18:00:58.114Z armed: pane wQ:p2 seen working — settles count from now on
+2026-11-23T18:07:38.636Z AUDIT ok commits=4 tags=0 (1 token-shaped fixture/prose lines skipped)
+2026-11-23T18:07:38.748Z nudge #1 rc=ok (pane wQ:p2)
+2026-11-23T18:09:33.690Z AUDIT ok commits=2 tags=0
+2026-11-23T18:09:33.800Z nudge #2 rc=ok (pane wQ:p2)
+2026-11-23T18:10:29.541Z AUDIT ok commits=1 tags=0
+2026-11-23T18:10:29.546Z auto-pause: 2 no-op cycles in a row — resume with the resume action
+2026-11-24T01:29:23.359Z kick: nudged pane wQ:p2
+2026-11-24T01:43:20.318Z AUDIT ok commits=5 tags=0
+2026-11-24T01:43:20.431Z nudge #4 rc=ok (pane wQ:p2)
+2026-11-24T01:44:21.814Z AUDIT ok commits=1 tags=0
+2026-11-24T01:44:21.926Z nudge #5 rc=ok (pane wQ:p2)
+2026-11-24T01:44:52.310Z AUDIT ok commits=1 tags=0
+2026-11-24T01:44:52.315Z auto-pause: 2 no-op cycles in a row — resume with the resume action
+2026-11-24T02:15:08.478Z kick: nudged pane wQ:p2
+2026-11-24T02:57:07.905Z AUDIT ok commits=7 tags=0
+2026-11-24T02:57:08.014Z nudge #7 rc=ok (pane wQ:p2)
+2026-11-24T02:57:35.481Z AUDIT ok commits=1 tags=0
+2026-11-24T02:57:35.488Z nudge suppressed (cooldown 60000ms)
+2026-11-24T02:57:35.492Z deferred nudge scheduled in 33s (id 51ecd697)
+2026-11-24T02:58:08.138Z deferred nudge dropped: pane working (id 51ecd697)
+2026-11-24T03:01:16.816Z AUDIT ok commits=1 tags=0
+2026-11-24T03:01:16.929Z nudge #8 rc=ok (pane wQ:p2)
+2026-11-24T03:01:40.187Z AUDIT ok commits=1 tags=0
+2026-11-24T03:01:40.193Z nudge suppressed (cooldown 60000ms)
+2026-11-24T03:01:40.195Z deferred nudge scheduled in 37s (id ba1afbf1)
+2026-11-24T03:02:17.064Z deferred nudge dropped: pane working (id ba1afbf1)
+2026-11-24T03:02:23.281Z AUDIT ok commits=0 tags=0
+2026-11-24T03:02:23.287Z auto-pause: 2 no-op cycles in a row — resume with the resume action

@@ -5,7 +5,7 @@ machine (../README.md). Nothing here runs; it is the record behind the measured 
 
 | File | From | What it is |
 | --- | --- | --- |
-| `plugin-loop.log` | `~/.local/state/herdr/plugins/dev.herdgate.loop/loop.log` | 94 lines, all of 2026-11-23 and 2026-11-24: 8 nudges, 3 auto-pauses; the last line is the auto-pause at 03:02Z on the 24th |
+| `plugin-loop.log.txt` | `~/.local/state/herdr/plugins/dev.herdgate.loop/loop.log` (the `.txt` is for `.gitignore`'s `*.log`) | 94 lines, all of 2026-11-23 and 2026-11-24: 8 nudges, 3 auto-pauses; the last line is the auto-pause at 03:02Z on the 24th |
 | `plugin-state.json` | the same directory | `paused: true, pausedBy: "auto", cycles: 8, noopStreak: 2, paneId "wQ:p2"` (mtime 2026-11-24 10:02) |
 | `plugin-config-loop.json` | `~/.config/herdr/plugins/config/dev.herdgate.loop/loop.json` | the plugin's config: label, prompt file and cwd in the live checkout, a 60 s cooldown |
 | `herdgate-dev-loop.service` | `~/.config/systemd/user/` | the first driver (2026-11-23): one headless `pi -p` cycle per start, from the live checkout |

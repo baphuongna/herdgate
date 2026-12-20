@@ -122,11 +122,15 @@ skipped (611 s); shape tests green, the tarball 1,915 files (−5).
     (no timer, no cron, no shell rc). The five units in `failed` state on this machine were failed before
     and are unrelated (`herdgate-frontend`, `mya-gateway`, two portals, `xfce4-notifyd`); the two
     `herdview-v2` units stayed `active`, 7475 answers 200, the public site 302.
-  - Left as they were, the owner's word each: the plugin is still **installed** (disabled) —
-    `herdr plugin uninstall dev.herdgate.loop` is the one step not in the list the owner saw; its config
-    (`loop.json`), its state directory (the evidence), a config directory of a plugin id no longer
-    installed (`~/.config/herdr/plugins/config/dev.herdgate.devloop`, 2026-11-23), and the first driver's
-    log `~/.local/state/herdgate-dev-loop.log` (1,133 bytes, 2026-11-23).
+  - Then, on "làm luôn các phần chưa làm": `herdr plugin uninstall dev.herdgate.loop` → "Uninstalled
+    dev.herdgate.loop."; `herdr plugin list` no longer names it. The uninstall leaves the files behind, so
+    they were removed by hand after their copies here were checked against the originals (sha256, the log
+    `c2282800d2c7ba3a…`): the config `~/.config/herdr/plugins/config/dev.herdgate.loop/`, the state
+    directory (the evidence), a config directory of a plugin id no longer installed
+    (`~/.config/herdr/plugins/config/dev.herdgate.devloop`, 2026-11-23), and the first driver's log
+    `~/.local/state/herdgate-dev-loop.log` (1,133 bytes, 2026-11-23 — not kept: a run of "waiting"/"paused"
+    lines of the shell loop). The log of the evidence is `plugin-loop.log.txt` because `.gitignore` keeps
+    `*.log` out of the tree — the first push of the evidence silently lacked it.
 
 ## Evidence
 

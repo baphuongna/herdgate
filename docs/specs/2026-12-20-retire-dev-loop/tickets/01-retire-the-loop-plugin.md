@@ -60,8 +60,9 @@ Scope and numbers: `../README.md`. One integration branch, `retire-dev-loop`, cu
 ## Closing — 2026-12-20
 
 Merged `a8700aa3` ("Merge retire-dev-loop") after `a14dc5e9` ("Merge remove-old-herdview"); pushed
-`origin/main` `afc1206e` → `a8700aa3`. On this machine, on the owner's word: the plugin **disabled**; the two
-units, the drop-in and the script **removed** (copies in `../evidence/`). Commands and results in
+`origin/main` `afc1206e` → `a8700aa3`. On this machine, on the owner's word: the plugin **disabled**, then
+**uninstalled**; the two units, the drop-in and the script **removed** (copies in `../evidence/`), and what
+the uninstall leaves behind removed by hand. Commands and results in
 `../README.md`, "Merged, pushed, and this machine". Every box above is ticked.
 
 ## Not this ticket (the owner's word each)
@@ -77,11 +78,12 @@ units, the drop-in and the script **removed** (copies in `../evidence/`). Comman
   `plugin/loop` (what Herdr does with an enabled plugin whose directory is gone was not measured here; its
   two `[[events]]` hooks are what would be looked for on every settle). The same holds for a machine whose
   installed copy came from the npm package, at its next update.
-- Done since: merge, push; on this machine the disable and the removal of the units and the script.
-- Still the owner's word: `herdr plugin uninstall dev.herdgate.loop` (it is disabled, still installed);
-  the three leftovers named in `../README.md`; the release that carries all of this, `herdgate update` on
-  the laptop — where an installed copy of the plugin, if it came from the package, loses its directory at
-  that update while it is still enabled (Herdr's behaviour then was not measured); disable it there first.
+- Done since, on "làm luôn các phần chưa làm": merge, push; on this machine the disable, the uninstall
+  (`herdr plugin uninstall dev.herdgate.loop`), the removal of the units and the script, and of what the
+  uninstall leaves behind (`../README.md`).
+- Still the owner's word: the release that carries all of this, `herdgate update` on the laptop — where an
+  installed copy of the plugin, if it came from the package, loses its directory at that update while it is
+  still enabled (Herdr's behaviour then was not measured); disable it there first.
 
 ## Comments
 
