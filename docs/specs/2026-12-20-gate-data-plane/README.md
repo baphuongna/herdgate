@@ -31,22 +31,23 @@ Code goes to the branch `gate-data-plane`, merged on the owner's word. Ticket 02
 
 ## The tickets
 
-- `01-the-harnesses-live-in-the-tree.md` — **ready-for-agent**: the two tunnel harnesses and the bench move from
+- `01-the-harnesses-live-in-the-tree.md` — **done** (`175df401`): the two tunnel harnesses and the bench move from
   `/tmp` into `test/`; the photo stays red as a `todo` until 03.
-- `02-a-read-device-runs-only-the-probes.md` — **ready-for-agent**, hotfix candidate: the `hc` argv allowlist per
+- `02-a-read-device-runs-only-the-probes.md` — **done** (`44fc6dc1`), hotfix candidate: the `hc` argv allowlist per
   scope. No wire change. Closes CRITICAL-1.
-- `03-a-photo-crosses-the-gate-in-blocks.md` — **ready-for-agent** (after 01): `attachment.begin / chunk / commit`,
-  48 KiB raw blocks, reassembled on the host by the code that saves today. Turns 01's red test green.
-- `04-a-slow-reader-is-paused-not-killed.md` — **ready-for-agent** (after 01): every kill point on the data plane
+- `03-a-photo-crosses-the-gate-in-blocks.md` — **done** (`736ee25b`): `attachment.begin / chunk / commit`,
+  64 KiB raw blocks, reassembled on the host by the code that saves today. Turns 01's red test green.
+- `04-a-slow-reader-is-paused-not-killed.md` — **done** (`5147c4d4`, + the hold race under 06): every kill point on the data plane
   becomes pause + 30 s no-progress deadline, closed with a reason.
-- `05-bridge-frames-are-binary-like-the-tcp-edge.md` — **ready-for-agent** (after 01): the `herdgate-via` bridge
+- `05-bridge-frames-are-binary-like-the-tcp-edge.md` — **done** (`91ce0523`, `a8935287`): the `herdgate-via` bridge
   socket carries `bridge.data` as binary frames after a negotiated `hello`; text stays for old bridges.
-- `06-ssh-data-on-the-agent-leg-is-binary.md` — **ready-for-agent** (after 05): the publisher↔gate leg carries
+- `06-ssh-data-on-the-agent-leg-is-binary.md` — **done** (`87bdf795`): the publisher↔gate leg carries
   `ssh.data` bytes in binary frames, negotiated in the agent `hello`; pacing and `ssh.flow` unchanged.
-- `07-every-frame-is-checked-against-one-table.md` — **ready-for-agent** (after 01): one shape table for every
+- `07-every-frame-is-checked-against-one-table.md` — **done** (`e1c132d3`, `0bb9bc5f`): one shape table for every
   inbound `t` and `payload.op`; the 400 000-character `ssh.data` becomes an answered, logged `ssh.error`.
-- `08-attachments-need-act-and-a-quota.md` — **needs-triage** (after 03): uploads are a write on the agent machine;
-  the owner decides whether `read` loses them (M-2 of the review).
+- `08-attachments-need-act-and-a-quota.md` — **done with the proposed defaults** (`3efcf756`; the owner's two answers
+  still wanted, each one constant): uploads are a write on the agent machine; a `read` device is refused, each
+  device gets 20 files / 40 MiB an hour (M-2 of the review).
 
 ## Open questions — F2, "terminal hiển thị không đẩy đủ"
 

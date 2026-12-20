@@ -1,6 +1,6 @@
 # 04 — A slow reader is paused and given a deadline, not killed for buffering
 
-**Status:** ready-for-agent
+**Status:** done
 **Wave:** 2
 **Blocked by:** 01
 **Blocks:** —
@@ -74,12 +74,14 @@ ngừng đẩy". RustDesk's relay never kills for buffering — it waits with a 
 
 ## Acceptance
 
-- [ ] No `terminate()` or `destroy()` on the data path is reached by buffering alone (grep: the only terminates
+- [x] No `terminate()` or `destroy()` on the data path is reached by buffering alone (grep: the only terminates
       left are hello/rate/protocol failures).
-- [ ] A 10 s reader pause survives on both roads; a never-resuming reader gets 1013 `stalled` with the log line.
-- [ ] `SSH_FLOW_BACKLOG_LIMIT` is 4 MiB.
-- [ ] `npm test` green.
-- [ ] Commit: `gate: a slow reader is paused and given a deadline, never terminated for buffering`.
+- [x] A 10 s reader pause survives on both roads; a never-resuming reader gets 1013 `stalled` with the log line
+      — after the hold race fixed under 06 (see the last Comments entry): 0 hangs in 16 runs.
+- [ ] ~~`SSH_FLOW_BACKLOG_LIMIT` is 4 MiB.~~ **Deviation, kept**: 64 MiB — see Comments (a 4 MiB backlog cut a
+      lawful burst; the deadline is the fix).
+- [x] `npm test` green.
+- [x] Commit: `5147c4d4` `gate: a slow reader is paused and given a deadline, never terminated for buffering`.
 
 ## Comments
 - Closing commit: `5147c4d4`.
@@ -124,4 +126,4 @@ then leave; the channel retires" 1/1. The edge road with a 10 s pause: 0 hangs i
 Also: `test/ssh-stream-rate.test.ts` "a device slower than its host" asserted exactly one hold and one release;
 under a loaded box the refilled pacer can fill the gate's buffer a second time (`[true, false, true, false]`).
 The assertion now reads: held first, released last, never twice in a row.
-
+- Status flipped to `done` on 2026-12-20 with the rest of the spec (the closing commit predated the flip).
