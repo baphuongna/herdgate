@@ -51,6 +51,14 @@ Code goes to the branch `gate-data-plane`, merged on the owner's word. Ticket 02
 - `09-a-big-herdr-frame-is-read-not-refused.md` — **done** (`01e655b8`): the native Herdr reader's cap is 32 MiB,
   not 1 MiB (a 300×100 truecolour repaint is 1,442,220 bytes on the line); it joins a line once; a stream that
   ends early says why on stderr. F2's H2c.
+- `10-a-phone-is-offered-the-cores-credit-window.md` — **ready-for-agent**: the TUI adapter's credit window is 64 KiB,
+  a real core's is 256 KiB; at this gate's ~180 ms round trip a 300×100 repaint crosses the adapter in 4.5 s and
+  would in 1.07 s.
+- `11-the-gate-offers-ssh-compression-to-a-device-that-asks.md` — **needs-info**: the gate's sshd offers no
+  compression algorithm; does Herdr Mobile ask for zlib, and what does zlib cost the gate?
+- `12-an-image-needs-core-or-remote-not-the-adapter.md` — **ready-for-agent**: no image is on Herdr's controller
+  stream (measured, and Herdr's docs say there is no socket image API), so the TUI adapter cannot show one; README
+  says where images do reach a phone.
 
 ## Open questions — F2, "terminal hiển thị không đẩy đủ"
 
@@ -62,11 +70,14 @@ Ranked hypotheses and where each is settled:
 | H2b | `framed:true` is downgraded to line mode for `read` devices (`plugin/server/ssh.mjs:293-297`) | **a door that does not open** (2026-12-20): a `read` device is refused at `herdr machine add` — "remote platform detection failed: exit status: 111" — the bridge answers Herdr's stdin probe only for `act` |
 | H2c | The mobile adapter throws on a line over 1 MiB (`plugin/server/mobile-tui-stream.mjs:10,70-71`) | **reproduced, fixed — 09**: 92,709 bytes on the line at 80×24, 1,442,220 at 300×100, against a 1 MiB cap and a core that asks for 500×300 |
 | H2d | A `ssh.data` over 400 000 characters is dropped in silence | 07 |
+| H3a | The TUI adapter's credit window (64 KiB) is tighter than the link at the phone's round trip | **re-evaluated 2026-12-20 — `08-f2-reevaluation.md` §2, ticket 10**: 0.33 MiB/s against the link's 1 MiB/s at ~180 ms; a 300×100 repaint 4.5 s |
+| H3b | The home link itself | **measured — `08` §4, the owner's hand**: the wired NIC negotiated **10 Mb/s** on a cable that should give 100 or 1000 (8.5 Mbps up measured; the 5 GHz Wi-Fi idle) |
+| H3c | An image never reaches the phone | **by Herdr's design — `08` §3, ticket 12**: the controller stream carries text only; images ride Core or `herdr --remote` |
 
-What is left for the owner (`01-measurements.md` §7): whether the failing session was the native app's TUI — then
-09 is the fix; update the publisher and try the same pane — or the Herdr TUI on an `act` device, which is none of
-H2a–d as written: the publisher and gate log lines around one failure would say. The transport's 64 KiB credit
-window is the next limiter for big panes on a phone.
+The owner's two conditions, asked again on 0.21.0 — *đủ nhiều data* and *hiển thị được ảnh* — are answered in
+[`08-f2-reevaluation.md`](./08-f2-reevaluation.md): what each path can carry, the window measured with
+`test/tools/mobile-credit-bench.mjs`, the image probe `test/tools/herdr-image-paint.mjs`, the link and the round trip
+measured with `ethtool`, `curl` and one SSH round trip through the tunnel, and the order of work.
 
 ## Not in this spec
 
@@ -109,3 +120,11 @@ window is the next limiter for big panes on a phone.
   (3/3 with a real Herdr); `test/herdr-isolated-env.test.ts` proves it with a stand-in and, opt-in, with a real Herdr
   started from an environment that carries the live pane's variables (5/5, the live server untouched). The ad hoc
   probes are deleted; a harness takes its Herdr environment from the helper, never from a retyped line.
+- **2026-12-20, after 23:30 — F2 re-evaluated on 0.21.0** (the owner: "đánh giá lại phần truyền dữ liệu, phần terminal phải
+  đủ nhiều data và phải hiển thị được ảnh") — [`08-f2-reevaluation.md`](./08-f2-reevaluation.md). Three findings, each
+  measured: the TUI adapter's credit window is the tighter of today's limits (64 KiB at a ~180 ms round trip is
+  0.33 MiB/s; the link's 1 MiB/s; 256 KiB — a real core's window — would make the repaint 4.2× faster: ticket 10);
+  the home link is a **10 Mb/s negotiation** on the wired NIC (8.5 Mbps up, the Wi-Fi idle at 433 Mbit/s: the owner's
+  hand); and **no image is on Herdr's controller stream** — the TUI adapter cannot show one, by Herdr's design, while
+  the Core and `herdr --remote` paths carry them (ticket 12). Two tools joined `test/tools/`; three tickets opened
+  (10 ready-for-agent, 11 needs-info, 12 ready-for-agent). Every Herdr the probes touched was the helper's own.
