@@ -349,7 +349,7 @@ export function scanKitUsage(appRoot = DEFAULT_ROOT) {
  *   No new dependency: one icon copied into the kit's stroke set. Total 16150 -> 16450 by the same 300.
  * - Kit-first ticket 19 (Batch 1 — reconnect unwired v1 features & ready APIs):
  *   - `activity` `maxLines` 2050 -> 2450 (measured 2326; `minTavrixComponents` 10 -> 11): RunTimelinePanel,
- *     SubagentDetail `agents.read` screen snapshot, ReviewPanel request detail Dialog, LoopStatusCard, WorthALook.
+ *     SubagentDetail `agents.read` screen snapshot, ReviewPanel request detail Dialog, WorthALook.
  *   - `settings` `maxLines` 1700 -> 1900 (measured 1775): BindingRecorder, Wake lock switch, PWA InstallRow.
  *   - `shell` `maxLines` 3200 -> 3500 (measured 3325): ExpiryBanner, useNotifier + wake-lock mount, sidebar
  *     row context/⋯ menu + filter + close space/pane ConfirmGate + compact status strip, NewDialog worktree.

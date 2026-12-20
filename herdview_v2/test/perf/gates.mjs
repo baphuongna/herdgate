@@ -1,6 +1,6 @@
 /**
  * Validation gates shared by the v2 Chrome performance lanes (self-contained per D28; same contract as
- * herdview/test/perf/gates.mjs).
+ * the lane v1 had, herdview/test/perf/gates.mjs, gone with v1).
  *
  * A perf number that cannot fail is not a measurement. Each lane writes its raw JSON and report first,
  * then runs its integrity checks and exits GATE_EXIT (3) if any check fails.

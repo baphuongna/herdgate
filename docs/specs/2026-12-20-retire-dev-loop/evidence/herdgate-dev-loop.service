@@ -1,0 +1,15 @@
+[Unit]
+Description=herdgate DEV-LOOP: one SDD cycle via headless pi (reads docs/DEV-LOOP/AUTO.md)
+After=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/home/bom/source/herdgate
+# systemd user units have no nvm PATH — pin Node 22 explicitly (same node the
+# interactive sessions use), or pi's shebang falls back to system Node 18.
+Environment="PATH=/home/bom/.nvm/versions/node/v22.23.1/bin:/home/bom/.pi/agent/bin:/usr/local/bin:/usr/bin:/bin"
+# A fresh, self-contained pi session: the prompt lives in the repo, state in the Cycle Log.
+ExecStart=/bin/bash -lc 'exec pi -p --mode text "$(<docs/DEV-LOOP/AUTO.md)"'
+TimeoutStartSec=4h
+# The agent runs the full suite (~15 min) plus live probes; give it room,
+# but a stuck session must never pin the timer slot forever.

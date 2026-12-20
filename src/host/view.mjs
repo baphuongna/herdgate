@@ -1,24 +1,32 @@
-// The local host is the same Herdview core as the cloud host, with the loopback bridge
-// instead of a Gate link. Starting src/host/main.ts would require pairing, even locally.
+// `herdgate view` — Herdview v2 on this machine. The command v1 had (one instance per state directory,
+// foreground or background, `status | stop | log`), now around herdview_v2's own server
+// (herdview_v2/server/main.ts: the adapter core behind a WebSocket at /ws, and Next beside it). Nothing of
+// the app lives here: this file finds that server, starts it, watches it, and stops it.
+//
+//   HERDVIEW_V2_DIR   the herdview_v2/ to serve (default: the one beside this package)
+//
+// The local view drives the user's own herdgate, so it has full access: there is no read mode to opt out of
+// (operator's decision, 2026-12-04). `read` remains a scope of the cloud bridge, not of this command.
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { accessSync, appendFileSync, constants, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { homedir } from "node:os";
-import { join, posix, resolve, sep, win32 } from "node:path";
+import { delimiter, join, posix, resolve, win32 } from "node:path";
+import { createInterface } from "node:readline";
 import { setTimeout as delay } from "node:timers/promises";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const host = "127.0.0.1";
-// The local view drives the user's own herdgate, so it has full access: there is no read mode to opt out of
-// (operator's decision, 2026-12-04). `read` remains a scope of the cloud bridge, not of this command.
-const usage = `usage: herdgate view [--no-open] [--port <0..65535>] [--foreground|--background]
+const usage = `usage: herdgate view [--no-open] [--port <0..65535>] [--foreground|--background] [--dev]
        herdgate view status | stop | log
-  Default: foreground, port 7474, full access; --port 0 selects a temporary port.`;
+  Serves Herdview v2 from the herdview_v2/ beside this package (HERDVIEW_V2_DIR names another).
+  Default: foreground, port 7475, full access; --port 0 selects a temporary port.`;
 
 function parse(args) {
-  const options = { open: true, port: 7474, background: false };
+  const options = { open: true, port: 7475, background: false, dev: false };
   const seen = new Set();
   for (let i = 0; i < args.length; i++) {
     const flag = args[i];
@@ -29,6 +37,7 @@ function parse(args) {
       case "--no-open": options.open = false; break;
       case "--background": options.background = true; break;
       case "--foreground": break;
+      case "--dev": options.dev = true; break;
       case "--port": {
         const value = args[++i];
         if (!/^\d{1,5}$/.test(value ?? "") || Number(value) > 65535) throw new Error("--port must be an integer from 0 to 65535");
@@ -67,19 +76,18 @@ const byVersionDesc = (a, b) => {
 const wantedVariable = (env) => env.HERDVIEW_HERDR_BIN ? "HERDVIEW_HERDR_BIN" : env.HERDGATE_HERDR_BIN ? "HERDGATE_HERDR_BIN" : null;
 
 /**
- * The Herdr TUI executable, or null. The live terminal (Herdr's own frames, the PTY size a focus
- * leases, the pane's own cursor) is `herdr terminal session …`, which the adapter runs beside the
- * session's client socket; without the executable every pane is a polled mirror: readable and
- * typable, never resized. Order: HERDVIEW_HERDR_BIN (Herdview's own; the operator unit sets it) or
- * HERDGATE_HERDR_BIN (the Windows TUI publisher's), then the publisher's default
- * `%LOCALAPPDATA%\HerdrPilot\v*\herdr.exe` (newest first, where windows/cli.mjs looks), then PATH.
+ * The Herdr TUI executable, or null — what the server needs for the live terminal (Herdr's own frames, the
+ * PTY size a focus leases, the pane's own cursor); without it every pane is a polled mirror: readable and
+ * typable, never resized. Order: HERDVIEW_HERDR_BIN or HERDGATE_HERDR_BIN (an explicit path is the user's
+ * decision: when it names nothing runnable the answer is "not found", not a guess), then the Windows pilot
+ * install `%LOCALAPPDATA%\HerdrPilot\v*\herdr.exe` (newest first, where windows/cli.mjs looks), then PATH.
+ * Found before the server starts, so the first hello can offer the live terminal.
  */
 export function findHerdr(env = process.env, platform = process.platform, runnable = executable) {
   const explicit = env.HERDVIEW_HERDR_BIN || env.HERDGATE_HERDR_BIN;
-  // An explicit path is the user's decision: when it names nothing runnable the answer is "not found", not a guess.
   if (explicit) return runnable(explicit) ? explicit : null;
   const name = platform === "win32" ? "herdr.exe" : "herdr";
-  const delimiter = platform === "win32" ? win32.delimiter : posix.delimiter;
+  const pathDelimiter = platform === "win32" ? win32.delimiter : posix.delimiter;
   const pilot = platform === "win32" && env.LOCALAPPDATA ? join(env.LOCALAPPDATA, "HerdrPilot") : null; // read with this host's rules
   let pilots = [];
   if (pilot) {
@@ -88,39 +96,36 @@ export function findHerdr(env = process.env, platform = process.platform, runnab
         .sort((a, b) => byVersionDesc(a.name, b.name)).map((entry) => join(pilot, entry.name, name));
     } catch { /* no pilot install: PATH is next */ }
   }
-  const onPath = (env.PATH ?? "").split(delimiter).filter(Boolean).map((dir) => (platform === "win32" ? win32.join(dir, name) : posix.join(dir, name)));
+  const onPath = (env.PATH ?? "").split(pathDelimiter).filter(Boolean).map((dir) => (platform === "win32" ? win32.join(dir, name) : posix.join(dir, name)));
   return [...pilots, ...onPath].find(runnable) ?? null;
 }
+const MIRROR = "panes are mirrors (no live stream, no resize on focus)";
+/** One line on what the panes will be, so a mirror is never mistaken for the live terminal. */
+const herdrLine = (info) => info.herdr ? `Herdr: ${info.herdr} (live terminals)` : `Herdr: not found — ${MIRROR}; ${info.wanted ? `${info.wanted} names no executable` : "set HERDVIEW_HERDR_BIN to the Herdr TUI executable"}`;
 
-async function localHost() {
-  const source = join(root, "herdview");
-  const checkout = !root.toLowerCase().split(sep).includes("node_modules") && isFile(join(source, "server", "bridge.ts"));
-  const update = "this Herdgate release predates the web app or is incomplete; update or reinstall Herdgate";
-  const dist = resolve(process.env.HERDGATE_VIEW_DIST || join(source, "dist"));
-  for (const file of ["index.html", "manifest.webmanifest", "shell.json", "sw.js", "offline.html"]) {
-    if (!isFile(join(dist, file))) throw new Error(`missing Herdview web build (${join(dist, file)}); ${checkout ? "in a checkout run npm --prefix herdview run build" : update}`);
+/** The herdview_v2/ this command serves, and what it has: its server entry (`server/main.ts` in a checkout, `server/main.js` where one is compiled) and a build. */
+export function locateV2(env = process.env) {
+  const dir = resolve(env.HERDVIEW_V2_DIR || join(root, "herdview_v2"));
+  const entry = ["server/main.ts", "server/main.js"].map((name) => join(dir, name)).find(isFile) ?? null;
+  return { dir, entry, built: isFile(join(dir, ".next", "BUILD_ID")) };
+}
+
+/** Node runs a TypeScript file itself from 22.18 (type stripping on by default); before that the server's `.ts` entry is `ERR_UNKNOWN_FILE_EXTENSION`. */
+export const runsTypeScript = (version = process.versions.node) => { const [major, minor] = version.split(".").map(Number); return major > 22 || (major === 22 && minor >= 18); };
+
+export const tooOldForTypeScript = (version) => `Herdview v2's server is TypeScript and Node.js ${version} here cannot run it: Node.js 22.18 or newer does (this package asks for 22.20).`;
+
+/** What `serve` needs before it starts anything, said in the words of the one thing missing (`version`: the Node that would run the server). */
+export function requireV2(v2, dev, version = process.versions.node) {
+  if (!v2.entry) {
+    throw new Error(`Herdview v2 is not at ${v2.dir} (it has no server/main). This package carries no Herdview v2: run the command from a herdgate checkout, or point HERDVIEW_V2_DIR at a herdview_v2/.`);
   }
-
-  const compiled = join(root, "dist", "view-runtime", "herdview");
-  const useCompiled = isFile(join(compiled, "server", "bridge.js"));
-  if (!useCompiled && !checkout) throw new Error(`missing compiled Herdview runtime; ${update}`);
-  const runtime = useCompiled ? compiled : source;
-  const ext = useCompiled ? "js" : "ts";
-  const [{ buildCore }, { createBridge }, { clientSocketPath, tuiSocketPath }, { fileDeviceStore }] = await Promise.all(["adapter/index", "server/bridge", "adapter/discovery", "server/device-store"].map((name) =>
-    import(pathToFileURL(join(runtime, `${name}.${ext}`)).href)));
-  const backends = (process.env.HERDGATE_HERDVIEW_BACKENDS ?? process.env.HERDVIEW_BACKENDS ?? "hc,tui").split(",").filter(Boolean);
-  if (backends.some((name) => name !== "hc" && name !== "tui")) throw new Error("HERDGATE_HERDVIEW_BACKENDS must be a comma list of hc,tui (or empty)");
-  // Found before the bridge exists so the first hello can offer the live terminal.
-  const tui = backends.includes("tui");
-  const herdr = tui ? findHerdr() : null;
-  const core = buildCore({ backends, tuiTerminalBin: herdr ?? undefined });
-  // Pairings are remembered on this machine, in the view's own state directory (the operator window
-  // of the same machine uses the same file); HERDVIEW_DEVICE_STORE=0 leaves them in each browser.
-  const credentials = process.env.HERDVIEW_DEVICE_STORE === "0" ? null : fileDeviceStore(join(statePaths().dir, "devices.json"));
-  const bridge = await createBridge({ core, dist, vendor: join(source, "vendor"), scope: "act", token: null, loopback: true, credentials: credentials ?? undefined });
-  // The socket the live terminal also needs (Herdr's client socket beside the session's), for the line below.
-  const session = tui ? tuiSocketPath() : null;
-  return { ...bridge, herdr: tui ? { path: herdr, wanted: wantedVariable(process.env), client: session ? clientSocketPath(session) : null } : null, devices: credentials?.file ?? null };
+  if (v2.entry.endsWith(".ts") && !runsTypeScript(version)) throw new Error(tooOldForTypeScript(version));
+  if (!v2.built && !dev) {
+    throw new Error(`Herdview v2 is not built in ${v2.dir}: run \`npm --prefix herdview_v2 ci && npm --prefix herdview_v2 run build\` there first, or pass --dev`);
+  }
+  try { createRequire(join(v2.dir, "package.json")).resolve("next/package.json"); }
+  catch { throw new Error(`Herdview v2's dependencies are not installed in ${v2.dir}: run \`npm --prefix herdview_v2 ci\``); }
 }
 
 export function statePaths() {
@@ -144,49 +149,81 @@ function checkState(dir) {
 
 const address = ({ port }) => `http://${host}:${port}/`;
 const summary = (info) => `${address(info)} (scope ${info.scope})`;
-const MIRROR = "panes are mirrors (no live stream, no resize on focus)";
-/**
- * One line on what the panes will be, so a mirror is never mistaken for the live terminal; empty when
- * the view has no TUI backend (nothing to say). `native` is null when the first hello had not answered yet.
- */
-const herdrLine = ({ path, wanted, client, native }) => {
-  if (!path) return `Herdr: not found — ${MIRROR}; ${wanted ? `${wanted} names no executable` : "set HERDVIEW_HERDR_BIN to the Herdr TUI executable"}`;
-  if (native !== false) return `Herdr: ${path} (${native ? "live terminals" : "live terminals not confirmed yet; see herdgate view status"})`;
-  return `Herdr: ${path}, but ${client ? `nothing answers on ${client} (Herdr's client socket)` : "no Herdr session socket was found"} — ${MIRROR} until it does`;
-};
-/** The instance file is read back by `status`; whatever an older or hand-edited one lacks counts as unknown. */
-const text = (value) => (typeof value === "string" ? value : null);
-const herdrFacts = (info) => ({
-  path: text(info.herdr?.path), wanted: text(info.herdr?.wanted), client: text(info.herdr?.client),
-  native: info.native === true ? true : info.native === false ? false : null,
-});
-/** Where the pairings are remembered, or the one line saying each browser holds its own. */
-const devicesLine = (info) => text(info.devices) ? `Pairings remembered in ${info.devices}` : "Pairings stay in each browser (no device store)";
-/** The line, or nothing when there is no TUI backend to describe (or an older instance file kept no facts). */
-const herdrText = (info) => (info.herdr == null ? "" : herdrLine(herdrFacts(info)));
-/** How long the start waits for the first hello before printing the Herdr line without it. */
-const HERDR_PROBE_MS = 1500;
+/** Where the pairings are remembered, or the one line saying each browser holds its own (v2's server keeps the file under the same rules). */
+const devicesLine = (info) => info.devices ? `Pairings remembered in ${info.devices}` : "Pairings stay in each browser (no device store)";
+const backendsLine = (health) => `Backends: ${(health?.backends ?? []).map((b) => `${b.name} ${b.online ? "online" : "offline"}`).join(", ") || "none"}`;
+/** How long the start waits for the server's own `listening on …` line (a cold Next start on a slow disk, or a first `--dev`). */
+const READY_MS = 30_000;
 const stale = (run) => new Error(`cannot confirm a running view (starting, stopping or stale state at ${run}); after confirming it has exited, remove that run directory`);
 const signals = ["SIGINT", "SIGTERM", "SIGHUP"];
 
+/** Starts the v2 server and settles when it says it listens (with its real port: `--port 0` becomes one), or when it fails. */
+function startServer(v2, options, env, log, childRef) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [v2.entry, ...(options.dev ? ["--dev"] : [])], {
+      cwd: v2.dir, env: { ...process.env, HERDVIEW_V2_HOST: host, HERDVIEW_V2_PORT: String(options.port), ...env },
+      stdio: ["ignore", "pipe", "pipe"], windowsHide: true, shell: false,
+    });
+    childRef.child = child;
+    let said = "";
+    let settled = false;
+    const finish = (error, port) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (error) reject(error);
+      else resolve(port);
+    };
+    const timer = setTimeout(() => {
+      void childRef.stop();
+      finish(new Error(`Herdview v2 did not start in ${READY_MS / 1000} s; see herdgate view log`));
+    }, READY_MS);
+    for (const [stream, name] of [[child.stdout, "out"], [child.stderr, "err"]]) {
+      createInterface({ input: stream }).on("line", (line) => {
+        log(`${name}: ${line}`);
+        said = `${said}\n${line}`.slice(-2000);
+        const found = /listening on http:\/\/127\.0\.0\.1:(\d+)/.exec(line);
+        if (found && !settled) finish(null, Number(found[1]));
+        // Next keeps a process alive after an uncaught error (v2's own server exits on this one since 2026-12-20);
+        // an older herdview_v2/ only says it, so the words are enough.
+        if (/EADDRINUSE/.test(line) && !settled) {
+          void childRef.stop();
+          finish(new Error(`port ${options.port} is in use; choose a different --port`));
+        }
+      });
+    }
+    // `once` would reject on a spawn `error`; what `stop` awaits must settle either way.
+    childRef.exited = once(child, "exit").then(([code, signal]) => ({ code, signal })).catch(() => ({ code: child.exitCode, signal: child.signalCode }));
+    child.once("error", (error) => finish(new Error(`Herdview v2 could not be started: ${error.message}`)));
+    child.once("exit", (code, signal) => {
+      if (settled) return;
+      finish(new Error(/EADDRINUSE/.test(said) ? `port ${options.port} is in use; choose a different --port`
+        : `Herdview v2 exited before it was ready (${signal ?? code}); see herdgate view log`));
+    });
+  });
+}
+
 async function serve(options, ready) {
   const paths = statePaths();
-  const bridge = await localHost();
-  const { server } = bridge;
+  const v2 = locateV2();
+  requireV2(v2, options.dev);
   const id = randomUUID();
-  let closing = false;
   let owned = false, timer;
-  const stop = () => {
-    if (closing) return;
-    closing = true;
-    bridge.close();
-    server.closeAllConnections();
+  let closing = false;
+  const childRef = {
+    child: null, exited: null,
+    /** The server is told to stop, then, if it has not within 5 s, made to. */
+    stop: async () => {
+      const { child, exited } = childRef;
+      if (!child || child.exitCode !== null || child.signalCode !== null) return;
+      child.kill("SIGTERM");
+      const forced = setTimeout(() => { if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL"); }, 5000).unref();
+      await exited;
+      clearTimeout(forced);
+    },
   };
+  const stop = () => { if (closing) return; closing = true; void childRef.stop(); };
   const log = (text) => appendFileSync(paths.log, `${new Date().toISOString()} ${text}\n`, { mode: 0o600 });
-  server.prependListener("request", (req, res) => {
-    res.setHeader("X-Frame-Options", "DENY");
-    if (req.method === "HEAD" && req.url === "/") res.setHeader("X-Herdgate-View-Instance", id);
-  });
   try {
     mkdirSync(paths.dir, { recursive: true, mode: 0o700 });
     checkState(paths.dir);
@@ -197,32 +234,31 @@ async function serve(options, ready) {
     }
     owned = true;
     writeFileSync(paths.log, "", { mode: 0o600 });
-    const listening = once(server, "listening");
-    server.listen(options.port, host);
-    await listening;
-    // What the first hello offers decides the wording; a backend that is down must not hold the start.
-    const hello = bridge.herdr === null ? null : await Promise.race([bridge.status().catch(() => null), delay(HERDR_PROBE_MS, undefined, { ref: false })]);
-    const native = hello ? hello.backends.some((b) => b.backend === "tui" && b.online && b.nativeTerminal) : null;
-    const info = { id, port: server.address().port, scope: "act", pid: process.pid, herdr: bridge.herdr, native, devices: bridge.devices ?? null }; // what `status` repeats later
+    // Found before the server exists so the first hello can offer the live terminal (v2 reads HERDVIEW_HERDR_BIN).
+    const herdr = findHerdr();
+    const port = await startServer(v2, options, herdr && !process.env.HERDVIEW_HERDR_BIN ? { HERDVIEW_HERDR_BIN: herdr } : {}, log, childRef);
+    const info = { id, port, scope: "act", pid: process.pid, server: childRef.child.pid, dir: v2.dir, dev: options.dev, herdr, wanted: wantedVariable(process.env), devices: process.env.HERDVIEW_DEVICE_STORE === "0" ? null : join(paths.dir, "devices.json") }; // what `status` repeats later
     const pending = join(paths.run, "starting.json");
     writeFileSync(pending, JSON.stringify(info), { mode: 0o600 });
     renameSync(pending, paths.info);
     log(`Herdview: ${summary(info)}`);
+    log(`Herdview v2: ${v2.dir}${options.dev ? " (dev)" : ""}`);
+    log(herdrLine(info));
     log(devicesLine(info));
-    const herdrNote = herdrText(info);
-    if (herdrNote) log(herdrNote);
     for (const signal of signals) process.once(signal, stop);
     // A local file is the stop channel, not a browser-accessible API or a PID to signal.
     // The per-run ID prevents a delayed stop from taking down a replacement instance.
     const request = join(paths.run, `stop-${id}`);
     timer = setInterval(() => { if (existsSync(request)) stop(); }, 200).unref();
-    const closed = once(server, "close");
     ready(info);
-    await closed;
+    const { code, signal } = await childRef.exited;
+    if (!closing) {
+      // The server went on its own (a crash, an exit): that is a failure of the view, not a stop.
+      throw new Error(`Herdview v2 exited on its own (${signal ?? code}); see herdgate view log`);
+    }
     log("Herdview stopped");
   } catch (error) {
     if (owned) log(`Herdview failed: ${error.message}`);
-    if (error.code === "EADDRINUSE") throw new Error(`port ${options.port} is in use; choose a different --port`);
     throw error;
   } finally {
     clearInterval(timer);
@@ -230,6 +266,17 @@ async function serve(options, ready) {
     stop();
     if (owned) rmSync(paths.run, { recursive: true, force: true });
   }
+}
+
+/** The supervisor, then the server it started, then the app answering on the recorded port: all three, or the state is stale. */
+async function running(info, run) {
+  try {
+    process.kill(info.pid, 0);
+    process.kill(info.server, 0);
+    const res = await fetch(`${address(info)}herdview/health`, { method: "GET", redirect: "error", signal: AbortSignal.timeout(1500) });
+    if (!res.ok) throw new Error(String(res.status));
+    return await res.json();
+  } catch { throw stale(run); }
 }
 
 async function manage(command) {
@@ -244,13 +291,14 @@ async function manage(command) {
   try {
     info = JSON.parse(readFileSync(paths.info, "utf8"));
     if (!/^[\da-f-]{36}$/.test(info.id) || !Number.isInteger(info.port) || info.port < 1 || info.port > 65535 || info.scope !== "act") throw stale(paths.run);
-    const res = await fetch(address(info), { method: "HEAD", redirect: "error", signal: AbortSignal.timeout(1500) });
-    // Presence of the instance, not health of the app's static files (an update can move them).
-    if (res.headers.get("x-herdgate-view-instance") !== info.id) throw stale(paths.run);
   } catch { throw stale(paths.run); }
-  if (command === "status") { console.log([`Herdview running: ${summary(info)}`, herdrText(info), info.devices === undefined ? "" : devicesLine(info)].filter(Boolean).join("\n")); return; }
+  const health = await running(info, paths.run);
+  if (command === "status") {
+    console.log([`Herdview running: ${summary(info)}`, `Herdview v2: ${info.dir ?? "unknown directory"}${info.dev ? " (dev)" : ""}`, backendsLine(health), ...(info.herdr !== undefined ? [herdrLine(info)] : []), ...(info.devices !== undefined ? [devicesLine(info)] : [])].join("\n"));
+    return;
+  }
   writeFileSync(join(paths.run, `stop-${info.id}`), "", { mode: 0o600 });
-  for (let i = 0; i < 50; i++) {
+  for (let i = 0; i < 100; i++) {
     let current;
     try { current = readFileSync(paths.info, "utf8"); }
     catch (error) { if (error.code !== "ENOENT") throw error; }
@@ -267,8 +315,8 @@ function launch(options) {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
       worker.kill("SIGTERM"); // only the child just spawned by this launcher
-      finish(new Error("Herdview did not start in time; see herdgate view log"));
-    }, 8000);
+      finish(new Error(`Herdview did not start in ${(READY_MS + 5000) / 1000} s; see herdgate view log`));
+    }, READY_MS + 5000);
     const finish = (error, info) => {
       clearTimeout(timer);
       if (worker.connected) worker.disconnect();
@@ -292,9 +340,9 @@ export async function runView(args) {
   const options = parse(args);
   const announce = (info) => {
     console.log(`Herdview: ${summary(info)}`);
+    console.log(`Herdview v2: ${info.dir}${info.dev ? " (dev)" : ""}`);
+    console.log(herdrLine(info));
     console.log(devicesLine(info));
-    const herdrNote = herdrText(info);
-    if (herdrNote) console.log(herdrNote);
     if (options.open) openBrowser(address(info));
   };
   if (options.background) announce(await launch(options));

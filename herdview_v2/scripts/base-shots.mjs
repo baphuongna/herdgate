@@ -3,7 +3,7 @@
 // Default paths: /base and /base/tokens. A path becomes the file name: /base/tokens -> base-tokens-1440-dark.png
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { firefox } from "../../herdview/test/ui/firefox.mjs";
+import { firefox } from "../test/ui/firefox.mjs";
 
 const [origin = "http://127.0.0.1:7483", outDir = "shots/03", ...paths] = process.argv.slice(2);
 const targets = paths.length ? paths : ["/base", "/base/tokens"];

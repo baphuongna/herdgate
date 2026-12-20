@@ -2,7 +2,7 @@
  * The view model: what the UI draws, from both backends' records. Pure functions, no socket, no
  * React; the adapter's frames become these records in lib/client/session.ts, and the tests run here.
  *
- * herdr-core: `terminal.list` → `{ terminals: Terminal[], machines: MachineView[] }` (herdview/adapter/hc/hc-api.generated.ts).
+ * herdr-core: `terminal.list` → `{ terminals: Terminal[], machines: MachineView[] }` (adapter/hc/hc-api.generated.ts).
  * Herdr TUI: `session.snapshot` → `{ type: "session_snapshot", snapshot: { version, protocol, focused_*, workspaces[], tabs[], panes[], layouts[], agents[] } }`.
  */
 

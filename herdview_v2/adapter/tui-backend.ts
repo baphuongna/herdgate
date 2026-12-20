@@ -23,8 +23,6 @@ import { createGit } from "./git.ts";
 import { HERDR_MACHINE_METHOD } from "../src/lib/protocol/herdr-machines.ts";
 import { createHerdrMachines, type HerdrMachines } from "./herdr-machines.ts";
 import { QUOTA_METHOD } from "../src/lib/protocol/quota.ts";
-import { LOOP_STATUS_METHOD } from "../src/lib/protocol/loop.ts";
-import { createLoopStatus, type LoopStatus } from "./loop-status.ts";
 import { createQuota, type Quota } from "./quota.ts";
 import { isPushMethod } from "../src/lib/protocol/push.ts";
 import { isPortsMethod } from "../src/lib/protocol/ports.ts";
@@ -95,9 +93,6 @@ export interface TuiBackendOptions {
   search?: TranscriptSearch;
   /** Thay phần đọc máy SSH của Herdr TUI (test). Mặc định chạy `herdr machine list/status --json`. */
   herdrMachines?: HerdrMachines;
-  /** D13: trả lời `loop.status` (thay được trong test); `loopEnv` là env để tìm state.json của plugin vòng lặp. */
-  loopStatus?: LoopStatus;
-  loopEnv?: NodeJS.ProcessEnv;
   /** usage-quota (ticket 04): trả lời `quota` bằng đọc trên máy này (thay được trong test). */
   quota?: Quota;
   /** learn-3 ticket 02: the push store and sender (test injects a store with a temp dir). */
@@ -206,7 +201,6 @@ export class TuiBackend implements BackendHandler {
   readonly #transcript: { call(method: string, params: unknown): Promise<unknown>; files?: () => Promise<Map<string, { agent: string | null; file: string }>> };
   readonly #search: TranscriptSearch;
   readonly #herdrMachines: HerdrMachines;
-  readonly #loopStatus: LoopStatus;
   readonly #quota: Quota;
   readonly #push: Push;
   readonly #ports: Ports;
@@ -245,8 +239,6 @@ export class TuiBackend implements BackendHandler {
       log: this.#log,
     });
     this.#herdrMachines = options.herdrMachines ?? createHerdrMachines({ herdrBin: cli, log: this.#log });
-    // D13: the dev-loop plugin's state.json on this machine — a read, never a Herdr call, never its log.
-    this.#loopStatus = options.loopStatus ?? createLoopStatus({ env: options.loopEnv, log: this.#log });
     this.#quota = options.quota ?? createQuota();
     this.#push = options.push ?? createPush({ env: process.env });
     // learn-3 ticket 04: the listeners of this machine; the pane facts come from Herdr (snapshot + process_info).
@@ -336,7 +328,6 @@ export class TuiBackend implements BackendHandler {
     if (isSearchMethod(method)) return this.#search.call(method, params ?? {});
     // Máy SSH của Herdr TUI: Herdr chưa mở qua socket, adapter chạy lệnh CLI read-only của nó.
     if (method === HERDR_MACHINE_METHOD) return this.#herdrMachines.call();
-    if (method === LOOP_STATUS_METHOD) return this.#loopStatus.call();
     // `usage.quota` (usage-quota ticket 04): không phải method của Herdr — adapter đọc quota của provider trên máy này.
     if (method === QUOTA_METHOD) return this.#quota.call(params ?? {});
     // `push.*` (learn-3 ticket 02): kho đăng ký và khóa VAPID của server này — không qua socket Herdr.

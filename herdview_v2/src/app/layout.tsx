@@ -22,7 +22,7 @@ const jetbrainsMono = localFont({
   display: "swap",
 });
 
-// The same values as herdview/index.html:4-19.
+// The same values v1's herdview/index.html:4-19 had (v1 left on 2026-12-20).
 export const metadata: Metadata = {
   title: "Herdview",
   description: "Herdview: herdr-core terminals and agents, through herdgate.",

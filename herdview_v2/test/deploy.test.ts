@@ -112,5 +112,5 @@ test("the probe passes only when the listener serves the staged shell id", async
 test("the resident run script points the Catalog Source route at the checkout's vendored images", () => {
   const script = readFileSync(new URL("../scripts/operator-run.sh", import.meta.url), "utf8");
   assert.match(script, /HERDVIEW_V2_VENDOR/);
-  assert.match(script, /\$checkout\/\.\.\/herdview\/vendor/);
+  assert.match(script, /\$checkout\/vendor/);
 });

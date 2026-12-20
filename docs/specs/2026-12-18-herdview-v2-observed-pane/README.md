@@ -10,7 +10,7 @@ plan (`2026-12-16-herdview-v2-learn-orca-paseo-4/04-plan.md`, "After round 6").
 - `02-bridge-without-herdr-bin-shows-no-pane.md` — found on the way: a bridge that was not told where `herdr` is (the
   local review bridge on 7475, a bridge started from an agent's shell) shows no pane at all. Done 2026-12-20: 7475's
   unit carries the variable (a drop-in, restarted — its panes show); a bridge given no Herdr terminal binary says so
-  once at start and on the pane (`a910b80a`, `a5491a2e` on the branch; on live after the merge and the deploy).
+  once at start and on the pane (`a910b80a`, `a5491a2e`; merged `a0a069ab`, deployed in 0.19.2 on 2026-12-20).
 - `03-should-a-bridge-find-herdr-by-itself.md` — for the owner's decision: ticket 02's first target, which would end
   the opt-in recorded in `62cf3c2a` and `DEPLOY.md`. One question; the agent's reading is to keep the opt-in.
 - Not in this spec, found on the way and written down for triage: `agents.list` on live is refused as

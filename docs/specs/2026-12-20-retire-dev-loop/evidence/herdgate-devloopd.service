@@ -1,0 +1,14 @@
+[Unit]
+Description=herdgate DEV-LOOP driver — back-to-back SDD cycles via headless pi
+
+[Service]
+Type=simple
+ExecStart=/home/bom/.local/bin/herdgate-dev-loop.sh
+Restart=on-failure
+RestartSec=60
+# The driver itself is a shell loop; a hard cap protects against the script
+# wedging without logging.
+TimeoutStartSec=infinity
+
+[Install]
+WantedBy=default.target

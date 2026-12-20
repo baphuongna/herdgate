@@ -54,8 +54,8 @@ export function releaseId(commit, version) {
 }
 
 /**
- * The host's own state directory, the rule `herdview/server/device-store.ts:44–49` keeps for the
- * view: `XDG_STATE_HOME` (or the platform default) + `herdgate/release-proof`.
+ * The host's own state directory, the rule `herdview_v2/server/device-store.ts` keeps for the
+ * bridges: `XDG_STATE_HOME` (or the platform default) + `herdgate/release-proof`.
  */
 export function stateDir(env = process.env, platform = process.platform, home = homedir()) {
   const base = platform === "win32" ? env.LOCALAPPDATA || join(home, "AppData", "Local")

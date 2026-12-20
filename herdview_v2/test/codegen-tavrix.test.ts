@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { LOCAL_DENY, SECTIONS, hasDefaultExport, hoistedCssOf, importsOwnCss, planCodegen, tavrixImportsOf, usedTavrixKeys, writeCodegen } from "../scripts/codegen-tavrix.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const vendorDir = resolve(here, "../../herdview/vendor/tavrix");
+const vendorDir = resolve(here, "../vendor/tavrix");
 const catalog = JSON.parse(readFileSync(join(vendorDir, "catalog.json"), "utf8")) as { id: string; section: string }[];
 const broken = JSON.parse(readFileSync(join(vendorDir, "BROKEN.json"), "utf8")) as Record<string, string>;
 const srcDir = resolve(here, "../src");

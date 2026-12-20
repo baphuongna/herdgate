@@ -63,7 +63,7 @@ máy này) thì **không có dòng**, đếm `skipped` — không đoán bằng 
 sách trắng (không đường dẫn, không `note`, không reply, không brief); id `${kind}:${requestId}` để hai mốc
 cùng mili-giây vẫn tách được. `control.mjs` tách `gatherReports()` dùng chung cho `reviewIndex` và
 `milestoneIndex` — hành vi `agents review` không đổi. Đây là nguồn Agents của `milestone.list` phía
-Herdview (adapter gộp thêm mốc phát hành; giao thức ở `herdview/src/lib/protocol/milestones.ts`).
+Herdview (adapter gộp thêm mốc phát hành; giao thức ở `herdview_v2/src/lib/protocol/milestones.ts`).
 Không đổi CLI, không đổi `herdr-plugin.toml` action nào. Cài lại từ checkout để Herdr nạp bản mới:
 `node bin/herdgate.mjs agents install`.
 
@@ -492,8 +492,8 @@ Khác biệt:
 
 ### Kiểm chuẩn của dự án: `verify <id>`
 
-Khai báo bộ kiểm chuẩn trong chính repo dự án (với herdview:
-`herdview/test/ui/manifest.json` + `npm run verify`), rồi gọi nó từ cha trong
+Khai báo bộ kiểm chuẩn trong chính repo dự án (với herdview_v2:
+`herdview_v2/test/ui/manifest.json` + `npm run verify`), rồi gọi nó từ cha trong
 checkout của worker — hoặc, khi worker làm trong thư mục của cha (không có
 checkout riêng, như toàn bộ worker của một phiên handoff), chạy kiểm chuẩn ở
 thư mục đó rồi **gắn** kết quả vào đúng request:

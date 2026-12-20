@@ -29,7 +29,6 @@ import { openWatchStore } from "./pi-receipt-watch.mjs";
 import { JOB_ID, MAX_PENDING, MAX_PROMPT, WORKSPACE_NAME, appendJob, jobsFile, publicJob, queueDepth, readHeartbeat, readJobs, workerBase } from "./pi-worker.mjs";
 import { registerPublisher } from "./publisher-tui-lifecycle.mjs";
 import { HostChannel, b64d, b64e, fingerprint, generateKeyPair } from "./e2e.mjs";
-import { createHerdviewRelay, isHerdviewFrame } from "./herdview-relay.mjs";
 
 const D = dirs();
 // C24 — this file, resolvable as a plain path on every platform:
@@ -55,8 +54,6 @@ const MAX_FILE_ENTRIES = 5000; // file.tree cap — the fuzzy finder ranks withi
 const MAX_FILE_BYTES = 128 * 1024; // file.read cap — same class as diffs, and well under the gate's 256KiB frame limit
 const MAX_REVIEW_FILES = 5000; // review.files entries cap (one screen's worth of scrolling)
 const MAX_REVIEW_COMMENTS = 50; // review.send comments per batch — a review, not a prompt
-const MAX_LOOP_LOG_TAIL = 20; // loop.status log tail — a screenful of loop decisions, bounded by construction
-const MAX_LOOP_LOG_LINE = 200; // one loop.log line, cut not dropped — the whole reply stays ≈4KiB, far under the frame cap
 const NAME = process.env.HERDGATE_HOST_NAME || hostname();
 const log = (line) => console.error(`herdgate: ${line}`);
 /** The panel's settings file (app home herdgate dir) — the owner's switches live
@@ -604,25 +601,6 @@ const attachmentQuotaWhy = (device, size) => {
     scopeOf: (device) => devices.find((d) => d.id === device)?.scope ?? null,
     log,
   });
-  // Herdview pages paired into this room speak `hv` frames: they get the Herdview adapter (the one `herdgate
-  // host` selects with HERDGATE_HOST_ADAPTER=herdview). 04/12, real domain: without it the page said "The host
-  // did not answer with a Herdview adapter hello". No relay never stops the publisher; the reason is logged.
-  let allowAct = false;
-  try { allowAct = (JSON.parse(readFileSync(SETTINGS, "utf8")) ?? {}).allowAct === true; } catch { /* no settings yet */ }
-  const herdview = await createHerdviewRelay({
-    self: SELF,
-    send: (device, frame) => {
-      // Like the ssh bridge: the adapter's frames go on the current socket, never sealed by a PWA e2e session.
-      if (wsRef?.readyState === 1) wsRef.send(JSON.stringify({ v: 1, t: "frame", device, payload: frame }));
-    },
-    scopeOf: (device) => devices.find((d) => d.id === device)?.scope ?? null,
-    devices: () => devices,
-    log,
-    allowAct,
-  }).catch((e) => {
-    log(`herdview: relay not started: ${e instanceof Error ? e.message : String(e)}`);
-    return null;
-  });
   const publish = async (ws) => {
     if (ws.readyState !== 1 || devices.length === 0) return;
     const payload = await snapshotOnce();
@@ -740,7 +718,6 @@ const attachmentQuotaWhy = (device, size) => {
   };
 
   const shutdown = () => {
-    herdview?.stop();
     ssh.closeAll();
     if (wsRef?.readyState === 1) wsRef.close();
     process.exit(0);
@@ -763,7 +740,7 @@ const attachmentQuotaWhy = (device, size) => {
       // Advertise honestly: `act` only when the owner's switch allows it.
       let allowAct = false;
       try { allowAct = (JSON.parse(readFileSync(SETTINGS, "utf8")) ?? {}).allowAct === true; } catch { /* no settings yet */ }
-      ws.send(JSON.stringify({ v: 1, t: "hello", roomToken: token, info: { name: NAME, version: pkgVersion(), capabilities: ["dev.herdgate.host", allowAct ? "act" : "read-only", ...(herdview ? ["herdview"] : [])] }, ...(agentBinaryEnabled() ? { binary: true } : {}) }));
+      ws.send(JSON.stringify({ v: 1, t: "hello", roomToken: token, info: { name: NAME, version: pkgVersion(), capabilities: ["dev.herdgate.host", allowAct ? "act" : "read-only"] }, ...(agentBinaryEnabled() ? { binary: true } : {}) }));
     };
     ws.onmessage = (ev) => {
       lastInbound = Date.now();
@@ -790,7 +767,6 @@ const attachmentQuotaWhy = (device, size) => {
         agentBinary = m.binary === true;
         backoff = 1_000;
         devices = m.devices ?? [];
-        herdview?.onDevices(devices);
         lifecycle?.setConnected(true);
         log(`connected to ${url}${loopbackPort ? ` via loopback 127.0.0.1:${loopbackPort}` : ""} (room ${m.roomId}, ${devices.length} device(s), publish ${PUBLISH_MS}ms adaptive→${PUBLISH_MAX_MS}ms${agentBinary ? ", binary ssh.data" : ""})`);
         // A gate that names its stream budget is told no more than that; an older one keeps the
@@ -822,18 +798,12 @@ const attachmentQuotaWhy = (device, size) => {
           e2eSessions.delete(d.id);
         }
         devices = next;
-        herdview?.onDevices(devices);
         for (const d of devices) flushWatches(d.id);
         void publish(ws);
         scheduleNext(); // device churn is activity — reschedule now
         return;
       }
       if (m.t === "frame") {
-        if (herdview && isHerdviewFrame(m.payload)) {
-          // Herdview's frames meet neither e2e nor the op handlers; the adapter answers on this socket.
-          void herdview.onFrame(m.device, m.payload).catch((e) => log(`herdview: frame from ${m.device} failed: ${e instanceof Error ? e.message : String(e)}`));
-          return;
-        }
         // SSH-leg ops are the bridge's; e2e ops are the crypto bridge's; everything
         // else: only `view` and `ping` exist. Encrypted devices unwrap first.
         const rawOp = m.payload && typeof m.payload === "object" ? m.payload.op : undefined;
@@ -1018,46 +988,6 @@ const attachmentQuotaWhy = (device, size) => {
             ...(enabled
               ? { queued, running, heartbeat: beat ? { ts: beat.ts, source: beat.source, ageSeconds: age } : null }
               : { reason: "pi_worker_disabled" }) });
-        }
-        if (op === "loop.status") {
-          // READ-ONLY presence for the shipped dev-loop plugin (dev.herdgate.loop):
-          // its state dir sits next to ours in the same herdr home (or comes in via
-          // env for probes/tests). One state.json read plus a capped log tail — no
-          // herdr call, no write, so `pane.alive` is honestly null (pane liveness
-          // is what view/fleet.detail already answer). A missing or unreadable
-          // state is an `unknown` loop, never a throw and never a broken socket.
-          const loopBase = process.env.HERDGATE_LOOP_STATE_DIR || process.env.HERDR_LOOP_STATE_DIR
-            || (process.env.HERDR_PLUGIN_STATE_DIR
-              ? join(dirname(process.env.HERDR_PLUGIN_STATE_DIR), "dev.herdgate.loop")
-              : "");
-          let loop = { ok: false, error: "unknown" };
-          try {
-            if (loopBase) {
-              // Same BOM rule the loop plugin itself learned in C12: a Windows-written
-              // state.json must not read back as "not found".
-              const st = JSON.parse(readFileSync(join(loopBase, "state.json"), "utf8").replace(/^\uFEFF/, ""));
-              if (st && typeof st === "object" && !Array.isArray(st)) {
-                let logTail = [];
-                try {
-                  logTail = readFileSync(join(loopBase, "loop.log"), "utf8").split("\n")
-                    .filter((l) => l.length > 0).slice(-MAX_LOOP_LOG_TAIL).map((l) => l.slice(0, MAX_LOOP_LOG_LINE));
-                } catch { /* no log yet — the state file is still the truth */ }
-                loop = { ok: true, pane: { id: typeof st.paneId === "string" ? st.paneId : null, alive: null },
-                  status: typeof st.status === "string" ? st.status : "unknown",
-                  paused: st.paused === true,
-                  pausedBy: typeof st.pausedBy === "string" ? st.pausedBy : null,
-                  cycles: Number(st.cycles) || 0,
-                  lastNudgeAt: Number(st.lastNudgeAt) > 0 ? Number(st.lastNudgeAt) : null,
-                  // C23: when the next deferred nudge fires (epoch ms | null) —
-                  // additive only; a cooldown-blocked settle now schedules one
-                  // instead of being dropped, and this is how a phone sees it.
-                  deferredUntil: Number(st.deferredUntil) > 0 ? Number(st.deferredUntil) : null,
-                  logTail };
-              }
-            }
-          } catch { loop = { ok: false, error: "unknown" }; }
-          log(`loop: ${m.device} status -> ${loop.ok ? `${loop.status} cycles=${loop.cycles} tail=${loop.logTail.length}` : "unknown"}`);
-          return void replyTo({ op: "loop.status", loop });
         }
         if (op === "receipt.body") {
           // Experimental: serving archived replies is separate from metadata push.
@@ -1714,7 +1644,6 @@ const attachmentQuotaWhy = (device, size) => {
       ssh.closeAll();
       e2eSessions.clear();
       devices = [];
-      herdview?.onDevices([]);
       const wait = Math.min(30_000, backoff) + Math.random() * 500;
       backoff *= 2;
       log(`${why}; retrying in ${Math.round(wait)}ms`);

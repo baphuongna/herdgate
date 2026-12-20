@@ -5,12 +5,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startCloud } from "../../../src/cloud/gateway.ts";
 import { HerdGateAgent } from "../../../src/agent/index.ts";
-import { HerdviewAdapter } from "../../../src/host/herdview.ts";
+import { HerdviewAdapter } from "./host-adapter.ts";
 import type { HerdviewCore } from "../../adapter/core.ts";
 
 const OWNER = "local-test-account-token-not-for-production";
 
-/** Real gateway and agent, with either the Herdview host adapter or an injected core over fakes. */
+/** Real gateway and agent, with the host adapter over an injected core, over fakes. */
 export async function localCloud(webRoot?: string) {
   const dir = mkdtempSync(join(tmpdir(), "hv-gate-"));
   const path = join(dir, "synthetic.sock");

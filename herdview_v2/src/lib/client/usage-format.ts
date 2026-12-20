@@ -11,7 +11,7 @@
  *    maximumFractionDigits: 0 })`; :58-88 — hai đơn vị, làm tròn xuống; :176-204 — "vừa xong / N phút /
  *    N giờ / N ngày".
  *  - paseo/packages/app/src/usage/tone.ts:5-12 — tone suy từ tỉ lệ; ngưỡng ở đây là của kit (U3).
- *  - herdview/vendor/tavrix/code/components/usage-meter/index.tsx:186, 217 — `warnAt = 0.8`, tỉ lệ ≥ 1 là
+ *  - herdview_v2/vendor/tavrix/code/components/usage-meter/index.tsx:186, 217 — `warnAt = 0.8`, tỉ lệ ≥ 1 là
  *    `limit`.
  * Test: test/usage-format.test.ts.
  */

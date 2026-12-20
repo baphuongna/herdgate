@@ -2,7 +2,7 @@
 //   FIREFOX_BIN=... node scripts/hmr-probe.mjs http://127.0.0.1:7475/ [--runs 5]
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { firefox } from "../../herdview/test/ui/firefox.mjs";
+import { firefox } from "../test/ui/firefox.mjs";
 
 const url = process.argv[2];
 const runs = Number(process.argv[process.argv.indexOf("--runs") + 1] || 5);

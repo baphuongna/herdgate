@@ -61,85 +61,47 @@ Current source no longer includes the Ovis fork or `herdgate frontend`. Existing
 pinned Ovis installations are not migrated or stopped by this source change. The
 Gate PWA and the separate Herdview client do not depend on that service.
 
-## Share the local Herdview over HTTPS (`act`, up to 2 h)
+## Share Herdview over HTTPS (`act`)
 
-There is one Herdview build and one feature set. To use it from elsewhere, a
-Cloudflare named tunnel routes the HTTPS hostname to the authenticated listener
-at `http://127.0.0.1:7847` for at most two hours; no inbound port is opened. Do not
-point the tunnel at the passwordless `herdgate view` port (`7474`).
+Herdview v1 — `herdview/`, its loopback view on 7474, its operator window on 7847 and
+`herdview-operator.service` — left the tree on 2026-12-20; on this machine it had been off since
+2026-12-15 (`docs/specs/2026-12-20-remove-old-herdview/README.md`). `herdgate view` now serves Herdview v2
+on loopback 7475, from a checkout (README, "Web clients"). What follows is the operator window: its own
+port, own unit and own share directory ("Herdview v2" below), with the same security model.
 
-Set up `~/.cloudflared/herdview-operator.yml` for the named tunnel
-`herdview-operator` and its hostname. The systemd user unit
-`herdview-operator.service` must run `%h/.local/share/herdview-operator/run.sh`
-and set `HERDVIEW_OPERATOR_ORIGIN` to the exact HTTPS origin, `HERDVIEW_OPERATOR_PORT`
-to `7847`, `HERDVIEW_OPERATOR_DIST` to the deployed `dist` directory, and
-`HERDVIEW_OPERATOR_PASSWORD_FILE` to `~/.config/herdview-operator/password`
-(use an absolute or systemd-expanded path). Keep that file user-owned and mode
-`0600`, with a random base64url password of 32–96 characters. Configure
-`HERDVIEW_HERDR_BIN` in the unit for native terminals.
+The operator window is an authenticated listener: a Cloudflare named tunnel routes the HTTPS hostname
+to it (`http://127.0.0.1:<HERDVIEW_OPERATOR_PORT>`); no inbound port is opened. Never point a tunnel at
+a loopback bridge (7475): it has no login. The unit sets `HERDVIEW_OPERATOR_ORIGIN` to the exact HTTPS
+origin, `HERDVIEW_OPERATOR_PORT`, and `HERDVIEW_OPERATOR_PASSWORD_FILE` to a user-owned, mode-`0600`
+file holding a random base64url password of 32–96 characters. Configure `HERDVIEW_HERDR_BIN` in the
+unit for native terminals.
 
-```bash
-npm --prefix herdview run deploy -- --expiry 2h
-```
+Password login issues a `Secure`, `HttpOnly`, `SameSite=Strict` session cookie. The endpoint checks
+the host and HTTPS metadata, and requires the exact `Origin` for login, logout and WebSocket upgrades.
+Its CSP restricts scripts to the same origin and blocks framing. HTTP accepts only GET/HEAD and the
+login/logout POSTs. After login, the bridge serves the full app and applies the same `act` RPC contract
+as loopback. The login is equivalent to granting shell access: share it only with someone you trust to
+administer the host. Authenticated assets are `no-store`; the same service worker honors that policy
+rather than caching behind the login. A bounded window revokes sessions and shuts down automatically
+at its deadline; for a window that stays open, see "Resident window" below.
 
-The script builds the normal Herdview app in a staging directory, then installs
-it with directory renames (two renames when replacing an existing
-`dist`, with rollback if the second fails). It writes `window`, `checkout` and
-`node` for `run.sh`, installs the launcher, and restarts the user unit. The
-launcher computes the deadline at startup; the deploy then verifies the public
-site against the local build and prints the deadline. `--share <dir>` changes the
-deployment directory; match it in the unit (`ExecStart`, `HERDVIEW_OPERATOR_SHARE`
-and `HERDVIEW_OPERATOR_DIST`). `--origin <url>` changes the verification target,
-not the unit's origin. `--no-verify` skips the public check and its deadline
-output; `--dry-run` prints the plan without building or restarting anything.
+**Remembered pairings (from 0.16.7).** Herdview's bridges — the loopback bridge and the operator
+window — remember pairings on the machine, not only in the browser that made them: the file
+`<state dir>/devices.json` (`~/.local/state/herdgate/view/` on Linux, `%LOCALAPPDATA%\herdgate\view\` on
+Windows; `HERDGATE_VIEW_STATE` moves the whole directory), mode `0600`, owner-only, at most 64 devices,
+never logged. A browser that ticks "Remember" hands its device to that file and keeps no copy; every
+page this machine serves boots those hosts and offers their Forget. Through the operator window that
+means **whoever signs in can use the remembered pairings — `act` on those rooms — without pairing**;
+the same password already gives `act` on this machine. `HERDVIEW_DEVICE_STORE=0` in the unit's (or
+shell's) environment turns it off: pages then keep pairings per browser. `herdgate view status`
+repeats where the file is.
 
-Password login issues a `Secure`, `HttpOnly`, `SameSite=Strict` session cookie.
-The endpoint checks the host and HTTPS metadata, and requires the exact `Origin`
-for login, logout and WebSocket upgrades. Its CSP restricts scripts to the same
-origin and blocks framing. HTTP accepts only GET/HEAD and the login/logout POSTs.
-After login, the shared bridge serves the full app (Catalog, Lab, pairing and
-Catalog source when the checkout has it) and applies the same `act` RPC contract
-as loopback. The login is equivalent to granting shell access: share it only with
-someone you trust to administer the host. Authenticated assets are `no-store`;
-the same service worker honors that policy rather than caching behind the login.
-The window revokes sessions and shuts down automatically at the deadline; signing
-in again does not extend it, and the server rejects lifetimes over 2 h. For a window that stays
-open, see "Resident window" below.
+## Herdview v2 (own port, own unit)
 
-From outside the host, run the probe against the deployed build (or a copy of
-it) with a private local password file; do not pass the password as an argument:
-
-```bash
-node herdview/scripts/verify-public.mjs --origin https://operator.example.com \
-  --dist /path/to/operator-dist --password-file /path/to/private-password-file
-```
-
-It checks the login gate, compares the page, linked assets, shell and Catalog/Lab
-chunks byte for byte, reads the `act` handshake, native-terminal capability,
-Herdr inventory and deadline, and logs out its probe session. It never sends input
-or a write RPC. To end the remote share early, run `systemctl --user stop
-herdview-operator.service`. Closing that listener does not stop a direct
-`herdgate view` on loopback.
-
-**Remembered pairings (from 0.16.7).** `herdgate view` and the operator window remember pairings
-on the machine, not only in the browser that made them: the file
-`<state dir>/devices.json` under the view's state directory (`~/.local/state/herdgate/view/` on
-Linux, `%LOCALAPPDATA%\herdgate\view\` on Windows; `HERDGATE_VIEW_STATE` moves the whole
-directory), mode `0600`, owner-only, at most 64 devices, never logged. A browser that ticks
-"Remember" hands its device to that file and keeps no copy; every page this machine serves boots
-those hosts and offers their Forget. Through the operator window that means **whoever signs in can
-use the remembered pairings — `act` on those rooms — without pairing**; the same password already
-gives `act` on this machine. `HERDVIEW_DEVICE_STORE=0` in the unit's (or shell's) environment turns
-it off: pages then keep pairings per browser, as before. `herdgate view status` prints where the
-file is.
-
-## Herdview v2 beside v1 (own port, own unit)
-
-`herdview_v2/` (Next.js inside a custom Node server) runs next to v1 and touches none of it: its own port,
-its own systemd user unit `herdview-v2-operator.service`, its own share directory
-`~/.local/share/herdview-v2-operator`. v1 keeps `herdview-operator.service` on 7847 (and the dev listener on 7474);
-v2's loopback listener is 7475 (`HERDVIEW_V2_PORT`) and its operator window defaults to 7485. `deploy.mjs` refuses
-7474, 7475 and 7847.
+`herdview_v2/` (Next.js inside a custom Node server) has its own port, its own systemd user unit
+`herdview-v2-operator.service` and its own share directory `~/.local/share/herdview-v2-operator`. Its
+loopback listener is 7475 (`HERDVIEW_V2_PORT`) and its operator window defaults to 7485. `deploy.mjs`
+refuses 7474, 7475 and 7847 (the first was v1's loopback port, the last v1's operator window).
 
 ```bash
 cd herdview_v2
@@ -152,12 +114,11 @@ into `<share>/app`, links the checkout's `node_modules` beside them (Next resolv
 window/checkout/port/pinned files, installs `scripts/operator-run.sh` as `<share>/run.sh`, restarts **only**
 `herdview-v2-operator.service`, and checks that `/shell.json` on the new port equals the staged one. The base unit
 (`ExecStart=%h/.local/share/herdview-v2-operator/run.sh`, `HERDVIEW_OPERATOR_ORIGIN`,
-`HERDVIEW_OPERATOR_PASSWORD_FILE`) is written once by hand, as v1's is. A cloudflared config is optional: put its
+`HERDVIEW_OPERATOR_PASSWORD_FILE`) is written once by hand. A cloudflared config is optional: put its
 path in `<share>/tunnel`, otherwise the listener stays on loopback.
 
-Go back (v1 was never stopped, so there is nothing to restore): `systemctl --user disable --now
-herdview-v2-operator.service`. Remove `~/.local/share/herdview-v2-operator` to forget it. Using v1 again is just
-using 7847 as before.
+Go back: `systemctl --user disable --now herdview-v2-operator.service`. Remove
+`~/.local/share/herdview-v2-operator` to forget it.
 
 ## Live shape since 2026-12-15 (this machine)
 
@@ -361,10 +322,12 @@ bounded `--expiry` window for temporary access. A resident session ends after
 comes first. An open page's session polls count as requests. Sessions are held
 in memory and are lost on restart.
 
-Deploy from a durable, pinned `herdview/` checkout outside `/tmp`:
+Deploy from a durable, pinned checkout outside `/tmp` (on this machine both units run from the source
+checkout instead — see "Live shape since 2026-12-15"):
 
 ```bash
-node herdview/scripts/deploy.mjs --resident --checkout /path/to/pinned/herdview --sha <sha>
+cd /path/to/pinned/herdgate/herdview_v2
+node scripts/deploy.mjs --resident --checkout "$PWD" --sha "$(git rev-parse HEAD)"
 ```
 
 The deploy records the SHA in `share/pinned` and writes a systemd drop-in with
@@ -373,9 +336,7 @@ The launcher sets `HERDVIEW_OPERATOR_RESIDENT=1`; do not set
 `HERDVIEW_OPERATOR_EXPIRES_AT` in the unit. The deploy restarts the unit but does
 not enable it at login. Use `--dry-run` to inspect the plan without applying it.
 
-On the host, check the default deployment with
-`node ~/.local/share/herdview-operator/smoke-public.mjs`. Stop and disable it
-with `systemctl --user disable --now herdview-operator.service`. To return to
+Stop and disable it with `systemctl --user disable --now herdview-v2-operator.service`. To return to
 a bounded window, stop and disable first, remove the `resident.conf` drop-in and
 resident `window` marker, reload the user unit configuration, then deploy with
 `--expiry`. Confirm the effective restart policy is `Restart=no` before starting
@@ -388,7 +349,7 @@ before starting the tunnel or the server, so a checkout left on another commit
 pinned one) refuses to start:
 
 ```
-checkout /path/to/herdview is <sha>, pinned is <sha>: refusing to start
+checkout /path/to/pinned/herdgate/herdview_v2 is <sha>, pinned is <sha>: refusing to start
 ```
 
 Fix by moving the checkout back to the pin (`git -C <checkout> checkout <sha>`)

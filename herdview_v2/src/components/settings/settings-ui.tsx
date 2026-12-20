@@ -127,7 +127,7 @@ const CHEVRON_OPEN = "inline-flex rotate-90 transition-transform";
  *  fold starts open — the controls stay where the suites and the reader already reach for them (K6). */
 const Shape = createContext<"page" | "layer">("page");
 
-/** K2c: the kit has no accordion (163 components, `herdview/vendor/tavrix/code/components/`), and a section's rare rows
+/** K2c: the kit has no accordion (163 components, `herdview_v2/vendor/tavrix/code/components/`), and a section's rare rows
  *  still have to be on the page without crowding it — so the fold is composed as the kit's own rows are: a card whose
  *  first row is a `SettingRow` whose trailing control is a kit `IconButton` with a chevron that turns (`aria-expanded`),
  *  the rows it holds beneath it at one indent. */

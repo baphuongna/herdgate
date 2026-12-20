@@ -9,7 +9,7 @@
  * One adapter may expose two backends behind one herdgate host, addressed by `backend`:
  *   - "hc":  herdr-core, the runtime the Herdr desktop app runs terminals on (frontend/ovis's
  *            `server/herdr-core/hc-api.generated.ts` names its methods; the framed client is
- *            vendored at herdview/adapter/hc/). A terminal's output is a real stream: `attach`.
+ *            vendored at adapter/hc/). A terminal's output is a real stream: `attach`.
  *   - "tui": a Herdr TUI session server's JSON socket API (herdr 0.9.5, "Socket API"): a live
  *            session read through `session.snapshot` and `pane.read`, driven through
  *            `pane.send_*` and `agent.prompt`. Its public API has no live attach, so there is none.
@@ -18,7 +18,6 @@
  */
 
 import { decode, encode, MAX_FRAME_BYTES, RATE_BURST, RATE_MSG_PER_S } from "./envelope.ts";
-import { LOOP_STATUS_METHOD } from "./loop.ts";
 import { RELEASE_READ_METHODS } from "./release.ts";
 import { MILESTONE_READ_METHODS } from "./milestones.ts";
 import { SERIES_READ_METHODS } from "./series.ts";
@@ -123,9 +122,6 @@ export const TUI_READ_METHODS = [
   ...TEAM_READ_METHODS,
   // Đợt 6: git trong repo Herdr liệt kê — adapter tự chạy git trên host (adapter/git.ts).
   ...GIT_READ_METHODS,
-  // D13: trạng thái vòng lặp của plugin dev.herdgate.loop — adapter tự đọc `state.json` trên host
-  // (adapter/loop-status.ts), không qua socket Herdr, không lấy logTail (protocol/loop.ts).
-  LOOP_STATUS_METHOD,
   // usage-quota (ticket 04): quota của provider trên máy này — họ `usage`, adapter tự đọc (`herdgate usage`), không qua socket Herdr.
   QUOTA_METHOD,
   // learn-3 ticket 02: push của server v2 này — đọc lẫn ghi kho đăng ký trên MÁY NÀY, không động vào Herdr

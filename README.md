@@ -22,7 +22,7 @@ Both remote connections are outbound; the cloud gateway binds loopback.
 
 | Client | What it connects to | What it can do |
 |---|---|---|
-| **Herdview** (PWA, `herdview/`) | The Herdr TUI server and herd-core through the Herdview bridge — local (`herdgate view`), an operator window behind a Cloudflare Tunnel, or the Gate | The full terminal: text mirror or native PTY, input, splits, files and Git, machines, the agents fleet; Vietnamese and English |
+| **Herdview v2** (Next.js, `herdview_v2/`; served from a checkout — not in the npm package) | The Herdr TUI server through the v2 bridge — loopback (`herdgate view`, port 7475), an operator window behind a Cloudflare Tunnel, or the Gate | The full terminal: text mirror or native PTY, input, splits, files and Git, machines, the agents fleet; Vietnamese and English |
 | Browser/PWA (device side, `src/web/`) | Herdgate publisher over HTTPS/WSS | View Herdr metadata and read pane snapshots; no terminal input |
 | Sign-in key + pairing by phone (PWA, `src/web/devicekey.js`) | The Gate's device routes, signed by a key the browser made (WebCrypto, kept in IndexedDB) | Sign in without the owner token; pair a new browser by typing, on an `act` phone, the code it shows; the owner sees and forgets keys on `/admin` |
 | Herdr TUI | An existing Herdr TUI session over SSH/WSS | Connect and control it with an approved `act` device and its own SSH key |
@@ -39,13 +39,11 @@ Mobile authorization are separate: changing the publisher release does not move 
 src/protocol/   the wire contract (envelope, agent leg, device leg)
 src/cloud/      the gateway: stores, pairing, routing, HTTP/WS, CLI (main.ts)
 src/agent/      HerdGateAgent SDK + AgentAdapter (what a host app implements)
-src/host/       standalone host CLI (no Herdr needed) + two adapters behind one link:
-                `herdr api snapshot` (metadata, default) or Herdview's core (`HERDGATE_HOST_ADAPTER=herdview`:
-                herd-core + the Herdr TUI server, read and act over the Gate)
+src/host/       standalone host CLI (no Herdr needed) + its adapter behind one link:
+                `herdr api snapshot` (metadata; `act` only with HERDGATE_ALLOW_ACT=1);
+                view.mjs is `herdgate view`, the supervisor that serves Herdview v2 from a checkout
 plugin/         the Herdr TUI plugin: herdr-plugin.toml + server/ (what `herdr plugin link` loads)
-                — op table, wake-event hooks, receipts/observers/attachments modules; its publisher also
-                answers Herdview pages paired into the room (server/herdview-relay.mjs: the same adapter
-                core as `herdgate view`, `HERDGATE_HERDVIEW=0` turns it off)
+                — op table, wake-event hooks, receipts/observers/attachments modules
 experiments/    host-local CLIs + SDK pieces the controller drives by hand:
                 pi-spawn (task.mjs lifecycle, registry, pipeline, dag),
                 pi-receipt (observer that runs INSIDE children, query/search/usage/gc),
@@ -53,8 +51,9 @@ experiments/    host-local CLIs + SDK pieces the controller drives by hand:
 docs/research/  two-tier deep research on 12 herdr plugins (2,426 lines, file:line-sourced)
 app-mod/        the Herdr app mod: mods/herdgate/ (what `herdr-app check` validates)
 src/web/        the PWA a device opens — served by the cloud, same origin as the WS legs
-herdview/      Herdview: the web terminal for Herdr (React + xterm PWA, adapter → core → bridge,
-                two backends: Herdr TUI server and herd-core; its own tests and suite runner) — herdview/README.md
+herdview_v2/    Herdview v2: the web client that is served (Next.js inside a custom Node server,
+                adapter → core → bridge; `vendor/` holds the vendored component catalogs its
+                Catalog and kit codegen read; its own tests and `npm run verify`) — DEPLOY.md
 test/           93 files / 605 tests (585 pass; 20 need a live Herdr or herd-core): relay e2e, plugin ops over the device channel,
                 wake-event semantics, spawn lifecycle, sysmon/port fixtures, web assets
 ```
@@ -62,16 +61,15 @@ test/           93 files / 605 tests (585 pass; 20 need a live Herdr or herd-cor
 ## Web clients
 
 The Gate serves its paired-device PWA from `src/web/` (metadata and pane snapshots, read-only).
-**Herdview** (`herdview/`) is the other web client and the one with a terminal: a PWA that drives the
-Herdr TUI server and herd-core of a machine through a small bridge built on the same core as the cloud
-host. Full guide — features, install, use, security model, verification: **[herdview/README.md](herdview/README.md)**.
+**Herdview v2** (`herdview_v2/`) is the web client with a terminal: a Next.js app inside a custom Node
+server that drives a machine's Herdr TUI server through its bridge. It is served from a checkout — it is
+not in the npm package. (Herdview v1 — `herdview/`, which `herdgate view` used to serve — left the tree on 2026-12-20:
+[docs/specs/2026-12-20-remove-old-herdview](docs/specs/2026-12-20-remove-old-herdview/README.md).)
 
-- **One app, three ways to reach it**: `herdgate view` on the machine itself (loopback, no pairing,
-  full `act` access); the same app via an authenticated HTTPS share such as
-  `https://herdview.phuongnb.io.vn/` (same features and `act` access after login, at most 2 hours,
-  no inbound port; see [DEPLOY.md](DEPLOY.md)); or the Gate — a paired device reaches the app through
-  the room's host, which is the Herdr plugin's publisher or the standalone host started with
-  `HERDGATE_HOST_ADAPTER=herdview` — at `read`, or at `act` after host approval.
+- **One app, three ways to reach it**: `herdgate view` on the machine itself (loopback, port 7475, no
+  pairing, full `act` access — from a checkout); the same app via an authenticated HTTPS share such as
+  `https://herdview.phuongnb.io.vn/` (operator password behind a Cloudflare Tunnel; see
+  [DEPLOY.md](DEPLOY.md)); or the Gate — a paired device pairs a host and reaches it through the room.
 - **What it does**: one Herdr tab per workbench tab with splits; every pane either mirrors the TUI's
   text grid or takes it over with Herdr's native render stream and PTY lease; composer, find bar,
   command palette, pane tools; an Explorer for files, branches, changes and history; the machine list;
@@ -80,19 +78,23 @@ host. Full guide — features, install, use, security model, verification: **[he
 - **From a checkout**:
 
 ```sh
-npm --prefix herdview ci && npm --prefix herdview run build
-node bin/herdgate.mjs view            # http://127.0.0.1:7474/ (scope act), opens the browser
+npm --prefix herdview_v2 ci && npm --prefix herdview_v2 run build
+node bin/herdgate.mjs view            # http://127.0.0.1:7475/ (scope act), opens the browser
 node bin/herdgate.mjs view status | stop | log
 ```
 
-  Needs Node 22+ and Herdr 0.9.5+ and/or herd-core 0.1.21+ running on that machine; the bridge finds
-  their sockets by each runtime's own rules. Use the Herdr desktop app or `herdr` on PATH and/or herd-core.
-- **From npm (0.16.1+)**: `npx --yes @bom0792/herdgate@latest view`. For a Windows per-user command,
-  run `npx --yes @bom0792/herdgate@latest install`, open a new PowerShell, then run `herdgate view`.
-  The web app and bridge are included; Catalog live previews are bundled, but Catalog **Source** is
-  only available from a checkout build.
+  Needs Node 22+ and Herdr 0.9.5+ running on that machine; the view finds `herdr` on PATH or at
+  `HERDVIEW_HERDR_BIN` (or `HERDGATE_HERDR_BIN`) and tells the server. `view` starts, watches and stops
+  `herdview_v2`'s own server (what `npm --prefix herdview_v2 start` runs): one instance per state directory,
+  `--port <n>` (`0` = a temporary one), `--background` | `--foreground`, `--no-open`, `--dev` (`next dev`,
+  no build needed); `HERDVIEW_V2_DIR` points at another `herdview_v2/`; `HERDGATE_VIEW_STATE` moves the
+  state directory, where the pairings are remembered.
+- **From npm**: the package carries no Herdview v2 (its Next build and dependencies are not packed), so
+  `npx --yes @bom0792/herdgate@latest view` — and the Windows per-user `herdgate view` — only work where a
+  herdgate checkout is beside the command, or when `HERDVIEW_V2_DIR` names a built `herdview_v2/`;
+  otherwise the command says what is missing and how to build it. Use the served site, or a checkout as above.
 - **Measurements and design record**: [docs/specs/2026-12-01-herdview-ux-blueprint.md](docs/specs/2026-12-01-herdview-ux-blueprint.md);
-  28 headless-Firefox suites plus 3 against a disposable real Herdr session: `node herdview/scripts/verify.mjs [--real]`.
+  63 headless-Firefox and Chrome suites: `npm --prefix herdview_v2 run verify`.
 
 ## Self-hosted release
 
@@ -309,7 +311,7 @@ the phone to the agent's own disk, 0700/0600, uuid names; the PWA sends a photo 
 caps one frame at 256 KiB; uploading needs the `act` scope — a `read` device is answered "attachments
 need the act scope" and the PWA hides the 📎 — and each device gets 20 files / 40 MiB an hour, then
 "upload quota reached, try later")
-· `loop.status` (the dev-loop plugin's state.json + capped log tail, read-only; missing state answers `unknown` honestly) — plus the SSH/mobile leg below.
+— plus the SSH/mobile leg below.
 
 ### Mobile transport
 One persistent shell with marker framing replaces exec-per-command; phone keystrokes enter a
@@ -325,10 +327,6 @@ that leg smooth the publisher now:
 
 - pushes view snapshots every `HERDGATE_PUBLISH_MS` (default 30s; the home unit sets
   5s — a settle is visible on the phone within seconds, not half a minute);
-- answers a Herdview page paired into the room (host capability `herdview`): its `hv` frames go to
-  the Herdview adapter, the same core `herdgate view` runs, with the device's room scope — the page
-  lists and drives this machine's Herdr panes. `HERDGATE_HERDVIEW=0` turns it off;
-  `HERDGATE_HERDVIEW_BACKENDS` is the comma list `hc,tui` (default both);
 - pings the cloud every `HERDGATE_KEEPALIVE_MS` (default 20s) and redials after three
   silent intervals — a path that died without a reset used to leave the socket "open"
   for the 15–30 minutes TCP keeps retransmitting, the room offline at the gate throughout;
@@ -732,3 +730,8 @@ herdgate borrows its *ideas* from [herdr-relay](https://github.com/Lapis0875/her
 auth, one-time tickets, scope checks, opaque trees — but shares no code and no protocol. Where herdr-relay is a
 Mac-local bridge over Tailscale, herdgate is the cloud in the middle: identity moves from the tailnet into the
 gate itself. Herdr integration code belongs to herdgate; reference projects are not runtime dependencies.
+
+## License
+
+[Apache-2.0](LICENSE). Third-party material keeps its own license and notice: `herdapp/` ships the
+Power Tools collection under `herdapp/LICENSE` and `herdapp/NOTICE` (Apache-2.0 with MIT parts).

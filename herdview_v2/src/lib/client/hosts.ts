@@ -29,7 +29,7 @@ export type HostId = string;
 
 /**
  * How long a host may keep trying before the fleet draws it as offline. The transport never gives up
- * on a host that does not answer (a laptop wakes, `herdgate view` is started later) and that is right;
+ * on a host that does not answer (a laptop wakes, its bridge is started later) and that is right;
  * but a line that has said "Reconnecting…" for a minute is noise, not news — on a phone the local host
  * has no bridge to wait for at all. After this long in one streak a host reads "offline" on every
  * surface and still comes back by itself; an explicit Retry starts a new streak.
@@ -165,7 +165,7 @@ export class HostSession extends Session {
   /** What the quiet line says in place of a close code: where no answer came from, and that it keeps trying. */
   #quietDetail(): string {
     return this.kind === "local"
-      ? `No local bridge answered${this.address ? ` at ${this.address}` : ""} — still trying. Start 'herdgate view' on this machine, or pair a host.`
+      ? `No local bridge answered${this.address ? ` at ${this.address}` : ""} — still trying. Start the local bridge ('npm --prefix herdview_v2 start' from a herdgate checkout) on this machine, or pair a host.`
       : `No answer from ${this.address} — still trying.`;
   }
 

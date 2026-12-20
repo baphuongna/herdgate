@@ -1,6 +1,6 @@
 /*
  * Push store (learn-orca-paseo-3, ticket 02): khóa VAPID và danh sách thiết bị đã đăng ký trên MÁY NÀY,
- * dưới thư mục state herdgate view đang dùng (`~/.local/state/herdgate/push/`). Hai file, quyền 0600,
+ * dưới thư mục state của bridge (`~/.local/state/herdgate/push/`). Hai file, quyền 0600,
  * ghi nguyên khối — ghi tệp tạm rồi đổi tên (cùng kiểu `plugin/server/quota-backoff.mjs` dùng). Khóa sinh
  * một lần; một `endpoint` chỉ có một bản ghi (đăng ký lại thì thay); không ghi gì khác.
  *

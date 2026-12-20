@@ -81,7 +81,7 @@ function harness(controller: unknown = {}): Harness {
   };
 }
 
-/** The v1 wire, verbatim in behaviour (herdview/src/components/BackLayers.tsx `installShell`): it only REPORTS an update. */
+/** The v1 wire, verbatim in behaviour (v1's herdview/src/components/BackLayers.tsx `installShell`, gone with v1): it only REPORTS an update. */
 async function v1InstallShell(container: ContainerLike, onUpdate: (ready: boolean) => void): Promise<void> {
   const registration = await container.register("/sw.js", { scope: "/", updateViaCache: "none" });
   onUpdate(registration.waiting !== null);

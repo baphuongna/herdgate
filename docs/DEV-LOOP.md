@@ -4,9 +4,14 @@
 > Trạng thái vòng nằm ở cuối file này — lượt làm việc nào cũng đọc file này
 > trước, nối đúng chỗ dừng, không hỏi lại user.
 
-## Tự vận hành (auto-run)
+> **Đã nghỉ hưu 2026-12-20.** Driver `dev.herdgate.loop` (plugin, trước đó là timer systemd) đã gỡ khỏi
+> repo: vòng tự chạy dừng từ 24/11 (auto-pause sau 2 vòng no-op, không ai resume). Dòng công việc nay là
+> Herdgate Agents (`plugin/agents`) và mỗi worker một worktree. File này, `AUTO.md` và hai `LOG-*.md` giữ
+> nguyên làm lịch sử; mục "Tự vận hành" bên dưới mô tả cái đã nghỉ.
 
-- **Driver hiện tại = chính plugin shipped `dev.herdgate.loop`** (cutover
+## Tự vận hành (auto-run) — đã nghỉ hưu 2026-12-20, giữ làm lịch sử
+
+- **Driver đã gỡ = plugin shipped `dev.herdgate.loop`** (cutover
   C9): action `start` mở workspace `⚙ dev-loop`, boot pi với prompt
   `docs/DEV-LOOP/AUTO.md` (cwd = repo); event hook nudge vòng kế khi
   pane settle. State/log: `~/.local/state/herdr/plugins/dev.herdgate.loop/`
@@ -70,7 +75,8 @@
    ghi vào log thay vì bị bỏ qua.
 7. Test đầy đủ: `TEST_PI_BIN=$(which pi) TEST_HERDR_BIN=$(which herdr) npm test`
    (baseline tại lúc viết: **299 pass / 0 fail**).
-8. **Đĩa**: timer dev-loop có `ExecCondition` `scripts/disk-guard.sh /home 90`
+8. **Đĩa** (luật của timer đã gỡ 2026-12-20 cùng vòng lặp; `scripts/disk-guard.sh` không còn trong repo):
+   timer dev-loop có `ExecCondition` `scripts/disk-guard.sh /home 90`
    — `/home` ≥ 90% (số của `df`) thì chu kỳ bị **bỏ qua**, không tính lỗi
    (journal: `disk-guard … skipping`). Thấy dòng đó thì dọn trước, không chạy tay.
 
