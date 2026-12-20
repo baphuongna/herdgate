@@ -4,7 +4,7 @@
  * `$XDG_STATE_HOME|~/.local/state` + `/herdgate/release-proof/records/`.
  *
  * Chỉ ĐỌC: không tạo thư mục, không ghi, không sửa, không đổi mtime. Không gọi Herdr, không gọi mạng —
- * câu trả lời có cả khi herdr-core/TUI chết, đúng tiền lệ `adapter/loop-status.ts`.
+ * câu trả lời có cả khi herdr-core/TUI chết, đúng tiền lệ cách adapter đọc file ngay trên máy.
  *
  * Luật §3 của brief, mỗi luật một lý do có thật:
  *   • tên file phải khớp `rel_<7 hex>_<version>.json` VÀ `releaseId` trong file phải trùng tên — một file

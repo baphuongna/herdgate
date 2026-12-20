@@ -45,10 +45,12 @@ test("a family reaches the declared keys it spells, and only those", () => {
 // class words and the six `agents5.reset.*` words (+11) and keeps the generic `agents5.errorClass` — 211 keys, 207 dotted.
 // Re-measured at herdgate-teams 08 C (2026-12-16): the Agents section's name and description in `SECTION_META` (+2) — 213 keys, 209 dotted.
 // Re-measured at learn-orca-paseo-3 ticket 02 (2026-12-16): the two push rows in the Settings registry (+2) — 215 keys, 211 dotted.
-test("src/lib reaches 215 keys by plain match, of which 211 have a dotted name (the 06-copy.md figure, +2 at learn-01, +9 at learn-12, +46 at learn-09, +4 at learn-usage, +11 at learn-usage 03, +2 at teams 08 C, +2 at learn-3 push) and 21 only via families", () => {
+// Re-measured at retire-dev-loop (2026-12-20): the LoopStatusCard and its client code left with the dev-loop plugin, and with
+// them the nineteen `ux.learn.*` words only they named by plain match (−19; twenty-one keys left the dictionary) — 196 keys, 192 dotted.
+test("src/lib reaches 196 keys by plain match, of which 192 have a dotted name (the 06-copy.md figure, +2 at learn-01, +9 at learn-12, +46 at learn-09, +4 at learn-usage, +11 at learn-usage 03, +2 at teams 08 C, +2 at learn-3 push, −19 at retire-dev-loop) and 21 only via families", () => {
   const { reachable, familyOnly } = aliveKeys(lib, declaredKeys(dictionary));
-  assert.equal(reachable.length, 215);
+  assert.equal(reachable.length, 196);
   assert.deepEqual(reachable.filter((key) => !key.includes(".")).sort(), ["attach", "outcome", "replies", "unverified"]);
-  assert.equal(reachable.filter((key) => key.includes(".")).length, 211);
+  assert.equal(reachable.filter((key) => key.includes(".")).length, 192);
   assert.equal(familyOnly.length, 21);
 });
