@@ -878,12 +878,12 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
       }
 
       if (!conn) {
-        if (m.t !== "hello" || typeof m.roomToken !== "string") {
+        if (m.t !== "hello") { // the table has already named a missing or mistyped roomToken
           strike(ip);
           refuse("agent", ip, "bad hello", "hello");
           return ws.close(4001, "bad hello");
         }
-        const room = state.roomByTokenHash(sha256Hex(m.roomToken));
+        const room = state.roomByTokenHash(sha256Hex(m.roomToken as string));
         if (!room) {
           strike(ip);
           refuse("agent", ip, "unknown room token", "hello");
@@ -918,10 +918,10 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
       if (agentByRoom.get(room.id)?.ws !== ws) return;
       switch (m.t) {
         case "frame": {
-          const device = typeof m.device === "string" ? m.device : null;
-          if (!device) return fail(ws, "bad-message", "frame.device");
-          const payload = m.payload;
-          const isSsh = typeof payload === "object" && payload !== null && typeof (payload as { op?: unknown }).op === "string" && String((payload as { op: string }).op).startsWith("ssh.");
+          // The table (checkFrame above) has typed `device` and `payload`; what is left here is dispatch.
+          const device = m.device as string;
+          const payload = m.payload as { op?: unknown };
+          const isSsh = typeof payload.op === "string" && payload.op.startsWith("ssh.");
           // Host→device ssh.* frames also feed the sshd, which writes them into the
           // phone's SSH channel; the payload stays opaque to this layer either way.
           if (isSsh) {
@@ -943,8 +943,8 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
           return;
         }
         case "pair.response": {
-          const requestId = typeof m.requestId === "string" ? m.requestId : null;
-          const pair = requestId ? pendingPairs.get(requestId) : null;
+          const requestId = m.requestId as string;
+          const pair = pendingPairs.get(requestId);
           if (!pair || pair.host !== ws) return fail(ws, "bad-message", "unknown requestId");
           pair.finish(m.ok === true);
           return;
@@ -955,8 +955,7 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
           // `note` upgrades the ping to an encrypted payload (settle / died / needs-you)
           // when the subscription carries its RFC 8291 keys.
           if (!cfg.push) return fail(ws, "no-push", "push is not configured");
-          const deviceId = typeof m.device === "string" ? m.device : null;
-          if (!deviceId) return fail(ws, "bad-message", "wake.device");
+          const deviceId = m.device as string;
           const rec = state.deviceById(deviceId);
           if (!rec || rec.roomId !== room.id) return fail(ws, "no-such-device", "not one of this room's devices");
           const rawNote = m.note;
@@ -1039,7 +1038,7 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
       }
 
       if (!conn) {
-        if (m.t !== "hello" || typeof m.bridgeToken !== "string") {
+        if (m.t !== "hello") { // the table has already named a missing or mistyped bridgeToken
           strike(ip);
           refuse("bridge", ip, "bad hello", "hello");
           return ws.close(4001, "bad hello");
@@ -1072,8 +1071,8 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
 
       switch (m.t) {
         case "bridge.open": {
-          const sid = typeof m.sid === "string" ? m.sid : "";
-          if (!sid || sessions.has(sid)) return fail(ws, "bad-message", "bridge.open.sid");
+          const sid = m.sid as string;
+          if (sessions.has(sid)) return fail(ws, "bad-message", "bridge.open.sid");
           if (!sshd) return fail(ws, "no-ssh", "ssh leg disabled");
           const sock = new VirtualSshSocket("bridge");
           sessions.set(sid, sock);
@@ -1090,14 +1089,14 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
           return;
         }
         case "bridge.data": {
-          const sid = typeof m.sid === "string" ? m.sid : "";
+          const sid = m.sid as string;
           const sock = sessions.get(sid);
-          if (!sock || typeof m.b64 !== "string") return fail(ws, "bad-message", "bridge.data");
-          sock.push(Buffer.from(m.b64, "base64"));
+          if (!sock) return fail(ws, "bad-message", "bridge.data");
+          sock.push(Buffer.from(m.b64 as string, "base64"));
           return;
         }
         case "bridge.close": {
-          const sid = typeof m.sid === "string" ? m.sid : "";
+          const sid = m.sid as string;
           const sock = sessions.get(sid);
           if (sock) {
             sock.push(null); // EOF into the sshd
@@ -1409,10 +1408,10 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
         case "pair.begin": {
           // Pairing is the owner's. A device is a device however it got in — secret or key (G2).
           if (conn.viaDeviceSecret || conn.viaKey) return fail(ws, "owner-only", "pairing uses the account token");
-          const roomId = typeof m.roomId === "string" ? m.roomId : null;
-          const name = typeof m.name === "string" ? m.name.trim().slice(0, 64) : "";
-          const scope = m.scope;
-          const room = roomId ? state.rooms.find((r) => r.id === roomId) : null;
+          const roomId = m.roomId as string;
+          const name = String(m.name ?? "").trim().slice(0, 64);
+          const scope = m.scope as string;
+          const room = state.rooms.find((r) => r.id === roomId) ?? null;
           if (!room || room.accountId !== conn.account.id) return fail(ws, "no-such-room", "roomId is not one of yours");
           if (!name) return fail(ws, "bad-message", "pair.begin.name");
           if (!isScope(scope)) return fail(ws, "bad-message", "pair.begin.scope");
@@ -1424,8 +1423,8 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
           const device = pairedDevice(conn);
           if (!device) return;
           if (!keyPathsOn()) return fail(ws, "unsupported", "device keys are off on this gate");
-          const kid = typeof m.kid === "string" && KID.test(m.kid) ? m.kid : "";
-          if (!kid) return fail(ws, "bad-key", "key.challenge.kid");
+          const kid = m.kid as string;
+          if (!KID.test(kid)) return fail(ws, "bad-key", "key.challenge.kid"); // the id's syntax, beyond the table's length
           const c = challenges.issue(device.id, kid, "ws", ip);
           if (!c) return fail(ws, "busy", "too many challenges pending");
           asked.push(c.id);
@@ -1475,7 +1474,7 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
           if (!device) return;
           if (!keyPathsOn()) return fail(ws, "unsupported", "device keys are off on this gate");
           if (conn.addedKey) return fail(ws, "rotate-on-a-new-connection", "this connection added a key; reconnect before removing one or dropping the secret");
-          const kid = typeof m.kid === "string" ? m.kid : "";
+          const kid = m.kid as string;
           if (!state.deviceSignKey(device.id, kid)) return fail(ws, "no-such-key", "the device holds no such key");
           if (!device.secretHash && (device.signKeys?.length ?? 0) <= 1) return fail(ws, "last-credential", "the device would have no way in; revoke it instead");
           if (!state.removeDeviceSignKey(device.id, kid)) return fail(ws, "not-paired", "the device is gone");
@@ -1691,7 +1690,7 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
    *  to the browser alone — a phone reads it off the browser's screen and types it. */
   const propose = (p: ProposerConn, m: Envelope): void => {
     if (p.offer) return fail(p.ws, "bad-message", "one proposal per connection");
-    const roomId = typeof m.roomId === "string" ? m.roomId : null;
+    const roomId = m.roomId as string;
     // The name ends up in a log line (law 7): the strict cleaner, not a bare trim.
     const name = cleanName(m.name) ?? "";
     const scope = m.scope;
@@ -1768,21 +1767,22 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
   const approveOffer = (conn: DeviceConn, m: Envelope): void => {
     const device = pairedDevice(conn);
     if (!device) return;
-    if (typeof m.offerId !== "string" || typeof m.code !== "string" || typeof m.kid !== "string") return fail(conn.ws, "bad-message", "pair.approve needs offerId, code, kid, sig");
+    const offerId = m.offerId as string;
+    const kid = m.kid as string;
     const refused = (reason: string): void => {
-      log(`device ${device.id} refused offer ${idForLog(m.offerId)} (${reason})`);
-      send(conn.ws, { t: "pair.refused", offerId: m.offerId, reason });
+      log(`device ${device.id} refused offer ${idForLog(offerId)} (${reason})`);
+      send(conn.ws, { t: "pair.refused", offerId, reason });
     };
-    const offer = pairOffers.get(m.offerId) ?? null;
+    const offer = pairOffers.get(offerId) ?? null;
     if (!offer || offer.approved) return refused("no such offer");
     if (device.roomId !== offer.room.id || device.scope !== "act") return refused("act scope required");
-    const key = state.deviceSignKey(device.id, m.kid);
+    const key = state.deviceSignKey(device.id, kid);
     if (!key) return refused("key not registered");
-    const code = m.code.toUpperCase().replace(/-/g, "");
+    const code = (m.code as string).toUpperCase().replace(/-/g, "");
     if (code !== offer.code) return refused("code mismatch");
     const ip = conn.ip;
     const ws = conn.ws;
-    void verifyProof(key.pub, ["pair.approve", device.id, m.kid, offer.id, code, offer.room.id, offer.scope, offer.name, `EC.P-256.${offer.pub.x}.${offer.pub.y}`], m.sig).then((ok) => {
+    void verifyProof(key.pub, ["pair.approve", device.id, kid, offer.id, code, offer.room.id, offer.scope, offer.name, `EC.P-256.${offer.pub.x}.${offer.pub.y}`], m.sig as string).then((ok) => {
       if (!ok) {
         strike(ip);
         refuse("device", ip, "bad proof", "hello");
@@ -1814,8 +1814,7 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
   const denyOffer = (conn: DeviceConn, m: Envelope): void => {
     const device = pairedDevice(conn);
     if (!device) return;
-    if (typeof m.offerId !== "string") return fail(conn.ws, "bad-message", "pair.deny.offerId");
-    const offer = pairOffers.get(m.offerId) ?? null;
+    const offer = pairOffers.get(m.offerId as string) ?? null;
     if (!offer || offer.approved) return send(conn.ws, { t: "pair.refused", offerId: m.offerId, reason: "no such offer" });
     if (device.roomId !== offer.room.id || device.scope !== "act") return send(conn.ws, { t: "pair.refused", offerId: m.offerId, reason: "act scope required" });
     endOffer(offer);

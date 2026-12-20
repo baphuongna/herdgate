@@ -47,6 +47,8 @@ export interface FieldShape {
   optional?: boolean;
   /** Longest string accepted (UTF-16 units, as `String.prototype.length`). */
   maxLen?: number;
+  /** Shortest string accepted (an id is never empty). */
+  minLen?: number;
 }
 export interface FrameShape {
   fields: Record<string, FieldShape>;
@@ -63,6 +65,8 @@ export const ATTACHMENT_BLOCK_B64_MAX = 96 * 1024; // a 64 KiB block is ~87 KB o
 export const ATTACHMENT_DATA_B64_MAX = Math.ceil((4 * 1024 * 1024) / 3) * 4; // the 4 MiB cap, in base64
 
 const S = (maxLen = 4096, optional = false): FieldShape => ({ type: "string", maxLen, optional });
+/** An id: a non-empty string of at most `maxLen`. */
+const I = (maxLen = 128): FieldShape => ({ type: "string", minLen: 1, maxLen });
 const N = (optional = false): FieldShape => ({ type: "number", optional });
 const B = (optional = true): FieldShape => ({ type: "boolean", optional });
 const O = (optional = false): FieldShape => ({ type: "object", optional });
@@ -70,30 +74,30 @@ const O = (optional = false): FieldShape => ({ type: "object", optional });
 /** What each socket kind accepts. The hello flows are lenient on purpose: their own checks stay. */
 export const FRAME_SHAPES: Readonly<Record<SocketKind, Readonly<Record<string, FrameShape>>>> = Object.freeze({
   agent: Object.freeze({
-    hello: { fields: { roomToken: S(512), info: O(true) } },
-    frame: { fields: { device: S(128), payload: O() } },
-    "pair.response": { fields: { requestId: S(128), ok: B() } },
+    hello: { fields: { roomToken: I(512), info: O(true) } },
+    frame: { fields: { device: I(128), payload: O() } },
+    "pair.response": { fields: { requestId: I(128), ok: B() } },
     presence: { fields: { online: B(false) } },
-    wake: { fields: { device: S(128), note: S(64 * 1024, true) } },
+    wake: { fields: { device: I(128), note: S(64 * 1024, true) } },
     ping: { fields: { n: N(true) } },
   }),
   bridge: Object.freeze({
-    hello: { fields: { bridgeToken: S(512), advertise: O(true), binary: B() } },
-    "bridge.open": { fields: { sid: S(SID_MAX) } },
-    "bridge.data": { fields: { sid: S(SID_MAX), b64: S(SSH_DATA_B64_MAX) } },
-    "bridge.close": { fields: { sid: S(SID_MAX) } },
+    hello: { fields: { bridgeToken: I(512), advertise: O(true), binary: B() } },
+    "bridge.open": { fields: { sid: I(SID_MAX) } },
+    "bridge.data": { fields: { sid: I(SID_MAX), b64: S(SSH_DATA_B64_MAX) } },
+    "bridge.close": { fields: { sid: I(SID_MAX) } },
     ping: { fields: { n: N(true) } },
   }),
   device: Object.freeze({
     hello: { fields: { name: S(4096, true), accountToken: S(4096, true), device: S(4096, true), deviceSecret: S(4096, true), kid: S(4096, true), pub: S(4096, true), resume: O(true) } },
-    "hello.prove": { fields: { challengeId: S(4096), sig: S(4096) } },
-    "pair.begin": { fields: { roomId: S(128), name: S(64 * 1024, true), scope: S(16) } },
-    "pair.propose": { fields: {} },
-    "pair.approve": { fields: {} },
-    "pair.deny": { fields: {} },
-    "key.challenge": { fields: { kid: S(128) } },
-    "key.add": { fields: { challengeId: S(128), key: O(true), name: S(64 * 1024, true), sig: S(4096) } },
-    "key.remove": { fields: { kid: S(128) } },
+    "hello.prove": { fields: { challengeId: I(4096), sig: I(4096) } },
+    "pair.begin": { fields: { roomId: I(128), name: S(64 * 1024, true), scope: I(16) } },
+    "pair.propose": { fields: { roomId: I(128), name: S(4096, true), scope: I(16) } },
+    "pair.approve": { fields: { offerId: I(128), code: I(64), kid: I(128), sig: I(4096) } },
+    "pair.deny": { fields: { offerId: I(128) } },
+    "key.challenge": { fields: { kid: I(128) } },
+    "key.add": { fields: { challengeId: I(128), key: O(true), name: S(64 * 1024, true), sig: I(4096) } },
+    "key.remove": { fields: { kid: I(128) } },
     "secret.drop": { fields: {} },
     ping: { fields: { n: N(true) } },
     frame: { fields: { payload: O() } },
@@ -105,19 +109,19 @@ export const FRAME_SHAPES: Readonly<Record<SocketKind, Readonly<Record<string, F
  * the payload lands, so an oversized `ssh.data` can be *answered* (`ssh.error`), not dropped.
  */
 export const PAYLOAD_SHAPES: Readonly<Record<string, FrameShape>> = Object.freeze({
-  "ssh.open": { fields: { ch: S(CH_MAX), cmd: S(SSH_CMD_MAX), scope: S(16, true) } },
-  "ssh.data": { fields: { ch: S(CH_MAX), b64: S(SSH_DATA_B64_MAX), stderr: B() } },
-  "ssh.eof": { fields: { ch: S(CH_MAX) } },
-  "ssh.close": { fields: { ch: S(CH_MAX) } },
-  "ssh.closed": { fields: { ch: S(CH_MAX), code: N(true) } },
-  "ssh.flow": { fields: { ch: S(CH_MAX), paused: B(false) } },
-  "ssh.granted": { fields: { ch: S(CH_MAX), scope: S(16, true) } },
-  "ssh.denied": { fields: { ch: S(CH_MAX), reason: S(64 * 1024, true) } },
+  "ssh.open": { fields: { ch: I(CH_MAX), cmd: S(SSH_CMD_MAX), scope: S(16, true) } },
+  "ssh.data": { fields: { ch: I(CH_MAX), b64: S(SSH_DATA_B64_MAX), stderr: B() } },
+  "ssh.eof": { fields: { ch: I(CH_MAX) } },
+  "ssh.close": { fields: { ch: I(CH_MAX) } },
+  "ssh.closed": { fields: { ch: I(CH_MAX), code: N(true) } },
+  "ssh.flow": { fields: { ch: I(CH_MAX), paused: B(false) } },
+  "ssh.granted": { fields: { ch: I(CH_MAX), scope: S(16, true) } },
+  "ssh.denied": { fields: { ch: I(CH_MAX), reason: S(64 * 1024, true) } },
   "attachment.upload": { fields: { name: S(ATTACHMENT_NAME_MAX), dataBase64: S(ATTACHMENT_DATA_B64_MAX) } },
-  "attachment.begin": { fields: { id: S(ATTACHMENT_ID_MAX), name: S(ATTACHMENT_NAME_MAX), size: N() } },
-  "attachment.chunk": { fields: { id: S(ATTACHMENT_ID_MAX), seq: N(), dataBase64: S(ATTACHMENT_BLOCK_B64_MAX) } },
-  "attachment.commit": { fields: { id: S(ATTACHMENT_ID_MAX) } },
-  "attachment.abort": { fields: { id: S(ATTACHMENT_ID_MAX) } },
+  "attachment.begin": { fields: { id: I(ATTACHMENT_ID_MAX), name: S(ATTACHMENT_NAME_MAX), size: N() } },
+  "attachment.chunk": { fields: { id: I(ATTACHMENT_ID_MAX), seq: N(), dataBase64: S(ATTACHMENT_BLOCK_B64_MAX) } },
+  "attachment.commit": { fields: { id: I(ATTACHMENT_ID_MAX) } },
+  "attachment.abort": { fields: { id: I(ATTACHMENT_ID_MAX) } },
   "attachment.list": { fields: {} },
 });
 
@@ -134,6 +138,7 @@ export function checkShape(obj: unknown, shape: FrameShape): string | null {
     if (want.type === "string") {
       if (typeof v !== "string") return name;
       if (want.maxLen !== undefined && v.length > want.maxLen) return name;
+      if (want.minLen !== undefined && v.length < want.minLen) return name;
     } else if (want.type === "number") {
       if (typeof v !== "number" || !Number.isFinite(v)) return name;
     } else if (want.type === "boolean") {
