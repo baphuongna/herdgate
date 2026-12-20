@@ -1,0 +1,38 @@
+# The gate, run by itself: the same commands .githooks/pre-push runs on this machine.
+# Root: a cold typecheck and the root unit suite. Herdview v2: its typecheck and unit suite.
+# The browser suites (`npm --prefix herdview_v2 run verify`) and the mutants stay a worker's job.
+name: ci
+on:
+  push:
+  pull_request:
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  root:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      # --ignore-scripts: no ssh2 patch and no skills sync on a machine that only tests.
+      - run: npm ci --ignore-scripts
+      - run: npm --prefix herdview_v2 ci --ignore-scripts
+      - run: npm run check
+      - run: npm test
+  herdview-v2:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: herdview_v2/package-lock.json
+      - run: npm --prefix herdview_v2 ci --ignore-scripts
+      - run: npm --prefix herdview_v2 run typecheck
+      - run: npm --prefix herdview_v2 test

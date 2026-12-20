@@ -54,9 +54,16 @@ src/web/        the PWA a device opens — served by the cloud, same origin as t
 herdview_v2/    Herdview v2: the web client that is served (Next.js inside a custom Node server,
                 adapter → core → bridge; `vendor/` holds the vendored component catalogs its
                 Catalog and kit codegen read; its own tests and `npm run verify`) — DEPLOY.md
-test/           93 files / 605 tests (585 pass; 20 need a live Herdr or herd-core): relay e2e, plugin ops over the device channel,
-                wake-event semantics, spawn lifecycle, sysmon/port fixtures, web assets
+test/           the root suite, `npm test` (node:test): relay e2e, plugin ops over the device channel, wake-event
+                semantics, spawn lifecycle, sysmon/port fixtures, web assets; a test that needs a live Herdr,
+                herd-core, tmux or a build in the tree skips itself
 ```
+**The gate runs without being asked.** `.github/workflows/ci.yml` runs it on GitHub for every push and pull
+request, and `.githooks/pre-push` runs it here before a push — `npm run check`, `npm test`, and Herdview v2's
+`typecheck` and `test` when its tree is in the push. `git config core.hooksPath .githooks` turns the hook on
+once per clone; `git push --no-verify` skips it once. Herdview v2's own gates are `npm --prefix herdview_v2 run
+typecheck` and `npm --prefix herdview_v2 test`; its browser suites are `npm --prefix herdview_v2 run verify`.
+
 
 ## Web clients
 
