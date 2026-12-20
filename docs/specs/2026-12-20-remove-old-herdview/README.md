@@ -113,6 +113,13 @@ stray directories until the owner has them removed. The other worker's branch me
 line (the publisher's `hello`), and three one-hunk conflicts in the stacked loop branch — merged forms in
 that spec's ticket 01.
 
+## Released — 2026-12-20 [Đ]
+
+This removal and the dev-loop's are on npm as **0.20.0** (`2c9efc88`, tag `v0.20.0`): the package is 2,149,587 bytes and
+1,933 files against 0.19.2's 4,970,456 and 2,917, with `src/host/view.mjs` in it and no `herdview/`. The record, the gates
+and what is still not done (the deploy; the laptop's next update) are in one place:
+[`../2026-12-20-retire-dev-loop/README.md`](../2026-12-20-retire-dev-loop/README.md#released-as-0200--2026-12-20-18161852-on-the-owners-làm-luôn-các-phần-chưa-làm-đ).
+
 ## Tickets
 
 - `tickets/01-remove-herdview-v1-and-its-view-relay.md` — the removal, the move and the gates.

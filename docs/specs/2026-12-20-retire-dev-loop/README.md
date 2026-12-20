@@ -132,6 +132,57 @@ skipped (611 s); shape tests green, the tarball 1,915 files (−5).
     lines of the shell loop). The log of the evidence is `plugin-loop.log.txt` because `.gitignore` keeps
     `*.log` out of the tree — the first push of the evidence silently lacked it.
 
+## Released as 0.20.0 — 2026-12-20, 18:16–18:52, on the owner's "làm luôn các phần chưa làm" [Đ]
+
+First the rest of this machine: `herdr plugin uninstall dev.herdgate.loop` ("Uninstalled dev.herdgate.loop."; the list then
+shows `bom.hosts`, `dev.herdgate.agents`, `dev.herdgate.host`, `dev.herdgate.mirror`). The uninstall leaves four paths
+behind; they were removed by hand after `sha256` of the three that matter matched the copies in `evidence/` —
+`~/.config/herdr/plugins/config/dev.herdgate.loop`, `~/.local/state/herdr/plugins/dev.herdgate.loop`,
+`~/.config/herdr/plugins/config/dev.herdgate.devloop` and `~/.local/state/herdgate-dev-loop.log` (1,133 bytes of
+"waiting" and "paused" lines, not kept). The evidence's log is `plugin-loop.log.txt`: `.gitignore` keeps `*.log` out, so
+the first push (`6abdf771`) carried seven files, not eight (`22dfd173`).
+
+**A minor, not a patch — two removals.** And `main` had moved under this work: at 17:00 and 17:41 another session on the
+same repository put `7bc16d67` (hc argv is an allowlist per scope), `d27d7cca` (Apache-2.0: `LICENSE`, the field in
+`package.json` and the lock's root entry) and `5bd68c62` (its 0.19.3 record — a hotfix cut from `v0.19.2`, `v0.19.3 =
+v0.19.2 + 243853a0`, on npm, still with `herdview/` and `plugin/loop`) on `main`, and fast-forwarded `main` in this
+worktree's checkout of it. So 0.19.2 → **0.20.0** from `22dfd173`: the three version strings of the root `package.json`
+and `package-lock.json` (`2c9efc88`), the annotated tag `v0.20.0`; `main` (`22dfd173..2c9efc88`) and the tag pushed at 18:45.
+
+**Gates on `2c9efc88`**, in a worktree of the tag (`/tmp/hv-release-0.20.0`, detached, 0 status entries, a fresh
+`npm ci --ignore-scripts` at the root — `herdview/` is gone, so there is no second install): `npm run check` 0 errors (9 s);
+root test **1,075 = 1,058 / 0 / 17** (818 s; the loop tree's 1,058 passes, one test more and one skipped more).
+`git diff a8700aa3 2c9efc88 -- herdview_v2` is empty, so the v2 gates of "Result" above stand for this tree by bytes
+(typecheck 0, `tc:test` 66, unit 1,985 = 1,984 / 0 / 1, clean build, verify 62 = 58 / 0 / 4).
+
+**The set.** `npm run build:release` 10 s: `bom0792-herdgate-0.20.0.tgz` **2,149,587 bytes, 1,933 files** (0.19.2:
+4,970,456 and 2,917 — the v1 package and its two built outputs are the difference), `herdgate-cloud-0.20.0.tar.gz`
+671,998, `herdgate-host-0.20.0.zip` 519,546, `SHA256SUMS` 3 of 3 OK. The tarball was read whole before it went out:
+`dist/cloud-runtime` 17 files, `src/host/view.mjs` 19,496 bytes, `plugin/agents/server` 47, `LICENSE`; `herdview/` 0,
+`dist/view-runtime` 0, `plugin/loop` 0, no test, no `.env`, key, database or log file, 0 secret patterns; the two
+`/home/bom` paths are README examples, as 0.19.2's were. `npm publish` of that tgz at 18:44:56 — 9 s, exit 0, no OTP; the
+registry's `dist-tags.latest` turned by 18:49:30; its shasum `ac47bc55f7165a5b346ee5cf958657b5db7e4f97` is the tgz's sha1
+and its integrity the tgz's sha512; 65 versions. A throwaway install from the registry (3 s): 1,933 files, the same counts,
+`herdgate --version` → `0.20.0`. The release set copied to `dist/0.20.0/` of the checkout as the earlier ones were (the
+checkout itself untouched: still `gate-data-plane`, 0 entries).
+
+**Record `rel_2c9efc8_0.20.0`** (`node bin/herdgate.mjs release record`, from the tag's worktree): bump, tag, package and
+registry pass; deploy and probe skipped — this host serves from source — and the three suites skipped, nobody having asked.
+
+**What 0.20.0 means off a checkout.** `herdgate view` serves `herdview_v2/` from a checkout and needs Node ≥ 22.18
+(`src/host/view.mjs`); nothing of Herdview is in the package until the owner decides how to ship it. A machine that ran
+Herdview v1 from the package loses its local Herdview at its next `herdgate update`. Measured on the laptop through a probe
+pane of its own (`w0:p5F`, closed after; `w0` is `w0:p9` alone again): `herdgate --version` 0.19.2, Node v22.14.0, and
+**no loop plugin** — one plugin, `dev.herdgate.agents` — so there was nothing to disable there, and `herdgate update` was
+not run there.
+
+**Not deployed.** The live checkout is the other worker's `gate-data-plane` (it moved from `9c667c0b` to `9aa316a1` during
+this release; it already contains `main`), and the two units still run the 09:58 start. A restart would load that branch, so
+the deploy waits: on the owner's word, or until the checkout is on `main`.
+
+**For the other session's record.** `docs/specs/2026-12-20-gate-data-plane/README.md` keeps tickets 01 and 03–08 "for the
+next minor": after this, that is 0.21.0.
+
 ## Evidence
 
 `evidence/` — the plugin's log, state and config, and the older driver's two units, its drop-in and its

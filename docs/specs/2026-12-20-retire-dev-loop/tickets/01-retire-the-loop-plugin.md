@@ -81,9 +81,12 @@ the uninstall leaves behind removed by hand. Commands and results in
 - Done since, on "làm luôn các phần chưa làm": merge, push; on this machine the disable, the uninstall
   (`herdr plugin uninstall dev.herdgate.loop`), the removal of the units and the script, and of what the
   uninstall leaves behind (`../README.md`).
-- Still the owner's word: the release that carries all of this, `herdgate update` on the laptop — where an
-  installed copy of the plugin, if it came from the package, loses its directory at that update while it is
-  still enabled (Herdr's behaviour then was not measured); disable it there first.
+- Done since: the release — **0.20.0** (`2c9efc88`, tag `v0.20.0`, on npm; `../README.md`, "Released as 0.20.0").
+- The laptop, measured (probe pane, closed): no loop plugin installed — one plugin, `dev.herdgate.agents` — so the
+  order above does not apply there.
+- Still the owner's word: `herdgate update` on the laptop (0.19.2, Node 22.14.0) — it would take away that machine's
+  local Herdview v1, since nothing of Herdview is in the package now; and the deploy here, which waits for the live
+  checkout to leave the other worker's `gate-data-plane`.
 
 ## Comments
 
