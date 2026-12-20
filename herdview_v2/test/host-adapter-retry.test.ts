@@ -5,7 +5,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { HerdviewAdapter } from "../../src/host/herdview.ts";
+import { HerdviewAdapter } from "./fixtures/host-adapter.ts";
 
 type Sent = { device: string; payload: Record<string, unknown> };
 

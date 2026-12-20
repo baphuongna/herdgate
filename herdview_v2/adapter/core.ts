@@ -7,8 +7,8 @@
  * pace: chunks leave in order, at most `windowBytes` unacknowledged, and the core's credit with
  * herdr-core follows the device's acks. `hello` says what is behind and at what scope.
  *
- * The same core serves both transports: herdgate's host agent (`src/host/herdview.ts`) and the
- * local bridge (herdview/server/main.ts). It has no socket of its own and no dependency but its
+ * The core serves the local bridge (server/main.ts) and the operator window. Until 2026-12-20 it also
+ * served herdgate's host agent (`src/host/herdview.ts`, gone with Herdview v1). It has no socket of its own and no dependency but its
  * backends, so the tests run it over fakes.
  */
 

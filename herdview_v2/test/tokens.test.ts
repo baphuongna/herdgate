@@ -7,8 +7,7 @@ import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const appRoot = resolve(here, "..");
-const repoRoot = resolve(appRoot, "..");
-const vendorCode = join(repoRoot, "herdview/vendor/tavrix/code");
+const vendorCode = join(appRoot, "vendor/tavrix/code");
 const tokensFile = join(appRoot, "src/app/tokens.css");
 const tokensCss = readFileSync(tokensFile, "utf8");
 
@@ -105,31 +104,6 @@ test("globals.css imports Tailwind and tokens.css, and maps tokens to Tailwind n
 function specifiers(source: string): string[] {
   return [...source.matchAll(/(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+|\brequire\s*\(\s*)["']([^"']+)["']/g)].map((m) => m[1] as string);
 }
-
-test("lint: nothing under herdview_v2/ imports from herdview/src/components or herdview/src/styles", () => {
-  const forbidden = [join(repoRoot, "herdview/src/components"), join(repoRoot, "herdview/src/styles")];
-  const thisFile = fileURLToPath(import.meta.url);
-  const files = ["src", "server", "scripts", "test", "adapter"].flatMap((dir) => {
-    try {
-      return walk(join(appRoot, dir), (f) => /\.(m?[jt]sx?|css)$/.test(f) && f !== thisFile);
-    } catch {
-      return []; // a tree another ticket has not copied yet
-    }
-  });
-  assert.ok(files.length > 0);
-  const offenders: string[] = [];
-  for (const file of files) {
-    const source = readFileSync(file, "utf8");
-    const imports = file.endsWith(".css") ? [...source.matchAll(/@import\s+(?:url\()?["']([^"']+)["']/g)].map((m) => m[1] as string) : specifiers(source);
-    for (const specifier of imports) {
-      const target = specifier.startsWith(".") ? resolve(dirname(file), specifier) : specifier;
-      const hit = forbidden.some((dir) => target === dir || target.startsWith(dir + sep) || target.startsWith(dir + "/"))
-        || /(^|\/)herdview\/src\/(components|styles)(\/|$)/.test(specifier);
-      if (hit) offenders.push(`${relative(appRoot, file)} -> ${specifier}`);
-    }
-  }
-  assert.deepEqual(offenders, []);
-});
 
 test("the import lint recognises every import form it claims to", () => {
   const sample = `import a from "x"; import "y"; export * from "z"; const b = await import("w"); const c = require("v");`;

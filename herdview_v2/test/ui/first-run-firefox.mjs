@@ -4,7 +4,7 @@
 //      (or `FIREFOX_BIN=... npm run verify -- --out /tmp/hv-verify-07 --only first-run`)
 // Proves:
 //   1. Empty AppShell frame (empty sidebar "No machine yet.", no Needs-you list) + 3-step single card
-//      ("Where is it?" -> "Pair this browser" -> "Open a pane") with the real `herdgate view` command.
+//      ("Where is it?" -> "Pair this browser" -> "Open a pane") with the real local-bridge command.
 //   2. Shots at 1440x900 and 390x844 in dark and light under tickets/07-shots/, zero sideways scroll at 390,
 //      and WCAG AA contrast >= 4.5 across First Run & sidebar in both themes.
 //   3. Live language switch on the page (English default -> Tiếng Việt -> English).
@@ -285,7 +285,7 @@ try {
     { step: "2", state: "upcoming" },
     { step: "3", state: "upcoming" },
   ], "three steps in one card starting at step 1");
-  assert.match(await page.eval((s) => document.querySelector(s).textContent, id(FR.screen)), /herdgate view/, "real herdgate view command shown");
+  assert.match(await page.eval((s) => document.querySelector(s).textContent, id(FR.screen)), /npm --prefix herdview_v2 start/, "real local-bridge command shown");
 
   // 2. Shots + AA contrast at 1440 (dark & light).
   for (const scheme of ["dark", "light"]) {

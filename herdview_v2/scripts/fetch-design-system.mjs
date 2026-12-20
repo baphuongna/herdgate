@@ -1,5 +1,5 @@
 // Brings TavrixUI's design-system pages (D18, the ratchet) into herdview_v2/vendor/design-system/, byte for byte,
-// from the same PIN_SHA as herdview/vendor/tools/fetch-tavrix.mjs. herdview/ is frozen (D1), so this is its own tool.
+// from the same PIN_SHA as vendor/tools/fetch-tavrix.mjs (it moved here with the vendor on 2026-12-20), so this is its own tool.
 //
 //   node scripts/fetch-design-system.mjs          fetch (GitHub raw, by the pinned commit) and write
 //   node scripts/fetch-design-system.mjs --check  re-hash what is on disk against vendor/design-system/SOURCE-MANIFEST.sha256

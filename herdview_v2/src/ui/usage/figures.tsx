@@ -7,15 +7,15 @@
  * Pure drawing — `usageView` (../agents/evidence/usage-view.ts) decides every word and number.
  *
  * K4 note (U6) — three kit items looked at, not used, and why:
- *  - `stat-card` (herdview/vendor/tavrix/code/components/stat-card/index.tsx:185-200): a padded card with a label, a
+ *  - `stat-card` (herdview_v2/vendor/tavrix/code/components/stat-card/index.tsx:185-200): a padded card with a label, a
  *    hero value and a sparkline/delta footer. A card inside the fold's own panel is a box in a box, and the figure
  *    wants 15 px next to its unit, not a hero number: the figures are a plain `dl` grid, no box, no delta.
- *  - `usage-meter` (herdview/vendor/tavrix/code/components/usage-meter/index.tsx:478-507, :164-170, :186, :217): a
+ *  - `usage-meter` (herdview_v2/vendor/tavrix/code/components/usage-meter/index.tsx:478-507, :164-170, :186, :217): a
  *    budget row with a segmented `role="meter"` track, a pointer tooltip (`· share%`), reset words and a plan-limit
  *    list. The block needs one quiet 6 px bar — two elements, track + fill — with the tone colour from the view's
  *    `contextTone` (same thresholds the kit uses: warn at 0.8, limit at 1). The kit row brings its own label and
  *    tooltip, so only the two-element idea is borrowed.
- *  - `compact-breakdown` (herdview/vendor/tavrix/code/components/compact-breakdown/index.tsx:1-40): an animated
+ *  - `compact-breakdown` (herdview_v2/vendor/tavrix/code/components/compact-breakdown/index.tsx:1-40): an animated
  *    share bar over its own palette (`--ui-cbc-*`) with a legend and `<1%` / `>99%` rounding. The four token parts
  *    are already a text list with shares, and the block must not animate.
  *

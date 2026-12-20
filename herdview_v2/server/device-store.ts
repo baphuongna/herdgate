@@ -2,7 +2,7 @@
  * The pairings a machine remembers for its Herdview pages (blueprint §14.O.3). Until now a pairing
  * was remembered in one browser's localStorage and nowhere else: another browser, a cleared
  * profile or a shared machine started from nothing. With a store, the process that serves the page
- * (`herdgate view`, the operator window) keeps the same entries in a private file, and every page
+ * (the loopback bridge, the operator window) keeps the same entries in a private file, and every page
  * it serves reads them from there.
  *
  * The entries are exactly what the browser would have held — the keys and raw JSON values of
@@ -38,8 +38,8 @@ export interface DeviceStore {
 }
 
 /**
- * The directory `herdgate view` owns (`statePaths` in src/host/view.mjs — the same rules, kept here
- * so the operator window remembers into the same file as the local view of one machine).
+ * The directory Herdview's bridges own, so the operator window remembers into the same file as the
+ * loopback bridge. (The rules were `statePaths` in the v1 `src/host/view.mjs` until 2026-12-20, kept here.)
  */
 export function viewStateDir(env: NodeJS.ProcessEnv = process.env, platform = process.platform, home = homedir()): string {
   const base = platform === "win32" ? env.LOCALAPPDATA || join(home, "AppData", "Local")

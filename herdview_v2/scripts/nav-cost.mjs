@@ -8,7 +8,7 @@
 // Without the service worker: start the proxy with `--block /sw.js` (its install would precache every chunk).
 // Prints per-sample lines and the median per target as JSON: navMs, requests and bytes after the click, and
 // what was fetched before it (bytesBefore: the first load plus any prefetch).
-import { chrome } from "../../herdview/test/perf/chrome.mjs";
+import { chrome } from "../test/perf/chrome.mjs";
 
 const arg = (name, fallback) => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : fallback; };
 const base = process.argv[2].replace(/\/$/, "");

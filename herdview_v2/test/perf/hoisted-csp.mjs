@@ -10,7 +10,7 @@ import { firefox } from "../ui/firefox.mjs";
 import { hoistedCssOf } from "../../scripts/codegen-tavrix.mjs";
 
 const target = new URL(process.argv[2] ?? "");
-const code = new URL("../../../herdview/vendor/tavrix/code/", import.meta.url);
+const code = new URL("../../vendor/tavrix/code/", import.meta.url);
 const walk = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(dir, e.name)) : e.name.endsWith(".tsx") ? [join(dir, e.name)] : []));
 const items = new Map();
 for (const path of walk(code.pathname.replace(/^\/([A-Za-z]:)/, "$1")).map((p) => p.replaceAll("\\", "/"))) {

@@ -44,16 +44,15 @@ test("npm tarball ships every asset under src/web, the admin page included", { t
   const { files } = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as { files: string[] };
   const npmDefaults = new Set(["package.json", "README.md", "LICENSE"]);
   assert.deepEqual([...packed].filter(p => !npmDefaults.has(p) && !files.some(glob => matchesGlob(p, glob.replace(/^\.\//, "")))), [], "unexpected tarball paths");
-  assert.deepEqual([...packed].filter(p => /^herdview\/(vendor|node_modules|test)\//.test(p)), []);
+  assert.deepEqual([...packed].filter(p => /^herdview\//.test(p)), [], "Herdview v1 left the package (2026-12-20)");
   // npm-pack-boot runs this check after building its real tarball, so a clean checkout
   // need not build twice and parallel test workers never race to write dist/.
   if (process.env.HG_TEST_BUILT_PACKLIST) {
     const actual: string[] = JSON.parse(readFileSync(process.env.HG_TEST_BUILT_PACKLIST, "utf8"));
     assert.deepEqual([...packed].sort(), actual.sort(), "dry-run packlist matches the real tarball");
-    for (const name of ["index.html", "shell.json", "sw.js", "offline.html", "manifest.webmanifest"]) {
-      assert.ok(packed.has(`herdview/dist/${name}`), `${name} must ship in the built tarball`);
+    for (const name of ["cloud/main.js", "protocol/envelope.js"]) {
+      assert.ok(packed.has(`dist/cloud-runtime/${name}`), `dist/cloud-runtime/${name} must ship in the built tarball`);
     }
-    assert.ok(packed.has("dist/view-runtime/herdview/server/bridge.js"));
   }
   const walk = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
     if (e.name.startsWith(".")) return [];
@@ -70,11 +69,9 @@ test("npm tarball ships every asset under src/web, the admin page included", { t
   }
 });
 
-test("npm files list allows built Herdview but excludes its checkout-only inputs", () => {
+test("npm files list names neither Herdview v1 nor its view runtime", () => {
   const { files } = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
-  assert.deepEqual(files.filter((p: string) => /^(herdview\/|dist\/view-runtime\/)/.test(p)).sort(), [
-    "dist/view-runtime/**/*.js", "herdview/adapter/**/*.ts", "herdview/dist/**", "herdview/src/lib/protocol/*.ts",
-  ]);
+  assert.deepEqual(files.filter((p: string) => /^(herdview\/|dist\/view-runtime\/)/.test(p)), []);
 });
 
 // And the npm file list must cover everything plugin/server needs transitively.

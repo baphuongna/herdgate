@@ -14,7 +14,7 @@ import { hoistedCssOf } from "../scripts/codegen-tavrix.mjs";
 import { planDocs } from "../scripts/catalog-docs.mjs";
 
 const appRoot = fileURLToPath(new URL("..", import.meta.url));
-const vendorDir = fileURLToPath(new URL("../../herdview/vendor/tavrix", import.meta.url));
+const vendorDir = fileURLToPath(new URL("../vendor/tavrix", import.meta.url));
 const walk = (dir: string, extension: RegExp): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
   const path = join(dir, entry.name);
   return entry.isDirectory() ? walk(path, extension) : extension.test(entry.name) ? [path] : [];

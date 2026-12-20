@@ -3,7 +3,7 @@
 // constructor/function name, the largest strings, and the loaded scripts. Same script for v1 and v2.
 //   node scripts/heap-snapshot.mjs <url> [--warm 1] [--wait 1500] [--top 25] [--save file.heapsnapshot]
 import { writeFileSync } from "node:fs";
-import { chrome } from "../../herdview/test/perf/chrome.mjs";
+import { chrome } from "../test/perf/chrome.mjs";
 
 const arg = (name, fallback) => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : fallback; };
 const url = process.argv[2];

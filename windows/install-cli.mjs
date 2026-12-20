@@ -30,16 +30,6 @@ export async function inputs(root = source) {
   // ZIPs built before the standalone command do not contain these npm assets.
   for (const dir of ["bin", "app-mod", "templates"]) if (stat(join(root, dir))?.isDirectory()) runtime.push(dir);
   const assets = runtime.flatMap(dir => files(root, dir));
-  const viewRuntime = "dist/view-runtime";
-  const viewDist = "herdview/dist";
-  const hasView = stat(join(root, viewRuntime))?.isDirectory();
-  if (hasView) {
-    for (const name of ["src/host/view.mjs", `${viewRuntime}/herdview/server/bridge.js`,
-      ...["index.html", "manifest.webmanifest", "shell.json", "sw.js", "offline.html"].map(name => `${viewDist}/${name}`)]) {
-      if (!stat(join(root, name))?.isFile()) throw new Error(`incomplete Herdview release: missing ${name}`);
-    }
-    assets.push("src/host/view.mjs", ...files(root, viewRuntime).filter(name => name.endsWith(".js")), ...files(root, viewDist));
-  }
   // The publisher advertises its build via pkgVersion(), which reads the
   // package's own package.json — a staged release must carry it (npm layouts
   // have it; older ZIP bundles may not, hence the guard).
@@ -49,22 +39,24 @@ export async function inputs(root = source) {
     assets.push(...piSkillFiles.map(name => `.agents/skills/${name}`));
   }
   const entries = assets.sort().map(name => [name, join(root, name)]);
-  if (hasView) {
-    let ws;
-    try {
-      ws = dirname(createRequire(join(root, "package.json")).resolve("ws/package.json"));
-    } catch {
-      throw new Error("Herdview release requires ws from the Herdgate npm install; reinstall the package");
-    }
+  // The publisher's co-located loopback mode (HERDGATE_AGENT_LOOPBACK_PORT) needs `ws`: an npm layout has it, an
+  // older ZIP bundle may not — stage it when it resolves. (Until 0.19.2 this ran only beside the Herdview view files.)
+  let ws = null;
+  try {
+    ws = dirname(createRequire(join(root, "package.json")).resolve("ws/package.json"));
+  } catch {
+    ws = null; // no package.json or no ws here: nothing to stage, as before for a bundle without the view
+  }
+  if (ws) {
     const required = ["index.js", "wrapper.mjs", "package.json", "LICENSE", ...[
       "buffer-util", "constants", "event-target", "extension", "limiter", "permessage-deflate", "receiver",
       "sender", "stream", "subprotocol", "validation", "websocket", "websocket-server",
     ].map(name => `lib/${name}.js`)];
     for (const name of required) {
-      if (!stat(join(ws, name))?.isFile()) throw new Error(`incomplete Herdview ws dependency: missing ${name}; reinstall the package`);
+      if (!stat(join(ws, name))?.isFile()) throw new Error(`incomplete ws dependency: missing ${name}; reinstall the package`);
     }
     const metadata = JSON.parse(readFileSync(join(ws, "package.json"), "utf8"));
-    if (metadata.name !== "ws" || !/^8\./.test(metadata.version)) throw new Error("Herdview release requires ws 8 from the Herdgate npm install");
+    if (metadata.name !== "ws" || !/^8\./.test(metadata.version)) throw new Error("Herdgate release requires ws 8 from the Herdgate npm install");
     for (const name of [...new Set([...required, ...files(ws, "lib").filter(name => name.endsWith(".js"))])].sort()) {
       entries.push([`node_modules/ws/${name}`, join(ws, name)]);
     }

@@ -35,8 +35,6 @@ const help = `herdgate — every machine, one herd
   herdgate cloud add <name> <https-url>
   herdgate cloud list
   herdgate cloud serve                Run a self-hosted Gate from the full npm package (uses HERDGATE_* env).
-  herdgate view [--no-open] [--port <port>] [--foreground|--background]
-  herdgate view status | stop | log   Manage the local Herdview bridge, without pairing.
   herdgate release record|prove|approve|show|list
       Collect release evidence on this host (bump, tag, package, registry, deploy, probe).
       Read-only: nothing here publishes, deploys, restarts or changes a pin.
@@ -628,7 +626,7 @@ try {
   else if (cmd === "connect") await connectController();
   else if (cmd === "pair") pairHost(args);
   else if (process.platform === "win32" && (
-    ["install", "setup", "migrate", "start", "update", "install-tui", "connect", "view"].includes(cmd) ||
+    ["install", "setup", "migrate", "start", "update", "install-tui", "connect"].includes(cmd) ||
     (cmd === "tui" && ["setup", "migrate", "start", "update"].includes(args[0]))
   ) && (Number(process.versions.node.split(".")[0]) < 22 || typeof globalThis.WebSocket !== "function")) {
     const node = windowsNode();
@@ -639,8 +637,7 @@ try {
     // Which herdgate answered matters on a machine with more than one install (npm -g beside the per-user one).
     if (args.length) throw new Error("usage: herdgate --version");
     console.log(pkgVersion());
-  } else if (cmd === "view") await (await import("../src/host/view.mjs")).runView(args);
-  else if (cmd === "release") process.exitCode = await (await import("./release-proof.mjs")).run(args, process.env);
+  } else if (cmd === "release") process.exitCode = await (await import("./release-proof.mjs")).run(args, process.env);
   else if (cmd === "usage") process.exitCode = await (await import("./quota.mjs")).run(args, process.env, console, { version: pkgVersion() });
   else if (cmd === "mods") process.exitCode = await (await import("./mods.mjs")).run(args, process.env, console, { version: pkgVersion() });
   else if (["setup", "migrate", "start", "stop", "status", "update"].includes(cmd)) managePublisher(cmd, args);

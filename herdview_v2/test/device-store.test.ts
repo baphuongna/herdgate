@@ -1,6 +1,7 @@
-// §14.O.3 — the pairings a machine remembers: the file behind `herdgate view` and the operator window.
+// §14.O.3 — the pairings a machine remembers: the file behind the loopback bridge and the operator window.
 import assert from "node:assert/strict";
 import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
@@ -34,17 +35,21 @@ const withEnv = (t: TestContext, values: Record<string, string | undefined>): vo
   });
 };
 
-test("the store lives where `herdgate view` keeps its state: the same rules, on every platform", async (t) => {
-  // view.mjs reads the real platform and home; the helper takes them as parameters, so the two agree
-  // on every rule that an environment variable decides.
-  const { statePaths } = await import(new URL("../../src/host/view.mjs", import.meta.url).href);
+test("the store lives where v1's `herdgate view` kept its state: the same rules, on every platform", async (t) => {
+  // The rules were v1's `statePaths` (src/host/view.mjs) until 2026-12-20; this module holds them alone now, so
+  // the pairings a machine already remembered stay where every bridge finds them. Read from the real environment,
+  // then with the parameters, on every rule an environment variable decides.
   withEnv(t, { HERDGATE_VIEW_STATE: undefined, XDG_STATE_HOME: undefined });
-  for (const values of [{}, { XDG_STATE_HOME: "/xdg/state" }, { HERDGATE_VIEW_STATE: "/elsewhere/view" }]) {
-    delete process.env.HERDGATE_VIEW_STATE;
-    delete process.env.XDG_STATE_HOME;
-    for (const [key, value] of Object.entries(values)) process.env[key] = value;
-    assert.equal(viewStateDir(), statePaths().dir, JSON.stringify(values));
-  }
+  delete process.env.HERDGATE_VIEW_STATE;
+  delete process.env.XDG_STATE_HOME;
+  const platformDefault = process.platform === "linux" ? join(homedir(), ".local", "state")
+    : process.platform === "darwin" ? join(homedir(), "Library", "Application Support")
+    : join(process.env.LOCALAPPDATA ?? join(homedir(), "AppData", "Local"));
+  assert.equal(viewStateDir(), join(platformDefault, "herdgate", "view"));
+  process.env.XDG_STATE_HOME = "/xdg/state";
+  assert.equal(viewStateDir(), join("/xdg/state", "herdgate", "view"));
+  process.env.HERDGATE_VIEW_STATE = "/elsewhere/view";
+  assert.equal(viewStateDir(), "/elsewhere/view");
   const home = "/home/someone";
   assert.equal(viewStateDir({ XDG_STATE_HOME: "/xdg/state" }, "linux", home), "/xdg/state/herdgate/view");
   assert.equal(viewStateDir({}, "linux", home), join(home, ".local", "state", "herdgate", "view"));

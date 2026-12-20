@@ -25,7 +25,7 @@ const port = Number(required("HERDVIEW_OPERATOR_PORT"));
 if (!Number.isSafeInteger(port) || port < 1024 || port > 65535 || port === 7474 || port === 7475) throw new Error("Use a separate loopback port");
 const expiresAt = readOperatorExpiry(process.env);
 const app = await createApp({ dir, dev: false, port });
-// §14.O.3: pairings are remembered on this machine (the file `herdgate view` also uses); HERDVIEW_DEVICE_STORE=0 leaves them in each browser.
+// §14.O.3: pairings are remembered on this machine (the file the loopback bridge also uses); HERDVIEW_DEVICE_STORE=0 leaves them in each browser.
 const devices = process.env.HERDVIEW_DEVICE_STORE === "0" ? null : fileDeviceStore(deviceStoreFile(viewStateDir()), (line) => console.log(line));
 const operator = createOperator({ core: buildCore(), handler: app.handler, origin: required("HERDVIEW_OPERATOR_ORIGIN"), password: readFileSync(path, "utf8").trim(), expiresAt, credentials: devices ?? undefined });
 const stop = (): void => {

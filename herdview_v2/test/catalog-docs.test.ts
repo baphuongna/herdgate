@@ -9,7 +9,7 @@ import { test } from "node:test";
 import { planDocs } from "../scripts/catalog-docs.mjs";
 
 type RawDoc = Record<string, unknown>;
-const vendor = new URL("../../herdview/vendor/tavrix/", import.meta.url);
+const vendor = new URL("../vendor/tavrix/", import.meta.url);
 const docs = JSON.parse(readFileSync(new URL("docs.json", vendor), "utf8")) as Record<string, RawDoc>;
 const catalog = JSON.parse(readFileSync(new URL("catalog.json", vendor), "utf8")) as { id: string; name: string; section: string }[];
 const lines = (value: unknown): string[] => Array.isArray(value) ? value.filter((line): line is string => typeof line === "string") : [];

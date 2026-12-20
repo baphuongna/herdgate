@@ -9,7 +9,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { firefox } from "../../herdview/test/ui/firefox.mjs";
+import { firefox } from "../test/ui/firefox.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
@@ -21,7 +21,7 @@ const out = flag("--out");
 const contrast = args.includes("--contrast");
 const SETTLE_MS = 12_000;
 
-const vendor = resolve(here, "../../herdview/vendor/tavrix");
+const vendor = resolve(here, "../vendor/tavrix");
 const catalog = JSON.parse(readFileSync(join(vendor, "catalog.json"), "utf8"));
 const keys = catalog.map((item) => `${item.section}/${item.id}`).filter((key) => !only || key.startsWith(only));
 

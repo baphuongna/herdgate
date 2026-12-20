@@ -30,7 +30,7 @@ export interface ItemDocs {
 /** The number of source lines shown per file; the full path is printed beside it. */
 export const SOURCE_LINE_CAP = 240;
 
-const vendorDir = resolve(process.cwd(), "../herdview/vendor/tavrix");
+const vendorDir = resolve(process.cwd(), "vendor/tavrix");
 
 function readJson<T>(name: string): T {
   const file = join(vendorDir, name);

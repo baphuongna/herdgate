@@ -1,4 +1,4 @@
-// INP on a large fleet for herdview_v2 (ticket 12, O2): the same four jobs as v1's lane (herdview/test/perf/fleet-inp.mjs)
+// INP on a large fleet for herdview_v2 (ticket 12, O2): the same four jobs as the lane v1 had (herdview/test/perf/fleet-inp.mjs, gone with v1)
 // on v2's own DOM, through scripts/testids.ts. Nothing is read from v1's UI.
 //
 // The fleet is synthetic: `--fleet 4x250` → four Herdr TUI hosts of 250 panes each (1 000 panes) behind one loopback

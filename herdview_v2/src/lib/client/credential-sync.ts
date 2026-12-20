@@ -2,7 +2,7 @@
  * §14.O.3 — the pairings a machine remembers. A pairing used to live in one browser's localStorage
  * and nowhere else: another browser, a cleared profile or a shared machine started from nothing.
  * When the page is served by a Herdview server that keeps a device store (`server/device-store.ts`:
- * `herdgate view`, the operator window), the page adopts that memory instead:
+ * the loopback bridge, the operator window), the page adopts that memory instead:
  *
  * - `adoptMachineCredentials()` runs once at boot. A 200 from the server switches the page's
  *   credential storage to a mirror of the machine's entries. The pairings this browser remembered

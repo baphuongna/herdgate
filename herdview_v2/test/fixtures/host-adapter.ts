@@ -1,24 +1,20 @@
 /**
- * The Herdview adapter: a herdgate host that answers Herdview's `hv` payloads from herdr-core and
- * a Herdr TUI session server, through the same adapter core the app's local bridge runs
- * (herdview/adapter/core.ts). Selected with HERDGATE_HOST_ADAPTER=herdview in `host/main.ts`; the
- * Herdr adapter stays the default and is unchanged.
+ * A host adapter for the tests: a herdgate host (`HerdGateAgent`) that answers a page's `hv` payloads
+ * from a Herdview core. `fixtures/cloud-local.ts` stands a room's host up with it over fakes, so the
+ * cloud suites (gateway, UI cloud and fleet lanes, the perf lanes) run against a real gateway, a real
+ * agent and a host that behaves like one.
  *
- * The cloud sees `frame` payloads and nothing else (src/protocol/envelope.ts). This adapter owns
- * everything behind them: the herdr-core socket (the vendored framed client under
- * herdview/adapter/hc/, MIT from Ovis), a Herdr server's socket, the allow-lists, and the device's
- * scope, which it checks before a write, an attach that resizes, or an input reaches a backend.
- * `HERDGATE_ALLOW_ACT=1` approves a device's `act` request, as the Herdr adapter does; otherwise
- * the host decides by not setting it.
+ * Until 2026-12-20 this class was `src/host/herdview.ts`, the host CLI's `HERDGATE_HOST_ADAPTER=herdview`.
+ * Production lost it with Herdview v1 (docs/specs/2026-12-20-remove-old-herdview); the tests keep the
+ * class, building this app's own core by default.
  *
- *   HERDGATE_HERDVIEW_BACKENDS   comma list: hc,tui (default both)
- *
- * The core is loaded when first needed, so an install without herdview/ still runs the Herdr
- * adapter; the npm package ships herdview/adapter and herdview/src/lib/protocol for this one.
+ * The cloud sees `frame` payloads and nothing else (src/protocol/envelope.ts). The adapter checks the
+ * device's scope before a write, an attach that resizes, or an input reaches a backend; `allowAct`
+ * approves a device's `act` request, as the Herdr adapter does.
  */
 
-import type { AgentAdapter, PairAsk } from "../agent/adapter.ts";
-import type { DeviceView } from "../protocol/agent.ts";
+import type { AgentAdapter, PairAsk } from "../../../src/agent/adapter.ts";
+import type { DeviceView } from "../../../src/protocol/agent.ts";
 
 export interface HostLink {
   send(device: string, payload: unknown): void;
@@ -32,11 +28,11 @@ export interface HerdviewAdapterOptions {
   /** approve a device that asks for `act` (default: deny, like the Herdr adapter) */
   allowAct?: boolean;
   log?: (line: string) => void;
-  /** How the core is built; the default loads herdview/ on first use. A seam for tests. */
+  /** How the core is built; the default builds this app's own on first use. A seam for the fakes. */
   loadCore?: () => Promise<Core>;
 }
 
-type Core = import("../../herdview/adapter/index.ts").HerdviewCore;
+type Core = import("../../adapter/core.ts").HerdviewCore;
 
 export class HerdviewAdapter implements AgentAdapter {
   #link: HostLink | null = null;
@@ -53,7 +49,7 @@ export class HerdviewAdapter implements AgentAdapter {
       log: options.log ?? (() => {}),
     };
     this.#log = this.#o.log;
-    this.#load = options.loadCore ?? (() => import("../../herdview/adapter/index.ts").then(({ buildCore }) =>
+    this.#load = options.loadCore ?? (() => import("../../adapter/index.ts").then(({ buildCore }) =>
       buildCore({ backends: this.#o.backends, log: (line) => this.#log(line) }),
     ));
   }
