@@ -14,6 +14,9 @@
 // spool into place through storeAttachment, 64 KiB at a time; the client's name and id never reach the
 // stored path. Bounded: 2 sessions per device, 16 in all, 4 MiB each, 2 minutes without a chunk.
 //
+// Bounded per device per hour by createAttachmentQuota (files and bytes), charged by the caller once a file
+// is stored; and by scope in index.mjs: attachments need `act` (ATTACHMENTS_NEED_ACT there).
+//
 // Pure exports, no sockets: the device ops in index.mjs call these.
 
 import {
@@ -27,6 +30,43 @@ export const UPLOAD_SESSIONS_PER_DEVICE = 2;
 export const UPLOAD_SESSIONS_TOTAL = 16;
 export const UPLOAD_TTL_MS = 120_000;
 export const UPLOAD_PROGRESS_EVERY = 8;
+
+/** What one device may store per hour (gate-data-plane #08 — M-2: a `read` device wrote 4 MiB per request, unbounded). */
+export const ATTACHMENT_QUOTA = Object.freeze({ files: 20, bytes: 40 * 1024 * 1024, windowMs: 60 * 60 * 1000 });
+
+/**
+ * Files and bytes one device stored, in a window of `windowMs` that starts at the device's first file of
+ * it. In memory only: a plugin restart forgets it (the owner's decision in the ticket). Pure, no sockets.
+ */
+export function createAttachmentQuota({ now = Date.now, files = ATTACHMENT_QUOTA.files, bytes = ATTACHMENT_QUOTA.bytes, windowMs = ATTACHMENT_QUOTA.windowMs } = {}) {
+  const used = new Map(); // device → { files, bytes, since }
+  const windowOf = (device) => {
+    const t = now();
+    let u = used.get(device);
+    if (!u || t - u.since >= windowMs) {
+      u = { files: 0, bytes: 0, since: t };
+      used.set(device, u);
+    }
+    return u;
+  };
+  return {
+    /** Whether a file of `size` bytes may be stored now. */
+    allows(device, size) {
+      const u = windowOf(device);
+      return u.files + 1 <= files && u.bytes + size <= bytes;
+    },
+    /** Count a file that was stored. */
+    charge(device, size) {
+      const u = windowOf(device);
+      u.files += 1;
+      u.bytes += size;
+    },
+    used(device) {
+      const u = windowOf(device);
+      return { files: u.files, bytes: u.bytes, since: u.since };
+    },
+  };
+}
 const INCOMING = 'incoming';
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 const COPY_BLOCK = 64 * 1024;

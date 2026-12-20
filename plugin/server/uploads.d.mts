@@ -29,3 +29,13 @@ export interface Uploads {
   readonly size: number;
 }
 export declare function createUploads(options?: { base: string; now?: () => number; ttlMs?: number; perDevice?: number; total?: number }): Uploads;
+/** What one device may store per hour (gate-data-plane #08). */
+export const ATTACHMENT_QUOTA: Readonly<{ files: number; bytes: number; windowMs: number }>;
+export interface AttachmentQuota {
+  /** Whether a file of `size` bytes may be stored now. */
+  allows(device: string, size: number): boolean;
+  /** Count a file that was stored. */
+  charge(device: string, size: number): void;
+  used(device: string): { files: number; bytes: number; since: number };
+}
+export function createAttachmentQuota(o?: { now?: () => number; files?: number; bytes?: number; windowMs?: number }): AttachmentQuota;

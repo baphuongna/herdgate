@@ -552,6 +552,19 @@ const PANE_ERROR_CODES = new Set(["pane.focus", "bad-pane"]); // no surface yet 
 // Attachment refusals fault the 📎 pick only — the composer and its draft stay.
 const ATTACH_ERROR_CODES = new Set(["attachment"]);
 
+/** Uploading a file is a write on the agent machine: the host answers a `read` device with
+ *  "attachments need the act scope" (gate-data-plane #08) — the clip is not offered to one. The
+ *  composer is rebuilt on every render of the worker box, so every 📎 on the page is synced. */
+function syncAttachScope() {
+  const may = state.deviceScope === "act";
+  for (const clip of document.querySelectorAll("button.attach")) {
+    clip.hidden = !may;
+    clip.title = may
+      ? "Đính kèm ảnh (image/*, tối đa 4MB) — tải về máy agent"
+      : "Đính kèm ảnh cần quyền act — máy chủ chưa duyệt thiết bị này";
+  }
+}
+
 /** One transient line at the bottom of the screen — upload refusals and reader
  *  faults say so without blanking any view. Gone on its own after a few seconds. */
 function toast(message) {
@@ -1772,6 +1785,7 @@ function renderWorkerBox(box) {
   formError.className = "error small";
   formError.hidden = true;
   form.append(promptLabel, prompt, wsLabel, workspace, attach, attachFile, submit, formError);
+  syncAttachScope();
   const jobs = document.createElement("ul");
   jobs.className = "list";
   // Receipt search: BM25 over the host journal (receipt.search op). Metadata
@@ -2883,6 +2897,7 @@ function dropDevice() {
   state.deviceRoom = null;
   state.deviceId = "";
   state.deviceScope = null;
+  syncAttachScope();
   state.deviceSecret = "";
   state.pendingKeyRemove = null;
   state.pendingSecretDrop = false;
@@ -3023,6 +3038,7 @@ async function onMessage(m, ws) {
       if (m.device?.id) {
         const { roomId, id, scope } = m.device;
         state.deviceScope = scope === "act" ? "act" : "read";
+        syncAttachScope();
         if (!state.deviceRoom) {
           // Migrate the legacy single pairing only after the gate identifies its room.
           savePair(roomId, { id, secret: state.deviceSecret, scope });
@@ -4363,6 +4379,7 @@ function forgetToken({ ask = true } = {}) {
   state.token = "";
   state.deviceId = "";
   state.deviceScope = null;
+  syncAttachScope();
   state.deviceSecret = "";
   state.deviceRoom = null;
   state.hello = null;

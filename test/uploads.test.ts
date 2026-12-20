@@ -20,7 +20,7 @@ import { startCloud } from '../src/cloud/gateway.ts';
 import { State } from '../src/cloud/stores.ts';
 import { DeviceSock, type Recv } from './util2.ts';
 import { ATTACHMENTS_DIR, listAttachments } from '../plugin/server/attachments.mjs';
-import { createUploads, UPLOAD_BLOCK_BYTES, UPLOAD_TTL_MS } from '../plugin/server/uploads.mjs';
+import { ATTACHMENT_QUOTA, createAttachmentQuota, createUploads, UPLOAD_BLOCK_BYTES, UPLOAD_TTL_MS } from '../plugin/server/uploads.mjs';
 
 const root = join(import.meta.dirname, '..');
 const posix = process.platform !== 'win32';
@@ -160,6 +160,42 @@ test('uploads: a session idle for the TTL is swept; spool files a restart left b
 
 // ── through the real publisher child and a real gate ──
 
+test('quota (gate-data-plane #08): 20 files and 40 MiB per device per hour, each device its own, the window restarts an hour after its first file', () => {
+  let t = 1_000_000;
+  const q = createAttachmentQuota({ now: () => t });
+  const MiB = 1024 * 1024;
+  assert.deepEqual(ATTACHMENT_QUOTA, { files: 20, bytes: 40 * MiB, windowMs: 3_600_000 }, 'the owner\'s proposed numbers, in one place');
+  // Files: twenty small ones go, the twenty-first does not.
+  for (let i = 0; i < 20; i++) {
+    assert.equal(q.allows('a', 10), true, `file ${i + 1}`);
+    q.charge('a', 10);
+  }
+  assert.equal(q.allows('a', 10), false, 'the 21st file');
+  assert.deepEqual(q.used('a'), { files: 20, bytes: 200, since: 1_000_000 });
+  // Bytes: a 2 MiB file is the 20th by count, but 4 MiB ones trip the bytes first.
+  const b = createAttachmentQuota({ now: () => t });
+  for (let i = 0; i < 10; i++) {
+    assert.equal(b.allows('d', 4 * MiB), true, `4 MiB file ${i + 1}`);
+    b.charge('d', 4 * MiB);
+  }
+  assert.equal(b.allows('d', 1), false, '40 MiB stored: not one byte more');
+  assert.equal(b.used('d').files, 10, 'by bytes, not by count');
+  assert.equal(b.allows('d', 4 * MiB + 1), false, 'a single file over the whole quota, at an empty window');
+  assert.equal(b.allows('e', 4 * MiB), true, 'each device its own');
+  // Asking does not charge; a refused file charges nothing.
+  const c = createAttachmentQuota({ now: () => t });
+  for (let i = 0; i < 100; i++) assert.equal(c.allows('x', 1), true);
+  assert.equal(c.used('x').files, 0, 'asking is free');
+  // The window: an hour after the device's first file, the count starts over — not before.
+  t += ATTACHMENT_QUOTA.windowMs - 1;
+  assert.equal(q.allows('a', 10), false, 'still the same window');
+  t += 1;
+  assert.equal(q.allows('a', 4 * MiB), true, 'a new window: everything is allowed again');
+  q.charge('a', 4 * MiB);
+  assert.deepEqual(q.used('a'), { files: 1, bytes: 4 * MiB, since: t }, 'and the window starts at this file');
+  assert.equal(q.allows('other', 10), true, 'another device is untouched');
+});
+
 test('attachment.begin / chunk / commit over the device channel: a 600 KiB photo lands on the agent machine', async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'hg-att-blocks-'));
   const log: string[] = [];
@@ -173,7 +209,7 @@ test('attachment.begin / chunk / commit over the device channel: a 600 KiB photo
     const statePath = join(dir, 'state.json');
     const state = new State(accounts, statePath);
     const { room, token } = state.addRoom('a1', 'blocks-host');
-    const { device, secret } = state.addDevice(room, 'blocks-device', 'read');
+    const { device, secret } = state.addDevice(room, 'blocks-device', 'act') // act: attachments need it (gate-data-plane #08);
     cloud = await startCloud({ accounts, statePath, log: (entry) => log.push(entry) });
     const config = join(dir, 'publisher');
     mkdirSync(config);

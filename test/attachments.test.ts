@@ -207,12 +207,14 @@ test('attachment.upload / attachment.list over the device channel: path + hint o
     writeFileSync(stub, '#!/bin/sh\nexit 0\n');
     chmodSync(stub, 0o755);
 
-    // --- local cloud with one room and one read-scoped device
+    // --- local cloud with one room, a read-scoped device and an act one (gate-data-plane #08: only
+    //     the act device may upload; the read one is answered, and may still list)
     const accounts = [{ id: 'a1', name: 'test', token: 'att-owner' }];
     const statePath = join(dir, 'state.json');
     const state = new State(accounts, statePath);
     const { room, token } = state.addRoom('a1', 'att-host');
-    const { device, secret } = state.addDevice(room, 'att-device', 'read');
+    const { device: readDevice, secret: readSecret } = state.addDevice(room, 'att-device', 'read');
+    const { device, secret } = state.addDevice(room, 'att-device-act', 'act');
     cloud = await startCloud({ accounts, statePath, log: entry => log.push(entry) });
     const gate = `ws://127.0.0.1:${cloud.port}`;
 
@@ -233,10 +235,10 @@ test('attachment.upload / attachment.list over the device channel: path + hint o
     publisher.stderr!.setEncoding('utf8').on('data', chunk => log.push(chunk));
     await waitFor('publisher connected', () => log.some(entry => entry.includes('herdgate: connected to')));
 
-    const ask = async (payload: Record<string, unknown>, expectOp: string): Promise<Record<string, unknown>> => {
+    const askAs = async (who: { id: string; secret: string }, payload: Record<string, unknown>, expectOp: string): Promise<Record<string, unknown>> => {
       const sock = new DeviceSock(`${gate}/v1/device/ws`);
       try {
-        const hello = await sock.hello({ device: device.id, deviceSecret: secret });
+        const hello = await sock.hello({ device: who.id, deviceSecret: who.secret });
         assert.equal(hello.t, 'hello', JSON.stringify(hello));
         await sock.send({ t: 'frame', payload });
         const deadline = performance.now() + 10_000;
@@ -248,6 +250,19 @@ test('attachment.upload / attachment.list over the device channel: path + hint o
         }
       } finally { sock.close(); }
     };
+
+    const ask = (payload: Record<string, unknown>, expectOp: string) => askAs({ id: device.id, secret }, payload, expectOp);
+
+    t.diagnostic('scope (gate-data-plane #08): a read device is answered on upload and on begin, and may still list');
+    const readOnly = await askAs({ id: readDevice.id, secret: readSecret }, { op: 'attachment.upload', name: 'photo.png', dataBase64: PNG.toString('base64') }, 'attachment.uploaded');
+    assert.equal(readOnly.op, 'error');
+    assert.equal(readOnly.code, 'attachment');
+    assert.equal(readOnly.message, 'attachments need the act scope');
+    const readBegin = await askAs({ id: readDevice.id, secret: readSecret }, { op: 'attachment.begin', id: 'r1', name: 'photo.png', size: PNG.length }, 'attachment.begun');
+    assert.equal(readBegin.op, 'error');
+    assert.equal(readBegin.message, 'attachments need the act scope', 'begin too');
+    assert.ok(log.some(entry => /attachment: \S+ attachment\.upload refused: attachments need the act scope/.test(entry)), 'said once, on the log');
+    assert.ok(!log.some(entry => /attachment: \S+ uploaded/.test(entry)), 'nothing was stored for it');
 
     t.diagnostic('upload: a real PNG lands in the publisher state dir, reply carries path + hint');
     const up = await ask({ op: 'attachment.upload', name: 'photo.png', dataBase64: PNG.toString('base64') }, 'attachment.uploaded') as unknown as UploadedReply;
@@ -295,9 +310,22 @@ test('attachment.upload / attachment.list over the device channel: path + hint o
     assert.equal(missing.op, 'error');
     assert.match(String(missing.message), /name and base64/);
 
+    t.diagnostic('quota (gate-data-plane #08): 20 files per device per hour; the 21st is answered and logged, nothing stored');
+    for (let i = 0; i < 18; i++) {
+      const ok = await ask({ op: 'attachment.upload', name: 'photo.png', dataBase64: PNG.toString('base64') }, 'attachment.uploaded');
+      assert.equal(ok.op, 'attachment.uploaded', `file ${i + 3} of 20`);
+    }
+    const over = await ask({ op: 'attachment.upload', name: 'photo.png', dataBase64: PNG.toString('base64') }, 'attachment.uploaded');
+    assert.equal(over.op, 'error');
+    assert.equal(over.code, 'attachment');
+    assert.equal(over.message, 'upload quota reached, try later');
+    const overBegin = await ask({ op: 'attachment.begin', id: 'q1', name: 'photo.png', size: PNG.length }, 'attachment.begun');
+    assert.equal(overBegin.message, 'upload quota reached, try later', 'begin is refused before any spool is made');
+    assert.ok(log.some(entry => /attachment: \S+ upload refused: quota reached \(20 files/.test(entry)), 'said once, on the log');
+
     const after = await ask({ op: 'attachment.list' }, 'attachment.list.result') as unknown as ListReply;
     assert.equal(after.op, 'attachment.list.result');
-    assert.equal((after.attachments ?? []).length, 2, 'refused uploads stored nothing; the host still answers');
+    assert.equal((after.attachments ?? []).length, 20, 'refused and over-quota uploads stored nothing; the host still answers');
   } catch (err) {
     t.diagnostic(log.join('\n').slice(-4000));
     throw err;
@@ -315,6 +343,10 @@ test('web assets: the 📎 composer exists and talks attachment.upload', () => {
   for (const marker of ['attachment.upload', 'attachment.uploaded', '📎', 'image/*', 'Please open and inspect this image']) {
     assert.ok(src.includes(marker), `app.js must contain ${marker}`);
   }
+  // gate-data-plane #08: the 📎 is offered to an act device only (the host refuses a read one with the
+  // message the clip's own tooltip explains), and the refusals reach the composer as they arrive.
+  assert.match(src, /function syncAttachScope\(\) \{[\s\S]*?state\.deviceScope === "act"[\s\S]*?clip\.hidden = !may/, 'the clip is hidden for a read device');
+  assert.ok(src.includes('cần quyền act'), 'the tooltip says why');
   const css = readFileSync(join(root, 'src/web/app.css'), 'utf8');
   assert.ok(css.includes('.toast'), 'app.css styles the refusal toast');
 });

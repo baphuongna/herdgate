@@ -18,7 +18,7 @@ import { createSshBridge } from "./ssh.mjs";
 import { agentBinaryEnabled, binaryFrameHeader, decodeAgentBinary, encodeAgentBinary, sshDataBytes } from "./agent-binary.mjs";
 import { findBody, findReceipt, journalBase as receiptJournalBase, publicReceipt, watchReceipts } from "./pi-receipts.mjs";
 import { listAttachments, saveAttachment } from "./attachments.mjs";
-import { createUploads, UPLOAD_BLOCK_BYTES } from "./uploads.mjs";
+import { createAttachmentQuota, createUploads, UPLOAD_BLOCK_BYTES } from "./uploads.mjs";
 import { searchReceipts, sessionRoots as piSessionRoots, findSessionFile } from "./pi-receipt-search.mjs";
 import { usageRollup } from "./pi-usage.mjs";
 import { readAllSpawns } from "./pi-wake.mjs";
@@ -39,8 +39,12 @@ const SELF = fileURLToPath(import.meta.url);
 const MAX_DIFF_BYTES = 128 * 1024;
 const MAX_PANES = 200; // pane-carrying replies (term.list, fleet.detail) — a tab storm must not push the reply past the gate's 256KiB frame cap
 const MAX_ATTACHMENTS = 200; // attachment.list reply cap — attachments accumulate monthly; the newest 200 are a screen's worth
+/** Uploading a file is a write on the agent machine: a `read` device may not (gate-data-plane #08 — M-2; the
+ *  owner's proposed answer, one switch). Listing stays a read. */
+const ATTACHMENTS_NEED_ACT = true;
 /** Uploads in progress (gate-data-plane #03), made on the first attachment op that needs the state dir. */
 let uploads = null;
+let quota = null; // gate-data-plane #08: files and bytes one device stored this hour (createAttachmentQuota)
 /** Longest `dataBase64` of one attachment.chunk — a 64 KiB block is ~87 KB of base64 (PAYLOAD_SHAPES, #07). */
 const ATTACHMENT_BLOCK_B64_MAX = 96 * 1024;
 const UPLOAD_ERRORS = {
@@ -419,6 +423,18 @@ async function publisherLoop() {
   let backoff = 1_000;
   let lastSig = "";
   let devices = [];
+  // gate-data-plane #08 — attachments need the act scope (ATTACHMENTS_NEED_ACT, above) and answer a
+  // per-device quota; both live here, where the device list and the log are.
+/** An attachment op from a device that may write one: `act` when ATTACHMENTS_NEED_ACT, any device otherwise. */
+const attachmentMayWrite = (device) => !ATTACHMENTS_NEED_ACT || devices.find((d) => d.id === device)?.scope === "act";
+/** The refusal for a file over the quota, logged; null when it may be stored. */
+const attachmentQuotaWhy = (device, size) => {
+  quota ??= createAttachmentQuota({});
+  if (quota.allows(device, size)) return null;
+  const u = quota.used(device);
+  log(`attachment: ${device} upload refused: quota reached (${u.files} files, ${u.bytes} B since ${new Date(u.since).toISOString()})`);
+  return "upload quota reached, try later";
+};
   let timer = null;
   // Push cadence and view-request freshness. The 30s default is gentle on a
   // battery-powered host; a plugged-in one sets HERDGATE_PUBLISH_MS=5000 so a
@@ -1120,15 +1136,24 @@ async function publisherLoop() {
           if (!D.stateDir) {
             return void replyTo({ op: "error", code: "attachment", message: "no plugin state dir — attachments unavailable" });
           }
+          const uploadId = typeof payload.id === "string" ? payload.id : "";
+          if (ATTACHMENTS_NEED_ACT && op !== "attachment.abort" && !attachmentMayWrite(m.device)) {
+            log(`attachment: ${m.device} ${op} refused: attachments need the act scope`);
+            return void replyTo({ op: "error", code: "attachment", ...(uploadId ? { id: uploadId } : {}), message: "attachments need the act scope" });
+          }
           if (!uploads) {
             uploads = createUploads({ base: D.stateDir });
             uploads.cleanLeftovers();
             setInterval(() => uploads?.sweep(), 60_000).unref();
           }
-          const uploadId = typeof payload.id === "string" ? payload.id : "";
           if (op === "attachment.begin") {
             try {
               const started = uploads.begin(m.device, { id: uploadId, name: payload.name, size: payload.size });
+              const quotaWhy = attachmentQuotaWhy(m.device, started.size);
+              if (quotaWhy) {
+                uploads.abort(started);
+                return void replyTo({ op: "error", code: "attachment", id: uploadId, message: quotaWhy });
+              }
               log(`attachment: ${m.device} begin ${uploadId} "${started.name}" (${started.size}B)`);
               return void replyTo({ op: "attachment.begun", id: uploadId, blockSize: UPLOAD_BLOCK_BYTES });
             } catch (e) {
@@ -1178,6 +1203,7 @@ async function publisherLoop() {
           }
           try {
             const saved = uploads.commit(session);
+            quota?.charge(m.device, session.size);
             log(`attachment: ${m.device} uploaded "${session.name}" (${session.size}B, ${Math.ceil(session.size / UPLOAD_BLOCK_BYTES)} blocks) -> ${saved.id}`);
             return void replyTo({ op: "attachment.uploaded", id: uploadId, path: saved.path,
               hint: `Please open and inspect this image: ${saved.path}` });
@@ -1207,8 +1233,16 @@ async function publisherLoop() {
           }
           const name = typeof payload.name === "string" ? payload.name.trim() : "";
           const dataBase64 = typeof payload.dataBase64 === "string" ? payload.dataBase64 : "";
+          if (op === "attachment.upload" && ATTACHMENTS_NEED_ACT && !attachmentMayWrite(m.device)) {
+            log(`attachment: ${m.device} ${op} refused: attachments need the act scope`);
+            return void replyTo({ op: "error", code: "attachment", message: "attachments need the act scope" });
+          }
           if (!name || name.length > 255 || !dataBase64) {
             return void replyTo({ op: "error", code: "attachment", message: "attachment.upload needs a name and base64 data" });
+          }
+          if (op === "attachment.upload") {
+            const quotaWhy = attachmentQuotaWhy(m.device, Math.floor((dataBase64.length * 3) / 4));
+            if (quotaWhy) return void replyTo({ op: "error", code: "attachment", message: quotaWhy });
           }
           if (!/^[A-Za-z0-9+/]+={0,2}$/.test(dataBase64) || dataBase64.length % 4 !== 0) {
             log(`attachment: ${m.device} upload refused: bad base64`);
@@ -1221,6 +1255,7 @@ async function publisherLoop() {
           }
           try {
             const saved = saveAttachment(D.stateDir, { name, bytes });
+            quota?.charge(m.device, bytes.length);
             log(`attachment: ${m.device} uploaded ${name} (${bytes.length}B) -> ${saved.id}`);
             return void replyTo({ op: "attachment.uploaded", id: saved.id, path: saved.path,
               hint: `Please open and inspect this image: ${saved.path}` });
