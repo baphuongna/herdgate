@@ -176,9 +176,23 @@ pane of its own (`w0:p5F`, closed after; `w0` is `w0:p9` alone again): `herdgate
 **no loop plugin** — one plugin, `dev.herdgate.agents` — so there was nothing to disable there, and `herdgate update` was
 not run there.
 
-**Not deployed.** The live checkout is the other worker's `gate-data-plane` (it moved from `9c667c0b` to `9aa316a1` during
-this release; it already contains `main`), and the two units still run the 09:58 start. A restart would load that branch, so
-the deploy waits: on the owner's word, or until the checkout is on `main`.
+**Deployed — 19:00, on the owner's "deploy" [Đ].** The live checkout is the other worker's `gate-data-plane` (it moved
+from `9c667c0b` to `9aa316a1` to `3f44605e` during this release; 57 files differ from `main`, all outside `herdview_v2/`).
+What the two units load is `herdview_v2/` alone — `server/` and `adapter/` import nothing from above their directory — and
+`git diff main -- herdview_v2` in that tree, committed and working, was empty before the build and after it. So the deploy
+is DEPLOY.md's live shape of `main`'s Herdview v2, built where the units run. The old `.next` kept at
+`/tmp/hv-next-bak-24c2b54cd42d` (233 MB; BUILD_ID `flURh-ev5XjhRHVOYh0Xu`, 09:57:57); then `rm -rf .next && npm run build`
+in `herdview_v2/` — 30.4 s, exit 0, compiled in 17.3 s, 295 static pages, the three Turbopack warnings of every build since
+0.19.1 and no other — and `systemctl --user restart herdview-v2.service herdview-v2-operator.service`; the first 200 from
+7475 came 1.20 s later, so the window was down for about 31.5 s. Shell `24c2b54cd42d` → **`c61a0bf71fe1`** (BUILD_ID
+`fxiXlAu4nlq5VhN-vXb3q`, `.next` 237 MB); all 70 assets of its list answer 200; the built client has no `loopTitle`,
+`activityLoopBtn` or `insights.loop` in it. Both units active since 19:00:12, one node process each, cwd the checkout's
+`herdview_v2`, node v22.23.5; the listeners on 7475 and 7848 are those two processes; the journal since the restart has 15
+lines and none of error, unhandled, EADDRINUSE or exception. The operator window, with Cloudflare's two headers and the Host
+(`x-forwarded-proto: https`, `cf-visitor`, never the owner's password): `/` 200 (the password page, 2,047 bytes),
+`/shell.json` 401, an empty `POST /__operator/login` 403; with the Host alone 308, without it 421. The public URL answers
+302. Its shell id was not read — it is behind the password. A first probe sent `x-forwarded-proto` without `cf-visitor` and
+read 308 four times: the pair is what `server/operator.ts:95` asks for.
 
 **For the other session's record.** `docs/specs/2026-12-20-gate-data-plane/README.md` keeps tickets 01 and 03–08 "for the
 next minor": after this, that is 0.21.0.

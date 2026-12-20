@@ -85,8 +85,8 @@ the uninstall leaves behind removed by hand. Commands and results in
 - The laptop, measured (probe pane, closed): no loop plugin installed — one plugin, `dev.herdgate.agents` — so the
   order above does not apply there.
 - Still the owner's word: `herdgate update` on the laptop (0.19.2, Node 22.14.0) — it would take away that machine's
-  local Herdview v1, since nothing of Herdview is in the package now; and the deploy here, which waits for the live
-  checkout to leave the other worker's `gate-data-plane`.
+  local Herdview v1, until Herdview v2 is in the package (the owner decided on 2026-12-20 that it is packaged the way
+  v1 was). Deployed here at 19:00 on the owner's word (`../README.md`, "Deployed").
 
 ## Comments
 
