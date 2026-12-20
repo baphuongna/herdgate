@@ -83,3 +83,14 @@ the net. A first comparison of the test-typecheck errors said "65 new" because t
 it is 73 → 66. A splice into `test/alive-keys.test.ts` left the old body under the new one (the file did not
 load) before it was cut off. The verify suites rewrote 219 screenshots under `docs/specs/**` once more:
 restored before the commit (0 docs/specs files in it).
+
+**Three textual conflicts with `gate-data-plane` @ `b741bbcc`** (that branch moved twice while this was
+built), each one hunk where it edited the lines beside the ones this branch removed. The merged forms, each
+written out and checked to parse (`node --check`; 0 `loop.status` / `herdview` left):
+
+- `README.md`: their attachment paragraph (the upload's blocks, quota) and this branch's closing line
+  "— plus the SSH/mobile leg below.", without their `· \`loop.status\` …` line.
+- `test/web.test.ts`: their `allowed` list — `"attachment.abort", "attachment.chunk"` added — without
+  `"loop.status"`.
+- `plugin/server/index.mjs`: the publisher's `hello` line with their `…(agentBinaryEnabled() ? { binary: true }
+  : {})` and without `…(herdview ? ["herdview"] : [])` — the same hunk `remove-old-herdview` meets.
