@@ -1,6 +1,6 @@
 # 07 — Every inbound frame is checked against one table, and an oversized `ssh.data` is answered, not dropped
 
-**Status:** ready-for-agent
+**Status:** claimed
 **Wave:** 2
 **Blocked by:** 01
 **Blocks:** —
