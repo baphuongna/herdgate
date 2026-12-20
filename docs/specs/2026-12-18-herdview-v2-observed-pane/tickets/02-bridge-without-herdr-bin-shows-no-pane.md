@@ -106,4 +106,12 @@ page was never served — four apps stay up to the end, as the other two-app lan
 ticket's. At 1440 with the Agent panel open the bar has room for about 110 characters: the first wording (157) was cut
 inside the variable's name, the second (95) fits.
 
-Left: the merge, a release and the deploy — the owner's word — and box 3 read on live after it.
+Left: nothing after the entry below.
+
+### 2026-12-20 09:58 — deployed in 0.19.2 [Đ]
+
+Merged `a0a069ab`, released `b0d11d37` (tag `v0.19.2`, pushed), deployed: shell `24c2b54cd42d`. The ended bar's words
+(`HERDR_BIN_MISSING`, `session.ts:116`) are in one served chunk (`3bnzqq-4hr5-f.js`) and in none of 0.19.1's; the units
+load the server half from the checkout at `b0d11d37`. Both units carry `HERDVIEW_HERDR_BIN` by their drop-ins, so the
+words are not to be seen on this machine — they are for a bridge started without it. The whole record: the performance
+spec's README, "Deployed, 2026-12-20".

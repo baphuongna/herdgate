@@ -188,4 +188,13 @@ harness's own idioms (its imports, the `until` helper's timeout, a change event)
 
 - The half second between `hello` (~510 ms) and `attach.open` (~1,050 ms) — the mark of 1 s is not reachable from the
   mount alone; not this ticket's (see Target 3).
-- The owner's word: merge, release, deploy.
+- Merge, release, deploy — done 2026-12-20, the entry below.
+
+### 2026-12-20 09:58 — deployed in 0.19.2 [Đ]
+
+Merged `a45fdcdf`, released `b0d11d37` (tag `v0.19.2`, pushed), deployed: shell `24c2b54cd42d`. Read on the deployed unit
+against the client before this ticket (the observed pane's branch `a5491a2e` on a second bridge), interleaved, three
+rounds, the pane at its 52 rows of today: character measures by the first text 68 / 68 / 68 → 40 / 33 / 33 (in 6 s:
+82 / 82 / 82 → 40 / 33 / 33); first text 2,391 / 1,983 / 2,126 → 1,605 / 1,565 / 1,807 ms; the longest long task 754 and
+797 → 210 and 284 ms. Under today's load (four cores at 2.4–6.8) — not the acceptance's quiet-machine numbers, which
+stand as read at 04:00. The whole record: the README's "Deployed, 2026-12-20".

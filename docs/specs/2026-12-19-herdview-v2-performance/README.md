@@ -37,8 +37,8 @@ on the bridge's one thread: 1.29–1.33 s per call. Measured as ping stalls with
   stays the same, and lets the thread run between slices. Reaches live only after `herdgate agents install` and a restart.
 - `04-the-terminals-code-is-asked-for-with-the-route.md` — **wontfix**: built both ways and measured; the first terminal text
   does not wait for that chunk, and on a slow link the earlier ask costs more than it gains. Its guard stays.
-- `05-the-first-text-waits-behind-the-fits-measures.md` — **done** on the branch (`928e74bc`, 2026-12-20; it waits for the
-  owner's word): the fit is a search, not a walk; a fit that reads nothing new measures nothing; the open's grid is the
+- `05-the-first-text-waits-behind-the-fits-measures.md` — **done** (`928e74bc`, 2026-12-20; merged `a45fdcdf`, deployed in
+  0.19.2): the fit is a search, not a walk; a fit that reads nothing new measures nothing; the open's grid is the
   settled one. Cold first text 2.59 → 1.25 s, no long task over 107 ms.
 - `06-attach-open-waits-for-the-inventory-and-the-terminals-code.md` — **needs-triage**: the half second before
   `attach.open`, taken apart on ticket 05's build — a commit, the wait for Herdr's `session.snapshot` (123–226 ms), the
@@ -48,6 +48,10 @@ on the bridge's one thread: 1.29–1.33 s per call. Measured as ping stalls with
 Code on `herdview-v2-performance` (`4f6c9520`, `f906a5a1`, `e434f2bd`, `5e9bcd25`, `d63ce8d0`). On the owner's word,
 2026-12-19: merged into `main` (`1e7951bf`), released as 0.19.1 (`9b5db571`, tag `v0.19.1`, pushed), the plugin installed,
 deployed — "Deployed" below.
+
+Ticket 05's code (`928e74bc`) went with the observed pane's ticket 02 (`a910b80a`, `a5491a2e`). On the owner's word,
+2026-12-20: both merged into `main` (`a0a069ab`, `a45fdcdf`), released as 0.19.2 (`b0d11d37`, tag `v0.19.2`, pushed),
+deployed — "Deployed, 2026-12-20" below. `npm publish` was not run: this machine is not signed in to npm.
 
 ## Result on the branch, 2026-12-19 [Đ]
 
@@ -131,6 +135,89 @@ under the 100 ms of ticket 03's second box. Logs `/tmp/hv-perf/live-after-7475.l
 waited for an answer the bridge never gives; and the second bridge's starter was run through a pipe, so its line never
 came and that bridge died with the aborted command — a wrong timeout (hours, meant for a minute) let it sit. Neither
 touched the deployed units: 7475 answered `/shell.json` with 200 throughout, and the bridge was started again, detached.
+
+## Deployed, 2026-12-20 [Đ]
+
+On the owner's word ("commit, merge push, bump > npm, redeploy"), in this order.
+
+**Gated as one tree first.** The two branches share only `test/ui/manifest.json` (one line each) and merge clean, but each
+was gated alone. So both were merged `--no-ff` into an integration branch in a worktree (`000da8c7`, `832ae958`), and that
+tree was gated whole: clean build; cold typecheck 0 / 75; unit 1,994 pass, 0 fail, 1 skipped; root `npm run check` clean,
+root `npm test` 1,138 pass, 0 fail, 16 skipped; every browser suite of the manifest through `scripts/verify.mjs` — 63
+jobs, 58 pass, 1 fail, 4 skipped (the real-fixture suites). The one failure is `chat-sync`, a lane of neither branch:
+under three suites at once its fixture can be late with a read, and the lane calls `held.resolve()` on null
+(`test/ui/chat-sync-firefox.mjs:153`); alone it passes (`verify --only chat-sync`: 1 pass, 41 s). Reports:
+`/tmp/hv-perf/t05-int-verify/report.json` (sha256 `456fc16a063e…`, head `832ae958`, clean tree) and
+`t05-int-verify-chat-sync/report.json` (`12218426cada…`).
+
+**Release.** In the live checkout the same two merges with the same messages (`a0a069ab`, `a45fdcdf`); the resulting tree
+`fd7697f141a4…` is the gated one's, to the byte. No feature and two fixes (ticket 02 of the observed pane, ticket 05 here), so
+0.19.1 → **0.19.2**: the three version strings of the root `package.json` and `package-lock.json`, as 0.19.1's bump did,
+the annotated tag `v0.19.2` (`b0d11d37`); `main` (`57c81fbe..b0d11d37`, nine commits) and the tag pushed.
+
+**The plugin.** Nothing to install: `plugin/` has not changed since 0.19.1's `9b5db571`; the active bundle `3e13edc8…`
+differs from the tree's `plugin/agents` in `herdr-plugin.toml` alone (the installer's absolute node path).
+
+**The deploy** is DEPLOY.md's live shape. The old `.next` kept at `/tmp/hv-next-bak-5569afad6785` (233 MB); then
+`rm -rf .next && npm run build` in `herdview_v2/` — 34.2 s, exit 0, compiled in 17.3 s, 295 static pages, the three
+Turbopack warnings of every build since 0.19.1's ("Dynamic filesystem access causes tracing of the whole project") and no
+other — and `systemctl --user restart herdview-v2.service herdview-v2-operator.service` at +35.4 s; the first answer
+from 7475 came 1.15 s later, so the window was down for about 37 s. Shell `5569afad6785` → **`24c2b54cd42d`**, which is
+also the shell id of the integration worktree's build of the same tree: the gated build is the deployed build. Two shell
+assets were renamed (`0upolu1hazsm4.js`, `28k72llupb66g.js` → `3a4nw22-dp_9s.js`, `3bnzqq-4hr5-f.js`); of the 357 js
+chunks that keep their name, all 357 keep their bytes. The terminal chunk is `15gbgtok5o_pk.js` (386,010 bytes; 0.19.1's
+`23q72g69q5071.js`: 385,274) — the extra `getBoundingClientRect` in it is the fit's key. Both units active since 09:58:03,
+the second the manifest was written (one clock), one node process each, cwd the checkout, node v22.23.5; 7475 answers 200;
+the journal since the restart has no error line. The server half of ticket 02 needs no build: the units run
+`node server/main.ts` from the checkout, whose `adapter/tui-backend.ts` (mtime 09:40:04) was loaded at the start.
+
+**The operator window (7848).** With Cloudflare's two headers: `/` 200 (the password page, 2,047 bytes), `/shell.json`
+401 "Sign in required.", an empty `POST /__operator/login` 403; with the Host alone 308, without it 421. Its shell id was
+not read — no probe used the owner's password. The public URL answers 302, as before.
+
+**Measured on the deployed build, 10:05–10:45.** Three cold readings first, 7475 alone: 2,246 / 1,921 / 2,110 ms — not
+comparable with ticket 05's 1,224–1,361: four headless Chrome of another project (`video-factory`) were running, and
+the pane `tui:w8:p1` has 52 rows today (Herdr's own `session.snapshot` through 7475 says 52; 89 at 04:00). So a
+before and after under one load, interleaved, three rounds each — before on a second bridge of the observed pane's
+branch `a5491a2e` (ticket 02 in, ticket 05 out; its own clean build, shell `02c534289a44`, `127.0.0.1:7479`), after on
+the live unit 7475; `first-frame-mt.mjs`, which is `first-frame.mjs` plus a count of `measureText` from document start:
+
+| | before, 7479 | deployed 0.19.2, 7475 |
+|---|---|---|
+| first text, cold `/w#pane=tui:w8:p1`, 52 rows | 2,391 / 1,983 / 2,126 ms | 1,605 / 1,565 / 1,807 ms |
+| character measures by the first text | 68 / 68 / 68 | 40 / 33 / 33 |
+| character measures in the first 6 s | 82 / 82 / 82 | 40 / 33 / 33 |
+| the longest long task in 6 s (two runs) | 754 and 797 ms — 12 tasks over 50 ms a run | 210 and 284 ms — 10 tasks |
+| FCP | 356–484 ms | 288–376 ms |
+
+The count is the load-free half of the proof: the same 68 measures every time before, 33 or 40 after. The times are
+today's machine — four cores at load 2.4–6.8 (another worker's `test/cloud-release.test.ts` and a `vite build` at 150 %
+and 129 % CPU, `herdr server` at 55 %) — and are not the 04:00 numbers of "Result on the branch"; at 04:00, quiet, 89 rows,
+the same pair read 2,589 → 1,246 ms and 1,054 → 107 ms. The same code on a fresh bridge of the integration worktree
+(`127.0.0.1:7483`, shell `24c2b54cd42d`) read 1,756 / 1,517 / 1,803 against 7475's 1,556 / 1,520 / 1,745 in the same
+minutes: the unit is not the difference. Gates again in the live checkout after the deploy: `npm run typecheck` 0 errors;
+the test project's `tsc -p tsconfig.test.json` 75, the same 75 as before the merges (four of them in
+`test/session.test.ts`, on lines of Dec 10–11); unit 1,995 tests, 1,994 pass, 0 fail, 1 skipped.
+
+**Probe mistakes, kept in the record.** The second bridge's starter was piped again — the law of 0.19.1's record — so the
+tool hung for its 120 s and the bridge died with the aborted command; started again detached. A marker was guessed in
+`i18n.ts` (`HERDVIEW_HERDR_BIN`): the ended bar's words are `HERDR_BIN_MISSING` at `session.ts:116`, in a route chunk the
+shell's asset list does not name. A chunk comparison ran from the repo root instead of `herdview_v2/` and read "ABSENT"
+four times. `pgrep -f -- '--headless'` counted the probing shell itself. None touched the deployed units.
+
+**After the deploy the checkout moved on — not this release's doing.** At 10:20 the live checkout was on another worker's
+branch `gate-data-plane` (`f8cca601`): `main` had gained their `a620a410` (the gate-data-plane spec, 12 files, docs only,
+not pushed), the branch three commits more, and the tree their uncommitted edits (`plugin/server/*`, `src/web/app.js`,
+the root `package.json` script `bench:gate`, `README.md`, new root tests). `herdview_v2/` there is `b0d11d37`'s, so the
+units serve this release — and will load whatever `herdview_v2/` is checked out at their next restart. A root
+`npm run check` in that tree reads 5 errors, all in their new `test/tunnel.helper.ts`, `test/tunnel-upload-frame.test.ts`
+and `test/uploads.test.ts`; on the release's tree it was clean. This record was committed on `main` from a worktree of
+its own and not pushed: pushing would carry `a620a410` with it.
+
+**Left.** `npm publish` (not signed in; the registry's latest is 0.17.2 — 0.18 to 0.19.1 were never published either).
+The merged branches and their worktrees (`herdview-v2-observed-pane` in `/tmp/hv-obs`, `herdview-v2-performance` in
+`/tmp/hv-perf-05`, now on the temporary `hv-int-0.19.2`) and the `.next` of 0.19.1 at `/tmp/hv-next-bak-5569afad6785`:
+the owner's word.
 
 ## Looked at and left alone
 
