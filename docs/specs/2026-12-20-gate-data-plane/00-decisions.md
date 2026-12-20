@@ -92,5 +92,5 @@ no `LICENSE` today — the owner picks one (MIT or Apache-2.0) before anything n
 ## D8 — Branch and landing
 
 Code on `gate-data-plane`, merged on the owner's word. Ticket 02 is the exception the owner may take to `main`
-alone and release as 0.19.2: it closes an RCE, changes no wire, and the publisher pin (0.16.6, `pin.conf`) is not
+alone and release as 0.19.3: it closes an RCE, changes no wire, and the publisher pin (0.16.6, `pin.conf`) is not
 involved — the plugin ships with the npm package.

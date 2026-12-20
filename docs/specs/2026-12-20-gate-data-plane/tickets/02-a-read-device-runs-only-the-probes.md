@@ -1,10 +1,10 @@
 # 02 — A `read` device runs only the probes: `hc` argv is an allowlist per scope
 
-**Status:** ready-for-agent
+**Status:** claimed
 **Wave:** 1
 **Blocked by:** —
 **Blocks:** —
-**Hotfix:** may land on `main` alone and ship as 0.19.2 (D8) — closes CRITICAL-1, no wire change.
+**Hotfix:** may land on `main` alone and ship as 0.19.3 (D8) — closes CRITICAL-1, no wire change.
 
 ## Today, measured 2026-12-20 [Đ]
 
