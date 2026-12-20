@@ -40,6 +40,8 @@ const MAX_PANES = 200; // pane-carrying replies (term.list, fleet.detail) — a 
 const MAX_ATTACHMENTS = 200; // attachment.list reply cap — attachments accumulate monthly; the newest 200 are a screen's worth
 /** Uploads in progress (gate-data-plane #03), made on the first attachment op that needs the state dir. */
 let uploads = null;
+/** Longest `dataBase64` of one attachment.chunk — a 64 KiB block is ~87 KB of base64 (PAYLOAD_SHAPES, #07). */
+const ATTACHMENT_BLOCK_B64_MAX = 96 * 1024;
 const UPLOAD_ERRORS = {
   bad_id: "invalid upload id (1–64 of A–Z a–z 0–9 _ -)", bad_name: "invalid name", empty: "size must be a positive integer",
   too_large: "the file is over 4 MiB", too_many: "too many uploads at once — wait for one to finish", in_progress: "an upload with that id is already in progress",
@@ -1110,6 +1112,13 @@ async function publisherLoop() {
           }
           if (op === "attachment.chunk") {
             const dataBase64 = typeof payload.dataBase64 === "string" ? payload.dataBase64 : "";
+            // The table's numbers (src/protocol/envelope.ts PAYLOAD_SHAPES, gate-data-plane #07): a chunk is at
+            // most one block of base64 — checked on the string, before anything is decoded.
+            if (dataBase64.length > ATTACHMENT_BLOCK_B64_MAX) {
+              uploads.abort(session);
+              log(`attachment: ${m.device} ${uploadId} aborted: chunk of ${dataBase64.length} base64 characters over ${ATTACHMENT_BLOCK_B64_MAX}`);
+              return void replyTo({ op: "error", code: "attachment", id: uploadId, message: "attachment.chunk is over one block" });
+            }
             if (!dataBase64 || !/^[A-Za-z0-9+/]+={0,2}$/.test(dataBase64) || dataBase64.length % 4 !== 0) {
               uploads.abort(session);
               log(`attachment: ${m.device} ${uploadId} aborted: bad base64`);

@@ -34,6 +34,139 @@ export const SEND_RESUME_BYTES = 256 * 1024;
 export const HELD_MAX_BYTES = 4 * 1024 * 1024;
 
 /**
+ * One shape table for every inbound frame (gate-data-plane #07 — the Rust argument, "the wire is
+ * validated by construction", bought in TypeScript). `decode()` is the syntactic step; `checkFrame`
+ * is the shape: for the `t` a socket kind accepts, the fields it must carry and the longest a string
+ * may be. It never looks at meaning (who owns the room, whether the key is right) — the handlers keep
+ * that. A `t` that is not on the socket's list, a missing or mistyped required field, or a string over
+ * its cap is `bad-message`, naming `t.field`.
+ */
+export type SocketKind = "agent" | "bridge" | "device";
+export interface FieldShape {
+  type: "string" | "number" | "boolean" | "object" | "array";
+  optional?: boolean;
+  /** Longest string accepted (UTF-16 units, as `String.prototype.length`). */
+  maxLen?: number;
+}
+export interface FrameShape {
+  fields: Record<string, FieldShape>;
+}
+
+/** Caps the handlers already enforced by hand, now in one place. */
+export const SSH_DATA_B64_MAX = 400_000; // base64 characters of one ssh.data (300 000 raw bytes)
+export const SSH_CMD_MAX = 16 * 1024;
+export const SID_MAX = 64;
+export const CH_MAX = 64;
+export const ATTACHMENT_ID_MAX = 64;
+export const ATTACHMENT_NAME_MAX = 255;
+export const ATTACHMENT_BLOCK_B64_MAX = 96 * 1024; // a 64 KiB block is ~87 KB of base64
+export const ATTACHMENT_DATA_B64_MAX = Math.ceil((4 * 1024 * 1024) / 3) * 4; // the 4 MiB cap, in base64
+
+const S = (maxLen = 4096, optional = false): FieldShape => ({ type: "string", maxLen, optional });
+const N = (optional = false): FieldShape => ({ type: "number", optional });
+const B = (optional = true): FieldShape => ({ type: "boolean", optional });
+const O = (optional = false): FieldShape => ({ type: "object", optional });
+
+/** What each socket kind accepts. The hello flows are lenient on purpose: their own checks stay. */
+export const FRAME_SHAPES: Readonly<Record<SocketKind, Readonly<Record<string, FrameShape>>>> = Object.freeze({
+  agent: Object.freeze({
+    hello: { fields: { roomToken: S(512), info: O(true) } },
+    frame: { fields: { device: S(128), payload: O() } },
+    "pair.response": { fields: { requestId: S(128), ok: B() } },
+    presence: { fields: { online: B(false) } },
+    wake: { fields: { device: S(128), note: S(64 * 1024, true) } },
+    ping: { fields: { n: N(true) } },
+  }),
+  bridge: Object.freeze({
+    hello: { fields: { bridgeToken: S(512), advertise: O(true), binary: B() } },
+    "bridge.open": { fields: { sid: S(SID_MAX) } },
+    "bridge.data": { fields: { sid: S(SID_MAX), b64: S(SSH_DATA_B64_MAX) } },
+    "bridge.close": { fields: { sid: S(SID_MAX) } },
+    ping: { fields: { n: N(true) } },
+  }),
+  device: Object.freeze({
+    hello: { fields: { name: S(4096, true), accountToken: S(4096, true), device: S(4096, true), deviceSecret: S(4096, true), kid: S(4096, true), pub: S(4096, true), resume: O(true) } },
+    "hello.prove": { fields: { challengeId: S(4096), sig: S(4096) } },
+    "pair.begin": { fields: { roomId: S(128), name: S(64 * 1024, true), scope: S(16) } },
+    "pair.propose": { fields: {} },
+    "pair.approve": { fields: {} },
+    "pair.deny": { fields: {} },
+    "key.challenge": { fields: { kid: S(128) } },
+    "key.add": { fields: { challengeId: S(128), key: O(true), name: S(64 * 1024, true), sig: S(4096) } },
+    "key.remove": { fields: { kid: S(128) } },
+    "secret.drop": { fields: {} },
+    ping: { fields: { n: N(true) } },
+    frame: { fields: { payload: O() } },
+  }),
+});
+
+/**
+ * The `frame.payload.op` shapes the data plane acts on — the sshd and the plugin check these where
+ * the payload lands, so an oversized `ssh.data` can be *answered* (`ssh.error`), not dropped.
+ */
+export const PAYLOAD_SHAPES: Readonly<Record<string, FrameShape>> = Object.freeze({
+  "ssh.open": { fields: { ch: S(CH_MAX), cmd: S(SSH_CMD_MAX), scope: S(16, true) } },
+  "ssh.data": { fields: { ch: S(CH_MAX), b64: S(SSH_DATA_B64_MAX), stderr: B() } },
+  "ssh.eof": { fields: { ch: S(CH_MAX) } },
+  "ssh.close": { fields: { ch: S(CH_MAX) } },
+  "ssh.closed": { fields: { ch: S(CH_MAX), code: N(true) } },
+  "ssh.flow": { fields: { ch: S(CH_MAX), paused: B(false) } },
+  "ssh.granted": { fields: { ch: S(CH_MAX), scope: S(16, true) } },
+  "ssh.denied": { fields: { ch: S(CH_MAX), reason: S(64 * 1024, true) } },
+  "attachment.upload": { fields: { name: S(ATTACHMENT_NAME_MAX), dataBase64: S(ATTACHMENT_DATA_B64_MAX) } },
+  "attachment.begin": { fields: { id: S(ATTACHMENT_ID_MAX), name: S(ATTACHMENT_NAME_MAX), size: N() } },
+  "attachment.chunk": { fields: { id: S(ATTACHMENT_ID_MAX), seq: N(), dataBase64: S(ATTACHMENT_BLOCK_B64_MAX) } },
+  "attachment.commit": { fields: { id: S(ATTACHMENT_ID_MAX) } },
+  "attachment.abort": { fields: { id: S(ATTACHMENT_ID_MAX) } },
+  "attachment.list": { fields: {} },
+});
+
+/** `t.field` when `obj` does not fit `shape`, else null. */
+export function checkShape(obj: unknown, shape: FrameShape): string | null {
+  if (typeof obj !== "object" || obj === null) return "payload";
+  const rec = obj as Record<string, unknown>;
+  for (const [name, want] of Object.entries(shape.fields)) {
+    const v = rec[name];
+    if (v === undefined || v === null) {
+      if (!want.optional) return name;
+      continue;
+    }
+    if (want.type === "string") {
+      if (typeof v !== "string") return name;
+      if (want.maxLen !== undefined && v.length > want.maxLen) return name;
+    } else if (want.type === "number") {
+      if (typeof v !== "number" || !Number.isFinite(v)) return name;
+    } else if (want.type === "boolean") {
+      if (typeof v !== "boolean") return name;
+    } else if (want.type === "object") {
+      if (typeof v !== "object" || v === null || Array.isArray(v)) return name;
+    } else if (want.type === "array") {
+      if (!Array.isArray(v)) return name;
+    }
+  }
+  return null;
+}
+
+/** `t` not on this socket's list, or `t.field` that does not fit; null when the shape is fine. */
+export function checkFrame(env: Envelope, kind: SocketKind): string | null {
+  const shape = FRAME_SHAPES[kind][env.t];
+  if (!shape) return env.t;
+  const field = checkShape(env, shape);
+  return field ? `${env.t}.${field}` : null;
+}
+
+/** `op` not in the table, or `op.field` that does not fit; null when the shape is fine. */
+export function checkPayload(payload: unknown): string | null {
+  if (typeof payload !== "object" || payload === null) return "payload";
+  const op = (payload as { op?: unknown }).op;
+  if (typeof op !== "string") return "payload.op";
+  const shape = PAYLOAD_SHAPES[op];
+  if (!shape) return null; // a control op: the plugin's own dispatch decides
+  const field = checkShape(payload, shape);
+  return field ? `${op}.${field}` : null;
+}
+
+/**
  * Binary `bridge.data` frames on the bridge socket (gate-data-plane #05): after a `hello` in which both
  * sides said `binary: true`, the SSH bytes of a session ride one binary WebSocket frame each,
  * `[1 byte sid length n, 1..64][n bytes sid, UTF-8][payload]` — no JSON, no base64 (measured: +33% on

@@ -31,6 +31,12 @@ export interface Tunnel {
   bridge: SshBridge;
   /** The cloud's SSH listener (the direct road). */
   sshPort: number;
+  /** Every payload the gate delivered to the host (the host's inbox), in order: [device, payload]. */
+  hostReceived: { device: string; payload: Record<string, unknown> }[];
+  /** Every payload the host sent to the gate for a device, in order. */
+  sentToHost: Record<string, unknown>[];
+  /** The SSH channels the gate opened on the host: [device, ch]. */
+  chans(): [string, string][];
   close(): Promise<void>;
 }
 
@@ -43,6 +49,8 @@ export interface TunnelOptions {
   onFrame?: AgentAdapter["onFrame"];
   /** Cloud overrides (`stallMs`, `heartbeatMs`…). */
   cloud?: Partial<CloudConfig>;
+  /** Sees every frame the gate delivers to the host, before the bridge answers it. */
+  tap?: (device: string, payload: unknown) => void;
 }
 
 /** Boot the cloud, the agent and the bridge; pair one `act` device. Call `close()` when done. */
@@ -52,7 +60,10 @@ export async function startTunnel(o: TunnelOptions = {}): Promise<Tunnel> {
   const dir = mkdtempSync(join(tmpdir(), "herdgate-tunnel-"));
   let agent!: HerdGateAgent;
   const bridge = createSshBridge({
-    send: (device, payload) => agent.send(device, payload),
+    send: (device, payload) => {
+      sentToHost.push(payload as Record<string, unknown>);
+      return agent.send(device, payload);
+    },
     scopeOf: (device) => agent.scopeOf(device),
     log,
     resolveHc: () => "hc",
@@ -61,12 +72,16 @@ export async function startTunnel(o: TunnelOptions = {}): Promise<Tunnel> {
   const adapter: AgentAdapter = {
     info: () => ({ name: "tunnel-host", version: "0.0.0" }),
     onFrame: (device, payload) => {
+      hostReceived.push({ device, payload: payload as Record<string, unknown> });
+      o.tap?.(device, payload);
       if (bridge.handle(device, payload)) return;
       o.onFrame?.(device, payload);
     },
     onDevices: () => {},
     onPairAsk: (ask) => ask.scope === "act",
   };
+  const hostReceived: { device: string; payload: Record<string, unknown> }[] = [];
+  const sentToHost: Record<string, unknown>[] = [];
   const cloud = await startCloud({ ...o.cloud, accounts: [{ id: "a1", name: "owner", token: accountToken }], log, ssh: { port: 0, keyPath: join(dir, "hostkey.json"), ...(o.cloud?.ssh ?? {}) } });
   const base = `http://127.0.0.1:${cloud.port}`;
   const mint = (await fetch(`${base}/v1/agent/code`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "tunnel-host" }) }).then((r) => r.json())) as { code: string };
@@ -87,6 +102,9 @@ export async function startTunnel(o: TunnelOptions = {}): Promise<Tunnel> {
     agent,
     bridge,
     sshPort,
+    hostReceived,
+    sentToHost,
+    chans: () => hostReceived.filter((h) => h.payload.op === "ssh.open").map((h) => [h.device, String(h.payload.ch ?? "")]),
     async close() {
       bridge.closeAll();
       agent.stop();

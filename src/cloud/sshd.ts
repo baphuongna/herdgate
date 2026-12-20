@@ -17,7 +17,7 @@
  */
 
 import { createHash, createPublicKey, verify as cryptoVerify, type KeyObject } from "node:crypto";
-import { STALL_MS } from "../protocol/index.ts";
+import { STALL_MS, checkPayload } from "../protocol/index.ts";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer as tcpServer, type Socket } from "node:net";
 import { dirname } from "node:path";
@@ -532,8 +532,27 @@ export async function startSshd(deps: SshDeps): Promise<SshHandle | null> {
         return true;
       }
       if (op === "ssh.data") {
-        const b64 = typeof payload.b64 === "string" ? payload.b64 : "";
-        if (b64.length > 400_000) return true; // over the frame budget
+        // The table's call (gate-data-plane #07): a `ssh.data` past the budget is answered and logged,
+        // and the channel closes with the reason — it used to be dropped in silence, which is what a
+        // user saw as a terminal that stopped filling.
+        const bad = checkPayload(payload);
+        if (bad) {
+          const { deviceId, ch } = channel;
+          deps.log(`ssh: ${deviceId}/${ch} closed: ${bad === "ssh.data.b64" ? "frame too large" : `bad shape (${bad})`} from the host`);
+          channel.closing = true;
+          channels.delete(channelKey(deviceId, ch));
+          toHost(deviceId, { op: "ssh.error", ch, reason: bad === "ssh.data.b64" ? "frame too large" : `bad shape: ${bad}` });
+          toHost(deviceId, { op: "ssh.close", ch });
+          try {
+            channel.stream?.write(Buffer.from("herdgate: closed: a frame from the host was too large\r\n"));
+            channel.stream?.exit(111);
+            channel.stream?.end();
+          } catch {
+            /* already gone */
+          }
+          return true;
+        }
+        const b64 = payload.b64 as string;
         const buf = Buffer.from(b64, "base64");
         try {
           // Only the data stream's backpressure holds the channel; stderr is a trickle, and its

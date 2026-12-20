@@ -29,6 +29,7 @@ import { Duplex } from "node:stream";
 import { WebSocket, WebSocketServer } from "ws";
 import {
   decode,
+  checkFrame,
   decodeBridgeBinary,
   encode,
   encodeBridgeBinary,
@@ -866,6 +867,8 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
       const text = String(data);
       const m = decode(text);
       if (!m) return fail(ws, "bad-message", "not a v1 envelope");
+      const badShape = checkFrame(m, "agent");
+      if (badShape) return fail(ws, "bad-message", badShape);
       if (conn) {
         const over = isSshFrame(m) ? !(takeStream() && takeStreamBytes(Buffer.byteLength(text))) : !take();
         if (over) {
@@ -1028,6 +1031,8 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
       }
       const m = decode(String(data));
       if (!m) return fail(ws, "bad-message", "not a v1 envelope");
+      const badShape = checkFrame(m, "bridge");
+      if (badShape) return fail(ws, "bad-message", badShape);
       if (conn && !take()) {
         refuse("bridge", ip, "rate", "rate");
         return ws.close(1008, "rate");
@@ -1387,6 +1392,9 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
         return admit(account!, device, { secret: viaDeviceSecret, key: null }, m.resume);
       }
 
+      // Authenticated sockets: the shape of every frame is the table's call (gate-data-plane #07).
+      const badShape = checkFrame(m, "device");
+      if (badShape) return fail(ws, "bad-message", badShape);
       switch (m.t) {
         case "frame": {
           const device = conn.device;

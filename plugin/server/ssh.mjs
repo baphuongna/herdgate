@@ -19,6 +19,9 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { herdrChildEnv } from "./common.mjs";
 
+/** Longest `b64` of one `ssh.data` (base64 characters) — the same number as src/protocol/envelope.ts. */
+export const SSH_DATA_B64_MAX = 400_000;
+
 export const READ_METHODS = new Set([
   "hello",
   "rpc.discover",
@@ -511,8 +514,15 @@ export function createSshBridge({ send, scopeOf, log = () => {}, resolve = resol
           kill(c, "device permission changed");
           return true;
         }
+        // gate-data-plane #07: a `ssh.data` past the budget (400 000 base64 characters) is answered
+        // and logged, and the channel closes with the reason — it used to be dropped in silence.
         const b64 = typeof payload.b64 === "string" ? payload.b64 : "";
-        if (b64.length > 400_000) return true;
+        if (b64.length > SSH_DATA_B64_MAX) {
+          log(`ssh: ${device}/${ch} closed: frame too large from the device (${b64.length} chars)`);
+          send(device, { op: "ssh.error", ch, reason: "frame too large" });
+          kill(c, "frame too large");
+          return true;
+        }
         const buf = Buffer.from(b64, "base64");
         if (c.script) {
           if (c.script.length + buf.length > 8192) kill(c, "Herdr probe stdin limit");
