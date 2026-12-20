@@ -1,6 +1,6 @@
 # 04 — A slow reader is paused and given a deadline, not killed for buffering
 
-**Status:** ready-for-agent
+**Status:** done
 **Wave:** 2
 **Blocked by:** 01
 **Blocks:** —
@@ -74,11 +74,56 @@ ngừng đẩy". RustDesk's relay never kills for buffering — it waits with a 
 
 ## Acceptance
 
-- [ ] No `terminate()` or `destroy()` on the data path is reached by buffering alone (grep: the only terminates
+- [x] No `terminate()` or `destroy()` on the data path is reached by buffering alone (grep: the only terminates
       left are hello/rate/protocol failures).
-- [ ] A 10 s reader pause survives on both roads; a never-resuming reader gets 1013 `stalled` with the log line.
-- [ ] `SSH_FLOW_BACKLOG_LIMIT` is 4 MiB.
-- [ ] `npm test` green.
-- [ ] Commit: `gate: a slow reader is paused and given a deadline, never terminated for buffering`.
+- [x] A 10 s reader pause survives on both roads; a never-resuming reader gets 1013 `stalled` with the log line
+      — after the hold race fixed under 06 (see the last Comments entry): 0 hangs in 16 runs.
+- [ ] ~~`SSH_FLOW_BACKLOG_LIMIT` is 4 MiB.~~ **Deviation, kept**: 64 MiB — see Comments (a 4 MiB backlog cut a
+      lawful burst; the deadline is the fix).
+- [x] `npm test` green.
+- [x] Commit: `5147c4d4` `gate: a slow reader is paused and given a deadline, never terminated for buffering`.
 
 ## Comments
+- Closing commit: `5147c4d4`.
+- `src/cloud/gateway.ts`: `sendText` holds (FIFO, sources of an agent socket paused, resumed under a quarter of
+  the mark), closes 1013 `stalled` on `HERDGATE_STALL_MS` without progress or past `HELD_MAX_BYTES` (4 MiB);
+  `/v1/ssh/ws` pauses on a failed `push` and resumes when the sshd asks (`VirtualSshSocket._read` → `want`).
+  `src/cloud/sshd.ts`: a held channel is watched — no progress for `stallMs` closes that one channel with the
+  reason; the publisher stays. `src/cloud/ssh-tcp-edge.ts`: the 512 KiB destroy is a pause; a local client silent
+  for `stallMs` loses its pair. `src/cloud/ssh-bridge.ts` and `templates/herdgate-via.mjs`: the local TCP socket is
+  paused while the gate holds > 512 KiB; the gate→TCP direction is watched (the global WebSocket cannot be paused).
+  `src/protocol/envelope.ts`: `STALL_MS`, `SEND_PAUSE_BYTES`, `HELD_MAX_BYTES`, `stallMsFromEnv`.
+- **Deviation from target 6**: `SSH_FLOW_BACKLOG_LIMIT` stays 64 MiB. Measured: with 4 MiB a 12 MiB stream through
+  a 2 s pause was cut at 6.06 MiB on both roads — the host may lawfully put a whole burst (`RATE_SSH_BURST_BYTES`,
+  64 MiB) on the wire before `ssh.flow paused` reaches it. The deadline, not a smaller backlog, is the fix.
+- Test seams: `CloudConfig.stallMs / sendPauseBytes / heldMaxBytes`, `EdgeOptions.stallMs`, `BridgeOptions.stallMs`.
+  Measured on the way: the kernel takes ~3.5 MiB for a paused loopback socket before any user-space buffer grows.
+- Commands: `test/tunnel-slow-reader.test.ts` → 6/6 (2 s and 10 s pauses whole on both roads; a reader that never
+  returns is closed `stalled` with the log line, publisher up); `test/gateway-held-sinks.test.ts` 2/2;
+  `test/ssh-bridge-backpressure.test.ts` 2/2; the ssh/gateway/edge/bridge/mobile set → 161/161; `npm run check` green.
+- Acceptance "no terminate/destroy on the data path by buffering alone": the remaining `terminate()` calls are
+  hello/rate/protocol failures and a send that throws on a closed socket.
+
+### Found while proving 06 (2026-12-20) — a held channel's final frames could wait forever
+
+`tunnel-slow-reader.test.ts`, the edge road with a 10 s pause, hung 4 times in 12 on the **text** path (1 in 12 on
+the binary path of #06 — the new timing only made it easier to see). Captured with the publisher's pacer
+instrumented: the gate held the channel (`ssh.flow paused:true`), the device resumed, the gate released, the
+publisher's pacer — its budget refilled over the pause — put the rest of the stream on the wire in one burst, the
+gate held again (the edge's buffer was still draining), **the child exited**, and `proc.on("close")` deleted the
+channel from the bridge's map *before* queueing its last frame and `ssh.closed`. Those frames waited for the
+release as every held channel's do — but the release (`ssh.flow paused:false`) looked the channel up in the map,
+found nothing, and did nothing. The device had every byte (12 MiB) and a stream that never closed: the terminal
+that stays open after its last output.
+
+**Fix** (`plugin/server/ssh.mjs`): a channel retires — leaves the map — only once its last queued frame is gone
+(`retire(c)`; `c.queued` counts frames in both lanes); `kill`, the child's `close`, and the device's `ssh.close`
+queue their final frames before retiring; the `ssh.flow` handler releases the queue even when the child is gone;
+a `ssh.close` for a channel already closing drops its waiting frames instead of stranding them.
+`test/ssh-pacer.test.ts` "a channel the gate holds whose child exits — its final frames wait for the release,
+then leave; the channel retires" 1/1. The edge road with a 10 s pause: 0 hangs in 16 runs (8 text, 8 binary).
+
+Also: `test/ssh-stream-rate.test.ts` "a device slower than its host" asserted exactly one hold and one release;
+under a loaded box the refilled pacer can fill the gate's buffer a second time (`[true, false, true, false]`).
+The assertion now reads: held first, released last, never twice in a row.
+- Status flipped to `done` on 2026-12-20 with the rest of the spec (the closing commit predated the flip).

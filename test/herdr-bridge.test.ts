@@ -4,7 +4,11 @@ import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
 import type { ChildProcess } from "node:child_process";
 import test from "node:test";
+import { sshDataBytes } from "../plugin/server/agent-binary.mjs";
 import { createSshBridge } from "../plugin/server/ssh.mjs";
+
+/** The bytes of a `ssh.data` the bridge sent (raw now — gate-data-plane #06). */
+const bytesOf = (p: Record<string, unknown>): Buffer => sshDataBytes(p) ?? Buffer.alloc(0);
 
 const bin = "/opt/herdr/bin/herdr";
 const HEAD = "printf '\n%s\n' 'herdr-remote-output-ready:1'\n";
@@ -48,7 +52,7 @@ test("Windows bootstrap advertises the configured executable, never runs uploade
   const discover = readFileSync(new URL("./fixtures/herdr-win-discovery.ps.txt", import.meta.url), "utf8").trimEnd();
   const stream = `$process = Start-Process -FilePath '${winBin}' -ArgumentList remote-client-bridge -NoNewWindow -PassThru -ErrorAction Stop; $null = $process.Handle; $process.WaitForExit(); exit $process.ExitCode`;
   open("controller", encode(discover));
-  const discoveryReply = Buffer.from(String(messages.find((p) => p.op === "ssh.data")?.b64), "base64").toString();
+  const discoveryReply = bytesOf(messages.find((p) => p.op === "ssh.data")!).toString();
   assert.ok(discoveryReply.includes("herdr-remote-path:1:" + Buffer.from(winBin).toString("base64")));
   for (const [device, command] of [["viewer", encode(stream)], ["controller", encode(stream + "; exit 0")], ["controller", encode(stream.replace(winBin, "C:/other/herdr.exe"))], ["controller", "hc connect"]]) {
     open(device, command);
@@ -65,7 +69,7 @@ test("Mobile TUI act sends an idle response immediately and coalesces the follow
   const proc = Object.assign(new EventEmitter(), { stdout: new PassThrough(), stderr: new PassThrough(), stdin: new PassThrough() });
   const chunks: string[] = [];
   const bridge = createSshBridge({
-    send: (_, p) => { if (p.op === "ssh.data") chunks.push(Buffer.from(String(p.b64), "base64").toString()); },
+    send: (_, p) => { if (p.op === "ssh.data") chunks.push(bytesOf(p as Record<string, unknown>).toString()); },
     scopeOf: () => "act", tuiOnly: true,
     mobileTuiAdapter: { device: "d_phone", scope: "act", script: "/mobile-tui-core.mjs" },
     spawnImpl: () => proc as unknown as ChildProcess,
@@ -194,12 +198,12 @@ test("TUI probe waits for SSH EOF, buffers fragments, refuses non-template scrip
       send("ssh.eof");
     }
     probe([HEAD, "uname -s\n", "uname -m\n"]);
-    assert.match(Buffer.from(String(messages[1].b64), "base64").toString(), /^\nherdr-remote-output-ready:1\n(?:Linux|Darwin)\n/);
+    assert.match(bytesOf(messages[1]).toString(), /^\nherdr-remote-output-ready:1\n(?:Linux|Darwin)\n/);
     assert.equal(messages.at(-1)?.code, 0);
     function assertProbeDenied() {
       assert.equal(messages.at(-1)?.code, 111);
       assert.equal(messages[1].stderr, true);
-      assert.match(Buffer.from(String(messages[1].b64), "base64").toString(), /unsupported Herdr probe/);
+      assert.match(bytesOf(messages[1]).toString(), /unsupported Herdr probe/);
     }
     probe([HEAD, "uname -s\nuname -m\n", "echo extra\n"]);
     assertProbeDenied();
@@ -207,7 +211,7 @@ test("TUI probe waits for SSH EOF, buffers fragments, refuses non-template scrip
       const fixture = readFileSync(new URL("./fixtures/herdr-discovery.sh.txt", import.meta.url), "utf8");
       const candidate = fixture.replace("version=0.9.5", "version=0.9.6-preview.2026.11.19");
       probe([HEAD, candidate]);
-      assert.equal(Buffer.from(String(messages[1].b64), "base64").toString(), `\nherdr-remote-output-ready:1\n${bin}\n`);
+      assert.equal(bytesOf(messages[1]).toString(), `\nherdr-remote-output-ready:1\n${bin}\n`);
       assert.equal(messages.at(-1)?.code, 0);
       probe([(HEAD + candidate).replaceAll("\n", "\r\n")]);
       assert.equal(messages.at(-1)?.code, 0);

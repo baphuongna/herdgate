@@ -29,7 +29,17 @@ import { Duplex } from "node:stream";
 import { WebSocket, WebSocketServer } from "ws";
 import {
   decode,
+  checkFrame,
+  agentBinaryEnabled,
+  binaryFrameHeader,
+  decodeAgentBinary,
+  encodeAgentBinary,
+  sshDataBytes,
+  streamCharge,
+  decodeBridgeBinary,
   encode,
+  encodeBridgeBinary,
+  HELD_MAX_BYTES,
   HELLO_TIMEOUT_MS,
   isScope,
   isSshFrame,
@@ -39,6 +49,8 @@ import {
   RATE_MSG_PER_S,
   type SshStreamLimits,
   SSH_STREAM_LIMITS,
+  SEND_PAUSE_BYTES,
+  stallMsFromEnv,
   type DeviceView,
   type Envelope,
   type Scope,
@@ -122,6 +134,14 @@ export interface CloudConfig {
   heartbeatMs?: number;
   /** How long a websocket may stay silent before its hello is due. Default HELLO_TIMEOUT_MS. */
   helloTimeoutMs?: number;
+  /** How long a sink may make no progress while the gate holds bytes for it before it is closed
+   *  1013 `stalled`. Default `HERDGATE_STALL_MS`, else STALL_MS (gate-data-plane #04). */
+  stallMs?: number;
+  /** Test seams for the held-sink marks (gate-data-plane #04): the buffer a socket may have waiting
+   *  before the gate holds its sends (default SEND_PAUSE_BYTES), and the most one socket's held sends
+   *  may add up to before it is closed `stalled` (default HELD_MAX_BYTES). */
+  sendPauseBytes?: number;
+  heldMaxBytes?: number;
   /** Device sign-in keys (G2, keys.ts): `false` is the emergency off switch — a hello by key is a
    *  bad hello, `key.*` answers `unsupported`, `/v1/auth/challenge` is 404 — while passwords and
    *  tokens carry on exactly as before. Default on. */
@@ -150,6 +170,8 @@ export interface CloudConfig {
 interface AgentConn {
   ws: WebSocket;
   room: RoomRecord;
+  /** Both hellos said `binary: true`: `ssh.data` rides binary frames in both directions (gate-data-plane #06). */
+  binary: boolean;
 }
 interface DeviceConn {
   ws: WebSocket;
@@ -244,6 +266,8 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
     ` code=${code} reason="${String(reason).replace(/[^\x20-\x7e]/g, "?").slice(0, 64)}" after=${Math.max(0, Math.round((Date.now() - since) / 1000))}s`;
   const codes = new AgentCodes(Date.now, cfg.publicUrl ?? null, cfg.maxPendingCodes ?? 256);
   let sshd: SshHandle | null = null;
+  /** Every `/v1/ssh/ws` tunnel: its WebSocket and the virtual socket the sshd was given (held sinks pause them). */
+  const sshTunnelSockets = new Map<WebSocket, VirtualSshSocket>();
 
   const agentByRoom = new Map<string, AgentConn>(); // roomId → conn
   const deviceConns = new Set<DeviceConn>();
@@ -364,8 +388,9 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
       this.emit("tobytes", chunk);
       cb(null);
     }
+    /** The sshd wants more bytes: the tunnel's handler resumes the WebSocket (gate-data-plane #04). */
     _read(): void {
-      /* pushed from the bridge leg */
+      this.emit("want");
     }
   }
 
@@ -522,11 +547,101 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
   const MINTS_MAX = 4_096;
   const pruneMints = (): void => pruneBudget(mints, MINTS_MAX, MINT_WINDOW_MS);
 
+  // ---- held sinks (gate-data-plane #04) ----
+  // A socket whose buffer would pass SEND_PAUSE_BYTES gets no terminate. What it is owed waits here,
+  // in order; the sources feeding an agent socket are paused while it is held and resumed when its
+  // buffer is under SEND_RESUME_BYTES. A sink that makes no progress for `stallMs` — or one whose
+  // held sends pass HELD_MAX_BYTES — is closed 1013 `stalled`: that socket, never the publisher's
+  // because a phone stalled, and never a phone because the publisher did. Before this the gate
+  // terminated on the mark, and a 1 MiB mark sat under the SSH window it was holding for the device.
+  const stallMs = cfg.stallMs ?? stallMsFromEnv();
+  const pauseBytes = cfg.sendPauseBytes ?? SEND_PAUSE_BYTES;
+  const resumeBytes = Math.max(1, Math.floor(pauseBytes / 4));
+  const heldMaxBytes = cfg.heldMaxBytes ?? HELD_MAX_BYTES;
+  interface Held {
+    items: (string | Buffer)[];
+    bytes: number;
+    lastAmount: number;
+    silentSince: number;
+    timer: NodeJS.Timeout | null;
+    /** Sockets this hold paused (device and tunnel sockets of the room); resumed on release. */
+    paused: WebSocket[];
+  }
+  const held = new Map<WebSocket, Held>();
+  const sizeOf = (text: string | Buffer): number => (typeof text === "string" ? Buffer.byteLength(text) : text.length);
+  const sendNow = (ws: WebSocket, text: string | Buffer): void => {
+    try { ws.send(text); } catch { ws.terminate(); }
+  };
+  /** The device and tunnel sockets of an agent socket's room — what feeds it. */
+  const sourcesOfAgent = (ws: WebSocket): WebSocket[] => {
+    let roomId: string | null = null;
+    for (const c of agentByRoom.values()) if (c.ws === ws) roomId = c.room.id;
+    if (!roomId) return [];
+    const out: WebSocket[] = [];
+    for (const c of deviceConns) if (c.device?.roomId === roomId && c.ws.readyState === WebSocket.OPEN) out.push(c.ws);
+    for (const [tws, tsock] of sshTunnelSockets) {
+      const deviceId = sshd?.deviceOf(tsock);
+      if (deviceId && state.deviceById(deviceId)?.roomId === roomId && tws.readyState === WebSocket.OPEN) out.push(tws);
+    }
+    return out;
+  };
+  const releaseHeld = (ws: WebSocket, why: string): void => {
+    const h = held.get(ws);
+    if (!h) return;
+    held.delete(ws);
+    if (h.timer) clearTimeout(h.timer);
+    for (const p of h.paused) if (p.readyState === WebSocket.OPEN) p.resume();
+    if (h.items.length) log(`gate: a held socket released with ${h.items.length} send(s) undelivered (${why})`);
+  };
+  const closeStalled = (ws: WebSocket, why: string): void => {
+    log(`gate: socket closed 1013 stalled — ${why}`);
+    releaseHeld(ws, why);
+    if (ws.readyState === WebSocket.OPEN) ws.close(1013, "stalled");
+    else if (ws.readyState !== WebSocket.CLOSED) ws.terminate();
+  };
+  const flushHeld = (ws: WebSocket): void => {
+    const h = held.get(ws);
+    if (!h) return;
+    h.timer = null;
+    if (ws.readyState !== WebSocket.OPEN) return releaseHeld(ws, "socket closed");
+    // One frame bigger than the mark goes out alone rather than never (the mark is a buffer
+    // budget, not a frame cap — `maxPayload` is the cap).
+    while (h.items.length && (ws.bufferedAmount === 0 || ws.bufferedAmount + sizeOf(h.items[0]) <= pauseBytes)) {
+      const text = h.items.shift()!;
+      h.bytes -= sizeOf(text);
+      sendNow(ws, text);
+    }
+    if (ws.bufferedAmount <= resumeBytes) {
+      for (const p of h.paused) if (p.readyState === WebSocket.OPEN) p.resume();
+      h.paused = [];
+      if (!h.items.length) return releaseHeld(ws, "drained");
+    }
+    const now = Date.now();
+    if (ws.bufferedAmount < h.lastAmount - 1024) {
+      h.lastAmount = ws.bufferedAmount;
+      h.silentSince = now;
+    } else if (now - h.silentSince >= stallMs) {
+      return closeStalled(ws, `no progress for ${Math.round((now - h.silentSince) / 1000)} s (buffered ${(ws.bufferedAmount / 1048576).toFixed(1)} MiB, ${h.items.length} held)`);
+    }
+    h.timer = setTimeout(() => flushHeld(ws), 100);
+    h.timer.unref?.();
+  };
   const sendText = (ws: WebSocket, text: string | Buffer): void => {
     if (ws.readyState !== WebSocket.OPEN) return;
-    const size = typeof text === "string" ? Buffer.byteLength(text) : text.length;
-    if (ws.bufferedAmount + size > 1024 * 1024) return ws.terminate();
-    try { ws.send(text); } catch { ws.terminate(); }
+    const size = sizeOf(text);
+    if (!held.has(ws) && (ws.bufferedAmount === 0 || ws.bufferedAmount + size <= pauseBytes)) return sendNow(ws, text);
+    let h = held.get(ws);
+    if (!h) {
+      h = { items: [], bytes: 0, lastAmount: ws.bufferedAmount, silentSince: Date.now(), timer: null, paused: sourcesOfAgent(ws) };
+      for (const p of h.paused) p.pause();
+      held.set(ws, h);
+      ws.once("close", () => releaseHeld(ws, "socket closed"));
+      log(`gate: a socket is held — buffer over ${pauseBytes} B; ${h.paused.length} source(s) paused`);
+    }
+    h.items.push(text);
+    h.bytes += size;
+    if (h.bytes > heldMaxBytes) return closeStalled(ws, `held sends passed ${(heldMaxBytes / 1048576).toFixed(0)} MiB`);
+    if (!h.timer) flushHeld(ws);
   };
   const send = (ws: WebSocket, msg: Record<string, unknown>): void => sendText(ws, encode(msg));
   const fail = (ws: WebSocket, code: string, message: string): void => send(ws, { t: "error", code, message });
@@ -753,15 +868,32 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
       // A closing socket still drains what the peer already sent; the rest of a burst that got
       // it closed is not a second offence (one flood, one verdict, one line).
       if (ws.readyState !== WebSocket.OPEN) return;
-      if (isBinary) return ws.close(1003, "text only");
       // Size is enforced by `maxPayload` on the server; decode still guards shape. The budget is
       // chosen per message (a stream frame is not a reply), so the envelope is read first: a bad
       // one closes the socket on the spot, and an over-budget one costs one parse.
-      const text = String(data);
-      const m = decode(text);
-      if (!m) return fail(ws, "bad-message", "not a v1 envelope");
+      let m: Envelope;
+      let charge: number;
+      if (isBinary) {
+        // gate-data-plane #06: a binary frame is a negotiated `ssh.data` and nothing else — before
+        // the negotiation it is a protocol error (1003), a malformed one closes 1002.
+        if (!conn?.binary) return ws.close(1003, "binary not negotiated");
+        const bin = decodeAgentBinary(data as Buffer);
+        if (!bin || bin.header.payload.op !== "ssh.data") return ws.close(1002, "bad binary frame");
+        m = { ...bin.header, payload: { ...bin.header.payload, bytes: bin.bytes } };
+        charge = streamCharge(0, bin.bytes.length);
+      } else {
+        const text = String(data);
+        const parsed = decode(text);
+        if (!parsed) return fail(ws, "bad-message", "not a v1 envelope");
+        m = parsed;
+        charge = Buffer.byteLength(text);
+      }
+      // Authenticated sockets: the shape of every frame is the table's call (gate-data-plane #07). A hello
+      // that is not shaped as one is the refusal the hello branch has always given (a strike, 4001).
       if (conn) {
-        const over = isSshFrame(m) ? !(takeStream() && takeStreamBytes(Buffer.byteLength(text))) : !take();
+        const badShape = checkFrame(m, "agent");
+        if (badShape) return fail(ws, "bad-message", badShape);
+        const over = isSshFrame(m) ? !(takeStream() && takeStreamBytes(charge)) : !take();
         if (over) {
           refuse("agent", ip, "rate", "rate");
           return ws.close(1008, "rate");
@@ -769,12 +901,12 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
       }
 
       if (!conn) {
-        if (m.t !== "hello" || typeof m.roomToken !== "string") {
+        if (m.t !== "hello" || checkFrame(m, "agent")) {
           strike(ip);
           refuse("agent", ip, "bad hello", "hello");
           return ws.close(4001, "bad hello");
         }
-        const room = state.roomByTokenHash(sha256Hex(m.roomToken));
+        const room = state.roomByTokenHash(sha256Hex(m.roomToken as string));
         if (!room) {
           strike(ip);
           refuse("agent", ip, "unknown room token", "hello");
@@ -788,7 +920,8 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
           send(old.ws, { t: "error", code: "superseded", message: "another connection took this room" });
           old.ws.close(4000, "superseded");
         }
-        conn = { ws, room };
+        // The binary path is taken only when the host asked and neither side was forced off (#06).
+        conn = { ws, room, binary: (m as { binary?: unknown }).binary === true && agentBinaryEnabled() };
         openedAt = Date.now();
         agentByRoom.set(room.id, conn);
         // Host info: absent key → honest absence (clear stale); present but
@@ -800,7 +933,7 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
           if (parsed) state.setRoomHostInfo(room.id, parsed);
         }
         log(`agent ${room.id} (${room.name}) connected`);
-        send(ws, { t: "hello", roomId: room.id, roomName: room.name, devices: deviceViews(room.id), resumed: false, limits: { ssh: streamLimits } });
+        send(ws, { t: "hello", roomId: room.id, roomName: room.name, devices: deviceViews(room.id), resumed: false, limits: { ssh: streamLimits }, ...(conn.binary ? { binary: true } : {}) });
         pushPresence(room, true);
         return;
       }
@@ -809,10 +942,10 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
       if (agentByRoom.get(room.id)?.ws !== ws) return;
       switch (m.t) {
         case "frame": {
-          const device = typeof m.device === "string" ? m.device : null;
-          if (!device) return fail(ws, "bad-message", "frame.device");
-          const payload = m.payload;
-          const isSsh = typeof payload === "object" && payload !== null && typeof (payload as { op?: unknown }).op === "string" && String((payload as { op: string }).op).startsWith("ssh.");
+          // The table (checkFrame above) has typed `device` and `payload`; what is left here is dispatch.
+          const device = m.device as string;
+          const payload = m.payload as { op?: unknown };
+          const isSsh = typeof payload.op === "string" && payload.op.startsWith("ssh.");
           // Host→device ssh.* frames also feed the sshd, which writes them into the
           // phone's SSH channel; the payload stays opaque to this layer either way.
           if (isSsh) {
@@ -834,8 +967,8 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
           return;
         }
         case "pair.response": {
-          const requestId = typeof m.requestId === "string" ? m.requestId : null;
-          const pair = requestId ? pendingPairs.get(requestId) : null;
+          const requestId = m.requestId as string;
+          const pair = pendingPairs.get(requestId);
           if (!pair || pair.host !== ws) return fail(ws, "bad-message", "unknown requestId");
           pair.finish(m.ok === true);
           return;
@@ -846,8 +979,7 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
           // `note` upgrades the ping to an encrypted payload (settle / died / needs-you)
           // when the subscription carries its RFC 8291 keys.
           if (!cfg.push) return fail(ws, "no-push", "push is not configured");
-          const deviceId = typeof m.device === "string" ? m.device : null;
-          if (!deviceId) return fail(ws, "bad-message", "wake.device");
+          const deviceId = m.device as string;
           const rec = state.deviceById(deviceId);
           if (!rec || rec.roomId !== room.id) return fail(ws, "no-such-device", "not one of this room's devices");
           const rawNote = m.note;
@@ -892,6 +1024,8 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
     let done = false;
     let openedAt = 0;
     const sessions = new Map<string, VirtualSshSocket>();
+    /** Set by the hello: both sides said `binary: true` (gate-data-plane #05). */
+    let binary = false;
     const take = bucket(600, 1200); // SSH chunks: higher ceiling than interactive legs
     const helloTimer = setTimeout(() => {
       if (!done) {
@@ -905,16 +1039,32 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
       // A closing socket still drains what the peer already sent; the rest of a burst that got
       // it closed is not a second offence (one flood, one verdict, one line).
       if (ws.readyState !== WebSocket.OPEN) return;
-      if (isBinary) return ws.close(1003, "text only");
+      // gate-data-plane #05: on a socket whose two hellos said `binary: true`, `bridge.data` rides a
+      // binary frame ([n][sid][payload]); anything else on the socket is still a text envelope.
+      if (isBinary) {
+        if (!binary) return ws.close(1003, "text only");
+        const frame = decodeBridgeBinary(data as Buffer);
+        if (!frame) return ws.close(1002, "bad-frame");
+        if (!take()) {
+          refuse("bridge", ip, "rate", "rate");
+          return ws.close(1008, "rate");
+        }
+        sessions.get(frame.sid)?.push(frame.payload);
+        return;
+      }
       const m = decode(String(data));
       if (!m) return fail(ws, "bad-message", "not a v1 envelope");
+      if (conn) {
+        const badShape = checkFrame(m, "bridge");
+        if (badShape) return fail(ws, "bad-message", badShape);
+      }
       if (conn && !take()) {
         refuse("bridge", ip, "rate", "rate");
         return ws.close(1008, "rate");
       }
 
       if (!conn) {
-        if (m.t !== "hello" || typeof m.bridgeToken !== "string") {
+        if (m.t !== "hello" || checkFrame(m, "bridge")) {
           strike(ip);
           refuse("bridge", ip, "bad hello", "hello");
           return ws.close(4001, "bad hello");
@@ -939,19 +1089,24 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
         conn = { ws, account, advertise };
         openedAt = Date.now();
         bridges.add(conn);
-        log(`bridge (${account.name}) connected${advertise ? ` — phones dial ${advertise.host}:${advertise.port}` : ""}`);
-        send(ws, { t: "hello", ok: true });
+        binary = m.binary === true;
+        log(`bridge (${account.name}) connected${advertise ? ` — phones dial ${advertise.host}:${advertise.port}` : ""}${binary ? " — binary frames" : ""}`);
+        send(ws, { t: "hello", ok: true, ...(binary ? { binary: true } : {}) });
         return;
       }
 
       switch (m.t) {
         case "bridge.open": {
-          const sid = typeof m.sid === "string" ? m.sid : "";
-          if (!sid || sessions.has(sid)) return fail(ws, "bad-message", "bridge.open.sid");
+          const sid = m.sid as string;
+          if (sessions.has(sid)) return fail(ws, "bad-message", "bridge.open.sid");
           if (!sshd) return fail(ws, "no-ssh", "ssh leg disabled");
           const sock = new VirtualSshSocket("bridge");
           sessions.set(sid, sock);
-          sock.on("tobytes", (chunk: Buffer) => send(ws, { t: "bridge.data", sid, b64: chunk.toString("base64") }));
+          sock.on("tobytes", (chunk: Buffer) => {
+            const frame = binary ? encodeBridgeBinary(sid, chunk) : null;
+            if (frame) sendText(ws, frame);
+            else send(ws, { t: "bridge.data", sid, b64: chunk.toString("base64") });
+          });
           sock.on("close", () => {
             sessions.delete(sid);
             send(ws, { t: "bridge.close", sid });
@@ -960,14 +1115,14 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
           return;
         }
         case "bridge.data": {
-          const sid = typeof m.sid === "string" ? m.sid : "";
+          const sid = m.sid as string;
           const sock = sessions.get(sid);
-          if (!sock || typeof m.b64 !== "string") return fail(ws, "bad-message", "bridge.data");
-          sock.push(Buffer.from(m.b64, "base64"));
+          if (!sock) return fail(ws, "bad-message", "bridge.data");
+          sock.push(Buffer.from(m.b64 as string, "base64"));
           return;
         }
         case "bridge.close": {
-          const sid = typeof m.sid === "string" ? m.sid : "";
+          const sid = m.sid as string;
           const sock = sessions.get(sid);
           if (sock) {
             sock.push(null); // EOF into the sshd
@@ -1015,18 +1170,23 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
     sshTunnels.set(key, n + 1);
     keepAlive(ws);
     const sock = new VirtualSshSocket(key);
+    sshTunnelSockets.set(ws, sock);
     let closed = false;
     const bye = (): void => {
       if (closed) return;
       closed = true;
+      sshTunnelSockets.delete(ws);
       const left = (sshTunnels.get(key) ?? 1) - 1;
       if (left > 0) sshTunnels.set(key, left);
       else sshTunnels.delete(key);
     };
+    // The device's bytes in: when the sshd has more than it has read (its window, its parse), the
+    // WebSocket is paused until the sshd asks for more — not terminated, as before #04.
     ws.on("message", (data, isBinary) => {
       if (!isBinary) return ws.close(1003, "binary only");
-      if (!sock.push(Buffer.from(data as Buffer))) ws.terminate();
+      if (!sock.push(Buffer.from(data as Buffer))) ws.pause();
     });
+    sock.on("want", () => { if (ws.readyState === WebSocket.OPEN) ws.resume(); });
     ws.on("close", () => {
       bye();
       sock.push(null); // EOF: the sshd hangs up cleanly
@@ -1257,6 +1417,9 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
         return admit(account!, device, { secret: viaDeviceSecret, key: null }, m.resume);
       }
 
+      // Authenticated sockets: the shape of every frame is the table's call (gate-data-plane #07).
+      const badShape = checkFrame(m, "device");
+      if (badShape) return fail(ws, "bad-message", badShape);
       switch (m.t) {
         case "frame": {
           const device = conn.device;
@@ -1271,10 +1434,10 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
         case "pair.begin": {
           // Pairing is the owner's. A device is a device however it got in — secret or key (G2).
           if (conn.viaDeviceSecret || conn.viaKey) return fail(ws, "owner-only", "pairing uses the account token");
-          const roomId = typeof m.roomId === "string" ? m.roomId : null;
-          const name = typeof m.name === "string" ? m.name.trim().slice(0, 64) : "";
-          const scope = m.scope;
-          const room = roomId ? state.rooms.find((r) => r.id === roomId) : null;
+          const roomId = m.roomId as string;
+          const name = String(m.name ?? "").trim().slice(0, 64);
+          const scope = m.scope as string;
+          const room = state.rooms.find((r) => r.id === roomId) ?? null;
           if (!room || room.accountId !== conn.account.id) return fail(ws, "no-such-room", "roomId is not one of yours");
           if (!name) return fail(ws, "bad-message", "pair.begin.name");
           if (!isScope(scope)) return fail(ws, "bad-message", "pair.begin.scope");
@@ -1286,8 +1449,8 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
           const device = pairedDevice(conn);
           if (!device) return;
           if (!keyPathsOn()) return fail(ws, "unsupported", "device keys are off on this gate");
-          const kid = typeof m.kid === "string" && KID.test(m.kid) ? m.kid : "";
-          if (!kid) return fail(ws, "bad-key", "key.challenge.kid");
+          const kid = m.kid as string;
+          if (!KID.test(kid)) return fail(ws, "bad-key", "key.challenge.kid"); // the id's syntax, beyond the table's length
           const c = challenges.issue(device.id, kid, "ws", ip);
           if (!c) return fail(ws, "busy", "too many challenges pending");
           asked.push(c.id);
@@ -1337,7 +1500,7 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
           if (!device) return;
           if (!keyPathsOn()) return fail(ws, "unsupported", "device keys are off on this gate");
           if (conn.addedKey) return fail(ws, "rotate-on-a-new-connection", "this connection added a key; reconnect before removing one or dropping the secret");
-          const kid = typeof m.kid === "string" ? m.kid : "";
+          const kid = m.kid as string;
           if (!state.deviceSignKey(device.id, kid)) return fail(ws, "no-such-key", "the device holds no such key");
           if (!device.secretHash && (device.signKeys?.length ?? 0) <= 1) return fail(ws, "last-credential", "the device would have no way in; revoke it instead");
           if (!state.removeDeviceSignKey(device.id, kid)) return fail(ws, "not-paired", "the device is gone");
@@ -1553,7 +1716,7 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
    *  to the browser alone — a phone reads it off the browser's screen and types it. */
   const propose = (p: ProposerConn, m: Envelope): void => {
     if (p.offer) return fail(p.ws, "bad-message", "one proposal per connection");
-    const roomId = typeof m.roomId === "string" ? m.roomId : null;
+    const roomId = m.roomId as string;
     // The name ends up in a log line (law 7): the strict cleaner, not a bare trim.
     const name = cleanName(m.name) ?? "";
     const scope = m.scope;
@@ -1630,21 +1793,22 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
   const approveOffer = (conn: DeviceConn, m: Envelope): void => {
     const device = pairedDevice(conn);
     if (!device) return;
-    if (typeof m.offerId !== "string" || typeof m.code !== "string" || typeof m.kid !== "string") return fail(conn.ws, "bad-message", "pair.approve needs offerId, code, kid, sig");
+    const offerId = m.offerId as string;
+    const kid = m.kid as string;
     const refused = (reason: string): void => {
-      log(`device ${device.id} refused offer ${idForLog(m.offerId)} (${reason})`);
-      send(conn.ws, { t: "pair.refused", offerId: m.offerId, reason });
+      log(`device ${device.id} refused offer ${idForLog(offerId)} (${reason})`);
+      send(conn.ws, { t: "pair.refused", offerId, reason });
     };
-    const offer = pairOffers.get(m.offerId) ?? null;
+    const offer = pairOffers.get(offerId) ?? null;
     if (!offer || offer.approved) return refused("no such offer");
     if (device.roomId !== offer.room.id || device.scope !== "act") return refused("act scope required");
-    const key = state.deviceSignKey(device.id, m.kid);
+    const key = state.deviceSignKey(device.id, kid);
     if (!key) return refused("key not registered");
-    const code = m.code.toUpperCase().replace(/-/g, "");
+    const code = (m.code as string).toUpperCase().replace(/-/g, "");
     if (code !== offer.code) return refused("code mismatch");
     const ip = conn.ip;
     const ws = conn.ws;
-    void verifyProof(key.pub, ["pair.approve", device.id, m.kid, offer.id, code, offer.room.id, offer.scope, offer.name, `EC.P-256.${offer.pub.x}.${offer.pub.y}`], m.sig).then((ok) => {
+    void verifyProof(key.pub, ["pair.approve", device.id, kid, offer.id, code, offer.room.id, offer.scope, offer.name, `EC.P-256.${offer.pub.x}.${offer.pub.y}`], m.sig as string).then((ok) => {
       if (!ok) {
         strike(ip);
         refuse("device", ip, "bad proof", "hello");
@@ -1676,8 +1840,7 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
   const denyOffer = (conn: DeviceConn, m: Envelope): void => {
     const device = pairedDevice(conn);
     if (!device) return;
-    if (typeof m.offerId !== "string") return fail(conn.ws, "bad-message", "pair.deny.offerId");
-    const offer = pairOffers.get(m.offerId) ?? null;
+    const offer = pairOffers.get(m.offerId as string) ?? null;
     if (!offer || offer.approved) return send(conn.ws, { t: "pair.refused", offerId: m.offerId, reason: "no such offer" });
     if (device.roomId !== offer.room.id || device.scope !== "act") return send(conn.ws, { t: "pair.refused", offerId: m.offerId, reason: "act scope required" });
     endOffer(offer);
@@ -2169,7 +2332,7 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
       // The cloud resolves only once the leg is up or has failed, so callers see the truth.
       const sshPromise: Promise<SshHandle | null> = cfg.ssh
         ? startSshd({
-            config: cfg.ssh,
+            config: { ...cfg.ssh, stallMs: cfg.ssh.stallMs ?? stallMs },
             state,
             log,
             sendAsDevice: (deviceId, payload) => {
@@ -2177,6 +2340,20 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
               if (!dev) return false;
               const agent = agentByRoom.get(dev.roomId);
               if (!agent) return false;
+              // #06: on a binary socket an `ssh.data` goes as `[len][header][bytes]` — the sshd hands the
+              // raw Buffer (`bytes`), the base64 is never made. A text socket takes the same frame as
+              // `b64` (the bytes are decoded once, here).
+              if (payload.op === "ssh.data") {
+                const bytes = sshDataBytes(payload);
+                if (bytes && agent.binary) {
+                  const frame = encodeAgentBinary(binaryFrameHeader(deviceId, payload), bytes);
+                  if (frame) {
+                    sendText(agent.ws, frame);
+                    return true;
+                  }
+                }
+                if (bytes) payload = { ...payload, bytes: undefined, b64: bytes.toString("base64") };
+              }
               send(agent.ws, { t: "frame", device: deviceId, payload });
               return true;
             },

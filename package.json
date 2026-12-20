@@ -13,6 +13,7 @@
     "edge": "node src/dev/main.ts",
     "test": "node --test test/*.test.ts",
     "check": "tsc -p tsconfig.json",
+    "bench:gate": "node test/tools/gate-data-bench.mjs all",
     "build:cloud": "tsc -p tsconfig.cloud.json",
     "build:view": "node scripts/build-view.mjs",
 "build:release": "bash scripts/build-release.sh",

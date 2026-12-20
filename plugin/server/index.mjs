@@ -15,8 +15,10 @@ import { fileURLToPath } from "node:url";
 import { dirs, readConfig, writeConfig, readState, writeState, herdrSnapshot, summarize, herdrPanes, herdrRead, runHerdr as run, pkgVersion, nextPublishDelay, withTimeout, herdrChildEnv } from "./common.mjs";
 import { gitRead, diffRepoDir } from "./git-safe.mjs";
 import { createSshBridge } from "./ssh.mjs";
+import { agentBinaryEnabled, binaryFrameHeader, decodeAgentBinary, encodeAgentBinary, sshDataBytes } from "./agent-binary.mjs";
 import { findBody, findReceipt, journalBase as receiptJournalBase, publicReceipt, watchReceipts } from "./pi-receipts.mjs";
 import { listAttachments, saveAttachment } from "./attachments.mjs";
+import { createAttachmentQuota, createUploads, UPLOAD_BLOCK_BYTES } from "./uploads.mjs";
 import { searchReceipts, sessionRoots as piSessionRoots, findSessionFile } from "./pi-receipt-search.mjs";
 import { usageRollup } from "./pi-usage.mjs";
 import { readAllSpawns } from "./pi-wake.mjs";
@@ -36,6 +38,18 @@ const SELF = fileURLToPath(import.meta.url);
 const MAX_DIFF_BYTES = 128 * 1024;
 const MAX_PANES = 200; // pane-carrying replies (term.list, fleet.detail) — a tab storm must not push the reply past the gate's 256KiB frame cap
 const MAX_ATTACHMENTS = 200; // attachment.list reply cap — attachments accumulate monthly; the newest 200 are a screen's worth
+/** Uploading a file is a write on the agent machine: a `read` device may not (gate-data-plane #08 — M-2; the
+ *  owner's proposed answer, one switch). Listing stays a read. */
+const ATTACHMENTS_NEED_ACT = true;
+/** Uploads in progress (gate-data-plane #03), made on the first attachment op that needs the state dir. */
+let uploads = null;
+let quota = null; // gate-data-plane #08: files and bytes one device stored this hour (createAttachmentQuota)
+/** Longest `dataBase64` of one attachment.chunk — a 64 KiB block is ~87 KB of base64 (PAYLOAD_SHAPES, #07). */
+const ATTACHMENT_BLOCK_B64_MAX = 96 * 1024;
+const UPLOAD_ERRORS = {
+  bad_id: "invalid upload id (1–64 of A–Z a–z 0–9 _ -)", bad_name: "invalid name", empty: "size must be a positive integer",
+  too_large: "the file is over 4 MiB", too_many: "too many uploads at once — wait for one to finish", in_progress: "an upload with that id is already in progress",
+};
 const MAX_FILE_ENTRIES = 5000; // file.tree cap — the fuzzy finder ranks within this
 const MAX_FILE_BYTES = 128 * 1024; // file.read cap — same class as diffs, and well under the gate's 256KiB frame limit
 const MAX_REVIEW_FILES = 5000; // review.files entries cap (one screen's worth of scrolling)
@@ -406,6 +420,18 @@ async function publisherLoop() {
   let backoff = 1_000;
   let lastSig = "";
   let devices = [];
+  // gate-data-plane #08 — attachments need the act scope (ATTACHMENTS_NEED_ACT, above) and answer a
+  // per-device quota; both live here, where the device list and the log are.
+/** An attachment op from a device that may write one: `act` when ATTACHMENTS_NEED_ACT, any device otherwise. */
+const attachmentMayWrite = (device) => !ATTACHMENTS_NEED_ACT || devices.find((d) => d.id === device)?.scope === "act";
+/** The refusal for a file over the quota, logged; null when it may be stored. */
+const attachmentQuotaWhy = (device, size) => {
+  quota ??= createAttachmentQuota({});
+  if (quota.allows(device, size)) return null;
+  const u = quota.used(device);
+  log(`attachment: ${device} upload refused: quota reached (${u.files} files, ${u.bytes} B since ${new Date(u.since).toISOString()})`);
+  return "upload quota reached, try later";
+};
   let timer = null;
   // Push cadence and view-request freshness. The 30s default is gentle on a
   // battery-powered host; a plugged-in one sets HERDGATE_PUBLISH_MS=5000 so a
@@ -465,6 +491,22 @@ async function publisherLoop() {
   };
 
   let wsRef = null;
+  /** True once the current socket's hello (the gate's) said `binary: true` — `ssh.data` frames go out as binary (gate-data-plane #06). */
+  let agentBinary = false;
+  /** A `frame` to a device: an `ssh.data` binary on a negotiated socket, the text envelope otherwise. */
+  const sendFrame = (socket, device, payload) => {
+    if (socket?.readyState !== 1) return;
+    if (agentBinary && payload && typeof payload === "object" && payload.op === "ssh.data") {
+      const bytes = sshDataBytes(payload);
+      const frame = bytes ? encodeAgentBinary(binaryFrameHeader(device, payload), bytes) : null;
+      if (frame) return socket.send(frame);
+    }
+    // Text: raw bytes (the bridge's shape now) are base64 here — the wire is the same as before #06.
+    const wire = payload && typeof payload === "object" && Buffer.isBuffer(payload.bytes)
+      ? { ...payload, bytes: undefined, b64: payload.bytes.toString("base64") }
+      : payload;
+    socket.send(JSON.stringify({ v: 1, t: "frame", device, payload: wire }));
+  };
 
   // ---- E2E payloads: the host speaks Noise_XX to every paired device ----
   // Handshake + transport live inside frame.payload; the cloud routes them blind.
@@ -554,7 +596,7 @@ async function publisherLoop() {
     } : null,
     send: (device, payload) => {
       // sshd is the SSH endpoint; a concurrent PWA session must not seal these frames.
-      if (wsRef?.readyState === 1) wsRef.send(JSON.stringify({ v: 1, t: "frame", device, payload }));
+      sendFrame(wsRef, device, payload);
     },
     scopeOf: (device) => devices.find((d) => d.id === device)?.scope ?? null,
     log,
@@ -687,32 +729,46 @@ async function publisherLoop() {
 
   const connect = () => {
     const ws = openSocket();
+    // gate-data-plane #06: a binary message arrives as its bytes (Node's default is a Blob).
+    ws.binaryType = "arraybuffer";
     wsRef = ws;
     let helloed = false;
+    agentBinary = false; // true once this socket's hello said so
     // Any frame from the cloud is proof of life; the keepalive below reads it.
     let lastInbound = Date.now();
     ws.onopen = () => {
       // Advertise honestly: `act` only when the owner's switch allows it.
       let allowAct = false;
       try { allowAct = (JSON.parse(readFileSync(SETTINGS, "utf8")) ?? {}).allowAct === true; } catch { /* no settings yet */ }
-      ws.send(JSON.stringify({ v: 1, t: "hello", roomToken: token, info: { name: NAME, version: pkgVersion(), capabilities: ["dev.herdgate.host", allowAct ? "act" : "read-only"] } }));
+      ws.send(JSON.stringify({ v: 1, t: "hello", roomToken: token, info: { name: NAME, version: pkgVersion(), capabilities: ["dev.herdgate.host", allowAct ? "act" : "read-only"] }, ...(agentBinaryEnabled() ? { binary: true } : {}) }));
     };
     ws.onmessage = (ev) => {
       lastInbound = Date.now();
       void (async () => {
         try {
       let m;
-      try {
-        m = JSON.parse(typeof ev.data === "string" ? ev.data : String(ev.data));
-      } catch {
-        return;
+      if (typeof ev.data !== "string") {
+        // gate-data-plane #06: a negotiated `ssh.data` — the envelope's header plus the raw bytes.
+        const bin = decodeAgentBinary(ev.data);
+        if (!bin) {
+          log("agent: dropped a malformed binary frame");
+          return;
+        }
+        m = { ...bin.header, payload: { ...bin.header.payload, bytes: bin.bytes } };
+      } else {
+        try {
+          m = JSON.parse(ev.data);
+        } catch {
+          return;
+        }
       }
       if (!helloed && m.t === "hello") {
         helloed = true;
+        agentBinary = m.binary === true;
         backoff = 1_000;
         devices = m.devices ?? [];
         lifecycle?.setConnected(true);
-        log(`connected to ${url}${loopbackPort ? ` via loopback 127.0.0.1:${loopbackPort}` : ""} (room ${m.roomId}, ${devices.length} device(s), publish ${PUBLISH_MS}ms adaptive→${PUBLISH_MAX_MS}ms)`);
+        log(`connected to ${url}${loopbackPort ? ` via loopback 127.0.0.1:${loopbackPort}` : ""} (room ${m.roomId}, ${devices.length} device(s), publish ${PUBLISH_MS}ms adaptive→${PUBLISH_MAX_MS}ms${agentBinary ? ", binary ssh.data" : ""})`);
         // A gate that names its stream budget is told no more than that; an older one keeps the
         // default that fits its per-message ceiling (see LEGACY_SSH_LIMITS).
         if (ssh.setLimits(m.limits?.ssh)) log(`ssh: stream budget ${ssh.limits.msgPerS}/s (${ssh.limits.msgBurst} burst, ${(ssh.limits.bytesPerS / 1048576).toFixed(1)} MiB/s, ${(ssh.limits.burstBytes / 1048576).toFixed(1)} MiB burst)`);
@@ -1003,6 +1059,90 @@ async function publisherLoop() {
           log(`worker: ${m.device} submitted ${jobId} (${prompt.length} chars${workspaceName ? `, ws ${workspaceName}` : ""})`);
           return void replyTo({ op: "worker.submitted", id: jobId, state: "queued", duplicate: false });
         }
+        if (op === "attachment.begin" || op === "attachment.chunk" || op === "attachment.commit" || op === "attachment.abort") {
+          // gate-data-plane #03 — a photo in 64 KiB blocks (uploads.mjs): the gate caps a frame at
+          // 256 KiB, so a whole photo in one frame never crossed. The one-frame `attachment.upload`
+          // below stays for small files and old PWAs.
+          if (!D.stateDir) {
+            return void replyTo({ op: "error", code: "attachment", message: "no plugin state dir — attachments unavailable" });
+          }
+          const uploadId = typeof payload.id === "string" ? payload.id : "";
+          if (ATTACHMENTS_NEED_ACT && op !== "attachment.abort" && !attachmentMayWrite(m.device)) {
+            log(`attachment: ${m.device} ${op} refused: attachments need the act scope`);
+            return void replyTo({ op: "error", code: "attachment", ...(uploadId ? { id: uploadId } : {}), message: "attachments need the act scope" });
+          }
+          if (!uploads) {
+            uploads = createUploads({ base: D.stateDir });
+            uploads.cleanLeftovers();
+            setInterval(() => uploads?.sweep(), 60_000).unref();
+          }
+          if (op === "attachment.begin") {
+            try {
+              const started = uploads.begin(m.device, { id: uploadId, name: payload.name, size: payload.size });
+              const quotaWhy = attachmentQuotaWhy(m.device, started.size);
+              if (quotaWhy) {
+                uploads.abort(started);
+                return void replyTo({ op: "error", code: "attachment", id: uploadId, message: quotaWhy });
+              }
+              log(`attachment: ${m.device} begin ${uploadId} "${started.name}" (${started.size}B)`);
+              return void replyTo({ op: "attachment.begun", id: uploadId, blockSize: UPLOAD_BLOCK_BYTES });
+            } catch (e) {
+              const why = e instanceof Error ? e.message : String(e);
+              log(`attachment: ${m.device} begin ${uploadId} refused: ${why}`);
+              return void replyTo({ op: "error", code: "attachment", id: uploadId, message: `attachment.begin refused: ${UPLOAD_ERRORS[why] ?? why}` });
+            }
+          }
+          const session = uploads.get(m.device, uploadId);
+          if (!session) {
+            return void replyTo({ op: "error", code: "attachment", id: uploadId, message: "no such upload — it expired, was aborted, or was never begun" });
+          }
+          if (op === "attachment.chunk") {
+            const dataBase64 = typeof payload.dataBase64 === "string" ? payload.dataBase64 : "";
+            // The table's numbers (src/protocol/envelope.ts PAYLOAD_SHAPES, gate-data-plane #07): a chunk is at
+            // most one block of base64 — checked on the string, before anything is decoded.
+            if (dataBase64.length > ATTACHMENT_BLOCK_B64_MAX) {
+              uploads.abort(session);
+              log(`attachment: ${m.device} ${uploadId} aborted: chunk of ${dataBase64.length} base64 characters over ${ATTACHMENT_BLOCK_B64_MAX}`);
+              return void replyTo({ op: "error", code: "attachment", id: uploadId, message: "attachment.chunk is over one block" });
+            }
+            if (!dataBase64 || !/^[A-Za-z0-9+/]+={0,2}$/.test(dataBase64) || dataBase64.length % 4 !== 0) {
+              uploads.abort(session);
+              log(`attachment: ${m.device} ${uploadId} aborted: bad base64`);
+              return void replyTo({ op: "error", code: "attachment", id: uploadId, message: "attachment.chunk data is not valid base64" });
+            }
+            const bytes = Buffer.from(dataBase64, "base64");
+            if (bytes.length > UPLOAD_BLOCK_BYTES) {
+              uploads.abort(session);
+              log(`attachment: ${m.device} ${uploadId} aborted: chunk of ${bytes.length}B over ${UPLOAD_BLOCK_BYTES}B`);
+              return void replyTo({ op: "error", code: "attachment", id: uploadId, message: `attachment.chunk is over one block (${UPLOAD_BLOCK_BYTES} bytes)` });
+            }
+            try {
+              if (uploads.append(session, payload.seq, bytes)) replyTo({ op: "attachment.progress", id: uploadId, received: session.received });
+            } catch (e) {
+              const why = e instanceof Error ? e.message : String(e);
+              uploads.abort(session);
+              log(`attachment: ${m.device} ${uploadId} aborted: ${why} at seq ${String(payload.seq)}`);
+              return void replyTo({ op: "error", code: "attachment", id: uploadId, message: `attachment.chunk refused: ${why === "bad_seq" ? "chunks arrived out of order" : why}` });
+            }
+            return;
+          }
+          if (op === "attachment.abort") {
+            uploads.abort(session);
+            log(`attachment: ${m.device} ${uploadId} aborted by the device after ${session.received}B`);
+            return;
+          }
+          try {
+            const saved = uploads.commit(session);
+            quota?.charge(m.device, session.size);
+            log(`attachment: ${m.device} uploaded "${session.name}" (${session.size}B, ${Math.ceil(session.size / UPLOAD_BLOCK_BYTES)} blocks) -> ${saved.id}`);
+            return void replyTo({ op: "attachment.uploaded", id: uploadId, path: saved.path,
+              hint: `Please open and inspect this image: ${saved.path}` });
+          } catch (e) {
+            const why = e instanceof Error ? e.message : String(e);
+            log(`attachment: ${m.device} ${uploadId} commit refused: ${why}`);
+            return void replyTo({ op: "error", code: "attachment", id: uploadId, message: `attachment.commit failed: ${why}` });
+          }
+        }
         if (op === "attachment.upload" || op === "attachment.list") {
           // Wave C3 — photo/file attachments from the PWA composer (the herdcats
           // lesson: the upload lands ON THE AGENT MACHINE under the plugin's
@@ -1023,8 +1163,16 @@ async function publisherLoop() {
           }
           const name = typeof payload.name === "string" ? payload.name.trim() : "";
           const dataBase64 = typeof payload.dataBase64 === "string" ? payload.dataBase64 : "";
+          if (op === "attachment.upload" && ATTACHMENTS_NEED_ACT && !attachmentMayWrite(m.device)) {
+            log(`attachment: ${m.device} ${op} refused: attachments need the act scope`);
+            return void replyTo({ op: "error", code: "attachment", message: "attachments need the act scope" });
+          }
           if (!name || name.length > 255 || !dataBase64) {
             return void replyTo({ op: "error", code: "attachment", message: "attachment.upload needs a name and base64 data" });
+          }
+          if (op === "attachment.upload") {
+            const quotaWhy = attachmentQuotaWhy(m.device, Math.floor((dataBase64.length * 3) / 4));
+            if (quotaWhy) return void replyTo({ op: "error", code: "attachment", message: quotaWhy });
           }
           if (!/^[A-Za-z0-9+/]+={0,2}$/.test(dataBase64) || dataBase64.length % 4 !== 0) {
             log(`attachment: ${m.device} upload refused: bad base64`);
@@ -1037,6 +1185,7 @@ async function publisherLoop() {
           }
           try {
             const saved = saveAttachment(D.stateDir, { name, bytes });
+            quota?.charge(m.device, bytes.length);
             log(`attachment: ${m.device} uploaded ${name} (${bytes.length}B) -> ${saved.id}`);
             return void replyTo({ op: "attachment.uploaded", id: saved.id, path: saved.path,
               hint: `Please open and inspect this image: ${saved.path}` });

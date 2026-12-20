@@ -9,6 +9,8 @@ export interface SshStreamLimitsInput {
 }
 
 export interface SshBridgeOptions {
+  /** A `ssh.*` payload for the gate. An `ssh.data` carries its bytes raw, as `bytes: Buffer` (never `b64`):
+   *  the publisher frames it binary on a negotiated agent socket and base64 otherwise (gate-data-plane #06). */
   send(device: string, payload: Record<string, unknown>): void;
   scopeOf(device: string): "read" | "act" | null;
   log?(line: string): void;
@@ -39,6 +41,10 @@ export interface SshBridge {
 }
 
 export const LEGACY_SSH_LIMITS: Readonly<SshStreamLimitsInput>;
+/** Longest `b64` of an inbound `ssh.data` (base64 characters) — the same number as src/protocol/envelope.ts. */
+export const SSH_DATA_B64_MAX: number;
+/** Longest raw `bytes` of an inbound `ssh.data` on the binary path (gate-data-plane #06). */
+export const SSH_DATA_BYTES_MAX: number;
 export function sshStreamLimits(value: unknown): SshStreamLimitsInput | null;
 export const READ_METHODS: Set<string>;
 /** What a remote device may run as `hc <verb>`, by scope (gate-data-plane D5). */
