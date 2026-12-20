@@ -1,6 +1,6 @@
 # 01 — Pack Herdview v2 as v1 was: a static build and its server in the npm package, served by `herdgate view`
 
-**Status:** ready-for-human
+**Status:** done
 **Wave:** 1
 **Blocked by:** —
 **Blocks:** —
@@ -49,7 +49,8 @@ the app's sources still need a checkout, and a checkout beside the command is se
       `main` too (`test/device-store.test.ts:138,159` under `umask 0002`: "… is readable by others").
 - [x] Root suite on the merged tree (`ecc07855`): 1,121 — 1,105 pass, 0 fail, 16 skipped (the e2e tests
       that want a real Pi or Herdr binary), 814 s.
-- [ ] Merged into `main`, released, published — the owner's word (README, "What the owner decides").
+- [x] Merged into `main` (`23192061`), released and published as 0.21.0 (`422ebdfc`, `v0.21.0`) — on the
+      owner's "1 + 2" (README, "Merged and released").
 
 ## Comments
 
@@ -60,3 +61,19 @@ the app's sources still need a checkout, and a checkout beside the command is se
 - 2026-12-20 — `npm pack --json` stopped parsing once `prepack` built Next (foreground scripts); the test
   packs with `--foreground-scripts=false`.
 - 2026-12-20 — gates, commands and logs: `../README.md`, "Gates"; logs under `../evidence/`.
+
+## Closing — 2026-12-20
+
+- Commits: `48f05dbe`, `2bf3df5c`, `e7e2cde5`, `d24cbe50`, `b044ca7d` (merge of `main`), `db5eb77a`,
+  `80e82353`, `ecc07855` — the branch `package-herdview-v2`, pushed; merged into `main` as `23192061`
+  (`--no-ff`). Released as 0.21.0: bump `422ebdfc`, tag `v0.21.0`, published 22:04:54; record
+  `rel_422ebdf_0.21.0` — bump, tag, package, registry pass.
+- Commands, on the merged tree (`ecc07855`) and again on the tag in a fresh worktree (`422ebdfc`):
+  `npm run check` — 0 errors both times; `npm test` — 1,121: 1,105 pass / 16 skipped, then 1,104 pass /
+  17 skipped (a clean tree has no `herdview_v2/.next` for the one test that wants it), 0 fail both times;
+  `npm --prefix herdview_v2 run typecheck` 0 errors, `typecheck:test` 66 = `main`'s 66, `npm --prefix
+  herdview_v2 test` 1,996 — 1,993 pass, 2 fail (`test/device-store.test.ts:138,159`, red on `main` too
+  under `umask 0002`), 1 skipped; `npm run build:release` 47 s, `SHA256SUMS` 3/3; the tarball audited
+  whole (`../evidence/release-0.21.0.log.txt`); an install from the registry and `herdgate view` from it.
+- Left open, not this ticket's: the laptop (Node 22.14.0 against the package's ≥ 22.20.0); the two
+  device-store tests under `umask 0002`; `typecheck:test`'s 66-error baseline.

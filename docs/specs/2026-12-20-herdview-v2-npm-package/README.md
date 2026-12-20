@@ -4,7 +4,8 @@ Asked on 2026-12-20: *"đóng gói v2 tương tự như đã làm v1"* — put H
 Herdview v1 was packed until 0.19.3: built ahead of time, shipped by `files`, run by node from an npm install
 with no checkout and no build tool at run time, served by `herdgate view`. Everything below was measured that
 day on `main` @ `81ae49c4`, then on the branch merged with `main` @ `17bb0993`. Nothing is merged, pushed,
-released or published by this spec on its own: those are the owner's word.
+released or published by this spec on its own: those are the owner's word — given the same day as "1 + 2":
+merged and released as **0.21.0** (the last sections).
 
 ## What v1 did [Đ] (`git show v0.19.3:package.json`)
 
@@ -144,18 +145,49 @@ it on stderr only when one fails.
 - The laptop's Node is 22.14.0 and the package's `engines` is ≥ 22.20.0: `herdgate update` there has been
   below the package's requirement since before this work.
 
-## What the owner decides
+## What the owner decided — 2026-12-20, "1 + 2"
 
-1. **Merge** `package-herdview-v2` into `main` — four commits and the merge with `main`.
-2. **Release**: a capability the package did not have → a minor (0.21.0 is also the number the
-   gate-data-plane tickets wait for). The release worktree needs `herdview_v2`'s dependencies too —
-   `npm --prefix herdview_v2 ci --ignore-scripts` before `build:release` (README, DEPLOY) — and without them
-   the script stops, naming the install, rather than ship a package whose `herdgate view` has nothing to serve.
-3. **The size**: 15 MB instead of 2 MB per install, for a UI v1 had in 5 MB. The documents and their RSC
-   payloads are two thirds; both are what a static export of the app is. If that is too much, the way out
-   is a package of its own (`@bom0792/herdview-v2`, installed on `herdgate view`'s first run), not a
-   smaller build.
-4. **Laptop**: Node first, then the update.
+1. **Merge**: done — `23192061`, below.
+2. **Release as it is**: done — 0.21.0, below. The 15 MB was taken as the price of a UI in the package, not
+   split into a package of its own. (0.21.0 is also the number the gate-data-plane tickets waited for.)
+3. **Laptop**: still open — Node first (22.14.0 against the package's ≥ 22.20.0), then the update.
+
+## Merged and released — 0.21.0, 2026-12-20 [Đ]
+
+- **Pushed and merged.** `package-herdview-v2` @ `ecc07855` pushed; merged `--no-ff` into `main` as
+  `23192061` (parents `6304620b`, the spec, and `ecc07855`; the tree is the branch's plus the six spec files).
+  Bumped as `422ebdfc` (the three version strings), annotated tag `v0.21.0`; `main` and the tag pushed.
+- **Gates, fresh.** `/tmp/hv-release-0.21.0`, detached at the tag: `npm ci --ignore-scripts` (2 s) and
+  `npm --prefix herdview_v2 ci --ignore-scripts` (7 s — that lock has no package with an install script);
+  `npm run check` cold, 0 errors (9 s); the root suite **1,121 — 1,104 pass, 0 fail, 17 skipped** (748 s).
+  The seventeenth skip is "view serves the real herdview_v2/ when it is built in this checkout": a clean
+  tree has no build, as in 0.20.0's gate. `herdview_v2/` is `ecc07855`'s by bytes, so its gates stand.
+- **The release set**, `build:release` from that clean tree (47 s; the export build compiles in 13.5 s):
+  `bom0792-herdgate-0.21.0.tgz` 15,822,921 B / 4,111 files, `herdgate-cloud-0.21.0.tar.gz` 693,329 B,
+  `herdgate-host-0.21.0.zip` 529,814 B, `SHA256SUMS` 3/3. The tarball read whole: `herdview_v2/out-pkg`
+  2,106 files (56.54 MB), `dist/view-v2` 67 (all `.js`), `herdapp/` 1,674, `plugin/` 144; nothing of v1,
+  `view-runtime` or `plugin/loop`, no `node_modules`, `.next`, `.env`, key, test, map or archive; `/home/bom`
+  twice in README.md only; no key, JWT or token pattern. (`src/host/view.d.mts` is not shipped and never
+  was — `files` has `src/host/*.mjs`; it is for the repo's typecheck.)
+- **Published** 22:04:25 → 22:04:54, exit 0 — the audited tarball itself, so no lifecycle script ran again:
+  the registry's shasum `114b15e67c8f53d492395e941d3781dd4e4d3a49` is the file's sha1, its integrity the
+  file's sha512. A direct request for the version answered 200 at 22:13:16 (8 m 22 s after),
+  `dist-tags.latest` = 0.21.0, 66 versions; this machine's `npm view`, behind its cache, first saw it at
+  22:15:42.
+- **An install from the registry** (a throwaway directory, a fresh npm cache, 18 s): `herdgate --version`
+  0.21.0; no `next` anywhere under the install; 4,111 files in the package's directory.
+- **`herdgate view` from that install** (port 0, no Herdr, the device store off): up in 256 ms, saying
+  `Herdview v2: <package>/herdview_v2/out-pkg`; `/` 200, `no-cache`, `script-src 'self'` + 8 hashes;
+  `/machines/one` with its 8; `/shell.json` `no-cache`; a hashed chunk `immutable`; `/nope` 404 as the
+  `_not-found` document with 9 hashes; `/..%2f..%2fetc%2fpasswd` and `/.npmignore` 404; `POST /` 405 with
+  `Allow: GET, HEAD`; `view stop` → `Herdview stopped`, exit 0.
+- **Record** `rel_422ebdf_0.21.0`: bump, tag, package, registry **pass**; deploy and probe **skipped** —
+  nothing on this machine runs the package: the two units still serve Herdview v2 from the live checkout's
+  source (the 19:00 build of `gate-data-plane`'s tree, whose `herdview_v2/` has none of this branch's
+  server until that checkout takes `main`).
+- Evidence: `evidence/release-0.21.0.log.txt`.
+- What 0.21.0 carries besides this work: everything on `main` since 0.20.0 — the gate's data plane
+  (`17bb0993`).
 
 ## Tickets
 

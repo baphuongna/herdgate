@@ -196,6 +196,8 @@ read 308 four times: the pair is what `server/operator.ts:95` asks for.
 
 **For the other session's record.** `docs/specs/2026-12-20-gate-data-plane/README.md` keeps tickets 01 and 03–08 "for the
 next minor": after this, that is 0.21.0.
+0.21.0 went out on 2026-12-20 at 22:04, from `422ebdfc`, carrying that branch too
+(`docs/specs/2026-12-20-herdview-v2-npm-package/README.md`, "Merged and released").
 
 ## Evidence
 

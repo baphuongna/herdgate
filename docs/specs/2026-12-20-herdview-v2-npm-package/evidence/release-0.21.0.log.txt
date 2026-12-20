@@ -1,0 +1,89 @@
+# Release 0.21.0 — 2026-12-20, on the owner's "1 + 2". Worktree /tmp/hv-release-0.21.0, detached at v0.21.0 (= 422ebdfc), fresh npm ci --ignore-scripts at the root and under herdview_v2
+## gates (gate-rel021-*.log)
+worktree exit=0 1 s
+npm-ci-root exit=0 2 s
+npm-ci-v2 exit=0 7 s
+check exit=0 9 s
+test exit=0 748 s
+DONE
+# tests 1121 # pass 1104 # fail 0 # cancelled 0 # skipped 17 # duration_ms 747944.460495 
+herdview_v2/ is ecc07855's by bytes: git diff --stat ecc07855 v0.21.0 -- herdview_v2 -> empty
+
+## build:release (rel021-build-release.log)
+✓ Compiled successfully in 13.5s
+npm notice version: 0.21.0
+npm notice package size: 15.8 MB
+npm notice unpacked size: 67.5 MB
+npm notice total files: 4111
+15822921 bom0792-herdgate-0.21.0.tgz
+693329 herdgate-cloud-0.21.0.tar.gz
+529814 herdgate-host-0.21.0.zip
+280 SHA256SUMS
+herdgate-cloud-0.21.0.tar.gz: OK
+bom0792-herdgate-0.21.0.tgz: OK
+herdgate-host-0.21.0.zip: OK
+
+## audit of the tarball (audit-tgz-021.mjs)
+tarball: dist/0.21.0/bom0792-herdgate-0.21.0.tgz | 15822921 B | files: 4111 | unpacked: 64.39 MB
+by top-level entry: herdview_v2/out-pkg 2106 (56.54 MB); herdapp/ 1674 (4.28 MB); plugin/ 144 (1.56 MB); dist/view-v2 67 (0.68 MB); src/ 47 (0.62 MB); dist/ 17 (0.24 MB); bin/ 8 (0.17 MB); .agents/ 9 (0.06 MB); README.md 1 (0.04 MB); windows/ 6 (0.04 MB); DEPLOY.md 1 (0.03 MB); scripts/ 9 (0.03 MB); app-mod/ 3 (0.02 MB); templates/ 11 (0.02 MB); DESIGN.md 1 (0.02 MB); LICENSE 1 (0.01 MB); mods.manifest.json 1 (0.01 MB); dist-readme.md 1 (0.01 MB); package.json 1 (0.00 MB); skills.manifest.json 1 (0.00 MB); tsconfig.json 1 (0.00 MB); tsconfig.cloud.json 1 (0.00 MB)
+package.json version: 0.21.0 | files[] has view-v2/out-pkg: dist/view-v2/**/*.js,herdview_v2/out-pkg/** | scripts.prepack: npm run build:cloud && npm run build:view
+must-have: 23/24 MISSING: src/host/view.d.mts
+must-not "v1 herdview/": 0
+must-not "v1 view-runtime": 0
+must-not "plugin/loop": 0
+must-not "herdview_v2 outside out-pkg": 0
+must-not "node_modules": 0
+must-not ".next": 0
+must-not ".env": 0
+must-not "keys": 0
+must-not "private key blocks in names": 0
+must-not "tests": 0
+must-not "maps under view-v2": 0
+must-not "archives": 0
+must-not "windows types": 0
+must-not "git": 0
+out-pkg by kind: documents 296, rsc-payloads 882, assets 649, other 279
+text scan "/home/bom": 1 file(s) — README.md ×2
+text scan "/tmp/hv": 0 file(s)
+text scan "sk- keys": 0 file(s)
+text scan "JWT eyJ": 0 file(s)
+text scan "github tokens": 0 file(s)
+text scan "Bearer literals": 0 file(s)
+text scan "private key block": 0 file(s)
+
+## publish (the audited tgz itself)
+npm notice name: @bom0792/herdgate
+npm notice version: 0.21.0
+npm notice package size: 15.8 MB
+npm notice unpacked size: 67.5 MB
+npm notice shasum: 114b15e67c8f53d492395e941d3781dd4e4d3a49
+npm notice total files: 4111
+npm notice Publishing to https://registry.npmjs.org/ with tag latest and default access
++ @bom0792/herdgate@0.21.0
+publish 22:04:25 -> 22:04:54 exit 0 | direct request for the version: 200 at 22:13:16 (8 m 22 s after), dist-tags.latest 0.21.0, 66 versions | npm view on this machine, behind its cache: 22:15:42 | registry dist.integrity == the tgz's sha512: yes
+
+## an install from the registry, fresh cache (rel021-reg-install.log) and herdgate view from it (registry-view-021.mjs)
+registry install: exit 0 in 18 s | herdgate --version: 0.21.0 | next under the install: none | files in the package dir: 4111 (out-pkg 2106, dist/view-v2 67 .js)
+view is up after 256 ms at http://127.0.0.1:39387
+log: Herdview: http://127.0.0.1:39387/ (scope act) | Herdview v2: <pkg>/herdview_v2/out-pkg
+/ -> 200 | no-cache | csp: script-src 'self' + 8 hashes | lang-boot in body: true | 27696 B
+/machines/one -> 200 | hashes: 8
+/shell.json -> 200 | no-cache | lists assets
+/_next/static/chunks/01ylss74pvh8v.js… -> 200 | public, max-age=31536000, immutable | 38113 B
+/nope -> 404 | no-cache | _not-found document: true | hashes: 9
+/..%2f..%2fetc%2fpasswd -> 404
+/.npmignore -> 404
+POST / -> 405 | allow: GET, HEAD
+GET /ws (no upgrade) -> 404
+ws present: false | next present anywhere under the install: false
+stop: Herdview stopped
+view exit code: 0
+
+## record (rel021-record.log)
+recorded rel_422ebdf_0.21.0 (9 step(s))
+bump pass 9 0.21.0 0.21.0 / 0.21.0 / 0.21.0
+tag pass 8 422ebdfccd385861c055f339257ceabcd4f2f3c0 422ebdfccd385861c055f339257ceabcd4f2f3c0
+package pass 10238 0.21.0 0.21.0
+registry pass 1110 114b15e67c8f53d492395e941d3781dd4e4d3a49 sha512-Wjb2kc7BdZ0qZ5BWNe+fCa6/V8IA+nKJmfFuoiiRNRB0AndC5WD9AGYfZakrde4LaPEqnJ9Xc5zOiTuCxewzhg== 114b15e67c8f53d492395e941d3781dd4e4d3a49 sha512-Wjb2kc7BdZ0qZ5BWNe+fCa6/V8IA+nKJmfFuoiiRNRB0AndC5WD9AGYfZakrde4LaPEqnJ9Xc5zOiTuCxewzhg==
+deploy skipped 1 - - Cần --unit và --pinned.
+probe skipped 0 - - Cần --host và --pinned.
