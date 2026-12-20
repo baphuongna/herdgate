@@ -41,14 +41,14 @@ Uploading a file is a write on the agent machine. Two questions:
 
 ## Acceptance
 
-- [x] Owner's answer recorded under `## Comments` — **not yet given**: the proposed defaults were applied
-      (the session's brief was "fix every issue found"); each is one constant, see Comments.
+- [x] Owner's answer recorded under `## Comments` — given 2026-12-20, after the defaults were applied ("làm cả
+      4", the four open items taken together): the two proposed answers stand as applied.
 - [x] The scope check and the quota are in place with their tests.
 - [x] Commit: `3efcf756` `plugin: attachments need the act scope and answer a per-device quota`.
 
 ## Comments
 
-### Closed 2026-12-20 — commit `3efcf756` (branch `gate-data-plane`) — **the owner's two answers are still wanted**
+### Closed 2026-12-20 — commit `3efcf756` (branch `gate-data-plane`)
 
 **The decision, as applied (the proposal above, unchanged).** 1. `read` loses attachments: every write op
 (`attachment.begin` / `chunk` / `commit` / `upload`) from a device that is not `act` is answered
@@ -82,4 +82,7 @@ The marker test asserts the clip is hidden for a `read` device and the tooltip s
 **Commands.** `node --test --test-timeout=120000 test/attachments.test.ts test/uploads.test.ts
 test/tunnel-upload-frame.test.ts test/frame-shapes.test.ts` → 13/13; the publisher set (`web*`, `term`,
 `file-ops`, `e2e*`, `plugin`, `publisher-loopback`, …) → 91/91; `npm run check` clean.
+**The owner's answer (2026-12-20).** Asked with the three other open items ("làm cả 4"): both proposed answers
+stand as applied — `read` loses attachments; 20 files and 40 MiB per device per hour. Nothing to change; the two
+constants stay where a later answer can move them.
 

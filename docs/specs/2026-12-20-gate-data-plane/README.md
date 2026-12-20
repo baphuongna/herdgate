@@ -45,8 +45,8 @@ Code goes to the branch `gate-data-plane`, merged on the owner's word. Ticket 02
   `ssh.data` bytes in binary frames, negotiated in the agent `hello`; pacing and `ssh.flow` unchanged.
 - `07-every-frame-is-checked-against-one-table.md` — **done** (`e1c132d3`, `0bb9bc5f`): one shape table for every
   inbound `t` and `payload.op`; the 400 000-character `ssh.data` becomes an answered, logged `ssh.error`.
-- `08-attachments-need-act-and-a-quota.md` — **done with the proposed defaults** (`3efcf756`; the owner's two answers
-  still wanted, each one constant): uploads are a write on the agent machine; a `read` device is refused, each
+- `08-attachments-need-act-and-a-quota.md` — **done** (`3efcf756`; the owner confirmed both proposed answers on
+  2026-12-20, each one constant): uploads are a write on the agent machine; a `read` device is refused, each
   device gets 20 files / 40 MiB an hour (M-2 of the review).
 
 ## Open questions — F2, "terminal hiển thị không đẩy đủ"
