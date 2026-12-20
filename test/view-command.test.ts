@@ -14,6 +14,7 @@ import { homedir, tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
+import { pathToFileURL } from "node:url";
 import { findHerdr, locateV2, requireV2, runsTypeScript, statePaths } from "../src/host/view.mjs";
 
 const cli = join(import.meta.dirname, "../bin/herdgate.mjs");
@@ -167,7 +168,7 @@ test("view names the one thing missing: no herdview_v2, no build, no dependencie
   const f = fixture(t);
   const none = spawnSync(process.execPath, [cli, "view", "--no-open"], { env: { ...f.env, HERDVIEW_V2_DIR: join(f.home, "nowhere") }, encoding: "utf8", cwd: f.home });
   assert.equal(none.status, 1);
-  assert.match(none.stderr, /Herdview v2 is not at .*nowhere.* This package carries no Herdview v2: run the command from a herdgate checkout, or point HERDVIEW_V2_DIR at a herdview_v2\/./);
+  assert.match(none.stderr, /Herdview v2 is not at .*nowhere.*and this package carries no built Herdview v2 \(no dist\/view-v2\/herdview_v2\/server\/main\.js\): run the command from a herdgate checkout, or point HERDVIEW_V2_DIR at a herdview_v2\/./);
 
   const { v2: unbuilt } = fixture(t, { build: false });
   const build = spawnSync(process.execPath, [cli, "view", "--no-open"], { env: { ...f.env, HERDVIEW_V2_DIR: unbuilt }, encoding: "utf8", cwd: f.home });
@@ -256,6 +257,92 @@ test("findHerdr: an explicit path decides, then the Windows pilot install (newes
   assert.equal(findHerdr({ LOCALAPPDATA: local, PATH: "D:\\bin" }, "win32", (file) => file === pilot("v0.9.5")), pilot("v0.9.5"));
   assert.equal(findHerdr({ PATH: "D:\\bin" }, "win32", (file) => file === "D:\\bin\\herdr.exe"), "D:\\bin\\herdr.exe", "no LOCALAPPDATA: PATH");
   assert.equal(findHerdr({ LOCALAPPDATA: join(home, "no-pilot"), PATH: "" }, "win32", () => true), null, "a missing pilot folder is not an error");
+});
+
+// ---- From an npm install: what the package carries (no herdview_v2/ source, no Next) ----
+
+/** The server as an install carries it — plain JS. It answers with the two things the command must have passed on: the pages directory and its own working directory. */
+const PACKED_STUB = `import http from "node:http";
+const port = Number(process.env.HERDVIEW_V2_PORT ?? 7475);
+const server = http.createServer((req, res) => {
+  if (req.url === "/herdview/health") { res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ ok: true, backends: [] })); return; }
+  res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ static: process.env.HERDVIEW_V2_STATIC ?? null, cwd: process.cwd() }));
+});
+server.listen(port, "127.0.0.1", () => { console.log(\`herdview_v2-server: listening on http://127.0.0.1:\${server.address().port}\`); });
+process.on("SIGTERM", () => server.close(() => process.exit(0)));
+`;
+
+/** A package as an install has it: this package's own `src/host/view.mjs`, the compiled server, the pages, and `ws`; `pages` and `ws` leave one of them out. */
+function packedPackage(t: { after: (fn: () => void) => void }, { pages = true, ws = true } = {}) {
+  const home = mkdtempSync(join(tmpdir(), "hg-view-pkg-"));
+  const server = join(home, "dist", "view-v2", "herdview_v2", "server");
+  mkdirSync(server, { recursive: true });
+  writeFileSync(join(server, "main.js"), PACKED_STUB);
+  const pagesDir = join(home, "herdview_v2", "out-pkg");
+  if (pages) {
+    mkdirSync(pagesDir, { recursive: true });
+    writeFileSync(join(pagesDir, "index.html"), "<html></html>");
+    writeFileSync(join(pagesDir, "csp-hashes.json"), "{}");
+  }
+  if (ws) { mkdirSync(join(home, "node_modules", "ws"), { recursive: true }); writeFileSync(join(home, "node_modules", "ws", "package.json"), '{"name":"ws"}'); }
+  mkdirSync(join(home, "src", "host"), { recursive: true });
+  const view = join(home, "src", "host", "view.mjs");
+  writeFileSync(view, readFileSync(join(repo, "src", "host", "view.mjs")));
+  const state = join(home, "state");
+  const bin = join(home, "bin");
+  mkdirSync(bin);
+  writeFileSync(join(bin, "xdg-open"), '#!/bin/sh\nexit 1\n', { mode: 0o700 });
+  const env = {
+    ...process.env, HERDVIEW_DEVICE_STORE: "0", HERDGATE_VIEW_STATE: state,
+    HERDVIEW_V2_DIR: undefined, HERDVIEW_HERDR_BIN: undefined, HERDGATE_HERDR_BIN: undefined, HERDVIEW_V2_PORT: undefined, HERDVIEW_V2_HOST: undefined,
+    PATH: `${bin}${delimiter}${process.env.PATH ?? ""}`,
+  };
+  t.after(() => { stopWhatStillRuns(state, (dir) => dir.startsWith(home)); rmSync(home, { recursive: true, force: true }); });
+  // The package's own command, the way `herdgate view` loads it: its root is this package's.
+  const run = (...args: string[]) => spawnSync(process.execPath, ["--input-type=module", "-e", "const m = await import(process.argv[1]); await m.runView(process.argv.slice(2));", view, ...args], { env, cwd: home, encoding: "utf8", timeout: 20_000 });
+  return { home, view, pagesDir, server, state, env, run };
+}
+
+test("from an npm install, the view serves what the package carries: the compiled server with the pages directory, and --dev is refused", { timeout: 40_000 }, async (t) => {
+  const f = packedPackage(t);
+  const { locateV2: locate, requireV2: needs } = await import(pathToFileURL(f.view).href);
+  const v2 = locate({});
+  assert.deepEqual({ entry: v2.entry, static: v2.static, built: v2.built }, { entry: join(f.server, "main.js"), static: f.pagesDir, built: false });
+  assert.equal(needs(v2, false, "22.14.0"), undefined, "plain JS: the Node that cannot run TypeScript is not asked");
+  assert.throws(() => needs(v2, true, "22.14.0"), { message: /--dev needs a checkout with herdview_v2\/: the Herdview v2 this package carries is a static build/ });
+  assert.equal(locate({ HERDVIEW_V2_DIR: join(f.home, "nowhere") }).entry, null, "a directory named by HERDVIEW_V2_DIR is not second-guessed by the package's build");
+
+  const start = f.run("--no-open", "--background", "--port", "0");
+  assert.equal(start.status, 0, start.stderr);
+  assert.match(start.stdout, /^Herdview v2: .*herdview_v2\/out-pkg$/m);
+  const port = portOf(start.stdout);
+  assert.ok(port, start.stdout);
+  const served = await (await fetch(`http://127.0.0.1:${port}/`)).json() as { static: string | null; cwd: string };
+  assert.deepEqual(served, { static: f.pagesDir, cwd: f.server }, "the pages directory in HERDVIEW_V2_STATIC, the server's own directory as its working directory");
+  const status = f.run("status");
+  assert.equal(status.status, 0, status.stderr);
+  assert.match(status.stdout, /^Herdview v2: .*herdview_v2\/out-pkg$/m, "status names the pages, as the start did");
+  const stop = f.run("stop");
+  assert.equal(stop.status, 0, stop.stderr);
+});
+
+test("a package that carries half of Herdview v2, or no ws beside it, is named before anything starts", async (t) => {
+  const noPages = packedPackage(t, { pages: false });
+  const noPagesView = await import(pathToFileURL(noPages.view).href);
+  assert.equal(noPagesView.locateV2({}).entry, null, "a server without its pages is not a Herdview v2");
+  assert.throws(() => noPagesView.requireV2(noPagesView.locateV2({}), false), { message: /carries no built Herdview v2 \(no dist\/view-v2\/herdview_v2\/server\/main\.js\)/ });
+  const run = noPages.run("--no-open");
+  assert.equal(run.status, 1);
+  assert.match(run.stderr, /carries no built Herdview v2/);
+
+  const noWs = packedPackage(t, { ws: false });
+  const noWsView = await import(pathToFileURL(noWs.view).href);
+  assert.throws(() => noWsView.requireV2(noWsView.locateV2({}), false), { message: /Herdview v2's dependency ws is not installed beside dist\/view-v2\/herdview_v2\/server\/main\.js: install this package again/ });
+
+  const whole = packedPackage(t);
+  const dev = whole.run("--dev", "--no-open");
+  assert.equal(dev.status, 1);
+  assert.match(dev.stderr, /--dev needs a checkout with herdview_v2\//);
 });
 
 const real = join(repo, "herdview_v2");

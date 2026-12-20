@@ -36,6 +36,18 @@ export async function inputs(root = source) {
   if (stat(join(root, "package.json"))?.isFile()) assets.push("package.json");
   // `herdgate view` is one file; whether it has a Herdview v2 to serve is what it says when run.
   if (stat(join(root, "src/host/view.mjs"))?.isFile()) assets.push("src/host/view.mjs");
+  // From an npm install it serves what the package built: the server as plain JS (dist/view-v2) and the static
+  // pages (herdview_v2/out-pkg). As with v1's two directories, both or neither: a release with half of it is refused
+  // here, not left for `herdgate view` to find.
+  const viewServer = "dist/view-v2";
+  const viewPages = "herdview_v2/out-pkg";
+  if (stat(join(root, viewServer))?.isDirectory() || stat(join(root, viewPages))?.isDirectory()) {
+    for (const name of [`${viewServer}/herdview_v2/server/main.js`,
+      ...["index.html", "csp-hashes.json", "_not-found.html", "shell.json", "sw.js"].map(name => `${viewPages}/${name}`)]) {
+      if (!stat(join(root, name))?.isFile()) throw new Error(`incomplete Herdview v2 release: missing ${name}`);
+    }
+    assets.push(...files(root, viewServer).filter(name => name.endsWith(".js")), ...files(root, viewPages));
+  }
   if (stat(join(root, ".agents", "skills"))?.isDirectory()) {
     const { piSkillFiles } = await import("../bin/pi-skills.mjs");
     assets.push(...piSkillFiles.map(name => `.agents/skills/${name}`));

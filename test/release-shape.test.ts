@@ -53,6 +53,16 @@ test("npm tarball ships every asset under src/web, the admin page included", { t
     for (const name of ["cloud/main.js", "protocol/envelope.js"]) {
       assert.ok(packed.has(`dist/cloud-runtime/${name}`), `dist/cloud-runtime/${name} must ship in the built tarball`);
     }
+    // What `herdgate view` serves from an install (prepack's build:view): the server as plain JS, and the pages with
+    // the files its start refuses to run without — herdview_v2/.npmignore keeps out-pkg/ in the package although
+    // herdview_v2/.gitignore keeps it out of git, csp-hashes.json in it.
+    for (const name of ["herdview_v2/server/main.js", "herdview_v2/server/static-app.js", "src/cloud/static.js"]) {
+      assert.ok(packed.has(`dist/view-v2/${name}`), `dist/view-v2/${name} must ship in the built tarball`);
+    }
+    for (const name of ["index.html", "csp-hashes.json", "_not-found.html", "shell.json", "sw.js", "lang-boot.js", "machines/_.html", "manifest.webmanifest"]) {
+      assert.ok(packed.has(`herdview_v2/out-pkg/${name}`), `herdview_v2/out-pkg/${name} must ship in the built tarball`);
+    }
+    assert.deepEqual([...packed].filter((p) => /^herdview_v2\/(?!out-pkg\/)/.test(p)), [], "of herdview_v2, only the static build is shipped: no source, no .next");
   }
   const walk = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
     if (e.name.startsWith(".")) return [];
