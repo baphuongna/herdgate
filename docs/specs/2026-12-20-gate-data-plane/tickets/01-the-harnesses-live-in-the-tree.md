@@ -1,6 +1,6 @@
 # 01 — The tunnel harnesses live in the tree, and the photo that never crossed stays red
 
-**Status:** ready-for-agent
+**Status:** claimed
 **Wave:** 1
 **Blocked by:** —
 **Blocks:** 03, 04, 05, 07
