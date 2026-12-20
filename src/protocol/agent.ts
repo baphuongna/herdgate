@@ -21,6 +21,9 @@ export interface AgentHello {
   t: "hello";
   roomToken: string;
   info: { name: string; version: string; capabilities?: string[] };
+  /** The host can send and take `ssh.data` as binary frames (`envelope.ts` `encodeAgentBinary`); the gate
+   *  answers `binary: true` only when asked (gate-data-plane #06). */
+  binary?: boolean;
 }
 export interface AgentFrame {
   t: "frame";
@@ -57,6 +60,8 @@ export interface CloudHelloAgent {
   resumed: boolean;
   /** The gate's budget for bridged stream frames (`SSH_STREAM_LIMITS`); absent on an older gate. */
   limits?: { ssh?: SshStreamLimits };
+  /** The gate took the binary path (only when the host's hello asked for it, and neither side was forced off). */
+  binary?: boolean;
 }
 export interface CloudFrameAgent {
   t: "frame";

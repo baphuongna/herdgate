@@ -61,9 +61,10 @@ argument ("the type system validates the wire") bought in TypeScript for an afte
 
 ## D5 — `hc` argv is an allowlist per scope
 
-**What.** `plugin/server/ssh.mjs` gets one table, re-exported by `src/host/ssh.ts` (which already imports from it):
-`read` → `connect` only (its JSON-RPC filtered by `READ_METHODS`, as today); `act` → `connect`, `run`, `exec`,
-`send`, `kill`, `file`. Any other verb — `server`, `update`, `machine`, `plugin`, `config`, `rm`, `put`… — is
+**What.** `plugin/server/ssh.mjs` gets one table (`HC_ARGV`), re-exported by `src/host/ssh.ts` (which already imports from
+it): `read` → `connect` (its JSON-RPC filtered by `READ_METHODS`, as today) plus the probes herdr-core's
+`machine add` sends through the tunnel — `--version`, `-V`, `server status`; `act` → the same plus `run`, `exec`,
+`send`, `kill`, `file`. Any other verb — `server stop`, `update`, `machine add`, `rm`, `put`, `attach`… — is
 `ssh.denied`, whatever the scope. The owner widens `act` by adding a verb to the table, never by removing the check.
 
 **Why.** A `read` device today runs `hc exec -- sh -c …` on the host. The list is the smallest that keeps `act`
@@ -92,5 +93,5 @@ no `LICENSE` today — the owner picks one (MIT or Apache-2.0) before anything n
 ## D8 — Branch and landing
 
 Code on `gate-data-plane`, merged on the owner's word. Ticket 02 is the exception the owner may take to `main`
-alone and release as 0.19.2: it closes an RCE, changes no wire, and the publisher pin (0.16.6, `pin.conf`) is not
+alone and release as 0.19.3: it closes an RCE, changes no wire, and the publisher pin (0.16.6, `pin.conf`) is not
 involved — the plugin ships with the npm package.

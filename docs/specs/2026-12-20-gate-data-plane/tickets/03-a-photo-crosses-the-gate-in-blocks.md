@@ -1,6 +1,6 @@
 # 03 — A photo crosses the gate in blocks
 
-**Status:** ready-for-agent
+**Status:** done
 **Wave:** 2
 **Blocked by:** 01
 **Blocks:** 08
@@ -68,11 +68,26 @@
 
 ## Acceptance
 
-- [ ] A 300 KiB and a 3.9 MiB photo cross a real gate and land on the host with the right bytes and extension.
-- [ ] No frame on the wire exceeds 100 KB during an upload (asserted in the test by wrapping the gate's
-      `maxPayload` or by a `ws` server spy).
-- [ ] Sessions are bounded as in target 2; an expired or aborted session leaves nothing behind.
-- [ ] The PWA shows progress and the host's error message on failure.
-- [ ] Commit: `plugin: attachments travel in 64 KiB blocks — a photo crosses the 256 KiB frame cap`.
+- [x] A 300 KiB and a 3.9 MiB photo cross a real gate and land on the host with the right bytes and extension.
+- [x] No frame on the wire exceeds 100 KB during an upload (asserted in the test by wrapping the gate's
+      `maxPayload` or by a `ws` server spy) — `test/tunnel-upload-frame.test.ts`: 5 blocks, largest frame
+      < 100 KB.
+- [x] Sessions are bounded as in target 2; an expired or aborted session leaves nothing behind.
+- [x] The PWA shows progress and the host's error message on failure.
+- [x] Commit: `736ee25b` `plugin: attachments travel in 64 KiB blocks — a photo crosses the 256 KiB frame cap`.
+      Followed by #08 (scope + quota) on the same ops.
 
 ## Comments
+- Closing commit: `736ee25b`.
+- `plugin/server/uploads.mjs` (+ `.d.mts`): `createUploads` — begin / append / commit / abort / sweep /
+  cleanLeftovers; spool `attachments/incoming/<device>/<id>.part` (0600), copied into place by the new
+  `storeAttachment` (64 KiB at a time; the heap never holds a photo). `attachments.mjs` grew `ensureLevels` and
+  `storeAttachment`; `saveAttachment` is a wrapper over them (unchanged behaviour, `test/attachments.test.ts` green).
+- `plugin/server/index.mjs`: the four ops beside `attachment.upload` (kept for old PWAs and small files); a
+  60 s unref'd sweep; refusals name the upload (`id`) and say why. `src/web/app.js`: `uploadAttachment` —
+  `File.slice` per 64 KiB block, ≤ 40 blocks/s, progress toast every 8th, `state.attach.failed` stops the loop.
+- Commands: `node --test test/uploads.test.ts test/attachments.test.ts` → 12/12; `test/tunnel-upload-frame.test.ts`
+  → 2/2 (one frame over the cap → 1009 by design; 5 blocks → `attachment.uploaded`, largest frame < 100 KB);
+  `npm run check` green.
+- Measured: 600 KiB photo through the real publisher child and a real gate, 10 blocks, bytes intact.
+- Status flipped to `done` on 2026-12-20 with the rest of the spec (the closing commit predated the flip).

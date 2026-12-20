@@ -42,15 +42,14 @@ export function sniffType(bytes) {
   return null;
 }
 
-/** Create base/attachments/<yyyy-mm> one level at a time. Ancestors above base
+/** Create base/<parts…> one level at a time. Ancestors above base
  *  are only created when missing (never chmod'd — /tmp and friends are not
  *  ours; on macOS /tmp is even a system symlink). From base down — the
  *  plugin's own territory — every level is mkdir'd (0700) then chmod'd 0700,
- * created or not, and a level that exists as a symlink is refused. Returns
- *  the month directory path. */
-function ensureMonthDir(base, now = new Date()) {
-  const month = `${now.getUTCFullYear()}-` + String(now.getUTCMonth() + 1).padStart(2, '0');
-  const dir = join(base, ATTACHMENTS_DIR, month);
+ *  created or not, and a level that exists as a symlink is refused. Returns
+ *  the last level's path. */
+export function ensureLevels(base, parts) {
+  const dir = join(base, ...parts);
   const abs = resolve(base);
   const segments = abs.split(sep).filter(Boolean);
   const prefix = abs.startsWith(sep) ? sep : '';
@@ -63,9 +62,9 @@ function ensureMonthDir(base, now = new Date()) {
     mkdirSync(walk, { mode: 0o700 });
     chmodSync(walk, 0o700);
   }
-  // 2. base/attachments/<month>: 0700 each level, refuse planted symlinks
+  // 2. base/<parts…>: 0700 each level, refuse planted symlinks
   let level = abs;
-  for (const part of [ATTACHMENTS_DIR, month]) {
+  for (const part of parts) {
     level = join(level, part);
     let st = null;
     try { st = lstatSync(level); }
@@ -83,6 +82,12 @@ function ensureMonthDir(base, now = new Date()) {
   return dir;
 }
 
+/** base/attachments/<yyyy-mm> for this month. */
+function ensureMonthDir(base, now = new Date()) {
+  const month = `${now.getUTCFullYear()}-` + String(now.getUTCMonth() + 1).padStart(2, '0');
+  return ensureLevels(base, [ATTACHMENTS_DIR, month]);
+}
+
 /**
  * Save one uploaded image: validate, sniff the type, store under
  * base/attachments/<yyyy-mm>/<uuid>.<ext> (O_EXCL|O_CREAT, mode 0600).
@@ -96,6 +101,18 @@ export function saveAttachment(base, { name, bytes }) {
   if (bytes.length > MAX_ATTACHMENT_BYTES) throw new Error('too_large');
   const type = sniffType(bytes);
   if (!type) throw new Error('bad_type');
+  return storeAttachment(base, { name, type, size: bytes.length, write: (fd) => writeSync(fd, bytes) });
+}
+
+/**
+ * Store a file whose type was sniffed: <uuid>.<ext> in the month directory, written by `write(fd)`
+ * in whatever blocks it likes (an upload in progress copies its spool, 64 KiB at a time — the host's
+ * heap never holds a photo). `size` is checked against the cap here, once, for every caller.
+ */
+export function storeAttachment(base, { name, type, size, write }) {
+  if (typeof type !== 'string' || !/^(png|jpg|gif|webp)$/.test(type)) throw new Error('bad_type');
+  if (!Number.isInteger(size) || size <= 0) throw new Error('empty');
+  if (size > MAX_ATTACHMENT_BYTES) throw new Error('too_large');
   if (name !== undefined && (typeof name !== 'string' || name.length < 1 || name.length > 255)) {
     throw new Error('bad_name');
   }
@@ -104,10 +121,13 @@ export function saveAttachment(base, { name, bytes }) {
   const path = join(dir, `${id}.${type}`);
   const fd = openSync(path, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL, 0o600);
   try {
-    writeSync(fd, bytes);
-  } finally {
+    write(fd);
+  } catch (error) {
     closeSync(fd);
+    try { rmSync(path, { force: true }); } catch { /* best effort */ }
+    throw error;
   }
+  closeSync(fd);
   chmodSync(path, 0o600); // explicit: survive any umask
   return { id, path };
 }

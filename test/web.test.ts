@@ -134,7 +134,9 @@ test("client: renders text only, and sends nothing but view", () => {
   // not a shape accident. tab.*/term.send/term.keys run only when the device
   // holds an act grant; the host refuses the rest.
   const ops = [...src.matchAll(/op:\s*"([a-z][a-z.]*)"/g)].map((m) => m[1]);
-  const allowed = ["receipt.ack", "receipt.get", "receipt.watch", "review.send", "tab.close", "tab.create", "term.list", "term.read", "term.send", "view", "worker.health", "worker.submit"];
+  // attachment.abort / attachment.chunk are the upload's block lane (gate-data-plane #03): a photo crosses in
+  // 64 KiB blocks, and a cancelled or failed one is told to the host.
+  const allowed = ["attachment.abort", "attachment.chunk", "receipt.ack", "receipt.get", "receipt.watch", "review.send", "tab.close", "tab.create", "term.list", "term.read", "term.send", "view", "worker.health", "worker.submit"];
   assert.deepEqual([...new Set(ops)].sort(), allowed, "the client sends exactly the allowlisted ops");
   // The typing lane and the phone-tab chips exist only behind the act check.
   assert.match(src, /state\.deviceScope === "act"/, "typing and tab creation are act-gated in the UI");

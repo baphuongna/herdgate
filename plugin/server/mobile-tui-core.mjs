@@ -787,8 +787,12 @@ async function serve() {
       if (await sendPaint(stream.native.first)) {
         for await (const paint of stream.native.frames) if (!(await sendPaint(paint))) break;
       }
-    } catch { /* Unexpected native close is signalled on this stream. */ }
-    finally { await closeStream(channel); }
+    } catch (err) {
+      // The stream's close is the phone's signal; the reason goes to stderr, which the bridge
+      // forwards as the channel's error output. A frame Herdr sent past the reader's cap, or a
+      // controller that died, was closed without a word anywhere (F2, 2026-12-20).
+      console.error(`herdgate: mobile TUI stream closed early: ${err?.message ?? err}`);
+    } finally { await closeStream(channel); }
   }
   function schedule(delay) {
     if (closed || polling || timer || ![...streams.values()].some((s) => !s.native && !s.events)) return;

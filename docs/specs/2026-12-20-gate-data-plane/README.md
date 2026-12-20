@@ -31,22 +31,26 @@ Code goes to the branch `gate-data-plane`, merged on the owner's word. Ticket 02
 
 ## The tickets
 
-- `01-the-harnesses-live-in-the-tree.md` — **ready-for-agent**: the two tunnel harnesses and the bench move from
+- `01-the-harnesses-live-in-the-tree.md` — **done** (`175df401`): the two tunnel harnesses and the bench move from
   `/tmp` into `test/`; the photo stays red as a `todo` until 03.
-- `02-a-read-device-runs-only-the-probes.md` — **ready-for-agent**, hotfix candidate: the `hc` argv allowlist per
+- `02-a-read-device-runs-only-the-probes.md` — **done** (`44fc6dc1`), hotfix candidate: the `hc` argv allowlist per
   scope. No wire change. Closes CRITICAL-1.
-- `03-a-photo-crosses-the-gate-in-blocks.md` — **ready-for-agent** (after 01): `attachment.begin / chunk / commit`,
-  48 KiB raw blocks, reassembled on the host by the code that saves today. Turns 01's red test green.
-- `04-a-slow-reader-is-paused-not-killed.md` — **ready-for-agent** (after 01): every kill point on the data plane
+- `03-a-photo-crosses-the-gate-in-blocks.md` — **done** (`736ee25b`): `attachment.begin / chunk / commit`,
+  64 KiB raw blocks, reassembled on the host by the code that saves today. Turns 01's red test green.
+- `04-a-slow-reader-is-paused-not-killed.md` — **done** (`5147c4d4`, + the hold race under 06): every kill point on the data plane
   becomes pause + 30 s no-progress deadline, closed with a reason.
-- `05-bridge-frames-are-binary-like-the-tcp-edge.md` — **ready-for-agent** (after 01): the `herdgate-via` bridge
+- `05-bridge-frames-are-binary-like-the-tcp-edge.md` — **done** (`91ce0523`, `a8935287`): the `herdgate-via` bridge
   socket carries `bridge.data` as binary frames after a negotiated `hello`; text stays for old bridges.
-- `06-ssh-data-on-the-agent-leg-is-binary.md` — **ready-for-agent** (after 05): the publisher↔gate leg carries
+- `06-ssh-data-on-the-agent-leg-is-binary.md` — **done** (`87bdf795`): the publisher↔gate leg carries
   `ssh.data` bytes in binary frames, negotiated in the agent `hello`; pacing and `ssh.flow` unchanged.
-- `07-every-frame-is-checked-against-one-table.md` — **ready-for-agent** (after 01): one shape table for every
+- `07-every-frame-is-checked-against-one-table.md` — **done** (`e1c132d3`, `0bb9bc5f`): one shape table for every
   inbound `t` and `payload.op`; the 400 000-character `ssh.data` becomes an answered, logged `ssh.error`.
-- `08-attachments-need-act-and-a-quota.md` — **needs-triage** (after 03): uploads are a write on the agent machine;
-  the owner decides whether `read` loses them (M-2 of the review).
+- `08-attachments-need-act-and-a-quota.md` — **done** (`3efcf756`; the owner confirmed both proposed answers on
+  2026-12-20, each one constant): uploads are a write on the agent machine; a `read` device is refused, each
+  device gets 20 files / 40 MiB an hour (M-2 of the review).
+- `09-a-big-herdr-frame-is-read-not-refused.md` — **done** (`01e655b8`): the native Herdr reader's cap is 32 MiB,
+  not 1 MiB (a 300×100 truecolour repaint is 1,442,220 bytes on the line); it joins a line once; a stream that
+  ends early says why on stderr. F2's H2c.
 
 ## Open questions — F2, "terminal hiển thị không đẩy đủ"
 
@@ -55,13 +59,14 @@ Ranked hypotheses and where each is settled:
 | | Hypothesis | Settled by |
 |---|---|---|
 | H2a | A 180 KiB frame blocks the loop for 18 ms while another session's output waits | 05 + 06 (binary frames), measured by 01's bench |
-| H2b | `framed:true` is downgraded to line mode for `read` devices (`plugin/server/ssh.mjs:293-297`) | **not covered** — needs the client, scope and logs below |
-| H2c | The mobile adapter throws on a line over 1 MiB (`src/cloud/mobile-tui-stream.mjs:10,70-71`) | **not covered** — needs a case |
+| H2b | `framed:true` is downgraded to line mode for `read` devices (`plugin/server/ssh.mjs:293-297`) | **a door that does not open** (2026-12-20): a `read` device is refused at `herdr machine add` — "remote platform detection failed: exit status: 111" — the bridge answers Herdr's stdin probe only for `act` |
+| H2c | The mobile adapter throws on a line over 1 MiB (`plugin/server/mobile-tui-stream.mjs:10,70-71`) | **reproduced, fixed — 09**: 92,709 bytes on the line at 80×24, 1,442,220 at 300×100, against a 1 MiB cap and a core that asks for 500×300 |
 | H2d | A `ssh.data` over 400 000 characters is dropped in silence | 07 |
 
-To settle H2b/H2c, the owner sends, for one failing session: which client (Herdr TUI through `hc machine add --via`,
-the native app, or the PWA), the device's scope (`read`/`act`), what "not enough" looked like (missing lines, a stale
-screen, a half-drawn TUI), and the publisher and gate log lines around it.
+What is left for the owner (`01-measurements.md` §7): whether the failing session was the native app's TUI — then
+09 is the fix; update the publisher and try the same pane — or the Herdr TUI on an `act` device, which is none of
+H2a–d as written: the publisher and gate log lines around one failure would say. The transport's 64 KiB credit
+window is the next limiter for big panes on a phone.
 
 ## Not in this spec
 
@@ -77,3 +82,6 @@ screen, a half-drawn TUI), and the publisher and gate log lines around it.
   `main` carries the same fix as `7bc16d67`. Tickets 01 and 03–08 (`gate-data-plane`) are not on that line; they
   merge into `main` and ship with the next release. Proof record `rel_3c290c0_0.19.3`.
 - **2026-12-20 — license**: the repository is Apache-2.0 (`LICENSE` at the root, on `main`); `herdapp/` keeps its own.
+- **2026-12-20 — the branch after `main` was merged into it** (`9c667c0b`): root check clean; root test 1,117 —
+  1,101 pass, 0 fail, 16 skipped (the live suites, run apart: 27/27, `agents-plugin-e2e` test 1 failing once under
+  load as it does and passing alone). Merge-ready: `git merge-tree` reports no conflict left with `main`.

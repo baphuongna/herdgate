@@ -1,10 +1,10 @@
 # 02 — A `read` device runs only the probes: `hc` argv is an allowlist per scope
 
-**Status:** ready-for-agent
+**Status:** done
 **Wave:** 1
 **Blocked by:** —
 **Blocks:** —
-**Hotfix:** may land on `main` alone and ship as 0.19.2 (D8) — closes CRITICAL-1, no wire change.
+**Hotfix:** may land on `main` alone and ship as 0.19.3 (D8) — closes CRITICAL-1, no wire change.
 
 ## Today, measured 2026-12-20 [Đ]
 
@@ -33,13 +33,14 @@ exec file templates events server update machine connect schema`.
    ```js
    /** What a remote device may run as `hc <verb>`, by scope (D5). Anything else is `ssh.denied`. */
    export const HC_ARGV = Object.freeze({
-     read: new Set(["connect"]),
-     act:  new Set(["connect", "run", "exec", "send", "kill", "file"]),
+     read: ["connect", "--version", "-V", "server status"],
+     act:  ["connect", "--version", "-V", "server status", "run", "exec", "send", "kill", "file"],
    });
    ```
-   Before fixing the `act` row, grep the repo for every `hc <verb>` the project itself sends through `ssh.open`
-   (`plugin/agents/`, `src/host/`, `experiments/`, `.agents/skills/herdr*/`, `herdview_v2/`); a verb the project
-   uses under `act` goes on the list, nothing else does.
+   `--version`, `-V` and `server status` are the probes herdr-core's `machine add` sends through the tunnel
+   (`translateMobileCore`'s fixed list names them); without them the TUI could not add the machine. The repo itself
+   sends no `hc <verb>` through `ssh.open` but the device's own command (`src/cloud/sshd.ts:350` is the only
+   sender) — nothing else to add.
 2. The check, before `ssh.granted`: `verb = parts[1]`; if `!HC_ARGV[scope].has(verb)` → the existing
    `ssh.denied` path with its existing reason string, plus a log line
    `ssh: <device>/<ch> denied: hc <verb> (<scope>)`. The `hc connect` row keeps `READ_METHODS` and the `act`
@@ -79,3 +80,10 @@ it (same `FAKE_HC` env, same spawn):
       owner takes the hotfix, else on `gate-data-plane`).
 
 ## Comments
+- Closing commit: `plugin: hc argv is an allowlist per scope — a read device runs the probes, nothing else`.
+- `HC_ARGV` + `hcVerb` in `plugin/server/ssh.mjs`, re-exported by `src/host/ssh.ts`, declared in `ssh.d.mts`;
+  the stand-in herdr-core (`test/fake-hc.helper.mjs`) now puts every spawn on record.
+- Commands: `node --test test/ssh-argv-allowlist.test.ts` → 1/1 (16 s); the ssh/mobile/bridge/gateway/edge
+  set (19 files) → 68 tests, 65 pass, 3 skipped (live, no env), 0 fail; `npm run check` green.
+- The `read` row carries `--version`, `-V`, `server status` beside `connect`: the `machine add` probes (D5
+  updated). `hc server stop` / `update` / `machine add` / `rm` / `put` / `attach` are on no list.

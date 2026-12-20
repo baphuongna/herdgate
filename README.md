@@ -306,7 +306,11 @@ For new Advisor, Committee and Handoff requests, use [Herdgate Agents](plugin/ag
 · `usage.rollup` · `diff.get` (hardened git: hooks off, env scrubbed, `~ ^` refs)
 · `sysmon.snapshot` (per-agent CPU/RAM from /proc, cutime-aware) · `ports.list` (listeners attributed
 by process ancestry; unattributed stay honest) · `attachment.upload/list` (magic-byte photos from
-the phone to the agent's own disk, 0700/0600, uuid names)
+the phone to the agent's own disk, 0700/0600, uuid names; the PWA sends a photo in 64 KiB blocks —
+`attachment.begin/chunk/commit`, spooled to disk, 2 sessions per device, 4 MiB each — because the gate
+caps one frame at 256 KiB; uploading needs the `act` scope — a `read` device is answered "attachments
+need the act scope" and the PWA hides the 📎 — and each device gets 20 files / 40 MiB an hour, then
+"upload quota reached, try later")
 — plus the SSH/mobile leg below.
 
 ### Mobile transport

@@ -5,7 +5,7 @@
  * with the same room token.
  */
 
-import { encode } from "../protocol/envelope.ts";
+import { agentBinaryEnabled, binaryFrameHeader, decodeAgentBinary, encode, encodeAgentBinary, sshDataBytes } from "../protocol/envelope.ts";
 import type { AgentToCloud, CloudHelloAgent, CloudToAgent, DeviceView } from "../protocol/agent.ts";
 import { type AgentAdapter, type PairAsk } from "./adapter.ts";
 import WebSocket from "ws";
@@ -22,6 +22,9 @@ export interface AgentOptions {
   /** Keepalive interval (ms). A ping goes out every interval; three silent intervals mean
    *  the cloud is gone and the socket is redialed. Default 25 s. */
   keepaliveMs?: number;
+  /** Ask the gate for binary `ssh.data` frames (gate-data-plane #06). Default true; `HERDGATE_AGENT_BINARY=off`
+   *  on either side refuses, and the text path is used unchanged. */
+  binary?: boolean;
 }
 
 export class HerdGateAgent {
@@ -32,6 +35,8 @@ export class HerdGateAgent {
   #attempt = 0;
   #devices: DeviceView[] = [];
   #limits: CloudHelloAgent["limits"] = undefined;
+  /** Set by the gate's hello: `ssh.data` goes out as binary frames on this socket. */
+  #binary = false;
   #firstHello!: () => void;
   /** Resolves after the cloud's first `hello`; rejects on stop before that. */
   readonly firstHello: Promise<void>;
@@ -65,9 +70,11 @@ export class HerdGateAgent {
     this.#ws?.close(1000, "stopped");
   }
 
-  /** Opaque payload to one device. */
-  send(device: string, payload: unknown): void {
-    this.#send({ t: "frame", device, payload } satisfies AgentToCloud);
+  /** A `frame` as the text envelope, whatever was negotiated — the shape every gate takes (`ssh.data` as `b64`). */
+  sendText(device: string, payload: unknown): void {
+    const p = payload as Record<string, unknown> | null;
+    const wire = p && typeof p === "object" && Buffer.isBuffer(p.bytes) ? { ...p, bytes: undefined, b64: p.bytes.toString("base64") } : payload;
+    this.#send({ t: "frame", device, payload: wire } as AgentToCloud);
   }
 
   /** Ask the cloud to push-wake a device that is not connected (silent, no payload). */
@@ -101,6 +108,30 @@ export class HerdGateAgent {
     if (this.#ws?.readyState === WebSocket.OPEN) this.#ws.send(encode(msg as unknown as Record<string, unknown>));
   }
 
+  /** True once the gate agreed: `ssh.data` frames this agent sends ride binary (`envelope.ts` `encodeAgentBinary`). */
+  get binary(): boolean {
+    return this.#binary;
+  }
+
+  /** A `frame` to a device. An `ssh.data` goes binary on a negotiated socket (the bytes as they are — no
+   *  base64 made); on a text one, raw `bytes` are encoded to `b64` here, so the wire is today's shape. */
+  send(device: string, payload: unknown): void {
+    const ws = this.#ws;
+    if (!ws || ws.readyState !== WebSocket.OPEN) return;
+    const p = payload as Record<string, unknown> | null;
+    if (p && typeof p === "object" && p.op === "ssh.data") {
+      const bytes = sshDataBytes(p);
+      if (bytes) {
+        if (this.#binary) {
+          const frame = encodeAgentBinary(binaryFrameHeader(device, p), bytes);
+          if (frame) return void ws.send(frame, { binary: true });
+        }
+        return void ws.send(encode({ t: "frame", device, payload: { ...p, bytes: undefined, b64: bytes.toString("base64") } } as unknown as Record<string, unknown>));
+      }
+    }
+    this.#send({ t: "frame", device, payload } as AgentToCloud);
+  }
+
   #connect(): void {
     if (this.#stop) return;
     const ws = new WebSocket(this.#o.endpoint, { maxPayload: 256 * 1024, ...this.#o.wsOptions });
@@ -111,22 +142,32 @@ export class HerdGateAgent {
 
     ws.on("open", () => {
       const info = this.#o.adapter.info();
-      ws.send(encode({ t: "hello", roomToken: this.#o.roomToken, info }));
+      const binary = this.#o.binary !== false && agentBinaryEnabled();
+      this.#binary = false;
+      ws.send(encode({ t: "hello", roomToken: this.#o.roomToken, info, ...(binary ? { binary: true } : {}) } as unknown as Record<string, unknown>));
     });
-    ws.on("message", (data) => {
+    ws.on("message", (data, isBinary) => {
       lastInbound = Date.now();
       let m: CloudToAgent;
-      try {
-        m = JSON.parse(String(data)) as CloudToAgent;
-      } catch {
-        return;
+      if (isBinary) {
+        // gate-data-plane #06: a negotiated `ssh.data` — the envelope's header plus the raw bytes.
+        const bin = decodeAgentBinary(data as Buffer);
+        if (!bin) return;
+        m = { ...bin.header, payload: { ...bin.header.payload, bytes: bin.bytes } } as unknown as CloudToAgent;
+      } else {
+        try {
+          m = JSON.parse(String(data)) as CloudToAgent;
+        } catch {
+          return;
+        }
       }
       if (!helloed && m.t === "hello") {
         helloed = true;
+        this.#binary = m.binary === true;
         this.#attempt = 0;
         this.#devices = m.devices ?? [];
         this.#limits = m.limits ?? undefined;
-        this.#log(`cloud hello: room ${m.roomId} (${m.roomName}), ${this.#devices.length} device(s)`);
+        this.#log(`cloud hello: room ${m.roomId} (${m.roomName}), ${this.#devices.length} device(s)}${this.#binary ? ", binary ssh.data" : ""}`);
         this.#o.adapter.onDevices(this.#devices);
         this.#o.adapter.onCloudHello?.(m);
         this.#firstHello();
