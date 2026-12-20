@@ -6,10 +6,15 @@ From a checkout with Node 22+, npm, Bash, `tar`, `zip` and `sha256sum`:
 
 ```sh
 npm ci --ignore-scripts
+npm --prefix herdview_v2 ci --ignore-scripts
 npm run build:release
 # Or stage into a new directory without changing the PWA currently being served:
 npm run build:release -- /path/to/new-output
 ```
+
+The release set builds the npm package's Herdview v2 too — its pages and its server as plain JS, what
+`herdgate view` serves from an install — so it needs `herdview_v2`'s dependencies. Without them the script
+stops and says which install is missing; it does not ship a package whose `herdgate view` has nothing to serve.
 
 The default `dist/<version>/` contains `herdgate-cloud-<version>.tar.gz`,
 `herdgate-host-<version>.zip`, the npm tarball and `SHA256SUMS`. Verify the set
@@ -66,7 +71,7 @@ Gate PWA and the separate Herdview client do not depend on that service.
 Herdview v1 — `herdview/`, its loopback view on 7474, its operator window on 7847 and
 `herdview-operator.service` — left the tree on 2026-12-20; on this machine it had been off since
 2026-12-15 (`docs/specs/2026-12-20-remove-old-herdview/README.md`). `herdgate view` now serves Herdview v2
-on loopback 7475, from a checkout (README, "Web clients"). What follows is the operator window: its own
+on loopback 7475, from a checkout or from the npm package's static build (README, "Web clients"). What follows is the operator window: its own
 port, own unit and own share directory ("Herdview v2" below), with the same security model.
 
 The operator window is an authenticated listener: a Cloudflare named tunnel routes the HTTPS hostname

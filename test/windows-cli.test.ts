@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { cpSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import test from "node:test";
 
 const repo = join(import.meta.dirname, "..");
@@ -139,6 +139,40 @@ test("the staged release carries package.json so the publisher can advertise its
     // And the shipped helper reads it from inside the staged release.
     const v = execFileSync(process.execPath, ["-e", "import('./plugin/server/common.mjs').then((c) => console.log(c.pkgVersion()))"], { cwd: join(tmp, "Herdgate", "cli", "releases", out), encoding: "utf8" }).trim();
     assert.equal(v, "9.9.9-fixture", "pkgVersion resolves ../../package.json inside a staged release");
+  } finally {
+    rmSync(tmp, { force: true, recursive: true });
+  }
+});
+
+test("a staged release carries Herdview v2 whole or not at all: the compiled server's .js and the static pages, refused when a page is missing", async () => {
+  const { inputs } = await import("../windows/install-cli.mjs");
+  const tmp = mkdtempSync(join(tmpdir(), "herdgate view stage "));
+  const root = join(tmp, "package");
+  const write = (name: string): void => { mkdirSync(dirname(join(root, name)), { recursive: true }); writeFileSync(join(root, name), "fixture\n"); };
+  const view = (names: string[][]): string[] => names.map(([name]) => name).filter((name) => /^(dist\/view-v2|herdview_v2)\//.test(name));
+  try {
+    // What an npm install lays out (root package.json's files): the server as plain JS, the pages under out-pkg/.
+    for (const dir of ["plugin", "windows"]) mkdirSync(join(root, dir), { recursive: true });
+    write("package.json");
+    write("src/host/view.mjs");
+    for (const name of ["herdview_v2/server/main.js", "herdview_v2/server/static-app.js", "herdview_v2/server/main.js.map", "src/cloud/static.js"]) write(`dist/view-v2/${name}`);
+    const pages = ["index.html", "csp-hashes.json", "_not-found.html", "shell.json", "sw.js", "machines/_.html", "_next/static/chunks/a.js"];
+    for (const name of pages) write(`herdview_v2/out-pkg/${name}`);
+    assert.deepEqual(view(await inputs(root)), [
+      "dist/view-v2/herdview_v2/server/main.js", "dist/view-v2/herdview_v2/server/static-app.js", "dist/view-v2/src/cloud/static.js",
+      ...pages.map((name) => `herdview_v2/out-pkg/${name}`),
+    ].sort(), "the server's .js (its map stays behind) and every page");
+
+    // Half a release is refused here, naming what is missing — not left for `herdgate view` to find.
+    rmSync(join(root, "herdview_v2/out-pkg/csp-hashes.json"));
+    await assert.rejects(inputs(root), { message: "incomplete Herdview v2 release: missing herdview_v2/out-pkg/csp-hashes.json" });
+    rmSync(join(root, "dist/view-v2"), { recursive: true });
+    write("herdview_v2/out-pkg/csp-hashes.json");
+    await assert.rejects(inputs(root), { message: "incomplete Herdview v2 release: missing dist/view-v2/herdview_v2/server/main.js" });
+
+    // Neither: nothing of it is staged, as for a bundle from before the package carried v2.
+    rmSync(join(root, "herdview_v2"), { recursive: true });
+    assert.deepEqual(view(await inputs(root)), []);
   } finally {
     rmSync(tmp, { force: true, recursive: true });
   }

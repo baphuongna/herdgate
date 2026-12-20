@@ -15,12 +15,13 @@
     "check": "tsc -p tsconfig.json",
     "bench:gate": "node test/tools/gate-data-bench.mjs all",
     "build:cloud": "tsc -p tsconfig.cloud.json",
-    "build:release": "bash scripts/build-release.sh",
+    "build:view": "node scripts/build-view.mjs",
+"build:release": "bash scripts/build-release.sh",
     "ssh-bridge": "node src/cloud/ssh-bridge.ts",
     "ssh-tcp-edge": "node src/cloud/ssh-tcp-edge.ts",
     "mobile-tui": "node src/host/mobile-tui.ts",
     "postinstall": "node scripts/patch-ssh2.mjs && node scripts/install-pi-skills.mjs",
-    "prepack": "npm run build:cloud"
+    "prepack": "npm run build:cloud && npm run build:view"
   },
   "dependencies": {
     "qrcode-terminal": "^0.12.0",
@@ -83,6 +84,8 @@
     "./tsconfig.json",
     "./tsconfig.cloud.json",
     "windows/*.mjs",
+    "dist/view-v2/**/*.js",
+    "herdview_v2/out-pkg/**",
     "mods.manifest.json",
     "herdapp/README.md",
     "herdapp/LICENSE",

@@ -11,11 +11,19 @@
 import { existsSync, readFileSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { join } from "node:path";
-import next from "next";
+import nextImport from "next";
 import type { AppHandler } from "./bridge.ts";
-import { cspFor } from "./csp.ts";
+import { cacheTier, cspForPath, type App, type CspHashes } from "./app-policy.ts";
 
-export type CspHashes = Readonly<Record<string, readonly string[]>>;
+// The policy decided from a request path (the CSP, the cache tiers) lives in `app-policy.ts`, shared with the packaged
+// build's `static-app.ts`; re-exported here, where it was first read from.
+export { CACHE_DOCUMENT, CACHE_HASHED, CACHE_OTHER, cacheTier, cspForPath, documentRoute, type App, type CspHashes } from "./app-policy.ts";
+
+// `next` is CommonJS whose types use ESM syntax (`export { default }`): under `moduleResolution: "bundler"` (this
+// project's tsconfig) the default import is the factory; under `"nodenext"` (the npm package's compile,
+// tsconfig.view.json) the same import is typed as the module object. Node's ESM loader hands the factory over in
+// both cases (cjs-module-lexer sees `exports.default`), so only the type is put right.
+const next = nextImport as unknown as typeof import("next").default;
 
 export interface AppOptions {
   /** The Next project directory (holds `.next/`). */
@@ -23,40 +31,6 @@ export interface AppOptions {
   dev: boolean;
   hostname?: string;
   port?: number;
-}
-
-export interface App {
-  readonly handler: AppHandler;
-  close(): Promise<void>;
-}
-
-export const CACHE_DOCUMENT = "no-cache";
-export const CACHE_HASHED = "public, max-age=31536000, immutable";
-export const CACHE_OTHER = "public, max-age=3600";
-
-const MACHINE_PATH = /^\/machines\/[^/]+$/;
-const DOCUMENT_TYPES = /^(?:text\/html|text\/x-component)/i;
-
-/** The hash-file key of the prerendered document a path is answered with. */
-export function documentRoute(pathname: string, hashes: CspHashes): string {
-  const route = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
-  if (hashes[route] !== undefined) return route;
-  if (MACHINE_PATH.test(route) && hashes["/machines/_"] !== undefined) return "/machines/_";
-  return "/_not-found";
-}
-
-/** CSP for one request path. Assets get the base policy; documents add their own hashes. */
-export function cspForPath(pathname: string, hashes: CspHashes): string {
-  // A machine id carries its Gate's host name (`cloud:<gate>:<device>`), so `/machines/gate.example.com...` ends in a
-  // ".ext"-looking tail yet is a document: the machine route is decided before the extension test.
-  const isDocument = !pathname.startsWith("/_next/") && (MACHINE_PATH.test(pathname.replace(/\/+$/, "")) || !/\.[a-z0-9]+$/i.test(pathname));
-  return cspFor(isDocument ? hashes[documentRoute(pathname, hashes)] ?? [] : []);
-}
-
-/** v1's tiers, decided from what Next is about to send. */
-export function cacheTier(pathname: string, contentType: string | undefined): string {
-  if (contentType !== undefined && DOCUMENT_TYPES.test(contentType)) return CACHE_DOCUMENT;
-  return pathname.startsWith("/_next/static/") ? CACHE_HASHED : CACHE_OTHER;
 }
 
 export function readHashes(dir: string, dev: boolean): CspHashes {

@@ -22,7 +22,7 @@ Both remote connections are outbound; the cloud gateway binds loopback.
 
 | Client | What it connects to | What it can do |
 |---|---|---|
-| **Herdview v2** (Next.js, `herdview_v2/`; served from a checkout — not in the npm package) | The Herdr TUI server through the v2 bridge — loopback (`herdgate view`, port 7475), an operator window behind a Cloudflare Tunnel, or the Gate | The full terminal: text mirror or native PTY, input, splits, files and Git, machines, the agents fleet; Vietnamese and English |
+| **Herdview v2** (Next.js, `herdview_v2/`; served from a checkout, or from the static build the npm package carries) | The Herdr TUI server through the v2 bridge — loopback (`herdgate view`, port 7475), an operator window behind a Cloudflare Tunnel, or the Gate | The full terminal: text mirror or native PTY, input, splits, files and Git, machines, the agents fleet; Vietnamese and English |
 | Browser/PWA (device side, `src/web/`) | Herdgate publisher over HTTPS/WSS | View Herdr metadata and read pane snapshots; no terminal input |
 | Sign-in key + pairing by phone (PWA, `src/web/devicekey.js`) | The Gate's device routes, signed by a key the browser made (WebCrypto, kept in IndexedDB) | Sign in without the owner token; pair a new browser by typing, on an `act` phone, the code it shows; the owner sees and forgets keys on `/admin` |
 | Herdr TUI | An existing Herdr TUI session over SSH/WSS | Connect and control it with an approved `act` device and its own SSH key |
@@ -41,7 +41,7 @@ src/cloud/      the gateway: stores, pairing, routing, HTTP/WS, CLI (main.ts)
 src/agent/      HerdGateAgent SDK + AgentAdapter (what a host app implements)
 src/host/       standalone host CLI (no Herdr needed) + its adapter behind one link:
                 `herdr api snapshot` (metadata; `act` only with HERDGATE_ALLOW_ACT=1);
-                view.mjs is `herdgate view`, the supervisor that serves Herdview v2 from a checkout
+                view.mjs is `herdgate view`, the supervisor that serves Herdview v2 — from a checkout, or from the package's static build (dist/view-v2 + herdview_v2/out-pkg)
 plugin/         the Herdr TUI plugin: herdr-plugin.toml + server/ (what `herdr plugin link` loads)
                 — op table, wake-event hooks, receipts/observers/attachments modules
 experiments/    host-local CLIs + SDK pieces the controller drives by hand:
@@ -62,8 +62,10 @@ test/           93 files / 605 tests (585 pass; 20 need a live Herdr or herd-cor
 
 The Gate serves its paired-device PWA from `src/web/` (metadata and pane snapshots, read-only).
 **Herdview v2** (`herdview_v2/`) is the web client with a terminal: a Next.js app inside a custom Node
-server that drives a machine's Herdr TUI server through its bridge. It is served from a checkout — it is
-not in the npm package. (Herdview v1 — `herdview/`, which `herdgate view` used to serve — left the tree on 2026-12-20:
+server that drives a machine's Herdr TUI server through its bridge. From a checkout it runs as TypeScript
+through Next; the npm package carries it the way v1 was packed — its pages as a static build under
+`herdview_v2/out-pkg/` and its server as plain JS under `dist/view-v2/`, built by `npm run build:view` and
+served by node with nothing but `ws` (no `next`, no checkout). (Herdview v1 — `herdview/`, which `herdgate view` used to serve — left the tree on 2026-12-20:
 [docs/specs/2026-12-20-remove-old-herdview](docs/specs/2026-12-20-remove-old-herdview/README.md).)
 
 - **One app, three ways to reach it**: `herdgate view` on the machine itself (loopback, port 7475, no
@@ -89,17 +91,19 @@ node bin/herdgate.mjs view status | stop | log
   `--port <n>` (`0` = a temporary one), `--background` | `--foreground`, `--no-open`, `--dev` (`next dev`,
   no build needed); `HERDVIEW_V2_DIR` points at another `herdview_v2/`; `HERDGATE_VIEW_STATE` moves the
   state directory, where the pairings are remembered.
-- **From npm**: the package carries no Herdview v2 (its Next build and dependencies are not packed), so
-  `npx --yes @bom0792/herdgate@latest view` — and the Windows per-user `herdgate view` — only work where a
-  herdgate checkout is beside the command, or when `HERDVIEW_V2_DIR` names a built `herdview_v2/`;
-  otherwise the command says what is missing and how to build it. Use the served site, or a checkout as above.
+- **From npm**: the package carries a static build of Herdview v2 (its pages, and its server as plain JS), so
+  `npx --yes @bom0792/herdgate@latest view` — and the Windows per-user `herdgate view` — serve it with no
+  checkout and no `next`: the local bridge at `/ws`, the full terminal. `--dev`, and any change to the app's
+  sources, need a checkout (`HERDVIEW_V2_DIR` names another `herdview_v2/`); a checkout beside the command
+  is served in preference to the package's build.
 - **Measurements and design record**: [docs/specs/2026-12-01-herdview-ux-blueprint.md](docs/specs/2026-12-01-herdview-ux-blueprint.md);
   63 headless-Firefox and Chrome suites: `npm --prefix herdview_v2 run verify`.
 
 ## Self-hosted release
 
 Herdgate ships as one versioned release set. Build it from the checkout with
-`npm ci --ignore-scripts` and `npm run build:release`. The output under `dist/<version>/`
+`npm ci --ignore-scripts`, `npm --prefix herdview_v2 ci --ignore-scripts` and `npm run build:release`.
+The output under `dist/<version>/`
 contains a clean **Cloud** archive (Gate, PWA, optional Mobile TCP edge), a **host** ZIP,
 the **npm** package (CLI, publisher, plugin/mod and Pi skills), and `SHA256SUMS`.
 See [Deploying a clean Gate](DEPLOY.md#deploying-a-clean-gate) for Docker Compose

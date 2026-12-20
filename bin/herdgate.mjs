@@ -71,7 +71,7 @@ const help = `herdgate — every machine, one herd
 
   herdgate install-tui
   herdgate view [--no-open] [--port <port>] [--foreground|--background] [--dev]
-  herdgate view status | stop | log   Herdview v2 on this machine (the herdview_v2/ beside this package, or HERDVIEW_V2_DIR), without pairing.
+  herdgate view status | stop | log   Herdview v2 on this machine: the herdview_v2/ beside this package, HERDVIEW_V2_DIR, or — from an npm install — the package's own build. Without pairing.
       Install or update the per-user Windows TUI publisher. Does not start it.
   herdgate tui setup [path-to-herdr.exe] [--mobile-tui d_read | --mobile-tui-act d_act | --hc <exe>]
       Install, start and save the selected publisher mode (existing pairing required).

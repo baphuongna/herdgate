@@ -11,3 +11,5 @@ test-artifacts/
 public/lang-boot.js
 
 public/catalog-docs/
+# The npm package's static build (HERDVIEW_V2_PACKAGE=1, scripts/build-package.ts).
+out-pkg/

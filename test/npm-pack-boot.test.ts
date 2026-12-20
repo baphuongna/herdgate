@@ -15,29 +15,18 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { request as httpRequest } from "node:http";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
+import { pathToFileURL } from "node:url";
+import { exportTree } from "./util2.ts";
 
 const repo = join(import.meta.dirname, "..");
 const host = "gate.fixture.invalid";
 const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("HERDGATE_") && name !== "NODE_TEST_CONTEXT"));
-
-/** A copy of the working tree — tracked and untracked files, none that git ignores — with node_modules symlinked in.
- *  `npm pack` runs THERE: its lifecycle scripts build into the copy, never into the checkout (Bài học C34 in
- *  docs/DEV-LOOP.md). Until 0.19.2 the copy also linked herdview/node_modules, for the Herdview v1 build. */
-function exportTree(dest: string): void {
-  const names = execFileSync("git", ["ls-files", "-co", "--exclude-standard", "-z"], { cwd: repo }).toString("utf8").split("\0").filter(Boolean);
-  for (const name of names) {
-    if (!statSync(join(repo, name)).isFile()) continue;
-    mkdirSync(dirname(join(dest, name)), { recursive: true });
-    cpSync(join(repo, name), join(dest, name));
-  }
-  symlinkSync(realpathSync(join(repo, "node_modules")), join(dest, "node_modules"), "dir");
-}
 
 /** Everything index.html, the service worker and the admin page ask the gate for. */
 const SHELL = ["/", "/app.css", "/app.js", "/fuzzy.js", "/e2e.js", "/push-decision.js", "/devicekey.js", "/app.webmanifest", "/sw.js", "/icons/icon.svg", "/icons/icon-192.png", "/icons/icon-512.png"];
@@ -55,17 +44,23 @@ function get(base: string, path: string, headers: Record<string, string> = {}): 
   });
 }
 
-test("npm package: laid out like an install and started with `cloud serve`, it is a gate", { timeout: 120_000, skip: process.platform !== "linux" }, async () => {
+test("npm package: laid out like an install and started with `cloud serve`, it is a gate — and `view` serves Herdview v2 from it", { timeout: 300_000, skip: process.platform !== "linux" }, async () => {
   const stage = mkdtempSync(join(tmpdir(), "herdgate-npm-pack-"));
   let child: ChildProcess | undefined;
-  // Bài học C34: whatever `npm pack` builds must not land in the checkout — only `prepack` (build:cloud) builds now, and
-  // it builds in the copy; the checkout's own compiled cloud, when it has one, must come out untouched.
+  let view: ChildProcess | undefined;
+  const viewState = join(stage, "view-state");
+  // Bài học C34: whatever `npm pack` builds must not land in the checkout — only `prepack` (build:cloud, build:view) builds
+  // now, and it builds in the copy; the checkout's own compiled cloud, when it has one, must come out untouched.
   const distStamp = ((): number | null => { try { return statSync(join(repo, "dist/cloud-runtime/cloud/main.js")).mtimeMs; } catch { return null; } })();
   try {
-    // The real tarball — lifecycle scripts included, as `npm publish` runs them — packed from a copy of the tree.
+    // The real tarball — lifecycle scripts included, as `npm publish` runs them — packed from a copy of the tree
+    // (util2.ts's exportTree, with herdview_v2's node_modules copied in: prepack's build:view builds what
+    // `herdgate view` serves from an install). Scripts run in the background: npm ≥9 runs them in the foreground by
+    // default, and then next build's stdout lands beside the --json document and the document no longer parses. In
+    // the background npm holds their output and prints it on stderr only when a script fails.
     const tree = join(stage, "tree");
-    exportTree(tree);
-    const packed = JSON.parse(execFileSync("npm", ["pack", "--json", "--pack-destination", stage], { cwd: tree, encoding: "utf8", env, timeout: 90_000 }))[0] as { filename: string; files: { path: string }[] };
+    exportTree(repo, tree);
+    const packed = JSON.parse(execFileSync("npm", ["pack", "--json", "--foreground-scripts=false", "--pack-destination", stage], { cwd: tree, encoding: "utf8", env, timeout: 240_000 }))[0] as { filename: string; files: { path: string }[] };
     const shipped = new Set(packed.files.map((f) => f.path));
     if (distStamp !== null) assert.equal(statSync(join(repo, "dist/cloud-runtime/cloud/main.js")).mtimeMs, distStamp, "npm pack rebuilt dist/cloud-runtime in the checkout");
     const packlist = join(stage, "packlist.json");
@@ -90,6 +85,20 @@ test("npm package: laid out like an install and started with `cloud serve`, it i
     // The compiled cloud has to be IN the tarball: Node will not run the .ts entry from there.
     assert.ok(shipped.has("dist/cloud-runtime/cloud/main.js"), "the tarball carries the compiled cloud");
     assert.ok(shipped.has("dist/cloud-runtime/protocol/envelope.js"), "…with its compiled protocol");
+    // Herdview v2 as an install carries it: the server as plain JS, the pages — and nothing else of herdview_v2/.
+    for (const path of ["dist/view-v2/herdview_v2/server/main.js", "dist/view-v2/herdview_v2/server/static-app.js", "dist/view-v2/src/cloud/static.js"]) {
+      assert.ok(shipped.has(path), `the tarball carries ${path}`);
+    }
+    for (const path of ["index.html", "csp-hashes.json", "_not-found.html", "shell.json", "sw.js", "machines/_.html"]) {
+      assert.ok(shipped.has(`herdview_v2/out-pkg/${path}`), `the tarball carries herdview_v2/out-pkg/${path}`);
+    }
+    assert.deepEqual([...shipped].filter((path) => /^herdview_v2\/(?!out-pkg\/)/.test(path)), [], "of herdview_v2, only the static build ships");
+    // The compiled server reads a host's usage through the package's own plugin/server/quota.mjs — from where
+    // tsconfig.view.json puts it, four levels up (a checkout's place is two; the loader tries the checkout's first).
+    const quota = execFileSync(process.execPath, ["--input-type=module", "-e",
+      `const m = await import(${JSON.stringify(pathToFileURL(join(pkg, "dist/view-v2/herdview_v2/adapter/quota.js")).href)}); console.log(typeof (await m.loadQuotaModule()).readHostQuota);`],
+    { cwd: stage, env, encoding: "utf8", timeout: 20_000 });
+    assert.equal(quota.trim(), "function", "the compiled server finds the package's usage read");
     const agentsHelp = execFileSync(process.execPath, [join(pkg, "bin", "herdgate.mjs"), "agents", "--help"], { cwd: stage, env, encoding: "utf8", timeout: 5000 });
     assert.match(agentsHelp, /install \[--disabled\]/);
     assert.match(agentsHelp, /uninstall/);
@@ -151,13 +160,43 @@ test("npm package: laid out like an install and started with `cloud serve`, it i
     assert.deepEqual(overview.counts, { rooms: 0, devices: 0, agentsOnline: 0, devicesLive: 0, pendingCodes: 0 });
     assert.equal(overview.gate.health.node, process.version, "the installed gate reports its health");
     assert.match(String((await get(base, "/nope.js")).status === 404 ? "404" : ""), /404/);
+
+    // The other documented command, from the same place: `herdgate view` serves Herdview v2 out of the install — no
+    // checkout beside it, no `next` under the install's node_modules (only ssh2, ws and qrcode-terminal were linked).
+    let viewLog = "";
+    view = spawn(process.execPath, [join(pkg, "bin", "herdgate.mjs"), "view", "--no-open", "--port", "0"], {
+      cwd: stage, stdio: ["ignore", "pipe", "pipe"],
+      env: { ...env, HERDGATE_VIEW_STATE: viewState, HERDVIEW_DEVICE_STORE: "0", HERDVIEW_BACKENDS: "", HERDVIEW_V2_DIR: "", HERDVIEW_HERDR_BIN: "", HERDGATE_HERDR_BIN: "" },
+    });
+    view.stdout?.on("data", (chunk) => { viewLog += String(chunk); });
+    view.stderr?.on("data", (chunk) => { viewLog += String(chunk); });
+    let viewBase = "";
+    for (let i = 0; i < 1200 && !viewBase; i++) {
+      const port = viewLog.match(/Herdview: http:\/\/127\.0\.0\.1:(\d+)\//)?.[1];
+      if (port) viewBase = `http://127.0.0.1:${port}`;
+      else {
+        assert.equal(view.exitCode, null, `herdgate view exited:\n${viewLog}`);
+        await delay(25);
+      }
+    }
+    assert.ok(viewBase, `herdgate view did not come up:\n${viewLog}`);
+    assert.match(viewLog, new RegExp(`Herdview v2: ${join(pkg, "herdview_v2", "out-pkg").replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`), "it says it serves the package's build");
+    assert.doesNotMatch(viewLog, /requires Node\.js 22\.18|is TypeScript/, "plain JS runs on this Node without the TypeScript question");
+    const page = await get(viewBase, "/");
+    assert.match(String(page.headers["content-security-policy"] ?? ""), /script-src 'self' 'sha256-/, "a document with its own hashes, as the checkout's build serves it");
+    assert.equal(page.headers["cache-control"], "no-cache");
+    assert.match(String((await get(viewBase, "/machines/one")).headers["content-security-policy"] ?? ""), /sha256-/, "/machines/<id> is the /machines/_ document");
+    assert.equal((await get(viewBase, "/shell.json")).status, 200);
+    assert.equal((await get(viewBase, "/nope")).status, 404);
   } finally {
-    if (child && child.exitCode === null && child.signalCode === null) {
-      const exited = once(child, "exit");
-      child.kill("SIGTERM");
-      const kill = setTimeout(() => child?.kill("SIGKILL"), 2_500).unref();
-      await exited;
-      clearTimeout(kill);
+    for (const proc of [view, child]) {
+      if (proc && proc.exitCode === null && proc.signalCode === null) {
+        const exited = once(proc, "exit");
+        proc.kill("SIGTERM");
+        const kill = setTimeout(() => proc?.kill("SIGKILL"), 2_500).unref();
+        await exited;
+        clearTimeout(kill);
+      }
     }
     rmSync(stage, { recursive: true, force: true });
   }

@@ -5,6 +5,11 @@
 //
 //   HERDVIEW_V2_DIR   the herdview_v2/ to serve (default: the one beside this package)
 //
+// Two places it serves from. A checkout: the herdview_v2/ beside this package (or HERDVIEW_V2_DIR), its server run
+// as TypeScript and its `.next` build served through Next. An npm install, where there is no herdview_v2/ source:
+// the build the package carries — the server as plain JS under dist/view-v2/ and the static pages under
+// herdview_v2/out-pkg/ (root package.json's build:view) — which that server reads from disk, without Next.
+//
 // The local view drives the user's own herdgate, so it has full access: there is no read mode to opt out of
 // (operator's decision, 2026-12-04). `read` remains a scope of the cloud bridge, not of this command.
 import { spawn } from "node:child_process";
@@ -13,7 +18,7 @@ import { once } from "node:events";
 import { accessSync, appendFileSync, constants, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
-import { delimiter, join, posix, resolve, win32 } from "node:path";
+import { delimiter, dirname, join, posix, relative, resolve, win32 } from "node:path";
 import { createInterface } from "node:readline";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
@@ -22,7 +27,8 @@ const root = fileURLToPath(new URL("../../", import.meta.url));
 const host = "127.0.0.1";
 const usage = `usage: herdgate view [--no-open] [--port <0..65535>] [--foreground|--background] [--dev]
        herdgate view status | stop | log
-  Serves Herdview v2 from the herdview_v2/ beside this package (HERDVIEW_V2_DIR names another).
+  Serves Herdview v2: the herdview_v2/ beside this package (HERDVIEW_V2_DIR names another), or — from an npm
+  install — the build this package carries.
   Default: foreground, port 7475, full access; --port 0 selects a temporary port.`;
 
 function parse(args) {
@@ -103,11 +109,24 @@ const MIRROR = "panes are mirrors (no live stream, no resize on focus)";
 /** One line on what the panes will be, so a mirror is never mistaken for the live terminal. */
 const herdrLine = (info) => info.herdr ? `Herdr: ${info.herdr} (live terminals)` : `Herdr: not found — ${MIRROR}; ${info.wanted ? `${info.wanted} names no executable` : "set HERDVIEW_HERDR_BIN to the Herdr TUI executable"}`;
 
-/** The herdview_v2/ this command serves, and what it has: its server entry (`server/main.ts` in a checkout, `server/main.js` where one is compiled) and a build. */
+/** What an npm install carries (root package.json's build:view): the server as plain JS, and the static pages it serves without Next. */
+const packedServer = join(root, "dist", "view-v2", "herdview_v2", "server", "main.js");
+const packedPages = join(root, "herdview_v2", "out-pkg");
+
+/**
+ * The Herdview v2 this command serves, and what it has. A checkout's herdview_v2/ comes first — the one beside this
+ * package, or HERDVIEW_V2_DIR's — with its server entry (`server/main.ts`, or `server/main.js` where one is compiled)
+ * and a build. Without one, what this package carries from an install: `entry` that compiled server, `static` the
+ * pages it reads. `static` is null everywhere else.
+ */
 export function locateV2(env = process.env) {
   const dir = resolve(env.HERDVIEW_V2_DIR || join(root, "herdview_v2"));
   const entry = ["server/main.ts", "server/main.js"].map((name) => join(dir, name)).find(isFile) ?? null;
-  return { dir, entry, built: isFile(join(dir, ".next", "BUILD_ID")) };
+  const v2 = { dir, entry, static: null, built: isFile(join(dir, ".next", "BUILD_ID")) };
+  if (!entry && !env.HERDVIEW_V2_DIR && isFile(packedServer) && isFile(join(packedPages, "csp-hashes.json"))) {
+    return { ...v2, entry: packedServer, static: packedPages };
+  }
+  return v2;
 }
 
 /** Node runs a TypeScript file itself from 22.18 (type stripping on by default); before that the server's `.ts` entry is `ERR_UNKNOWN_FILE_EXTENSION`. */
@@ -118,9 +137,15 @@ export const tooOldForTypeScript = (version) => `Herdview v2's server is TypeScr
 /** What `serve` needs before it starts anything, said in the words of the one thing missing (`version`: the Node that would run the server). */
 export function requireV2(v2, dev, version = process.versions.node) {
   if (!v2.entry) {
-    throw new Error(`Herdview v2 is not at ${v2.dir} (it has no server/main). This package carries no Herdview v2: run the command from a herdgate checkout, or point HERDVIEW_V2_DIR at a herdview_v2/.`);
+    throw new Error(`Herdview v2 is not at ${v2.dir} (it has no server/main), and this package carries no built Herdview v2 (no ${relative(root, packedServer)}): run the command from a herdgate checkout, or point HERDVIEW_V2_DIR at a herdview_v2/.`);
   }
   if (v2.entry.endsWith(".ts") && !runsTypeScript(version)) throw new Error(tooOldForTypeScript(version));
+  if (v2.static) {
+    if (dev) throw new Error("--dev needs a checkout with herdview_v2/: the Herdview v2 this package carries is a static build");
+    try { createRequire(v2.entry).resolve("ws/package.json"); }
+    catch { throw new Error(`Herdview v2's dependency ws is not installed beside ${relative(root, packedServer)}: install this package again`); }
+    return;
+  }
   if (!v2.built && !dev) {
     throw new Error(`Herdview v2 is not built in ${v2.dir}: run \`npm --prefix herdview_v2 ci && npm --prefix herdview_v2 run build\` there first, or pass --dev`);
   }
@@ -160,8 +185,12 @@ const signals = ["SIGINT", "SIGTERM", "SIGHUP"];
 /** Starts the v2 server and settles when it says it listens (with its real port: `--port 0` becomes one), or when it fails. */
 function startServer(v2, options, env, log, childRef) {
   return new Promise((resolve, reject) => {
+    // HERDVIEW_V2_STATIC is this command's to set (the package's build), never the caller's: one found in the environment
+    // must not turn a checkout's server away from Next.
+    const { HERDVIEW_V2_STATIC: _ignored, ...inherited } = process.env;
     const child = spawn(process.execPath, [v2.entry, ...(options.dev ? ["--dev"] : [])], {
-      cwd: v2.dir, env: { ...process.env, HERDVIEW_V2_HOST: host, HERDVIEW_V2_PORT: String(options.port), ...env },
+      cwd: v2.static ? dirname(v2.entry) : v2.dir,
+      env: { ...inherited, HERDVIEW_V2_HOST: host, HERDVIEW_V2_PORT: String(options.port), ...(v2.static ? { HERDVIEW_V2_STATIC: v2.static } : {}), ...env },
       stdio: ["ignore", "pipe", "pipe"], windowsHide: true, shell: false,
     });
     childRef.child = child;
@@ -237,12 +266,12 @@ async function serve(options, ready) {
     // Found before the server exists so the first hello can offer the live terminal (v2 reads HERDVIEW_HERDR_BIN).
     const herdr = findHerdr();
     const port = await startServer(v2, options, herdr && !process.env.HERDVIEW_HERDR_BIN ? { HERDVIEW_HERDR_BIN: herdr } : {}, log, childRef);
-    const info = { id, port, scope: "act", pid: process.pid, server: childRef.child.pid, dir: v2.dir, dev: options.dev, herdr, wanted: wantedVariable(process.env), devices: process.env.HERDVIEW_DEVICE_STORE === "0" ? null : join(paths.dir, "devices.json") }; // what `status` repeats later
+    const info = { id, port, scope: "act", pid: process.pid, server: childRef.child.pid, dir: v2.static ?? v2.dir, dev: options.dev, herdr, wanted: wantedVariable(process.env), devices: process.env.HERDVIEW_DEVICE_STORE === "0" ? null : join(paths.dir, "devices.json") }; // what `status` repeats later
     const pending = join(paths.run, "starting.json");
     writeFileSync(pending, JSON.stringify(info), { mode: 0o600 });
     renameSync(pending, paths.info);
     log(`Herdview: ${summary(info)}`);
-    log(`Herdview v2: ${v2.dir}${options.dev ? " (dev)" : ""}`);
+    log(`Herdview v2: ${v2.static ?? v2.dir}${options.dev ? " (dev)" : ""}`);
     log(herdrLine(info));
     log(devicesLine(info));
     for (const signal of signals) process.once(signal, stop);

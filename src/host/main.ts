@@ -57,7 +57,7 @@ if (!roomToken) {
 }
 
 // The Herdr adapter answers a device's payloads: metadata, read-only unless HERDGATE_ALLOW_ACT=1. (`herdview`, the
-// adapter, which left with Herdview v1 (`herdgate view` now serves Herdview v2 from a checkout) — a host still naming it fails loudly instead of answering
+// adapter, which left with Herdview v1 (`herdgate view` now serves Herdview v2 from a checkout, or from the npm package's build) — a host still naming it fails loudly instead of answering
 // with less than it was configured for.)
 const adapterKind = env.HERDGATE_HOST_ADAPTER ?? "herdr";
 if (adapterKind !== "herdr") {

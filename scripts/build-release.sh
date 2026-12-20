@@ -42,9 +42,11 @@ tar -czf "$OUT/$NAME.tar.gz" -C "$STAGE" "$NAME"
 # The npm tarball is packed with --ignore-scripts (no prepack), so everything it ships is built right here, explicitly:
 # the compiled cloud — the one `herdgate cloud serve` runs from an install (Bài học C34: a clean tree has none).
 # It builds into THIS checkout: run this script from a clean export of the release commit (`git archive`), never from a
-# tree someone is working in. (Until 0.19.2 this also built Herdview v1 and the runtime `herdgate view` served;
-# both left with v1 — `herdgate view` now serves herdview_v2/ from a checkout and nothing of it is packed.)
+# tree someone is working in. This also builds what `herdgate view` serves from an install, the way v1 was packaged:
+# Herdview v2's static pages (herdview_v2/out-pkg) and its server as plain JS (dist/view-v2) — which needs
+# herdview_v2's dependencies (`npm --prefix herdview_v2 ci`), and says so when they are missing.
 npm run -s build:cloud
+npm run -s build:view
 npm pack --ignore-scripts --pack-destination "$OUT"
 PACK=$(find "$OUT" -maxdepth 1 -type f -name '*.tgz' -print -quit)
 [[ -n "$PACK" ]] || { echo 'Release check failed: npm pack did not produce a .tgz' >&2; exit 1; }
