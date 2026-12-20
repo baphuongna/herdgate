@@ -25,6 +25,7 @@ const port = Number(process.env.HERDVIEW_V2_PORT ?? 7475);
 const server = http.createServer((req, res) => {
   if (req.url === "/herdview/health") { res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ ok: true, backends: [{ name: "tui", online: process.env.FAKE_TUI !== "offline" }] })); return; }
   if (req.url === "/__exit") { res.end("bye"); process.exit(3); return; }
+  if (req.url === "/__env") { res.end(process.env.HERDVIEW_V2_STATIC ?? "-"); return; }
   res.writeHead(200).end(\`bin \${process.env.HERDVIEW_HERDR_BIN ?? "none"}\`);
 });
 server.listen(port, "127.0.0.1", () => { console.log(\`herdview_v2-server: listening on http://127.0.0.1:\${server.address().port}\`); });
@@ -110,6 +111,16 @@ test("view serves a herdview_v2 build in the background, outlives its launcher, 
   const log = f.run("log").stdout;
   assert.match(log, / Herdr: .*\/bin\/herdr \(live terminals\)\n/);
   assert.match(log.trimEnd(), /\n\d{4}-\S+ Herdview stopped$/, "the log ends with the stop");
+});
+
+test("HERDVIEW_V2_STATIC is the command's to set: one found in the environment does not turn a checkout's server away from Next", { timeout: 40_000 }, async (t) => {
+  const f = fixture(t, { env: { HERDVIEW_V2_STATIC: join(tmpdir(), "not-a-build") } });
+  const started = f.run("--background", "--no-open", "--port", "0");
+  assert.equal(started.status, 0, started.stderr);
+  const url = `http://127.0.0.1:${portOf(started.stdout)}`;
+  const seen = await (await fetch(new URL("__env", url), { signal: AbortSignal.timeout(3000) })).text();
+  assert.equal(seen, "-", "the server of a checkout did not receive it");
+  assert.equal(f.run("stop").status, 0);
 });
 
 test("status repeats a backend that is offline, and the Herdr line of a Herdr that was not found", { timeout: 40_000 }, async (t) => {

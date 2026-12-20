@@ -185,9 +185,12 @@ const signals = ["SIGINT", "SIGTERM", "SIGHUP"];
 /** Starts the v2 server and settles when it says it listens (with its real port: `--port 0` becomes one), or when it fails. */
 function startServer(v2, options, env, log, childRef) {
   return new Promise((resolve, reject) => {
+    // HERDVIEW_V2_STATIC is this command's to set (the package's build), never the caller's: one found in the environment
+    // must not turn a checkout's server away from Next.
+    const { HERDVIEW_V2_STATIC: _ignored, ...inherited } = process.env;
     const child = spawn(process.execPath, [v2.entry, ...(options.dev ? ["--dev"] : [])], {
       cwd: v2.static ? dirname(v2.entry) : v2.dir,
-      env: { ...process.env, HERDVIEW_V2_HOST: host, HERDVIEW_V2_PORT: String(options.port), ...(v2.static ? { HERDVIEW_V2_STATIC: v2.static } : {}), ...env },
+      env: { ...inherited, HERDVIEW_V2_HOST: host, HERDVIEW_V2_PORT: String(options.port), ...(v2.static ? { HERDVIEW_V2_STATIC: v2.static } : {}), ...env },
       stdio: ["ignore", "pipe", "pipe"], windowsHide: true, shell: false,
     });
     childRef.child = child;
