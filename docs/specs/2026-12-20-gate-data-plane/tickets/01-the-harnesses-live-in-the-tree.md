@@ -1,6 +1,6 @@
 # 01 — The tunnel harnesses live in the tree, and the photo that never crossed stays red
 
-**Status:** claimed
+**Status:** done
 **Wave:** 1
 **Blocked by:** —
 **Blocks:** 03, 04, 05, 07
@@ -54,3 +54,12 @@ The loops that found the two data-plane defects are outside the repo:
 - [ ] Commit on `gate-data-plane`: `test: the tunnel harnesses move into the tree; the photo stays red until #03`.
 
 ## Comments
+- Closing commits: `175df401` (the harnesses, the photo as a `todo`), `736ee25b` (#03 turns it green and drops the `todo`).
+- Files: `test/tunnel.helper.ts` (a cloud + agent + real bridge over `test/fake-hc-burst.helper.mjs`, one `act`
+  device paired), `test/tunnel-upload-frame.test.ts`, `test/tunnel-slow-reader.test.ts` (both roads by default;
+  `VIA_EDGE=0|1`, `BURST_BYTES`, `PAUSE_MS`), `test/tools/gate-data-bench.mjs`, `npm run bench:gate`.
+- Commands: `node --test test/tunnel-upload-frame.test.ts test/tunnel-slow-reader.test.ts` → green (after #03/#04);
+  `npm run bench:gate` → §1 of `01-measurements.md` within ±10% on throughput, binary rows identical (second run
+  recorded there).
+- Note: #01, #03 and #04 were done in one sitting, so the `todo` form of the upload test existed in one commit
+  only; the acceptance box about `npm test` green with the `todo` was met at `175df401` for these files.

@@ -76,3 +76,15 @@
 - [ ] Commit: `plugin: attachments travel in 64 KiB blocks — a photo crosses the 256 KiB frame cap`.
 
 ## Comments
+- Closing commit: `736ee25b`.
+- `plugin/server/uploads.mjs` (+ `.d.mts`): `createUploads` — begin / append / commit / abort / sweep /
+  cleanLeftovers; spool `attachments/incoming/<device>/<id>.part` (0600), copied into place by the new
+  `storeAttachment` (64 KiB at a time; the heap never holds a photo). `attachments.mjs` grew `ensureLevels` and
+  `storeAttachment`; `saveAttachment` is a wrapper over them (unchanged behaviour, `test/attachments.test.ts` green).
+- `plugin/server/index.mjs`: the four ops beside `attachment.upload` (kept for old PWAs and small files); a
+  60 s unref'd sweep; refusals name the upload (`id`) and say why. `src/web/app.js`: `uploadAttachment` —
+  `File.slice` per 64 KiB block, ≤ 40 blocks/s, progress toast every 8th, `state.attach.failed` stops the loop.
+- Commands: `node --test test/uploads.test.ts test/attachments.test.ts` → 12/12; `test/tunnel-upload-frame.test.ts`
+  → 2/2 (one frame over the cap → 1009 by design; 5 blocks → `attachment.uploaded`, largest frame < 100 KB);
+  `npm run check` green.
+- Measured: 600 KiB photo through the real publisher child and a real gate, 10 blocks, bytes intact.

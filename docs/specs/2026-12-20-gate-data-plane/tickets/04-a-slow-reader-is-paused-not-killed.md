@@ -82,3 +82,22 @@ ngừng đẩy". RustDesk's relay never kills for buffering — it waits with a 
 - [ ] Commit: `gate: a slow reader is paused and given a deadline, never terminated for buffering`.
 
 ## Comments
+- Closing commit: `5147c4d4`.
+- `src/cloud/gateway.ts`: `sendText` holds (FIFO, sources of an agent socket paused, resumed under a quarter of
+  the mark), closes 1013 `stalled` on `HERDGATE_STALL_MS` without progress or past `HELD_MAX_BYTES` (4 MiB);
+  `/v1/ssh/ws` pauses on a failed `push` and resumes when the sshd asks (`VirtualSshSocket._read` → `want`).
+  `src/cloud/sshd.ts`: a held channel is watched — no progress for `stallMs` closes that one channel with the
+  reason; the publisher stays. `src/cloud/ssh-tcp-edge.ts`: the 512 KiB destroy is a pause; a local client silent
+  for `stallMs` loses its pair. `src/cloud/ssh-bridge.ts` and `templates/herdgate-via.mjs`: the local TCP socket is
+  paused while the gate holds > 512 KiB; the gate→TCP direction is watched (the global WebSocket cannot be paused).
+  `src/protocol/envelope.ts`: `STALL_MS`, `SEND_PAUSE_BYTES`, `HELD_MAX_BYTES`, `stallMsFromEnv`.
+- **Deviation from target 6**: `SSH_FLOW_BACKLOG_LIMIT` stays 64 MiB. Measured: with 4 MiB a 12 MiB stream through
+  a 2 s pause was cut at 6.06 MiB on both roads — the host may lawfully put a whole burst (`RATE_SSH_BURST_BYTES`,
+  64 MiB) on the wire before `ssh.flow paused` reaches it. The deadline, not a smaller backlog, is the fix.
+- Test seams: `CloudConfig.stallMs / sendPauseBytes / heldMaxBytes`, `EdgeOptions.stallMs`, `BridgeOptions.stallMs`.
+  Measured on the way: the kernel takes ~3.5 MiB for a paused loopback socket before any user-space buffer grows.
+- Commands: `test/tunnel-slow-reader.test.ts` → 6/6 (2 s and 10 s pauses whole on both roads; a reader that never
+  returns is closed `stalled` with the log line, publisher up); `test/gateway-held-sinks.test.ts` 2/2;
+  `test/ssh-bridge-backpressure.test.ts` 2/2; the ssh/gateway/edge/bridge/mobile set → 161/161; `npm run check` green.
+- Acceptance "no terminate/destroy on the data path by buffering alone": the remaining `terminate()` calls are
+  hello/rate/protocol failures and a send that throws on a closed socket.

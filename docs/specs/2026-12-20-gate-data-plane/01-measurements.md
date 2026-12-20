@@ -19,6 +19,10 @@ nothing; a client sends 512 MiB of raw payload in frames of the given block size
 | C — binary frames (what `ssh-tcp-edge.ts` does) | 64 KiB | 64 KiB | **1.39 Gbps** | 0.38 ms | **0.02 ms** | 0% |
 | C — binary frames | 180 KiB | 180 KiB | 1.44 Gbps | 1.03 ms | 0.01 ms | 0% |
 
+Second run, same box, `npm run bench:gate` after ticket 01 (the script in the tree): 0.67 / 1.05 / 1.03 Gbps for
+the text rows, 1.49 / 1.55 for binary; the text rows' longest block was 9.4 / 2.1 / 1.4 ms this time (the V8 heap's
+schedule varies between runs; the binary rows' 0.02 ms does not).
+
 Read: the per-frame parse is a fraction of a millisecond; the long blocks are the V8 heap catching up after a
 hundred large strings. Binary frames do not allocate strings, so the block disappears. On a current VPS core the A
 row is 2–3× these numbers; a Rust `copy_bidirectional` is estimated at 5–10 Gbps per core (not measured here).
@@ -91,4 +95,7 @@ runs it.
 | Bridge socket, `bridge.data` | text: (row A) | binary: | 05 |
 | Agent leg, `ssh.data` | text: | binary: | 06 |
 | Longest loop block on the gate during a 4 MiB upload | — | | 03 |
-| Reader paused 10 s on the gate's TCP / the edge | closed | open, whole | 04 |
+| Reader paused 10 s on the gate's TCP / the edge | closed (1 MiB terminate / 512 KiB destroy) | open, whole — `test/tunnel-slow-reader.test.ts` | 04 done |
+| A reader that never returns | closed with no reason | channel closed `stalled` after `HERDGATE_STALL_MS`, publisher up | 04 done |
+| `SSH_FLOW_BACKLOG_LIMIT` at 4 MiB (tried) | — | a 12 MiB stream through a 2 s pause cut at 6.06 MiB on both roads — reverted to 64 MiB (the host's burst budget) | 04 |
+| Kernel, a paused loopback socket | — | ~3.5 MiB absorbed before any user-space buffer grows | 04 |
