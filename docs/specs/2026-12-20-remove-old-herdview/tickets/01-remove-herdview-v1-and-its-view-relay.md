@@ -1,4 +1,4 @@
-# 01 — Remove Herdview v1, its view command and its relay; move the vendor catalogs to v2
+# 01 — Remove Herdview v1 and its relay; `herdgate view` serves v2; move the vendor catalogs to v2
 
 **Status:** ready-for-human
 **Wave:** 1
@@ -6,14 +6,16 @@
 **Blocks:** —
 
 Scope and numbers: `../README.md`. One integration branch, `remove-old-herdview`, from `main` @ `bd72036f`;
-the code is one commit, `4f563086`. Merged only on the owner's word — that is the step left, hence the label.
+the code is two commits: `4f563086` (the removal) and `3238b438` (`herdgate view` → Herdview v2, the owner's
+correction to the first). Merged only on the owner's word — that is the step left, hence the label.
 
 ## What changes
 
 1. `git mv herdview/vendor/* herdview_v2/vendor/` — a rename; the 4,444 files stay byte-identical.
-2. `git rm -r herdview` (what is left: 604 files), `src/host/herdview.ts`, `src/host/view.mjs`, `src/host/view.d.mts`,
-   `plugin/server/herdview-relay.mjs`, `plugin/server/herdview-relay.d.mts`, `tsconfig.view.json`,
-   `test/herdview-relay.test.ts`, `test/view-command.test.ts`.
+2. `git rm -r herdview` (what is left: 604 files), `src/host/herdview.ts`, the v1 `src/host/view.mjs` and
+   `view.d.mts` (replaced by new files of the same names in `3238b438`), `plugin/server/herdview-relay.mjs`,
+   `plugin/server/herdview-relay.d.mts`, `tsconfig.view.json`, `test/herdview-relay.test.ts`, the v1
+   `test/view-command.test.ts` (written anew, same name, in `3238b438`).
 3. Edits: `package.json` (`files`, `build:view`, `prepack`), `scripts/build-release.sh`, `bin/herdgate.mjs`
    (`view` dispatch + help), `src/host/main.ts` (the adapter choice), `plugin/server/index.mjs` (the relay),
    `test/background-windows-hide.test.ts` (`DIRS`), the three shape tests, `.gitignore`, README.md, DEPLOY.md,
@@ -37,6 +39,18 @@ Found while doing it, and done in the same commit (the first grep was cut off at
    (`HERDGATE_AGENT_LOOPBACK_PORT`, `plugin/server/index.mjs:400`) still needs it — it is staged whenever it resolves.
 10. `scripts/verify.mjs` no longer links `herdview/node_modules` into a `--at` checkout.
 
+The owner's correction, in `3238b438` — *"herdgate view phải thay bằng herdview_v2 chứ sao lại bỏ"* (README,
+"Correction from the owner"):
+
+11. `src/host/view.mjs` (new, 359 lines) and `src/host/view.d.mts`: the supervisor around
+    `herdview_v2/server/main.ts`, with v1's command contract; default port 7475; `--dev`.
+12. `bin/herdgate.mjs`: `view` is a known command again (help text, dispatch).
+13. `herdview_v2/server/main.ts`: a listen error ends the start (exit 1).
+14. `windows/install-cli.mjs` stages `src/host/view.mjs` for the per-user command.
+15. Docs back in step with the code: README.md ("Web clients": from a checkout, from npm), DEPLOY.md,
+    `dist-readme.md`, the comments in `scripts/build-release.sh` and `src/host/main.ts`.
+16. Tests: `test/view-command.test.ts` (11) and `herdview_v2/test/server-main.test.ts` (1).
+
 ## Acceptance
 
 - [x] `herdview/` is gone from the tree (613 deletions against `afc1206e`); `git diff -M100%` shows 4,444 renames
@@ -57,7 +71,17 @@ Found while doing it, and done in the same commit (the first grep was cut off at
       `HERDGATE_HOST_ADAPTER=herdview` by name, the three negative asserts, the URL prefix of v2's own
       `/herdview/vendor` route, and comments that say "v1's … gone with v1". `docs/research/**` and
       `docs/specs/**` keep their history as written.
-- [x] README.md, DEPLOY.md, `plugin/agents/README.md`, `dist-readme.md` no longer offer v1.
+- [x] README.md, DEPLOY.md, `plugin/agents/README.md`, `dist-readme.md` no longer offer v1; README and DEPLOY
+      say what `herdgate view` serves now and where it works from.
+- [x] `herdgate view` on the second commit: starts Herdview v2 in the background on `--port 0` (996 ms to
+      ready, measured by hand, then by the test), `/` and `/shell.json` answer 200, `/herdview/health` says
+      `ok` with `hc` and `tui`, `status` repeats the four lines, `stop` ends in "Herdview stopped" and the run
+      directory is gone; a missing `herdview_v2/`, a missing build, missing dependencies, `--port 70000`,
+      `--scope read`, an unknown flag, words after `status` are each refused in one line; a taken port is
+      refused in 941 ms (was: 30 s and the wrong words).
+- [x] Eighteen mutants of `src/host/view.mjs` and one of `herdview_v2/server/main.ts` (the listen-error
+      handler removed) each turn at least one test red, run against `3238b438`; the one that survived on
+      purpose — `SIGINT` for `SIGTERM` — is equivalent (both end a Node process by default).
 - [x] `npm --prefix herdview_v2 run verify`: 62 jobs = 58 pass / 0 fail / 4 skipped (the four real-fixture
       suites, as before), 646 s — `catalog`, `cloud`, `fleet` and `first-run` among them.
 - [x] `git merge-tree gate-data-plane remove-old-herdview`: no conflict with the other worker's branch.
@@ -76,4 +100,20 @@ on every touched `.mjs` from then on); a backtick inside a template literal in `
 annotation in the plain `.mjs` installer; and `git add -A` took 220 screenshots the verify suites rewrite under
 `docs/specs/**` — restored to `main` before the commit (0 docs files differ).
 
-Not this ticket: merge, push, release, the deploy leftovers on the serving machine (README, "Out of scope").
+2026-12-20, the correction — committed `3238b438` in the same worktree. Logs in `/tmp/hv-perf/`:
+`gate-view-{root-check,v2-typecheck,v2-tc-test,v2-unit,v2-clean-build}.log` (the v2 gates; the v2 code did not
+change after them), `gate-view2-{root-check,shape,v2-verify,root-test}.log` (the final tree: check 0, verify
+62 / 58 / 0 / 4 in 606 s, root test 1,151 / 1,135 / 0 / 16 in 831 s); mutants through `mut-run.sh`.
+
+Mistakes of mine on the way, none reaching a commit: `pkill -f <pattern>` twice killed the shell running it
+because the pattern was also in that shell's own command line (a bracket in the pattern, then an explicit pid
+list, fixed it) — leftover servers from mutant runs were found with `ps` and killed by pid; three stale
+assertions of mine failed before the code did (a log read before the stop, a fake `herdr` that had moved, a
+"not found" case where the machine's real `herdr` was still on PATH); the busy-port stub exited 0 by itself
+because nothing kept its loop alive, which hid a surviving mutant until the stub kept an interval like Next
+keeps its handles; and `assert.throws(fn, /…/)` matches `String(error)`, not `message` — the matcher is
+`{ message: /…/ }`. The verify suites rewrote 220 screenshots under `docs/specs/**` once more: restored
+before the commit (0 docs files in it).
+
+Not this ticket: merge, push, release, the deploy leftovers on the serving machine (README, "Out of scope"),
+and whether Herdview v2 should ever ship inside the npm package (README, the correction's last two bullets).
