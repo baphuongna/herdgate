@@ -66,7 +66,7 @@ Gate PWA and the separate Herdview client do not depend on that service.
 Herdview v1 — `herdview/`, its loopback view on 7474, its operator window on 7847 and
 `herdview-operator.service` — left the tree on 2026-12-20; on this machine it had been off since
 2026-12-15 (`docs/specs/2026-12-20-remove-old-herdview/README.md`). `herdgate view` now serves Herdview v2
-on loopback 7475, from a checkout (README, "Web clients"). What follows is the operator window: its own
+on loopback 7475, from a checkout or from the npm package's static build (README, "Web clients"). What follows is the operator window: its own
 port, own unit and own share directory ("Herdview v2" below), with the same security model.
 
 The operator window is an authenticated listener: a Cloudflare named tunnel routes the HTTPS hostname
