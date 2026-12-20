@@ -41,6 +41,25 @@ workflow has since moved to Herdgate Agents (`plugin/agents`) and one worktree p
 
 About 3,600 lines leave the tree; roughly 2,100 of them are the plugin's own tests.
 
+A second, exhaustive grep (every name the first map had found: `loop.status`, `LoopStatus`, `ux.learn.*`,
+`HERDGATE_LOOP_STATE_DIR`, `devloopd`, `disk-guard`, `AUTO.md`, …) found five more places the table above
+did not list — and the root test run found a sixth that no text grep could (`test/loop-boot.test.ts`, 54
+lines, 4 tests, reaches `plugin/loop/server/boot.mjs` through a path built with
+`join(…, "plugin", "loop", "server", …)`):
+
+| Found by the second grep | What it is |
+| --- | --- |
+| `scripts/disk-guard.sh` (34 lines), `test/disk-guard.test.ts` (58 lines, 7 tests) | the disk guard of the dev-loop **timer** (`ExecCondition`: skip a cycle when `/home` is ≥ 90 % full, 2026-11-25). Nothing in the repo uses it but that timer, which lives on the machine, not in the tree |
+| `test/loop-boot.test.ts` (54 lines, 4 tests) | the plugin's boot text, tested through `plugin/loop/server/boot.mjs` |
+| Herdview v2's Insights sub-view | `ActivityScreen.tsx`: `"loop"` in the sub-view type and the `#loop` hash, the "Loops" button, the frame that holds the card |
+| `herdview_v2/scripts/testids.ts` | `insights.loop`, `insights.activityLoopBtn` |
+| the words | 20 `ux.learn.*` keys and `activity.loopTitle`, in `i18n.ts` and `i18n.vi.ts` alike |
+| `herdview_v2/test/alive-keys.test.ts` | pins how many dictionary keys `src/lib` reaches by plain match (215): the card's code named 19 of them |
+
+What the second grep found and this spec leaves alone: `experiments/ovis-fork/evidence/*.json` (test runs
+recorded on 2026-12-05, names included), comments in `experiments/pi-spawn/sdd.mjs` that cite `AUTO.md` (a
+document that stays), and one old string inside a fixture (`herdview_v2/test/release-protocol.test.ts:41`).
+
 ## What changes
 
 - The plugin, its prototype, the publisher's `loop.status` op, the PWA's loop line, v2's LoopStatusCard and
@@ -53,14 +72,33 @@ About 3,600 lines leave the tree; roughly 2,100 of them are the plugin's own tes
   (the 32 KiB cap and the Cycle Log shape) goes with the plugin: nothing appends to that table any more.
   The size of `docs/DEV-LOOP.md` is measured, not assumed, before that test is dropped.
 - README.md and `package.json` no longer list the plugin or the op.
-- On this machine, the installed plugin is disabled and its state directory kept (the owner's word; it is
-  the evidence above). Other machines lose it at their next `herdgate update`.
+- On this machine the leftovers are the owner's word, each measured 2026-12-20 [Đ]:
+  - the installed plugin `dev.herdgate.loop` (enabled; two event hooks still fire on every settle) — disable,
+    then uninstall; keep `~/.local/state/herdr/plugins/dev.herdgate.loop/` (the evidence above).
+  - the driver that came before it, from 2026-11-23: `~/.config/systemd/user/herdgate-dev-loop.service`
+    (`static`, inactive; a oneshot `pi -p --mode text "$(<docs/DEV-LOOP/AUTO.md)"` run **in the live
+    checkout**), `~/.config/systemd/user/herdgate-devloopd.service` (`disabled`, inactive; runs
+    `~/.local/bin/herdgate-dev-loop.sh`, which exists, 2026-11-25), and the drop-in
+    `~/.config/systemd/user/herdgate-dev-loop.service.d/30-disk-guard.conf` whose `ExecCondition` names
+    `scripts/disk-guard.sh` — the file this spec removes from the tree. No timer starts either unit (the
+    four timers installed are `herdgate-ddns`, `herdgate-gate-backup`, `herdgate-gate-push`,
+    `herdgate-tunnel-ab-expire`).
+  Other machines lose the plugin at their next `herdgate update`.
 
 ## Not this spec
 
 - A successor that runs an agent overnight in a worktree — if wanted, it is a new plugin against
   `plugin/agents`, not a revival of this one.
 - The release that carries the removal (a version bump, publish and deploy are separate, on the owner's word).
+
+## Result — branch `retire-dev-loop` @ `60f8fc6b`, 2026-12-20 [Đ]
+
+Cut from `remove-old-herdview` @ `3238b438`; one commit, 36 files, +22 / −3,831 (20 files gone, 16 edited).
+Gates on the final tree: root cold `npm run check` 0; root `npm test` **1,074 = 1,058 pass / 0 fail / 16
+skipped** (−77); v2 cold typecheck 0, `tsc -p tsconfig.test.json` 66 = the baseline 73 minus the removed
+test's seven, unit **1,985 = 1,984 / 0 / 1** (−10), clean build 40 s, `verify` 62 = 58 pass / 0 fail / 4
+skipped (611 s); shape tests green, the tarball 1,915 files (−5). Not merged, not pushed; nothing was
+disabled or removed on any machine.
 
 ## Tickets
 
