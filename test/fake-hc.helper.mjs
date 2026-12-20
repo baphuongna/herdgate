@@ -2,6 +2,8 @@
 import { appendFileSync } from "node:fs";
 const LOG = process.env.FAKE_HC_LOG ?? "/tmp/fake-hc.log";
 let buf = "";
+// Every spawn is on the record: the allowlist tests read what was (not) run.
+appendFileSync(LOG, JSON.stringify({ argv: process.argv.slice(2) }) + "\n");
 process.stdin.setEncoding? null : null;
 process.stdin.on("data", (d) => {
   buf += d.toString();
