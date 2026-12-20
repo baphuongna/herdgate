@@ -119,7 +119,7 @@ const common = { json: option, model: { type: "string" }, thinking: { type: "str
   replace: option, request: { type: "string" }, yes: option, "brief-file": { type: "string" }, all: option, a: option, page: { type: "string" },
   verify: option, full: option, worker: { type: "string" }, since: { type: "string" }, jq: { type: "string" }, "on-error": { type: "string" },
   cursor: { type: "string" }, limit: { type: "string" }, reason: { type: "string" }, dead: option,
-  stat: option, base: { type: "string" }, setup: { type: "string" }, "dry-run": option,
+  stat: option, base: { type: "string" }, setup: { type: "string" }, "dry-run": option, usage: option,
   // herdgate-teams: a Lead's start names its Peer's declared scope and contracts; lead takes a name and kind.
   scope: { type: "string", multiple: true }, contracts: { type: "string", multiple: true }, inputs: { type: "string", multiple: true }, name: { type: "string" }, kind: { type: "string" }, "no-wait": option,
   // part (b): a Peer's task, its order and test; the charter a Lead starts from; a verdict's override; merge-main's evidence.

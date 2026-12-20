@@ -652,6 +652,23 @@ test("--inputs survive a task held by --after: duplicates collapse, and the brie
   assert.ok(brief.trimEnd().endsWith("build on t-1"));
 });
 
+test("tasks --usage is the owner's measurement: each task's inputs and its Peer's turns and tokens so far; without the flag the row is as before", async t => {
+  const { w, leadId, task } = await gitTeam(t);
+  const started = await task("t-1", ["src/x/**"], { inputs: ["src/a.txt", "README"] });
+  const peerId = started.workers[0].id as string;
+  await task("t-2", ["src/y/**"], { after: ["t-1"] });
+  const plain = (await w.run(w.actor(leadId), "tasks", [])).output as string;
+  assert.match(plain, /^t-1 running /m);
+  assert.ok(!/inputs:|turns/.test(plain), plain);
+  const before = (await w.run(w.actor(leadId), "tasks", [], { usage: true })).output as string;
+  assert.match(before, /^t-1 running .* inputs: src\/a\.txt, README · turns \d+ · tokens 0$/m);
+  assert.match(before, /^t-2 waiting[^\n]* scope src\/y\/\*\* after t-1$/m, `a task without a Peer appends nothing:\n${before}`);
+  w.answer(peerId, "FINDINGS: read both", { totalTokens: 120 });
+  await w.ownerControl.reconcile();
+  const after = (await w.run(w.actor(leadId), "tasks", [], { usage: true })).output as string;
+  assert.match(after, /^t-1 running .* inputs: src\/a\.txt, README · turns \d+ · tokens 120$/m);
+});
+
 test("a registry made before --inputs existed gains the column on open: old tasks read as no inputs, new ones round-trip", t => {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), "hg-team-inputs-")));
   t.after(() => rmSync(dir, { recursive: true, force: true }));

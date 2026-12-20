@@ -84,20 +84,20 @@ service worker must be served from the public origin the phone uses). **Checkpoi
 ### Round 1 log
 
 - **N2 built** (2026-12-16, the parent; `herdview-v2-learn-3` at `a48c790f`…`662ce4b8`): the gates and the deltas
-  from the ticket are in [learn-3 ticket 02](../../2026-12-16-herdview-v2-learn-orca-paseo-3/tickets/02-push-end-to-end.md#built-measured-2026-12-16-round-1--the-parent-no-worker).
+  from the ticket are in [learn-3 ticket 02](../2026-12-16-herdview-v2-learn-orca-paseo-3/tickets/02-push-end-to-end.md#built-measured-2026-12-16-round-1--the-parent-no-worker).
   Not built, proposed for round 2 beside N1: the page's `Notification` falling back to the worker on Android
   Chrome (ticket 02 target 7).
 - **S1 asked first** (worker `fee23fe6`, branch `hv-s1-sync-law`, clean at `86f13f41`): the ticket's "Today" was
-  wrong (a failed read stops the polling) — corrected in [learn-4 ticket 01](../tickets/01-chat-sync-law.md);
+  wrong (a failed read stops the polling) — corrected in [learn-4 ticket 01](tickets/01-chat-sync-law.md);
   answered: build the ladder, measure the after-state alone (five reads in 30 s), never claim an eight-read baseline.
   Then the codex account's 5-hour cap ended request 2 mid-work (`usage_limit`); resumed on
   `chiase/deepseek-v4.1-flash` from its own state, CANDIDATE with the suite never run; the parent ran and fixed
-  the suite, merged (`0b453442`), finished (`e6e24c37`) — [learn-4 ticket 01](../tickets/01-chat-sync-law.md#built-measured-2026-12-17-round-1).
+  the suite, merged (`0b453442`), finished (`e6e24c37`) — [learn-4 ticket 01](tickets/01-chat-sync-law.md#built-measured-2026-12-17-round-1).
   **Round 1 is built; the branch `herdview-v2-learn-3` holds N2 + S1.**
 
 ### Round 2 log
 
-- **N1 built** (2026-12-17, the parent; `5cb9161a`): [learn-3 ticket 01](../../2026-12-16-herdview-v2-learn-orca-paseo-3/tickets/01-chat-prose-file-links.md#built-measured-2026-12-17-round-2--the-parent).
+- **N1 built** (2026-12-17, the parent; `5cb9161a`): [learn-3 ticket 01](../2026-12-16-herdview-v2-learn-orca-paseo-3/tickets/01-chat-prose-file-links.md#built-measured-2026-12-17-round-2--the-parent).
   Ticket 02's target 7 (the Android page-Notification fallback) built beside it (`a9287824`).
 - **S2 asked first** (worker `741da2fb`, branch `hv-s2-indicators` off `e6e24c37`): the codex account's 5-hour
   cap ended the handoff before any work (`usage_limit`); resumed on `chiase/deepseek-v4.1-flash`; it answered
@@ -111,17 +111,17 @@ service worker must be served from the public origin the phone uses). **Checkpoi
   parent re-ran its gates in its worktree (typecheck 0, typecheck:test 75, `npm test` 1708/1707/0/1,
   kit-usage PASSED, shingles 0); 5 conflicts resolved by hand (testids, manifest, `globals.css`, the two
   chat files' imports); merged-tree gates: `npm test` 1750/1749/0/1, `verify --only` 8 rows pass —
-  [learn-4 ticket 02](../tickets/02-running-indicators.md#built-measured-2026-12-17-round-2--worker-741da2fb-verified-and-merged-by-the-parent).
+  [learn-4 ticket 02](tickets/02-running-indicators.md#built-measured-2026-12-17-round-2--worker-741da2fb-verified-and-merged-by-the-parent).
   **Round 2 is built; the branch holds N1, target 7, N3, S1, S2, S3.**
 
 ### Round 3 log
 
-- **N3 built** (2026-12-17, the parent; `314c56d9`): [learn-3 ticket 03](../../2026-12-16-herdview-v2-learn-orca-paseo-3/tickets/03-notification-plan.md#built-measured-2026-12-17-round-3--the-parent).
+- **N3 built** (2026-12-17, the parent; `314c56d9`): [learn-3 ticket 03](../2026-12-16-herdview-v2-learn-orca-paseo-3/tickets/03-notification-plan.md#built-measured-2026-12-17-round-3--the-parent).
   Presence, the server-side watcher, once per unread, the OS note from `attention.notify`, entry links; suite
   `attention-notify` green; `npm test` 1742/1741/0/1.
 - **S3 built** (`eb949581`): round 1 measured two layers open at once on the phone (the palette and New over
   the still-open drawer) and nothing half-way after a turn; round 2 is the one layer stack —
-  [learn-4 ticket 03](../tickets/03-phone-layers-one-position.md#built-measured-2026-12-17-round-3--the-parent).
+  [learn-4 ticket 03](tickets/03-phone-layers-one-position.md#built-measured-2026-12-17-round-3--the-parent).
   **Round 3 is built. Deploy checkpoint 1 (merge → build → restart → a real test push on desktop Firefox and
   Android from the public origin, then the one real edge of learn-3 ticket 03) waits for the owner's word.**
 
@@ -157,7 +157,7 @@ service worker must be served from the public origin the phone uses). **Checkpoi
   `ime`, passed on `main` and failed on the merged tree: S6 had renamed "Copy report" to "Copy" and the suite
   looked for the word; fixed in `16d1bbaa` before this deploy.
 - **S6 accepted** at `1d0e1dcd` and merged (`5ddf8d5c`) —
-  [ticket 06](../tickets/06-cli-update-offer-diagnostics-copy.md#built-measured-2026-12-17-round-5--the-worker-accepted-by-the-lead).
+  [ticket 06](tickets/06-cli-update-offer-diagnostics-copy.md#built-measured-2026-12-17-round-5--the-worker-accepted-by-the-lead).
 - **S5 accepted and merged** — ten review rounds; review 10 said MERGEABLE (one major, reproduced on the built
   app and fixed, six minors, one nit). `hv-s5-lead` ends at `ab26e458`; merged into `herdview-v2-learn-3` as
   `ceee587f`, then `c3a56bff`. The first merged-tree verify failed `workbench-frame`: on the phone the Quick chip
@@ -165,7 +165,7 @@ service worker must be served from the public origin the phone uses). **Checkpoi
   now sits in the key row; measured 46 px and 53 rows, as v1. Gates on `c3a56bff`: typecheck 0; `npm test` 1859
   tests — 1858 pass / 0 fail / 1 skipped; the whole verify **48 pass / 3 fail / 4 skipped** (the three are
   `main`'s own) —
-  [ticket 05](../tickets/05-quick-commands.md#built-measured-2026-12-17-to-18-round-5--the-worker-then-the-lead).
+  [ticket 05](tickets/05-quick-commands.md#built-measured-2026-12-17-to-18-round-5--the-worker-then-the-lead).
   **Lesson for round 6, and from now on:** a ticket's own two suites did not run the parity gate its layout
   touches; from this merge on every merge into the integration branch runs the whole verify. The kit-usage
   ceiling 8700 → 9500 (the script's own convention) went with it, taken as approved by the owner's word above.
@@ -187,7 +187,7 @@ service worker must be served from the public origin the phone uses). **Checkpoi
   the report's offset before it is believed. **For the owner:** the cap, the coverage (N9), and the
   `search.gateRefused` words on a read-scope loopback bridge.
 - **Spec §5**: the sentence "or queues it in the Agents queue when the agent is a worker" promised what was never
-  built. It says so now and points at [ticket 07](../tickets/07-quick-prompt-for-a-worker.md) (`needs-info`: the
+  built. It says so now and points at [ticket 07](tickets/07-quick-prompt-for-a-worker.md) (`needs-info`: the
   owner decides between building it and closing it).
 
 ### Round 6 log

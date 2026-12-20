@@ -7,7 +7,8 @@ import { createCharter } from "./charter.mjs";
 import { piDriver } from "./driver.mjs";
 import { runNow } from "./runner.mjs";
 import { approvalByCode, confirmLocked, consumeCode, issueCode, listApprovals, recordApprovalResult, recordConfirmFailure } from "./tables.mjs";
-import { charterOfTeam, memberByName, decideApproval, findLesson, getApproval, getMember, getMessage, getTurn, lessons, markExecuted, membersOf, notesOf, requestApproval, setCharterState, taskOfMember, tasksOf, updateTask } from "./tables.mjs";
+import { charterOfTeam, memberByName, decideApproval, findLesson, getApproval, getMember, getMessage, getTurn, lessons, markExecuted, membersOf, notesOf, requestApproval, setCharterState, taskOfMember, tasksOf, turnsOf, updateTask } from "./tables.mjs";
+import { usageOf } from "./budget.mjs";
 import { COMMAND_CLASS, agentPane, authorize, canCreatePeer, canRead, canSend, levelAbove, resolveTarget } from "./team.mjs";
 import { addNote, clean, contradictLesson, dropLessonsOf, dropNote, lessonHash, mayRead, promoteLesson, proposeTurnLesson, search, teamDecision, triageLesson, triager } from "./memory.mjs";
 import { boardOf, boardText, withGit } from "./team-board.mjs";
@@ -32,7 +33,7 @@ export const TEAM_USAGE = `Teams (herdgate-teams; off unless teams.json enabled 
   lead --name <n> [--charter <id>] [--kind pi|claude] [brief | @file | -]   Start the team's Lead from its charter (owner only): a long-lived agent on team/<n>/work
   handoff --task <t> --scope <glob> [--contracts <path>] [--inputs <path>] [--after <t>] [--test <name>] "<brief>"   (a Lead) a Peer's task, its branch from team/<lead>/int; --inputs: files on int its Peer reads first
   verdict <member> accept|reject [--reason "<why>"] [--override "<why>"]   (its owner) accept merges a Peer's task into int and retires it; a Lead's runs the workstream gate
-  tasks [<lead>]                      A Lead's tasks: state, branch, gate
+  tasks [<lead>] [--usage]            A Lead's tasks: state, branch, gate; --usage adds each task's inputs and its Peer's turns and tokens (the owner's measurement)
   integrate [<lead>]                  Merge the Lead's work branch into its int (code merges; nothing checked out)
   merge-main [<lead>] --evidence <file|commit> …   After the charter's order and the workstream gate, int into main; a checked-out main is never moved but by policy ff-if-clean
   ask <to> "<question>" [--no-wait]   Ask owner|lead|<member>; waits briefly for the answer, else prints pending <msg-id>
@@ -293,7 +294,9 @@ async function execute(command, positionals, options, ctx) {
     const lead = leadOf(db, actor, positionals[0], { supervisor: true });
     if (lead.error) return fail(lead.error);
     const rows = tasksOf(db, lead.member);
-    return { ok: true, tasks: rows, output: rows.length ? rows.map(task => `${task.task} ${task.state}${task.member ? ` ${getMember(db, task.member)?.name ?? task.member.slice(0, 8)}` : ""}${task.branch ? ` ${task.branch}` : ""} scope ${task.scope.join(", ")}${task.after.length ? ` after ${task.after.join(", ")}` : ""}${task.gate && !task.gate.ok ? `\n  gate: ${task.gate.reasons.join("; ")}` : ""}${task.note ? `\n  ${task.note}` : ""}`).join("\n") : `${lead.name} has no task` };
+    // --usage (the owner's measurement of 03 §4.2 inputs, ticket 03 follow-up): each task's inputs, and its Peer's turns and tokens so far.
+    const usage = options.usage === true ? task => `${task.inputs.length ? ` inputs: ${task.inputs.join(", ")}` : ""}${task.member ? ` · turns ${turnsOf(db, task.member).length} · tokens ${usageOf(db, task.member).tokens}` : ""}` : () => "";
+    return { ok: true, tasks: rows, output: rows.length ? rows.map(task => `${task.task} ${task.state}${task.member ? ` ${getMember(db, task.member)?.name ?? task.member.slice(0, 8)}` : ""}${task.branch ? ` ${task.branch}` : ""} scope ${task.scope.join(", ")}${task.after.length ? ` after ${task.after.join(", ")}` : ""}${usage(task)}${task.gate && !task.gate.ok ? `\n  gate: ${task.gate.reasons.join("; ")}` : ""}${task.note ? `\n  ${task.note}` : ""}`).join("\n") : `${lead.name} has no task` };
   }
   if (command === "verdict") return verdict(positionals, options, { ...ctx, now });
   if (["team", "note", "lesson", "lessons", "contradicts", "search"].includes(command)) return memoryCommand(command, positionals, options, { ...ctx, now });
