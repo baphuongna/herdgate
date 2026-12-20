@@ -64,6 +64,12 @@ Scope and numbers: `../README.md`. One integration branch, `retire-dev-loop`, cu
   `~/.config/systemd/user/` (`herdgate-dev-loop.service`, `herdgate-devloopd.service`,
   `herdgate-dev-loop.service.d/30-disk-guard.conf` — the last names the script this ticket removes) with
   `~/.local/bin/herdgate-dev-loop.sh`. All inactive; none started by a timer.
+- Order matters on this machine: `herdr plugin list` shows the installed plugin as
+  `dev.herdgate.loop (herdgate-loop) enabled [local:/home/bom/source/herdgate/plugin/loop]` — it is linked
+  to the live checkout's directory. Disable it **before** the live checkout moves to a tree without
+  `plugin/loop` (what Herdr does with an enabled plugin whose directory is gone was not measured here; its
+  two `[[events]]` hooks are what would be looked for on every settle). The same holds for a machine whose
+  installed copy came from the npm package, at its next update.
 - Merge (after `remove-old-herdview`), push, the release that carries it, `herdgate update` on the laptop.
 
 ## Comments
