@@ -40,6 +40,10 @@ on the bridge's one thread: 1.29–1.33 s per call. Measured as ping stalls with
 - `05-the-first-text-waits-behind-the-fits-measures.md` — **done** on the branch (`928e74bc`, 2026-12-20; it waits for the
   owner's word): the fit is a search, not a walk; a fit that reads nothing new measures nothing; the open's grid is the
   settled one. Cold first text 2.59 → 1.25 s, no long task over 107 ms.
+- `06-attach-open-waits-for-the-inventory-and-the-terminals-code.md` — **needs-triage**: the half second before
+  `attach.open`, taken apart on ticket 05's build — a commit, the wait for Herdr's `session.snapshot` (123–226 ms), the
+  render from the inventory, the terminal chunk's download and evaluation; four levers as bounds, nothing built. The
+  owner's decision: build one, or close it with the anatomy as the record.
 
 Code on `herdview-v2-performance` (`4f6c9520`, `f906a5a1`, `e434f2bd`, `5e9bcd25`, `d63ce8d0`). On the owner's word,
 2026-12-19: merged into `main` (`1e7951bf`), released as 0.19.1 (`9b5db571`, tag `v0.19.1`, pushed), the plugin installed,
@@ -75,7 +79,7 @@ number moved from "~3.9 s, unseen" to "~1.6–1.75 s, seen" — the probe's medi
 Measured again on 2026-12-20 (ticket 05): the attach was not the wait — the bridge answers `attach.ready` in 25–45 ms;
 the page's character measures were (nine fits before the first text, fourteen measures each). On the branch the first
 text is 1,361 / 1,224 / 1,246 ms cold and no long task over 107 ms. The half second between `hello` (~510 ms) and
-`attach.open` (~1,050 ms) is left.
+`attach.open` (~1,050 ms) is ticket 06's: measured, waiting for the owner's decision.
 
 ## Deployed, 2026-12-19 [Đ]
 
@@ -142,4 +146,5 @@ touched the deployed units: 7475 answered `/shell.json` with 200 throughout, and
   is streaming, the public path behind a sign-in, memory drift over hours.
 - The operator's own window (7848) and the public URL behind the sign-in: no probe used the owner's password. The live
   unit 7475 and a second bridge of the deployed checkout were measured instead ("Deployed").
-- The half second between `hello` and `attach.open` (ticket 05 measured and closed the rest of the mount's 1.6 s).
+- Nothing of ticket 06's levers: the half second before `attach.open` is measured there (ticket 05 closed the rest of
+  the mount's 1.6 s), not built.
