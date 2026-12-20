@@ -34,6 +34,8 @@ export async function inputs(root = source) {
   // package's own package.json — a staged release must carry it (npm layouts
   // have it; older ZIP bundles may not, hence the guard).
   if (stat(join(root, "package.json"))?.isFile()) assets.push("package.json");
+  // `herdgate view` is one file; whether it has a Herdview v2 to serve is what it says when run.
+  if (stat(join(root, "src/host/view.mjs"))?.isFile()) assets.push("src/host/view.mjs");
   if (stat(join(root, ".agents", "skills"))?.isDirectory()) {
     const { piSkillFiles } = await import("../bin/pi-skills.mjs");
     assets.push(...piSkillFiles.map(name => `.agents/skills/${name}`));

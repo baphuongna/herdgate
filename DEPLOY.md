@@ -63,10 +63,11 @@ Gate PWA and the separate Herdview client do not depend on that service.
 
 ## Share Herdview over HTTPS (`act`)
 
-Herdview v1 — `herdview/`, `herdgate view` on loopback 7474, its operator window on 7847 and
+Herdview v1 — `herdview/`, its loopback view on 7474, its operator window on 7847 and
 `herdview-operator.service` — left the tree on 2026-12-20; on this machine it had been off since
-2026-12-15 (`docs/specs/2026-12-20-remove-old-herdview/README.md`). What follows is Herdview v2's way:
-its own port, own unit and own share directory ("Herdview v2" below), with the same security model.
+2026-12-15 (`docs/specs/2026-12-20-remove-old-herdview/README.md`). `herdgate view` now serves Herdview v2
+on loopback 7475, from a checkout (README, "Web clients"). What follows is the operator window: its own
+port, own unit and own share directory ("Herdview v2" below), with the same security model.
 
 The operator window is an authenticated listener: a Cloudflare named tunnel routes the HTTPS hostname
 to it (`http://127.0.0.1:<HERDVIEW_OPERATOR_PORT>`); no inbound port is opened. Never point a tunnel at
@@ -92,7 +93,8 @@ never logged. A browser that ticks "Remember" hands its device to that file and 
 page this machine serves boots those hosts and offers their Forget. Through the operator window that
 means **whoever signs in can use the remembered pairings — `act` on those rooms — without pairing**;
 the same password already gives `act` on this machine. `HERDVIEW_DEVICE_STORE=0` in the unit's (or
-shell's) environment turns it off: pages then keep pairings per browser.
+shell's) environment turns it off: pages then keep pairings per browser. `herdgate view status`
+repeats where the file is.
 
 ## Herdview v2 (own port, own unit)
 

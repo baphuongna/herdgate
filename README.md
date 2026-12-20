@@ -22,7 +22,7 @@ Both remote connections are outbound; the cloud gateway binds loopback.
 
 | Client | What it connects to | What it can do |
 |---|---|---|
-| **Herdview v2** (Next.js, `herdview_v2/`; served from a checkout — not in the npm package) | The Herdr TUI server through the v2 bridge — loopback (port 7475), an operator window behind a Cloudflare Tunnel, or the Gate | The full terminal: text mirror or native PTY, input, splits, files and Git, machines, the agents fleet; Vietnamese and English |
+| **Herdview v2** (Next.js, `herdview_v2/`; served from a checkout — not in the npm package) | The Herdr TUI server through the v2 bridge — loopback (`herdgate view`, port 7475), an operator window behind a Cloudflare Tunnel, or the Gate | The full terminal: text mirror or native PTY, input, splits, files and Git, machines, the agents fleet; Vietnamese and English |
 | Browser/PWA (device side, `src/web/`) | Herdgate publisher over HTTPS/WSS | View Herdr metadata and read pane snapshots; no terminal input |
 | Sign-in key + pairing by phone (PWA, `src/web/devicekey.js`) | The Gate's device routes, signed by a key the browser made (WebCrypto, kept in IndexedDB) | Sign in without the owner token; pair a new browser by typing, on an `act` phone, the code it shows; the owner sees and forgets keys on `/admin` |
 | Herdr TUI | An existing Herdr TUI session over SSH/WSS | Connect and control it with an approved `act` device and its own SSH key |
@@ -40,7 +40,8 @@ src/protocol/   the wire contract (envelope, agent leg, device leg)
 src/cloud/      the gateway: stores, pairing, routing, HTTP/WS, CLI (main.ts)
 src/agent/      HerdGateAgent SDK + AgentAdapter (what a host app implements)
 src/host/       standalone host CLI (no Herdr needed) + its adapter behind one link:
-                `herdr api snapshot` (metadata; `act` only with HERDGATE_ALLOW_ACT=1)
+                `herdr api snapshot` (metadata; `act` only with HERDGATE_ALLOW_ACT=1);
+                view.mjs is `herdgate view`, the supervisor that serves Herdview v2 from a checkout
 plugin/         the Herdr TUI plugin: herdr-plugin.toml + server/ (what `herdr plugin link` loads)
                 — op table, wake-event hooks, receipts/observers/attachments modules
 experiments/    host-local CLIs + SDK pieces the controller drives by hand:
@@ -62,13 +63,13 @@ test/           93 files / 605 tests (585 pass; 20 need a live Herdr or herd-cor
 The Gate serves its paired-device PWA from `src/web/` (metadata and pane snapshots, read-only).
 **Herdview v2** (`herdview_v2/`) is the web client with a terminal: a Next.js app inside a custom Node
 server that drives a machine's Herdr TUI server through its bridge. It is served from a checkout — it is
-not in the npm package. (Herdview v1 — `herdview/`, `herdgate view` — left the tree on 2026-12-20:
+not in the npm package. (Herdview v1 — `herdview/`, which `herdgate view` used to serve — left the tree on 2026-12-20:
 [docs/specs/2026-12-20-remove-old-herdview](docs/specs/2026-12-20-remove-old-herdview/README.md).)
 
-- **One app, three ways to reach it**: the bridge on the machine itself (loopback, port 7475); the same
-  app via an authenticated HTTPS share such as `https://herdview.phuongnb.io.vn/` (operator password
-  behind a Cloudflare Tunnel; see [DEPLOY.md](DEPLOY.md)); or the Gate — a paired device pairs a host
-  and reaches it through the room.
+- **One app, three ways to reach it**: `herdgate view` on the machine itself (loopback, port 7475, no
+  pairing, full `act` access — from a checkout); the same app via an authenticated HTTPS share such as
+  `https://herdview.phuongnb.io.vn/` (operator password behind a Cloudflare Tunnel; see
+  [DEPLOY.md](DEPLOY.md)); or the Gate — a paired device pairs a host and reaches it through the room.
 - **What it does**: one Herdr tab per workbench tab with splits; every pane either mirrors the TUI's
   text grid or takes it over with Herdr's native render stream and PTY lease; composer, find bar,
   command palette, pane tools; an Explorer for files, branches, changes and history; the machine list;
@@ -78,15 +79,23 @@ not in the npm package. (Herdview v1 — `herdview/`, `herdgate view` — left t
 
 ```sh
 npm --prefix herdview_v2 ci && npm --prefix herdview_v2 run build
-npm --prefix herdview_v2 start        # http://127.0.0.1:7475/ (HERDVIEW_V2_PORT moves it)
+node bin/herdgate.mjs view            # http://127.0.0.1:7475/ (scope act), opens the browser
+node bin/herdgate.mjs view status | stop | log
 ```
 
-  Needs Node 22+ and Herdr 0.9.5+ running on that machine; the bridge finds `herdr` on PATH or at
-  `HERDVIEW_HERDR_BIN`. `npm --prefix herdview_v2 run dev` serves `next dev` instead.
-- **From npm**: nothing to open locally — the package has carried no web client since the version after
-  0.19.2 (`herdgate view` left with v1). Use the served site, or a checkout as above.
+  Needs Node 22+ and Herdr 0.9.5+ running on that machine; the view finds `herdr` on PATH or at
+  `HERDVIEW_HERDR_BIN` (or `HERDGATE_HERDR_BIN`) and tells the server. `view` starts, watches and stops
+  `herdview_v2`'s own server (what `npm --prefix herdview_v2 start` runs): one instance per state directory,
+  `--port <n>` (`0` = a temporary one), `--background` | `--foreground`, `--no-open`, `--dev` (`next dev`,
+  no build needed); `HERDVIEW_V2_DIR` points at another `herdview_v2/`; `HERDGATE_VIEW_STATE` moves the
+  state directory, where the pairings are remembered.
+- **From npm**: the package carries no Herdview v2 (its Next build and dependencies are not packed), so
+  `npx --yes @bom0792/herdgate@latest view` — and the Windows per-user `herdgate view` — only work where a
+  herdgate checkout is beside the command, or when `HERDVIEW_V2_DIR` names a built `herdview_v2/`;
+  otherwise the command says what is missing and how to build it. Use the served site, or a checkout as above.
 - **Measurements and design record**: [docs/specs/2026-12-01-herdview-ux-blueprint.md](docs/specs/2026-12-01-herdview-ux-blueprint.md);
   63 headless-Firefox and Chrome suites: `npm --prefix herdview_v2 run verify`.
+
 ## Self-hosted release
 
 Herdgate ships as one versioned release set. Build it from the checkout with

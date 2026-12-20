@@ -36,9 +36,10 @@ phone/PWA của bạn. ZIP này không chạy Gate; để tự host Gate mới, 
    Approve → xong. Nhấn **Publish**.
 
 Máy giờ hiện trong PWA; phone pair thiết bị riêng để mở terminal.
-Herdview không nằm trong host ZIP này, và từ bản sau 0.19.2 gói npm cũng không còn
-web client cục bộ (`herdgate view` đã bỏ cùng Herdview v1) — dùng bản được phục vụ
-(`herdview_v2`) từ checkout, xem DEPLOY.md.
+Herdview không nằm trong host ZIP này, và từ bản sau 0.19.2 gói npm cũng không mang
+web client: Herdview v1 đã bỏ, còn `herdgate view` giờ phục vụ Herdview v2 từ một
+checkout (gói không mang bản build Next của `herdview_v2`) — dùng bản được phục vụ,
+xem README.md ("Web clients") và DEPLOY.md.
 
 ## Thử Windows làm host TUI (không cần sshd)
 

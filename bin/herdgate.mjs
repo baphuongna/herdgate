@@ -70,6 +70,8 @@ const help = `herdgate — every machine, one herd
       --no-integrate  skip the tab-bar panel integration (pane.split still works)
 
   herdgate install-tui
+  herdgate view [--no-open] [--port <port>] [--foreground|--background] [--dev]
+  herdgate view status | stop | log   Herdview v2 on this machine (the herdview_v2/ beside this package, or HERDVIEW_V2_DIR), without pairing.
       Install or update the per-user Windows TUI publisher. Does not start it.
   herdgate tui setup [path-to-herdr.exe] [--mobile-tui d_read | --mobile-tui-act d_act | --hc <exe>]
       Install, start and save the selected publisher mode (existing pairing required).
@@ -626,7 +628,7 @@ try {
   else if (cmd === "connect") await connectController();
   else if (cmd === "pair") pairHost(args);
   else if (process.platform === "win32" && (
-    ["install", "setup", "migrate", "start", "update", "install-tui", "connect"].includes(cmd) ||
+    ["install", "setup", "migrate", "start", "update", "install-tui", "connect", "view"].includes(cmd) ||
     (cmd === "tui" && ["setup", "migrate", "start", "update"].includes(args[0]))
   ) && (Number(process.versions.node.split(".")[0]) < 22 || typeof globalThis.WebSocket !== "function")) {
     const node = windowsNode();
@@ -637,7 +639,8 @@ try {
     // Which herdgate answered matters on a machine with more than one install (npm -g beside the per-user one).
     if (args.length) throw new Error("usage: herdgate --version");
     console.log(pkgVersion());
-  } else if (cmd === "release") process.exitCode = await (await import("./release-proof.mjs")).run(args, process.env);
+  } else if (cmd === "view") await (await import("../src/host/view.mjs")).runView(args);
+  else if (cmd === "release") process.exitCode = await (await import("./release-proof.mjs")).run(args, process.env);
   else if (cmd === "usage") process.exitCode = await (await import("./quota.mjs")).run(args, process.env, console, { version: pkgVersion() });
   else if (cmd === "mods") process.exitCode = await (await import("./mods.mjs")).run(args, process.env, console, { version: pkgVersion() });
   else if (["setup", "migrate", "start", "stop", "status", "update"].includes(cmd)) managePublisher(cmd, args);
