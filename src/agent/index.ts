@@ -167,7 +167,7 @@ export class HerdGateAgent {
         this.#attempt = 0;
         this.#devices = m.devices ?? [];
         this.#limits = m.limits ?? undefined;
-        this.#log(`cloud hello: room ${m.roomId} (${m.roomName}), ${this.#devices.length} device(s)}${this.#binary ? ", binary ssh.data" : ""}`);
+        this.#log(`cloud hello: room ${m.roomId} (${m.roomName}), ${this.#devices.length} device(s)${this.#binary ? ", binary ssh.data" : ""}`);
         this.#o.adapter.onDevices(this.#devices);
         this.#o.adapter.onCloudHello?.(m);
         this.#firstHello();
