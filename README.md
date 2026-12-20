@@ -726,3 +726,8 @@ herdgate borrows its *ideas* from [herdr-relay](https://github.com/Lapis0875/her
 auth, one-time tickets, scope checks, opaque trees — but shares no code and no protocol. Where herdr-relay is a
 Mac-local bridge over Tailscale, herdgate is the cloud in the middle: identity moves from the tailnet into the
 gate itself. Herdr integration code belongs to herdgate; reference projects are not runtime dependencies.
+
+## License
+
+[Apache-2.0](LICENSE). Third-party material keeps its own license and notice: `herdapp/` ships the
+Power Tools collection under `herdapp/LICENSE` and `herdapp/NOTICE` (Apache-2.0 with MIT parts).
