@@ -1,6 +1,6 @@
 # 05 — Bridge frames are binary, like the TCP edge
 
-**Status:** ready-for-agent
+**Status:** claimed
 **Wave:** 2
 **Blocked by:** 01
 **Blocks:** 06
