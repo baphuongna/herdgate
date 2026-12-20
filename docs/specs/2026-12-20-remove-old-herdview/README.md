@@ -35,12 +35,28 @@ Asked for on 2026-12-20: *"Xóa sạch herdview cũ"*. Everything below was meas
   used `herdgate view` locally have no local web client until v2 ships (not this spec).
 - A host on the new version no longer answers a v1 page paired into the room. Hosts on ≤ 0.19.2 still do.
 
+Three things the first map did not see, found with an exhaustive grep while doing it (ticket 01, items 5–10):
+v2's cloud suites stood their host on v1's `src/host/herdview.ts` (the class now lives in
+`herdview_v2/test/fixtures/host-adapter.ts`); the suite `workbench-frame` compared v1 and v2 side by side and was
+the only consumer of the `v1` build (gone with its manifest entry); and the first-run screen told a person to run
+`herdgate view` (it now says `npm --prefix herdview_v2 start`).
+
+## Result — branch `remove-old-herdview` @ `4f563086`, 2026-12-20 [Đ]
+
+613 deletions, 4,444 renames at 100 %, 62 edits, 3 additions; +425 / −127,276 lines. Gates: root cold tsc 0, root
+test 1,140 = 1,124 pass / 0 fail / 16 skipped; v2 cold typecheck 0, unit 1,994 = 1,993 / 0 / 1, clean build 34 s,
+`verify` 62 = 58 pass / 0 fail / 4 skipped; the three shape tests green. No conflict with `gate-data-plane`
+(`git merge-tree`). Not merged, not pushed.
+
 ## Tickets
 
 - `tickets/01-remove-herdview-v1-and-its-view-relay.md` — the removal, the move and the gates.
 
 ## Out of scope, named so it is not lost
 
-- Deploy leftovers on the serving machine: the stale `herdview/dist` and `dist/view-runtime` in the live checkout,
-  and `herdview-tunnel.service` (still active) — the owner's word each.
+- Deploy leftovers on the serving machine, the owner's word each: the stale, ignored `herdview/dist`,
+  `herdview/node_modules` and `dist/view-runtime` in the live checkout, and v1's share directory
+  `~/.local/share/herdview-operator/` (`run.sh`, `smoke-public.mjs`; unused since 2026-12-15). Not a leftover:
+  `herdview-tunnel.service` — despite the name it is the cloudflared unit in front of **v2's** operator window
+  (7848), and `~/.local/state/herdgate/view/devices.json` is v2's remembered-pairings file too.
 - `docs/DEV-LOOP.md` line 9 still names the loop plugin as the driver; that belongs to the loop evaluation, not here.
