@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Deploy herdview_v2 beside v1 (D27): its own systemd user unit, its own share directory and its own port.
-// It is today's herdview/scripts/deploy.mjs with three differences, and nothing else:
+// Deploy herdview_v2 (D27): its own systemd user unit, its own share directory and its own port.
+// It was v1's scripts/deploy.mjs (gone with v1 on 2026-12-20) with three differences, and nothing else:
 //   1. what is built and staged: `next build` (+ its postbuild), and `.next/` + `public/` + `package.json` + `next.config.ts`
 //      go where v1 stages `dist/`. `next` itself is resolved from the checkout's node_modules at run time, so
 //      the checkout stays on disk and pinned (run.sh refuses a checkout that moved).

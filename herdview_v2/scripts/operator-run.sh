@@ -33,10 +33,10 @@ export HERDVIEW_OPERATOR_PORT="$(cat "$share/port")"
 # server runs inside the staged app while its code is the checkout's.
 cd "$HERDVIEW_OPERATOR_DIR"
 # The Catalog's Source route reads the vendored images in place (D2). The staged app sits elsewhere, so its default
-# (../herdview/vendor from the working directory) would miss them: point it at the checkout's sibling. Absent there,
+# (vendor/ from the working directory) would miss them: point it at the checkout's own. Absent there,
 # the route answers 410 "not packaged" and the Catalog says so.
-if [ -z "${HERDVIEW_V2_VENDOR:-}" ] && [ -d "$checkout/../herdview/vendor" ]; then
-  export HERDVIEW_V2_VENDOR="$(cd "$checkout/../herdview/vendor" && pwd)"
+if [ -z "${HERDVIEW_V2_VENDOR:-}" ] && [ -d "$checkout/vendor" ]; then
+  export HERDVIEW_V2_VENDOR="$(cd "$checkout/vendor" && pwd)"
 fi
 mkdir -p "$share"
 if [ -f "$share/tunnel" ]; then

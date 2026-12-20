@@ -318,7 +318,7 @@ export async function verify({ manifest = loadManifest(), root, out, changed = n
       rmSync(checkout, { recursive: true, force: true });
       git(["worktree", "add", "--detach", checkout, sha], repo);
       // A detached checkout resolves dependencies through the repository that ran the command.
-      for (const link of ["node_modules", "herdview_v2/node_modules", "herdview/node_modules"]) {
+      for (const link of ["node_modules", "herdview_v2/node_modules"]) {
         const target = join(repo, link);
         if (existsSync(target) && !existsSync(join(checkout, link))) symlinkSync(target, join(checkout, link), "dir");
       }

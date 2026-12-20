@@ -35,8 +35,6 @@ const help = `herdgate — every machine, one herd
   herdgate cloud add <name> <https-url>
   herdgate cloud list
   herdgate cloud serve                Run a self-hosted Gate from the full npm package (uses HERDGATE_* env).
-  herdgate view [--no-open] [--port <port>] [--foreground|--background]
-  herdgate view status | stop | log   Manage the local Herdview bridge, without pairing.
   herdgate release record|prove|approve|show|list
       Collect release evidence on this host (bump, tag, package, registry, deploy, probe).
       Read-only: nothing here publishes, deploys, restarts or changes a pin.
@@ -72,6 +70,8 @@ const help = `herdgate — every machine, one herd
       --no-integrate  skip the tab-bar panel integration (pane.split still works)
 
   herdgate install-tui
+  herdgate view [--no-open] [--port <port>] [--foreground|--background] [--dev]
+  herdgate view status | stop | log   Herdview v2 on this machine (the herdview_v2/ beside this package, or HERDVIEW_V2_DIR), without pairing.
       Install or update the per-user Windows TUI publisher. Does not start it.
   herdgate tui setup [path-to-herdr.exe] [--mobile-tui d_read | --mobile-tui-act d_act | --hc <exe>]
       Install, start and save the selected publisher mode (existing pairing required).

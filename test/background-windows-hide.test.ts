@@ -14,7 +14,7 @@ import test from "node:test";
 
 const ROOT = new URL("..", import.meta.url).pathname;
 /** Where the package's code lives (the `files` of package.json, minus what cannot start a process). */
-const DIRS = ["herdview/adapter", "herdview/server", "plugin", "src", "bin", "windows", "app-mod"];
+const DIRS = ["plugin", "src", "bin", "windows", "app-mod"];
 /** Code for a platform that has no console window to hide, or run by a person in their own console. */
 const OUTSIDE = new Set([
   "bin/home-tui.mjs", // systemctl: Linux only

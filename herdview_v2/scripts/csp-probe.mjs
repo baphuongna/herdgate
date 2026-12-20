@@ -8,7 +8,7 @@ import { createHash } from "node:crypto";
 import { createServer, request } from "node:http";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { firefox } from "../../herdview/test/ui/firefox.mjs";
+import { firefox } from "../test/ui/firefox.mjs";
 
 const args = process.argv.slice(2);
 const flag = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);

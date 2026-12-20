@@ -8,8 +8,8 @@ import { resolveVendorFile } from "@/lib/vendor-source";
 
 export const dynamic = "force-dynamic";
 
-/** The vendored images sit beside the v1 app, outside this one (D2: read in place, never copied). */
-const vendorRoot = (): string => process.env["HERDVIEW_V2_VENDOR"] ?? resolve(process.cwd(), "../herdview/vendor");
+/** The vendored images sit in this app's `vendor/` (D2: read in place, never copied). */
+const vendorRoot = (): string => process.env["HERDVIEW_V2_VENDOR"] ?? resolve(process.cwd(), "vendor");
 
 const TEXT = { "content-type": "text/plain; charset=utf-8", "x-content-type-options": "nosniff" } as const;
 const REASON: Record<number, string> = { 400: "bad path", 403: "forbidden", 404: "not found", 410: "vendor source is not packaged" };

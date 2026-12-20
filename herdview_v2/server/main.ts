@@ -44,6 +44,11 @@ const bridge = createBridge({
   passUpgrades: dev,
   log,
 });
+// Next keeps this process alive after an uncaught error, so a port that is taken is said and ends the start.
+bridge.server.once("error", (error: NodeJS.ErrnoException) => {
+  console.error(`herdview_v2-server: cannot listen on ${host}:${port}: ${error.code ?? error.message}`);
+  process.exit(1);
+});
 bridge.server.listen(port, host, () => {
   const address = bridge.server.address();
   const boundPort = address && typeof address === "object" ? address.port : port;

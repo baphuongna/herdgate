@@ -6,7 +6,7 @@
  *   (no live/connecting host, no saved device, no cached inventory).
  *
  *   Three steps in one card following herdview's real connection & pairing flows:
- *     1. Where is it? — This machine's local bridge (`herdgate view`, `ws://.../ws`) OR Cloud Gate
+ *     1. Where is it? — This machine's local bridge (`npm --prefix herdview_v2 start`, `ws://.../ws`) OR Cloud Gate
  *        (`gate.example.com` + account owner token via `createCloudPairing`).
  *     2. Pair this browser — chooses host room, scope (`read` / `act`, offline act denial),
  *        device name, and Remember grant (exact same honesty rules as `ConnectionDialog`).
@@ -36,7 +36,7 @@ import { switchLang } from "@/ui/settings/lang-switch";
 
 type ConnectMode = "bridge" | "gate";
 type StepState = "active" | "done" | "upcoming";
-const LOCAL_BRIDGE_CMD = "herdgate view";
+const LOCAL_BRIDGE_CMD = "npm --prefix herdview_v2 start";
 
 function StepBadge({ step, state }: { readonly step: number; readonly state: StepState }) {
   const cls = state === "active"

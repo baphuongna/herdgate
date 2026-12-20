@@ -3,8 +3,8 @@
 import type { ComponentType } from "react";
 import type { DocLine, DocProp, DocRef, ItemDocsData } from "@/ui/types";
 import { normalizeText } from "@/lib/text";
-import catalogsManifest from "../../../herdview/vendor/catalogs.json";
-import tavrixCatalogJson from "../../../herdview/vendor/tavrix/catalog.json";
+import catalogsManifest from "../../vendor/catalogs.json";
+import tavrixCatalogJson from "../../vendor/tavrix/catalog.json";
 // v1 took these from three Vite virtual modules; under Next the codegen writes them as files (D6, scripts/codegen-tavrix.mjs).
 import docsIndexLocation from "@tavrix/docs-url";
 import type { DocsIndex } from "@tavrix/docs-index";

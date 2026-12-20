@@ -1,6 +1,6 @@
-// Codegen for `@tavrix/*` (D15): one re-export file per catalog id, read in place from herdview/vendor/tavrix.
+// Codegen for `@tavrix/*` (D15): one re-export file per catalog id, read in place from herdview_v2/vendor/tavrix (moved there from v1 on 2026-12-20).
 //
-//   .tavrix/components/button.tsx        export * from "../../../herdview/vendor/tavrix/code/components/button/index.tsx";
+//   .tavrix/components/button.tsx        export * from "../../vendor/tavrix/code/components/button/index.tsx";
 //   (+ `import ".../index.css";` first, for the items whose index.tsx does not import its own stylesheet: ticket 04)
 //   .tavrix/demo/components/button.tsx   the item's demo.tsx, same shape (only where the item ships one)
 //   .tavrix/previews.ts                  key -> { load, exportName } for the /base gallery
@@ -22,7 +22,7 @@ export const LOCAL_DENY = {};
 
 const here = dirname(fileURLToPath(import.meta.url));
 const appRoot = resolve(here, "..");
-export const DEFAULT_VENDOR_DIR = resolve(appRoot, "../herdview/vendor/tavrix");
+export const DEFAULT_VENDOR_DIR = resolve(appRoot, "vendor/tavrix");
 export const DEFAULT_OUT_DIR = resolve(appRoot, ".tavrix");
 export const DEFAULT_SRC_DIR = resolve(appRoot, "src");
 export const DEFAULT_PUBLIC_DIR = resolve(appRoot, "public");

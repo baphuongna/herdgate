@@ -97,35 +97,27 @@ test('release set contains a clean compiled Cloud that serves the PWA and preser
     } finally { ws.terminate(); }
   };
   try {
-    // Bài học C34: the script now builds the herdview frontend and the view runtime into the tree it runs in, so it runs
-    // in a COPY of this tree — never in the checkout, whose `herdview/dist` is the build the owner was told about. The
-    // copy holds nothing git ignores: no `herdview/dist`, no `dist/view-runtime`. What the npm tarball ships of those is
-    // what the script itself built.
-    // A clean clone has no `herdview/dist` at all: then there must still be none afterwards (a checkout that has one
-    // must keep it, to the millisecond).
-    const checkoutDist = join(repo, 'herdview/dist/index.html');
+    // Bài học C34: the script builds the compiled cloud into the tree it runs in, so it runs in a COPY of this tree —
+    // never in the checkout. The copy holds nothing git ignores: no `dist/cloud-runtime`. What the npm tarball ships of
+    // it is what the script itself built. (Until 0.19.2 the script also built Herdview v1 and its view runtime here.)
+    // A clean clone has no compiled cloud at all: then there must still be none in the checkout afterwards (a checkout
+    // that has one must keep it, to the millisecond).
+    const checkoutDist = join(repo, 'dist/cloud-runtime/cloud/main.js');
     const distStamp = existsSync(checkoutDist) ? statSync(checkoutDist).mtimeMs : null;
     const tree = join(stage, 'tree');
     exportTree(repo, tree);
-    assert.equal(existsSync(join(tree, 'herdview/dist')), false, 'the copy starts without a frontend build');
-    assert.equal(existsSync(join(tree, 'dist/view-runtime')), false, 'the copy starts without a view runtime');
+    assert.equal(existsSync(join(tree, 'dist/cloud-runtime')), false, 'the copy starts without a compiled cloud');
     run(180_000, tree, 'bash', 'scripts/build-release.sh', out);
     assert.equal(existsSync(checkoutDist) ? statSync(checkoutDist).mtimeMs : null, distStamp, 'the release script built into the checkout');
     assert.equal(run(out, 'sha256sum', '-c', 'SHA256SUMS').split('\n').length, 3);
     const cloudFiles = run(out, 'tar', '-tzf', archive).split('\n');
     const npmFiles = run(out, 'tar', '-tzf', npm).split('\n');
-    // The npm package carries what `herdgate view` runs — built by the script from this tree (a clean tree shipped 215
-    // files, none of them a frontend, before Bài học C34 was fixed: the registry's 0.16.10 has 850).
-    const frontend = npmFiles.filter((f) => f.startsWith('package/herdview/dist/'));
-    const viewRuntime = npmFiles.filter((f) => f.startsWith('package/dist/view-runtime/') && f.endsWith('.js'));
-    assert.ok(frontend.includes('package/herdview/dist/index.html'), 'the npm package ships the herdview frontend');
-    assert.ok(frontend.length > 500, `with its assets (${frontend.length} files)`);
-    assert.ok(viewRuntime.includes('package/dist/view-runtime/herdview/server/bridge.js'), 'the npm package ships the view runtime');
-    assert.ok(viewRuntime.length > 20, `with its modules (${viewRuntime.length} files)`);
+    // Herdview v1 and its view runtime left the package (2026-12-20): the tarball must carry neither.
+    assert.deepEqual(npmFiles.filter((f) => /^package\/(herdview\/|dist\/view-runtime\/)/.test(f)), []);
     run(stage, 'tar', '-xzf', join(out, npm));
-    for (const file of ['herdview/dist/index.html', 'dist/view-runtime/herdview/server/bridge.js']) {
-      assert.ok(readFileSync(join(stage, 'package', file)).equals(readFileSync(join(tree, file))), `${file} in the tarball is the build the script made: ${file}`);
-    }
+    // The compiled cloud in the tarball is the build the script made in the copy.
+    const built = 'dist/cloud-runtime/cloud/main.js';
+    assert.ok(readFileSync(join(stage, 'package', built)).equals(readFileSync(join(tree, built))), `${built} in the tarball is the build the script made`);
     assert.ok(cloudFiles.includes(`${cloudName}/runtime/cloud/ssh-tcp-edge.js`));
     assert.ok(cloudFiles.includes(`${cloudName}/package-lock.json`));
     assert.ok(npmFiles.includes('package/.agents/skills/herdr/SKILL.md'));

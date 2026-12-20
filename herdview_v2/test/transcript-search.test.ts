@@ -476,7 +476,7 @@ describe("transcript.search: no snippet leaves the machine through the Gate", ()
     assert.equal(okFrame?.payload?.result?.hits?.length, 1);
     assert.equal(tui.rpcCalls.length, 1);
 
-    // The Gate host adapter's own channel (src/host/herdview.ts) passes no flag: refused by the core.
+    // The host adapter's own channel (test/fixtures/host-adapter.ts, once src/host/herdview.ts) passes no flag: refused by the core.
     const hostCore = new HerdviewCore({ backends: [tui] });
     const hostDevice = new FakeDevice("gate-host", "act");
     hostCore.handle(hostDevice.channel, { hv: HV, kind: "rpc", id: "h1", backend: "tui", method: SEARCH_METHOD, params: { q: "herdgate usage" } });

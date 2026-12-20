@@ -9,7 +9,7 @@
  * One adapter may expose two backends behind one herdgate host, addressed by `backend`:
  *   - "hc":  herdr-core, the runtime the Herdr desktop app runs terminals on (frontend/ovis's
  *            `server/herdr-core/hc-api.generated.ts` names its methods; the framed client is
- *            vendored at herdview/adapter/hc/). A terminal's output is a real stream: `attach`.
+ *            vendored at adapter/hc/). A terminal's output is a real stream: `attach`.
  *   - "tui": a Herdr TUI session server's JSON socket API (herdr 0.9.5, "Socket API"): a live
  *            session read through `session.snapshot` and `pane.read`, driven through
  *            `pane.send_*` and `agent.prompt`. Its public API has no live attach, so there is none.

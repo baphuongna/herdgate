@@ -95,9 +95,9 @@ export class DeviceSock {
 }
 
 /**
- * A copy of the working tree — tracked and untracked files, none that git ignores — with the two `node_modules`
- * symlinked in, for whatever builds into the tree it runs in (Bài học C34 in docs/DEV-LOOP.md): `herdview/dist` in
- * the checkout is the build the owner was told about, not whatever tree a test happened to run on.
+ * A copy of the working tree — tracked and untracked files, none that git ignores — with `node_modules` symlinked
+ * in, for whatever builds into the tree it runs in (Bài học C34 in docs/DEV-LOOP.md): ignored build output in the
+ * checkout is the owner's, not whatever tree a test happened to run on.
  * (`test/npm-pack-boot.test.ts` has the same copy inlined, with the story of how it was learnt.)
  */
 export function exportTree(repo: string, dest: string): void {
@@ -108,5 +108,4 @@ export function exportTree(repo: string, dest: string): void {
     cpSync(join(repo, name), join(dest, name));
   }
   symlinkSync(realpathSync(join(repo, "node_modules")), join(dest, "node_modules"), "dir");
-  symlinkSync(realpathSync(join(repo, "herdview", "node_modules")), join(dest, "herdview", "node_modules"), "dir");
 }
