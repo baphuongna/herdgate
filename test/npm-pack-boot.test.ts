@@ -15,39 +15,18 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { request as httpRequest } from "node:http";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
+import { exportTree } from "./util2.ts";
 
 const repo = join(import.meta.dirname, "..");
 const host = "gate.fixture.invalid";
 const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("HERDGATE_") && name !== "NODE_TEST_CONTEXT"));
-
-/** A copy of the working tree — tracked and untracked files, none that git ignores — with node_modules symlinked in.
- *  `npm pack` runs THERE: its lifecycle scripts build into the copy, never into the checkout (Bài học C34 in
- *  docs/DEV-LOOP.md). herdview_v2/node_modules is COPIED in, not linked: prepack's build:view builds what `herdgate view`
- *  serves from an install, and Next refuses to build beside a node_modules that is a symlink out of the tree ("Could not
- *  find the Next.js package"); v1's vite did not mind, so until 0.19.2 herdview/node_modules was linked.
- *  The copy keeps symlinks verbatim (verbatimSymlinks). Without it Node rewrites the relative .bin links as absolute paths
- *  into the checkout, so `next build` (the parent) runs the checkout's next while the built chunks `require("next/…")`
- *  from the copy's — two copies of next in one build, and its workers fail prerender with "Cannot read properties
- *  of null (reading 'useEffect')" on whichever page comes first in a worker (measured 2026-12-20: 3 pages, every run). */
-function exportTree(dest: string): void {
-  const names = execFileSync("git", ["ls-files", "-co", "--exclude-standard", "-z"], { cwd: repo }).toString("utf8").split("\0").filter(Boolean);
-  for (const name of names) {
-    if (!statSync(join(repo, name)).isFile()) continue;
-    mkdirSync(dirname(join(dest, name)), { recursive: true });
-    cpSync(join(repo, name), join(dest, name));
-  }
-  symlinkSync(realpathSync(join(repo, "node_modules")), join(dest, "node_modules"), "dir");
-  if (existsSync(join(repo, "herdview_v2", "node_modules", "next", "package.json"))) {
-    cpSync(realpathSync(join(repo, "herdview_v2", "node_modules")), join(dest, "herdview_v2", "node_modules"), { recursive: true, preserveTimestamps: true, verbatimSymlinks: true });
-  }
-}
 
 /** Everything index.html, the service worker and the admin page ask the gate for. */
 const SHELL = ["/", "/app.css", "/app.js", "/fuzzy.js", "/e2e.js", "/push-decision.js", "/devicekey.js", "/app.webmanifest", "/sw.js", "/icons/icon.svg", "/icons/icon-192.png", "/icons/icon-512.png"];
@@ -74,12 +53,13 @@ test("npm package: laid out like an install and started with `cloud serve`, it i
   // now, and it builds in the copy; the checkout's own compiled cloud, when it has one, must come out untouched.
   const distStamp = ((): number | null => { try { return statSync(join(repo, "dist/cloud-runtime/cloud/main.js")).mtimeMs; } catch { return null; } })();
   try {
-    // The real tarball — lifecycle scripts included, as `npm publish` runs them — packed from a copy of the tree.
-    // Scripts run in the background: npm ≥9 runs them in the foreground by default, and then next build's stdout lands
-    // beside the --json document and the document no longer parses. In the background npm holds their output and prints
-    // it on stderr only when a script fails.
+    // The real tarball — lifecycle scripts included, as `npm publish` runs them — packed from a copy of the tree
+    // (util2.ts's exportTree, with herdview_v2's node_modules copied in: prepack's build:view builds what
+    // `herdgate view` serves from an install). Scripts run in the background: npm ≥9 runs them in the foreground by
+    // default, and then next build's stdout lands beside the --json document and the document no longer parses. In
+    // the background npm holds their output and prints it on stderr only when a script fails.
     const tree = join(stage, "tree");
-    exportTree(tree);
+    exportTree(repo, tree);
     const packed = JSON.parse(execFileSync("npm", ["pack", "--json", "--foreground-scripts=false", "--pack-destination", stage], { cwd: tree, encoding: "utf8", env, timeout: 240_000 }))[0] as { filename: string; files: { path: string }[] };
     const shipped = new Set(packed.files.map((f) => f.path));
     if (distStamp !== null) assert.equal(statSync(join(repo, "dist/cloud-runtime/cloud/main.js")).mtimeMs, distStamp, "npm pack rebuilt dist/cloud-runtime in the checkout");

@@ -1,6 +1,6 @@
 /** Shared test helpers: a device-leg WebSocket with promise-based receive; a copy of the working tree for builds. */
 import { execFileSync } from "node:child_process";
-import { cpSync, mkdirSync, realpathSync, statSync, symlinkSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, realpathSync, statSync, symlinkSync } from "node:fs";
 import { dirname, join } from "node:path";
 import WebSocket from "ws";
 
@@ -98,7 +98,15 @@ export class DeviceSock {
  * A copy of the working tree — tracked and untracked files, none that git ignores — with `node_modules` symlinked
  * in, for whatever builds into the tree it runs in (Bài học C34 in docs/DEV-LOOP.md): ignored build output in the
  * checkout is the owner's, not whatever tree a test happened to run on.
- * (`test/npm-pack-boot.test.ts` has the same copy inlined, with the story of how it was learnt.)
+ *
+ * herdview_v2's `node_modules` is COPIED in when the checkout has it (the release script and `npm pack` build the
+ * package's Herdview v2 in the copy), and copied in two particular ways, both measured on 2026-12-20:
+ *   - copied, not linked: through a symlink Turbopack does not see the framework ("Could not find the Next.js
+ *     package (next/package.json)"); v1's vite did not mind, so until 0.19.2 this was a link too;
+ *   - with verbatimSymlinks: otherwise Node rewrites .bin's relative links as absolute paths into the checkout,
+ *     `next build` then runs the checkout's next while the built chunks `require("next/…")` from the copy's —
+ *     two copies of next in one build — and its workers fail prerender with "Cannot read properties of null
+ *     (reading 'useEffect')" on whichever page comes first in a worker.
  */
 export function exportTree(repo: string, dest: string): void {
   const names = execFileSync("git", ["ls-files", "-co", "--exclude-standard", "-z"], { cwd: repo }).toString("utf8").split("\0").filter(Boolean);
@@ -108,4 +116,8 @@ export function exportTree(repo: string, dest: string): void {
     cpSync(join(repo, name), join(dest, name));
   }
   symlinkSync(realpathSync(join(repo, "node_modules")), join(dest, "node_modules"), "dir");
+  const appModules = join(repo, "herdview_v2", "node_modules");
+  if (existsSync(join(appModules, "next", "package.json"))) {
+    cpSync(realpathSync(appModules), join(dest, "herdview_v2", "node_modules"), { recursive: true, preserveTimestamps: true, verbatimSymlinks: true });
+  }
 }

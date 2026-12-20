@@ -99,7 +99,9 @@ test('release set contains a clean compiled Cloud that serves the PWA and preser
   try {
     // Bài học C34: the script builds the compiled cloud into the tree it runs in, so it runs in a COPY of this tree —
     // never in the checkout. The copy holds nothing git ignores: no `dist/cloud-runtime`. What the npm tarball ships of
-    // it is what the script itself built. (Until 0.19.2 the script also built Herdview v1 and its view runtime here.)
+    // it is what the script itself built. The script builds the package's Herdview v2 here too (herdview_v2's
+    // node_modules is copied into the copy: exportTree, test/util2.ts), so a tree without it does not build a release
+    // — the script says so rather than ship a package whose `herdgate view` has nothing to serve.
     // A clean clone has no compiled cloud at all: then there must still be none in the checkout afterwards (a checkout
     // that has one must keep it, to the millisecond).
     const checkoutDist = join(repo, 'dist/cloud-runtime/cloud/main.js');

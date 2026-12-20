@@ -6,10 +6,15 @@ From a checkout with Node 22+, npm, Bash, `tar`, `zip` and `sha256sum`:
 
 ```sh
 npm ci --ignore-scripts
+npm --prefix herdview_v2 ci --ignore-scripts
 npm run build:release
 # Or stage into a new directory without changing the PWA currently being served:
 npm run build:release -- /path/to/new-output
 ```
+
+The release set builds the npm package's Herdview v2 too — its pages and its server as plain JS, what
+`herdgate view` serves from an install — so it needs `herdview_v2`'s dependencies. Without them the script
+stops and says which install is missing; it does not ship a package whose `herdgate view` has nothing to serve.
 
 The default `dist/<version>/` contains `herdgate-cloud-<version>.tar.gz`,
 `herdgate-host-<version>.zip`, the npm tarball and `SHA256SUMS`. Verify the set

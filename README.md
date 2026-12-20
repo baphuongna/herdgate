@@ -102,7 +102,8 @@ node bin/herdgate.mjs view status | stop | log
 ## Self-hosted release
 
 Herdgate ships as one versioned release set. Build it from the checkout with
-`npm ci --ignore-scripts` and `npm run build:release`. The output under `dist/<version>/`
+`npm ci --ignore-scripts`, `npm --prefix herdview_v2 ci --ignore-scripts` and `npm run build:release`.
+The output under `dist/<version>/`
 contains a clean **Cloud** archive (Gate, PWA, optional Mobile TCP edge), a **host** ZIP,
 the **npm** package (CLI, publisher, plugin/mod and Pi skills), and `SHA256SUMS`.
 See [Deploying a clean Gate](DEPLOY.md#deploying-a-clean-gate) for Docker Compose

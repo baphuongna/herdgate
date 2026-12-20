@@ -145,7 +145,7 @@ test("the staged release carries package.json so the publisher can advertise its
 });
 
 test("a staged release carries Herdview v2 whole or not at all: the compiled server's .js and the static pages, refused when a page is missing", async () => {
-  const { inputs } = await import("../windows/install-cli.mjs");
+  const { inputs } = await import("../windows/install-cli.mjs") as unknown as { inputs(root?: string): Promise<[string, string][]> };
   const tmp = mkdtempSync(join(tmpdir(), "herdgate view stage "));
   const root = join(tmp, "package");
   const write = (name: string): void => { mkdirSync(dirname(join(root, name)), { recursive: true }); writeFileSync(join(root, name), "fixture\n"); };
