@@ -45,8 +45,13 @@ tar -czf "$OUT/$NAME.tar.gz" -C "$STAGE" "$NAME"
 # tree someone is working in. This also builds what `herdgate view` serves from an install, the way v1 was packaged:
 # Herdview v2's static pages (herdview_v2/out-pkg) and its server as plain JS (dist/view-v2) — which needs
 # herdview_v2's dependencies (`npm --prefix herdview_v2 ci`), and says so when they are missing.
+# The standalone host the same way (dist/host-runtime): the tarball ships no TypeScript to run.
 npm run -s build:cloud
+npm run -s build:host
 npm run -s build:view
+# The plugin manifests carry this version (npm's `version` script keeps them so in a checkout; a clean
+# export has no git to stage them with, so the release says it here).
+node scripts/sync-plugin-versions.mjs
 npm pack --ignore-scripts --pack-destination "$OUT"
 PACK=$(find "$OUT" -maxdepth 1 -type f -name '*.tgz' -print -quit)
 [[ -n "$PACK" ]] || { echo 'Release check failed: npm pack did not produce a .tgz' >&2; exit 1; }

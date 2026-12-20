@@ -112,7 +112,9 @@ Herdgate ships as one versioned release set. Build it from the checkout with
 `npm ci --ignore-scripts`, `npm --prefix herdview_v2 ci --ignore-scripts` and `npm run build:release`.
 The output under `dist/<version>/`
 contains a clean **Cloud** archive (Gate, PWA, optional Mobile TCP edge), a **host** ZIP,
-the **npm** package (CLI, publisher, plugin/mod and Pi skills), and `SHA256SUMS`.
+the **npm** package (CLI, publisher, plugin/mod and Pi skills), and `SHA256SUMS`. In the npm package
+the TypeScript is compiled and nothing runs it as source: the cloud (`dist/cloud-runtime`), the
+standalone host (`dist/host-runtime`) and Herdview v2's server (`dist/view-v2`).
 See [Deploying a clean Gate](DEPLOY.md#deploying-a-clean-gate) for Docker Compose
 or systemd. No credentials, keys, or live state are copied into the Cloud archive.
 
@@ -608,8 +610,9 @@ reuse the pairing and TUI socket. See the [migration checklist](DEPLOY.md#migrat
 
 ### Linux: standalone Mobile TUI publishers
 
-On Linux, use `npm run mobile-tui` (or `node src/host/mobile-tui.ts`) as the
-user running Herdr, with
+On Linux, use `npm run mobile-tui` from a checkout (or `node src/host/mobile-tui.ts` there; from an
+npm install or a pinned release, `node dist/host-runtime/src/host/mobile-tui.js` — a release ships the
+standalone host compiled, as it ships the cloud, and no TypeScript to run) as the user running Herdr, with
 `HERDGATE_URL`, a dedicated `HERDGATE_ROOM_TOKEN`, and `HERDR_BIN_PATH` set.
 Set `HERDR_SOCKET_PATH` if needed to select the existing TUI session. Without
 `HERDGATE_MOBILE_TUI_ACT_DEVICE`, this publisher is read-only. For interactive

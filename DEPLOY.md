@@ -473,7 +473,8 @@ existing `ws` dependency from the npm installation; the standalone plugin uses
 Node's native WebSocket by default. Restart only the publisher. Remove the line
 to restore the public transport. No client SSH configuration changes are needed.
 
-For the standalone Linux Mobile TUI publisher (`src/host/mobile-tui.ts`),
+For the standalone Linux Mobile TUI publisher (`src/host/mobile-tui.ts` up to 0.21.0;
+`dist/host-runtime/src/host/mobile-tui.js` in a release after it, which ships no TypeScript),
 set `HERDGATE_AGENT_LOOPBACK_PORT` in its **process environment** (for systemd,
 a drop-in with `[Service]` and `Environment=HERDGATE_AGENT_LOOPBACK_PORT=8833`,
 using the actual local port). Keep the public `HERDGATE_URL`, the existing room

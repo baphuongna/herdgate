@@ -85,6 +85,24 @@ test("npm package: laid out like an install and started with `cloud serve`, it i
     // The compiled cloud has to be IN the tarball: Node will not run the .ts entry from there.
     assert.ok(shipped.has("dist/cloud-runtime/cloud/main.js"), "the tarball carries the compiled cloud");
     assert.ok(shipped.has("dist/cloud-runtime/protocol/envelope.js"), "…with its compiled protocol");
+    // The standalone host is compiled too, and an install runs no TypeScript at all (ADR 0005): every
+    // relative import under dist/host-runtime lands on a file inside the install — the host side of the
+    // 0.9.39 lesson, when a plugin imported a file the package did not carry.
+    for (const path of ["dist/host-runtime/src/host/main.js", "dist/host-runtime/src/host/mobile-tui.js", "dist/host-runtime/src/protocol/envelope.js"]) {
+      assert.ok(shipped.has(path), `the tarball carries ${path}`);
+    }
+    // (herdapp/ is Power Tools as it was vendored — ADR 0003 — and may carry a mod's own .ts; it is not herdgate's.)
+    assert.deepEqual([...shipped].filter((p) => !p.startsWith("herdapp/") && (/\.ts$/.test(p) || /(^|\/)tsconfig[^/]*\.json$/.test(p))), [], "no TypeScript source of herdgate's and no tsconfig ships");
+    const unresolved = JSON.parse(execFileSync(process.execPath, ["--input-type=module", "-e", `
+      import { readdirSync, readFileSync, existsSync, statSync } from "node:fs"; import { join, dirname, resolve } from "node:path";
+      const root = join(${JSON.stringify(pkg)}, "dist/host-runtime"); const bad = [];
+      const check = (file) => { for (const m of readFileSync(file, "utf8").matchAll(/(?:\\bfrom|\\bimport)\\s*\\(?\\s*["'](\\.[^"']+)["']/g)) if (!existsSync(resolve(dirname(file), m[1]))) bad.push(file.slice(root.length) + " -> " + m[1]); };
+      const walk = (dir) => { for (const n of readdirSync(dir)) { const p = join(dir, n); statSync(p).isDirectory() ? walk(p) : p.endsWith(".js") && check(p); } };
+      walk(root); console.log(JSON.stringify(bad));`], { encoding: "utf8" }));
+    assert.deepEqual(unresolved, [], "every relative import under dist/host-runtime resolves in the install");
+    for (const manifest of ["plugin/herdr-plugin.toml", "plugin/mirror/herdr-plugin.toml", "plugin/agents/herdr-plugin.toml"]) {
+      assert.ok(readFileSync(join(pkg, manifest), "utf8").includes(`version = "${version}"`), `${manifest} carries the package version`);
+    }
     // Herdview v2 as an install carries it: the server as plain JS, the pages — and nothing else of herdview_v2/.
     for (const path of ["dist/view-v2/herdview_v2/server/main.js", "dist/view-v2/herdview_v2/server/static-app.js", "dist/view-v2/src/cloud/static.js"]) {
       assert.ok(shipped.has(path), `the tarball carries ${path}`);
