@@ -1,5 +1,8 @@
 # Deploying Herdgate
 
+Every `HERDGATE_*`, `HERDVIEW_*` and `HERDR_*` variable a unit or a command here may set, with its
+default and who reads it: [docs/ENVIRONMENT.md](docs/ENVIRONMENT.md).
+
 ## Deploying a clean Gate
 
 From a checkout with Node 22+, npm, Bash, `tar`, `zip` and `sha256sum`:

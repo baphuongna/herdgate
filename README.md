@@ -197,6 +197,9 @@ npm start
 npx @bom0792/herdgate cloud serve        # same HERDGATE_* environment
 ```
 
+Every variable herdgate reads — `HERDGATE_*`, `HERDVIEW_*`, `HERDR_*` — with its default and the processes that
+read it: [docs/ENVIRONMENT.md](docs/ENVIRONMENT.md), kept equal to the code by a test.
+
 Pair a host (on the host machine, or from a test script):
 
 ```sh
