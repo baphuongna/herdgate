@@ -6,7 +6,7 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { OBSERVED_ROWS_MAX, OBSERVED_ROWS_MIN, browserCutTheRoom, isPinned, keptScrollTop, observedFont, observedPaneRows, pinTarget, stepDown, wheelTarget } from "../src/lib/client/observe-grid.ts";
+import { OBSERVED_ROWS_MAX, OBSERVED_ROWS_MIN, browserCutTheRoom, fitKey, fontSearchCalls, isPinned, keptScrollTop, observedFont, observedPaneRows, pinTarget, stepDown, wheelTarget } from "../src/lib/client/observe-grid.ts";
 
 /* ---------- rows ---------- */
 
@@ -49,7 +49,102 @@ test("01 font: a 75-row pane in a 600 px box lands on 8 px, where 60 rows fit", 
   const asked: number[] = [];
   const pick = observedFont(13, 7, 60, (size) => { asked.push(size); return gridIn(600)(size); });
   assert.deepEqual(pick, { size: 8, fits: true });
-  assert.deepEqual(asked, [13, 12.5, 12, 11.5, 11, 10.5, 10, 9.5, 9, 8.5, 8], "every half pixel from the reading size down to the answer");
+  assert.equal(asked[0], 13, "the reading size is measured first");
+  assert.equal(asked.at(-1), 8, "and the answer last");
+  assert.ok(asked.length <= fontSearchCalls(13), `${asked.length} measures, at most ${fontSearchCalls(13)}: searched, not walked (performance 05 — it was eleven)`);
+});
+
+/* ---------- font: searched, not walked (spec 2026-12-19-herdview-v2-performance, ticket 05) ---------- */
+
+/** What a walk from the reading size down would answer: the first size with the rows. The search must agree with it. */
+function walked(reading: number, floor: number, rows: number, rowsAt: (size: number) => number): { size: number; fits: boolean } {
+  let size = Math.max(floor, reading);
+  let fitted = rowsAt(size);
+  while (fitted < rows && size > floor) { size = stepDown(size, floor); fitted = rowsAt(size); }
+  return { size, fits: fitted >= rows };
+}
+
+test("perf 05 font: the same answer as the walk, for every row count a 600 px box can hold or miss", () => {
+  const sizes = (reading: number, floor: number): number[] => { const all = [reading]; while (all.at(-1)! > floor) all.push(stepDown(all.at(-1)!, floor)); return all; };
+  for (const [reading, floor] of [[13, 7], [11, 9], [20, 7], [8, 7], [7, 7], [5, 7], [13.3, 7]] as const) {
+    const n = sizes(Math.max(floor, reading), floor).length;
+    for (let rows = 1; rows <= 90; rows++) {
+      const rowsAt = gridIn(600);
+      const asked: number[] = [];
+      const pick = observedFont(reading, floor, rows, (size) => { asked.push(size); return rowsAt(size); });
+      assert.deepEqual(pick, walked(reading, floor, rows, rowsAt), `${reading}/${floor}, ${rows} rows`);
+      assert.ok(asked.length <= fontSearchCalls(n), `${reading}/${floor}, ${rows} rows: ${asked.length} measures, at most ${fontSearchCalls(n)} for ${n} sizes`);
+      assert.equal(asked.at(-1), pick.size, `${reading}/${floor}, ${rows} rows: the last size measured is the answer`);
+      assert.equal(new Set(asked.slice(0, -1)).size, asked.length - 1, "no size measured twice, the answer at the end excepted (it is measured again when the halving passed over it)");
+      assert.ok(asked.every((size) => size >= floor && size <= Math.max(floor, reading)), "never below the floor, never over the reading size");
+    }
+  }
+});
+
+test("perf 05 font: the answer is measured again when the halving ended on the size under it", () => {
+  // 13 → 35 rows (no), 7 → 66 (yes), 10 → 46 (yes), 11.5 → 40 (yes), 12.5 → 35 (no), 12 → 37 (no): 11.5 was
+  // measured, then passed over; the caller's terminal must be left on it, so it is measured once more.
+  const asked: number[] = [];
+  const pick = observedFont(13, 7, 38, (size) => { asked.push(size); return gridIn(600)(size); });
+  assert.deepEqual(pick, { size: 11.5, fits: true });
+  assert.deepEqual(asked, [13, 7, 10, 11.5, 12.5, 12, 11.5]);
+});
+
+test("perf 05 font: nothing fits — the reading size and the floor, and nothing between", () => {
+  const asked: number[] = [];
+  const pick = observedFont(13, 7, 75, (size) => { asked.push(size); return gridIn(600)(size); });
+  assert.deepEqual(pick, { size: 7, fits: false }, "600 px holds 66 rows of 9 px: 75 do not fit");
+  assert.deepEqual(asked, [13, 7], "two measures: no size between them can fit where the floor does not");
+});
+
+test("perf 05 font: a pane that fits at the reading size is one measure", () => {
+  const asked: number[] = [];
+  assert.deepEqual(observedFont(13, 7, 30, (size) => { asked.push(size); return gridIn(600)(size); }), { size: 13, fits: true });
+  assert.deepEqual(asked, [13]);
+});
+
+test("perf 05 font: a reading size off the grid is measured first, then the grid under it", () => {
+  const asked: number[] = [];
+  const pick = observedFont(13.3, 7, 60, (size) => { asked.push(size); return gridIn(600)(size); });
+  assert.deepEqual(pick, { size: 8, fits: true }, "the same answer as from 13");
+  assert.equal(asked[0], 13.3);
+  assert.ok(asked.slice(1).every((size) => size * 2 === Math.round(size * 2)), "on the half-pixel grid after it");
+  assert.deepEqual(asked.slice(1), [7, 10.5, 9, 8, 8.5, 8], "the grid under it, searched: the floor, halving, the answer once more after the half pixel over it failed");
+});
+
+/* ---------- the fit's key (spec 2026-12-19-herdview-v2-performance, ticket 05) ---------- */
+
+const READS = { lease: false, rows: 89, reading: 13, floor: 7, fontFamily: "monospace", lineHeight: 1, width: 812, height: 703 };
+
+test("perf 05 key: the same reads are the same key; every read of the fit is in it", () => {
+  assert.equal(fitKey(READS), fitKey({ ...READS }), "two fits that read the same things have one key");
+  const others: Record<string, Parameters<typeof fitKey>[0]> = {
+    lease: { ...READS, lease: true }, rows: { ...READS, rows: 75 }, "rows null": { ...READS, rows: null }, reading: { ...READS, reading: 12 },
+    floor: { ...READS, floor: 9 }, fontFamily: { ...READS, fontFamily: "serif" }, lineHeight: { ...READS, lineHeight: 1.2 },
+    width: { ...READS, width: 802 }, height: { ...READS, height: 600 },
+  };
+  for (const [name, reads] of Object.entries(others)) assert.notEqual(fitKey(READS), fitKey(reads), `${name} is read by the fit`);
+});
+
+test("perf 05 key: the box's grid and a pane of no rows are two keys, and so are reads a plain concatenation would merge", () => {
+  assert.notEqual(fitKey({ ...READS, rows: null }), fitKey({ ...READS, rows: 0 }));
+  // Without separators both would read "01317…": a pane of 1 row at 3 px over a 17 px floor, and one at 31 px over 7.
+  assert.notEqual(fitKey({ ...READS, rows: 1, reading: 3, floor: 17 }), fitKey({ ...READS, rows: 1, reading: 31, floor: 7 }));
+});
+
+test("perf 05 key: a fraction of a pixel is another key — the fit truncates, so 655.9 px is a column less than 656", () => {
+  // Measured 2026-12-20 on the observed-pane suite: a fit between the frames of the shell's 420 ms layout transition
+  // asked 155 columns for a box whose settled width, rounded the same (656), held 156; keyed by the rounded width,
+  // the settled layout was never fitted again. The key takes the room from `getBoundingClientRect`.
+  assert.notEqual(fitKey({ ...READS, width: 655.9 }), fitKey({ ...READS, width: 656 }));
+  assert.notEqual(fitKey({ ...READS, height: 402.5 }), fitKey({ ...READS, height: 403 }));
+  assert.equal(fitKey({ ...READS, width: 812.25 }), fitKey({ ...READS, width: 812.25 }), "the same fraction of a pixel is the same key");
+});
+
+test("perf 05 font: the bound counts — thirteen sizes take seven calls at most, one size one", () => {
+  assert.equal(fontSearchCalls(13), 7);
+  assert.equal(fontSearchCalls(1), 3);
+  assert.ok(fontSearchCalls(27) <= 8, "the widest search the settings allow (20 px over 7) is bounded too");
 });
 
 test("01 font: a pane that fits at the reading size keeps it", () => {

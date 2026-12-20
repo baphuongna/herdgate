@@ -29,18 +29,87 @@ export function stepDown(size: number, floor: number): number {
 }
 
 /**
+ * The sizes `observedFont` searches, from `reading` (lifted to `floor`) down to it: the reading size, then every
+ * half pixel under it. A reading size off the grid is searched first and alone (the rest of the list is on the grid).
+ */
+function fontSizes(reading: number, floor: number): number[] {
+  const sizes = [Math.max(floor, reading)];
+  while (sizes[sizes.length - 1] > floor) sizes.push(stepDown(sizes[sizes.length - 1], floor));
+  return sizes;
+}
+
+/**
+/**
+ * The calls `observedFont` makes for `n` sizes at most: the two ends, a halving of what lies between, and the
+ * answer once more when the halving did not end on it.
+ */
+export function fontSearchCalls(n: number): number {
+  return Math.ceil(Math.log2(n)) + 3;
+}
+
+/**
  * The largest size on the half-pixel grid, from `reading` down to `floor`, whose grid (`rowsAt` — the real fit at
  * that size) has at least `rows` rows. `fits` is false when even the floor's grid has fewer: the box then scrolls.
  * The last `rowsAt` call is the chosen size, so the caller's terminal is left there.
+ *
+ * The sizes are searched, not walked (spec 2026-12-19-herdview-v2-performance, ticket 05). Every `rowsAt` is a
+ * character measure — two forced layouts of the page — and a 13 px reading size over a 7 px floor walked all
+ * thirteen: measured 2026-12-20, fourteen measures a fit and nine fits before a pane's first text. A cell never
+ * gets shorter as its font grows, so the sizes that fit are one run from the floor up: its top is found with the
+ * reading size and the floor measured first, then halving — `fontSearchCalls(n)` calls at most for `n` sizes.
  */
 export function observedFont(reading: number, floor: number, rows: number, rowsAt: (size: number) => number): { size: number; fits: boolean } {
-  let size = Math.max(floor, reading);
-  let fitted = rowsAt(size);
-  while (fitted < rows && size > floor) {
-    size = stepDown(size, floor);
-    fitted = rowsAt(size);
+  const sizes = fontSizes(reading, floor);
+  const lastSize = sizes.length - 1;
+  let measured = -1; // the size `rowsAt` was last called with, as an index
+  const at = (index: number): number => { measured = index; return rowsAt(sizes[index]); };
+  // `low` is the highest size known not to fit (none, before the reading size was measured); `high` the lowest known
+  // to fit (none, before one was measured).
+  let low = -1;
+  let high = -1;
+  if (at(0) >= rows) high = 0;
+  else {
+    low = 0;
+    if (at(lastSize) >= rows) {
+      high = lastSize;
+      while (high - low > 1) {
+        const mid = (low + high) >> 1;
+        if (at(mid) >= rows) high = mid; else low = mid;
+      }
+    }
   }
-  return { size, fits: fitted >= rows };
+  // Nothing fits: the floor is the size, as the lowest there is.
+  const chosen = high < 0 ? lastSize : high;
+  if (measured !== chosen) at(chosen);
+  return { size: sizes[chosen], fits: high >= 0 };
+}
+
+/** What a fit of an observed pane reads (spec 2026-12-19-herdview-v2-performance, ticket 05). */
+export interface FitReads {
+  /** A leased pane takes the browser's grid; an observed one the pane's own rows. */
+  lease: boolean;
+  /** Herdr's rows of the pane, or `null` for the box's own grid. */
+  rows: number | null;
+  /** The reading size the steps start from. */
+  reading: number;
+  /** The screen class's floor. */
+  floor: number;
+  /** The font the cells are measured with; what xterm holds (unset only before its first option). */
+  fontFamily: string | undefined;
+  lineHeight: number | undefined;
+  /** The room: the terminal's container, in px, the box's scrollbar included when it has one. */
+  width: number;
+  height: number;
+}
+
+/**
+ * The fit's memory as one value: two fits with the same key read the same things, so the second has nothing to
+ * measure (`attach.ts` `fitGrid`). Every preference written on the page runs a fit, and the box's observer runs
+ * one each time the layout settles; measured 2026-12-20 on the live pane, nine of the eleven fits of a cold open
+ * read nothing new. `rows` `null` and `0` are different keys (the first is the box's grid).
+ */
+export function fitKey(reads: FitReads): string {
+  return [reads.lease ? 1 : 0, reads.rows ?? "", reads.reading, reads.floor, reads.fontFamily, reads.lineHeight, reads.width, reads.height].join("|");
 }
 
 /** A gap of one pixel or less is the bottom (a scrolled box rests a fraction off its end on some zoom levels). */
