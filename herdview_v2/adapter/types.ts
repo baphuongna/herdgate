@@ -3,7 +3,7 @@
  * offer fakes. Everything here is per device, because the device's scope decides what is allowed.
  */
 
-import type { Backend, Event, TerminalScroll } from "../src/lib/protocol/hv.ts";
+import type { Backend, Event, NativeTerminalOff, TerminalScroll } from "../src/lib/protocol/hv.ts";
 import type { Scope } from "../src/lib/protocol/envelope.ts";
 
 /** An error the core turns into `rpc.result` with `ok: false`, or into `attach.end`. */
@@ -49,7 +49,7 @@ export type Notify = (event: EventFields) => void;
 
 export interface BackendHandler {
   readonly backend: Backend;
-  status(): Promise<{ online: boolean; detail?: string; nativeTerminal?: true }>;
+  status(): Promise<{ online: boolean; detail?: string; nativeTerminal?: true; nativeTerminalOff?: NativeTerminalOff }>;
   /** A method of this backend; the core has already checked the allow-list and the scope. */
   rpc(method: string, params: Record<string, unknown> | undefined, scope: Scope): Promise<unknown>;
   /** `events` names the types to hear; empty means every type the backend forwards. Resolves once heard. */

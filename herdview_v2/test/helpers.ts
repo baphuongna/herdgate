@@ -64,6 +64,8 @@ export class FakeBackend implements BackendHandler {
   online = true;
   /** A Herdr TUI that can stream its panes natively (`status().nativeTerminal`, ticket 07 fixtures). */
   nativeTerminal = false;
+  /** The TUI backend's reason for having no native terminal (`status().nativeTerminalOff`, observed pane 02). */
+  nativeTerminalOff: "no_herdr_bin" | undefined;
   detail: string | undefined;
   /** status() that never settles: hello's own timeout must answer for it. */
   hangStatus = false;
@@ -95,9 +97,9 @@ export class FakeBackend implements BackendHandler {
     this.detail = detail;
   }
 
-  async status(): Promise<{ online: boolean; detail?: string; nativeTerminal?: true }> {
+  async status(): Promise<{ online: boolean; detail?: string; nativeTerminal?: true; nativeTerminalOff?: "no_herdr_bin" }> {
     if (this.hangStatus) await new Promise<never>(() => {});
-    return { online: this.online, ...(this.detail !== undefined ? { detail: this.detail } : {}), ...(this.nativeTerminal ? { nativeTerminal: true as const } : {}) };
+    return { online: this.online, ...(this.detail !== undefined ? { detail: this.detail } : {}), ...(this.nativeTerminal ? { nativeTerminal: true as const } : {}), ...(this.nativeTerminalOff !== undefined ? { nativeTerminalOff: this.nativeTerminalOff } : {}) };
   }
 
   async rpc(method: string, params: Record<string, unknown> | undefined, scope: Scope): Promise<unknown> {

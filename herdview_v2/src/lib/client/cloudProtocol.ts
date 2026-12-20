@@ -87,7 +87,10 @@ export function adapterHello(value: unknown): Hello | null {
     // `nativeTerminal` is the adapter's own mark (the live terminal's socket and binary are both there).
     // Measured 05/12: dropping it here made every page paired through a Cloud Gate fall back to the
     // polled mirror (a clipped, 7 px grid) while the same host through the local bridge opened a native terminal.
-    backends.push({ backend: b.backend, online: b.online, ...(typeof b.detail === "string" ? { detail: b.detail } : {}), ...(b.nativeTerminal === true ? { nativeTerminal: true as const } : {}) });
+    // `nativeTerminalOff` rides beside it (2026-12-20): the TUI backend's reason for having no native terminal, kept
+    // when it is the one the protocol names and the backend is the one that gives it, so the pane can say what is
+    // missing instead of "not available".
+    backends.push({ backend: b.backend, online: b.online, ...(typeof b.detail === "string" ? { detail: b.detail } : {}), ...(b.nativeTerminal === true ? { nativeTerminal: true as const } : {}), ...(b.backend === "tui" && b.nativeTerminalOff === "no_herdr_bin" ? { nativeTerminalOff: "no_herdr_bin" as const } : {}) });
   }
   // `health` is checked field by field at the session's border (readHealthSamples); here it only needs to be a list.
   return { hv: HV, kind: "hello", scope: value.scope, backends, limits: LIMITS, ...(value.attachStreamIds === true ? { attachStreamIds: true } : {}), ...(value.attachReady === true ? { attachReady: true } : {}), ...(Array.isArray(value.health) ? { health: value.health as Hello["health"] } : {}) };

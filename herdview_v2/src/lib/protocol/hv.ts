@@ -311,6 +311,9 @@ export interface AttachClose extends AttachTarget {
 
 // ---- adapter → device ----
 
+/** Why Herdr's native terminal is off on a backend that is otherwise online: this bridge was given no runnable Herdr
+ *  terminal binary (`HERDVIEW_HERDR_BIN`), so none of its Herdr panes can be attached. */
+export type NativeTerminalOff = "no_herdr_bin";
 export interface BackendStatus {
   backend: Backend;
   online: boolean;
@@ -318,6 +321,8 @@ export interface BackendStatus {
   detail?: string;
   /** Herdr's native control stream, including server-side scroll and PTY resize. */
   nativeTerminal?: true;
+  /** An online backend without `nativeTerminal`, and why — so the page can say what is missing where the user looks. */
+  nativeTerminalOff?: NativeTerminalOff;
 }
 export interface Hello {
   hv: typeof HV;

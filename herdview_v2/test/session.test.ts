@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
-import { ACK_COALESCE_MS, Session, paneMoveOutcome } from "../src/lib/client/session.ts";
+import { ACK_COALESCE_MS, HERDR_BIN_MISSING, Session, paneMoveOutcome } from "../src/lib/client/session.ts";
 import type { TransportHandlers, TransportStatus } from "../src/lib/client/transport.ts";
 import { paneReadsFor } from "../src/lib/client/workbench-reads.ts";
-import { decodeBase64, encodeBase64, LIMITS, type DevicePayload, type Hello, type Rpc } from "../src/lib/protocol/hv.ts";
+import { decodeBase64, encodeBase64, LIMITS, type BackendStatus, type DevicePayload, type Hello, type Rpc } from "../src/lib/protocol/hv.ts";
 
 const tick = () => new Promise<void>((resolve) => setImmediate(resolve));
 const inventory = (count: number) => ({
@@ -413,6 +413,31 @@ test("read scope receives and acknowledges UTF-8 chunks but never sends resize/i
   assert.deepEqual(link.wire.map((p) => p.kind), ["attach.open"]);
   await new Promise((resolve) => setTimeout(resolve, ACK_COALESCE_MS + 20));
   assert.deepEqual(link.wire.map((p) => [p.kind, p.seq]), [["attach.open", undefined], ["attach.ack", 2]]);
+});
+
+test("on a bridge whose hello says it has no Herdr terminal binary, a device that may act reads that in the ended bar", async (t) => {
+  // Observed pane ticket 02: 7475 and every bridge an agent starts without HERDVIEW_HERDR_BIN showed "Live attach is
+  // not available for this terminal" — true, and not the cause. The hello now carries the cause; the bar names it.
+  const attachOn = async (scope: Hello["scope"], tui: Partial<BackendStatus>) => {
+    const session = new Session();
+    const link = fake();
+    link.hello.scope = scope;
+    Object.assign(link.hello, { attachStreamIds: true });
+    Object.assign(link.hello.backends.find((b) => b.backend === "tui")!, tui);
+    t.after(() => session.disconnect());
+    session.connect("ws://mock", null, link.opener);
+    link.setStatus("online");
+    link.sendHello();
+    await tick();
+    const words: string[] = [];
+    const asked = link.wire.length;
+    session.attach(session.terminal("tui:p0")!, { onChunk: () => assert.fail("a chunk on a pane that cannot be attached"), onEnd: (reason) => words.push(reason) });
+    return { words, asked: link.wire.length - asked };
+  };
+  assert.deepEqual(await attachOn("act", { nativeTerminalOff: "no_herdr_bin" }), { words: [HERDR_BIN_MISSING], asked: 0 }, "the cause, before anything is asked");
+  assert.deepEqual(await attachOn("act", {}), { words: ["Live attach is not available for this terminal"], asked: 0 }, "an older bridge says only that it has none");
+  assert.deepEqual(await attachOn("read", { nativeTerminalOff: "no_herdr_bin" }), { words: ["Live attach is not available for this terminal"], asked: 0 }, "a device that may only read is told that, not about the bridge's binary");
+  assert.match(HERDR_BIN_MISSING, /HERDVIEW_HERDR_BIN/, "the words say what to set");
 });
 
 test("same-socket reopen drops old or untagged data and ends without losing the new chunk zero", async (t) => {

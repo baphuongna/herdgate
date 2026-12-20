@@ -110,6 +110,10 @@ export interface SessionState {
 }
 
 const BACKENDS = ["hc", "tui"] as const;
+/** The ended bar's words on a device allowed to act, when the bridge's hello says it has no Herdr terminal binary. */
+// Short enough for the bar it is read in: at 1440 with the Agent panel open the bar has room for about 110 characters,
+// and the first run's 157 were cut one letter into the variable's name (tickets/02-shots, 2026-12-20).
+export const HERDR_BIN_MISSING = "Herdr was not found on this machine's bridge. Live panes need HERDVIEW_HERDR_BIN on the bridge.";
 // Event types that change what the inventory lists. hc 0.1.21 sends bare names on its events stream
 // (`{"type":"labels","terminal":t5,"data":{…}}`, likewise `status`, `finished`, `removed`, `turn`,
 // `doc`, `ready`); `size`, `column`, `tab` and `new_tab` only move the layout and `machine.*` is kept for
@@ -931,8 +935,13 @@ export class Session {
     const stream: Stream = { handlers, nextSeq: 0, streamId: newStreamId(), ready: !explicitReady };
     const target = { hv: 1, terminal: id, streamId: stream.streamId } as const;
     const current = () => this.#controllers.get(id) === stream;
-    if (backend === "hc" ? !terminal.attachable : this.#state.hello?.scope !== "act" || !this.#state.hello.backends.some((b) => b.backend === "tui" && b.nativeTerminal)) handlers.onEnd("Live attach is not available for this terminal");
-    else if (this.#state.status !== "online" || this.#state.syncStatus !== "ready" || !this.#state.hello?.backends.some((b) => b.backend === backend && b.online)) {
+    // Before anything is sent: can this device attach this kind of terminal at all? A bridge that was given no Herdr
+    // terminal binary says so in its hello (`nativeTerminalOff`), and the ended bar names what is missing instead of
+    // "not available" (observed pane ticket 02: 7475, and every bridge an agent starts without HERDVIEW_HERDR_BIN).
+    const tui = this.#state.hello?.backends.find((b) => b.backend === "tui");
+    if (backend === "hc" ? !terminal.attachable : this.#state.hello?.scope !== "act" || !tui?.nativeTerminal) {
+      handlers.onEnd(this.#state.hello?.scope === "act" && tui?.nativeTerminalOff === "no_herdr_bin" ? HERDR_BIN_MISSING : "Live attach is not available for this terminal");
+    } else if (this.#state.status !== "online" || this.#state.syncStatus !== "ready" || !this.#state.hello?.backends.some((b) => b.backend === backend && b.online)) {
       handlers.onEnd("Adapter not ready");
     } else if (this.#state.hello.attachStreamIds !== true) {
       handlers.onEnd("Update the Herdview adapter to enable live streams");
