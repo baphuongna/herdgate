@@ -82,3 +82,6 @@ window is the next limiter for big panes on a phone.
   `main` carries the same fix as `7bc16d67`. Tickets 01 and 03–08 (`gate-data-plane`) are not on that line; they
   merge into `main` and ship with the next release. Proof record `rel_3c290c0_0.19.3`.
 - **2026-12-20 — license**: the repository is Apache-2.0 (`LICENSE` at the root, on `main`); `herdapp/` keeps its own.
+- **2026-12-20 — the branch after `main` was merged into it** (`9c667c0b`): root check clean; root test 1,117 —
+  1,101 pass, 0 fail, 16 skipped (the live suites, run apart: 27/27, `agents-plugin-e2e` test 1 failing once under
+  load as it does and passing alone). Merge-ready: `git merge-tree` reports no conflict left with `main`.
