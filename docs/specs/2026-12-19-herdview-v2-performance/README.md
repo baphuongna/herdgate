@@ -212,12 +212,42 @@ the root `package.json` script `bench:gate`, `README.md`, new root tests). `herd
 units serve this release — and will load whatever `herdview_v2/` is checked out at their next restart. A root
 `npm run check` in that tree reads 5 errors, all in their new `test/tunnel.helper.ts`, `test/tunnel-upload-frame.test.ts`
 and `test/uploads.test.ts`; on the release's tree it was clean. This record was committed on `main` from a worktree of
-its own and not pushed: pushing would carry `a620a410` with it.
+its own, then pushed on the owner's word at 10:29 (`b0d11d37..f751d23f`) with `a620a410` riding along.
 
-**Left.** `npm publish` (not signed in; the registry's latest is 0.17.2 — 0.18 to 0.19.1 were never published either).
-The merged branches and their worktrees (`herdview-v2-observed-pane` in `/tmp/hv-obs`, `herdview-v2-performance` in
-`/tmp/hv-perf-05`, now on the temporary `hv-int-0.19.2`) and the `.next` of 0.19.1 at `/tmp/hv-next-bak-5569afad6785`:
-the owner's word.
+**Published, pushed, cleaned — on the owner's word ("làm luôn phần chưa làm"), 10:25–10:45 [Đ].**
+
+`npm whoami` now answered `bom0792` (the preflight's E401 was gone), so the npm half of the release could run. Not
+from the live checkout — it sat on `gate-data-plane` with that worker's uncommitted `plugin/server/*` and
+`src/web/app.js`, and `files` ships both — but from a worktree of the tag (`/tmp/hv-release-0.19.2`, detached at
+`v0.19.2`, clean; `npm ci` at the root and in `herdview/`, neither touching the user's skills: that script runs for a
+global install only). `npm run build:release` — 19 s, the way 0.18.0's was built — gave `dist/0.19.2/`:
+`bom0792-herdgate-0.19.2.tgz` (4,970,456 bytes, 2,917 files; 0.18.0's was 3.47 MB and 1,171 — `herdapp/` is 1,674 of
+them), `herdgate-cloud-0.19.2.tar.gz` (675,690), `herdgate-host-0.19.2.zip` (522,811), `SHA256SUMS`. The tarball was
+read whole before it went out: the three built outputs present (`dist/cloud-runtime` 17 files, `dist/view-runtime` 41,
+`herdview/dist` 902), `plugin/agents/server` 47 of 47 files byte-identical to `b0d11d37`, no `.env`, key, database or
+log file, and 0 secret patterns across every file; the two `/home/bom` paths in it are README examples that 0.17.2
+shipped too. `npm publish` of that tgz (no scripts): 9 s, exit 0, no OTP asked. Then the wait DEV-LOOP step 8 speaks
+of: `dist-tags.latest` still 0.17.2 and the tarball 404 for six minutes, the version in the packument at 10:35:11, the
+tarball 200 by about 10:40; the registry's shasum `143721215873aca574a853ac7746979e06dd787f` is the tgz's sha1, 63
+versions. A throwaway install from the registry (local, not global): 2,917 files, the three outputs,
+`herdgate --version` → `0.19.2`. The release set copied to `dist/0.19.2/` of the checkout as the earlier ones were, the
+worktree removed after.
+
+**Release record `rel_b0d11d3_0.19.2`** (`herdgate release record`, which only reads): bump, tag, package and registry
+pass; deploy and probe skipped — this host serves from source — and its three suites skipped, since nobody asked for
+them: `prove package … --suites` would run root-unit, herdview-unit and verify-full again — verify-full alone took
+562 s on this tree — for the sake of `approve`.
+
+**Cleaned.** The worktrees `/tmp/hv-perf-05` and `/tmp/hv-obs` (nothing of their own: 226 lane-rewritten PNGs and one
+untracked shot folder; their trees are on `main`), the branches `herdview-v2-observed-pane` (`a5491a2e`),
+`herdview-v2-performance` (`928e74bc`) and the temporary `hv-int-0.19.2` (`832ae958`, its tree `a45fdcdf`'s), and the
+`.next` of 0.19.1. The live checkout was not touched: still `gate-data-plane` at `f8cca601`, its 20 entries the other
+worker's.
+
+**Left.** The older builds `/tmp/hv-next-bak-1a2c2c0affcd` and `/tmp/hv-next-bak-310da961145f`; the worktrees of
+earlier sessions (`/tmp/hv-learn-3`, `/tmp/hv-n5-gate`, `/tmp/hv-obs-live`, `/tmp/hv-s5-lead`, `herdview-wt-pane-turn` —
+none holds a commit `main` lacks, two are dirty) — none of these were in the list the owner saw, so none was removed.
+And the npm installs on other machines (the laptop) are not driven to 0.19.2: not asked.
 
 ## Looked at and left alone
 
