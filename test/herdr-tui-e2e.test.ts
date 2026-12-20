@@ -12,6 +12,7 @@ import { startCloud } from "../src/cloud/gateway.ts";
 import { State } from "../src/cloud/stores.ts";
 import { HerdGateAgent } from "../src/agent/index.ts";
 import { createSshBridge } from "../plugin/server/ssh.mjs";
+import { isolatedHerdrEnv, stopIsolatedHerdrServer } from "./herdr-isolated.helper.ts";
 
 const run = promisify(execFile);
 const bin = process.env.TEST_HERDR_BIN;
@@ -25,7 +26,7 @@ for (const windowsProbe of [false, true]) test(`real Herdr: save machine and use
   const home = (side: string) => {
     const path = join(dir, side);
     for (const s of ["config", "state", "data"]) mkdirSync(join(path, s), { recursive: true });
-    return { ...process.env, PATH: process.env.PATH, HOME: path, XDG_CONFIG_HOME: join(path, "config"), XDG_STATE_HOME: join(path, "state"), XDG_DATA_HOME: join(path, "data"), HERDR_CONFIG_PATH: join(path, "config", "herdr", "config.toml"), HERDR_SOCKET_PATH: undefined, HERDR_CLIENT_SOCKET_PATH: undefined, HERDR_SESSION: undefined, HERDR_ENV: undefined };
+    return isolatedHerdrEnv(path);
   };
   const hostEnv = home("host");
   const clientEnv = home("client");
@@ -118,7 +119,7 @@ for (const windowsProbe of [false, true]) test(`real Herdr: save machine and use
     probeBridge?.closeAll();
     probeAgent?.stop();
     await cloud?.close();
-    await host(["server", "stop"]).catch(() => {});
+    await stopIsolatedHerdrServer(bin, hostEnv, join(dir, "host"));
     if (server && server.exitCode === null && server.signalCode === null) { server.kill(); await once(server, "exit"); }
     rmSync(dir, { recursive: true, force: true });
   }
@@ -127,7 +128,7 @@ for (const windowsProbe of [false, true]) test(`real Herdr: save machine and use
 test("real Herdr: Core send, native ANSI input and resize reach an existing TUI pane", { skip: !bin, timeout: 25_000 }, async () => {
   assert.ok(bin);
   const dir = mkdtempSync(join(tmpdir(), "hg-mobile-act-"));
-  const env = { ...process.env, HOME: dir, XDG_CONFIG_HOME: join(dir, "config"), XDG_STATE_HOME: join(dir, "state"), XDG_DATA_HOME: join(dir, "data"), HERDR_CONFIG_PATH: join(dir, "config", "herdr", "config.toml"), HERDR_SESSION: undefined, HERDR_ENV: undefined, HERDR_SOCKET_PATH: undefined, HERDR_CLIENT_SOCKET_PATH: undefined, HERDR_BIN_PATH: bin };
+  const env = isolatedHerdrEnv(dir, { HERDR_BIN_PATH: bin });
   const host = (...args: string[]) => run(bin, args, { env, cwd: dir, timeout: 8_000 });
   const server = spawn(bin, ["server"], { env, cwd: dir, stdio: "ignore" });
   let app: ReturnType<typeof spawn> | undefined;
@@ -220,7 +221,7 @@ test("real Herdr: Core send, native ANSI input and resize reach an existing TUI 
     assert.equal((await read()).kind, 2);
   } finally {
     if (app && app.exitCode === null && app.signalCode === null) { app.kill(); await once(app, "close"); }
-    await host("server", "stop").catch(() => {});
+    await stopIsolatedHerdrServer(bin, env, dir);
     if (server.exitCode === null && server.signalCode === null) { server.kill(); await once(server, "close"); }
     rmSync(dir, { recursive: true, force: true });
   }

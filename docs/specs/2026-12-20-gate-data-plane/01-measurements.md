@@ -103,7 +103,8 @@ runs it.
 ## 7. F2 — the native reader's cap, and the door that does not open (2026-12-20)
 
 Two ad hoc probes on Herdr 0.9.5, each on an isolated server and home (nothing of the owner's sessions touched);
-the regression tests of ticket 09 carry the claim from here.
+the regression tests of ticket 09 carry the claim from here. A third probe of that day did touch them — it stopped
+the live Herdr server (README, release record, 2026-12-20 23:16).
 
 **How long is one Herdr frame?** One pane whose program repaints every cell in its own truecolour foreground and
 background every 150 ms; the controller attached with `herdr terminal session control <pane> --takeover --cols C

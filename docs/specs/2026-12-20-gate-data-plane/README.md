@@ -96,3 +96,16 @@ window is the next limiter for big panes on a phone.
   switch: three agents back within a second (the laptop's old publisher among them), the phone's TUI on the 0.21.0 core,
   `release prove probe` pass (17/17 files, healthz), `prove deploy` pending only on the record's approval — its suites were
   never recorded, so `approve` would refuse. Each unit's `pin.conf.<old version>.bak` is the 30 s rollback.
+- **2026-12-20, 23:16 and 23:24 — a probe of the F2 re-evaluation stopped the owner's live Herdr server, twice.**
+  `image-paint.mjs` retyped the isolated-server environment from a display cut at column 200 and lost
+  `HERDR_SOCKET_PATH`, `HERDR_CLIENT_SOCKET_PATH`, `HERDR_SESSION`, `HERDR_ENV` = `undefined`. Run from a pane inside
+  Herdr, where those four name the live server (`~/.config/herdr/herdr.sock`), every `herdr …` of the probe went there:
+  four workspaces created in the live TUI (`w33`–`w36`, closed again since), a script run in a pane, and `herdr server
+  stop` in its `finally` — the TUI died both times and the publisher answered `server_not_running` from 23:16 to 23:24;
+  the twenty minutes 17:52–18:12 carry the same signature (`closed-why.mjs` lacked the same four and left `w33`
+  behind). The owner restarted Herdr each time. **Since:** one place knows the list — `test/herdr-isolated.helper.ts`
+  (`isolatedHerdrEnv`; and `stopIsolatedHerdrServer`, which asks the status with that same environment and runs
+  `server stop` only when the socket lies inside the harness's own directory). `test/herdr-tui-e2e.test.ts` uses both
+  (3/3 with a real Herdr); `test/herdr-isolated-env.test.ts` proves it with a stand-in and, opt-in, with a real Herdr
+  started from an environment that carries the live pane's variables (5/5, the live server untouched). The ad hoc
+  probes are deleted; a harness takes its Herdr environment from the helper, never from a retyped line.
