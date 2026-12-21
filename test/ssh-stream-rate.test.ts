@@ -298,9 +298,10 @@ test("a device slower than its host: the gate has the host hold that channel onc
   });
   const base = `http://127.0.0.1:${cloud.port}`;
   const host = publisher(12, frames, (l: string) => agentLog.push(l));
+  let agent: HerdGateAgent | null = null;
   try {
     const roomToken = await provision(base);
-    const agent = await host.start(base, roomToken);
+    agent = await host.start(base, roomToken);
     const device = await pairAct(base, await roomIdOf(base), "slow-phone");
     const expected = 12 * MiB;
     let release!: () => void;
@@ -316,15 +317,19 @@ test("a device slower than its host: the gate has the host hold that channel onc
     // Held first, released last, never twice in a row. How many cycles depends on timing: a host whose
     // pacer refilled during the hold may fill the gate's write buffer a second time before the device
     // catches up (seen as [true, false, true, false] under a loaded box) — each cycle is a hold and a release.
-    const flows = frames.filter((f) => f.op === "ssh.flow").map((f) => f.paused);
-    assert.equal(flows[0], true, `held: ${JSON.stringify(flows)}`);
-    assert.equal(flows.at(-1), false, `released last: ${JSON.stringify(flows)}`);
-    assert.ok(flows.every((p, i) => i === 0 || p !== flows[i - 1]), `hold and release alternate: ${JSON.stringify(flows)}`);
+    // The release leaves the gate on drain, while the reader can finish the bytes already in flight first
+    // (seen as [true] at the instant of completion under a loaded box): give the release frame its moment.
+    const flows = () => frames.filter((f) => f.op === "ssh.flow").map((f) => f.paused);
+    await until(() => flows().at(-1) === false, 5_000).catch(() => {});
+    const seen = flows();
+    assert.equal(seen[0], true, `held: ${JSON.stringify(seen)}`);
+    assert.equal(seen.at(-1), false, `released last: ${JSON.stringify(seen)}`);
+    assert.ok(seen.every((p, i) => i === 0 || p !== seen[i - 1]), `hold and release alternate: ${JSON.stringify(seen)}`);
     assert.ok(!agentLog.some((l) => l.includes("disconnected")), `the publisher was never dropped: ${agentLog.join(" | ")}`);
     assert.ok(!cloudLog.some((l) => /rate/.test(l)), `the gate saw no flood: ${cloudLog.filter((l) => /rate/.test(l)).join(" | ")}`);
-    host.bridge.closeAll();
-    agent.stop();
   } finally {
+    host.bridge.closeAll();
+    agent?.stop();
     await cloud.close();
     rmSync(dir, { recursive: true, force: true });
   }
@@ -345,9 +350,10 @@ test("a host that ignores the hold: the gate closes that one channel past a boun
   // buffer (2 MiB) fill, the hold is asked for and dropped on the floor, and the backlog climbs
   // to the cap at the stream budget's pace (~5 s) — or would, without the cap, without end.
   const host = publisher(72, frames, (l: string) => agentLog.push(l), true);
+  let agent: HerdGateAgent | null = null;
   try {
     const roomToken = await provision(base);
-    const agent = await host.start(base, roomToken);
+    agent = await host.start(base, roomToken);
     const device = await pairAct(base, await roomIdOf(base), "stalled-phone");
     let release!: () => void;
     const client = collectStalled(cloud.ssh!.port!, device.id, device.secret, Infinity, 60_000, new Promise<void>((r) => (release = r)));
@@ -363,9 +369,9 @@ test("a host that ignores the hold: the gate closes that one channel past a boun
     assert.equal(r.code, 111, "closed the way the gate refuses a channel");
     assert.ok(!agentLog.some((l) => l.includes("disconnected")), `the publisher socket itself stays: ${agentLog.join(" | ")}`);
     assert.ok(!cloudLog.some((l) => /rate/.test(l)), `and nothing was a flood: ${cloudLog.filter((l) => /rate/.test(l)).join(" | ")}`);
-    host.bridge.closeAll();
-    agent.stop();
   } finally {
+    host.bridge.closeAll();
+    agent?.stop();
     await cloud.close();
     rmSync(dir, { recursive: true, force: true });
   }
