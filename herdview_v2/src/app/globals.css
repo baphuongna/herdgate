@@ -1,4 +1,8 @@
-@import "tailwindcss";
+@import "tailwindcss" source(none);
+@source "..";
+@source "../../.tavrix";
+@source "../../vendor/tavrix/code";
+@source "../../vendor/design-system";
 @import "./tokens.css";
 
 /*
