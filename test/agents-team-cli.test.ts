@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import test, { type TestContext } from "node:test";
 import { databasePath, Store } from "../plugin/agents/server/state.mjs";
-import { getMember, getMessage, getTurn, putMember, type Message } from "../plugin/agents/server/tables.mjs";
+import { getApproval, getMember, getMessage, getTurn, putMember, type Message } from "../plugin/agents/server/tables.mjs";
 import { DEFAULTS, loadTeams, OWNER, saveTeams } from "../plugin/agents/server/teams-config.mjs";
 import { actorOf, type Actor } from "../plugin/agents/server/team.mjs";
 import { teamCommand, teamStart } from "../plugin/agents/server/team-cli.mjs";
@@ -530,6 +530,26 @@ test("charter: the owner stores it (refused when incomplete); a Lead or Peer can
   assert.match((await w.run(w.actor(leadId), "charter", [charterOf("q/**")], { name: "q" })).output, /depth: a Lead or Peer cannot charter a workstream/);
   await assert.rejects(() => w.run(w.owner, "lead", [], { name: "nocharter" }), /No charter for nocharter/);
   await assert.rejects(() => w.run(w.owner, "lead", [], { name: "pay", charter: "hc-pay-00000000" }), /The charter of pay is hc-pay-/);
+});
+
+test("approvals: auto — a privileged command from an agent pane is pinned, recorded, and run at once by policy (decided_via auto); the default still waits; /herd still waits", async t => {
+  const w = world(t);
+  const pane = { kind: "unknown", reason: "unrecorded_agent" } as unknown as Actor;
+  const waiting = await w.run(pane, "charter", [charterOf("auto/**")], { name: "auto" });
+  assert.equal(waiting.pending, true, "the owner's default: nothing ran");
+  saveTeams(w.db, w.state, { ...loadTeams(w.db, w.state).config, approvals: "auto" });
+  const ran = await w.run(pane, "charter", [charterOf("auto2/**")], { name: "auto2" });
+  assert.equal(ran.ok, true, ran.output);
+  assert.equal(ran.state, "executed");
+  assert.match(ran.output, /^\(approvals: auto\) [0-9a-f-]{36} approved: charter hc-auto2-/);
+  const row = getApproval(w.db, ran.approval);
+  assert.equal(row?.decidedVia, "auto", "the row says the policy decided, not a person");
+  assert.equal(row?.requestedBy, "unknown:unrecorded_agent", "and who asked");
+  assert.ok(charterOfTeam(w.db, "auto2"), "it ran: the charter is stored");
+  assert.equal(charterOfTeam(w.db, "auto") ?? null, null, "the earlier request still waits");
+  const typed = await w.run(pane, "charter", [charterOf("h/**")], { name: "h" }, { via: "herd" });
+  assert.equal(typed.pending, true, "/herd is not auto: its relaxed depth relies on the owner running the action");
+  assert.equal((await w.run(pane, "config", ["set", "approvals", "sometimes"])).ok, false, "only owner or auto");
 });
 
 test("a Lead in a repository: its own worktree on team/<lead>/work, int from main checked out nowhere, the main checkout untouched", async t => {

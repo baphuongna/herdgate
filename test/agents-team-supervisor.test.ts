@@ -664,6 +664,20 @@ test("watcher: ensureWatcher spawns one detached process with a scrubbed environ
   assert.equal(lockHolder(w.db, WATCHER_LOCK), null, "the lock is released");
 });
 
+test("watcher: one whose bundle Herdr no longer runs releases its lock and stops, so the next hook starts the new bundle's; when Herdr cannot say, nothing is assumed", async t => {
+  const w = world(t);
+  const shared = { db: w.db, close() {} };
+  const here = join(import.meta.dirname, "../plugin/agents");
+  const mine = await watch(databasePath(w.state), { state: w.state, rounds: 1, open: () => shared as never, holder: "mine", registered: async () => here });
+  assert.equal(mine.stopped, "rounds", "the bundle Herdr runs is this one: it stays");
+  assert.equal(lockHolder(w.db, WATCHER_LOCK), "mine");
+  const replaced = await watch(databasePath(w.state), { state: w.state, rounds: 1, open: () => shared as never, holder: "mine", registered: async () => "/home/x/.config/herdr/plugins/config/dev.herdgate.agents/herdgate-bundled/bundle-new" });
+  assert.equal(replaced.stopped, "bundle replaced");
+  assert.equal(lockHolder(w.db, WATCHER_LOCK), null, "the lock is free for the new bundle's watcher");
+  const silent = await watch(databasePath(w.state), { state: w.state, rounds: 1, open: () => shared as never, holder: "mine", registered: async () => null });
+  assert.equal(silent.stopped, "rounds");
+});
+
 test("teams off: supervisor is refused like every team command", async t => {
   const w = world(t, { enabled: false });
   const asked = await w.run(w.owner, "supervisor", [], { name: "boss" });

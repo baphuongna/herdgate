@@ -180,3 +180,19 @@ else { console.error("unexpected:", args); process.exit(1); }
   assert.doesNotMatch(`${approverOut.stdout}\n${approverOut.stderr}`, /keybinding in Herdr TUI/, "approver list reaches team-cli, never nativeOnly");
   assert.match(approverOut.stdout, /No approver|Refused: only the owner (confirms|lends approve\/reject)/);
 });
+
+test("approver: --always lends until the owner revokes it — no end time, still bound to the process's start time; never with --hours", async t => {
+  const w = world(t);
+  assert.equal((await w.run(owner, "approver", ["grant"], { pid: "700", always: true, hours: "2" }, { readStat })).ok, false, "not both");
+  const granted = await w.run(owner, "approver", ["grant"], { pid: "700", always: true }, { readStat });
+  assert.equal(granted.ok, true, granted.output);
+  assert.match(granted.output, /until approver revoke ends it/);
+  const far = Date.now() + 400 * 24 * 3_600_000;
+  const [grant] = activeApprovers(w.db, far);
+  assert.equal(grant.forever, true, "in force over a year out");
+  assert.ok((actorOf(w.db, resolveCaller({ pid: 702, readStat, env: {}, delegates: activeApprovers(w.db, far) })) as any).delegate, "its shell's child approves as the owner, over a year out");
+  assert.match((await w.run(owner, "approver", ["list"], {}, { readStat })).output, /until revoked/);
+  assert.equal((await w.run(owner, "approver", ["revoke"], { pid: "700" })).ok, true);
+  assert.equal(activeApprovers(w.db, far).length, 0, "revoked ends it");
+  assert.doesNotMatch((await w.run(owner, "approver", ["grant"], { pid: "700", hours: "2" }, { readStat })).output, /until revoked/);
+});

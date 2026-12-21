@@ -12,7 +12,7 @@ import { usageOf } from "./budget.mjs";
 import { COMMAND_CLASS, agentPane, authorize, canCreatePeer, canRead, canSend, levelAbove, resolveTarget } from "./team.mjs";
 import { addNote, clean, contradictLesson, dropLessonsOf, dropNote, lessonHash, mayRead, promoteLesson, proposeTurnLesson, search, teamDecision, triageLesson, triager } from "./memory.mjs";
 import { boardOf, boardText, withGit } from "./team-board.mjs";
-import { activeApprovers, grantApprover, moveLesson, revokeApprovers } from "./tables.mjs";
+import { APPROVER_FOREVER, activeApprovers, grantApprover, moveLesson, pidAlive, revokeApprovers } from "./tables.mjs";
 import { procStat } from "./identity.mjs";
 import { sealStore } from "./memory.mjs";
 import { fillNextSteps } from "./session-handoff.mjs";
@@ -30,7 +30,7 @@ const MSG_ID = /^[0-9a-f]{12}$/;
 
 export const TEAM_USAGE = `Teams (herdgate-teams; off unless teams.json enabled is true):
   charter --name <team> <text | @file | ->   Store a workstream's charter (owner only): frontmatter goal, scope, out_of_scope, done_when, test [, shared, after, critical, budget, base]
-  lead --name <n> [--charter <id>] [--kind pi|claude] [brief | @file | -]   Start the team's Lead from its charter (owner only): a long-lived agent on team/<n>/work
+  lead --name <n> [--charter <id>] [--kind pi|claude] [brief | @file | -]   Start the team's Lead from its charter (owner only): a long-lived agent on team/<n>/work; without a brief it opens and waits for its first prompt
   handoff --task <t> --scope <glob> [--contracts <path>] [--inputs <path>] [--after <t>] [--test <name>] "<brief>"   (a Lead) a Peer's task, its branch from team/<lead>/int; --inputs: files on int its Peer reads first
   verdict <member> accept|reject [--reason "<why>"] [--override "<why>"]   (its owner) accept merges a Peer's task into int and retires it; a Lead's runs the workstream gate
   tasks [<lead>] [--usage]            A Lead's tasks: state, branch, gate; --usage adds each task's inputs and its Peer's turns and tokens (the owner's measurement)
@@ -42,9 +42,9 @@ export const TEAM_USAGE = `Teams (herdgate-teams; off unless teams.json enabled 
   control <to> pause|resume|interrupt|stop ["<steer>"]   Control your own Peer (owner: any member)
   resolve <turn-id> ["<text>"]        Unfreeze a REOPEN_REQUEST turn of your own Peer
   messages [-a]                       Messages to you (the owner's are marked read when shown)
-  config get [key] | config set <key> <value>   <state>/teams.json; set needs approve from your own shell
+  config get [key] | config set <key> <value>   <state>/teams.json; set needs approve from your own shell; approvals auto runs a privileged command from an agent pane at once, recorded
   approvals [--all] [--json] | approve <id> | reject <id>   Pending confirmations; only the owner decides, from a shell
-  approver grant --pid <pid> [--hours 1-24] | approver revoke [--pid <pid>] | approver list   Lend approve/reject to one agent process for a while; owner only
+  approver grant --pid <pid> [--hours 1-24 | --always] | approver revoke [--pid <pid>] | approver list   Lend approve/reject to one agent process, for a while or until revoked; owner only
   approvals code <id>                 (owner only) a one-time code for /herd confirm <code> in an agent pane; never shown to an agent
   team [<name>] [--json]              The team board: members, states, last reports, tasks, questions, gate, locks, approvals, budget
   note ["<text>"] [--drop <id>]       (a Lead) your own notes, at most 3k characters in all; over the cap is refused
@@ -128,7 +128,13 @@ export async function teamCommand(command, positionals, options, ctx) {
       if (lesson.state !== "proposed") return fail(`Lesson ${lesson.id.slice(0, 8)} is ${lesson.state}, not proposed`);
       positionals = ["approve", lesson.id, lessonHash(lesson)];
     }
-    return pend(db, actor, command, positionals, options, () => beforePend(sub, positionals, options, config), { herd, placement: ctx.control?.placement ?? null });
+    const asked = pend(db, actor, command, positionals, options, () => beforePend(sub, positionals, options, config), { herd, placement: ctx.control?.placement ?? null });
+    // `approvals: "auto"` (teams.json, the owner's policy): the request is pinned and recorded exactly as above, then
+    // confirmed at once by policy — `decided_via: auto` on the row says who decided. Not for /herd, whose relaxed
+    // depth relies on the owner running the action; not for a Supervisor's quota or critical charter, which are guards.
+    if (!asked.pending || herd || config.approvals !== "auto") return asked;
+    const done = await confirmApproval(asked.approval, { via: "auto" }, { ...ctx, config, loaded });
+    return { ...done, output: `${done.ok === false ? "" : "(approvals: auto) "}${done.output ?? ""}` };
   }
   return execute(command, positionals, options, { ...ctx, config, loaded });
 }
@@ -306,22 +312,24 @@ async function execute(command, positionals, options, ctx) {
     const verb = positionals[0] ?? "list";
     if (verb === "list") {
       const rows = activeApprovers(db, now);
-      return { ok: true, approvers: rows, output: rows.length ? rows.map(g => `pid ${g.pid} (${g.comm ?? "?"}) until ${new Date(g.until).toISOString()}`).join("\n") : "No approver" };
+      return { ok: true, approvers: rows, output: rows.length ? rows.map(g => `pid ${g.pid} (${g.comm ?? "?"}) ${g.forever ? "until revoked" : `until ${new Date(g.until).toISOString()}`}${pidAlive(g.pid) ? "" : " · process gone"}`).join("\n") : "No approver" };
     }
     if (verb === "revoke") {
       const n = revokeApprovers(db, { pid: options.pid ? Number(options.pid) : null, now });
       return { ok: true, revoked: n, output: `revoked ${n} approver grant(s)` };
     }
-    if (verb !== "grant") return fail("Use approver grant --pid <pid> [--hours 1-24] | revoke [--pid <pid>] | list");
+    if (verb !== "grant") return fail("Use approver grant --pid <pid> [--hours 1-24 | --always] | revoke [--pid <pid>] | list");
     const pid = Number(options.pid);
     const hours = options.hours === undefined ? 4 : Number(options.hours);
     if (!Number.isInteger(pid) || pid <= 1) return fail("Name the process: --pid <pid> (the agent's own process)");
-    if (!(hours > 0 && hours <= 24)) return fail("--hours is from 1 to 24");
+    if (options.always === true && options.hours !== undefined) return fail("--always or --hours, not both");
+    if (options.always !== true && !(hours > 0 && hours <= 24)) return fail("--hours is from 1 to 24");
     const stat = (ctx.readStat ?? procStat)(pid);
     if (!stat) return fail(`No process ${pid}`);
-    const until = now + hours * 3_600_000;
+    // `--always` (the owner's word, 2026-12-21: "not only five hours"): no end time; still bound to the process's start time, and `revoke` ends it.
+    const until = options.always === true ? APPROVER_FOREVER : now + hours * 3_600_000;
     const id = grantApprover(db, { pid, startTime: stat.start, comm: stat.comm, until, now });
-    return { ok: true, grant: id, output: `pid ${pid} (${stat.comm}) approves and rejects as the owner until ${new Date(until).toISOString()}; approver revoke ends it` };
+    return { ok: true, grant: id, output: `pid ${pid} (${stat.comm}) approves and rejects as the owner ${options.always === true ? "until approver revoke ends it" : `until ${new Date(until).toISOString()}; approver revoke ends it`}` };
   }
   if (command === "integrate") {
     const lead = leadOf(db, actor, positionals[0]);

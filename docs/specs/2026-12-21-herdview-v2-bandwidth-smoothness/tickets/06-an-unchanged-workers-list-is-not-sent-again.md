@@ -31,3 +31,9 @@ The client keeps its list and its revision; an unchanged answer changes nothing 
 ## Comments
 
 - 2026-12-21 23:35 ICT — claimed: worker `767381a5` on branch `bw-06-list`, model `chiase/deepseek-v4.1-flash`, thinking max (brief `briefs/06-an-unchanged-workers-list-is-not-sent-again.md` beside this ticket). The lead verifies on that branch and closes the ticket at merge.
+
+- 2026-12-22 01:20 ICT — accepted: `64226162` on `bw-06-list`. The worker's first answer was a question, and it was
+  right: `useSubagents.ts:28` handed the store a closure that took no argument, so the live app would never send
+  `known`. The lead allowed that one expression; seven files in all. The lead re-ran subagents-adapter 25,
+  subagents-protocol 38, subagent-poller 13 = 76/76 and a cold typecheck (0). The unchanged answer is
+  `{"online":true,"workers":[],"unchanged":true}`, 45 B. Not yet measured on a live bridge.

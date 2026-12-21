@@ -34,3 +34,11 @@ cache tier and the CSP of the answer do not change. The package does not grow: p
 ## Comments
 
 - 2026-12-21 23:35 ICT — claimed: worker `1c390ef8` on branch `bw-02-compress`, model `chiase/deepseek-v4.1-flash`, thinking max (brief `briefs/02-the-packaged-app-answers-compressed-when-asked.md` beside this ticket). The lead verifies on that branch and closes the ticket at merge.
+
+- 2026-12-22 00:40 ICT — accepted: worker `1c390ef8`, `6e1ec467` on `bw-02-compress`. The first run, at thinking max,
+  ended in `response_limit` before touching a file; the lead reopened it at thinking `high` (told the owner). Four
+  files as the brief (`server/compress-cache.ts`, `server/static-app.ts`, two tests). The lead re-ran both test files
+  (20/20). On the integration build (`bandwidth-smoothness`), 46 scripts and stylesheets of `/`: 2,651,972 B raw →
+  607,000 B brotli (4.4×) and 661,606 B gzip; the first pass over all 46 took 1.42 s, the slowest file 112 ms, the
+  second pass 0.03 s; the documents and RSC payloads 100,206 → 15,926 B; cache tier and CSP equal to the plain answer.
+  Merged into `bandwidth-smoothness` (`7ae826c4`).
