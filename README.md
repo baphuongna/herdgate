@@ -176,9 +176,14 @@ move, `space` marks the row under the cursor (install what is not there, remove 
 marks into `~/.config/herdr-app` (`--app-home <dir>` elsewhere), merges the keys of what is installed,
 loads each installed mod once with `herdr-app check` and shows the outcome under the list; `a` marks
 every package not installed yet, `l` also brings the `herdr-powertools` layout and the mods it needs,
-`k` turns the keys off, `q` leaves. A mark says so under the list (`git-diff: install — press ↵ to
-apply`, or `4 marked — press ↵ to apply`), and `herdgate mods install` in a terminal opens the list with
-every package not installed already marked, so `↵` installs them. A mod that cannot load on the installed Herdr is installed all the
+`s` makes that layout current, `k` turns the keys off, `q` leaves. A mark says so under the list
+(`git-diff: install — press ↵ to apply`, or `4 marked — press ↵ to apply`), and `herdgate mods install`
+in a terminal opens the list with every package not installed already marked, so `↵` installs them.
+A `yes` row means the files are in the Herdr home, not that the window shows them: every Power Tools
+mod sits in a block of the `herdr-powertools` layout (none docks itself), so the window shows them once
+that layout is current — the header names the layout Herdr shows (`layout: herdgate-main`), `s` + `↵`
+or `herdgate mods layout --switch` switches it, and an installed layout that is not current says so.
+Herdr reloads a mod when a file under `mods/` changes; restart it after installing a new one. A mod that cannot load on the installed Herdr is installed all the
 same and reported: 14 of the 22 need Herdr 0.1.21, the version upstream builds for. Outside a terminal,
 `herdgate mods list` prints the table (`--json` too) and `install <package or mod>… | uninstall |
 installed | check | layout` do the same steps one at a time (`--all`, `--layout`, `--switch`, `--keys`,

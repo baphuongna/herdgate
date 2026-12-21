@@ -324,8 +324,12 @@ test("the live list: keys mark rows, ↵ applies them", async (t) => {
   press(s, { name: "c" });
   assert.equal(s.marks.size, 0);
   assert.deepEqual([press(s, { name: "l" }), s.layout], [null, true]);
-  assert.match(s.notes[0], /layout on — press ↵ to apply/);
+  assert.match(s.notes[0], /layout — press ↵ to apply/);
   assert.deepEqual([press(s, { name: "k" }), s.keys], [null, false]);
+  assert.deepEqual([press(s, { name: "s" }), s.switch], [null, true]);
+  assert.match(s.notes[0], /layout, switch — press ↵ to apply/);
+  press(s, { name: "s" });
+  assert.equal(s.switch, false, "s again turns the switch off");
   goTo("go-to");
   press(s, { name: "space" });
   applySession(s, ctx);
@@ -333,8 +337,15 @@ test("the live list: keys mark rows, ↵ applies them", async (t) => {
   assert.ok(existsSync(path.join(h.dir, "layouts", "herdr-powertools.json")));
   assert.equal(s.layout, false, "the layout switch is one shot");
   assert.match(s.notes.join("\n"), /for the layout herdr-powertools: agent-usage, back-and-forward/);
+  assert.match(s.notes.join("\n"), /not the layout Herdr shows \(default\): turn s on and press ↵/, "a layout copied but not current says so");
+  assert.equal(existsSync(path.join(h.dir, "shared.json")), false, "the layout file alone does not switch shared.json");
   assert.match(s.notes.join("\n"), /check on herdr-app 0\.1\.16: 17 of 18 load\n {2}FAIL agent-usage \(needs Herdr 0\.1\.21\)/);
   assert.equal(existsSync(path.join(h.dir, "keys.json")), false, "keys off: nothing written");
+  // `s` makes the installed layout current: the app is closed (status exit 2), so shared.json is set.
+  press(s, { name: "s" });
+  applySession(s, ctx);
+  assert.match(s.notes.join("\n"), /layout herdr-powertools is now current \(set in shared\.json/);
+  assert.equal(json(readFileSync(path.join(h.dir, "shared.json"), "utf8")).layout, "herdr-powertools");
   // A dry run says what it would do and keeps the marks.
   goTo("git-diff");
   press(s, { name: "space" });

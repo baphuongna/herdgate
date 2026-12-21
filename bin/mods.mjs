@@ -23,7 +23,8 @@ export const HELP = `usage: herdgate mods [options]          the list, live in a
                                           The options preselect:
       --all             every package that is not installed yet
       --layout          also the herdr-powertools layout, and the mods it needs
-      --switch          make that layout current (with --layout, or once it is installed)
+      --switch          make that layout current (with --layout, or once it is installed); in the
+                        live list, s turns this on
       --keys            merge the keys of what is installed into keys.json; bindings you set are kept
       --dry-run         show what would change, change nothing
       --no-check        skip \`herdr-app check\` after installing
@@ -171,6 +172,12 @@ export function homeDir(env) {
 
 function readJson(file, fallback) {
   try { return JSON.parse(readFileSync(file, "utf8")); } catch { return fallback; }
+}
+
+// The layout Herdr shows: shared.json's "layout" (Herdr writes it when the layout changes).
+function currentLayout(home) {
+  const sh = readJson(join(home, "shared.json"), {});
+  return typeof sh?.layout === "string" ? sh.layout : null;
 }
 
 // The mods Herdr itself installed (upstream's docs/sync-mods.py keeps installed.json): never touched here.
@@ -383,10 +390,12 @@ export function press(s, key) {
   // What the screen says right after a key that changed something — a mark left without a word
   // looks like nothing happened.
   const hint = () => {
-    if (!s.marks.size) { s.notes = []; return; }
-    s.notes = s.marks.size === 1
-      ? [`${[...s.marks][0].join(": ")} — press ↵ to apply`]
-      : [`${s.marks.size} marked — press ↵ to apply`];
+    const parts = [];
+    if (s.marks.size === 1) parts.push([...s.marks][0].join(": "));
+    else if (s.marks.size > 1) parts.push(`${s.marks.size} marked`);
+    if (s.layout) parts.push("layout");
+    if (s.switch) parts.push("switch");
+    s.notes = parts.length ? [`${parts.join(", ")} — press ↵ to apply`] : [];
   };
   switch (k) {
     case "up": s.cursor = (s.cursor + n - 1) % n; return null;
@@ -406,10 +415,8 @@ export function press(s, key) {
       hint();
       return null;
     case "c": s.marks.clear(); hint(); return null;
-    case "l":
-      s.layout = !s.layout;
-      s.notes = s.layout ? ["layout on — press ↵ to apply"] : [];
-      return null;
+    case "l": s.layout = !s.layout; hint(); return null;
+    case "s": s.switch = !s.switch; hint(); return null;
     case "k": s.keys = !s.keys; return null;
     default: return null;
   }
@@ -453,6 +460,10 @@ export function applySession(s, ctx, dry = false, noCheck = false) {
   if (s.layout) {
     const st = installLayout(s.home, ctx.layoutFile, dry).state;
     notes.push(`layout ${ctx.layoutName}: ${st === "same" ? "already installed" : st}`);
+    const cur = currentLayout(s.home);
+    if (!s.switch && cur !== ctx.layoutName) {
+      notes.push(`  not the layout Herdr shows (${cur ?? "default"}): turn s on and press ↵, or run herdgate mods layout --switch`);
+    }
   }
   if (s.switch) {
     if (!s.layout && !existsSync(join(s.home, "layouts", `${ctx.layoutName}.json`))) notes.push(`layout ${ctx.layoutName} is not installed: turn l on first`);
@@ -506,7 +517,7 @@ export function renderSession(s, ctx, version, { color = false, width = 100 } = 
   const stale = s.state.filter((m) => have && cmpVersion(have, m.herdr) < 0).length;
   const lines = [
     `${c.bold(`Herdr mods bundled with herdgate ${version}`)} — ${ctx.manifest.source} @ ${ctx.manifest.ref.slice(0, 7)}`,
-    `Herdr home: ${s.home}   herdr-app: ${have ?? "not found on PATH"}${stale ? c.yellow(`   ${stale} mods need Herdr ${ctx.manifest.builtFor}+`) : ""}`,
+    `Herdr home: ${s.home}   herdr-app: ${have ?? "not found on PATH"}   layout: ${currentLayout(s.home) ?? "default"}${stale ? c.yellow(`   ${stale} mods need Herdr ${ctx.manifest.builtFor}+`) : ""}`,
     "",
     `  ${pad("", 5)}${pad("PACKAGE", 20)}${pad("STATE", 12)}${pad("HERDR", 10)}WHAT`,
   ];
@@ -539,7 +550,7 @@ export function renderSession(s, ctx, version, { color = false, width = 100 } = 
   }
   const sw = (on) => (on ? c.green("[x]") : c.dim("[ ]"));
   lines.push("");
-  lines.push(`  ${c.bold("space")} mark   ${c.bold("a")} every uninstalled   ${c.bold("c")} clear   ${c.bold("l")} layout ${sw(s.layout)}   ${c.bold("k")} keys ${sw(s.keys)}   ${c.bold("↵")} apply   ${c.bold("q")} quit`);
+  lines.push(`  ${c.bold("space")} mark   ${c.bold("a")} every uninstalled   ${c.bold("c")} clear   ${c.bold("l")} layout ${sw(s.layout)}   ${c.bold("s")} switch ${sw(s.switch)}   ${c.bold("k")} keys ${sw(s.keys)}   ${c.bold("↵")} apply   ${c.bold("q")} quit`);
   return lines.join("\n");
 }
 
@@ -547,8 +558,8 @@ export function renderSession(s, ctx, version, { color = false, width = 100 } = 
 function interactive(ctx, home, out, args) {
   const s = createSession(ctx, home);
   if (args.includes("--all")) press(s, { name: "a" });
-  s.layout = args.includes("--layout");
-  s.switch = args.includes("--switch");
+  if (args.includes("--layout")) press(s, { name: "l" });
+  if (args.includes("--switch")) press(s, { name: "s" });
   const dry = args.includes("--dry-run"), noCheck = args.includes("--no-check");
   const input = process.stdin, output = process.stdout;
   const color = !process.env.NO_COLOR && process.env.TERM !== "dumb";
@@ -601,7 +612,7 @@ const kb = (n) => `${Math.round(n / 1024)} KB`;
 function header(ctx, home, version) {
   return [
     `Herdr mods bundled with herdgate ${version} — ${ctx.manifest.source} @ ${ctx.manifest.ref.slice(0, 7)}`,
-    `Herdr home: ${home}   herdr-app: ${herdrVersion() ?? "not found on PATH"}`,
+    `Herdr home: ${home}   herdr-app: ${herdrVersion() ?? "not found on PATH"}   layout: ${currentLayout(home) ?? "default"}`,
   ];
 }
 
@@ -755,6 +766,8 @@ function cmdInstall(args, ctx, home, out) {
     const L = installLayout(home, ctx.layoutFile, dry);
     report.layout = { name: ctx.layoutName, file: L.dest, state: L.state };
     if (!json) out.log(`  layout ${ctx.layoutName} → ${L.dest} (${L.state})`);
+    const cur = currentLayout(home);
+    if (!wantSwitch && cur !== ctx.layoutName) out.log(`  not the layout Herdr shows (${cur ?? "default"}): add --switch to make it current`);
     if (wantSwitch) {
       const a = activateLayout(home, ctx.layoutName, dry);
       Object.assign(report.layout, { active: a.ok, how: a.how });
