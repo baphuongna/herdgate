@@ -1,9 +1,12 @@
 # Herdgate Agents: brief có `inputs`, task có test riêng, bằng chứng trích dẫn kiểm được
 
-- **Ngày**: 2026-12-20. **Trạng thái**: built và test trên nhánh `agents-brief-inputs-and-evidence` (từ `main`; `main` sau đó được rebase lên `origin/main`, nên các ghim dưới đây ở `5d495468`), chờ chủ dự án
-  merge. Commits: `2e9319b0` (tickets 01, 03), `810595f8` (ticket 02). **Đã chạy**: `npm run check` sạch; `npm test` toàn suite 1135 test →
-  1114 pass, 18 skipped, 2 fail + 1 cancelled đều là test đóng gói cần `npm --prefix herdview_v2 ci` thật trong worktree (pass ở checkout
-  chính), 1 test theo đồng hồ flaky dưới tải song song (pass khi chạy riêng và khi chạy lại cả file); `links.py` (ICM) trên các file đã đụng: sạch. Không gì được push, merge, hay cài trên máy nào bởi spec này.
+- **Ngày**: 2026-12-20. **Trạng thái**: built và test trên nhánh `agents-brief-inputs-and-evidence` (từ `main`; `main` sau đó được rebase lên `origin/main`, nên các ghim dưới đây ở `5d495468`), merged fast-forward vào `main` ngày 21/12 theo lời chủ dự án "làm luôn cả 5" (7 commit; suite trên cây rebase: 1.149 test, 1.129 pass, 2 fail chỉ do môi trường — `herdview_v2/node_modules` symlink trong worktree, fail y hệt trên `main` cùng điều kiện). Dòng `citations` và `citations-strict` của `teams.json` đã gửi qua `config set`, chờ chủ duyệt từ shell của chủ (approval `130caa63`); roots file nằm cạnh `teams.json`.
+  Commits trên `main` (sau hai lần rebase vì `main` di chuyển): `c88fe147` tickets 01+03 (`--inputs`), `b6315b89` ticket 02 (`cite.py`),
+  `66f6de57` spec, `bce48c2c` `tasks --usage`, `6a216b0a` ticket 04 (trần 2k token), `ab9b8ef2`+`30bc34d0` ghim lại, và commit trạng thái này.
+  **Đã chạy trên cây đã rebase lên `main@8461f998`**: `npm run check` sạch; `node --test test/*.test.ts` 1.149 test → 1.129 pass, 18 skipped,
+  2 fail (`cloud-release`, `npm-pack-boot`) chỉ do môi trường — `herdview_v2/node_modules` là thư mục symlink trong worktree, gãy khi test copy
+  cây ra `/tmp`; fail y hệt trên chính `main@8461f998` với cùng wiring. 3 file của spec: 70/70. `cite.py` với roots file: 19 ghim resolve.
+  `links.py` (ICM) trên các file đã đụng: sạch; 13 link `../` sai độ sâu đã sửa. Không gì được push.
 - **Trích dẫn trong spec này** ghim ở `this@5d495468` (trên `main`); kiểm bằng `python3 -I docs/specs/tools/cite.py` từ gốc repo.
 - **Phạm vi**: `plugin/agents/` (brief của Peer, role card của Lead) và `docs/specs/tools/cite.py` (một test có tên, chủ dự án đăng ký).
 
