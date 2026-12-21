@@ -67,6 +67,7 @@ test("client: the roster shows the publisher build when the room reports it", ()
   const src = codeOnly(readFileSync(join(WEB, "app.js"), "utf8"));
   // The devices block fetches /v1/devices (account lane, no new op); when the
   // gate answers with host info, one muted line names the running build.
+  // Driven in a real browser by test/web-browser.test.ts (step 5): the line reads "publisher <version> · host connected".
   assert.match(src, /host\.version/, "the roster line renders host.version");
   assert.match(src, /v1\/devices/, "still the same roster fetch — no new wire surface");
 });
@@ -76,6 +77,7 @@ test("client: the roster separates host-alive from device liveness", () => {
   // Room rows name whose presence they report: the publisher's, not a bare
   // "online" an operator can read as "the machine is connected" (2026-11-23:
   // 0/6 live was read as "laptop disconnected" while the publisher was up).
+  // The rows, the publisher line and "last seen" are read from a real browser in test/web-browser.test.ts (steps 2 and 5).
   assert.match(src, /host online/, "room rows say 'host online'");
   // The devices block shows the host's own aliveness where the owner looks.
   assert.match(src, /host\.connected/, "the roster line renders host.connected");
@@ -108,6 +110,7 @@ test("client: review.send closes the loop — the phone learns when the agent is
 
 test("client: handles the refusal paths honestly", () => {
   const src = readFileSync(join(WEB, "app.js"), "utf8");
+  // Each of the three is driven in a real browser by test/web-browser.test.ts (steps 1, 7 and 10).
   assert.match(src, /4001/, "a refused token signs the device out instead of retrying");
   assert.match(src, /pair\.denied/, "a denied pair is shown, not swallowed");
   assert.match(src, /host offline|host is not connected/, "an offline host is stated plainly");
@@ -122,6 +125,7 @@ test("uplift: notifications are asked for on a tap, and used only once granted",
   assert.match(html, /<button[^>]*id="push-enable"[^>]*hidden/, "and offers the one tap, hidden until it can work");
   assert.match(src, /\$\("push-enable"\)\.addEventListener\("click", \(\) => \{ void enablePush\(\); \}\);/, "the tap is wired");
   const enable = src.slice(src.indexOf("async function enablePush()"), src.indexOf("async function enablePush()") + 420);
+  // The tap itself is driven with a real pointer in test/web-browser.test.ts (step 6); the grant needs a browser that answers.
   assert.match(enable, /await Notification\.requestPermission\(\)/, "the tap asks the browser");
   assert.match(enable, /if \(answer === "granted"\) await subscribePush\(\);/, "and subscribes only on a yes");
   const subscribe = src.slice(src.indexOf("async function subscribePush()"), src.indexOf("function renderPushStatus()"));
