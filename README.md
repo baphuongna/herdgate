@@ -136,6 +136,9 @@ no owner approval) or `skipped` with a reason, never a guess.
 shared clone of the commit (`git clone --shared`, detached at the recorded commit, `HEAD` and a clean
 working tree checked first) — not in the working copy and not in the repository's `.git`, which is
 only borrowed read-only; a `git worktree add` would register itself there and is never used.
+`root-unit` is the root's `npm test`; `herdview-unit` and `verify-full` are `npm test` and
+`npm run verify` (the browser gates) of `herdview_v2`, the view's own package — since 2026-12-21; until
+then the suites looked in `herdview/`, which left the tree the day before, and every proof was `fail`.
 
 ### The provider quota on this host — `herdgate usage`
 
