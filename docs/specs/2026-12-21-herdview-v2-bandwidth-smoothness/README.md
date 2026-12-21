@@ -70,7 +70,8 @@ what the measurements put in their place.
 
 ## How the work is split
 
-Seven workers, each in a worktree of its own on branch `bw-0N-…` from `main` at `f49e193a`, model
+Seven workers, each in a worktree of its own on branch `bw-0N-…` from `main` as it stood when each was sent
+(`2d120d4b` for 01–06, `d223ae29` for 07; the parent pane holds six workers at a time), model
 `chiase/deepseek-v4.1-flash` with thinking at max, dispatched on 2026-12-21 through Herdgate Agents with the brief in
 `briefs/0N-….md`. A worker changes only the files its brief names, runs only its named tests, and commits on its own
 branch; it does not push or merge. The lead checks each answer against the brief on that commit, merges the branches

@@ -1,6 +1,6 @@
 # 07 — The first load carries only the CSS the app uses
 
-**Status:** ready-for-agent
+**Status:** claimed
 **Wave:** 1
 **Blocked by:** —
 **Blocks:** —
@@ -31,3 +31,5 @@ Otherwise it is reverted and the measurement is the deliverable. The first-load 
 - [ ] `npm run typecheck` clean; `test/tokens.test.ts`, `test/kit-conventions.test.ts`, `test/kit-lint.test.ts`, `test/i18n-leak.test.ts` green. The browser gates are the lead's, on integration.
 
 ## Comments
+
+- 2026-12-22 00:12 ICT — claimed: worker `bf31920c` on branch `bw-07-css`, model `chiase/deepseek-v4.1-flash`, thinking max (brief `briefs/07-the-first-load-carries-only-the-css-the-app-uses.md` beside this ticket). Sent when worker 01's pane was retired: the parent pane holds six workers at a time.
