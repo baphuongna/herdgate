@@ -1,0 +1,53 @@
+/**
+ * The abuse limits: failed hellos per client address (strikes and a minute of being blocked), and how often one
+ * address may ask for a pairing code.
+ */
+import { type IncomingMessage } from "node:http";
+import { isIP } from "node:net";
+import { FAILS_MAX, MINTS_MAX, MINT_WINDOW_MS, type CloudContext } from "./context.ts";
+import { randomId, pruneBudget } from "./util.ts";
+
+/** What `makeLimits` hands to the context. */
+export interface Limits {
+  clientKeyOf: (req: IncomingMessage) => string;
+  strike: (key: string) => void;
+  blocked: (key: string) => boolean;
+  keyPathsOn: () => boolean;
+  pruneMints: () => void;
+}
+
+export function makeLimits(ctx: CloudContext): Limits {
+  const loopbackOf = (addr: string): boolean => addr === "127.0.0.1" || addr === "::1" || addr === "::ffff:127.0.0.1";
+  const clientKeyOf = (req: IncomingMessage): string => {
+    const addr = req.socket.remoteAddress ?? "?";
+    if (ctx.cfg.trustedProxy) {
+      const raw = ctx.cfg.realIpHeader ? req.headers[ctx.cfg.realIpHeader.toLowerCase()] : undefined;
+      const value = (Array.isArray(raw) ? raw[0] : raw) ?? "";
+      const ip = String(value).trim();
+      if (ip && !ip.includes(",") && isIP(ip) !== 0) return ip;
+      return `${addr}#${randomId("k")}`; // no usable header: never share a budget
+    }
+    if (loopbackOf(addr)) return `${addr}#${randomId("k")}`;
+    return addr;
+  };
+  const pruneFails = (): void => pruneBudget(ctx.fails, FAILS_MAX, 60_000);
+  const strike = (key: string): void => {
+    pruneFails();
+    const f = ctx.fails.get(key) ?? { n: 0, until: 0, at: Date.now() };
+    f.n += 1;
+    f.at = Date.now();
+    if (f.n >= 5) {
+      f.until = Date.now() + 60_000;
+      f.n = 0;
+      ctx.log(`blocked ${key} for 60s after 5 failed hellos`);
+    }
+    ctx.fails.set(key, f);
+  };
+  const blocked = (key: string): boolean => {
+    const f = ctx.fails.get(key);
+    return !!f && f.until > Date.now();
+  };
+  const keyPathsOn = (): boolean => ctx.cfg.deviceKeys !== false;
+  const pruneMints = (): void => pruneBudget(ctx.mints, MINTS_MAX, MINT_WINDOW_MS);
+  return { clientKeyOf, strike, blocked, keyPathsOn, pruneMints };
+}

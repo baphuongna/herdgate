@@ -25,24 +25,21 @@ const root = join(import.meta.dirname, "..");
 // ── the table against the handlers ──
 
 test("the table names every `t` each gateway handler accepts, and nothing else", () => {
-  const src = readFileSync(join(root, "src/cloud/gateway.ts"), "utf8");
-  const lines = src.split("\n");
-  // Group `case "…":` labels by the nearest preceding `ws.on("message"` (the three handlers, in order).
-  const handlers: { at: number; kind: SocketKind; cases: Set<string> }[] = [];
-  let current: { at: number; kind: SocketKind; cases: Set<string> } | null = null;
-  const kinds: SocketKind[] = ["agent", "bridge", "device", "device"];
-  let k = 0;
-  for (const line of lines) {
-    if (line.includes('ws.on("message"')) {
-      current = { at: handlers.length, kind: kinds[k++] ?? "device", cases: new Set() };
-      handlers.push(current);
-      continue;
+  // Each leg is its own module (architecture review ticket 02), so a handler's `case "…":` labels are its
+  // module's, and the modules are read in the order the legs sit behind the gate.
+  const legs: [SocketKind, string][] = [["agent", "src/cloud/legs/agent.ts"], ["bridge", "src/cloud/legs/bridge.ts"], ["device", "src/cloud/legs/ssh-ws.ts"], ["device", "src/cloud/legs/device.ts"]];
+  const handlers: { kind: SocketKind; cases: Set<string> }[] = legs.map(([kind, file]) => {
+    const src = readFileSync(join(root, file), "utf8");
+    assert.equal([...src.matchAll(/\.on\("message"/g)].length, 1, `${file}: one message handler`);
+    const cases = new Set<string>();
+    for (const line of src.split("\n")) {
+      const c = line.match(/case "([a-z][a-z0-9.-]*)":/);
+      if (c) cases.add(c[1]);
+      const h = line.match(/\bm\.t (!==|===) "(hello(\.prove)?|pair\.propose)"/);
+      if (h && h[1] === "!==") cases.add(h[2]); // the hello flows that run before a switch
     }
-    const c = line.match(/case "([a-z][a-z0-9.-]*)":/);
-    if (c && current) current.cases.add(c[1]);
-    const h = line.match(/\bm\.t (!==|===) "(hello(\.prove)?|pair\.propose)"/);
-    if (h && current && h[1] === "!==") current.cases.add(h[2]); // the hello flows that run before a switch
-  }
+    return { kind, cases };
+  });
   assert.deepEqual(handlers.map((h) => h.kind), ["agent", "bridge", "device", "device"], "four message handlers: the agent, the bridge, /v1/ssh/ws (binary only, no table), the device");
   for (const h of [handlers[0], handlers[1], handlers[3]]) {
     const table = Object.keys(FRAME_SHAPES[h.kind]);

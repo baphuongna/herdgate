@@ -21,6 +21,8 @@
  *   HERDGATE_REAL_IP_HEADER  the trusted header name (default CF-Connecting-IP)
  *   HERDGATE_SSH_TUNNELS_PER_IP  per-client SSH-over-WSS cap (default 6)
  *   HERDGATE_SSH_TUNNELS_TOTAL   global SSH-over-WSS cap (default 64)
+ *   HERDGATE_STALL_MS      how long a sink may make no progress while the gate holds bytes for it
+ *                          before that one channel is closed `stalled` (default 30 s expressed in ms)
  *   HERDGATE_DEVICE_KEYS   "0" is the emergency off switch for device sign-in keys and pairing by
  *                          phone (G2): a hello by key or a proposal is a bad hello, key.* answers
  *                          `unsupported`, /v1/auth/challenge is 404 — passwords and tokens carry on.
@@ -29,6 +31,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { stallMsFromEnv } from "../protocol/index.ts";
 import { startCloud } from "./gateway.ts";
 import { generateVapidKeys, loadVapidKeys, type VapidKeys } from "./vapid.ts";
 
@@ -141,6 +144,9 @@ const cloud = await startCloud({
   ...(tunnelPerKey !== undefined || tunnelTotal !== undefined
     ? { sshTunnelLimits: { ...(tunnelPerKey !== undefined ? { perKey: tunnelPerKey } : {}), ...(tunnelTotal !== undefined ? { total: tunnelTotal } : {}) } }
     : {}),
+  // The one environment variable that sizes a clock of the gate itself; every other tunable keeps its
+  // default (`CLOUD_TUNABLES`, tunables.ts) unless a caller sets it.
+  tunables: { stallMs: stallMsFromEnv(env) },
   accounts: [{ id: "a_owner", name: env.HERDGATE_ACCOUNT_NAME ?? "owner", token }],
   log: (l) => console.error(`herdgate: ${l}`),
 });
