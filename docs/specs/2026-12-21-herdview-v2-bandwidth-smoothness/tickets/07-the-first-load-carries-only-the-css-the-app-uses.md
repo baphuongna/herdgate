@@ -1,6 +1,6 @@
 # 07 — The first load carries only the CSS the app uses
 
-**Status:** claimed
+**Status:** done
 **Wave:** 1
 **Blocked by:** —
 **Blocks:** —
@@ -24,11 +24,13 @@ Otherwise it is reverted and the measurement is the deliverable. The first-load 
 
 ## Acceptance (done when)
 
-- [ ] `scripts/css-report.mjs` prints the numbers above for any build directory.
-- [ ] Baseline and final numbers are in the answer: stylesheets (count, raw, brotli), the largest one's rules; the ratio.
-- [ ] Every class token used under the scanned trees is in the built CSS (the check prints none missing), or the restriction is reverted and the missing classes are listed.
-- [ ] A report of the first-load scripts: sizes, and for the five largest which library or dictionary each mostly holds.
-- [ ] `npm run typecheck` clean; `test/tokens.test.ts`, `test/kit-conventions.test.ts`, `test/kit-lint.test.ts`, `test/i18n-leak.test.ts` green. The browser gates are the lead's, on integration.
+- [x] `scripts/css-report.mjs` prints the numbers above for any build directory.
+- [x] Baseline and final numbers are in the answer: stylesheets (count, raw, brotli), the largest one's rules; the ratio.
+- [x] Every class token used under the scanned trees is in the built CSS (the check prints none missing), or the restriction is reverted and the missing classes are listed.  
+  No Tailwind utility is missing (the check prints 0). 599 other tokens under those trees have no built selector — vendor components with inline styles, unstyled hooks — and had none before the restriction either (596 then).
+- [x] A report of the first-load scripts: sizes, and for the five largest which library or dictionary each mostly holds.
+- [x] `npm run typecheck` clean; `test/tokens.test.ts`, `test/kit-conventions.test.ts`, `test/kit-lint.test.ts`, `test/i18n-leak.test.ts` green. The browser gates are the lead's, on integration.  
+  `test/kit-conventions.test.ts` was named by mistake: it is not in the repository.
 
 ## Comments
 
@@ -44,3 +46,5 @@ Otherwise it is reverted and the measurement is the deliverable. The first-load 
   against a second shot of the same build; the noise floor of all 90 pages was not completed. The kit gate passes.
   `1d6f3460`: the unit suite now runs the class check whenever a package build is present, so a utility that goes
   missing fails a test instead of a screen.
+
+- 2026-12-22 02:50 ICT — done: worker commit `ea9fed0b` on `bw-07-css`, merged (`05dcf32e`) with the lead's `1d6f3460` (the unit suite runs the class check when a package build is present), then into `main` in the merge `ed2d2bce`. Commands and results: tokens 13, kit-lint 7, i18n-leak 2, css-report 10 (11 with the guard) = 32/32; typecheck 0; browser gate `kit` passes; 360 screenshots of 90 pages before and after, 185 pixel-identical outside the live sidebar and the rest animated pages.

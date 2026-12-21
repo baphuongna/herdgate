@@ -1,6 +1,6 @@
 # 01 — A hashed asset may outlive the session in a cache; nothing else may
 
-**Status:** claimed
+**Status:** done
 **Wave:** 1
 **Blocked by:** —
 **Blocks:** —
@@ -23,14 +23,14 @@ through, since `/shell.json` stays `no-store`.
 
 ## Acceptance (done when)
 
-- [ ] Operator, `GET` an existing `/_next/static/…` file: `cache-control: public, max-age=31536000, immutable`; `HEAD` the same.
-- [ ] Operator, `GET /_next/static/nope.js`: 404 with `cache-control: private, no-store`.
-- [ ] Operator, a handler that answers 500 for a hashed path: `cache-control: private, no-store`.
-- [ ] Operator: `/`, `/manifest.webmanifest`, `/sw.js`, `/shell.json`, `/nope`, `/machines/abc`: `private, no-store`, as today.
-- [ ] A handler that writes `cache-control` four ways behind the operator still cannot loosen a pinned answer.
-- [ ] The plain bridge's three tiers and the per-document CSP are unchanged.
-- [ ] The rule has tests that run without a build (the existing `bridge-app.test.ts` needs `.next/BUILD_ID` and is skipped in a fresh checkout): a new test file with a stub handler behind `createOperator`, plus a unit test of the predicate.
-- [ ] `npm run typecheck` clean; `test/bridge-app.test.ts`, `test/operator.test.ts`, `test/bridge-server.test.ts` updated to the new rule.
+- [x] Operator, `GET` an existing `/_next/static/…` file: `cache-control: public, max-age=31536000, immutable`; `HEAD` the same.
+- [x] Operator, `GET /_next/static/nope.js`: 404 with `cache-control: private, no-store`.
+- [x] Operator, a handler that answers 500 for a hashed path: `cache-control: private, no-store`.
+- [x] Operator: `/`, `/manifest.webmanifest`, `/sw.js`, `/shell.json`, `/nope`, `/machines/abc`: `private, no-store`, as today.
+- [x] A handler that writes `cache-control` four ways behind the operator still cannot loosen a pinned answer.
+- [x] The plain bridge's three tiers and the per-document CSP are unchanged.
+- [x] The rule has tests that run without a build (the existing `bridge-app.test.ts` needs `.next/BUILD_ID` and is skipped in a fresh checkout): a new test file with a stub handler behind `createOperator`, plus a unit test of the predicate.
+- [x] `npm run typecheck` clean; `test/bridge-app.test.ts`, `test/operator.test.ts`, `test/bridge-server.test.ts` updated to the new rule.
 
 ## Comments
 
@@ -43,3 +43,5 @@ through, since `/shell.json` stays `no-store`.
   script `public, max-age=31536000, immutable`, and the reload took 3 files, 6,407 B; the document stayed
   `private, no-store`. On the public site the before number is about 560 KB after Cloudflare. Not seen: the owner's
   own operator and the real tunnel (the lead may not use the owner's password).
+
+- 2026-12-22 02:50 ICT — done: worker commit `d0e9f65b` on `bw-01-cache`, merged into `bandwidth-smoothness` (`528f59c8`) with the lead's `73846975` (the plain bridge keeps its hashed tier for any `/_next/static/` path), then into `main` in the merge `ed2d2bce`. Commands and results: `test/access-cache.test.ts` 7/7; the bridge, operator and CSP-hash tests 33/33 on a server build (the operator's hashed asset immutable, a document `private, no-store`, the CSP per document); in a browser through a test operator a reload took 6,407 B where 0.23.0 took 3,057,107 B.

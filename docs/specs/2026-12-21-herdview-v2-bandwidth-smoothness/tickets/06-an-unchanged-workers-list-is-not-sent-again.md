@@ -1,6 +1,6 @@
 # 06 — An unchanged workers list is not sent again
 
-**Status:** claimed
+**Status:** done
 **Wave:** 1
 **Blocked by:** —
 **Blocks:** —
@@ -21,12 +21,12 @@ The client keeps its list and its revision; an unchanged answer changes nothing 
 
 ## Acceptance (done when)
 
-- [ ] Adapter: the same list read twice → the second first-page answer is the unchanged one; one worker changed → full pages, each carrying the new `revision`.
-- [ ] Adapter: no `known` → exactly today's behaviour.
-- [ ] Protocol: `known` is 16–64 hex characters or a `SubagentParamError`; other unknown parameters are still ignored; `readSubagentList` accepts `unchanged` and `revision`.
-- [ ] Poller: `readWholeList` sends the `known` of the previous read, returns the unchanged verdict, and the store then keeps its list and does not notify its screens; after a changed list the next read carries the new revision.
-- [ ] The unchanged answer's size is stated in the answer (expected under 200 B raw, against 295.6 KB).
-- [ ] `test/subagents-adapter.test.ts`, `test/subagents-protocol.test.ts`, `test/subagent-poller.test.ts` green; `npm run typecheck` clean.
+- [x] Adapter: the same list read twice → the second first-page answer is the unchanged one; one worker changed → full pages, each carrying the new `revision`.
+- [x] Adapter: no `known` → exactly today's behaviour.
+- [x] Protocol: `known` is 16–64 hex characters or a `SubagentParamError`; other unknown parameters are still ignored; `readSubagentList` accepts `unchanged` and `revision`.
+- [x] Poller: `readWholeList` sends the `known` of the previous read, returns the unchanged verdict, and the store then keeps its list and does not notify its screens; after a changed list the next read carries the new revision.
+- [x] The unchanged answer's size is stated in the answer (expected under 200 B raw, against 295.6 KB).
+- [x] `test/subagents-adapter.test.ts`, `test/subagents-protocol.test.ts`, `test/subagent-poller.test.ts` green; `npm run typecheck` clean.
 
 ## Comments
 
@@ -43,3 +43,5 @@ The client keeps its list and its revision; an unchanged answer changes nothing 
   four polls, 5 s apart, carried `known` and got `unchanged: true` in 134 B, 292 to 489 ms. A wrong `known` gets the
   full list; a malformed one is `invalid_params`. The old no-cursor call is refused `frame_too_large` at this size, as
   before pagination. The adapter still calls the plugin on every poll: what is saved is the wire, not the host's work.
+
+- 2026-12-22 02:50 ICT — done: worker commit `64226162` on `bw-06-list`, merged (`e58a2076`), then into `main` in the merge `ed2d2bce`. Commands and results: subagents-adapter 25, subagents-protocol 38, subagent-poller 13 = 76/76; typecheck 0; browser gate `agents-poll` passes. On the live app the unchanged answer is 134 B on the wire (45 B raw) against 313,835 B raw for the list.

@@ -58,18 +58,18 @@ What a reconnect costs on the public path was not measured: no browser was run o
 
 Each is independent of the others (wave 1). Titles are what is true when the ticket is done.
 
-- `01-a-hashed-asset-may-outlive-the-session.md` — built on `bw-01-cache` (`d0e9f65b`, accepted; on `bandwidth-smoothness`): operator: hashed assets cacheable, all else `no-store`, errors never.
-- `02-the-packaged-app-answers-compressed-when-asked.md` — built on `bw-02-compress` (`6e1ec467`, accepted; on `bandwidth-smoothness`): brotli/gzip on demand in `static-app.ts`.
-- `03-a-dropped-connection-is-announced-only-when-it-stays-dropped.md` — built on `bw-03-announce` (`35d0d049`, accepted; on `bandwidth-smoothness`): the OS note waits 5 s.
+- `01-a-hashed-asset-may-outlive-the-session.md` — built on `bw-01-cache` (`d0e9f65b`, merged in `ed2d2bce`): operator: hashed assets cacheable, all else `no-store`, errors never.
+- `02-the-packaged-app-answers-compressed-when-asked.md` — built on `bw-02-compress` (`6e1ec467`, merged in `ed2d2bce`): brotli/gzip on demand in `static-app.ts`.
+- `03-a-dropped-connection-is-announced-only-when-it-stays-dropped.md` — built on `bw-03-announce` (`35d0d049`, merged in `ed2d2bce`): the OS note waits 5 s.
 - `04-the-bridge-keeps-its-deflate-context-between-frames.md` — **wontfix**, measured: built both ways, ratio 1.00 on a
   190 KB reply; the reason is deflate's 32 KB window.
 - `05-a-dead-path-is-noticed-in-seconds-and-the-first-retry-comes-at-once.md` — built on `bw-05-liveness` (`1e8e9fc0`,
-  accepted; on `bandwidth-smoothness`, with the Gate transport's `drop` and `extensions` added by the lead): client
+  merged in `ed2d2bce`, with the Gate transport's `drop` and `extensions` added by the lead): client
   liveness, the retry schedule, and the negotiated extension in Diagnostics.
-- `06-an-unchanged-workers-list-is-not-sent-again.md` — built on `bw-06-list` (`64226162`, accepted; on
-  `bandwidth-smoothness`): `agents.list` with a `known` revision.
-- `07-the-first-load-carries-only-the-css-the-app-uses.md` — built on `bw-07-css` (`ea9fed0b`, accepted; on
-  `bandwidth-smoothness`): measured, then Tailwind's sources restricted; the check stays as a script and a test.
+- `06-an-unchanged-workers-list-is-not-sent-again.md` — built on `bw-06-list` (`64226162`,
+  merged in `ed2d2bce`): `agents.list` with a `known` revision.
+- `07-the-first-load-carries-only-the-css-the-app-uses.md` — built on `bw-07-css` (`ea9fed0b`,
+  merged in `ed2d2bce`): measured, then Tailwind's sources restricted; the check stays as a script and a test.
 
 The evaluation the owner chose from had a different ticket 05 ("keep the inventory and subscriptions across a
 reconnect") and ticket 06 ("read a visible pane on events, poll every 15 s"). Reading the code showed the first is
@@ -88,8 +88,8 @@ and merges that branch into `main` with `--no-ff` on the owner's word — after 
 
 ## What the integration branch measures (2026-12-22) [Đ]
 
-`bandwidth-smoothness` holds all six accepted branches and one commit of the lead's; nothing is merged into `main` yet.
-"Before" is the deployed 0.23.0 package, "after" is this branch's clean build, both on this machine.
+The six accepted branches and two commits of the lead's were merged into `main` as `ed2d2bce` on the owner's word
+(2026-12-22). "Before" is the deployed 0.23.0 package, "after" is that branch's clean build, both on this machine.
 
 | | Before | After | How |
 |---|---|---|---|

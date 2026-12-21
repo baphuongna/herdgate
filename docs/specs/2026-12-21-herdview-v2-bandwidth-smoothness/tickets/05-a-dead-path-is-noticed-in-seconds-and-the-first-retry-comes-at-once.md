@@ -1,6 +1,6 @@
 # 05 — A dead path is noticed in seconds, and the first retry comes at once
 
-**Status:** claimed
+**Status:** done
 **Wave:** 1
 **Blocked by:** —
 **Blocks:** —
@@ -25,13 +25,13 @@ data and every terminal re-attaches on the new hello; nothing there is changed.
 
 ## Acceptance (done when)
 
-- [ ] `transport.ts`: the delays are the schedule above (a table the test reads); the existing first-retry test is updated.
-- [ ] Session, with an injected opener: no traffic for 10 s → one `ping` sent; answered → no reconnect. Two pings unanswered 5 s apart → the transport is told to drop (once), with the reason; the status is `reconnecting`.
-- [ ] Traffic within 10 s → no ping. The watch stops while offline and restarts on the next hello.
-- [ ] Each backend's probe method is a read for that backend under the protocol (`classify` says `read`), and so is not refused behind the operator: a test says so.
-- [ ] A transport without `drop` (the test openers) is handled: nothing thrown.
-- [ ] `Transport.extensions` is read from the socket after the handshake; the diagnostics report has one line for it (`permessage-deflate` / `none` / `unknown`), covered in `test/diagnostics-report.test.ts`.
-- [ ] `test/bridge-transport.test.ts`, `test/session.test.ts`, `test/diagnostics-report.test.ts` green; `npm run typecheck` clean.
+- [x] `transport.ts`: the delays are the schedule above (a table the test reads); the existing first-retry test is updated.
+- [x] Session, with an injected opener: no traffic for 10 s → one `ping` sent; answered → no reconnect. Two pings unanswered 5 s apart → the transport is told to drop (once), with the reason; the status is `reconnecting`.
+- [x] Traffic within 10 s → no ping. The watch stops while offline and restarts on the next hello.
+- [x] Each backend's probe method is a read for that backend under the protocol (`classify` says `read`), and so is not refused behind the operator: a test says so.
+- [x] A transport without `drop` (the test openers) is handled: nothing thrown.
+- [x] `Transport.extensions` is read from the socket after the handshake; the diagnostics report has one line for it (`permessage-deflate` / `none` / `unknown`), covered in `test/diagnostics-report.test.ts`.
+- [x] `test/bridge-transport.test.ts`, `test/session.test.ts`, `test/diagnostics-report.test.ts` green; `npm run typecheck` clean.
 
 ## Comments
 
@@ -51,3 +51,5 @@ data and every terminal re-attaches on the new hello; nothing there is changed.
   frozen with SIGSTOP 8.0 s after the page said "Connected"; the page said "Reconnecting" 30.2 s after the freeze
   (10 s idle + 5 s deadline, twice); SIGCONT, and "Connected" again 0.8 s later, no reload. The first-retry table is
   covered by the unit tests only; no live close was timed.
+
+- 2026-12-22 02:50 ICT — done: worker commit `1e8e9fc0` on `bw-05-liveness` after the amendment (probe `ping` on `tui`, `server.status` on `hc`), merged (`9335e5ef`) with the lead's `af8c3383` (the Gate transport's `drop`, `extensions`, one retry table), then into `main` in the merge `ed2d2bce`. Commands and results: bridge-transport 8, session 34, diagnostics-report 8, health-gate-hello 4, session-expiry 6 = 60/60; cloud-fake 9/9; typecheck 0. In a browser against a frozen bridge the page said "Reconnecting" 30.2 s after the freeze and "Connected" 0.8 s after it thawed.
