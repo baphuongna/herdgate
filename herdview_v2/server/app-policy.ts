@@ -23,6 +23,8 @@ export const CACHE_OTHER = "public, max-age=3600";
 
 const MACHINE_PATH = /^\/machines\/[^/]+$/;
 const DOCUMENT_TYPES = /^(?:text\/html|text\/x-component)/i;
+const HASHED_PREFIX = "/_next/static/";
+const FILE_EXTENSION = /\.[a-z0-9]+$/i;
 
 /** The hash-file key of the prerendered document a path is answered with. */
 export function documentRoute(pathname: string, hashes: CspHashes): string {
@@ -40,8 +42,16 @@ export function cspForPath(pathname: string, hashes: CspHashes): string {
   return cspFor(isDocument ? hashes[documentRoute(pathname, hashes)] ?? [] : []);
 }
 
-/** v1's tiers, decided from the content type an answer is about to carry. */
+/** A public build file under `/_next/static/` whose name ends in an extension (and carries a content hash). */
+export function isHashedAsset(pathname: string): boolean {
+  return pathname.startsWith(HASHED_PREFIX) && FILE_EXTENSION.test(pathname);
+}
+
+/**
+ * v1's tiers, decided from the content type an answer is about to carry. The operator's exception does not change
+ * them: here every path under `/_next/static/` is hashed, and only the access layer asks the stricter `isHashedAsset`.
+ */
 export function cacheTier(pathname: string, contentType: string | undefined): string {
   if (contentType !== undefined && DOCUMENT_TYPES.test(contentType)) return CACHE_DOCUMENT;
-  return pathname.startsWith("/_next/static/") ? CACHE_HASHED : CACHE_OTHER;
+  return pathname.startsWith(HASHED_PREFIX) ? CACHE_HASHED : CACHE_OTHER;
 }

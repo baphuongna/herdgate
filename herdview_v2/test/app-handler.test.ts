@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { CACHE_DOCUMENT, CACHE_HASHED, CACHE_OTHER, cacheTier, cspForPath, documentRoute } from "../server/app-handler.ts";
+import { isHashedAsset } from "../server/app-policy.ts";
 import { scriptHash } from "../server/csp.ts";
 
 const hashes = {
@@ -49,4 +50,20 @@ test("v1's three tiers: documents no-cache, hashed assets immutable, the rest 36
   assert.equal(cacheTier("/manifest.webmanifest", "application/manifest+json"), CACHE_OTHER);
   assert.equal(cacheTier("/icon-192.png", undefined), CACHE_OTHER);
   assert.equal(CACHE_HASHED, "public, max-age=31536000, immutable");
+});
+
+test("isHashedAsset: only a build file under /_next/static/ with a file extension", () => {
+  assert.equal(isHashedAsset("/_next/static/chunks/a.js"), true);
+  assert.equal(isHashedAsset("/_next/static/chunks/a.CSS"), true);
+  assert.equal(isHashedAsset("/_next/static/media/font.woff2"), true);
+  assert.equal(isHashedAsset("/_next/static/"), false);
+  assert.equal(isHashedAsset("/_next/static/chunks/a"), false);
+  assert.equal(isHashedAsset("/_next/static/chunks/"), false);
+  assert.equal(isHashedAsset("/_next/static"), false);
+  assert.equal(isHashedAsset("/_next/staticish/a.js"), false);
+  assert.equal(isHashedAsset("/manifest.webmanifest"), false);
+  assert.equal(isHashedAsset("/lang-boot.js"), false);
+  assert.equal(isHashedAsset("/"), false);
+  // The plain bridge's tier rule is the one it had before the operator's exception: any `/_next/static/` path is hashed.
+  assert.equal(cacheTier("/_next/static/chunks/a", "application/javascript"), CACHE_HASHED);
 });

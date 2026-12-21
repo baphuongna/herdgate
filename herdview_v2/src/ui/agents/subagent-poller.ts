@@ -30,18 +30,25 @@ export const messageOf = (error: unknown): string => (error instanceof Error ? e
 export const LIST_MAX_PAGES = 256;
 
 /**
- * Read the whole list, page by page: the first ask carries an empty cursor, every next one the `next` of the page
- * before. A page that fails fails the read — a screen is never shown half a list; the next read starts over.
+ * Read the whole list, page by page: the first ask carries an empty cursor and, when known, the revision held,
+ * every next one the `next` of the page before. A page that fails fails the read — a screen is never shown half a
+ * list; the next read starts over. Ticket 06: an unchanged answer returns its verdict instead of a list.
  */
-export async function readWholeList(rpc: (params: { cursor: string }) => Promise<unknown>): Promise<SubagentList> {
+export async function readWholeList(
+  rpc: (params: { cursor: string; known?: string }) => Promise<unknown>,
+  known?: string,
+): Promise<SubagentList> {
   const workers: SubagentList["workers"] = [];
   let online = true;
   let cursor = "";
+  let revision: string | undefined;
   for (let page = 0; page < LIST_MAX_PAGES; page++) {
-    const list = readSubagentList(await rpc({ cursor }));
+    const list = readSubagentList(await rpc({ cursor, ...(cursor === "" && known !== undefined ? { known } : {}) }));
+    if (list.unchanged === true) return { online: list.online, workers: [], unchanged: true };
+    if (cursor === "") revision = list.revision;
     online = online && list.online;
     workers.push(...list.workers);
-    if (list.next === undefined) return { online, workers };
+    if (list.next === undefined) return { online, workers, ...(revision !== undefined ? { revision } : {}) };
     cursor = list.next;
   }
   throw new Error("the workers list did not end");
@@ -74,7 +81,7 @@ const watchPage = (listener: () => void): (() => void) => {
 };
 
 export function createSubagentListStore(
-  read: () => Promise<SubagentList>,
+  read: (known?: string) => Promise<SubagentList>,
   timers: SubagentTimers = systemTimers,
   visible: () => boolean = pageVisible,
   watch: (listener: () => void) => () => void = watchPage,
@@ -86,6 +93,8 @@ export function createSubagentListStore(
   let failures = 0;
   let timer: unknown = null;
   let unwatch: (() => void) | null = null;
+  /** The revision of the last list shown; sent as `known` so an equal list answers a few bytes. */
+  let known: string | undefined;
 
   const publish = (next: SubagentsLoad): void => {
     load = next;
@@ -106,11 +115,16 @@ export function createSubagentListStore(
     if (inFlight) return inFlight;
     inFlight = (async () => {
       try {
-        const list = await read();
+        const list = await read(known);
         failures = 0;
-        publish({ phase: "ready", list });
+        // An unchanged answer leaves both the list and the screens alone; the revision we hold is still right.
+        if (list.unchanged !== true) {
+          known = list.revision;
+          publish({ phase: "ready", list });
+        }
       } catch (error) {
         failures += 1;
+        known = undefined;
         publish(UNAVAILABLE.has(codeOf(error) ?? "") ? { phase: "unavailable" } : { phase: "error", message: messageOf(error) });
       } finally {
         inFlight = null;
@@ -148,7 +162,7 @@ export function createSubagentListStore(
 const stores = new WeakMap<object, SubagentListStore>();
 
 /** The one list store of a host session; the first caller says how a read is made. */
-export function listStoreOf(session: object, read: () => Promise<SubagentList>): SubagentListStore {
+export function listStoreOf(session: object, read: (known?: string) => Promise<SubagentList>): SubagentListStore {
   let store = stores.get(session);
   if (!store) {
     store = createSubagentListStore(read);

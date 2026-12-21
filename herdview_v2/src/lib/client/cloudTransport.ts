@@ -1,6 +1,12 @@
 import { HELLO_TIMEOUT_MS } from "../protocol/envelope.ts";
 import { HV, type DevicePayload, type Hello } from "../protocol/hv.ts";
-import type { Transport, TransportHandlers, TransportStatus } from "./transport.ts";
+import { RETRY_DELAYS_MS, type Transport, type TransportHandlers, type TransportStatus } from "./transport.ts";
+
+/**
+ * The wait before the n-th reconnect of a Gate socket (1-based): the bridge's table (150 ms, 500 ms, 1, 2, 4, 8,
+ * 16 s), then 30 s. Ticket 05: one schedule for both paths, so a drop is followed by a retry at once.
+ */
+export const cloudRetryMs = (attempt: number): number => RETRY_DELAYS_MS[attempt - 1] ?? 30_000;
 import type { CloudDevice } from "./cloudCredentials.ts";
 import { adapterPayload, browserSocket, closeSocket, gateEndpoint, gateHello, gateRoster, receive, sendEnvelope, sequence, type Cursor, type GateHello, type SocketFactory } from "./cloudProtocol.ts";
 import { recordGateHello, rosterOf, rosterStore, type GateHostEntry } from "./gateRoster.ts";
@@ -61,7 +67,7 @@ export function cloudOpener(device: CloudDevice, options: {
       if (resetCursor) cursor = undefined;
       attempts++;
       clearTimeout(retry);
-      retry = setTimeout(connect, options.retryMs?.(attempts) ?? Math.min(30_000, 500 * 2 ** Math.min(attempts - 1, 6)));
+      retry = setTimeout(connect, options.retryMs?.(attempts) ?? cloudRetryMs(attempts));
       set("reconnecting", detail);
     };
     const request = (ws: WebSocket, payload: DevicePayload) => socket === ws && sendEnvelope(ws, { t: "frame", payload });
@@ -195,6 +201,7 @@ export function cloudOpener(device: CloudDevice, options: {
     connect();
     return {
       get status() { return status; },
+      get extensions() { return socket?.extensions ?? ""; },
       send(payload) {
         if (!ready || !socket || payload.kind === "hello.ask") return false;
         const wire = payload.kind === "rpc" ? { ...payload, id: rpcPrefix + payload.id } : payload;
@@ -207,6 +214,11 @@ export function cloudOpener(device: CloudDevice, options: {
         if (payload.kind === "attach.open") attaches.set(payload.terminal, payload.streamId);
         if (payload.kind === "attach.close" && attaches.get(payload.terminal) === payload.streamId) attaches.delete(payload.terminal);
         return true;
+      },
+      /** The session's liveness watch calls this: the socket is closed as if the Gate had closed it, and the cursor is kept. */
+      drop(reason: string) {
+        if (stopped) return;
+        reconnect(reason);
       },
       close() {
         if (stopped) return;

@@ -37,7 +37,7 @@ function clock() {
 const list = (n = 1): SubagentList => ({ online: true, workers: Array.from({ length: n }, (_, i) => ({ id: `w${i}` }) as SubagentList["workers"][number]) });
 const error = (code: string) => Object.assign(new Error(`refused: ${code}`), { code });
 
-function fixture(read: () => Promise<SubagentList>, visible = () => true) {
+function fixture(read: (known?: string) => Promise<SubagentList>, visible = () => true) {
   const time = clock();
   const shown: unknown[] = [];
   const store = createSubagentListStore(read, time.timers, visible, () => () => {});
@@ -190,4 +190,71 @@ test("through the store: the screens see the whole list once the last page is in
   mount();
   await time.settle();
   assert.equal((store.get() as { list: SubagentList }).list.workers.length, 3);
+});
+
+test("readWholeList sends known on the first page only and returns the unchanged verdict", async () => {
+  const revision = "0123456789abcdef0123";
+  const asked: Array<{ cursor: string; known?: string }> = [];
+  const rpc = async (params: { cursor: string; known?: string }): Promise<unknown> => {
+    asked.push(params);
+    if (params.known === revision) return { online: true, workers: [], unchanged: true };
+    if (params.cursor === "") return { online: true, workers: [{ id: "ab12", role: "advisor" }], next: "aaaaaaaa:1", revision };
+    return { online: true, workers: [{ id: "cd34", role: "advisor" }], revision };
+  };
+  const full = await readWholeList(rpc, "0123456789abcdef9999");
+  assert.deepEqual(asked, [{ cursor: "", known: "0123456789abcdef9999" }, { cursor: "aaaaaaaa:1" }]);
+  assert.equal(full.revision, revision);
+  assert.equal(full.workers.length, 2);
+  asked.length = 0;
+  const unchanged = await readWholeList(rpc, revision);
+  assert.deepEqual(unchanged, { online: true, workers: [], unchanged: true });
+  assert.deepEqual(asked, [{ cursor: "", known: revision }]);
+});
+
+test("through the store: unchanged keeps the list and wakes no screen; a change and a failure steer known", async () => {
+  const rev1 = "11111111111111111111";
+  const rev2 = "22222222222222222222";
+  const asked: Array<{ cursor: string; known?: string }> = [];
+  let revision = rev1;
+  let workers = [{ id: "ab12", role: "advisor" }];
+  let fail = false;
+  const rpc = async (params: { cursor: string; known?: string }): Promise<unknown> => {
+    asked.push(params);
+    if (fail) { fail = false; throw error("frame_too_large"); }
+    if (params.known === revision) return { online: true, workers: [], unchanged: true };
+    return { online: true, workers, revision };
+  };
+  const { time, shown, store, mount } = fixture((known) => readWholeList(rpc, known));
+  mount();
+  await time.settle();
+  assert.equal((store.get() as { list: SubagentList }).list.revision, rev1);
+  assert.equal(shown.length, 1);
+  assert.deepEqual(asked[0], { cursor: "" });
+
+  await time.advance(POLL_MS);
+  assert.deepEqual(asked[1], { cursor: "", known: rev1 });
+  assert.equal(shown.length, 1, "unchanged wakes no screen");
+  assert.equal((store.get() as { list: SubagentList }).list.workers[0]!.id, "ab12", "the list is kept");
+
+  revision = rev2;
+  workers = [{ id: "cd34", role: "advisor" }];
+  await time.advance(POLL_MS);
+  assert.deepEqual(asked[2], { cursor: "", known: rev1 });
+  assert.equal((store.get() as { list: SubagentList }).list.revision, rev2);
+  assert.equal((store.get() as { list: SubagentList }).list.workers[0]!.id, "cd34");
+  assert.equal(shown.length, 2);
+
+  await time.advance(POLL_MS);
+  assert.deepEqual(asked[3], { cursor: "", known: rev2 }, "the next read carries the new revision");
+  assert.equal(shown.length, 2);
+
+  fail = true;
+  await time.advance(POLL_MS);
+  assert.equal(store.get().phase, "error");
+  assert.deepEqual(asked[4], { cursor: "", known: rev2 });
+  await time.advance(10_000);
+  assert.deepEqual(asked[5], { cursor: "" }, "a failed read sends no known next time");
+  assert.equal((store.get() as { list: SubagentList }).list.revision, rev2, "the full read re-establishes the revision");
+  await time.advance(POLL_MS);
+  assert.deepEqual(asked[6], { cursor: "", known: rev2 });
 });

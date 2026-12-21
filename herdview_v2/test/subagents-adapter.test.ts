@@ -1,5 +1,6 @@
 // Đợt 5: adapter gọi đúng thao tác của plugin, luôn đóng Store, và lỗi không lộ đường dẫn máy.
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { mkdtemp, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -309,5 +310,69 @@ describe("agents.list in pages", () => {
     assert.ok(rest.workers.length > 0);
     assert.equal(plugin.calls.filter((call) => call.op === "status").length, 2, "one status() for the old client, one for the paged read");
     assert.equal(plugin.closed(), 3, "the registry is closed after every call");
+  });
+
+  const revisionOf = (list: { online: boolean; workers: unknown[] }) =>
+    createHash("sha1").update(`${JSON.stringify(list.workers)}|${list.online}`).digest("hex").slice(0, 20);
+
+  test("the same list read twice: the second first page is the unchanged answer and holds no snapshot", async () => {
+    const pager = createListPager({ pageBytes: 200 });
+    const list = fleet(5);
+    const firsts: SubagentList[] = [];
+    for (let i = 0; i < 4; i++) firsts.push(await pager.page({ cursor: "" }, readOf(list)) as SubagentList);
+    const revision = firsts[0]!.revision!;
+    assert.equal(revision, revisionOf(list));
+    assert.equal(revision.length, 20);
+    const unchanged = await pager.page({ cursor: "", known: revision }, readOf(list)) as SubagentList;
+    assert.deepEqual(unchanged, { online: true, workers: [], unchanged: true });
+    assert.equal(unchanged.next, undefined);
+    const followed = await pager.page({ cursor: firsts[0]!.next! }, readOf(fleet(1))) as SubagentList;
+    assert.ok(followed.workers.length > 0, "the unchanged answer did not take a snapshot or evict one");
+  });
+
+  test("one worker changed: the old known gets full pages, each carrying the new revision", async () => {
+    const pager = createListPager({ pageBytes: 200 });
+    const before = fleet(3);
+    const first = await pager.page({ cursor: "" }, readOf(before)) as SubagentList;
+    const old = first.revision!;
+    const changed = fleet(3);
+    changed.workers[1]!.status = "idle";
+    const expected = revisionOf(changed);
+    assert.notEqual(expected, old);
+    const pages: SubagentList[] = [];
+    let cursor = "";
+    for (;;) {
+      const page = await pager.page({ cursor, known: old }, readOf(changed)) as SubagentList;
+      pages.push(page);
+      if (page.next === undefined) break;
+      cursor = page.next;
+      assert.ok(pages.length < 10, "the pages end");
+    }
+    assert.ok(pages.length >= 2, "the changed list still comes in pages");
+    for (const page of pages) assert.equal(page.revision, expected);
+    assert.equal(pages.flatMap((page) => page.workers).length, 3);
+  });
+
+  test("without known the first page is a full page as before and carries the revision on every page", async () => {
+    const pager = createListPager({ pageBytes: 200 });
+    const list = fleet(3);
+    const first = await pager.page({ cursor: "" }, readOf(list)) as SubagentList;
+    assert.equal(first.revision, revisionOf(list));
+    assert.equal(first.unchanged, undefined);
+    assert.ok(first.workers.length > 0 && first.next !== undefined);
+    const rest = await pager.page({ cursor: first.next! }, readOf(fleet(1))) as SubagentList;
+    assert.equal(rest.revision, first.revision);
+    assert.ok(rest.workers.length > 0);
+  });
+
+  test("through the adapter: a matching known answers unchanged; an old client still gets one frame", async () => {
+    const plugin = fakePlugin({ status: async () => fleet(3000) });
+    const subagents = make(plugin);
+    const whole = await subagents.call("agents.list", {}) as SubagentList;
+    assert.equal(whole.revision, undefined, "the old client's single frame is as before");
+    const first = await subagents.call("agents.list", { cursor: "" }) as SubagentList;
+    const again = await subagents.call("agents.list", { cursor: "", known: first.revision });
+    assert.deepEqual(again, { online: true, workers: [], unchanged: true });
+    assert.equal(plugin.calls.filter((call) => call.op === "status").length, 3);
   });
 });

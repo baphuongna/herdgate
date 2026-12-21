@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { deliverable, emptyWatch, watchStep, type NotifyPrefs, type WatchInput } from "../src/lib/client/notifier.ts";
+import { DISCONNECTED_GRACE_MS, deliverable, emptyWatch, watchStep, type NotifyPrefs, type WatchInput } from "../src/lib/client/notifier.ts";
 
 const PREFS: NotifyPrefs = {
   os: true, sound: true, waiting: true, error: true, disconnected: true,
@@ -53,14 +53,85 @@ describe("watchStep", () => {
     assert.deepEqual(second.events, []);
   });
 
-  test("losing an online connection raises a disconnected event; connecting does not", () => {
-    const online = watchStep(emptyWatch(), input());
-    const dropped = watchStep(online.watch, input({ status: "reconnecting" }));
-    assert.deepEqual(dropped.events.map((event) => event.kind), ["disconnected"]);
-    const still = watchStep(dropped.watch, input({ status: "offline" }));
-    assert.deepEqual(still.events, [], "one drop, one event");
-    const fresh = watchStep(emptyWatch(), input({ status: "connecting" }));
-    assert.deepEqual(watchStep(fresh.watch, input({ status: "offline" })).events, [], "never online, never dropped");
+  test("a drop is announced only after the five-second grace, once", () => {
+    const t0 = 1_000_000;
+    const online = watchStep(emptyWatch(), input(), t0 - 1000);
+    const dropped = watchStep(online.watch, input({ status: "reconnecting" }), t0);
+    assert.deepEqual(dropped.events, []);
+    assert.equal(dropped.retryIn, DISCONNECTED_GRACE_MS);
+    const early = watchStep(dropped.watch, input({ status: "reconnecting" }), t0 + 4999);
+    assert.deepEqual(early.events, []);
+    assert.equal(early.retryIn, 1);
+    const due = watchStep(early.watch, input({ status: "reconnecting" }), t0 + 5000);
+    assert.deepEqual(due.events.map((event) => event.kind), ["disconnected"]);
+    assert.equal(due.retryIn, undefined);
+    const later = watchStep(due.watch, input({ status: "reconnecting" }), t0 + 9000);
+    assert.deepEqual(later.events, [], "one drop, one event");
+    assert.equal(later.retryIn, undefined);
+  });
+
+  test("retryIn counts down while down and clears once back online", () => {
+    const t0 = 1_000_000;
+    const online = watchStep(emptyWatch(), input(), t0 - 1000);
+    const dropped = watchStep(online.watch, input({ status: "reconnecting" }), t0);
+    assert.equal(dropped.retryIn, 5000);
+    const mid = watchStep(dropped.watch, input({ status: "reconnecting" }), t0 + 3000);
+    assert.deepEqual(mid.events, []);
+    assert.equal(mid.retryIn, 2000);
+    const back = watchStep(mid.watch, input({ status: "online" }), t0 + 4000);
+    assert.deepEqual(back.events, []);
+    assert.equal(back.retryIn, undefined);
+  });
+
+  test("online before the grace emits nothing; the next drop is timed afresh", () => {
+    const t0 = 1_000_000;
+    const t1 = 2_000_000;
+    const online = watchStep(emptyWatch(), input(), t0 - 1000);
+    const dropped = watchStep(online.watch, input({ status: "reconnecting" }), t0);
+    const back = watchStep(dropped.watch, input({ status: "online" }), t0 + 3000);
+    assert.deepEqual(back.events, []);
+    assert.equal(back.retryIn, undefined);
+    const again = watchStep(back.watch, input({ status: "reconnecting" }), t1);
+    assert.deepEqual(again.events, []);
+    assert.equal(again.retryIn, 5000);
+    const early = watchStep(again.watch, input({ status: "reconnecting" }), t1 + 4999);
+    assert.deepEqual(early.events, []);
+    assert.equal(early.retryIn, 1);
+    const due = watchStep(early.watch, input({ status: "reconnecting" }), t1 + 5000);
+    assert.deepEqual(due.events.map((event) => event.kind), ["disconnected"]);
+    assert.equal(due.retryIn, undefined);
+    const later = watchStep(due.watch, input({ status: "reconnecting" }), t1 + 9000);
+    assert.deepEqual(later.events, [], "one event for this drop");
+  });
+
+  test("reconnecting to offline inside the grace keeps the first downSince", () => {
+    const t0 = 1_000_000;
+    const online = watchStep(emptyWatch(), input(), t0 - 1000);
+    const dropped = watchStep(online.watch, input({ status: "reconnecting" }), t0);
+    const offline = watchStep(dropped.watch, input({ status: "offline" }), t0 + 2000);
+    assert.deepEqual(offline.events, []);
+    assert.equal(offline.retryIn, 3000);
+    const early = watchStep(offline.watch, input({ status: "offline" }), t0 + 4999);
+    assert.deepEqual(early.events, []);
+    const due = watchStep(early.watch, input({ status: "offline" }), t0 + 5000);
+    assert.deepEqual(due.events.map((event) => event.kind), ["disconnected"]);
+    const later = watchStep(due.watch, input({ status: "reconnecting" }), t0 + 9000);
+    assert.deepEqual(later.events, [], "the drop is still one event");
+  });
+
+  test("a host that never was online does not raise a disconnected event", () => {
+    const fresh = watchStep(emptyWatch(), input({ status: "connecting" }), 1_000);
+    const offline = watchStep(fresh.watch, input({ status: "offline" }), 2_000);
+    assert.deepEqual(offline.events, [], "never online, never dropped");
+    assert.equal(offline.retryIn, undefined);
+    assert.deepEqual(watchStep(offline.watch, input({ status: "offline" }), 10_000).events, []);
+  });
+
+  test("the first snapshot only learns, even when it is offline", () => {
+    const first = watchStep(emptyWatch(), input({ status: "offline" }), 1_000);
+    assert.deepEqual(first.events, []);
+    assert.equal(first.retryIn, undefined);
+    assert.deepEqual(watchStep(first.watch, input({ status: "offline" }), 10_000).events, []);
   });
 });
 
@@ -83,5 +154,10 @@ describe("deliverable", () => {
 
   test("nothing is delivered when neither the OS nor the chime is on", () => {
     assert.deepEqual(deliverable([waiting], { ...PREFS, os: false, sound: false }, noon), []);
+  });
+
+  test("a disconnected event still obeys its switch and quiet hours", () => {
+    assert.deepEqual(deliverable([dropped], { ...PREFS, disconnected: false }, noon), []);
+    assert.deepEqual(deliverable([dropped], { ...PREFS, quiet: true }, night), []);
   });
 });

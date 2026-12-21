@@ -13,7 +13,7 @@
  *   → plugin tự kiểm Pi rảnh, không focus… rồi đóng pane → { ok: true }.
  */
 import { execFile } from "node:child_process";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { isAbsolute, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
@@ -132,26 +132,33 @@ export const LIST_KEEP_MS = 30_000;
 /** Bao nhiêu ảnh cùng lúc: hai màn hình đọc cùng lúc không cướp phần còn lại của nhau. */
 const LIST_SNAPSHOTS = 4;
 
-interface ListSnapshot { id: string; at: number; online: boolean; workers: SubagentList["workers"] }
+interface ListSnapshot { id: string; at: number; online: boolean; workers: SubagentList["workers"]; revision: string }
+
+/** Ticket 06: bản sửa đổi của một lần đọc — 20 hex đầu của sha1 trên workers đã tuần tự hoá và cờ online. */
+const revisionOf = (list: SubagentList): string =>
+  createHash("sha1").update(`${JSON.stringify(list.workers)}|${list.online}`).digest("hex").slice(0, 20);
 
 /**
  * Chia `agents.list` thành trang. Đo trên live 2026-12-19: 311 worker, 302.186 byte, bị từ chối `frame_too_large`
  * từ 16/12. Trang đầu của một lần đọc gọi `read` một lần và giữ ảnh; các trang sau cắt từ ảnh đó, nên không trộn hai
- * câu trả lời và không hỏi plugin lần hai.
+ * câu trả lời và không hỏi plugin lần hai. Ticket 06: nếu `known` khớp bản sửa đổi vừa đọc thì trả lời ngắn gọn
+ * `unchanged` và không giữ ảnh nào.
  */
 export function createListPager({ now = Date.now, pageBytes = LIST_PAGE_BYTES }: { now?: () => number; pageBytes?: number } = {}) {
   const snapshots = new Map<string, ListSnapshot>();
   const expired = (): AdapterError => new AdapterError("cursor_expired", "The rest of that list is gone; ask for the list again");
   return {
     /** Một trang. `cursor` rỗng mở một ảnh mới; con trỏ khác tiếp tục ảnh mà nó gọi tên. */
-    async page({ cursor }: { cursor: string }, read: () => Promise<SubagentList>): Promise<SubagentList> {
+    async page({ cursor, known }: { cursor: string; known?: string }, read: () => Promise<SubagentList>): Promise<SubagentList> {
       let snapshot: ListSnapshot;
       let from = 0;
       if (cursor === "") {
         const list = await read();
+        const revision = revisionOf(list);
+        if (known !== undefined && known === revision) return { online: list.online, workers: [], unchanged: true };
         for (const [id, kept] of snapshots) if (now() - kept.at > LIST_KEEP_MS) snapshots.delete(id);
         if (snapshots.size >= LIST_SNAPSHOTS) snapshots.delete(snapshots.keys().next().value!);
-        snapshot = { id: randomUUID().replace(/-/g, ""), at: now(), online: list.online, workers: list.workers };
+        snapshot = { id: randomUUID().replace(/-/g, ""), at: now(), online: list.online, workers: list.workers, revision };
         snapshots.set(snapshot.id, snapshot);
       } else {
         const cut = cursor.lastIndexOf(":");
@@ -165,12 +172,12 @@ export function createListPager({ now = Date.now, pageBytes = LIST_PAGE_BYTES }:
       for (let at = from; at < snapshot.workers.length; at++) {
         const size = Buffer.byteLength(JSON.stringify(snapshot.workers[at])) + 1;
         // A worker bigger than a page travels alone (the bridge then says it is too large); a page is never empty.
-        if (workers.length > 0 && bytes + size > pageBytes) return { online: snapshot.online, workers, next: `${snapshot.id}:${at}` };
+        if (workers.length > 0 && bytes + size > pageBytes) return { online: snapshot.online, workers, next: `${snapshot.id}:${at}`, revision: snapshot.revision };
         workers.push(snapshot.workers[at]);
         bytes += size;
       }
       snapshots.delete(snapshot.id);
-      return { online: snapshot.online, workers };
+      return { online: snapshot.online, workers, revision: snapshot.revision };
     },
   };
 }
@@ -183,7 +190,7 @@ async function dispatch(control: PluginControl, call: SubagentCall, pager: Retur
     case "agents.list": {
       const read = async (): Promise<SubagentList> => toSubagentList(await control.status());
       // Không có `cursor`: client từ trước khi chia trang — một frame như cũ (bridge từ chối nếu quá lớn). Có: theo trang.
-      return call.cursor === undefined ? read() : pager.page({ cursor: call.cursor }, read);
+      return call.cursor === undefined ? read() : pager.page({ cursor: call.cursor, ...(call.known !== undefined ? { known: call.known } : {}) }, read);
     }
     case "agents.report": return toSubagentReport(await control.report(call.id, call.requestId));
     case "agents.history": { const history = await control.history(call.id); return { events: toSubagentHistory(history), handoffs: toSubagentHandoffs(history) }; }

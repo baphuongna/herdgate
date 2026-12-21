@@ -14,7 +14,7 @@ import { SegmentedControl } from "@tavrix/components/segmented-control";
 import { useState } from "react";
 import { TESTID } from "../../../scripts/testids.ts";
 import { toast } from "@/components/kit";
-import { buildReport } from "@/lib/client/diagnostics-report";
+import { buildReport, extensionsLabel } from "@/lib/client/diagnostics-report";
 import { useHost, useSession } from "@/lib/client/hosts";
 import { clearImeLog, imeEnv, imeEnvLine, imeLine, useImeLog } from "@/lib/client/ime-log";
 import { useT } from "@/lib/i18n";
@@ -40,6 +40,7 @@ function useDiagnosticsActions(t: Translate) {
     online: state.status === "online",
     scope: state.hello?.scope ?? null,
     backends: (state.hello?.backends ?? []).filter((backend) => backend.online).map((backend) => backend.backend),
+    extensions: state.extensions,
     expiresAt: null,
     panes: state.terminals.length,
     events: state.events.map((event) => ({ at: event.at, backend: event.backend, type: event.type })),
@@ -93,6 +94,7 @@ function KeyboardFeed() {
 
 export function DiagnosticsDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const { t } = useT();
+  const state = useSession();
   const [tab, setTab] = useState<Tab>("events");
   const { copy, clear } = useDiagnosticsActions(t);
 
@@ -111,6 +113,7 @@ export function DiagnosticsDialog({ open, onOpenChange }: { open: boolean; onOpe
         </>
       }
     >
+      <p className="mb-2 font-mono text-xs text-(--aui-muted)">{t("diagnostics.extensions")}: {extensionsLabel(state.extensions)}</p>
       <SegmentedControl
         kind="tabs"
         variant="underline"

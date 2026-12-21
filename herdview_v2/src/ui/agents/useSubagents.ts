@@ -9,6 +9,7 @@
  *
  * Spec 2026-12-19-herdview-v2-performance 01: trước đây mỗi màn tự poll mỗi 5 s và không lùi bước khi lỗi — với câu
  * trả lời `frame_too_large` đó là 4 lần hỏi mỗi 10 s, mỗi lần bridge đứng 1,4 s.
+ * Ticket 06: lần đọc sau mang bản sửa đổi (`known`) của danh sách vừa hiện, để danh sách không đổi trả lời vài byte.
  */
 import { useCallback, useEffect, useState } from "react";
 import { useHost } from "@/lib/client/hosts";
@@ -25,7 +26,7 @@ export interface SubagentsApi {
 
 export function useSubagents(online: boolean): SubagentsApi {
   const session = useHost();
-  const store = listStoreOf(session, () => readWholeList((params) => session.rpc("tui", "agents.list", params)));
+  const store = listStoreOf(session, (known) => readWholeList((params) => session.rpc("tui", "agents.list", params), known));
   // A screen shows the list only while it is online: it takes what the others already have when it comes, and keeps
   // its last state when it goes (as the per-screen poll did).
   const [load, setLoad] = useState<SubagentsLoad>({ phase: "loading" });

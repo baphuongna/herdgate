@@ -74,6 +74,17 @@ describe("parseSubagentCall", () => {
     assert.throws(() => parseSubagentCall("agents.restore", { id: "3f2a91c1" }), SubagentParamError);
     assert.throws(() => parseSubagentCall("agents.gc", {}), SubagentParamError);
   });
+
+  test("agents.list takes an optional known revision and still ignores unknown params", () => {
+    const known = "0123456789abcdef0123";
+    assert.deepEqual(parseSubagentCall("agents.list", { cursor: "", known }), { method: "agents.list", cursor: "", known });
+    assert.deepEqual(parseSubagentCall("agents.list", { cursor: "", known, extra: "ignored" }), { method: "agents.list", cursor: "", known });
+    assert.deepEqual(parseSubagentCall("agents.list", { cursor: "", extra: "ignored" }), { method: "agents.list", cursor: "" });
+    for (const len of [16, 64]) assert.equal((parseSubagentCall("agents.list", { cursor: "", known: "a".repeat(len) }) as { known?: string }).known, "a".repeat(len));
+    for (const bad of ["", "abc", "a".repeat(15), "a".repeat(65), "A".repeat(20), "0123456789abcdef012g", 7, null, {}]) {
+      assert.throws(() => parseSubagentCall("agents.list", { cursor: "", known: bad }), SubagentParamError, JSON.stringify(bad));
+    }
+  });
 });
 
 describe("whitelisted records", () => {
@@ -470,5 +481,15 @@ describe("agents.list pages — the reader", () => {
     assert.equal(readSubagentList({ online: true, workers: [] }).next, undefined);
     assert.throws(() => readSubagentList({ online: true, workers: [], next: 7 }), /cursor/);
     assert.throws(() => readSubagentList({ online: true, workers: [], next: "not a cursor" }), /cursor/);
+  });
+
+  test("readSubagentList accepts an unchanged answer and a revision", () => {
+    const revision = "0123456789abcdef0123";
+    assert.deepEqual(readSubagentList({ online: true, workers: [], unchanged: true }), { online: true, workers: [], unchanged: true });
+    assert.deepEqual(readSubagentList({ online: false, unchanged: true }), { online: false, workers: [], unchanged: true });
+    assert.deepEqual(readSubagentList({ online: true, workers: [], revision }), { online: true, workers: [], revision });
+    assert.deepEqual(readSubagentList({ online: true, workers: [], next: "abcd1234ab12cd34ef56000000000000:150", revision }), { online: true, workers: [], next: "abcd1234ab12cd34ef56000000000000:150", revision });
+    assert.throws(() => readSubagentList({ online: true, workers: [], revision: "not a revision" }), /revision/);
+    assert.throws(() => readSubagentList({ online: true, workers: [], unchanged: true, next: "abcd1234ab12cd34ef56000000000000:150" }), /unchanged|no cursor/);
   });
 });
