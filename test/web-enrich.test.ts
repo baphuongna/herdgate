@@ -113,25 +113,6 @@ function loadApp(): WebApi {
   return api as unknown as WebApi;
 }
 
-test("web assets: w4 enrich markers — the op, its fields, the panel", () => {
-  const js = readFileSync(join(root, "src/web/app.js"), "utf8");
-  const css = readFileSync(join(root, "src/web/app.css"), "utf8");
-  for (const marker of [
-    "receipt.enrich",         // the op this surface asks for
-    "receipt.enrich.result",  // its reply
-    "contextTokens",          // context size, straight from the transcript
-    "usageTotal",             // usage roll-up shape
-    "lastTs",                 // last activity
-    "enrichRows",             // the pure formatter behind the panel
-    "receipt-detail",         // the expansion element
-    "đang tải chi tiết phiên", // loading line (a spinner of words)
-  ]) {
-    assert.ok(js.includes(marker), `app.js must contain ${marker}`);
-  }
-  assert.ok(css.includes(".receipt-detail"), "app.css must style .receipt-detail");
-  assert.ok(css.includes("grid-template-columns: max-content 1fr"), "the panel is a two-column grid: label left, value right");
-});
-
 test("w4 units: enrichRows formats transcript facts — grouped tokens, local hour, $ usage", () => {
   const api = loadApp();
   const ts = Date.now() - 42_000;

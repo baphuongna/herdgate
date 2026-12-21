@@ -20,7 +20,7 @@ test('Herdgate installs and refreshes its Pi skills without npm cache, settings 
     return result;
   };
   try {
-    for (const dir of ['bin', 'plugin', 'windows', sourceSkills]) cpSync(join(repo, dir), join(src, dir), { recursive: true });
+    for (const dir of ['bin', 'plugin', 'windows', 'src/host', sourceSkills]) cpSync(join(repo, dir), join(src, dir), { recursive: true });
     mkdirSync(settingsDir);
     const settings = join(settingsDir, 'settings.json');
     writeFileSync(settings, '{"quietStartup":true}\n');

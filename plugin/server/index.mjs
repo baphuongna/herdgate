@@ -13,6 +13,7 @@ import { join, dirname } from "node:path";
 import { hostname, homedir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { dirs, readConfig, writeConfig, readState, writeState, herdrSnapshot, summarize, herdrPanes, herdrRead, runHerdr as run, pkgVersion, nextPublishDelay, withTimeout, herdrChildEnv } from "./common.mjs";
+import { PUBLISHER_OPS } from "./ops.mjs";
 import { gitRead, diffRepoDir } from "./git-safe.mjs";
 import { createSshBridge } from "./ssh.mjs";
 import { agentBinaryEnabled, binaryFrameHeader, decodeAgentBinary, encodeAgentBinary, sshDataBytes } from "./agent-binary.mjs";
@@ -1610,7 +1611,8 @@ const attachmentQuotaWhy = (device, size) => {
           log(`pane: ${m.device} focus ${paneId} via \`${argv.join(" ")}\``);
           return void replyTo({ op: "pane.focused", paneId, via: argv.join(" ") });
         }
-        return void replyTo({ op: "error", code: "read-only", message: `dev.herdgate.host has no op ${String(op)}` });
+        // Unknown to this publisher: say what it does accept (ops.mjs keeps the one list).
+        return void replyTo({ op: "error", code: "read-only", message: `dev.herdgate.host has no op ${String(op)}; it accepts ${PUBLISHER_OPS.join(", ")}` });
       }
       if (m.t === "pair.request") {
         // `act` (control) is the owner's call, made ON THIS MACHINE: the settings'

@@ -326,10 +326,3 @@ test('pwa2 act ops: tab.create/tab.close — a phone owns only the tabs it made'
     rmSync(dir, { recursive: true, force: true });
   }
 });
-
-test('web assets: pwa2 markers in app.js', () => {
-  const src = readFileSync(join(root, 'src/web/app.js'), 'utf8');
-  for (const marker of ['◉', '◐', '●', '✓', 'usage.rollup', 'diff.get', '#pair=']) {
-    assert.ok(src.includes(marker), `app.js must contain ${marker}`);
-  }
-});

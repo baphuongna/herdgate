@@ -8,8 +8,8 @@ import { dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { readConfig } from '../plugin/server/common.mjs';
-import { trySyncPiSkills } from './pi-skills.mjs';
-import { trySyncAgentSkills } from './skills.mjs';
+import { trySyncPiSkills } from '../src/host/pi-skills.mjs';
+import { trySyncAgentSkills } from '../src/host/skills.mjs';
 
 const unit = 'herdgate-home-tui.service';
 const marker = '# Managed by Herdgate CLI\n';

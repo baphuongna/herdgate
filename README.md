@@ -54,9 +54,16 @@ src/web/        the PWA a device opens — served by the cloud, same origin as t
 herdview_v2/    Herdview v2: the web client that is served (Next.js inside a custom Node server,
                 adapter → core → bridge; `vendor/` holds the vendored component catalogs its
                 Catalog and kit codegen read; its own tests and `npm run verify`) — DEPLOY.md
-test/           93 files / 605 tests (585 pass; 20 need a live Herdr or herd-core): relay e2e, plugin ops over the device channel,
-                wake-event semantics, spawn lifecycle, sysmon/port fixtures, web assets
+test/           the root suite, `npm test` (node:test): relay e2e, plugin ops over the device channel, wake-event
+                semantics, spawn lifecycle, sysmon/port fixtures, web assets; a test that needs a live Herdr,
+                herd-core, tmux or a build in the tree skips itself
 ```
+**The gate runs without being asked.** `.github/workflows/ci.yml` runs it on GitHub for every push and pull
+request, and `.githooks/pre-push` runs it here before a push — `npm run check`, `npm test`, and Herdview v2's
+`typecheck` and `test` when its tree is in the push. `git config core.hooksPath .githooks` turns the hook on
+once per clone; `git push --no-verify` skips it once. Herdview v2's own gates are `npm --prefix herdview_v2 run
+typecheck` and `npm --prefix herdview_v2 test`; its browser suites are `npm --prefix herdview_v2 run verify`.
+
 
 ## Web clients
 
@@ -105,7 +112,9 @@ Herdgate ships as one versioned release set. Build it from the checkout with
 `npm ci --ignore-scripts`, `npm --prefix herdview_v2 ci --ignore-scripts` and `npm run build:release`.
 The output under `dist/<version>/`
 contains a clean **Cloud** archive (Gate, PWA, optional Mobile TCP edge), a **host** ZIP,
-the **npm** package (CLI, publisher, plugin/mod and Pi skills), and `SHA256SUMS`.
+the **npm** package (CLI, publisher, plugin/mod and Pi skills), and `SHA256SUMS`. In the npm package
+the TypeScript is compiled and nothing runs it as source: the cloud (`dist/cloud-runtime`), the
+standalone host (`dist/host-runtime`) and Herdview v2's server (`dist/view-v2`).
 See [Deploying a clean Gate](DEPLOY.md#deploying-a-clean-gate) for Docker Compose
 or systemd. No credentials, keys, or live state are copied into the Cloud archive.
 
@@ -187,6 +196,9 @@ npm start
 # or from the npm package (0.15.0+ ships the compiled cloud; `cloud serve` runs it)
 npx @bom0792/herdgate cloud serve        # same HERDGATE_* environment
 ```
+
+Every variable herdgate reads — `HERDGATE_*`, `HERDVIEW_*`, `HERDR_*` — with its default and the processes that
+read it: [docs/ENVIRONMENT.md](docs/ENVIRONMENT.md), kept equal to the code by a test.
 
 Pair a host (on the host machine, or from a test script):
 
@@ -601,8 +613,9 @@ reuse the pairing and TUI socket. See the [migration checklist](DEPLOY.md#migrat
 
 ### Linux: standalone Mobile TUI publishers
 
-On Linux, use `npm run mobile-tui` (or `node src/host/mobile-tui.ts`) as the
-user running Herdr, with
+On Linux, use `npm run mobile-tui` from a checkout (or `node src/host/mobile-tui.ts` there; from an
+npm install or a pinned release, `node dist/host-runtime/src/host/mobile-tui.js` — a release ships the
+standalone host compiled, as it ships the cloud, and no TypeScript to run) as the user running Herdr, with
 `HERDGATE_URL`, a dedicated `HERDGATE_ROOM_TOKEN`, and `HERDR_BIN_PATH` set.
 Set `HERDR_SOCKET_PATH` if needed to select the existing TUI session. Without
 `HERDGATE_MOBILE_TUI_ACT_DEVICE`, this publisher is read-only. For interactive

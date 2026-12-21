@@ -2747,7 +2747,12 @@ test("a policy never touches an unverified outcome, a bad policy is refused befo
   assert.match(broken.stderr, /agents\.json policies\.default: Policy: the retry count for rate_limit must be 1 to 10/);
 });
 
-test("an accepted, idle and unfocused workflow is retired automatically as a group after its quiet period", { skip, timeout: 18_000 }, async t => {
+// The automatic-retire tests wait for real quiet periods and real workers. Measured alone on this 4-core box
+// (2026-12-21, load 4-6): 13.0 s, 17.2 s and 14.5 s - the longest sat 0.75 s under the old 18 s, and under the
+// full suite (906 s that day) two of them were cancelled at the budget. The budget leaves room for a loaded box.
+const AUTO_RETIRE_MS = 45_000;
+
+test("an accepted, idle and unfocused workflow is retired automatically as a group after its quiet period", { skip, timeout: AUTO_RETIRE_MS }, async t => {
   const f = fixture(t);
   const parent = testParent(f, t);
   await parent.start();
@@ -2893,7 +2898,7 @@ test("handoff --from starts a fresh worker on a closed worker's work — its bri
   assert.match(refuse(["start", "handoff", "--from", old.id, "--worktree", "elsewhere", "--brief-file", next]), /worked on branch task\/carry; give that branch, or none to reuse it/);
 });
 
-test("hold keeps an open worker from auto-retire while the parent waits — until a time, until its next result, or until unhold — and never blocks the parent's own close", { skip, timeout: 18_000 }, async t => {
+test("hold keeps an open worker from auto-retire while the parent waits — until a time, until its next result, or until unhold — and never blocks the parent's own close", { skip, timeout: AUTO_RETIRE_MS }, async t => {
   const f = fixture(t);
   const parent = testParent(f, t);
   await parent.start();
@@ -2953,7 +2958,7 @@ test("hold keeps an open worker from auto-retire while the parent waits — unti
   assert.match(refused(["hold", worker.id]), /Only an open worker can be held/);
 });
 
-test("automatic retire waits for an unfocused, idle worker and never overrides --keep, a disabled setting or a newer request", { skip, timeout: 18_000 }, async t => {
+test("automatic retire waits for an unfocused, idle worker and never overrides --keep, a disabled setting or a newer request", { skip, timeout: AUTO_RETIRE_MS }, async t => {
   const f = fixture(t);
   const parent = testParent(f, t);
   await parent.start();

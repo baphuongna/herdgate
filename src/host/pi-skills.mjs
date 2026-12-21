@@ -9,7 +9,7 @@ export const piSkillFiles = [
   ...['herdr', 'herdr-advisor', 'herdr-committee', 'herdr-handoff', 'herdr-help', 'herdr-plugin', 'herdr-workflow'].map(name => `${name}/SKILL.md`),
   'herdr/herdr_pi.py', 'herdr/profiles.example.toml',
 ].sort();
-const source = fileURLToPath(new URL('../.agents/skills/', import.meta.url));
+const source = fileURLToPath(new URL('../../.agents/skills/', import.meta.url));
 const marker = '.herdgate-skills-v1';
 const stat = path => {
   try { return lstatSync(path); } catch (error) { if (error.code === 'ENOENT') return null; throw error; }

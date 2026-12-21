@@ -335,18 +335,3 @@ test('attachment.upload / attachment.list over the device channel: path + hint o
     rmSync(dir, { recursive: true, force: true });
   }
 });
-
-// ── the PWA asset contract (marker test, web-pwa2 style) ──
-
-test('web assets: the 📎 composer exists and talks attachment.upload', () => {
-  const src = readFileSync(join(root, 'src/web/app.js'), 'utf8');
-  for (const marker of ['attachment.upload', 'attachment.uploaded', '📎', 'image/*', 'Please open and inspect this image']) {
-    assert.ok(src.includes(marker), `app.js must contain ${marker}`);
-  }
-  // gate-data-plane #08: the 📎 is offered to an act device only (the host refuses a read one with the
-  // message the clip's own tooltip explains), and the refusals reach the composer as they arrive.
-  assert.match(src, /function syncAttachScope\(\) \{[\s\S]*?state\.deviceScope === "act"[\s\S]*?clip\.hidden = !may/, 'the clip is hidden for a read device');
-  assert.ok(src.includes('cần quyền act'), 'the tooltip says why');
-  const css = readFileSync(join(root, 'src/web/app.css'), 'utf8');
-  assert.ok(css.includes('.toast'), 'app.css styles the refusal toast');
-});

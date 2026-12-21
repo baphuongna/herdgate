@@ -8,20 +8,22 @@
     "node": ">=22.20.0"
   },
   "scripts": {
+    "build:cloud": "tsc -p tsconfig.cloud.json",
+    "build:host": "node scripts/build-host.mjs",
+    "version": "node scripts/sync-plugin-versions.mjs && git add plugin/herdr-plugin.toml plugin/mirror/herdr-plugin.toml plugin/agents/herdr-plugin.toml",
     "start": "node src/cloud/main.ts",
     "host": "node src/host/main.ts",
     "edge": "node src/dev/main.ts",
     "test": "node --test test/*.test.ts",
     "check": "tsc -p tsconfig.json",
     "bench:gate": "node test/tools/gate-data-bench.mjs all",
-    "build:cloud": "tsc -p tsconfig.cloud.json",
     "build:view": "node scripts/build-view.mjs",
     "build:release": "bash scripts/build-release.sh",
     "ssh-bridge": "node src/cloud/ssh-bridge.ts",
     "ssh-tcp-edge": "node src/cloud/ssh-tcp-edge.ts",
     "mobile-tui": "node src/host/mobile-tui.ts",
     "postinstall": "node scripts/patch-ssh2.mjs && node scripts/install-pi-skills.mjs",
-    "prepack": "npm run build:cloud && npm run build:view"
+    "prepack": "npm run build:cloud && npm run build:host && npm run build:view && node scripts/sync-plugin-versions.mjs"
   },
   "dependencies": {
     "qrcode-terminal": "^0.12.0",
@@ -44,7 +46,7 @@
     ".agents/skills/herdr*/SKILL.md",
     ".agents/skills/herdr/herdr_pi.py",
     ".agents/skills/herdr/profiles.example.toml",
-    "src/**/*.ts",
+    "dist/host-runtime/**/*.js",
     "src/host/*.mjs",
     "src/web/*.html",
     "src/web/*.css",
@@ -81,8 +83,6 @@
     "templates/cloud/compose.env.example",
     "templates/cloud/compose.yml",
     "templates/cloud/*.service",
-    "./tsconfig.json",
-    "./tsconfig.cloud.json",
     "windows/*.mjs",
     "dist/view-v2/**/*.js",
     "herdview_v2/out-pkg/**",
@@ -99,6 +99,11 @@
     "herdapp/packages/database-explorer/helper/*.{go,mod,sum}",
     "!herdapp/packages/*/mods/**/*.test.mjs",
     "!herdapp/**/*.d.ts",
-    "!herdapp/**/jsconfig.json"
+    "!herdapp/**/jsconfig.json",
+    "!scripts/bench-mobile-tui.mjs",
+    "!scripts/build-host.mjs",
+    "!scripts/build-view.mjs",
+    "!scripts/env-doc.mjs",
+    "!scripts/sync-plugin-versions.mjs"
   ]
 }
