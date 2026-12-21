@@ -37,6 +37,10 @@ Commit `4b00645c`.
   minutes and then printed nothing for 54 minutes, until the job's budget cancelled it; one test process was
   alive at the end. `99c15f84` gives CI's tests a default timeout of 5 minutes (`node --test
   --test-timeout=300000 test/*.test.ts`) so the run ends and names them; the next run says which.
+  The `herdview-v2` job had a second cause, found in its log: `test/cloud-gateway.test.ts` and
+  `test/fs-old-adapter.test.ts` import the root's `src/cloud/gateway.ts`, and the job installed only
+  `herdview_v2`'s dependencies — both files failed whole with `ERR_MODULE_NOT_FOUND: Cannot find package 'ws'`.
+  `13d68062` makes that job install the root's too.
 - The hook, on a real push (`65a91fbe`, 803 s): it ran and refused — 15 red, every one a test that builds its
   own git repository. Cause: I had turned it on for that one push with `git -c core.hooksPath=.githooks`, and
   a `-c` reaches every git under the suite through `GIT_CONFIG_PARAMETERS`, so those temporary repositories
