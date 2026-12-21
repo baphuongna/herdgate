@@ -1,6 +1,6 @@
 # Đánh giá hiệu năng và hiệu quả — herdr-powertools trong herdgate (`herdapp/`)
 
-- **Ngày**: 2026-12-18. **Trạng thái**: đã commit trên `main` (chưa push): `3548a987` vendor nguyên bản, `0de22e00` Pi + Oracle + xoá spotify, `00dd39e7` `herdgate mods`, rồi commit docs — spec ở `docs/specs/2026-12-18-herdr-powertools/`. ĐÁNH GIÁ xong; **đã bổ sung Pi (Agent Usage) và Oracle (Database Explorer) trong `herdapp/`** (mục 7), **đã xoá `spotify-mini`** (7.5), **đã có lệnh `herdgate mods`** (7.6; upstream `/tmp/herdr-powertools` không đổi).
+- **Ngày**: 2026-12-18. **Trạng thái**: đã commit trên `main` (chưa push): `3548a987` vendor nguyên bản, `0de22e00` Pi + Oracle + xoá spotify, `00dd39e7` `herdgate mods`, `9544decd` docs, và bản sửa stage release Windows (ticket 11) — spec ở `docs/specs/2026-12-18-herdr-powertools/`. ĐÁNH GIÁ xong; **đã bổ sung Pi (Agent Usage) và Oracle (Database Explorer) trong `herdapp/`** (mục 7), **đã xoá `spotify-mini`** (7.5), **đã có lệnh `herdgate mods`** (7.6; upstream `/tmp/herdr-powertools` không đổi).
 - **Nguồn**: `stefanoginella/herdr-powertools` @ `5b698f57a68e86d279f06847f166fff4ce347603` (2026-12-16),
   Apache-2.0 (`LICENSE`, `NOTICE` giữ nguyên trong `herdapp/`).
 - **Bản đã nhập**: toàn bộ cây upstream tại `herdapp/` (1896 tệp, 12 MB apparent / 18 MB disk,
@@ -500,3 +500,15 @@ URL upstream, `mods docs`, dòng `docs:` trong màn hình); `npx tsc -p tsconfig
 node bin/herdgate.mjs mods docs hide-names            # đường dẫn ở đây + URL upstream tại ref
 node bin/herdgate.mjs mods list | grep -c "docs:"     # 17
 ```
+
+### 7.8 Bản sửa: release CLI trên Windows thiếu `herdapp/` (theo phản hồi "check sao chạy báo lỗi nhỉ")
+
+`herdgate mods` trên bản cài Windows báo `no Herdr mods under …\releases\tui-…\herdapp`: `windows/install-cli.mjs`
+`inputs()` chỉ stage `plugin`, `windows`, `bin`, `app-mod`, `templates`, `package.json`, `src/host/view.mjs`,
+`.agents/skills`, `node_modules/ws` — **không có `herdapp/` lẫn `mods.manifest.json`**. Đã sửa `inputs()` stage
+đúng tập npm `files` ship (1675 tệp: runtime mod, layouts, keys, `docs/*.md`, `docs/agents/*.md`, nguồn Go của
+helper; không test, stub, ảnh, screenshot), có guard cho bundle làm trước bản này và guard khi `bin/mods.mjs`
+chưa có; thông báo lỗi trong `bin/mods.mjs` nói rõ cách sửa. Đo: `node windows/install-cli.mjs --root … --stage` →
+release 13 MB, `herdgate mods list --json` trong release trả 22 mod, `herdgate mods docs hide-names` in đường dẫn
+trong release; `test/windows-cli.test.ts` thêm test stage rồi chạy lệnh từ trong release (**6 / 6 pass**);
+`tsc` sạch. Release đã cài trên máy người dùng vẫn thiếu cây cho tới khi cài lại từ bản mới.

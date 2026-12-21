@@ -106,7 +106,7 @@ export function layoutSlots(tree) {
 export function discover() {
   const packagesDir = join(TREE, "packages");
   if (!existsSync(packagesDir)) {
-    throw new Error(`no Herdr mods under ${TREE}: this herdgate install ships without them. Use a checkout or the full npm package`);
+    throw new Error(`no Herdr mods under ${TREE}: this herdgate copy was staged without herdapp/ (releases from before the mods shipped). Reinstall from the npm package (npx --yes @bom0792/herdgate@latest install) or run from a checkout`);
   }
   const manifest = JSON.parse(readFileSync(MANIFEST, "utf8"));
   const layoutName = manifest.layout;

@@ -50,6 +50,35 @@ export async function inputs(root = source) {
     }
     assets.push(...files(root, viewServer).filter(name => name.endsWith(".js")), ...files(root, viewPages));
   }
+  // The Power Tools mods and their manifest, so `herdgate mods` works from an installed release.
+  // The same set the npm package ships (package.json "files"): the runtime files of each mod, the
+  // layout, the keys, the feature pages and the helper's Go sources — no tests, stubs or images.
+  if (stat(join(root, "mods.manifest.json"))?.isFile()) assets.push("mods.manifest.json");
+  if (stat(join(root, "herdapp", "packages"))?.isDirectory()) {
+    // A bundle from before `herdgate mods` has herdapp/ but no bin/mods.mjs to ask for `shipped`.
+    const { shipped } = stat(join(root, "bin", "mods.mjs"))?.isFile()
+      ? await import("../bin/mods.mjs")
+      : { shipped: (name) => !(name.endsWith(".test.mjs") || name.endsWith(".d.ts") || name === "jsconfig.json" || name.startsWith(".") || name === "node_modules" || name === "__pycache__") };
+    const base = join(root, "herdapp");
+    const add = (rel) => { if (stat(join(base, rel))?.isFile()) assets.push(`herdapp/${rel}`); };
+    const list = (rel) => stat(join(base, rel))?.isDirectory() ? readdirSync(join(base, rel)) : [];
+    for (const f of ["README.md", "LICENSE", "NOTICE", "keys.json"]) add(f);
+    for (const f of list("layouts")) if (f.endsWith(".json")) add(`layouts/${f}`);
+    for (const f of list("docs")) if (f.endsWith(".md")) add(`docs/${f}`);
+    for (const f of list("docs/agents")) if (f.endsWith(".md")) add(`docs/agents/${f}`);
+    for (const pkg of list("packages")) {
+      add(`packages/${pkg}/keys.json`);
+      if (!stat(join(base, "packages", pkg, "mods"))?.isDirectory()) continue;
+      for (const name of files(root, `herdapp/packages/${pkg}/mods`)) {
+        if (name.split("/").every(shipped)) assets.push(name);
+      }
+    }
+    if (stat(join(base, "packages/database-explorer/helper"))?.isDirectory()) {
+      for (const name of files(root, "herdapp/packages/database-explorer/helper")) {
+        if (/\.(go|mod|sum)$/.test(name)) assets.push(name);
+      }
+    }
+  }
   if (stat(join(root, ".agents", "skills"))?.isDirectory()) {
     const { piSkillFiles } = await import("../src/host/pi-skills.mjs");
     assets.push(...piSkillFiles.map(name => `.agents/skills/${name}`));
