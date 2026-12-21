@@ -143,12 +143,15 @@ export function prettyKeyChord(chord) {
   }).join(" ");
 }
 
-/** Bound shortcuts for a Quick Action (`quick-actions.run-<id>`), respecting Keybinds' macOS filter. */
-export function actionShortcuts(actionId) {
+/** The keymap as `actionShortcuts` reads it. `keys()` builds the whole keymap on every call (measured
+ *  in Herdr's engine: 238 µs), so a list of actions reads it once per draw and hands it down. */
+export const shortcutKeymap = () => keys() ?? [];
+
+/** Bound shortcuts for a Quick Action (`quick-actions.run-<id>`), respecting Keybinds' macOS filter.
+ *  `keymap`, `mac` and `showMac` are what a draw read once for all of its rows. */
+export function actionShortcuts(actionId, keymap = shortcutKeymap(), mac = window()?.platform === "macos", showMac = shared("keybinds.showMac") === true) {
   const target = `quick-actions.run-${actionId}`;
-  const mac = window()?.platform === "macos";
-  const showMac = shared("keybinds.showMac") === true;
-  return (keys() ?? [])
+  return keymap
     .filter((k) => k.action === target)
     .map((k) => String(k.keys ?? "").trim())
     .filter((c) => {

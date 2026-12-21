@@ -4,7 +4,7 @@
 // real registry, with no pane and no agent.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
@@ -22,7 +22,7 @@ import { deliveryText as deliveryTextC, nextDelivery as nextDeliveryC, send as s
 import { codeMerge as codeMergeC } from "../plugin/agents/server/team-git.mjs";
 import { boardLine, boardOf, boardText, BOARD_VERSION, withGit } from "../plugin/agents/server/team-board.mjs";
 import { heldFor, pendingMainOf, reattachLead, sweepMembers, sweepPendingMain } from "../plugin/agents/server/team-watch.mjs";
-import { getMember as getMemberC, getMessage as getMessageC, leaseEvent, requestApproval, takeLock } from "../plugin/agents/server/tables.mjs";
+import { charterOfTeam as charterOfTeamC, getMember as getMemberC, getMessage as getMessageC, leaseEvent, requestApproval, setCharterState, takeLock } from "../plugin/agents/server/tables.mjs";
 import { actorOf as actorOfC } from "../plugin/agents/server/team.mjs";
 
 const ID = ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"];
@@ -445,6 +445,91 @@ test("gc: a retired Peer's branch goes once contained in int or a live snapshot,
   const leadSnaps = live.items.filter(i => i.member === w.lead && i.ref);
   assert.deepEqual(leadSnaps.map(i => i.ref), [`refs/herdgate/snap/${w.lead}/1`, `refs/herdgate/snap/${w.lead}/2`]);
   assert.ok(await commitOf(w.main, `refs/herdgate/snap/${w.lead}/4`));
+});
+
+test("gc: files of the gone go after gc.files_days — a retired member by its retired_at, a closed worker by its last write — while what is live, recent or on no record stays; a closed workstream's branches go once wholly in main, else the commits they still hold are named", async t => {
+  const w = await world(t);
+  const DAY = 86_400_000, old = Date.now() - 40 * DAY, recent = Date.now() - 10 * DAY;
+  const stale = w.peer("t-1"), fresh = w.peer("t-2");
+  for (const p of [stale, fresh]) ok(w.main, "worktree", "remove", "--force", p.path);
+  retireMember(w.db, stale.member, old); retireMember(w.db, fresh.member, recent);
+  w.db.prepare("INSERT INTO workers (id, body) VALUES (?, ?), (?, ?)").run("worker-old", JSON.stringify({ id: "worker-old", status: "closed" }), "worker-live", JSON.stringify({ id: "worker-live", status: "idle" }));
+  for (const part of ["reports", "packs", "pi"]) for (const id of [stale.member, fresh.member, "worker-old", "worker-live", "no-record"]) {
+    mkdirSync(join(w.state, part, id), { recursive: true }); writeFileSync(join(w.state, part, id, "f"), "x");
+  }
+  for (const part of ["reports", "packs", "pi"]) utimesSync(join(w.state, part, "worker-old"), old / 1000, old / 1000);
+  // A closed workstream: its work branch holds a commit main lacks; its int is wholly in main.
+  ok(w.main, "worktree", "add", "-q", "-b", "team/auth/work", join(w.dir, "w"), "team/auth/int");
+  writeFileSync(join(w.dir, "w", "src", "auth", "w.txt"), "w\n"); ok(join(w.dir, "w"), "add", "-A"); ok(join(w.dir, "w"), "commit", "-qm", "w");
+  ok(w.main, "worktree", "remove", "--force", join(w.dir, "w"));
+  setCharterState(w.db, charterOfTeamC(w.db, "auth")!.id, "closed");
+  const preview = await teamGc(w.db, w.state, { dryRun: true });
+  const file = (items: any[], part: string, id: string) => items.find(i => i.path === join(w.state, part, id));
+  const byBranch = (items: any[], branch: string) => items.find(i => i.branch === branch);
+  for (const part of ["reports", "packs", "pi"]) {
+    assert.deepEqual([file(preview.items, part, stale.member)?.action, file(preview.items, part, "worker-old")?.action, file(preview.items, part, stale.member)?.why],
+      ["would delete", "would delete", "gone over 30 days ago"]);
+    for (const id of [fresh.member, "worker-live", "no-record"]) assert.equal(file(preview.items, part, id), undefined, `${part}/${id} stays`);
+    assert.ok(existsSync(join(w.state, part, stale.member)), "a dry run deletes nothing");
+  }
+  assert.equal(byBranch(preview.items, "team/auth/work").action, "keep");
+  assert.match(byBranch(preview.items, "team/auth/work").why, /^closed workstream, 1 commit\(s\) not in main — merge them, or delete team\/auth\/work by hand$/);
+  assert.equal(byBranch(preview.items, "team/auth/int").action, "would delete");
+  assert.ok(await commitOf(w.main, "refs/heads/team/auth/int"));
+  const done = await teamGc(w.db, w.state, { dryRun: false });
+  for (const part of ["reports", "packs", "pi"]) {
+    for (const id of [stale.member, "worker-old"]) { assert.equal(existsSync(join(w.state, part, id)), false, `${part}/${id} goes`); assert.equal(file(done.items, part, id)?.action, "deleted"); }
+    for (const id of [fresh.member, "worker-live", "no-record"]) assert.ok(existsSync(join(w.state, part, id)), `${part}/${id} stays`);
+  }
+  assert.equal(byBranch(done.items, "team/auth/int").action, "deleted");
+  assert.equal(await commitOf(w.main, "refs/heads/team/auth/int"), null);
+  assert.ok(await commitOf(w.main, "refs/heads/team/auth/work"), "work with commits main lacks stays");
+});
+
+test("a workstream's charter closes once its Lead was closed by the owner with no Peer and no open task left, and the same charter reopens; a crash, an auto-retire, an orphaned Peer or a waiting task keeps it", async t => {
+  const w = await world(t);
+  const worker = (id: string, status: string, extra = {}) => w.db.prepare("INSERT OR REPLACE INTO workers (id, body) VALUES (?, ?)").run(id, JSON.stringify({ id, status, log: status === "closed" ? [{ at: Date.now(), kind: "close" }] : [], ...extra }));
+  const state = () => w.db.prepare("SELECT state FROM charters WHERE team = 'auth' ORDER BY rowid DESC LIMIT 1").get()!.state;
+  const sweep = (live: string[] = []) => sweepMembers(w.db, { live: id => live.includes(id) });
+  // A crash (no close) or an auto-retire is no verdict: the Lead may be relaunched with its charter.
+  worker(w.lead, "gone"); assert.deepEqual(sweep().charters, []); assert.equal(state(), "active");
+  w.db.prepare("UPDATE team_members SET state = 'active' WHERE member = ?").run(w.lead);
+  worker(w.lead, "closed", { request: { retirement: { phase: "closed", by: "auto", reason: "retired", at: 1 } } }); sweep(); assert.equal(state(), "active");
+  // Closed by the owner, with a live Peer: the Peer is orphaned first, and while it is, the charter stays.
+  w.db.prepare("UPDATE team_members SET state = 'active' WHERE member = ?").run(w.lead);
+  worker(w.lead, "closed");
+  const p = w.peer("t-1");
+  assert.deepEqual(sweep([p.member]).charters, []); assert.equal(getMemberC(w.db, p.member)?.state, "orphaned"); assert.equal(state(), "active");
+  // A task held for the Lead keeps it too; nothing left closes it, once.
+  retireMember(w.db, p.member);
+  putTask(w.db, { lead: w.lead, task: "t-9", member: null, state: "waiting", scope: ["src/auth/**"], contracts: [], test: "unit", after: [], branch: "team/auth/t/t-9" });
+  assert.deepEqual(sweep().charters, []); assert.equal(state(), "active");
+  assert.deepEqual(sweep().charters, []); assert.equal(state(), "active", "the Peer's own task is still open");
+  w.db.prepare("UPDATE team_tasks SET state = 'accepted'").run();
+  assert.deepEqual(sweep().charters, ["auth"]); assert.equal(state(), "closed");
+  assert.equal(charterOfTeamC(w.db, "auth"), undefined, "no running charter for the team any more");
+  assert.deepEqual(sweep().charters, [], "once");
+  // The same charter again is reopened, not duplicated, and refuses nothing of its own scope.
+  const again = createCharter(w.db, { team: "auth", text: CHARTER(), config: loadTeams(w.db, w.state).config, by: OWNER });
+  assert.equal(again.created, true); assert.equal(again.reopened, true); assert.equal(state(), "active");
+  assert.equal(w.db.prepare("SELECT COUNT(*) AS n FROM charters WHERE team = 'auth'").get()!.n, 1);
+  // The old Lead's remains do not close the new run, by sweep or by gc.
+  assert.deepEqual(sweep().charters, []);
+  assert.equal((await teamGc(w.db, w.state, { dryRun: false })).items.find(i => i.team === "auth" && i.charter), undefined);
+  assert.equal(state(), "active");
+});
+
+test("gc closes the charter of a workstream its Lead was closed out of — on its own, with no traffic — and names it first in a dry run", async t => {
+  const w = await world(t);
+  w.db.prepare("INSERT INTO workers (id, body) VALUES (?, ?)").run(w.lead, JSON.stringify({ id: w.lead, status: "closed", log: [{ at: Date.now(), kind: "close" }] }));
+  w.db.prepare("UPDATE team_members SET state = 'gone', state_at = ? WHERE member = ?").run(Date.now(), w.lead);
+  const state = () => w.db.prepare("SELECT state FROM charters WHERE team = 'auth'").get()!.state;
+  const charters = (items: any[]) => items.filter(i => i.charter).map(i => [i.team, i.charter, i.action]);
+  assert.deepEqual(charters((await teamGc(w.db, w.state, { dryRun: true })).items).map(i => [i[0], i[2]]), [["auth", "would close"]]);
+  assert.equal(state(), "active", "a dry run closes nothing");
+  const done = await teamGc(w.db, w.state, { dryRun: false });
+  assert.deepEqual(charters(done.items).map(i => i[2]), ["closed"]); assert.equal(state(), "closed");
+  assert.deepEqual(charters((await teamGc(w.db, w.state, { dryRun: false })).items), [], "once");
 });
 
 test("what passed the gate is what merges: a branch that moved since goes back through the gate, and the Peer is told to deliver again", async t => {

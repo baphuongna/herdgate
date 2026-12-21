@@ -1,7 +1,7 @@
 // Explicit opt-in only. Never link a checkout, npm cache, or a publisher's
 // mutable `current` symlink as the durable Herdr installation.
 import { createHash } from "node:crypto";
-import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, normalize, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -215,7 +215,31 @@ export async function installCommand(command, args, env) {
     if (changedPi) writeLoader(loader, source);
     // The shim is written after the plugin is in place, and names this CLI's entry.
     const shim = args.includes("--shim") ? writeShim(shimDir, env.HERDGATE_ENTRY ?? resolve(process.argv[1] ?? "")) : null;
+    // "Older releases remain in place" (above) was without end: 22/12/2026 found 26 of them, 25 MB, one in use.
+    // The one just replaced and anything staged in the last day stay for panes that have not reloaded; older go.
+    const pruned = pruneBundles(root, [path, current?.plugin_root]);
     return { pluginId: ID, installed: true, enabled, version: plugin.version, path, changed: !unchanged || changedPi || Boolean(shim?.changed),
-      ...(shim ? { shim: shim.file } : {}), ...(source ? { piInbox: loader, ...(changedPi ? { piReloadRequired: true } : {}) } : {}) };
+      ...(shim ? { shim: shim.file } : {}), ...(source ? { piInbox: loader, ...(changedPi ? { piReloadRequired: true } : {}) } : {}),
+      ...(pruned.length ? { pruned } : {}) };
   } finally { rmdirSync(lock); }
+}
+
+const DAY_MS = 86_400_000;
+
+/**
+ * Bundle directories under `root` other than `keep`, staged more than `graceMs` ago. Returns the names removed.
+ * `list`, `stat` and `remove` are injectable for the tests.
+ */
+export function pruneBundles(root, keep, { now = Date.now(), graceMs = DAY_MS, list = p => readdirSync(p), stat = p => statSync(p), remove = p => rmSync(p, { recursive: true, force: true }) } = {}) {
+  const kept = new Set(keep.filter(Boolean).map(pathKey));
+  const pruned = [];
+  let names; try { names = list(root); } catch { return pruned; }
+  for (const name of names) {
+    if (!releaseName.test(name) || kept.has(pathKey(join(root, name)))) continue;
+    let staged; try { staged = stat(join(root, name)).mtimeMs; } catch { continue; }
+    if (now - staged < graceMs) continue;
+    remove(join(root, name));
+    pruned.push(name);
+  }
+  return pruned;
 }

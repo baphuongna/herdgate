@@ -39,8 +39,12 @@ function bindSearchKeys(cx) {
 
 const DIALOG_H = 640; // the dialog's height at the most (the form's and the output's)
 const BEAT_MS = 500; // the runner looks at the focus this often
-const ALIVE_MS = 20000; // the runner says that it is on the screen this often
-const STALE_MS = 60000; // after this time without a sign, there is no runner
+// The runner says that it is on the screen this often, for the dialog's notice when the status item
+// isn't in the layout (runnerAlive). A sign is a write to shared state, which redraws every mod
+// in the window (measured: a redraw of this layout is 13–16 scripts, about 16 ms), so the sign
+// comes every 45 s and is stale after 100 s: two signs in the stale window, a third of the writes.
+const ALIVE_MS = 45000;
+const STALE_MS = 100000; // after this time without a sign, there is no runner
 
 // The mods-hub can turn this mod off (shared "herdr-mods.disabled", a list of mod names). Then the mod draws
 // nothing, closes its dialog and skips its timed work. The bars hide its blocks and buttons.

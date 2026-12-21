@@ -657,17 +657,29 @@ export function windowsStats(perf, nvidia, once) {
 /**
  * What a row shows, rounded as drawn: two reads with the same key look the same, so the
  * collector publishes (and every mod redraws) only when this changes.
+ *
+ * The four percentages are counted in steps of two points (PCT_STEP): a busy machine's CPU moves
+ * a point or two on most reads, each publish redraws every mod in the window, and a point is
+ * nothing a person sees on a load bar. A figure that moved by one point is shown at the next
+ * publish (HEARTBEAT_MS at the latest).
+ *
+ * `more`: whether the card's figures count. They change on most reads (a core's bar, a clock in
+ * 10 MHz, moreKey), so they count only while that machine's card is open (the collector asks
+ * which one is, main.js; a card that opens is read again at once).
  */
-export function shownKey(s) {
+export const PCT_STEP = 2;
+export function shownKey(s, more = true) {
   if (!s) return "";
   const r = (v) => (v == null ? "" : Math.round(v));
+  const p = (v) => (v == null ? "" : Math.floor(v / PCT_STEP));
   // The card draws a failed read's message too (not while names are hidden).
-  return [s.os, r(s.cpu), r(s.gpu), r(s.ram), r(s.disk), r(s.temp), s.tempFrom, r(s.watts), s.wattsFrom, r(s.cpuW), r(s.gpuW), s.error ?? "", moreKey(s.more)].join("|");
+  return [s.os, p(s.cpu), p(s.gpu), p(s.ram), p(s.disk), r(s.temp), s.tempFrom, r(s.watts), s.wattsFrom, r(s.cpuW), r(s.gpuW), s.error ?? "", more ? moreKey(s.more) : ""].join("|");
 }
 
 // The hover card's figures, as coarse as it draws them (stats-row.js): a core's bar in its 14 px,
 // a clock in 10 MHz from 1 GHz ("2.05 GHz") and in MHz below, a size in 0.1 GB, the uptime in
-// whole hours. Each change is one more write, so a busy machine's card costs about one write per read.
+// whole hours. They change on most reads, so they count in shownKey() only while the card is open:
+// a write redraws every mod, and a closed card draws none of them.
 // Every figure the card draws is here, also the ones it works out: "free" beside used and total
 // (their difference can cross a tenth when neither does), and a disk's own percentage.
 function moreKey(m) {

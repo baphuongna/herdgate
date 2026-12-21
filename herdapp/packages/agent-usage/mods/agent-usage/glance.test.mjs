@@ -412,3 +412,32 @@ test("WSL launches both limits polls with the installed collector and their own 
     [[file, "--agy-limits", "--agy-quota-network"], 35_000],
   ]);
 });
+
+test("a draw reads the layout once, however many of its questions need it", () => {
+  // layout() builds the whole tree on every call (190 µs in Herdr's engine): the rail's width and
+  // the block's height come from the one tree the draw read.
+  const tree = { id: "root", type: "column", children: [
+    { id: "sidebar", size: { px: 120 }, children: [{ id: "usage-side", size: { px: 50 } }] },
+  ] };
+  let reads = 0;
+  const chain = new Proxy(function () {}, { get: (_t, k) => (k === "then" ? undefined : () => chain) });
+  const { mod, cx } = widget({}, { layout: () => { reads++; return tree; }, theme: () => ({ foreground: "ink" }), v_flex: () => chain, h_flex: () => chain, div: () => chain, svg: () => chain });
+  const asked = [];
+  mod.rail = (t, rows, read) => { asked.push(["rail", read]); };
+  mod.side = (t, rows, width, read) => { asked.push(["side", width, read]); };
+  mod.shown = [{ agent: "pi", pct: 40, label: "Pi" }];
+  mod.render(cx);
+  assert.deepEqual(asked, [["rail", tree]], "a narrow sidebar: the rail, with the tree the draw read");
+  assert.equal(reads, 1, "layout() once");
+  tree.children[0].size.px = 268;
+  mod.rowCount = 1;
+  mod.render(cx);
+  assert.deepEqual(asked[1], ["side", 268, tree], "a wide sidebar: the side, the width from the same tree");
+  assert.equal(reads, 2, "once per draw");
+  // scrollRows asks the tree it is given, and only reads the layout itself when given none.
+  reads = 0;
+  assert.equal(mod.scrollRows(mod.shown, tree), true, "50 px is less than a row needs (62)");
+  assert.equal(reads, 0);
+  mod.scrollRows(mod.shown);
+  assert.equal(reads, 1);
+});

@@ -129,6 +129,10 @@ export interface Charter { id: string; team: string; charter: Record<string, any
 export declare function putCharter(db: Db, charter: { id: string; team: string; charter: unknown; text?: string; hash: string; by?: string | null; now?: number }): string;
 export declare function getCharter(db: Db, id: string): Charter | undefined;
 export declare function charterOfTeam(db: Db, team: string): Charter | undefined;
+export declare function closeCharterIfAbandoned(db: Db, lead: Member, now?: number): string | null;
+export declare function charterToEnd(db: Db, lead: Member): Charter | null;
+export declare function workstreamAbandoned(db: Db, team: string): boolean;
+export declare function endedByOwner(db: Db, member: string): boolean;
 export declare function chartersIn(db: Db, states?: string[]): Charter[];
 export declare function setCharterState(db: Db, id: string, state: string, options?: { note?: string | null; now?: number }): boolean;
 

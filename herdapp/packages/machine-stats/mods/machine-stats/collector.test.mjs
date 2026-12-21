@@ -34,7 +34,7 @@ register("data:text/javascript," + encodeURIComponent(hooks));
 
 const { default: MachineStats } = await import("./main.js");
 const { UNAME, SH, WIN_ONCE, WIN_EXTRA } = await import("./parse.js");
-const { currentStats, HEARTBEAT_MS, STATS_KEY } = await import("./stats-row.js");
+const { currentStats, HEARTBEAT_MS, STATS_KEY, CARD_KEY } = await import("./stats-row.js");
 
 const LINUX = "os=linux\ncpu=10\nram=20\ndisk=30\n";
 const flush = () => new Promise((r) => setImmediate(r));
@@ -187,6 +187,36 @@ test("unchanged figures are published again each minute, so they stay current", 
   }
 });
 
+test("a change only the card draws is published while its card is open, and a card that opens is read again at once", async () => {
+  const cores = (n) => ["os=linux", "cpu=10", "ram=20", "disk=30", `cores=${Array(8).fill(n).join(",")}`].join("\n");
+  let n = 1;
+  const c = await start((cmd, args) => ok(args?.[1] === UNAME ? "Linux\n" : cores(n)), []);
+  try {
+    await c.settle();
+    const published = () => c.h.shared[STATS_KEY].machines[""].more.cores, writes = c.h.writes;
+    // A core's bar moves (the card alone draws it): no publish while the card is closed.
+    n = 7;
+    c.advance(10_000); c.tick(); await c.settle();
+    assert.equal(c.h.writes, writes, "the row shows the same figures");
+    assert.deepEqual(published().map((x) => x.load ?? x), [1, 1, 1, 1, 1, 1, 1, 1], "the card's figures are those of the last publish");
+    // The card opens: said in shared state by stats-row.js (cardOpen); read again at once, and published.
+    c.h.shared[CARD_KEY] = "stats-card-local";
+    c.advance(1000); c.tick(); await c.settle();
+    assert.equal(c.h.writes, writes + 1, "the open card has the latest read");
+    n = 3;
+    c.advance(10_000); c.tick(); await c.settle();
+    assert.equal(c.h.writes, writes + 2, "open: each change of the card is published");
+    // Closed again: the card's figures no longer count.
+    c.h.shared[CARD_KEY] = null;
+    c.advance(10_000); c.tick(); await c.settle();
+    n = 9;
+    c.advance(10_000); c.tick(); await c.settle();
+    assert.equal(c.h.writes, writes + 2, "closed: a change the card alone draws is not published");
+  } finally {
+    await c.stop();
+  }
+});
+
 test("off has no timer, stops a hidden copy and rejects old results after re-enable", async () => {
   const options = { machine_stats: false }, pending = deferred();
   let first = true;
@@ -245,7 +275,7 @@ test("a Mac's disk kinds: a volume that goes takes its kind along, a new one is 
       return ok(["os=mac", "cpu=1", "ram=2", "disk=3", ...vols.map((v) => (full ? v : v.replace(/\|(SSD|HDD)\|/, "||")))].join("\n"));
     }
     return ok(LINUX);
-  }, ["mac"]);
+  }, ["mac"], { [CARD_KEY]: "stats-card-mac" });   // the card open: its figures count
   const kinds = () => Object.fromEntries(c.h.shared[STATS_KEY].machines.mac.more.disks.map((d) => [d.mount, d.kind]));
   const next = async () => { c.advance(10_000); c.tick(); await c.settle(); };
   try {
@@ -351,7 +381,7 @@ const winRow = (c) => c.h.shared[STATS_KEY]?.machines?.win;
 test("a Windows machine's row doesn't wait for the card's extras: they are asked on their own, between two reads", async () => {
   const box = windowsBox();
   box.hold("extra");
-  const c = await start(box.answer, ["win"]);
+  const c = await start(box.answer, ["win"], { [CARD_KEY]: "stats-card-win" });   // the card open: its extras count
   try {
     await turns();
     assert.deepEqual(asked(c), ["sh", "cmd", "once", "typeperf", "nvidia-smi"], "the row's own commands, and no more");
@@ -381,7 +411,7 @@ test("the card's Windows extras can fail or time out: the row stays, and they ar
     // The first one times out, as exec does: it rejects.
     extra: () => { extra += 1; return extra === 1 ? Promise.reject(new Error("timed out")) : ok(EXTRAS); },
   });
-  const c = await start(box.answer, ["win"]);
+  const c = await start(box.answer, ["win"], { [CARD_KEY]: "stats-card-win" });   // the card open: its extras count
   const second = async () => { c.advance(1000); c.tick(); await c.settle(); };
   try {
     await c.settle();
@@ -410,7 +440,7 @@ test("a part of the extras whose query failed is asked for again, and what came 
   const first = EXTRAS.replace(/label_C=.*\r\nsize_C=.*\r\ngot_volumes=1\r\n/, "");
   const second = EXTRAS.replace(/cpu_name=.*\r\ngot_cpu=1\r\n/, "");
   const box = windowsBox({ extra: () => { extra += 1; return ok(extra === 1 ? first : second); } });
-  const c = await start(box.answer, ["win"]);
+  const c = await start(box.answer, ["win"], { [CARD_KEY]: "stats-card-win" });   // the card open: its extras count
   const round = async (ms) => { c.advance(ms); c.tick(); await c.settle(); c.advance(1000); c.tick(); await c.settle(); };
   try {
     await c.settle();

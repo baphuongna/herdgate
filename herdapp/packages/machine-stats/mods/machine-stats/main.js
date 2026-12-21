@@ -27,7 +27,7 @@ import { v_flex, h_flex } from "gpui-base";
 import { machines, shared, setShared, theme, props, window, checking, layoutOptions } from "herdr";
 import { detect, read, extras, EXTRA_RETRY_MS } from "./collect.js";
 import { shownKey } from "./parse.js";
-import { statsRow, statsSide, currentStats, STATS_KEY, HEARTBEAT_MS } from "./stats-row.js";
+import { statsRow, statsSide, currentStats, STATS_KEY, CARD_KEY, HEARTBEAT_MS } from "./stats-row.js";
 import * as alias from "./alias.js";
 
 // This mod's folder, where the row's icons are (stat-*.svg).
@@ -92,6 +92,14 @@ export default class MachineStats extends View {
     return Math.max(MIN_SEC, sec) * 1000;
   }
 
+  // The key of the machine whose card is open ("" for this computer, a machine's name, or null):
+  // the card's id as stats-row.js keeps it (`stats-card-local`, `stats-card-<machine>`).
+  cardMachine() {
+    const id = shared(CARD_KEY);
+    if (!id) return null;
+    return id === "stats-card-local" ? "" : id.slice("stats-card-".length);
+  }
+
   publish() {
     const at = this.publishedAt = Date.now();
     const machines = {};
@@ -151,6 +159,22 @@ export default class MachineStats extends View {
 
     if (!window()?.active) return;
 
+    // The machine whose card is open (stats-row.js, cardOpen). A card that just opened is read
+    // again at once, whatever its next read's time, and that read is published: its figures are
+    // the collector's latest. The card that closed is keyed as a closed one from what is in hand,
+    // so the next read finds nothing new in its figures and publishes nothing.
+    const card = this.cardMachine();
+    if (card !== this.card) {
+      const was = this.card;
+      this.card = card;
+      if (card !== null) {
+        this.shown[card] = undefined;
+        const st = this.machines.get(card);
+        if (st) st.next = 0;
+      }
+      if (was != null && this.data[was] !== undefined) this.shown[was] = shownKey(this.data[was], false);
+    }
+
     for (const m of names) {
       const k = m ?? "";
       if (!this.machines.has(k)) this.machines.set(k, { info: null, busy: false, next: 0, fails: 0, epoch: 0, goodAt: -Infinity, extraBusy: false, extraNext: 0 });
@@ -186,7 +210,8 @@ export default class MachineStats extends View {
         }
         if (stale()) return;
         this.data[k] = s;
-        const key = shownKey(s);
+        // The card's figures count only while this machine's card is open (parse.js, shownKey).
+        const key = shownKey(s, k === this.card);
         if (key !== this.shown[k]) {
           this.shown[k] = key;
           this.publish();

@@ -214,10 +214,23 @@ test("windowsStats without a GPU", () => {
 
 test("shownKey changes only when a drawn number does", () => {
   const a = { os: "mac", cpu: 10.2, gpu: 3.1, ram: 80.4, disk: 94, temp: 40.2, tempFrom: "CPU", watts: 15.1, wattsFrom: "system" };
-  assert.equal(shownKey(a), shownKey({ ...a, cpu: 9.6, watts: 14.9 }));
-  assert.notEqual(shownKey(a), shownKey({ ...a, cpu: 11 }));
+  assert.equal(shownKey(a), shownKey({ ...a, cpu: 10.9, watts: 14.9 }));
+  assert.notEqual(shownKey(a), shownKey({ ...a, cpu: 12.1 }), "two points (the test below)");
+  assert.notEqual(shownKey(a), shownKey({ ...a, watts: 16 }), "a watt");
   assert.notEqual(shownKey(a), shownKey({ ...a, error: "away" }));
   assert.equal(shownKey(null), "");
+});
+
+test("a percentage counts in steps of two points: one point is not a change, two are", () => {
+  const a = { os: "linux", cpu: 40, gpu: 0, ram: 60, disk: 90 };
+  assert.equal(shownKey(a), shownKey({ ...a, cpu: 41, ram: 61 }), "a point each");
+  assert.notEqual(shownKey(a), shownKey({ ...a, cpu: 42 }));
+  assert.notEqual(shownKey(a), shownKey({ ...a, disk: 88 }));
+  assert.notEqual(shownKey(a), shownKey({ ...a, gpu: 2 }));
+  // The other figures keep their unit: a degree, a watt.
+  const b = { ...a, temp: 40, watts: 15 };
+  assert.notEqual(shownKey(b), shownKey({ ...b, temp: 41 }));
+  assert.notEqual(shownKey(b), shownKey({ ...b, watts: 16 }));
 });
 
 // The hover card's figures.

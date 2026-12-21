@@ -38,7 +38,7 @@
 // line-up, line-down, duplicate, next-same, next-change, prev-change, search-project.
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, Editor, EditorState, InputState, Input, TextareaState, Textarea, TextView, v_virtual_list, VirtualListScrollHandle, ScrollHandle, Scrollbar } from "gpui-base";
-import { props, shared, setShared, readTextFile, writeTextFile, exec, theme, settings, nextCommand, notify, keys, checking, panes, focused, layout, run, openOverlay, closeOverlay, appHome, window as app } from "herdr";
+import { props, shared, spaces, setShared, readTextFile, writeTextFile, exec, theme, settings, nextCommand, notify, keys, checking, panes, focused, layout, run, openOverlay, closeOverlay, appHome, window as app } from "herdr";
 import { needsGit as nativeWindows } from "./sh.js";
 import * as edit from "./edit.js";
 import * as diff from "./diff.js";
@@ -69,8 +69,9 @@ const SEARCH = "project-search", ASK = "project-search.toggle-ask";
 const FRESH = 10000;
 // More text than this is shown cut short, and read-only.
 const MOST = 400000;
-// How often the file shown is read again, to notice a change made elsewhere (an agent, git),
-// and how often the timer asks whether that is due: coming back to Herdr reads at the next tick.
+// How often the file shown is looked at again (read when its stamp changed: look()), to notice
+// a change made elsewhere (an agent, git), and how often the timer asks whether that is due:
+// coming back to Herdr looks at the next tick.
 const LOOK_EVERY = 5000, LOOK_TICK = 1000;
 // How long after the last key the unsaved text is put in localStorage.
 const STASH_AFTER = 800;
@@ -170,10 +171,30 @@ const indentOf = d => edit.indent(d.text, d.name);
 
 // A key as Herdr's own labels write it ("cmd-shift-z": "⇧⌘Z" on a Mac, "Super ⇧ Z" elsewhere).
 const keyLabel = chord => formatShortcut(chord, app()?.platform === "macos");
+// This mod's single-key bindings by action ("file-editor.save": "cmd-s"), the first bound to an
+// action as `keys()` lists them. `keys()` builds the whole keymap on every call (measured in
+// Herdr's engine: 238 µs), and a draw asks for the key of every button, every tab and the find
+// bar, so the keymap is read once per draw: `endDraw()` counts the draws, and the map is built
+// again when the draw is another one.
+let boundKeys = null, boundDraw = -1, draws = 0;
+// Called at the start of every draw.
+const endDraw = () => { draws++; };
+function hints() {
+  if (boundDraw !== draws) {
+    const byAction = new Map();
+    for (const k of keys() ?? []) {
+      if (!k.action?.startsWith(`${MOD}.`) || !k.keys || k.keys.includes(" ")) continue;
+      if (!byAction.has(k.action)) byAction.set(k.action, k.keys);
+    }
+    boundKeys = byAction;
+    boundDraw = draws;
+  }
+  return boundKeys;
+}
 // What a control says when pointed at: what it does, and the key bound to it.
 function hint(text, command) {
-  const bound = keys().find(k => k.action === `${MOD}.${command}` && !k.keys.includes(" "));
-  return bound ? `${text} (${keyLabel(bound.keys)})` : text;
+  const chord = hints().get(`${MOD}.${command}`);
+  return chord ? `${text} (${keyLabel(chord)})` : text;
 }
 
 export default class FileEditor extends View {
@@ -226,6 +247,9 @@ export default class FileEditor extends View {
   // `app` is Herdr's `window()`, null in a check.
   poll(cx) {
     if (app()?.active === false) { this.away = true; return; }
+    // Only the tab Herdr shows is looked at: a copy in another tab looks when that tab is shown
+    // (`show()`), so an editor nobody sees starts no child process and reads no file.
+    if (!this.tabShown()) return;
     const now = Date.now();
     if (!this.away && now - (this.lookedAt ?? 0) < LOOK_EVERY) return;
     this.away = false; this.lookedAt = now;
@@ -233,6 +257,13 @@ export default class FileEditor extends View {
       const d = this.doc(side);
       if (d && !d.on) { this.look(d, cx); this.head(d, cx); }
     }
+  }
+
+  // Whether Herdr shows this copy's tab now: its space and its tab are the shown ones. A copy
+  // without a tab (a menu) is taken as shown.
+  tabShown() {
+    if (!this.tab) return true;
+    return spaces().some(s => s.active && s.tabs.some(t => t.id === this.tab && t.active));
   }
 
   // The pane is going (or the app): what was typed is kept for the next time.
@@ -554,12 +585,23 @@ export default class FileEditor extends View {
     d.looking = true;
     cx.spawn(async cx => {
       try {
+        // The stamp this look took (the measure above): the file is read only when its stamp is
+        // not the one of the text last read here (d.read), so an open file that nobody writes
+        // costs one small stat a look, not a read of its whole text. It is read without a stamp
+        // too: none was ever taken here (a file just loaded), or it could not be taken.
+        const info = await this.measure(d, cx);
+        if (!this.docs.includes(d) || d.path !== path || d.saving || d.csvEdit) return;
+        if (info?.key && d.read?.path === path && d.read.key === info.key && d.base !== null) return;
         const text = await readTextFile(path, { on: d.on });
         if (!this.docs.includes(d) || d.path !== path || d.saving || d.csvEdit) return;
         if (text === null) {
+          d.read = null;
           if (d.base !== null && !d.readonly) { d.base = null; d.dirty = true; d.temporary = false; d.notice = "gone"; this.store(); cx.notify(); }
           return;
         }
+        // The text read is the file as it was at this stamp (a write between the two makes the
+        // next look read once more).
+        d.read = info?.key ? { path, key: info.key } : null;
         if (text === d.base || text.includes("\0") || text.length > MOST) return;
         if (d.dirty && d.text !== text) { d.notice = "changed"; d.disk = text; }
         else {
@@ -573,25 +615,33 @@ export default class FileEditor extends View {
     });
   }
 
+  // The file's stamp (previews.stamp: size, device, inode, times), kept in d.info and drawn when
+  // it changes. Resolves with it (null: no such file), and everything that asks while one is
+  // running waits for that one: a look's read waits for the measure the same look took.
   measure(d, cx) {
     const { path, on } = d;
-    if (d.measuring === path) return;
+    if (d.measuring === path) return d.measured;
     d.measuring = path;
+    let done;
+    const measured = d.measured = new Promise((resolve) => { done = resolve; });
     cx.spawn(async cx => {
       try {
         const info = await previews.stamp(path, on);
-        if (!this.docs.includes(d) || d.path !== path || (d.info?.key === info?.key && !d.infoError)) return;
+        if (!this.docs.includes(d) || d.path !== path || (d.info?.key === info?.key && !d.infoError)) return done(info);
         d.info = info; d.infoError = false;
         cx.notify();
+        done(info);
       } catch {
         if (this.docs.includes(d) && d.path === path && !d.info && !d.infoError) {
           d.infoError = true;
           cx.notify();
         }
+        done(null);
       } finally {
         if (d.measuring === path) d.measuring = null;
       }
     });
+    return measured;
   }
 
   refreshMarkdown(d, cx, mode) {
@@ -2553,6 +2603,7 @@ export default class FileEditor extends View {
   }
 
   render(cx) {
+    endDraw();
     if (this.menu) return this.renderTabMenu();
     fieldKeys.watch(MOD, cx);
     this.requests(cx);

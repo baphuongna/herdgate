@@ -57,7 +57,9 @@ function find(node, id) {
   return null;
 }
 // The sidebar's rail goes by its width, as in spaces-sidebar.
-const sidebarWidth = () => find(layout(), "sidebar")?.size?.px ?? Infinity;
+// `tree` is the shown layout as the draw read it (layout() builds the whole tree on every call:
+// 190 µs in Herdr's engine, measured), so a draw reads it once and asks both questions of it.
+const sidebarWidth = (tree = layout()) => find(tree, "sidebar")?.size?.px ?? Infinity;
 
 function snapshotCodex(s) {
   const w = s?.weeks?.codex;
@@ -473,10 +475,10 @@ export default class Glance {
       this.rowCount = rows.length;
       cx.spawn(async (cx) => { await cx.sleep(0); if (usageOn()) this.fitBlock(this.rowCount); });
     }
-    const t = theme(), width = sidebarWidth();
+    const tree = layout(), t = theme(), width = sidebarWidth(tree);
     return width < 160
-      ? v_flex().size_full().items_center().pb(2).child(this.rail(t, rows)).child(this.refreshButton(t))
-      : this.side(t, rows, width);
+      ? v_flex().size_full().items_center().pb(2).child(this.rail(t, rows, tree)).child(this.refreshButton(t))
+      : this.side(t, rows, width, tree);
   }
 
   open() { run("mod.open", { name: "agent-usage" }); }
@@ -507,11 +509,11 @@ export default class Glance {
     return `${x.label}${x.weekly ? " week" : x.month ? " month" : ""} · ${reading}${x.rate ? ` · last hour ${x.rate}` : ""}${source}${age}`;
   }
 
-  scrollRows(rows) {
-    return rows.length > MAX_ROWS || (find(layout(), SIDE_ID)?.size?.px ?? Infinity) < heightFor(rows.length);
+  scrollRows(rows, tree = layout()) {
+    return rows.length > MAX_ROWS || (find(tree, SIDE_ID)?.size?.px ?? Infinity) < heightFor(rows.length);
   }
 
-  side(t, rows, width) {
+  side(t, rows, width, tree = layout()) {
     const el = v_flex().id("usage-side").size_full().px(16).justify_center().gap(4).cursor_pointer()
       .hover((st) => st.bg(t.hover)).on_click(() => this.open());
     if (!rows.length) return el.child(h_flex().items_center()
@@ -541,11 +543,11 @@ export default class Glance {
       // and the bars start a clear gap after it.
       const longest = Math.max(...rows.map((x) => x.label.length));
       const nameW = Math.min(Math.round((width - 32) * 0.45), Math.max(width < 210 ? 62 : 74, 17 + Math.ceil(longest * 11.5 * 0.56)));
-      const list = this.scrollRows(rows) ? v_flex().id("usage-scroll").flex_1().min_h(0).gap(5).overflow_y_scroll() : el;
+      const list = this.scrollRows(rows, tree) ? v_flex().id("usage-scroll").flex_1().min_h(0).gap(5).overflow_y_scroll() : el;
       for (const x of rows) {
         const row = preview(h_flex().h(13).flex_none().gap(width < 210 ? 6 : 10).items_center(), x);
         row.child(h_flex().w(nameW).flex_none().gap(5).items_center()
-          .child(agentIcon(x.agent, 12))
+          .child(agentIcon(x.agent, 12, t.foreground))
           .child(div().min_w(0).truncate().text_size(11.5).text_color(x.old ? t.dim : t.muted).child(x.label)))
           .when(Boolean(x.reset), (d) => d.child(div().flex_1().min_w(0).truncate().text_size(11.5).text_color(t.dim).child(x.words)))
           .when(!x.reset, (d) => d.child(div().flex_1().min_w(0).child(this.track(t, x, 4, 8)))
@@ -560,7 +562,7 @@ export default class Glance {
     if (x) {
       const color = x.old ? t.dim : x.level === "ok" ? t.muted : levelColor(x.level, t);
       footer.tooltip(x.agent ? this.tip(x) : rows.map((r) => this.tip(r)).join("\n"));
-      if (x.agent) footer.child(agentIcon(x.agent, 12));
+      if (x.agent) footer.child(agentIcon(x.agent, 12, t.foreground));
       footer.child(div().flex_1().min_w(0).truncate().text_color(color).child(x.words));
       if (x.rate && width >= 250) footer.child(div().flex_none().font_family(mono).text_size(11).text_color(t.muted).child(x.rate));
     } else {
@@ -572,16 +574,16 @@ export default class Glance {
     return el.child(footer.child(this.refreshButton(t)));
   }
 
-  rail(t, rows) {
+  rail(t, rows, tree = layout()) {
     const el = v_flex().id("usage-rail").flex_1().min_h(0).w_full().items_center().gap(2).cursor_pointer()
       .hover((st) => st.bg(t.hover)).on_click(() => this.open());
-    if (this.scrollRows(rows)) el.overflow_y_scroll();
+    if (this.scrollRows(rows, tree)) el.overflow_y_scroll();
     else el.justify_center();
     if (!rows.length) return el.tooltip(this.allHidden ? "Limits hidden" : "No reading yet").child(div().text_size(11.5).text_color(t.dim).child("—"));
     for (const x of rows) {
       el.child(v_flex().id(`usage-rail-${x.agent}`).flex_none().items_center().tooltip(this.tip(x))
         .child(h_flex().gap(2).items_center().h(14)
-          .child(agentIcon(x.agent, 10))
+          .child(agentIcon(x.agent, 10, t.foreground))
           .child(div().font_family(MONO()).text_size(10.5).font_semibold().text_color(x.old ? t.dim : levelColor(x.level, t)).child(x.reset ? "—" : `${x.pct}%`)))
         .when(!x.reset, (d) => d.child(div().w(28).child(this.track(t, x, 2, 0)))));
     }

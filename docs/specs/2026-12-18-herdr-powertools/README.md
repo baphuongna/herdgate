@@ -45,9 +45,10 @@ Decisions here are **Q**-numbered.
 6. [06 — docs per the repo's conventions](tickets/06-docs.md) — **done**
 7. [07 — Pi scan cost: cache or off by default](tickets/07-pi-scan-cost.md) — `needs-triage` (owner decides)
 8. [08 — run the Oracle statements for real](tickets/08-oracle-real.md) — `ready-for-agent`
-9. [09 — verify on Herdr 0.1.21](tickets/09-herdr-0-1-21.md) — `needs-info`
+9. [09 — verify on Herdr 0.1.21](tickets/09-herdr-0-1-21.md) — **done** (2026-12-21: 21 of 21 load)
 10. [10 — `machine-stats` under a comma locale](tickets/10-machine-stats-locale.md) — `ready-for-agent`
 11. [11 — commit and release](tickets/11-commit-release.md) — committed; the release is `needs-triage`
+12. [12 — the layout's steady cost, measured live](tickets/12-mods-performance.md) — **done** (2026-12-21: each mod reads less per draw, fewer redraws)
 
 Committed 2026-12-18 on `main`, not pushed: `3548a987` (the tree as upstream has it), `0de22e00` (Pi, Oracle, no
 `spotify-mini`), `00dd39e7` (`herdgate mods`), then the docs commit. The release is still open (ticket 11).

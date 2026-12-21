@@ -365,6 +365,17 @@ function failureMessage(message, hidden) {
 // Copies of this mod share a module. Only live views are registered here.
 // A layout without a sidebar can still open limits and reach Settings.
 let sidebar, compact;
+// The preferences as one draw reads them: quotaPrefs() is eight shared() reads and a sort, and the
+// rulers, the charts' columns and the verdicts ask some thirty times per draw (measured). A draw
+// runs inside withinFrame(), which reads them once; outside it every ask reads for itself. The JSON
+// of those preferences is made once per draw as well (reading()'s memo key).
+let frame = null, frameJson = null;
+const prefsNow = () => frame ?? quotaPrefs(shared);
+const prefsJson = (prefs) => (frame === prefs ? (frameJson ??= JSON.stringify(prefs)) : JSON.stringify(prefs));
+function withinFrame(prefs, run) {
+  frame = prefs; frameJson = null;
+  try { return run(); } finally { frame = frameJson = null; }
+}
 const usageOn = () => (shared("powertools.features") ?? layoutOptions()).agent_usage !== false;
 
 export default class Usage extends View {
@@ -692,7 +703,7 @@ export default class Usage extends View {
   }
 
   followCodex(cx) {
-    const prefs = quotaPrefs(shared);
+    const prefs = prefsNow();
     if (!this.snap || this.codexPending || this.codexSig === JSON.stringify(prefs.codexSources)) return;
     this.codexPending = true;
     cx.spawn(async task => {
@@ -1033,8 +1044,8 @@ export default class Usage extends View {
   // The verdict, the rulers and the default focus, at the snapshot's own moment: the chart is of
   // that moment too, so all say the same until the next collection.
   reading() {
-    const prefs = quotaPrefs(shared);
-    const key = `${this.version}|${JSON.stringify(prefs)}`;
+    const prefs = prefsNow();
+    const key = `${this.version}|${prefsJson(prefs)}`;
     const wallTime = Date.now();
     if (this.memo?.key === key && wallTime < this.memo.expires) return this.memo;
     const s = this.snap;
@@ -1158,7 +1169,7 @@ export default class Usage extends View {
         .child(div().child(`${working} ${working === 1 ? "agent" : "agents"} working`)));
     }
     el.child(div().flex_1());
-    const setup = s?.claudeInstalled && !s.weeks.claude?.at && !s.imports?.claude && !quotaPrefs(shared).hidden.claude;
+    const setup = s?.claudeInstalled && !s.weeks.claude?.at && !s.imports?.claude && !prefsNow().hidden.claude;
     if (setup) {
       el.child(div().id("usage-setup-claude").tab_index(0).role("button").focus(s => s.border_1().border_color(t.accent)).px(7).py(3).rounded(4).cursor_pointer().text_size(LABEL)
         .text_color(t.accent).hover(st => st.bg(t.hover))
@@ -2540,7 +2551,7 @@ export default class Usage extends View {
       return compactView(this, poll);
     }
     const t0 = Date.now();
-    const el = this.draw(cx);
+    const el = withinFrame(quotaPrefs(shared), () => this.draw(cx));
     this.drawMost = Math.max(this.drawMost, Date.now() - t0);
     return el;
   }
@@ -2572,7 +2583,7 @@ export default class Usage extends View {
     }
     // Totals combine agents. While their selection changes, show just the individual
     // readings we already have until the collector returns that selection's totals.
-    const prefs = quotaPrefs(shared);
+    const prefs = prefsNow();
     const matching = this.matches(enabled, prefs);
     if (!matching && (this.snap || shared(DASHBOARD_LIMITS))) {
       const limits = shared(DASHBOARD_LIMITS) ?? {};

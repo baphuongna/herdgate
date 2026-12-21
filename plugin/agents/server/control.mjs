@@ -26,7 +26,7 @@ import { TOOLS as TEAM_TOOLS } from "./herdgate-mcp.mjs";
 const TEAM_TOOL_NAMES = Object.keys(TEAM_TOOLS);
 import { recordLaunchProcess } from "./identity.mjs";
 import { beginHandoff, blockingAsk, buildPackage, contextRatio, getHandoff, HANDOFF, handoffDecision, handsOff, migrateHandoff, openHandoff, proofPrompt, proofTimedOut, recordGeneration, generationRow, renewHandoffLock, savePackage, setHandoff } from "./session-handoff.mjs";
-import { charterOfTeam, getMember, getTask, getTurn, taskOfMember, memberByName, membersOf, putMember, putTask, raiseEvent, recordArtifact, retireMember, setMemberGit, setPaused, tasksOf, turnsOf, updateTask } from "./tables.mjs";
+import { charterOfTeam, closeCharterIfAbandoned, getMember, getTask, getTurn, taskOfMember, memberByName, membersOf, putMember, putTask, raiseEvent, recordArtifact, retireMember, setMemberGit, setPaused, tasksOf, turnsOf, updateTask } from "./tables.mjs";
 import { loadTeams, OWNER, pickModel } from "./teams-config.mjs";
 import { alert, claim, deliveryText, nextDelivery, prove, routeTurn, sweepTimers, unproveAfterInterrupt } from "./bus.mjs";
 import { briefFor, charterText, scopeWithin } from "./charter.mjs";
@@ -2370,6 +2370,10 @@ export function controller(herdr, store, dirs, selection, { scope, runner, sleep
     });
     unproveAfterInterrupt(store.db, memberId);
     retireMember(store.db, memberId);
+    const retired = getMember(store.db, memberId);
+    if (retired?.role === "lead" && closeCharterIfAbandoned(store.db, retired)) result.charter = "closed";
+    // What a retire frees (an accepted branch now in int, files past their days) goes at once, not at the next round.
+    if (teams().enabled) void teamGc(store.db, dirs.state, { dryRun: false }).catch(() => {});
     return result;
   }
 

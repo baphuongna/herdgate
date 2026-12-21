@@ -118,7 +118,9 @@ export default class Pane extends View {
     const name = !hidden || !p.terminal ? real : p.name ? alias.label(p.name, p.program?.name) : p.program?.name || "terminal";
     const where = hidden ? alias.path(p.cwd, home(), spaces().find((s) => s.tabs?.some((c) => c.id === p.tab))?.name) : folder(p.cwd);
     const branch = hidden ? alias.branch(p.branch) : p.branch;
-    const bottom = paneFrame(layout())?.header?.position === "bottom";
+    // The layout is read (190 µs in Herdr's engine, the whole tree) only for a header that draws the
+    // terminal-history button, which is the only thing that asks on which side the header sits.
+    const bottom = Boolean(p.terminal) && terminalHistory ? paneFrame(layout())?.header?.position === "bottom" : false;
     const pic = icon(p.program, 14, p.focused ? t.foreground : t.dim);
     const st = p.status;
     return h_flex()

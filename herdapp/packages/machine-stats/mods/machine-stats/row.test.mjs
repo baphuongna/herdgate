@@ -10,16 +10,21 @@ import { register } from "node:module";
 // .when(cond, fn) applies fn when cond holds; any other style call returns the element.
 // An icon reads as its name in brackets: svg("mods/x/stat-cpu.svg") is "[cpu]".
 const ELEMENT = `const el = () => {
-  const kids = [], inks = {};
+  const kids = [], inks = {}, opens = [];
+  let change = null;
   const self = new Proxy(function () {}, { get: (_t, k) => {
     if (k === "then") return undefined;
     if (k === "kids") return kids;
     if (k === "inks") return inks;
+    if (k === "opens") return opens;
+    if (k === "change") return change;
     return (...a) => {
       if (k === "child" || k === "trigger" || k === "content") kids.push(a[0]);
       else if (k === "children") kids.push(...a[0]);
       else if (k === "when" && a[0]) a[1](self);
       else if (k === "text_color" || k === "bg") inks[k] = a[0];
+      else if (k === "open") opens.push(a[0]);
+      else if (k === "on_open_change") change = a[0];
       return self;
     };
   } });
@@ -29,6 +34,7 @@ const pic = (path) => { const e = el(); e.kids.push("[" + String(path).split("/"
 const STUBS = {
   "gpui-kit": `${ELEMENT} export const div = el, svg = pic; export class View {}`,
   "gpui-base": `${ELEMENT} export const v_flex = el, h_flex = el, Popover = { new: el };`,
+  herdr: `export const shared = () => undefined; export const setShared = (k, v) => { (globalThis.__writes ??= []).push([k, v]); };`,
 };
 const hooks = `const STUBS = ${JSON.stringify(STUBS)};
 export async function resolve(spec, ctx, next) {
@@ -37,7 +43,7 @@ export async function resolve(spec, ctx, next) {
 }`;
 register("data:text/javascript," + encodeURIComponent(hooks));
 
-const { statsRow, statsSide, currentStats, mountShown, labelShown, madeUp, STALE_MS } = await import("./stats-row.js");
+const { statsRow, statsSide, currentStats, mountShown, labelShown, madeUp, cardOpen, STALE_MS, CARD_KEY } = await import("./stats-row.js");
 const { parseSh, parseTypeperf, parseNvidia, windowsStats } = await import("./parse.js");
 const TYPEPERF_DRIVES = [
   '"(PDH-CSV 4.0)","\\\\W\\LogicalDisk(C:)\\% Free Space","\\\\W\\LogicalDisk(D:)\\% Free Space","\\\\W\\LogicalDisk(C:)\\Free Megabytes","\\\\W\\LogicalDisk(D:)\\Free Megabytes"',
@@ -47,6 +53,12 @@ const TYPEPERF_DRIVES = [
 const texts = (node) => (node == null || node === false ? [] : typeof node === "string" ? [node] : node.kids.flatMap(texts));
 // The row itself: a Popover's trigger (its first child), not the card.
 const rowTexts = (s) => texts(statsRow(s, {}).kids[0]);
+// The card a row draws while its popover is open (its second child), closed again afterwards.
+const cardOf = (s, o = {}) => {
+  const id = o.id ?? "local";
+  cardOpen(id, true);
+  try { return statsRow(s, {}, o).kids[1]; } finally { cardOpen(id, false); }
+};
 // A theme whose colors are their own names, to read which one an element took.
 const THEME = Object.fromEntries(["foreground", "muted", "dim", "border", "hover", "popover", "ansi4", "ansi5", "ansi13"].map((k) => [k, k]));
 // A row's columns as drawn: each figure's color and its bar's fill ("" for an empty bar).
@@ -131,7 +143,7 @@ test("while names are hidden, the card titles a remote machine \"Remote\" and dr
     "vol=1920000000|1590000000|HDD|/mnt/client-name",
   ].join("\n"));
   // The texts the card draws, one each.
-  const card = (namesHidden) => texts(statsRow(s, {}, { machine: "qz-machine", namesHidden }).kids[1]);
+  const card = (namesHidden) => texts(cardOf(s, { machine: "qz-machine", namesHidden }));
   assert.ok(card(false).includes("qz-machine"));
   assert.ok(card(false).includes("/home/alice/Storage/blue"));
   assert.ok(card(false).includes("/mnt/client-name"));
@@ -223,7 +235,7 @@ test("while names are hidden, disks under different names read differently on a 
   // Thirty disks under /mnt: without one set of names for the card, some would share a made-up one.
   const vols = Array.from({ length: 30 }, (_, i) => `vol=1000|500|SSD|/mnt/client-${i}`);
   const s = parseSh(["os=linux", "cpu=10", "ram=20", "disk=30", "vol=1000|500|SSD|/", ...vols].join("\n"));
-  const mounts = texts(statsRow(s, {}, { machine: "qz-machine", namesHidden: true }).kids[1]).filter((x) => x.startsWith("/mnt/"));
+  const mounts = texts(cardOf(s, { machine: "qz-machine", namesHidden: true })).filter((x) => x.startsWith("/mnt/"));
   assert.equal(mounts.length, 30);
   assert.equal(new Set(mounts).size, 30);
   assert.ok(mounts.every((x) => new RegExp(`^/mnt/${MADE}$`).test(x)));
@@ -231,15 +243,39 @@ test("while names are hidden, disks under different names read differently on a 
 
 test("while names are hidden, a Windows drive's label is a made-up one", () => {
   const s = windowsStats(parseTypeperf(TYPEPERF_DRIVES, "C:"), parseNvidia(""), { drive: "C:", ramTotal: 1, kinds: {}, labels: { "D:": "Alice" } });
-  const card = (namesHidden) => texts(statsRow(s, {}, { machine: "pc", namesHidden }).kids[1]).join(" ");
+  const card = (namesHidden) => texts(cardOf(s, { machine: "pc", namesHidden })).join(" ");
   assert.match(card(false), /Alice/);
   assert.doesNotMatch(card(true), /Alice/);
   assert.match(card(true), /D:/);
 });
 
+test("the card is built only while its popover is open, which the popover is told and reports back", () => {
+  const s = parseSh("os=linux\ncpu=10\nram=20\ndisk=30\n");
+  cardOpen("local", false);
+  const closed = statsRow(s, {}, { machine: "box" });
+  assert.equal(closed.kids.length, 1, "the row alone: no card while closed");
+  assert.deepEqual(closed.opens, [false], "the popover is told it is closed");
+  // The popover reports a press on the row: the card is open from the next draw on.
+  globalThis.__writes = [];
+  closed.change(true, { notify: () => {} });
+  assert.equal(cardOpen("local"), true);
+  assert.deepEqual(globalThis.__writes, [[CARD_KEY, "stats-card-local"]], "said to the collector, which publishes the card's figures from then on");
+  const open = statsRow(s, {}, { machine: "box" });
+  assert.equal(open.kids.length, 2, "the row and the card");
+  assert.deepEqual(open.opens, [true]);
+  assert.ok(texts(open.kids[1]).includes("box"), "the card, titled by the machine");
+  // A press outside it or Escape: closed again, and only that card.
+  open.change(false, { notify: () => {} });
+  assert.equal(cardOpen("local"), false);
+  cardOpen("a", true); cardOpen("b", true);
+  assert.equal(cardOpen("a"), false, "one card at a time");
+  assert.equal(cardOpen("b"), true);
+  cardOpen("b", false);
+});
+
 test("the card gives the row's disk figure to the system disk only", () => {
   const s = parseSh(["os=linux", "cpu=10", "ram=20", "disk=90", "vol=1000|500|SSD|/data"].join("\n"));
-  const card = texts(statsRow(s, {}, { machine: "box" }).kids[1]).join(" ");
+  const card = texts(cardOf(s, { machine: "box" })).join(" ");
   assert.match(card, /\/data/);
   assert.match(card, /50%/);
   assert.doesNotMatch(card, /90%/);

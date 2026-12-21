@@ -5,14 +5,15 @@
 // runner (02 §5) runs the gate and the merges, and the tests drive them on real temporary repositories.
 // What a decision needs from a pane (retiring a Peer, starting a released task) is the controller's.
 import { alert, send } from "./bus.mjs";
-import { charterOfTeam, chartersIn, getMember, getTask, getTurn, membersOf, putMessage, raiseEvent, recordArtifact, setCharterState, tasksOf, updateTask } from "./tables.mjs";
+import { charterOfTeam, chartersIn, charterToEnd, closeCharterIfAbandoned, endedByOwner, getMember, getTask, getTurn, membersOf, putMessage, raiseEvent, recordArtifact, setCharterState, tasksOf, updateTask } from "./tables.mjs";
 import { levelAbove, pathMatches } from "./team.mjs";
 import { alertOwner, checkoutPolicy, loadTeams, newMessageId, OWNER, SYSTEM } from "./teams-config.mjs";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, renameSync, unlinkSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import { branchesOf, casRef, changedFiles, checkoutsOf, cleanTree, codeMerge, commitOf, commitTree, deleteRef, fileIn, git, isAncestor, repoOf, testOnCommit, trialMerge } from "./team-git.mjs";
 import { listSnapshots } from "./snapshot.mjs";
+import { trimCache } from "./worktree.mjs";
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
@@ -399,6 +400,58 @@ export async function teamGc(db, state, { dryRun = true, now = Date.now() } = {}
     if (!commit) continue;
     if (!dryRun) { await deleteRef(repo, ref, commit); db.prepare("DELETE FROM artifacts WHERE id = ?").run(artifact.id); }
     items.push({ ref, action: dryRun ? "would delete" : "deleted", why: "past its retention" });
+  }
+  // Files of the gone (22/12/2026, `gc.files_days` — never read before): reports, packs and transcripts of a
+  // worker that closed or a member that retired, untouched for that long. A live id, or one on no record, stays.
+  const fileDays = config.gc.files_days * DAY;
+  if (fileDays > 0) {
+    const gone = new Map();
+    for (const row of db.prepare("SELECT id, body FROM workers").all()) {
+      if (["closed", "gone", "exited"].includes(JSON.parse(row.body).status)) gone.set(row.id, null);
+    }
+    for (const member of membersOf(db)) if (member.state === "retired") gone.set(member.member, member.retiredAt);
+    for (const part of ["reports", "packs", "pi"]) {
+      let ids = []; try { ids = readdirSync(join(state, part)); } catch { /* none */ }
+      for (const id of ids) {
+        if (!gone.has(id)) continue;
+        const dir = join(state, part, id);
+        const last = gone.get(id) ?? (existsSync(dir) ? statSync(dir).mtimeMs : null);
+        if (last === null || now - last <= fileDays) continue;
+        if (!dryRun) rmSync(dir, { recursive: true, force: true });
+        items.push({ path: dir, action: dryRun ? "would delete" : "deleted", why: `gone over ${config.gc.files_days} days ago` });
+      }
+    }
+  }
+  // The worktree cache: under `gc.cache_gb`, least recently written first.
+  items.push(...trimCache(state, { maxBytes: config.gc.cache_gb * 1e9, dryRun }));
+  // Charters of workstreams that ended (the pump's sweep does this too; here it needs no traffic, so a quiet
+  // machine still closes them within the hour, and `gc --dry-run` shows which are waiting).
+  for (const lead of membersOf(db, { role: "lead" })) {
+    if (!["gone", "retired"].includes(lead.state) || lead.successor || !endedByOwner(db, lead.member)) continue;
+    const charter = charterToEnd(db, lead);
+    if (!charter) continue;
+    const id = dryRun ? null : closeCharterIfAbandoned(db, lead, now);
+    items.push({ team: lead.team, charter: charter.id, action: id ? "closed" : dryRun ? "would close" : "keep", why: "Lead ended by the owner; no Peer and no open task left" });
+  }
+  // Branches of a closed workstream: its Lead was closed with nothing left to resume, so they are no one's now.
+  for (const charter of chartersIn(db, ["closed"])) {
+    const lead = membersOf(db).find(m => m.role === "lead" && m.team === charter.team && m.repo);
+    if (!lead || !(await repoOf(lead.repo))) continue;
+    for (const branch of Object.values(branchesOf(charter.team))) {
+      const tip = await commitOf(lead.repo, `refs/heads/${branch}`);
+      if (!tip) continue;
+      const record = db.prepare("SELECT keep FROM artifacts WHERE kind = 'branch' AND ref = ?").get(`${lead.repo}#refs/heads/${branch}`);
+      if (record?.keep) { items.push({ team: charter.team, branch, action: "keep", why: "kept by the owner" }); continue; }
+      if ((await checkoutsOf(lead.repo, branch)).length) { items.push({ team: charter.team, branch, action: "keep", why: "checked out" }); continue; }
+      const inMain = await commitOf(lead.repo, "refs/heads/main") && await isAncestor(lead.repo, tip, "refs/heads/main");
+      if (!inMain) {
+        const ahead = Number((await git(lead.repo, ["rev-list", "--count", "--end-of-options", `refs/heads/main..refs/heads/${branch}`])).stdout.trim());
+        items.push({ team: charter.team, branch, action: "keep", why: `closed workstream, ${ahead} commit(s) not in main — merge them, or delete ${branch} by hand` });
+        continue;
+      }
+      if (!dryRun) await deleteRef(lead.repo, `refs/heads/${branch}`, tip);
+      items.push({ team: charter.team, branch, action: dryRun ? "would delete" : "deleted", why: "workstream closed; wholly in main" });
+    }
   }
   return { dryRun, items };
 }
