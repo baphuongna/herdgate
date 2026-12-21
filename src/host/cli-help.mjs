@@ -30,7 +30,7 @@ export const help = `herdgate — every machine, one herd
   herdgate migrate [--mobile-act <device-id> | --plain]
       Adopt an existing publisher without changing its cloud or pairing.
   herdgate start | stop | status | update
-      Manage the publisher. Update fetches the latest npm release.
+      Manage the publisher. Update installs the latest npm release when this CLI is behind it.
   herdgate skills [status | remove]
       Install or refresh the third-party agent skills listed in skills.manifest.json
       for the agents found on this machine: Pi and OpenCode through skills.sh,

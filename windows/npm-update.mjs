@@ -1,9 +1,11 @@
 // npm staging helper + safe self-updater for the Herdgate per-user CLI.
 //
-// withLatest(run) keeps its original contract for the existing callers
-// (windows/cli.mjs "update" and bin/herdgate.mjs "update"): stage the latest
-// @bom0792/herdgate release with the npm bundled beside the same Node, without
-// running install hooks, and hand the staged package directory to run().
+// withLatest(run) serves the existing callers (windows/cli.mjs "update" and
+// bin/herdgate.mjs "update"): it compares the running package's version with
+// npm's latest first; when already latest (or ahead) nothing is staged and
+// run() is not called. Only when behind does it stage @bom0792/herdgate@latest
+// with the npm bundled beside the same Node, without running install hooks,
+// and hand the staged package directory to run().
 //
 // Run directly (node npm-update.mjs) this module is the safe updater, applying
 // the lessons from herdr-updater:
@@ -40,10 +42,29 @@ function bundledNpmCli() {
   ].find(existsSync) ?? null;
 }
 
-// Fetch the npm release using npm bundled with the same Node, without running install hooks.
+/** The published `latest` version, read with the npm bundled beside this Node; null when npm cannot answer. */
+function latestVersionWith(npm, pkg) {
+  const result = spawnSync(process.execPath, [npm, 'view', pkg, 'version'], { encoding: 'utf8', shell: false, windowsHide: true, timeout: 30_000 });
+  if (result.error || result.status !== 0) return null;
+  return (result.stdout ?? '').trim().split('\n').map((line) => line.trim()).filter(Boolean).pop() ?? null;
+}
+
+// Check the running package against npm first: when it is already the latest (or ahead), nothing is
+// staged and run() is not called. Only a strictly older version is downloaded and handed over.
 export function withLatest(run) {
   const npm = bundledNpmCli();
   if (!npm) throw new Error('npm was not found beside Node; use a Node 22+ distribution with npm');
+  const installed = installedPackageVersion();
+  const latest = latestVersionWith(npm, PACKAGE);
+  if (!latest) throw new Error(`could not check the latest version of ${PACKAGE} on npm; nothing was changed`);
+  const rel = relation(installed, latest);
+  if (rel === 'unknown') throw new Error(`cannot compare installed "${installed ?? ''}" with latest "${latest}": refusing to guess or update`);
+  if (rel !== 'behind') {
+    console.log(rel === 'same'
+      ? `herdgate: already on the latest version (${installed}); nothing to update`
+      : `herdgate: installed ${installed} is ahead of the latest npm release (${latest}); nothing to update`);
+    return;
+  }
   const work = mkdtempSync(join(tmpdir(), 'herdgate-update-'));
   try {
     const result = spawnSync(process.execPath, [npm, 'install', '--prefix', work, '--global=false', '--no-save', '--package-lock=false',
@@ -265,7 +286,7 @@ function main() {
   return checkout ? updateFromGit(policy, stateDir, checkout) : updateFromNpm(policy, stateDir, env);
 }
 
-// Only act when executed directly; importing callers keep using withLatest unchanged.
+// Only act when executed directly; importing callers keep using withLatest.
 const executedDirectly = (() => {
   try {
     return Boolean(process.argv[1]) && import.meta.url === pathToFileURL(resolve(process.argv[1])).href;
