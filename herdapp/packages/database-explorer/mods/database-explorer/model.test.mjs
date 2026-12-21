@@ -11,6 +11,7 @@ import {
   inspect,
   numeric,
   panelPath,
+  pathShown,
   PORTS,
   rangeText,
   secretOf,
@@ -480,4 +481,16 @@ test("the panel marks the table the pane of the Herdr tab looked at shows, on th
   assert.equal(shownTable(shown, { ...at, conn: null }), null);
   // Another connection, though its table has the same name.
   assert.equal(shownTable(shown, { ...at, conn: { ...conn, Database: "/work/other.sqlite" } }), null);
+});
+
+test("a panel is on screen when no block above it is hidden and its stack shows it", () => {
+  const block = { id: "database", content: { mod: "database-explorer" } };
+  const stack = (active) => ({ id: "panel-body", active, children: [{ id: "files" }, block] });
+  const column = (hidden, active) => ({ id: "panel", hidden, children: [stack(active)] });
+  const root = (hidden, active) => ({ id: "root", children: [{ id: "sheet", children: [column(hidden, active)] }] });
+  const path = (r) => panelPath(r);
+  assert.equal(pathShown(path(root(false, "database"))), true);
+  assert.equal(pathShown(path(root(false, "files"))), false, "the stack shows Files");
+  assert.equal(pathShown(path(root(true, "database"))), false, "the column is folded");
+  assert.equal(pathShown(null), false, "no panel in the layout");
 });

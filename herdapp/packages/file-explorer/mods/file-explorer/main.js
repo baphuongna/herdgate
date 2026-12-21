@@ -61,21 +61,38 @@ async function doubleClickMs(platform) {
   return result?.code === 0 && Number.isFinite(ms) && ms > 0 ? ms : 1000;
 }
 
-// Whether this mod's block in the layout is inside the `sheet`, where Herdr 0.1.19 draws its own
-// Files bare (`props: { bare: true }`). This one takes no new props: views with the same props
-// share `localStorage`. One walk of the layout a draw, and only from `render()`.
-function inSheet() {
-  const walk = (node, inside) => {
-    if (!node || typeof node !== "object") return null;
-    const here = inside || node.id === "sheet";
-    if (node.content?.mod === MOD) return here;
-    for (const child of node.children ?? []) {
-      const found = walk(child, here);
-      if (found !== null) return found;
-    }
-    return null;
+// Where this mod's block is in the layout, in one walk: `inSheet`, inside the `sheet`, where Herdr
+// 0.1.19 draws its own Files bare (`props: { bare: true }`; this one takes no new props: views with
+// the same props share `localStorage`), and `shown`, on screen: no block above it `hidden`, and in
+// a stack the child its `active` names. A draw walks once, from `render()` only; refreshIfDue()
+// walks when a refresh is due and nobody said.
+function place() {
+  let inside = null;
+  // Whether the block is under this node; `inside` says whether under the sheet.
+  const holds = (node, inSheet) => {
+    if (!node || typeof node !== "object") return false;
+    const here = inSheet || node.id === "sheet";
+    if (node.content?.mod === MOD) { inside = here; return true; }
+    return (node.children ?? []).some(child => holds(child, here));
   };
-  return walk(layout(), false) === true;
+  // Whether it is on screen from this node down: a hidden node shows nothing below it, and a
+  // stack shows its active child alone.
+  const walk = (node, inSheet, seen) => {
+    if (!node || typeof node !== "object") return false;
+    const here = inSheet || node.id === "sheet", visible = seen && !node.hidden;
+    if (node.content?.mod === MOD) { inside = here; return visible; }
+    const kids = node.children ?? [];
+    if (node.active) {
+      const on = kids.find(child => child.id === node.active);
+      if (walk(on, here, visible)) return true;
+      // Another child of the stack holds the block: where it is is still said, though it isn't on screen.
+      kids.some(child => child !== on && holds(child, here));
+      return false;
+    }
+    return kids.some(child => walk(child, here, visible));
+  };
+  const shown = walk(layout(), false, true);
+  return { inSheet: inside === true, shown };
 }
 
 // What a folder shows for the changes inside it: the one kind they all are, a conflict if there
@@ -324,7 +341,7 @@ export default class Files extends View {
   // Refreshes when it is time to: the window came back to the front after something changed,
   // the folder changed and the last scan's wait is over, or the poll is due. Never while the
   // window isn't active, or while a load runs.
-  refreshIfDue(cx) {
+  refreshIfDue(cx, shown) {
     const active = window()?.active !== false, context = this.context;
     const refocused = active && this.windowActive === false;
     this.windowActive = active;
@@ -332,7 +349,12 @@ export default class Files extends View {
     if (refocused && (context.dirtyAt || !context.watch)) context.catchUp = true;
     if (!active || this.loading) return;
     const now = Date.now();
-    if (context.catchUp || (context.dirtyAt && now >= context.watchAt) || now >= context.pollAt) this.refresh(cx);
+    if (!(context.catchUp || (context.dirtyAt && now >= context.watchAt) || now >= context.pollAt)) return;
+    // Due, but for a panel nobody sees (its stack shows another, or a block above is hidden): the
+    // listings and the git status wait for the next draw on screen, which asks again. A refresh
+    // that is asked for (a reveal, the folder changing) doesn't come through here.
+    if (shown === undefined) shown = place().shown;
+    if (shown) this.refresh(cx);
   }
 
   // Watches the folder shown (here only), for as long as it is shown: the watch is the
@@ -1128,13 +1150,17 @@ export default class Files extends View {
 
   render(cx) {
     if (this.other) return this.other.render(cx);
+    // One walk of the layout a draw: whether the block is bare (in the sheet) and on screen.
+    const p = props(), where = p?.overlay ? null : place();
     if (key() !== this.context?.key) this.refresh(cx);
-    else this.refreshIfDue(cx);
-    if (!props()?.overlay && !checking()) this.publishFolder();
+    else this.refreshIfDue(cx, where?.shown);
+    if (!p?.overlay && !checking()) this.publishFolder();
     // A menu or a dialog left something to do. Taken in a task: only one copy gets it.
     // Waits one step first, in its own scope and outside the draw: act() notifies. A second render
     // meanwhile finds nothing to take.
     if (ops.waiting()) cx.spawn(async cx => { await cx.sleep(0); const r = ops.take(); if (r) this.act(r, cx); });
+    // Not on screen: an empty block, and the rows are drawn by the first draw that is.
+    if (where && !where.shown) return div().size_full();
     const t = theme();
     const active = this.activeFile(), shown = this.shown(active);
     const reveal = shared("file-explorer.reveal");
@@ -1167,7 +1193,10 @@ export default class Files extends View {
     if (!this.scrollTo && !this.tree.includes(this.cursor)) this.cursor = this.tree.includes(shown) ? shown : this.tree[0] ?? null;
     // Bare in the sheet, as Herdr's own Files: no frame of its own, a 32 px header with no line.
     // A window (`props().overlay`) is never in the sheet; `props().bare` says so outright.
-    const p = props(), bare = this.bare = p?.bare === true || (!p?.overlay && inSheet());
+    const bare = this.bare = p?.bare === true || (!p?.overlay && where.inSheet);
+    // The header's tooltip names the Search panel's key: keys() builds the whole keymap on each
+    // call (238 µs in Herdr's engine, measured), so it is asked once for the label.
+    const searchKey = keyOf(`${SEARCH}.open`);
     return v_flex().id("files").track_focus(this.handle).on_key_down((e, cx) => this.treeKey(e, cx)).size_full().min_h(0).overflow_hidden().text_color(t.foreground).text_size(13)
       .when(!bare, el => el.rounded(10).bg(t.background).border_1().border_color(t.border))
       // Only while an entry is pressed: every move in the window is a call into the script.
@@ -1193,7 +1222,7 @@ export default class Files extends View {
         // To the Search panel, which takes this one's place.
         .child(h_flex().id("files-search").size(24).flex_none().items_center().justify_center().rounded(6).cursor_pointer()
           .hover(st => st.bg(t.hover))
-          .tooltip(keyOf(`${SEARCH}.open`) ? `Search in the project (${keyOf(`${SEARCH}.open`)})` : "Search in the project")
+          .tooltip(searchKey ? `Search in the project (${searchKey})` : "Search in the project")
           .on_click(() => run(`${SEARCH}.open`))
           .child(svg("mods/workspace-chrome/search.svg").size(15).flex_none().text_color(t.muted))))
       .child(v_flex().id("files-tree").track_scroll(this.scroll).flex_1().min_h(0).overflow_y_scrollbar().p(5).border_1().border_color(this.over?.dir === "" ? t.accent : CLEAR).rounded_b(10)

@@ -19,7 +19,7 @@ import {
 } from "herdr";
 import { cancel, discover, request } from "./client.js";
 import * as fieldKeys from "./fieldkeys.js";
-import { ENGINE, PORTS, connection, describe, panelPath, secretOf, shownTable, spaceFolders, unclaimed } from "./model.js";
+import { ENGINE, PORTS, connection, describe, panelPath, pathShown, secretOf, shownTable, spaceFolders, unclaimed } from "./model.js";
 import { Confirm, Launch, Menu, menuHeight } from "./overlays.js";
 import { CHROME, ICON, button, empty, field, finder, heading, icon, segmented, working } from "./ui.js";
 import { alias, privateConnection } from "./privacy.js";
@@ -620,7 +620,12 @@ export default class Explorer extends View {
     }
     // Bare in the sheet, as the panels beside: no frame of its own, a 32 px header with no
     // line. Found in the layout, not by a prop: a mod's localStorage is keyed by its props.
-    const bare = this.bare || Boolean(panelPath(layout())?.some((node) => node.id === "sheet"));
+    const path = panelPath(layout());
+    const bare = this.bare || Boolean(path?.some((node) => node.id === "sheet"));
+    // The panel is on screen unless a block above is hidden or the stack shows another panel. What
+    // is off screen is not drawn: the lists and the tables wait for the first draw that is, after
+    // the part of this draw that must run anyway (a new space is looked at, a request is taken).
+    const shown = pathShown(path);
     const root = v_flex().id("databases").size_full().min_h(0).overflow_hidden();
     root.text_size(12.5).text_color(t.foreground);
     if (!bare) root.rounded(10).bg(t.background).border_1().border_color(t.border);
@@ -638,8 +643,9 @@ export default class Explorer extends View {
       }
       return root.child(this.head(t, bare)).child(say("Looking for databases…"));
     }
-    // A terminal of the space moved to another folder: the project may be another one.
-    if (!checking() && spaceFolders(space, panes()).join("\n") !== this.at && !this.moving) {
+    // A terminal of the space moved to another folder: the project may be another one. Asked
+    // while the panel is on screen: panes() is a host read, and the first draw that is asks.
+    if (shown && !checking() && spaceFolders(space, panes()).join("\n") !== this.at && !this.moving) {
       this.moving = true;
       cx.spawn(async (cx) => {
         await cx.sleep(0);
@@ -659,6 +665,7 @@ export default class Explorer extends View {
       });
     }
     this.hidden = Boolean(shared("names.hidden"));
+    if (!shown) return root;
     root.child(
       this.head(
         t,

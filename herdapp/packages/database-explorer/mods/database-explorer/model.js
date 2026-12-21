@@ -286,6 +286,18 @@ export function panelPath(node, mod = "database-explorer") {
   return null;
 }
 
+// Whether the panel a path leads to is on screen: no node of it `hidden`, and in a stack (a node
+// with `active`) the next node is the child it shows. The block at the end is drawn only then; a
+// panel that isn't (its column folded, or the stack showing Files) draws an empty block.
+export function pathShown(path) {
+  if (!path) return false;
+  return path.every((node, i) => {
+    if (node.hidden) return false;
+    const next = path[i + 1];
+    return !node.active || !next || node.active === next.id;
+  });
+}
+
 // What a pane keeps between restarts, in its own localStorage: which tabs are open, a table
 // tab's view, sort and filter, a query tab's text, and the last successful queries. Never a
 // result, a cell's value, a pending write or a password: a connection names only its keyring

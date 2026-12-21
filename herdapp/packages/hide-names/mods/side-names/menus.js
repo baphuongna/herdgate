@@ -114,8 +114,11 @@ export class SidebarMenu {
 
   spaceItems() {
     const { space: id } = this.options;
-    const command = (label, icon, name) => ({ label, icon, hint: formatShortcut(keys().find(b => b.section === "global"
-      && (b.action === name || b.action === `${name}:${id}`))?.keys, window()?.platform === "macos"), action: () => {
+    // The keymap and the platform, read once for every item (keys() builds the whole keymap on each
+    // call, 238 µs in Herdr's engine, measured).
+    const all = keys(), mac = window()?.platform === "macos";
+    const command = (label, icon, name) => ({ label, icon, hint: formatShortcut(all.find(b => b.section === "global"
+      && (b.action === name || b.action === `${name}:${id}`))?.keys, mac), action: () => {
       closeOverlay(props().overlay);
       run(name, { id });
     } });

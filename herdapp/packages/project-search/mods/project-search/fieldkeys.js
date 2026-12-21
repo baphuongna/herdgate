@@ -14,12 +14,17 @@
 // installed again whenever `keys()` says anything else, in any section. A save of keys.json that
 // changes nothing `keys()` shows (a space) drops them until the mod is loaded again.
 //
-// The same file is in go-to-file, project-search and file-editor (a mod imports from its own
-// folder only): keep the three the same.
+// The same file is in go-to-file, project-search, file-editor and database-explorer (a mod imports
+// from its own folder only): keep the five the same.
 import { keys } from "herdr";
 
 // What was last installed, for every copy of this mod: the keymap is the app's, not a copy's.
 let bound = null;
+// How long a draw trusts the keys it last read (watch()): keys() is the whole keymap (238 µs in
+// Herdr's engine, measured) and the editor, the search and the database panel draw on every change
+// in the window. A save of keys.json is seen within that time.
+const WATCH_EVERY = 1500;
+let watched = -Infinity;
 
 const sign = () => JSON.stringify(keys() ?? []);
 
@@ -44,6 +49,9 @@ export function bind(name, cx) {
 // shares and can run under another mod, whose bindings these would then be, dropped when it
 // reloads. A sleep resumes as this mod.
 export function watch(name, cx) {
+  const now = Date.now();
+  if (bound != null && now - watched < WATCH_EVERY) return;
+  watched = now;
   if (sign() === bound) return;
   cx.spawn(async (cx) => { await cx.sleep(0); bind(name, cx); });
 }

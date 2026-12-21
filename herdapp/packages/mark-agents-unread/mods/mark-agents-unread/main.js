@@ -323,12 +323,21 @@ export default class Agents extends View {
     if (underSpaces()) return div();
     // A kept sub-agent (one with a pane) is in agents() too: where a tree shows
     // it, it gets no row of its own, unless it's pinned.
-    const nested = new Set(collapsed ? [] : list.flatMap((a) => tree(all, a.address).map((s) => s.t.address)));
+    // An agent's helpers, read once per draw: the nested set, its urgency and its row each asked
+    // for the same tree (terminals() is the one host read, but tree() walks the whole list of
+    // panes for each of them).
+    const trees = new Map();
+    const kids = (a) => {
+      let subs = trees.get(a.address);
+      if (!subs) trees.set(a.address, subs = collapsed ? [] : tree(all, a.address));
+      return subs;
+    };
+    const nested = new Set(list.flatMap((a) => kids(a).map((s) => s.t.address)));
     list = list.filter((a) => a.pinned || !nested.has(a.address));
     const byPriority = sort.id === "priority";
     // A helper's done is its own row's news: it doesn't pull a working parent out of Working.
     const kidRank = (k) => { const s = kidStatus(k, this.listed); return RANK[s === "done" ? "idle" : s] ?? 0; };
-    const urgency = new Map(list.map((a) => [a.address, Math.max(this.rank(a), ...tree(all, a.address).map((s) => kidRank(s.t)))]));
+    const urgency = new Map(list.map((a) => [a.address, Math.max(this.rank(a), ...kids(a).map((s) => kidRank(s.t)))]));
     const rankOf = (a) => urgency.get(a.address);
     if (byPriority) list = [...list].sort((x, y) => rankOf(y) - rankOf(x) || this.since(y) - this.since(x) || y.seq - x.seq);
     const pinned = list.filter((a) => a.pinned);
@@ -341,7 +350,7 @@ export default class Agents extends View {
     const choices = helperChoices();
 
     const withKids = (a, i) => {
-      const subs = collapsed ? [] : tree(all, a.address);
+      const subs = kids(a);
       const helpers = helpersOf(a, subs, this.listed, choices);
       const r = row(a, i, subs, helpers);
       // Its tasks between the row and its helpers (tasks.js).

@@ -5,7 +5,7 @@ import { openOverlay } from "herdr";
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { filterMatches, filterParts, asksOf } from "./vars.js";
-import { SHELL_LABEL, actionShortcuts } from "./store.js";
+import { SHELL_LABEL, actionShortcuts, shortcutKeymap } from "./store.js";
 import { jobOf, isRunning } from "./jobs.js";
 import { jobState } from "./output.js";
 import * as U from "./ui.js";
@@ -51,14 +51,14 @@ function jobChip(v, t, a, i, kind) {
     .child(div().text_size(11).text_color(st.color).child(kind === "write" ? `Script: ${st.text}` : st.text));
 }
 
-function row(v, t, a, i, selected) {
+function row(v, t, a, i, selected, keymap) {
   const ok = allowed(v, a);
   const running = v.running === a.id;
   const confirm = v.confirmDelete === a.id;
   const color = ok ? t.accent : t.dim;
   const tile = div().size(36).flex_none().rounded(10).flex().items_center().justify_center().bg(U.tint(color, "1f"))
     .child(svg(U.icon(a.icon)).size(17).text_color(color));
-  const shortcuts = v.demo ? [] : actionShortcuts(a.id);
+  const shortcuts = v.demo ? [] : actionShortcuts(a.id, keymap);
   const metas = h_flex().gap(6).flex_wrap()
     .child(meta(t, a.source === "file" ? "file" : "code", sourceText(a)))
     .child(meta(t, ...(WHERE[a.where] ?? WHERE.terminal)))
@@ -127,6 +127,8 @@ function targetText(v) {
 
 export function listView(v, t, notice) {
   const list = visible(v);
+  // The keymap once for every row's shortcut chips (store.js, actionShortcuts).
+  const keymap = v.demo ? [] : shortcutKeymap();
   if (v.selected >= list.length) v.selected = Math.max(0, list.length - 1);
   const all = v.shownList();
   const header = h_flex().w_full().h(58).px(16).gap(12).items_center().flex_none().border_b(1).border_color(t.border)
@@ -152,7 +154,7 @@ export function listView(v, t, notice) {
       .child(search)
       .child(list.length
         ? v_flex().id("qa-list").flex_1().min_h(0).overflow_y_scrollbar().track_scroll(v.listScroll).p(16).gap(6)
-          .children(list.map((a, i) => row(v, t, a, i, i === v.selected)))
+          .children(list.map((a, i) => row(v, t, a, i, i === v.selected, keymap)))
         : v_flex().flex_1().items_center().justify_center().text_size(12.5).text_color(t.dim).child("No action has this name."))
       .child(h_flex().w_full().h(34).px(16).gap(14).items_center().flex_none().border_t(1).border_color(t.border)
         .text_size(11).text_color(t.dim)

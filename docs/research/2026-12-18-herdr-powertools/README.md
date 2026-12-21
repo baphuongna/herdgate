@@ -11,7 +11,8 @@
   `python3 3.12`, `soffice`, `pdftoppm`, `nvidia-smi`; **không có** `go`, `ddev`, `sqlite3`,
   `osascript` (macOS). Không có cửa sổ Herdr đang chạy (`herdr-app status` → `Connection refused`),
   nên **không có phép đo trong cửa sổ sống** (FPS, CPU của app khi vẽ); mọi số dưới đây là đo
-  trên tệp / tiến trình con / `herdr-app check` tĩnh.
+  trên tệp / tiến trình con / `herdr-app check` tĩnh. **Bổ sung 2026-12-21:** phép đo trong cửa sổ sống
+  của Herdr 0.1.21 (headless, Xvfb) và những gì đã sửa theo nó ở mục 8.
 
 Không có số nào là suy đoán từ mã nguồn: chỗ suy ra từ mã thì ghi rõ "theo mã". Con số đã đo ghi
 kèm lệnh hoặc bối cảnh ở cột đo.
@@ -173,6 +174,9 @@ riêng bằng React (`herdview_v2/src/components/pane-tools/` 14 tệp, 2.919 d�
 | `agent-usage/collect.mjs` (như dịch vụ) | — | 1 tiến trình node riêng mỗi lần quét | Nếu herdgate cần quota, **dùng `plugin/server` hoặc `src/host` sẵn có** thay vì spawn node mỗi 2 phút |
 
 ## 4. Tương thích Herdr 0.1.16 — 15 mod không load được
+
+**Bổ sung 2026-12-21 (ticket 09):** trên Herdr **0.1.21** cả 21 mod load được đều qua `herdr-app check`
+(ok = 21, fail = 0); 15 FAIL dưới đây chỉ là API mới hơn 0.1.16, không phải lỗi trong `herdapp/`.
 
 `herdr-app check` trên 23 thư mục mod: **7 OK** (`git-panel`, `go-to`, `go-to-file`, `pane-menu`,
 `project-search`, `pane-names`, `toast-names`), **15 FAIL**, 1 là link handler không có `main.js`
@@ -512,3 +516,106 @@ chưa có; thông báo lỗi trong `bin/mods.mjs` nói rõ cách sửa. Đo: `no
 release 13 MB, `herdgate mods list --json` trong release trả 22 mod, `herdgate mods docs hide-names` in đường dẫn
 trong release; `test/windows-cli.test.ts` thêm test stage rồi chạy lệnh từ trong release (**6 / 6 pass**);
 `tsc` sạch. Release đã cài trên máy người dùng vẫn thiếu cây cho tới khi cài lại từ bản mới.
+
+## 8. Chi phí trong cửa sổ sống trên Herdr 0.1.21 — đo, và những gì đã sửa (2026-12-21)
+
+Mục 1–4 đo trên 0.1.16, không có cửa sổ sống. Mục này đo **trong cửa sổ thật** của Herdr 0.1.21 (`herdr-app`
+binary, sha256 đã đối chiếu), chạy headless dưới Xvfb `:77` 1600×1000 với lavapipe, home thử nghiệm có đủ 17
+package và layout `herdr-powertools`, bốn terminal giả (`fx/agent.py working` viết 20 lần/s, `fx/tui.py` 10 lần/s,
+một `idle`, một `blocked`) trong 4 space. Bộ đếm `HERDR_APP_BENCH=<file>` (một dòng JSON mỗi giây: `scripts`,
+`script_ms`, `window_ms`, `frame_ms`, …). Mỗi lần chạy: 25 s ấm rồi đo 60–120 s; máy 4 lõi, 15 GB. Các phép
+đo lặp lại dao động ±15% (burst rời rạc), nên chỉ so sánh những cặp chạy trong cùng một điều kiện.
+
+### 8.1 Steady state là các *burst*, không phải tải đều
+
+- Layout Herdr gốc: **0,23 scripts/s, 0,56–0,66 ms script/s**. Power Tools: **2,1–2,5 scripts/s, 2,5–4,1 ms/s**
+  (trung bình mỗi giây), RSS 243–253 MB so với 241–246 MB. CPU của app (63–138%) là của việc vẽ terminal giả,
+  giống nhau ở cả hai layout; khi mọi agent idle, app của Power Tools ở **5% CPU**.
+- Nhìn theo từng giây: giữa các burst **không có script nào** (output của terminal không làm mod vẽ lại —
+  `window_ms` 5–8 ms/s là Rust vẽ grid). Mỗi burst là **13–16 script, 16–23 ms**, đến **8–9 lần/phút**:
+  **160–250 ms script/phút** cho cả layout. Một burst = một `setShared()` (hoặc `cx.notify()`) ở bất kỳ mod
+  nào: Herdr vẽ lại **mọi** mod trong cửa sổ (manual: "setting re-renders all").
+- Nguồn burst (đo bằng cách bỏ từng package): `machine-stats` ≈ 4,6 burst/phút (mỗi lần publish), `quick-actions`
+  ≈ 2/phút (nhịp "runner còn trên màn hình" 20 s), `agent-usage` ≈ 1/phút (poll nguồn), còn lại là focus,
+  space, toast.
+- Chi phí **mỗi lần vẽ** của từng mod (stub `render()` của một mod, phần chênh lệch mỗi phút): `spaces-sidebar`
+  ≈ 3,3 ms (đo trong engine: đọc host 0,4; `agentSnapshot` 0,6; `grouped()` 2,2 — trong đó `arrange()`
+  0,7–1,0 và các dòng ≈ 1,3; dựng element 0,2), `mark-agents-unread` ≈ 5 ms, `agent-usage` (glance) ≈ 3,5 ms,
+  `file-editor` ≈ 3,5 ms, `git-panel` ≈ 0 khi panel ẩn (đã có cổng `shows()`).
+- Giá mỗi lần gọi host trong QuickJS của Herdr (µs/lần, đo bằng mod `zz-probe`): `machines` 1,6; `focused`,
+  `window` 5; `settings` 21; `theme` 33; `spaces` 33; `agents` 47; `panes` 87; `terminals` 126; `layout` 190;
+  `keys` 238 (+ ~90 µs `JSON.stringify` cả keymap); `commands` 446; `themes` 484; `layouts` 1 420;
+  `layoutOptions` 4. Element: `div` 1,4; `div` có style 6,8; `svg` 2,7; dòng 4 element 19,4; dòng 4 element
+  gọi `theme()` bên trong 47 (2,4×). QuickJS chậm hơn Node ≈ 4,5–5× (sort 1000: 4 314 so với 952 µs).
+- Tiến trình con (đếm `execve` bằng strace, mỗi phút): Power Tools **305** so với Herdr gốc **38**: `awk` 102,
+  `cat` 46, `sh -c` của task reader (agent-usage, ~6 tiến trình mỗi agent mỗi tick ấm) và `machine-stats`,
+  `docker-compose`, `git`.
+
+### 8.2 Đã sửa (một mod một mục; test và `herdr-app check` xanh cho từng cái)
+
+Nguyên tắc: đọc host **một lần mỗi lần vẽ** khi trước đó đọc mỗi dòng/mỗi phần tử; **không publish** khi không
+có gì mới; **không vẽ** khi block không ở trên màn hình.
+
+| Mod | Trước | Sau |
+|---|---|---|
+| `machine-stats` + `spaces-sidebar` (`stats-row.js`, hai bản giống nhau) | Thẻ chi tiết dựng mỗi lần vẽ cho mọi máy dù đóng (`statsRow` 1 032 µs); style đặt lên `Popover` (Herdr cảnh báo mỗi lần vẽ) | Thẻ chỉ dựng khi mở (`cardOpen`, `Popover.open`), 214 µs khi đóng / 1 040 µs khi mở; publish chỉ khi **hình vẽ thay đổi**: bốn phần trăm tính theo **bước 2 điểm** (`PCT_STEP`), hình của thẻ (`moreKey`) chỉ tính khi **thẻ máy đó đang mở** (`CARD_KEY`; thẻ vừa mở được đọc lại ngay) — giảm một nửa số burst đến từ package này |
+| `agent-usage` (glance, dashboard) | `layout()` 2 lần mỗi lần vẽ của widget luôn bật; `quotaPrefs()` + JSON ~30 lần mỗi lần vẽ dashboard (ước 3,5–6 ms) | `layout()` một lần, truyền cây xuống `sidebarWidth`/`scrollRows`/`side`/`rail`; `agentIcon` nhận màu theme; dashboard đọc prefs **một lần mỗi draw** (`withinFrame`, `frame.test.mjs`) |
+| `file-editor` | `keys()` mỗi lần vẽ cho `hints()`; `poll()` cho tab ẩn; đọc lại tệp mỗi `look()` | keymap một lần mỗi draw (`endDraw`); `poll()` chỉ khi tab đang hiện (`tabShown`); `look()` chỉ đọc tệp khi `stamp` đổi (`look.test.mjs`) |
+| `quick-actions` | `keys()` mỗi dòng action mỗi lần vẽ; nhịp runner 20 s | keymap một lần mỗi draw (`shortcutKeymap`, `actionShortcuts(id, keymap, …)`); nhịp **45 s**, stale 100 s |
+| `hide-names` (status row), `pane-names` | `keys()` mỗi lần vẽ cho hint; `layout()` cho **mỗi** header pane | hint giữ key 2 s (`HINT_EVERY`, `hint.test.mjs`); `layout()` chỉ cho header terminal có nút history (190 µs tiết kiệm mỗi header mod-pane) |
+| `fieldkeys.js` (5 bản: `go-to`, `go-to-file`, `project-search`, `file-editor`, `database-explorer`) | `watch()` đọc `keys()` + stringify **mỗi lần vẽ** (~330 µs) | đọc lại nhiều nhất mỗi 1,5 s (`WATCH_EVERY`, `fieldkeys.test.mjs`); lưu keys.json vẫn được thấy trong ≤ 1,5 s |
+| `pane-menu`, `side-names` (menus) | `keys()` + `window()` mỗi dòng menu | một lần mỗi lần vẽ / mỗi menu (`shortcut.test.mjs`) |
+| `git-panel` | `settings()` + `viewport_size()` mỗi dòng graph | `rowWidth()` một lần mỗi range của virtual list |
+| `mark-agents-unread` | `tree(all, addr)` 3 lần mỗi agent mỗi lần vẽ | một lần mỗi agent (`kids()`, Map theo address) |
+| `file-explorer` | vẽ đủ cây khi panel ẩn; refresh (listing, `git status`) khi ẩn; `keyOf()` ×2 mỗi vẽ | `place()`: một lần đi layout nói ở trong `sheet` và **có hiện không**; ẩn → block rỗng, refresh đợi draw đầu tiên trên màn hình (`place.test.mjs`); `keyOf()` một lần |
+| `database-explorer` | vẽ toàn bộ panel (tới ~115 dòng) khi block ẩn; `spaceFolders(space, panes())` mỗi vẽ | `pathShown()`: chỉ vẽ khi trên màn hình, sau phần bắt buộc (space mới, request) (`model.test.mjs`) |
+
+Kết quả A/B cùng điều kiện (trước = commit `bfe65d1c`, sau = cây này), 120 s đo mỗi lần:
+
+| | burst/phút | ms mỗi burst | ms script/phút | scripts/s | ms script/s |
+|---|---|---|---|---|---|
+| trước, lần 1 | 9,0 | 20,9 | 244 | 2,24 | 4,07 |
+| sau, lần 1 | 7,5 | 16,1 | **148** (−39%) | 1,80 | 2,45 |
+| trước, lần 2 | 8,5 | 17,5 | 192 | 2,24 | 3,20 |
+| sau, lần 2 | 7,0 | 19,3 | **174** (−9%) | 1,79 | 2,87 |
+
+Trung bình hai cặp: **218 → 161 ms script/phút (−26%)**, burst **8,75 → 7,25/phút**, `materialize_ms` 0,86 →
+0,54/s; `window_ms` (Rust vẽ) không đổi (5,0–5,5 ms/s). Nhiễu giữa các lần là ±15% (số burst phụ thuộc CPU
+của máy lúc đo — `machine-stats` chỉ publish khi số đổi), nên con số đúng nhất là **phần trăm mỗi burst** và
+các phép đo từng hàm ở 8.2.
+
+### 8.3 Còn lại (đã đo, chưa sửa — đề xuất)
+
+- **Redraw của cả cửa sổ mỗi `setShared`** là cơ chế của Herdr; giảm further nghĩa là giảm burst: `machine-stats`
+  còn ≈ 2–3/phút (CPU nhảy > 2 điểm), `quick-actions` ≈ 1,3/phút, `agent-usage` ≈ 1/phút. Một tuỳ chọn nữa:
+  `agent-usage` chỉ publish `pollSources` khi `quotas`/`copilot` đổi (hiện publish mỗi poll vì `quotasAt` đổi).
+- **`spaces-sidebar` 3,3 ms mỗi lần vẽ**: `arrange()` gọi `model.save()` (2 lần `load`, 2–4 lần `canon()`
+  stringify cả model) mỗi vẽ; các dòng ≈ 1,3 ms (mỗi dòng ~10 closure handler + tooltip); `sidebarWidth()`
+  đi `layout()` mỗi vẽ.
+- **`mark-agents-unread` ≈ 5 ms mỗi lần vẽ** (đọc `terminals`/`panes`/`spaces` + tasks); **`agent-usage` glance**
+  ≈ 3,5 ms; **`file-editor`** ≈ 3,5 ms khi tab ẩn dưới veil.
+- **Tiến trình con**: task reader của `agent-usage` (~6 tiến trình mỗi agent mỗi tick ấm: `awk`, `cat`, `sh`),
+  `docker-compose` của `database-explorer`, `git` của `git-panel`/`file-explorer` (đã cổng theo window active,
+  chưa cổng theo panel hiện — `file-explorer` đã cổng ở 8.2).
+- Nhật ký mỗi lần chạy: `styles on a Popover are ignored` ×32–35 (Herdr cảnh báo một Popover nào đó vẫn đặt
+  style — chưa xác định mod), `a reload stranded script tasks … re-register background work from init()`
+  ×40–46 (các mod đăng ký `cx.timer.after` trong render thay vì init).
+- Các P2 nhỏ trong báo cáo review (`/tmp/hg-review/g*/review.md`, 8 nhóm, không commit): `git-panel` `layout()`
+  ×2 và `settings()` ×10 mỗi vẽ, danh sách tệp 500 dòng mỗi vẽ; `spaces-sidebar` `due()` parse lại mọi place
+  key mỗi tick 250 ms, `stackFiles` không prune; `file-explorer`/`project-search` `saved`/`held`/`tops` mọc
+  không giới hạn.
+
+### 8.4 Lệnh tái lập cho mục 8
+
+```sh
+B=/tmp/herdr-0.1.21/herdr-app/herdr-app            # Herdr 0.1.21, sha256 đã đối chiếu
+Xvfb :77 -screen 0 1600x1000x24 &                  # VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json
+HERDR_APP_HOME=/tmp/hg-live/home-after $B check /home/bom/source/herdgate/herdapp/packages/<pkg>/mods/<mod>
+python3 /tmp/hg-live/drive.py <tên> --home /tmp/hg-live/home-after --warm 25 --secs 120 --keep   # HERDR_APP_BENCH
+python3 /tmp/hg-live/drive.py no-<pkg> --home /tmp/hg-live/home-after --drop <pkg>                 # bỏ một package
+```
+
+`drive.py` tạo 4 space với terminal giả, tắt overlay, chờ ấm, rồi cộng các dòng `frames.jsonl` của 60–120 s
+cuối; mỗi lần chạy dùng một `HC_SESSION` riêng (dùng chung sẽ để lại terminal của lần trước: 90+ scripts/s
+giả). Bộ đo trong engine: mod `zz-probe` trên Xvfb `:78` (`/tmp/hg-live/y/`), `Date.now()` quanh từng lời
+gọi host 1 000 lần.

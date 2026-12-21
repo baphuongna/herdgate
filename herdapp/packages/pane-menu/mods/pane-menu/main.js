@@ -39,10 +39,12 @@ function items(target) {
   ];
 }
 
-function shortcut(name, args) {
+// `all` and `mac`: the keymap and the platform, read once by render() for every row (keys() builds
+// the whole keymap on each call, 238 µs in Herdr's engine, measured; the menu has eight rows).
+function shortcut(name, args, all = keys(), mac = window()?.platform === "macos") {
   const value = Object.values(args)[0];
-  const binding = keys().find(b => b.section === "global" && (b.action === name || b.action === `${name}:${value}`));
-  return formatShortcut(binding?.keys, window()?.platform === "macos");
+  const binding = all.find(b => b.section === "global" && (b.action === name || b.action === `${name}:${value}`));
+  return formatShortcut(binding?.keys, mac);
 }
 
 export default class PaneMenu extends View {
@@ -88,6 +90,8 @@ export default class PaneMenu extends View {
   render() {
     const t = theme();
     const list = items(this.menu?.target ?? {});
+    // Read once for every row's hint (shortcut()).
+    const allKeys = keys(), mac = window()?.platform === "macos";
     return v_flex()
       .id("pane-menu")
       .track_focus(this.handle)
@@ -123,7 +127,7 @@ export default class PaneMenu extends View {
             .on_click((_e, cx) => this.choose(item, cx))
             .child(svg(path).size(14).flex_none().text_color(t.muted))
             .child(div().flex_1().min_w(0).truncate().child(this.busy && name === "equalize" ? "Equalizing panes…" : label))
-            .child(div().text_color(t.dim).child(shortcut(name, args))));
+            .child(div().text_color(t.dim).child(shortcut(name, args, allKeys, mac))));
       }));
   }
 }

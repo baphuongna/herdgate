@@ -61,6 +61,9 @@ function formatShortcut(keys, mac) {
   }).join(", ");
 }
 
+// How long the palette hint keeps the key it read (the keymap is the whole app's, 238 µs a read).
+const HINT_EVERY = 2000;
+
 export default class WorkspaceStatus extends View {
   // names: the toggle, and the start check.
   init(_props, cx) {
@@ -94,10 +97,17 @@ export default class WorkspaceStatus extends View {
 
   // The palette key as actually bound, not a hardcoded one; without a
   // binding the hint stays useful ("commands") instead of lying.
-  hint(t) {
-    const b = keys().find((k) => k.section === "global" && k.action === "app.palette");
-    const key = formatShortcut(b?.keys, window()?.platform === "macos");
-    return key ? `${key}  commands` : "commands";
+  // keys() builds the whole keymap on every call (238 µs in Herdr's engine, measured), for a hint
+  // that changes only when keys.json does: asked at most every HINT_EVERY, so a draw pays a compare.
+  hint(_t) {
+    const now = Date.now();
+    if (this.hintText == null || now - this.hintAt >= HINT_EVERY) {
+      const b = keys().find((k) => k.section === "global" && k.action === "app.palette");
+      const key = formatShortcut(b?.keys, window()?.platform === "macos");
+      this.hintText = key ? `${key}  commands` : "commands";
+      this.hintAt = now;
+    }
+    return this.hintText;
   }
 
   render(cx) {

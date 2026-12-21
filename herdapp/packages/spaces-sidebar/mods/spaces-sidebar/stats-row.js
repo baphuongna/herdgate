@@ -10,10 +10,13 @@
 // docs/check-shared.py): change both copies together.
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex, Popover } from "gpui-base";
+import { setShared } from "herdr";
 import * as alias from "./alias.js";
 
 /** The shared-state key the collector publishes under: { machines: { [name, or "" here]: stats } }. */
 export const STATS_KEY = "machine-stats";
+/** Which card is open (`stats-card-<id>`, or null), for the collector: it publishes a machine's card figures only while its card is open (parse.js, shownKey). */
+export const CARD_KEY = "machine-stats.card";
 
 // The collector stamps each machine's figures with `at` when it publishes, and publishes again at
 // least every HEARTBEAT_MS while it reads. Shared state outlives the collector (it is saved with
@@ -314,6 +317,38 @@ export function statsSide(s, t, { mod = "machine-stats", compact = false } = {})
     .when(s.temp != null, (el) => el.child(item("temp", `${int(s.temp)}°`)));
 }
 
+// The card is built only while it is open. A sidebar draws its rows again on every change, its
+// own or another mod's, and a closed card was most of a row's work (on a machine with many cores
+// it has a box for each). The popover is told whether it is open (`open`), and says so itself
+// through `on_open_change`: a press on the row, a press outside the card, Escape. The open card
+// is kept by its id, here and in localStorage (a reload of the mod runs this module again), as
+// the popover kept it before.
+const OPEN_KEY = "stats-card.open";
+let openId;   // undefined until the store was read
+const storedOpen = () => {
+  if (openId === undefined) {
+    openId = null;
+    try { openId = localStorage.getItem(OPEN_KEY) || null; } catch { /* no storage outside Herdr */ }
+  }
+  return openId;
+};
+
+/** Whether the row `id`'s card is open; with `open`, opens or closes it. */
+export function cardOpen(id, open) {
+  const key = `stats-card-${id}`;
+  if (open === undefined) return storedOpen() === key;
+  if (open) openId = key;
+  else if (openId === key) openId = null;
+  try {
+    if (openId) localStorage.setItem(OPEN_KEY, openId);
+    else localStorage.removeItem(OPEN_KEY);
+  } catch { /* no storage outside Herdr */ }
+  // Said to the collector, which decides what is published (parse.js, shownKey): a card's figures
+  // redraw every mod in the window, so they are published for the machine whose card is open.
+  setShared(CARD_KEY, openId);
+  return open;
+}
+
 /**
  * One machine's row. `s` is what the collector published for it; `t` is theme().
  * Options: `id` (unique per row), `compact` (smaller type), `px` (side padding),
@@ -344,8 +379,13 @@ export function statsRow(s, t, { id = "local", compact = false, px = 8, namesHid
   const title = machine == null ? "This computer" : namesHidden ? "Remote" : machine;
   // A click opens the card, and a click outside it or Escape closes it: the pointer crosses the
   // row on its way to the spaces, where a card on hover kept opening unasked.
-  // flex_none: the list's other children don't shrink; without it a list long enough to scroll
-  // squashes the row.
+  // flex_none is the row's (above): the list's other children don't shrink; without it a list
+  // long enough to scroll squashes the row. The popover has no box of its own, so a style on it
+  // is ignored (Herdr warns on each draw): nothing is set on it.
+  const isOpen = cardOpen(id);
   return Popover.new(`stats-card-${id}`).anchor("top_left")
-    .flex_none().trigger(row).content(card(s, t, { title, local: machine == null, mod, namesHidden }));
+    .open(isOpen)
+    .on_open_change((open, cx) => { cardOpen(id, open); cx.notify(); })
+    .trigger(row)
+    .when(isOpen, (el) => el.content(card(s, t, { title, local: machine == null, mod, namesHidden })));
 }

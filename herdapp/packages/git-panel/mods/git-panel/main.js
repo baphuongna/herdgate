@@ -1143,14 +1143,19 @@ export default class GitPanel extends View {
   }
 
   // `end`: "from" or "to" on the two rows of a comparison.
-  graphRow(c, row, pills, t, end) {
+  // The virtual list can size rows from their content. Pin them to its viewport so the subject and
+  // ref labels can shrink around the lanes and trailing marks. `wide` is that width, read once for
+  // a range of rows by graph(): settings() and the handle's viewport_size() are host calls
+  // (21 µs each in Herdr's engine, measured), and a row read them for itself before.
+  rowWidth() {
+    const zoom = Number(settings()?.zoom) || 1;
+    return this.scroll?.viewport_size?.().width || (this.size?.width ?? 0) / zoom;
+  }
+
+  graphRow(c, row, pills, t, end, wide = this.rowWidth()) {
     const work = c.sha === WORK;
     const selected = work ? this.sel?.kind === "work" : this.sel?.kind === "commit" && (this.sel.sha === c.sha || this.sel.other === c.sha);
     const runState = this.hub?.runs?.[c.sha]?.state;
-    // The virtual list can size rows from their content. Pin them to its viewport so the
-    // subject and ref labels can shrink around the lanes and trailing marks.
-    const zoom = Number(settings()?.zoom) || 1;
-    const wide = this.scroll?.viewport_size?.().width || (this.size?.width ?? 0) / zoom;
     const el = h_flex().w(wide > 0 ? wide : "auto").max_w_full().min_w(0).overflow_hidden().h(ROW).flex_none().pr(10).gap(6).items_center().when(selected, (e) => e.bg(t.selected))
       .child(this.cell(row, c, t, c.sha === this.status.oid));
     // Limit the ref labels to about half the row and let them shrink further on crowded rows.
@@ -1187,10 +1192,10 @@ export default class GitPanel extends View {
         // comes here first (a row stops nothing). Kept for the click that follows it.
         .on_mouse_down("left", (e) => { this.adding = this.adds(e.modifiers); })
         .child(v_virtual_list("git-panel", n, ROW, (i) => commits[i].sha, (range) => {
-          const out = [];
+          const out = [], wide = this.rowWidth();
           for (let i = range.start; i < Math.min(n, range.end); i++) {
             const c = commits[i];
-            out.push(this.graphRow(c, rows[i], pills.get(c.sha) ?? [], t, end(c.sha)));
+            out.push(this.graphRow(c, rows[i], pills.get(c.sha) ?? [], t, end(c.sha), wide));
           }
           return out;
         }).track_scroll(this.scroll).size_full()
