@@ -94,7 +94,12 @@ test("lint: no !important in app CSS (architecture section 5)", () => {
 
 test("globals.css imports Tailwind and tokens.css, and maps tokens to Tailwind names", () => {
   const css = readFileSync(join(appRoot, "src/app/globals.css"), "utf8");
-  assert.match(css, /@import "tailwindcss";/);
+  assert.match(css, /@import "tailwindcss"(?: source\(none\))?;/);
+  if (css.includes("source(none)")) {
+    for (const source of ["\.\.", "\.\.\/\.\.\/\.tavrix", "\.\.\/\.\.\/vendor\/tavrix\/code", "\.\.\/\.\.\/vendor\/design-system"]) {
+      assert.match(css, new RegExp(`@source "${source}";`));
+    }
+  }
   assert.match(css, /@import "\.\/tokens\.css";/);
   assert.match(css, /@theme inline \{/);
   for (const name of ["--color-surface", "--color-muted", "--color-line"]) assert.match(css, new RegExp(`${name}: var\\(--aui-`));
