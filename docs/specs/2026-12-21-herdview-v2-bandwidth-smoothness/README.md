@@ -41,7 +41,9 @@ What a reconnect costs on the public path was not measured: no browser was run o
    400 or more stay `private, no-store`. Consequence accepted: Cloudflare's edge may cache hashed assets too.
 2. **Compress when asked, once per file per process**, in the threadpool; the package does not grow.
 3. **A dropped connection is news after 5 s**, not at once. The in-app chips do not change.
-4. **The bridge keeps its deflate context per connection** (the client's inbound context stays per message).
+4. ~~The bridge keeps its deflate context per connection.~~ **Dropped after measuring:** deflate's window is 32 KB, so a
+   reply larger than that — a page of the workers list — gains nothing (ratio 1.00); replies inside it gain 1.2–5× by
+   content and are 1–2 KB on the wire already.
 5. **The client notices a dead path itself:** when nothing has arrived for 10 s it asks the adapter `ping` (2 ms, 221 B
    on loopback, answered on both backends and through the Gate, where a frame is routed and never parsed); no answer
    to two pings in a row, 5 s apart each, is a drop, and the first retry comes after 150 ms. An envelope-level
@@ -54,10 +56,11 @@ What a reconnect costs on the public path was not measured: no browser was run o
 
 Each is independent of the others (wave 1). Titles are what is true when the ticket is done.
 
-- `01-a-hashed-asset-may-outlive-the-session.md` — operator: hashed assets cacheable, all else `no-store`, errors never.
+- `01-a-hashed-asset-may-outlive-the-session.md` — built on `bw-01-cache` (`d0e9f65b`, accepted; not merged yet): operator: hashed assets cacheable, all else `no-store`, errors never.
 - `02-the-packaged-app-answers-compressed-when-asked.md` — brotli/gzip on demand in `static-app.ts`.
-- `03-a-dropped-connection-is-announced-only-when-it-stays-dropped.md` — the OS note waits 5 s.
-- `04-the-bridge-keeps-its-deflate-context-between-frames.md` — `serverNoContextTakeover: false`, measured.
+- `03-a-dropped-connection-is-announced-only-when-it-stays-dropped.md` — built on `bw-03-announce` (`35d0d049`, accepted; not merged yet): the OS note waits 5 s.
+- `04-the-bridge-keeps-its-deflate-context-between-frames.md` — **wontfix**, measured: built both ways, ratio 1.00 on a
+  190 KB reply; the reason is deflate's 32 KB window.
 - `05-a-dead-path-is-noticed-in-seconds-and-the-first-retry-comes-at-once.md` — client liveness, the retry schedule,
   and the negotiated extension in Diagnostics.
 - `06-an-unchanged-workers-list-is-not-sent-again.md` — `agents.list` with a `known` revision.

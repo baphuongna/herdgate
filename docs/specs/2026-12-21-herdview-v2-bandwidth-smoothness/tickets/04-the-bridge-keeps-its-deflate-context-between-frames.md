@@ -1,6 +1,6 @@
 # 04 — The bridge keeps its deflate context between frames
 
-**Status:** claimed
+**Status:** wontfix
 **Wave:** 1
 **Blocked by:** —
 **Blocks:** —
@@ -21,13 +21,16 @@ The gain on the public path depends on something not measured: whether Cloudflar
 proxied `/ws` (ticket 05 makes the answer visible in Diagnostics). If it does not, this ticket changes nothing there
 and costs nothing.
 
-## Acceptance (done when)
-
-- [ ] A client connected to the bridge negotiates `permessage-deflate` without `server_no_context_takeover`; `client_no_context_takeover` still present.
-- [ ] Measured in a test or a script, with the same sequence of replies on one connection — ten answers that each differ a little from the one before: bytes on the wire with the old option and with the new, and the ratio, in the answer. The decision is reopened if the ratio is under 1.2.
-- [ ] The inbound limit after inflation is unchanged (`maxPayload`); a client that offers no compression still connects.
-- [ ] `test/bridge-transport.test.ts`, `test/bridge-server.test.ts` green; `npm run typecheck` clean.
-
 ## Comments
 
-- 2026-12-21 23:35 ICT — claimed: worker `ca214e07` on branch `bw-04-deflate`, model `chiase/deepseek-v4.1-flash`, thinking max (brief `briefs/04-the-bridge-keeps-its-deflate-context-between-frames.md` beside this ticket). The lead verifies on that branch and closes the ticket at merge.
+- 2026-12-22 00:40 ICT — **wontfix, on measurement.** Worker `ca214e07` built it both ways on branch `bw-04-deflate`
+  (`4e255047`, not merged). Ten near-identical replies of 190,696 B on one connection: 732,959 B with a dictionary per
+  message, 730,426 B with the context kept — ratio 1.00, under the 1.2 this ticket set. The reason is deflate's window:
+  32 KB (`ws` passes `Z_DEFAULT_WINDOWBITS`, 15, and deflate has no larger one). A new message can only match the last
+  32 KB of the message before it, so a reply larger than the window — a page of the workers list — gains nothing,
+  however much it shares with the page before. Replies inside the window do gain, by how much entropy they carry: the
+  worker's 30 KB reply 5.23× (40,311 → 7,701 B); the lead's own check with other content
+  (`~/.cache/hv-bw/deflate-measure.mjs`): a large list 1.05×, a 29 KB viewport-like reply 1.16×, a 13 KB snapshot-like
+  reply 1.93×. Those replies are 1–2 KB on the wire already, so what this saves is under a kilobyte a second, on traffic
+  ticket 06 takes away altogether. The branch keeps the tests (negotiation, the inbound limit after inflation, the two
+  measurements) for whoever revisits this.
