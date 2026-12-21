@@ -84,7 +84,10 @@ Seven workers, each in a worktree of its own on branch `bw-0N-…` from `main` a
 `briefs/0N-….md`. A worker changes only the files its brief names, runs only its named tests, and commits on its own
 branch; it does not push or merge. The lead checks each answer against the brief on that commit, merges the branches
 into `bandwidth-smoothness` one at a time, runs the gate there (cold typecheck, the unit suites, the browser gates),
-and merges that branch into `main` with `--no-ff` on the owner's word — after 0.23.2 is out.
+and merges that branch into `main` with `--no-ff` on the owner's word. The word came on 2026-12-22, before 0.23.2
+was tagged: the merge is `ed2d2bce`, its closing commit `5721c110`; the seven `bw-*` branches and the integration
+worktree are deleted, `bandwidth-smoothness` stays. Whatever is cut from `main` after this merge is a newer release
+than the 0.23.2 that was prepared at `f49e193a`.
 
 ## What the integration branch measures (2026-12-22) [Đ]
 

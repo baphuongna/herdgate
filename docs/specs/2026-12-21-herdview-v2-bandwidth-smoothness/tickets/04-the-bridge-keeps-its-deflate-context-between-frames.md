@@ -34,3 +34,7 @@ and costs nothing.
   reply 1.93×. Those replies are 1–2 KB on the wire already, so what this saves is under a kilobyte a second, on traffic
   ticket 06 takes away altogether. The branch keeps the tests (negotiation, the inbound limit after inflation, the two
   measurements) for whoever revisits this.
+
+- 2026-12-22 03:10 ICT — the branch is gone, on the owner's word: `bw-04-deflate` (`4e255047`, one commit on
+  `2d120d4b`) was deleted with the six merged ones. Its commit is saved as a patch outside the repository,
+  `~/.cache/hv-bw/bw-04-deflate-patches/`, for whoever revisits this; the numbers above are the measurement.
