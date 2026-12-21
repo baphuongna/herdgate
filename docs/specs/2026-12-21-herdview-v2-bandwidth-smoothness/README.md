@@ -44,9 +44,11 @@ What a reconnect costs on the public path was not measured: no browser was run o
 4. ~~The bridge keeps its deflate context per connection.~~ **Dropped after measuring:** deflate's window is 32 KB, so a
    reply larger than that — a page of the workers list — gains nothing (ratio 1.00); replies inside it gain 1.2–5× by
    content and are 1–2 KB on the wire already.
-5. **The client notices a dead path itself:** when nothing has arrived for 10 s it asks the adapter `ping` (2 ms, 221 B
-   on loopback, answered on both backends and through the Gate, where a frame is routed and never parsed); no answer
-   to two pings in a row, 5 s apart each, is a drop, and the first retry comes after 150 ms. An envelope-level
+5. **The client notices a dead path itself:** when nothing has arrived for 10 s it asks the adapter one cheap read —
+   `ping` on `tui` (2.4 ms, 221 B on loopback), `server.status` on `hc` (about 430 B; `ping` is not one of hc's
+   methods: the first version of this decision said it was, and worker `f03ee7bd` showed it wrong) — on the first
+   backend the hello reports online, which also works through the Gate, where a frame is routed and never parsed; no
+   answer to two probes in a row, 5 s apart each, is a drop, and the first retry comes after 150 ms. An envelope-level
    `{t:"ping"}` was rejected for this: the Gate has no answer for it.
 6. **An unchanged workers list is not sent again:** the first page names the revision the client holds, and an equal
    list answers a few bytes.
