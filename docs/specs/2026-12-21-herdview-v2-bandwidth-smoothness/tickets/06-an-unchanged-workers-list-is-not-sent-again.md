@@ -1,0 +1,31 @@
+# 06 — An unchanged workers list is not sent again
+
+**Status:** ready-for-agent
+**Wave:** 1
+**Blocked by:** —
+**Blocks:** —
+
+`agents.list` is the largest thing that crosses the wire on its own: 2 pages, 295.6 KB raw, 35.5 KB after deflate,
+read every 5 s while a screen that shows workers is attached (`src/ui/agents/subagent-poller.ts`), which is 7.1 KB/s
+for as long as the Agents view is open. Between two reads 5 s apart, 0 of 312 rows changed: 283 of them were closed,
+24 gone. The list is read whole each time because the pager must cut it into pages (`adapter/subagents.ts`,
+`createListPager`).
+
+## Decision
+
+The first page of a read may carry `known`: the revision the client holds. The adapter reads the list as before,
+takes sha1 of the serialized workers, and when it equals `known` answers `{ online, workers: [], unchanged: true }`
+instead of a first page — no snapshot is kept for it. Otherwise every page of the read carries the new `revision`. A
+bridge from before this change ignores `known` and answers the whole list; a client from before it sends no `known`.
+The client keeps its list and its revision; an unchanged answer changes nothing and wakes no screen.
+
+## Acceptance (done when)
+
+- [ ] Adapter: the same list read twice → the second first-page answer is the unchanged one; one worker changed → full pages, each carrying the new `revision`.
+- [ ] Adapter: no `known` → exactly today's behaviour.
+- [ ] Protocol: `known` is 16–64 hex characters or a `SubagentParamError`; other unknown parameters are still ignored; `readSubagentList` accepts `unchanged` and `revision`.
+- [ ] Poller: `readWholeList` sends the `known` of the previous read, returns the unchanged verdict, and the store then keeps its list and does not notify its screens; after a changed list the next read carries the new revision.
+- [ ] The unchanged answer's size is stated in the answer (expected under 200 B raw, against 295.6 KB).
+- [ ] `test/subagents-adapter.test.ts`, `test/subagents-protocol.test.ts`, `test/subagent-poller.test.ts` green; `npm run typecheck` clean.
+
+## Comments

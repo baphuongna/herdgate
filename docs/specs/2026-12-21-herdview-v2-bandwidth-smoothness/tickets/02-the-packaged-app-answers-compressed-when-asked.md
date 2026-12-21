@@ -1,0 +1,34 @@
+# 02 — The packaged app answers compressed when asked
+
+**Status:** ready-for-agent
+**Wave:** 1
+**Blocked by:** —
+**Blocks:** —
+
+The origin does not compress: for one JS file requested with `Accept-Encoding: br, gzip` the live server answered
+780,997 B with no `content-encoding` (measured 2026-12-21 on `127.0.0.1:7475`). Cloudflare compresses on the way to
+the browser, but the leg from this machine to Cloudflare carries the raw bytes: 2.67 MB per first load, and the RSC
+payloads of every in-app navigation (882 files, 21.7 MB raw in the payload) the same way.
+
+## Decision
+
+`server/static-app.ts` compresses on demand, once per file per process: brotli (quality 9) when the request's
+`Accept-Encoding` names `br`, else gzip (level 9) when it names `gzip`, else the file as it is. Text types only
+(`text/*`, JavaScript, JSON, `application/manifest+json`, `image/svg+xml`), bodies of 1 KB or more, compressed in the
+threadpool (never a `*Sync` call on the bridge's thread), kept in a cache of at most 64 MB and compressed again when
+the file's size or mtime changes. A compressed answer carries `content-encoding` and `vary: accept-encoding`; the
+cache tier and the CSP of the answer do not change. The package does not grow: pre-compressed files were costed
+(13.0 MB brotli + 15.0 MB gzip for 59.1 MB of text) and dropped.
+
+## Acceptance (done when)
+
+- [ ] `GET` a 50 KB `.js` with `accept-encoding: br`: 200, `content-encoding: br`, the body inflates to the file, `content-length` is the compressed size, `vary: accept-encoding`; the cache tier and the CSP are what they were.
+- [ ] `gzip` → gzip; `gzip, br` → brotli; no header, or `identity` → the file as it is, with `vary: accept-encoding`.
+- [ ] A file under 1 KB and a `.woff2` are never compressed.
+- [ ] `HEAD` with `accept-encoding: br` answers the same headers and no body.
+- [ ] The 404 document follows the same rule and keeps `no-cache` and the `_not-found` CSP.
+- [ ] The second ask for a file is served from the cache (the compressor is called once: injected in the test); two concurrent first asks share one compression.
+- [ ] No `*Sync` compression call on the serving path.
+- [ ] `npm run typecheck` clean; `test/static-app.test.ts` green.
+
+## Comments
