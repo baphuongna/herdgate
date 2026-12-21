@@ -22,7 +22,11 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm --prefix herdview_v2 ci --ignore-scripts
       - run: npm run check
-      - run: npm test
+      # Not `npm test`: a test's default timeout is none, and the first run of this job (50701639875) spent 54 of its
+      # 60 minutes on one test file that never finished - after 1,105 tests had passed in 6 minutes. With a default
+      # timeout of 5 minutes per test the run ends, and names the tests that hang here and not on a workstation.
+      # (Tests that set their own timeout keep it.)
+      - run: node --test --test-timeout=300000 test/*.test.ts
   herdview-v2:
     runs-on: ubuntu-latest
     timeout-minutes: 60
