@@ -24,6 +24,14 @@ Before committing: `LC_ALL=C node --test herdapp/packages/*/mods/*/*.test.mjs` �
 
 Still open here: the version bump and the release, and whether the host ZIP should carry `bin/herdgate.mjs` + `herdapp/`.
 
+**Follow-up (same day, owner: "check sao chạy báo lỗi nhỉ"):** an installed Windows CLI release
+(`%LOCALAPPDATA%\Herdgate\cli\releases\tui-…`, staged by `windows/install-cli.mjs` `inputs()`) carried `bin/`
+but neither `herdapp/` nor `mods.manifest.json`, so `herdgate mods` said "no Herdr mods under …". `inputs()` now
+stages the same set as the npm `files` (1675 files: mods runtime, layouts, keys, `docs/*.md`, `docs/agents/*.md`,
+helper Go sources — no tests, stubs, images or screenshots), guarded for bundles made before this; the missing-tree
+error names the fix; `test/windows-cli.test.ts` has a test that stages a release and runs `mods list --json`
+from inside it. Releases already installed stay without the tree until reinstalled from a newer package.
+
 ## Acceptance
 
 - [ ] Before any commit: `LC_ALL=C node --test herdapp/packages/*/mods/*/*.test.mjs` (888 / 869 / 0 / 19),
