@@ -38,3 +38,11 @@ data and every terminal re-attaches on the new hello; nothing there is changed.
 - 2026-12-21 23:35 ICT — claimed: worker `f03ee7bd` on branch `bw-05-liveness`, model `chiase/deepseek-v4.1-flash`, thinking max (brief `briefs/05-a-dead-path-is-noticed-in-seconds-and-the-first-retry-comes-at-once.md` beside this ticket). The lead verifies on that branch and closes the ticket at merge.
 
 - 2026-12-22 00:10 ICT — the worker stopped before changing a file: `hc ping` is `unknown_method` (`HC_READ_METHODS` has no `ping`), and the lead's live probe had misread that answer. Answered: `ping` on `tui`, `server.status` on `hc`; the ticket's decision and acceptance are corrected above.
+
+- 2026-12-22 01:20 ICT — accepted: `1e8e9fc0` on `bw-05-liveness` (nine files; `hv.ts` untouched). The lead re-ran
+  bridge-transport 8, session 34, diagnostics-report 8, health-gate-hello 4, session-expiry 6 = 60/60 and a cold
+  typecheck (0). `LIVENESS_METHOD` is `{ tui: "ping", hc: "server.status" }` with a test that each is a read. The
+  worker named a gap it was not allowed to close: the Gate transport (`cloudTransport.ts`) had neither `drop` nor
+  `extensions`, so on the Gate path a silent socket was never dropped and Diagnostics said `unknown`. The lead closed
+  it on the integration branch (`af8c3383`): `drop` keeps the cursor and reconnects at once, `extensions`, and one
+  retry table for both paths; two tests. Not yet seen: the watch running in a browser against a suspended bridge.
