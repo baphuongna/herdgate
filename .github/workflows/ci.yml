@@ -11,7 +11,7 @@ concurrency:
 jobs:
   root:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -22,11 +22,14 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm --prefix herdview_v2 ci --ignore-scripts
       - run: npm run check
-      # Not `npm test`: a test's default timeout is none, and the first run of this job (50701639875) spent 54 of its
-      # 60 minutes on one test file that never finished - after 1,105 tests had passed in 6 minutes. With a default
-      # timeout of 5 minutes per test the run ends, and names the tests that hang here and not on a workstation.
+      # Not `npm test`, and a job budget of two hours: the root suite takes 11.5 minutes on the workstation and
+      # longer here. Its two long files - test/agents-plugin.test.ts (652 s alone on the workstation, real Pi
+      # processes) and test/web-pairing.test.ts - did not end inside the first run's 60 minutes (50701639875: 1,105
+      # tests green in 6 minutes, then 54 minutes of waiting on them), and a 5-minute default per file (99c15f84,
+      # run 50710569995) cancelled both at 300 s and hid their tests' results with it. A test file's own timeout
+      # is none by default; here it is 50 minutes, so a file that truly hangs is named and the run still ends.
       # (Tests that set their own timeout keep it.)
-      - run: node --test --test-timeout=300000 test/*.test.ts
+      - run: node --test --test-timeout=3000000 test/*.test.ts
   herdview-v2:
     runs-on: ubuntu-latest
     timeout-minutes: 60
