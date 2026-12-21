@@ -92,36 +92,104 @@ test("the npm installer leaves a standalone herdgate command after its source is
   }
 });
 
-test("the installed update command uses npm beside its pinned Node and dispatches the downloaded CLI", () => {
+test("the installed update command checks npm first, skips when current and dispatches the downloaded CLI when behind", () => {
   const tmp = mkdtempSync(join(tmpdir(), "herdgate self-update "));
   const base = join(tmp, "Herdgate", "cli");
   const runtime = join(tmp, "pinned runtime");
   const node = join(runtime, process.platform === "win32" ? "node.exe" : "node");
   const npm = join(runtime, "node_modules", "npm", "bin", "npm-cli.js");
-  const env = { ...process.env, LOCALAPPDATA: tmp, HERDGATE_NO_PI_SKILLS: '1' };
+  const log = join(tmp, "npm-calls.log");
+  const env = { ...process.env, LOCALAPPDATA: tmp, HERDGATE_NO_PI_SKILLS: '1', FAKE_NPM_LOG: log };
   try {
     mkdirSync(join(runtime, "node_modules", "npm", "bin"), { recursive: true });
     try { linkSync(process.execPath, node); } catch { cpSync(process.execPath, node); }
     execFileSync(node, [join(repo, "bin", "herdgate.mjs"), "install-tui", "--root", base], { env });
     const cli = join(base, "current", "windows", "cli.mjs");
-    const run = () => spawnSync(node, [cli, "update"], { cwd: base, env, encoding: "utf8" });
+    const installed = JSON.parse(readFileSync(join(base, "current", "package.json"), "utf8")).version as string;
+    const run = (extra: Record<string, string> = {}) => spawnSync(node, [cli, "update"], { cwd: base, env: { ...env, ...extra }, encoding: "utf8" });
+    const calls = () => existsSync(log) ? readFileSync(log, "utf8").trim().split("\n").filter(Boolean).map(line => JSON.parse(line) as string[]) : [];
     const unconfigured = run();
     assert.notEqual(unconfigured.status, 0);
     assert.match(unconfigured.stderr, /tui setup/);
+    assert.deepEqual(calls(), [], "an unconfigured publisher fails before touching npm");
     writeFileSync(join(base, "publisher-profile.json"), '{"args":[]}\n');
     writeFileSync(npm, `
 const fs = require('node:fs');
 const path = require('node:path');
-if (!process.argv.includes('@bom0792/herdgate@latest') || !process.argv.includes('--ignore-scripts')) process.exit(7);
-const dest = process.argv[process.argv.indexOf('--prefix') + 1];
+const args = process.argv.slice(2);
+fs.appendFileSync(process.env.FAKE_NPM_LOG, JSON.stringify(args) + '\\n');
+if (args[0] === 'view') {
+  if (process.env.FAKE_VIEW_FAIL) process.exit(1);
+  console.log(process.env.FAKE_LATEST || '9.9.9');
+  process.exit(0);
+}
+if (args[0] !== 'install' || !args.includes('@bom0792/herdgate@latest') || !args.includes('--ignore-scripts')) process.exit(7);
+const dest = args[args.indexOf('--prefix') + 1];
 if (dest === process.env.LOCALAPPDATA) process.exit(8);
 const bin = path.join(dest, 'node_modules', '@bom0792', 'herdgate', 'bin');
 fs.mkdirSync(bin, { recursive: true });
 fs.writeFileSync(path.join(bin, 'herdgate.mjs'), 'console.log(JSON.stringify(process.argv.slice(2)));');
 `);
-    const updated = run();
+    const same = run({ FAKE_LATEST: installed });
+    assert.equal(same.status, 0, same.stderr);
+    assert.ok(same.stdout.includes(`already on the latest version (${installed}); nothing to update`));
+    assert.deepEqual(calls().map(call => call[0]), ["view"], "no npm install and no staged CLI when the version is current");
+    const failedCheck = run({ FAKE_VIEW_FAIL: "1" });
+    assert.notEqual(failedCheck.status, 0);
+    assert.match(failedCheck.stderr, /could not check the latest version/);
+    assert.deepEqual(calls().map(call => call[0]), ["view", "view"], "a failed version check changes nothing");
+    const junk = run({ FAKE_LATEST: "banana" });
+    assert.notEqual(junk.status, 0);
+    assert.match(junk.stderr, /cannot compare/);
+    assert.deepEqual(calls().map(call => call[0]), ["view", "view", "view"]);
+    const updated = run({ FAKE_LATEST: "9.9.9" });
     assert.equal(updated.status, 0, updated.stderr);
     assert.deepEqual(JSON.parse(updated.stdout.trim()), ["tui", "update"]);
+    assert.deepEqual(calls().map(call => call[0]), ["view", "view", "view", "view", "install"]);
+  } finally {
+    rmSync(tmp, { force: true, recursive: true });
+  }
+});
+
+test("herdgate update checks the running package version before downloading or running home-tui setup", () => {
+  const tmp = mkdtempSync(join(tmpdir(), "herdgate update check "));
+  const runtime = join(tmp, "runtime");
+  const node = join(runtime, process.platform === "win32" ? "node.exe" : "node");
+  const npm = join(runtime, "node_modules", "npm", "bin", "npm-cli.js");
+  const log = join(tmp, "npm-calls.log");
+  const source = join(tmp, "bundle");
+  const env = { ...process.env, LOCALAPPDATA: tmp, HERDGATE_NO_PI_SKILLS: "1", HERDGATE_NO_SKILLS: "1", FAKE_NPM_LOG: log };
+  try {
+    mkdirSync(join(runtime, "node_modules", "npm", "bin"), { recursive: true });
+    try { linkSync(process.execPath, node); } catch { cpSync(process.execPath, node); }
+    for (const dir of ["bin", "plugin", "windows", "src/host"]) cpSync(join(repo, dir), join(source, dir), { recursive: true });
+    writeFileSync(join(source, "package.json"), JSON.stringify({ name: "@bom0792/herdgate", version: "1.2.3" }) + "\n");
+    writeFileSync(npm, `
+const fs = require('node:fs');
+const path = require('node:path');
+const args = process.argv.slice(2);
+fs.appendFileSync(process.env.FAKE_NPM_LOG, JSON.stringify(args) + '\\n');
+if (args[0] === 'view') {
+  if (process.env.FAKE_VIEW_FAIL) process.exit(1);
+  console.log(process.env.FAKE_LATEST || '1.2.3');
+  process.exit(0);
+}
+if (args[0] !== 'install' || !args.includes('@bom0792/herdgate@latest') || !args.includes('--ignore-scripts')) process.exit(7);
+const dest = args[args.indexOf('--prefix') + 1];
+const bin = path.join(dest, 'node_modules', '@bom0792', 'herdgate', 'bin');
+fs.mkdirSync(bin, { recursive: true });
+fs.writeFileSync(path.join(bin, 'herdgate.mjs'), 'console.log(JSON.stringify(process.argv.slice(2)));');
+`);
+    const run = (extra: Record<string, string> = {}) => spawnSync(node, [join(source, "bin", "herdgate.mjs"), "update"], { env: { ...env, ...extra }, encoding: "utf8" });
+    const calls = () => existsSync(log) ? readFileSync(log, "utf8").trim().split("\n").filter(Boolean).map(line => JSON.parse(line) as string[]) : [];
+    const same = run({ FAKE_LATEST: "1.2.3" });
+    assert.equal(same.status, 0, same.stderr);
+    assert.match(same.stdout, /already on the latest version \(1\.2\.3\); nothing to update/);
+    assert.deepEqual(calls().map(call => call[0]), ["view"], "current version: version check only, no npm install, no home-tui setup");
+    const behind = run({ FAKE_LATEST: "1.2.4" });
+    assert.equal(behind.status, 0, behind.stderr);
+    assert.deepEqual(JSON.parse(behind.stdout.trim()), process.platform === "win32" ? ["tui", "update"] : ["home-tui", "setup"]);
+    assert.deepEqual(calls().map(call => call[0]), ["view", "view", "install"]);
   } finally {
     rmSync(tmp, { force: true, recursive: true });
   }
