@@ -237,7 +237,7 @@ Lead: merge-main → code: kiểm thứ tự, snapshot, merge, áp chính sách 
 
 ### 4.2 Brief task (Lead → Peer)
 
-Có cùng khung với hiến chương nhưng nhỏ hơn: `goal`, `scope` (phải nằm trong `scope` của Lead), `done_when`, `test`, `after`, `contracts` (các hợp đồng chung task này được đọc mà không được đổi), `inputs` (các đường dẫn trên `int` mà Peer đọc trước — một gợi ý, không phải rào; code kiểm mỗi path có mặt trên `int` lúc giao, từ chối nếu không). `test` của task (`--test <name>`, một tên trong `teams.json test_commands`) thay test của hiến chương cho cổng kiểm của chính task đó — cách duy nhất một task research có cổng kiểm ([2026-12-20-agents-brief-inputs-and-evidence](../2026-12-20-agents-brief-inputs-and-evidence/README.md)). Code dựng brief cuối cùng như sau:
+Có cùng khung với hiến chương nhưng nhỏ hơn: `goal`, `scope` (phải nằm trong `scope` của Lead), `done_when`, `test`, `after`, `contracts` (các hợp đồng chung task này được đọc mà không được đổi), `inputs` (các đường dẫn trên `int` mà Peer đọc trước — một gợi ý, không phải rào; code kiểm mỗi path có mặt trên `int` lúc giao, từ chối nếu không). Brief do code dựng vượt 2k token (`SECTION_CAP.brief`) thì từ chối lúc giao, không cắt (04 §1). `test` của task (`--test <name>`, một tên trong `teams.json test_commands`) thay test của hiến chương cho cổng kiểm của chính task đó — cách duy nhất một task research có cổng kiểm ([2026-12-20-agents-brief-inputs-and-evidence](../2026-12-20-agents-brief-inputs-and-evidence/README.md)). Code dựng brief cuối cùng như sau:
 - thẻ vai và hợp đồng trả lời;
 - Scope, Contracts, rồi **Inputs** (nếu có) dưới header do code dựng, rồi Test — phần có cấu trúc đều do code viết;
 - trích kho kiến thức team ([04-memory](04-memory.md));

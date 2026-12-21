@@ -31,8 +31,8 @@ của herdgate ("prompt chỉ dùng cho phán đoán thật sự"): phần có c
 
 ## Follow-up (không chặn merge)
 
-- So turns/task và tokens/task trước/sau trên ~10 task (`budget.mjs` đã có `piTokensSpent`/`claudeTokensSpent`). Không khác biệt → bỏ cờ
-  (learning list F4; README Q2).
+- So turns/task và tokens/task trước/sau trên ~10 task. **Là một lệnh** từ 21/12: `herdgate agents tasks --usage` — in inputs,
+  turns, tokens mỗi task; so nhóm có `inputs` với nhóm không. Không khác biệt → bỏ cờ (learning list F4; README Q2).
 
 ## Out of scope
 

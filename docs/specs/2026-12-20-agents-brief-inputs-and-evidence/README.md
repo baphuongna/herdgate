@@ -16,7 +16,8 @@ architecture*) vào herdgate agents. Kết luận: **không lấy skill, lấy b
 |---|---|---|
 | Mỗi bước kết ở một kiểm, và kiểm là **tên** | `handoff --test <name>` có từ step 2 (`this@b349d475:plugin/agents/server/team-flow.mjs:95`, `this@b349d475:plugin/agents/server/team-cli.mjs:33`) nhưng role card của Lead (`this@b349d475:plugin/agents/server/control.mjs:107`, `:114`) nói "the charter's test" → Lead không dùng được | [01](tickets/01-lead-card-test-flag.md) |
 | Quote + cite, kiểm bằng script, không "sửa cho dễ đọc" | `docs/` có **5.575** trích dẫn `file:line`; chỉ **261 (4,7%)** resolve trong repo; 72% là tên trần (`control.mjs:421`); repo ngoài drift hoặc mất gốc (`store.ts:7803` không tồn tại ở clone openclaw nào trên máy). Task research **không có `test`** → không gate được | [02](tickets/02-citation-evidence-checker.md) |
-| Hợp đồng L2: inputs tách working/reference | Brief là free text ≤ 12 KiB (`this@b349d475:plugin/agents/server/control.mjs:46`; spec 04 §2 nói 2k token); card gợi ý `"<brief: goal, files, done when>"` nhưng `scope` là file *được sửa*, không có chỗ nào liệt kê file *nên đọc* | [03](tickets/03-brief-inputs.md) |
+| Hợp đồng L2: inputs tách working/reference | Brief là free text ≤ 12 KiB (`this@b349d475:plugin/agents/server/control.mjs:46`); card gợi ý `"<brief: goal, files, done when>"` nhưng `scope` là file *được sửa*, không có chỗ nào liệt kê file *nên đọc* | [03](tickets/03-brief-inputs.md) |
+| Mỗi bước có trần, vượt thì **từ chối, không cắt** | 04 §2 nói brief ≤ 2k token; `SECTION_CAP.brief` khai báo nhưng `buildPack` không áp | [04](tickets/04-brief-token-cap.md) |
 
 Đo bằng `links.py`/probe của ICM trên `docs/`: 12 link sai một tầng `../` trong 3 doc đang sống (sửa riêng, không thuộc spec này).
 
@@ -26,7 +27,7 @@ architecture*) vào herdgate agents. Kết luận: **không lấy skill, lấy b
 |---|---|---|
 | **T1** | `--inputs` là **gợi ý, không rào**: code kiểm path tồn tại trên `int`, liệt kê dưới header do code dựng "read these first"; **không** inject nội dung, **không** có "do NOT load" ở v1 | Inject qua code là đi vòng qua allowlist đọc của Claude Lead; "do NOT load" sai một dòng là hại |
 | **T2** | Test của task (`--test <name>`) thay test của hiến chương cho cổng kiểm của task đó; role card của Lead phải nói thế | Cơ chế có từ step 2 (`this@b349d475:plugin/agents/server/team-flow.mjs:95`), chỉ là Lead không biết |
-| **T3** | Bằng chứng trích dẫn: `` `key@sha:path:line[-line]` `` (L1) và `"nguyên văn" (key@sha:path:line)` (L2). `sha` là commit, không bao giờ nhánh | Cùng định dạng với 04 §7 (blob id + hash dòng); nhánh thì trôi, bằng chứng thì không |
+| **T3** | Bằng chứng trích dẫn: `` `key@sha:path:line[-line]` `` (L1) và `"nguyên văn" (key@sha:path:line)` (L2). `sha` là commit, không bao giờ nhánh | Cùng định dạng với 04 §7 (blob id + hash dòng); nhánh thì trôi, bằng chứng thì không. Nhà của quyết định này: [ADR 0004](../../adr/0004-citation-evidence-is-pinned.md) |
 | **T4** | Checker `docs/specs/tools/cite.py` chỉ kiểm **trích dẫn trên dòng thêm mới** so với `main`; trích dẫn cũ là lịch sử | 5.575 trích dẫn cũ không verify được; kéo vào là gate đỏ vĩnh viễn. Đúng luật "spec cũ là lịch sử" |
 | **T5** | Roots (`key = /path`) nằm trong **cấu hình chủ dự án**, cạnh `teams.json`; dòng lệnh trong `test_commands` trỏ vào nó | Đường dẫn theo máy không thuộc repo |
 | **T6** | Trích dẫn không ghim là **warning** (`--strict-unpinned` để thành problem); root vắng trên máy là **problem** (`--allow-missing-roots` để thành warning) | Gate không vouch được cho thứ nó không mở được; nhưng không cấm văn xuôi trích `file:line` cũ |
@@ -42,8 +43,10 @@ architecture*) vào herdgate agents. Kết luận: **không lấy skill, lấy b
 
 Status line cho spec README + frontier index; `links.py` trong verify; archive 60 spec đơn cũ. Tách ticket riêng nếu muốn.
 
-## 5. Câu hỏi còn mở
+## 5. Quyết định ngày 21/12 (các câu hỏi còn mở, chốt theo lời "làm luôn cả 5")
 
-- **Q1** · `--strict-unpinned` có nên là mặc định cho hiến chương research? Đề xuất: chưa; đợi một workstream research dùng định dạng T3 rồi đo.
-- **Q2** · `inputs` giữ hay bỏ sau số đo: so turns/task và tokens/task (`budget.mjs` đã đo) trước/sau trên ~10 task; không khác → bỏ (learning list F4). Ticket 03 §Follow-up.
-- **Q3** · Spec 04 §2 nói brief ≤ 2k token, code cho 12 KiB. Chọn một.
+| # | Câu hỏi | Quyết định | Dựa trên |
+|---|---|---|---|
+| **Q1** | `--strict-unpinned` mặc định cho hiến chương research? | **Hai tên**, hiến chương chọn: `citations` (nhường: trích dẫn không ghim là warning) và `citations-strict` (problem). Mặc định vẫn là `citations` cho tới khi một workstream research đo được | Không ép định dạng mới bằng cổng kiểm khi chưa có ai dùng nó qua một workstream |
+| **Q2** | Giữ `inputs` sau số đo? | **Giữ** — cờ tuỳ chọn, chi phí 0 khi không dùng; bỏ cần bằng chứng như giữ. **Số đo là một lệnh**: `herdgate agents tasks --usage` in inputs, turns, tokens mỗi task (ticket 03 follow-up). Xem lại sau ~10 task có inputs | Không có số đo theo cả hai hướng; một cờ tuỳ chọn không đáng xóa khi chưa đo |
+| **Q3** | Spec 04 §2 nói brief ≤ 2k token, code chặn 12 KiB? | **Spec đúng, code thiếu**: `SECTION_CAP.brief = 2_000` khai báo ở `this@b349d475:plugin/agents/server/memory.mjs:349` nhưng `buildPack` không áp; `MAX_BRIEF = 12 KiB` chỉ là chặn input thô. **Đã thực thi** ([ticket 04](tickets/04-brief-token-cap.md)): brief do code dựng quá 2k token thì **từ chối lúc giao, không cắt** (04 §1), kể cả task bị `--after` giữ | Số đo thật từ registry trên máy: 13 pack (Lead 360–1.166 token, Peer ~785), **4 brief thật 65–94 token** — trần 2k rộng gấp ~20 lần thực tế |

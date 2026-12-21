@@ -34,7 +34,7 @@ import { branchesOf, fileIn, filesBetween, installLeadHooks, installPeerHooks, p
 import { escalateUrgent, leadLogPath, releasable, sweepMainMoves, teamGc } from "./team-flow.mjs";
 import { memberLive, reattachLead, sweepMembers, sweepPendingMain } from "./team-watch.mjs";
 import { boardLine, boardOf } from "./team-board.mjs";
-import { attachToResult, buildPack, handoffItems, savePack, scratchDir } from "./memory.mjs";
+import { attachToResult, buildPack, handoffItems, savePack, scratchDir, SECTION_CAP, tokens } from "./memory.mjs";
 import { pathMatches, scopesIntersect } from "./team.mjs";
 import { spawnRunner } from "./runner.mjs";
 import { checkBudgets, recordUsage } from "./budget.mjs";
@@ -2183,11 +2183,19 @@ export function controller(herdr, store, dirs, selection, { scope, runner, sleep
     const charter = charterOfTeam(db, lead.team);
     if (!charter) throw new Error(`Team ${lead.team} has no charter; the owner stores one with charter --name ${lead.team}`);
     const existing = team.task ? getTask(db, leadId, team.task) : null;
+    // 04 §2: a Peer's brief is capped at SECTION_CAP.brief tokens in its pack; over it, the task is refused by name
+    // before anything is written — never cut (04 §1). Measured on the real registry: briefs of 65–94 tokens, packs ≤ 1,166.
+    const peerBrief = fields => {
+      const brief = briefFor(db, fields);
+      const size = tokens(brief);
+      if (size > SECTION_CAP.brief) throw new Error(`Brief is about ${size} tokens; a Peer's pack allots ${SECTION_CAP.brief} for its task (04 §2). Shorten it, or name the detail as a file the Peer reads first with --inputs`);
+      return brief;
+    };
     // A released task starts as it was recorded; only its state moves.
     if (existing && team.release) {
       if (existing.state !== "waiting") throw new Error(`Task ${existing.task} is ${existing.state}, not waiting`);
       return { task: existing.task, repo: lead.repo, branch: lead.repo ? branchesOf(lead.team).task(existing.task) : null, base: branchesOf(lead.team).int,
-        brief: briefFor(db, { team: lead.team, task: existing.task, scope: existing.scope, contracts: existing.contracts, inputs: existing.inputs, test: existing.test, after: existing.after, text: existing.brief }), existing };
+        brief: peerBrief({ team: lead.team, task: existing.task, scope: existing.scope, contracts: existing.contracts, inputs: existing.inputs, test: existing.test, after: existing.after, text: existing.brief }), existing };
     }
     releaseUnlaunched(leadId);
     const tasks = tasksOf(db, leadId);
@@ -2216,13 +2224,13 @@ export function controller(herdr, store, dirs, selection, { scope, runner, sleep
     const unknown = after.filter(task => !getTask(db, leadId, task));
     if (unknown.length) throw new Error(`--after names no task of yours: ${unknown.join(", ")}`);
     const record = { lead: leadId, task: name, scope, contracts: team.contracts ?? [], test, after, inputs, brief: text };
+    const brief = peerBrief({ team: lead.team, task: name, scope, contracts: record.contracts, inputs, test, after, text });
     if (after.some(task => getTask(db, leadId, task).state !== "accepted")) {
       putTask(db, { ...record, state: "waiting", start: { model: options.model ?? null, thinking: options.thinking ?? null, name: options.name ?? null, kind: options.kind ?? null } });
       return { waiting: true, task: name, after };
     }
     const branches = branchesOf(lead.team);
-    return { task: name, record, repo: lead.repo, branch: lead.repo ? branches.task(name) : null, base: branches.int,
-      brief: briefFor(db, { team: lead.team, task: name, scope, contracts: record.contracts, inputs, test, after, text }) };
+    return { task: name, record, repo: lead.repo, branch: lead.repo ? branches.task(name) : null, base: branches.int, brief };
   }
 
   /** `--inputs`: repo-relative paths (a file or a folder) a Peer reads first — never absolute, never `.`/`..`, never a glob. */

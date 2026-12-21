@@ -669,6 +669,17 @@ test("tasks --usage is the owner's measurement: each task's inputs and its Peer'
   assert.match(after, /^t-1 running .* inputs: src\/a\.txt, README · turns \d+ · tokens 120$/m);
 });
 
+test("a brief over the pack's 2k-token section is refused by name before anything is written (04 §2), never cut; one just under starts, a held one too", async t => {
+  const { w, leadId, task } = await gitTeam(t);
+  const big = "x".repeat(8_100); // ~2,025 tokens before the lines code adds
+  await assert.rejects(() => task("t-1", ["src/x/**"], { brief: big }), /Brief is about \d+ tokens; a Peer's pack allots 2000 for its task \(04 §2\)\. Shorten it, or name the detail as a file the Peer reads first with --inputs/);
+  assert.equal(getTask(w.db, leadId, "t-1") ?? null, null, "nothing written");
+  const fine = await task("t-1", ["src/x/**"], { brief: "y".repeat(7_000) }); // ~1,750 tokens plus code's lines
+  assert.equal(fine.ok, true, JSON.stringify(fine));
+  await assert.rejects(() => task("t-2", ["src/y/**"], { after: ["t-1"], brief: big }), /Brief is about \d+ tokens/);
+  assert.equal(getTask(w.db, leadId, "t-2") ?? null, null, "a held task is refused the same, before its row");
+});
+
 test("a registry made before --inputs existed gains the column on open: old tasks read as no inputs, new ones round-trip", t => {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), "hg-team-inputs-")));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
