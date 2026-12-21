@@ -176,7 +176,13 @@ move, `space` marks the row under the cursor (install what is not there, remove 
 marks into `~/.config/herdr-app` (`--app-home <dir>` elsewhere), merges the keys of what is installed,
 loads each installed mod once with `herdr-app check` and shows the outcome under the list; `a` marks
 every package not installed yet, `l` also brings the `herdr-powertools` layout and the mods it needs,
-`s` makes that layout current, `k` turns the keys off, `q` leaves. A mark says so under the list
+`s` makes that layout current, `k` turns the keys off, `q` leaves. While `↵` runs, a line under the
+list says what it is doing — `… copying agent-usage (3 of 17): agent-usage`, `… merging keys.json…`,
+`… checking git-panel (8 of 22)…` and `… checking git-panel (8 of 22): loads` — and keys are ignored
+until it ends. Under the cursor every mod has its own `STATE` (`installed` / `changed` /
+`not installed`) and `LOADS` (`ok`, `FAIL` with the reason, `not checked`); a package whose check
+failed shows `installed !` in red, and the outcome stays on the rows until the next apply. The plain
+`install` and `check` commands print the same steps as `[3/17] copying …` and `[8/22] ok …`. A mark says so under the list
 (`git-diff: install — press ↵ to apply`, or `4 marked — press ↵ to apply`), and `herdgate mods install`
 in a terminal opens the list with every package not installed already marked, so `↵` installs them.
 A `yes` row means the files are in the Herdr home, not that the window shows them: every Power Tools

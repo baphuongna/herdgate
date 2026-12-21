@@ -85,13 +85,17 @@ export interface Session {
   /** One shot: make the layout current on the next apply. */
   switch: boolean;
   notes: string[];
+  /** What the apply is doing right now, shown while it runs; empty when idle. */
+  progress: string;
+  /** What `herdr-app check` last said of each mod, by mod id. */
+  checks: Map<string, { result: "ok" | "fail" | "skip" | "missing"; reasons: string[] }>;
 }
 export declare function createSession(ctx: BundledTree, home: string): Session;
 /** One key (readline's `key`: name, ctrl). Returns "apply" or "quit" when the key means that. */
 export declare function press(s: Session, key: { name?: string; ctrl?: boolean } | undefined): "apply" | "quit" | null;
 export interface ApplyResult { notes: string[]; fails: { id: string; reasons: string[] }[]; changed: boolean }
-/** Applies the marks and the switches; the outcome goes to s.notes and back. A dry run writes nothing and keeps the marks. */
-export declare function applySession(s: Session, ctx: BundledTree, dry?: boolean, noCheck?: boolean): ApplyResult;
+/** Applies the marks and the switches; the outcome goes to s.notes and back. A dry run writes nothing and keeps the marks. `onProgress` hears each step (copying, layout, keys, each `herdr-app check`). */
+export declare function applySession(s: Session, ctx: BundledTree, dry?: boolean, noCheck?: boolean, onProgress?: (message: string) => void): Promise<ApplyResult>;
 /** The whole screen as text. */
 export declare function renderSession(s: Session, ctx: BundledTree, version: string, opts?: { color?: boolean; width?: number }): string;
 /** Names as typed → the packages they mean: a package, one of its mods, a picker number, or "all". */

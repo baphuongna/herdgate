@@ -138,8 +138,8 @@ test("list and installed read the Herdr home without touching it", async (t) => 
   assert.equal(row("hide-names").installed, "yes");
   rmSync(path.join(h.dir, "mods", "tabs-names"), { recursive: true });
   assert.equal(row("hide-names").installed, "partly");
-  assert.match((await cli(h, "list")).out, /go-to +palette\+overlay +0\.1\.16 +yes/);
-  assert.match((await cli(h, "list")).out, /agent-usage +layout\+palette\+overlay +0\.1\.21 ! +-/);
+  assert.match((await cli(h, "list")).out, /go-to +palette\+overlay +0\.1\.16 +installed/);
+  assert.match((await cli(h, "list")).out, /agent-usage +layout\+palette\+overlay +0\.1\.21 ! +not installed/);
   assert.deepEqual(readdirSync(h.dir).filter((d) => d !== "mods"), before.filter((d) => d !== "mods").concat(["installed.json"]));
 });
 
@@ -188,7 +188,9 @@ test("a mod that does not load on this Herdr is installed and reported with exit
   const check = await cli(h, "check", "agent-usage", "--json");
   assert.equal(check.code, 1);
   assert.equal(json(check.out).results[0].result, "fail");
-  assert.equal((await cli(h, "check", "go-to")).code, 0, "absent: nothing to load, no failure");
+  const plain = await cli(h, "check", "go-to");
+  assert.equal(plain.code, 0, "absent: nothing to load, no failure");
+  assert.match(plain.out, /\[1\/1\] — go-to \(not installed\)/, "the check says which mod it is on as it goes");
 });
 
 test("--layout brings the layout and every mod it names; --switch makes it current", async (t) => {
@@ -296,14 +298,19 @@ test("the live list: keys mark rows, ↵ applies them", async (t) => {
   assert.equal(press(s, { name: "escape" }), "quit");
   assert.equal(press(s, { name: "q" }), "quit");
   // Nothing marked: a note, no change.
-  const none = applySession(s, ctx);
+  const none = await applySession(s, ctx);
   assert.equal(none.changed, false);
   assert.match(s.notes[0], /nothing marked/);
   // Mark git-panel, apply: copied, keys of what the home holds merged, checked, rows refreshed.
   goTo("git-panel");
   press(s, { name: "space" });
-  const r = applySession(s, ctx);
+  const steps: string[] = [];
+  const r = await applySession(s, ctx, false, false, (m) => steps.push(m));
   assert.deepEqual([r.changed, r.fails.length], [true, 0]);
+  assert.ok(steps.some((m) => /copying git-panel \(1 of 1\)/.test(m)), `progress says what is copied: ${steps.join(" | ")}`);
+  assert.ok(steps.some((m) => /checking git-panel \(1 of 1\)/.test(m)), "progress says which mod is checked");
+  assert.equal(s.checks.get("git-panel")!.result, "ok", "the check result stays with the mod");
+  assert.equal(s.progress, "", "progress is cleared when the apply ends");
   assert.ok(existsSync(path.join(h.dir, "mods", "git-panel", "main.js")));
   assert.equal(row("git-panel").installed, "yes");
   assert.equal(s.marks.size, 0, "marks are spent");
@@ -313,7 +320,7 @@ test("the live list: keys mark rows, ↵ applies them", async (t) => {
   // An installed row marks as remove; applying removes it.
   press(s, { name: "space" });
   assert.equal(s.marks.get("git-panel"), "remove");
-  applySession(s, ctx);
+  await applySession(s, ctx);
   assert.equal(existsSync(path.join(h.dir, "mods", "git-panel")), false);
   assert.equal(row("git-panel").installed, "-");
   assert.match(s.notes.join("\n"), /removed git-panel/);
@@ -332,7 +339,7 @@ test("the live list: keys mark rows, ↵ applies them", async (t) => {
   assert.equal(s.switch, false, "s again turns the switch off");
   goTo("go-to");
   press(s, { name: "space" });
-  applySession(s, ctx);
+  await applySession(s, ctx);
   for (const id of layoutMods(ctx.layoutFile)) assert.ok(existsSync(path.join(h.dir, "mods", id, "mod.json")), `${id} came with the layout`);
   assert.ok(existsSync(path.join(h.dir, "layouts", "herdr-powertools.json")));
   assert.equal(s.layout, false, "the layout switch is one shot");
@@ -340,16 +347,18 @@ test("the live list: keys mark rows, ↵ applies them", async (t) => {
   assert.match(s.notes.join("\n"), /not the layout Herdr shows \(default\): turn s on and press ↵/, "a layout copied but not current says so");
   assert.equal(existsSync(path.join(h.dir, "shared.json")), false, "the layout file alone does not switch shared.json");
   assert.match(s.notes.join("\n"), /check on herdr-app 0\.1\.16: 17 of 18 load\n {2}FAIL agent-usage \(needs Herdr 0\.1\.21\)/);
+  assert.equal(s.checks.get("agent-usage")!.result, "fail");
+  assert.equal(s.checks.get("git-panel")!.result, "ok");
   assert.equal(existsSync(path.join(h.dir, "keys.json")), false, "keys off: nothing written");
   // `s` makes the installed layout current: the app is closed (status exit 2), so shared.json is set.
   press(s, { name: "s" });
-  applySession(s, ctx);
+  await applySession(s, ctx);
   assert.match(s.notes.join("\n"), /layout herdr-powertools is now current \(set in shared\.json/);
   assert.equal(json(readFileSync(path.join(h.dir, "shared.json"), "utf8")).layout, "herdr-powertools");
   // A dry run says what it would do and keeps the marks.
   goTo("git-diff");
   press(s, { name: "space" });
-  const dry = applySession(s, ctx, true);
+  const dry = await applySession(s, ctx, true);
   assert.equal(dry.changed, false);
   assert.match(s.notes[0], /would install git-diff/);
   assert.equal(existsSync(path.join(h.dir, "mods", "git-diff")), false);
@@ -366,15 +375,27 @@ test("the live list draws every package, the mods under the cursor, the notes an
   assert.match(text, /14 mods need Herdr 0\.1\.21\+/);
   assert.match(text, /space mark .*a every uninstalled .*l layout \[ \] .*k keys \[x\] .*↵ apply .*q quit/);
   assert.equal(text.includes("\x1b["), false, "no color unless asked");
+  assert.match(text, /STATE +HERDR +WHAT/);
+  assert.match(text, /agent-usage +not installed/);
+  assert.match(text, /MOD +WHERE +HERDR +STATE +LOADS/, "each mod has its own state and load column");
   s.cursor = ctx.packages.indexOf("hide-names");
   s.marks.set("hide-names", "install");
+  s.checks.set("hide-names", { result: "ok", reasons: [] });
+  s.checks.set("pane-names", { result: "fail", reasons: ["bad"] });
   s.notes = ["installed go-to"];
+  s.progress = "checking git-panel (3 of 18)…";
+  const plain = renderSession(s, ctx, "0.18.0", { width: 120 });
+  assert.match(plain, /hide-names +layout\+palette +0\.1\.16 +not installed +ok/, "a mod that loaded says ok");
+  assert.match(plain, /pane-names +layout .*not installed +FAIL/, "a mod that failed says FAIL");
+  assert.match(plain, /bad/, "and its reason");
+  assert.match(plain, /… checking git-panel \(3 of 18\)…/, "progress while the apply runs");
   const colored = renderSession(s, ctx, "0.18.0", { color: true, width: 120 });
   assert.ok(colored.includes("\x1b[7m"), "the cursor row is reversed");
   assert.match(colored, /\x1b\[32minstall +\x1b\[39m/, "a mark is green, padded before the color so the columns line up");
   for (const id of ["hide-names", "pane-names", "side-names", "tabs-names", "toast-names"]) assert.ok(colored.includes(id), id);
   assert.match(colored, /installed go-to/);
   assert.match(colored, /docs: herdapp\/docs\/hide-names\.md/, "the page of the row under the cursor");
+  assert.match(colored, /\x1b\[31m\s+bad\x1b\[39m/, "the reason is red");
 });
 
 test("the command line", async (t) => {

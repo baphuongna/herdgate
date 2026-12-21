@@ -5,7 +5,7 @@
 // window, except `--switch`: Herdr reads its home when it starts, and `herdr-app check` loads
 // one mod without a window.
 import { createHash } from "node:crypto";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { emitKeypressEvents } from "node:readline";
@@ -236,14 +236,34 @@ function appLive() {
 
 // `herdr-app check` loads a mod once and prints what is wrong with it. It also drops
 // gpui-kit.d.ts/jsconfig.json into the folder it checked; those never ship, so take them back out.
+// What `herdr-app check` said, with the two stubs it drops into the folder taken back out.
+function checkReport(dir, code, stdout, stderr) {
+  const reasons = `${stdout}${stderr}`.split("\n").map((s) => s.trim())
+    .filter((s) => s && !/^check (passed|failed):/.test(s) && !/^An application directory must contain main\.js/.test(s))
+    .map((s) => s.replace(/herdr\?m=[0-9a-f]+/, "herdr"));
+  try { for (const n of readdirSync(dir)) if (n.endsWith(".d.ts") || n === "jsconfig.json") rmSync(join(dir, n), { force: true }); } catch { /* gone meanwhile */ }
+  return { ok: code === 0, reasons };
+}
+
 export function checkMod(dir) {
   if (!herdrVersion()) return { ok: false, missing: true, reasons: ["herdr-app not found on PATH"] };
   const r = spawnSync("herdr-app", ["check", dir], { encoding: "utf8", windowsHide: true });
-  const reasons = `${r.stdout}${r.stderr}`.split("\n").map((s) => s.trim())
-    .filter((s) => s && !/^check (passed|failed):/.test(s) && !/^An application directory must contain main\.js/.test(s))
-    .map((s) => s.replace(/herdr\?m=[0-9a-f]+/, "herdr"));
-  for (const n of readdirSync(dir)) if (n.endsWith(".d.ts") || n === "jsconfig.json") rmSync(join(dir, n), { force: true });
-  return { ok: r.status === 0, reasons };
+  return checkReport(dir, r.status, r.stdout, r.stderr);
+}
+
+// The same check without blocking the event loop, so the live list can redraw while it runs.
+function checkModAsync(dir) {
+  if (!herdrVersion()) return Promise.resolve({ ok: false, missing: true, reasons: ["herdr-app not found on PATH"] });
+  return new Promise((resolve) => {
+    let stdout = "", stderr = "", done = false;
+    const finish = (r) => { if (!done) { done = true; resolve(r); } };
+    let p;
+    try { p = spawn("herdr-app", ["check", dir], { windowsHide: true }); } catch { return finish({ ok: false, missing: true, reasons: ["herdr-app not found on PATH"] }); }
+    p.stdout?.on("data", (d) => { stdout += d; });
+    p.stderr?.on("data", (d) => { stderr += d; });
+    p.on("error", () => finish({ ok: false, missing: true, reasons: ["herdr-app not found on PATH"] }));
+    p.on("close", (code) => finish(checkReport(dir, code, stdout, stderr)));
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -370,7 +390,7 @@ export function pickerRows(ctx, home) {
 
 export function createSession(ctx, home) {
   const state = installedState(home, ctx.mods);
-  return { home, state, rows: rowsFromState(state, ctx.packages, ctx.docs), cursor: 0, marks: new Map(), layout: false, keys: true, switch: false, notes: [] };
+  return { home, state, rows: rowsFromState(state, ctx.packages, ctx.docs), cursor: 0, marks: new Map(), layout: false, keys: true, switch: false, notes: [], progress: "", checks: new Map() };
 }
 
 function refresh(s, ctx) {
@@ -425,11 +445,19 @@ export function press(s, key) {
 // Applies the marks and the switches: copies, removes, installs or activates the layout, merges
 // the keys of what the home holds, checks what was installed. The outcome goes to s.notes and
 // back. A dry run writes nothing and the session stays as it was.
-export function applySession(s, ctx, dry = false, noCheck = false) {
+// Applies the marks and the switches. Async because each `herdr-app check` is a child process:
+// the screen can say which package is being copied and which mod is being checked while it runs.
+export async function applySession(s, ctx, dry = false, noCheck = false, onProgress = () => {}) {
+  const step = async (msg) => {
+    s.progress = msg;
+    onProgress(msg);
+    await new Promise((r) => setImmediate(r));
+  };
   const installs = s.rows.filter((r) => s.marks.get(r.name) === "install").map((r) => r.name);
   const removes = s.rows.filter((r) => s.marks.get(r.name) === "remove").map((r) => r.name);
   if (!installs.length && !removes.length && !s.layout && !s.switch) {
     s.notes = ["nothing marked: press space on a row (a marks every package not installed), then ↵"];
+    s.progress = "";
     return { notes: s.notes, fails: [], changed: false };
   }
   // Herdr leaves a layout out of its picker when the mod of one of its blocks is missing, so the
@@ -441,13 +469,20 @@ export function applySession(s, ctx, dry = false, noCheck = false) {
     : [];
   const toInstall = [...new Set([...installs, ...layoutAdds])].sort();
   const notes = [];
-  for (const pkg of toInstall) for (const m of ctx.mods.filter((x) => x.package === pkg)) copyMod(m.dir, join(s.home, "mods", m.id), dry);
+  for (const [i, pkg] of toInstall.entries()) {
+    const mods = ctx.mods.filter((x) => x.package === pkg);
+    await step(`${dry ? "would copy" : "copying"} ${pkg} (${i + 1} of ${toInstall.length}): ${mods.map((m) => m.id).join(", ")}`);
+    for (const m of mods) copyMod(m.dir, join(s.home, "mods", m.id), dry);
+  }
   if (toInstall.length) notes.push(`${dry ? "would install" : "installed"} ${toInstall.join(", ")}`);
   if (layoutAdds.length) notes.push(`  for the layout ${ctx.layoutName}: ${[...new Set(layoutAdds)].sort().join(", ")}`);
   const own = herdrsOwn(s.home);
   const removed = [], kept = [];
+  let ri = 0;
   for (const pkg of removes) {
-    for (const m of ctx.mods.filter((x) => x.package === pkg)) {
+    const mods = ctx.mods.filter((x) => x.package === pkg);
+    await step(`${dry ? "would remove" : "removing"} ${pkg} (${++ri} of ${removes.length}): ${mods.map((m) => m.id).join(", ")}`);
+    for (const m of mods) {
       const dest = join(s.home, "mods", m.id);
       if (!existsSync(dest)) continue;
       if (own.has(m.id)) { kept.push(m.id); continue; }
@@ -458,6 +493,7 @@ export function applySession(s, ctx, dry = false, noCheck = false) {
   if (removed.length) notes.push(`${dry ? "would remove" : "removed"} ${removed.join(", ")}`);
   if (kept.length) notes.push(`  kept, Herdr's own: ${kept.join(", ")}`);
   if (s.layout) {
+    await step(`${dry ? "checking" : "installing"} layout ${ctx.layoutName}…`);
     const st = installLayout(s.home, ctx.layoutFile, dry).state;
     notes.push(`layout ${ctx.layoutName}: ${st === "same" ? "already installed" : st}`);
     const cur = currentLayout(s.home);
@@ -468,36 +504,65 @@ export function applySession(s, ctx, dry = false, noCheck = false) {
   if (s.switch) {
     if (!s.layout && !existsSync(join(s.home, "layouts", `${ctx.layoutName}.json`))) notes.push(`layout ${ctx.layoutName} is not installed: turn l on first`);
     else {
+      await step(`${dry ? "would switch" : "switching"} to layout ${ctx.layoutName}…`);
       const a = activateLayout(s.home, ctx.layoutName, dry);
       notes.push(a.ok ? `layout ${ctx.layoutName} is now current (${a.how === "live" ? "switched in the running app" : "set in shared.json; takes effect at the next start"})` : `could not switch the running app: ${a.out}`);
     }
   }
   if (dry) {
     s.notes = notes;
+    s.progress = "";
     return { notes, fails: [], changed: false };
   }
   refresh(s, ctx);
   if (s.keys && toInstall.length) {
+    await step("merging keys.json…");
     const held = [...new Set(s.state.filter((m) => m.status !== "missing").map((m) => m.package))];
     const k = mergeKeys(s.home, held.map(keysFile).filter(Boolean), false);
     notes.push(`keys.json: ${k.added.length} added${k.kept.length ? `, ${k.kept.length} of yours kept (${k.kept.join("; ")})` : ""}${k.changed ? "" : " (nothing to change)"}`);
   }
   notes.push(...layoutLoss(s.home, removed));
   let fails = [];
+  const checks = new Map(s.checks ?? []);
+  for (const id of removed) checks.delete(id);
   if (toInstall.length && !noCheck) {
-    const results = runChecks(checkTargets(ctx, s.home, toInstall));
-    fails = results.filter((r) => r.result === "fail");
+    const targets = checkTargets(ctx, s.home, toInstall);
+    const results = [];
     const have = herdrVersion();
-    notes.push(`check on herdr-app ${have ?? "not found on PATH"}: ${results.length - fails.length - results.filter((r) => r.result === "skip").length} of ${results.length - results.filter((r) => r.result === "skip").length} load`);
+    const loadable = targets.filter((t) => t.status !== "missing" && t.hasMain).length;
+    let ci = 0;
+    for (const t of targets) {
+      let r;
+      if (t.status === "missing") r = { ...t, result: "missing", reasons: [] };
+      else if (!t.hasMain) r = { ...t, result: "skip", reasons: ["no main.js: a link handler or block helper, loaded with its layout"] };
+      else {
+        ci++;
+        await step(`checking ${t.id} (${ci} of ${loadable})…`);
+        const c = await checkModAsync(t.dir);
+        r = { ...t, result: c.ok ? "ok" : "fail", reasons: c.reasons, fail: !c.ok, missing: !!c.missing };
+      }
+      results.push(r);
+      checks.set(t.id, { result: r.result, reasons: r.reasons });
+      if (r.result === "ok" || r.result === "fail") {
+        s.progress = `checking ${t.id} (${ci} of ${loadable}): ${r.result === "ok" ? "loads" : "FAIL"}`;
+        onProgress(s.progress);
+      }
+    }
+    s.checks = checks;
+    fails = results.filter((r) => r.result === "fail");
+    const skipped = results.filter((r) => r.result === "skip").length;
+    notes.push(`check on herdr-app ${have ?? "not found on PATH"}: ${results.length - fails.length - skipped} of ${results.length - skipped} load`);
     for (const r of fails) {
       const newer = r.herdr && have && cmpVersion(have, r.herdr) < 0;
       notes.push(`  FAIL ${r.id}${newer ? ` (needs Herdr ${r.herdr})` : ""}: ${r.reasons.join("; ")}`);
     }
   }
+  s.checks = checks;
   s.marks.clear();
   s.layout = false;
   s.switch = false;
   s.notes = notes;
+  s.progress = "";
   return { notes, fails, changed: true };
 }
 
@@ -511,6 +576,9 @@ const paint = (on) => (on
 
 // The whole screen as text: two header lines, a row per package, the mods of the row under the
 // cursor, the outcome of the last apply, and the keys.
+const STATE_LABEL = { yes: "installed", partly: "partly", changed: "changed", "-": "not installed" };
+const MOD_STATE_LABEL = { same: "installed", differs: "changed", missing: "not installed" };
+
 export function renderSession(s, ctx, version, { color = false, width = 100 } = {}) {
   const c = paint(color);
   const have = herdrVersion();
@@ -519,30 +587,43 @@ export function renderSession(s, ctx, version, { color = false, width = 100 } = 
     `${c.bold(`Herdr mods bundled with herdgate ${version}`)} — ${ctx.manifest.source} @ ${ctx.manifest.ref.slice(0, 7)}`,
     `Herdr home: ${s.home}   herdr-app: ${have ?? "not found on PATH"}   layout: ${currentLayout(s.home) ?? "default"}${stale ? c.yellow(`   ${stale} mods need Herdr ${ctx.manifest.builtFor}+`) : ""}`,
     "",
-    `  ${pad("", 5)}${pad("PACKAGE", 20)}${pad("STATE", 12)}${pad("HERDR", 10)}WHAT`,
+    `  ${pad("", 5)}${pad("PACKAGE", 20)}${pad("STATE", 14)}${pad("HERDR", 10)}WHAT`,
   ];
-  const room = Math.max(24, width - 60);
+  const room = Math.max(24, width - 62);
   s.rows.forEach((r, i) => {
     const mark = s.marks.get(r.name);
-    const stateText = mark ?? r.installed;
-    const stateColor = mark === "install" ? c.green : mark === "remove" ? c.red : { yes: c.green, partly: c.yellow, changed: c.yellow, "-": c.dim }[r.installed];
+    const failed = r.installed !== "-" && r.mods.some((id) => s.checks?.get(id)?.result === "fail");
+    const stateText = mark ?? STATE_LABEL[r.installed] ?? r.installed;
+    const shown = failed && !mark ? `${stateText} !` : stateText;
+    const stateColor = mark === "install" ? c.green : mark === "remove" ? c.red : failed ? c.red : { yes: c.green, partly: c.yellow, changed: c.yellow, "-": c.dim }[r.installed];
     const stale = !!have && cmpVersion(have, r.herdr) < 0;
     const herdrText = pad(stale ? `${r.herdr} !` : r.herdr, 10);
-    const text = `  ${pad(String(i + 1), 3)}  ${pad(r.name, 20)}${stateColor(pad(stateText, 12))}${stale ? c.yellow(herdrText) : herdrText}${cut(r.summary, room)}`;
+    const text = `  ${pad(String(i + 1), 3)}  ${pad(r.name, 20)}${stateColor(pad(shown, 14))}${stale ? c.yellow(herdrText) : herdrText}${cut(r.summary, room)}`;
     lines.push(i === s.cursor ? c.cursor(text) : text);
   });
   const r = s.rows[s.cursor];
   if (r) {
     lines.push("");
     lines.push(c.dim(`  ─ ${r.name}: ${r.mods.join(" ")}`));
+    lines.push(c.dim(`  ${pad("MOD", 20)}${pad("WHERE", 26)}${pad("HERDR", 10)}${pad("STATE", 14)}LOADS`));
     for (const m of s.state.filter((x) => x.package === r.name)) {
       const stale = !!have && cmpVersion(have, m.herdr) < 0;
       const herdrText = pad(stale ? `${m.herdr} !` : m.herdr, 10);
-      const st = { same: c.green("yes"), differs: c.yellow("changed"), missing: c.dim("-") }[m.status];
-      lines.push(`  ${pad(m.id, 20)}${pad(m.where, 26)}${stale ? c.yellow(herdrText) : herdrText}${st}`);
+      const stLabel = MOD_STATE_LABEL[m.status] ?? m.status;
+      const st = m.status === "same" ? c.green(pad(stLabel, 14)) : m.status === "differs" ? c.yellow(pad(stLabel, 14)) : c.dim(pad(stLabel, 14));
+      const ck = s.checks?.get(m.id);
+      const load = !m.hasMain ? c.dim("— (link handler)")
+        : !ck ? c.dim("not checked")
+        : ck.result === "ok" ? c.green("ok") : ck.result === "fail" ? c.red("FAIL") : c.dim(ck.result);
+      lines.push(`  ${pad(m.id, 20)}${pad(m.where, 26)}${stale ? c.yellow(herdrText) : herdrText}${st}${load}`);
+      if (ck?.result === "fail" && ck.reasons.length) lines.push(c.red(`      ${ck.reasons.join("; ")}`));
     }
     lines.push(c.dim(`  needs: ${r.needs.join("; ") || "Herdr only"}`));
     if (r.docs) lines.push(c.dim(`  docs: herdapp/${r.docs.rel}  (herdgate mods docs ${r.name} prints where to read it)`));
+  }
+  if (s.progress) {
+    lines.push("");
+    lines.push(c.yellow(`  … ${s.progress}`));
   }
   if (s.notes.length) {
     lines.push("");
@@ -571,7 +652,7 @@ function interactive(ctx, home, out, args) {
     shown = text.split("\n").length;
   };
   return new Promise((done) => {
-    let code = 0, changed = false, finished = false;
+    let code = 0, changed = false, finished = false, busy = false;
     const finish = () => {
       if (finished) return;
       finished = true;
@@ -583,13 +664,26 @@ function interactive(ctx, home, out, args) {
       if (changed && !dry) out.log("Herdr reads its mods at start: restart the app if it is running.");
       done(code);
     };
-    const onKey = (_str, key) => {
+    const onKey = async (_str, key) => {
+      if (busy) return;
       const action = press(s, key);
       if (action === "quit") return finish();
       if (action === "apply") {
-        const r = applySession(s, ctx, dry, noCheck);
-        changed ||= r.changed;
-        code = r.fails.length ? 1 : 0;
+        busy = true;
+        s.notes = [];
+        try {
+          const r = await applySession(s, ctx, dry, noCheck, (msg) => { s.progress = msg; draw(); });
+          changed ||= r.changed;
+          code = r.fails.length ? 1 : 0;
+        } catch (e) {
+          s.notes = [`error: ${e?.message ?? e}`];
+          code = 1;
+        } finally {
+          s.progress = "";
+          busy = false;
+          draw();
+        }
+        return;
       }
       draw();
     };
@@ -625,18 +719,18 @@ function printTable(out, ctx, home, version) {
   const rows = rowsOf(ctx, home);
   for (const l of header(ctx, home, version)) out.log(l);
   out.log("");
-  out.log(`  ${pad("PACKAGE", 18)}${pad("MOD", 18)}${pad("WHERE", 26)}${pad("HERDR", 10)}${pad("INSTALLED", 11)}WHAT`);
+  out.log(`  ${pad("PACKAGE", 18)}${pad("MOD", 18)}${pad("WHERE", 26)}${pad("HERDR", 10)}${pad("INSTALLED", 14)}WHAT`);
   let last = null;
   for (const r of rows) {
     const herdr = r.stale ? `${r.herdr} !` : r.herdr;
-    const installed = r.status === "same" ? "yes" : r.status === "differs" ? "changed" : "-";
+    const installed = r.status === "same" ? "installed" : r.status === "differs" ? "changed" : "not installed";
     if (r.package !== last) {
       if (last !== null) out.log("");
-      out.log(`  ${pad(r.package, 18)}${pad(r.id, 18)}${pad(r.where, 26)}${pad(herdr, 10)}${pad(installed, 11)}${cut(r.summary, 50)}`);
-      out.log(`  ${pad("", 18)}${pad("", 18)}${pad("", 26)}${pad("", 10)}${pad("", 11)}needs: ${r.needs.join("; ") || "Herdr only"}${ctx.docs.get(r.package) ? ` · docs: herdapp/${ctx.docs.get(r.package).rel}` : ""}`);
+      out.log(`  ${pad(r.package, 18)}${pad(r.id, 18)}${pad(r.where, 26)}${pad(herdr, 10)}${pad(installed, 14)}${cut(r.summary, 50)}`);
+      out.log(`  ${pad("", 18)}${pad("", 18)}${pad("", 26)}${pad("", 10)}${pad("", 14)}needs: ${r.needs.join("; ") || "Herdr only"}${ctx.docs.get(r.package) ? ` · docs: herdapp/${ctx.docs.get(r.package).rel}` : ""}`);
       last = r.package;
     } else {
-      out.log(`  ${pad("", 18)}${pad(r.id, 18)}${pad(r.where, 26)}${pad(herdr, 10)}${pad(installed, 11)}`);
+      out.log(`  ${pad("", 18)}${pad(r.id, 18)}${pad(r.where, 26)}${pad(herdr, 10)}${pad(installed, 14)}`);
     }
   }
   const stale = rows.filter((r) => r.stale).length;
@@ -690,13 +784,29 @@ function checkTargets(ctx, home, names) {
   });
 }
 
-function runChecks(targets) {
-  return targets.map((t) => {
-    if (t.status === "missing") return { ...t, result: "missing", reasons: [] };
-    if (!t.hasMain) return { ...t, result: "skip", reasons: ["no main.js: a link handler or block helper, loaded with its layout"] };
-    const r = checkMod(t.dir);
-    return { ...t, result: r.ok ? "ok" : "fail", reasons: r.reasons, fail: !r.ok, missing: !!r.missing };
+function runChecks(targets, onEach = () => {}) {
+  return targets.map((t, i) => {
+    let r;
+    if (t.status === "missing") r = { ...t, result: "missing", reasons: [] };
+    else if (!t.hasMain) r = { ...t, result: "skip", reasons: ["no main.js: a link handler or block helper, loaded with its layout"] };
+    else {
+      const c = checkMod(t.dir);
+      r = { ...t, result: c.ok ? "ok" : "fail", reasons: c.reasons, fail: !c.ok, missing: !!c.missing };
+    }
+    onEach(r, i, targets.length);
+    return r;
   });
+}
+
+// One result as a line: `FAIL agent-usage (needs Herdr 0.1.21): ...`, `ok git-panel`, `— editor-links (no main.js: ...)`.
+function checkLine(r, have) {
+  if (r.result === "fail") {
+    const newer = r.herdr && have && cmpVersion(have, r.herdr) < 0;
+    return `FAIL ${r.id}${newer ? ` (needs Herdr ${r.herdr})` : ""}: ${r.reasons.join("; ")}`;
+  }
+  if (r.result === "skip") return `— ${r.id} (${r.reasons[0]})`;
+  if (r.result === "missing") return `— ${r.id} (not installed)`;
+  return `ok ${r.id}`;
 }
 
 function printCheck(out, results) {
@@ -704,10 +814,6 @@ function printCheck(out, results) {
   const checked = results.filter((r) => r.result === "ok" || r.result === "fail");
   const fails = checked.filter((r) => r.fail);
   out.log(`  check on herdr-app ${have}: ${checked.length - fails.length} of ${checked.length} load`);
-  for (const r of fails) {
-    const newer = r.herdr && have && cmpVersion(have, r.herdr) < 0;
-    out.log(`    FAIL ${r.id}${newer ? ` (needs Herdr ${r.herdr})` : ""}: ${r.reasons.join("; ")}`);
-  }
   if (!checked.length) out.log(have ? "    nothing to load: no installed mod with a main.js" : "    nothing to check: herdr-app not found on PATH");
   return fails;
 }
@@ -715,16 +821,16 @@ function printCheck(out, results) {
 function cmdCheck(args, ctx, home, out) {
   const names = args.filter((a) => !a.startsWith("--"));
   const targets = checkTargets(ctx, home, names.length ? resolveNames(names, ctx) : []);
-  const results = runChecks(targets);
-  if (args.includes("--json")) { out.log(JSON.stringify({ home, herdr: herdrVersion(), results }, null, 2)); }
+  const json = args.includes("--json");
+  const have = herdrVersion();
+  let results;
+  if (json) results = runChecks(targets);
   else {
-    out.log(`Checking ${results.length} mod${results.length === 1 ? "" : "s"} in ${home} with herdr-app ${herdrVersion() ?? "(not found on PATH)"}`);
-    for (const r of results) {
-      const tag = { ok: "OK   ", fail: "FAIL ", skip: "-    ", missing: "absent" }[r.result];
-      out.log(`  ${tag} ${r.id}${r.result === "fail" ? ` — ${r.reasons.join("; ")}` : r.result === "skip" ? ` (${r.reasons[0]})` : r.result === "missing" ? " (not installed)" : ""}`);
-    }
+    out.log(`Checking ${targets.length} mod${targets.length === 1 ? "" : "s"} in ${home} with herdr-app ${have ?? "(not found on PATH)"}`);
+    results = runChecks(targets, (r, i, n) => out.log(`  [${i + 1}/${n}] ${checkLine(r, have)}`));
     if (results.length) printCheck(out, results);
   }
+  if (json) out.log(JSON.stringify({ home, herdr: have, results }, null, 2));
   return results.some((r) => r.result === "fail") ? 1 : 0;
 }
 
@@ -748,17 +854,12 @@ function cmdInstall(args, ctx, home, out) {
     chosen = [...new Set([...chosen, ...extra])].sort();
     report.layoutAdds = [...new Set(extra)].sort();
   }
-  if (!json) {
-    out.log(`${dry ? "Would install" : "Installing"} into ${join(home, "mods")} — ${chosen.length} package${chosen.length === 1 ? "" : "s"}${report.layoutAdds?.length ? ` (--layout adds ${report.layoutAdds.length} for its blocks: ${report.layoutAdds.join(", ")})` : ""}`);
-    for (const pkg of chosen) {
-      const mods = ctx.mods.filter((m) => m.package === pkg);
-      const states = mods.map((m) => compare(m.dir, join(home, "mods", m.id)));
-      const note = states.every((s) => s === "same") ? " (already current)" : states.includes("differs") ? " (replacing a changed copy)" : "";
-      out.log(`  ${pkg}${note}: ${mods.map((m) => m.id).join(" ")}`);
-    }
-  }
-  for (const pkg of chosen) {
+  if (!json) out.log(`${dry ? "Would install" : "Installing"} into ${join(home, "mods")} — ${chosen.length} package${chosen.length === 1 ? "" : "s"}${report.layoutAdds?.length ? ` (--layout adds ${report.layoutAdds.length} for its blocks: ${report.layoutAdds.join(", ")})` : ""}`);
+  for (const [i, pkg] of chosen.entries()) {
     const mods = ctx.mods.filter((m) => m.package === pkg);
+    const states = mods.map((m) => compare(m.dir, join(home, "mods", m.id)));
+    const note = states.every((s) => s === "same") ? " (already current)" : states.includes("differs") ? " (replacing a changed copy)" : "";
+    if (!json) out.log(`  [${i + 1}/${chosen.length}] ${dry ? "would copy" : "copying"} ${pkg}${note}: ${mods.map((m) => m.id).join(" ")}`);
     for (const m of mods) copyMod(m.dir, join(home, "mods", m.id), dry);
     report.packages.push({ package: pkg, mods: mods.map((m) => m.id) });
   }
@@ -783,7 +884,10 @@ function cmdInstall(args, ctx, home, out) {
   }
   let fails = [];
   if (!dry && !json && !args.includes("--no-check")) {
-    const results = runChecks(checkTargets(ctx, home, chosen));
+    const targets = checkTargets(ctx, home, chosen);
+    const have = herdrVersion();
+    out.log(`  checking ${targets.length} mod${targets.length === 1 ? "" : "s"} with herdr-app ${have ?? "(not found on PATH)"}…`);
+    const results = runChecks(targets, (r, i, n) => out.log(`  [${i + 1}/${n}] ${checkLine(r, have)}`));
     report.check = results.map(({ dir, ...r }) => r);
     fails = printCheck(out, results);
   }
