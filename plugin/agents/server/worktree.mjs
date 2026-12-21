@@ -227,3 +227,44 @@ export async function logView(path, { n = 50, base } = {}) {
   return bounded(log.stdout.trimEnd());
 }
 
+
+const listDirs = (at) => { try { return readdirSync(at, { withFileTypes: true }).filter(d => d.isDirectory()).map(d => d.name).sort(); } catch { return []; } };
+
+/** Real bytes under `dir` and the newest mtime in it; links are not followed. */
+function measure(dir) {
+  let bytes = 0, newest = 0;
+  const walk = (at) => {
+    for (const name of listNames(at)) {
+      const full = join(at, name);
+      let st; try { st = lstatSync(full); } catch { continue; }
+      if (st.isDirectory()) walk(full);
+      else if (!st.isSymbolicLink()) { bytes += st.size; if (st.mtimeMs > newest) newest = st.mtimeMs; }
+    }
+  };
+  try { walk(dir); } catch { /* removed meanwhile */ }
+  return { bytes, newest };
+}
+const listNames = (at) => { try { return readdirSync(at); } catch { return []; } };
+
+/**
+ * Keep the worktree cache under `maxBytes` by removing the least recently written branch caches
+ * (`gc.cache_gb`; 22/12/2026 — the knob was in the config but nothing had ever read it, and a state
+ * dir held 758 MB of node_modules and dist for branches long gone). With `dryRun` nothing is
+ * removed and every cache that would go is still reported.
+ */
+export function trimCache(state, { maxBytes = 0, dryRun = false } = {}) {
+  const items = [];
+  if (!(maxBytes > 0)) return items;
+  const root = join(state, "wt-cache");
+  const entries = listDirs(root).flatMap(repo => listDirs(join(root, repo)).map(branch => join(root, repo, branch))).map(dir => ({ dir, ...measure(dir) }));
+  const total = entries.reduce((sum, e) => sum + e.bytes, 0);
+  if (total <= maxBytes) return items;
+  let left = total;
+  for (const e of entries.sort((a, b) => a.newest - b.newest)) {
+    if (left <= maxBytes) break;
+    if (!dryRun) rmSync(e.dir, { recursive: true, force: true });
+    left -= e.bytes;
+    items.push({ path: e.dir, bytes: e.bytes, action: dryRun ? "would delete" : "deleted", why: `wt-cache is ${Math.round(total / 1e8) / 10} GB, over the ${maxBytes / 1e9} GB cap; least recently written first` });
+  }
+  return items;
+}

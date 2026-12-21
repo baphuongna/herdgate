@@ -30,7 +30,7 @@ export const DEFAULTS = Object.freeze({
   // supervisor_leads: the Leads a Supervisor creates before each further one needs the owner (its --quota overrides).
   quotas: { peers_per_lead: 6, machine_panes: 12, supervisor_leads: 3 },
   memory: { note_max: 3_000, lesson_max: 400 },
-  gc: { snapshot_days: 14, files_days: 30, cache_gb: 5, snapshot_min: 20 },
+  gc: { snapshot_days: 14, snapshot_min: 20, files_days: 30, cache_gb: 5, auto: true },
   // Models (2026-12-16): who runs on what. `allowed` bounds what a Supervisor or a Lead may choose with --model
   // (empty: any); `max_thinking` caps their --thinking. `supervisor` / `lead` / `peer` give each role's default per
   // kind, { "model": "<provider/model-id>", "thinking": "<level>" }, used when nobody types one. The owner is bound
@@ -105,6 +105,10 @@ export function validate(value) {
     if (!object(value[group])) throw new Error(`teams.json: ${group} is an object`);
     for (const [key, number] of Object.entries(value[group])) {
       if (!Object.hasOwn(DEFAULTS[group], key)) throw new Error(`teams.json: unknown key ${group}.${key}`);
+      if (typeof DEFAULTS[group][key] === "boolean") {
+        if (typeof number !== "boolean") throw new Error(`teams.json: ${group}.${key} is true or false`);
+        out[group][key] = number; continue;
+      }
       if (!Number.isInteger(number) || number < min || number > max) throw new Error(`teams.json: ${group}.${key} is a whole number from ${min} to ${max}`);
       out[group][key] = number;
     }

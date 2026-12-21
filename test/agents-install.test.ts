@@ -224,3 +224,19 @@ test("Agents installer never overwrites a manual registration or edited managed 
   assert.match(failed.stderr, /bundle was modified/);
   assert.equal(readFileSync(file, "utf8"), "// owner edit\n");
 });
+
+
+test("install prunes the bundles it no longer needs: the one just replaced and anything staged in the last day stay for panes that have not reloaded, older releases go, and nothing that is not a release is touched", async () => {
+  // install.mjs is the CLI entry and ships no types; the function is read as `any` here on purpose.
+  // @ts-expect-error — typed by its tests
+  const { pruneBundles } = await import("../plugin/agents/server/install.mjs") as { pruneBundles: (root: string, keep: (string | undefined)[], options?: { now?: number; graceMs?: number; list?: (path: string) => string[]; stat?: (path: string) => { mtimeMs: number }; remove?: (path: string) => void }) => string[] };
+  const now = Date.now(), DAY = 86_400_000;
+  const ages: Record<string, number> = { "bundle-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": 3 * DAY, "bundle-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": 2, "bundle-cccccccccccccccccccccccccccccccc": 9 * DAY, staging: 9 * DAY, "bundle-short": 9 * DAY };
+  const removed: string[] = [];
+  const pruned = pruneBundles("/r", ["/r/bundle-cccccccccccccccccccccccccccccccc", "/elsewhere/bundle-dddddddddddddddddddddddddddddd"], {
+    now, list: () => Object.keys(ages), stat: (path: string) => ({ mtimeMs: now - ages[path.split("/").pop()!] }), remove: (path: string) => removed.push(path) });
+  assert.deepEqual(pruned, ["bundle-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]);
+  assert.deepEqual(removed, ["/r/bundle-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]);
+  assert.deepEqual(pruneBundles("/r", [], { now, list: () => ["bundle-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"], stat: () => ({ mtimeMs: now - DAY / 2 }), remove: () => { throw new Error("must not remove"); } }), [], "a day of grace");
+  assert.deepEqual(pruneBundles("/r", [], { now, list: () => { throw new Error("ENOENT"); } }), []);
+});

@@ -191,8 +191,8 @@ export const text = (command, result, args) => {
           : `${x.state}${x.note ? ` · ${x.note}` : ""}`;
         return `${short(x.workerId)} ${String(x.role).padEnd(8)} ${String(x.status).padEnd(15)} ${x.path} · ${x.branch ? `${x.branch} · ` : ""}${tail}`;
       });
-      // herdgate-teams: team branches and snapshot refs (teams on only).
-      const team = result.team?.error ? [`team: ${result.team.error}`] : (result.team?.items ?? []).map(x => `team ${x.action} ${x.branch ?? x.ref}${x.why ? ` · ${x.why}` : ""}`);
+      // herdgate-teams: team branches, snapshot refs, files of the gone and worktree caches (teams on only).
+      const team = result.team?.error ? [`team: ${result.team.error}`] : (result.team?.items ?? []).map(x => `team ${x.action} ${x.branch ?? x.ref ?? x.path}${x.why ? ` · ${x.why}` : ""}`);
       return [head, ...rows, ...team].join("\n");
     }
     default: return `${result.workflowId ? `workflow ${short(result.workflowId)} ${result.ok ? "ok" : "FAILED"}\n` : ""}${result.worker ? line(result.worker) : group(result)}${result.reopened ? "\nReopened on its saved conversation; the brief went to it as a new request." : ""}${result.ok === false ? "\nNot done; read the line above for the reason." : ""}`;

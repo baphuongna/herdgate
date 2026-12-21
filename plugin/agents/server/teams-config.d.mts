@@ -5,7 +5,7 @@ export interface TeamsConfig {
   guard: { max_hop: number; max_queued: number; rate_per_min: number; unproven_minutes: number; answer_minutes: number; pingpong_max: number; aging_minutes: number; unlabeled_max: number; gate_fails_max: number; blocked_minutes: number; pending_main_minutes?: number; wake_minutes: number; watch_minutes: number };
   quotas: { peers_per_lead: number; machine_panes: number; supervisor_leads: number };
   memory: { note_max: number; lesson_max: number };
-  gc: { snapshot_days: number; files_days: number; cache_gb: number; snapshot_min: number };
+  gc: { snapshot_days: number; files_days: number; cache_gb: number; snapshot_min: number; auto: boolean };
   /** Who runs on what: `allowed` bounds a Supervisor's or a Lead's --model (empty: any); `max_thinking` caps their --thinking; each role's default per kind. */
   models: { allowed: string[]; max_thinking: string; supervisor: Record<string, { model?: string; thinking?: string }>; lead: Record<string, { model?: string; thinking?: string }>; peer: Record<string, { model?: string; thinking?: string }> };
   /** The agent kinds herdgate agents may launch as team members (ticket 08 C). */

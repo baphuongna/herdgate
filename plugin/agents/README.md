@@ -130,7 +130,9 @@ Nếu cài với `--disabled`, dùng `herdr plugin enable dev.herdgate.agents` k
 `uninstall`; từ checkout dùng `node bin/herdgate.mjs agents install --with-pi`.
 
 Bản cài được chép vào `~/.config/herdr/plugins/config/dev.herdgate.agents/herdgate-bundled/bundle-…`
-(với đường dẫn cấu hình mặc định), nên vẫn hoạt động khi npm cache bị xóa.
+(với đường dẫn cấu hình mặc định), nên vẫn hoạt động khi npm cache bị xóa. Mỗi lần `install` giữ
+bản mới, bản vừa thay và mọi bản nạp trong 24 giờ đầu (cho pane chưa nạp lại), xoá các bản cũ hơn
+— 22/12/2026 tìm thấy 26 bản, 25 MB, chỉ một bản đang dùng.
 Sửa code trong checkout không cập nhật bundle đã cài: chạy lại `herdgate agents install`
 từ bản muốn cài, hoặc `node bin/herdgate.mjs agents install` để cài từ checkout.
 `node bin/herdgate.mjs agents …` nạp wrapper trong checkout, nhưng các lệnh điều
@@ -488,7 +490,10 @@ Khác biệt:
   `)` hoặc khoảng trắng bị từ chối; `--base` là một ref, không phải lệnh.
 - `gc [--dry-run]` liệt kê checkout của worker đã đóng trong phiên: sạch thì gỡ
   (mặc định chỉ báo; `gc --yes` mới gỡ), bẩn thì giữ và ghi đường dẫn patch/
-  untracked đã lưu. Không đụng checkout của worker còn mở hay của cha.
+  untracked đã lưu. Không đụng checkout của worker còn mở hay của cha. Khi teams
+  bật, còn liệt kê thứ của team: nhánh Peer đã retire, ref snapshot quá hạn, file
+  (report, pack, transcript) của người đã đi quá `files_days`, cache worktree quá
+  `cache_gb`, và nhánh của workstream đã đóng — xem "Dọn rác" dưới.
 
 ### Kiểm chuẩn của dự án: `verify <id>`
 
@@ -1212,15 +1217,25 @@ nữa thì Lead chuyển `paused` và báo chủ. Phiên cũ vẫn đọc đư�
   file chưa track lớn hơn 50 MB và file giống secret (`.env*`, `*.pem`, `id_*`, `*.key`), ghi tên
   trong snapshot. So snapshot với snapshot trước để tìm file sửa ngoài `scope`: báo Lead ngay, cổng
   kiểm đánh trượt.
-- **Dọn rác** (`gc [--dry-run|--yes]`; code chạy mỗi ngày qua `events` và mỗi lần retire): chỉ dọn
-  thứ có trong bảng `artifacts` (do herdgate tạo); **không bao giờ làm mất commit** — nhánh chỉ bị
-  xoá khi đã nằm trọn trong một nhánh còn giữ hoặc một snapshot còn hạn; thư mục bẩn được chụp
-  snapshot trước khi xoá; `--keep` thì không bao giờ dọn. Worktree và nhánh Peer đã `accept` dọn
-  ngay sau merge và retire; Peer bị `reject`, bỏ dở hoặc mồ côi dọn lúc retire, snapshot giữ 14
-  ngày; worktree và nhánh local của Lead dọn khi đã nằm trọn trong `main` hoặc chủ dự án đóng
-  workstream; ref snapshot 14 ngày sau retire (Lead sống lâu: 14 ngày gần nhất, tối thiểu 20 bản);
-  `wt-cache/` quá 5 GB bỏ cái lâu không dùng nhất; patch, tar, report, transcript 30 ngày sau
-  retire. `gc --dry-run` luôn cho xem sẽ xoá gì và vì sao.
+- **Dọn rác** (`gc [--dry-run|--yes]`; watcher tự chạy ở vòng đầu rồi mỗi giờ một lần — `gc.auto`,
+  mặc định bật — và mỗi lần retire; 22/12/2026 mới có thật: trước đó README hứa, code không làm, một
+  state dir giữ 758 MB `wt-cache` và 321 MB transcript của người đã đi): chỉ dọn thứ có trong bảng
+  `artifacts` (do herdgate tạo); **không bao giờ làm mất commit** — nhánh chỉ bị xoá khi đã nằm
+  trọn trong một nhánh còn giữ hoặc một snapshot còn hạn; thư mục bẩn được chụp snapshot trước khi
+  xoá; `--keep` thì không bao giờ dọn. Worktree và nhánh Peer đã `accept` dọn ngay sau merge và
+  retire; Peer bị `reject`, bỏ dở hoặc mồ côi dọn lúc retire, snapshot giữ 14 ngày; ref snapshot 14
+  ngày sau retire (Lead sống lâu: 14 ngày gần nhất, tối thiểu 20 bản). Thứ tự tự xoá được vì không
+  còn bản nào khác giữ cùng thông tin: file (report, pack, transcript) của worker đã đóng hoặc
+  member đã retire sau `files_days` (30); `wt-cache/` quá `cache_gb` (5) bỏ cái lâu không ghi nhất;
+  nhánh `work`/`int` của workstream **đã đóng** khi đã nằm trọn trong `main` — còn commit nào
+  chưa vào `main` thì **không xoá**, chỉ báo "merge hoặc xoá tay". Id không nằm trong registry thì
+  không đụng. `gc --dry-run` luôn cho xem sẽ xoá gì và vì sao.
+- **Workstream kết thúc** (22/12/2026): Lead bị **chủ dự án đóng** (`close`, `retire`, verdict)
+  mà không còn Peer (kể cả mồ côi) hay task chưa chốt → charter chuyển `closed` ngay trong vòng
+  quét kế tiếp, scope của nó không chặn charter mới nữa. Lead **chết** (pane sập, Pi thoát) hoặc bị
+  auto-retire thì charter **giữ**: relaunch `lead --name <team>` là tiếp tục. Charter cùng nội dung
+  chạy lại sau khi đóng thì mở lại, không nhân bản. Trước đây ba Lead test đã đóng để lại ba
+  charter `active`, một cái đã từ chối scope của charter kế tiếp.
 
 ### Sự cố
 
@@ -1254,7 +1269,7 @@ xác nhận, kể cả với chủ dự án:
 | `guard` | `max_hop 3`, `max_queued 20`, `rate_per_min 6`, `unproven_minutes 15`, `answer_minutes 10`, `pingpong_max 8`, `aging_minutes 10`, `unlabeled_max 3`, `gate_fails_max 3`, `blocked_minutes 10`, `pending_main_minutes 60`, `wake_minutes 5`, `watch_minutes 5` |
 | `quotas` | `peers_per_lead 6`, `machine_panes 12`, `supervisor_leads 3` |
 | `memory` | `note_max 3000`, `lesson_max 400` |
-| `gc` | `snapshot_days 14`, `files_days 30`, `cache_gb 5`, `snapshot_min 20` |
+| `gc` | `snapshot_days 14`, `files_days 30`, `cache_gb 5`, `snapshot_min 20`, `auto true` (watcher tự dọn; `false` thì chỉ `gc` tay) |
 
 Chủ dự án đặt lại được các ngưỡng; agent thì không (T2). Kết quả lượt, `answer`, `control` và tin
 của chủ dự án **không bao giờ** bị từ chối vì trần. Agent chạy cùng uid với chủ dự án nên về kỹ thuật

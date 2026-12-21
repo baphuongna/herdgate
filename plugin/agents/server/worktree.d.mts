@@ -10,6 +10,7 @@ export interface CheckoutStatus { dirty: boolean; modified: string[]; untracked:
 /** The top-level state of a checkout: modified, untracked and ignored names. */
 export declare function statusOf(path: string): Promise<CheckoutStatus>;
 /** `<state>/wt-cache/<repo-hash>/<branch-hash>/`: the ignored directories of one branch of one repository. */
+export declare function trimCache(state: string, options?: { maxBytes?: number; dryRun?: boolean }): { path: string; bytes: number; action: string; why: string }[];
 export declare function cacheDir(state: string, repoKey: string, branch: string): string;
 /** Brings the branch's cached directories back as directories of links into the cache; returns the names linked. */
 export declare function linkCached(path: string, cache: string): string[];

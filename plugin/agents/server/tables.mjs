@@ -632,6 +632,20 @@ export function getCharter(db, id) { return decodeCharter(db.prepare("SELECT * F
 export function charterOfTeam(db, team) {
   return decodeCharter(db.prepare("SELECT * FROM charters WHERE team = ? AND state <> 'closed' ORDER BY created_at DESC, rowid DESC LIMIT 1").get(team));
 }
+/**
+ * A workstream with nothing left to resume — its Lead gone or retired, no live or orphaned Peer, no open task —
+ * gets its charter closed (22/12/2026: closed test Leads left their charters active, and one refused the next
+ * charter's scope). Who ended the Lead is the caller's to say (see `ended` in team-watch). Returns the charter id, or null.
+ */
+export function closeCharterIfAbandoned(db, team, now = Date.now()) {
+  const charter = charterOfTeam(db, team);
+  if (!charter) return null;
+  const live = (role, states) => db.prepare(`SELECT COUNT(*) AS n FROM team_members WHERE team = ? AND role = ? AND state IN (${states.map(() => "?").join(",")})`).get(team, role, ...states).n;
+  const open = db.prepare("SELECT COUNT(*) AS n FROM team_tasks t JOIN team_members m ON m.member = t.lead WHERE m.team = ? AND t.state NOT IN ('accepted','rejected','merged')").get(team).n;
+  if (live("lead", ["active"]) || live("peer", ["active", "orphaned"]) || open) return null;
+  return setCharterState(db, charter.id, "closed", { note: "Lead closed; no Peer and no open task left", now }) ? charter.id : null;
+}
+
 export function chartersIn(db, states = ["active", "accepted"]) {
   return db.prepare(`SELECT * FROM charters WHERE state IN (${states.map(() => "?").join(",")}) ORDER BY created_at, id`).all(...states).map(decodeCharter);
 }

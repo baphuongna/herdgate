@@ -2,12 +2,12 @@
 // directory? The answer is read from Git's exit and nothing else, so it holds for a repository without
 // a commit, for a directory outside every repository, and for a machine without Git.
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { inWorkTree } from "../plugin/agents/server/worktree.mjs";
+import { cacheDir, inWorkTree, trimCache } from "../plugin/agents/server/worktree.mjs";
 
 const git = (cwd: string, ...args: string[]) => execFileSync("git", ["-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid", ...args], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 
@@ -29,4 +29,27 @@ test("inWorkTree is true in a repository with or without a commit, false outside
   process.env.PATH = "";
   t.after(() => { process.env.PATH = path; });
   assert.equal(await inWorkTree(bare), false, "no Git on PATH reads as a directory Git does not describe, never as a throw");
+});
+
+
+test("trimCache keeps the worktree cache under gc.cache_gb by removing the least recently written branch cache; a dry run only reports, and a cap of 0 is off", t => {
+  const state = mkdtempSync(join(tmpdir(), "herdgate-trim-"));
+  t.after(() => rmSync(state, { recursive: true, force: true }));
+  const DAY = 86_400_000;
+  const cache = (branch: string, sizes: number[], ageMs: number) => {
+    const dir = cacheDir(state, "/repo", branch);
+    mkdirSync(dir, { recursive: true });
+    sizes.forEach((size, i) => { const file = join(dir, `f${i}`); writeFileSync(file, Buffer.alloc(size)); const at = new Date(Date.now() - ageMs); utimesSync(file, at, at); });
+    return dir;
+  };
+  const stale = cache("team/old", [600, 300], 2 * DAY), middle = cache("team/middle", [400], DAY), fresh = cache("team/fresh", [200], 0);
+  const cap = { maxBytes: 1_000 };
+  assert.deepEqual(trimCache(state, { ...cap, dryRun: true }).map(i => [i.path, i.action, i.bytes]), [[stale, "would delete", 900]]);
+  assert.ok(existsSync(stale), "a dry run removes nothing");
+  assert.deepEqual(trimCache(state, cap).map(i => i.path), [stale]);
+  assert.equal(existsSync(stale), false);
+  assert.ok(existsSync(middle) && existsSync(fresh));
+  assert.deepEqual(trimCache(state, cap), [], "under the cap, nothing goes");
+  assert.deepEqual(trimCache(state, { maxBytes: 0 }), [], "no cap, nothing goes");
+  assert.ok(existsSync(middle) && existsSync(fresh));
 });

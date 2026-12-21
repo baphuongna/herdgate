@@ -688,3 +688,29 @@ test("teams off: supervisor is refused like every team command", async t => {
   } else assert.equal(asked.ok, false);
   assert.equal(count(w, "SELECT COUNT(*) AS n FROM team_members"), 0);
 });
+
+test("watcher: every round now also collects what nothing else does (old snapshots, retired branches, files of the gone, the worktree cache) — once an hour, not with gc.auto off, and a failing gc ends no round", async t => {
+  const w = world(t);
+  w.db.prepare("DELETE FROM locks").run();
+  const supId = await supervisor(w);
+  putMessage(w.db, { msgId: newMessageId(), from: SYSTEM, to: supId, kind: "alert", body: "wake", priority: 1 });
+  w.answer(supId, "idle");
+  const shared = { db: w.db, close() {} };
+  const calls: unknown[][] = [];
+  const gc = async (...args: unknown[]) => { calls.push(args); return { items: [{ action: "deleted" }, { action: "keep" }, { action: "deleted" }] }; };
+  const base = { state: w.state, open: () => shared as never, sleep: async () => {}, gc: gc as never };
+  assert.deepEqual(await watch(databasePath(w.state), { ...base, rounds: 3, holder: "test-watcher" }), { ran: 3, stopped: "rounds" });
+  assert.equal(calls.length, 1, "the first round collects, the ones within the hour do not");
+  assert.equal(calls[0][1], w.state, "it is told where the state dir is");
+  w.db.prepare("DELETE FROM locks").run();
+  const { gc: off, ...config } = loadTeams(w.db, w.state).config;
+  saveTeams(w.db, w.state, { ...config, gc: { ...off, auto: false } });
+  calls.length = 0;
+  await watch(databasePath(w.state), { ...base, rounds: 1, holder: "again" });
+  assert.equal(calls.length, 0, "gc.auto off: the watcher leaves it all to a hand-run gc");
+  w.db.prepare("DELETE FROM locks").run();
+  saveTeams(w.db, w.state, { ...config, gc: off });
+  const broken = await watch(databasePath(w.state), { ...base, rounds: 1, holder: "third", gc: (async () => { throw new Error("repo moved"); }) as never });
+  assert.deepEqual(broken, { ran: 1, stopped: "rounds" }, "a failing gc costs the round nothing else");
+  assert.equal(lockHolder(w.db, WATCHER_LOCK), "third");
+});

@@ -4,7 +4,7 @@
 // registry change made once (compare-and-set on the member's state, alerts raised once per epoch);
 // nothing here touches a pane, so the controller calls it from its pump and the tests call it directly.
 import { alert, immediate } from "./bus.mjs";
-import { chartersIn, getMember, membersOf, moveMessage, setMemberState, taskOfMember, tasksOf } from "./tables.mjs";
+import { chartersIn, closeCharterIfAbandoned, getMember, membersOf, moveMessage, setMemberState, taskOfMember, tasksOf } from "./tables.mjs";
 import { alertOwner, OWNER, SYSTEM } from "./teams-config.mjs";
 import { levelAbove } from "./team.mjs";
 import { supervisorGone } from "./supervisor.mjs";
@@ -45,8 +45,16 @@ export function memberLive(worker, { handoff = null } = {}) {
  *   the turn it is in, then is frozen (no delivery, no question). What was queued for the Lead is held.
  *   The owner is the custodian and is alerted once per Lead and state.
  */
+/** Whether the owner ended the member's worker: closed by a command (`close`, `retire`, a verdict), not auto-retired, not crashed. */
+function ended(db, member) {
+  const row = db.prepare("SELECT body FROM workers WHERE id = ?").get(member);
+  if (!row) return false;
+  try { const worker = JSON.parse(row.body); return worker.status === "closed" && worker.request?.retirement?.by !== "auto" && (worker.log ?? []).some(entry => entry.kind === "close"); }
+  catch { return false; }
+}
+
 export function sweepMembers(db, { live, now = Date.now() }) {
-  const done = { gone: [], orphaned: [], cancelled: [] };
+  const done = { gone: [], orphaned: [], cancelled: [], charters: [] };
   for (const member of membersOf(db)) {
     if (!LIVE_STATES.includes(member.state) || live(member.member)) continue;
     if (!setMemberState(db, member.member, "gone", { from: LIVE_STATES, now })) continue;
@@ -95,6 +103,12 @@ export function sweepMembers(db, { live, now = Date.now() }) {
   }
   // A Supervisor gone or retired (02 §6): its Leads go on; what was queued for it goes to the owner.
   for (const sup of membersOf(db, { role: "supervisor" }).filter(m => m.state !== "active" && !m.successor)) supervisorGone(db, sup.member, { now });
+  // Charters of workstreams that ended (22/12/2026): a Lead the owner closed or retired — a crash or an
+  // auto-retire is no verdict, it may be relaunched with its charter — with no Peer and no open task left.
+  for (const lead of membersOf(db, { role: "lead" })) {
+    if (!["gone", "retired"].includes(lead.state) || lead.successor || !ended(db, lead.member)) continue;
+    if (closeCharterIfAbandoned(db, lead.team, now)) done.charters.push(lead.team);
+  }
   return done;
 }
 

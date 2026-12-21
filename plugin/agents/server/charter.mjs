@@ -5,7 +5,7 @@
 // shared files. Creating one is idempotent by its hash (02 §6). A brief is the same frame, smaller,
 // for one Peer task: its scope must lie inside its Lead's.
 import { createHash } from "node:crypto";
-import { charterOfTeam, chartersIn, decisionsOf, putCharter } from "./tables.mjs";
+import { charterOfTeam, chartersIn, decisionsOf, putCharter, setCharterState } from "./tables.mjs";
 import { scopesIntersect } from "./team.mjs";
 
 export const REQUIRED = ["goal", "scope", "out_of_scope", "done_when", "test"];
@@ -109,6 +109,8 @@ export function createCharter(db, { team, text, config, by, now = Date.now() }) 
   const clash = overlapping(db, team, charter);
   if (clash) throw new Error(`Charter refused: its scope overlaps the running charter ${clash.id} of ${clash.team} outside shared files`);
   const id = `hc-${team}-${hash.slice(0, 8)}`;
+  // The same charter once its workstream has ended (closed by its Lead's close): reopened, not duplicated.
+  if (db.prepare("SELECT 1 FROM charters WHERE id = ?").get(id)) { setCharterState(db, id, "active", { note: "reopened", now }); return { id, created: true, reopened: true, charter }; }
   putCharter(db, { id, team, charter, text: body, hash, by, now });
   return { id, created: true, charter };
 }
