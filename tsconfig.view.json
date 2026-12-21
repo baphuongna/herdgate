@@ -11,5 +11,5 @@
     "skipLibCheck": true,
     "noEmitOnError": true
   },
-  "files": ["herdview_v2/server/main.ts"]
+  "files": ["herdview_v2/server/main.ts", "herdview_v2/server/operator-main.ts"]
 }

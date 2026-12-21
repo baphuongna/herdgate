@@ -128,6 +128,13 @@ path in `<share>/tunnel`, otherwise the listener stays on loopback.
 Go back: `systemctl --user disable --now herdview-v2-operator.service`. Remove
 `~/.local/share/herdview-v2-operator` to forget it.
 
+**From an npm install (after 0.21.0).** An install of the `herdgate` package carries the operator compiled:
+`node <install>/dist/view-v2/herdview_v2/server/operator-main.js`, with `HERDVIEW_V2_STATIC=<install>/herdview_v2/out-pkg`
+beside the unit's three variables above, serves the package's build behind the same password gate — no checkout,
+no `next`, no build on the machine. The unit is the base unit with that `ExecStart`, `WorkingDirectory=<install>` and
+the one `Environment` line. `test/npm-pack-boot.test.ts` boots it from the real tarball: the password page, a 401
+for the build's assets before it, and the package's document (its CSP hashes) after the sign-in.
+
 ## Live shape since 2026-12-15 (this machine)
 
 - v1 is off for good: `systemctl --user disable --now herdview-operator.service` (its `run.sh` also used to start

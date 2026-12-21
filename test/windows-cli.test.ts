@@ -156,13 +156,14 @@ test("a staged release carries Herdview v2 whole or not at all: the compiled ser
     for (const dir of ["plugin", "windows"]) mkdirSync(join(root, dir), { recursive: true });
     write("package.json");
     write("src/host/view.mjs");
-    for (const name of ["herdview_v2/server/main.js", "herdview_v2/server/static-app.js", "herdview_v2/server/main.js.map", "src/cloud/static.js"]) write(`dist/view-v2/${name}`);
+    for (const name of ["herdview_v2/server/main.js", "herdview_v2/server/operator-main.js", "herdview_v2/server/served-app.js", "herdview_v2/server/static-app.js", "herdview_v2/server/main.js.map", "src/cloud/static.js"]) write(`dist/view-v2/${name}`);
     const pages = ["index.html", "csp-hashes.json", "_not-found.html", "shell.json", "sw.js", "machines/_.html", "_next/static/chunks/a.js"];
     for (const name of pages) write(`herdview_v2/out-pkg/${name}`);
     assert.deepEqual(view(await inputs(root)), [
-      "dist/view-v2/herdview_v2/server/main.js", "dist/view-v2/herdview_v2/server/static-app.js", "dist/view-v2/src/cloud/static.js",
+      "dist/view-v2/herdview_v2/server/main.js", "dist/view-v2/herdview_v2/server/operator-main.js", "dist/view-v2/herdview_v2/server/served-app.js",
+      "dist/view-v2/herdview_v2/server/static-app.js", "dist/view-v2/src/cloud/static.js",
       ...pages.map((name) => `herdview_v2/out-pkg/${name}`),
-    ].sort(), "the server's .js (its map stays behind) and every page");
+    ].sort(), "the server's .js - the bridge's and the operator's entries with it (architecture review 09) - (its map stays behind) and every page");
 
     // Half a release is refused here, naming what is missing — not left for `herdgate view` to find.
     rmSync(join(root, "herdview_v2/out-pkg/csp-hashes.json"));
@@ -170,6 +171,11 @@ test("a staged release carries Herdview v2 whole or not at all: the compiled ser
     rmSync(join(root, "dist/view-v2"), { recursive: true });
     write("herdview_v2/out-pkg/csp-hashes.json");
     await assert.rejects(inputs(root), { message: "incomplete Herdview v2 release: missing dist/view-v2/herdview_v2/server/main.js" });
+    // The operator's entry belongs to the set: an install without it is refused by name, not served half.
+    mkdirSync(join(root, "dist/view-v2/herdview_v2/server"), { recursive: true });
+    write("dist/view-v2/herdview_v2/server/main.js");
+    await assert.rejects(inputs(root), { message: "incomplete Herdview v2 release: missing dist/view-v2/herdview_v2/server/operator-main.js" });
+    rmSync(join(root, "dist/view-v2"), { recursive: true });
 
     // Neither: nothing of it is staged, as for a bundle from before the package carried v2.
     rmSync(join(root, "herdview_v2"), { recursive: true });

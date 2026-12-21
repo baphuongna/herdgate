@@ -56,7 +56,7 @@ test("npm tarball ships every asset under src/web, the admin page included", { t
     // What `herdgate view` serves from an install (prepack's build:view): the server as plain JS, and the pages with
     // the files its start refuses to run without — herdview_v2/.npmignore keeps out-pkg/ in the package although
     // herdview_v2/.gitignore keeps it out of git, csp-hashes.json in it.
-    for (const name of ["herdview_v2/server/main.js", "herdview_v2/server/static-app.js", "src/cloud/static.js"]) {
+    for (const name of ["herdview_v2/server/main.js", "herdview_v2/server/operator-main.js", "herdview_v2/server/served-app.js", "herdview_v2/server/static-app.js", "src/cloud/static.js"]) {
       assert.ok(packed.has(`dist/view-v2/${name}`), `dist/view-v2/${name} must ship in the built tarball`);
     }
     for (const name of ["index.html", "csp-hashes.json", "_not-found.html", "shell.json", "sw.js", "lang-boot.js", "machines/_.html", "manifest.webmanifest"]) {

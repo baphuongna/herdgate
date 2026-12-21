@@ -18,6 +18,7 @@ import { fileURLToPath } from "node:url";
 import { buildCore } from "../adapter/index.ts";
 import { createBridge } from "./bridge.ts";
 import type { App } from "./app-policy.ts";
+import { serveApp } from "./served-app.ts";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const env = process.env;
@@ -41,10 +42,7 @@ if (staticDir && dev) {
   process.exit(1);
 }
 
-// One of the two is loaded, never both: the packaged build's server runs where there is no `next` to import.
-const app: App = staticDir
-  ? (await import("./static-app.ts")).createStaticApp({ webRoot: staticDir })
-  : await (await import("./app-handler.ts")).createApp({ dir: root, dev, hostname: host, port });
+const app: App = await serveApp({ env, root, dev, hostname: host, port });
 const bridge = createBridge({
   core: buildCore({ backends, log }),
   handler: app.handler,

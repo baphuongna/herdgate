@@ -43,7 +43,8 @@ export async function inputs(root = source) {
   const viewServer = "dist/view-v2";
   const viewPages = "herdview_v2/out-pkg";
   if (stat(join(root, viewServer))?.isDirectory() || stat(join(root, viewPages))?.isDirectory()) {
-    for (const name of [`${viewServer}/herdview_v2/server/main.js`,
+    // The operator's entry is staged with the bridge's (ticket 09: an operator unit may run it from an install).
+    for (const name of [`${viewServer}/herdview_v2/server/main.js`, `${viewServer}/herdview_v2/server/operator-main.js`,
       ...["index.html", "csp-hashes.json", "_not-found.html", "shell.json", "sw.js"].map(name => `${viewPages}/${name}`)]) {
       if (!stat(join(root, name))?.isFile()) throw new Error(`incomplete Herdview v2 release: missing ${name}`);
     }
