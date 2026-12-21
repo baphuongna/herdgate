@@ -5,7 +5,7 @@
 // runner (02 §5) runs the gate and the merges, and the tests drive them on real temporary repositories.
 // What a decision needs from a pane (retiring a Peer, starting a released task) is the controller's.
 import { alert, send } from "./bus.mjs";
-import { charterOfTeam, chartersIn, getMember, getTask, getTurn, membersOf, putMessage, raiseEvent, recordArtifact, setCharterState, tasksOf, updateTask } from "./tables.mjs";
+import { charterOfTeam, chartersIn, charterToEnd, closeCharterIfAbandoned, endedByOwner, getMember, getTask, getTurn, membersOf, putMessage, raiseEvent, recordArtifact, setCharterState, tasksOf, updateTask } from "./tables.mjs";
 import { levelAbove, pathMatches } from "./team.mjs";
 import { alertOwner, checkoutPolicy, loadTeams, newMessageId, OWNER, SYSTEM } from "./teams-config.mjs";
 import { createHash } from "node:crypto";
@@ -424,6 +424,15 @@ export async function teamGc(db, state, { dryRun = true, now = Date.now() } = {}
   }
   // The worktree cache: under `gc.cache_gb`, least recently written first.
   items.push(...trimCache(state, { maxBytes: config.gc.cache_gb * 1e9, dryRun }));
+  // Charters of workstreams that ended (the pump's sweep does this too; here it needs no traffic, so a quiet
+  // machine still closes them within the hour, and `gc --dry-run` shows which are waiting).
+  for (const lead of membersOf(db, { role: "lead" })) {
+    if (!["gone", "retired"].includes(lead.state) || lead.successor || !endedByOwner(db, lead.member)) continue;
+    const charter = charterToEnd(db, lead);
+    if (!charter) continue;
+    const id = dryRun ? null : closeCharterIfAbandoned(db, lead, now);
+    items.push({ team: lead.team, charter: charter.id, action: id ? "closed" : dryRun ? "would close" : "keep", why: "Lead ended by the owner; no Peer and no open task left" });
+  }
   // Branches of a closed workstream: its Lead was closed with nothing left to resume, so they are no one's now.
   for (const charter of chartersIn(db, ["closed"])) {
     const lead = membersOf(db).find(m => m.role === "lead" && m.team === charter.team && m.repo);

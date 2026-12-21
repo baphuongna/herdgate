@@ -110,7 +110,12 @@ export function createCharter(db, { team, text, config, by, now = Date.now() }) 
   if (clash) throw new Error(`Charter refused: its scope overlaps the running charter ${clash.id} of ${clash.team} outside shared files`);
   const id = `hc-${team}-${hash.slice(0, 8)}`;
   // The same charter once its workstream has ended (closed by its Lead's close): reopened, not duplicated.
-  if (db.prepare("SELECT 1 FROM charters WHERE id = ?").get(id)) { setCharterState(db, id, "active", { note: "reopened", now }); return { id, created: true, reopened: true, charter }; }
+  if (db.prepare("SELECT 1 FROM charters WHERE id = ?").get(id)) {
+    // A new run of it, dated now: the old Lead's remains must not close it (tables `charterToEnd`).
+    db.prepare("UPDATE charters SET created_at = ? WHERE id = ?").run(now, id);
+    setCharterState(db, id, "active", { note: "reopened", now });
+    return { id, created: true, reopened: true, charter };
+  }
   putCharter(db, { id, team, charter, text: body, hash, by, now });
   return { id, created: true, charter };
 }

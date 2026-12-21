@@ -2371,7 +2371,7 @@ export function controller(herdr, store, dirs, selection, { scope, runner, sleep
     unproveAfterInterrupt(store.db, memberId);
     retireMember(store.db, memberId);
     const retired = getMember(store.db, memberId);
-    if (retired?.role === "lead" && closeCharterIfAbandoned(store.db, retired.team)) result.charter = "closed";
+    if (retired?.role === "lead" && closeCharterIfAbandoned(store.db, retired)) result.charter = "closed";
     // What a retire frees (an accepted branch now in int, files past their days) goes at once, not at the next round.
     if (teams().enabled) void teamGc(store.db, dirs.state, { dryRun: false }).catch(() => {});
     return result;

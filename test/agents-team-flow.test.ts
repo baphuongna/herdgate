@@ -513,6 +513,23 @@ test("a workstream's charter closes once its Lead was closed by the owner with n
   const again = createCharter(w.db, { team: "auth", text: CHARTER(), config: loadTeams(w.db, w.state).config, by: OWNER });
   assert.equal(again.created, true); assert.equal(again.reopened, true); assert.equal(state(), "active");
   assert.equal(w.db.prepare("SELECT COUNT(*) AS n FROM charters WHERE team = 'auth'").get()!.n, 1);
+  // The old Lead's remains do not close the new run, by sweep or by gc.
+  assert.deepEqual(sweep().charters, []);
+  assert.equal((await teamGc(w.db, w.state, { dryRun: false })).items.find(i => i.team === "auth" && i.charter), undefined);
+  assert.equal(state(), "active");
+});
+
+test("gc closes the charter of a workstream its Lead was closed out of — on its own, with no traffic — and names it first in a dry run", async t => {
+  const w = await world(t);
+  w.db.prepare("INSERT INTO workers (id, body) VALUES (?, ?)").run(w.lead, JSON.stringify({ id: w.lead, status: "closed", log: [{ at: Date.now(), kind: "close" }] }));
+  w.db.prepare("UPDATE team_members SET state = 'gone', state_at = ? WHERE member = ?").run(Date.now(), w.lead);
+  const state = () => w.db.prepare("SELECT state FROM charters WHERE team = 'auth'").get()!.state;
+  const charters = (items: any[]) => items.filter(i => i.charter).map(i => [i.team, i.charter, i.action]);
+  assert.deepEqual(charters((await teamGc(w.db, w.state, { dryRun: true })).items).map(i => [i[0], i[2]]), [["auth", "would close"]]);
+  assert.equal(state(), "active", "a dry run closes nothing");
+  const done = await teamGc(w.db, w.state, { dryRun: false });
+  assert.deepEqual(charters(done.items).map(i => i[2]), ["closed"]); assert.equal(state(), "closed");
+  assert.deepEqual(charters((await teamGc(w.db, w.state, { dryRun: false })).items), [], "once");
 });
 
 test("what passed the gate is what merges: a branch that moved since goes back through the gate, and the Peer is told to deliver again", async t => {
