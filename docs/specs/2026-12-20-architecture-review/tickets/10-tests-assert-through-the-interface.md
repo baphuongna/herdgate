@@ -59,3 +59,21 @@ or a fixture under `test/` is not counted.
   of the branch (`a3ed4873`) had 2 red: `test/env-doc.test.ts` (the CLI's modules had moved under
   `src/host/`, so the names they read were filed under the wrong area — fixed in `544b4d64`) and one
   snapshot test in `agents-plugin.test.ts` that passes alone (106 / 106) and in the final run.
+- The open line, answered on the owner's word — a browser harness for the PWA (`a6a9ffce`, on
+  `architecture-review`): `test/web-browser.test.ts` drives one headless Firefox (herdview_v2's BiDi driver)
+  over the real `src/web/app.js` as a real loopback gate serves it, with Node as the machine's agent socket, a
+  device that walks off and the phones that propose. Ten steps, each a behavioural twin of a lint in
+  `test/source-lint.test.ts`: a refused token signs out (status "signed out", token forgotten, no second
+  socket); the Machines row says "host online" and the build line names the gate's build; the owner's roster
+  reads "publisher test · host · host connected" and "last seen web Ns ago"; Settings states the notification
+  truth and offers the one tap (a real pointer: a scripted `click()` is refused by Firefox — "may only be
+  requested from inside a short running user-generated event handler"), and a sign-in key is created and
+  attached; the offer dialog shows a proposal with name, room and scope, Deny answers `pair.denied`, Approve
+  with the code grants; "Forget token" ends the session; a token the gate no longer knows (4001) signs out
+  without a retry; a machine that hangs up reads "host offline" in the row and the room, and "The host is not
+  connected" in the view. It runs under `npm test` only where `FIREFOX_BIN` names a Firefox (13 s, Firefox
+  152.0.3, 3 / 3 green here), and is skipped otherwise, naming that. Measured in the headless profile: after
+  the tap the permission stays "default" and the line reads "Notifications: off." — the grant needs a browser
+  that answers. Still lints, by nature: "client: renders text only" (forbidden APIs, the op allowlist), the
+  review chips (`review.send`'s lifecycle needs a host that runs a worker), and the PWA DOM/CSS markers of
+  pwa2, pwa3 and w4.
