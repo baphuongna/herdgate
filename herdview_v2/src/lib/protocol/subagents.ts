@@ -43,6 +43,8 @@ const REQUEST_ID = /^[0-9a-f][0-9a-f-]{3,40}$/;
 const EVENT_CURSOR = /^[A-Za-z0-9#@._-]{1,80}$/;
 /** Spec 2026-12-19-herdview-v2-performance 02: con trỏ của một trang `agents.list` — rỗng (từ đầu) hoặc `<id ảnh>:<vị trí>` (`next` của trang trước). */
 const LIST_CURSOR = /^(?:[0-9a-f]{8,64}:\d{1,7})?$/;
+/** Ticket 06: bản sửa đổi của danh sách — 16..64 chữ số hex thường; adapter đưa 20 ký tự đầu của sha1. */
+const LIST_REVISION = /^[0-9a-f]{16,64}$/;
 /** `agents.review` (O9-2): con trỏ của plugin — `<startedAt epoch-ms>:<request id>`. */
 const REVIEW_CURSOR = /^\d+:[0-9a-f][0-9a-f-]{0,63}$/;
 /** Bốn phán quyết của cha (`plugin/agents/server/control.mjs` `DECISIONS`); khác thì null, không bịa. */
@@ -78,7 +80,7 @@ export interface DelegateParent {
 }
 
 export type SubagentCall =
-  | { method: "agents.list"; cursor?: string }
+  | { method: "agents.list"; cursor?: string; known?: string }
   | { method: "agents.report"; id: string; requestId?: string }
   | { method: "agents.timeline"; id: string; requestId?: string; cursor?: string; limit?: number }
   | { method: "agents.history"; id: string }
@@ -120,7 +122,13 @@ export function parseSubagentCall(method: string, raw: unknown): SubagentCall {
       // Không có `cursor`: client từ trước khi chia trang — một frame như cũ. Có `cursor` (kể cả rỗng): đọc theo trang.
       const cursor = params["cursor"];
       if (cursor !== undefined && (typeof cursor !== "string" || !LIST_CURSOR.test(cursor))) throw new SubagentParamError("cursor must be a list cursor: empty, or the next of a page");
-      return cursor === undefined ? { method } : { method, cursor };
+      const known = params["known"];
+      if (known !== undefined && (typeof known !== "string" || !LIST_REVISION.test(known))) throw new SubagentParamError("known must be a list revision (16 to 64 lower-case hex characters)");
+      return {
+        method,
+        ...(typeof cursor === "string" ? { cursor } : {}),
+        ...(typeof known === "string" ? { known } : {}),
+      };
     }
     case "agents.report": {
       const requestId = params["requestId"];
@@ -412,6 +420,10 @@ export interface SubagentList {
   workers: Subagent[];
   /** Spec 2026-12-19-herdview-v2-performance 02: con trỏ của phần còn lại khi danh sách đến theo trang; vắng nếu đây là trang cuối. */
   next?: string;
+  /** Ticket 06: bản sửa đổi của lần đọc (20 hex đầu của sha1 trên workers + online); mọi trang của lần đọc mới đều mang nó. */
+  revision?: string;
+  /** Ticket 06: `known` của client đã khớp — danh sách không đổi, không có `workers`/`next` để đọc. */
+  unchanged?: boolean;
 }
 
 const text = (value: unknown, max = 200): string | null => (typeof value === "string" && value !== "" ? stripControls(value).slice(0, max) : null);
@@ -1098,7 +1110,19 @@ export function readSubagentList(raw: unknown): SubagentList {
   // A cursor that is there but not a cursor would cut the list short without a word: said, not dropped.
   const next = value["next"];
   if (next !== undefined && (typeof next !== "string" || next === "" || !LIST_CURSOR.test(next))) throw new Error("the list cursor for the rest is malformed");
-  return { online: value["online"] !== false, workers, ...(typeof next === "string" ? { next } : {}) };
+  const revision = value["revision"];
+  if (revision !== undefined && (typeof revision !== "string" || !LIST_REVISION.test(revision))) throw new Error("the list revision is malformed");
+  const unchanged = value["unchanged"];
+  if (unchanged !== undefined && unchanged !== true) throw new Error("the list's unchanged flag must be true");
+  if (unchanged === true && next !== undefined) throw new Error("an unchanged list has no cursor for the rest");
+  if (unchanged === true && workers.length > 0) throw new Error("an unchanged list carries no workers");
+  return {
+    online: value["online"] !== false,
+    workers,
+    ...(typeof next === "string" ? { next } : {}),
+    ...(typeof revision === "string" ? { revision } : {}),
+    ...(unchanged === true ? { unchanged: true } : {}),
+  };
 }
 
 export function readSubagentReport(raw: unknown): SubagentReport {
