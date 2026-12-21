@@ -858,7 +858,7 @@ test("static: the key code keeps the rules — no innerHTML, no op:, nothing sec
   // both ways: nothing invented here, and none of the gate's codes missing (the parser's "unsupported-alg",
   // not only the kill switch's "unsupported").
   const keyErrors = [...app.match(/const KEY_ERRORS = new Set\(\[([^\]]*)\]/)![1]!.matchAll(/"([a-z][a-z -]*)"/g)].map((m) => m[1]!);
-  const gateText = read("src/cloud/gateway.ts") + read("src/cloud/keys.ts");
+  const gateText = read("src/cloud/legs/device.ts") + read("src/cloud/keys.ts"); // the leg says them, the parser names one
   for (const code of keyErrors) assert.ok(gateText.includes(`"${code}"`), `KEY_ERRORS names ${code}, which the gate never says`);
   for (const code of ["key-required", "last-credential", "rotate-on-a-new-connection", "kid-collision", "too-many-keys", "unsupported", "unsupported-alg", "bad-proof", "unknown challenge", "busy", "no-such-key", "bad-key", "kid-mismatch"]) {
     assert.ok(keyErrors.includes(code), `KEY_ERRORS is missing ${code}`);

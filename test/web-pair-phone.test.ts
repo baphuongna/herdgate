@@ -1293,14 +1293,16 @@ test("(j) static: the shell moved on (VERSION), nothing renders as HTML, no code
 
 test("(j') the screen's words are the gate's own: every close and every failure the two tables name is one the gate gives a proposal socket, and none the gate gives is missing", () => {
   const app = codeOnly(read("src/web/app.js"));
-  const gate = read("src/cloud/gateway.ts");
+  // The proposal's own module (its failures), and the device leg (the closes a proposal socket meets).
+  const gate = read("src/cloud/pair-offers.ts") + "\n" + read("src/cloud/legs/device.ts");
   const table = (name: string): string[] => [...app.match(new RegExp(`const ${name} = new Map\\(\\[([\\s\\S]*?)\\]\\);`))![1]!.matchAll(/\["([^"]+)",/g)].map((m) => m[1]!);
   const closes = table("PHONE_CLOSE");
   const errors = table("PHONE_ERRORS");
   assert.ok(closes.length >= 6 && errors.length >= 3, `two tables, read whole (${closes.length}, ${errors.length})`);
   // Nothing invented.
   for (const reason of closes) assert.match(gate, new RegExp(`ws\\.close\\(4001,[^)]*"${reason}"`), `PHONE_CLOSE names ${reason}, which the gate never closes a socket with`);
-  for (const code of errors) assert.match(gate, new RegExp(`fail\\((?:p\\.)?ws, "${code}"`), `PHONE_ERRORS names ${code}, which the gate never fails a proposal with`);
+  // The proposal socket is `p.ws` where the offer is handled, and the device socket (`sock.ws`) in the leg's own handler.
+  for (const code of errors) assert.match(gate, new RegExp(`fail\\((?:p\\.|sock\\.)?ws, "${code}"`), `PHONE_ERRORS names ${code}, which the gate never fails a proposal with`);
   // Nothing missing: the gate's failures of a proposal (`bad-message` is shown with the gate's own message), and the
   // closes a proposal socket can meet — the hello's clock, the ceilings, the proof, the idle one.
   const propose = gate.slice(gate.indexOf("const propose = (p: ProposerConn"), gate.indexOf("const grantOffer = (offer: PairOffer)"));
