@@ -1,6 +1,8 @@
 # Watcher bàn giao khi cài bundle mới, lock nhận biết process chết, approver không hạn giờ
 
-- **Ngày**: 2026-12-21. **Trạng thái**: built và test trên nhánh `agents-watcher-handover-approver` (từ `main` @ `6e650d98`).
+- **Ngày**: 2026-12-21. **Trạng thái**: merged fast-forward vào `main` (`c4a25eff`, trên `6e650d98`) theo lời chủ, cài ngay
+  thành bundle `2b33254b…`; watcher mới nhận lock tức thì sau khi watcher cũ bị kill (H2 trên máy thật), H1 được
+  chứng minh bởi test vì cần một lần `install` nữa. Đã chạy: `npm run check` sạch; 3 file test 40/40.
 - **Nguồn**: lần chạy thật đầu tiên của `--inputs` trên pane (spec `2026-12-20-agents-brief-inputs-and-evidence`, workstream `inputs-test`, 22:37–23:27). Bốn tính năng chạy đúng; bốn điều vận hành lộ ra, ba trong số đó là của code. Lời chủ: *"làm luôn mấy phần còn lại"* và *"tạm bỏ qua vĩnh viễn chứ không chỉ 5 giờ"*.
 - **Trích dẫn trong spec này** ghim ở `this@6e650d98` (`main` lúc lập nhánh); kiểm bằng `python3 -I docs/specs/tools/cite.py` từ gốc repo.
 
