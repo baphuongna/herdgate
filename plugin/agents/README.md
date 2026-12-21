@@ -1232,10 +1232,12 @@ nữa thì Lead chuyển `paused` và báo chủ. Phiên cũ vẫn đọc đư�
   không đụng. `gc --dry-run` luôn cho xem sẽ xoá gì và vì sao.
 - **Workstream kết thúc** (22/12/2026): Lead bị **chủ dự án đóng** (`close`, `retire`, verdict)
   mà không còn Peer (kể cả mồ côi) hay task chưa chốt → charter chuyển `closed` ngay trong vòng
-  quét kế tiếp, scope của nó không chặn charter mới nữa. Lead **chết** (pane sập, Pi thoát) hoặc bị
+  vòng quét kế tiếp (của pump, hoặc của watcher trong vòng một giờ), scope của nó không chặn charter
+  mới nữa; `gc --dry-run` báo `would close` trước. Lead **chết** (pane sập, Pi thoát) hoặc bị
   auto-retire thì charter **giữ**: relaunch `lead --name <team>` là tiếp tục. Charter cùng nội dung
-  chạy lại sau khi đóng thì mở lại, không nhân bản. Trước đây ba Lead test đã đóng để lại ba
-  charter `active`, một cái đã từ chối scope của charter kế tiếp.
+  chạy lại sau khi đóng thì mở lại (ghi ngày mới), không nhân bản; charter làm **sau** khi Lead đi là
+  lượt chạy mới, không bị đóng theo Lead cũ. Trước đây ba Lead test đã đóng để lại ba charter
+  `active`, một cái đã từ chối scope của charter kế tiếp.
 
 ### Sự cố
 

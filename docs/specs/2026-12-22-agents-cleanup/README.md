@@ -33,8 +33,11 @@ Nguyên tắc giữ nguyên từ thiết kế cũ: **chỉ tự xoá thứ khôn
 - **H4 — Charter đóng khi workstream kết thúc.** Lead bị **chủ dự án kết thúc** (`close`, `retire`, verdict —
   worker `closed` có log `close`, không phải auto-retire) và không còn Peer (kể cả `orphaned`) hay task chưa
   chốt → charter `closed`. Lead **chết** (pane sập, Pi thoát) hoặc bị auto-retire → charter giữ, vì
-  `lead --name <team>` là đường relaunch đã thiết kế. Charter cùng nội dung chạy lại thì **mở lại**, không
-  nhân bản. (ticket 03)
+  `lead --name <team>` là đường relaunch đã thiết kế. Charter cùng nội dung chạy lại thì **mở lại** (ghi
+  ngày mới), không nhân bản; charter làm/mở **sau** khi Lead đi là lượt chạy mới, không bao giờ bị đóng
+  theo dấu vết của Lead cũ. Đóng ở hai nơi: `sweepMembers` của pump (khi có tin nhắn) và `teamGc` (watcher,
+  mỗi giờ; `gc --dry-run` báo `would close`) — vì máy đang yên tĩnh không chạy pump, mà lệnh `charter` kế
+  tiếp bị từ chối trước khi kịp. (ticket 03)
 - **H5 — Không đổi hành vi an toàn hiện có**: nhánh chỉ xoá khi có `artifacts` của herdgate, không `keep`,
   không checkout, nằm trọn trong nhánh còn giữ hoặc snapshot còn hạn. `gc --dry-run` vẫn chỉ báo. (không
   ticket; được test cũ của `teamGc` giữ.)
