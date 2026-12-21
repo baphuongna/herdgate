@@ -34,9 +34,12 @@ Commit `4b00645c`.
   `herdview_v2/test/device-store.test.ts` — two tests read `lines[0]` after `writeFileSync` had made their
   fixture group-readable under umask 0002 (this machine, and the runner); fixed in `65a91fbe` (the fixtures
   are written with mode 0600; 7 / 7 under umask 0002, 0022 and 0077). The `root` job passed 1,105 tests in 6
-  minutes and then printed nothing for 54 minutes, until the job's budget cancelled it; one test process was
-  alive at the end. `99c15f84` gives CI's tests a default timeout of 5 minutes (`node --test
-  --test-timeout=300000 test/*.test.ts`) so the run ends and names them; the next run says which.
+  minutes and then printed nothing for 54 minutes, until the job's budget cancelled it.
+  `99c15f84` gave CI's tests a default timeout of 5 minutes; run 50710569995 then ended and showed the cause —
+  not a hang, or not known to be one: the two long files, `test/agents-plugin.test.ts` (652 s alone on the
+  workstation; it starts real Pi processes) and `test/web-pairing.test.ts`, were cancelled at 300 s, their
+  tests' results hidden with them (1,116 reported: 1,091 pass, 0 fail, 2 cancelled). `e48da9bb` gives the job
+  two hours and a file fifty minutes; the run after it measures how long the two take on a runner.
   The `herdview-v2` job had a second cause, found in its log: `test/cloud-gateway.test.ts` and
   `test/fs-old-adapter.test.ts` import the root's `src/cloud/gateway.ts`, and the job installed only
   `herdview_v2`'s dependencies — both files failed whole with `ERR_MODULE_NOT_FOUND: Cannot find package 'ws'`.
