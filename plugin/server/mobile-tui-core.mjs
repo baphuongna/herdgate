@@ -43,7 +43,12 @@ const mode = interactive ? "interactive" : "read-only";
 const inputText = (text) => typeof text === "string" && text.length > 0 && !text.includes("\0") && Buffer.byteLength(text) <= 8192;
 const frameKind = { data: 0, credit: 1, close: 2, resize: 3 };
 const cap = 128 * 1024;
-const windowBytes = 64 * 1024;
+// What a stream may have in flight before the phone credits it: what a real herdr-core holds unacknowledged
+// (Herdview's Core client grants exactly this, "hc holds a stream at 256 KiB unacknowledged"). A stream moves at
+// most this much per round trip. At the 64 KiB of before, a 300×100 truecolour repaint took 4.5 s to cross the
+// adapter on a phone 180 ms from the gate (spec 2026-12-20-gate-data-plane, 08 §2 — measured with
+// test/tools/mobile-credit-bench.mjs); typing never met it, a scroll or a fullscreen redraw did.
+const windowBytes = 256 * 1024;
 const maxStreams = 16; // A desktop space shows several panes at once; the phone showed one or two.
 const pollMs = Math.max(250, Number.parseInt(process.env.HERDGATE_TUI_POLL_MS ?? "1250", 10) || 1250);
 const startedAt = Date.now();

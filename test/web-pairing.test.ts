@@ -51,6 +51,27 @@ async function until(check: () => boolean, message: string) {
   assert.fail(message);
 }
 
+/**
+ * The app's timers belong to the test. app.js reconnects with a growing wait for as long as it runs
+ * (`retryLater`, up to 30 s, with no end), and a VM left to itself keeps the process alive: on Node 22.24.0 -
+ * CI's - the sockets' close reaches the app, four retry chains started after both tests were green, and the
+ * file was cancelled at the per-file timeout (run 50712742081; measured here with that Node: 2 / 2 green,
+ * then `Timeout: 4` until killed; with `--test-force-exit`, exit in 2 s). On 22.23.5 no close reaches the
+ * app and the process ends by itself. `stop()` clears what the app still has pending - and a closed socket
+ * makes the app schedule one more retry, so after `stop()` nothing more is scheduled at all.
+ */
+function ownedTimers() {
+  const live = new Set<ReturnType<typeof setTimeout>>();
+  let stopped = false;
+  const set = ((fn: (...args: unknown[]) => void, ms?: number, ...rest: unknown[]) => {
+    const id = setTimeout(() => { live.delete(id); fn(...rest); }, ms);
+    if (stopped) clearTimeout(id); else live.add(id);
+    return id;
+  }) as unknown as typeof setTimeout;
+  const clear = ((id: unknown) => { live.delete(id as ReturnType<typeof setTimeout>); clearTimeout(id as ReturnType<typeof setTimeout>); }) as unknown as typeof clearTimeout;
+  return { setTimeout: set, clearTimeout: clear, stop: () => { stopped = true; for (const id of live) clearTimeout(id); live.clear(); } };
+}
+
 test("web: the worker panel submits, tracks the settle push, fetches the report, and scopes errors", async () => {
   const accountToken = "web-worker-owner";
   const cloud = await startCloud({ accounts: [{ id: "a", name: "owner", token: accountToken }], log: () => {} });
@@ -58,6 +79,7 @@ test("web: the worker panel submits, tracks the settle push, fetches the report,
   const ws = base.replace("http", "ws");
   const sockets: { close(): void }[] = [];
   const stopDrainRef = { stop: () => {} };
+  const timers = ownedTimers();
   try {
     const post = (path: string, body: object) => fetch(`${base}/v1/agent/${path}`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${accountToken}` }, body: JSON.stringify(body) });
     const { code } = await (await post("code", { name: "WorkerHost" })).json() as { code: string };
@@ -88,7 +110,7 @@ test("web: the worker panel submits, tracks the settle push, fetches the report,
       WebSocket: class extends WebSocket { constructor(url: string) { super(url); sockets.push(this); } },
       generateKeyPair: async () => ({ jwk: {}, pub: new Uint8Array() }),
       DeviceChannel: class { ready() { return false; } async begin() { return { e: "mock" }; } },
-      fetch, btoa, atob, setTimeout, clearTimeout,
+      fetch, btoa, atob, setTimeout: timers.setTimeout, clearTimeout: timers.clearTimeout,
     });
     await until(() => $("room-name").textContent === "WorkerHost", "the paired device should open WorkerHost");
     await until(() => $("status").textContent === "online", "device socket should attach");
@@ -230,6 +252,7 @@ test("web: the worker panel submits, tracks the settle push, fetches the report,
     assert.match(recapView.find((node) => /hôm nay:/.test(node.textContent))!.textContent, /1234 tokens, \$0\.0056/);
   } finally {
     stopDrainRef.stop();
+    timers.stop();
     for (const socket of sockets) socket.close();
     await cloud.close();
   }
@@ -241,6 +264,7 @@ test("web: separate room pairings survive reload, and pinned rooms reject plaint
   const base = `http://127.0.0.1:${cloud.port}`;
   const ws = base.replace("http", "ws");
   const sockets: { close(): void }[] = [];
+  const timers = ownedTimers();
   try {
     const host = async (name: string) => {
       const post = (path: string, body: object) => fetch(`${base}/v1/agent/${path}`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${accountToken}` }, body: JSON.stringify(body) });
@@ -274,7 +298,7 @@ test("web: separate room pairings survive reload, and pinned rooms reject plaint
         generateKeyPair: realCrypto ? generateKeyPair : async () => ({ jwk: {}, pub: new Uint8Array() }),
         DeviceChannel: realCrypto ? DeviceChannel : class { ready() { return false; } async begin() { return { e: "mock" }; } },
         needsRekey: () => false,
-        fetch, btoa, atob, setTimeout, clearTimeout,
+        fetch, btoa, atob, setTimeout: timers.setTimeout, clearTimeout: timers.clearTimeout,
       });
       const row = (id: string) => $("room-list").children.find((node) => node.querySelector(".row").dataset.roomId === id);
       return { $, back: () => doc.fire("click", $("back")), row, open: (id: string) => row(id)!.querySelector(".rowbtn").fire("click") };
@@ -396,6 +420,7 @@ test("web: separate room pairings survive reload, and pinned rooms reject plaint
     assert.equal(storage.get(pinKey), pin);
     assert.equal(secure.$("view").find(n => n.textContent === "untrusted-view" || n.textContent === "verified-view"), undefined);
   } finally {
+    timers.stop();
     for (const socket of sockets) socket.close();
     await cloud.close();
   }

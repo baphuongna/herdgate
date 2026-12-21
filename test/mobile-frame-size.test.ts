@@ -70,7 +70,10 @@ test("a Herdr frame line past 1 MiB — a 300×100 truecolour repaint — is rea
   const session = await openTerminal("herdr", "term_abc123", 300, 100, herdrSending([frameLine(300, 100, big), frameLine(80, 24, next), closedLine]));
   assert.equal(session.first.cols, 300);
   assert.equal(session.first.rows, 100);
-  assert.deepEqual(session.first.bytes, big);
+  // Length, then `equals` — a deepEqual of two unequal megabyte buffers costs Node a diff it builds in memory
+  // faster than their size (4 MiB took 8 GiB and an OOM kill on 2026-12-21).
+  assert.equal(session.first.bytes.length, big.length);
+  assert.ok(session.first.bytes.equals(big), "the frame's bytes are the paint's");
   const after: Buffer[] = [];
   for await (const frame of session.frames) after.push(frame.bytes); // terminal.closed ends it
   assert.deepEqual(after, [next]);
@@ -186,7 +189,9 @@ test("through the core: a first frame of 1.4 MB on the line attaches, and arrive
       credit.writeUInt32LE(f.body.length, 0);
       c.send(channel, 1, credit);
     }
-    assert.deepEqual(Buffer.concat(pieces), big);
+    const stream = Buffer.concat(pieces);
+    assert.equal(stream.length, big.length);
+    assert.ok(stream.equals(big), "the pieces are the paint's, in order");
     const stderr = await c.finish();
     assert.equal(stderr, "");
   } catch (error) {
@@ -210,5 +215,82 @@ test("through the core: a stream Herdr breaks off is closed on the phone's side 
   } finally {
     const stderr = await c.finish();
     assert.match(stderr, /herdgate: mobile TUI stream closed early: /);
+  }
+});
+
+/** The stream's frames as they come, behind a reader that never stops reading: resolves null when `quietMs`
+ *  passes without a frame (a frame that lands after that is kept for the next call). */
+function readerWithPatience(c: ReturnType<typeof core>, quietMs: number) {
+  const queue: Awaited<ReturnType<typeof c.next>>[] = [];
+  // One promise per wait for the next frame; the reader resolves the current one when a frame lands.
+  let arrived = Promise.resolve();
+  let wake: () => void = () => {};
+  const arm = () => { arrived = new Promise<void>((resolve) => { wake = resolve; }); };
+  arm();
+  void (async () => {
+    try {
+      for (;;) {
+        queue.push(await c.next());
+        wake();
+        arm();
+      }
+    } catch { /* the adapter closed: what came is in the queue */ }
+  })();
+  return async () => {
+    if (!queue.length) await Promise.race([arrived, new Promise<void>((resolve) => setTimeout(resolve, quietMs))]);
+    return queue.shift() ?? null;
+  };
+}
+
+// gate-data-plane #10 — the credit window. A stream may have in flight what a real herdr-core holds
+// unacknowledged: 256 KiB, eight 32 KiB pieces. Before, 64 KiB: two pieces, then a wait for the phone's
+// credit — a round trip each, 4.5 s for this paint on a phone 180 ms away (08-f2-reevaluation.md §2).
+test("through the core: a viewer that has not credited yet is offered 256 KiB — eight pieces — and the rest as it credits", { timeout: 10_000 }, async () => {
+  const big = paint(39_030); // 1,444,110 bytes of ANSI: 45 pieces of 32 KiB
+  const c = core([frameLine(300, 100, big), closedLine]);
+  try {
+    c.hello();
+    c.rpc(2, "terminal.list");
+    const address = (await c.response(2)).result.terminals[0].address as string;
+    c.rpc(3, "terminal.attach", { terminal: address, cols: 300, rows: 100 });
+    const channel = (await c.response(3)).result.channel as number;
+    const nextFrame = readerWithPatience(c, 1_500);
+    // Nothing credited yet: the adapter sends its window and then waits.
+    const offered: Buffer[] = [];
+    for (;;) {
+      const f = await nextFrame();
+      if (f === null) break;
+      assert.equal(f.channel, channel);
+      assert.equal(f.kind, 0, `an unexpected frame of kind ${f.kind}`);
+      offered.push(f.body);
+    }
+    assert.equal(offered.length, 8, `${offered.length} pieces before any credit — the window is 32 KiB × this`);
+    assert.ok(offered.every((p) => p.length === 32 * 1024), "each a full piece");
+    // From here the phone credits what it took, and the rest of the paint follows, piece for piece.
+    const credit = Buffer.alloc(4);
+    const whole = [...offered];
+    for (const piece of offered) {
+      credit.writeUInt32LE(piece.length, 0);
+      c.send(channel, 1, credit);
+    }
+    for (;;) {
+      const f = await nextFrame();
+      assert.ok(f, "the stream stalled: credit bought nothing");
+      assert.equal(f.channel, channel);
+      if (f.kind === 2) break; // the stream's close, after Herdr's terminal.closed
+      assert.equal(f.kind, 0);
+      assert.ok(f.body.length <= 32 * 1024);
+      whole.push(f.body);
+      credit.writeUInt32LE(f.body.length, 0);
+      c.send(channel, 1, credit);
+    }
+    assert.equal(whole.length, 45);
+    assert.equal(whole.reduce((n, p) => n + p.length, 0), big.length);
+    assert.ok(Buffer.concat(whole).equals(big), "the 45 pieces are the paint's, in order");
+    const stderr = await c.finish();
+    assert.equal(stderr, "");
+  } catch (error) {
+    await c.finish();
+    throw error;
   }
 });

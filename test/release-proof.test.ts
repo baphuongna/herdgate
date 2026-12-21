@@ -17,6 +17,9 @@ const hashes = (bytes: string) => ["sha1", "sha512"].map((a, i) => createHash(a)
 const bytes = "fixture tarball bytes";
 const [sha1, sha512] = hashes(bytes);
 
+/** Sees every command the `fixture` runner is asked for, with the working directory it would run in. */
+let onCall: ((cmd: string, args: string[], options: { cwd: string; timeout: number; scratch?: string }) => void) | null = null;
+
 function fixture(t: TestContext, variant: { lockVersion?: string } = {}) {
   const root = mkdtempSync(join(tmpdir(), "release-proof-test-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -58,7 +61,7 @@ function fixture(t: TestContext, variant: { lockVersion?: string } = {}) {
   let tapText = "";
   let verifyReport: unknown = null;
   const runner = (cmd: string, args: string[], options: { cwd: string; timeout: number; scratch?: string }) => {
-    assert.ok(options.timeout > 0); calls.push([cmd, ...args]);
+    assert.ok(options.timeout > 0); calls.push([cmd, ...args]); onCall?.(cmd, args, options);
     if (cmd === "git" && args[0] !== "archive") return git(cmd, args, options); // includes clone: the prep step is real
     if (cmd === "git") return done();
     if (cmd === "tar") return args[0] === "-tzf" ? done("package/package.json\npackage/bin/herdgate.mjs") : args[0] === "-xzOf" ? done({ name: pkg, version }) : done();
@@ -74,6 +77,7 @@ function fixture(t: TestContext, variant: { lockVersion?: string } = {}) {
       return done();
     }
     if (cmd === "npm" && args[0] === "ci") return done();
+    if (cmd === "node" && args[0] === "scripts/codegen-tavrix.mjs") return done();
     if (cmd === "npm" && args.includes("dist.shasum")) return registry.startsWith("E") ? error(`npm error code ${registry}\nBearer must-not-be-saved`) : done({
       "dist.shasum": registry === "bad-sha1" ? "0".repeat(40) : sha1,
       "dist.integrity": `sha512-${registry === "bad-integrity" ? "A".repeat(86) + "==" : sha512}`,
@@ -274,8 +278,8 @@ function repoTrees(t: TestContext, wrap: (cmd: string, args: string[], options: 
   const shas: string[] = [];
   for (let i = 0; i < 2; i++) {
     writeFileSync(join(repo, `file${i}.txt`), `body ${i}\n`);
-    mkdirSync(join(repo, "herdview"), { recursive: true });
-    writeFileSync(join(repo, "herdview", "package.json"), JSON.stringify({ name: "herdview", private: true }));
+    mkdirSync(join(repo, "herdview_v2"), { recursive: true });
+    writeFileSync(join(repo, "herdview_v2", "package.json"), JSON.stringify({ name: "herdview_v2", private: true }));
     g("add", "-A");
     g("-c", "user.name=Fixture", "-c", "user.email=fixture@example.net", "commit", "-qm", `c${i}`);
     shas.push(g("rev-parse", "HEAD"));
@@ -317,8 +321,8 @@ test("suite preparation uses a shared clone at the commit: HEAD matches, the tre
   assert.ok(!f.calls.some(c => c.includes("archive") || c.includes("worktree")), "no git archive, no worktree add");
   assert.ok(!existsSync(join(f.repo, ".git", "worktrees")), "the source repo registers no worktree");
   // The clone's own install runs no lifecycle script: a release proof never executes the tree's code.
-  // (One call, not two: the fixture has no lock, so the root `npm ci` fails and the herdview one
-  // never runs — the flag is what this asserts, not the count.)
+  // (One call, not two: the fixture has no lock, so the root `npm ci` fails and the view's never
+  // runs — the flag is what this asserts, not the count.)
   const installs = f.calls.filter(c => c[0] === "npm" && c[1] === "ci");
   assert.ok(installs.length >= 1);
   assert.ok(installs.every(c => c.includes("--ignore-scripts")), "every npm ci keeps --ignore-scripts");
@@ -327,6 +331,31 @@ test("suite preparation uses a shared clone at the commit: HEAD matches, the tre
   assert.equal(porcelain, "");
   // The source sits on a later commit: the detach landed on the proven one, not on whatever was new.
   assert.notEqual(makeRunner(f.env)("git", ["-C", f.repo, "rev-parse", "HEAD"], { cwd: f.root, timeout: 10_000 }).stdout.trim(), f.record.repo.commit);
+});
+
+test("the suites run where the tree keeps them: the root's tests at the root, the view's in herdview_v2 behind its loader, the verify runner from herdview_v2", async t => {
+  // Until 2026-12-21 they looked in `herdview/`, which left the tree the day before: `npm ci` in a directory
+  // that was gone made every suite proof `fail`, and no release could be approved.
+  const f = fixture(t);
+  const seen: { cmd: string; args: string[]; cwd: string }[] = [];
+  onCall = (cmd, args, options) => { seen.push({ cmd, args, cwd: options.cwd }); };
+  t.after(() => { onCall = null; });
+  const { proofs } = await f.p("package", f.record, { suites: true, tgz: undefined });
+  assert.deepEqual(proofs.map(p => [p.source.kind === "suite" ? p.source.ref : p.source.kind, p.status]),
+    [["tarball", "skipped"], ["root-unit", "pass"], ["herdview-unit", "pass"], ["verify-full", "pass"]]);
+  const tree = seen.find(c => c.cmd === "git" && c.args[0] === "clone")!.args.at(-1)!;
+  const where = (cwd: string) => (cwd === tree ? "." : cwd.slice(tree.length + 1));
+  const scratch = dirname(tree);
+  const line = (c: { cmd: string; args: string[]; cwd: string }) => `${c.cmd} ${c.args.map(a => (a.startsWith(tree) ? `<tree>${a.slice(tree.length)}` : a.startsWith(scratch) ? `<scratch>${a.slice(scratch.length)}` : a)).join(" ")} @ ${where(c.cwd)}`;
+  assert.deepEqual(seen.filter(c => c.cmd === "npm" || (c.cmd === "node" && !c.args.includes("--version"))).map(line), [
+    "npm ci --ignore-scripts --no-audit --no-fund @ .",
+    "npm ci --ignore-scripts --no-audit --no-fund @ herdview_v2",
+    "node scripts/codegen-tavrix.mjs @ herdview_v2",
+    "node --test --test-reporter=tap test/*.test.ts @ .",
+    "node --import ./test/loader/register.mjs --test --test-reporter=tap test/*.test.ts @ herdview_v2",
+    "node scripts/verify.mjs --out <scratch>/verify @ herdview_v2",
+  ]);
+  assert.ok(!seen.some(c => c.cwd.split("/").includes("herdview")), "nothing runs in herdview/ any more");
 });
 
 test("suite preparation refuses a commit the clone cannot stand on, without running the suite", async t => {
