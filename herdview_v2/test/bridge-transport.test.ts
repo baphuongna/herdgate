@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import { HELLO_TIMEOUT_MS } from "../src/lib/protocol/envelope.ts";
 import { LIMITS } from "../src/lib/protocol/hv.ts";
-import { openTransport, type TransportHandlers } from "../src/lib/client/transport.ts";
+import { openTransport, RETRY_DELAYS_MS, type TransportHandlers } from "../src/lib/client/transport.ts";
 
 const rpc = { hv: 1, kind: "rpc", backend: "hc", method: "terminal.list", id: "r1" } as const;
 const hello = { hv: 1, kind: "hello", scope: "read", backends: [{ backend: "hc", online: true }], limits: LIMITS } as const;
@@ -14,6 +14,7 @@ function fixture(t: TestContext) {
     static OPEN = 1;
     readyState = 0;
     wire: Record<string, unknown>[] = [];
+    extensions = "";
     onopen?: () => void;
     onclose?: (event: { code: number; reason: string }) => void;
     onmessage?: (event: { data: string }) => void;
@@ -50,7 +51,7 @@ test("bridge status precedes adapter hello; stale sockets cannot dispatch messag
   assert.equal(transport.send(rpc), true);
   first.loss();
   assert.equal(transport.status, "reconnecting");
-  t.mock.timers.tick(1000);
+  t.mock.timers.tick(150);
   const second = sockets[1]!;
   second.open();
   assert.equal(transport.send(rpc), false);
@@ -116,14 +117,14 @@ test("a socket that never opens is retried on the reconnect backoff after the he
   t.mock.timers.tick(HELLO_TIMEOUT_MS);
   assert.equal(transport.status, "reconnecting");
   assert.equal(first.readyState, 3);
-  // Backoff, not a tight loop: no new socket before the first backoff step (1 s).
-  t.mock.timers.tick(999);
+  // Backoff, not a tight loop: no new socket before the first backoff step (150 ms).
+  t.mock.timers.tick(149);
   assert.equal(sockets.length, 1);
   t.mock.timers.tick(1);
   assert.equal(sockets.length, 2);
-  // A second hung attempt backs off further (2 s).
+  // A second hung attempt backs off further (500 ms).
   t.mock.timers.tick(HELLO_TIMEOUT_MS);
-  t.mock.timers.tick(1999);
+  t.mock.timers.tick(499);
   assert.equal(sockets.length, 2);
   t.mock.timers.tick(1);
   const third = sockets[2]!;
@@ -136,4 +137,51 @@ test("a socket that never opens is retried on the reconnect backoff after the he
   assert.deepEqual(changes, ["connecting", "reconnecting", "reconnecting", "reconnecting", "reconnecting", "online", "hello"]);
   assert.equal(transport.send(rpc), true);
   assert.equal(changes.includes("offline"), false);
+});
+
+test("retry delays follow RETRY_DELAYS_MS, then stay at 30 s from the eighth retry on", (t) => {
+  assert.deepEqual([...RETRY_DELAYS_MS], [150, 500, 1000, 2000, 4000, 8000, 16_000]);
+  const { transport, sockets } = fixture(t);
+  const delays = [150, 500, 1000, 2000, 4000, 8000, 16_000, 30_000, 30_000];
+  for (const [index, delay] of delays.entries()) {
+    const socket = sockets.at(-1)!;
+    socket.loss();
+    assert.equal(transport.status, "reconnecting");
+    t.mock.timers.tick(delay - 1);
+    assert.equal(sockets.length, index + 1, `retry ${index + 1} waits ${delay} ms`);
+    t.mock.timers.tick(1);
+    assert.equal(sockets.length, index + 2, `retry ${index + 1} dials at ${delay} ms`);
+  }
+  assert.equal(sockets.length, 10);
+});
+
+test("drop closes the socket, takes the reconnecting path, and dials again after 150 ms", (t) => {
+  const { transport, sockets, changes } = fixture(t);
+  const first = sockets[0]!;
+  first.open();
+  first.message({ t: "hello", ...hello });
+  assert.equal(transport.status, "online");
+  transport.drop?.("liveness: 2 pings unanswered");
+  assert.equal(transport.status, "reconnecting");
+  assert.equal(first.readyState, 3);
+  assert.equal(sockets.length, 1);
+  t.mock.timers.tick(149);
+  assert.equal(sockets.length, 1);
+  t.mock.timers.tick(1);
+  assert.equal(sockets.length, 2);
+  const second = sockets[1]!;
+  second.open();
+  second.message({ t: "hello", ...hello });
+  assert.equal(transport.status, "online");
+  assert.deepEqual(changes, ["connecting", "online", "hello", "reconnecting", "reconnecting", "online", "hello"]);
+});
+
+test("extensions reports what the socket negotiated, and an empty string when it reports none", (t) => {
+  const { transport, sockets } = fixture(t);
+  assert.equal(transport.extensions, "");
+  const first = sockets[0]!;
+  first.extensions = "permessage-deflate; client_max_window_bits";
+  first.open();
+  first.message({ t: "hello", ...hello });
+  assert.equal(transport.extensions, "permessage-deflate; client_max_window_bits");
 });

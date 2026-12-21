@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
-import { ACK_COALESCE_MS, HERDR_BIN_MISSING, Session, paneMoveOutcome } from "../src/lib/client/session.ts";
+import { ACK_COALESCE_MS, HERDR_BIN_MISSING, LIVENESS_DEADLINE_MS, LIVENESS_IDLE_MS, LIVENESS_METHOD, Session, paneMoveOutcome } from "../src/lib/client/session.ts";
 import type { TransportHandlers, TransportStatus } from "../src/lib/client/transport.ts";
 import { paneReadsFor } from "../src/lib/client/workbench-reads.ts";
-import { decodeBase64, encodeBase64, LIMITS, type BackendStatus, type DevicePayload, type Hello, type Rpc } from "../src/lib/protocol/hv.ts";
+import { classify, decodeBase64, encodeBase64, LIMITS, type BackendStatus, type DevicePayload, type Hello, type Rpc } from "../src/lib/protocol/hv.ts";
 
 const tick = () => new Promise<void>((resolve) => setImmediate(resolve));
 const inventory = (count: number) => ({
@@ -12,10 +12,11 @@ const inventory = (count: number) => ({
   tabs: [{ tab_id: "t", workspace_id: "w" }],
 });
 
-function fake() {
+function fake(options: { drop?: boolean; extensions?: string } = {}) {
   let handlers: TransportHandlers;
   let status: TransportStatus = "idle";
   const wire: DevicePayload[] = [];
+  const drops: string[] = [];
   const hello: Hello = { hv: 1, kind: "hello", scope: "act", limits: LIMITS, backends: [{ backend: "hc", online: true }, { backend: "tui", online: true }] };
   const hold = new Set<string>();
   let count = 12;
@@ -25,7 +26,7 @@ function fake() {
     handlers.onStatus(next);
   };
   return {
-    hello, hold, wire, setStatus, reply,
+    hello, hold, wire, drops, setStatus, reply,
     setCount: (next: number) => { count = next; },
     rpcs: (method?: string) => wire.filter((p): p is Rpc => p.kind === "rpc" && (method === undefined || p.method === method)),
     sendHello: () => handlers.onHello(hello),
@@ -35,7 +36,9 @@ function fake() {
       setStatus("connecting");
       return {
         get status() { return status; },
+        ...(options.extensions !== undefined ? { get extensions() { return options.extensions!; } } : {}),
         close() { setStatus("idle"); },
+        ...(options.drop ? { drop(reason: string) { drops.push(reason); setStatus("reconnecting"); } } : {}),
         send(payload: DevicePayload) {
           if (status !== "online") return false;
           wire.push(payload);
@@ -53,9 +56,8 @@ function fake() {
   };
 }
 
-async function connected(t: TestContext, scope: Hello["scope"] = "act", streamIds = true) {
+async function connected(t: TestContext, scope: Hello["scope"] = "act", streamIds = true, link = fake()) {
   const session = new Session();
-  const link = fake();
   link.hello.scope = scope;
   if (streamIds) Object.assign(link.hello, { attachStreamIds: true });
   t.after(() => session.disconnect());
@@ -626,4 +628,134 @@ test("E4: paneMoveOutcome is fail-closed — a reply without `changed` never rea
   assert.deepEqual(paneMoveOutcome(null), { changed: false, reason: null });
   assert.deepEqual(paneMoveOutcome({ changed: "true" }), { changed: false, reason: null }, "a string is not a boolean");
   assert.deepEqual(paneMoveOutcome({ changed: true, reason: 7 }), { changed: true, reason: null });
+});
+
+test("LIVENESS_METHOD is a read known to each backend's protocol allow-list", () => {
+  for (const backend of ["tui", "hc"] as const) {
+    assert.equal(classify(backend, LIVENESS_METHOD[backend]), "read", `${backend}: ${LIVENESS_METHOD[backend]}`);
+  }
+  assert.equal(LIVENESS_METHOD.tui, "ping");
+  assert.equal(LIVENESS_METHOD.hc, "server.status");
+});
+
+test("session exposes the transport's negotiated extensions, and unknown when the opener omits them", async (t) => {
+  const withExtensions = fake({ extensions: "permessage-deflate" });
+  const first = await connected(t, "act", true, withExtensions);
+  assert.equal(first.session.state.extensions, "permessage-deflate");
+  first.session.disconnect();
+  assert.equal(first.session.state.extensions, undefined);
+  const withoutExtensions = await connected(t);
+  assert.equal(withoutExtensions.session.state.extensions, undefined);
+});
+
+test("liveness: no payload for 10 s sends one ping; its answer keeps the connection", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const link = fake({ drop: true });
+  const { session } = await connected(t, "act", true, link);
+  t.mock.timers.tick(LIVENESS_IDLE_MS - 1);
+  assert.equal(link.rpcs("ping").length, 0);
+  t.mock.timers.tick(1);
+  assert.deepEqual(link.rpcs("ping").map((p) => [p.backend, p.params]), [["tui", {}]]);
+  t.mock.timers.tick(LIVENESS_DEADLINE_MS);
+  assert.equal(link.rpcs("ping").length, 1);
+  assert.deepEqual(link.drops, []);
+  assert.equal(session.state.status, "online");
+});
+
+test("liveness: two unanswered pings drop once with a reason and leave the session reconnecting", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const link = fake({ drop: true });
+  const { session } = await connected(t, "act", true, link);
+  link.hold.add("ping");
+  t.mock.timers.tick(LIVENESS_IDLE_MS);
+  assert.equal(link.rpcs("ping").length, 1);
+  t.mock.timers.tick(LIVENESS_DEADLINE_MS);
+  assert.deepEqual(link.drops, []);
+  assert.equal(session.state.status, "online");
+  t.mock.timers.tick(LIVENESS_IDLE_MS);
+  assert.equal(link.rpcs("ping").length, 2);
+  t.mock.timers.tick(LIVENESS_DEADLINE_MS);
+  assert.equal(link.drops.length, 1);
+  assert.match(link.drops[0] ?? "", /pings/i);
+  assert.equal(session.state.status, "reconnecting");
+  t.mock.timers.tick(LIVENESS_IDLE_MS + LIVENESS_DEADLINE_MS);
+  assert.equal(link.drops.length, 1, "the watch stops after the drop");
+  assert.equal(link.rpcs("ping").length, 2);
+});
+
+test("liveness: a payload inside 10 s resets the idle clock and sends no ping", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const link = fake({ drop: true });
+  const { session } = await connected(t, "act", true, link);
+  t.mock.timers.tick(5_000);
+  link.push({ hv: 1, kind: "health", samples: [] });
+  t.mock.timers.tick(LIVENESS_IDLE_MS - 1);
+  assert.equal(link.rpcs("ping").length, 0);
+  t.mock.timers.tick(1);
+  assert.equal(link.rpcs("ping").length, 1);
+  assert.equal(session.state.status, "online");
+});
+
+test("liveness: any inbound payload during the deadline proves the path and clears the miss", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const link = fake({ drop: true });
+  const { session } = await connected(t, "act", true, link);
+  link.hold.add("ping");
+  t.mock.timers.tick(LIVENESS_IDLE_MS);
+  assert.equal(link.rpcs("ping").length, 1);
+  t.mock.timers.tick(2_000);
+  link.push({ hv: 1, kind: "health", samples: [] });
+  t.mock.timers.tick(LIVENESS_DEADLINE_MS + 5_000);
+  assert.equal(link.rpcs("ping").length, 2);
+  assert.deepEqual(link.drops, []);
+  assert.equal(session.state.status, "online");
+});
+
+test("liveness: the watch stops while offline and restarts on the next hello", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const link = fake({ drop: true });
+  const { session } = await connected(t, "act", true, link);
+  link.setStatus("reconnecting");
+  t.mock.timers.tick(LIVENESS_IDLE_MS + LIVENESS_DEADLINE_MS);
+  assert.equal(link.rpcs("ping").length, 0);
+  assert.deepEqual(link.drops, []);
+  link.setStatus("online");
+  link.sendHello();
+  await tick();
+  t.mock.timers.tick(LIVENESS_IDLE_MS);
+  assert.equal(link.rpcs("ping").length, 1);
+  assert.equal(session.state.status, "online");
+});
+
+test("liveness: prefers tui, falls back to hc server.status, and skips when neither backend is online", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const hcOnly = fake({ drop: true });
+  hcOnly.hello.backends = [{ backend: "hc", online: true }, { backend: "tui", online: false }];
+  const first = await connected(t, "act", true, hcOnly);
+  t.mock.timers.tick(LIVENESS_IDLE_MS);
+  assert.deepEqual(
+    hcOnly.rpcs().filter((p) => p.method === "ping" || p.method === "server.status").map((p) => [p.backend, p.method, p.params]),
+    [["hc", "server.status", {}]],
+  );
+  first.session.disconnect();
+  const none = fake({ drop: true });
+  none.hello.backends = [{ backend: "hc", online: false }, { backend: "tui", online: false }];
+  const second = await connected(t, "act", true, none);
+  t.mock.timers.tick(LIVENESS_IDLE_MS * 3);
+  assert.deepEqual(none.rpcs(), []);
+  assert.equal(second.session.state.status, "online");
+  assert.deepEqual(none.drops, []);
+});
+
+test("liveness: a transport without drop is handled without throwing", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const link = fake();
+  const { session } = await connected(t, "act", true, link);
+  link.hold.add("ping");
+  t.mock.timers.tick(LIVENESS_IDLE_MS);
+  t.mock.timers.tick(LIVENESS_DEADLINE_MS);
+  t.mock.timers.tick(LIVENESS_IDLE_MS);
+  t.mock.timers.tick(LIVENESS_DEADLINE_MS);
+  assert.equal(link.rpcs("ping").length, 2);
+  assert.equal(session.state.status, "online");
 });

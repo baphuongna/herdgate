@@ -49,6 +49,14 @@ test("a null version never invents one", () => {
   assert.match(buildReport(input({ version: null })), /^- version: unknown$/m);
 });
 
+test("the report names the WebSocket extensions: negotiated, none, or unknown when the opener reports none", () => {
+  const line = (extensions?: string): string | undefined =>
+    buildReport(extensions === undefined ? input() : input({ extensions })).match(/^- WebSocket extensions: .*$/m)?.[0];
+  assert.equal(line("permessage-deflate; client_max_window_bits"), "- WebSocket extensions: permessage-deflate; client_max_window_bits");
+  assert.equal(line(""), "- WebSocket extensions: none");
+  assert.equal(line(undefined), "- WebSocket extensions: unknown");
+});
+
 test("exactly the last 20 events ride along, oldest first", () => {
   const report = buildReport(input({ events: events(25) }));
   const lines = report.match(/^- 12:00:\d\d tui pane\.focused$/gm) ?? [];

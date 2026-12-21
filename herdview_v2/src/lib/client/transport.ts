@@ -4,6 +4,10 @@ import type { AdapterPayload, DevicePayload, Hello } from "../protocol/index.ts"
 
 export type TransportStatus = "idle" | "connecting" | "online" | "reconnecting" | "offline";
 
+/** Retry delays after a close: 150 ms, 500 ms, 1, 2, 4, 8, 16 s; 30 s stays after the table. */
+export const RETRY_DELAYS_MS = [150, 500, 1000, 2000, 4000, 8000, 16_000] as const;
+const RETRY_MAX_MS = 30_000;
+
 export interface TransportHandlers {
   onStatus(status: TransportStatus, detail?: string): void;
   onHello(hello: Hello): void;
@@ -12,7 +16,11 @@ export interface TransportHandlers {
 
 export interface Transport {
   readonly status: TransportStatus;
+  /** The WebSocket extensions negotiated by the socket, when the opener can report them. */
+  readonly extensions?: string;
   send(payload: DevicePayload): boolean;
+  /** Closes the socket as if the server closed it and reconnects on the retry schedule at once. */
+  drop?(reason: string): void;
   close(): void;
 }
 
@@ -122,8 +130,22 @@ export function openTransport(url: string, token: string | null, handlers: Trans
   };
   const retryLater = (detail: string): void => {
     attempts += 1;
-    retry = setTimeout(connect, Math.min(30_000, 500 * 2 ** Math.min(attempts, 6)));
+    retry = setTimeout(connect, RETRY_DELAYS_MS[attempts - 1] ?? RETRY_MAX_MS);
     set("reconnecting", detail);
+  };
+  const drop = (reason: string): void => {
+    if (stopped) return;
+    clearTimeout(handshake);
+    clearTimeout(retry);
+    const ws = socket;
+    socket = null;
+    ready = false;
+    try {
+      ws?.close();
+    } catch {
+      /* already gone */
+    }
+    retryLater(reason);
   };
 
   connect();
@@ -132,9 +154,13 @@ export function openTransport(url: string, token: string | null, handlers: Trans
     get status() {
       return status;
     },
+    get extensions() {
+      return socket?.extensions ?? "";
+    },
     send(payload) {
       return ready && socket !== null && send(socket, encode({ t: "frame", payload }));
     },
+    drop,
     close() {
       if (stopped) return;
       stopped = true;

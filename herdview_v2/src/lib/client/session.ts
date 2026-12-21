@@ -83,6 +83,8 @@ export interface SessionState {
   inventory: Readonly<Record<Backend, InventoryStatus>>;
   detail: string | null;
   url: string | null;
+  /** The WebSocket extensions the transport reported: "" for none, undefined when the opener reports none. */
+  extensions: string | undefined;
   hello: Hello | null;
   terminals: Terminal[];
   tree: TreeNode[];
@@ -147,6 +149,12 @@ const tuiInventory = (value: unknown) => {
   return inventoryRows(snapshot?.panes, "pane_id") ? value : null;
 };
 const RPC_DEADLINE_MS = 15_000; // both adapters normally answer/timeout within 10s
+/** Liveness: no inbound payload for this long while online with a hello sends one probe RPC. */
+export const LIVENESS_IDLE_MS = 10_000;
+/** Liveness: how long the probe waits for its answer before counting a miss. */
+export const LIVENESS_DEADLINE_MS = 5_000;
+/** Liveness: the cheapest read each backend's protocol allow-list knows (tui ping, hc server.status). */
+export const LIVENESS_METHOD: Readonly<Record<Backend, Method>> = { tui: "ping", hc: "server.status" };
 
 /** `session.snapshot` panes Herdr did not restore, with its own reason (`PaneInfo.restore_error`, protocol 22). */
 function restoreErrorsOf(raw: unknown): Record<string, string> {
@@ -250,6 +258,7 @@ export class Session {
     inventory: noInventory,
     detail: null,
     url: null,
+    extensions: undefined,
     hello: null,
     terminals: [],
     tree: [],
@@ -295,6 +304,9 @@ export class Session {
   #dirtyBackends = new Set<Backend>();
   #staleBackends = new Set<Backend>();
   #subscriptionFailed = new Set<Backend>();
+  #livenessIdle: ReturnType<typeof setTimeout> | undefined;
+  #livenessDeadline: ReturnType<typeof setTimeout> | undefined;
+  #livenessMisses = 0;
 
   get state(): SessionState {
     return this.#state;
@@ -324,7 +336,7 @@ export class Session {
   connect(url: string, token: string | null, opener: (url: string, token: string | null, handlers: TransportHandlers) => Transport = openTransport): void {
     this.disconnect();
     const connection = this.#connection;
-    this.#set({ url, status: "connecting", syncStatus: "syncing", detail: null, log: [], events: [], notices: [], lastEvent: null });
+    this.#set({ url, status: "connecting", syncStatus: "syncing", detail: null, extensions: undefined, log: [], events: [], notices: [], lastEvent: null });
     // An injected opener can deliver status/hello synchronously. Drain in order after installing it.
     let queued: (() => void)[] | null = [];
     let earlyHello: Hello | null = null;
@@ -339,11 +351,11 @@ export class Session {
           if (status !== "online") {
             earlyHello = null;
             const endStreams = this.#invalidateConnection();
-            this.#set({ status, detail: detail ?? null, hello: null, syncStatus: status === "connecting" ? "syncing" : "stale",
+            this.#set({ status, detail: detail ?? null, hello: null, extensions: undefined, syncStatus: status === "connecting" ? "syncing" : "stale",
               inventory: disconnectedInventory(this.#state.inventory) });
             endStreams();
           } else {
-            this.#set({ status, detail: detail ?? null, syncStatus: this.#state.hello ? this.#state.syncStatus : "syncing" });
+            this.#set({ status, detail: detail ?? null, extensions: this.#transport?.extensions, syncStatus: this.#state.hello ? this.#state.syncStatus : "syncing" });
             if (earlyHello && connection === this.#connection) this.#acceptHello(earlyHello);
             earlyHello = null;
           }
@@ -353,7 +365,10 @@ export class Session {
           else if (this.#state.status === "connecting" || this.#state.status === "reconnecting") earlyHello = hello;
         }),
         onPayload: (payload) => dispatch(() => {
-          if (this.#state.status === "online" && this.#state.hello) this.#receive(payload);
+          if (this.#state.status === "online" && this.#state.hello) {
+            this.#noteLiveness();
+            this.#receive(payload);
+          }
         }),
       });
       if (connection !== this.#connection) {
@@ -375,7 +390,7 @@ export class Session {
       this.#transport = null;
       const endStreams = this.#invalidateConnection();
       transport?.close();
-      this.#set({ status: "offline", hello: null, syncStatus: "stale", detail: error instanceof Error ? error.message : "Could not connect" });
+      this.#set({ status: "offline", hello: null, extensions: undefined, syncStatus: "stale", detail: error instanceof Error ? error.message : "Could not connect" });
       endStreams();
     }
   }
@@ -391,14 +406,83 @@ export class Session {
       return this.#state.inventory[backend] === "stale" ? "stale" : "pending";
     };
     // Use a new readiness identity even if an opener reuses its Hello object on reconnect.
-    this.#set({ hello: { ...hello }, syncStatus: "syncing", inventory: { hc: inventoryAtHello("hc"), tui: inventoryAtHello("tui") } });
+    this.#set({ hello: { ...hello }, extensions: this.#transport?.extensions, syncStatus: "syncing", inventory: { hc: inventoryAtHello("hc"), tui: inventoryAtHello("tui") } });
     if (generation !== this.#generation) return;
+    this.#livenessMisses = 0;
+    this.#armLivenessIdle();
     for (const backend of this.#staleBackends) void this.subscribeEvents(backend);
     void this.refresh();
   }
 
+  /** Any inbound payload proves the path and resets the idle clock and the consecutive-miss count. */
+  #noteLiveness(): void {
+    this.#livenessMisses = 0;
+    this.#armLivenessIdle();
+  }
+
+  #armLivenessIdle(): void {
+    clearTimeout(this.#livenessIdle);
+    clearTimeout(this.#livenessDeadline);
+    this.#livenessDeadline = undefined;
+    this.#livenessIdle = setTimeout(() => {
+      this.#livenessIdle = undefined;
+      this.#livenessTick();
+    }, LIVENESS_IDLE_MS);
+  }
+
+  #livenessBackend(): Backend | null {
+    const hello = this.#state.hello;
+    if (!hello) return null;
+    for (const backend of ["tui", "hc"] as const) {
+      if (hello.backends.some((node) => node.backend === backend && node.online)) return backend;
+    }
+    return null;
+  }
+
+  #livenessTick(): void {
+    if (this.#state.status !== "online" || !this.#state.hello) return;
+    const backend = this.#livenessBackend();
+    if (backend === null) {
+      // No online backend to ask: a host whose backends are offline is not a dead path; look again next tick.
+      this.#armLivenessIdle();
+      return;
+    }
+    const id = `l${this.#nextId++}`;
+    this.#livenessDeadline = setTimeout(() => {
+      this.#livenessDeadline = undefined;
+      this.#livenessMiss();
+    }, LIVENESS_DEADLINE_MS);
+    // Raw send: the probe is not a device.rpc health observation and has no 15 s RPC deadline.
+    this.#sendRaw({ hv: 1, kind: "rpc", backend, id, method: LIVENESS_METHOD[backend], params: {} });
+  }
+
+  #livenessMiss(): void {
+    if (this.#state.status !== "online" || !this.#state.hello) return;
+    this.#livenessMisses += 1;
+    if (this.#livenessMisses < 2) {
+      this.#armLivenessIdle();
+      return;
+    }
+    this.#livenessMisses = 0;
+    clearTimeout(this.#livenessIdle);
+    this.#livenessIdle = undefined;
+    const reason = "liveness: 2 pings unanswered";
+    const transport = this.#transport;
+    if (transport?.drop) {
+      transport.drop(reason);
+      return;
+    }
+    // An injected opener without drop: nothing to tear down; keep watching without throwing.
+    this.#armLivenessIdle();
+  }
+
   #invalidateConnection(): () => void {
     this.#generation++;
+    clearTimeout(this.#livenessIdle);
+    clearTimeout(this.#livenessDeadline);
+    this.#livenessIdle = undefined;
+    this.#livenessDeadline = undefined;
+    this.#livenessMisses = 0;
     paneReadsFor(this).setReady(false);
     clearTimeout(this.#refreshTimer);
     this.#refreshTimer = undefined;
@@ -436,6 +520,7 @@ export class Session {
       inventory: noInventory,
       detail: null,
       hello: null,
+      extensions: undefined,
       terminals: [],
       tree: [],
       hcDocTree: [],

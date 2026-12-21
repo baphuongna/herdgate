@@ -21,6 +21,8 @@ export interface ReportInput {
   scope: Hello["scope"] | null;
   /** Backend names reported online in the hello. */
   backends: Backend[];
+  /** The WebSocket extensions the transport negotiated: "" none, undefined when the opener reports none. */
+  extensions?: string;
   /** The operator session's end (ISO), or null when this build has no such session. */
   expiresAt: string | null;
   panes: number;
@@ -86,6 +88,12 @@ function clock(at: number): string {
   return new Date(at).toISOString().slice(11, 19);
 }
 
+/** How the report and the dialog word the negotiated WebSocket extensions: the value, "none", or "unknown". */
+export function extensionsLabel(extensions: string | undefined): string {
+  if (extensions === undefined) return "unknown";
+  return extensions === "" ? "none" : extensions;
+}
+
 /** The report as Markdown: one fact per line, the recent events last. */
 export function buildReport(input: ReportInput): string {
   const backends = BACKENDS.filter((name) => input.backends.includes(name));
@@ -99,6 +107,7 @@ export function buildReport(input: ReportInput): string {
     "",
     `- version: ${input.version ?? "unknown"}`,
     `- backend: ${backend}`,
+    `- WebSocket extensions: ${extensionsLabel(input.extensions)}`,
     `- expiresAt: ${input.expiresAt ?? "n/a"}`,
     `- panes: ${input.panes}`,
     `- userAgent: ${input.userAgent}`,
