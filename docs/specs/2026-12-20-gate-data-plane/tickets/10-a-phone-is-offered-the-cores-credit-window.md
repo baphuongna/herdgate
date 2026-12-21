@@ -1,6 +1,6 @@
 # 10 — A phone is offered the core's credit window
 
-**Status:** ready-for-agent
+**Status:** done
 **Wave:** 3
 **Blocked by:** —
 **Blocks:** —
@@ -51,3 +51,21 @@ word; asking it for no more than it gets from core is parity, not a new demand.
   watched, not as the default; one constant either way.
 
 ## Comments
+
+- **2026-12-21 — done** (the owner's "làm luôn 1 2 3 4 5"), branch `terminal-window`.
+  `plugin/server/mobile-tui-core.mjs`: `windowBytes = 256 * 1024` — one constant; pieces stay at 32 KiB. The events
+  channel and the poll snapshots take the same number.
+  `test/mobile-frame-size.test.ts` gains the clock-free test of target 2 — "through the core: a viewer that has not
+  credited yet is offered 256 KiB — eight pieces — and the rest as it credits": a 1,444,110-byte paint (45 pieces); the
+  adapter sends 8 before any credit, then one more per credit, and closes after Herdr's `terminal.closed`; the pieces
+  concatenated equal the paint; its stderr is empty.
+  Red on the old window: `2 pieces before any credit — the window is 32 KiB × this`. Green after:
+
+  ```sh
+  node --test --test-force-exit test/mobile-frame-size.test.ts test/mobile-tui.test.ts test/mobile-transport.test.ts test/herdr-child-env.test.ts
+  # → # tests 24 / # pass 24 / # fail 0
+  ```
+
+  Not measured: a repaint's time on the phone at the new window — it needs a release with this change, deployed. The
+  bench's number stands until then (300×100 at 200 ms: 4,491 → 1,069 ms), and after the window the link decides
+  (`08` §4).
