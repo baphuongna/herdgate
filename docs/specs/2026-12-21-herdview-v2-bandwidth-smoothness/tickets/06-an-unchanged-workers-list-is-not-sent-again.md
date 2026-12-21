@@ -1,6 +1,6 @@
 # 06 — An unchanged workers list is not sent again
 
-**Status:** ready-for-agent
+**Status:** claimed
 **Wave:** 1
 **Blocked by:** —
 **Blocks:** —
@@ -29,3 +29,5 @@ The client keeps its list and its revision; an unchanged answer changes nothing 
 - [ ] `test/subagents-adapter.test.ts`, `test/subagents-protocol.test.ts`, `test/subagent-poller.test.ts` green; `npm run typecheck` clean.
 
 ## Comments
+
+- 2026-12-21 23:35 ICT — claimed: worker `767381a5` on branch `bw-06-list`, model `chiase/deepseek-v4.1-flash`, thinking max (brief `briefs/06-an-unchanged-workers-list-is-not-sent-again.md` beside this ticket). The lead verifies on that branch and closes the ticket at merge.

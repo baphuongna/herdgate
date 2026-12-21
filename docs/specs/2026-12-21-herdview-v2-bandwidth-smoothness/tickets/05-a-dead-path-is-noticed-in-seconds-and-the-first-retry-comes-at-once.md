@@ -1,6 +1,6 @@
 # 05 — A dead path is noticed in seconds, and the first retry comes at once
 
-**Status:** ready-for-agent
+**Status:** claimed
 **Wave:** 1
 **Blocked by:** —
 **Blocks:** —
@@ -33,3 +33,5 @@ data and every terminal re-attaches on the new hello; nothing there is changed.
 - [ ] `test/bridge-transport.test.ts`, `test/session.test.ts`, `test/diagnostics-report.test.ts` green; `npm run typecheck` clean.
 
 ## Comments
+
+- 2026-12-21 23:35 ICT — claimed: worker `f03ee7bd` on branch `bw-05-liveness`, model `chiase/deepseek-v4.1-flash`, thinking max (brief `briefs/05-a-dead-path-is-noticed-in-seconds-and-the-first-retry-comes-at-once.md` beside this ticket). The lead verifies on that branch and closes the ticket at merge.

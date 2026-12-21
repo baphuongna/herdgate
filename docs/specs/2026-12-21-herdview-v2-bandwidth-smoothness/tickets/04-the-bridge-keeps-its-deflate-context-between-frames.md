@@ -1,6 +1,6 @@
 # 04 — The bridge keeps its deflate context between frames
 
-**Status:** ready-for-agent
+**Status:** claimed
 **Wave:** 1
 **Blocked by:** —
 **Blocks:** —
@@ -29,3 +29,5 @@ and costs nothing.
 - [ ] `test/bridge-transport.test.ts`, `test/bridge-server.test.ts` green; `npm run typecheck` clean.
 
 ## Comments
+
+- 2026-12-21 23:35 ICT — claimed: worker `ca214e07` on branch `bw-04-deflate`, model `chiase/deepseek-v4.1-flash`, thinking max (brief `briefs/04-the-bridge-keeps-its-deflate-context-between-frames.md` beside this ticket). The lead verifies on that branch and closes the ticket at merge.

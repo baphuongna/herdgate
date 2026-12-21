@@ -1,6 +1,6 @@
 # 02 — The packaged app answers compressed when asked
 
-**Status:** ready-for-agent
+**Status:** claimed
 **Wave:** 1
 **Blocked by:** —
 **Blocks:** —
@@ -32,3 +32,5 @@ cache tier and the CSP of the answer do not change. The package does not grow: p
 - [ ] `npm run typecheck` clean; `test/static-app.test.ts` green.
 
 ## Comments
+
+- 2026-12-21 23:35 ICT — claimed: worker `1c390ef8` on branch `bw-02-compress`, model `chiase/deepseek-v4.1-flash`, thinking max (brief `briefs/02-the-packaged-app-answers-compressed-when-asked.md` beside this ticket). The lead verifies on that branch and closes the ticket at merge.

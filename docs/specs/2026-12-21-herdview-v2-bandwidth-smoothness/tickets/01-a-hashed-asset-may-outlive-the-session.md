@@ -1,6 +1,6 @@
 # 01 — A hashed asset may outlive the session in a cache; nothing else may
 
-**Status:** ready-for-agent
+**Status:** claimed
 **Wave:** 1
 **Blocked by:** —
 **Blocks:** —
@@ -33,3 +33,5 @@ through, since `/shell.json` stays `no-store`.
 - [ ] `npm run typecheck` clean; `test/bridge-app.test.ts`, `test/operator.test.ts`, `test/bridge-server.test.ts` updated to the new rule.
 
 ## Comments
+
+- 2026-12-21 23:35 ICT — claimed: worker `7ad6b5fb` on branch `bw-01-cache`, model `chiase/deepseek-v4.1-flash`, thinking max (brief `briefs/01-a-hashed-asset-may-outlive-the-session.md` beside this ticket). The lead verifies on that branch and closes the ticket at merge.

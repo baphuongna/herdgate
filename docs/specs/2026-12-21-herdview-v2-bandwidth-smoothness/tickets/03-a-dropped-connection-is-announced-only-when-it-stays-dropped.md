@@ -1,6 +1,6 @@
 # 03 — A dropped connection is announced only when it stays dropped
 
-**Status:** ready-for-agent
+**Status:** claimed
 **Wave:** 1
 **Blocked by:** —
 **Blocks:** —
@@ -28,3 +28,5 @@ waiting/ended notes do not change.
 - [ ] Waiting and ended events unchanged: `test/notifier.test.ts` and `test/batch1-wiring.test.ts` green; `npm run typecheck` clean.
 
 ## Comments
+
+- 2026-12-21 23:35 ICT — claimed: worker `4f85a216` on branch `bw-03-announce`, model `chiase/deepseek-v4.1-flash`, thinking max (brief `briefs/03-a-dropped-connection-is-announced-only-when-it-stays-dropped.md` beside this ticket). The lead verifies on that branch and closes the ticket at merge.
