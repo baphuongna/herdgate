@@ -6,8 +6,8 @@
 **Blocks:** —
 
 04 §2 viết brief của Peer ≤ 2k token, và 04 §1 viết "ghi vượt trần thì bị từ chối, không bị cắt âm thầm". Trong code,
-`SECTION_CAP.brief = 2_000` được khai báo ở `plugin/agents/server/memory.mjs:349` nhưng `buildPack` chỉ áp cap cho
-`charter`, `decisions`, `p1`; `MAX_BRIEF = 12 KiB` ở `control.mjs:46` chỉ là chặn input thô (~3k token). Vậy một brief 2,5k token
+`SECTION_CAP.brief = 2_000` được khai báo ở `this@5d495468:plugin/agents/server/memory.mjs:349` nhưng `buildPack` chỉ áp cap cho
+`charter`, `decisions`, `p1`; `MAX_BRIEF = 12 KiB` ở `this@5d495468:plugin/agents/server/control.mjs:46` chỉ là chặn input thô (~3k token). Vậy một brief 2,5k token
 đi thẳng vào gói của Peer.
 
 **Số đo trước khi đổi** (learning list F4), đọc chỉ đọc từ registry trên máy (`sessions/<hash>/workers.sqlite`, 21/12):
@@ -17,7 +17,7 @@ nên thực thi nó không đụng tới workstream nào đã chạy.
 ## Acceptance
 
 - [x] Brief do code dựng (`briefFor`: dòng task, scope, contracts, inputs, test, after, decisions, text của Lead) ước lượng bằng
-  `tokens()` của chính pack (`memory.mjs:352`, `ceil(chars/4)`); vượt `SECTION_CAP.brief` → `handoff` ném lỗi nêu số token, trần, và
+  `tokens()` của chính pack (`this@5d495468:plugin/agents/server/memory.mjs:352`, `ceil(chars/4)`); vượt `SECTION_CAP.brief` → `handoff` ném lỗi nêu số token, trần, và
   cách sửa ("shorten it, or name the detail as a file the Peer reads first with --inputs"); **không cắt**.
 - [x] Từ chối **trước khi ghi** `team_tasks` hay tạo nhánh/worktree — kể cả task bị `--after` giữ; và cả khi release lại một task
   đang chờ (đường `team.release`).

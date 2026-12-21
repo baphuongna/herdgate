@@ -26,7 +26,7 @@ Học từ ICM: *quote + cite, kiểm bằng script, không sửa cho dễ đọ
 - [x] Test: `test/cite-tool.test.ts` (5 test, dựng repo ngoài + repo docs thật trong tmp; skip khi không có Python 3.9+): mọi lớp lỗi,
   history không bị kiểm, dòng append thì được, `--all`, PATH prefix, strict, allow-missing, usage exit 2.
 - [x] Chạy thật: worktree so với `main` → 0 file, ok; `--all` lên spec teams → 38 warning (legacy), exit 0; trích dẫn ghim vào openclaw
-  `README.md:1-3` ok, `"openclaw" (…:README.md:1)` ok, `…:4000` → "beyond the end (539 lines at 3e6c623c)".
+  `openclaw@3e6c623c:README.md:1-3` ok, `"openclaw" (openclaw@3e6c623c:README.md:1)` ok, cùng key với dòng `4000` → "beyond the end (539 lines at 3e6c623c)" — root `openclaw` đọc từ roots file.
 - [ ] Chủ dự án đăng ký **một dòng** trong `teams.json`: `"citations": "python3 -I docs/specs/tools/cite.py --roots <path>/cite-roots.txt"`,
   và tạo `cite-roots.txt` (`openclaw = /home/bom/openclaw`, …). Chưa làm: cấu hình theo máy, là bước của chủ dự án; gate chỉ chạy tên có
   trong `test_commands` (`this@5d495468:plugin/agents/server/charter.mjs:78`).
