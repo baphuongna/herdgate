@@ -14,6 +14,9 @@ export const SYSTEM = "system";
 
 export const DEFAULTS = Object.freeze({
   enabled: false,
+  // "owner": a privileged command typed from an agent pane waits for the owner's confirmation (02 §3);
+  // "auto" (the owner's policy, 21/12/2026: "bỏ luôn cái gate"): it is pinned and recorded the same way, then run at once.
+  approvals: "owner",
   live_checkouts: [],
   critical_paths: [],
   test_commands: {},
@@ -63,6 +66,10 @@ export function validate(value) {
   if (value.enabled !== undefined) {
     if (typeof value.enabled !== "boolean") throw new Error("teams.json: enabled is true or false");
     out.enabled = value.enabled;
+  }
+  if (value.approvals !== undefined) {
+    if (value.approvals !== "owner" && value.approvals !== "auto") throw new Error('teams.json: approvals is "owner" (a privileged command from an agent pane waits for the owner) or "auto" (it runs at once, recorded as approved by policy)');
+    out.approvals = value.approvals;
   }
   // live_checkouts: a list of paths (policy notify), or { "<path>": { "policy": "notify" | "ff-if-clean" } } (02 §7.5).
   if (object(value.live_checkouts)) {

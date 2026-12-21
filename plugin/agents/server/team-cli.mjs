@@ -42,7 +42,7 @@ export const TEAM_USAGE = `Teams (herdgate-teams; off unless teams.json enabled 
   control <to> pause|resume|interrupt|stop ["<steer>"]   Control your own Peer (owner: any member)
   resolve <turn-id> ["<text>"]        Unfreeze a REOPEN_REQUEST turn of your own Peer
   messages [-a]                       Messages to you (the owner's are marked read when shown)
-  config get [key] | config set <key> <value>   <state>/teams.json; set needs approve from your own shell
+  config get [key] | config set <key> <value>   <state>/teams.json; set needs approve from your own shell; approvals auto runs a privileged command from an agent pane at once, recorded
   approvals [--all] [--json] | approve <id> | reject <id>   Pending confirmations; only the owner decides, from a shell
   approver grant --pid <pid> [--hours 1-24 | --always] | approver revoke [--pid <pid>] | approver list   Lend approve/reject to one agent process, for a while or until revoked; owner only
   approvals code <id>                 (owner only) a one-time code for /herd confirm <code> in an agent pane; never shown to an agent
@@ -128,7 +128,13 @@ export async function teamCommand(command, positionals, options, ctx) {
       if (lesson.state !== "proposed") return fail(`Lesson ${lesson.id.slice(0, 8)} is ${lesson.state}, not proposed`);
       positionals = ["approve", lesson.id, lessonHash(lesson)];
     }
-    return pend(db, actor, command, positionals, options, () => beforePend(sub, positionals, options, config), { herd, placement: ctx.control?.placement ?? null });
+    const asked = pend(db, actor, command, positionals, options, () => beforePend(sub, positionals, options, config), { herd, placement: ctx.control?.placement ?? null });
+    // `approvals: "auto"` (teams.json, the owner's policy): the request is pinned and recorded exactly as above, then
+    // confirmed at once by policy — `decided_via: auto` on the row says who decided. Not for /herd, whose relaxed
+    // depth relies on the owner running the action; not for a Supervisor's quota or critical charter, which are guards.
+    if (!asked.pending || herd || config.approvals !== "auto") return asked;
+    const done = await confirmApproval(asked.approval, { via: "auto" }, { ...ctx, config, loaded });
+    return { ...done, output: `${done.ok === false ? "" : "(approvals: auto) "}${done.output ?? ""}` };
   }
   return execute(command, positionals, options, { ...ctx, config, loaded });
 }

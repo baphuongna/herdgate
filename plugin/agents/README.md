@@ -1092,6 +1092,14 @@ vay trong bao lâu; `--always` không có giờ kết thúc — chỉ `approver 
 dứt. Cả hai vẫn chết theo process: phiên Pi mới là pid mới, cần grant mới (đúng tinh thần định danh
 bằng cây tiến trình, không phải thiếu). Một delegate không cho vay lại (`approver grant` từ agent bị từ chối).
 
+**Tắt hẳn gate — chính sách của máy, không phải của một lệnh**: `herdgate agents config set approvals auto`
+từ kênh của chủ (hoặc từ pane agent rồi duyệt một lần cuối). Từ đó mọi lệnh đặc quyền từ pane agent
+(`charter`, `lead`, `config set`, `decision`, `verdict`, `merge-main`…) **vẫn được ghim và ghi vào
+`approvals` y như khi chờ** — chỉ là chạy ngay, với `decided_via: auto` và `requested_by` là agent đã
+gọi; `herdgate agents approvals --all` cho thấy toàn bộ. Không áp cho `/herd` (depth được nới ra ở đó
+vì chủ sẽ là người chạy) và không áp cho Lead vượt quota hay charter `critical` của Supervisor (đó là
+guard, không phải gate). Bật lại: `config set approvals owner`.
+
 Qua `/herd`, một lệnh xác nhận (`approve`, `reject`, `approvals code`) luôn bị từ chối: xác nhận là
 của chủ dự án, từ herdview hoặc shell không agent nào chạy trong.
 
