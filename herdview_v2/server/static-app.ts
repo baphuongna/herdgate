@@ -9,19 +9,31 @@
  *     hashes — whatever the path looks like, since the body is always that document.
  *   - The path → file mapping is the Gateway's (`src/cloud/static.ts`): one root, `realpath` under it, no dotfile, no
  *     traversal, and a static export's pretty URLs. Its headers are not used: the Gate's policy is the PWA's.
+ *   - A compressible answer (text, JavaScript, JSON, the manifest, SVG; 1 KB or more) is compressed on demand, once
+ *     per file and encoding in the process (brotli quality 9 when asked, else gzip level 9), and carries
+ *     `vary: accept-encoding`; a non-compressible or tiny file streams as before.
  * Nothing here loads Next, so `main.ts` imports this module only when HERDVIEW_V2_STATIC is set.
  */
 import { existsSync, readFileSync } from "node:fs";
-import type { ServerResponse } from "node:http";
+import type { IncomingMessage, ServerResponse } from "node:http";
 import { join } from "node:path";
 import { resolveStatic, sendStatic, type StaticResult } from "../../src/cloud/static.ts";
 import type { AppHandler } from "./bridge.ts";
 import { CACHE_DOCUMENT, type App, type CspHashes, cacheTier, cspForPath } from "./app-policy.ts";
+import {
+  CompressCache,
+  MIN_COMPRESSIBLE_BYTES,
+  chooseEncoding,
+  isCompressibleType,
+  type CompressCacheOptions,
+} from "./compress-cache.ts";
 import { cspFor } from "./csp.ts";
 
 export interface StaticAppOptions {
   /** The static build's directory: its documents, `_next/`, `csp-hashes.json`, `shell.json` and `sw.js`. */
   webRoot: string;
+  /** The compression cache's budget and compressor; the zlib defaults are used when omitted. */
+  compression?: CompressCacheOptions;
 }
 
 export const HASH_RECORD = "csp-hashes.json";
@@ -61,24 +73,51 @@ export function staticCsp(pathname: string, found: boolean, hashes: CspHashes): 
   return found ? cspForPath(pathname, hashes) : cspFor(hashes[NOT_FOUND_ROUTE] ?? []);
 }
 
-export function createStaticApp({ webRoot }: StaticAppOptions): App {
+export function createStaticApp({ webRoot, compression }: StaticAppOptions): App {
   const hashes = readStaticHashes(webRoot);
+  const compressCache = new CompressCache(compression);
   // `pretty` is said, not left to the Gate's guess from a `_next/` directory: this root is a static export by definition.
   const find = (pathname: string): StaticResult | null => resolveStatic(webRoot, pathname, { root: webRoot, pretty: true });
   const notFound = find(NOT_FOUND_ROUTE);
-  const send = (res: ServerResponse, status: number, hit: StaticResult, cache: string, csp: string): void => {
-    sendStatic(res, {
-      status,
-      filePath: hit.filePath,
-      headers: {
-        "content-type": hit.headers["content-type"] ?? "application/octet-stream",
-        "content-length": hit.headers["content-length"] ?? "0",
-        "cache-control": cache,
-        "content-security-policy": csp,
-      },
-    });
+  const send = async (
+    req: IncomingMessage,
+    res: ServerResponse,
+    status: number,
+    hit: StaticResult,
+    cache: string,
+    csp: string,
+  ): Promise<void> => {
+    const contentType = hit.headers["content-type"] ?? "application/octet-stream";
+    const rawLength = Number(hit.headers["content-length"] ?? "0");
+    const compressible = isCompressibleType(contentType);
+    const headers: Record<string, string> = {
+      "content-type": contentType,
+      "content-length": hit.headers["content-length"] ?? "0",
+      "cache-control": cache,
+      "content-security-policy": csp,
+    };
+    if (compressible) headers.vary = "accept-encoding";
+    const encoding = compressible && rawLength >= MIN_COMPRESSIBLE_BYTES
+      ? chooseEncoding(req.headers["accept-encoding"])
+      : null;
+    if (encoding !== null && hit.filePath !== undefined) {
+      try {
+        const compressed = await compressCache.compressFile(hit.filePath, encoding);
+        if (compressed !== null) {
+          headers["content-encoding"] = encoding;
+          headers["content-length"] = String(compressed.body.length);
+          res.writeHead(status, headers);
+          if (req.method === "HEAD") res.end();
+          else res.end(compressed.body);
+          return;
+        }
+      } catch {
+        // A failed compression falls back to the file as it is; the page must still be answered.
+      }
+    }
+    sendStatic(res, { status, filePath: hit.filePath, headers });
   };
-  const handler: AppHandler = (req, res) => {
+  const handler: AppHandler = async (req, res) => {
     const pathname = (req.url ?? "/").split("?", 1)[0] ?? "/";
     if (req.method !== "GET" && req.method !== "HEAD") {
       res.writeHead(405, { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store", allow: "GET, HEAD", "content-security-policy": cspFor([]) });
@@ -92,10 +131,9 @@ export function createStaticApp({ webRoot }: StaticAppOptions): App {
         res.end("not found");
         return;
       }
-      send(res, 404, notFound, CACHE_DOCUMENT, staticCsp(pathname, false, hashes));
-      return;
+      return send(req, res, 404, notFound, CACHE_DOCUMENT, staticCsp(pathname, false, hashes));
     }
-    send(res, 200, hit, staticCacheTier(pathname, hit.headers["content-type"]), staticCsp(pathname, true, hashes));
+    return send(req, res, 200, hit, staticCacheTier(pathname, hit.headers["content-type"]), staticCsp(pathname, true, hashes));
   };
   return { handler, close: async () => {} };
 }

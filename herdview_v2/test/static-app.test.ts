@@ -8,7 +8,9 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
+import { brotliDecompressSync, gunzipSync } from "node:zlib";
 import { CACHE_DOCUMENT, CACHE_HASHED, CACHE_OTHER } from "../server/app-policy.ts";
+import { zlibCompressor, type CompressCacheOptions } from "../server/compress-cache.ts";
 import { APP_CSP, cspFor } from "../server/csp.ts";
 import { ALWAYS_REVALIDATED, createStaticApp, readStaticHashes, staticCacheTier, staticCsp } from "../server/static-app.ts";
 
@@ -18,8 +20,19 @@ const FILES: Readonly<Record<string, string>> = {
   "shell.json": "{}", "sw.js": "// worker", "lang-boot.js": "// boot",
   "_next/static/chunks/a.js": "// a", "icons/x.svg": "<svg/>", "secret.txt": "SECRET",
 };
+const BIG_JS = "x".repeat(50 * 1024);
+const BIG_NOT_FOUND = `<html><body>${"not found ".repeat(200)}</body></html>`;
+const COMPRESSED_FILES: Readonly<Record<string, string>> = {
+  ...FILES,
+  "_next/static/chunks/big.js": BIG_JS,
+  "big.js": BIG_JS,
+  "small.txt": "s".repeat(500),
+  "font.woff2": "f".repeat(4096),
+  "_not-found.html": BIG_NOT_FOUND,
+};
 
 type BuildOptions = { record?: string | false; files?: Readonly<Record<string, string>> };
+type ServeOptions = BuildOptions & { compression?: CompressCacheOptions };
 /** A build directory: the files above, and `csp-hashes.json` as `record` says (a string to write, false for none). */
 function build(t: TestContext, { record = JSON.stringify(HASHES), files = FILES }: BuildOptions = {}) {
   const webRoot = mkdtempSync(join(tmpdir(), "hv-static-"));
@@ -33,22 +46,32 @@ function build(t: TestContext, { record = JSON.stringify(HASHES), files = FILES 
 }
 
 /** The app behind a real HTTP server on a temporary port. `raw` sends the path as written (fetch would fold `%2e%2e` away). */
-async function serve(t: TestContext, options: Parameters<typeof build>[1] = {}) {
+async function serve(t: TestContext, { compression, ...options }: ServeOptions = {}) {
   const webRoot = build(t, options);
-  const app = createStaticApp({ webRoot });
+  const app = createStaticApp({ webRoot, ...(compression === undefined ? {} : { compression }) });
   const server: Server = createServer(app.handler);
   server.listen(0, "127.0.0.1");
   await new Promise<void>((done) => server.once("listening", done));
   t.after(() => { server.closeAllConnections(); server.close(); });
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  type Answer = { status: number; type: string; cache: string; csp: string; allow: string | null; body: string };
+  type Answer = { status: number; type: string; cache: string; csp: string; allow: string | null; body: string; encoding: string; vary: string; length: string };
   const read = (res: Response | IncomingMessage, body: string): Answer => {
     const header = (name: string): string => {
       if (res instanceof Response) return res.headers.get(name) ?? "";
       const value = res.headers[name];
       return value === undefined ? "" : Array.isArray(value) ? value.join(", ") : value;
     };
-    return { status: res instanceof Response ? res.status : res.statusCode ?? 0, type: header("content-type"), cache: header("cache-control"), csp: header("content-security-policy"), allow: res instanceof Response ? res.headers.get("allow") : res.headers["allow"] ?? null, body };
+    return {
+      status: res instanceof Response ? res.status : res.statusCode ?? 0,
+      type: header("content-type"),
+      cache: header("cache-control"),
+      csp: header("content-security-policy"),
+      allow: res instanceof Response ? res.headers.get("allow") : res.headers["allow"] ?? null,
+      body,
+      encoding: header("content-encoding"),
+      vary: header("vary"),
+      length: header("content-length"),
+    };
   };
   const get = async (path: string, method = "GET"): Promise<Answer> => {
     const res = await fetch(`${base}${path}`, { method, redirect: "manual" });
@@ -63,7 +86,20 @@ async function serve(t: TestContext, options: Parameters<typeof build>[1] = {}) 
     req.on("error", fail);
     req.end();
   });
-  return { webRoot, app, get, raw };
+  /** Raw bytes and caller-chosen headers, so a test can ask for br/gzip and inflate what came back. */
+  const ask = (path: string, { method = "GET", headers = {} }: { method?: string; headers?: Record<string, string> } = {}): Promise<Answer & { bytes: Buffer }> => new Promise((done, fail) => {
+    const req = request({ host: "127.0.0.1", port: (server.address() as AddressInfo).port, path, method, headers }, (res) => {
+      const chunks: Buffer[] = [];
+      res.on("data", (chunk: Buffer) => chunks.push(chunk));
+      res.on("end", () => {
+        const bytes = Buffer.concat(chunks);
+        done({ ...read(res, bytes.toString("utf8")), bytes });
+      });
+    });
+    req.on("error", fail);
+    req.end();
+  });
+  return { webRoot, app, get, raw, ask };
 }
 
 test("only a well-formed hash record starts the app", (t) => {
@@ -162,6 +198,123 @@ test("the Gateway's path checks hold: no traversal, no dotfile, no directory lis
   assert.equal(head.status, 200);
   assert.equal(head.body, "");
   assert.match(head.type, /^text\/html/);
+});
+
+test("a 50 KB .js asked for with br is brotli, with the same tier and CSP as the uncompressed answer", async (t) => {
+  const { ask } = await serve(t, { files: COMPRESSED_FILES });
+  const path = "/_next/static/chunks/big.js";
+  const identity = await ask(path);
+  assert.equal(identity.status, 200);
+  assert.equal(identity.encoding, "");
+  assert.equal(identity.vary, "accept-encoding");
+  assert.equal(identity.bytes.toString("utf8"), BIG_JS);
+  const br = await ask(path, { headers: { "accept-encoding": "br" } });
+  assert.equal(br.status, 200);
+  assert.equal(br.encoding, "br");
+  assert.equal(br.vary, "accept-encoding");
+  assert.equal(br.length, String(br.bytes.length));
+  assert.ok(br.bytes.length < identity.bytes.length, "the compressed answer is smaller");
+  assert.equal(brotliDecompressSync(br.bytes).toString("utf8"), BIG_JS);
+  assert.equal(br.cache, identity.cache);
+  assert.equal(br.csp, identity.csp);
+  assert.equal(br.cache, CACHE_HASHED);
+  assert.equal(br.csp, APP_CSP);
+});
+
+test("negotiation: gzip, br preferred, q=0 refused, no header or identity left as it is", async (t) => {
+  const { ask } = await serve(t, { files: COMPRESSED_FILES });
+  const path = "/big.js";
+  const gzip = await ask(path, { headers: { "accept-encoding": "gzip" } });
+  assert.equal(gzip.encoding, "gzip");
+  assert.equal(gzip.vary, "accept-encoding");
+  assert.equal(gzip.length, String(gzip.bytes.length));
+  assert.equal(gunzipSync(gzip.bytes).toString("utf8"), BIG_JS);
+
+  const both = await ask(path, { headers: { "accept-encoding": "gzip, br" } });
+  assert.equal(both.encoding, "br");
+  assert.equal(brotliDecompressSync(both.bytes).toString("utf8"), BIG_JS);
+
+  const refused = await ask(path, { headers: { "accept-encoding": "gzip, br;q=0" } });
+  assert.equal(refused.encoding, "gzip");
+  assert.equal(gunzipSync(refused.bytes).toString("utf8"), BIG_JS);
+
+  const plain = await ask(path);
+  assert.equal(plain.encoding, "");
+  assert.equal(plain.vary, "accept-encoding");
+  assert.equal(plain.bytes.toString("utf8"), BIG_JS);
+
+  const identity = await ask(path, { headers: { "accept-encoding": "identity" } });
+  assert.equal(identity.encoding, "");
+  assert.equal(identity.vary, "accept-encoding");
+  assert.equal(identity.bytes.toString("utf8"), BIG_JS);
+});
+
+test("a file under 1 KB and a .woff2 are never compressed", async (t) => {
+  const { ask } = await serve(t, { files: COMPRESSED_FILES });
+  const small = await ask("/small.txt", { headers: { "accept-encoding": "br, gzip" } });
+  assert.equal(small.status, 200);
+  assert.equal(small.encoding, "");
+  assert.equal(small.vary, "accept-encoding");
+  assert.equal(small.bytes.toString("utf8"), "s".repeat(500));
+  const font = await ask("/font.woff2", { headers: { "accept-encoding": "br, gzip" } });
+  assert.equal(font.status, 200);
+  assert.equal(font.encoding, "");
+  assert.match(font.type, /^font\/woff2/);
+  assert.equal(font.bytes.toString("utf8"), "f".repeat(4096));
+});
+
+test("HEAD with br answers the same headers as GET and no body", async (t) => {
+  const { ask } = await serve(t, { files: COMPRESSED_FILES });
+  const path = "/big.js";
+  const get = await ask(path, { headers: { "accept-encoding": "br" } });
+  const head = await ask(path, { method: "HEAD", headers: { "accept-encoding": "br" } });
+  assert.equal(head.status, 200);
+  assert.equal(head.encoding, "br");
+  assert.equal(head.vary, "accept-encoding");
+  assert.equal(head.length, get.length);
+  assert.equal(head.type, get.type);
+  assert.equal(head.cache, get.cache);
+  assert.equal(head.csp, get.csp);
+  assert.equal(head.bytes.length, 0, "no body on HEAD");
+  assert.equal(head.length, String(get.bytes.length));
+});
+
+test("the 404 document with br is compressed and keeps no-cache and the _not-found CSP", async (t) => {
+  const { ask } = await serve(t, { files: COMPRESSED_FILES });
+  const answer = await ask("/nope.js", { headers: { "accept-encoding": "br" } });
+  assert.equal(answer.status, 404);
+  assert.equal(answer.encoding, "br");
+  assert.equal(answer.vary, "accept-encoding");
+  assert.equal(answer.cache, CACHE_DOCUMENT);
+  assert.equal(answer.cache, "no-cache");
+  assert.equal(answer.csp, cspFor(HASHES["/_not-found"]));
+  assert.equal(answer.length, String(answer.bytes.length));
+  assert.equal(brotliDecompressSync(answer.bytes).toString("utf8"), BIG_NOT_FOUND);
+});
+
+test("a second ask for a file is served from the compression cache", async (t) => {
+  let calls = 0;
+  const compression: CompressCacheOptions = {
+    compress: async (data, encoding) => {
+      calls++;
+      return zlibCompressor(data, encoding);
+    },
+  };
+  const { ask } = await serve(t, { files: COMPRESSED_FILES, compression });
+  for (let i = 0; i < 2; i++) {
+    const answer = await ask("/big.js", { headers: { "accept-encoding": "br" } });
+    assert.equal(answer.encoding, "br");
+    assert.equal(brotliDecompressSync(answer.bytes).toString("utf8"), BIG_JS);
+  }
+  assert.equal(calls, 1, "the second ask is served from the cache");
+});
+
+test("a file over the compression cache's size limit is sent as it is", async (t) => {
+  const { ask } = await serve(t, { files: COMPRESSED_FILES, compression: { maxFileBytes: 1024 } });
+  const answer = await ask("/big.js", { headers: { "accept-encoding": "br" } });
+  assert.equal(answer.encoding, "");
+  assert.equal(answer.vary, "accept-encoding");
+  assert.equal(answer.bytes.toString("utf8"), BIG_JS);
 });
 
 test("the app is only the handler: closing it leaves nothing to wait for", async (t) => {
