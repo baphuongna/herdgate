@@ -825,12 +825,16 @@ export async function run(args, env, out, opts = {}) {
     home = resolve(cli[i + 1]);
     cli.splice(i, 2);
   }
-  const [sub, ...rest] = cli;
-  if (!sub && !(process.stdin.isTTY && process.stdout.isTTY)) {
+  let [sub, ...rest] = cli;
+  // Options before any subcommand belong to the live list: `herdgate mods --layout`.
+  if (sub?.startsWith("--")) { rest = [sub, ...rest]; sub = undefined; }
+  if (sub === "help" || rest.includes("--help")) {
     out.log(HELP);
     return 0;
   }
-  if (sub === "help" || sub === "--help") {
+  const bad = rest.find((a) => a.startsWith("--") && !/^--(json|dry-run|all|layout|switch|keys|no-check)$/.test(a));
+  if (bad) throw new Error(`unknown option "${bad}". ${HELP.split("\n")[0]}\n  herdgate mods help lists the commands`);
+  if (!sub && !(process.stdin.isTTY && process.stdout.isTTY)) {
     out.log(HELP);
     return 0;
   }
@@ -845,10 +849,8 @@ export async function run(args, env, out, opts = {}) {
     check: cmdCheck, layout: cmdLayout, docs: cmdDocs,
   };
   const cmd = commands[sub];
-  if (!cmd || rest.some((a) => a.startsWith("--") && !/^--(json|dry-run|all|layout|switch|keys|no-check)$/.test(a))) {
-    throw new Error(`unknown command or option. ${HELP.split("\n")[0]}\n  herdgate mods help lists the commands`);
-  }
-  if (rest.some((a) => a === "--json") && !["list", "installed", "install", "check", "layout", "docs"].includes(sub)) {
+  if (!cmd) throw new Error(`unknown command "${sub}". ${HELP.split("\n")[0]}\n  herdgate mods help lists the commands`);
+  if (rest.includes("--json") && !["list", "installed", "install", "check", "layout", "docs"].includes(sub)) {
     throw new Error("--json applies to list, installed, install, check, layout and docs");
   }
   return cmd(rest, ctx, home, out);

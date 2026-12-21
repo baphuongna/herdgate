@@ -370,8 +370,12 @@ test("the command line", async (t) => {
   assert.equal((await cli(h, "help")).code, 0);
   const bad = await cli(h, "bogus");
   assert.equal(bad.code, 1);
-  assert.match(bad.err, /unknown command or option/);
-  assert.equal((await cli(h, "install", "--whatever")).code, 1);
+  assert.match(bad.err, /unknown command "bogus"/);
+  assert.match((await cli(h, "install", "--whatever")).err, /unknown option "--whatever"/);
+  // Options without a subcommand are the live list's (a terminal) or a usage error (not one):
+  // they must never be mistaken for the command name.
+  assert.match((await cli(h, "--layout")).out, /usage: herdgate mods \[options\]/);
+  assert.equal((await cli(h, "list", "--help")).code, 0);
   assert.equal((await cli(h, "install")).code, 1, "no names, no terminal: no prompt");
   assert.match((await cli(h, "install")).err, /install needs names outside a terminal/);
   assert.match((await cli(h, "uninstall", "--json", "go-to")).err, /--json applies to/);
