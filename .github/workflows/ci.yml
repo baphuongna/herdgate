@@ -37,6 +37,10 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: herdview_v2/package-lock.json
+      # The root's dependencies too: two of herdview_v2's test files import the root's cloud
+      # (test/cloud-gateway.test.ts, test/fs-old-adapter.test.ts → src/cloud/gateway.ts, which needs `ws`).
+      # Without them the first run (50701639875) failed both files with ERR_MODULE_NOT_FOUND.
+      - run: npm ci --ignore-scripts
       - run: npm --prefix herdview_v2 ci --ignore-scripts
       - run: npm --prefix herdview_v2 run typecheck
       - run: npm --prefix herdview_v2 test
