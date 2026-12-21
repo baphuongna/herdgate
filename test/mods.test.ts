@@ -283,8 +283,10 @@ test("the live list: keys mark rows, ↵ applies them", async (t) => {
   assert.equal(goTo("git-panel"), idx("git-panel"));
   assert.equal(press(s, { name: "space" }), null);
   assert.deepEqual([...s.marks], [["git-panel", "install"]]);
+  assert.match(s.notes[0], /git-panel: install — press ↵ to apply/, "a mark says what it will do");
   press(s, { name: "space" });
   assert.equal(s.marks.size, 0, "space again unmarks");
+  assert.equal(s.notes.length, 0, "unmarking clears the hint");
   press(s, { name: "end" });
   assert.equal(s.cursor, s.rows.length - 1);
   press(s, { name: "down" });
@@ -318,9 +320,11 @@ test("the live list: keys mark rows, ↵ applies them", async (t) => {
   // `a` marks every package not installed; `c` clears; `l` and `k` are the switches.
   press(s, { name: "a" });
   assert.equal(s.marks.size, ctx.packages.length);
+  assert.match(s.notes[0], /marked — press ↵ to apply/);
   press(s, { name: "c" });
   assert.equal(s.marks.size, 0);
   assert.deepEqual([press(s, { name: "l" }), s.layout], [null, true]);
+  assert.match(s.notes[0], /layout on — press ↵ to apply/);
   assert.deepEqual([press(s, { name: "k" }), s.keys], [null, false]);
   goTo("go-to");
   press(s, { name: "space" });

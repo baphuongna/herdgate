@@ -176,7 +176,9 @@ move, `space` marks the row under the cursor (install what is not there, remove 
 marks into `~/.config/herdr-app` (`--app-home <dir>` elsewhere), merges the keys of what is installed,
 loads each installed mod once with `herdr-app check` and shows the outcome under the list; `a` marks
 every package not installed yet, `l` also brings the `herdr-powertools` layout and the mods it needs,
-`k` turns the keys off, `q` leaves. A mod that cannot load on the installed Herdr is installed all the
+`k` turns the keys off, `q` leaves. A mark says so under the list (`git-diff: install — press ↵ to
+apply`, or `4 marked — press ↵ to apply`), and `herdgate mods install` in a terminal opens the list with
+every package not installed already marked, so `↵` installs them. A mod that cannot load on the installed Herdr is installed all the
 same and reported: 14 of the 22 need Herdr 0.1.21, the version upstream builds for. Outside a terminal,
 `herdgate mods list` prints the table (`--json` too) and `install <package or mod>… | uninstall |
 installed | check | layout` do the same steps one at a time (`--all`, `--layout`, `--switch`, `--keys`,

@@ -29,7 +29,8 @@ export const HELP = `usage: herdgate mods [options]          the list, live in a
       --no-check        skip \`herdr-app check\` after installing
   herdgate mods list [--json]           the list as a table (a terminal gets the live one)
   herdgate mods installed               every mod folder in the Herdr home, and where it came from
-  herdgate mods install <name ...>      copy mod packages into the Herdr home, outside a terminal
+  herdgate mods install <name ...>      copy mod packages into the Herdr home at once
+  herdgate mods install                 in a terminal: the list with every package not installed marked
   herdgate mods uninstall <name ...>    remove packages this command installed
   herdgate mods check [name ...]        load installed mods once with \`herdr-app check\` (all without a name)
   herdgate mods layout [--switch]       install the layout alone
@@ -379,6 +380,14 @@ export function press(s, key) {
   if ((key?.ctrl && k === "c") || k === "escape") return "quit";
   const n = s.rows.length;
   if (!n) return null;
+  // What the screen says right after a key that changed something — a mark left without a word
+  // looks like nothing happened.
+  const hint = () => {
+    if (!s.marks.size) { s.notes = []; return; }
+    s.notes = s.marks.size === 1
+      ? [`${[...s.marks][0].join(": ")} — press ↵ to apply`]
+      : [`${s.marks.size} marked — press ↵ to apply`];
+  };
   switch (k) {
     case "up": s.cursor = (s.cursor + n - 1) % n; return null;
     case "down": s.cursor = (s.cursor + 1) % n; return null;
@@ -388,14 +397,19 @@ export function press(s, key) {
     case "space": {
       const r = s.rows[s.cursor];
       if (s.marks.has(r.name)) s.marks.delete(r.name); else s.marks.set(r.name, fullyInstalled(r) ? "remove" : "install");
+      hint();
       return null;
     }
     case "q": return "quit";
     case "a":
       for (const r of s.rows) if (!fullyInstalled(r)) s.marks.set(r.name, "install");
+      hint();
       return null;
-    case "c": s.marks.clear(); return null;
-    case "l": s.layout = !s.layout; return null;
+    case "c": s.marks.clear(); hint(); return null;
+    case "l":
+      s.layout = !s.layout;
+      s.notes = s.layout ? ["layout on — press ↵ to apply"] : [];
+      return null;
     case "k": s.keys = !s.keys; return null;
     default: return null;
   }
@@ -408,7 +422,7 @@ export function applySession(s, ctx, dry = false, noCheck = false) {
   const installs = s.rows.filter((r) => s.marks.get(r.name) === "install").map((r) => r.name);
   const removes = s.rows.filter((r) => s.marks.get(r.name) === "remove").map((r) => r.name);
   if (!installs.length && !removes.length && !s.layout && !s.switch) {
-    s.notes = ["nothing marked: space marks the row under the cursor, a every package that is not installed"];
+    s.notes = ["nothing marked: press space on a row (a marks every package not installed), then ↵"];
     return { notes: s.notes, fails: [], changed: false };
   }
   // Herdr leaves a layout out of its picker when the mod of one of its blocks is missing, so the
@@ -436,7 +450,10 @@ export function applySession(s, ctx, dry = false, noCheck = false) {
   }
   if (removed.length) notes.push(`${dry ? "would remove" : "removed"} ${removed.join(", ")}`);
   if (kept.length) notes.push(`  kept, Herdr's own: ${kept.join(", ")}`);
-  if (s.layout) notes.push(`layout ${ctx.layoutName}: ${installLayout(s.home, ctx.layoutFile, dry).state}`);
+  if (s.layout) {
+    const st = installLayout(s.home, ctx.layoutFile, dry).state;
+    notes.push(`layout ${ctx.layoutName}: ${st === "same" ? "already installed" : st}`);
+  }
   if (s.switch) {
     if (!s.layout && !existsSync(join(s.home, "layouts", `${ctx.layoutName}.json`))) notes.push(`layout ${ctx.layoutName} is not installed: turn l on first`);
     else {
@@ -841,8 +858,11 @@ export async function run(args, env, out, opts = {}) {
   const ctx = { ...discover(), version: opts.version ?? "" };
   // A terminal on both ends gets the live list; everything else the plain commands.
   const live = process.stdin.isTTY && process.stdout.isTTY && !rest.includes("--json");
-  if (live && (sub === "list" || (!sub || (sub === "install" && !rest.some((a) => !a.startsWith("--")))))) {
-    return interactive(ctx, home, out, rest);
+  if (live && (sub === "list" || !sub || sub === "install")) {
+    // `herdgate mods install` in a terminal is the list with every package not installed marked,
+    // so ↵ installs them; `--layout` alone marks the layout and what it needs instead.
+    const marked = sub === "install" && !rest.includes("--layout") && !rest.includes("--all") ? [...rest, "--all"] : rest;
+    return interactive(ctx, home, out, marked);
   }
   const commands = {
     list: cmdList, installed: cmdInstalled, install: cmdInstall, uninstall: cmdUninstall, remove: cmdUninstall,
