@@ -173,7 +173,7 @@ prefix: the code builds the rest of the name at run time.
 | `HERDVIEW_V2_HOST` | herdview, host | — | The Herdview bridge's bind address. |
 | `HERDVIEW_V2_PACKAGE` | herdview | — | At build time: `1` builds the npm package's static pages (`out-pkg/`). |
 | `HERDVIEW_V2_PORT` | herdview, host | — | The Herdview bridge's port. |
-| `HERDVIEW_V2_STATIC` | herdview, host | — | Set by `herdgate view`: the static build the packaged server serves. It is stripped from an inherited environment. |
+| `HERDVIEW_V2_STATIC` | herdview, host | — | Set by `herdgate view`, or by an operator unit that runs from an npm install: the static build the packaged server (and the operator behind it) serves. It is stripped from an inherited environment. |
 | `HERDVIEW_V2_VENDOR` | herdview | — | `operator-run.sh`: the vendored catalogs directory, when it is not `vendor/` under the checkout. |
 
 ## HERDR_*

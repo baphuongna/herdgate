@@ -16,7 +16,8 @@ import assert from "node:assert/strict";
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
-import { request as httpRequest } from "node:http";
+import { createServer, request as httpRequest } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -48,6 +49,7 @@ test("npm package: laid out like an install and started with `cloud serve`, it i
   const stage = mkdtempSync(join(tmpdir(), "herdgate-npm-pack-"));
   let child: ChildProcess | undefined;
   let view: ChildProcess | undefined;
+  let operator: ChildProcess | undefined;
   const viewState = join(stage, "view-state");
   // Bài học C34: whatever `npm pack` builds must not land in the checkout — only `prepack` (build:cloud, build:view) builds
   // now, and it builds in the copy; the checkout's own compiled cloud, when it has one, must come out untouched.
@@ -206,8 +208,58 @@ test("npm package: laid out like an install and started with `cloud serve`, it i
     assert.match(String((await get(viewBase, "/machines/one")).headers["content-security-policy"] ?? ""), /sha256-/, "/machines/<id> is the /machines/_ document");
     assert.equal((await get(viewBase, "/shell.json")).status, 200);
     assert.equal((await get(viewBase, "/nope")).status, 404);
+
+    // The operator from the same install (architecture review ticket 09): its entry is compiled with the bridge's, and
+    // it serves the package's build where HERDVIEW_V2_STATIC names it - no checkout beside it, no .next anywhere.
+    const operatorOrigin = "https://operator.example.test";
+    const operatorPassword = "fixture-" + "o".repeat(32);
+    const passwordFile = join(stage, "operator-password");
+    writeFileSync(passwordFile, operatorPassword, { mode: 0o600 });
+    const operatorPort = await new Promise<number>((resolve, reject) => {
+      const probe = createServer();
+      probe.once("error", reject);
+      probe.listen(0, "127.0.0.1", () => {
+        const { port } = probe.address() as AddressInfo;
+        probe.close(() => resolve(port));
+      });
+    });
+    let operatorLog = "";
+    operator = spawn(process.execPath, [join(pkg, "dist", "view-v2", "herdview_v2", "server", "operator-main.js")], {
+      cwd: stage, stdio: ["ignore", "pipe", "pipe"],
+      env: { ...env, HERDVIEW_OPERATOR_PASSWORD_FILE: passwordFile, HERDVIEW_OPERATOR_PORT: String(operatorPort), HERDVIEW_OPERATOR_ORIGIN: operatorOrigin,
+        HERDVIEW_OPERATOR_RESIDENT: "1", HERDVIEW_DEVICE_STORE: "0", HERDVIEW_BACKENDS: "", HERDVIEW_V2_STATIC: join(pkg, "herdview_v2", "out-pkg") },
+    });
+    operator.stdout?.on("data", (chunk) => { operatorLog += String(chunk); });
+    operator.stderr?.on("data", (chunk) => { operatorLog += String(chunk); });
+    const operatorBase = `http://127.0.0.1:${operatorPort}`;
+    for (let i = 0; i < 1200 && !operatorLog.includes("Herdview operator ready"); i++) {
+      assert.equal(operator.exitCode, null, `the operator exited:\n${operatorLog}`);
+      await delay(25);
+    }
+    assert.match(operatorLog, new RegExp(`Herdview operator ready on 127\\.0\\.0\\.1:${operatorPort}; resident`), operatorLog);
+    // The tunnel's headers: the operator answers https only, and checks each request's host against its origin.
+    // (node's fetch will not send a Host of its own choosing, so these go through http.request.)
+    const forwarded = { Host: new URL(operatorOrigin).host, "x-forwarded-proto": "https", "cf-visitor": '{"scheme":"https"}' };
+    const through = (path: string, headers: Record<string, string> = {}, body?: string) => new Promise<{ status: number; cookie?: string; text: string; csp: string }>((resolve, reject) => {
+      const req = httpRequest(operatorBase + path, { method: body === undefined ? "GET" : "POST", headers: { ...forwarded, ...headers, ...(body === undefined ? {} : { "content-type": "application/x-www-form-urlencoded" }) }, signal: AbortSignal.timeout(3000) }, (res) => {
+        const chunks: Buffer[] = [];
+        res.on("data", (c: Buffer) => chunks.push(c));
+        res.on("end", () => resolve({ status: res.statusCode ?? 0, cookie: res.headers["set-cookie"]?.[0], text: Buffer.concat(chunks).toString("utf8"), csp: String(res.headers["content-security-policy"] ?? "") }));
+      });
+      req.once("error", reject);
+      req.end(body);
+    });
+    const passwordPage = await through("/");
+    assert.deepEqual([passwordPage.status, /__operator\/login/.test(passwordPage.text)], [200, true], "the password page, from the package");
+    assert.equal((await through("/index.html")).status, 401, "nothing of the build before the password");
+    const signedIn = await through("/__operator/login", { origin: operatorOrigin }, new URLSearchParams({ password: operatorPassword }).toString());
+    assert.equal(signedIn.status, 303, operatorLog);
+    const session = { cookie: signedIn.cookie!.split(";", 1)[0]! };
+    const document = await through("/", session);
+    assert.deepEqual([document.status, /script-src 'self' 'sha256-/.test(document.csp)], [200, true], "the package's document with its hashes, through the operator");
+    assert.equal((await through("/nope", session)).status, 404);
   } finally {
-    for (const proc of [view, child]) {
+    for (const proc of [view, operator, child]) {
       if (proc && proc.exitCode === null && proc.signalCode === null) {
         const exited = once(proc, "exit");
         proc.kill("SIGTERM");
