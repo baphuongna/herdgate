@@ -398,6 +398,7 @@ const EN = {
   "diagnostics.feed": "Diagnostics feed",
   "diagnostics.events": "Live events",
   "diagnostics.log": "Adapter log",
+  "diagnostics.extensions": "WebSocket extensions",
   "diagnostics.emptyEvents": "No events recorded yet",
   "diagnostics.emptyEventsHint": "Backend lifecycle events appear here in real time.",
   "diagnostics.emptyLog": "No adapter or RPC errors",

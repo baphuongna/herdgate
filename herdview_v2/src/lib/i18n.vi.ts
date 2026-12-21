@@ -386,6 +386,7 @@ export const VI = {
   "diagnostics.feed": "Nguồn chẩn đoán",
   "diagnostics.events": "Sự kiện trực tiếp",
   "diagnostics.log": "Nhật ký adapter",
+  "diagnostics.extensions": "Nén WebSocket",
   "diagnostics.emptyEvents": "Chưa ghi sự kiện nào",
   "diagnostics.emptyEventsHint": "Sự kiện vòng đời của backend hiện ở đây theo thời gian thực.",
   "diagnostics.emptyLog": "Chưa có lỗi adapter hay RPC",
