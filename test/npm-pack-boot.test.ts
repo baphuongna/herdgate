@@ -105,8 +105,9 @@ test("npm package: laid out like an install and started with `cloud serve`, it i
     assert.ok(shipped.has("src/host/mobile-tui-core.mjs"), "the tarball carries the runtime shim the compiled mobile publisher loads");
     // The documented Linux Mobile TUI publisher (`dist/host-runtime/src/host/mobile-tui.js` after 0.21.0), run from
     // the install: its compiled entry finds the TUI Core adapter (src/host/mobile-tui-core.mjs -> plugin/server/)
-    // and starts its agent. 0.22.0 and 0.23.0 shipped it looking for mobile-tui-core.mjs beside itself under
-    // dist/host-runtime, and it died with "missing TUI Core adapter" before the agent ever started.
+    // and starts its agent. 0.22.0 shipped it looking for mobile-tui-core.mjs beside itself under
+    // dist/host-runtime, and it died with "missing TUI Core adapter" before the agent ever started (the
+    // first 0.23.0 build had the same defect and was replaced before the tag, by 205d02c1).
     let mobileLog = "";
     const mobile = spawn(process.execPath, [join(pkg, "dist", "host-runtime", "src", "host", "mobile-tui.js")], {
       cwd: stage, stdio: ["ignore", "pipe", "pipe"],
