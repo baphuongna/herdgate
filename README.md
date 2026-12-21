@@ -27,7 +27,7 @@ Both remote connections are outbound; the cloud gateway binds loopback.
 | Sign-in key + pairing by phone (PWA, `src/web/devicekey.js`) | The Gate's device routes, signed by a key the browser made (WebCrypto, kept in IndexedDB) | Sign in without the owner token; pair a new browser by typing, on an `act` phone, the code it shows; the owner sees and forgets keys on `/admin` |
 | Herdr TUI | An existing Herdr TUI session over SSH/WSS | Connect and control it with an approved `act` device and its own SSH key |
 | Herdr Mobile (Core) | A real `herdr-core` runtime over SSH | Core terminals and the Core API, subject to the device scope |
-| Herdr Mobile (TUI adapter) | Existing Herdr TUI panes over SSH | Read-only snapshots, or opt-in Send, keys, Interrupt and native attach/resize for one approved `act` device; not the full Core API |
+| Herdr Mobile (TUI adapter) | Existing Herdr TUI panes over SSH | Read-only snapshots, or opt-in Send, keys, Interrupt and native attach/resize for one approved `act` device; not the full Core API; text only — images need Core or `herdr --remote` |
 | Admin page (`/admin`) | The gate's own HTTP API over HTTPS, owner token | Manage machines, devices, pairing codes and read the gate's event tail |
 
 The Gateway also supports bounded room-stream resume and opt-in VAPID push wake (off by default). Pairing, publisher updates and
@@ -362,6 +362,14 @@ ssh -p 2222 d_xxxxxxxx@your-gate        # password = the device key shown once a
 - Herdgate only starts supported Core exec commands or fixed Herdr bridge commands. It does not offer
   a generic SSH shell, SFTP or SSH port forwarding.
 - Real Core mode requires `herdr-core` (`hc`); the TUI adapter does not.
+- **No image is on the TUI adapter's wire.** It is built on Herdr's controller stream
+  (`herdr terminal session control`), which carries text; Herdr's own Socket API page says it: *"The external
+  socket pane-overlay API has been removed … There is no replacement socket image API."* A Kitty or Sixel image
+  in a pane reaches the phone as the blank rows where it sits, and nothing in herdgate changes that. Images do
+  cross the SSH leg where Herdr carries them itself: Core mode (`hc connect` to a real `herdr-core`; byte-transparent
+  for `act`) and `herdr --remote` in a Kitty-capable terminal with `terminal.kitty_graphics = true` on the client.
+  Herdview's terminal (xterm.js, no image protocol) shows none either. Measured with Herdr 0.9.5:
+  [08-f2-reevaluation.md §3](docs/specs/2026-12-20-gate-data-plane/08-f2-reevaluation.md).
 - **Stream frames are budgeted by bytes.** What a bridged session outputs (`herdr --remote`, Core, the Mobile
   adapter) rides the publisher's socket as `ssh.data` chunks; the gate budgets those by bytes (16 MiB/s, 64 MiB in
   one burst) and by a generous message count, not out of the small per-message budget of `view` replies, and names
@@ -589,7 +597,9 @@ Non-observe attach uses Herdr's native terminal session to forward ANSI output,
 keys and viewport resize. Resize changes the pane's real terminal size while
 the controller is attached. Send (paste + Enter), named keys and Interrupt are
 also mapped to TUI actions. The adapter does not implement Core-only features
-such as templates, task lifecycle or file operations. Enable this mode only
+such as templates, task lifecycle or file operations. The native session
+carries ANSI text, not graphics: an image in the pane is not forwarded (see
+"Images" under [The SSH leg](#the-ssh-leg-the-herdr-phone-app)). Enable this mode only
 where executing commands in existing panes from the phone is authorized.
 
 ### Linux as a TUI host

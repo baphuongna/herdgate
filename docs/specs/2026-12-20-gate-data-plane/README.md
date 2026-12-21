@@ -51,14 +51,13 @@ Code goes to the branch `gate-data-plane`, merged on the owner's word. Ticket 02
 - `09-a-big-herdr-frame-is-read-not-refused.md` — **done** (`01e655b8`): the native Herdr reader's cap is 32 MiB,
   not 1 MiB (a 300×100 truecolour repaint is 1,442,220 bytes on the line); it joins a line once; a stream that
   ends early says why on stderr. F2's H2c.
-- `10-a-phone-is-offered-the-cores-credit-window.md` — **ready-for-agent**: the TUI adapter's credit window is 64 KiB,
-  a real core's is 256 KiB; at this gate's ~180 ms round trip a 300×100 repaint crosses the adapter in 4.5 s and
-  would in 1.07 s.
-- `11-the-gate-offers-ssh-compression-to-a-device-that-asks.md` — **needs-info**: the gate's sshd offers no
-  compression algorithm; does Herdr Mobile ask for zlib, and what does zlib cost the gate?
-- `12-an-image-needs-core-or-remote-not-the-adapter.md` — **ready-for-agent**: no image is on Herdr's controller
-  stream (measured, and Herdr's docs say there is no socket image API), so the TUI adapter cannot show one; README
-  says where images do reach a phone.
+- `10-a-phone-is-offered-the-cores-credit-window.md` — **done 2026-12-21**: the window is 256 KiB (was 64); a
+  clock-free test proves eight pieces before any credit (was two).
+- `11-the-gate-offers-ssh-compression-to-a-device-that-asks.md` — **ready-for-human**: the gate offered zlib all
+  along (the 2026-12-20 "offers none" was wrong) and now says in its journal when a device negotiated it; a 16 MiB
+  repaint crosses at 0.46 % of its bytes for no measurable CPU. What is left is one connection from the owner's phone.
+- `12-an-image-needs-core-or-remote-not-the-adapter.md` — **ready-for-human**: README says images are not on the
+  adapter's wire (2026-12-21); the ask to Herdr for image placements on the controller stream is the owner's to send.
 
 ## Open questions — F2, "terminal hiển thị không đẩy đủ"
 
@@ -128,3 +127,20 @@ measured with `ethtool`, `curl` and one SSH round trip through the tunnel, and t
   hand); and **no image is on Herdr's controller stream** — the TUI adapter cannot show one, by Herdr's design, while
   the Core and `herdr --remote` paths carry them (ticket 12). Two tools joined `test/tools/`; three tickets opened
   (10 ready-for-agent, 11 needs-info, 12 ready-for-agent). Every Herdr the probes touched was the helper's own.
+- **2026-12-21, 07:01 — a test of ticket 11 ran the machine out of memory, and systemd stopped Herdr with it.** Not a
+  `herdr server stop` this time: no Herdr was touched by a command. `test/tunnel-compression.test.ts` compared the
+  4 MiB it received with the 4 MiB it expected using `assert.deepEqual` on two Buffers that differed by one byte per
+  64 KiB (the stand-in herdr-core restarted its cell's phase at every chunk): Node builds the diff of two unequal
+  buffers in memory, faster than their size — 1 MiB takes 2–3 s, 4 MiB took **8.2 GiB in 40 s** on a 15 GiB machine
+  with no swap. The kernel's OOM killer took the test (`Out of memory: Killed process 1795390 (node) … anon-rss:8437612kB`,
+  07:01:26.0). The test ran in a Herdr pane, so it lived in `gotty-tmux.service`'s cgroup with the owner's TUI and
+  server and all nine panes; the unit's `OOMPolicy=stop` then terminated the whole unit ("A process of this unit has
+  been killed by the OOM killer" → `herdr exiting pid=1156906`, every pane `Hangup`). The owner restarted Herdr at 07:13;
+  the other three agent sessions died with it. The first attribution — "another probe stopped the server" — was wrong;
+  the kernel log (`journalctl -k`) and the unit's (`journalctl --user -u gotty-tmux.service`) are what name an OOM.
+  **Since:** the stand-in's phase runs on across chunks (the two buffers are equal); big buffers are compared by
+  length and `Buffer.prototype.equals`, never `deepEqual`; and on this machine a test or probe that moves megabytes
+  runs under `systemd-run --user --scope -p MemoryMax=… -p MemorySwapMax=0`, where a runaway dies inside its own
+  cgroup — the reproduction and the fix were both run that way (the failing test dies at a 600 MiB cap in 10 s; the
+  fixed one peaks at 206 MiB). Two things are the owner's, not code: `OOMPolicy=continue` (or a memory limit) on
+  `gotty-tmux.service`, so one runaway child costs its own life and not the TUI's; and swap — there is none.
