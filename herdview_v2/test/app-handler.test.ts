@@ -64,6 +64,6 @@ test("isHashedAsset: only a build file under /_next/static/ with a file extensio
   assert.equal(isHashedAsset("/manifest.webmanifest"), false);
   assert.equal(isHashedAsset("/lang-boot.js"), false);
   assert.equal(isHashedAsset("/"), false);
-  // The tier predicate agrees: an extensionless path under /_next/static/ is not a hashed asset.
-  assert.equal(cacheTier("/_next/static/chunks/a", "application/javascript"), CACHE_OTHER);
+  // The plain bridge's tier rule is the one it had before the operator's exception: any `/_next/static/` path is hashed.
+  assert.equal(cacheTier("/_next/static/chunks/a", "application/javascript"), CACHE_HASHED);
 });

@@ -47,8 +47,11 @@ export function isHashedAsset(pathname: string): boolean {
   return pathname.startsWith(HASHED_PREFIX) && FILE_EXTENSION.test(pathname);
 }
 
-/** v1's tiers, decided from the content type an answer is about to carry. */
+/**
+ * v1's tiers, decided from the content type an answer is about to carry. The operator's exception does not change
+ * them: here every path under `/_next/static/` is hashed, and only the access layer asks the stricter `isHashedAsset`.
+ */
 export function cacheTier(pathname: string, contentType: string | undefined): string {
   if (contentType !== undefined && DOCUMENT_TYPES.test(contentType)) return CACHE_DOCUMENT;
-  return isHashedAsset(pathname) ? CACHE_HASHED : CACHE_OTHER;
+  return pathname.startsWith(HASHED_PREFIX) ? CACHE_HASHED : CACHE_OTHER;
 }
