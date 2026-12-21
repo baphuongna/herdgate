@@ -5,7 +5,7 @@
 **Blocked by:** —
 **Blocks:** — (01 sửa cùng hai role card)
 
-Hôm nay brief = role card (code) + trích kho T (code) + free text của Lead, trần **12 KiB** (`this@b349d475:plugin/agents/server/control.mjs:46`; spec 04 §2 nói 2k token).
+Hôm nay brief = role card (code) + trích kho T (code) + free text của Lead, trần **12 KiB** (`this@5d495468:plugin/agents/server/control.mjs:46`; spec 04 §2 nói 2k token).
 Card gợi ý `"<brief: goal, files, done when>"` nhưng `scope` là file *được sửa*, `contracts` là hợp đồng chung *đọc mà không đổi* — không có
 chỗ nào liệt kê file *nên đọc trước*. Peer tự mò → context phình, và đúng các lỗi MAST ghi nhận (01-research: lặp bước, bỏ qua input).
 

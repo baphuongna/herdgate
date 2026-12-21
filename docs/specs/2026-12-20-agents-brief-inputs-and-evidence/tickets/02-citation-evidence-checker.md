@@ -29,7 +29,7 @@ Học từ ICM: *quote + cite, kiểm bằng script, không sửa cho dễ đọ
   `README.md:1-3` ok, `"openclaw" (…:README.md:1)` ok, `…:4000` → "beyond the end (539 lines at 3e6c623c)".
 - [ ] Chủ dự án đăng ký **một dòng** trong `teams.json`: `"citations": "python3 -I docs/specs/tools/cite.py --roots <path>/cite-roots.txt"`,
   và tạo `cite-roots.txt` (`openclaw = /home/bom/openclaw`, …). Chưa làm: cấu hình theo máy, là bước của chủ dự án; gate chỉ chạy tên có
-  trong `test_commands` (`this@b349d475:plugin/agents/server/charter.mjs:78`).
+  trong `test_commands` (`this@5d495468:plugin/agents/server/charter.mjs:78`).
 
 ## Open for triage
 
