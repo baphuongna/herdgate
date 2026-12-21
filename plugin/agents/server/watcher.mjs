@@ -14,8 +14,8 @@
 // scrubbed like the runner's, but for HERDR_SOCKET_PATH and HERDR_BIN_PATH, which the scan needs.
 import { spawn as spawnProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { existsSync } from "node:fs";
-import { dirname } from "node:path";
+import { existsSync, realpathSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { checkBudgets } from "./budget.mjs";
 import { nextDelivery, sweepTimers } from "./bus.mjs";
@@ -58,12 +58,22 @@ export function ensureWatcher(db, file, { spawn = spawnProcess, env = process.en
   return child;
 }
 
+const SELF_DIR = dirname(SELF);
+/** Where Herdr runs the plugin from today (`plugin_root`), or null when Herdr cannot say (then nothing is assumed). */
+async function registeredRoot() {
+  try { const { client, installedAgents } = await import("./herdr.mjs"); return (await installedAgents(client(process.env))).plugin_root ?? null; }
+  catch { return null; }
+}
+const real = path => { try { return realpathSync(path); } catch { return path; } };
+const samePlace = (a, b) => resolve(real(a)) === resolve(real(b));
+
 /**
  * The watcher's loop: hold the lock (renewed each round, lapsing if this process dies), sweep, kick a
  * scan when a delivery is due, sleep. Stops when teams are off, the registry is gone, another watcher
- * holds the lock, or `rounds` ran (tests).
+ * holds the lock, the bundle it runs from is no longer the one Herdr runs (`install` replaced it: found
+ * live on 2026-12-21, the old watcher kept the lock and the new one never started), or `rounds` ran (tests).
  */
-export async function watch(file, { state = dirname(file), holder = `watcher:${process.pid}:${randomUUID()}`, kick = null, sleep = ms => new Promise(r => setTimeout(r, ms)), rounds = Infinity, open = null } = {}) {
+export async function watch(file, { state = dirname(file), holder = `watcher:${process.pid}:${randomUUID()}`, kick = null, sleep = ms => new Promise(r => setTimeout(r, ms)), rounds = Infinity, open = null, registered = null } = {}) {
   const { Store } = await import("./state.mjs");
   let ran = 0;
   while (ran < rounds) {
@@ -74,6 +84,10 @@ export async function watch(file, { state = dirname(file), holder = `watcher:${p
       config = loadTeams(store.db, state).config;
       wait = Math.max(1, config.guard?.watch_minutes ?? 5) * MINUTE;
       if (!config.enabled) { releaseLock(store.db, WATCHER_LOCK, holder); return { ran, stopped: "teams off" }; }
+      if (registered) {
+        const root = await registered();
+        if (root && !samePlace(join(root, "server"), SELF_DIR)) { releaseLock(store.db, WATCHER_LOCK, holder); return { ran, stopped: "bundle replaced", root }; }
+      }
       if (!takeLock(store.db, WATCHER_LOCK, holder, { ttlMs: wait * 2 + MINUTE })) return { ran, stopped: "another watcher" };
       const done = await watchOnce(store.db, { config });
       if (done.due.length && kick) { try { await kick(); } catch { /* Herdr not reachable now; the next round asks again */ } }
@@ -90,6 +104,6 @@ if (process.argv[1] === SELF) {
     const { client, ID } = await import("./herdr.mjs");
     await client(process.env).json(["plugin", "action", "invoke", `${ID}.inbox-scan`]);
   };
-  try { await watch(file, { kick }); }
+  try { await watch(file, { kick, registered: registeredRoot }); }
   catch (error) { console.error(`herdgate watcher: ${String(error?.message ?? error).slice(0, 200)}`); process.exitCode = 1; }
 }

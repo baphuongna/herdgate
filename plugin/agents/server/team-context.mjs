@@ -51,7 +51,7 @@ export async function ownerCommand(command, argv, { state, env = process.env, pi
   const { parseArgs } = await import("node:util");
   const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: {
     json: { type: "boolean" }, all: { type: "boolean", short: "a" }, via: { type: "string" },
-    pid: { type: "string" }, hours: { type: "string" },
+    pid: { type: "string" }, hours: { type: "string" }, always: { type: "boolean" },
   } });
   const { teamCommand } = await import("./team-cli.mjs");
   const ctx = await openTeamContext({ state, env, pid, control: command === "approve", readStat });

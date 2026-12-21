@@ -911,6 +911,10 @@ cả**, nên cập nhật ref không lệch thư mục của ai. Cùng `--charte
 chạy. Lead cũ cùng team đã mất hoặc đã retire thì Lead mới **nhận lại** Peer, task và tin đang giữ
 của nó. Supervisor tạo Lead thì ghi nhận chủ của Lead là Supervisor đó.
 
+**Không có brief thì Lead mở rồi chờ**: hiến chương nằm trong pack (system prompt) nhưng lượt đầu
+tiếp theo chỉ bắt đầu khi có prompt — `lead … "<brief>"` ngay từ đầu, hoặc `send <lead-id> "<brief>"`
+sau đó (gặp trên pane thật 21/12: Lead `idle` suốt, chưa turn nào).
+
 **Giao một Peer** (Lead, hoặc `start`/`advisor`/`committee` cùng cờ):
 
 ```sh
@@ -1079,6 +1083,14 @@ và Supervisor vượt hạn mức thì không tạo Lead đó. Yêu cầu bị 
    vào transcript của Claude đều là thứ agent đọc được — nên mã chỉ có giá trị một lần và đã bị
    xoá khi xác nhận.
 4. Thông báo Herdr **không** là kênh: Herdr 0.9.5 không có hành động bấm được trên thông báo.
+
+**Cho vay quyền xác nhận** — khi chủ muốn một agent chạy test/tự điều hành mà không phải bấm từng
+lần: `herdgate agents approver grant --pid <pid> [--hours 1-24 | --always]`, chỉ từ kênh của chủ.
+`--pid` là process Pi của agent đó (cây tiến trình của nó được xét, không phải biến môi trường);
+grant buộc theo **thời điểm khởi động** của process nên pid tái sử dụng không lọt. `--hours` cho
+vay trong bao lâu; `--always` không có giờ kết thúc — chỉ `approver revoke [--pid <pid>]` mới chấm
+dứt. Cả hai vẫn chết theo process: phiên Pi mới là pid mới, cần grant mới (đúng tinh thần định danh
+bằng cây tiến trình, không phải thiếu). Một delegate không cho vay lại (`approver grant` từ agent bị từ chối).
 
 Qua `/herd`, một lệnh xác nhận (`approve`, `reject`, `approvals code`) luôn bị từ chối: xác nhận là
 của chủ dự án, từ herdview hoặc shell không agent nào chạy trong.
@@ -1457,7 +1469,9 @@ phải OS sandbox; Pi và các extension đã cài vẫn chạy với quyền c�
   `[herdgate-agents-result]`. Nếu `send` báo “Previous result is still queued…”,
   đợi nhận callback rồi mới gửi prompt tiếp. Nếu cha đổi hội thoại (`/new`, `/resume`) hoặc không còn Pi trong pane cha, `status`
   báo `delivery.waiting`: `parent_session` hoặc `parent_gone`. Kết quả đó không bao giờ
-  vào hội thoại khác; `send` thường bị từ chối, `send --replace` bắt đầu request mới.
+  vào hội thoại khác; `send` thường bị từ chối, `send --replace` bắt đầu request mới. Một member
+  của team cũng vậy: trong khi kết quả cuối của nó còn xếp hàng chờ cha, nó **không nhận tin nào**
+  (`decision`, `steer`, `inform`…) cho tới khi cha nhận được kết quả — hoặc `send --replace`.
 - Chứng cứ đọc từ đúng file Pi của worker, quét ngược theo khối 1 MiB từ cuối file về
   prompt của request: tối đa 64 MiB hoặc 2 giây cho một lần đọc; ảnh base64 trong tool result
   được đọc qua, không giữ trong bộ nhớ, không tính vào ngân sách. Lượt có ảnh hay lớn hơn 2 MiB

@@ -68,9 +68,11 @@ export declare function recordArtifact(db: Db, artifact: { kind: string; ref: st
 export declare function artifactsOf(db: Db, member: string): Artifact[];
 export declare function expiredArtifacts(db: Db, now?: number): Artifact[];
 
-export declare function takeLock(db: Db, name: string, holder: string, options?: { ttlMs?: number; now?: number }): boolean;
+export declare function pidAlive(pid: number): boolean;
+export declare function takeLock(db: Db, name: string, holder: string, options?: { ttlMs?: number; now?: number; alive?: (pid: number) => boolean }): boolean;
 export declare function releaseLock(db: Db, name: string, holder: string): boolean;
-export declare function lockHolder(db: Db, name: string, now?: number): string | null;
+/** The live holder of `name` at `now`, or null: none, expired, or a process that is gone (its row is removed then). */
+export declare function lockHolder(db: Db, name: string, now?: number, alive?: (pid: number) => boolean): string | null;
 
 export declare const LESSON_MAX: number;
 export declare const NOTE_MAX: number;
@@ -95,9 +97,10 @@ export interface MemberProcess { member: string; role: string; pid: number | nul
   session: string | null; terminal: string | null; tokenHash: string | null }
 export declare function recordProcess(db: Db, row: Partial<MemberProcess> & { member: string; role: string; now?: number }): void;
 export declare function memberProcesses(db: Db): MemberProcess[];
+export declare const APPROVER_FOREVER: number;
 export declare function grantApprover(db: Db, grant: { pid: number; startTime: string; comm?: string | null; until: number; now?: number }): number;
-/** The grants in force at `now`: not revoked, not ended. */
-export declare function activeApprovers(db: Db, now?: number): { id: number; pid: number; startTime: string; comm: string | null; grantedAt: number; until: number }[];
+/** The grants in force at `now`: not revoked, not ended. `forever`: one lent with `--always`. */
+export declare function activeApprovers(db: Db, now?: number): { id: number; pid: number; startTime: string; comm: string | null; grantedAt: number; until: number; forever: boolean }[];
 export declare function revokeApprovers(db: Db, options?: { pid?: number | null; now?: number }): number;
 
 export interface TeamMember { member: string; role: "lead" | "peer" | "supervisor"; team: string; owner: string | null; name: string | null; scope: string[]; contracts: string[];

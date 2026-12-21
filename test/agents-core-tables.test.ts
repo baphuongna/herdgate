@@ -132,6 +132,18 @@ test("a lock has one holder until it expires; its holder can renew and release i
   assert.equal(lockHolder(db, "merge:repo", 152), null);
 });
 
+test("a lock held by a process that is gone is free at once, whatever its expiry; a live process's stays held, and a holder that names no process is not judged", t => {
+  const { db } = registry(t);
+  const alive = (pid: number) => pid === 4242;
+  assert.equal(takeLock(db, "watcher", "watcher:4242:u1", { ttlMs: 60_000, now: 0, alive }), true);
+  assert.equal(lockHolder(db, "watcher", 1_000, alive), "watcher:4242:u1", "alive: held");
+  assert.equal(lockHolder(db, "watcher", 1_000, () => false), null, "gone: free before its expiry");
+  assert.equal((db.prepare("SELECT COUNT(*) AS n FROM locks WHERE name = 'watcher'").get() as { n: number }).n, 0, "its row went");
+  assert.equal(takeLock(db, "watcher", "watcher:4243:u2", { ttlMs: 60_000, now: 1_000, alive: () => false }), true, "the successor takes it without waiting");
+  assert.equal(takeLock(db, "merge:repo", "lead-id", { ttlMs: 100, now: 0, alive: () => false }), true);
+  assert.equal(lockHolder(db, "merge:repo", 50, alive), "lead-id", "no pid in the holder: expiry alone decides");
+});
+
 test("lessons, team decisions and notes: capped writes are refused, never cut", t => {
   const { db } = registry(t);
   const id = proposeLesson(db, { kind: "W", text: "The registry stays at user_version 1", evidence: "state.mjs:26", scope: "project", sourceMember: "p1", now: 1 });

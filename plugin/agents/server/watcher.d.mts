@@ -8,4 +8,4 @@ export declare function watchOnce(db: DatabaseSync, options?: { config?: TeamsCo
 export declare function watcherEnv(env?: Record<string, string | undefined>): Record<string, string>;
 export declare function ensureWatcher(db: DatabaseSync, file: string, options?: { spawn?: typeof spawnProcess; env?: Record<string, string | undefined>; execPath?: string; now?: number }): { unref?: () => void } | null;
 export declare function watch(file: string, options?: { state?: string; holder?: string; kick?: (() => Promise<unknown>) | null; sleep?: (ms: number) => Promise<unknown>; rounds?: number;
-  open?: ((file: string) => { db: DatabaseSync; close(): void }) | null }): Promise<{ ran: number; stopped: string }>;
+  open?: ((file: string) => { db: DatabaseSync; close(): void }) | null; registered?: (() => Promise<string | null>) | null }): Promise<{ ran: number; stopped: string; root?: string }>;

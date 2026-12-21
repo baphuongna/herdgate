@@ -418,13 +418,29 @@ export function expiredArtifacts(db, now = Date.now()) {
 
 // ---- locks: named, expiring, re-entrant for the same holder ----
 
-export function takeLock(db, name, holder, { ttlMs = 60_000, now = Date.now() } = {}) {
+/** Whether a process exists: signal 0 only; `EPERM` is a process that is not ours to signal, which still exists. */
+export function pidAlive(pid) {
+  try { process.kill(pid, 0); return true; } catch (error) { return error?.code === "EPERM"; }
+}
+
+/** A holder written `kind:pid:…` is a process. One that is gone protects nothing, whatever its expiry says (found live on 2026-12-21: a killed watcher's lock kept its successor out for eleven minutes). */
+const holderGone = (holder, alive) => { const pid = /^[a-z-]+:(\d+):/.exec(holder)?.[1]; return pid !== undefined && !alive(Number(pid)); };
+
+export function takeLock(db, name, holder, { ttlMs = 60_000, now = Date.now(), alive = pidAlive } = {}) {
+  lockHolder(db, name, now, alive); // a gone holder's row goes first, so the conflict below is only a live one's
   return db.prepare(`INSERT INTO locks (name, holder, expires) VALUES (?, ?, ?)
     ON CONFLICT(name) DO UPDATE SET holder = excluded.holder, expires = excluded.expires
     WHERE locks.expires <= ? OR locks.holder = excluded.holder`).run(name, holder, now + ttlMs, now).changes > 0;
 }
 export function releaseLock(db, name, holder) { return db.prepare("DELETE FROM locks WHERE name = ? AND holder = ?").run(name, holder).changes > 0; }
-export function lockHolder(db, name, now = Date.now()) { return db.prepare("SELECT holder FROM locks WHERE name = ? AND expires > ?").get(name, now)?.holder ?? null; }
+/** The live holder of `name` at `now`, or null: none, expired, or a process that is gone (its row is removed then). */
+export function lockHolder(db, name, now = Date.now(), alive = pidAlive) {
+  const row = db.prepare("SELECT holder FROM locks WHERE name = ? AND expires > ?").get(name, now);
+  if (!row) return null;
+  if (!holderGone(row.holder, alive)) return row.holder;
+  db.prepare("DELETE FROM locks WHERE name = ? AND holder = ?").run(name, row.holder);
+  return null;
+}
 
 // ---- memory (04): lessons, team decisions, Lead notes. Over the cap is refused, never cut. ----
 
@@ -518,14 +534,16 @@ export function recordProcess(db, { member, role, pid = null, startTime = null, 
     .run(member, role, pid, startTime, shellPid, shellStart, session, terminal, tokenHash, now);
 }
 
-// ---- approvers: the owner lends approve/reject to one process for a while (owner's shell only; team-cli) ----
+// ---- approvers: the owner lends approve/reject to one process, for a while or until revoked (owner's shell only; team-cli) ----
+/** `until` of a grant with no end: `approver revoke` ends it, nothing else does. A sentinel, so the column stays NOT NULL. */
+export const APPROVER_FOREVER = Number.MAX_SAFE_INTEGER;
 export function grantApprover(db, { pid, startTime, comm = null, until, now = Date.now() }) {
   return Number(db.prepare("INSERT INTO approver_grants (pid, start_time, comm, granted_at, until) VALUES (?, ?, ?, ?, ?)").run(pid, String(startTime), comm, now, until).lastInsertRowid);
 }
-/** The grants in force at `now`: not revoked, not ended. */
+/** The grants in force at `now`: not revoked, not ended. `forever`: one lent with `--always`. */
 export function activeApprovers(db, now = Date.now()) {
   return db.prepare("SELECT * FROM approver_grants WHERE revoked_at IS NULL AND until > ? ORDER BY id").all(now)
-    .map(row => ({ id: row.id, pid: row.pid, startTime: row.start_time, comm: row.comm, grantedAt: row.granted_at, until: row.until }));
+    .map(row => ({ id: row.id, pid: row.pid, startTime: row.start_time, comm: row.comm, grantedAt: row.granted_at, until: row.until, forever: row.until >= APPROVER_FOREVER }));
 }
 export function revokeApprovers(db, { pid = null, now = Date.now() } = {}) {
   return db.prepare(`UPDATE approver_grants SET revoked_at = ? WHERE revoked_at IS NULL AND until > ?${pid ? " AND pid = ?" : ""}`).run(now, now, ...(pid ? [pid] : [])).changes;
