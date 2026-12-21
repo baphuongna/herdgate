@@ -1,17 +1,19 @@
 // Ticket 07: the first-load CSS/JS report and the Tailwind class check. The pure parts are tested against
 // small fixtures; the real build is only read when a caller runs the script.
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
   brotliSize,
+  checkBuild,
   checkClassTokens,
   collectFirstLoad,
   countCssRules,
   extractCssClasses,
   extractSourceClassTokens,
+  formatCheck,
   identifyScript,
   isTailwindLikeToken,
   isTailwindUtilityToken,
@@ -213,4 +215,17 @@ test("collectFirstLoad counts by type and finds the largest stylesheet's rules a
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+// Ticket 07's guard on a real build: the trees `globals.css` names with `@source` are the ones this check reads.
+const SOURCE_TREES = ["src", ".tavrix", "vendor/tavrix/code", "vendor/design-system"];
+const PACKAGE_BUILD = join(here, "../out-pkg");
+const noPackageBuild = existsSync(join(PACKAGE_BUILD, "index.html")) ? false : "no package build: run `npm run build:package` first";
+
+test("the package build's CSS has every Tailwind utility the four scanned trees use", { skip: noPackageBuild }, () => {
+  const result = checkBuild(PACKAGE_BUILD, SOURCE_TREES, join(here, "../"));
+  // A utility that is used but missing is a screen that lost its style: the whole list is the message.
+  assert.deepEqual(result.missingUtilities.map((item) => `${item.token} (${item.files.slice(0, 3).join(", ")})`), []);
+  assert.ok(result.sourceFileCount > 100, formatCheck(result, SOURCE_TREES));
+  assert.ok(result.cssFiles > 10, "the check read the build's stylesheets");
 });
