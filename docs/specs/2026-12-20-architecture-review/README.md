@@ -85,8 +85,12 @@ Branch tip `8e152378`: `npm run check` 0 errors; `npm test` 1,138 — 1,120 pass
 | 06 | done | `accabbdb` |
 | 07 | done | `4b00645c`; the hook's duration in the ticket |
 | 08 | done | `b50ae26e`; term anchors in the ticket |
-| 09 | needs-triage | measured: `createOperator` already takes `handler`; path written in the ticket |
-| 10 | done | `8e152378`; counts and the rule in the ticket, the script in `evidence/test-on-source.mjs` |
+| 09 | ready-for-human | `cadee3bd`: the operator's entry compiled, staged and booted from the real tarball; the unit moves when a release carries it — the steps in the ticket |
+| 10 | done | `8e152378`; counts and the rule in the ticket, the script in `evidence/test-on-source.mjs`; the PWA's browser harness `a6a9ffce` (runs where `FIREFOX_BIN` names a Firefox) |
 
-What the owner decides next: push and merge `architecture-review`; ticket 02 (a session of its own);
-ticket 09; whether the PWA gets a browser harness (ticket 10's open line).
+What the owner decides next (evening of 2026-12-21): `architecture-review` is pushed to `99c15f84`. Local
+`main` holds its merge `8461f998` (the first nine commits) and, on top of it, six commits of
+`agents-brief-inputs-and-evidence` that another worker fast-forwarded there at 08:14 — `origin/main` is still
+`328e3073`; the word to push `main` covers both. The branch's later commits (ticket 09, the browser harness of
+ticket 10's open line, the umask fix, CI's per-test timeout) wait for a second merge; a release carries ticket
+09's last box; ticket 02 is a session of its own.

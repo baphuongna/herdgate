@@ -15,7 +15,7 @@ and gives it one command.
 
 | # | Decision |
 |---|---|
-| Q1 | **Vendored, not a submodule or a dependency.** The tree lives at `herdapp/` (no `.git`, Apache-2.0 `LICENSE` + `NOTICE` kept). The upstream clone is only a reference for diffs and is never modified. See [ADR 0003](../../../adr/0003-herdr-powertools-vendored-under-herdapp.md). |
+| Q1 | **Vendored, not a submodule or a dependency.** The tree lives at `herdapp/` (no `.git`, Apache-2.0 `LICENSE` + `NOTICE` kept). The upstream clone is only a reference for diffs and is never modified. See [ADR 0003](../../adr/0003-herdr-powertools-vendored-under-herdapp.md). |
 | Q2 | **Mods stay on Herdr's official app-mod surface** (`mods/<name>/mod.json` + `main.js`, gpui-kit JS only, no Node globals). No herdgate-specific mod runtime. |
 | Q3 | **Evaluation = measured numbers only**, with the command and the context; anything untested is marked. Upstream's collector design ("rescan everything, merge settled days") is not changed without an owner decision. |
 | Q4 | **Pi is a usage-only source** in Agent Usage (`cost: "usd"`, no quota source, no window): counted per file, `.bak-*.jsonl` excluded, zero-usage entries are not replies. The scan-cost cache is a **proposal**, not built (ticket 07). |
@@ -28,7 +28,7 @@ and gives it one command.
 
 | File | What it holds |
 |---|---|
-| [`docs/research/2026-12-18-herdr-powertools/README.md`](../../../research/2026-12-18-herdr-powertools/README.md) | The evaluation (§1–§6: measurements per module, keep/consider/drop, Herdr 0.1.16 compatibility, open items, commands) and what was then built in `herdapp/` (§7: Pi 7.1, Oracle 7.2, the cache proposal 7.3, `spotify-mini` removal 7.5, `herdgate mods` 7.6, docs 7.7) |
+| [`docs/research/2026-12-18-herdr-powertools/README.md`](../../research/2026-12-18-herdr-powertools/README.md) | The evaluation (§1–§6: measurements per module, keep/consider/drop, Herdr 0.1.16 compatibility, open items, commands) and what was then built in `herdapp/` (§7: Pi 7.1, Oracle 7.2, the cache proposal 7.3, `spotify-mini` removal 7.5, `herdgate mods` 7.6, docs 7.7) |
 | [`mods.manifest.json`](../../../mods.manifest.json) | The 17 packages as data: summary, needs, oldest Herdr each mod loads on, feature page, mods |
 | [`herdapp/README.md`](../../../herdapp/README.md) | Upstream's own README, with a paragraph on installing from herdgate |
 | [`tickets/`](tickets/) | One file per ticket, numbered from `01` |

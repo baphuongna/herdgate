@@ -37,3 +37,13 @@ it was put last on purpose and the session ended before it. What the measurement
   integration test (`test/cloud-gateway.test.ts`).
 - Deploy is a separate word: the gate runs from `/home/bom/apps/herdgate-gate/herdgate-cloud-0.21.0/`,
   and only a release moves it.
+- 2026-12-21, measured before the first cut (`evidence/startcloud-deps.mjs`, read-only; re-run it on the
+  tip): `startCloud` is 2,193 lines (`gateway.ts:205–2397`), 112 top-level declarations, 5 `let`s — four belong
+  to `refuse` alone (the log fold window) and `sshd` is used by 11. The hubs are `send` (used by 19
+  declarations), `state` (18), `log` (17), `deviceConns` (12), `sshd` (11), `agentByRoom` (10). Four
+  declarations are over 60 lines: `server` 470 (41 dependencies), `attachDevice` 441 (33), `attachAgent` 171
+  (24), `attachBridge` 138 (11); the other 108 are under 60. So the context a leg needs is small (`send`,
+  `state`, `log`, `deviceConns`, `agentByRoom`, an accessor for `sshd`), and the cut follows those four plus
+  the pairing group (`offerCancelled` … `denyOffer`, `gateway.ts:1704–1851`) — but "no function over 300
+  lines" means `startCloud` itself must shrink to wiring, so nearly all 112 move into factories that take the
+  context. Not started; a session of its own, as the status says.

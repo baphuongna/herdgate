@@ -129,11 +129,11 @@ export declare function charterOfTeam(db: Db, team: string): Charter | undefined
 export declare function chartersIn(db: Db, states?: string[]): Charter[];
 export declare function setCharterState(db: Db, id: string, state: string, options?: { note?: string | null; now?: number }): boolean;
 
-export interface Task { lead: string; task: string; member: string | null; state: string; scope: string[]; contracts: string[]; test: string | null; after: string[];
+export interface Task { lead: string; task: string; member: string | null; state: string; scope: string[]; contracts: string[]; test: string | null; after: string[]; inputs: string[];
   brief: string | null; start: any; branch: string | null; gate: any; gateFails: number; merged: string | null; note: string | null; createdAt: number; updatedAt: number }
 export declare const TASK_STATES: string[];
 export declare function putTask(db: Db, task: { lead: string; task: string; member?: string | null; state: string; scope?: string[]; contracts?: string[]; test?: string | null;
-  after?: string[]; brief?: string | null; start?: unknown; branch?: string | null; now?: number }): void;
+  after?: string[]; inputs?: string[]; brief?: string | null; start?: unknown; branch?: string | null; now?: number }): void;
 export declare function getTask(db: Db, lead: string, task: string): Task | undefined;
 export declare function taskOfMember(db: Db, member: string): Task | undefined;
 export declare function tasksOf(db: Db, lead: string): Task[];

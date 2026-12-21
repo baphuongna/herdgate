@@ -10,4 +10,4 @@ export declare function overlapping(db: DatabaseSync, team: string, charter: Rec
 export declare function createCharter(db: DatabaseSync, input: { team: string; text: string; config: TeamsConfig; by: string; now?: number }): { id: string; created: boolean; charter: Record<string, any> };
 export declare function charterText(record: Charter): string;
 export declare function scopeWithin(inner: string[], outer: string[]): boolean;
-export declare function briefFor(db: DatabaseSync, task: { team: string; task: string; scope: string[]; contracts: string[]; test: string | null; after: string[]; text: string }): string;
+export declare function briefFor(db: DatabaseSync, task: { team: string; task: string; scope: string[]; contracts: string[]; inputs?: string[]; test: string | null; after: string[]; text: string }): string;

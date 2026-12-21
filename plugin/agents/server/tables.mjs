@@ -69,7 +69,7 @@ export const SCHEMA = `
   CREATE INDEX IF NOT EXISTS charters_team ON charters(team, state);
   CREATE TABLE IF NOT EXISTS team_tasks (
     lead TEXT NOT NULL, task TEXT NOT NULL, member TEXT, state TEXT NOT NULL, scope TEXT NOT NULL DEFAULT '[]',
-    contracts TEXT NOT NULL DEFAULT '[]', test TEXT, after TEXT NOT NULL DEFAULT '[]', brief TEXT, start TEXT, branch TEXT,
+    contracts TEXT NOT NULL DEFAULT '[]', test TEXT, after TEXT NOT NULL DEFAULT '[]', inputs TEXT NOT NULL DEFAULT '[]', brief TEXT, start TEXT, branch TEXT,
     gate TEXT, gate_fails INTEGER NOT NULL DEFAULT 0, merged TEXT, note TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
     PRIMARY KEY (lead, task)
   );
@@ -112,6 +112,8 @@ const COLUMNS = {
   // step 3: a confirmation code's lifetime (its hash is code_hash, bound to the action hash).
   approvals: [["code_expires_at", "INTEGER"], ["result", "TEXT"]],
   messages: [["body", "TEXT"], ["meta", "TEXT"], ["sent_at", "INTEGER"], ["due_at", "INTEGER"], ["blocking_until", "INTEGER"], ["answer_to", "TEXT"]],
+  // 03 §4.2 (brief inputs): the files a Lead names for its Peer to read first; code lists them in the brief.
+  team_tasks: [["inputs", "TEXT NOT NULL DEFAULT '[]'"]],
 };
 
 export function ensureTables(db) {
@@ -625,12 +627,12 @@ export function setCharterState(db, id, state, { note = null, now = Date.now() }
 
 export const TASK_STATES = ["waiting", "running", "passed", "accepted", "rejected", "closed"];
 const decodeTask = row => row && ({ lead: row.lead, task: row.task, member: row.member, state: row.state, scope: parse(row.scope), contracts: parse(row.contracts),
-  test: row.test, after: parse(row.after), brief: row.brief, start: parse(row.start), branch: row.branch, gate: parse(row.gate), gateFails: row.gate_fails,
+  test: row.test, after: parse(row.after), inputs: parse(row.inputs) ?? [], brief: row.brief, start: parse(row.start), branch: row.branch, gate: parse(row.gate), gateFails: row.gate_fails,
   merged: row.merged, note: row.note, createdAt: row.created_at, updatedAt: row.updated_at });
-export function putTask(db, { lead, task, member = null, state, scope = [], contracts = [], test = null, after = [], brief = null, start = null, branch = null, now = Date.now() }) {
+export function putTask(db, { lead, task, member = null, state, scope = [], contracts = [], test = null, after = [], inputs = [], brief = null, start = null, branch = null, now = Date.now() }) {
   if (!TASK_STATES.includes(state)) throw new Error(`Unknown task state ${state}`);
-  db.prepare(`INSERT INTO team_tasks (lead, task, member, state, scope, contracts, test, after, brief, start, branch, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(lead, task, member, state, JSON.stringify(scope), JSON.stringify(contracts), test, JSON.stringify(after), brief, json(start), branch, now, now);
+  db.prepare(`INSERT INTO team_tasks (lead, task, member, state, scope, contracts, test, after, inputs, brief, start, branch, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(lead, task, member, state, JSON.stringify(scope), JSON.stringify(contracts), test, JSON.stringify(after), JSON.stringify(inputs), brief, json(start), branch, now, now);
 }
 export function getTask(db, lead, task) { return decodeTask(db.prepare("SELECT * FROM team_tasks WHERE lead = ? AND task = ?").get(lead, task)); }
 export function taskOfMember(db, member) { return decodeTask(db.prepare("SELECT * FROM team_tasks WHERE member = ?").get(member)); }
