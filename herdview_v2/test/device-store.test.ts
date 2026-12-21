@@ -138,7 +138,7 @@ test("two servers of one machine share one file: each sees the other's change, a
 test("a damaged or too-open file is replaced by the next change, never by a read", (t) => {
   const dir = tempDir(t);
   const file = deviceStoreFile(dir);
-  writeFileSync(file, "{not json at all");
+  writeFileSync(file, "{not json at all", { mode: 0o600 }); // owner-only from the start: the umask must not speak first
   const lines: string[] = [];
   const store = fileDeviceStore(file, (line) => lines.push(line));
   assert.deepEqual(store.entries(), []);
@@ -163,7 +163,7 @@ test("a store that cannot be written says so: a read-only directory fails the ch
   t.after(() => chmodSync(dir, 0o700)); // before the removal below, which needs the directory writable again
   t.after(() => rmSync(base, { recursive: true, force: true }));
   const file = deviceStoreFile(dir);
-  writeFileSync(file, JSON.stringify({ version: 1, devices: { [entry("d_kept0001")[0]]: entry("d_kept0001")[1] } }));
+  writeFileSync(file, JSON.stringify({ version: 1, devices: { [entry("d_kept0001")[0]]: entry("d_kept0001")[1] } }), { mode: 0o600 });
   if (!posix) return; // the mode bits are the whole test
   chmodSync(dir, 0o500);
   const lines: string[] = [];
