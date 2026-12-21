@@ -1,6 +1,6 @@
 # 12 — An image needs Core or `herdr --remote`, not the adapter — README says so
 
-**Status:** ready-for-agent
+**Status:** ready-for-human
 **Wave:** 3
 **Blocked by:** —
 **Blocks:** —
@@ -37,3 +37,10 @@ viewport resize" — true, and read as if the pane's picture followed.
    sends it. Not herdgate's to build; noted so it is not forgotten.
 
 ## Comments
+
+- **2026-12-21 — targets 1 and 2 done.** Target 2 was in `328e3073` (the F2 table's H3a/H3b/H3c). Target 1 is in
+  `README.md`: the "Herdr Mobile (TUI adapter)" row of the ways-in table says "text only"; "The SSH leg" has a
+  **Images** bullet with Herdr's sentence and the two paths that carry one; the `--mobile-act` paragraph says the
+  native session carries ANSI text, not graphics.
+- Target 3 is the owner's: the request to Herdr for image placements on `terminal session control`, in the owner's
+  name — the text is in `../08-f2-reevaluation.md` §3. Status stays `ready-for-human` until it is sent.

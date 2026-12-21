@@ -392,6 +392,10 @@ export function makeRunner(env = process.env) {
 const PKG = "@bom0792/herdgate";
 const ROOT = resolve(import.meta.dirname, "..");
 const SUITES = ["root-unit", "herdview-unit", "verify-full"];
+/** The view's package in the tree — Herdview v2, its own lock, not a workspace. `herdview/`, the first view (with the
+ *  verify runner at the root), left the tree in 4f563086 (2026-12-20) and the suites kept looking there: `npm ci`
+ *  in a directory that was gone, so every suite proof was `fail` and no release could be approved (0.20.0, 0.21.0). */
+const VIEW = "herdview_v2";
 const SHA1 = /^[a-f0-9]{40}$/;
 const INTEGRITY = /^sha512-[A-Za-z0-9+/]{86}==$/;
 const PROPS = ["MainPID", "WorkingDirectory", "ActiveEnterTimestamp", "NRestarts", "ControlGroup"];
@@ -620,10 +624,15 @@ function prepareTree(c, tree) {
   }
   const status = c.cmd("git", ["-C", tree, "status", "--porcelain"], c.scratch, 60_000);
   if (!ok(status) || output(status) !== "") return "Cây clone không sạch; không chạy suite.";
-  for (const dir of [tree, join(tree, "herdview")]) {
+  for (const dir of [tree, join(tree, VIEW)]) {
     if (!ok(c.cmd("npm", ["ci", "--ignore-scripts", "--no-audit", "--no-fund"], dir, 900_000))) {
       return "Không cài được phụ thuộc (npm ci) trong clone chia sẻ.";
     }
+  }
+  // What `npm test` in the view runs first (`pretest`): the catalog under `.tavrix` is generated and gitignored, so
+  // a clean clone has none, and the view's sources and tests import it.
+  if (!ok(c.cmd("node", ["scripts/codegen-tavrix.mjs"], join(tree, VIEW), 300_000))) {
+    return "Không sinh được catalog (.tavrix) trong clone chia sẻ cho test của herdview_v2.";
   }
   return null;
 }
@@ -634,12 +643,20 @@ function suite(c, name) {
   const finish = (fields) => evaluateStep("package", { at: c.at, durationMs: Date.now() - start, source, ...fields });
   if (!c.suites && !c.rerun) return finish({ status: "skipped", note: "Không yêu cầu --suites; chưa thu chứng từ suite." });
   const tree = join(c.scratch, "tree");
-  const view = join(tree, "herdview");
+  const view = join(tree, VIEW);
   if (c.prepared === undefined) c.prepared = prepareTree(c, tree);
   if (c.prepared !== null) return finish({ status: "fail", note: c.prepared, facts: { checkout: "shared-clone" } });
   const out = join(c.scratch, "verify");
   const verify = name === "verify-full";
-  const run = c.cmd("node", verify ? ["scripts/verify.mjs", "--out", out] : ["--test", "--test-reporter=tap", "test/*.test.ts"], name === "root-unit" ? tree : view, 2_400_000);
+  // Each suite is its package's own test command, with TAP for the counts: the root's `npm test`; the view's, which
+  // loads its alias hooks first (`npm test` there); and the view's `npm run verify` — the browser gates.
+  const commands = {
+    "root-unit": [tree, ["--test", "--test-reporter=tap", "test/*.test.ts"]],
+    "herdview-unit": [view, ["--import", "./test/loader/register.mjs", "--test", "--test-reporter=tap", "test/*.test.ts"]],
+    "verify-full": [view, ["scripts/verify.mjs", "--out", out]],
+  };
+  const [cwd, argv] = commands[name];
+  const run = c.cmd("node", argv, cwd, 2_400_000);
   const log = String(run?.stdout ?? "");
   const tap = (k) => { const value = [...log.matchAll(new RegExp(`^# ${k} (\\d+)\\r?$`, "gm"))].at(-1)?.[1]; return value === undefined ? null : Number(value); };
   let report;

@@ -159,3 +159,51 @@ Nothing in this table stops an image or a repaint. The link (§4) and — on the
 - **Herdview's terminal.** From its `package.json` (xterm.js 6.0.0, three addons, no image protocol); not tried.
 - **The image probe's size.** 2.4 MB (and 0.3 MB once). Herdr's own ceiling ("image data too large max_size=") was
   not sought; the question was whether any image crosses the controller's wire, and none did.
+
+## 8. Measured 2026-12-21 — the order of work, done as far as code goes
+
+The owner's "làm luôn 1 2 3 4 5". What each step found:
+
+1. **The window (ticket 10) — done.** `windowBytes` 64 → 256 KiB; the clock-free test shows eight pieces before
+   any credit where two went before. The phone's own repaint time is measured when a release with it is deployed.
+2. **The link (§4) — the owner's hand, and nothing here can apply it.** Read-only diagnosis: the default route
+   prefers the wired NIC (`enp4s0`, metric 100) over the Wi-Fi (`wlp5s0`, metric 600); both reach 1.1.1.1 with 0 %
+   loss; two 4 MiB uploads bound to each interface — **Wi-Fi 39 and 70 Mbps, wired 7.9 and 8.7 Mbps**. NetworkManager
+   has `802-3-ethernet.auto-negotiate: no` on "Wired connection 1" (driver r8169). Every change needs polkit auth
+   (`nmcli general permissions`: `network-control`, `reload`, `settings.modify.system` = `auth`) and there is no
+   passwordless sudo — so from a pane, nothing. For the owner, in order of likelihood:
+
+   ```sh
+   # 1. the cable or the router port: 10 Mb/s on a NIC that advertises 10/100/1000, with a partner that offers
+   #    up to 100baseT/Full, is a link that fell back — two good pairs out of four. Swap the cable first.
+   # 2. let the NIC negotiate again, if NetworkManager pinned it:
+   nmcli connection modify "Wired connection 1" 802-3-ethernet.auto-negotiate yes
+   nmcli connection up "Wired connection 1"
+   ethtool enp4s0 | grep -E "Speed|Auto-negotiation"      # want 100Mb/s or 1000Mb/s, Auto-negotiation: on
+   # 3. until then, prefer the Wi-Fi for the default route:
+   nmcli connection modify "Wired connection 1" ipv4.route-metric 600
+   nmcli connection modify "<the Wi-Fi connection>" ipv4.route-metric 100
+   nmcli connection up "Wired connection 1"
+   ```
+
+   The tunnel's own round trip (140 ms, §4) stays whatever the link does.
+3. **Compression (ticket 11) — the gate needed no change; it offered zlib all along.** The 2026-12-20 text was
+   wrong (corrected in the ticket). A client listing only `zlib@openssh.com` negotiates it against the unmodified
+   gate; 16 MiB of repaint cross at **0.46 %** of their bytes for **no measurable CPU**; data that merely halves
+   costs about 43 ms of CPU per MiB, both ends together. The gate now writes one journal line when a device
+   negotiated something other than `none` — the owner's phone answers "does Herdr Mobile ask?" on its next
+   connection after deploy (`journalctl --user -u herdgate.service | grep "ssh: compression"`). Until then the
+   phone's SSH client's list is Herdr's to change, not herdgate's.
+4. **Images (ticket 12) — README says so** (the ways-in table, the SSH leg's **Images** bullet, the `--mobile-act`
+   paragraph). The upstream ask is the owner's to send.
+5. **The cost of the morning, recorded** in the spec README's release record: the first run of the compression
+   test compared two unequal 4 MiB buffers with `deepEqual`, Node's diff took 8.2 GiB, the kernel's OOM killer took
+   the test, and `gotty-tmux.service`'s `OOMPolicy=stop` took the owner's Herdr with it (07:01–07:13). Rules since:
+   big buffers compare by length and `equals`; on this machine a test that moves megabytes runs under
+   `systemd-run --user --scope -p MemoryMax=…`. The unit's policy and the missing swap are the owner's to change.
+
+**Upstream ask, in the owner's name (draft):** *"Herdr 0.9.5: `terminal session control` carries text only — a Kitty
+image placed in a pane is blank rows on the controller's wire, and the Socket API page says there is no replacement
+socket image API. Would you consider image placements on the controller stream (the same APC/Kitty escapes the pane
+received, or an equivalent), so a remote controller built on it — Herdr Mobile through herdgate's TUI adapter — can
+show what the pane shows?"* The measurement to quote is §3.

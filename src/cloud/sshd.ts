@@ -274,6 +274,16 @@ export async function startSshd(deps: SshDeps): Promise<SshHandle | null> {
     client.on("error", () => socket?.destroy());
     if (!peer) { client.end(); return; }
     const ip = info?.ip ?? "?";
+    // What the device and the gate agreed to compress — ssh2 says it at every key exchange. SSH takes the first
+    // algorithm of the *device's* own list that the gate also offers: `none` for every default OpenSSH and ssh2
+    // client, `zlib@openssh.com` for `ssh -C`. The gate offers both (ssh2's default list); this line is written
+    // only when something is compressed, so whether Herdr Mobile asks is read off its next connection
+    // (gate-data-plane #11, test/tunnel-compression.test.ts).
+    client.on("handshake", (negotiated) => {
+      const cs = negotiated?.cs?.compress ?? "?";
+      const sc = negotiated?.sc?.compress ?? "?";
+      if (cs !== "none" || sc !== "none") deps.log(`ssh: compression from ${ip}: device→gate ${cs}, gate→device ${sc}`);
+    });
     client.on("authentication", (ctx) => {
       if (blocked(ip)) return ctx.reject();
       // The initial `none` request discovers supported methods. An empty list
