@@ -4,7 +4,8 @@
  *
  * Two confirmed sources only, the same rule as alerts.ts:
  *   - `waiting`: a pane a *current* snapshot reports as `blocked` that was not blocked before;
- *   - `disconnected`: the transport leaving `online` for `reconnecting` / `offline`.
+ *   - `disconnected`: the transport staying `reconnecting` / `offline` for the grace period after
+ *     leaving `online`.
  * The first snapshot only learns (a pane already waiting on load is not news), a re-checking source
  * keeps what it knew, and a muted pane (S5 `s5.muted`) never notifies.
  *
@@ -44,20 +45,27 @@ export interface WatchInput {
   muted: readonly string[];
 }
 
+/** A drop must last this long before it becomes an OS note; most retries succeed within a second or two. */
+export const DISCONNECTED_GRACE_MS = 5_000;
+
 export interface Watch {
   /** False until the first step: that one only learns. */
   primed: boolean;
   status: string;
   /** Last confirmed state per pane key. */
   states: Record<string, string>;
+  /** When the host left `online` for a dropped status, or null while it is not in a drop. */
+  downSince: number | null;
+  /** True once the current drop was announced, so a long outage stays one note. */
+  downAnnounced: boolean;
 }
 
-export const emptyWatch = (): Watch => ({ primed: false, status: "idle", states: {} });
+export const emptyWatch = (): Watch => ({ primed: false, status: "idle", states: {}, downSince: null, downAnnounced: false });
 
 const DROPPED = new Set(["reconnecting", "offline"]);
 
-/** One snapshot: the new watch, and the edges it confirmed. */
-export function watchStep(prev: Watch, input: WatchInput, now = Date.now()): { watch: Watch; events: NotifyEvent[] } {
+/** One snapshot: the new watch, the edges it confirmed, and how long until a pending drop is due. */
+export function watchStep(prev: Watch, input: WatchInput, now = Date.now()): { watch: Watch; events: NotifyEvent[]; retryIn?: number } {
   const events: NotifyEvent[] = [];
   const states: Record<string, string> = {};
   for (const pane of input.terminals) {
@@ -73,10 +81,23 @@ export function watchStep(prev: Watch, input: WatchInput, now = Date.now()): { w
     if (input.muted.includes(pane.key)) continue;
     events.push({ id: `waiting:${pane.key}:${now}`, kind: "waiting", title: pane.title, terminalKey: pane.key });
   }
-  if (prev.status === "online" && DROPPED.has(input.status)) {
+
+  let downSince = prev.downSince;
+  let downAnnounced = prev.downAnnounced;
+  if (input.status === "online") {
+    downSince = null;
+    downAnnounced = false;
+  } else if (prev.primed && prev.status === "online" && DROPPED.has(input.status)) {
+    downSince = now;
+    downAnnounced = false;
+  } else if (DROPPED.has(input.status) && downSince !== null && !downAnnounced && now - downSince >= DISCONNECTED_GRACE_MS) {
     events.push({ id: `disconnected:${now}`, kind: "disconnected", title: "" });
+    downAnnounced = true;
   }
-  return { watch: { primed: true, status: input.status, states }, events };
+  const retryIn = DROPPED.has(input.status) && downSince !== null && !downAnnounced
+    ? Math.max(0, DISCONNECTED_GRACE_MS - (now - downSince))
+    : undefined;
+  return { watch: { primed: true, status: input.status, states, downSince, downAnnounced }, events, retryIn };
 }
 
 /** The events this device wants now: its switches, outside quiet hours, with somewhere to go. */
