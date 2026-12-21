@@ -58,6 +58,8 @@ export function useNotifier({ chimeHere, onOpenPane, onOpenPaneAt }: {
   // learn-orca-paseo-3 ticket 03: hosts whose server watches attention send `attention.notify` (one verdict per
   // edge: which client shows the OS note). For those the page keeps the chime and drops its own OS note below.
   const [serverWatched, setServerWatched] = useState<ReadonlySet<HostId>>(() => new Set());
+  // Bumped when a drop's grace elapses, so the watch effect steps again without a state change.
+  const [tick, setTick] = useState(0);
   // The latest handlers without re-running the watch effect on every render.
   const latest = useRef({ t, chimeHere, onOpenPane, onOpenPaneAt });
   latest.current = { t, chimeHere, onOpenPane, onOpenPaneAt };
@@ -66,6 +68,7 @@ export function useNotifier({ chimeHere, onOpenPane, onOpenPaneAt }: {
     const { t: translate, chimeHere: sounding, onOpenPane: open, onOpenPaneAt: openAt } = latest.current;
     const several = live.length > 1;
     const known = new Set<HostId>();
+    let soonestRetry: number | undefined;
     for (const item of live) {
       known.add(item.host.id);
       const { terminals, metaByKey } = item.state;
@@ -76,6 +79,7 @@ export function useNotifier({ chimeHere, onOpenPane, onOpenPaneAt }: {
         muted: item.host.prefs.readList(MUTED_KEY),
       });
       watches.current.set(item.host.id, step.watch);
+      if (step.retryIn !== undefined && (soonestRetry === undefined || step.retryIn < soonestRetry)) soonestRetry = step.retryIn;
       const prefs = readPrefs();
       const events = deliverable(step.events, prefs, new Date());
       if (events.length === 0) continue;
@@ -88,7 +92,9 @@ export function useNotifier({ chimeHere, onOpenPane, onOpenPaneAt }: {
       }
     }
     for (const id of [...watches.current.keys()]) if (!known.has(id)) watches.current.delete(id);
-  }, [live, serverWatched]);
+    const timer = soonestRetry === undefined ? undefined : window.setTimeout(() => setTick((value) => value + 1), soonestRetry);
+    return () => { if (timer !== undefined) window.clearTimeout(timer); };
+  }, [live, serverWatched, tick]);
 
   // Which hosts watch attention: read from each hello, kept as one set so the effect above compares cheaply.
   useEffect(() => {
