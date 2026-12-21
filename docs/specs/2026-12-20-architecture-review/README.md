@@ -85,12 +85,14 @@ Branch tip `8e152378`: `npm run check` 0 errors; `npm test` 1,138 — 1,120 pass
 | 06 | done | `accabbdb` |
 | 07 | done | `4b00645c`; the hook's duration in the ticket |
 | 08 | done | `b50ae26e`; term anchors in the ticket |
-| 09 | ready-for-human | `cadee3bd`: the operator's entry compiled, staged and booted from the real tarball; the unit moves when a release carries it — the steps in the ticket |
+| 09 | done | `cadee3bd`, released in 0.22.0 (`6536dbaa`); the operator unit on this machine runs the package since 12:17 — the record in the ticket |
 | 10 | done | `8e152378`; counts and the rule in the ticket, the script in `evidence/test-on-source.mjs`; the PWA's browser harness `a6a9ffce` (runs where `FIREFOX_BIN` names a Firefox) |
 
-What the owner decides next (evening of 2026-12-21): `architecture-review` is pushed to `e48da9bb`. Local
-`main` is `23def57a` — both merges of the branch (`8461f998`, `23def57a`) and, between them, six commits of
-`agents-brief-inputs-and-evidence` that another worker fast-forwarded onto `main` at 08:14 — gated by hand on
-`4a57bda3`, this tree without the last `ci.yml` lines: root 1,150 — 1,131 pass, 0 fail; herdview_v2 1,997 —
-1,981 pass, 0 fail. `origin/main` is still `328e3073`; the word to push `main` covers both workers' commits.
-After that: a release carries ticket 09's last box; ticket 02 is a session of its own.
+What the owner decides next (afternoon of 2026-12-21): on the owner's word "làm 1 2 và 3" — `main` is pushed.
+`d01ce3b8` is the branch merged (with origin/main's four commits inside it), then `f8482b3b` (a runner test that
+waits for its detached child) and `6536dbaa`, the 0.22.0 bump. Gated by hand on `9c36e383` (root 1,154 — 1,135
+pass, 0 fail; herdview_v2 1,997 — 1,981 pass, 0 fail) and again on `6536dbaa` (the same numbers). CI on `main` at
+`d01ce3b8`: green in both jobs, the root job 6 min 39 s — the web-pairing file no longer waits out the runner.
+**0.22.0 is published**, and the operator unit on this machine runs it from the package (ticket 09 done). Left
+from this list: ticket 02, on its own branch and with its own release; the loopback unit (7475) and the gate units
+still run 0.21.0 and move on the owner's word.
