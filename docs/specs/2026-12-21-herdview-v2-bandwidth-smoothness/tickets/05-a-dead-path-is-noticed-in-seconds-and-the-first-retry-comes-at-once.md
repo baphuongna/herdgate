@@ -46,3 +46,8 @@ data and every terminal re-attaches on the new hello; nothing there is changed.
   `extensions`, so on the Gate path a silent socket was never dropped and Diagnostics said `unknown`. The lead closed
   it on the integration branch (`af8c3383`): `drop` keeps the cursor and reconnects at once, `extensions`, and one
   retry table for both paths; two tests. Not yet seen: the watch running in a browser against a suspended bridge.
+
+- 2026-12-22 02:20 ICT — seen in a browser: Firefox on `/w` against a bridge from the integration branch, the bridge
+  frozen with SIGSTOP 8.0 s after the page said "Connected"; the page said "Reconnecting" 30.2 s after the freeze
+  (10 s idle + 5 s deadline, twice); SIGCONT, and "Connected" again 0.8 s later, no reload. The first-retry table is
+  covered by the unit tests only; no live close was timed.

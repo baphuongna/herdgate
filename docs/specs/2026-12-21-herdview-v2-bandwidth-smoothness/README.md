@@ -58,15 +58,18 @@ What a reconnect costs on the public path was not measured: no browser was run o
 
 Each is independent of the others (wave 1). Titles are what is true when the ticket is done.
 
-- `01-a-hashed-asset-may-outlive-the-session.md` — built on `bw-01-cache` (`d0e9f65b`, accepted; not merged yet): operator: hashed assets cacheable, all else `no-store`, errors never.
-- `02-the-packaged-app-answers-compressed-when-asked.md` — brotli/gzip on demand in `static-app.ts`.
-- `03-a-dropped-connection-is-announced-only-when-it-stays-dropped.md` — built on `bw-03-announce` (`35d0d049`, accepted; not merged yet): the OS note waits 5 s.
+- `01-a-hashed-asset-may-outlive-the-session.md` — built on `bw-01-cache` (`d0e9f65b`, accepted; on `bandwidth-smoothness`): operator: hashed assets cacheable, all else `no-store`, errors never.
+- `02-the-packaged-app-answers-compressed-when-asked.md` — built on `bw-02-compress` (`6e1ec467`, accepted; on `bandwidth-smoothness`): brotli/gzip on demand in `static-app.ts`.
+- `03-a-dropped-connection-is-announced-only-when-it-stays-dropped.md` — built on `bw-03-announce` (`35d0d049`, accepted; on `bandwidth-smoothness`): the OS note waits 5 s.
 - `04-the-bridge-keeps-its-deflate-context-between-frames.md` — **wontfix**, measured: built both ways, ratio 1.00 on a
   190 KB reply; the reason is deflate's 32 KB window.
-- `05-a-dead-path-is-noticed-in-seconds-and-the-first-retry-comes-at-once.md` — client liveness, the retry schedule,
-  and the negotiated extension in Diagnostics.
-- `06-an-unchanged-workers-list-is-not-sent-again.md` — `agents.list` with a `known` revision.
-- `07-the-first-load-carries-only-the-css-the-app-uses.md` — measure, then restrict Tailwind's sources.
+- `05-a-dead-path-is-noticed-in-seconds-and-the-first-retry-comes-at-once.md` — built on `bw-05-liveness` (`1e8e9fc0`,
+  accepted; on `bandwidth-smoothness`, with the Gate transport's `drop` and `extensions` added by the lead): client
+  liveness, the retry schedule, and the negotiated extension in Diagnostics.
+- `06-an-unchanged-workers-list-is-not-sent-again.md` — built on `bw-06-list` (`64226162`, accepted; on
+  `bandwidth-smoothness`): `agents.list` with a `known` revision.
+- `07-the-first-load-carries-only-the-css-the-app-uses.md` — built on `bw-07-css` (`ea9fed0b`, accepted; on
+  `bandwidth-smoothness`): measured, then Tailwind's sources restricted; the check stays as a script and a test.
 
 The evaluation the owner chose from had a different ticket 05 ("keep the inventory and subscriptions across a
 reconnect") and ticket 06 ("read a visible pane on events, poll every 15 s"). Reading the code showed the first is
@@ -82,3 +85,32 @@ Seven workers, each in a worktree of its own on branch `bw-0N-…` from `main` a
 branch; it does not push or merge. The lead checks each answer against the brief on that commit, merges the branches
 into `bandwidth-smoothness` one at a time, runs the gate there (cold typecheck, the unit suites, the browser gates),
 and merges that branch into `main` with `--no-ff` on the owner's word — after 0.23.2 is out.
+
+## What the integration branch measures (2026-12-22) [Đ]
+
+`bandwidth-smoothness` holds all six accepted branches and one commit of the lead's; nothing is merged into `main` yet.
+"Before" is the deployed 0.23.0 package, "after" is this branch's clean build, both on this machine.
+
+| | Before | After | How |
+|---|---|---|---|
+| A reload through the operator (the public site's path) | 52 files from the network again, 3,057,107 B (about 560 KB after Cloudflare) | 3 files, **6,407 B**; 0 of 49 static files | Firefox signs in to a test operator behind a local TLS front that adds the tunnel's headers |
+| A hashed script through the operator | `private, no-store`, no `vary`, no `content-encoding` | `public, max-age=31536000, immutable`, `vary: accept-encoding`, `content-encoding: br` | a fetch from the signed-in page |
+| First load of `/w` where nothing compresses for the origin (loopback bridge) | 3,056,991 B on the wire | 669,246 B | Firefox resource timings |
+| The stylesheets of `/` | 19 files, 1,071,433 B raw, 140,764 B brotli; largest 908,037 B, 8,829 rules | 19 files, 219,946 B raw, 49,001 B brotli; largest 56,550 B, 764 rules | `scripts/css-report.mjs` on both packages |
+| First load of `/` as the files are | 49 files, 2,735,336 B raw, 689,765 B brotli | 49 files, 1,886,693 B raw, 598,833 B brotli | the same report |
+| Scripts and stylesheets of `/` as the origin now answers `accept-encoding: br` | 2,651,972 B, uncompressed | 1,802,858 B → 515,916 B (3.5×); first pass over all 46 files 1.30 s, slowest 65 ms, second pass 0.04 s | `measure-compress.mjs` (the lead's) |
+| The workers-list poll while the Workbench is open | 2 pages, 313,835 B, about 37.8 KB on the wire, every 5 s | first poll the same; **134 B** for each poll while the list is unchanged | a tap between Firefox and the bridge |
+| A bridge that stops answering | nothing on the client notices | "Reconnecting" 30.2 s after the freeze; "Connected" 0.8 s after it answers again | Firefox on `/w`, SIGSTOP and SIGCONT |
+| The first retry after a close | 1 s | 150 ms | the table, in unit tests |
+
+The gate on `bandwidth-smoothness` at `71ad4cec` (every later commit is tests or docs under `herdview_v2/`, or `main`'s
+plugin work): cold typecheck 0 errors; root `tsc` 0; `herdview_v2` unit suite 2,051 tests, 2,050 pass, 1 skipped, with
+a fresh server build; the bridge, operator and CSP-hash tests 33/33 on a server build; a clean package build whose CSP
+record matches all 296 documents; browser gates 7 of 7 (`kit`, `s6d-connection`, `workbench`, `agents-poll`, `shell`,
+`away`, `attention-notify`), report `sha256:5eb35688…`; root suite 1,170 tests, 1,151 pass, 18 skipped and one that
+needs `dist/` from `build:view` (8/8 once it is there); `npm-pack-boot` failed once on a race between two log lines of
+`herdgate view` and passed alone.
+
+Not seen on this branch: the public site itself (Cloudflare in front of a compressed origin, and whether the edge
+negotiates `permessage-deflate`), the OS note's 5 s wait in a real notification, the Gate path with a real Gate, the
+Diagnostics line in the dialog, and the 55 browser suites not selected.

@@ -37,3 +37,9 @@ The client keeps its list and its revision; an unchanged answer changes nothing 
   `known`. The lead allowed that one expression; seven files in all. The lead re-ran subagents-adapter 25,
   subagents-protocol 38, subagent-poller 13 = 76/76 and a cold typecheck (0). The unchanged answer is
   `{"online":true,"workers":[],"unchanged":true}`, 45 B. Not yet measured on a live bridge.
+
+- 2026-12-22 02:20 ICT — measured on the live app: Firefox on `/w` against a bridge from the integration branch, with a
+  tap between the two. The first poll took 2 pages, 313,835 B (about 37.8 KB on the wire), 454 ms; each of the next
+  four polls, 5 s apart, carried `known` and got `unchanged: true` in 134 B, 292 to 489 ms. A wrong `known` gets the
+  full list; a malformed one is `invalid_params`. The old no-cursor call is refused `frame_too_large` at this size, as
+  before pagination. The adapter still calls the plugin on every poll: what is saved is the wire, not the host's work.
