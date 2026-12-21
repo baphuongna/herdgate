@@ -87,6 +87,11 @@ test("Cloudflare operator grants terminal writes only after a fresh login; logou
     assert.equal(asset.status, 200, `${path} is served by the shared app after login`);
     assert.match(asset.cache!, /no-store/, `${path} cannot outlive the session in a cache`);
   }
+  // A build's content-hashed asset is public code and may outlive the session in a cache.
+  assert.equal((await http("/_next/static/chunks/a.js")).status, 401, "a hashed asset still requires a session");
+  const hashed = await http("/_next/static/chunks/a.js", { cookie });
+  assert.equal(hashed.status, 200, "a hashed asset is served by the shared app after login");
+  assert.equal(hashed.cache, "public, max-age=31536000, immutable");
   await rejected(ws({ origin: "https://unrelated.example", cookie }));
   await rejected(ws({ cookie }));
   assert.equal(tui.rpcCalls.length, 0);
