@@ -8,6 +8,9 @@
 // uses) would then point two directories short of its file, because the output sits two levels deeper.
 // So every relative specifier that still names a non-TypeScript file is resolved against the source tree
 // and written again for the output's own depth. Those files ship beside dist/ (`files` in package.json).
+// A `new URL("./x.mjs", import.meta.url)` names a file the code reads at run time, not an import, and
+// leaves src/ the same way (src/host/mobile-tui.ts finds src/host/mobile-tui-core.mjs, the TUI Core
+// adapter shim); it gets the same treatment so a release's compiled entry finds the shipped file.
 //
 //   node scripts/build-host.mjs                 → dist/host-runtime/
 //   node scripts/build-host.mjs --outDir <dir>  → <dir> (the test does this into a temporary directory)
@@ -30,9 +33,12 @@ function* walk(dir) {
   }
 }
 // `from "…"`, `import "…"` and `import("…")` with a relative specifier. TypeScript emits nothing else
-// that carries a path.
+// that carries a module path.
 const SPECIFIER = /((?:\bfrom|\bimport)\s*\(?\s*["'])(\.[^"']+)(["'])/g;
+// `new URL("./file", import.meta.url)`: a file path read at run time, resolved from the source file's directory.
+const RUNTIME_URL = /(new URL\(\s*["'])(\.[^"']+)(["']\s*,\s*import\.meta\.url\s*\))/g;
 let repointed = 0;
+let urls = 0;
 let emitted = 0;
 for (const file of walk(OUT)) {
   if (!file.endsWith(".js")) continue;
@@ -40,16 +46,25 @@ for (const file of walk(OUT)) {
   // The file TypeScript read for this output: the same path under the checkout, .js → .ts.
   const source = join(ROOT, relative(OUT, file).replace(/\.js$/, ".ts"));
   const text = readFileSync(file, "utf8");
-  const out = text.replace(SPECIFIER, (whole, lead, spec, quote) => {
-    if (spec.endsWith(".js")) return whole; // already re-pointed by TypeScript: a compiled sibling
-    const target = resolve(dirname(source), spec);
-    if (!existsSync(target)) return whole; // TypeScript would have failed on it; leave its error alone
-    let again = relative(dirname(file), target).split("\\").join("/");
-    if (!again.startsWith(".")) again = `./${again}`;
-    repointed++;
-    return `${lead}${again}${quote}`;
-  });
+  const out = text
+    .replace(SPECIFIER, (whole, lead, spec, quote) => {
+      if (spec.endsWith(".js")) return whole; // already re-pointed by TypeScript: a compiled sibling
+      const target = resolve(dirname(source), spec);
+      if (!existsSync(target)) return whole; // TypeScript would have failed on it; leave its error alone
+      let again = relative(dirname(file), target).split("\\").join("/");
+      if (!again.startsWith(".")) again = `./${again}`;
+      repointed++;
+      return `${lead}${again}${quote}`;
+    })
+    .replace(RUNTIME_URL, (whole, lead, spec, quote) => {
+      const target = resolve(dirname(source), spec);
+      if (!existsSync(target)) return whole; // not a file beside the source: leave it alone
+      let again = relative(dirname(file), target).split("\\").join("/");
+      if (!again.startsWith(".")) again = `./${again}`;
+      urls++;
+      return `${lead}${again}${quote}`;
+    });
   if (out !== text) writeFileSync(file, out);
 }
 const entries = ["src/host/main.js", "src/host/mobile-tui.js"].filter((e) => existsSync(join(OUT, e)));
-console.log(`build:host: ${emitted} files -> ${relative(process.cwd(), OUT) || "."}; ${repointed} specifier(s) re-pointed at files outside src/; entries: ${entries.join(", ")}`);
+console.log(`build:host: ${emitted} files -> ${relative(process.cwd(), OUT) || "."}; ${repointed} specifier(s) and ${urls} runtime file URL(s) re-pointed for the output's depth; entries: ${entries.join(", ")}`);

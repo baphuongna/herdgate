@@ -102,6 +102,31 @@ test("npm package: laid out like an install and started with `cloud serve`, it i
       const walk = (dir) => { for (const n of readdirSync(dir)) { const p = join(dir, n); statSync(p).isDirectory() ? walk(p) : p.endsWith(".js") && check(p); } };
       walk(root); console.log(JSON.stringify(bad));`], { encoding: "utf8" }));
     assert.deepEqual(unresolved, [], "every relative import under dist/host-runtime resolves in the install");
+    assert.ok(shipped.has("src/host/mobile-tui-core.mjs"), "the tarball carries the runtime shim the compiled mobile publisher loads");
+    // The documented Linux Mobile TUI publisher (`dist/host-runtime/src/host/mobile-tui.js` after 0.21.0), run from
+    // the install: its compiled entry finds the TUI Core adapter (src/host/mobile-tui-core.mjs -> plugin/server/)
+    // and starts its agent. 0.22.0 and 0.23.0 shipped it looking for mobile-tui-core.mjs beside itself under
+    // dist/host-runtime, and it died with "missing TUI Core adapter" before the agent ever started.
+    let mobileLog = "";
+    const mobile = spawn(process.execPath, [join(pkg, "dist", "host-runtime", "src", "host", "mobile-tui.js")], {
+      cwd: stage, stdio: ["ignore", "pipe", "pipe"],
+      env: { ...env, HERDGATE_URL: "https://127.0.0.1:1", HERDGATE_ROOM_TOKEN: "npm-pack-boot-mobile-room", HERDGATE_AGENT_LOOPBACK_PORT: "1" },
+    });
+    mobile.stdout?.on("data", (chunk) => { mobileLog += String(chunk); });
+    mobile.stderr?.on("data", (chunk) => { mobileLog += String(chunk); });
+    try {
+      for (let i = 0; i < 400 && !/herdgate-mobile-tui: /.test(mobileLog); i++) {
+        assert.equal(mobile.exitCode, null, `the compiled mobile publisher exited before its agent started:\n${mobileLog}`);
+        await delay(25);
+      }
+      assert.match(mobileLog, /herdgate-mobile-tui: /, "the compiled mobile publisher gets past its TUI Core adapter and starts its agent");
+      assert.doesNotMatch(mobileLog, /missing TUI Core adapter/, "the runtime adapter URL reaches the shipped shim");
+    } finally {
+      if (mobile.exitCode === null && mobile.signalCode === null) {
+        mobile.kill("SIGTERM");
+        await once(mobile, "close");
+      }
+    }
     for (const manifest of ["plugin/herdr-plugin.toml", "plugin/mirror/herdr-plugin.toml", "plugin/agents/herdr-plugin.toml"]) {
       assert.ok(readFileSync(join(pkg, manifest), "utf8").includes(`version = "${version}"`), `${manifest} carries the package version`);
     }
