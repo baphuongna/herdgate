@@ -5,8 +5,8 @@ import { HV, LIMITS, type AdapterPayload, type Hello } from "../src/lib/protocol
 import { CloudDevice } from "../src/lib/client/cloudCredentials.ts";
 import { createCloudPairing, type PairState } from "../src/lib/client/cloudPairing.ts";
 import { adapterHello, gateEndpoint } from "../src/lib/client/cloudProtocol.ts";
-import { cloudOpener } from "../src/lib/client/cloudTransport.ts";
-import type { Transport, TransportHandlers, TransportStatus } from "../src/lib/client/transport.ts";
+import { cloudOpener, cloudRetryMs } from "../src/lib/client/cloudTransport.ts";
+import { RETRY_DELAYS_MS, type Transport, type TransportHandlers, type TransportStatus } from "../src/lib/client/transport.ts";
 import { until } from "./helpers.ts";
 
 const GATE = "ws://127.0.0.1:7777/v1/device/ws";
@@ -266,4 +266,46 @@ test("offline host waits for live presence; missing adapter and invalid device s
   assert.equal(invalidated, 1);
   assert.match(f.states.at(-1)?.detail ?? "", /Pair a new device/);
   assert.ok(!JSON.stringify(f.states).includes(SECRET));
+});
+
+test("the Gate transport drops when the session asks, reports its extensions, and keeps its cursor for the retry", async (t) => {
+  const f = fixture();
+  const seen: number[] = [];
+  let tr: Transport;
+  tr = cloudOpener(new CloudDevice(GATE, identity, SECRET), { socket: f.socket, retryMs: (attempt) => { seen.push(attempt); return 5; } })(GATE, null, f.handlers);
+  t.after(() => tr.close());
+  assert.equal(tr.extensions, ""); // no socket yet
+  const ws = f.sockets[0];
+  Object.assign(ws, { extensions: "permessage-deflate; client_max_window_bits" });
+  ws.open();
+  gateHello(ws);
+  ws.frame(11, hvHello);
+  assert.equal(tr.status, "online");
+  assert.equal(tr.extensions, "permessage-deflate; client_max_window_bits");
+  assert.equal(typeof tr.drop, "function");
+  tr.drop!("liveness: 2 pings unanswered");
+  assert.equal(ws.readyState, 3);
+  assert.equal(tr.status, "reconnecting");
+  assert.match(f.states.at(-1)?.detail ?? "", /liveness: 2 pings unanswered/);
+  assert.equal(tr.extensions, "");
+  assert.equal(tr.send({ hv: HV, kind: "subscribe", backend: "tui" }), false);
+  await until(() => f.sockets.length === 2);
+  assert.deepEqual(seen, [1]);
+  const next = f.sockets[1];
+  next.open();
+  assert.deepEqual(next.sent[0].resume, { room: room.roomId, gen: "g1", seq: 11 });
+  gateHello(next, { resumed: true, stream: { gen: "g1", seq: 21, gap: true } });
+  next.frame(23, hvHello);
+  assert.equal(f.hellos.length, 2);
+  assert.equal(tr.status, "online");
+  tr.close();
+  tr.drop!("after close");
+  assert.equal(f.sockets.length, 2);
+  assert.equal(tr.status, "idle");
+});
+
+test("the Gate path and the bridge path wait the same before each reconnect, then 30 s", () => {
+  assert.deepEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 40].map(cloudRetryMs), [150, 500, 1000, 2000, 4000, 8000, 16_000, 30_000, 30_000, 30_000]);
+  assert.equal(cloudRetryMs(RETRY_DELAYS_MS.length), RETRY_DELAYS_MS.at(-1));
+  assert.equal(cloudRetryMs(0), 30_000);
 });
