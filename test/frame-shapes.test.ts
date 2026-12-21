@@ -177,6 +177,11 @@ test("an oversized ssh.data from the host: the device is told, the host is answe
     assert.match(result.out, /frame from the host was too large/, `the device is told: ${JSON.stringify(result.out)}`);
     assert.equal(result.code, 111, "the channel closed with the gate's exit code");
     assert.ok(lines.some((l) => /frame too large/.test(l)), `the reason is on the gate's log: ${lines.filter((l) => /frame too large|closed/.test(l)).join(" | ")}`);
+    // The gate answers the host before it ends the device's channel (sshd.ts: onHostFrame, an oversized
+    // ssh.data), but that answer crosses the agent socket while the device's close does not: under the
+    // suite's load it landed after this test had read the host (gate on c2930475, 1,134 green, this red;
+    // alone 5 / 5). So the host's answer is waited for, not assumed.
+    for (const until = Date.now() + 5_000; !t.hostReceived.some((h) => h.payload.op === "ssh.close") && Date.now() < until; ) await new Promise((r) => setTimeout(r, 20));
     const errs = t.hostReceived.map((h) => h.payload).filter((p) => p.op === "ssh.error" || p.op === "ssh.close");
     assert.ok(errs.some((p) => p.op === "ssh.error" && p.reason === "frame too large"), `the host is answered: ssh.error frame too large — got ${JSON.stringify(errs)}`);
     assert.ok(errs.some((p) => p.op === "ssh.close"), "and the channel is closed host-side");
