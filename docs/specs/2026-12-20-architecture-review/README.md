@@ -78,7 +78,7 @@ Branch tip `8e152378`: `npm run check` 0 errors; `npm test` 1,138 — 1,120 pass
 | # | State | Where |
 | --- | --- | --- |
 | 01 | done, on this machine | both Herdview v2 units from a worktree of tag `v0.21.0`; gate backup/push from the pinned release; the failed frontend unit disabled; [`evidence/production-runs-released-code.log.txt`](evidence/production-runs-released-code.log.txt) |
-| 02 | not started | the `startCloud` seams — the one refactor of the ten; plan in the ticket's comments |
+| 02 | done | `5cf4a30e`, merged with origin/main's `47618038` (`ed16d888`); `startCloud` 111 lines of wiring, parts in named modules; the tunables one nested object (`tunables.ts`); the record in the ticket |
 | 03 | done | `6e7ae982`, `a3ed4873`, `544b4d64` |
 | 04 | done | `6694cd79` |
 | 05 | done | `89ef9a2e` |
@@ -94,5 +94,5 @@ waits for its detached child) and `6536dbaa`, the 0.22.0 bump. Gated by hand on 
 pass, 0 fail; herdview_v2 1,997 — 1,981 pass, 0 fail) and again on `6536dbaa` (the same numbers). CI on `main` at
 `d01ce3b8`: green in both jobs, the root job 6 min 39 s — the web-pairing file no longer waits out the runner.
 **0.22.0 is published**, and the operator unit on this machine runs it from the package (ticket 09 done). Left
-from this list: ticket 02, on its own branch and with its own release; the loopback unit (7475) and the gate units
-still run 0.21.0 and move on the owner's word.
+from this list: ticket 02 done on branch `startcloud-seams` (`5cf4a30e`), released on its own later; the
+loopback unit (7475) and the gate units still run 0.21.0 and move on the owner's word.
