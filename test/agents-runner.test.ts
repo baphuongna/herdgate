@@ -1,6 +1,7 @@
 // The system runner (plugin/agents/server/runner.mjs; herdgate-teams 02 §5): a detached process
 // with a scrubbed environment that takes `events` rows by lease. Step 1: mechanism + `probe`.
 import assert from "node:assert/strict";
+import { once } from "node:events";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -122,4 +123,8 @@ test("a spawned runner is detached, sees none of the caller's secrets, and handl
   assert.equal(event.error, null);
   assert.notEqual(event.result.pid, process.pid, "in a process of its own");
   assert.deepEqual(event.result.inherited, [], "no HERDGATE_*, HERDR_* or Pi session variable reached it");
+  // The runner is detached and outlives its answer: `handledAt` is written before its own store is closed
+  // (runner.mjs: runOnce, then store.close()), and the directory goes away under it at cleanup - one
+  // ENOTEMPTY in the gate on 7534fcec, alone 5 / 5. So it is waited for, bounded, not assumed gone.
+  await Promise.race([once(child, "exit"), delay(15_000)]);
 });
