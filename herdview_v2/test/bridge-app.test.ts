@@ -144,18 +144,24 @@ test("each document is sent with the hashes of its own inline scripts; /machines
   }
 });
 
-test("operator: a document, a hashed asset, a static file and a 404 all carry private, no-store; the CSP is still per-document", { skip }, async () => {
+test("operator: a hashed asset is immutable; a document, a static file, a missing asset and a 404 carry private, no-store; the CSP is still per-document", { skip }, async () => {
   const cookie = await loginCookie();
   const get = fetcher(operatorPort, { ...FORWARDED, cookie });
   const document = await get("/");
   assert.equal(document.status, 200);
-  const paths = ["/", assetOf(document.body), "/manifest.webmanifest", "/sw.js", "/shell.json", "/nope", "/machines/abc"];
+  const hashed = await get(assetOf(document.body));
+  assert.equal(hashed.status, 200);
+  assert.equal(hashed.headers["cache-control"], "public, max-age=31536000, immutable");
+  const paths = ["/", "/manifest.webmanifest", "/sw.js", "/shell.json", "/nope", "/machines/abc"];
   const seen: string[] = [];
   for (const path of paths) {
     const reply = await get(path);
     seen.push(`${path} ${reply.status} ${reply.headers["cache-control"]}`);
     assert.equal(reply.headers["cache-control"], "private, no-store", path);
   }
+  const missing = await get("/_next/static/nope.js");
+  assert.equal(missing.status, 404);
+  assert.equal(missing.headers["cache-control"], "private, no-store");
   const csp = String(document.headers["content-security-policy"]);
   for (const hash of inlineScriptHashes(document.body)) assert.ok(csp.includes(hash), `operator CSP names ${hash}`);
   assert.match(csp, /frame-ancestors 'none'/);
@@ -242,6 +248,8 @@ test("cacheOverride wins over a handler that sets cache-control four ways; a fai
     });
     const reply = await fetcher(port, { ...FORWARDED, cookie: login })("/x");
     assert.equal(reply.headers["cache-control"], "private, no-store", name);
+    const hashed = await fetcher(port, { ...FORWARDED, cookie: login })("/_next/static/chunks/a.js");
+    assert.equal(hashed.headers["cache-control"], "public, max-age=31536000, immutable", `${name}: a hashed asset keeps its tier`);
   }
   const failing = createBridge({ core: new HerdviewCore({ backends: [] }), handler: () => Promise.reject(new Error("boom")), scope: "act", token: null, loopback: true });
   failing.server.listen(0, "127.0.0.1");

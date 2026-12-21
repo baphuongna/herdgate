@@ -4,6 +4,7 @@ import { WebSocketServer, type WebSocket } from "ws";
 import type { HerdviewCore } from "../adapter/core.ts";
 import { Pacer } from "../adapter/pacer.ts";
 import { decode, encode, HELLO_TIMEOUT_MS, MAX_FRAME_BYTES, RATE_BURST, RATE_MSG_PER_S, type Scope } from "../src/lib/protocol/envelope.ts";
+import { CACHE_HASHED, isHashedAsset } from "./app-policy.ts";
 import type { DeviceStore } from "./device-store.ts";
 
 /** What `next().getRequestHandler()` is: it owns the response, so a failure is a rejected promise. */
@@ -110,7 +111,11 @@ function withoutCacheControl(headers: unknown): unknown {
   return Object.fromEntries(Object.entries(headers).filter(([name]) => name.toLowerCase() !== "cache-control"));
 }
 
-/** Sets `cache-control` and turns every later change to it, by whoever writes the response, into a no-op. */
+/**
+ * Sets `cache-control` and turns every later change to it, by whoever writes the response, into a no-op.
+ * An error answer (status 400 or more) is never cacheable, whatever tier was pinned: it goes out as
+ * `private, no-store`.
+ */
 function pinCacheControl(res: ServerResponse, value: string): void {
   res.setHeader("cache-control", value);
   const pinned = (name: unknown): boolean => String(name).toLowerCase() === "cache-control";
@@ -121,7 +126,10 @@ function pinCacheControl(res: ServerResponse, value: string): void {
   res.setHeader = (name, v) => (pinned(name) ? res : setHeader(name, v));
   res.appendHeader = (name, v) => (pinned(name) ? res : appendHeader(name, v));
   res.removeHeader = (name) => { if (!pinned(name)) removeHeader(name); };
-  res.writeHead = ((status: number, ...rest: unknown[]) => writeHead(status, ...rest.map(withoutCacheControl))) as typeof res.writeHead;
+  res.writeHead = ((status: number, ...rest: unknown[]) => {
+    if (status >= 400) setHeader("cache-control", "private, no-store");
+    return writeHead(status, ...rest.map(withoutCacheControl));
+  }) as typeof res.writeHead;
 }
 
 export function createBridge({ core, handler, scope, token, loopback, devOrigin, passUpgrades = false, helloTimeoutMs = HELLO_TIMEOUT_MS, access, credentials, log = () => {} }: BridgeOptions) {
@@ -213,7 +221,7 @@ export function createBridge({ core, handler, scope, token, loopback, devOrigin,
       res.writeHead(pathname === "/__operator/session" ? 204 : 404, { "cache-control": "no-store" }).end();
       return;
     }
-    // The handler (Next) sets its own cache headers; the access layer's `private, no-store` wins over them.
+    // The handler (Next) sets its own cache headers; the access layer's override wins over them.
     if (cacheOverride !== undefined) pinCacheControl(res, cacheOverride);
     const fail = (): void => {
       if (res.headersSent) res.destroy();
@@ -227,7 +235,10 @@ export function createBridge({ core, handler, scope, token, loopback, devOrigin,
   };
   const server = createServer({ headersTimeout: 5_000, requestTimeout: 10_000, connectionsCheckingInterval: 2_000, maxHeaderSize: 8192 }, (req, res) => {
     if (access) {
-      access.http(req, res, (pathname) => serve(req, res, pathname, "private, no-store"));
+      access.http(req, res, (pathname) => {
+        const override = (req.method === "GET" || req.method === "HEAD") && isHashedAsset(pathname) ? CACHE_HASHED : "private, no-store";
+        serve(req, res, pathname, override);
+      });
       return;
     }
     if (req.method !== "GET" && req.method !== "HEAD" && !(credentials && req.url?.split("?", 1)[0] === CREDENTIALS_PATH)) {

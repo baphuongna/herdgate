@@ -68,12 +68,12 @@ test("operator-main serves the static build HERDVIEW_V2_STATIC names, with no .n
   // The tunnel's headers: the operator serves https only, and checks each request's host against its origin.
   const origin = "https://operator.example.test";
   const forwarded = { host: new URL(origin).host, "cf-visitor": '{"scheme":"https"}', "x-forwarded-proto": "https" };
-  const call = (path: string, headers: Record<string, string> = {}, body?: string) => new Promise<{ status: number; cookie?: string; body: string }>((resolve, reject) => {
+  const call = (path: string, headers: Record<string, string> = {}, body?: string) => new Promise<{ status: number; cookie?: string; body: string; cache?: string }>((resolve, reject) => {
     const req = request(`http://127.0.0.1:${port}${path}`, { method: body === undefined ? "GET" : "POST", headers: { ...forwarded, ...headers, ...(body === undefined ? {} : { "content-type": "application/x-www-form-urlencoded" }) } }, (res) => {
       let text = "";
       res.setEncoding("utf8");
       res.on("data", (chunk: string) => { text += chunk; });
-      res.on("end", () => resolve({ status: res.statusCode!, cookie: res.headers["set-cookie"]?.[0], body: text }));
+      res.on("end", () => resolve({ status: res.statusCode!, cookie: res.headers["set-cookie"]?.[0], body: text, cache: res.headers["cache-control"] }));
     });
     req.on("error", reject);
     req.end(body);
@@ -85,4 +85,9 @@ test("operator-main serves the static build HERDVIEW_V2_STATIC names, with no .n
   const cookie = signed.cookie!.split(";", 1)[0]!;
   const withSession = (path: string) => call(path, { cookie });
   assert.deepEqual([await withSession("/"), await withSession("/nope")].map((r) => [r.status, r.body]), [[200, "ROOT"], [404, "NOTFOUND"]], "the build's own documents and its 404, behind the password");
+  assert.equal((await withSession("/")).cache, "private, no-store", "a document stays private, no-store");
+  const hashed = await withSession("/_next/static/chunks/a.js");
+  assert.deepEqual([hashed.status, hashed.body, hashed.cache], [200, "// a", "public, max-age=31536000, immutable"], "a hashed asset keeps its tier");
+  const missingAsset = await withSession("/_next/static/nope.js");
+  assert.deepEqual([missingAsset.status, missingAsset.cache], [404, "private, no-store"], "a missing hashed asset is never cacheable");
   assert.equal((await call("/index.html")).status, 401, "and nothing of the build without the session");});
