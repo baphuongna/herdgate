@@ -80,11 +80,11 @@ header makes a restart a clean re-sync rather than a wrong replay.
 
 | Threat | Mitigation (v0) |
 |---|---|
-| Guessing a room token / account token | 256-bit random, hashed at rest, constant-time compare, failed-hello strikes |
-| Brute-forcing pairing codes | 8-char no-lookalike alphabet, 10-min TTL, single retrieval, rate-limited mint per IP |
+| Guessing a room token / account token | 256-bit random, hashed at rest, constant-time compare, failed-hello strikes — an attempt that names a device strikes that device (`<deviceId>@<address>`), not the address it shares behind a NAT |
+| Brute-forcing pairing codes | 8-char no-lookalike alphabet, 10-min TTL, single retrieval, rate-limited mint per IP, unknown-code polls counted per key (not struck) |
 | A stolen `act` device | approve-on-host at pair time; host re-confirmation of dangerous ops is host policy |
 | Hostile room claiming | codes bound to the approving account; rooms never cross accounts |
-| DoS | per-IP blocks, per-socket rate, frame caps, supersede rule, unbounded fan-out is a bug |
+| DoS | blocks (address or device scope, listed and liftable by the owner), per-socket rate, frame caps, pre-hello socket caps, supersede rule; unbounded fan-out is a bug |
 | Cloud reading content | Gate routes application frames without interpreting them; only a negotiated Noise session protects that payload from the Gate. SSH terminates at the Gate. |
 | Host confusion via cloudflared | optional `expectedHost` pin; nothing else about the edge is trusted |
 
