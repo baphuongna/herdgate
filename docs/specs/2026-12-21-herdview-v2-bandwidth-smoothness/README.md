@@ -70,6 +70,8 @@ Each is independent of the others (wave 1). Titles are what is true when the tic
   merged in `ed2d2bce`): `agents.list` with a `known` revision.
 - `07-the-first-load-carries-only-the-css-the-app-uses.md` — built on `bw-07-css` (`ea9fed0b`,
   merged in `ed2d2bce`): measured, then Tailwind's sources restricted; the check stays as a script and a test.
+- `08-the-bridge-says-why-a-connection-closed.md` — opened 2026-12-22, after 0.23.2 shipped (wave 2, `ready-for-agent`):
+  the bridge's journal says one word, `left`, for every ending a socket can have; on the public path it cannot say which.
 
 The evaluation the owner chose from had a different ticket 05 ("keep the inventory and subscriptions across a
 reconnect") and ticket 06 ("read a visible pane on events, poll every 15 s"). Reading the code showed the first is
