@@ -2,9 +2,9 @@
 // with a scrubbed environment that takes `events` rows by lease. Step 1: mechanism + `probe`.
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import test, { type TestContext } from "node:test";
 import { drain, MAX_ATTEMPTS, RUNNER_LOCK, runNow, runOnce, scrubbedEnv, spawnRunner } from "../plugin/agents/server/runner.mjs";
@@ -127,4 +127,21 @@ test("a spawned runner is detached, sees none of the caller's secrets, and handl
   // (runner.mjs: runOnce, then store.close()), and the directory goes away under it at cleanup - one
   // ENOTEMPTY in the gate on 7534fcec, alone 5 / 5. So it is waited for, bounded, not assumed gone.
   await Promise.race([once(child, "exit"), delay(15_000)]);
+});
+
+test("a spawned runner asks Herdr for one inbox-scan after its jobs, and only then; the socket stays out of what a job inherits", async t => {
+  const { file, db } = registry(t);
+  const calls = join(dirname(file), "herdr-calls.log");
+  const fake = join(dirname(file), "herdr");
+  writeFileSync(fake, `#!/bin/sh\nprintf '%s\\n' "$*" >> "${calls}"\nprintf '{"result":{"ok":true}}'\n`, { mode: 0o700 });
+  const env = { ...process.env, HERDR_SOCKET_PATH: "/tmp/herdr.sock", HERDR_BIN_PATH: fake };
+  // Nothing to run: nothing is due, Herdr is not asked.
+  await once(spawnRunner(file, { env }), "exit");
+  assert.equal(existsSync(calls), false);
+  // A gate's inform or steer waits for a pass of the controller, which no pane event wakes once the
+  // recipient's turn is over (found on real Herdr: queued for 60 s, the watcher's round is 5 minutes).
+  raiseEvent(db, { kind: "probe", subject: "spawned" });
+  await once(spawnRunner(file, { env }), "exit");
+  assert.equal(readFileSync(calls, "utf8"), "plugin action invoke dev.herdgate.agents.inbox-scan\n");
+  assert.deepEqual(getEvent(db, 1)?.result?.inherited, [], "the socket and the binary travelled as arguments");
 });

@@ -7,7 +7,10 @@
 //
 // Jobs: `probe` (what the runner process can see of its environment), `gate` (a Peer's CANDIDATE
 // checked, herdgate-teams 03 §4.3) and `merge` (a code merge: an accepted task, `integrate`, or
-// `merge-main`, 02 §7.4). A job gets the event and `{ db, state }`.
+// `merge-main`, 02 §7.4). A job gets the event and `{ db, state }`. A job can queue a message (a
+// gate's inform to the Lead, its steer back to the Peer); the controller delivers only on a pass,
+// which a pane event or the watcher wakes, and a recipient whose turn is over makes no event. So a
+// runner that ran jobs ends by asking Herdr for one `inbox-scan`, as the watcher does (watcher.mjs).
 import { spawn as spawnProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { dirname } from "node:path";
@@ -113,18 +116,35 @@ const refused = event => Boolean(event.handledAt) && event.result?.ok === false 
 
 const SELF = fileURLToPath(import.meta.url);
 
-/** Start a detached runner for the registry `file`, with a scrubbed environment and no terminal. */
+/**
+ * Start a detached runner for the registry `file`, with a scrubbed environment and no terminal. When
+ * the caller's environment names Herdr's socket, the runner asks for one `inbox-scan` after its jobs.
+ * The socket and the binary travel as arguments, never as variables: a job, and whatever it runs,
+ * sees no `HERDR_*` (the test below reads what a probe inherited).
+ */
 export function spawnRunner(file, { spawn = spawnProcess, env = process.env, execPath = process.execPath } = {}) {
-  const child = spawn(execPath, [SELF, file], { detached: true, stdio: "ignore", env: scrubbedEnv(env), windowsHide: true });
+  const scan = env.HERDR_SOCKET_PATH ? ["--scan", env.HERDR_SOCKET_PATH, env.HERDR_BIN_PATH ?? "-"] : [];
+  const child = spawn(execPath, [SELF, file, ...scan], { detached: true, stdio: "ignore", env: scrubbedEnv(env), windowsHide: true });
   child.unref?.();
   return child;
 }
 
+/** One `inbox-scan`: Herdr runs the plugin's action, and the controller delivers what is due now. */
+export async function askScan(socket, bin, { env = process.env } = {}) {
+  const { client, ID } = await import("./herdr.mjs");
+  await client({ ...env, HERDR_SOCKET_PATH: socket, ...(bin && bin !== "-" ? { HERDR_BIN_PATH: bin } : {}) })
+    .json(["plugin", "action", "invoke", `${ID}.inbox-scan`]);
+}
+
 if (process.argv[1] === SELF) {
-  const file = process.argv[2];
+  const [file, scan, socket, bin] = process.argv.slice(2);
   const { Store } = await import("./state.mjs");
   const store = new Store(file);
-  try { await runOnce(store.db, { state: dirname(file) }); }
+  try {
+    const { ran, done } = await runOnce(store.db, { state: dirname(file) });
+    // Herdr not reachable now is not the runner's to retry: the next pane event, or the watcher's round, asks again.
+    if (ran && done.length && scan === "--scan") await askScan(socket, bin).catch(() => {});
+  }
   catch (error) { console.error(`herdgate runner: ${String(error?.message ?? error).slice(0, 200)}`); process.exitCode = 1; }
   finally { store.close(); }
 }
