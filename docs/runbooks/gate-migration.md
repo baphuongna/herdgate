@@ -176,15 +176,25 @@ echo "  curl -fsS -m 10 https://gate.phuongnb.io.vn/healthz; echo"
 Rồi bằng user thường (shell nào cũng được, không cần sudo):
 
 ```bash
-systemctl --user restart herdgate-tunnel.service cloudflared-bom.service   # đường công cộng ngắt ~5–10 s
-sleep 5; journalctl --user -u herdgate-tunnel.service -n 40 --no-pager | grep -iE 'protocol|buffer|version|Registered'
+systemctl --user restart herdgate-tunnel.service cloudflared-bom.service
+sleep 5
+journalctl --user -u herdgate-tunnel.service -n 40 --no-pager > /tmp/tunnel.log
+grep -iE 'protocol|buffer|version|Registered' /tmp/tunnel.log
 curl -fsS -m 10 https://gate.phuongnb.io.vn/healthz; echo
 ```
+
+Mỗi dòng đủ ngắn để dán vào một pane: một dòng dài hơn bề ngang pane bị ngắt khi dán (18:25, chủ dự án dán và grep
+mất pattern) — ghi lệnh dài vào một file, hoặc tách dòng.
 
 Kỳ vọng: `Initial protocol quic` và `Registered tunnel connection`; **không** còn "failed to sufficiently increase
 receive buffer size"; `cloudflared --version` ≥ 2026.12.1; healthz in `ok`. `cloudflared-bom.service` (tunnel thứ hai,
 `bom.phuongnb.io.vn`) chạy cùng binary cũ nên restart cả hai. Publisher máy nhà đi loopback nên không ảnh hưởng; laptop
 và điện thoại tự nối lại. Gói deb không có postinst hay service hệ thống — nâng cấp không tự restart gì.
+
+**Đã chạy 2026-12-22 18:24–18:25** (chủ dự án, lối `systemd-run --user --wait --pty sudo`): cloudflared
+2026.12.2; `rmem_max`/`wmem_max` = 7500000; hai tunnel lên lại với binary mới, `Initial protocol quic`, 4 kết nối
+đăng ký, **0** cảnh báo buffer; `gate.phuongnb.io.vn/healthz` → `ok`. Hai dòng `WRN … ping_group_range / ICMP proxy
+feature is disabled` là precheck mới của 2026.12.x cho một tính năng không dùng — vô hại.
 
 ## Chưa phủ (nợ owner)
 

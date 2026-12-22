@@ -255,9 +255,8 @@ lần deploy, 0 lần `1001`. Đề xuất: `ws.close(1001, "going away")` rồi
 > [`../2026-12-22-gate-security-review/`](../2026-12-22-gate-security-review/README.md), spec B2–B4 ở
 > [`../2026-12-22-gate-identity/`](../2026-12-22-gate-identity/README.md). 02, 03: phần agent đã làm trên máy
 > (unit gốc mang bản ghim, hai timer tắt, diễn tập restore từ bản mã hoá, runbook); còn của chủ dự án là chọn
-> đích backup và hai lệnh root. 11 đã quyết **retire**, chờ một câu xác nhận. Chi tiết từng ticket ở `tickets/`.
-
-Số trong ngoặc là ticket trong [`tickets/`](tickets/README.md).
+> đích backup. 03 đóng 18:25 khi chủ dự án chạy script root (cloudflared 2026.12.2, buffer 7,5 MB, 0 cảnh báo).
+> 11 đã quyết **retire**, chờ một câu xác nhận. Chi tiết từng ticket ở `tickets/`.Số trong ngoặc là ticket trong [`tickets/`](tickets/README.md).
 
 1. **G1** — key strike/tunnel theo device + IP, bỏ chặn được, báo khi block (code). Đã tái hiện, có script.
    → tickets 01 và 08.

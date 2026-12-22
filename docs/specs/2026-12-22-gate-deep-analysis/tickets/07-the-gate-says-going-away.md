@@ -22,11 +22,11 @@ ghi `disconnected; retrying in Nms` — không ghi code — và nhân đôi back
 
 ## Acceptance
 
-- [ ] test (gate): một socket agent và một tunnel `/v1/ssh/ws` đang mở → `await cloud.close()` → cả hai nhận close code
+- [x] test (gate): một socket agent và một tunnel `/v1/ssh/ws` đang mở → `await cloud.close()` → cả hai nhận close code
       `1001`, reason `going away`; `close()` trả trong ≤ 1,5 s kể cả khi client không trả lời close frame (socket giả)
-- [ ] test (publisher): nhận close `1001` → dòng log có `code=1001`, nối lại sau ~1 s, backoff không tăng; nhận `1006` →
+- [x] test (publisher): nhận close `1001` → dòng log có `code=1001`, nối lại sau ~1 s, backoff không tăng; nhận `1006` →
       backoff tăng như cũ
-- [ ] `npm run check` + root suite sạch
+- [x] `npm run check` + root suite sạch
 - [ ] sau lần deploy kế tiếp trên máy nhà: journal gate có `code=1001 reason="going away"` cho các publisher (chủ dự án
       dán một dòng vào Comments)
 
@@ -36,3 +36,7 @@ ghi `disconnected; retrying in Nms` — không ghi code — và nhân đôi back
   - `plugin/server/index.mjs`: `onclose` ghi `disconnected (code=… reason=…)`; code `1001` → `gate is restarting, retrying now` trong ~250 ms, **không** nhân đôi backoff; code khác giữ nguyên.
   - Test: `test/gateway-shutdown.test.ts` (2 case: 1001 + reason cho agent/device/tunnel, `close()` < 1,5 s; peer không trả close frame vẫn bị terminate < 1,6 s) — fail trên `gateway.ts` cũ. `test/publisher-restart-line.test.ts` (publisher child thật + cloud thật: dòng `code=1001 reason=going away`, `gate is restarting`, không có `retrying in Nms`) — fail khi lùi một trong hai nửa.
   - Sau deploy kế tiếp: cần chủ dự án dán một dòng journal có `code=1001` vào đây (máy này chưa deploy).
+- 2026-12-22 18:35 — three boxes above ticked on re-run (tree = main `68aa02ff`, 0.24.0):
+  `node --test test/gateway-shutdown.test.ts test/publisher-restart-line.test.ts` → 3/3 pass; `npm run check` exit 0;
+  the full suite on the merged main was 1193 / 1175 pass / 0 fail earlier today. The post-deploy box stays open until
+  the gate here runs 0.24.0.

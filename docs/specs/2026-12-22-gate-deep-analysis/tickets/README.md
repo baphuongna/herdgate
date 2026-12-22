@@ -6,7 +6,7 @@ Sinh từ [`../README.md`](../README.md) sau vòng đo thứ hai (E1–E5). Số
 |---|---|---|---|---|---|---|
 | [01](01-auth-failures-strike-the-device-not-the-address.md) | Sai auth tính cho device, không tính cho địa chỉ | G1 | Cao | done | 1 | — |
 | [02](02-the-gate-backup-leaves-the-machine.md) | Backup của gate rời khỏi máy này | G2 | Cao | ready-for-human | 1 | — |
-| [03](03-the-unit-the-ddns-and-the-host-match-what-runs.md) | Unit, DDNS và host khớp với cái đang chạy | G7 | Thấp | ready-for-human | 1 | — |
+| [03](03-the-unit-the-ddns-and-the-host-match-what-runs.md) | Unit, DDNS và host khớp với cái đang chạy | G7 | Thấp | done | 1 | — |
 | [04](04-account-token-compare-and-the-library-header-default.md) | Account token constant-time + header mặc định | G3, G11 | Thấp | done | 1 | — |
 | [05](05-sockets-before-hello-are-capped.md) | Socket chưa hello bị trần | G6 | Thấp | done | 2 | — |
 | [06](06-an-unknown-pairing-code-is-counted.md) | Tra một pairing code lạ bị đếm | G10 | Thấp | done | 2 | — |
@@ -18,11 +18,11 @@ Sinh từ [`../README.md`](../README.md) sau vòng đo thứ hai (E1–E5). Số
 
 ## Trạng thái 2026-12-22 chiều (cuối ngày)
 
-**Done:** 01, 04, 05, 06, 07, 08, 09, 10. **Còn của chủ dự án:** 02 (chọn nơi chứa backup + một lệnh bật push; phần
-diễn tập và runbook đã làm), 03 (hai lệnh root: sysctl + cloudflared; (a)(b)(c) đã làm trên máy), 11 (đã quyết
-**retire**, chờ một câu xác nhận — chuyển sang `../../2026-12-22-gate-identity/tickets/05-…`). Spec kế tiếp:
-[`2026-12-22-gate-identity`](../../2026-12-22-gate-identity/README.md); bản review 19/12:
-[`2026-12-22-gate-security-review`](../../2026-12-22-gate-security-review/README.md).
+**Done:** 01, 03–10. **Còn của chủ dự án:** 02 (chọn nơi chứa backup + một lệnh bật push; phần diễn tập và
+runbook đã làm), 11 (đã quyết **retire**, chờ một câu xác nhận — chuyển sang
+`../../2026-12-22-gate-identity/tickets/05-…`). Sau lần deploy 0.24.0 lên gate máy nhà: kiểm ba dòng journal cho
+03(b), 07, 10. Spec kế tiếp: [`2026-12-22-gate-identity`](../../2026-12-22-gate-identity/README.md); bản review
+19/12: [`2026-12-22-gate-security-review`](../../2026-12-22-gate-security-review/README.md).
 
 ## Quy ước
 
