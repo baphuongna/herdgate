@@ -25,9 +25,12 @@ test("a herdgate older than --owner is told to update, not shown its own refusal
   assert.equal(inPane.why, old.why);
 });
 
-test("any other refusal is said as the CLI said it", () => {
+test("any other refusal is said as the CLI said it, without the CLI naming itself first", () => {
   const r = read({ stdout: "", stderr: "herdgate agents: Unknown worker ID in this Herdr session\nmore\n", code: 1 });
-  assert.deepEqual(r, { ok: false, why: "herdgate agents: Unknown worker ID in this Herdr session" });
+  assert.deepEqual(r, { ok: false, why: "Unknown worker ID in this Herdr session" });
+  // Measured on a machine whose desktop `node` is 18: the guard's sentence, behind the wrapper.
+  const guard = read({ stdout: "", stderr: "herdgate: herdgate agents needs Node 22.20 or newer (this is v18.19.1); put a newer node first on PATH, or install one\n", code: 1 });
+  assert.equal(guard.why, "herdgate agents needs Node 22.20 or newer (this is v18.19.1); put a newer node first on PATH, or install one");
 });
 
 test("an empty answer says the exit code, or that nothing was said", () => {

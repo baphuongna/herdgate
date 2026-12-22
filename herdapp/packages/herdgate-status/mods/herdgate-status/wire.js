@@ -7,7 +7,9 @@
 export function read(result) {
   const text = (result?.stdout ?? "").trim();
   if (!text) {
-    const said = (result?.stderr ?? "").trim().split("\n").filter(Boolean)[0] ?? "";
+    // The CLI's own wrapper names itself first ("herdgate: …", "herdgate agents: …"); the panel
+    // already says whose answer it is, and the card has one short line for the reason.
+    const said = (result?.stderr ?? "").trim().split("\n").filter(Boolean)[0]?.replace(/^herdgate( agents)?: /, "") ?? "";
     // A herdgate older than `--owner` has two refusals, both measured on 0.23.2: outside a Herdr
     // pane it refuses every `agents` command ("Run this from inside the calling agent's Herdr
     // pane"), and inside one parseArgs rejects the flag ("Unknown option '--owner'"). Say what to
