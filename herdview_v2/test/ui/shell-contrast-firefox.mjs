@@ -3,7 +3,7 @@
 //   FIREFOX_BIN=/usr/bin/firefox node test/ui/shell-contrast-firefox.mjs
 import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
-import { firefox, PRESETS } from "./firefox.mjs";
+import { firefox, PRESETS, settle } from "./firefox.mjs";
 import { startApp } from "../helpers.ts";
 
 const app = await startApp({ fixture: "fake", seed: (hc) => { hc.rpcResult = { terminals: [{ address: "t1" }] }; } });
@@ -61,6 +61,7 @@ let failures = 0;
 const report = async (page, label, root) => {
   for (const mode of ["dark", "light"]) {
     await theme(page, mode); await delay(250);
+    await settle(page); // colors still moving read 4.18 on a "Machines" span (herdview-verify-flakes 01, 22/12)
     const result = await audit(page, root);
     console.log(`${label} ${mode}: ${result.checked} text nodes, lowest ink ratio ${result.min}, ${result.failures.length} failures`);
     if (result.failures.length) { failures += 1; console.log(`     ${result.failures.slice(0, 4).join(" | ")}`); }

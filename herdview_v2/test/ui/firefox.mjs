@@ -309,6 +309,20 @@ export const PANE_TOOLS = {
   header: '#hv-landscape-pane-actions button[data-testid="pane-tools"]',
 };
 
+/** Wait for the page's finite transitions and animations to end, then a moment more. A theme switch moves the
+ *  colors through a transition, and a fixed wait after it is not always enough on a loaded machine: an audit read
+ *  1.19 — ink still on its dark-theme color over the light backdrop (herdview-verify-flakes 01, 22/12). An
+ *  infinite animation (a blink) is not waited for; two frames are not asked for — a background tab never gets
+ *  them. Call it right before reading computed styles. */
+export async function settle(p) {
+  await p.eval(async () => {
+    void getComputedStyle(document.documentElement).color; // the transitions the last change made exist from here on
+    const finite = document.getAnimations().filter((a) => a.effect?.getComputedTiming().endTime !== Infinity);
+    await Promise.race([Promise.all(finite.map((a) => a.finished.catch(() => {}))), new Promise((r) => setTimeout(r, 3_000))]);
+    await new Promise((r) => setTimeout(r, 50));
+  });
+}
+
 /** Type text into whatever holds the focus, one key at a time (the palette's search, a rename field). */
 export async function typeText(p, text) {
   for (const ch of text) await p.key(ch === " " ? "\uE00D" : ch);

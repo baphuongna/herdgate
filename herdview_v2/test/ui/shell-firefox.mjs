@@ -8,7 +8,7 @@ import { appendFileSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { firefox, PRESETS } from "./firefox.mjs";
+import { firefox, PRESETS, settle } from "./firefox.mjs";
 import { bytesOf, startApp } from "../helpers.ts";
 import { createTranscript } from "../../adapter/transcript.ts";
 
@@ -250,8 +250,12 @@ async function fit(page, where) {
   assert.deepEqual(report.out, [], `${where}: controls outside viewport: ${report.out.join(", ")}`);
 }
 
-/** Alpha-composited WCAG AA contrast check on visible text nodes (reports counts and checks >= 11px & AA). */
-const auditContrast = (page, root) => page.eval((rootSel) => {
+/** Alpha-composited WCAG AA contrast check on visible text nodes (reports counts and checks >= 11px & AA), read
+ *  once the colors have stopped moving: `settle` first (herdview-verify-flakes 01 — the light audits were the ones
+ *  that went red under load). */
+const auditContrast = async (page, root) => {
+  await settle(page);
+  return page.eval((rootSel) => {
   const ch = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
   const parse = (css) => {
     const m = css.match(/[\d.]+/g);
@@ -294,7 +298,8 @@ const auditContrast = (page, root) => page.eval((rootSel) => {
     }
   }
   return { checked, minInk: Number(minInk.toFixed(2)), worst, sub11 };
-}, root);
+  }, root);
+};
 
 const browser = await firefox();
 let failures = 0;
@@ -1330,6 +1335,12 @@ try {
   });
 
   await step("phone (390x844): compact bottom row, ⌨ input toggle, no bottom tab bar, drawer badge, top ⋯ nav, Chat & contrast", async () => {
+    // Every open tab re-attaches on each `dropConnections()` below, and the tabs share one device, so an
+    // attach record cannot say which page made it: whichever reconnected last was the one measured at
+    // "attach cols fitted to 390px" — the desktop's 105 cols when it reconnected after the phone
+    // (herdview-verify-flakes ticket 01). The main tab is done by here — only its error log is read after,
+    // and the harness keeps that on this side — so close it: every attach from here on is the phone's.
+    await page.close();
     const opensBefore = attachOpens.length;
     const phone = await browser.page(`${origin}/`, { width: 390, height: 844 }, { dpr: PRESETS.phone.dpr, firstRun: true });
     await phone.until(() => !!document.querySelector('[data-testid="workbench-header"]'), "phone header", 20000);
