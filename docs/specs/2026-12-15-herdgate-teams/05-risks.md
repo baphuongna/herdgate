@@ -10,7 +10,7 @@ K = khả năng, Ả = ảnh hưởng; mỗi cột chấm C (cao), T (trung bìn
 |---|---|---|---|---|---|
 | R1 | **Mất code**: xoá worktree, `reset`/`checkout` đè lên, rebase của Lead | C | C | snapshot mỗi lượt và trước mọi thao tác huỷ (02 §7.2); `close` chỉ xoá khi đã có snapshot; reflog `team/*` không hết hạn; dọn rác không bao giờ xoá commit chưa có chỗ khác giữ (02 §8) | Th |
 | R2 | **Production đổi ngoài ý muốn** vì Lead merge vào `main` khi checkout chính đang chạy | T | C | `live_checkouts`; chỉ fast-forward khi thư mục sạch; báo "cần build/reload"; không bao giờ build hay đổi nhánh ở đó (02 §7.5) | T: Lead toàn quyền là quyết định của chủ dự án (T18) |
-| R3 | **Agent giả quyền chủ dự án** (`herdr agent prompt "/herd …"`, pane shell giả) | T | C | lệnh đặc quyền luôn cần xác nhận qua kênh ngoài agent (02 §3); Bus vô hiệu `/` đầu dòng; hash hành động được ghim | Th |
+| R3 | **Agent giả quyền chủ dự án** (`herdr agent prompt "/herd …"`, pane shell giả) | T | C | lệnh đặc quyền luôn cần xác nhận qua kênh ngoài agent (02 §3); Bus vô hiệu `/` đầu dòng; hash hành động được ghim; tiến trình tách khỏi cây agent bị coi là chủ — khe đã đo, chấp nhận có lý do (02 §3, review 22/12 ticket 04) | Th |
 | R4 | **Peer điều khiển Peer, hoặc chèn lệnh qua tin** | T | T | ma trận quyền; phong bì do code viết; câu trả lời chỉ do code tạo; snapshot trước và sau lượt trả lời (03 §3.3) | Th |
 | R5 | **Deadlock** hỏi qua lại | T | T | đồ thị chờ trong `BEGIN IMMEDIATE`; `ask` có giới hạn thời gian và không giữ lease | Th |
 | R6 | **Chatter và cháy token** | C | T | gom tin; ưu tiên; trần hop, tần suất, ping-pong; gom thức Supervisor; ngân sách ở bước 5 | T cho tới bước 5 |

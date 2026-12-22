@@ -1,6 +1,6 @@
 # 04 — Khe `setsid`: một tiến trình tách khỏi cây agent trông như chủ dự án
 
-**Status:** ready-for-human
+**Status:** done — quyết định 2026-12-22 tối: **chấp nhận khe**, lý do ở `02-design.md` §3 và `05-risks.md` R3 (Comments).
 **Wave:** —
 **Blocked by:** —
 **Blocks:** —
@@ -38,9 +38,11 @@ trên máy này agent chạy cùng uid với chủ dự án (`plugin/agents/READ
 ## Acceptance (đề xuất)
 
 - [x] Kết quả thí nghiệm `setsid` (hoặc test in-process) được ghi: `owner` / `unknown` / `refused`. → `owner`, xem Comments 22/12 chiều.
-- [ ] Một quyết định bằng văn bản: chặn (kèm cách, sau khi kiểm tác động lên `watcher` và worker detached),
+- [x] Một quyết định bằng văn bản: chặn (kèm cách, sau khi kiểm tác động lên `watcher` và worker detached),
       hoặc chấp nhận khe và ghi lý do vào `docs/specs/2026-12-15-herdgate-teams/02-design.md` §3 + `05-risks.md`.
-- [ ] Nếu chặn: test trong `test/agents-identity.test.ts` (file đã có test cho owner/unrecorded ở dòng 39-44).
+      → **chấp nhận khe** (22/12 tối); lý do ở `02-design.md` §3 (gạch "Giới hạn đã biết và chấp nhận") và `05-risks.md` R3.
+- [x] Nếu chặn: test trong `test/agents-identity.test.ts` (file đã có test cho owner/unrecorded ở dòng 39-44).
+      → không chặn, không viết test; cách chặn nếu một ngày bật lại `owner` ghi ở Comments 22/12 tối.
 
 ## Comments
 
@@ -53,3 +55,9 @@ trên máy này agent chạy cùng uid với chủ dự án (`plugin/agents/READ
   Một `node herdgate agents …` do `setsid -f` sinh ra, mồ côi về `systemd --user` (đo sống trên máy này: `$PPID` của process `setsid -f` là pid 1811, `comm` = `systemd`, **không** phải pid 1) → chain `700 < 2000 < 1` → **owner**. Không có subreaper (`800 < 1`) → **owner**.
   Hai biên đo được: (C) một *binary agent* tách khỏi cây (`pi`, ppid 1, không có record) → **unknown** (`unrecorded_agent`) — an toàn; (D) tiến trình mồ côi **khẳng định** `HERDGATE_MEMBER=m1` → **refused** (`unproven_claim`). Khe chỉ mở theo một chiều: để *thành chủ*, không thể *làm thành viên*.
   `AGENT_COMMANDS` không có `node`/`herdgate`, nên chính CLI tách khỏi cây là thứ đi tới init mà không gặp agent nào. Còn lại là quyết định (mục 2) — `ready-for-human`. Ghi chú cho người quyết: lựa chọn (a) trong mục 2 ("reparented *sau khi* đã đi qua một agent") không khớp cơ chế — cây bị cắt *ngay dưới* agent nên bước đi không bao giờ gặp agent; thứ phân biệt được là "cha là subreaper/init" (`ppid === 1`, hoặc `comm === "systemd"` không phải cha của herdr-core), và watcher detached (`watcher.mjs`, cùng ppid = subreaper) **không** đi qua `resolveCaller` — nó chỉ giữ lock — nên không bị ảnh hưởng nếu chọn chặn theo dấu hiệu đó (kiểm tra: `grep -n resolveCaller watcher.mjs` → 0).
+- 2026-12-22 tối — **quyết định (thay chủ dự án, theo lệnh "làm 3 phần còn lại luôn"; chủ dự án có thể đảo): chấp nhận khe.** Đối chiếu từng cách chặn, không cách nào đứng được:
+  - *Cây chủ dự án phải đi qua herdr-core hay một terminal đăng nhập*: đánh trúng chủ dự án chạy không tương tác — `ssh host herdgate …` (không tty), unit systemd chạy lệnh herdgate, script, và chính harness e2e Teams (`approve` từ kênh chủ dự án được chạy qua `setsid -f sh -c …`, cây không có herdr-core).
+  - *Ghi session id của agent rồi kiểm*: `setsid` tạo session mới nên chỉ bắt được `nohup … &`; phải đọc `/proc/<pid>/stat` của agent; vẫn không phải sandbox.
+  - *Còn `HERDR_PANE_ID` trong env của tiến trình tách mà pane đó có thành viên → là thành viên đó*: đứng được về hướng an toàn (chỉ hạ quyền, không nâng: xoá biến là về lại khe), đóng đường **vô tình** (`nohup … &`, `setsid -f` không xoá env) — nhưng pane của Pi cha (legacy lead) không được ghi id nên nửa hệ vẫn hở, và tiến trình hook (`index.mjs <sự kiện>`) do Herdr khởi chạy cũng mang `HERDR_PANE_ID` của pane agent (cây đi qua herdr-core) nên phải rà từng đường hook trước khi đổi luật. Chưa làm: dưới `auto` nó không đổi hành vi nào. Ghi thành việc phải làm **trước khi** bật lại `approvals: owner`.
+  - *Chấp nhận*: cùng uid thì agent đọc/ghi được chính registry (`member_processes`, `approvals`) — guard chỉ chống nhầm; khe chỉ có nghĩa dưới `owner`, mà máy này để `auto` (README §4.1, quyết định 22/12).
+  - Đã ghi vào thiết kế: `02-design.md` §3 (gạch "Giới hạn đã biết và chấp nhận") và `05-risks.md` R3.

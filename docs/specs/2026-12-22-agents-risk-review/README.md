@@ -64,7 +64,8 @@ kiểm: suite trọn bộ với biến đã set, và suite chạy trên một m�
 
 **F3 — Ticket teams lệch trạng thái [Đ].** `09-charter-close`, `10-gc-gone-members-branches`,
 `11-tests-leak-serve` vẫn `needs-triage`, dù `bc3f7935` / `349452ac` (agents-cleanup) đã làm charter-close
-và gc.
+và gc. *Cập nhật 22/12 tối:* `09-charter-close` đã `done` (agents-cleanup ticket 03); `11-tests-leak-serve` `done`
+— guard + teardown theo môi trường tiến trình, cuộc đua đặt tên (`test/serve-lineage.helper.ts`).
 
 **F4 — Một agent đã ghi CLI giả lên PATH của cả máy [Đ].** Pi phiên `01a29b8b…` (cwd checkout này, đang làm
 mod `herdgate-status`) lúc **11:46:28** chạy `cat > ~/.local/bin/herdgate <<'EOF' …` để demo mod với "một
@@ -300,5 +301,5 @@ Report và transcript giữ lại sau khi pane đóng, kể cả khi worker khô
 | `evidence/teams-probe.txt` (+ `teams-probe.source.txt`) | Probe Teams trên Herdr + Pi thật 22/12 tối: nửa đầu `config set → approve → charter → lead`; `approve` bị từ chối trong cây agent (đúng thiết kế); nửa sau: vòng đầy đủ, `merge-main` chờ chủ dự án (policy `notify`), lỗi runner đã sửa |
 | `tickets/02-e2e-teams.md` | `done` (22/12 tối) — e2e Teams (`handoff → CANDIDATE → gate → verdict accept → integrate → Lead CANDIDATE → accept → merge-main`) trên Herdr + Pi thật, 20 s; tích hợp 33/33. Tìm và sửa lỗi runner (tin nhắn sau cổng chờ sự kiện pane); `merge-main` không kiểm charter `accepted` — đúng thiết kế 02 §7.4/T18 (Comments) |
 | `tickets/03-tmp-leftovers.md` | `done` (22/12 chiều) — 5 test sót cleanup đã sửa; full suite 1194 test, `/tmp/hg-*` 331 → 331; 319 thư mục rác dọn tay |
-| `tickets/04-identity-detach.md` | `ready-for-human` (22/12 chiều) — khe `setsid` (M7) tái hiện in-process: CLI tách khỏi cây → `owner`; còn quyết chặn hay chấp nhận |
+| `tickets/04-identity-detach.md` | `done` (22/12 tối) — khe `setsid` (M7) tái hiện in-process: CLI tách khỏi cây → `owner`; quyết định: **chấp nhận có lý do** (02-design §3, 05-risks R3); nếu bật lại `owner` thì làm biến thể `HERDR_PANE_ID` trước |
 | `advisor-report.md` | Reply của Advisor `9f787507` (26.180 byte) đã đối chiếu tại nguồn: bảng claim → cha kiểm, 3 chỗ cần thêm bằng chứng, việc đáng làm |
