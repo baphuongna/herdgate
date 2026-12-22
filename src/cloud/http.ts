@@ -366,6 +366,21 @@ export function makeHttp(ctx: CloudContext): Http {
       { json(res, 200, { items, latest: items.length ? items[items.length - 1].seq : Number(after) || 0, capped: ctx.events.cap }); return true; }
     }
 
+    if (path === "/v1/admin/unblock") {
+      const account = ownerWrite(req, res);
+      if (!account) return true;
+      { void readJsonBody(req).then((body) => {
+        const key = typeof body?.key === "string" ? body.key.trim() : "";
+        if (!key || key.length > 128) return json(res, 400, { error: "a key is required" });
+        // Either leg, whichever holds it. The line says who asked, never a secret: a key is an address
+        // or `<deviceId>@<address>`, and a device id is not a credential.
+        const here = ctx.unblock(key);
+        const sshd = ctx.sshd?.unblock(key) ?? false;
+        if (here || sshd) ctx.log(`unblocked ${key} by ${account.name}`);
+        json(res, here || sshd ? 200 : 404, { ok: here || sshd, key });
+      }); return true; }
+    }
+
     if (path === "/v1/admin/push-test") {
       const account = ownerWrite(req, res);
       if (!account) return true

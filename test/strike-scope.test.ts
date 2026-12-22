@@ -125,6 +125,36 @@ async function openSession(port: number, ip: string, username: string, password:
   };
 }
 
+/** One SSH authentication over a fresh `/v1/ssh/ws` tunnel, the way the TCP edge does it. */
+const attempt = (port: number, ip: string, username: string, password: string): Promise<{ ok: boolean; why?: string }> =>
+  new Promise((resolve) => {
+    const conns = new Set<WebSocket | Socket>();
+    const shim: Server = createServer({ pauseOnConnect: true }, (sock) => {
+      const ws = new WebSocket(`ws://127.0.0.1:${port}/v1/ssh/ws`, { headers: { "X-Client-Ip": ip } });
+      conns.add(ws); conns.add(sock);
+      ws.on("open", () => sock.resume());
+      ws.on("error", () => sock.destroy());
+      ws.on("close", () => sock.destroy());
+      sock.on("error", () => ws.terminate());
+      sock.on("close", () => ws.terminate());
+      ws.on("message", (d, binary) => { if (binary) sock.write(Buffer.from(d as Buffer)); });
+      sock.on("data", (d) => { if (ws.readyState === WebSocket.OPEN) ws.send(d, { binary: true }); });
+    });
+    shim.listen(0, "127.0.0.1", () => {
+      const c = new Client();
+      const fin = (r: { ok: boolean; why?: string }) => {
+        try { c.end(); } catch { /* gone */ }
+        for (const x of conns) { try { (x as WebSocket).terminate?.(); (x as Socket).destroy?.(); } catch { /* gone */ } }
+        shim.close();
+        resolve(r);
+      };
+      const timer = setTimeout(() => fin({ ok: false, why: "timeout" }), 12_000);
+      c.on("ready", () => { clearTimeout(timer); fin({ ok: true }); });
+      c.on("error", (e) => { clearTimeout(timer); fin({ ok: false, why: e.message }); });
+      c.connect({ host: "127.0.0.1", port: (shim.address() as { port: number }).port, username, password, readyTimeout: 9_000, keepaliveInterval: 0 });
+    });
+  });
+
 test("five wrong passwords for one device leave its neighbours on the same address alone (sshd leg)", async () => {
   const rig = twoDevices();
   const cloud = await startCloud({
@@ -138,47 +168,17 @@ test("five wrong passwords for one device leave its neighbours on the same addre
   assert.ok(cloud.ssh, "the sshd leg is up");
   const SHARED = "203.0.113.30";
 
-  /** One SSH authentication over a fresh `/v1/ssh/ws` tunnel, the way the TCP edge does it. */
-  const attempt = (ip: string, username: string, password: string): Promise<{ ok: boolean; why?: string }> =>
-    new Promise((resolve) => {
-      const conns = new Set<WebSocket | Socket>();
-      const shim: Server = createServer({ pauseOnConnect: true }, (sock) => {
-        const ws = new WebSocket(`ws://127.0.0.1:${cloud.port}/v1/ssh/ws`, { headers: { "X-Client-Ip": ip } });
-        conns.add(ws); conns.add(sock);
-        ws.on("open", () => sock.resume());
-        ws.on("error", () => sock.destroy());
-        ws.on("close", () => sock.destroy());
-        sock.on("error", () => ws.terminate());
-        sock.on("close", () => ws.terminate());
-        ws.on("message", (d, binary) => { if (binary) sock.write(Buffer.from(d as Buffer)); });
-        sock.on("data", (d) => { if (ws.readyState === WebSocket.OPEN) ws.send(d, { binary: true }); });
-      });
-      shim.listen(0, "127.0.0.1", () => {
-        const c = new Client();
-        const fin = (r: { ok: boolean; why?: string }) => {
-          try { c.end(); } catch { /* gone */ }
-          for (const x of conns) { try { (x as WebSocket).terminate?.(); (x as Socket).destroy?.(); } catch { /* gone */ } }
-          shim.close();
-          resolve(r);
-        };
-        const timer = setTimeout(() => fin({ ok: false, why: "timeout" }), 12_000);
-        c.on("ready", () => { clearTimeout(timer); fin({ ok: true }); });
-        c.on("error", (e) => { clearTimeout(timer); fin({ ok: false, why: e.message }); });
-        c.connect({ host: "127.0.0.1", port: (shim.address() as { port: number }).port, username, password, readyTimeout: 9_000, keepaliveInterval: 0 });
-      });
-    });
-
   try {
-    assert.equal((await attempt(SHARED, rig.a.device.id, rig.a.secret)).ok, true, "sanity: the right password is accepted");
+    assert.equal((await attempt(cloud.port, SHARED, rig.a.device.id, rig.a.secret)).ok, true, "sanity: the right password is accepted");
     for (let i = 0; i < 5; i++) {
-      const r = await attempt(SHARED, rig.a.device.id, "wrong-" + i);
+      const r = await attempt(cloud.port, SHARED, rig.a.device.id, "wrong-" + i);
       assert.equal(r.ok, false, `attempt ${i + 1} must fail`);
     }
-    const victim = await attempt(SHARED, rig.a.device.id, rig.a.secret);
+    const victim = await attempt(cloud.port, SHARED, rig.a.device.id, rig.a.secret);
     assert.equal(victim.ok, false, "the device that earned the strikes is blocked even with the right password");
-    const neighbour = await attempt(SHARED, rig.b.device.id, rig.b.secret);
+    const neighbour = await attempt(cloud.port, SHARED, rig.b.device.id, rig.b.secret);
     assert.equal(neighbour.ok, true, `another device behind the same address must still get in (${neighbour.why ?? ""})`);
-    const elsewhere = await attempt("198.51.100.9", rig.a.device.id, rig.a.secret);
+    const elsewhere = await attempt(cloud.port, "198.51.100.9", rig.a.device.id, rig.a.secret);
     assert.equal(elsewhere.ok, true, "and the same device from another address is not blocked");
 
     // The other half of the ticket: a session that is already authenticated is not evicted by a
@@ -187,11 +187,63 @@ test("five wrong passwords for one device leave its neighbours on the same addre
     const session = await openSession(cloud.port, SHARED, rig.b.device.id, rig.b.secret);
     try {
       assert.notEqual(await session.exec(), -1, "the first exec is accepted");
-      for (let i = 0; i < 5; i++) await attempt(SHARED, rig.a.device.id, "wrong-again-" + i);
+      for (let i = 0; i < 5; i++) await attempt(cloud.port, SHARED, rig.a.device.id, "wrong-again-" + i);
       assert.notEqual(await session.exec(), -1, "a neighbour's five failures must not close an authenticated session");
     } finally {
       session.close();
     }
+  } finally {
+    await cloud.close();
+  }
+});
+
+test("the owner can see who is blocked, and lift it on either leg (G1)", async () => {
+  const rig = twoDevices();
+  // The sshd must be up: half of this test is about the sshd's own strike map.
+  const cloud = await startCloud({
+    accounts, statePath: join(rig.dir, "state.json"), ssh: { port: 0, bind: "127.0.0.1" },
+    trustedProxy: true, realIpHeader: "X-Client-Ip", log: () => {},
+  });
+  const base = `http://127.0.0.1:${cloud.port}`;
+  const owner = { authorization: `Bearer ${ACCOUNT}` };
+  const SHARED = "203.0.113.40";
+  try {
+    // Earn a block on the device leg, for one device.
+    for (let i = 0; i < 5; i++) await helloSecret(cloud.port, SHARED, rig.a.device.id, "wrong-" + i);
+    assert.equal(await helloSecret(cloud.port, SHARED, rig.a.device.id, rig.a.secret), "blocked");
+
+    // The owner sees it, with the device's scope and how long is left.
+    const overview = await (await fetch(`${base}/v1/admin/overview`, { headers: owner })).json() as { gate: { blocked: { key: string; leftMs: number }[] } };
+    const listed = overview.gate.blocked.find((b) => b.key === `${rig.a.device.id}@${SHARED}`);
+    assert.ok(listed, `the blocked scope is listed: ${JSON.stringify(overview.gate.blocked)}`);
+    assert.ok(listed.leftMs > 0 && listed.leftMs <= 60_000, "with the time it has left");
+
+    // The block is in the event tail too, so an owner watching the page sees it land.
+    const events = await (await fetch(`${base}/v1/admin/events`, { headers: owner })).json() as { items: { line: string }[] };
+    assert.ok(events.items.some((e) => /blocked d_\w+@203\.0\.113\.40/.test(e.line)), "the block is an event");
+
+    // A stranger cannot lift it; the owner can.
+    const refused = await fetch(`${base}/v1/admin/unblock`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ key: `${rig.a.device.id}@${SHARED}` }) });
+    assert.equal(refused.status, 401);
+    const lifted = await fetch(`${base}/v1/admin/unblock`, {
+      method: "POST", headers: { ...owner, "content-type": "application/json" }, body: JSON.stringify({ key: `${rig.a.device.id}@${SHARED}` }),
+    });
+    assert.equal(lifted.status, 200);
+    assert.equal(await helloSecret(cloud.port, SHARED, rig.a.device.id, rig.a.secret), "hello", "after the lift the device gets in with its own secret");
+    const unknown = await fetch(`${base}/v1/admin/unblock`, { method: "POST", headers: { ...owner, "content-type": "application/json" }, body: JSON.stringify({ key: "1.2.3.4" }) });
+    assert.equal(unknown.status, 404, "lifting a key that is not blocked says so");
+
+    // The sshd keeps its own map: five wrong passwords for a device that does not exist are blocked
+    // there, and the same route lists and lifts it.
+    const SSH_ONLY = "203.0.113.41";
+    for (let i = 0; i < 5; i++) await attempt(cloud.port, SSH_ONLY, "d_ffffffff", "wrong-" + i);
+    const probes = cloud.ssh?.blockedKeys() ?? [];
+    assert.ok(probes.some((b) => b.key === SSH_ONLY), `the sshd map holds the address: ${JSON.stringify(probes)}`);
+    const after = await (await fetch(`${base}/v1/admin/overview`, { headers: owner })).json() as { gate: { blocked: { key: string }[] } };
+    const sshBlock = after.gate.blocked.find((b) => b.key === SSH_ONLY);
+    assert.ok(sshBlock, `the sshd's own block is listed too: ${JSON.stringify(after.gate.blocked)}`);
+    const liftSsh = await fetch(`${base}/v1/admin/unblock`, { method: "POST", headers: { ...owner, "content-type": "application/json" }, body: JSON.stringify({ key: SSH_ONLY }) });
+    assert.equal(liftSsh.status, 200, "and it lifts through the same route");
   } finally {
     await cloud.close();
   }

@@ -179,6 +179,10 @@ export interface SshHandle {
   onHostFrame(deviceId: string, payload: Record<string, unknown>): boolean;
   /** The device an injected transport authenticated as (null before auth or for a stranger). */
   deviceOf(socket: Duplex): string | null;
+  /** The sshd's blocks right now (G1), for the owner's page. */
+  blockedKeys(): { key: string; until: number; leftMs: number }[];
+  /** Lift one of them. */
+  unblock(key: string): boolean;
 }
 
 interface ChannelStream {
@@ -221,6 +225,18 @@ export async function startSshd(deps: SshDeps): Promise<SshHandle | null> {
   const blocked = (ip: string): boolean => {
     const f = strikes.get(ip);
     return Boolean(f && f.until > Date.now());
+  };
+  /** The sshd's blocks, for the owner's page and for an unblock (G1). */
+  const blockedKeys = (): { key: string; until: number; leftMs: number }[] => {
+    const now = Date.now();
+    const out: { key: string; until: number; leftMs: number }[] = [];
+    for (const [key, f] of strikes) if (f.until > now) out.push({ key, until: f.until, leftMs: f.until - now });
+    return out.sort((a, b) => b.leftMs - a.leftMs);
+  };
+  const unblock = (key: string): boolean => {
+    const had = strikes.delete(key);
+    if (had) deps.log(`ssh: unblocked ${key}`);
+    return had;
   };
   // How long a block lasts; a test seam only (60 s in production, `sshd.ts` AUTH_BLOCK_MS).
   const blockMs = deps.config.authBlockMs ?? AUTH_BLOCK_MS;
@@ -527,6 +543,8 @@ export async function startSshd(deps: SshDeps): Promise<SshHandle | null> {
     bind,
     hostKeyFingerprint: hostKey.fingerprint,
     inject,
+    blockedKeys,
+    unblock,
     revoke(deviceId, fingerprint) {
       for (const peer of peers.values()) {
         if (peer.deviceId === deviceId && (fingerprint === undefined || peer.fingerprint === fingerprint)) {
