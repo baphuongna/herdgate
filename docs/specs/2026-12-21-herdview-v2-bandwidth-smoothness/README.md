@@ -86,8 +86,8 @@ branch; it does not push or merge. The lead checks each answer against the brief
 into `bandwidth-smoothness` one at a time, runs the gate there (cold typecheck, the unit suites, the browser gates),
 and merges that branch into `main` with `--no-ff` on the owner's word. The word came on 2026-12-22, before 0.23.2
 was tagged: the merge is `ed2d2bce`, its closing commit `5721c110`; the seven `bw-*` branches and the integration
-worktree are deleted, `bandwidth-smoothness` stays. Whatever is cut from `main` after this merge is a newer release
-than the 0.23.2 that was prepared at `f49e193a`.
+worktree are deleted; `bandwidth-smoothness` stayed until 0.23.2 was cut from `main` at `c32c6820`, and was deleted
+on the owner's word after the release (the last section).
 
 ## What the integration branch measures (2026-12-22) [Đ]
 
@@ -117,3 +117,32 @@ needs `dist/` from `build:view` (8/8 once it is there); `npm-pack-boot` failed o
 Not seen on this branch: the public site itself (Cloudflare in front of a compressed origin, and whether the edge
 negotiates `permessage-deflate`), the OS note's 5 s wait in a real notification, the Gate path with a real Gate, the
 Diagnostics line in the dialog, and the 55 browser suites not selected.
+
+## Shipped as 0.23.2 (2026-12-22) [Đ]
+
+0.23.2 was cut from `main` at `c32c6820` — this branch merged, the `bw-*` branches and the integration worktree gone —
+on the owner's words "chỉ lên 0.23.2 cho toàn bộ commit" and then "chạy cả 4"; the 0.23.2 prepared at `f49e193a`
+(15,756,416 B) was never tagged. Tag `v0.23.2`; package `@bom0792/herdgate@0.23.2` built from a clean export of that
+commit: 4,129 files, 15,664,160 B, shasum `596a9878…`, integrity `sha512-Khb3eIeK…`; npm's `latest` pointed at it
+within eleven minutes of the publish. The gate on that commit: root `npm run check` 0 errors; root suite 1,170 tests,
+1,150 pass, 19 skipped and one failure that is a 1 ms clock race inside `test/pi-receipt-watch.test.ts` (it sweeps
+at `createdAt + 2` and expects a 1 ms intent gone: 40 of 40 alone, 1 fail in 105 with four cores busy; fixed after
+the tag in `a60a1ffb`, 150 of 150 under the same load); `herdview_v2` typecheck 0; its suite 2,052 tests, 2,035 pass,
+0 fail, 17 skipped without a build. The release suites, recorded one at a time after a first run of the three
+together (load 5 to 6) failed — two release tests of the root suite, one i18n test, and the browser gates stopped
+after 30 s; none failed again alone: root 1,170 (1,151 pass, 0 fail), `herdview_v2` 2,052 (2,035 pass, 0 fail),
+browser gates 62 jobs (58 pass, 4 skipped, none timed out or refused).
+
+The tarball, unpacked and run the way the units run it (bridge on 17475, operator on 17476 with the tunnel's
+headers), answered 20 of 20 checks: a hashed script `public, max-age=31536000, immutable`, 3,643 B on the wire for
+13,802 B when `br` is asked for, `vary: accept-encoding`; a missing asset 404 (`private, no-store` behind the
+operator); `agents.list` with `known` the 45 B unchanged answer; `tui` `ping` and `hc` `server.status` answered.
+Deployed at 07:22 to 07:24 to the five units (`herdview-v2`, its operator, `herdgate-home-tui`,
+`herdgate-mobile-tui-control`, the gate): the loopback bridge serves shell `2b7d32f7d777` from the package's build,
+the operator's password page is 200 and a build asset before the sign-in is 401, the gate logs
+`gate started (v0.23.2)` (its runtime is byte for byte 0.23.0's except `herdgate-host.zip`), every device and agent
+came back, 0 error lines in the five journals. Record `rel_c32c682_0.23.2`: serving, checked.
+
+Still not seen: the public site itself. From this machine `herdview.phuongnb.io.vn` answers with Cloudflare Access's
+sign-in, a layer in front of the tunnel, so a reload through the real edge and whether Cloudflare negotiates
+`permessage-deflate` on `/ws` are left to the Diagnostics line in a signed-in browser.
