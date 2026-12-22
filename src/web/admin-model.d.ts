@@ -7,7 +7,7 @@ export interface SignKey { kid?: string; name?: string; at?: string; lastUsedAt?
 export interface Device { id?: string; name?: string; roomName?: string; scope?: string; legs?: string[]; signKeys?: SignKey[]; keyOnly?: boolean; lastUsedAt?: string; [key: string]: unknown }
 export interface Room { id?: string; name?: string; host?: { name?: string; version?: string } | null; connected?: boolean; devices?: { total?: number }; [key: string]: unknown }
 export interface Health { refused?: { total?: number; blocked?: number; hello?: number; timeout?: number; rate?: number } | null; blockedNow?: number; node?: string; [key: string]: unknown }
-export interface Gate { version?: string; uptimeSec?: number; startedAt?: string; ssh?: { enabled?: boolean; publicPort?: number | string } | null; push?: boolean; web?: boolean; health?: Health | null; [key: string]: unknown }
+export interface Gate { version?: string; uptimeSec?: number; startedAt?: string; blocked?: { key?: string; until?: number; leftMs?: number }[]; ssh?: { enabled?: boolean; publicPort?: number | string } | null; push?: boolean; web?: boolean; health?: Health | null; [key: string]: unknown }
 export interface AdminEvent { seq: number; [key: string]: unknown }
 /** A name as the owner may give one: trimmed, at most 64 characters, no control characters; null otherwise. */
 export declare function validateName(raw: unknown): string | null;
@@ -35,6 +35,7 @@ export interface Card { label: string; value: number; note: string }
 export declare function countCards(o: { counts?: Record<string, unknown> } | null | undefined): Card[];
 /** The gate's facts as label and value rows. */
 export declare function gateFacts(g: Gate | null | undefined): [string, string][];
+export declare function blockedText(key: unknown): { kind: string; what: string; device?: string };
 export declare function refusalText(h: Health | null | undefined): string;
 export declare function roomStateText(r: Room | null | undefined): string;
 export declare function scopeLabel(scope: unknown): string;
