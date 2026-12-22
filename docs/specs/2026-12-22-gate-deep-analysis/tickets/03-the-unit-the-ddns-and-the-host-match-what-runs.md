@@ -62,13 +62,14 @@ Việc của chủ dự án trên máy nhà; mục (d) cần root, mục (b) c�
     trước khi xoá). Lùi: `enable --now herdgate-ddns.timer` + thêm lại dòng env + `daemon-reload`.
   - **(c) xong.** `herdgate-tunnel-ab-expire.timer` `disable --now` (đã bấm 25/11 19:42; `OnCalendar` một lần trong quá
     khứ). QUIC là lựa chọn — ghi ở runbook Hằng số; `~/.cloudflared/herdgate.yml` không đụng (không có `protocol:`).
-  - **(d), (e) cần root — agent này không có `sudo` ("no new privileges").** Chủ dự án, một lần, một restart tunnel cho
-    cả hai:
-    `printf 'net.core.rmem_max=7500000\nnet.core.wmem_max=7500000\n' | sudo tee /etc/sysctl.d/90-cloudflared.conf && sudo sysctl --system`
-    → `sudo apt install cloudflared` (dpkg: 2026.11.2, candidate 2026.12.2; giữ `--no-autoupdate` trong unit) →
-    `systemctl --user restart herdgate-tunnel.service` →
-    `journalctl --user -u herdgate-tunnel.service -n 30 --no-pager | grep -E 'protocol=quic|buffer|version'`.
-    Kỳ vọng: `cloudflared --version` ≥ 2026.12.1; journal không còn "failed to sufficiently increase receive buffer
-    size"; `curl -fsS https://gate.phuongnb.io.vn/healthz` 200.
+  - **(d), (e) cần root.** Phát hiện 2026-12-22 tối: `sudo` **không chạy trong bất kỳ pane Herdr nào** — kể cả của chủ
+    dự án — vì mọi pane kế thừa `NoNewPrivileges=yes` của `herdgate-home-tui.service` (cờ di truyền, không gỡ ở con
+    cháu); chủ dự án dán lệnh và nhận đúng lỗi đó. User manager không bị cờ, nên lối ra là transient service:
+    `systemd-run --user --wait --pty sudo bash ~/.local/state/herdgate/cloudflared-root-steps.sh` (đo: `NoNewPrivs 0`
+    trong service đó; `sudo -n` đi tới bước hỏi mật khẩu) — hoặc một terminal ngoài Herdr với `sudo bash <cùng file>`.
+    Script (sysctl + `apt-get install --only-upgrade cloudflared`; idempotent; không restart gì) nằm ở
+    `docs/runbooks/gate-migration.md` §4; restart hai tunnel + kiểm là lệnh user thường, cũng ở §4. Kỳ vọng:
+    `cloudflared --version` ≥ 2026.12.1; journal không còn "failed to sufficiently increase receive buffer size";
+    `curl -fsS https://gate.phuongnb.io.vn/healthz` → `ok`.
   - Ghi chú: `herdgate-publisher.service` (trỏ checkout) đang `disabled`/`inactive` — di sản, không đụng.
   - (d), (e) xong thì đóng.

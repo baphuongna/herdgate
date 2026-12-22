@@ -126,6 +126,66 @@ từ 0.21.0 đều diễn tập tiếp trên bản sao state + khoá SSH host + 
 8. Gate nhà → cold standby: giữ code + snapshot cuối, stopped. Runbook flip-back: DNS về nhà +
    `systemctl --user start herdgate.service` (~5 phút).
 
+## 4. Lệnh cần root chạy từ đâu — cloudflared (ticket 03 d/e, 2026-12-22)
+
+**Mọi pane Herdr đều kế thừa `NoNewPrivileges=yes` của `herdgate-home-tui.service`** (Herdr server là con của
+publisher; cờ `no new privileges` di truyền và không gỡ được ở con cháu). Vì thế `sudo` trong pane **không bao giờ**
+chạy — với cả chủ dự án. User manager thì không bị (`systemctl show user@1000.service -p NoNewPrivileges` → `no`).
+Đo 2026-12-22: `systemd-run --user --wait --pipe grep NoNewPrivs /proc/self/status` → `0`, và `sudo -n true` ở đó
+đi tới bước hỏi mật khẩu. Hai lối:
+
+1. Terminal **ngoài Herdr** (desktop qua Chrome Remote Desktop, hoặc VT):
+   `sudo bash ~/.local/state/herdgate/cloudflared-root-steps.sh`
+2. Từ trong pane: một transient **service** (không phải `--scope`) do user manager khởi chạy nên không kế thừa cờ;
+   `--pty` để sudo hỏi mật khẩu đúng cách:
+   `systemd-run --user --wait --pty sudo bash ~/.local/state/herdgate/cloudflared-root-steps.sh`
+
+Nội dung file (mục này là bản gốc; file trên máy là bản chép) — idempotent, **không restart gì**:
+
+```bash
+#!/usr/bin/env bash
+# herdgate — ticket 03 (d)(e) of docs/specs/2026-12-22-gate-deep-analysis. Needs root; run once; idempotent.
+#   (d) QUIC receive/send buffers for cloudflared: /etc/sysctl.d/90-cloudflared.conf, applied now (no reboot)
+#   (e) cloudflared 2026.11.2 -> the current build in pkg.cloudflare.com (>= 2026.12.1), same install method (apt)
+# Restarts nothing: the two user units (herdgate-tunnel.service, cloudflared-bom.service) take the new binary and the
+# new buffers at their next restart — that step needs no root and is printed at the end.
+# Source of truth: docs/runbooks/gate-migration.md §4 (this file is the copy on the home machine).
+set -euo pipefail
+[ "$(id -u)" -eq 0 ] || { echo "run as root: sudo bash $0" >&2; exit 1; }
+
+echo "== (d) sysctl =="
+printf '%s\n' 'net.core.rmem_max=7500000' 'net.core.wmem_max=7500000' > /etc/sysctl.d/90-cloudflared.conf
+sysctl -q -w net.core.rmem_max=7500000 net.core.wmem_max=7500000
+sysctl net.core.rmem_max net.core.wmem_max
+
+echo "== (e) cloudflared =="
+echo "before: $(cloudflared --version 2>&1 | head -1)"
+apt-get update -qq
+DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --only-upgrade cloudflared
+after="$(cloudflared --version 2>&1 | head -1)"
+echo "after:  $after"
+grep -qE 'version (2026\.1[2-9]|202[7-9])' <<<"$after" || echo "WARNING: still older than 2026.12.1 — check: apt-cache policy cloudflared"
+
+echo
+echo "root part done. Now as your user (any shell, no sudo):"
+echo "  systemctl --user restart herdgate-tunnel.service cloudflared-bom.service"
+echo "  journalctl --user -u herdgate-tunnel.service -n 40 --no-pager | grep -iE 'protocol|buffer|version|Registered'"
+echo "  curl -fsS -m 10 https://gate.phuongnb.io.vn/healthz; echo"
+```
+
+Rồi bằng user thường (shell nào cũng được, không cần sudo):
+
+```bash
+systemctl --user restart herdgate-tunnel.service cloudflared-bom.service   # đường công cộng ngắt ~5–10 s
+sleep 5; journalctl --user -u herdgate-tunnel.service -n 40 --no-pager | grep -iE 'protocol|buffer|version|Registered'
+curl -fsS -m 10 https://gate.phuongnb.io.vn/healthz; echo
+```
+
+Kỳ vọng: `Initial protocol quic` và `Registered tunnel connection`; **không** còn "failed to sufficiently increase
+receive buffer size"; `cloudflared --version` ≥ 2026.12.1; healthz in `ok`. `cloudflared-bom.service` (tunnel thứ hai,
+`bom.phuongnb.io.vn`) chạy cùng binary cũ nên restart cả hai. Publisher máy nhà đi loopback nên không ảnh hưởng; laptop
+và điện thoại tự nối lại. Gói deb không có postinst hay service hệ thống — nâng cấp không tự restart gì.
+
 ## Chưa phủ (nợ owner)
 
 - Bản rời máy: chưa chọn đích, chưa push lần đầu, chưa diễn tập **qua ssh** (phần mã hoá/verify/giải mã/khởi động đã
