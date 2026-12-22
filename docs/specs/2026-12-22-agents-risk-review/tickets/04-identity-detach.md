@@ -1,6 +1,6 @@
 # 04 — Khe `setsid`: một tiến trình tách khỏi cây agent trông như chủ dự án
 
-**Status:** needs-info
+**Status:** ready-for-human
 **Wave:** —
 **Blocked by:** —
 **Blocks:** —
@@ -37,7 +37,7 @@ trên máy này agent chạy cùng uid với chủ dự án (`plugin/agents/READ
 
 ## Acceptance (đề xuất)
 
-- [ ] Kết quả thí nghiệm `setsid` (hoặc test in-process) được ghi: `owner` / `unknown` / `refused`.
+- [x] Kết quả thí nghiệm `setsid` (hoặc test in-process) được ghi: `owner` / `unknown` / `refused`. → `owner`, xem Comments 22/12 chiều.
 - [ ] Một quyết định bằng văn bản: chặn (kèm cách, sau khi kiểm tác động lên `watcher` và worker detached),
       hoặc chấp nhận khe và ghi lý do vào `docs/specs/2026-12-15-herdgate-teams/02-design.md` §3 + `05-risks.md`.
 - [ ] Nếu chặn: test trong `test/agents-identity.test.ts` (file đã có test cho owner/unrecorded ở dòng 39-44).
@@ -47,3 +47,9 @@ trên máy này agent chạy cùng uid với chủ dự án (`plugin/agents/READ
 - Không phải việc gấp: dưới `auto` nó không đổi hành vi nào; chỉ thành rủi ro thật khi `approvals` quay về `owner`.
 - Liên quan: `../advisor-report.md` M7 + §"Việc đáng làm" mục 2; R3 `05-risks.md`;
   `docs/specs/2026-12-15-herdgate-teams/02-design.md` §3.
+
+- 2026-12-22 chiều — thí nghiệm in-process chạy rồi (`resolveCaller` thuần, bảng `/proc` giả, không đụng registry):
+  chain của member `node(600) < pi(500)` → **member**; chain của chủ `node(1100) < bash(1000) < herdr-core(3000) < systemd --user(2000) < 1` → **owner**.
+  Một `node herdgate agents …` do `setsid -f` sinh ra, mồ côi về `systemd --user` (đo sống trên máy này: `$PPID` của process `setsid -f` là pid 1811, `comm` = `systemd`, **không** phải pid 1) → chain `700 < 2000 < 1` → **owner**. Không có subreaper (`800 < 1`) → **owner**.
+  Hai biên đo được: (C) một *binary agent* tách khỏi cây (`pi`, ppid 1, không có record) → **unknown** (`unrecorded_agent`) — an toàn; (D) tiến trình mồ côi **khẳng định** `HERDGATE_MEMBER=m1` → **refused** (`unproven_claim`). Khe chỉ mở theo một chiều: để *thành chủ*, không thể *làm thành viên*.
+  `AGENT_COMMANDS` không có `node`/`herdgate`, nên chính CLI tách khỏi cây là thứ đi tới init mà không gặp agent nào. Còn lại là quyết định (mục 2) — `ready-for-human`. Ghi chú cho người quyết: lựa chọn (a) trong mục 2 ("reparented *sau khi* đã đi qua một agent") không khớp cơ chế — cây bị cắt *ngay dưới* agent nên bước đi không bao giờ gặp agent; thứ phân biệt được là "cha là subreaper/init" (`ppid === 1`, hoặc `comm === "systemd"` không phải cha của herdr-core), và watcher detached (`watcher.mjs`, cùng ppid = subreaper) **không** đi qua `resolveCaller` — nó chỉ giữ lock — nên không bị ảnh hưởng nếu chọn chặn theo dấu hiệu đó (kiểm tra: `grep -n resolveCaller watcher.mjs` → 0).

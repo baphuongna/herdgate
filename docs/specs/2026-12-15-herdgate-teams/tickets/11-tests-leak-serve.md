@@ -25,3 +25,7 @@ leave theirs are not yet named.
 - [ ] After the whole root suite, `pgrep -f "server/index.mjs serve"` names only the service's own processes, and
   the two tests leave no `/tmp/hg-*` behind. For triage: whether the other 187 directories are worth a ticket of
   their own.
+
+## Comments
+
+- 2026-12-22 chiều — đo lại, và phần thư mục đã đóng ở `docs/specs/2026-12-22-agents-risk-review/tickets/03-tmp-leftovers.md` (done): năm test sót cleanup đã sửa (`quota`, `strike-scope`, `trusted-proxy-default`, `publisher-restart-line`, `ssh-bridge`); sau một lần chạy **toàn bộ** root suite (1194 test, 0 fail) `/tmp/hg-*` không tăng (331 → 331). Hai test này (`publisher-watchdog`, `self-path`) không để lại thư mục trong lần đó. Phần `serve` mồ côi **còn mở**: trong 2 lần chạy suite ngày 22/12 (32 test tích hợp buổi trưa, full suite buổi chiều) `pgrep -f "server/index.mjs serve"` chỉnamed process của service; chưa đủ 3 lần để đóng theo điều kiện của ticket 03, và guard/teardown theo Acceptance chưa viết. Trạng thái giữ `needs-triage` để người triage quyết: viết guard hay đóng sau lần chạy thứ ba.

@@ -12,7 +12,7 @@
  */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import WebSocket from "ws";
@@ -83,6 +83,7 @@ test("five wrong secrets for one device leave its neighbours on the same address
     assert.equal(shut, "HTTP 429", "an address that named no device is still blocked at the upgrade");
   } finally {
     await cloud.close();
+    rmSync(rig.dir, { recursive: true, force: true });
   }
 });
 
@@ -194,6 +195,7 @@ test("five wrong passwords for one device leave its neighbours on the same addre
     }
   } finally {
     await cloud.close();
+    rmSync(rig.dir, { recursive: true, force: true });
   }
 });
 
@@ -246,5 +248,6 @@ test("the owner can see who is blocked, and lift it on either leg (G1)", async (
     assert.equal(liftSsh.status, 200, "and it lifts through the same route");
   } finally {
     await cloud.close();
+    rmSync(rig.dir, { recursive: true, force: true });
   }
 });

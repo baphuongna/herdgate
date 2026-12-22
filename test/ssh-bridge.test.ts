@@ -9,7 +9,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { spawn, type ChildProcess } from "node:child_process";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "ssh2";
@@ -71,8 +71,9 @@ class Sock {
   }
 }
 
-test("ssh bridge: phone SSH-es the bridge, not the gate; auth and read-only live in the cloud", async () => {
+test("ssh bridge: phone SSH-es the bridge, not the gate; auth and read-only live in the cloud", async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "herdgate-sb-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
   const hcLog = join(dir, "hc-methods.log");
   process.env.FAKE_HC_LOG = hcLog;
 

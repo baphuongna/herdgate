@@ -298,6 +298,6 @@ Report và transcript giữ lại sau khi pane đóng, kể cả khi worker khô
 | `evidence/C-integration-tests.txt` | Lần chạy test tích hợp thật Herdr↔Pi ngày 22/12 chiều: lệnh, 32/32 pass, vì sao không tốn quota |
 | `tickets/01-advisor-risk-analysis.md` | Ticket `done`: worker tạo, reply nhận, phán quyết ghi, retire |
 | `tickets/02-e2e-teams.md` | `ready-for-agent` — thêm e2e Teams (M5) |
-| `tickets/03-tmp-leftovers.md` | `needs-info` — `/tmp/hg-*` sau suite, phân loại với ticket 11 |
-| `tickets/04-identity-detach.md` | `needs-info` — khe `setsid` (M7), cần quyết chặn hay chấp nhận |
+| `tickets/03-tmp-leftovers.md` | `done` (22/12 chiều) — 5 test sót cleanup đã sửa; full suite 1194 test, `/tmp/hg-*` 331 → 331; 319 thư mục rác dọn tay |
+| `tickets/04-identity-detach.md` | `ready-for-human` (22/12 chiều) — khe `setsid` (M7) tái hiện in-process: CLI tách khỏi cây → `owner`; còn quyết chặn hay chấp nhận |
 | `advisor-report.md` | Reply của Advisor `9f787507` (26.180 byte) đã đối chiếu tại nguồn: bảng claim → cha kiểm, 3 chỗ cần thêm bằng chứng, việc đáng làm |

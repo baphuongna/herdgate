@@ -70,7 +70,9 @@ const ZAI_BODY = { code: 200, data: { level: "pro", limits: [{ type: "TIME_LIMIT
 
 async function urls(t: TestContext, handlers: Record<string, Handler>): Promise<FakeProviders & { env: Record<string, string> }> {
   const p = await providers(t, handlers);
-  const env = { HERDGATE_QUOTA_URL_CLAUDE: p.url("/claude"), HERDGATE_QUOTA_URL_CODEX: p.url("/codex"), HERDGATE_QUOTA_URL_ZAI: p.url("/zai"), HERDGATE_STATE_DIR: path.join(fs.mkdtempSync(path.join(os.tmpdir(), "hg-quota-state ")), "state") };
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hg-quota-state "));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const env = { HERDGATE_QUOTA_URL_CLAUDE: p.url("/claude"), HERDGATE_QUOTA_URL_CODEX: p.url("/codex"), HERDGATE_QUOTA_URL_ZAI: p.url("/zai"), HERDGATE_STATE_DIR: path.join(dir, "state") };
   return { ...p, env };
 }
 

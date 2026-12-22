@@ -17,7 +17,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { spawn } from 'node:child_process';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -50,7 +50,7 @@ const boot = (env: Record<string, string>): Promise<string> =>
       out += String(chunk);
       if (out.includes('trusted proxy header')) setTimeout(finish, 150);
     });
-    child.on('exit', () => resolve(out));
+    child.on('exit', () => { rmSync(dir, { recursive: true, force: true }); resolve(out); });
     setTimeout(finish, 8_000);
   });
 

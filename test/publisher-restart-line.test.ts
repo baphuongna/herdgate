@@ -13,7 +13,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { startCloud } from '../src/cloud/gateway.ts';
 import { State } from '../src/cloud/stores.ts';
 
@@ -28,8 +28,9 @@ const waitFor = async (what: string, done: () => boolean, ms = 20_000): Promise<
   throw new Error(`timed out waiting for ${what}`);
 };
 
-test('a restart is written down as a restart, and the backoff is left alone', { timeout: 60_000 }, async () => {
+test('a restart is written down as a restart, and the backoff is left alone', { timeout: 60_000 }, async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'hg-restart-line-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
   const config = join(dir, 'publisher');
   mkdirSync(config);
   const accounts = [{ id: 'a1', name: 'test', token: 'restart-line-owner' }];
