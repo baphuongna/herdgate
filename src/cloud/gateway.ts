@@ -93,6 +93,10 @@ export interface CloudConfig {
   heartbeatMs?: number;
   /** How long a websocket may stay silent before its hello is due. Default HELLO_TIMEOUT_MS. */
   helloTimeoutMs?: number;
+  /** Sockets upgraded but not yet saying hello, per client and in total (G6). Defaults 32 and 512;
+   *  a socket waiting for its hello holds a slot for `helloTimeoutMs`. */
+  preHelloPerKey?: number;
+  preHelloTotal?: number;
   /** How long a sink may make no progress while the gate holds bytes for it before it is closed
    *  1013 `stalled`. Default STALL_MS (30 s); main.ts maps `HERDGATE_STALL_MS` onto it (gate-data-plane #04). */
   stallMs?: number;

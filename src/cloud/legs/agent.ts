@@ -48,6 +48,9 @@ export function makeAgentLeg(ctx: CloudContext): AgentLeg {
         ws.close(4001, "hello timeout");
       }
     }, ctx.tunables.helloTimeoutMs);
+    // The pre-hello slot (G6) is held until this socket is somebody: a slow hello is not the same
+    // as a silent one, but it must not hold a slot for its whole life either.
+    ws.once("close", () => ctx.helloDone(ws));
     ctx.keepAlive(ws);
     ws.on("message", (data, isBinary) => {
       // A closing socket still drains what the peer already sent; the rest of a burst that got

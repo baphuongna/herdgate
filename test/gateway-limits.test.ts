@@ -204,6 +204,70 @@ test("a pairing code that does not exist is counted, and a real one never is (G1
   }
 });
 
+test("silent sockets before their hello are capped, and a granted hello frees its slot (G6)", async () => {
+  // 2026-12-22: 200 sockets on /v1/device/ws from one address opened at once, none refused; the sshd
+  // has had this cap since it was written (sshd.ts inject), the websocket legs had nothing.
+  const cloud = await startCloud({ accounts, trustedProxy: true, realIpHeader: "X-Client-Ip", preHelloPerKey: 4, log: () => {} });
+  const base = `ws://127.0.0.1:${cloud.port}`;
+  const ip = { "X-Client-Ip": "203.0.113.70" };
+  try {
+    const held: WebSocket[] = [];
+    for (let i = 0; i < 4; i++) {
+      const one = await open(base, "/v1/device/ws", ip);
+      assert.equal(one.result, "open", `socket ${i + 1}`);
+      held.push(one.ws);
+    }
+    const fifth = await open(base, "/v1/device/ws", ip);
+    assert.match(fifth.result, /^HTTP 429$/, "the fifth silent socket from one address is refused");
+    fifth.ws.terminate();
+
+    // A different address is not affected...
+    const elsewhere = await open(base, "/v1/device/ws", { "X-Client-Ip": "203.0.113.71" });
+    assert.equal(elsewhere.result, "open");
+    elsewhere.ws.close();
+
+    // ...and saying hello gives the slot back.
+    held[0].send(JSON.stringify({ v: 1, t: "hello", accountToken: accounts[0].token }));
+    await new Promise((res) => held[0].once("message", res));
+    const again = await open(base, "/v1/device/ws", ip);
+    assert.equal(again.result, "open", "a real hello frees the slot it held");
+    for (const w of held) w.close();
+    again.ws.close();
+  } finally {
+    await cloud.close();
+  }
+});
+
+test("the pre-hello cap is also a total, and the default leaves a reconnect burst alone (G6)", async () => {
+  const tiny = await startCloud({ accounts, trustedProxy: true, realIpHeader: "X-Client-Ip", preHelloTotal: 3, log: () => {} });
+  const base = `ws://127.0.0.1:${tiny.port}`;
+  try {
+    for (let i = 0; i < 3; i++) {
+      const one = await open(base, "/v1/device/ws", { "X-Client-Ip": `203.0.113.8${i}` });
+      assert.equal(one.result, "open", `socket ${i + 1}`);
+    }
+    const over = await open(base, "/v1/device/ws", { "X-Client-Ip": "203.0.113.90" });
+    assert.match(over.result, /^HTTP 429$/, "the total cap holds across addresses");
+    over.ws.terminate();
+  } finally {
+    await tiny.close();
+  }
+
+  // The default must not refuse a gate restart's worth of publishers: 60 sockets from 60 addresses.
+  const wide = await startCloud({ accounts, trustedProxy: true, realIpHeader: "X-Client-Ip", log: () => {} });
+  try {
+    const many: WebSocket[] = [];
+    for (let i = 0; i < 60; i++) {
+      const one = await open(`ws://127.0.0.1:${wide.port}`, "/v1/device/ws", { "X-Client-Ip": `198.51.100.${i + 1}` });
+      assert.equal(one.result, "open", `default budget, socket ${i + 1}`);
+      many.push(one.ws);
+    }
+    for (const w of many) w.close();
+  } finally {
+    await wide.close();
+  }
+});
+
 test("pairing-code minting is bounded per client and in total", async () => {
   // Unit: the pending inventory refuses beyond its cap.
   let now = 1_000_000;
