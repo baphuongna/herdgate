@@ -10,6 +10,8 @@ app-mod/**/*.d.ts
 src/web/herdgate-host.zip
 app-mod/herdgate/gpui-kit.d.ts
 app-mod/herdgate/jsconfig.json
+herdapp/packages/*/mods/*/gpui-kit.d.ts
+herdapp/packages/*/mods/*/jsconfig.json
 
 # Stale release artifacts staged into src/web by older manual builds.
 src/web/herdgate-0.*.tgz
