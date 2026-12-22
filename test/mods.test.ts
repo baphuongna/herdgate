@@ -11,7 +11,7 @@ const run = util.promisify(launch);
 const BIN = new URL("../bin/herdgate.mjs", import.meta.url).pathname;
 const ROOT = BIN.replace(/\/bin\/herdgate\.mjs$/, "");
 const PKG_VERSION = JSON.parse(readFileSync(path.join(ROOT, "package.json"), "utf8")).version as string;
-/** The package version as it prints in the tables: every mod ships at it. A literal here broke at the 0.24.0 bump. */
+/** The package version as it prints in the tables: every mod ships at it. A literal here broke at a version bump (22/12). */
 const PV = PKG_VERSION.replace(/\./g, "\\.");
 
 // A herdr-app that answers the three calls the command makes: --version, status (no window) and

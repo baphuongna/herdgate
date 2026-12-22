@@ -52,4 +52,4 @@ Chưa chẩn đoán: lần đỏ `shell-contrast` lúc 19:13 — proof dọn scr
 
   `shell` và `shell-contrast` xanh **3 lần liên tiếp** khi chạy đủ sau (2) — điều kiện của ticket 01.
 - `ime`: một lần đỏ (21:43, proof dọn scratch) — chưa có report, chưa chẩn đoán. `verify-full` trên `main` vẫn
-  **chưa xanh chắc** khi `chat-sync` còn flake: bản phát hành kế tiếp (0.24.0) sẽ gặp lại nếu chưa sửa ticket 02.
+  **chưa xanh chắc** khi `chat-sync` còn flake: bản phát hành kế tiếp (0.23.4) sẽ gặp lại nếu chưa sửa ticket 02.

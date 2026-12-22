@@ -60,4 +60,4 @@
     `shell-contrast`. Đây cũng là cơ chế của lần `shell-contrast` đỏ 19:13 hôm trước.
   - Lần chạy đủ thứ năm (23:31–23:40) đỏ ở `chat-sync` — cổng khác, cơ chế khác: ticket 02.
   - Hệ quả cho phát hành: `herdview_v2/` của `v0.23.3` và `main` trùng byte, nhưng chứng từ của 0.23.3 chạy trên cây
-    của tag nên các sửa này **không** vào bản ghi 0.23.3 (xanh nhờ lần chạy thứ sáu); 0.24.0 sẽ có chúng.
+    của tag nên các sửa này **không** vào bản ghi 0.23.3 (xanh nhờ lần chạy thứ sáu); 0.23.4 sẽ có chúng.

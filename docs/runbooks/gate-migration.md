@@ -217,7 +217,7 @@ feature is disabled` là precheck mới của 2026.12.x cho một tính năng kh
 
 ## 5. Phát hành patch từ tag (tiền lệ 0.23.3, 2026-12-22)
 
-Dùng khi `main` đã đi tiếp (0.24.0, chưa phát hành) mà gate cần sửa gấp: cắt nhánh từ tag **đang ghim**, cherry-pick
+Dùng khi `main` đã đi tiếp (0.23.4, chưa phát hành) mà gate cần sửa gấp: cắt nhánh từ tag **đang ghim**, cherry-pick
 các commit sửa gate, **không merge ngược** vào `main` (`main` đã có sẵn các commit đó). Chủ dự án ra lệnh:
 "bump lên 0.23.3 thôi, publish rồi deploy lại".
 

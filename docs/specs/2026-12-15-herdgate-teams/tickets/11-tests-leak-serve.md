@@ -59,7 +59,7 @@ leave theirs are not yet named.
     `after` hook bị nuốt khi thân test cũng fail) → `assertServeLineageEnded(dir, failure)` gộp hai lỗi vào một
     thông điệp khi cả hai cùng hỏng; khi rò thì giữ nguyên thư mục (publisher.log là chứng cứ).
   - Lần chạy root suite 22:31 còn **2 test đỏ không liên quan** (`mods.test.ts`: hai bài ghim cứng `0\.23\.2` trong
-    bảng — vỡ từ lúc bump 0.24.0, nay dùng `PKG_VERSION`); đã sửa, lần chạy lại ở ngay dưới.
+    bảng — vỡ từ lúc bump 0.24.0 (số sau đó đổi thành 0.23.4), nay dùng `PKG_VERSION`); đã sửa, lần chạy lại ở ngay dưới.
   - **23:43–23:58, root suite lần hai trên `main`** (sau khi sửa `mods.test.ts`): **1206 test / 1187 pass / 0 fail /
     19 skipped**, 876 s. `pgrep -f "server/index.mjs serve"` chỉ còn pid 3411196 của `herdgate-home-tui.service`;
     `/tmp/hg-*` 64 → 64 (mục mới duy nhất là file log của chính lần chạy); không còn `watcher.mjs`/`runner.mjs` nào

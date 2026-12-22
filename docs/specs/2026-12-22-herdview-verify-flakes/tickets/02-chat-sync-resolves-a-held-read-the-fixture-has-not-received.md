@@ -36,7 +36,7 @@ biết khoảng đó dài bao nhiêu dưới tải.
 - [ ] `chat-sync` pass 3 lần liên tiếp khi chạy đủ (`node scripts/verify.mjs --out …`, không `--only`) trên máy
       đang có tải khác; report giữ lại.
 - [ ] `chat-sync-firefox.mjs` không còn giả định "giao diện `retrying` nghĩa là backend giả đã cầm read".
-- [ ] Một lần `verify-full` trên `main` xanh hoàn toàn (62 cổng) — điều kiện để bản 0.24.0 lấy chứng từ không
+- [ ] Một lần `verify-full` trên `main` xanh hoàn toàn (62 cổng) — điều kiện để bản 0.23.4 lấy chứng từ không
       phải chạy lại may rủi như 0.23.3 (`../README.md`).
 
 ## Comments
