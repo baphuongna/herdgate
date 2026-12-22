@@ -369,7 +369,7 @@ export function makeDeviceLeg(ctx: CloudContext): DeviceLeg {
         if (sock.pendingKey) {
           // Only the proof, once: anything else before it is checked is a bad hello.
           if (sock.proving || m.t !== "hello.prove") {
-            ctx.strike(sock.ip);
+            strikeDevice(sock, sock.pendingKey.device.id);
             ctx.refuse("device", sock.ip, "bad hello", "hello");
             return sock.ws.close(4001, "bad hello");
           }
