@@ -131,6 +131,8 @@ export interface SshConfig {
   keyPath?: string;
   /** Deadline from transport accept through successful SSH user authentication. */
   authTimeoutMs?: number;
+  /** How long a strike blocks a key, in ms. Default `AUTH_BLOCK_MS` (60 s); a test seam only. */
+  authBlockMs?: number;
   /** Test seam: the host key generator. Default: ssh2's ed25519 pair. */
   mintKey?: () => { private: string; public: string };
   /** How long a held channel — the device stopped reading, the host is holding — may make no progress
@@ -220,17 +222,22 @@ export async function startSshd(deps: SshDeps): Promise<SshHandle | null> {
     const f = strikes.get(ip);
     return Boolean(f && f.until > Date.now());
   };
-  const strike = (ip: string): void => {
-    pruneBudget(strikes, STRIKES_MAX, AUTH_BLOCK_MS);
-    const f = strikes.get(ip) ?? { n: 0, until: 0, at: Date.now() };
+  // How long a block lasts; a test seam only (60 s in production, `sshd.ts` AUTH_BLOCK_MS).
+  const blockMs = deps.config.authBlockMs ?? AUTH_BLOCK_MS;
+  // A failure that named a device is that device's, not the address's (G1): after 2026-12-22 a wrong
+  // password for one device no longer takes SSH away from every other device behind the same NAT.
+  const blockerOf = (deviceId: string | null, ip: string): string => (deviceId ? `${deviceId}@${ip}` : ip);
+  const strike = (key: string): void => {
+    pruneBudget(strikes, STRIKES_MAX, Math.max(blockMs, AUTH_BLOCK_MS));
+    const f = strikes.get(key) ?? { n: 0, until: 0, at: Date.now() };
     f.n += 1;
     f.at = Date.now();
     if (f.n >= AUTH_STRIKES) {
-      f.until = Date.now() + AUTH_BLOCK_MS;
+      f.until = Date.now() + blockMs;
       f.n = 0;
-      deps.log(`ssh: ${ip} blocked for ${AUTH_BLOCK_MS / 1000}s after repeated failures`);
+      deps.log(`ssh: ${key} blocked for ${Math.round(blockMs / 1000)}s after repeated failures`);
     }
-    strikes.set(ip, f);
+    strikes.set(key, f);
   };
 
   type Transport = Duplex & { remoteAddress?: string };
@@ -285,7 +292,10 @@ export async function startSshd(deps: SshDeps): Promise<SshHandle | null> {
       if (cs !== "none" || sc !== "none") deps.log(`ssh: compression from ${ip}: device→gate ${cs}, gate→device ${sc}`);
     });
     client.on("authentication", (ctx) => {
-      if (blocked(ip)) return ctx.reject();
+      // The device this attempt names, if it names one: `d_x` in the username. Read before the block
+      // check, because the check now has two keys to consult.
+      const namedId = /^d_[A-Za-z0-9]+$/.test(ctx.username.trim()) ? ctx.username.trim() : null;
+      if (blocked(ip) || (namedId && blocked(blockerOf(namedId, ip)))) return ctx.reject();
       // The initial `none` request discovers supported methods. An empty list
       // can make clients stop before offering a key. Keep the list independent
       // of whether this username is registered.
@@ -303,7 +313,7 @@ export async function startSshd(deps: SshDeps): Promise<SshHandle | null> {
         const keyObj = sshPubKeyToKeyObject(key.algo, key.data);
         if (!keyObj || !cryptoVerify(pk.hashAlgo ?? undefined, pk.blob ?? Buffer.alloc(0), keyObj, pk.signature)) {
           if (process.env.HERDGATE_SSH_AUTH_DEBUG === "1") deps.log(`ssh-auth-debug: reject verify keyObj=${Boolean(keyObj)} hashAlgo=${pk.hashAlgo} sigLen=${pk.signature?.length} blobLen=${pk.blob?.length}`);
-          strike(ip);
+          strike(blockerOf(rec.id, ip));
           deps.log(`ssh: bad key signature for ${rec.id} from ${ip}`);
           return reject();
         }
@@ -320,7 +330,7 @@ export async function startSshd(deps: SshDeps): Promise<SshHandle | null> {
       }
       const ok = rec ? deps.state.deviceByCredentials(id, ctx.password ?? "") : null;
       if (!ok) {
-        strike(ip);
+        strike(blockerOf(rec ? rec.id : null, ip));
         deps.log(`ssh: auth failed for "${id.slice(0, 12)}" from ${ip}`);
         return reject();
       }
@@ -357,7 +367,10 @@ export async function startSshd(deps: SshDeps): Promise<SshHandle | null> {
         session.on("exec", (acceptExec, rejectExec, info) => {
           const dvc = peer.deviceId ? deps.state.deviceById(peer.deviceId) : null;
           if (peer.socket.destroyed || !dvc || (peer.fingerprint && !dvc.sshKeys?.some(k => sshKeyFingerprint(k.b64) === peer.fingerprint))) return rejectExec();
-          if (blocked(ip)) return rejectExec();
+          // Only this session's own scope may end it (G1). An address block is somebody else's failures
+          // on a shared address — the neighbour's bad password must not close this terminal. The device
+          // that earned the strikes is already out: it could not have authenticated at all.
+          if (peer.deviceId && blocked(blockerOf(peer.deviceId, ip))) return rejectExec();
 
           // No device-socket gate here: a phone on the SSH leg has no WebSocket open.
           // Reachability is the host agent's, and it fails honestly below (exit 111).

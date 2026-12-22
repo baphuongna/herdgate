@@ -47,7 +47,7 @@ export function makeDeviceLeg(ctx: CloudContext): DeviceLeg {
       // The hello clock or a close got there first, or the socket moved on.
       if (sock.done || sock.conn || sock.ws.readyState !== WebSocket.OPEN || sock.pendingKey !== p) return;
       if (!ok) {
-        ctx.strike(sock.ip);
+        strikeDevice(sock, p.device.id);
         ctx.refuse("device", sock.ip, quoted ? "bad proof" : "unknown challenge", "hello");
         return sock.ws.close(4001, quoted ? "bad proof" : "unknown challenge");
       }
@@ -74,6 +74,7 @@ export function makeDeviceLeg(ctx: CloudContext): DeviceLeg {
       // The hello clock or a close got there first, or the socket moved on.
       if (sock.done || sock.conn || sock.ws.readyState !== WebSocket.OPEN || sock.pendingPropose !== pend) return;
       if (!ok) {
+        // A browser that has never paired names no device: the address is all there is to strike.
         ctx.strike(sock.ip);
         ctx.refuse("device", sock.ip, quoted ? "bad proof" : "unknown challenge", "hello");
         return sock.ws.close(4001, quoted ? "bad proof" : "unknown challenge");
@@ -95,6 +96,10 @@ export function makeDeviceLeg(ctx: CloudContext): DeviceLeg {
       p.idle.unref?.();
     })();
   };
+
+  /** Strike the device the hello named, not the address it came from (G1): a wrong secret is that
+   *  device's mistake, and the address may be a carrier NAT shared with every other device on it. */
+  const strikeDevice = (sock: DeviceSocket, deviceId: string): void => ctx.strike(ctx.deviceScope(deviceId, sock.ip));
 
   /** The tail every device hello ends in, kept whole for the third identity (G2): the connection
    *  record, the roster, resume, the stream's head, the advertised ssh address, presence. */
@@ -383,9 +388,14 @@ export function makeDeviceLeg(ctx: CloudContext): DeviceLeg {
           const device = ctx.state.deviceById(m.device as string);
           const key = device ? ctx.state.deviceSignKey(device.id, m.kid as string) : null;
           if (!device || !key) {
-            ctx.strike(sock.ip);
+            if (device) strikeDevice(sock, device.id);
+            else ctx.strike(sock.ip);
             ctx.refuse("device", sock.ip, "unknown device key", "hello");
             return sock.ws.close(4001, "unknown device key");
+          }
+          if (ctx.blocked(ctx.deviceScope(device.id, sock.ip))) {
+            ctx.refuse("device", sock.ip, "blocked", "blocked");
+            return sock.ws.close(4001, "blocked");
           }
           const c = ctx.challenges.issue(device.id, key.kid, "ws", sock.ip);
           if (!c) {
@@ -434,10 +444,16 @@ export function makeDeviceLeg(ctx: CloudContext): DeviceLeg {
         let account: Account | null = null;
         let device: DeviceRecord | null = null;
         let viaDeviceSecret = false;
+        // A device that is blocked cannot get in even with the right secret (G1): the block belongs to
+        // that device now, so this is a rate limit on one credential and not a door closed on an address.
+        if (wantsDevice && ctx.blocked(ctx.deviceScope(m.device as string, sock.ip))) {
+          ctx.refuse("device", sock.ip, "blocked", "blocked");
+          return sock.ws.close(4001, "blocked");
+        }
         if (wantsDevice) {
           device = ctx.state.deviceByCredentials(m.device as string, m.deviceSecret as string);
           if (!device) {
-            ctx.strike(sock.ip);
+            strikeDevice(sock, m.device as string);
             ctx.refuse("device", sock.ip, "unknown device credentials", "hello");
             return sock.ws.close(4001, "unknown device credentials");
           }

@@ -11,6 +11,15 @@ import { randomId, pruneBudget } from "./util.ts";
 export interface Limits {
   clientKeyOf: (req: IncomingMessage) => string;
   strike: (key: string) => void;
+  /** The strike key for a failure that named a device: `<deviceId>@<key>` (G1, 2026-12-22).
+   *
+   *  A device secret is a 256-bit random token, so a strike never stopped a guess — what it did was
+   *  let one client's stale credential, or one attacker behind the same carrier NAT, take the door
+   *  away from every other device that shares the address. Measured on the throwaway gate: five wrong
+   *  passwords for one device, then the right password for that same device from the same address,
+   *  refused (evidence/gate-experiments-output.txt E1). The address still gets its strike when nobody
+   *  is named — an unknown account token or a malformed hello has no device to blame. */
+  deviceScope: (deviceId: string, key: string) => string;
   blocked: (key: string) => boolean;
   keyPathsOn: () => boolean;
   pruneMints: () => void;
@@ -49,6 +58,7 @@ export function makeLimits(ctx: CloudContext): Limits {
     }
     ctx.fails.set(key, f);
   };
+  const deviceScope = (deviceId: string, key: string): string => `${deviceId}@${key}`;
   const blocked = (key: string): boolean => {
     const f = ctx.fails.get(key);
     return !!f && f.until > Date.now();
@@ -75,5 +85,5 @@ export function makeLimits(ctx: CloudContext): Limits {
     ctx.unknownCodes.set(key, u);
     return true;
   };
-  return { clientKeyOf, strike, blocked, keyPathsOn, pruneMints, unknownCode };
+  return { clientKeyOf, strike, deviceScope, blocked, keyPathsOn, pruneMints, unknownCode };
 }
