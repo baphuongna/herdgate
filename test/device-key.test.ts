@@ -439,11 +439,15 @@ test("device-key §3b: refused hellos — unknown kid, another key's proof, an u
     assert.deepEqual(await s6.sock.closedWith(), { code: 4001, reason: "bad hello" });
     const refused = r.logs.filter((l) => l.startsWith(`refused device ${ip}`)).map((l) => l.split(" ").slice(3).join(" "));
     assert.deepEqual(refused, ["unknown device key", "bad proof", "unknown challenge", "unknown challenge", "bad hello"], "each refusal said once, in its own words, with the client key");
-    assert.ok(r.logs.includes(`blocked ${ip} for 60s after 5 failed hellos`), "the fifth strike blocks");
+    // Each of these named a device, so since G1 (2026-12-22) the block belongs to `device@address` and
+    // not to the address: the device is out, its neighbours behind the same carrier NAT are not. The
+    // address-wide block is the one a hello that names nobody earns (strike-scope.test.ts).
+    assert.ok(r.logs.some((l) => l.includes(`blocked ${born.id}@${ip} for 60s after 5 failed hellos`)), `the fifth strike blocks the device: ${JSON.stringify(r.logs.filter((l) => l.startsWith("blocked ")))}`);
 
-    // 6. The blocked client: refused at the upgrade, like any other flood...
+    // 6. The blocked device: out even with the right shape now, while the address itself still upgrades.
     const seventh = new Sock(r.wsUrl, { "X-Client-Ip": ip });
-    await assert.rejects(seventh.send({ t: "hello", device: born.id, kid: key.kid }), /HTTP 429/);
+    await seventh.send({ t: "hello", device: born.id, kid: key.kid });
+    assert.equal((await seventh.closedWith()).reason, "blocked", "the device that earned the strikes is refused");
     // ...and another address is untouched.
     const fine = await byKey(r, born.id, key, { ip: "203.0.113.41" });
     assert.equal(fine.hello.t, "hello");
