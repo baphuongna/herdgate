@@ -20,8 +20,9 @@ Sinh từ [`../README.md`](../README.md) sau vòng đo thứ hai (E1–E5). Số
 
 **Done:** 01, 03–10. **Còn của chủ dự án:** 02 (chọn nơi chứa backup + một lệnh bật push; phần diễn tập và
 runbook đã làm), 11 (đã quyết **retire**, chờ một câu xác nhận — chuyển sang
-`../../2026-12-22-gate-identity/tickets/05-…`). Sau lần deploy 0.24.0 lên gate máy nhà: kiểm ba dòng journal cho
-03(b), 07, 10. Spec kế tiếp: [`2026-12-22-gate-identity`](../../2026-12-22-gate-identity/README.md); bản review
+`../../2026-12-22-gate-identity/tickets/05-…`). **19:04 22/12 gate máy nhà chạy 0.23.3** (bản patch = `v0.23.2` + 10
+commit của spec này, cắt từ tag vì `main` đã ở 0.24.0 chưa phát hành — `docs/runbooks/gate-migration.md` §5);
+ba dòng journal cho 03(b), 07, 10 đã kiểm, các ô đã tick. Spec kế tiếp: [`2026-12-22-gate-identity`](../../2026-12-22-gate-identity/README.md); bản review
 19/12: [`2026-12-22-gate-security-review`](../../2026-12-22-gate-security-review/README.md).
 
 ## Quy ước

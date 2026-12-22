@@ -45,7 +45,8 @@ trong cùng process của script (port 0, state trong RAM, không chạm file ha
 
 Production [Đ]: `127.0.0.1:8833` (HTTP/WS) và `127.0.0.1:2299` (sshd) sau cloudflared
 (`gate.phuongnb.io.vn`); `HERDGATE_TRUSTED_PROXY=1`, `SSH_TUNNELS_PER_IP=24` (drop-in `20-ip-sharing.conf`);
-unit chạy pinned `herdgate-cloud-0.23.2`, 65 MB RSS, `NRestarts=0`. Không có TCP edge trên máy này; không có
+unit chạy pinned `herdgate-cloud-0.23.2`, 65 MB RSS, `NRestarts=0` (từ 19:04 cùng ngày: `herdgate-cloud-0.23.3` = `v0.23.2` +
+10 commit của spec này, xem `tickets/README.md`). Không có TCP edge trên máy này; không có
 bridge nào kết nối trong 7 ngày.
 
 ## 2. Những gì đứng vững (đã đọc tại chỗ)

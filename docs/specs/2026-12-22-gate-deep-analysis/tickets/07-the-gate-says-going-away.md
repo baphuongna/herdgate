@@ -27,7 +27,7 @@ ghi `disconnected; retrying in Nms` — không ghi code — và nhân đôi back
 - [x] test (publisher): nhận close `1001` → dòng log có `code=1001`, nối lại sau ~1 s, backoff không tăng; nhận `1006` →
       backoff tăng như cũ
 - [x] `npm run check` + root suite sạch
-- [ ] sau lần deploy kế tiếp trên máy nhà: journal gate có `code=1001 reason="going away"` cho các publisher (chủ dự án
+- [x] sau lần deploy kế tiếp trên máy nhà: journal gate có `code=1001 reason="going away"` cho các publisher (chủ dự án
       dán một dòng vào Comments)
 
 ## Comments
@@ -40,3 +40,11 @@ ghi `disconnected; retrying in Nms` — không ghi code — và nhân đôi back
   `node --test test/gateway-shutdown.test.ts test/publisher-restart-line.test.ts` → 3/3 pass; `npm run check` exit 0;
   the full suite on the merged main was 1193 / 1175 pass / 0 fail earlier today. The post-deploy box stays open until
   the gate here runs 0.24.0.
+- 2026-12-22 19:04 — **đã kiểm trên máy nhà**, gate chuyển sang **0.23.3** (bản patch = `v0.23.2` + 10 commit của spec
+  này, gồm `c8e5fa29`; cắt từ tag vì `main` đã ở 0.24.0 chưa phát hành — `docs/runbooks/gate-migration.md` §5).
+  Lần restart gate thứ hai sau chuyển ghim (19:04:24), journal `herdgate.service`:
+  `agent r_8bf9e457 disconnected code=1001 reason="going away" after=32s` và cùng dòng cho `r_bd42913c`;
+  journal `herdgate-home-tui.service` (publisher 0.23.3): `disconnected (code=1001 reason=going away); gate is
+  restarting, retrying now` → `ws error; retrying in 1476ms` (lần thử ngay tới khi gate chưa lên xong — lần retry
+  thường 1,5 s sau thành công) → `connected to https://gate.phuongnb.io.vn via loopback 127.0.0.1:8833 (room
+  r_8bf9e457, 7 device(s), …)`. Gate lên lại ~500 ms, 6 agent quay lại trong 6 s, 0 dòng lỗi. Ô cuối tick.

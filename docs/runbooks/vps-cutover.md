@@ -6,7 +6,7 @@
 > *Back up, upgrade or migrate*), `docs/runbooks/gate-migration.md` (gate tại máy nhà).
 >
 > **22/12/2026:** mọi `0.13.3` dưới đây là ví dụ của bản viết ngày 24/11 — thay bằng bản đang chạy (mục *Hằng số*
-> của `gate-migration.md`; hôm nay `0.23.2`). Điều kiện "Gate nhà đã đẩy off-site về chính VPS này" vẫn là điều kiện
+> của `gate-migration.md`; hôm nay `0.23.3`). Điều kiện "Gate nhà đã đẩy off-site về chính VPS này" vẫn là điều kiện
 > 0: chưa có `backup-remote.json` thì chưa cutover.
 
 ## 0. Điều kiện trước (thiếu một là dừng)

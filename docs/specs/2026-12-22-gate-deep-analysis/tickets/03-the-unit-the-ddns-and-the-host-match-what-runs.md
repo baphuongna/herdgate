@@ -37,7 +37,7 @@ Việc của chủ dự án trên máy nhà; mục (d) cần root, mục (b) c�
 - [x] `systemctl --user show herdgate.service -p ExecStart` in đúng path pinned; tạm ẩn `pin.conf` + `daemon-reload` →
       ExecStart **vẫn** là bản pinned (thử xong đặt lại)
 - [x] hai publisher máy nhà như trên
-- [ ] (b) đã quyết và ghi vào Comments; nếu tắt: server `hello` gửi device không còn mang `sshHost`; `herdgate-ddns` không
+- [x] (b) đã quyết và ghi vào Comments; nếu tắt: server `hello` gửi device không còn mang `sshHost`; `herdgate-ddns` không
       còn trong `systemctl --user list-timers`
 - [x] `systemctl --user list-timers` không còn `herdgate-tunnel-ab-expire`
 - [x] `sysctl net.core.rmem_max` = 7500000; lần khởi động tunnel kế tiếp không còn cảnh báo buffer
@@ -87,3 +87,8 @@ Việc của chủ dự án trên máy nhà; mục (d) cần root, mục (b) c�
     lần `HERDGATE_SSH_HOST`), tiến trình đang chạy (từ 07:24) vẫn còn — hello hết `sshHost` sau lần deploy 0.24.0; kiểm
     như ticket 07/10. Ô (b) để trống tới lúc đó. Xoá bản ghi AAAA `ssh.phuongnb.io.vn`: tuỳ chọn.
   - Bài học trình bày: một dòng lệnh dài (> cột pane) bị ngắt khi dán — lệnh cho pane phải ngắn, hoặc nằm trong một file.
+- 2026-12-22 19:03–19:04 — **(b) có hiệu lực**: gate khởi động lại trên **0.23.3** (chuyển ghim theo đúng quy tắc (a):
+  unit gốc **và** `pin.conf` của cả ba service trỏ `herdgate-cloud-0.23.3` / `v0.23.3`; giấu `pin.conf` + `daemon-reload`
+  → ExecStart vẫn 0.23.3, 3/3). Env của tiến trình gate (`/proc/<MainPID>/environ`) có **0** dòng `HERDGATE_SSH_HOST`
+  → `hello` không còn trường `ssh.host` (`src/cloud/legs/device.ts:179` đọc đúng env đó); `herdgate-ddns.timer`
+  không có trong `list-timers`. Ô (b) tick. Cách cắt và chuyển bản: `docs/runbooks/gate-migration.md` §5.
