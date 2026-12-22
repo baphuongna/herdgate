@@ -15,13 +15,15 @@ USAGE_PANEL = (
 COPIES = {
     **{file: {"agent-usage", "herdgate-settings"} for file in USAGE_PANEL},
     "alias.js": {"herdgate-settings", "hide-names", "tabs-names", "pane-names", "toast-names", "spaces-sidebar", "mark-agents-unread", "agent-usage", "back-and-forward", "side-names", "machine-stats", "go-to"},
-    "fieldkeys.js": {"file-editor", "project-search", "go-to-file", "go-to", "database-explorer"},
+    "fieldkeys.js": {"file-editor", "project-search", "go-to-file", "go-to", "database-explorer", "herdgate-status"},
     "attention.js": {"mark-agents-unread", "go-to"},
     "remote.js": {"file-editor", "project-search"},
     "external-apps.js": {"file-explorer", "project-search", "spaces-sidebar"},
     "app-config.js": {"file-explorer", "project-search", "spaces-sidebar", "herdgate-settings"},
     "git-guard.js": {"git-panel", "git-diff"},
+    # herdgate-status ships the same file as `gate.js`: a mod imports only from its own folder.
     "sh.js": {"agent-usage", "file-editor", "file-explorer", "git-diff", "git-panel", "go-to-file", "mark-agents-unread", "project-search", "spaces-sidebar", "machine-stats", "pane-menu"},
+    "gate.js": {"herdgate-status"},
     "stats-row.js": {"machine-stats", "spaces-sidebar"},
     # The icons stats-row.js draws: svg() reads a mod's pictures from its own folder.
     **{f"stat-{name}.svg": {"machine-stats", "spaces-sidebar"} for name in ("cpu", "gpu", "ram", "disk", "power", "temp")},
@@ -30,6 +32,9 @@ COPIES = {
     # spaces sidebar under each space while the layout's Agents option is "spaces".
     **{name: {"mark-agents-unread", "spaces-sidebar"} for name in ("agent-row.js", "agent-menu.js", "agent-pins.js", "unread.js", "read.svg", "unread.svg", "tasks.js", "task-data.js", "task-processes.mjs")},
 }
+
+# Files carried under another name in one mod: {shipped name: the name it is a copy of}.
+OTHER_NAMES = {"gate.js": "sh.js"}
 
 
 def check():
@@ -42,6 +47,16 @@ def check():
         for path in files[1:]:
             if path.read_bytes() != files[0].read_bytes():
                 errors.append(f"{path.relative_to(PACKAGES)} differs from {files[0].relative_to(PACKAGES)}")
+    # A copy shipped under another name: herdgate-status carries sh.js as gate.js (a mod imports
+    # only from its own folder), and the bytes must still be the ones sh.js has everywhere.
+    for other, source in OTHER_NAMES.items():
+        reference = sorted(PACKAGES.glob(f"*/mods/*/{source}"))[:1]
+        if not reference:
+            errors.append(f"No {source} to compare {other} with")
+            continue
+        for path in sorted(PACKAGES.glob(f"*/mods/*/{other}")):
+            if path.read_bytes() != reference[0].read_bytes():
+                errors.append(f"{path.relative_to(PACKAGES)} differs from {reference[0].relative_to(PACKAGES)}")
     return errors
 
 

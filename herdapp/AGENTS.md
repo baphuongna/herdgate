@@ -1,6 +1,6 @@
 # Herdgate Mods — notes for agents
 
-This tree holds Herdgate Mods: a layout and 17 mod packages for the Herdr app. The mod sources live
+This tree holds Herdgate Mods: a layout and 18 mod packages for the Herdr app. The mod sources live
 under `packages/<feature>/mods/<name>/` and the layout in `layouts/herdgate-mods.json`. Herdgate's
 CLI copies them into the Herdr home (`~/.config/herdr-app`, or `HERDR_APP_HOME`) with
 `herdgate mods`.
@@ -40,6 +40,7 @@ was and was not tried by hand.
 | `herdgate-settings` | The preferences dialog for features, External Apps, Quick Actions, Agent Usage and tab labels | `docs/agents/herdgate-settings.md` |
 | `quick-actions` | A picker for saved project commands from the Quick Actions gallery mod | `docs/agents/quick-actions.md` |
 | `agent-usage` | The dialog, settings and sidebar widget for AI agent limits and usage. Not a clone | `docs/agents/usage.md` |
+| `herdgate-status` | The workers `herdgate agents` started on this machine, in a status-row block, a card under the sidebar's top and a dialog. Not a clone | `docs/agents/herdgate-status.md` |
 | `tabs-names`, `pane-names`, `hide-names`, `side-names`, `toast-names` | Clones of Herdr's `sheet-tabs`, `sheet-pane`, `workspace-status`, `sheet-side` and `toast` (from version 0.1.21), for hide names | `docs/agents/hide-names.md` |
 
 - **Hide names** is a mode of the whole window, not one mod: `spaces-sidebar`, `mark-agents-unread`,
@@ -50,11 +51,12 @@ was and was not tried by hand.
   (in `hide-names`, `tabs-names`, `pane-names`, `side-names`, `toast-names`, `spaces-sidebar`,
   `mark-agents-unread`, `agent-usage`, `herdgate-settings`, `back-and-forward`, `go-to` and
   `machine-stats`), `attention.js` (in `go-to` and `mark-agents-unread`), `fieldkeys.js` (in
-  `file-editor`, `project-search`, `go-to`, `go-to-file` and `database-explorer`), `remote.js` (in
-  `file-editor` and `project-search`), `external-apps.js` (in `file-explorer`, `project-search` and
-  `spaces-sidebar`), `app-config.js` (in those three mods and `herdgate-settings`), `agent-row.js`,
-  `agent-menu.js`, `agent-pins.js`, `unread.js`, `read.svg` and `unread.svg` (an agent's row, its
-  menu, the unread marks and the instant pins, in `mark-agents-unread` and `spaces-sidebar`),
+  `file-editor`, `project-search`, `go-to`, `go-to-file`, `database-explorer` and
+  `herdgate-status`), `remote.js` (in `file-editor` and `project-search`), `external-apps.js` (in
+  `file-explorer`, `project-search` and `spaces-sidebar`), `app-config.js` (in those three mods and
+  `herdgate-settings`), `agent-row.js`, `agent-menu.js`, `agent-pins.js`, `unread.js`, `read.svg`
+  and `unread.svg` (an agent's row, its menu, the unread marks and the instant pins, in
+  `mark-agents-unread` and `spaces-sidebar`),
   `shortcut.js` (Herdr's `formatShortcut`, in `spaces-sidebar`, `mark-agents-unread`, `file-editor`,
   `file-explorer` and `pane-menu`), `git-guard.js` (in `git-panel` and `git-diff`), `stats-row.js`
   and its `stat-*.svg` icons (the machine stats row, in `machine-stats` and `spaces-sidebar`) and
@@ -173,10 +175,11 @@ defaults and the status row's handling of missing packages.
   `keys.json` section called `mod:<x> > Input` did that, because Herdr pasted the name into a
   key-context expression. Since 0.1.17 (`src/keys.rs`, `tab()`) a section's name is one literal mod
   name: such a section is still valid and listed by `keys()`, binds nothing, and writes no
-  `keys.error`. So `go-to`, `go-to-file`, `project-search`, `file-editor` and `database-explorer`
-  install that section's keys themselves with `cx.bind_keys`, under the context `mod == <x> > Input`
-  and with the same actions (`fieldkeys.js`). Herdr runs every script action at the window root
-  (`run_action`), as it runs one from `keys.json`, so the command reaches `nextCommand()` unchanged.
+  `keys.error`. So `go-to`, `go-to-file`, `project-search`, `file-editor`, `database-explorer` and
+  `herdgate-status` install that section's keys themselves with `cx.bind_keys`, under the context
+  `mod == <x> > Input` and with the same actions (`fieldkeys.js`). Herdr runs every script action at
+  the window root (`run_action`), as it runs one from `keys.json`, so the command reaches
+  `nextCommand()` unchanged.
   Herdr drops all bindings whenever `keys.json` changes and puts back only its own: the mods bind
   again when `keys()` changes, from `render()` through a task (binding is refused in `render()`).
 - What people read: `README.md` is the tour and `docs/<feature>.md` is each feature's whole

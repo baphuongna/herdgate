@@ -23,7 +23,8 @@
     "alt-shift-6": "agent.select:6",
     "alt-shift-7": "agent.select:7",
     "alt-shift-8": "agent.select:8",
-    "alt-shift-9": "agent.select:9"
+    "alt-shift-9": "agent.select:9",
+    "alt-shift-g": "mod.open:herdgate-status"
   },
   "mod:file-editor": {
     "ctrl-s": "file-editor.save",
@@ -86,5 +87,9 @@
   },
   "mod:database-explorer > Input": {
     "ctrl-enter": "database-explorer.run"
+  },
+  "mod:herdgate-status > Input": {
+    "up": "herdgate-status.up",
+    "down": "herdgate-status.down"
   }
 }

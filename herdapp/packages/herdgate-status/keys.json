@@ -1,0 +1,9 @@
+{
+  "global": {
+    "cmd-shift-g": "mod.open:herdgate-status"
+  },
+  "mod:herdgate-status > Input": {
+    "up": "herdgate-status.up",
+    "down": "herdgate-status.down"
+  }
+}

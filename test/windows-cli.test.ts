@@ -343,6 +343,7 @@ test("a staged release carries the bundled Herdr mods, so `herdgate mods` works 
       "herdapp/packages/go-to/keys.json", "herdapp/packages/git-panel/mods/git-panel/main.js",
       "herdapp/packages/agent-usage/mods/agent-usage/collect.mjs", "herdapp/packages/database-explorer/helper/main.go",
       "herdapp/packages/database-explorer/helper/go.sum", "herdapp/docs/usage.md", "herdapp/docs/agents/usage.md",
+      "herdapp/docs/herdgate-status.md", "herdapp/packages/herdgate-status/mods/herdgate-status/main.js",
     ]) assert.ok(existsSync(join(release, rel)), rel);
     // The same set the npm package ships: no tests, editor stubs, images or screenshots.
     for (const rel of [
@@ -353,7 +354,7 @@ test("a staged release carries the bundled Herdr mods, so `herdgate mods` works 
     // And the command finds them from inside the release.
     const env = { ...process.env, HERDR_APP_HOME: join(tmp, "app-home"), HERDGATE_NO_SKILLS: "1" };
     const doc = JSON.parse(execFileSync(process.execPath, [join(release, "bin", "herdgate.mjs"), "mods", "list", "--json"], { env, encoding: "utf8" })) as { mods: { id: string }[] };
-    assert.equal(doc.mods.length, 22);
+    assert.equal(doc.mods.length, 23);
   } finally {
     rmSync(tmp, { force: true, recursive: true });
   }

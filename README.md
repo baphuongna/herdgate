@@ -192,7 +192,7 @@ skips it). Herdr reloads mods as files change, so the mods show up at once: noth
 choose. Installing, updating or applying the layout also tidies old names from earlier releases
 (the old `powertools-settings` mod, `herdr-powertools` layout, saved choices, shared keys and keys
 backup) once their replacement is installed; mods Herdr installed itself are never touched. A mod
-that cannot load on the installed Herdr is installed all the same and reported: 14 of the 22 need
+that cannot load on the installed Herdr is installed all the same and reported: 14 of the 23 need
 Herdr 0.1.21.
 
 In a terminal, `herdgate mods` opens the live list: `↑ ↓` move, `space` marks install/update/remove

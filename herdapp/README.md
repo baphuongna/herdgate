@@ -1,6 +1,6 @@
 # Herdgate Mods
 
-The Herdr app mods bundled with herdgate under `herdapp/`: a layout and 17 mod packages (22 mods)
+The Herdr app mods bundled with herdgate under `herdapp/`: a layout and 18 mod packages (23 mods)
 for the Herdr app. Herdgate owns this fork (Apache-2.0; see [LICENSE](LICENSE) and [NOTICE](NOTICE)
 for the upstream and Herdr attribution).
 
@@ -35,8 +35,9 @@ list` shows whether it is installed, whether a new version is available and both
 differ.
 
 The `herdgate-mods` layout puts the mods together in one window: a sidebar with Spaces, Agents,
-Usage and Machine Stats; Files, Search, Git and Databases on the tab bar; a status row with Back and
-Forward and Quick Actions; the editor and diff panes beside the terminals.
+Usage, Machine Stats and the Herdgate workers; Files, Search, Git and Databases on the tab bar; a
+status row with Back, Forward, Quick Actions and the workers that need you; the editor and diff
+panes beside the terminals.
 
 ## What's here
 
@@ -59,6 +60,7 @@ Forward and Quick Actions; the editor and diff panes beside the terminals.
 | [File Explorer](docs/file-actions.md) | The Files panel with icons, change marks, drag and drop and search shortcuts | `file-explorer` |
 | [Hide Names](docs/hide-names.md) | Made-up names around the content, for a screenshot or a screen share | `hide-names`, `tabs-names`, `pane-names`, `side-names`, `toast-names` |
 | [Equalize panes](docs/pane-menu.md) | Evenly share a tab’s space among its panes from the terminal right-click menu | `pane-menu` |
+| [Herdgate Status](docs/herdgate-status.md) | The workers `herdgate agents` started: a count in the status bar, a card under the sidebar, a dialog with reports | `herdgate-status` |
 
 Every feature page lives in `docs/`. Notes for people changing the mods live in `docs/agents/`,
 indexed by [AGENTS.md](AGENTS.md).

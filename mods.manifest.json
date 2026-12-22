@@ -207,6 +207,18 @@
       "mods": [
         "herdgate-settings"
       ]
+    },
+    {
+      "name": "herdgate-status",
+      "summary": "Herdgate's workers, in the status bar, the sidebar and a dialog",
+      "needs": [
+        "herdgate (the CLI, on this machine)"
+      ],
+      "herdr": "0.1.16",
+      "docs": "docs/herdgate-status.md",
+      "mods": [
+        "herdgate-status"
+      ]
     }
   ]
 }

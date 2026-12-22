@@ -160,5 +160,9 @@
   },
   "mod:database-explorer > Input": {
     "cmd-enter": "database-explorer.run"
+  },
+  "mod:herdgate-status > Input": {
+    "up": "herdgate-status.up",
+    "down": "herdgate-status.down"
   }
 }

@@ -187,7 +187,7 @@ test("install copies the shipped files, merges keys, checks the result and bring
   // git-panel is a layout mod, so the layout and every mod it names came too.
   const withLayout = await cli(h, "install", "git-panel", "--no-check");
   assert.equal(withLayout.code, 0, withLayout.out + withLayout.err);
-  assert.match(withLayout.out, /Installing into .* — 13 packages \(layout adds 12:/);
+  assert.match(withLayout.out, /Installing into .* — 14 packages \(layout adds 13:/);
   assert.match(withLayout.out, /layout herdgate-mods → .*herdgate-mods\.json \(installed\); set as current in shared\.json/);
   const ctx = discover();
   for (const id of layoutMods(ctx.layoutFile)) assert.ok(existsSync(path.join(h.dir, "mods", id, "mod.json")), `${id} installed`);
@@ -214,7 +214,7 @@ test("install with no name installs every package, shows the layout live and nev
   const h = liveHome(t);
   const r = await cli(h, "install");
   assert.equal(r.code, 0, r.out + r.err);
-  assert.match(r.out, /Installing into .* — 17 packages/);
+  assert.match(r.out, /Installing into .* — 18 packages/);
   assert.match(r.out, /layout herdgate-mods → .*; shown in Herdr now/);
   assert.doesNotMatch(r.out, /restart/i);
   assert.match(readFileSync(h.log!, "utf8"), /do layout\.switch \{"name":"herdgate-mods"\}/, "the running app switches to the layout at once");
