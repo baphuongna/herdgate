@@ -1,0 +1,106 @@
+# Measurements — agents-risk-review
+# Taken 2026-12-22 11:25–11:56 +07 on bom-Inspiron-7559, node v22.23.5, HEAD f33736a3 (= origin/main = v0.23.2), working tree dirty in herdapp/** + mods.manifest.json (another agent's WIP).
+
+## npm run check  (root tsc)
+exit 0, 0 errors, real 0m8.603s
+
+## npm test  (root suite, working tree)  — log: /tmp/herdgate-test.log
+# tests 1173
+# pass 1152
+# fail 3
+# cancelled 0
+# skipped 18
+# duration_ms 738626.97335
+# failing (all three: count assertions broken by the uncommitted herdgate-status mod package; see README F4):
+not ok 711 - install copies the shipped files, merges keys, checks the result and brings the layout
+not ok 712 - install with no name installs every package, shows the layout live and never asks to restart
+not ok 1161 - a staged release carries the bundled Herdr mods, so `herdgate mods` works from it
+
+## npm --prefix herdview_v2 run typecheck
+exit 0, 0 errors, real 0m7.271s (codegen-tavrix: 269 items, 490 files)
+
+## npm --prefix herdview_v2 test  — log: /tmp/herdview-test.log
+# tests 2052
+# pass 2050
+# fail 0
+# cancelled 0
+# skipped 2
+# duration_ms 61892.238291
+
+## The two failing files on a clean export of HEAD (git archive HEAD -> /tmp/hg-head, node_modules symlinked; removed after)  — log: /tmp/hg-head-2files.log
+node --test test/mods.test.ts test/windows-cli.test.ts
+# tests 24
+# pass 24
+# fail 0
+# skipped 0
+
+## Skipped in the root suite (18) — what each needs
+Herdr routes results across Spaces, retires handled workers, and keeps progress when Pi dies  # SKIP requires TEST_HERDR_BIN, TEST_PI_BIN and tmux on Linux
+a worker that hit a provider error continues on the same Pi conversation with the next model, and the answer returns to the parent  # SKIP requires TEST_HERDR_BIN and TEST_PI_BIN on Linux
+real Herdr: the server of an isolated env lives inside its directory, live-pane variables or not  # SKIP
+real Herdr: save machine and use existing pane over SSH/WS (native Linux publisher)  # SKIP
+real Herdr: save machine and use existing pane over SSH/WS (Windows bootstrap simulated)  # SKIP
+real Herdr: Core send, native ANSI input and resize reach an existing TUI pane  # SKIP
+pipeline e2e: worktree+bootstrap → agent → test fails → same-agent retry → reviewer PASS → report → guarded clean  # SKIP requires TEST_HERDR_BIN and TEST_PI_BIN on Linux
+Pi receipt from an existing Herdr pane survives a Gate client reconnect without resubmission  # SKIP requires TEST_HERDR_BIN and TEST_PI_BIN on Linux
+a second worker refuses to start while a live pid owns the queue  # SKIP requires TEST_PI_BIN
+real-provider mode is flag-guarded: mutually exclusive with the fixture and fails closed without auth  # SKIP requires TEST_PI_BIN on Linux
+the worker drains a seeded queue once and journals metadata-only receipts  # SKIP requires TEST_PI_BIN on Linux
+a worker killed mid-run fails closed on restart and resumes the next job  # SKIP requires TEST_PI_BIN on Linux
+a hung job is bounded by --job-timeout: failed/job_timeout, queue moves on, user abort stays canceled  # SKIP requires TEST_PI_BIN on Linux
+rpc mode: ping/stats/drain over JSONL, junk tolerated, oversize frame kills, EOF exits cleanly  # SKIP requires TEST_PI_BIN on Linux
+rpc mode: abort cancels a held run into a receipt; an oversize frame exits fail-closed  # SKIP requires TEST_PI_BIN on Linux
+rpc mode: steer injects input into the held turn and the receipt still settles  # SKIP requires TEST_PI_BIN on Linux
+workspace routing: allowlist names route jobs per-scope, unknown names fail closed  # SKIP requires TEST_PI_BIN on Linux
+the PWA in Firefox: a refused token signs out; the roster names the publisher; an offer is denied and approved; a revoked token signs out  # SKIP FIREFOX_BIN names a Firefox to drive (as herdview_v2/test/ui's suites are run)
+
+## Binaries on this machine (so the 17 Herdr/Pi skips are runnable, not run: they spawn real Pi)
+herdr       /home/bom/.local/bin/herdr
+herdr-core  /home/bom/.local/bin/herdr-core
+hc          /home/bom/.local/bin/hc
+pi          /home/bom/.pi/agent/bin/pi
+tmux        /usr/bin/tmux
+firefox     /usr/bin/firefox
+
+## Deployed units (systemctl --user show -p ExecStart)
+herdgate.service         node /home/bom/apps/herdgate-gate/herdgate-cloud-0.23.2/runtime/cloud/main.js   (active)
+herdgate-home-tui.service node /home/bom/apps/herdgate-release/v0.23.2/plugin/server/index.mjs serve      (active)
+also active: herdgate-mobile-tui-control.service, herdgate-tunnel.service (gate.phuongnb.io.vn), timers: ddns, gate-backup, gate-push
+curl https://gate.phuongnb.io.vn/healthz -> http=200 'ok' (0.87 s)
+
+## Release evidence
+npm view @bom0792/herdgate version -> 0.23.2 (dist-tags.latest 0.23.2); git tag v0.23.2; herdgate release list -> rel_c32c682_0.23.2 (2026-12-22T01:49:29Z)
+
+## Open tickets touching Agents/Teams (Status not done), from docs/specs
+**Status:** needs-triage  |  docs/specs/2026-12-15-herdgate-teams/tickets/09-charter-close.md
+**Status:** needs-triage  |  docs/specs/2026-12-15-herdgate-teams/tickets/10-gc-gone-members-branches.md
+**Status:** needs-triage  |  docs/specs/2026-12-15-herdgate-teams/tickets/11-tests-leak-serve.md
+**Status:** ready-for-agent. **Wave:** 1. **Blocked by:** �  |  docs/specs/2026-12-16-herdview-v2-usage-quota/tickets/01-remove-worker-usage.md
+**Status:** ready-for-agent  |  docs/specs/2026-12-21-herdview-v2-bandwidth-smoothness/tickets/08-the-bridge-says-why-a-connection-closed.md
+git log (agents-cleanup, 2026-12-22): bc3f7935, 349452ac — gc runs itself, closes an ended workstream's charter (= teams ticket 09's subject)
+
+## Size of the code under review
+plugin/agents/ 13,789 lines .mjs: control.mjs 3,247 · tables.mjs 708 · team-cli.mjs 684 · team-flow.mjs 571 · transcript.mjs 531 · memory.mjs 494 · bus.mjs 444
+test/agents-*.test.ts: 30 files
+
+## Teams configuration on this machine — node bin/herdgate.mjs agents config get  (read-only; plugin config dir /home/bom/.config/herdr/plugins/config/dev.herdgate.agents)
+enabled: true   approvals: auto   (README default: enabled false, gate on)   quotas: peers_per_lead 6, machine_panes 12, supervisor_leads 3   gc.auto: true
+test_commands.agents: node --test --test-timeout=1500000 test/agents-*.test.ts
+plugin registered: dev.herdgate.agents enabled [local:…/herdgate-bundled/bundle-039aa8b3…]
+
+## approvals --all (read-only) — the entries that matter, verbatim prefixes
+4:9efe4537-1994-4bc4-a204-4e0d1ecfddd7 executed legacy:01a29418-f7ef-7289-908f-1f8e5eb79665: {"args":["set","approvals","auto"],"command":"config","options":{}}
+8:130caa63-5103-48bd-b2a7-df5c4f17390b executed legacy:01a29418-f7ef-7289-908f-1f8e5eb79665: {"args":["set","test_commands","{\"agents\":\"node --test --test-timeout=1500000 test/agents-*.test.ts\",\"citations\":\"python3 -I docs/specs/tools/cite.py 
+16:84b172cf-e268-4f33-ab2f-667fc119fea0 executed unknown:unrecorded_agent: {"args":["int already has both ADRs (f13eb8d6). Review them through two Peers started in parallel with herdgate_handoff (kind pi):\n1. task adr-0001c, scope [\"docs/adr/0001-*
+17:d840bac8-fc94-436f-ba8a-5fba982bf059 executed unknown:unrecorded_agent: {"args":["int already has both ADRs (f13eb8d6, written by an earlier Lead without Peers). Review them through Peers, in parallel:\n1. Start two Peers at once with herdgate_han
+18:9fbbf36b-7cd5-4d72-be65-44b02c12c9c4 executed unknown:unrecorded_agent: {"args":["int already has both ADRs (f13eb8d6, written by an earlier Lead without Peers). Review them through Peers, in parallel:\n1. Start two Peers at once with herdgate_han
+19:d3d4c7d1-e588-47bb-a839-6b59aee990b4 executed unknown:unrecorded_agent: {"args":["Your predecessor wrote both ADRs itself (commit f13eb8d6 on team/adr-08/work) because it had no way to start Peers. You now have herdgate_handoff. Run this workstrea
+20:72ac541e-b648-420a-9eb4-93440458434a rejected unknown:unrecorded_agent: {"args":[],"command":"integrate","options":{}}
+21:e9714678-a5ec-4a7e-9391-ea19d2aac303 approved unknown:unrecorded_agent: {"args":[],"command":"integrate","options":{}}
+22:8f0ac932-d470-4c39-bc3a-b434f3362f3b rejected unknown:unrecorded_agent: {"args":["docs-pi"],"command":"merge-main","options":{"evidence":["plugin/agents/README.md"]}}
+23:447a8620-8e50-4fa3-bc73-3097a9103daf executed unknown:unrecorded_agent: {"args":["glossary"],"command":"merge-main","options":{"evidence":["GLOSSARY.md"]}}
+24:9865ed77-0267-4881-a0c1-1be33bd7ca9f executed unknown:unrecorded_agent: {"args":["Your predecessor wrote both ADRs itself (commit f13eb8d6 on team/adr-08/work) because it had no way to start Peers. You now have herdgate_handoff. Run this workstrea
+25:dd1052d6-7447-4844-b810-7edba70f0b24 approved unknown:unrecorded_agent: {"args":["Your predecessor wrote both ADRs itself (commit f13eb8d6 on team/adr-08/work) because it had no way to start Peers. You now have herdgate_handoff. Run this workstrea
+
+# per plugin/agents/README.md §'Duyệt và lệnh của chủ dự án': with approvals=auto every privileged command from an agent pane
+# (charter, lead, config set, decision, verdict, merge-main…) is pinned and recorded as when waiting, but runs at once (decided_via: auto, requested_by: the calling agent).

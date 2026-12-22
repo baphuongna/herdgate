@@ -1,0 +1,65 @@
+# Đo — chạy test tích hợp thật (Herdr↔Pi) trên máy này
+
+Ngày: 2026-12-22 chiều +07. Node v22.23.5. HEAD `f33736a3` (= v0.23.2). Working tree dirty ở `herdapp/**` +
+`mods.manifest.json` (WIP của agent khác — không liên quan, không bị đụng).
+
+Mục đích: đóng câu hỏi "17 test bị skip có chạy được không, và có tốn quota không" — F1 của `../README.md`.
+
+## Lệnh
+
+```sh
+cd /home/bom/source/herdgate
+TEST_HERDR_BIN=$(command -v herdr) TEST_PI_BIN=$(command -v pi) \
+  node --test --test-timeout=900000 \
+  test/agents-plugin-e2e.test.ts test/pi-pipeline.test.ts test/pi-receipt-gate.test.ts \
+  test/pi-worker.test.ts test/herdr-isolated-env.test.ts test/herdr-tui-e2e.test.ts \
+  > /tmp/hg-integration.log 2>&1
+```
+
+`herdr` = `/home/bom/.local/bin/herdr`, `pi` = `/home/bom/.pi/agent/bin/pi`, `tmux` = `/usr/bin/tmux` (tất cả
+đã có trên máy). Chạy nền, log ở `/tmp/hg-integration.log`.
+
+## Kết quả — nguyên văn phần tổng kết
+
+```
+# tests 32
+# pass 32
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 121781.939967
+```
+
+**0 `not ok`.** 122 s. Không có test nào bị skip trong lần chạy này — tức cả 18 test trước đây bị skip bởi
+thiếu biến, trong 6 file đã chọn, đều chạy thật.
+
+## Vì sao không tốn quota và không chạm Herdr/ Pi đang chạy
+
+- Mỗi file tự dựng một môi trường cô lập: `HOME` + `XDG_CONFIG_HOME`/`XDG_STATE_HOME`/`XDG_CACHE_HOME`/
+  `XDG_DATA_HOME`/`XDG_RUNTIME_DIR` riêng, `HERDR_CONFIG_PATH` + `HERDR_SOCKET_PATH` riêng, và
+  `PI_CODING_AGENT_DIR` riêng (`test/agents-plugin-e2e.test.ts:72-74`, `test/pi-pipeline.test.ts:53`,
+  `test/pi-receipt-gate.test.ts:61-62`).
+- Provider là **fixture** (`--fixture-dir`, `test/pi-worker.test.ts:77`; `HG_TEST_AGENTS_PROVIDER`,
+  `test/agents-plugin-e2e.test.ts:74`) — không có lượt model thật nào, nên không có chi phí provider.
+- `pi` và `herdr` được gọi bằng đường dẫn tuyệt đối từ env test, không qua PATH của phiên này; Herdr server
+  của test là một instance riêng trong thư mục tạm, không phải `/home/bom/.config/herdr/herdr.sock`.
+
+## Cái này nói gì về F1
+
+Đường tích hợp thật Herdr↔Pi **xanh** khi được cấu hình chạy. F1 vì thế không phải "code không chạy được"
+mà là "cổng mặc định không set `TEST_HERDR_BIN`/`TEST_PI_BIN`, nên suite bỏ qua đúng phần đắt giá trị nhất".
+`teams.json → test_commands.agents` (cổng kiểm của Teams) cũng vậy.
+
+## Suy giảm nhẹ về A1
+
+A1 ("vùng rủi ro nhất là Agents/Teams vì thiếu test tích hợp thật") đúng phần *thiếu trong cổng mặc định*,
+nhưng sai phần *hệ quả*: khi chạy, 32/32 pass. Rủi ro còn lại nằm ở hành vi **chưa có test nào** (xem câu hỏi
+cho Advisor trong `../brief-advisor.md`) chứ không phải ở test có sẵn bị hỏng.
+
+## Chưa kiểm
+
+- Chưa chạy **root suite trọn bộ** với hai biến đã set (1.173 test; riêng 6 file này 122 s).
+- Chưa chạy lần hai trên máy khác / sau khi `herdapp/**` được commit.
+- Không kiểm tra test có tương tác với Herdr đang chạy của người dùng: kết luận "cô lập" dựa trên đọc env mà
+  các file set, không phải trênsoát mọi syscall của test.
