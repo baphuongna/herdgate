@@ -251,8 +251,14 @@ các commit sửa gate, **không merge ngược** vào `main` (`main` đã có s
     `verify-full` (~8 phút, 3 job trình duyệt song song) đỏ ở cổng `shell` do cuộc đua có sẵn trong test — đọc
     `docs/specs/2026-12-22-herdview-verify-flakes/` trước, không phải lỗi của bản patch; đừng chạy nó cạnh test
     Herdr thật của agent khác.
+    - **Xong 22/12 22:15** (chủ dự án: "lên mỗi 0.23.3 thôi"): lần chạy thứ 6 của `verify-full` trên commit của tag
+      xanh (57 pass / 0 fail / 4 skipped, 526 s, máy không có test Herdr thật của agent khác; năm lần trước đỏ
+      `shell` ×3, `shell-contrast` ×1, `ime` ×1 — cùng một bản cây). `release approve … --environment gate` ghi
+      lời chủ dự án; `prove deploy` → `pass`, `prove probe` → `pass` (17/17, healthz ok); `release show`: sáu bước
+      `pass`, `serving: checked`, exit 0. Gate không restart, không đổi pin — chỉ chứng từ đi thêm.
 11. Dọn: `git worktree remove ~/.cache/hg-rel-0.23.3`; nhánh `rel/0.23.3` giữ local, tag `v0.23.3` ở repo; push cả hai
-    cùng `main` khi chủ dự án cho phép.
+    cùng `main` khi chủ dự án cho phép. — **Đã push 22/12 22:30** (`v0.23.3` → `861ccd1f`, `rel/0.23.3`), cùng
+    `main` (`7d1fbc65`) theo lệnh của chủ dự án.
 
 ## Chưa phủ (nợ owner)
 
