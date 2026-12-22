@@ -63,3 +63,34 @@ cho Advisor trong `../brief-advisor.md`) chứ không phải ở test có sẵn 
 - Chưa chạy lần hai trên máy khác / sau khi `herdapp/**` được commit.
 - Không kiểm tra test có tương tác với Herdr đang chạy của người dùng: kết luận "cô lập" dựa trên đọc env mà
   các file set, không phải trênsoát mọi syscall của test.
+
+## Lần 2 — 22/12 tối, sau khi thêm e2e Teams (ticket 02)
+
+HEAD `68aa02ff` + working tree (sửa `runner.mjs`, thêm fixture + test). Cùng lệnh, chạy **detached**
+(`setsid -f sh -c '…'`) vì `approve` của Teams lấy danh tính theo cây tiến trình: trong cây agent không ai là
+chủ dự án (xem `teams-probe.txt`). Log: `/tmp/hg-integration2.log`.
+
+```
+# tests 33
+# pass 33
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 145531.663589
+```
+
+Test mới: `a Lead and one Peer take a task through the gate into main: handoff, CANDIDATE, verdict accept,
+integrate, accept, merge-main` — **20,4 s** cho cả vòng (`# handoff → CANDIDATE → gate → verdict accept →
+integrate → Lead CANDIDATE → accept → merge-main (pending, taken by the owner) in 20.4 s`). Chạy riêng 6 lần
+liền trước đó: 20,2–36,8 s, 6/6 pass.
+
+Chạy **trong** cây agent (từ Pi, không detach): `# SKIP this process is unknown (unrecorded_agent) by
+ancestry, not the owner; run it from a shell outside any agent` — skip có lý do, không âm thầm.
+
+Sạch sau khi chạy: 0 thư mục `/tmp/hg-agents-teams-*`, 0 tiến trình `index/watcher/runner.mjs` của registry
+đó (trước khi teardown quét `/proc`: 1 watcher sót mỗi lần chạy).
+
+Unit kèm theo: `test/agents-runner.test.ts` 9/9 (thêm: runner xin `inbox-scan` sau job, socket đi bằng argv
+không bằng env), `test/agents-teams-fixture.test.ts` 2/2; `test/agents-team-*.test.ts` + runner + fixture:
+193/193.

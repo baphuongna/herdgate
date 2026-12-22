@@ -295,10 +295,10 @@ Report và transcript giữ lại sau khi pane đóng, kể cả khi worker khô
 | `brief-advisor.md` | Brief cho worker (7,8 KiB; giới hạn 12 KiB): một câu hỏi, bằng chứng, giả định A1–A5, ràng buộc, định dạng || `charter-lead.md` | Hiến chương cho phương án B |
 | `evidence/measurements.txt` | Mọi lệnh đo và kết quả nguyên văn; danh sách test bị skip; cấu hình Teams; lịch sử approvals |
 | `evidence/stub-herdgate-shim.txt` | Nội dung stub, thời điểm, phiên agent đã ghi |
-| `evidence/C-integration-tests.txt` | Lần chạy test tích hợp thật Herdr↔Pi ngày 22/12 chiều: lệnh, 32/32 pass, vì sao không tốn quota |
+| `evidence/C-integration-tests.txt` | Lần chạy test tích hợp thật Herdr↔Pi ngày 22/12 chiều: lệnh, 32/32 pass, vì sao không tốn quota; lần 2 (tối, có e2e Teams): 33/33, 145,5 s |
 | `tickets/01-advisor-risk-analysis.md` | Ticket `done`: worker tạo, reply nhận, phán quyết ghi, retire |
-| `evidence/teams-probe.txt` (+ `teams-probe.source.txt`) | Probe Teams trên Herdr + Pi thật 22/12 tối: charter + lead chạy; `approve` bị từ chối trong cây agent (đúng thiết kế) — ràng buộc cho harness e2e |
-| `tickets/02-e2e-teams.md` | `ready-for-agent` — thêm e2e Teams (M5); probe 22/12 tối: vòng `config set → approve → charter → lead` chạy thật, nhưng `approve` cần danh tính ngoài cây agent → harness phải detach `herdr server` (xem Comments) |
+| `evidence/teams-probe.txt` (+ `teams-probe.source.txt`) | Probe Teams trên Herdr + Pi thật 22/12 tối: nửa đầu `config set → approve → charter → lead`; `approve` bị từ chối trong cây agent (đúng thiết kế); nửa sau: vòng đầy đủ, `merge-main` chờ chủ dự án (policy `notify`), lỗi runner đã sửa |
+| `tickets/02-e2e-teams.md` | `done` (22/12 tối) — e2e Teams (`handoff → CANDIDATE → gate → verdict accept → integrate → Lead CANDIDATE → accept → merge-main`) trên Herdr + Pi thật, 20 s; tích hợp 33/33. Tìm và sửa lỗi runner (tin nhắn sau cổng chờ sự kiện pane); `merge-main` không kiểm charter `accepted` — hỏi chủ dự án (Comments) |
 | `tickets/03-tmp-leftovers.md` | `done` (22/12 chiều) — 5 test sót cleanup đã sửa; full suite 1194 test, `/tmp/hg-*` 331 → 331; 319 thư mục rác dọn tay |
 | `tickets/04-identity-detach.md` | `ready-for-human` (22/12 chiều) — khe `setsid` (M7) tái hiện in-process: CLI tách khỏi cây → `owner`; còn quyết chặn hay chấp nhận |
 | `advisor-report.md` | Reply của Advisor `9f787507` (26.180 byte) đã đối chiếu tại nguồn: bảng claim → cha kiểm, 3 chỗ cần thêm bằng chứng, việc đáng làm |

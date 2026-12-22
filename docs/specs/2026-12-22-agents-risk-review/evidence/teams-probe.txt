@@ -60,9 +60,60 @@ ok 1 - probe: config set → approve → charter → lead on real Herdr + Pi
 `settled`, `outcome: reply`, `role: lead`; board: charter `active`, lead `active`. `tasks` (không tên Lead) nói
 `No Lead (name one)` — chủ dự án gọi từ pane phải `tasks t1`.
 
-## Chưa làm (phần còn lại của ticket 02)
+## Nửa sau — vòng đầy đủ (22/12 tối, probe tạm chạy `setsid -f`; nay là test trong
+`test/agents-plugin-e2e.test.ts`, fixture `test/fixtures/agents-teams-provider.mjs`)
 
-Lead `handoff` → Peer sửa/commit/`CANDIDATE` → cổng kiểm → `verdict <peer> accept` → `integrate` → Lead
-`CANDIDATE` → `verdict <lead> accept --evidence` → `merge-main`. Cần fixture phát `toolCall bash` theo kịch bản
-cho Lead và Peer (hiện fixture chỉ phát lệnh cho `HG_PARENT_DELEGATE` của cha và `retire-command`); nhãn
-`CANDIDATE` ở dòng đầu là bắt buộc ("your reply is routed by its first-line label").
+Mỗi lệnh của Lead/Peer là một `toolCall bash` Pi chạy trong pane của chính nó (fixture kịch bản theo văn bản
+prompt và số lượt assistant kể từ prompt). Probe 2 in từng bước (nguyên văn một lần chạy, giây tính từ lúc
+bật server; các lần khác tương tự, 20–28 s cho cả vòng):
+
+```
+# +2.6s approve (owner channel): {"ok":true,"key":"enabled",…}
+# +3.4s approve 2 (test_commands.unit = "test -f src/auth/ok.txt"): {"ok":true,…}
+# +3.7s charter: {"raw":"charter hc-t1-d5410558 for t1: scope src/auth/**; test unit\n"}
+# +8.3s lead: {"raw":"Lead t1 started (f2303e2d)\n"}
+# +14.3s lead-handoff.json: {"ok":true,"workers":[{"id":"c001d3f0","role":"handoff","mode":"handoff","name":"hg-handoff-c001d3f0","branch":"team/t1/t/fix","keep":true,"profile":{"model":"hg-agents-fixture/test","chosenBy":"lead"},"teamTask":{"lead":"f2303e2d-…","task":"fix"}}]}
+# +14.6s tasks t1: {"raw":"fix passed hg-handoff-c001d3f0 team/t1/t/fix scope src/auth/**\n"}
+# +15.1s peer settled: {"status":"done","pane":"w3:p1","worktree":{"branch":"team/t1/t/fix","base":"team/t1/int"},"outcome":"reply"}
+# +16.3s lead-verdict.json: {"raw":"accepted hg-handoff-c001d3f0 (task fix, ff into int); retired\n"}
+# +16.8s lead-integrate.json: {"raw":"integrate team/t1/work into team/t1/int: noop ad3705ab6aa3\n"}
+# +17.0s lead CANDIDATE settled: {"phase":"settled","outcome":"reply","reportPath":"…/reports/…/….json"}
+# +17.0s branches: team/t1/int ad3705c3 auth: ok.txt says ok · team/t1/t/fix ad3705c3 (cùng commit) · team/t1/work 890a21b init
+# +18.1s merge-main (trước accept): {"raw":"merged commit ad3705ab6aa3 waits for the owner: policy notify\n"} — main không đổi
+# +18.6s verdict <lead> accept --evidence src/auth/ok.txt: {"raw":"accepted workstream t1 (hc-t1-d5410558)\n"}
+# +18.9s merge-main: {"raw":"merged commit ad3705ab6aa3 waits for the owner: policy notify\n"} — main vẫn 890a21b
+# +19.5s refs: refs/herdgate/pending-main/t1 = ad3705ab (int) · refs/herdgate/premerge/t1/<at> = 684a906 (main cũ)
+# +21.1s close <lead> --yes: {"ok":true,"changed":true,…} · ls -a: [{"id":"…","role":"lead","status":"closed","pane":"w2:p1"}]
+```
+
+Đọc (những điều ticket 02 chưa tính):
+
+1. **`merge-main` với chính sách mặc định (`notify`) không dời `main`** khi `main` đang checkout ở cây của chủ
+   dự án: "herdgate does not move a working tree" — merge chờ ở `refs/herdgate/pending-main/<team>`, main cũ
+   giữ ở `refs/herdgate/premerge/<team>/<at>`, chủ dự án được báo một lệnh (`git -C <path> merge --ff-only
+   <commit>`), rồi `merge-main` lần nữa ghi nhận (charter → `merged`). Test đi đúng đường đó.
+2. **`merge-main` không kiểm charter đã `accepted`**: nó tự chạy cổng workstream (peer còn mở, evidence, merge
+   thử + test) — chếch với giả định "charter chưa accepted thì bị chặn" trong ticket. Thứ chặn là cổng, không
+   phải trạng thái charter; `verdict <lead> accept` là quyết định ghi lại của chủ dự án. Ghi lại để chủ dự án
+   quyết (comment trong ticket).
+3. **Tin nhắn do runner xếp hàng chờ sự kiện pane kế tiếp** (lỗi thật, đã sửa): cổng kiểm chạy trong tiến trình
+   runner tách ra; khi xong nó `send` inform cho Lead (hoặc steer cho Peer khi cổng từ chối). Controller chỉ
+   giao ở một lượt quét, mà lượt quét chỉ chạy khi có sự kiện pane hoặc watcher (5 phút). Người nhận vừa kết
+   thúc lượt → không còn sự kiện → tin nhắn nằm `queued`. Tái hiện tất định bằng test command có `sleep 4`
+   (cổng chậm hơn lượt `HG_NATIVE_REPLY` của Lead ~0,5 s): **2/2 lần** inform `queued` ≥ 60 s
+   (`messages`: `f7971620ae3f inform queued system → 3b96b7fa`); không `sleep` thì 1/5 lần (nếu may). Đường
+   "cổng từ chối → steer Peer" **luôn** có dạng này (lượt của Peer đã kết thúc trước khi cổng chạy). Sửa:
+   `runner.mjs` sau job xin Herdr một `inbox-scan` (đúng cách watcher vẫn làm); sau sửa 3/3 lần với `sleep 4`,
+   `lead-verdict.json` xuất hiện ~5,5 s sau khi Peer xong. Test e2e chờ verdict bằng cách đọc **file** (không
+   lệnh nào trong pane) để không che sự chờ.
+4. Từ pane của chủ dự án, `ls`/`status` **không** thấy Peer (con của Lead, "not a subagent of this Herdr
+   terminal") → đọc bằng `--owner`. `team`/`approvals` từ ngoài pane không kiểm danh tính (chỉ `approve`
+   kiểm) → test nhận diện bằng `resolveCaller` thẳng (`identity.mjs`) và `skip` có lý do khi ở trong cây agent.
+   Detach `herdr server` **không** giúp: `approve` lấy danh tính theo cây tiến trình của **người gọi**.
+5. Teams bật → mỗi server sinh một `watcher.mjs` tách ra, sống qua lúc server tắt (lần đầu để lại 6 watcher
+   cho 6 lần chạy; thoát ở vòng quét kế tiếp khi registry mất, ≤ 5 phút). Teardown của test quét `/proc` theo
+   `root` và kết thúc hook/watcher/runner còn sót, nhìn lại cho tới khi hai lần liên tiếp trống.
+6. `lead`, `verdict`, `integrate`, `merge-main` trong pane **in văn bản cả khi có `--json`** (`Lead t1 started
+   (9bd6a184)`, `accepted … retired`); `handoff --json` thì in JSON. Test đọc file là văn bản trừ khi parse được.
+7. `lead` thất bại in `Lead t1 did not start` không lý do (lần gặp là do fixture copy sai — module không
+   resolve); khởi động Pi chờ tối đa 30 s (`START_MS`).

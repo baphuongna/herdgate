@@ -1,6 +1,6 @@
 # 02 — Một e2e Teams: Lead + 1 Peer, CANDIDATE → cổng kiểm → accept
 
-**Status:** ready-for-agent
+**Status:** done
 **Wave:** 1
 **Blocked by:** —
 **Blocks:** —
@@ -34,12 +34,17 @@ tiên như các test khác).
 
 ## Acceptance
 
-- [ ] Test mới chạy cùng lệnh trong `../evidence/C-integration-tests.txt` và **pass**; khi thiếu
-      `TEST_HERDR_BIN`/`TEST_PI_BIN` thì `skip` như các test khác (không skip lặng lẽ).
-- [ ] Test **hỏng** nếu bước 4 bị bỏ: chạy lại với `merge-main` bị chặn (`charter` chưa `accepted`) → assert
-      `main` không đổi, để chứng minh cổng kiểm có tác dụng chứ không phải pass may mắn.
-- [ ] Không để lại `/tmp/hg-*` hay process `serve` nào (liên quan ticket 11); teardown dọn theo pid đã ghi.
-- [ ] Ghi vào `docs/specs/2026-12-22-agents-risk-review/evidence/C-integration-tests.txt` số test mới và thời gian.
+- [x] Test mới chạy cùng lệnh trong `../evidence/C-integration-tests.txt` và **pass** (33/33, 145,5 s; test
+      mới 20,4 s); khi thiếu `TEST_HERDR_BIN`/`TEST_PI_BIN` thì `skip` như các test khác; khi chạy **trong**
+      cây agent thì `skip` kèm lý do (danh tính theo cây tiến trình) — không skip lặng lẽ.
+- [x] Test **hỏng nếu cổng bị bỏ**: `merge-main` gọi khi chưa có gì qua cổng → `merge-main refused: gate` +
+      `main` không đổi; `merge-main` sau accept → `refs/herdgate/pending-main/t1` = `int`, main cũ giữ ở
+      `refs/herdgate/premerge/t1/<at>`, `main` chỉ dời khi chủ dự án lấy merge đó (`git merge --ff-only`),
+      rồi `merge-main` ghi nhận (charter `merged`). *Sửa* giả định "charter chưa `accepted` thì merge-main bị
+      chặn": cơ chế thật không kiểm trạng thái charter — `merge-main` tự chạy cổng workstream (mục 2 dưới).
+- [x] Không để lại `/tmp/hg-*` hay process nào: teardown quét `/proc` theo `root`, kết thúc hook/watcher/runner
+      còn sót (trước khi có bước này: 1 watcher sống sót mỗi lần chạy).
+- [x] Ghi vào `../evidence/C-integration-tests.txt` (lần 2) số test và thời gian.
 
 ## Comments
 
@@ -61,6 +66,29 @@ tiên như các test khác).
      lượt đầu `settled`/`reply`, board: charter `active`, lead `active`. ~50 s. `lead … --json` vẫn in văn bản
      (`Lead t1 started (9bd6a184)`), id lấy từ đó; `tasks` từ pane cần tên Lead (`tasks t1`).
   Acceptance dòng 1 ("chạy cùng lệnh trong `C-integration-tests.txt`") cần sửa theo mục 1 trước khi claim.
+- 2026-12-22 tối — **nửa sau, xong** (đo đầy đủ ở `../evidence/teams-probe.txt` "Nửa sau"): test
+  `a Lead and one Peer take a task through the gate into main…` trong `test/agents-plugin-e2e.test.ts`, fixture
+  `test/fixtures/agents-teams-provider.mjs` (kịch bản thuần ở `agents-teams-script.mjs`, test riêng
+  `test/agents-teams-fixture.test.ts`). Vòng: `config set` + `approve` → `charter` → `lead` (Lead tự
+  `handoff`) → Peer commit + `CANDIDATE` → cổng → Lead `verdict <peer> accept` (`ff into int`, Peer retired) →
+  `integrate` (noop) → Lead `CANDIDATE` → `verdict <lead> accept --evidence src/auth/ok.txt` → `merge-main`.
+  1. **Harness (chốt mục 1 ở comment trước):** detach `herdr server` không giải được gì — `approve` lấy danh
+     tính theo cây tiến trình của *người gọi*. Test nhận diện bằng `resolveCaller` (`identity.mjs`) ngay đầu và
+     `skip` có lý do trong cây agent (`unknown (unrecorded_agent)`); chạy từ CI/shell của chủ dự án là đủ. Không
+     đụng ticket 04.
+  2. **`merge-main` không kiểm charter `accepted`** — chỉ cổng workstream (peer, evidence, merge thử + test).
+     `verdict <lead> accept` chạy cùng cổng rồi ghi `accepted`; bỏ nó thì `merge-main` vẫn merge (chờ chính sách
+     `notify`). Có thể là chủ ý (`herdgate_merge_main`: "after the owner accepts") nhưng code không ép. **Hỏi chủ
+     dự án**: thêm điều kiện `charter.state === "accepted"` vào `mergeMain`, hay ghi rõ đây là chủ ý?
+  3. **Lỗi thật tìm được, đã sửa** (`plugin/agents/server/runner.mjs`): tin nhắn do runner xếp hàng (cổng qua →
+     inform Lead; cổng từ chối → steer Peer) chờ sự kiện pane kế tiếp hoặc watcher (≤ 5 phút) vì người nhận
+     vừa kết thúc lượt. Tái hiện 2/2 với test command chậm; sau sửa runner xin một `inbox-scan` như watcher.
+  4. Chính sách `notify` (mặc định): `merge-main` để merge chờ ở `refs/herdgate/pending-main/<team>` và báo
+     chủ dự án một lệnh; test đi đúng đường đó rồi `merge-main` lần nữa để ghi nhận.
+  5. `--json` bị bỏ qua trong pane với `lead`/`verdict`/`integrate`/`merge-main` (in văn bản); `lead` thất bại
+     in `did not start` không lý do. Nhỏ, để dành.
+  6. Mỗi server bật Teams để lại một `watcher.mjs` tách (sống tới vòng quét kế tiếp, ≤ 5 phút) — với test thì
+     teardown phải tự kết thúc (đã làm); với máy thật là thiết kế của watcher (05-risks S5), không đổi ở đây.
 - Liên quan: `advisor-report.md` M5; `docs/specs/2026-12-15-herdgate-teams/05-risks.md` §5 S1–S6;
   `plugin/agents/README.md` §"Chưa có, hoặc chưa kiểm trên Herdr thật".
 - Không phải test hiệu năng: nếu vòng này mất > 3 phút vì mỗi lượt Pi thật chậm, ghi lại thời gian thật thay vì

@@ -753,6 +753,11 @@ agent trong cây tiến trình, herdview, hoặc một shell ngoài pane (qua so
   chương; bất kỳ ai trừ chủ dự án tạo Supervisor; Supervisor khởi chạy worker; Peer tạo agent.
 - Hành động do code tự khởi xướng (cổng kiểm, merge khi `accept`, leo thang, dọn rác, giao tin)
   chạy dưới danh tính **hệ thống**, không phụ thuộc tiến trình nào tình cờ phát hiện ra sự kiện.
+- Cổng kiểm và merge chạy trong **runner**, một tiến trình tách ra. Tin nó xếp hàng (báo Lead "qua cổng",
+  steer Peer khi cổng từ chối) được giao ngay: runner kết thúc bằng việc xin Herdr một `inbox-scan`, như
+  watcher. Thiếu bước đó, tin chờ sự kiện pane kế tiếp hay vòng watcher (5 phút) — người nhận vừa xong lượt,
+  nên không có sự kiện nào (tìm thấy trên Herdr thật 22/12: `queued` 60 s; test
+  `test/agents-plugin-e2e.test.ts` "a Lead and one Peer take a task through the gate into main").
 
 ### Ba vai
 
@@ -1292,10 +1297,19 @@ tin.
   trong pane, pane mất, hoặc trong pane là phiên khác); `/exit` qua `herdr agent prompt` trong bàn
   giao. Nếu bằng chứng prompt không khớp thì kết quả là `unverified_reply`, không bao giờ là trả
   lời giả. Kiểm các điểm này trước khi bật một đội Claude làm việc thật.
+- **Teams trên Herdr thật** (22/12 tối): một e2e đi hết `charter → lead → handoff → Peer commit +
+  `CANDIDATE` → cổng → `verdict accept` → `integrate` → Lead `CANDIDATE` → `verdict <lead> accept` →
+  `merge-main` (chính sách `notify`: merge chờ, chủ dự án lấy bằng `git merge --ff-only`, `merge-main` ghi
+  nhận) trên Herdr 0.9.5 + Pi 1.11.0, fixture offline, ~20 s (`test/agents-plugin-e2e.test.ts`; chạy từ ngoài
+  cây agent, trong cây thì `skip` có lý do). **Chưa** kiểm trên Herdr thật: Supervisor, Claude, đường cổng
+  *từ chối* → steer → `CANDIDATE` lại (chỉ in-process), chính sách `ff-if-clean`, `--override`, hạn trả lời
+  của câu hỏi, leo thang.
 - **Watcher** (spike S5): Herdr không có service cho plugin, nên watcher là tiến trình tách ra từ
   `[[startup]]`/`[[events]]`, tự hẹn giờ lại qua khoá trong registry. Chưa kiểm trên Herdr thật là
   tiến trình tách ra có sống qua lúc pane của hook đóng không; nếu không sống thì mọi tiến trình
-  herdgate đang sống vẫn quét như thường — watcher chỉ thêm vòng quét khi không có ai.
+  herdgate đang sống vẫn quét như thường — watcher chỉ thêm vòng quét khi không có ai. *Đo 22/12 tối:* watcher
+  sống qua lúc server tắt (sáu server thử, sáu watcher còn), thoát ở vòng quét kế tiếp khi registry mất
+  (≤ 5 phút) — test phải tự kết thúc nó.
 
 ## Dọn worker và kiểm tra báo cáo
 
