@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { setTimeout as delay } from "node:timers/promises";
 import test from "node:test";
+import { resolveCaller } from "../plugin/agents/server/identity.mjs";
 
 const herdr = process.env.TEST_HERDR_BIN;
 const pi = process.env.TEST_PI_BIN;
@@ -19,7 +20,7 @@ const quote = (text: string) => `'${text.replaceAll("'", "'\\''")}'`;
 // Herdr server and the plugin keep the bare PATH the test sets on purpose.
 const piWrapper = (bin: string) => `#!/bin/sh\nPATH=${quote(dirname(process.execPath))}:$PATH\nexport PATH\nexec ${quote(bin)} --offline --no-approve "$@"\n`;
 
-type Worker = { id: string; name: string; role: string; mode: string; cwd: string; paneId: string; tabId: string; terminalId: string; status: string; spaceId?: string; worktree?: { path: string; commit: string; state?: string; reason?: string }; parent: { paneId: string; tabId: string }; request: { id: string; phase: string; reportPath: string; delivery?: { phase: string } } };
+type Worker = { id: string; name: string; role: string; mode: string; cwd: string; branch?: string; paneId: string; tabId: string; terminalId: string; status: string; spaceId?: string; worktree?: { path: string; commit: string; state?: string; reason?: string }; parent: { paneId: string; tabId: string }; request: { id: string; phase: string; reportPath: string; delivery?: { phase: string } } };
 type ModelEvent = { event: string; hold?: boolean; newInput?: boolean; checkpointStored?: boolean; capped?: boolean; model?: string; text?: string; cwd?: string; pane?: string };
 type Rect = { x: number; y: number; width: number; height: number };
 type Layout = { tab_id: string; area: Rect; zoomed: boolean; focused_pane_id: string; panes: { pane_id: string; rect: Rect }[] };
@@ -573,5 +574,205 @@ test("a worker that hit a provider error continues on the same Pi conversation w
       await exited;
     }
     rmSync(root, { recursive: true, force: true });
+  }
+});
+
+// Teams on starts a detached watcher per registry (watcher.mjs), the gate a runner, and the server's last
+// hooks (index.mjs) can still be running, and still start a watcher, a moment after it is gone: all outlive
+// the server. The processes whose command line names `root` are this test's, and none other's.
+function leftoverProcesses(root: string) {
+  const found: { pid: number; cmdline: string }[] = [];
+  for (const entry of readdirSync("/proc")) {
+    if (!/^\d+$/.test(entry)) continue;
+    try {
+      const cmdline = readFileSync(`/proc/${entry}/cmdline`, "utf8");
+      if (cmdline.includes(root) && /\b(index|watcher|runner)\.mjs/.test(cmdline)) found.push({ pid: Number(entry), cmdline });
+    } catch { /* gone meanwhile */ }
+  }
+  return found;
+}
+async function endLeftovers(root: string) {
+  // Look, end what is there, look again (found: one watcher left per run when the look came too early):
+  // leave only once two looks in a row, half a second apart, found nothing.
+  let quiet = 0;
+  for (let round = 0; round < 20 && quiet < 2; round++) {
+    const left = leftoverProcesses(root);
+    for (const { pid } of left) { try { process.kill(pid, "SIGKILL"); } catch { /* gone meanwhile */ } }
+    quiet = left.length ? 0 : quiet + 1;
+    await delay(500);
+  }
+  assert.deepEqual(leftoverProcesses(root), [], "no hook, watcher or runner of this registry outlives the test");
+}
+
+// A team of one Lead and one Peer (herdgate-teams 02 §7, 03 §4) on real Herdr and real Pi: a charter, a Lead
+// that hands one task to a Peer, the Peer's commit and CANDIDATE, the gate, `verdict accept`, `integrate`, the
+// Lead's CANDIDATE, the owner's accept, `merge-main`. The model is the offline fixture
+// test/fixtures/agents-teams-provider.mjs: every command is a bash tool call the member runs in its own pane.
+// The owner is who the process tree says (identity.mjs): from inside an agent's tree this test cannot turn
+// Teams on, and says so; CI and the owner's own shell are outside any agent.
+test("a Lead and one Peer take a task through the gate into main: handoff, CANDIDATE, verdict accept, integrate, accept, merge-main", {
+  skip: (process.platform !== "linux" || !herdr || !pi) && "requires TEST_HERDR_BIN and TEST_PI_BIN on Linux",
+  timeout: 150_000,
+}, async t => {
+  assert.ok(herdr && pi);
+  // The owner is who the process tree says (identity.mjs): inside an agent's tree nobody may approve, so
+  // Teams cannot be turned on there; CI and the owner's own shell are outside any agent.
+  const who = resolveCaller({ pid: process.pid });
+  if (who.kind !== "owner") return t.skip(`this process is ${who.kind}${"reason" in who ? ` (${who.reason})` : ""} by ancestry, not the owner; run it from a shell outside any agent`);
+  const started = performance.now();
+  const root = mkdtempSync(join(tmpdir(), "hg-agents-teams-"));
+  const socket = join(root, "herdr.sock");
+  const home = join(root, "home");
+  const work = join(root, "workspace");
+  const bin = join(root, "bin");
+  const piDir = join(home, "pi");
+  for (const p of [home, join(home, "run"), work, bin, piDir]) mkdirSync(p, { recursive: true });
+  writeFileSync(join(bin, "pi"), piWrapper(pi), { mode: 0o700 });
+  writeFileSync(join(home, "config.toml"), "onboarding = false\n[remote]\nmanage_ssh_config = false\n");
+  writeFileSync(join(piDir, "settings.json"), JSON.stringify({ defaultProvider: "hg-agents-fixture", defaultModel: "test",
+    extensions: [join(dir, "test", "fixtures", "agents-teams-provider.mjs")] }));
+  // Members call `herdgate agents` from their own panes (the fixture's bash tool calls): HERDR_BIN_PATH is
+  // how the plugin finds Herdr there (herdr.mjs), HG_TEST_HERDGATE_CLI the fixture's path to this checkout.
+  const env = {
+    PATH: `${bin}:/usr/bin:/bin`, HOME: home, USERPROFILE: home, SHELL: "/bin/sh", TERM: "xterm-256color", LANG: "C.UTF-8",
+    XDG_CONFIG_HOME: join(home, "config"), XDG_STATE_HOME: join(home, "state"), XDG_CACHE_HOME: join(home, "cache"),
+    XDG_DATA_HOME: join(home, "data"), XDG_RUNTIME_DIR: join(home, "run"), HERDR_CONFIG_PATH: join(home, "config.toml"),
+    HERDR_SOCKET_PATH: socket, PI_CODING_AGENT_DIR: piDir, PI_TELEMETRY: "0", HG_TEST_AGENTS_PROVIDER: root,
+    HERDR_BIN_PATH: herdr, HG_TEST_HERDGATE_CLI: rootCli,
+  };
+  const run = (cmd: string, args: string[], extra = {}) => exec(cmd, args, { cwd: work, env: { ...env, ...extra }, timeout: 58_000 });
+  const h = (...args: string[]) => run(herdr, args);
+  const git = (...args: string[]) => run("git", ["-c", "commit.gpgsign=false", ...args]);
+  const head = async (ref: string) => (await git("rev-parse", ref)).stdout.trim();
+  // The owner, from outside every pane: its own channel for the decisions (the identity is this process's
+  // ancestry), `--owner` for the reads that answer for the machine (owner.mjs).
+  // `install` takes no flag and answers JSON already.
+  const own = (command: string) => ["install", "approvals", "approve", "reject", "approver", "team"].includes(command);
+  const owner = async (...args: string[]) => JSON.parse((await run(process.execPath, [rootCli, "agents", ...args,
+    ...(own(args[0]) ? [] : ["--owner"]), ...(args[0] === "install" ? [] : ["--json"])]).catch((error: { stdout?: string; stderr?: string; message?: string }) => ({ stdout: error.stdout?.trim() ? error.stdout : JSON.stringify({ ok: false, output: "refused", why: String(error.message).slice(0, 300), stderr: String(error.stderr ?? "").slice(0, 300) }) }))).stdout);
+  const server = spawn(herdr, ["server"], { cwd: work, env, stdio: ["ignore", "ignore", "pipe"] });
+  let log = "";
+  server.stderr.setEncoding("utf8").on("data", line => { log = (log + line).slice(-4000); });
+  // What the owner types in their own (shell) pane. The team commands answer in text there even with --json
+  // (`Lead t1 started (9bd6a184)`), so the file is read as text unless it parses.
+  let paneCalls = 0;
+  let parentPane = "";
+  let installed: Record<string, any> = {};
+  const inPane = async (...args: string[]): Promise<Record<string, any>> => {
+    const out = join(root, `pane-${++paneCalls}.txt`);
+    const errors = join(root, "pane.err");
+    writeFileSync(join(root, "pane-command"), [process.execPath, rootCli, "agents", ...args, "--json"].map(quote).join(" ") + ` >${quote(out)} 2>>${quote(errors)}`);
+    await h("pane", "run", parentPane, ["sh", "-c", readFileSync(join(root, "pane-command"), "utf8")].map(quote).join(" "));
+    return until(`the owner's pane ran agents ${args[0]}`, () => {
+      const text = readFileSync(out, "utf8");
+      if (!text.trim()) return null;
+      try { return JSON.parse(text); } catch { return { raw: text }; }
+    }, 60_000);
+  };
+  // What a member's command wrote (the fixture redirects each answer to a file): text, once it is there.
+  const wrote = (name: string) => until(name, () => {
+    try { const text = readFileSync(join(root, name), "utf8"); return text.trim() ? text.trim() : null; } catch { return null; }
+  }, 60_000);
+  const events = () => readFileSync(join(root, "events.jsonl"), "utf8").trim().split("\n").map(line => JSON.parse(line) as ModelEvent & { script?: string; reason?: string });
+  try {
+    await git("init", "-q", "-b", "main");
+    await run("sh", ["-c", "mkdir -p src/auth && echo hello > README && echo a > src/auth/a.txt"]);
+    await git("add", "-A");
+    await git("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "init");
+    const mainBefore = await head("main");
+    installed = await owner("install");
+    assert.equal(installed.installed, true, JSON.stringify(installed));
+    await until("private Herdr socket", async () => {
+      const status = JSON.parse((await h("status", "server", "--json")).stdout);
+      return status.socket === socket && status.running === true;
+    });
+    await h("integration", "install", "pi");
+    assert.equal((await owner("install", "--with-pi")).installed !== false, true);
+    parentPane = (JSON.parse((await h("workspace", "create", "--cwd", work, "--label", "owner", "--focus")).stdout).result.root_pane as { pane_id: string }).pane_id;
+    // 1: Teams on. `config set` is privileged, so in a pane it only pends an approval; `approve` is the owner's,
+    // from outside. Herdr links the plugin a moment after `install` (its list is what the owner channel checks).
+    const enabled = await inPane("config", "set", "enabled", "true");
+    const approval = /approve ([0-9a-f-]{36})/.exec(JSON.stringify(enabled))?.[1];
+    assert.ok(approval, JSON.stringify(enabled));
+    const approved = await until("the owner's approve ran", async () => {
+      const answer = await owner("approve", approval) as { ok: boolean; output?: string; why?: string };
+      return answer.ok === true || !/not linked/i.test(JSON.stringify(answer)) ? answer : null;
+    }, 20_000) as { ok: boolean; output?: string };
+    assert.equal(approved.ok, true, JSON.stringify(approved));
+    const tests = await inPane("config", "set", "test_commands", JSON.stringify({ unit: "test -f src/auth/ok.txt" }));
+    assert.equal((await owner("approve", /approve ([0-9a-f-]{36})/.exec(JSON.stringify(tests))![1])).ok, true);
+    const charter = join(root, "charter.md");
+    writeFileSync(charter, "---\ngoal: src/auth/ok.txt says ok\nscope: [src/auth/**]\nout_of_scope: everything else\ndone_when:\n  - src/auth/ok.txt says ok\ntest: unit\n---\nKeep it small.\n");
+    assert.match(String((await inPane("charter", "--name", "t1", `@${charter}`)).raw), /^charter hc-t1-/);
+    const leadStarted = await inPane("lead", "--name", "t1", "--model", "hg-agents-fixture/test", "HG_TEAMS_LEAD_HANDOFF hand the task to one Peer, then yield");
+    const leadShort = /\(([0-9a-f]{8})\)/.exec(String(leadStarted.raw))?.[1] ?? "";
+    assert.ok(leadShort, JSON.stringify(leadStarted));
+    const lead = async () => (await owner("status", leadShort)).workers[0] as Worker;
+    // 5, the other way round: while nothing has passed, the workstream gate refuses merge-main and main stays.
+    const early = await inPane("merge-main", "t1", "--evidence", "src/auth/ok.txt");
+    assert.match(String(early.raw), /^merge-main refused: gate\n  (peers: fix \(running\)|done_when: src\/auth\/ok\.txt is neither)/, JSON.stringify(early));
+    assert.equal(await head("main"), mainBefore, "a refused gate leaves main alone");
+    // 2: the Lead hands one task to a Peer, from its own pane; the Peer commits inside its scope and answers CANDIDATE.
+    const handoff = JSON.parse(await wrote("lead-handoff.json")) as { ok: boolean; workers: Worker[] };
+    assert.equal(handoff.ok, true, JSON.stringify(handoff));
+    const peer = handoff.workers[0];
+    assert.equal(peer.role, "handoff");
+    assert.equal(peer.branch, "team/t1/t/fix");
+    // 3: the gate passes and the Lead hears it. That message is queued by the runner, a process of its own,
+    // and the Lead's turn is over by then: no pane event would wake a delivery (found on real Herdr: queued
+    // for 60 s), so the runner asks for the scan (runner.mjs). Only files are read here: an owner command in
+    // the pane would be an event, and hide a stall.
+    assert.match(await wrote("lead-verdict.json"), new RegExp(`^accepted ${peer.name} \\(task fix, .* into int\\); retired$`));
+    assert.match(await wrote("lead-integrate.json"), /^integrate team\/t1\/work into team\/t1\/int: /);
+    const intHead = await head("team/t1/int");
+    assert.equal(await head("team/t1/t/fix"), intHead, "what passed the gate is what merged");
+    assert.notEqual(intHead, mainBefore);
+    // 4: the Lead's own CANDIDATE settles, with a report; the owner accepts the workstream on its evidence.
+    const leadPane = (await lead()).paneId;
+    await until("the Lead's CANDIDATE turn settled", async () => {
+      const rows = events();
+      const said = rows.findIndex(row => row.event === "call" && row.script?.startsWith("CANDIDATE") && row.pane === leadPane);
+      return said >= 0 && rows.slice(said).some(row => row.event === "result") && (await lead())?.request?.phase === "settled";
+    }, 60_000);
+    const results = await owner("results");
+    for (const member of [await lead(), peer]) {
+      const report = (results.workers as Worker[]).find(w => w.id === member.id)?.request?.reportPath;
+      assert.ok(report && existsSync(report), `${member.name}'s report is there for the owner`);
+    }
+    assert.match(String((await inPane("verdict", leadShort, "accept", "--evidence", "src/auth/ok.txt")).raw), /^accepted workstream t1 \(hc-t1-/);
+    // 5: merge-main. `main` is checked out in the owner's tree, and under the default policy herdgate never
+    // moves a working tree: the merge waits under refs/herdgate/pending-main/t1 with the old main kept, the
+    // owner takes it there, and merge-main records it.
+    const merged = await inPane("merge-main", "t1", "--evidence", "src/auth/ok.txt");
+    assert.match(String(merged.raw).trim(), /^merged commit [0-9a-f]{7,40} waits for the owner: policy notify$/);
+    assert.equal(await head("refs/herdgate/pending-main/t1"), intHead);
+    assert.equal(await head("main"), mainBefore);
+    assert.equal((await git("for-each-ref", "--format=%(objectname)", "refs/herdgate/premerge/t1/")).stdout.trim(), mainBefore, "the old main is kept");
+    await git("merge", "--ff-only", intHead);
+    assert.equal(await head("main"), intHead, "main has the commit, and only now");
+    const recorded = await inPane("merge-main", "t1", "--evidence", "src/auth/ok.txt");
+    assert.doesNotMatch(String(recorded.raw), /waits for the owner/);
+    const board = await inPane("team");
+    assert.equal(board.teams?.find((team: { team: string }) => team.team === "t1")?.charter?.state, "merged", JSON.stringify(board));
+    assert.equal(board.teams[0].gate.tasks[0]?.state, "accepted");
+    // The Peer's pane closed at the accept; the owner closes the Lead's. None is left open.
+    assert.equal((await inPane("close", leadShort, "--yes")).changed, true);
+    const left = (await owner("ls", "-a")).workers as Worker[];
+    assert.deepEqual(left.filter(w => w.status !== "closed").map(w => w.name), []);
+    assert.ok(left.some(w => w.id === peer.id && w.status === "closed"), "the accept retired the Peer");
+    t.diagnostic(`handoff → CANDIDATE → gate → verdict accept → integrate → Lead CANDIDATE → accept → merge-main (pending, taken by the owner) in ${((performance.now() - started) / 1000).toFixed(1)} s`);
+  } catch (error) {
+    t.diagnostic(log);
+    try { t.diagnostic(events().slice(-12).map(row => `${row.pane}:${row.event}:${row.script ?? row.reason ?? ""}`).join(" | ")); } catch { /* the model was not called */ }
+    try { t.diagnostic(readFileSync(join(root, "pane.err"), "utf8").slice(-1500)); } catch { /* nothing failed in the pane */ }
+    throw error;
+  } finally {
+    await h("server", "stop").catch(() => {});
+    if (server.exitCode === null && server.signalCode === null) {
+      const exited = once(server, "exit");
+      server.kill();
+      await exited;
+    }
+    await endLeftovers(root).finally(() => rmSync(root, { recursive: true, force: true }));
   }
 });
