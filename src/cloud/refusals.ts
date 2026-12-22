@@ -58,7 +58,8 @@ export function makeRefusals(ctx: CloudContext): Refusals {
     },
     refused: { ...health.refused },
     preHello: ctx.preHelloSockets(),
-    blockedNow: [...ctx.fails.values()].filter((f) => f.until > Date.now()).length,
+    blockedNow: [...ctx.fails.values()].filter((f) => f.until > Date.now()).length
+      + (ctx.sshd?.blockedKeys().length ?? 0),
     node: process.version,
     rssMb: Math.round(process.memoryUsage().rss / 1_048_576),
   });

@@ -117,6 +117,9 @@ export function makeViews(ctx: CloudContext): Views {
         push: !!ctx.cfg.push,
         web: !!ctx.cfg.webRoot,
         health: ctx.healthSnapshot(),
+        // Who is blocked right now (G1): the gate keyed them, so this is the list an owner reads after
+        // "it says blocked". Both maps, because a device can be blocked on either leg.
+        blocked: [...ctx.blockedKeys(), ...(ctx.sshd?.blockedKeys() ?? [])].sort((a, b) => b.leftMs - a.leftMs),
       },
       counts: {
         rooms: rooms.length,

@@ -21,6 +21,10 @@ export interface Limits {
    *  is named — an unknown account token or a malformed hello has no device to blame. */
   deviceScope: (deviceId: string, key: string) => string;
   blocked: (key: string) => boolean;
+  /** Every key that is blocked right now, with how long it has left (G1). */
+  blockedKeys: () => { key: string; until: number; leftMs: number }[];
+  /** Lift one block. The owner's answer to "the gate says blocked and I am the owner" (G1). */
+  unblock: (key: string) => boolean;
   keyPathsOn: () => boolean;
   pruneMints: () => void;
   /** Count one poll for a pairing code that does not exist; `false` once the key is over its budget. */
@@ -59,6 +63,17 @@ export function makeLimits(ctx: CloudContext): Limits {
     ctx.fails.set(key, f);
   };
   const deviceScope = (deviceId: string, key: string): string => `${deviceId}@${key}`;
+  const blockedKeys = (): { key: string; until: number; leftMs: number }[] => {
+    const now = Date.now();
+    const out: { key: string; until: number; leftMs: number }[] = [];
+    for (const [key, f] of ctx.fails) if (f.until > now) out.push({ key, until: f.until, leftMs: f.until - now });
+    return out.sort((a, b) => b.leftMs - a.leftMs);
+  };
+  const unblock = (key: string): boolean => {
+    const had = ctx.fails.delete(key);
+    if (had) ctx.log(`unblocked ${key}`);
+    return had;
+  };
   const blocked = (key: string): boolean => {
     const f = ctx.fails.get(key);
     return !!f && f.until > Date.now();
@@ -85,5 +100,5 @@ export function makeLimits(ctx: CloudContext): Limits {
     ctx.unknownCodes.set(key, u);
     return true;
   };
-  return { clientKeyOf, strike, deviceScope, blocked, keyPathsOn, pruneMints, unknownCode };
+  return { clientKeyOf, strike, deviceScope, blocked, blockedKeys, unblock, keyPathsOn, pruneMints, unknownCode };
 }
