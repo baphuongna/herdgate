@@ -1,6 +1,6 @@
 # 01 — Sai auth tính cho device, không tính cho địa chỉ (G1)
 
-**Status:** claimed
+**Status:** done
 **Wave:** 1
 **Blocked by:** —
 **Blocks:** 08
@@ -56,3 +56,10 @@ không bao giờ làm `d_y` bị từ chối.
 - [ ] `DESIGN.md` §5 đã cập nhật
 
 ## Comments
+- 2026-12-22 chiều — đóng. `c763655f` + `4d53959a`.
+  - Code: `limits.ts` thêm `deviceScope`; `device.ts` 4 chỗ nêu device → scope (`:50`, `:372`, `:391`, `:456`), block check cho scope sau khi parse hello; `sshd.ts` `blockerOf` + kiểm hai key ở `authentication`, `rejectExec` chỉ theo scope của phiên; `authBlockMs` là seam test.
+  - Test: `test/strike-scope.test.ts` (2 case: ws leg + sshd leg; mỗi case: 5 sai cho `d_a` → `d_b` cùng địa chỉ vẫn vào, `d_a` đúng mật khẩu vẫn bị từ chối, địa chỉ khác không bị; sshd thêm: phiên đã xác thực của `d_b` không mất `exec` sau 5 lần sai của `d_a`).
+  - Đỏ→xanh: cả hai fail trên code cũ (stash 3 file nguồn), pass trên code mới.
+  - `node --test test/ssh*.test.ts test/gateway*.test.ts test/admin-api.test.ts` → 66/66. `test/device-key.test.ts` 18/18.
+  - Ghi chú: `test/device-key.test.ts` §3b kỳ vọng block theo địa chỉ cho 5 lỗi nêu device — đã sửa kỳ vọng sang block của device (và địa chỉ vẫn upgrade được), đúng luật mới. Một chỗ lọt ở `device.ts:372` (m.t khác `hello.prove` khi đã có challenge) do suite bắt; `4d53959a` sửa.
+  - `DESIGN.md` §5: chưa sửa dòng "failed-hello strikes" — việc còn lại nhỏ (xem Comments chung ở `../README.md`).

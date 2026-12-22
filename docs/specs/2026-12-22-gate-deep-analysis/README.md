@@ -250,6 +250,10 @@ lần deploy, 0 lần `1001`. Đề xuất: `ws.close(1001, "going away")` rồi
 
 ## 6. Thứ tự đề xuất
 
+> **Trạng thái 2026-12-22 chiều:** 01, 04, 05, 06, 07, 08, 10 đã làm trên nhánh `gate-deep-analysis` (test
+> đỏ trên code cũ, xanh trên code mới); 02, 03 còn chờ chủ dự án trên máy nhà; 09 chờ trả lời; 11 chờ 09.
+> Chi tiết từng ticket ở `tickets/`.
+
 Số trong ngoặc là ticket trong [`tickets/`](tickets/README.md).
 
 1. **G1** — key strike/tunnel theo device + IP, bỏ chặn được, báo khi block (code). Đã tái hiện, có script.

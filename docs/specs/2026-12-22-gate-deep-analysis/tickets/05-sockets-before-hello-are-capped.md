@@ -1,6 +1,6 @@
 # 05 — Socket chưa hello bị trần (G6)
 
-**Status:** claimed
+**Status:** done
 **Wave:** 2
 **Blocked by:** —
 **Blocks:** —
@@ -31,3 +31,7 @@ Một trần chỉ đếm **socket chưa hoàn tất hello**, kiểu `inject`:
 - [ ] `npm run check` + root suite sạch; hàng "DoS" trong `DESIGN.md` §5 nhắc trần pre-hello
 
 ## Comments
+- 2026-12-22 chiều — đóng. `154c335d`.
+  - `ws.ts`: `preHello` Map<ws,key> + đếm theo key/tổng, `helloDone(ws)`, `preHelloSockets()`; `tunables.ts` thêm `preHelloPerKey: 32`, `preHelloTotal: 512` (vào `FLAT` để `resolveTunables` copy); `gateway.ts` hai field; legs gọi `helloDone` khi hello xong / socket đóng; `refusals.ts` thêm `preHello` vào `/healthz`. `/v1/ssh/ws` không đếm (đã có trần tunnel).
+  - Test: `test/gateway-limits.test.ts` thêm 2 case (per-key 4 + trần tổng 3 + mặc định 60 socket từ 60 địa chỉ mở được). Đỏ trên code cũ (2 fail) → xanh.
+  - Không hồi quy: `test/ssh-ws.test.ts`, `test/e2e.test.ts`, `test/uplift.test.ts`, `test/device-key.test.ts` → 29/29; mọi socket test của suite xanh.

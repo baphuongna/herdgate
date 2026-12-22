@@ -1,6 +1,6 @@
 # 04 — Account token so sánh constant-time, và header mặc định của thư viện (G3, G11)
 
-**Status:** claimed
+**Status:** done
 **Wave:** 1
 **Blocked by:** —
 **Blocks:** —
@@ -29,3 +29,7 @@
 - [ ] `npm run check` + root suite sạch
 
 ## Comments
+- 2026-12-22 chiều — đóng. `cd339816`.
+  - `stores.ts:146` → `sameSecret`; `limits.ts:24` → `cfg.realIpHeader ?? "CF-Connecting-IP"`; `gateway.ts` doc comment ghi rõ default nằm ở `limits.ts`.
+  - Test: `test/gateway-limits.test.ts` thêm "trustedProxy alone is enough…" (đỏ trên code cũ → xanh) và "an account token is compared in constant time…" (token đúng, lệch một ký tự, thừa khoảng trắng, sai hoa-thường — tất cả đều đúng chiều).
+  - `npm run check` sạch (trừ file WIP chưa track của agent khác). Suite green: xem `../README.md`.

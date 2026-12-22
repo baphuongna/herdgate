@@ -1,6 +1,6 @@
 # 08 — Một block được thấy và gỡ được (G1, phần còn lại)
 
-**Status:** claimed
+**Status:** done
 **Wave:** 3
 **Blocked by:** 01
 **Blocks:** —
@@ -32,3 +32,7 @@ cần — hôm nay chỉ chờ 60 s.
 - [ ] không route nào in token/secret ra log; `npm run check` + root suite sạch
 
 ## Comments
+- 2026-12-22 chiều — đóng. Code: `d57649db` (API) + `88940afc` (trang admin). Kiểu cho `admin-model.d.ts` do agent khác (pwa2) bổ sung ở `2d246a33` vì cùng cây làm việc.
+  - `limits.ts`: `blockedKeys()`, `unblock(key)`; `sshd.ts`: `blockedKeys`/`unblock` trên SshHandle, `strike` ghi log có key; `refusals.ts` `blockedNow` cộng cả hai map; `views.ts` `gate.blocked` (cả hai map, `{key, until, leftMs}`); `http.ts` `POST /v1/admin/unblock` qua `ownerWrite` (401/405/404/200), log `unblocked <key> by <account.name>` (không bao giờ ghi token/secret). Trang admin: thẻ "Đang chặn" + nút "Bỏ chặn" mỗi hàng.
+  - Lưu ý: không thêm `ctx.events` riêng — dòng `blocked …` đã vào EventRing qua `ctx.log` (và `refusals` không còn lọc), `/v1/admin/events` đã có nó.
+  - Test: `test/strike-scope.test.ts` case 3 (overview liệt kê scope device, event có `blocked d_…@…`; stranger 401; owner 200 rồi device vào lại; key lạ 404; block của sshd cũng liệt kê và gỡ được qua cùng route). Fail trên code cũ. `test/web-admin.test.ts` thêm `blockedText` (14/14). `test/admin-api.test.ts` 11/11.

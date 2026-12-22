@@ -1,6 +1,6 @@
 # 07 — Gate tắt thì nói "going away" (G12)
 
-**Status:** claimed
+**Status:** done
 **Wave:** 2
 **Blocked by:** —
 **Blocks:** —
@@ -31,3 +31,8 @@ ghi `disconnected; retrying in Nms` — không ghi code — và nhân đôi back
       dán một dòng vào Comments)
 
 ## Comments
+- 2026-12-22 chiều — đóng. `c8e5fa29`.
+  - `gateway.ts` `close()`: `ws.close(1001, "going away")` tất cả, chờ tối đa 1 s (resolve sớm khi mọi socket đóng), rồi `terminate()` phần còn lại.
+  - `plugin/server/index.mjs`: `onclose` ghi `disconnected (code=… reason=…)`; code `1001` → `gate is restarting, retrying now` trong ~250 ms, **không** nhân đôi backoff; code khác giữ nguyên.
+  - Test: `test/gateway-shutdown.test.ts` (2 case: 1001 + reason cho agent/device/tunnel, `close()` < 1,5 s; peer không trả close frame vẫn bị terminate < 1,6 s) — fail trên `gateway.ts` cũ. `test/publisher-restart-line.test.ts` (publisher child thật + cloud thật: dòng `code=1001 reason=going away`, `gate is restarting`, không có `retrying in Nms`) — fail khi lùi một trong hai nửa.
+  - Sau deploy kế tiếp: cần chủ dự án dán một dòng journal có `code=1001` vào đây (máy này chưa deploy).

@@ -1,6 +1,6 @@
 # 06 — Tra một pairing code lạ bị đếm (G10)
 
-**Status:** claimed
+**Status:** done
 **Wave:** 2
 **Blocked by:** —
 **Blocks:** —
@@ -33,3 +33,7 @@ key chạm trần.
 - [ ] `npm run check` + root suite sạch
 
 ## Comments
+- 2026-12-22 chiều — đóng. `00300643`.
+  - `context.ts`: `UNKNOWN_CODE_PER_KEY = 30`, `UNKNOWN_CODE_WINDOW_MS`, `UNKNOWN_CODES_MAX`, `unknownCodes`; `limits.ts` `unknownCode(key)` (đồng hồ riêng, không `strike`, log lần đầu chạm trần); `http.ts` status route chỉ đếm khi `st.status === "unknown"`.
+  - Test: `test/gateway-limits.test.ts` "a pairing code that does not exist is counted, and a real one never is (G10)": 30×404 rồi 429, địa chỉ khác 404; pending 40 lần 200, approved 2 lần 200; cùng key vẫn upgrade `/v1/device/ws` (không cross-leg). Đỏ trên code cũ → xanh.
+  - Lưu ý thiết kế trong ticket đã sửa: `pairing.ts` không trả `unknown` cho code đã dùng — nó giữ `approved` tới hết hạn 10 phút; lý do "đếm, không strike" vẫn đứng (strike chặn cả key trên mọi leg — lỗi G1).
