@@ -33,6 +33,7 @@ export function makeBridgeLeg(ctx: CloudContext): BridgeLeg {
         ws.close(4001, "hello timeout");
       }
     }, ctx.tunables.helloTimeoutMs);
+    ws.once("close", () => ctx.helloDone(ws));
     ctx.keepAlive(ws);
 
     ws.on("message", (data, isBinary) => {

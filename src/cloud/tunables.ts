@@ -37,6 +37,10 @@ export interface CloudTunables {
   /** The refusal log's budget: `lines` per `windowMs`, then one summary line for the rest. The counters in
    *  overview.gate.health are never cut. Default 60 lines per 10 s. */
   logBudget: { lines: number; windowMs: number };
+  /** Sockets that are upgraded but have not said hello, per client and in total (G6). A socket
+   *  waiting for its hello holds a slot for `helloTimeoutMs`. Defaults 32 per client, 512 total. */
+  preHelloPerKey: number;
+  preHelloTotal: number;
   /** SSH-over-WSS budget. Defaults: 6 per client, 64 total; each clamped to 1 … 1,024 where it is read
    *  (`context.ts`). Raw-TCP edges cannot convey real client addresses, so size these for the shared edge. */
   sshTunnelLimits: { perKey: number; total: number };
@@ -56,11 +60,13 @@ export const CLOUD_TUNABLES: Readonly<CloudTunables> = Object.freeze({
   pairAnswerMs: PAIR_ANSWER_MS,
   maxPendingCodes: 256,
   logBudget: Object.freeze({ lines: 60, windowMs: 10_000 }),
+  preHelloPerKey: 32,
+  preHelloTotal: 512,
   sshTunnelLimits: Object.freeze({ perKey: 6, total: 64 }),
 });
 
-type Flat = "helloTimeoutMs" | "heartbeatMs" | "stallMs" | "sendPauseBytes" | "heldMaxBytes" | "keyChallengeTtlMs" | "proposerIdleMs" | "pairOfferTtlMs" | "maxPendingOffers" | "pairAnswerMs" | "maxPendingCodes";
-const FLAT: readonly Flat[] = ["helloTimeoutMs", "heartbeatMs", "stallMs", "sendPauseBytes", "heldMaxBytes", "keyChallengeTtlMs", "proposerIdleMs", "pairOfferTtlMs", "maxPendingOffers", "pairAnswerMs", "maxPendingCodes"];
+type Flat = "helloTimeoutMs" | "heartbeatMs" | "stallMs" | "sendPauseBytes" | "heldMaxBytes" | "keyChallengeTtlMs" | "proposerIdleMs" | "pairOfferTtlMs" | "maxPendingOffers" | "pairAnswerMs" | "maxPendingCodes" | "preHelloPerKey" | "preHelloTotal";
+const FLAT: readonly Flat[] = ["helloTimeoutMs", "heartbeatMs", "stallMs", "sendPauseBytes", "heldMaxBytes", "keyChallengeTtlMs", "proposerIdleMs", "pairOfferTtlMs", "maxPendingOffers", "pairAnswerMs", "maxPendingCodes", "preHelloPerKey", "preHelloTotal"];
 
 /** The tunables one cloud runs with: `CLOUD_TUNABLES`, then `cfg.tunables` field by field, then the flat
  *  fields `CloudConfig` keeps - the more specific wins. `logBudget` and `sshTunnelLimits` are merged the same

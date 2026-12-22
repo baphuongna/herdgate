@@ -14,6 +14,10 @@ export interface Ws {
   keepAlive: (ws: WebSocket) => void;
   bucket: (perSec?: number, burst?: number) => (cost?: number) => boolean;
   upgrade: (req: IncomingMessage, socket: import("node:stream").Duplex, head: Buffer, leg: "agent" | "device" | "bridge" | "ssh-ws") => void;
+  /** A leg whose hello landed: its socket stops counting against the pre-hello caps (G6). */
+  helloDone: (ws: WebSocket) => void;
+  /** How many sockets are upgraded but have not said hello, for the health snapshot. */
+  preHelloSockets: () => number;
 }
 
 export function makeWs(ctx: CloudContext): Ws {
@@ -47,6 +51,24 @@ export function makeWs(ctx: CloudContext): Ws {
     };
   };
 
+  // ---- sockets that have been upgraded but have not said hello (G6) ----
+  // The sshd has had this since it was written (`sshd.ts` `inject`: 128 peers, 32 pending, 12 per
+  // address); the websocket legs had nothing, so one address could hold 200 silent sockets open for
+  // `helloTimeoutMs` each (measured 2026-12-22). Behind Cloudflare that costs Cloudflare; a gate
+  // dialled directly — by a publisher, by an edge — pays for it itself.
+  const preHello = new Map<WebSocket, string>(); // ws → its key
+  const preHelloByKey = new Map<string, number>();
+  const leavePreHello = (ws: WebSocket): void => {
+    const key = preHello.get(ws);
+    if (key === undefined) return;
+    preHello.delete(ws);
+    const left = (preHelloByKey.get(key) ?? 1) - 1;
+    if (left > 0) preHelloByKey.set(key, left);
+    else preHelloByKey.delete(key);
+  };
+  const helloDone = (ws: WebSocket): void => { leavePreHello(ws); };
+  const preHelloSockets = (): number => preHello.size;
+
   const upgrade = (req: IncomingMessage, socket: import("node:stream").Duplex, head: Buffer, leg: "agent" | "device" | "bridge" | "ssh-ws"): void => {
     const key = ctx.clientKeyOf(req);
     if (ctx.blocked(key)) {
@@ -55,14 +77,28 @@ export function makeWs(ctx: CloudContext): Ws {
       socket.destroy();
       return;
     }
+    // `/v1/ssh/ws` has its own tunnel caps and no app hello (`legs/ssh-ws.ts`): it is not counted here.
+    const counted = leg !== "ssh-ws";
+    const held = preHelloByKey.get(key) ?? 0;
+    if (counted && (held >= ctx.tunables.preHelloPerKey || preHello.size >= ctx.tunables.preHelloTotal)) {
+      ctx.refuse(leg, key, "too many hellos pending", "rate");
+      socket.write("HTTP/1.1 429 Too Many Requests\r\n\r\n");
+      socket.destroy();
+      return;
+    }
     wss.handleUpgrade(req, socket, head, (ws) => {
       // ws emits receiver errors on the connection, including before its app hello.
       ws.on("error", () => ws.terminate());
+      if (counted) {
+        preHello.set(ws, key);
+        preHelloByKey.set(key, held + 1);
+        ws.once("close", () => leavePreHello(ws));
+      }
       if (leg === "agent") ctx.attachAgent(ws, key);
       else if (leg === "bridge") ctx.attachBridge(ws, key);
       else if (leg === "ssh-ws") ctx.attachSshTunnel(ws, key);
       else ctx.attachDevice(ws, key);
     });
   };
-  return { wss, keepAlive, bucket, upgrade };
+  return { wss, keepAlive, bucket, upgrade, helloDone, preHelloSockets };
 }

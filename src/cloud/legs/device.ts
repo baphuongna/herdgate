@@ -82,6 +82,7 @@ export function makeDeviceLeg(ctx: CloudContext): DeviceLeg {
       sock.asked.length = 0;
       sock.done = true;
       clearTimeout(sock.helloTimer);
+      ctx.helloDone(sock.ws);
       p.proved = true;
       ctx.send(sock.ws, { t: "hello", session: randomId("s"), device: null, agents: [], proposer: true });
       // Proved, the browser has a while to name a room; then the socket goes.
@@ -100,6 +101,7 @@ export function makeDeviceLeg(ctx: CloudContext): DeviceLeg {
   const admit = (sock: DeviceSocket, account: Account, device: DeviceRecord | null, via: { secret: boolean; key: string | null }, resume: unknown): void => {
     sock.done = true;
     clearTimeout(sock.helloTimer);
+    ctx.helloDone(sock.ws);
     sock.pendingKey = null;
     sock.conn = { ws: sock.ws, ip: sock.ip, account, device, viaDeviceSecret: via.secret, viaKey: via.key !== null, kid: via.key, addedKey: false };
     ctx.deviceConns.add(sock.conn);
@@ -464,6 +466,7 @@ export function makeDeviceLeg(ctx: CloudContext): DeviceLeg {
     });
     sock.ws.on("close", () => {
       clearTimeout(sock.helloTimer);
+      ctx.helloDone(sock.ws);
       ctx.cancelPairs(sock.ws, "owner");
       // A socket that leaves with a challenge unanswered gives it back (G2).
       ctx.challenges.forget(sock.asked);

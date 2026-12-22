@@ -57,6 +57,7 @@ export function makeRefusals(ctx: CloudContext): Refusals {
       ssh: [...ctx.sshTunnels.values()].reduce((a, b) => a + b, 0),
     },
     refused: { ...health.refused },
+    preHello: ctx.preHelloSockets(),
     blockedNow: [...ctx.fails.values()].filter((f) => f.until > Date.now()).length,
     node: process.version,
     rssMb: Math.round(process.memoryUsage().rss / 1_048_576),
