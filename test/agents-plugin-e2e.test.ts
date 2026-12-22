@@ -653,8 +653,7 @@ test("a Lead and one Peer take a task through the gate into main: handoff, CANDI
   const server = spawn(herdr, ["server"], { cwd: work, env, stdio: ["ignore", "ignore", "pipe"] });
   let log = "";
   server.stderr.setEncoding("utf8").on("data", line => { log = (log + line).slice(-4000); });
-  // What the owner types in their own (shell) pane. The team commands answer in text there even with --json
-  // (`Lead t1 started (9bd6a184)`), so the file is read as text unless it parses.
+  // What the owner types in their own (shell) pane: `--json` keeps a command's record (its text is `output`).
   let paneCalls = 0;
   let parentPane = "";
   let installed: Record<string, any> = {};
@@ -666,13 +665,13 @@ test("a Lead and one Peer take a task through the gate into main: handoff, CANDI
     return until(`the owner's pane ran agents ${args[0]}`, () => {
       const text = readFileSync(out, "utf8");
       if (!text.trim()) return null;
-      try { return JSON.parse(text); } catch { return { raw: text }; }
+      try { return JSON.parse(text); } catch { return { raw: text, stderr: readFileSync(errors, "utf8").slice(-300) }; }
     }, 60_000);
   };
-  // What a member's command wrote (the fixture redirects each answer to a file): text, once it is there.
+  // What a member's command wrote (the fixture redirects each answer to a file): its record, once it is there.
   const wrote = (name: string) => until(name, () => {
-    try { const text = readFileSync(join(root, name), "utf8"); return text.trim() ? text.trim() : null; } catch { return null; }
-  }, 60_000);
+    try { const text = readFileSync(join(root, name), "utf8"); return text.trim() ? JSON.parse(text) : null; } catch { return null; }
+  }, 60_000) as Promise<Record<string, any>>;
   const events = () => readFileSync(join(root, "events.jsonl"), "utf8").trim().split("\n").map(line => JSON.parse(line) as ModelEvent & { script?: string; reason?: string });
   try {
     await git("init", "-q", "-b", "main");
@@ -703,17 +702,22 @@ test("a Lead and one Peer take a task through the gate into main: handoff, CANDI
     assert.equal((await owner("approve", /approve ([0-9a-f-]{36})/.exec(JSON.stringify(tests))![1])).ok, true);
     const charter = join(root, "charter.md");
     writeFileSync(charter, "---\ngoal: src/auth/ok.txt says ok\nscope: [src/auth/**]\nout_of_scope: everything else\ndone_when:\n  - src/auth/ok.txt says ok\ntest: unit\n---\nKeep it small.\n");
-    assert.match(String((await inPane("charter", "--name", "t1", `@${charter}`)).raw), /^charter hc-t1-/);
+    const chartered = await inPane("charter", "--name", "t1", `@${charter}`);
+    assert.equal(chartered.ok, true, JSON.stringify(chartered));
+    assert.match(chartered.id, /^hc-t1-/);
     const leadStarted = await inPane("lead", "--name", "t1", "--model", "hg-agents-fixture/test", "HG_TEAMS_LEAD_HANDOFF hand the task to one Peer, then yield");
-    const leadShort = /\(([0-9a-f]{8})\)/.exec(String(leadStarted.raw))?.[1] ?? "";
-    assert.ok(leadShort, JSON.stringify(leadStarted));
+    assert.equal(leadStarted.ok, true, JSON.stringify(leadStarted));
+    assert.equal(leadStarted.output, `Lead t1 started (${leadStarted.workers[0].id.slice(0, 8)})`, "--json keeps the record, and the record carries the text");
+    const leadShort = leadStarted.workers[0].id.slice(0, 8) as string;
     const lead = async () => (await owner("status", leadShort)).workers[0] as Worker;
     // 5, the other way round: while nothing has passed, the workstream gate refuses merge-main and main stays.
     const early = await inPane("merge-main", "t1", "--evidence", "src/auth/ok.txt");
-    assert.match(String(early.raw), /^merge-main refused: gate\n  (peers: fix \(running\)|done_when: src\/auth\/ok\.txt is neither)/, JSON.stringify(early));
+    assert.equal(early.ok, false, JSON.stringify(early));
+    assert.equal(early.result.reason, "gate", JSON.stringify(early));
+    assert.match(early.result.reasons.join("\n"), /(peers: fix \(running\)|done_when: src\/auth\/ok\.txt is neither)/, JSON.stringify(early));
     assert.equal(await head("main"), mainBefore, "a refused gate leaves main alone");
     // 2: the Lead hands one task to a Peer, from its own pane; the Peer commits inside its scope and answers CANDIDATE.
-    const handoff = JSON.parse(await wrote("lead-handoff.json")) as { ok: boolean; workers: Worker[] };
+    const handoff = await wrote("lead-handoff.json");
     assert.equal(handoff.ok, true, JSON.stringify(handoff));
     const peer = handoff.workers[0];
     assert.equal(peer.role, "handoff");
@@ -722,8 +726,12 @@ test("a Lead and one Peer take a task through the gate into main: handoff, CANDI
     // and the Lead's turn is over by then: no pane event would wake a delivery (found on real Herdr: queued
     // for 60 s), so the runner asks for the scan (runner.mjs). Only files are read here: an owner command in
     // the pane would be an event, and hide a stall.
-    assert.match(await wrote("lead-verdict.json"), new RegExp(`^accepted ${peer.name} \\(task fix, .* into int\\); retired$`));
-    assert.match(await wrote("lead-integrate.json"), /^integrate team\/t1\/work into team\/t1\/int: /);
+    const verdict = await wrote("lead-verdict.json");
+    assert.equal(verdict.ok, true, JSON.stringify(verdict));
+    assert.match(verdict.output, new RegExp(`^accepted ${peer.name} \\(task fix, .* into int\\); retired$`));
+    const integrated = await wrote("lead-integrate.json");
+    assert.equal(integrated.ok, true, JSON.stringify(integrated));
+    assert.match(integrated.output, /^integrate team\/t1\/work into team\/t1\/int: /);
     const intHead = await head("team/t1/int");
     assert.equal(await head("team/t1/t/fix"), intHead, "what passed the gate is what merged");
     assert.notEqual(intHead, mainBefore);
@@ -739,19 +747,28 @@ test("a Lead and one Peer take a task through the gate into main: handoff, CANDI
       const report = (results.workers as Worker[]).find(w => w.id === member.id)?.request?.reportPath;
       assert.ok(report && existsSync(report), `${member.name}'s report is there for the owner`);
     }
-    assert.match(String((await inPane("verdict", leadShort, "accept", "--evidence", "src/auth/ok.txt")).raw), /^accepted workstream t1 \(hc-t1-/);
+    const accepted = await inPane("verdict", leadShort, "accept", "--evidence", "src/auth/ok.txt");
+    assert.equal(accepted.ok, true, JSON.stringify(accepted));
+    assert.match(accepted.charter, /^hc-t1-/);
+    assert.equal(accepted.output, `accepted workstream t1 (${accepted.charter})`);
     // 5: merge-main. `main` is checked out in the owner's tree, and under the default policy herdgate never
     // moves a working tree: the merge waits under refs/herdgate/pending-main/t1 with the old main kept, the
     // owner takes it there, and merge-main records it.
     const merged = await inPane("merge-main", "t1", "--evidence", "src/auth/ok.txt");
-    assert.match(String(merged.raw).trim(), /^merged commit [0-9a-f]{7,40} waits for the owner: policy notify$/);
+    assert.equal(merged.ok, true, JSON.stringify(merged));
+    assert.equal(merged.merged, false, JSON.stringify(merged));
+    assert.equal(merged.pending, true, JSON.stringify(merged));
+    assert.equal(merged.held, "refs/herdgate/pending-main/t1");
+    assert.equal(merged.production.policy, "notify");
+    assert.equal(merged.output, `merged commit ${String(merged.commit).slice(0, 12)} waits for the owner: policy notify`);
     assert.equal(await head("refs/herdgate/pending-main/t1"), intHead);
     assert.equal(await head("main"), mainBefore);
     assert.equal((await git("for-each-ref", "--format=%(objectname)", "refs/herdgate/premerge/t1/")).stdout.trim(), mainBefore, "the old main is kept");
     await git("merge", "--ff-only", intHead);
     assert.equal(await head("main"), intHead, "main has the commit, and only now");
     const recorded = await inPane("merge-main", "t1", "--evidence", "src/auth/ok.txt");
-    assert.doesNotMatch(String(recorded.raw), /waits for the owner/);
+    assert.equal(recorded.ok, true, JSON.stringify(recorded));
+    assert.equal(recorded.kind, "noop", JSON.stringify(recorded));
     const board = await inPane("team");
     assert.equal(board.teams?.find((team: { team: string }) => team.team === "t1")?.charter?.state, "merged", JSON.stringify(board));
     assert.equal(board.teams[0].gate.tasks[0]?.state, "accepted");

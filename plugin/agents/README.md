@@ -1042,6 +1042,9 @@ herdgate agents approvals [--all] [--json] | approve <id> | reject <id> | approv
 ```
 
 `<to>` là `owner`, `lead` (chủ của người gọi), tên thành viên, hoặc id thành viên từ 4 ký tự.
+`--json` giữ nguyên bản ghi của lệnh (văn bản nằm ở `output`), kể cả lệnh team trong pane — trước đó
+`lead`/`verdict`/`integrate`/`merge-main` in văn bản cả khi có `--json`; `--jq` vẫn in đúng một trường đã chọn. `lead` hoặc `supervisor` không
+khởi động được thì nói lý do: `Lead t1 did not start: hg-lead-t1 launch_failed at agent_start — <lý do>`.
 Mỗi lệnh CLI là một tool `herdgate_<lệnh>` cho thành viên Pi và Claude (cùng một bảng
 `herdgate-mcp.mjs`: `herdgate_team`, `herdgate_messages`, `herdgate_tasks`, `herdgate_search`,
 `herdgate_lessons`, `herdgate_ask`, `herdgate_answer`, `herdgate_inform`, `herdgate_alert`,

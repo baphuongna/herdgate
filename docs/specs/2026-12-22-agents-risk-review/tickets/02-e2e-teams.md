@@ -78,15 +78,20 @@ tiên như các test khác).
      đụng ticket 04.
   2. **`merge-main` không kiểm charter `accepted`** — chỉ cổng workstream (peer, evidence, merge thử + test).
      `verdict <lead> accept` chạy cùng cổng rồi ghi `accepted`; bỏ nó thì `merge-main` vẫn merge (chờ chính sách
-     `notify`). Có thể là chủ ý (`herdgate_merge_main`: "after the owner accepts") nhưng code không ép. **Hỏi chủ
-     dự án**: thêm điều kiện `charter.state === "accepted"` vào `mergeMain`, hay ghi rõ đây là chủ ý?
+     `notify`). *Đối chiếu thiết kế:* đúng theo 02 §7.4 ("Lead toàn quyền (T18)… `merge-main`: code làm… kèm cổng
+     kiểm workstream. Lệnh từ chối khi `after` chưa vào main") và 03 §2 ("Nếu không có Supervisor thì Lead tự
+     quyết (T18)"; bảng vai: `merge-main` là Lead). `accepted` là nghiệm thu của chủ dự án, không phải điều kiện
+     của `merge-main`; mô tả tool `herdgate_merge_main` ("after the owner accepts") nói thứ tự mong đợi. Không
+     đổi ở đây; ép thành điều kiện sẽ là thay đổi thiết kế.
   3. **Lỗi thật tìm được, đã sửa** (`plugin/agents/server/runner.mjs`): tin nhắn do runner xếp hàng (cổng qua →
      inform Lead; cổng từ chối → steer Peer) chờ sự kiện pane kế tiếp hoặc watcher (≤ 5 phút) vì người nhận
      vừa kết thúc lượt. Tái hiện 2/2 với test command chậm; sau sửa runner xin một `inbox-scan` như watcher.
   4. Chính sách `notify` (mặc định): `merge-main` để merge chờ ở `refs/herdgate/pending-main/<team>` và báo
      chủ dự án một lệnh; test đi đúng đường đó rồi `merge-main` lần nữa để ghi nhận.
   5. `--json` bị bỏ qua trong pane với `lead`/`verdict`/`integrate`/`merge-main` (in văn bản); `lead` thất bại
-     in `did not start` không lý do. Nhỏ, để dành.
+     in `did not start` không lý do. **Đã sửa ngay sau đó** (`index.mjs` giữ bản ghi khi có `--json`, test
+     `test/agents-pane-json.test.ts`; `lead`/`supervisor` thất bại nói worker, stage và lý do, test trong
+     `test/agents-team-cli.test.ts`); e2e đọc bản ghi thay vì văn bản.
   6. Mỗi server bật Teams để lại một `watcher.mjs` tách (sống tới vòng quét kế tiếp, ≤ 5 phút) — với test thì
      teardown phải tự kết thúc (đã làm); với máy thật là thiết kế của watcher (05-risks S5), không đổi ở đây.
 - Liên quan: `advisor-report.md` M5; `docs/specs/2026-12-15-herdgate-teams/05-risks.md` §5 S1–S6;

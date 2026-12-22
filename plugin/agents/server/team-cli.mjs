@@ -60,6 +60,12 @@ export const TEAM_USAGE = `Teams (herdgate-teams; off unless teams.json enabled 
   lessons merge [<keep> <drop> …]     (the Supervisor, or the owner) merge proposed lessons into one; without ids, drop exact duplicates`;
 
 const fail = (message, extra = {}) => ({ ok: false, error: message, output: message, ...extra });
+/** Why a start failed, for the text: each worker that did not launch, with the stage and the reason its row
+ *  carries (the record has them either way; the text had only "did not start", found on real Herdr, 22/12). */
+const launchWhy = result => (result.workers ?? [])
+  .filter(w => ["launch_failed", "launch_uncertain"].includes(w.status) || w.errorDetail || w.error)
+  .map(w => `${w.name ?? String(w.id).slice(0, 8)} ${w.status}${w.errorStage ? ` at ${w.errorStage}` : ""}${w.errorDetail ? ` — ${w.errorDetail}` : w.error ? ` — ${w.error}` : ""}`)
+  .join("; ") || result.error || "";
 /** An approval by its full ID or a unique prefix of at least 8 characters. */
 function resolveApproval(db, ref) {
   if (typeof ref !== "string" || !/^[0-9a-f-]{8,36}$/.test(ref)) return null;
@@ -374,7 +380,7 @@ async function execute(command, positionals, options, ctx) {
     const goal = positionals.length ? positionals.join(" ").trim() : null;
     try {
       const result = await ctx.control.team.supervisor(name, goal, { kind: options.kind, model: options.model, thinking: options.thinking, quota });
-      return { ...result, output: result.already ? `Supervisor ${name} is already running` : result.ok ? `Supervisor ${name} started (${(result.workers ?? []).map(w => w.id.slice(0, 8)).join(" ")})${result.reattached ? `; ${result.reattached.leads} Lead(s) taken back` : ""}` : `Supervisor ${name} did not start` };
+      return { ...result, output: result.already ? `Supervisor ${name} is already running` : result.ok ? `Supervisor ${name} started (${(result.workers ?? []).map(w => w.id.slice(0, 8)).join(" ")})${result.reattached ? `; ${result.reattached.leads} Lead(s) taken back` : ""}` : `Supervisor ${name} did not start${launchWhy(result) ? `: ${launchWhy(result)}` : ""}` };
     } catch (error) { return fail(error.message); }
   }
   if (command === "lead") {
@@ -386,7 +392,7 @@ async function execute(command, positionals, options, ctx) {
     if (under && getMember(db, under)?.role !== "supervisor") return fail(`No Supervisor ${under}`);
     const result = await ctx.control.team.lead(name, brief, { kind: options.kind, model: options.model, thinking: options.thinking, charter: options.charter, ...(under ? { owner: under } : {}), chooser: ctx.actor.kind === "supervisor" ? "supervisor" : OWNER });
     if (under && result.ok && !result.already && result.workers?.[0]) reportLead(db, { supervisor: under, lead: result.workers[0].id, config, now });
-    return { ...result, output: result.ok ? `Lead ${name} started (${(result.workers ?? []).map(w => w.id.slice(0, 8)).join(" ")})` : `Lead ${name} did not start` };
+    return { ...result, output: result.ok ? `Lead ${name} started (${(result.workers ?? []).map(w => w.id.slice(0, 8)).join(" ")})` : `Lead ${name} did not start${launchWhy(result) ? `: ${launchWhy(result)}` : ""}` };
   }
   if (command === "messages") {
     const me = actor.kind === "owner" ? OWNER : actor.id;

@@ -1439,3 +1439,29 @@ test("a Lead's worktree gets the log-only hook at launch; main moved there with 
   assert.ok(told.includes(`read-tree -m -u ${old} ${next}`), told);
   assert.ok(!existsSync(join(w.main, "LEAD.txt")), "the production checkout is not touched under policy notify");
 });
+
+test("`lead` and `supervisor` that did not start say why in text: the worker, its stage, the reason its row carries", async t => {
+  const w = world(t, { repo: true });
+  // Herdr's agent start answers an API error (as on real Herdr when Pi does not come up).
+  const json = w.herdr.json.bind(w.herdr);
+  w.herdr.json = async (args: string[]) => {
+    if (args[0] === "agent" && args[1] === "start") {
+      w.herdr.calls.push(args);
+      throw new HerdrError(args, { stderr: JSON.stringify({ error: { code: "agent_start_failed" } }) });
+    }
+    return json(args);
+  };
+  // Before this fix the text was "Lead auth did not start", and the reason was only in the record (found on real Herdr, 22/12).
+  const lead = await w.run(w.owner, "lead", [], { name: "auth" });
+  assert.equal(lead.ok, false);
+  assert.equal(lead.workers[0].status, "launch_failed");
+  assert.equal(lead.output, "Lead auth did not start: hg-lead-auth launch_failed at agent_start — Herdr agent start: agent_start_failed");
+  // A Supervisor is privileged: the owner's own command pends an approval, and the approved one fails the same way.
+  const asked = await w.run(w.owner, "supervisor", [], { name: "overseer" });
+  assert.equal(asked.pending, true);
+  const supervisor = await w.run(w.owner, "approve", [asked.approval]);
+  assert.equal(supervisor.ok, false, JSON.stringify(supervisor));
+  assert.match(supervisor.output, /Supervisor overseer did not start: hg-supervisor-overseer launch_failed at agent_start — Herdr agent start: agent_start_failed/);
+  // A start refused before any pane (no worker) is an error with its message, as before.
+  await assert.rejects(w.run(w.owner, "lead", [], { name: "none" }), /No charter for none/);
+});

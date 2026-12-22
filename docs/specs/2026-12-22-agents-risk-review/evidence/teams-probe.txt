@@ -114,6 +114,8 @@ bật server; các lần khác tương tự, 20–28 s cho cả vòng):
    cho 6 lần chạy; thoát ở vòng quét kế tiếp khi registry mất, ≤ 5 phút). Teardown của test quét `/proc` theo
    `root` và kết thúc hook/watcher/runner còn sót, nhìn lại cho tới khi hai lần liên tiếp trống.
 6. `lead`, `verdict`, `integrate`, `merge-main` trong pane **in văn bản cả khi có `--json`** (`Lead t1 started
-   (9bd6a184)`, `accepted … retired`); `handoff --json` thì in JSON. Test đọc file là văn bản trừ khi parse được.
+   (9bd6a184)`, `accepted … retired`); `handoff --json` thì in JSON. *Đã sửa sau đó* (`index.mjs`): với `--json`
+   bản ghi đầy đủ, `output` là văn bản đó. Test e2e đọc bản ghi.
 7. `lead` thất bại in `Lead t1 did not start` không lý do (lần gặp là do fixture copy sai — module không
-   resolve); khởi động Pi chờ tối đa 30 s (`START_MS`).
+   resolve); khởi động Pi chờ tối đa 30 s (`START_MS`). *Đã sửa sau đó:* `Lead t1 did not start: hg-lead-t1
+   launch_failed at agent_start — <lý do>`; và `--json` trong pane giữ bản ghi cho mọi lệnh team (mục 6).

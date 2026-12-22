@@ -94,3 +94,19 @@ Sạch sau khi chạy: 0 thư mục `/tmp/hg-agents-teams-*`, 0 tiến trình `i
 Unit kèm theo: `test/agents-runner.test.ts` 9/9 (thêm: runner xin `inbox-scan` sau job, socket đi bằng argv
 không bằng env), `test/agents-teams-fixture.test.ts` 2/2; `test/agents-team-*.test.ts` + runner + fixture:
 193/193.
+
+## Lần 3 — 22/12 tối, sau khi sửa `--json` trong pane và lý do `lead did not start`
+
+Cùng lệnh, detached, HEAD `4a3cd8e3` + sửa (`index.mjs`, `team-cli.mjs`, e2e đọc bản ghi thay vì văn bản):
+
+```
+# tests 33
+# pass 33
+# fail 0
+# skipped 0
+# duration_ms 142783.8125
+```
+
+Test Teams **17,1 s** (3 lần chạy riêng trước đó: 17,4 / 16,7 / 17,3 s). Unit: team + runner + fixture +
+`test/agents-pane-json.test.ts` 195/195.
+

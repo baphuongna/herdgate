@@ -72,8 +72,10 @@ async function main() {
     const installed = await installedAgents(client(env));
     const { delegate } = await import(pathToFileURL(join(installed.plugin_root, "server", "delegate.mjs")));
     const result = await delegate(command, args, env);
-    // One line per worker by default; --json keeps the full record.
-    if (typeof result?.output === "string") console.log(result.output);
+    // One line per worker by default; --json keeps the full record; --jq prints the one field it picked. A team
+    // command's record carries its own text as `output` (before, that text was printed for `--json` too: a
+    // member's `lead … --json` in its own shell read `Lead t1 started (…)`, found on real Herdr, 22/12).
+    if (typeof result?.output === "string" && !(args.includes("--json") && !args.includes("--jq"))) console.log(result.output);
     else console.log(JSON.stringify(result));
     // A command may state its own exit (`verify --attach` under --json); otherwise a false `ok` or `online` is the failure.
     if (Number.isInteger(result?.exitCode)) process.exitCode = result.exitCode;
