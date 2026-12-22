@@ -12,10 +12,11 @@
 //     against the real controller, in a temp state directory, in the second half.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { OWNER_READS, open, read } from "../plugin/agents/server/owner.mjs";
+import { herdrCli } from "../plugin/agents/server/herdr.mjs";
 import { controller } from "../plugin/agents/server/control.mjs";
 import { databasePath, Store } from "../plugin/agents/server/state.mjs";
 
@@ -112,4 +113,24 @@ test("with no pane to scope to, every worker on the machine is read", async (t) 
   const mine = await pane.status();
   assert.deepEqual(mine.workers.map((w: { id: string }) => w.id), [WORKERS[2].id],
     "a pane still sees its own workers, which is why the mod needs --owner");
+});
+
+test("a thin PATH still finds herdr where its installer puts it", async (t) => {
+  // Measured in a herdr-app pane: the terminal's PATH was /usr/local/sbin:…:/snap/bin and had no
+  // ~/.local/bin, where Herdr's installer puts `herdr`; `herdr plugin config-dir` then failed as
+  // "command_failed" and a report could not be read there. With no HERDR_BIN_PATH, the folders are
+  // tried after the PATH; an explicit HERDR_BIN_PATH is still the caller's decision and no fallback.
+  const home = mkdtempSync(join(tmpdir(), "hg-herdr-bin-"));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  mkdirSync(join(home, ".local", "bin"), { recursive: true });
+  const empty = join(home, "empty");
+  mkdirSync(empty);
+  const bin = join(home, ".local", "bin", "herdr");
+  writeFileSync(bin, "#!/bin/sh\necho '{\"result\":{\"found\":true}}'\n");
+  chmodSync(bin, 0o755);
+  const out = await herdrCli({ HOME: home, PATH: empty } as never).text(["status", "--json"]);
+  assert.equal(out.trim(), '{"result":{"found":true}}');
+  await assert.rejects(
+    () => herdrCli({ HOME: home, PATH: empty, HERDR_BIN_PATH: join(home, "nope") } as never).text(["status", "--json"]),
+    /Herdr status --json: command_failed/, "an explicit HERDR_BIN_PATH is not second-guessed");
 });

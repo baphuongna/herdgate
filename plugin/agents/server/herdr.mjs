@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { promisify } from "node:util";
 import { setTimeout as delay } from "node:timers/promises";
@@ -22,12 +23,26 @@ export class HerdrError extends Error {
 }
 
 export function herdrCli(env) {
-  const bin = env.HERDR_BIN_PATH || "herdr";
+  // Herdr's installer puts `herdr` in `~/.local/bin`, and a desktop-session terminal — herdr-app's
+  // own panes among them — can have a PATH without that folder. With no HERDR_BIN_PATH the plain
+  // name is tried first, then the folders, so a read from a thin environment still finds Herdr.
+  const name = process.platform === "win32" ? "herdr.exe" : "herdr";
+  const home = env.HOME || homedir();
+  const bins = env.HERDR_BIN_PATH ? [env.HERDR_BIN_PATH]
+    : ["herdr", join(home, ".local", "bin", name), join("/usr/local/bin", name), join("/opt/homebrew/bin", name)];
   async function text(args, timeout = 5_000) {
-    try {
-      const result = await exec(bin, args, { env, encoding: "utf8", timeout, maxBuffer: 16 * 1024 * 1024, windowsHide: true });
-      return result.stdout;
-    } catch (error) { throw new HerdrError(args, error); }
+    let error;
+    for (const bin of bins) {
+      try {
+        const result = await exec(bin, args, { env, encoding: "utf8", timeout, maxBuffer: 16 * 1024 * 1024, windowsHide: true });
+        return result.stdout;
+      } catch (e) {
+        error = e;
+        // Only a program that was not there is worth another place to look; a Herdr that ran and refused is the answer.
+        if (env.HERDR_BIN_PATH || e?.code !== "ENOENT") break;
+      }
+    }
+    throw new HerdrError(args, error);
   }
   async function json(args, timeout) {
     const raw = await text(args, timeout);
