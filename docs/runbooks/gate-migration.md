@@ -247,7 +247,10 @@ các commit sửa gate, **không merge ngược** vào `main` (`main` đã có s
    agent quay lại ≤ 10 s, 0 dòng lỗi; `https://gate.phuongnb.io.vn/healthz` → `ok`.
 10. Chứng từ: `herdgate release record … --suites` (một clone chia sẻ tại commit của tag, ba suite) →
     `herdgate release approve rel_861ccd1_0.23.3 --environment gate --note "<lời chủ dự án>"` → `prove deploy` phải
-    `pass` (trước `approve` nó `pending` dù mọi thứ đã khớp).
+    `pass` (trước `approve` nó `pending` dù mọi thứ đã khớp). `root-unit` 855 s và `herdview-unit` 57 s xanh ngay;
+    `verify-full` (~8 phút, 3 job trình duyệt song song) đỏ ở cổng `shell` do cuộc đua có sẵn trong test — đọc
+    `docs/specs/2026-12-22-herdview-verify-flakes/` trước, không phải lỗi của bản patch; đừng chạy nó cạnh test
+    Herdr thật của agent khác.
 11. Dọn: `git worktree remove ~/.cache/hg-rel-0.23.3`; nhánh `rel/0.23.3` giữ local, tag `v0.23.3` ở repo; push cả hai
     cùng `main` khi chủ dự án cho phép.
 
