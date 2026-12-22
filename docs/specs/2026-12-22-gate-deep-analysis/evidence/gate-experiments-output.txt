@@ -1,0 +1,27 @@
+
+== E1  shared address on /v1/ssh/ws: 5 wrong passwords from 203.0.113.9, then the RIGHT password from the same address, then from another address
+  sanity — right password from 198.51.100.7 → accepted
+  attempt 1 wrong password  → rejected
+  attempt 2 wrong password  → rejected
+  attempt 3 wrong password  → rejected
+  attempt 4 wrong password  → rejected
+  attempt 5 wrong password  → rejected
+  victim, right password, same address   → REJECTED: All configured authentication methods failed
+  control, right password, other address → accepted
+  gate log: ssh: auth failed for … from 203.0.113.9  |  ssh: 203.0.113.9 blocked for 60s after repeated failures
+
+== E2  sockets opened at once from ONE address, no hello sent
+  /v1/device/ws: 200 of 200 OPEN at once, 0 refused; rss Δ 2.3 MB
+  /v1/ssh/ws:    12 of 12 tunnels opened from one address (per-key cap 6); close codes seen afterwards: 1013
+
+== E3  bad hellos (unknown account token) from 'one client' behind a loopback proxy: trustedProxy OFF vs ON
+  trustedProxy OFF: 30 bad hellos, every one refused, blocks recorded: 0  (limit never engages behind a same-host proxy)
+  trustedProxy ON:  8 attempts from one address → 5 refused at hello, 3 refused at upgrade (HTTP 429); gate log: blocked 203.0.113.77 for 60s after 5 failed hellos | refused device 203.0.113.77 blocked | refused device 203.0.113.77 blocked | refused device 203.0.113.77 blocked
+  the same blocked address on the HTTP side: POST /v1/agent/code → 429   (a block earned on the device leg is a block on every leg)
+
+== E4  pairing codes from one address: 150 polls of an unknown code vs 11 mints
+  GET /v1/agent/code/ZZZZZZZZ/status ×150 → {"404":150}
+  POST /v1/agent/code ×11               → {"200":10,"429":1}
+
+== E5  an agent socket when the gate closes (SIGTERM path)
+  client saw close code 1006   (1001 would say "going away"; 1006 says "abnormal")

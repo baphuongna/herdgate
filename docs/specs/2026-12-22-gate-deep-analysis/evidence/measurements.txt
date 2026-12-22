@@ -1,0 +1,85 @@
+# Gate — measurements, 2026-12-22 12:20–13:10 +07 (bom-Inspiron-7559, node v22.23.5, HEAD f33736a3 = v0.23.2)
+# Read-only throughout: no unit restarted, no state written, no packet sent to the gate beyond the journal already on disk.
+
+## Code under review (lines)
+src/cloud: sshd.ts 682 · http.ts 500 · legs/device.ts 485 · stores.ts 389 · context.ts 319 · ssh-bridge.ts 311 · static.ts 276 · gateway.ts 256
+         pair-offers.ts 219 · keys.ts 207 · legs/agent.ts 202 · main.ts 169 · views.ts 164 · ssh-tcp-edge.ts 155 · legs/bridge.ts 151 · push.ts 149
+         streams.ts 106 · vapid.ts 105 · pairing.ts 104 · hold.ts 95 · legs/ssh-ws.ts 57 · tunables.ts 78 · ws.ts 68 · refusals.ts 68 · limits.ts 53 …
+src/protocol: envelope.ts 367 · device.ts 267 · agent.ts 91
+gateway.ts (startCloud): 256 lines, one wiring function — the 2,193-line function of the 20/12 review is gone (architecture review ticket 02).
+
+## Production configuration (systemctl --user cat herdgate.service; secrets never printed)
+base unit:   HERDGATE_PORT=8833  HERDGATE_BIND=127.0.0.1  HERDGATE_PUBLIC_HOST=gate.phuongnb.io.vn  HERDGATE_SSH_PORT=2299
+             HERDGATE_SSH_HOST=ssh.phuongnb.io.vn  HERDGATE_STATE=~/.local/state/herdgate/state.json
+             ExecStart → node v22.23.1 …/src/cloud/main.ts  (the working checkout — overridden by the next drop-in)
+20-ip-sharing.conf:    HERDGATE_TRUSTED_PROXY=1  HERDGATE_SSH_TUNNELS_PER_IP=24          (default perKey 6)
+30-ssh-loopback.conf:  HERDGATE_SSH_BIND=127.0.0.1
+pin.conf:              ExecStart → node v22.23.5 ~/apps/herdgate-gate/herdgate-cloud-0.23.2/runtime/cloud/main.js
+push.conf:             HERDGATE_ENABLE_PUSH=1  HERDGATE_PUSH_SUB=mailto:…
+listeners (ss -ltnp): 127.0.0.1:8833 node(gate) · 127.0.0.1:2299 node(gate sshd) · 127.0.0.1:7475 node(herdview bridge). No TCP-edge process on this machine.
+herdgate.service: active since 2026-12-22 07:24:09 +07, NRestarts=0, MemoryCurrent 64.7 MB, MemoryPeak 67.3 MB
+tunnel: cloudflared --config ~/.cloudflared/herdgate.yml tunnel run herdgate (active). herdgate-tunnel-ab-expire.timer: LAST fired 2026-11-25 19:42 (elapsed).
+DDNS: herdgate-ssh-ddns keeps AAAA ssh.phuongnb.io.vn = this machine's global IPv6 (every 5 min); sshd binds loopback since 30-ssh-loopback.conf.
+
+## Bench — node test/tools/gate-data-bench.mjs all (512 MiB per run, loopback, 5 runs; under systemd-run MemoryMax=1500M)
+today                                        | 2026-12-20 (docs/specs/2026-12-20-gate-data-plane/README.md)
+text JSON+b64 180 KiB  0.49 Gbps  block 2.88 ms | 0.61 Gbps, block 18.4 ms
+text JSON+b64  64 KiB  0.65 Gbps  block 3.17 ms | 0.99 Gbps, block 9.2 ms
+text JSON+b64  16 KiB  0.64 Gbps  block 5.01 ms | —
+binary         64 KiB  0.94 Gbps  block 0.02 ms | 1.39–1.44 Gbps, block 0.02 ms
+binary        180 KiB  0.95 Gbps  block 0.02 ms | —
+wire overhead: text 33–34 %, binary 0 %. The box was busier today (three Pi sessions, the gate, Herdr); the ordering is unchanged.
+
+## Journal — journalctl --user -u herdgate.service, 7 days, 1,859 lines
+gate started: v0.16.11, v0.21.0 ×2, v0.23.0, v0.23.2
+sshd blocks ("ssh: <ip> blocked for 60s after repeated failures"): 18, all one address, all in one night:
+  2026-12-19 00:13:24 00:30:22 00:47:37 01:04:54 01:22:19 01:39:51 01:57:25 02:10:24 02:27:27 02:41:01 02:57:42 03:11:52 03:29:14 03:43:46 04:00:12 04:14:54 04:31:41 04:46:33
+  the address: 103.67.196.192 — "carrier" per docs/specs/2026-11-23-c16-mobile-presence.md:13 (a mobile carrier NAT)
+ssh auth OK by source:   103.67.196.192 360 · 118.70.x.x 273 · 171.224.x.x 28 · 2402:800:61cd:1973:… three hosts 20/17/16
+ssh auth failed by source: 103.67.196.192 94
+agent leg: connected 100 · disconnected 67 → code 1006 (no reason) 59 · 1005 5 · 1000 "stopped" 3
+  1006 per day: 12-15: 4 · 12-16: 6 · 12-17: 31 · 12-18: 7 · 12-19: 2 · 12-20: 4 · 12-21: 2 · 12-22: 3   (gate restarts: 12-20 ×2, 12-21, 12-22)
+device leg connected 100 · "compression from …" 46 · "hit the channel cap" 3 · "resumed with a gap" 1
+zero in 7 days: ws refusals of any reason, rate, stalled, too slow, no progress, frame too large, bad shape, superseded, hello timeout, push failed, "bridge (" lines
+
+## State (counts only; state.json mode 600, 8,143 bytes)
+rooms 5 · devices 17 (act 13 / read 4) · with sshKeys 12 · with signKeys 0 · key-only 0 · with push subscription 0
+rooms with hostInfo.version 3: 0.23.2, 0.23.0, tui-core-pilot
+
+## Backups
+herdgate-gate-backup: daily 04:30 OK (2026-12-21, 2026-12-22: "backup OK … (5/6 entries, keep 14)") → ~/.local/state/herdgate/backups (mode 755)
+herdgate-gate-push:    daily 04:45 "gate-push: no remote configured (skip). To enable: write ~/.config/herdgate/backup-remote.json" (both days)
+manual copies before each deploy: backup-pre-0.9.35, -0.21.0, -0.23.0, -0.23.2 (same disk)
+
+## Tests that exercise the gate
+48 root-suite files match the gate (e2e, e2e-crypto, resume, gateway-*, ssh*, edge, tunnel*, admin-api, devices, device-*, web-admin, web-pair*, push*, frame-shapes,
+wave2-wire, cloud-tunables, cloud-release, keys, gate-*, uploads, attachments, agent-binary-frames, agent-keepalive, publisher-keepalive/loopback …);
+≥241 test() cases declared; none of them skips for a live binary; all passed in this morning's root run (1,152 pass / 3 fail; the 3 failures are the mods WIP).
+
+## Round 2 (13:20–14:10 +07) — reconnect gaps, tunnel, host tuning
+agent events 10 days: 231 (connected 134 / disconnected 97) → reconnect gaps measured 97:
+  code 1000 (deploys):     3 gaps, 0 s
+  code 1005:               5 gaps, median 1 s
+  code 1006:              89 gaps, median 3 s, p90 5.2 min, max 13.9 min; 65 ≤ 5 s, 5 in 5–70 s, 27 > 70 s
+  every gap > 70 s falls in one of two home-network outage windows: 2026-12-15 08:21–09:24 (+07) and 2026-12-17 16:13–16:30 (+07)
+tunnel (journalctl --user -u herdgate-tunnel.service, 10 days): "Serve tunnel error" 26 on 12-15, 7 on 12-16, 20 on 12-17, 9 on 12-20, none after;
+  12-17 16:13 "Failed to refresh DNS local resolver", 16:30:17 "edge discovery: the DNS query failed" ×3, then a boot (ICMP proxy on 192.168.1.2 / wlp5s0);
+  NetworkManager (system journal) 12-17 16:30:15: every device re-assumed ("unmanaged -> unavailable", "dhcp: init") = a network-stack restart;
+  protocol=quic on every registered connection; cloudflared 2026.11.2 (--no-autoupdate; it logged "outdated … 2026.12.1" on 12-17);
+  "failed to sufficiently increase receive buffer size (was: 208 kiB, wanted: 7168 kiB, got: 416 kiB)" ×3 (= one per cloudflared start);
+  sysctl net.core.rmem_max = 212992, net.core.wmem_max = 212992; ~/.cloudflared/herdgate.yml has no `protocol:` line (QUIC is cloudflared's default) → the A/B is at its baseline
+live headers (GET http://127.0.0.1:8833/ and /admin with Host: gate.phuongnb.io.vn): content-security-policy default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:;
+  connect-src 'self' ws: wss:; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors …; x-frame-options DENY; x-content-type-options nosniff; referrer-policy no-referrer; cache-control no-store
+
+## Round 2 — experiments (evidence/gate-experiments.mjs, output in evidence/gate-experiments-output.txt)
+A throwaway gate in-process: startCloud({ port 0, ssh { port 0 }, in-memory state, trustedProxy true, realIpHeader "CF-Connecting-IP" }); a room and a `read` device paired over the real wire;
+SSH over /v1/ssh/ws through a local TCP shim built like ssh-tcp-edge.ts (pauseOnConnect, resume on ws open). TEST-NET addresses stand in for clients.
+E1  sanity right password from 198.51.100.7 → accepted. 5 wrong passwords from 203.0.113.9 → rejected, gate: "ssh: 203.0.113.9 blocked for 60s after repeated failures".
+    then the RIGHT password from 203.0.113.9 → REJECTED "All configured authentication methods failed"; right password from 198.51.100.7 → accepted.      ⇒ G1 reproduced
+E2  /v1/device/ws from one address, no hello: 200 of 200 OPEN at once (rss Δ 2–4 MB); /v1/ssh/ws: 12 opened, the 7th–12th closed 1013 (per-key cap 6).                    ⇒ G6 confirmed
+E3  trustedProxy OFF (loopback clients): 30 bad hellos → 30 refused, 0 blocks. trustedProxy ON, one address: 5 refused at hello, then HTTP 429 at upgrade;
+    and POST /v1/agent/code from that address → 429.                                                                                               ⇒ G8/B4 + cross-leg block confirmed
+E4  GET /v1/agent/code/ZZZZZZZZ/status ×150 from one address → 150 × 404, no 429, no strike; POST /v1/agent/code ×11 → 10 × 200, then 429.                            ⇒ the status route is unmetered
+E5  an agent socket when cloud.close() runs → client sees close code 1006.                                                                                          ⇒ shutdown looks like a network drop
+First run, before realIpHeader was set (startCloud with trustedProxy:true only): 12/12 tunnels from one address, 8 bad hellos with no block, 11/11 mints — every key was per-connection, because
+limits.ts:24 reads a header only when cfg.realIpHeader is set and the documented default lives in main.ts:142.                                                      ⇒ library default ≠ documented default

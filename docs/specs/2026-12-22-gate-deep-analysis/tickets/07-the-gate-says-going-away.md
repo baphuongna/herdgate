@@ -1,0 +1,33 @@
+# 07 — Gate tắt thì nói "going away" (G12)
+
+**Status:** claimed
+**Wave:** 2
+**Blocked by:** —
+**Blocks:** —
+
+## Hôm nay, đo 2026-12-22 [Đ] (`../README.md` G4, G12; E5)
+
+`gateway.ts:249`: `close()` gọi `ws.terminate()` trên mọi socket → client thấy `1006` (bất thường), không khác gì mất mạng.
+10 ngày: 3 lần deploy, 0 lần `1001`; 89 lần `1006` trộn cả deploy lẫn rớt. Publisher (`plugin/server/index.mjs:1654`) chỉ
+ghi `disconnected; retrying in Nms` — không ghi code — và nhân đôi backoff (`:1649-1650`).
+
+## Việc
+
+1. `gateway.ts` `close()`: với mỗi client `ws.close(1001, "going away")`; chờ tối đa 1 s (hoặc đến khi `wss.clients` rỗng)
+   rồi `terminate()` phần còn lại. `server.close()` hiện chỉ trả nhanh được nhờ terminate, nên phải giữ mốc chờ này. Không
+   đổi thứ tự với `ctx.sshd?.close()`.
+2. Publisher `plugin/server/index.mjs:1654`: `ws.onclose = (ev) => retry(...)` ghi thêm `code=<code>` và reason nếu có; với
+   `1001` → coi là "gate đang khởi động lại": chờ 1 s, **không** nhân đôi backoff.
+3. Device (PWA, Herdr Mobile) không cần đổi: `1001` là close sạch, các client đã xử lý.
+
+## Acceptance
+
+- [ ] test (gate): một socket agent và một tunnel `/v1/ssh/ws` đang mở → `await cloud.close()` → cả hai nhận close code
+      `1001`, reason `going away`; `close()` trả trong ≤ 1,5 s kể cả khi client không trả lời close frame (socket giả)
+- [ ] test (publisher): nhận close `1001` → dòng log có `code=1001`, nối lại sau ~1 s, backoff không tăng; nhận `1006` →
+      backoff tăng như cũ
+- [ ] `npm run check` + root suite sạch
+- [ ] sau lần deploy kế tiếp trên máy nhà: journal gate có `code=1001 reason="going away"` cho các publisher (chủ dự án
+      dán một dòng vào Comments)
+
+## Comments
