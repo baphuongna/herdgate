@@ -154,6 +154,14 @@ export function gateFacts(g) {
   ];
 }
 
+/** What a blocked key is, in words (G1). A key is an address (`203.0.113.9`) or a device scope
+ *  (`d_x@203.0.113.9`); nothing here is a credential. */
+export function blockedText(key) {
+  const at = String(key ?? "").lastIndexOf("@");
+  if (at <= 0) return { kind: "địa chỉ", what: String(key ?? "?") };
+  return { kind: "thiết bị", what: String(key).slice(at + 1), device: String(key).slice(0, at) };
+}
+
 /** The gate's own count of what it refused since it started — by reason, so the owner can tell
  *  a wrong token (theirs to fix) from a flood (the gate's to weather). "—" before 0.15.0. */
 export function refusalText(h) {
