@@ -7,7 +7,7 @@
   },
   "palette": [
     {
-      "title": "Herdgate Workers\u2026",
+      "title": "Herdgate Workers…",
       "command": "mod.open",
       "args": {
         "name": "herdgate-status"
@@ -16,5 +16,5 @@
       "words": "herdgate workers advisor committee handoff subagent results verdict report trace"
     }
   ],
-  "version": "0.23.2"
+  "version": "0.24.0"
 }
