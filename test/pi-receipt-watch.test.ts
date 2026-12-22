@@ -45,10 +45,12 @@ test('acknowledgment retires an intent; expiry sweeps it without an ack', () => 
   assert.equal(store.ack('d_b', uuid(3)), false, 'another device cannot retire it');
   assert.equal(store.ack('d_a', uuid(3)), true);
   assert.deepEqual(store.pendingFor('d_a'), []);
-  // Expired intents disappear on sweep; fresh ones survive.
+  // Expired intents disappear on sweep; fresh ones survive. The sweep time is the short-lived intent's
+  // own expiry: built from the fresh intent's clock reading instead, the outcome depended on two
+  // Date.now() calls landing at most 1 ms apart, which they do not under load.
   const fresh = store.register({ device: 'd_a', requestId: uuid(4) });
-  store.register({ device: 'd_a', requestId: uuid(5), ttlMs: 1 });
-  store.sweep(fresh.createdAt + 2);
+  const shortLived = store.register({ device: 'd_a', requestId: uuid(5), ttlMs: 1 });
+  store.sweep(shortLived.expiresAt);
   assert.deepEqual(store.pendingFor('d_a').map(s => s.requestId), [fresh.requestId]);
   assert.ok(fresh.expiresAt - fresh.createdAt === WATCH_TTL_MS, 'default ttl mirrors the arm window');
   // Invalid input fails closed instead of poisoning the store.
