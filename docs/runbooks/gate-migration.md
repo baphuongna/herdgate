@@ -1,102 +1,135 @@
 # Runbook — Gate migration & backup (Pha A của docs/plans/vps-cutover.md)
 
-> Áp dụng cho gate trên máy nhà (`herdgate.service`). Từ 24/11/2026 gate **không còn chạy từ
-> source**: nó chạy bản release ghim (`~/apps/herdgate-gate/herdgate-cloud-0.13.3/`) qua drop-in
-> `~/.config/systemd/user/herdgate.service.d/pin.conf`; hai publisher máy nhà cũng ghim
-> (`~/apps/herdgate-release/v0.13.3/`, drop-in `pin.conf` trong `.d/` của từng unit). Mọi
-> đường dẫn `~/source/herdgate/...` dưới đây là vị trí *của mã nguồn*, dùng để đọc/tra cứu —
+> Áp dụng cho gate trên máy nhà (`herdgate.service`). Từ 24/11/2026 gate **không còn chạy từ source**: nó chạy bản
+> release ghim (`~/apps/herdgate-gate/herdgate-cloud-<ver>/`); hai publisher máy nhà cũng ghim
+> (`~/apps/herdgate-release/v<ver>/`). **Từ 22/12/2026 bản ghim nằm trong unit gốc**, không chỉ trong drop-in
+> `pin.conf` (gate-deep-analysis ticket 03) — mất hay đổi tên một file drop-in không đưa working checkout trở lại
+> production nữa. Mọi đường dẫn `~/source/herdgate/...` dưới đây là vị trí *của mã nguồn*, dùng để đọc/tra cứu —
 > tiến trình đang chạy không đọc từ đó.
-> Mọi lệnh chạy trên máy nhà. KHÔNG chạy cutover (Pha B) khi chưa có
-> root key + deploy key + quyền DNS — đó là việc của chủ sở hữu.
+> Mọi lệnh chạy trên máy nhà. KHÔNG chạy cutover (Pha B) khi chưa có root key + deploy key + quyền DNS — đó là việc
+> của chủ sở hữu.
 
-## Hằng số
+## Hằng số (đúng bản đang chạy, cập nhật 2026-12-22)
 
-- Gate: `~/apps/herdgate-gate/herdgate-cloud-0.13.3/runtime/cloud/main.js` (drop-in pin),
-  port 8833, bind 127.0.0.1 (sau cloudflared `gate.phuongnb.io.vn`); bản trước còn trên đĩa
-  (`herdgate-cloud-0.13.2/`) để rollback 30 s.
-- State dir: `~/.local/state/herdgate/` — `state.json`,
-  `ssh_host_ed25519.json` (host key — MẤT LÀ MẤT CẢ FLEET: mọi phone/
-  laptop phải re-pair), `vapid.json` (push identity), `attachments/`,
-  `pi-receipts/`, `tasks/`.
-- Account token: nằm trong env của `herdgate.service`
-  (`systemctl --user show herdgate.service -p Environment`). KHÔNG in
-  ra log/shell history nếu tránh được.
+| Unit | Chạy gì | Rollback 30 s |
+|---|---|---|
+| `herdgate.service` | node `v22.23.5` → `~/apps/herdgate-gate/herdgate-cloud-0.23.2/runtime/cloud/main.js` (tag `v0.23.2`, `c32c6820`); port 8833, bind 127.0.0.1, sau cloudflared `gate.phuongnb.io.vn`; drop-in `pin.conf` **và** unit gốc cùng đường dẫn | `cp ~/.config/systemd/user/herdgate.service.d/pin.conf.0-23-0.bak …/pin.conf` — nhưng từ nay phải sửa **cả dòng `ExecStart=`/`WorkingDirectory=` trong unit gốc** (xem quy tắc dưới) |
+| `herdgate-home-tui.service` | `~/apps/herdgate-release/v0.23.2/plugin/server/index.mjs serve` (publisher cho Herdr TUI máy nhà) | `pin.conf.0-23-0.bak` trong `.d/` của unit, cùng quy tắc |
+| `herdgate-mobile-tui-control.service` | `~/apps/herdgate-release/v0.23.2/dist/host-runtime/src/host/mobile-tui.js` (controller TUI cho điện thoại đã pair) | như trên |
+| `herdgate-gate-backup.service` / `herdgate-gate-push.service` | `~/apps/herdgate-release/v0.21.0/scripts/gate-{backup,push}.mjs` (drop-in `zz-pinned-release.conf`); hai script **trùng byte** tới 0.23.2 nên pin cũ vô hại | — |
 
-## 1. Backup hằng ngày (chưa tự động — owner cài timer)
+- Bản trước còn trên đĩa: `herdgate-cloud-0.23.0/`, `…-0.21.0/` (gate); `v0.23.0/`, `v0.21.0/` (publisher). Các bản
+  `pin.conf.*.bak` cũ hơn nằm ở `~/.local/state/herdgate/unit-backups/0.23.2-base-pin-20261222-174957/old-pin-backups/`.
+- `herdgate-publisher.service` (trỏ thẳng vào checkout) **đang tắt** (`disabled`, `inactive`) — di sản, không chạy;
+  xoá khi dọn.
+- State dir: `~/.local/state/herdgate/` — `state.json`, `ssh_host_ed25519.json` (host key — MẤT LÀ MẤT CẢ FLEET: mọi
+  phone/laptop phải re-pair), `vapid.json` (push identity), `attachments/`, `pi-receipts/`, `tasks/`.
+- Account token: nằm trong env của `herdgate.service` (`systemctl --user show herdgate.service -p Environment`). KHÔNG
+  in ra log/shell history nếu tránh được.
+- Đường SSH trực tiếp **đã tắt** (22/12/2026, ticket 03b): sshd leg bind `127.0.0.1`
+  (`herdgate.service.d/30-ssh-loopback.conf`), `HERDGATE_SSH_HOST` không còn trong unit (có hiệu lực từ lần restart
+  kế tiếp), `herdgate-ddns.timer` đã `disable --now` (nó không có token nên chưa từng cập nhật gì). Mọi thiết bị đi
+  `/v1/ssh/ws`. Chủ dự án: xoá bản ghi AAAA `ssh.phuongnb.io.vn` nếu không còn gì dùng. Lùi: `systemctl --user
+  enable --now herdgate-ddns.timer` + thêm lại dòng `Environment=HERDGATE_SSH_HOST=…` + `daemon-reload` + `restart`.
+- `herdgate-tunnel-ab-expire.timer` đã `disable --now` (đã bấm 25/11, không còn gì để hết hạn); tunnel chạy QUIC
+  mặc định — `~/.cloudflared/herdgate.yml` không có khoá `protocol:`. Lùi: `enable --now`.
 
-```bash
-node ~/source/herdgate/scripts/gate-backup.mjs            # mặc định: state thật, ~/.local/state/herdgate/backups, keep 14
-node ~/source/herdgate/scripts/gate-backup.mjs --verify \
-  ~/.local/state/herdgate/backups/$(cat ~/.local/state/herdgate/backups/_latest)
+### Quy tắc mỗi lần đổi ghim (từ 22/12/2026)
+
+1. Đổi **cả hai nơi**: unit gốc (`~/.config/systemd/user/<unit>`: `ExecStart=`, `WorkingDirectory=`) **và** drop-in
+   `pin.conf` (giữ nguyên để rollback 30 s còn nghĩa). Lưu `pin.conf.<ver-cũ>.bak` như trước.
+2. `systemctl --user daemon-reload`.
+3. Kiểm: `systemctl --user show <unit> -p ExecStart -p WorkingDirectory` in đúng bản mới; rồi giấu `pin.conf`
+   (`mv pin.conf pin.conf.hidden && daemon-reload`) — ExecStart **vẫn** phải là bản mới; đặt lại, `daemon-reload`.
+4. Chỉ khi cả ba xanh mới `restart`.
+5. Backup unit gốc trước khi sửa: `cp -p ~/.config/systemd/user/<unit> ~/.local/state/herdgate/unit-backups/<ver>-base-pin-$(date +%Y%m%d-%H%M%S)/`.
+
+## 1. Backup hằng ngày và bản rời máy
+
+Cả hai timer **đã cài** (không còn là việc của chủ dự án):
+
+| Timer | Lúc | Làm gì |
+|---|---|---|
+| `herdgate-gate-backup.timer` | 04:30 | `gate-backup.mjs`: chụp `state.json`, host key SSH, `vapid.json`, `attachments/`, `pi-receipts/`, `tasks/` vào `~/.local/state/herdgate/backups/gate-<iso>/` kèm `manifest.json` (sha256 từng mục); giữ 14 bản; `_latest` trỏ bản mới nhất |
+| `herdgate-gate-push.timer` | 04:45 | `gate-push.mjs auto`: tar bản mới nhất → AES-256-GCM (`HGP1`) → ssh tới nơi chứa thứ hai → `sha256sum` đối chiếu → prune theo `keep`. **Không có `~/.config/herdgate/backup-remote.json` thì in `no remote configured (skip)`** và exit 0 |
+
+Kiểm: `node ~/apps/herdgate-release/v0.21.0/scripts/gate-backup.mjs --verify ~/.local/state/herdgate/backups/$(cat ~/.local/state/herdgate/backups/_latest)`.
+
+### Nơi chứa thứ hai (chưa có — chủ dự án chọn; gate-deep-analysis ticket 02)
+
+Mọi bản hiện nằm trên **một đĩa**. Bật push:
+
+```sh
+# 1. nơi chứa: VPS, máy khác, ổ gắn ngoài — chỉ cần ssh + POSIX sh (mkdir/cat/sha256sum/ls/rm). Không dán key, token, mật khẩu vào ticket hay journal.
+printf '%s\n' '{"host":"backup@vps","port":22,"path":"/srv/herdgate-backup","keep":14}' > ~/.config/herdgate/backup-remote.json && chmod 600 ~/.config/herdgate/backup-remote.json
+# 2. khoá: ~/.config/herdgate/backup.key (0600) chỉ có trên máy này. Nếu chưa từng mang ra khỏi máy:
+node ~/apps/herdgate-release/v0.21.0/scripts/gate-push.mjs export-key      # in base64 MỘT lần -> password manager
+# 3. push tay lần đầu + kiểm
+systemctl --user start herdgate-gate-push.service && journalctl --user -u herdgate-gate-push.service -n 5 --no-pager
+node ~/apps/herdgate-release/v0.21.0/scripts/gate-push.mjs check           # liệt kê các bản .enc trên đích
 ```
 
-Timer template (owner tự cài — loop không đụng systemd của user):
+Mất **cả** máy **và** `backup.key` là mất backup. Trên VPS chỉ có ciphertext — VPS là courier, không bao giờ giữ
+plaintext (cùng luật với cutover). Diễn tập restore **từ bản trên đích**:
 
-```ini
-# ~/.config/systemd/user/herdgate-gate-backup.service
-[Unit]
-Description=herdgate gate state backup
-[Service]
-Type=oneshot
-ExecStart=/home/bom/.nvm/versions/node/v22.23.1/bin/node /home/bom/source/herdgate/scripts/gate-backup.mjs
-
-# ~/.config/systemd/user/herdgate-gate-backup.timer
-[Unit]
-Description=herdgate gate state backup daily
-[Timer]
-OnCalendar=*-*-* 04:30:00
-Persistent=true
-[Install]
-WantedBy=timers.target
-# systemctl --user daemon-reload && systemctl --user enable --now herdgate-gate-backup.timer
+```sh
+B=$(ssh backup@vps 'ls -1 /srv/herdgate-backup/*.enc | tail -1'); scp backup@vps:"$B" /tmp/ && mkdir -p /tmp/restore
+node ~/apps/herdgate-release/v0.21.0/scripts/gate-push.mjs decrypt --in /tmp/$(basename "$B") --out /tmp/restore
+node ~/apps/herdgate-release/v0.21.0/scripts/gate-backup.mjs --verify /tmp/restore          # manifest khớp
+# rồi mục 2.3–2.5 bên dưới với /tmp/restore; xong: rm -rf /tmp/restore /tmp/*.enc
 ```
 
-⚠️ Archive chứa host key riêng tư (0600). KHÔNG đẩy `backups/` lên
-bất kỳ cloud công cộng nào; rsync về máy của owner nếu cần offsite.
+⚠️ Archive và thư mục giải mã chứa host key riêng tư (0600). KHÔNG đẩy `backups/` lên bất kỳ cloud công cộng nào.
 
 ## 2. Diễn tập restore (sandbox — không đụng gate thật)
 
-Đã chứng minh sống 2026-11-23 (Cycle Log C11d) bằng gate từ source;
-ngày cùng hôm đã diễn tập TIẾP với **artifact đúng hình deploy** (compiled
-runtime + `npm ci --omit=dev` + `patch-ssh2.mjs`, đúng README templates/
-cloud) restore state THẬT: 5/5 rooms device+hostInfo khớp gate thật,
-PWA serve 200 (Cycle Log C11e). Tóm tắt các bước:
+**Lần gần nhất: 2026-12-22, trên bản phát hành 0.23.2, từ bản đã mã hoá** (gate-deep-analysis ticket 02; phần ssh còn
+chờ đích). Bản `gate-2026-12-21T21-30-48-287Z` (1,2 MB; `verify OK: 5 entries`): `pushLatest` của chính
+`gate-push.mjs` bản 0.21.0 (tar → AES-256-GCM → sha256 đối chiếu → prune; chỉ transport ssh được thay bằng thư mục
+local) → `decryptArchive` → `verify OK` → gate 0.23.2 chạy từ thư mục giải mã trên 18833/12299: `gate started
+(v0.23.2)` sau ~500 ms, `/healthz` 200 `ok` (Host đúng; Host sai → 421), trang chủ 200 7.921 B, host key sshd phục vụ
+= `SHA256:OCMQlBohVZ/XnGDde8SiDlJcLrd3V6aQ3LbcsUuaqII` (trùng bản đang chạy và runbook cutover §3c), state 5 room /
+17 device cùng id với bản sống, 0 dòng lỗi; SIGTERM → thoát, trả cổng; thư mục tạm xoá.
+
+Các bước (để làm lại):
 
 ```bash
 # 2.1 Backup + verify bản vừa tạo (mục 1).
-# 2.2 Dựng artifact (giữ nguyên thứ tự — build-release cloud stage):
-#   npm run build:cloud -- --outDir <cloud>/runtime
-#   cp src/web/{index.html,app.js,app.css,app.webmanifest,sw.js,e2e.js,push-decision.js} <cloud>/runtime/web/
-#   cp src/web/icons/* <cloud>/runtime/web/icons/; cp scripts/patch-ssh2.mjs <cloud>/scripts/
-#   cp package-lock.json <cloud>/; viết <cloud>/package.json như build-release.sh
-#   cd <cloud> && npm ci --omit=dev --omit=optional --ignore-scripts && node scripts/patch-ssh2.mjs
-# ⚠️ Archive KHÔNG bundle node_modules: thiếu npm ci là crash ngay cửa
-#   (ERR_MODULE_NOT_FOUND: ws) — đã từng bắt trong diễn tập C11e.
-# 2.3 Restore state scratch + boot (port khác, NO_SSH, NO_PUSH; token qua env)
-# 2.4 Verify: /healthz; /v1/devices TỪNG room khớp gate thật; PWA HTML 200.
-# 2.5 Dọn: kill gate scratch, rm scratch.
+# 2.2 Giải mã bản .enc vào thư mục tạm (mục "Nơi chứa thứ hai"), hoặc chép thẳng bản trong backups/ nếu chỉ tập gate.
+# 2.3 Chạy gate từ runtime của bản phát hành, cổng khác, không push, token tạm:
+#   cd ~/apps/herdgate-gate/herdgate-cloud-0.23.2 && HERDGATE_PORT=18833 HERDGATE_BIND=127.0.0.1 \
+#   HERDGATE_SSH_PORT=12299 HERDGATE_SSH_BIND=127.0.0.1 HERDGATE_STATE=/tmp/restore/state.json \
+#   HERDGATE_SSH_KEY=/tmp/restore/ssh_host_ed25519.json HERDGATE_PUBLIC_HOST=gate.phuongnb.io.vn \
+#   HERDGATE_ACCOUNT_TOKEN_FILE=/tmp/owner-token HERDGATE_TRUSTED_PROXY=0 \
+#   ~/.nvm/versions/node/v22.23.5/bin/node runtime/cloud/main.js 2>/tmp/gate.log &
+#   (ghi $! ngay sau lệnh &, KHÔNG bọc trong `cd … && … &` — khi đó $! là subshell và gate diễn tập mồ côi: đã dính 22/12)
+# 2.4 Verify: curl -s -H 'Host: gate.phuongnb.io.vn' http://127.0.0.1:18833/healthz (200);
+#   ssh-keyscan -p 12299 -t ed25519 127.0.0.1 | ssh-keygen -lf -  (trùng fingerprint bản đang chạy);
+#   đếm room/device trong /tmp/restore/state.json khớp gate thật.
+# 2.5 Dọn: kill -TERM <pid gate>; rm -rf /tmp/restore /tmp/gate.log /tmp/owner-token; ss -ltn | grep -E ':(18833|12299)' phải rỗng.
+```
+
+Lịch sử: chứng minh sống 2026-11-23 (Cycle Log C11d) bằng gate từ source; cùng hôm với artifact đúng hình deploy
+(compiled runtime + `npm ci --omit=dev` + `patch-ssh2.mjs`) trên state THẬT: 5/5 rooms khớp (C11e). Mỗi lần đổi ghim
+từ 0.21.0 đều diễn tập tiếp trên bản sao state + khoá SSH host + vapid (ghi ở đầu `pin.conf` của từng unit).
 
 ## 3. Cutover thật (Pha B — CHỦ SỞ HỮU)
 
 1. Hạ TTL DNS `gate.phuongnb.io.vn` trước ≥1h.
-2. Backup + verify (mục 1) — bản này là bản mang đi.
-3. `systemctl --user stop herdgate.service` (publishers tự retry;
-   **herdr remote client BỎ CUỘC sau 5 lần retry — upstream** — restart
-   gate xong phải reconnect tay các client remote, plan ghi chú
-   2026-11-23).
+2. Backup + verify (mục 1), và **push off-site đã xanh** (điều kiện 0 của `vps-cutover.md`) — bản này là bản mang đi.
+3. `systemctl --user stop herdgate.service` (publishers tự retry; **herdr remote client BỎ CUỘC sau 5 lần retry —
+   upstream** — restart gate xong phải reconnect tay các client remote, plan ghi chú 2026-11-23).
 4. Flush journal nếu cần giữ log: `journalctl --user -u herdgate.service`.
-5. VPS: Node 22 + restore snapshot (giữ nguyên hostname, ssh host key,
-   vapid) + systemd/Caddy theo templates/cloud.
-6. Flip DNS → publishers tự reconnect về cùng hostname; phone không
-   config lại (host key giữ nguyên).
-7. Verify: `/healthz`, `/v1/devices` từng room, một publisher hello,
-   một op view từ phone.
-8. Gate nhà → cold standby: giữ code + snapshot cuối, stopped.
-   Runbook flip-back: DNS về nhà + `systemctl --user start herdgate.service` (~5 phút).
+5. VPS: Node 22 + restore snapshot (giữ nguyên hostname, ssh host key, vapid) + systemd/Caddy theo templates/cloud.
+6. Flip DNS → publishers tự reconnect về cùng hostname; phone không config lại (host key giữ nguyên).
+7. Verify: `/healthz`, `/v1/devices` từng room, một publisher hello, một op view từ phone.
+8. Gate nhà → cold standby: giữ code + snapshot cuối, stopped. Runbook flip-back: DNS về nhà +
+   `systemctl --user start herdgate.service` (~5 phút).
 
 ## Chưa phủ (nợ owner)
 
-- Diễn tập với tarball phát hành thật (giải nén `herdgate-cloud-<ver>.tar.gz`
-  thay vì dựng tay cloud stage) — C11d/C11e phủ source và compiled stage,
-  tarball-packing được cloud-release.test canh.
+- Bản rời máy: chưa chọn đích, chưa push lần đầu, chưa diễn tập **qua ssh** (phần mã hoá/verify/giải mã/khởi động đã
+  xanh 22/12 trên transport thay thế).
+- Diễn tập với tarball phát hành thật (giải nén `herdgate-cloud-<ver>.tar.gz` thay vì dựng tay cloud stage) — C11d/C11e
+  phủ source và compiled stage, tarball-packing được cloud-release.test canh.
 - Pha C standby ấm — plan chốt cold standby đủ cho hệ 1 người dùng.

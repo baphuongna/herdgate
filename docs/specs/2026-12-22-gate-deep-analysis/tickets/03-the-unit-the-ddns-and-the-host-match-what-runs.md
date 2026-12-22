@@ -34,14 +34,41 @@ Việc của chủ dự án trên máy nhà; mục (d) cần root, mục (b) c�
 
 ## Acceptance
 
-- [ ] `systemctl --user show herdgate.service -p ExecStart` in đúng path pinned; tạm ẩn `pin.conf` + `daemon-reload` →
+- [x] `systemctl --user show herdgate.service -p ExecStart` in đúng path pinned; tạm ẩn `pin.conf` + `daemon-reload` →
       ExecStart **vẫn** là bản pinned (thử xong đặt lại)
-- [ ] hai publisher máy nhà như trên
+- [x] hai publisher máy nhà như trên
 - [ ] (b) đã quyết và ghi vào Comments; nếu tắt: server `hello` gửi device không còn mang `sshHost`; `herdgate-ddns` không
       còn trong `systemctl --user list-timers`
-- [ ] `systemctl --user list-timers` không còn `herdgate-tunnel-ab-expire`
+- [x] `systemctl --user list-timers` không còn `herdgate-tunnel-ab-expire`
 - [ ] `sysctl net.core.rmem_max` = 7500000; lần khởi động tunnel kế tiếp không còn cảnh báo buffer
 - [ ] `cloudflared --version` ≥ 2026.12.1; tunnel đăng ký lại, `protocol=quic`, `/healthz` qua `gate.phuongnb.io.vn` trả 200
-- [ ] `docs/runbooks/gate-migration.md` "Hằng số" đúng bản đang chạy và có quy tắc ở (a)
+- [x] `docs/runbooks/gate-migration.md` "Hằng số" đúng bản đang chạy và có quy tắc ở (a)
 
 ## Comments
+- 2026-12-22 17:50–18:05 (agent, trên máy nhà; **không restart gì** — ba service giữ nguyên MainPID):
+  - **(a) xong.** Ba unit gốc (`herdgate.service`, `herdgate-home-tui.service`, `herdgate-mobile-tui-control.service`)
+    mang `ExecStart=`/`WorkingDirectory=` của bản 0.23.2 (node 22.23.5); drop-in `pin.conf` giữ nguyên. Backup unit gốc:
+    `~/.local/state/herdgate/unit-backups/0.23.2-base-pin-20261222-174957/`. Kiểm: `argv`/`WorkingDirectory` hiệu lực
+    **trùng 6/6 dòng** trước–sau; `systemd-analyze verify` sạch; giấu `pin.conf` ở cả ba `.d` + `daemon-reload` →
+    ExecStart **vẫn** là bản 0.23.2 (acceptance), đặt lại. Quy tắc "mỗi lần đổi ghim sửa cả unit gốc" ở
+    `docs/runbooks/gate-migration.md`.
+  - **(b) quyết định: tắt** (khuyến nghị của ticket). Bằng chứng thêm: updater DDNS **không có token** — journal 17:34
+    `ddns: chưa có token tại ~/.config/herdgate-ddns/token`, tức nó chưa từng cập nhật gì; sshd bind `127.0.0.1`;
+    router chặn IPv6 inbound (`30-ssh-loopback.conf`); `HERDGATE_SSH_HOST` chỉ để quảng bá `ssh.host` trong hello
+    (`src/cloud/legs/device.ts:179`). Đã làm: `systemctl --user disable --now herdgate-ddns.timer` (không còn trong
+    `list-timers`); xoá `Environment=HERDGATE_SSH_HOST` khỏi unit gốc (kèm comment lý do). **Có hiệu lực từ lần restart
+    kế tiếp** — acceptance "hello không còn `sshHost`" kiểm sau lần deploy. Của chủ dự án: xoá bản ghi AAAA
+    `ssh.phuongnb.io.vn` trên Cloudflare nếu không còn gì dùng (`~/.ssh/config` có `Host ssh.phuongnb.io.vn` — xem lại
+    trước khi xoá). Lùi: `enable --now herdgate-ddns.timer` + thêm lại dòng env + `daemon-reload`.
+  - **(c) xong.** `herdgate-tunnel-ab-expire.timer` `disable --now` (đã bấm 25/11 19:42; `OnCalendar` một lần trong quá
+    khứ). QUIC là lựa chọn — ghi ở runbook Hằng số; `~/.cloudflared/herdgate.yml` không đụng (không có `protocol:`).
+  - **(d), (e) cần root — agent này không có `sudo` ("no new privileges").** Chủ dự án, một lần, một restart tunnel cho
+    cả hai:
+    `printf 'net.core.rmem_max=7500000\nnet.core.wmem_max=7500000\n' | sudo tee /etc/sysctl.d/90-cloudflared.conf && sudo sysctl --system`
+    → `sudo apt install cloudflared` (dpkg: 2026.11.2, candidate 2026.12.2; giữ `--no-autoupdate` trong unit) →
+    `systemctl --user restart herdgate-tunnel.service` →
+    `journalctl --user -u herdgate-tunnel.service -n 30 --no-pager | grep -E 'protocol=quic|buffer|version'`.
+    Kỳ vọng: `cloudflared --version` ≥ 2026.12.1; journal không còn "failed to sufficiently increase receive buffer
+    size"; `curl -fsS https://gate.phuongnb.io.vn/healthz` 200.
+  - Ghi chú: `herdgate-publisher.service` (trỏ checkout) đang `disabled`/`inactive` — di sản, không đụng.
+  - (d), (e) xong thì đóng.
