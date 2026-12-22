@@ -168,6 +168,42 @@ test("ssh-ws tunnels from one shared address are bounded per connection and by a
   }
 });
 
+test("a pairing code that does not exist is counted, and a real one never is (G10)", async () => {
+  // 2026-12-22: 150 polls of an unknown code were 150 free 404s. Counted, not struck: a strike would
+  // block the key on every leg — the operator's own publish socket among them (G1's defect).
+  const cloud = await startCloud({ accounts, trustedProxy: true, realIpHeader: "X-Client-Ip", log: () => {} });
+  const base = `http://127.0.0.1:${cloud.port}`;
+  const poll = (code: string, ip: string) => fetch(`${base}/v1/agent/code/${code}/status`, { headers: { "X-Client-Ip": ip } });
+  try {
+    for (let i = 0; i < 30; i++) assert.equal((await poll("ZZZZZZZZ", "203.0.113.5")).status, 404, `poll ${i + 1}`);
+    assert.equal((await poll("ZZZZZZZZ", "203.0.113.5")).status, 429, "the 31st unknown poll is refused");
+    assert.equal((await poll("ZZZZZZZZ", "203.0.113.6")).status, 404, "another address keeps its own budget");
+
+    // A real code is never counted: mint, poll it pending, approve it, poll it again.
+    const minted = await (await fetch(`${base}/v1/agent/code`, {
+      method: "POST", headers: { "content-type": "application/json", "X-Client-Ip": "203.0.113.5" }, body: JSON.stringify({ name: "host" }),
+    })).json() as { code: string };
+    for (let i = 0; i < 40; i++) assert.equal((await poll(minted.code, "203.0.113.5")).status, 200, `pending poll ${i + 1}`);
+    const approve = await fetch(`${base}/v1/agent/approve`, {
+      method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${accounts[0].token}` },
+      body: JSON.stringify({ code: minted.code }),
+    });
+    assert.equal(approve.status, 200);
+    const once = await (await poll(minted.code, "203.0.113.5")).json() as { status: string; roomToken?: string };
+    assert.equal(once.status, "approved");
+    assert.ok(once.roomToken, "the first approved poll hands the token over");
+    const twice = await poll(minted.code, "203.0.113.5");
+    assert.equal(twice.status, 200, "polling an approved code is still not an unknown-code offence");
+
+    // The meter never blocks a leg: the same key still upgrades a websocket.
+    const ws = await open(`ws://127.0.0.1:${cloud.port}`, "/v1/device/ws", { "X-Client-Ip": "203.0.113.5" });
+    assert.equal(ws.result, "open", "a metered key is not a blocked key");
+    ws.ws.close();
+  } finally {
+    await cloud.close();
+  }
+});
+
 test("pairing-code minting is bounded per client and in total", async () => {
   // Unit: the pending inventory refuses beyond its cap.
   let now = 1_000_000;

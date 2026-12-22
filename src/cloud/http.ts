@@ -175,9 +175,17 @@ export function makeHttp(ctx: CloudContext): Http {
 
     const statusMatch = path.match(/^\/v1\/agent\/code\/([A-Za-z0-9]+)\/status$/);
     if (req.method === "GET" && statusMatch) {
-      if (ctx.blocked(ctx.clientKeyOf(req))) { json(res, 429, { error: "rate limited" }); return true; }
+      const key = ctx.clientKeyOf(req);
+      if (ctx.blocked(key)) { json(res, 429, { error: "rate limited" }); return true; }
       const st = ctx.codes.status(statusMatch[1]);
-      if (st.status === "unknown") { json(res, 404, { status: st.status }); return true; }
+      // An unknown code costs the gate a lookup and the key a counter — never a strike (G10): 150 polls
+      // of a code that never existed used to be 150 free 404s. A code that exists is never counted: a
+      // publisher polls its own until it is approved, and keeps answering `approved` for ten minutes.
+      if (st.status === "unknown") {
+        if (!ctx.unknownCode(key)) { json(res, 429, { error: "rate limited" }); return true; }
+        json(res, 404, { status: st.status });
+        return true;
+      }
       { json(res, 200, st); return true; }
     }
 

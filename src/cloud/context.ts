@@ -156,6 +156,12 @@ export const MINT_WINDOW_MS = 10 * 60_000;
 // gateway:mint-budget-map-unbounded): per-connection keys behind a
 // same-host proxy must not accumulate forever.
 export const MINTS_MAX = 4_096;
+// Polls of a pairing code that does not exist. Counted, never struck (G10): a strike blocks the key on
+// every leg for 60 s, so a mistyped code would cost an operator his publish socket and his SSH. The
+// ceiling is generous because a legitimate poller asks about a code that does exist.
+export const UNKNOWN_CODE_PER_KEY = 30;
+export const UNKNOWN_CODE_WINDOW_MS = 10 * 60_000;
+export const UNKNOWN_CODES_MAX = 4_096;
 
 /** What the parts share first: the caller's config, the resolved tunables, and the tables. */
 export interface CloudBase {
@@ -183,6 +189,8 @@ export interface CloudBase {
   fails: Map<string, { n: number; until: number; at: number; }>;
   challenges: ChallengeStore;
   mints: Map<string, { n: number; until: number; at: number; }>;
+  /** Unknown pairing-code polls per key, `mints`' shape and ceiling (G10). */
+  unknownCodes: Map<string, { n: number; until: number; at: number; }>;
   stallMs: number;
   pauseBytes: number;
   resumeBytes: number;
@@ -255,6 +263,7 @@ export function createCloudContext(cfg: CloudConfig): CloudBase {
   // websocket hello, nor the reverse.
   const challenges = new ChallengeStore(tunables.keyChallengeTtlMs);
   const mints = new Map<string, { n: number; until: number; at: number }>();
+  const unknownCodes = new Map<string, { n: number; until: number; at: number }>();
 
   // ---- held sinks (gate-data-plane #04) ----
   // A socket whose buffer would pass SEND_PAUSE_BYTES gets no terminate. What it is owed waits here,
@@ -306,6 +315,7 @@ export function createCloudContext(cfg: CloudConfig): CloudBase {
     fails,
     challenges,
     mints,
+    unknownCodes,
     stallMs,
     pauseBytes,
     resumeBytes,

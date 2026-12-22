@@ -4,7 +4,7 @@
  */
 import { type IncomingMessage } from "node:http";
 import { isIP } from "node:net";
-import { FAILS_MAX, MINTS_MAX, MINT_WINDOW_MS, type CloudContext } from "./context.ts";
+import { FAILS_MAX, MINTS_MAX, MINT_WINDOW_MS, UNKNOWN_CODES_MAX, UNKNOWN_CODE_PER_KEY, UNKNOWN_CODE_WINDOW_MS, type CloudContext } from "./context.ts";
 import { randomId, pruneBudget } from "./util.ts";
 
 /** What `makeLimits` hands to the context. */
@@ -14,6 +14,8 @@ export interface Limits {
   blocked: (key: string) => boolean;
   keyPathsOn: () => boolean;
   pruneMints: () => void;
+  /** Count one poll for a pairing code that does not exist; `false` once the key is over its budget. */
+  unknownCode: (key: string) => boolean;
 }
 
 export function makeLimits(ctx: CloudContext): Limits {
@@ -53,5 +55,25 @@ export function makeLimits(ctx: CloudContext): Limits {
   };
   const keyPathsOn = (): boolean => ctx.cfg.deviceKeys !== false;
   const pruneMints = (): void => pruneBudget(ctx.mints, MINTS_MAX, MINT_WINDOW_MS);
-  return { clientKeyOf, strike, blocked, keyPathsOn, pruneMints };
+  /** The unknown-code meter (G10): the same shape as `mints`, and for the same reason — a strike here
+   *  would take the key's publish socket and SSH with it, which is the defect G1 is about. */
+  const unknownCode = (key: string): boolean => {
+    pruneBudget(ctx.unknownCodes, UNKNOWN_CODES_MAX, UNKNOWN_CODE_WINDOW_MS);
+    const now = Date.now();
+    const u = ctx.unknownCodes.get(key) ?? { n: 0, until: 0, at: now };
+    if (u.until > now) return false;
+    if (now - u.at > UNKNOWN_CODE_WINDOW_MS) u.n = 0;
+    if (u.n >= UNKNOWN_CODE_PER_KEY) {
+      u.until = now + UNKNOWN_CODE_WINDOW_MS;
+      u.at = now;
+      ctx.unknownCodes.set(key, u);
+      ctx.log(`unknown pairing codes: ${key} over ${UNKNOWN_CODE_PER_KEY} in ${Math.round(UNKNOWN_CODE_WINDOW_MS / 60_000)} min`);
+      return false;
+    }
+    u.n += 1;
+    u.at = now;
+    ctx.unknownCodes.set(key, u);
+    return true;
+  };
+  return { clientKeyOf, strike, blocked, keyPathsOn, pruneMints, unknownCode };
 }
