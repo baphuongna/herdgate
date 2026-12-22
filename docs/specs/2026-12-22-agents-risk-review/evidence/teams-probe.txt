@@ -1,0 +1,68 @@
+# Đo — probe Teams trên Herdr + Pi thật (charter + lead), 22/12 tối +07
+
+Mục đích: trước khi viết test e2e của ticket 02, kiểm hai điều trên máy này — (1) vòng `config set → approve →
+charter → lead` có chạy trên Herdr 0.9.5 + Pi 1.11.0 không; (2) danh tính của chủ dự án lấy ở đâu khi test chạy
+từ trong một pane agent. Node v22.23.5, HEAD `81d2546d` (= v0.24.0). Provider: fixture offline
+`test/fixtures/agents-plugin-provider.mjs` (không tốn quota), cùng cách dựng môi trường cô lập như
+`test/agents-plugin-e2e.test.ts` (HOME/XDG/`HERDR_SOCKET_PATH`/`PI_CODING_AGENT_DIR` riêng).
+
+## Phát hiện quyết định thiết kế của test
+
+`config set` là lệnh đặc quyền: **kể cả chủ dự án gõ trong pane cũng chỉ tạo một dòng `approvals`**; `approve`
+phải đến từ ngoài mọi pane, và danh tính ở đó là **cây tiến trình** của người gọi (README §"Danh tính và các loại
+lệnh"). Hai lần đo:
+
+1. Test chạy **trong cây của agent** (như lần chạy 32 test tích hợp ngày 22/12 chiều): `approve` từ chính tiến
+   trình test → `{"ok":false,"error":"Refused: only the owner confirms, from a shell no agent runs in"}`. Trong
+   cây đó không ai là chủ dự án được — kể cả `herdr server` giả mà test sinh ra — nên **không thể bật Teams**.
+   Đây là hành vi đúng theo thiết kế, không phải lỗi.
+2. Test chạy **tách khỏi cây agent** (`setsid -f sh -c 'node --test probe.ts'`: tiến trình mồ côi về
+   `systemd --user`, không gặp agent nào → chủ dự án; đúng với topology thật, nơi `herdr server` là một systemd unit,
+   không nằm dưới agent): mọi bước dưới đây chạy.
+
+Hệ quả cho harness của ticket 02: `herdr server` của test phải được khởi chạy **detached** (`setsid`), hoặc test
+chỉ chạy từ ngoài pane agent (CI, terminal của chủ dự án) và `skip` có lý do khi ở trong. Lưu ý quan hệ với
+ticket 04: cách thứ hai chính là khe `setsid` — nếu 04 chọn chặn, harness phải dùng cách thứ nhất (detach
+**server**, rồi `approve` chạy từ một tiến trình con của server đó, ví dụ qua `herdr pane run` + `env -u
+HERDR_PANE_ID`…) — cần quyết khi viết test.
+
+`teams.json` viết tay **không** được nhận: `loadTeams` coi file không khớp hash đã duyệt là "changed outside
+config set", giữ bản duyệt cuối (mặc định: tắt) và báo chủ — đúng thiết kế, đo được.
+
+## Lệnh
+
+```sh
+setsid -f sh -c 'node --test /tmp/hg-teams-probe.test.ts > /tmp/hg-probe.log 2>&1'
+```
+
+Nguồn probe: `teams-probe.source.txt` bên cạnh file này (đường dẫn máy đã thay bằng `<repo>`); chạy ~50 s.
+
+## Kết quả — nguyên văn phần chẩn đoán
+
+```
+ok 1 - probe: config set → approve → charter → lead on real Herdr + Pi
+# config set enabled (in a pane): {"raw":"Needs the owner's confirmation (a privileged change): approve 92c8593d in herdview, or herdgate agents approve 92c8593d-ebbb-44a6-85c7-5bfb06ff2a49 from your own shell. Nothing ran yet.\\n"}
+# approve (owner channel): {"ok":true,"key":"enabled","value":true,"output":"92c8593d-ebbb-44a6-85c7-5bfb06ff2a49 approved: teams.json enabled = true","approval":"92c8593d-ebbb-44a6-85c7-5bfb06ff2a49","state":"executed"}
+# approve 2: {"ok":true,"key":"test_commands","value":{"unit":"test -f src/auth/ok.txt"},"output":"6a6cb714-d428-4fc3-a21d-71aaf7246c02 approved: teams.json test_commands = {\\"unit\\":\\"test -f src/auth/ok.txt\\"}",
+# config: {"enabled":true,"approvals":"owner","live_checkouts":[],"critical_paths":[],"test_commands
+# charter: {"raw":"charter hc-t1-d5410558 for t1: scope src/auth/**; test unit\\n"}
+# lead: {"raw":"Lead t1 started (9bd6a184)\\n"}
+# lead settled: {"status":"done","cwd":"/tmp/hg-teams-probe-9NwvoH/home/.herdr/worktrees/workspace/team-t1-work","pane":"w2:p1","outcome":"reply","role":"lead"}
+# branches: team/t1/int + team/t1/work
+# tasks: {"raw":"No Lead (name one)\\n"}
+# pass 1
+# fail 0
+```
+
+Đọc: Teams bật xong (`enabled = true`, `test_commands.unit = test -f src/auth/ok.txt`); charter
+`hc-t1-d5410558` (`scope src/auth/**; test unit`); `Lead t1 started (9bd6a184)`, worktree
+`…/.herdr/worktrees/workspace/team-t1-work`, hai nhánh `team/t1/int` + `team/t1/work`; lượt đầu của Lead
+`settled`, `outcome: reply`, `role: lead`; board: charter `active`, lead `active`. `tasks` (không tên Lead) nói
+`No Lead (name one)` — chủ dự án gọi từ pane phải `tasks t1`.
+
+## Chưa làm (phần còn lại của ticket 02)
+
+Lead `handoff` → Peer sửa/commit/`CANDIDATE` → cổng kiểm → `verdict <peer> accept` → `integrate` → Lead
+`CANDIDATE` → `verdict <lead> accept --evidence` → `merge-main`. Cần fixture phát `toolCall bash` theo kịch bản
+cho Lead và Peer (hiện fixture chỉ phát lệnh cho `HG_PARENT_DELEGATE` của cha và `retire-command`); nhãn
+`CANDIDATE` ở dòng đầu là bắt buộc ("your reply is routed by its first-line label").

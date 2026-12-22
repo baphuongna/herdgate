@@ -43,6 +43,24 @@ tiên như các test khác).
 
 ## Comments
 
+- 2026-12-22 tối — probe trên Herdr 0.9.5 + Pi 1.11.0 (fixture offline), ghi ở `../evidence/teams-probe.txt`,
+  **trước khi viết test** vì có một ràng buộc thiết kế mà acceptance chưa tính:
+  1. **Danh tính**: `config set` (bật Teams) là lệnh đặc quyền → chỉ tạo `approvals`; `approve` phải từ ngoài mọi
+     pane và lấy danh tính theo cây tiến trình. Test chạy **trong cây của agent** (như lần chạy 32 test tích hợp)
+     → `approve` bị `Refused: only the owner confirms, from a shell no agent runs in`; không ai trong cây đó là
+     chủ dự án, kể cả `herdr server` giả → **không thể bật Teams**, đúng thiết kế. Harness của test phải khởi chạy
+     `herdr server` **detached** (`setsid`) — đúng topology thật (server là systemd unit, không dưới agent) — hoặc
+     test chỉ chạy ngoài pane agent và `skip` có lý do khi ở trong. Quan hệ với ticket 04: detach một tiến trình
+     để thành chủ chính là khe `setsid`; nếu 04 chọn chặn theo dấu hiệu "cha là subreaper" thì harness phải detach
+     **server** và chạy `approve` từ con của server đó. **Cần quyết** trước khi viết test.
+  2. `teams.json` viết tay không được nhận (hash chưa duyệt → "changed outside config set", giữ bản cuối, báo
+     chủ). Bật Teams phải đi qua `config set` + `approve`.
+  3. Vòng đầu chạy thật: `config set enabled true` (trong pane) → `approve` (ngoài pane) → `config set
+     test_commands …` → `charter --name t1 @charter.md` → `hc-t1-d5410558` → `lead --name t1 "<brief>"` → Lead
+     `9bd6a184` mở trong worktree `…/.herdr/worktrees/workspace/team-t1-work`, `team/t1/int` + `team/t1/work` có,
+     lượt đầu `settled`/`reply`, board: charter `active`, lead `active`. ~50 s. `lead … --json` vẫn in văn bản
+     (`Lead t1 started (9bd6a184)`), id lấy từ đó; `tasks` từ pane cần tên Lead (`tasks t1`).
+  Acceptance dòng 1 ("chạy cùng lệnh trong `C-integration-tests.txt`") cần sửa theo mục 1 trước khi claim.
 - Liên quan: `advisor-report.md` M5; `docs/specs/2026-12-15-herdgate-teams/05-risks.md` §5 S1–S6;
   `plugin/agents/README.md` §"Chưa có, hoặc chưa kiểm trên Herdr thật".
 - Không phải test hiệu năng: nếu vòng này mất > 3 phút vì mỗi lượt Pi thật chậm, ghi lại thời gian thật thay vì

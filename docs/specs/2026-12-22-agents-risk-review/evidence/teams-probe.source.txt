@@ -1,0 +1,102 @@
+// Throwaway probe for ticket 02 (e2e Teams), run detached (setsid) so the test process is the
+// owner by ancestry: does config set → approve → charter → lead run on real Herdr + Pi?
+import assert from "node:assert/strict";
+import type TestContext from "node:test";
+import { execFile, spawn } from "node:child_process";
+import { once } from "node:events";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { promisify } from "node:util";
+import { setTimeout as delay } from "node:timers/promises";
+import test from "node:test";
+
+const repo = "<repo>";
+const herdr = "/home/bom/.local/bin/herdr", pi = "/home/bom/.pi/agent/bin/pi";
+const rootCli = join(repo, "bin", "herdgate.mjs");
+const exec = promisify(execFile);
+const quote = (text: string) => `'${text.replaceAll("'", "'\\''")}'`;
+const piWrapper = (bin: string) => `#!/bin/sh\nPATH=${quote("/home/bom/.nvm/versions/node/v22.23.5/bin")}:$PATH\nexport PATH\nexec ${quote(bin)} --offline --no-approve "$@"\n`;
+type Any = any;
+async function until<T>(label: string, read: () => Promise<T> | T, ms = 20_000): Promise<NonNullable<T>> {
+  const deadline = performance.now() + ms; let error;
+  while (performance.now() < deadline) { try { const r = await read(); if (r) return r; } catch (e) { error = e; } await delay(100); }
+  throw new Error(`Timed out: ${label}`, { cause: error });
+}
+
+test("probe: config set → approve → charter → lead on real Herdr + Pi", { timeout: 120_000 }, async (t: TestContext) => {
+  const root = mkdtempSync(join(tmpdir(), "hg-teams-probe-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const socket = join(root, "herdr.sock"), home = join(root, "home"), work = join(root, "workspace"), bin = join(root, "bin"), piDir = join(home, "pi");
+  for (const p of [home, join(home, "run"), work, bin, piDir]) mkdirSync(p, { recursive: true });
+  writeFileSync(join(bin, "pi"), piWrapper(pi), { mode: 0o700 });
+  writeFileSync(join(home, "config.toml"), "onboarding = false\n[remote]\nmanage_ssh_config = false\n");
+  writeFileSync(join(piDir, "settings.json"), JSON.stringify({ defaultProvider: "hg-agents-fixture", defaultModel: "test",
+    extensions: [join(repo, "test", "fixtures", "agents-plugin-provider.mjs")] }));
+  const env: Any = { PATH: `${bin}:/usr/bin:/bin`, HOME: home, USERPROFILE: home, SHELL: "/bin/sh", TERM: "xterm-256color", LANG: "C.UTF-8",
+    XDG_CONFIG_HOME: join(home, "config"), XDG_STATE_HOME: join(home, "state"), XDG_CACHE_HOME: join(home, "cache"),
+    XDG_DATA_HOME: join(home, "data"), XDG_RUNTIME_DIR: join(home, "run"), HERDR_CONFIG_PATH: join(home, "config.toml"),
+    HERDR_SOCKET_PATH: socket, PI_CODING_AGENT_DIR: piDir, PI_TELEMETRY: "0", HG_TEST_AGENTS_PROVIDER: root };
+  const run = (cmd: string, args: string[], extra: Any = {}) => exec(cmd, args, { cwd: work, env: { ...env, ...extra }, timeout: 38_000 });
+  const h = (...args: string[]) => run(herdr, args);
+  const manage = async (...args: string[]) => JSON.parse((await run(process.execPath, [rootCli, "agents", ...args], { HERDR_BIN_PATH: herdr })).stdout);
+  const serverLog = join(root, "server.log");
+  const server = spawn(herdr, ["server"], { cwd: work, env, stdio: ["ignore", "ignore", "pipe"] });
+  let log = ""; server.stderr.setEncoding("utf8").on("data", (l: string) => { log = (log + l).slice(-4000); });
+  try {
+    const git = (...a: string[]) => run("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", ...a]);
+    await git("init", "-q", "-b", "main"); await run("sh", ["-c", "mkdir -p src/auth && echo hello > README && echo a > src/auth/a.txt"]);
+    await git("add", "-A"); await git("commit", "-qm", "init");
+    await manage("install");
+    await until("socket", async () => { const s = JSON.parse((await h("status", "server", "--json")).stdout); return s.socket === socket && s.running === true; });
+    await h("integration", "install", "pi"); await manage("install", "--with-pi");
+    const create = JSON.parse((await h("workspace", "create", "--cwd", work, "--label", "owner", "--focus")).stdout).result;
+    const parent = create.root_pane.pane_id as string;
+    // What the owner types in their own (shell) pane: config set pends an approval; charter and lead run at once.
+    let n = 0;
+    const inPane = async (...args: string[]) => {
+      const out = join(root, `pane-${++n}.json`), err = join(root, "pane.err");
+      writeFileSync(join(root, "cmd"), [process.execPath, rootCli, "agents", ...args, "--json"].map(quote).join(" ") + ` >${quote(out)} 2>>${quote(err)}`);
+      await h("pane", "run", parent, ["sh", "-c", readFileSync(join(root, "cmd"), "utf8")].map(quote).join(" "));
+      return until(`pane: agents ${args[0]}`, () => { const text = readFileSync(out, "utf8"); if (!text.trim()) return null; try { return JSON.parse(text); } catch { return { raw: text }; } }, 30_000);
+    };
+    // The owner's confirmation: from outside any pane (the owner channel), by this process's ancestry — valid because the probe runs detached.
+    const owner = async (...args: string[]) => JSON.parse((await run(process.execPath, [rootCli, "agents", ...args, "--json"], { HERDR_BIN_PATH: herdr })).stdout);
+    const set = await inPane("config", "set", "enabled", "true");
+    t.diagnostic("config set enabled (in a pane): " + JSON.stringify(set).slice(0, 220));
+    const id = /approve ([0-9a-f-]{36})/.exec(JSON.stringify(set))?.[1];
+    assert.ok(id, JSON.stringify(set));
+    t.diagnostic("approve (owner channel): " + JSON.stringify(await owner("approve", id)).slice(0, 200));
+    const set2 = await inPane("config", "set", "test_commands", JSON.stringify({ unit: "test -f src/auth/ok.txt" }));
+    t.diagnostic("approve 2: " + JSON.stringify(await owner("approve", /approve ([0-9a-f-]{36})/.exec(JSON.stringify(set2))![1])).slice(0, 200));
+    t.diagnostic("config: " + JSON.stringify(await inPane("config", "get")).slice(0, 90));
+    const charter = join(root, "charter.md");
+    writeFileSync(charter, "---\ngoal: src/auth/ok.txt says ok\nscope: [src/auth/**]\nout_of_scope: everything else\ndone_when:\n  - src/auth/ok.txt says ok\ntest: unit\n---\nKeep it small.\n");
+    const c = await inPane("charter", "--name", "t1", `@${charter}`);
+    t.diagnostic("charter: " + JSON.stringify(c).slice(0, 300));
+    const l = await inPane("lead", "--name", "t1", "--model", "hg-agents-fixture/test", "HG_LEAD_BRIEF give one Peer the task");
+    t.diagnostic("lead: " + JSON.stringify(l).slice(0, 600));
+    assert.notEqual(l.ok, false);
+    const short = /\(([0-9a-f]{8})\)/.exec(l.raw ?? JSON.stringify(l))?.[1];
+    const lead = { id: short };
+    const isLead = (w: Any) => w.id.startsWith(lead.id);
+    const settled = await until("lead settled", async () => (await inPane("status")).workers.find((w: Any) => isLead(w) && ["settled", "response_observed"].includes(w.request?.phase)), 45_000).catch(async (e: Error) => {
+      const now = (await inPane("status")).workers.find((w: Any) => isLead(w));
+      t.diagnostic("lead now: " + JSON.stringify({ status: now?.status, request: now?.request && { phase: now.request.phase, outcome: now.request.outcome, reason: now.request.reason, error: now.request.error, delivery: now.request.delivery }, attention: now?.attention, warning: now?.warning }));
+      throw e;
+    });
+    t.diagnostic("lead settled: " + JSON.stringify({ status: settled.status, cwd: settled.cwd, worktree: settled.worktree?.state, pane: settled.paneId, outcome: settled.request?.outcome, role: settled.role }));
+    t.diagnostic("branches: " + (await git("branch", "--list", "team/*")).stdout.trim().replace(/\s+/g, " "));
+    t.diagnostic("tasks: " + JSON.stringify(await inPane("tasks")).slice(0, 300));
+    t.diagnostic("team: " + JSON.stringify(await inPane("team")).slice(0, 500));
+  } catch (error) {
+    t.diagnostic(log);
+    try { t.diagnostic("pane.err: " + readFileSync(join(root, "pane.err"), "utf8").slice(-800)); } catch { /* none */ }
+    try { t.diagnostic("events: " + readFileSync(join(root, "events.jsonl"), "utf8").slice(-1200)); } catch { /* no model call */ }
+    throw error;
+  } finally {
+    await h("server", "stop").catch(() => {});
+    if (server.exitCode === null && server.signalCode === null) { const exited = once(server, "exit"); server.kill(); await exited; }
+    void serverLog;
+  }
+});
