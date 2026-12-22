@@ -12,15 +12,17 @@ Sinh từ [`../README.md`](../README.md) sau vòng đo thứ hai (E1–E5). Số
 | [06](06-an-unknown-pairing-code-is-counted.md) | Tra một pairing code lạ bị đếm | G10 | Thấp | done | 2 | — |
 | [07](07-the-gate-says-going-away.md) | Gate tắt thì nói "going away" | G12 | Thấp | done | 2 | — |
 | [08](08-a-block-can-be-seen-and-lifted.md) | Một block được thấy và gỡ được | G1 | Cao | done | 3 | 01 |
-| [09](09-the-review-gets-a-home-and-b2-b4-a-spec.md) | Bản review 19/12 có chỗ ở, B2–B4 có spec | G8 | Thông tin | needs-info | 3 | — |
+| [09](09-the-review-gets-a-home-and-b2-b4-a-spec.md) | Bản review 19/12 có chỗ ở, B2–B4 có spec | G8 | Thông tin | done | 3 | — |
 | [10](10-trusted-proxy-defaults-on-behind-a-tunnel.md) | `trustedProxy` mặc định khi đứng sau tunnel | G8 | Thấp | done | 3 | — |
-| [11](11-edge-and-bridge-only-when-hardened.md) | Edge và bridge chỉ còn khi đã củng cố | G5 | Thấp | needs-info | 3 | 09 |
+| [11](11-edge-and-bridge-only-when-hardened.md) | Edge và bridge chỉ còn khi đã củng cố | G5 | Thấp | needs-info | 3 | gate-identity 05 |
 
-## Trạng thái 2026-12-22 chiều
+## Trạng thái 2026-12-22 chiều (cuối ngày)
 
-Đã xong (nhánh `gate-deep-analysis`, chưa merge vào `main`): **01, 04, 05, 06, 07, 08, 10** — code + test, mỗi
-cái có test đỏ trên code cũ. Còn lại: **02, 03** (chủ dự án trên máy nhà — backup off-site, unit/DDNS/host),
-**09** (chờ chủ dự án trả lời bản review 19/12 ở đâu), **11** (chờ 09).
+**Done:** 01, 04, 05, 06, 07, 08, 09, 10. **Còn của chủ dự án:** 02 (chọn nơi chứa backup + một lệnh bật push; phần
+diễn tập và runbook đã làm), 03 (hai lệnh root: sysctl + cloudflared; (a)(b)(c) đã làm trên máy), 11 (đã quyết
+**retire**, chờ một câu xác nhận — chuyển sang `../../2026-12-22-gate-identity/tickets/05-…`). Spec kế tiếp:
+[`2026-12-22-gate-identity`](../../2026-12-22-gate-identity/README.md); bản review 19/12:
+[`2026-12-22-gate-security-review`](../../2026-12-22-gate-security-review/README.md).
 
 ## Quy ước
 

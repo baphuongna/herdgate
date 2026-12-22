@@ -2,7 +2,7 @@
 
 **Status:** needs-info
 **Wave:** 3
-**Blocked by:** 09
+**Blocked by:** gate-identity 05 (một câu của chủ dự án)
 **Blocks:** —
 
 ## Hôm nay, đo 2026-12-22 (`../README.md` G5)
@@ -28,3 +28,11 @@ Chờ `09` quyết định edge/bridge đi hay ở lại. Nếu ở lại:
 - [ ] quyết định từ `09` ghi vào Comments: retire (xoá code + README) hay củng cố (mở ticket mới đủ chi tiết)
 
 ## Comments
+- 2026-12-22 chiều — quyết định từ 09 (`docs/specs/2026-12-22-gate-identity/README.md` §3.3): **retire** cả hai. Lý do:
+  bridge 0 lần nối trong 7 ngày journal, edge không chạy ở đây; mỗi cái là một bản G1 tệ hơn (strike key chung
+  `"bridge"` — `src/cloud/legs/bridge.ts:104`; trần 6 toàn edge — `src/cloud/ssh-tcp-edge.ts:35`); mọi đường đang dùng
+  đi `/v1/ssh/ws` hoặc hostname TCP của cloudflared; B3 sẽ phải viết lại cả hai nếu giữ. Danh sách xoá đầy đủ (gate,
+  CLI, đóng gói, test, tài liệu, máy nhà): `docs/specs/2026-12-22-gate-identity/tickets/05-retire-the-legacy-bridge-and-the-tcp-edge.md`.
+- **Chưa xoá code**, vì một tiền đề chỉ chủ dự án biết: có app SSH native nào đang nối một edge trên VPS khác không?
+  Gate không ghi log mở tunnel (`src/cloud/legs/ssh-ws.ts`). Trả lời "không" → thực thi gate-identity 05 rồi đóng ticket
+  này; "có" → ticket này `wontfix`, mở ticket củng cố theo spec §4.

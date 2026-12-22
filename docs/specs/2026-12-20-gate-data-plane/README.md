@@ -83,7 +83,10 @@ measured with `ethtool`, `curl` and one SSH round trip through the tunnel, and t
 - The Rust relay — `02-rust-relay.md` holds the evaluation, the thresholds, the npm packaging model and the license
   boundary. Nothing is built until a threshold is met.
 - Gate identity (B2–B4 of the review: Gate Key, sshd on the host, `e2e-required`, a scoped bridge token, per-IP caps
-  with `trustedProxy` on by default): a sibling spec, not written yet.
+  with `trustedProxy` on by default): the review itself now lives in
+  [`../2026-12-22-gate-security-review/`](../2026-12-22-gate-security-review/README.md) (recovered 2026-12-22 from the
+  Pi session of 19/12, verbatim, with the status of every finding), and the sibling spec is
+  [`../2026-12-22-gate-identity/`](../2026-12-22-gate-identity/README.md) — six tickets, written 2026-12-22.
 
 ## Release record
 

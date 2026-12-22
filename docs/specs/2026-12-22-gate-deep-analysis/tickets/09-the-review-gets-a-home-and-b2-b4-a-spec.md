@@ -1,6 +1,6 @@
 # 09 — Bản review 19/12 có chỗ ở, B2–B4 có spec (G8)
 
-**Status:** needs-info
+**Status:** done
 **Wave:** 3
 **Blocked by:** —
 **Blocks:** 11
@@ -27,8 +27,17 @@ trần theo client. Spec đó quyết định `11` (edge/bridge đi hay ở lạ
 
 ## Acceptance
 
-- [ ] quyết định A/B/C ghi vào Comments
-- [ ] nếu A hoặc B: file review ở `docs/specs/…`, spec data-plane dẫn chiếu đúng đường dẫn
-- [ ] `docs/specs/<ngày>-gate-identity/README.md` tồn tại, trả lời được B2–B4, và nói `11` đi hay ở lại
+- [x] quyết định A/B/C ghi vào Comments
+- [x] nếu A hoặc B: file review ở `docs/specs/…`, spec data-plane dẫn chiếu đúng đường dẫn
+- [x] `docs/specs/<ngày>-gate-identity/README.md` tồn tại, trả lời được B2–B4, và nói `11` đi hay ở lại
 
 ## Comments
+- 2026-12-22 chiều — **lối A**: bản gốc còn, không mất. Năm câu trả lời của phiên Pi `2026-12-19T16-01-31-984Z` (23:01 +07
+  19/12; các bài viết 00:03–00:39 +07 ngày 20/12) đưa **nguyên văn** vào `docs/specs/2026-12-22-gate-security-review/`
+  (5 file, không sửa một chữ) + README ghi nguồn, phạm vi, bảng trạng thái của từng finding tính đến hôm nay. Bản gốc
+  không chứa token, khoá hay địa chỉ. Spec data-plane dẫn chiếu đã sửa. Lối B (viết lại) không cần; lối C bỏ.
+- Spec `docs/specs/2026-12-22-gate-identity/README.md`: trả lời B2–B4 (bảng §1), năm quyết định (§3), 6 ticket —
+  01 `e2e-required` (Rule A mặc định, Rule B là cờ), 02 fingerprint ở chỗ so được, 03 trần pending theo địa chỉ,
+  04 khoá device non-extractable, 05 **retire bridge + edge** (cần một câu xác nhận của chủ dự án), 06 sshd trên host +
+  danh tính có chữ ký (chủ dự án quyết). Ticket 11 → retire, chuyển sang gate-identity 05.
+- Lưu ý công khai: repo là public; mọi finding còn mở đều đã có ticket; phần này **chưa push** — chủ dự án quyết khi đẩy.
