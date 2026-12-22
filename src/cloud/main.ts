@@ -17,7 +17,9 @@
  *   HERDGATE_NO_PUSH       "1" overrides that opt-in and disables push
  *   HERDGATE_SSH_HOST      the hostname phones dial for SSH (a DNS-only name)
  *   HERDGATE_SSH_PUBLIC_PORT optional port advertised for an external TCP edge
- *   HERDGATE_TRUSTED_PROXY  "1" trusts a proxy header (below) as the client address
+ *   HERDGATE_TRUSTED_PROXY  "1"/"0" forces trusted-proxy mode on or off (below). Unset: on when the gate
+ *                          is bound to loopback AND a public URL/host says something terminates TLS in
+ *                          front of it; off otherwise (a public bind can set its own header).
  *   HERDGATE_REAL_IP_HEADER  the trusted header name (default CF-Connecting-IP)
  *   HERDGATE_SSH_TUNNELS_PER_IP  per-client SSH-over-WSS cap (default 6)
  *   HERDGATE_SSH_TUNNELS_TOTAL   global SSH-over-WSS cap (default 64)
@@ -90,6 +92,23 @@ const sshKeyPath =
 // Abuse-limit client addressing. Behind a same-host proxy (cloudflared) loopback
 // connections already get per-connection budgets; trusted-proxy mode restores
 // real per-client keys when the edge forwards one (e.g. CF-Connecting-IP).
+//
+// Which mode the gate runs in must not depend on somebody remembering a drop-in
+// (G8/B4, 2026-12-22): a deployment behind cloudflared that forgot it had every
+// strike, every tunnel cap and every mint budget switched off, silently, because
+// behind a same-host proxy each connection gets its own key. So the default is
+// derived: loopback bind + a public URL/host ⇒ something is terminating TLS in
+// front of the gate and `CF-Connecting-IP` is the nearest thing to a client address
+// there is. A public bind keeps the old default (off: a client would set its own
+// header). The environment still wins, both ways.
+const bindAddress = env.HERDGATE_BIND ?? "127.0.0.1";
+const loopbackBind = bindAddress === "127.0.0.1" || bindAddress === "::1" || bindAddress === "::ffff:127.0.0.1" || bindAddress === "localhost";
+const behindTunnel = loopbackBind && !!((env.HERDGATE_PUBLIC_URL ?? "").trim() || (env.HERDGATE_PUBLIC_HOST ?? "").trim());
+const trustedProxyMode: "env" | "default" | "off" =
+  env.HERDGATE_TRUSTED_PROXY === "1" ? "env"
+  : env.HERDGATE_TRUSTED_PROXY === "0" ? "off"
+  : behindTunnel ? "default" : "off";
+const trustedProxy = trustedProxyMode !== "off";
 const portOption = (name: string): number | undefined => {
   if (env[name] === undefined) return undefined;
   const value = Number(env[name]);
@@ -124,7 +143,7 @@ if (env.HERDGATE_ENABLE_PUSH === "1" && env.HERDGATE_NO_PUSH !== "1") {
 }
 
 const cloud = await startCloud({
-  bind: env.HERDGATE_BIND ?? "127.0.0.1",
+  bind: bindAddress,
   port: Number(env.HERDGATE_PORT ?? 8787),
   statePath: env.HERDGATE_STATE,
   expectedHost: env.HERDGATE_PUBLIC_HOST,
@@ -138,7 +157,7 @@ const cloud = await startCloud({
   push,
   sshHost: env.HERDGATE_SSH_HOST || undefined,
   sshPublicPort,
-  trustedProxy: env.HERDGATE_TRUSTED_PROXY === "1",
+  trustedProxy,
   realIpHeader: env.HERDGATE_REAL_IP_HEADER || "CF-Connecting-IP",
   ...(deviceKeysOff ? { deviceKeys: false } : {}),
   ...(tunnelPerKey !== undefined || tunnelTotal !== undefined
@@ -157,7 +176,9 @@ if (env.HERDGATE_NO_SSH !== "1" && !cloud.ssh) {
   process.exit(1);
 }
 
-console.error(`herdgate: listening on http://${env.HERDGATE_BIND ?? "127.0.0.1"}:${cloud.port}`);
+console.error(`herdgate: listening on http://${bindAddress}:${cloud.port}`);
+// Which mode the abuse limits are in, and why — the first thing to read when "the gate says blocked".
+console.error(`herdgate: trusted proxy header: ${trustedProxy ? `${env.HERDGATE_REAL_IP_HEADER || "CF-Connecting-IP"} (${trustedProxyMode})` : "off"}`);
 console.error(`herdgate: app on  ${env.HERDGATE_PUBLIC_URL ?? `http://${env.HERDGATE_BIND ?? "127.0.0.1"}:${cloud.port}`}/${webRoot ? "" : " (disabled)"}`);
 console.error(`herdgate: pair a host:  curl -XPOST ${env.HERDGATE_PUBLIC_URL ?? `http://127.0.0.1:${cloud.port}`}/v1/agent/code -d '{"name":"my-mac"}'`);
 
