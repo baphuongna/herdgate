@@ -13,11 +13,6 @@ import { text } from "./render.mjs";
 /** The reads that make sense without a pane. Everything else still needs one. */
 export const OWNER_READS = new Set(["ls", "status", "report", "trace", "results"]);
 
-export const OWNER_HELP = `Read the fleet on this machine with no Herdr pane (the herdr-app mod, a shell):
-  ${[...OWNER_READS].join(" | ")} [--owner] [--json]
-The same records the pane's commands read, with no pane's scope: every worker this machine started.
-`;
-
 // The session this machine is running, when the caller has none: `herdr status --json` names the
 // server that owns the fleet and the socket to reach it on. A machine with no Herdr open has no
 // fleet to read, and says so rather than answering with an empty list.

@@ -110,6 +110,8 @@ export const USAGE = `herdgate agents — control your own subagents from their 
                               after the wait, on the same Pi or reopened; you hear once, at the
                               end. --on-error none asks for none. uncertain is never retried
   --json                      Machine-readable output instead of one line per worker
+  --owner                     Read with no Herdr pane (the herdr-app mod, a shell): every worker on this
+                              machine; ls, status, report, trace, results only
 IDs: any unique prefix of a worker ID (4+ characters). All commands act only on workers of this pane.
 
 ${TEAM_USAGE}`;

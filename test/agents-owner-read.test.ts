@@ -102,13 +102,13 @@ test("`ls` without `-a` names the open workers, in JSON as in text", () => {
 
 test("with no pane to scope to, every worker on the machine is read", async (t) => {
   const { store, dirs } = registry(t);
-  const owner = controller(herdr, store, dirs, {}, {});
+  const owner = controller(herdr as never, store, dirs as never, {} as never, {} as never);
   const all = await owner.status();
   assert.equal(all.online, true);
   assert.deepEqual(all.workers.map((w: { id: string }) => w.id).sort(), WORKERS.map((w) => w.id).sort(),
     "the owner's read is the machine's fleet, not one pane's");
   // The same registry, read the way a pane reads it: only the worker whose parent is that pane.
-  const pane = controller(herdr, store, dirs, { pane: PARENT.pane_id, workspace: "w1", tab: "w1:t1", terminal: "term_parent" }, { scope: "term_parent" });
+  const pane = controller(herdr as never, store, dirs as never, { pane: PARENT.pane_id, workspace: "w1", tab: "w1:t1", terminal: "term_parent" } as never, { scope: "term_parent" } as never);
   const mine = await pane.status();
   assert.deepEqual(mine.workers.map((w: { id: string }) => w.id), [WORKERS[2].id],
     "a pane still sees its own workers, which is why the mod needs --owner");
