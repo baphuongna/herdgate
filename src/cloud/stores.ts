@@ -143,7 +143,11 @@ export class State {
   }
 
   accountByToken(token: string): Account | null {
-    return this.accounts.find((a) => a.token === token) ?? null;
+    // Constant time, like every other secret compare (DESIGN.md §5; the HTTP and bridge
+    // paths already did this). `===` on a 256-bit token is not practically exploitable — a
+    // timing oracle over a network cannot resolve a byte boundary — but one rule for all
+    // secrets is worth more than the argument about this one (G3).
+    return this.accounts.find((a) => sameSecret(a.token, token)) ?? null;
   }
 
   roomByTokenHash(hash: string): RoomRecord | null {

@@ -21,7 +21,11 @@ export function makeLimits(ctx: CloudContext): Limits {
   const clientKeyOf = (req: IncomingMessage): string => {
     const addr = req.socket.remoteAddress ?? "?";
     if (ctx.cfg.trustedProxy) {
-      const raw = ctx.cfg.realIpHeader ? req.headers[ctx.cfg.realIpHeader.toLowerCase()] : undefined;
+      // The documented default lives here, not only in main.ts: a caller that turns
+      // `trustedProxy` on and says nothing else must not silently fall into the
+      // per-connection key below — that switch turns every limit off (G11).
+      const header = (ctx.cfg.realIpHeader ?? "CF-Connecting-IP").toLowerCase();
+      const raw = req.headers[header];
       const value = (Array.isArray(raw) ? raw[0] : raw) ?? "";
       const ip = String(value).trim();
       if (ip && !ip.includes(",") && isIP(ip) !== 0) return ip;

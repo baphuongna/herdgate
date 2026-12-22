@@ -82,7 +82,8 @@ export interface CloudConfig {
    * out everyone behind the proxy.
    */
   trustedProxy?: boolean;
-  /** Header name read in trusted-proxy mode; default CF-Connecting-IP. */
+  /** Header name read in trusted-proxy mode; default `CF-Connecting-IP` (limits.ts holds the default
+   *  too: turning `trustedProxy` on is enough). */
   realIpHeader?: string;
   /** SSH-over-WSS budget. Defaults: 6 per client, 64 total. Raw-TCP edges cannot
    * convey real client addresses, so size these for the shared edge address. */

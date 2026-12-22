@@ -38,6 +38,56 @@ const badHello = async (base: string, headers: Record<string, string> = {}): Pro
   await new Promise((res) => ws.once("close", res));
 };
 
+/** A cloud that trusts a proxy header, so a test's `X-Client-Ip` decides the strike key. */
+const proxied = async (realIpHeader: string | undefined) => {
+  const cloud = await startCloud({ accounts, trustedProxy: true, ...(realIpHeader ? { realIpHeader } : {}), log: () => {} });
+  return { cloud, base: `ws://127.0.0.1:${cloud.port}` };
+};
+
+test("trustedProxy alone is enough: the header default is the documented one (G11)", async () => {
+  // 2026-12-22: `limits.ts` read a header only when `realIpHeader` was set, and the documented
+  // default lived in `main.ts`. A caller that turned `trustedProxy` on and said nothing else got
+  // a per-connection key per socket — every strike and every budget silently switched off.
+  // Measured before the fix: 12 of 12 ssh tunnels from one address, 8 bad hellos with no block,
+  // 11 of 11 mints (docs/specs/2026-12-22-gate-deep-analysis/evidence/measurements.txt).
+  const { cloud, base } = await proxied(undefined);
+  try {
+    for (let i = 0; i < 5; i++) await badHello(base, { "CF-Connecting-IP": "203.0.113.61" });
+    const blockedNow = await open(base, "/v1/device/ws", { "CF-Connecting-IP": "203.0.113.61" });
+    assert.match(blockedNow.result, /^HTTP 429$/, "the fifth bad hello must block, not fall into a per-connection key");
+    blockedNow.ws.terminate();
+    const other = await open(base, "/v1/device/ws", { "CF-Connecting-IP": "203.0.113.62" });
+    assert.equal(other.result, "open", "another address keeps its own budget");
+    other.ws.close();
+  } finally {
+    await cloud.close();
+  }
+});
+
+test("an account token is compared in constant time and a near miss is still refused (G3)", async () => {
+  // DESIGN.md §5 promised constant time; `stores.ts:146` was the one place that used `===`.
+  // The oracle is not reachable over a network on a 256-bit token — what this pins is that the
+  // compare is the shared one and that it still answers correctly.
+  const cloud = await startCloud({ accounts, log: () => {} });
+  const base = `ws://127.0.0.1:${cloud.port}`;
+  try {
+    const good = new DeviceSock(base + "/v1/device/ws");
+    assert.equal((await good.hello({ accountToken: accounts[0].token })).t, "hello");
+    good.close();
+
+    const nearMiss = accounts[0].token.slice(0, -1) + (accounts[0].token.endsWith("x") ? "y" : "x");
+    for (const token of [nearMiss, accounts[0].token + " ", accounts[0].token.toUpperCase()]) {
+      const sock = await open(base, "/v1/device/ws");
+      assert.equal(sock.result, "open");
+      sock.ws.send(JSON.stringify({ v: 1, t: "hello", accountToken: token }));
+      const closed = await new Promise<string>((res) => sock.ws.once("close", (c, r) => res(`${c} ${r}`)));
+      assert.match(closed, /^4001 unknown account token/, `token ${JSON.stringify(token)} must be refused`);
+    }
+  } finally {
+    await cloud.close();
+  }
+});
+
 test("loopback clients never share strike budgets: an attacker cannot lock out another socket", async () => {
   const cloud = await startCloud({ accounts, log: () => {} });
   const base = `ws://127.0.0.1:${cloud.port}`;
@@ -53,8 +103,7 @@ test("loopback clients never share strike budgets: an attacker cannot lock out a
 });
 
 test("a trusted proxy header restores per-client strike budgets", async () => {
-  const cloud = await startCloud({ accounts, trustedProxy: true, realIpHeader: "X-Client-Ip", log: () => {} });
-  const base = `ws://127.0.0.1:${cloud.port}`;
+  const { cloud, base } = await proxied("X-Client-Ip");
   try {
     for (let i = 0; i < 5; i++) await badHello(base, { "X-Client-Ip": "203.0.113.9" });
     const attacker = await open(base, "/v1/device/ws", { "X-Client-Ip": "203.0.113.9" });
