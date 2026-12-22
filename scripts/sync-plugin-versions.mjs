@@ -3,7 +3,7 @@
 // that version in its plugin list. npm's `version` script runs this and stages the manifests, so
 // `npm version` cannot leave them behind (they said 0.13.3 while the package was 0.21.0).
 // `--check` changes nothing and exits 1 when a manifest is behind — the test and the release run it.
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 
 // Paths as URLs, not as text: a checkout under a user name with a space or an accent must work too.
 const ROOT = new URL("..", import.meta.url);
@@ -22,6 +22,32 @@ for (const file of MANIFESTS) {
   if (!check) {
     writeFileSync(path, before.replace(/^version = "[^"]*"/m, `version = "${version}"`));
     console.error(`sync-plugin-versions: ${file} ${line[1]} -> ${version}`);
+  }
+}
+
+// Every bundled Herdr mod carries the package's version in its mod.json: `herdgate mods` shows it
+// and compares it with what the Herdr home holds.
+const packagesDir = new URL("herdapp/packages/", ROOT);
+const modFiles = [];
+for (const pkg of readdirSync(packagesDir).sort()) {
+  let modsDir;
+  try { modsDir = readdirSync(new URL(`${pkg}/mods/`, packagesDir)); } catch { continue; }
+  for (const mod of modsDir.sort()) {
+    const url = new URL(`${pkg}/mods/${mod}/mod.json`, packagesDir);
+    try { readFileSync(url); modFiles.push([`herdapp/packages/${pkg}/mods/${mod}/mod.json`, url]); } catch { /* not a mod folder */ }
+  }
+}
+for (const [file, path] of modFiles) {
+  const before = readFileSync(path, "utf8");
+  let meta;
+  try { meta = JSON.parse(before); } catch { throw new Error(`${file}: invalid JSON`); }
+  if (meta.version === version) continue;
+  behind.push(`${file}: ${meta.version ?? "(no version)"} (package ${version})`);
+  if (!check) {
+    const beforeVersion = meta.version ?? "(no version)";
+    meta.version = version;
+    writeFileSync(path, JSON.stringify(meta, null, 2) + "\n");
+    console.error(`sync-plugin-versions: ${file} ${beforeVersion} -> ${version}`);
   }
 }
 if (check && behind.length) {

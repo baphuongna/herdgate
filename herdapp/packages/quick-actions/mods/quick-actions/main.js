@@ -212,7 +212,7 @@ export default class QuickActions extends View {
     cx.spawn(async (cx) => {
       const text = await readTextFile(`${appHome().replace(/\\/g, "/").replace(/\/+$/, "")}/mods/keybinds/mod.json`).catch(() => null);
       this.hasKeybinds = text != null;
-      this.hasSettings = await readTextFile(`${appHome()}/mods/powertools-settings/mod.json`).then(text => text != null, () => false);
+      this.hasSettings = await readTextFile(`${appHome()}/mods/herdgate-settings/mod.json`).then(text => text != null, () => false);
       cx.notify();
     });
     cx.timer.every(1000, (cx) => {

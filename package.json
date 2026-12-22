@@ -10,7 +10,7 @@
   "scripts": {
     "build:cloud": "tsc -p tsconfig.cloud.json",
     "build:host": "node scripts/build-host.mjs",
-    "version": "node scripts/sync-plugin-versions.mjs && git add plugin/herdr-plugin.toml plugin/mirror/herdr-plugin.toml plugin/agents/herdr-plugin.toml",
+    "version": "node scripts/sync-plugin-versions.mjs && git add plugin/herdr-plugin.toml plugin/mirror/herdr-plugin.toml plugin/agents/herdr-plugin.toml herdapp/packages/*/mods/*/mod.json",
     "start": "node src/cloud/main.ts",
     "host": "node src/host/main.ts",
     "edge": "node src/dev/main.ts",

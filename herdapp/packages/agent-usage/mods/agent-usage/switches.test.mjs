@@ -211,7 +211,7 @@ test("Agent Usage off blocks direct opens, refresh and a remote launch pending t
   const options = { agent_usage: false };
   let local = 0, remote = 0, release;
   const mod = view(source("main.js"), { ...panel, ...rules, props: () => ({ overlay: "test" }),
-    shared: key => key === "powertools.features" ? options : undefined, appHome: () => "/fixture", machines: () => [{ name: "test", layout: "ready" }],
+    shared: key => key === "herdgate.features" ? options : undefined, appHome: () => "/fixture", machines: () => [{ name: "test", layout: "ready" }],
     exec: async () => { local++; return { code: 0, stdout: "{}" }; },
     readTextFile: () => new Promise(resolve => { release = resolve; }),
     runRemote: async () => { remote++; } });
@@ -231,7 +231,7 @@ test("Agent Usage off blocks direct opens, refresh and a remote launch pending t
 });
 
 test("the Agent Usage block starts hidden until the status row checks the saved preference", () => {
-  const layout = JSON.parse(readFileSync(new URL("../../../../layouts/herdr-powertools.json", import.meta.url), "utf8"));
+  const layout = JSON.parse(readFileSync(new URL("../../../../layouts/herdgate-mods.json", import.meta.url), "utf8"));
   const find = node => node.id === "usage-side" ? node : node.children?.map(find).find(Boolean);
   assert.equal(find(layout).hidden, true);
   assert.equal(layout.options.agent_usage, undefined);

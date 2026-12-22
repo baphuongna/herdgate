@@ -5,7 +5,7 @@ import sys
 
 PACKAGES = Path(__file__).resolve().parents[1] / "packages"
 # Herdr imports only from the current mod. Author the shared panel once
-# in agent-usage, then ship the same modules with Power Tools Settings.
+# in agent-usage, then ship the same modules with Herdgate Settings.
 USAGE_PANEL = (
     "usage-agents.js", "usage-mode.js", "model-rules.js", "usage-icon.js", "subscriptions.js",
     "settings.js", "settings-ui.js", "settings-collection.js",
@@ -13,13 +13,13 @@ USAGE_PANEL = (
 )
 
 COPIES = {
-    **{file: {"agent-usage", "powertools-settings"} for file in USAGE_PANEL},
-    "alias.js": {"powertools-settings", "hide-names", "tabs-names", "pane-names", "toast-names", "spaces-sidebar", "mark-agents-unread", "agent-usage", "back-and-forward", "side-names", "machine-stats", "go-to"},
+    **{file: {"agent-usage", "herdgate-settings"} for file in USAGE_PANEL},
+    "alias.js": {"herdgate-settings", "hide-names", "tabs-names", "pane-names", "toast-names", "spaces-sidebar", "mark-agents-unread", "agent-usage", "back-and-forward", "side-names", "machine-stats", "go-to"},
     "fieldkeys.js": {"file-editor", "project-search", "go-to-file", "go-to", "database-explorer"},
     "attention.js": {"mark-agents-unread", "go-to"},
     "remote.js": {"file-editor", "project-search"},
     "external-apps.js": {"file-explorer", "project-search", "spaces-sidebar"},
-    "app-config.js": {"file-explorer", "project-search", "spaces-sidebar", "powertools-settings"},
+    "app-config.js": {"file-explorer", "project-search", "spaces-sidebar", "herdgate-settings"},
     "git-guard.js": {"git-panel", "git-diff"},
     "sh.js": {"agent-usage", "file-editor", "file-explorer", "git-diff", "git-panel", "go-to-file", "mark-agents-unread", "project-search", "spaces-sidebar", "machine-stats", "pane-menu"},
     "stats-row.js": {"machine-stats", "spaces-sidebar"},
@@ -47,10 +47,10 @@ def check():
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--sync-usage", action="store_true", help="refresh the packaged Agent Usage panel in Power Tools Settings")
+    parser.add_argument("--sync-usage", action="store_true", help="refresh the packaged Agent Usage panel in Herdgate Settings")
     if parser.parse_args().sync_usage:
         source = PACKAGES / "agent-usage/mods/agent-usage"
-        target = PACKAGES / "powertools-settings/mods/powertools-settings"
+        target = PACKAGES / "herdgate-settings/mods/herdgate-settings"
         for name in (*USAGE_PANEL, "alias.js"):
             data = (source / name).read_bytes()
             dest = target / name

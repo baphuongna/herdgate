@@ -27,9 +27,9 @@ Using another app? It can [write a local quota file](#add-a-local-quota-source) 
 
 ## Settings
 
-To stop Agent Usage checks in every layout, turn off **Agent Usage** in **[Power Tools Settings](powertools-settings.md) → Features**. The widget disappears and the dashboard closes. Shortcuts and the command palette cannot restart collection. This includes local quota files, online checks and remote scans. A command already running can finish. Your history and preferences stay saved. Helpers you configured separately in Claude Code or Pi still run there.
+To stop Agent Usage checks in every layout, turn off **Agent Usage** in **[Herdgate Settings](herdgate-settings.md) → Features**. The widget disappears and the dashboard closes. Shortcuts and the command palette cannot restart collection. This includes local quota files, online checks and remote scans. A command already running can finish. Your history and preferences stay saved. Helpers you configured separately in Claude Code or Pi still run there.
 
-Click **Settings** in Agent Usage or open [Power Tools Settings](powertools-settings.md) → **Agent Usage** from the command palette. If Power Tools Settings is absent or lacks the new panel, Agent Usage opens the same four tabs in a standalone dialog. The steps below work in either dialog.
+Click **Settings** in Agent Usage or open [Herdgate Settings](herdgate-settings.md) → **Agent Usage** from the command palette. If Herdgate Settings is absent or lacks the new panel, Agent Usage opens the same four tabs in a standalone dialog. The steps below work in either dialog.
 
 **Upgrading?** Update both packages if you have both installed. Your agent switches, devcontainer preference, model rules, custom prices and history carry over. Keep a working Claude statusline. Agent Usage includes local Antigravity transcripts by default when present. Codex, Copilot and Antigravity online checks stay off unless you enable them separately. An older Copilot link without a recorded cache and machine needs [confirmation](#online-quota-checks) before the readings combine.
 
@@ -42,7 +42,7 @@ Click **Settings** in Agent Usage or open [Power Tools Settings](powertools-sett
 
 ### Subscriptions
 
-![Power Tools Settings showing separate Claude and Pi readings with online checks off](images/providers.webp)
+![Herdgate Settings showing separate Claude and Pi readings with online checks off](images/providers.webp)
 
 - **Show** controls the sidebar and both views of Agent Usage. Hidden readings still update. If you hide every available limit, **Manage subscriptions** takes you back here. In the full dashboard, usage totals stay visible.
 - **Check online** allows an enabled CLI to contact its provider [here and on connected machines](#online-quota-checks). Hiding a limit leaves this permission unchanged.
@@ -86,7 +86,7 @@ When wrapping a command, the helper saves the quota fields and passes the origin
 
 **Verify either setup.** Restart Claude Code, send a message, then press `r` in Agent Usage. The helper writes `~/.claude/statusline/.usage-cache.json` only when [Claude Code’s statusline input](https://code.claude.com/docs/en/statusline) supplies a valid limit. If neither window is present, it leaves the previous cache alone.
 
-![Custom statusline instructions and cache format in Power Tools Settings](images/claude-statusline.webp)
+![Custom statusline instructions and cache format in Herdgate Settings](images/claude-statusline.webp)
 
 ### Set up Pi
 
@@ -113,7 +113,7 @@ The extension only observes quota fields already present in responses. It makes 
 |---|---|
 | Open the full dashboard, press `r` there or let it refresh | This computer and connected machines |
 | Refresh the widget or compact dialog, or let them poll every five minutes while Herdr is active | This computer only |
-| Open Power Tools Settings | No check. Settings displays the latest results. |
+| Open Herdgate Settings | No check. Settings displays the latest results. |
 
 The switch shows permission. The text below the provider shows the outcome for each machine. A check with no completion report changes to **Check interrupted** after 2½ minutes. This includes a remote check left unfinished when the local scan fails, or when its machine doesn’t answer the dashboard within 120 seconds. If a check fails, you may still see an older reading and the time of the last success. Check that the CLI is installed and signed in on the named machine, then press `r` on the dashboard to retry.
 

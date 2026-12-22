@@ -1,6 +1,6 @@
 # 0003. Power Tools is vendored under herdapp/ and installed by `herdgate mods`, not by a package manager
 
-Status: accepted (commits `0de22e00`, `00dd39e7`; the owner's word was "commit", 2026-12-18). Spec: `docs/specs/2026-12-18-herdr-powertools/`.
+Status: superseded by [0006](0006-herdgate-mods-fork.md) (2026-12-22). Accepted 2026-12-18 (commits `0de22e00`, `00dd39e7`; the owner's word was "commit"). Spec: `docs/specs/2026-12-18-herdr-powertools/`.
 
 herdgate carries a copy of [stefanoginella/herdr-powertools](https://github.com/stefanoginella/herdr-powertools)
 (22 Herdr app mods) at `herdapp/` and installs from that copy with its own `herdgate mods`, because the mods needed

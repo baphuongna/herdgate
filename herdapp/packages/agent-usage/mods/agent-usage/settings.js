@@ -1,4 +1,4 @@
-// Embedded in Power Tools Settings. A standalone Agent Usage installation
+// Embedded in Herdgate Settings. A standalone Agent Usage installation
 // wraps these same controls in its own dialog. Neither starts a collector.
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";

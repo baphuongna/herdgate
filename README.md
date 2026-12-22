@@ -168,35 +168,44 @@ once a minute while the tab is open; `Read again` forces a read. Spec:
 
 ### Herdr app mods — `herdgate mods`
 
-In a terminal, `herdgate mods` is one live list of the Herdr app mods bundled in this package under
-`herdapp/` — the Power Tools collection ([stefanoginella/herdr-powertools](https://github.com/stefanoginella/herdr-powertools),
-vendored at `5b698f5`; Apache-2.0 with MIT parts, see `herdapp/NOTICE`) — each package with what it is
-for, what it needs beside Herdr, the oldest Herdr it loads on, and whether the Herdr home holds it. `↑ ↓`
-move, `space` marks the row under the cursor (install what is not there, remove what is), `↵` applies the
-marks into `~/.config/herdr-app` (`--app-home <dir>` elsewhere), merges the keys of what is installed,
-loads each installed mod once with `herdr-app check` and shows the outcome under the list; `a` marks
-every package not installed yet, `l` also brings the `herdr-powertools` layout and the mods it needs,
-`s` makes that layout current, `k` turns the keys off, `q` leaves. While `↵` runs, a line under the
-list says what it is doing — `… copying agent-usage (3 of 17): agent-usage`, `… merging keys.json…`,
-`… checking git-panel (8 of 22)…` and `… checking git-panel (8 of 22): loads` — and keys are ignored
-until it ends. Under the cursor every mod has its own `STATE` (`installed` / `changed` /
-`not installed`) and `LOADS` (`ok`, `FAIL` with the reason, `not checked`); a package whose check
-failed shows `installed !` in red, and the outcome stays on the rows until the next apply. The plain
-`install` and `check` commands print the same steps as `[3/17] copying …` and `[8/22] ok …`. A mark says so under the list
-(`git-diff: install — press ↵ to apply`, or `4 marked — press ↵ to apply`), and `herdgate mods install`
-in a terminal opens the list with every package not installed already marked, so `↵` installs them.
-A `yes` row means the files are in the Herdr home, not that the window shows them: every Power Tools
-mod sits in a block of the `herdr-powertools` layout (none docks itself), so the window shows them once
-that layout is current — the header names the layout Herdr shows (`layout: herdgate-main`), `s` + `↵`
-or `herdgate mods layout --switch` switches it, and an installed layout that is not current says so.
-Herdr reloads a mod when a file under `mods/` changes; restart it after installing a new one. A mod that cannot load on the installed Herdr is installed all the
-same and reported: 14 of the 22 need Herdr 0.1.21, the version upstream builds for. Outside a terminal,
-`herdgate mods list` prints the table (`--json` too) and `install <package or mod>… | uninstall |
-installed | check | layout` do the same steps one at a time (`--all`, `--layout`, `--switch`, `--keys`,
-`--dry-run`, `--no-check`). Each package's feature page ships with the package:
-`herdgate mods docs <package>` says where (and gives the same page upstream). Bindings you set in `keys.json` stay
-(the first merge keeps `keys.json.bak-powertools`); mods Herdr installed itself are never touched. Herdr reads its mods at
-start: restart the app after a change. Nothing here talks to a running window, except `--switch`.
+The Herdr app mods bundled in this package under `herdapp/` — Herdgate Mods (Apache-2.0 with MIT
+parts, see `herdapp/NOTICE`). The feature has three actions: **install**, **update** and **remove**
+(`list` shows the status).
+
+```sh
+herdgate mods install [name ...]   # all packages with no name, plus the herdgate-mods layout
+herdgate mods update [name ...]    # installed packages whose copy or version is behind the bundle
+herdgate mods remove [name ...]    # named packages, or every installed package and the layout
+herdgate mods list [--json]        # installed or not, new version, and the version of every mod
+```
+
+`herdgate mods list` shows, for every mod, whether it is installed, whether a new version is
+available, and its version (the installed version beside the bundled one when they differ). Each
+mod's version lives in its `mod.json` and follows the herdgate package version.
+
+Install and update do the rest themselves: they copy the packages into the Herdr home
+(`~/.config/herdr-app`, or `--app-home <dir>`), merge the bundled `keys.json` bindings without
+overriding yours (the first change keeps `keys.json.bak-herdgate`), install the `herdgate-mods`
+layout when its mods are there and make it current — `herdr-app do layout.switch` while the app is
+running, `shared.json` when it is closed — and run `herdr-app check` on what changed (`--no-check`
+skips it). Herdr reloads mods as files change, so the mods show up at once: nothing to wait for or
+choose. Installing, updating or applying the layout also tidies old names from earlier releases
+(the old `powertools-settings` mod, `herdr-powertools` layout, saved choices, shared keys and keys
+backup) once their replacement is installed; mods Herdr installed itself are never touched. A mod
+that cannot load on the installed Herdr is installed all the same and reported: 14 of the 22 need
+Herdr 0.1.21.
+
+In a terminal, `herdgate mods` opens the live list: `↑ ↓` move, `space` marks install/update/remove
+(whichever the row needs), `i`, `u`, `r` mark one row, `a` marks every row that needs installing or
+updating, `c` clears, `↵` applies and `q` leaves. Under the cursor every mod shows its version,
+installed version, state and load result. `--dry-run` shows what would change without writing. Each
+package's feature page ships in `herdapp/docs/`.
+
+An apply is drawn as it runs: a bar with the count of the whole work (every package, the layout, the
+keys merge, each `herdr-app check`), the step it is on, and what is still to come. The row being
+worked on is bold cyan and says `installing` / `updating` / `removing` / `checking`; a row that
+finished turns green and already shows its new state; a row whose check failed turns red and keeps
+the reason under the list. Those colours stay after the apply ends, until the next one.
 
 ## Quickstart
 
@@ -777,4 +786,4 @@ gate itself. Herdr integration code belongs to herdgate; reference projects are 
 ## License
 
 [Apache-2.0](LICENSE). Third-party material keeps its own license and notice: `herdapp/` ships the
-Power Tools collection under `herdapp/LICENSE` and `herdapp/NOTICE` (Apache-2.0 with MIT parts).
+Herdgate mods under `herdapp/LICENSE` and `herdapp/NOTICE` (Apache-2.0 with MIT parts).

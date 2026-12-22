@@ -3,9 +3,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-const layout = JSON.parse(readFileSync(new URL("../../../../layouts/herdr-powertools.json", import.meta.url), "utf8"));
+const layout = JSON.parse(readFileSync(new URL("../../../../layouts/herdgate-mods.json", import.meta.url), "utf8"));
 
-test("the Power Tools layout loads without this package", () => {
+test("the Herdgate layout loads without this package", () => {
   // Herdr asks for the mod of every block unless the block is hidden in the file or the `set`
   // of some option hides it or a node above it (issue #19).
   const hideable = new Set(Object.values(layout.options ?? {}).flatMap(option => Object.values(option.set ?? {}))

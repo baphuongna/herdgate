@@ -52,7 +52,7 @@ function hookOwner(table, pid) {
 // PostToolUse sees the resolved plan even if the transcript only has JavaScript.
 // Keep task text local, out of Core labels, command arguments and the watched mod folder.
 function savePlan(home, pid, session, plan) {
-  const dir = join(home, ".cache", "herdr-powertools", "codex-plans");
+  const dir = join(home, ".cache", "herdgate", "codex-plans");
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const file = join(dir, `${pid}-${session}.json`);
   const temp = `${file}.${process.pid}.tmp`;

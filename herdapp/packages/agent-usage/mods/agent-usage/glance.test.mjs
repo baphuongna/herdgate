@@ -311,7 +311,7 @@ test("an older dashboard result leaves the next Agy poll due five minutes after 
 });
 
 test("the feature switch stops even independent polls and a hidden timer, then restarts once", async () => {
-  const options = { agent_usage: false }, state = { "powertools.features": options }, timers = new Set();
+  const options = { agent_usage: false }, state = { "herdgate.features": options }, timers = new Set();
   const { mod, cx, settle } = widget(state);
   cx.timer = { every(_ms, fn) { timers.add(fn); return { cancel: () => timers.delete(fn) }; } };
   let release, polls = 0, fallbacks = 0;
@@ -344,7 +344,7 @@ test("the feature switch stops even independent polls and a hidden timer, then r
 
 test("an old manual poll cannot end the new refresh after switching off and back on", async () => {
   const options = {};
-  const { mod, cx } = widget({ "powertools.features": options });
+  const { mod, cx } = widget({ "herdgate.features": options });
   const pending = [];
   mod.readLimits = () => new Promise(resolve => pending.push(resolve));
   mod.readClaude = mod.readCodex = async () => null;

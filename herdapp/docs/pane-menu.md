@@ -6,6 +6,6 @@ Right-click a terminal or agent in a split tab and choose **Equalize panes** bel
 
 If the tab is zoomed, **Equalize panes** shows the full tab after resizing. When right-clicks go to the terminal program, Shift+right-click opens the Herdr menu.
 
-The Power Tools layout uses this menu on Herdr 0.1.21 and later. To use it in another personal layout, install `pane-menu` and set the layout root’s `"terminal_menu"` to `"pane-menu"`.
+The Herdgate layout uses this menu on Herdr 0.1.21 and later. To use it in another personal layout, install `pane-menu` and set the layout root’s `"terminal_menu"` to `"pane-menu"`.
 
 [Back to the README](../README.md)

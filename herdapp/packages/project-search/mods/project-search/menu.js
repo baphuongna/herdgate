@@ -33,7 +33,7 @@ function rows(m, apps) {
   if (m.replace) out.push({ label: m.id ? "Replace" : "Replace in File", icon: "replace", rule: true, act: () => ops.request({ op: "replace", ...target }) });
   out.push({ label: "Dismiss", icon: "dismiss", rule: !m.replace, act: () => ops.request({ op: "dismiss", ...target }) });
   if (apps?.settingsInstalled) out.push({ label: "Configure external apps…", icon: "settings", rule: true,
-    act: () => run("mod.open", { name: "powertools-settings" }) });
+    act: () => run("mod.open", { name: "herdgate-settings" }) });
   return out;
 }
 

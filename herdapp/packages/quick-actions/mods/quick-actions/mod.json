@@ -1,8 +1,20 @@
 {
   "place": "none",
   "title": "Quick Actions",
-  "overlay": { "kind": "dialog", "width": 820 },
+  "overlay": {
+    "kind": "dialog",
+    "width": 820
+  },
   "palette": [
-    { "title": "Quick Actions", "command": "mod.open", "args": { "name": "quick-actions" }, "group": "PowerMods", "words": "scripts commands macros run" }
-  ]
+    {
+      "title": "Quick Actions",
+      "command": "mod.open",
+      "args": {
+        "name": "quick-actions"
+      },
+      "group": "PowerMods",
+      "words": "scripts commands macros run"
+    }
+  ],
+  "version": "0.23.2"
 }

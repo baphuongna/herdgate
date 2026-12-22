@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { functionsFrom } from "../../../../docs/tests/mod-view.mjs";
 
-const key = "powertools.features";
-const layout = JSON.parse(readFileSync(new URL("../../../../layouts/herdr-powertools.json", import.meta.url), "utf8"));
+const key = "herdgate.features";
+const layout = JSON.parse(readFileSync(new URL("../../../../layouts/herdgate-mods.json", import.meta.url), "utf8"));
 
 function setup(readTextFile) {
   const values = { layout: "demo" }, calls = [];

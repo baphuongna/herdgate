@@ -38,5 +38,6 @@
       "group": "Git",
       "words": "generate ai commit message"
     }
-  ]
+  ],
+  "version": "0.23.2"
 }

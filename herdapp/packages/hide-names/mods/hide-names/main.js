@@ -2,7 +2,7 @@
 // repository root. Changes, each marked "names:": made-up names for the machine and the branch
 // while shared `names.hidden` is on (alias.js), the command `hide-names.toggle` that turns it on
 // and off, turning it off when the app has started again since it was turned on, and no top
-// border: the row sits under the Power Tools layout's rounded sheet, on the window's `chrome`.
+// border: the row sits under the Herdgate layout's rounded sheet, on the window's `chrome`.
 
 import { View, div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
@@ -68,11 +68,11 @@ export default class WorkspaceStatus extends View {
   // names: the toggle, and the start check.
   init(_props, cx) {
     if (checking()) return;
-    // names: only the Power Tools layout delegates its optional blocks to this row.
+    // names: only the Herdgate layout delegates its optional blocks to this row.
     this.manageFeatures = props()?.manageFeatures === true;
-    if (this.manageFeatures && shared("powertools.features") == null) cx.spawn(async cx => {
+    if (this.manageFeatures && shared("herdgate.features") == null) cx.spawn(async cx => {
       try { await importFeatures(); }
-      catch { notify({ title: "Could not import Power Tools preferences", body: "Check settings.json and reopen the layout.", level: "warning" }); }
+      catch { notify({ title: "Could not import Herdgate preferences", body: "Check settings.json and reopen the layout.", level: "warning" }); }
     });
     cx.spawn(async (cx) => {
       for (;;) {

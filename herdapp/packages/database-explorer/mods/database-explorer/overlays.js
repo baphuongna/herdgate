@@ -112,8 +112,8 @@ export class Menu {
 export class Launch {
   constructor(p) {
     closeOverlay(p.overlay);
-    if (shared("powertools.features")?.database_explorer === false)
-      return void notify({ title: "Database Explorer is off", body: "Turn it on in Power Tools Settings → Features." });
+    if (shared("herdgate.features")?.database_explorer === false)
+      return void notify({ title: "Database Explorer is off", body: "Turn it on in Herdgate Settings → Features." });
     const path = panelPath(layout());
     if (!path) return void notify({ title: "This layout has no Databases panel" });
     // From the root down: every stack on the way shows the child that leads to the panel.

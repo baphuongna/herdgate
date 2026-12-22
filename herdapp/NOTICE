@@ -1,5 +1,7 @@
-Herdr Power Tools
+Herdgate Mods
+A fork of Herdr Power Tools (https://github.com/stefanoginella/herdr-powertools)
 Copyright 2026 Stefano Ginella
+Modified for herdgate.
 
 This repository includes files derived from Herdr (https://herdr.dev), which is
 licensed under the Apache License, Version 2.0:
@@ -18,7 +20,7 @@ licensed under the Apache License, Version 2.0:
   are hidden. Their icons, and tabs-names' `sidebar.js`, are unmodified copies of those mods' files.
 - packages/pane-menu/mods/pane-menu/main.js adapts the terminal pane menu from Herdr's `menu` mod
   (version 0.1.21) and adds Equalize panes.
-- layouts/herdr-powertools.json is a modified copy of Herdr's `main` layout
+- layouts/herdgate-mods.json is a modified copy of Herdr's `main` layout
   (version 0.1.21). Its Spaces block shows `spaces-sidebar` and its Agents
   block `mark-agents-unread`, in place of `sheet-side`; its Files block shows
   `file-explorer` instead of `files`, and its Changes block `git-panel`

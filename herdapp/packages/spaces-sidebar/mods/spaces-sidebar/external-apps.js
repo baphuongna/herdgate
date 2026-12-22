@@ -109,7 +109,7 @@ export async function load(on) {
     return null;
   }));
   const available = installed.filter(Boolean);
-  const settingsInstalled = await readTextFile(`${appHome()}/mods/powertools-settings/mod.json`).then(text => text != null, () => false);
+  const settingsInstalled = await readTextFile(`${appHome()}/mods/herdgate-settings/mod.json`).then(text => text != null, () => false);
   return { platform, settingsInstalled, apps: available, desktop, select, vaults: available.some((app) => app.id === "obsidian") ? await vaults(platform) : [] };
 }
 

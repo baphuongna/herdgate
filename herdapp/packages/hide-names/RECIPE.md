@@ -14,7 +14,7 @@ Cmd+Shift+H or the palette's Hide Names / Show Names toggles the window. Draw ea
 
 ## Built from
 
-With `manageFeatures: true`, import the active layout’s old feature preferences once into shared `powertools.features`. Show or hide the optional blocks to match the installed packages and preferences. The status block remains visible when an optional block is hidden.
+With `manageFeatures: true`, import the active layout’s old feature preferences once into shared `herdgate.features`. Show or hide the optional blocks to match the installed packages and preferences. The status block remains visible when an optional block is hidden.
 
 Install `tabs-names`, `pane-names`, `side-names`, `hide-names` and `toast-names` from the package's `mods/` folder and merge its shortcuts. In a personal layout built on Herdr 0.1.19's `main`, set the tab bar's mod to `tabs-names`, the active tab's pane header to `pane-names`, the sidebar's `top` and `foot` parts to `side-names`, the status block to `hide-names`, and the root's `"toast"` to `toast-names`. Turn `names.hidden` on or off through the shown status mod. Each mod computes aliases from the input and its kind. **Spaces Sidebar**, **Agents Sidebar** and **Agent Usage** also read the flag.
 

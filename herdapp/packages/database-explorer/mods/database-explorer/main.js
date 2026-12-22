@@ -598,12 +598,12 @@ export default class Explorer extends View {
       this.settled.clear();
     }
     const t = theme();
-    const off = shared("powertools.features")?.database_explorer === false;
+    const off = shared("herdgate.features")?.database_explorer === false;
     const space = spaces().find((s) => s.id === focused()?.space);
     // Nothing to browse here: said the same way in the panel (at the start) and in the pane.
     const start = !this.viewer;
     const none = off
-      ? empty("Database Explorer is off", "Turn it on in Power Tools Settings → Features.", { start })
+      ? empty("Database Explorer is off", "Turn it on in Herdgate Settings → Features.", { start })
       : !space || space.machine
         ? empty("Local spaces only", "Databases are browsed on this computer. Select a space that lives here.", {
             start,

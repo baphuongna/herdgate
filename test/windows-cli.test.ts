@@ -339,7 +339,7 @@ test("a staged release carries the bundled Herdr mods, so `herdgate mods` works 
     }).trim();
     const release = join(tmp, "Herdgate", "cli", "releases", out);
     for (const rel of [
-      "mods.manifest.json", "herdapp/layouts/herdr-powertools.json", "herdapp/keys.json", "herdapp/LICENSE", "herdapp/NOTICE",
+      "mods.manifest.json", "herdapp/layouts/herdgate-mods.json", "herdapp/keys.json", "herdapp/LICENSE", "herdapp/NOTICE",
       "herdapp/packages/go-to/keys.json", "herdapp/packages/git-panel/mods/git-panel/main.js",
       "herdapp/packages/agent-usage/mods/agent-usage/collect.mjs", "herdapp/packages/database-explorer/helper/main.go",
       "herdapp/packages/database-explorer/helper/go.sum", "herdapp/docs/usage.md", "herdapp/docs/agents/usage.md",

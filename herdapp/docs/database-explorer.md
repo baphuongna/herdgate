@@ -4,7 +4,7 @@
 
 ## Setup
 
-Install the Power Tools layout, Hide Names, Power Tools Settings and Database Explorer together. The helper is a separate executable. This version requires Go 1.24 or newer to build it from the checkout. On macOS or Linux, from the repository root, run
+Install the Herdgate layout, Hide Names, Herdgate Settings and Database Explorer together. The helper is a separate executable. This version requires Go 1.24 or newer to build it from the checkout. On macOS or Linux, from the repository root, run
 
 ```sh
 mkdir -p "$HOME/.local/bin"
@@ -21,7 +21,7 @@ You can browse, sort and page through tables. **Copy still puts real values on y
 
 ## Connect
 
-Open **Databases** beside Git, press **Ctrl+Cmd+D**, or choose **Databases** in the command palette. The button and the key close the panel again. The feature must be on in Power Tools Settings → Features to connect: turn it off there only to hide it. Only local spaces are supported. Each space keeps its own connections.
+Open **Databases** beside Git, press **Ctrl+Cmd+D**, or choose **Databases** in the command palette. The button and the key close the panel again. The feature must be on in Herdgate Settings → Features to connect: turn it off there only to hide it. Only local spaces are supported. Each space keeps its own connections.
 
 The panel's header has three buttons. Hover one to read what it does.
 
@@ -79,7 +79,7 @@ Use trusted local databases and SQL. Read-only transactions cannot isolate exter
 
 | Key | What it does |
 |---|---|
-| Ctrl+Cmd+D | Show or hide the Databases panel. `ctrl-cmd-d` in `global`, run by the Power Tools tab bar |
+| Ctrl+Cmd+D | Show or hide the Databases panel. `ctrl-cmd-d` in `global`, run by the Herdgate tab bar |
 | Cmd+Enter in the SQL editor | Run, as the button. `cmd-enter` in the section `mod:database-explorer > Input` |
 | Enter in the filter field | Apply the filter |
 | Enter in the server form | Connect or Save |

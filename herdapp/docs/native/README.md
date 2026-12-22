@@ -13,7 +13,7 @@ git apply --check "$patch_file" && git apply "$patch_file"
 cargo build --release --locked
 ```
 
-The executable is `target/release/herdr-app`. To stage the comparison in a separate demo window, pass its absolute path as `HERDR_SHOTS_APP` when building the [screenshot sandbox](../screenshots/README.md) and run the `guides` step. An official app update installs that release’s renderer.
+The executable is `target/release/herdr-app`. To stage the comparison in a separate demo window, pass its absolute path as `HERDR_SHOTS_APP` when building a screenshot sandbox and run the `guides` step. An official app update installs that release’s renderer.
 
 The patch's tests are in the vendored `gpui-base` crate, run with upstream's script:
 

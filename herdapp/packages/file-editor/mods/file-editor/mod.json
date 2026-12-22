@@ -69,5 +69,6 @@
       "group": "Editor",
       "words": "show locate explorer tree"
     }
-  ]
+  ],
+  "version": "0.23.2"
 }

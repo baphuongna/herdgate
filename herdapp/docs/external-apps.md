@@ -8,7 +8,7 @@ Files also have **Open with Default App**. **Reveal in Finder** on macOS and **S
 
 ## Customize the menu
 
-Open **Power Tools Settings… → External Apps** from the command palette, or choose **Configure external apps…** in a local file, search result or space menu. Use the switches to enable apps, the arrows to reorder them, or **Add launcher…** for a custom app. You can also create or edit `external-apps.json` in your Herdr app folder, beside `keys.json`. The next menu you open reads it. Herdr caches app availability for up to 30 seconds. Keep this personal file outside the mod folders so package updates can replace those folders freely.
+Open **Herdgate Settings… → External Apps** from the command palette, or choose **Configure external apps…** in a local file, search result or space menu. Use the switches to enable apps, the arrows to reorder them, or **Add launcher…** for a custom app. You can also create or edit `external-apps.json` in your Herdr app folder, beside `keys.json`. The next menu you open reads it. Herdr caches app availability for up to 30 seconds. Keep this personal file outside the mod folders so package updates can replace those folders freely.
 
 The dialog keeps disabled entries in an optional `disabledApps` array for re-enabling. The `apps` array sets the named entries and their order. Use `"vscode"`, `"obsidian"`, or `"textedit"` for a preset. Leave a preset out to hide it. Use `{"apps": []}` to keep only the operating system’s default and reveal actions. This example puts the VS Code preset first and adds Zed. [Zed CLI reference](https://zed.dev/docs/reference/cli)
 

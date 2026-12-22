@@ -837,7 +837,7 @@ export default class Spaces extends View {
     // Machine stats: a row under each machine header, from what the machine-stats package publishes.
     // None in the rail, with the Machine stats switch off, or before a machine's first read
     // (so without the package, nothing shows).
-    const showStats = !collapsed && (shared("powertools.features") ?? layoutOptions()).machine_stats !== false;
+    const showStats = !collapsed && (shared("herdgate.features") ?? layoutOptions()).machine_stats !== false;
     // Not an old sample (stats-row.js, currentStats).
     const sample = m => (showStats ? currentStats(shared(STATS_KEY), m) : null);
     const statsFor = m => {

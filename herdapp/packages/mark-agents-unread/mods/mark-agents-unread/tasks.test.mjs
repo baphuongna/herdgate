@@ -260,7 +260,7 @@ function taskHost(t) {
   let runs = 0, intercept, processRows, processReads = 0, features;
   const { TaskReader } = functionsFrom(new URL("./tasks.js", import.meta.url), {
     ...data, ...processes, home, window, agents: () => agents, terminals: () => terminals,
-    checking: () => false, shared: (key) => (key === "powertools.features" ? features : undefined),
+    checking: () => false, shared: (key) => (key === "herdgate.features" ? features : undefined),
     needsGit: () => processRows !== undefined,
     async exec() {
       processReads++;
@@ -304,7 +304,7 @@ function taskReader(t, app, session, transcript) {
     writeFileSync(`${files}/1.json`, '{"id":"1","subject":"Live task","status":"in_progress"}');
   }
   writeFileSync(path, transcript);
-  host.add("t1", app, pid, app === "omp" ? { "powertools.tasks": native(app, pid, { transcript: path }) } : {});
+  host.add("t1", app, pid, app === "omp" ? { "herdgate.tasks": native(app, pid, { transcript: path }) } : {});
   return {
     poll: host.poll,
     append: (value) => appendFileSync(path, value),
@@ -415,9 +415,9 @@ test("OMP needs a valid transcript for the current foreground process", async (t
   const { labels } = h.add("t1", "omp", 11);
   for (const invalid of [native("omp", 10, { transcript }), native("codex", 11, { transcript }),
     ...[null, "relative.jsonl", `${transcript}\n`].map(path => native("omp", 11, { transcript: path }))]) {
-    labels["powertools.tasks"] = native("omp", 11, { transcript });
+    labels["herdgate.tasks"] = native("omp", 11, { transcript });
     assert.deepEqual(await h.poll(), listWith("Current tasks"));
-    labels["powertools.tasks"] = invalid;
+    labels["herdgate.tasks"] = invalid;
     assert.equal(await h.poll(), null);
   }
 });
@@ -428,7 +428,7 @@ test("PowerShell-wrapped Claude and OMP use their own live child processes", asy
   project.log("claude-own", "Claude's tasks");
   writeFileSync(transcript, edited("OMP's tasks"));
   const claude = h.add("t1", "claude-code", 40);
-  const omp = h.add("t2", "omp", 41, { "powertools.tasks": native("omp", 102, { started: "1", transcript }) });
+  const omp = h.add("t2", "omp", 41, { "herdgate.tasks": native("omp", 102, { started: "1", transcript }) });
   claude.foreground.name = omp.foreground.name = "pwsh.exe";
   const c = { pid: 101, parent: 40, name: "claude.EXE", started: "1" };
   const o = { pid: 102, parent: 41, name: "omp.exe", started: "1" };
@@ -441,7 +441,7 @@ test("PowerShell-wrapped Claude and OMP use their own live child processes", asy
   h.processRows([c, { ...c, pid: 103 }, { ...o, started: "2" }]);
   assert.equal(await h.poll(), null);
   assert.equal(h.reader.get("t2"), null);
-  omp.labels["powertools.tasks"] = native("omp", 102, { started: "2", transcript });
+  omp.labels["herdgate.tasks"] = native("omp", 102, { started: "2", transcript });
   h.processRows([{ ...o, started: "2" }]);
   assert.deepEqual(await h.poll("t2"), listWith("OMP's tasks"));
   h.processRows([]);
@@ -451,7 +451,7 @@ test("PowerShell-wrapped Claude and OMP use their own live child processes", asy
 test("an agent herdr-core resumed after a restart is found under its hc.exe __resume wrapper", async (t) => {
   const h = taskHost(t), transcript = `${h.dir}/omp.jsonl`;
   writeFileSync(transcript, edited("Resumed tasks"));
-  const omp = h.add("t1", "omp", 41, { "powertools.tasks": native("omp", 102, { started: "1", transcript }) });
+  const omp = h.add("t1", "omp", 41, { "herdgate.tasks": native("omp", 102, { started: "1", transcript }) });
   omp.foreground.name = "pwsh.exe";
   const wrapper = { pid: 50, parent: 41, name: "hc.exe", started: "1", resume: true };
   const o = { pid: 102, parent: 50, name: "omp.exe", started: "1" };
@@ -479,20 +479,20 @@ test("Codex reads the current native transcript, then its rollout by exact sessi
   writeFileSync(`${folder}/rollout-2026-12-15-01a.jsonl`, planned("Session plan"));
   writeFileSync(exact, planned("Exact transcript plan"));
   const { labels } = h.add("t1", "codex", 11, {
-    "powertools.tasks": native("codex", 11, { transcript: exact, session: "01a" }),
+    "herdgate.tasks": native("codex", 11, { transcript: exact, session: "01a" }),
   });
   assert.deepEqual(await h.poll(), listWith("Exact transcript plan"));
-  labels["powertools.tasks"] = native("codex", 11, { session: "01a" });
+  labels["herdgate.tasks"] = native("codex", 11, { session: "01a" });
   assert.deepEqual(await h.poll(), listWith("Session plan"));
-  labels["powertools.tasks"] = native("codex", 11, { session: "01a\n" });
+  labels["herdgate.tasks"] = native("codex", 11, { session: "01a\n" });
   assert.equal(await h.poll(), null);
-  labels["powertools.tasks"] = native("codex", 10, { transcript: exact, session: "01a" });
+  labels["herdgate.tasks"] = native("codex", 10, { transcript: exact, session: "01a" });
   assert.equal(await h.poll(), null);
 });
 
 test("Codex reads direct and exec plans in order, including partial appends and clearing", async (t) => {
   const h = taskHost(t), transcript = `${h.dir}/session.jsonl`;
-  h.add("t1", "codex", 11, { "powertools.tasks": native("codex", 11, { transcript }) });
+  h.add("t1", "codex", 11, { "herdgate.tasks": native("codex", 11, { transcript }) });
   const start = codexExec('await tools.update_plan({"plan":[{"step":"Inspect","status":"in_progress"}]})\n');
   writeFileSync(transcript, planned("Previous") + start + "\n");
   assert.deepEqual(await h.poll(), [{ text: "Inspect", status: "active" }]);
@@ -509,7 +509,7 @@ test("Codex reads direct and exec plans in order, including partial appends and 
 test("Codex PostToolUse publishes computed plans only for the bound session and process", async (t) => {
   const h = taskHost(t), transcript = `${h.dir}/exec.jsonl`;
   writeFileSync(transcript, planned("From transcript") + codexExec("await tools.update_plan({plan: steps})") + "\n");
-  const labels = { "powertools.tasks": native("codex", 11, { session: "one", transcript }) };
+  const labels = { "herdgate.tasks": native("codex", 11, { session: "one", transcript }) };
   const terminal = h.add("t1", "codex", 11, labels);
   const reads = [];
   const publisher = taskPublisher({
@@ -527,7 +527,7 @@ test("Codex PostToolUse publishes computed plans only for the bound session and 
     [12, { pid: 12, parent: 11, name: "node" }], [11, { pid: 11, parent: 1, name: "codex" }],
   ]) });
   const steps = ["Check hook", "Show plan", "Verify the unchanged trailing steps"].map(step => ({ step, status: "pending" }));
-  const cache = join(h.dir, ".cache", "herdr-powertools", "codex-plans");
+  const cache = join(h.dir, ".cache", "herdgate", "codex-plans");
   await send(steps, { session_id: "two" });
   await send(steps, { tool_name: "other" });
   await send([{ step: "Missing status" }]);
@@ -540,13 +540,13 @@ test("Codex PostToolUse publishes computed plans only for the bound session and 
   await send(steps);
   expected[0].status = "active";
   assert.deepEqual(await h.poll(), expected);
-  labels["powertools.tasks"] = native("codex", 11, { session: "two", transcript });
+  labels["herdgate.tasks"] = native("codex", 11, { session: "two", transcript });
   assert.deepEqual(await h.poll(), listWith("From transcript"));
   terminal.foreground.pid = 14;
-  labels["powertools.tasks"] = native("codex", 14, { session: "one", transcript });
+  labels["herdgate.tasks"] = native("codex", 14, { session: "one", transcript });
   assert.deepEqual(await h.poll(), listWith("From transcript"));
   terminal.foreground.pid = 11;
-  labels["powertools.tasks"] = native("codex", 11, { session: "one", transcript });
+  labels["herdgate.tasks"] = native("codex", 11, { session: "one", transcript });
   await send([]);
   assert.equal(await h.poll(), null);
   rmSync(join(cache, "11-one.json"));
@@ -563,13 +563,13 @@ test("Codex PostToolUse publishes computed plans only for the bound session and 
 
 test("an in-flight result cannot restore tasks after a foreground change or a missed read", async (t) => {
   const h = taskHost(t), path = `${h.dir}/omp.jsonl`;
-  const terminal = h.add("t1", "omp", 11, { "powertools.tasks": native("omp", 11, { transcript: path }) });
+  const terminal = h.add("t1", "omp", 11, { "herdgate.tasks": native("omp", 11, { transcript: path }) });
   writeFileSync(path, edited("Old tasks"));
   assert.deepEqual(await h.poll(), listWith("Old tasks"));
   appendFileSync(path, edited("Old asynchronous result"));
   h.intercept((result) => {
     terminal.foreground = { pid: 12 };
-    terminal.labels["powertools.tasks"] = native("omp", 12, { transcript: path });
+    terminal.labels["herdgate.tasks"] = native("omp", 12, { transcript: path });
     return result;
   });
   assert.equal(await h.poll(), null); // no intervening timer tick before the stale result arrives
@@ -591,7 +591,7 @@ test("an in-flight result cannot restore tasks after a foreground change or a mi
 
 test("the Agent tasks switch: off reads nothing and shows nothing, on again reads afresh", async (t) => {
   const h = taskHost(t), path = `${h.dir}/omp.jsonl`;
-  h.add("t1", "omp", 11, { "powertools.tasks": native("omp", 11, { transcript: path }) });
+  h.add("t1", "omp", 11, { "herdgate.tasks": native("omp", 11, { transcript: path }) });
   writeFileSync(path, edited("First tasks"));
   assert.deepEqual(await h.poll(), listWith("First tasks"));
   h.features({ agent_tasks: false });
@@ -611,7 +611,7 @@ test("the Agent tasks switch: off reads nothing and shows nothing, on again read
 
 test("the switch turned off mid-read drops the read, and a quick off and on reads afresh", async (t) => {
   const h = taskHost(t), path = `${h.dir}/omp.jsonl`;
-  h.add("t1", "omp", 11, { "powertools.tasks": native("omp", 11, { transcript: path }) });
+  h.add("t1", "omp", 11, { "herdgate.tasks": native("omp", 11, { transcript: path }) });
   writeFileSync(path, edited("First tasks"));
   assert.deepEqual(await h.poll(), listWith("First tasks"));
   appendFileSync(path, edited("Read while turning off"));
@@ -638,7 +638,7 @@ test("the switch turned off mid-read drops the read, and a quick off and on read
 
 test("a read stops between pages when the other mod starts drawing the agents", async (t) => {
   const h = taskHost(t), path = `${h.dir}/omp.jsonl`;
-  h.add("t1", "omp", 11, { "powertools.tasks": native("omp", 11, { transcript: path }) });
+  h.add("t1", "omp", 11, { "herdgate.tasks": native("omp", 11, { transcript: path }) });
   // The newest 128 KiB match but hold no list: the list is on a second page.
   const miss = '{"message":{"toolName":"todo","isError":true}}\n';
   writeFileSync(path, edited("Deep tasks") + miss.repeat(Math.ceil(160 * 1024 / miss.length)));
@@ -658,7 +658,7 @@ test("a read stops between pages when the other mod starts drawing the agents", 
 
 test("a read checks before every command that its mod still draws the agents", async (t) => {
   const h = taskHost(t), path = `${h.dir}/omp.jsonl`;
-  h.add("t1", "omp", 11, { "powertools.tasks": native("omp", 11, { transcript: path }) });
+  h.add("t1", "omp", 11, { "herdgate.tasks": native("omp", 11, { transcript: path }) });
   writeFileSync(path, edited("Tasks"));
   let wanted = false;
   h.reader.wanted = () => wanted;

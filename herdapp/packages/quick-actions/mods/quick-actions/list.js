@@ -138,7 +138,7 @@ export function listView(v, t, notice) {
       .child(div().text_size(15).font_semibold().child("Quick Actions"))
       .child(div().text_size(11.5).text_color(t.dim).truncate().child(targetText(v))))
     .when(v.hasSettings, el => el.child(U.iconButton(t, "qa-settings", "gear", "Quick Actions settings", () =>
-      openOverlay({ mod: "powertools-settings", kind: "dialog", width: 880, props: { section: "quick" } }))))
+      openOverlay({ mod: "herdgate-settings", kind: "dialog", width: 880, props: { section: "quick" } }))))
     .child(U.button(t, "qa-new", "New", (cx) => v.edit(cx, null), { kind: "primary", iconName: "plus" }))
     .when(Boolean(U.closeX(t)), (e) => e.child(U.closeX(t)));
 

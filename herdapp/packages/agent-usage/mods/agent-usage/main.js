@@ -65,7 +65,7 @@ const collectDevcontainers = () => shared(COLLECT_DEVCONTAINERS) !== false;
 const modelRules = () => cleanRules(shared(RULES));
 const modelPrices = () => cleanPrices(shared(PRICES));
 const rulesNow = () => rulesSig(modelRules(), modelPrices());
-const SETTINGS_MOD = "powertools-settings";
+const SETTINGS_MOD = "herdgate-settings";
 const SPINNER = "mods/workspace-chrome/spinner.svg";
 // Collected again while open, only while Herdr is the active app: every EVERY, or every
 // EVERY_BUSY while an agent is working.
@@ -376,7 +376,7 @@ function withinFrame(prefs, run) {
   frame = prefs; frameJson = null;
   try { return run(); } finally { frame = frameJson = null; }
 }
-const usageOn = () => (shared("powertools.features") ?? layoutOptions()).agent_usage !== false;
+const usageOn = () => (shared("herdgate.features") ?? layoutOptions()).agent_usage !== false;
 
 export default class Usage extends View {
   init(_props, cx) {
@@ -2530,7 +2530,7 @@ export default class Usage extends View {
           await cx.sleep(0);
           this.timer?.cancel();
           if (this.overlay) closeOverlay(this.overlay);
-          if (this.disabled) notify({ title: "Agent Usage is off", body: "Turn it on in Power Tools Settings → Features." });
+          if (this.disabled) notify({ title: "Agent Usage is off", body: "Turn it on in Herdgate Settings → Features." });
         });
       }
       return div().size_0();

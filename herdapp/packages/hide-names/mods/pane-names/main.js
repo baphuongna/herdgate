@@ -9,7 +9,7 @@
 // are made-up ones, and a terminal's name is its program's (or a made-up one for a pane someone
 // named), never the terminal's own title. A mod pane's name stays: it is the file shown, which is
 // content. The icons are this mod's own copies of Herdr's `pane` ones. With the prop
-// `terminalHistory: true` (the Power Tools layout), plain mouse Back/Forward over a terminal runs
+// `terminalHistory: true` (the Herdgate layout), plain mouse Back/Forward over a terminal runs
 // the Back and Forward commands.
 
 import { View, div, svg, image } from "gpui-kit";
@@ -66,7 +66,7 @@ function programInk(theme, background) {
   };
 }
 
-// names: the Power Tools layout opts its terminal frames into workspace history.
+// names: the Herdgate layout opts its terminal frames into workspace history.
 function terminalHistoryTarget(bottom) {
   function press(e, cx) {
     const m = e.modifiers;

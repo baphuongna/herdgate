@@ -28,7 +28,7 @@ Adapted from PostHog’s MIT-licensed mod. [Upstream source](https://github.com/
 
 Keep up to 100 tab visits and 100 distinct recent workspaces. Keep steps whose tab is closed when loading: a remote machine can be offline while Herdr starts. Save the destination pane and panel before selecting the space because Herdr can redraw before the tab and pane commands finish. The tab bar restores each space's own panel right after a space switch, so the step's panel has to land after it. Layouts without `panel` and `panel-body` ids record no panel and restore none.
 
-Plain mouse side buttons over terminals require the Power Tools `pane-names` header with `{"terminalHistory":true}`. Other panels keep their own plain side-button actions. The status mod also accepts Alt (Option) plus a side button across the window when the mouse driver reports the modifier.
+Plain mouse side buttons over terminals require the Herdgate `pane-names` header with `{"terminalHistory":true}`. Other panels keep their own plain side-button actions. The status mod also accepts Alt (Option) plus a side button across the window when the mouse driver reports the modifier.
 
 ## Done when
 

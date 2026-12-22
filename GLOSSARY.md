@@ -208,7 +208,7 @@ Terms for the herdgate teams feature (`plugin/agents/`, `herdgate agents`). Defi
 
 ## Herdr and its mods
 
-**Herdr home** — The folder Herdr reads its mods, layouts, keys and shared state from (`~/.config/herdr-app` on every OS). herdgate installs its panel and the **Power Tools** mods into it, and nothing else.
+**Herdr home** — The folder Herdr reads its mods, layouts, keys and shared state from (`~/.config/herdr-app` on every OS). herdgate installs its panel and the **Herdgate Mods** into it, and nothing else.
 
 **mod** — One Herdr app extension: a folder holding `mod.json` and `main.js` that Herdr loads, shown as a block in a **layout**, a palette entry, an overlay or a link handler. The herdgate panel is a mod (`herdgate`); `tabs-herdgate` is a clone of Herdr's `tabs` mod. Not a plugin: the Herdr TUI plugin under `plugin/` is a different thing.
 
@@ -216,6 +216,6 @@ Terms for the herdgate teams feature (`plugin/agents/`, `herdgate agents`). Defi
 
 **mod package** — The unit `herdgate mods` installs: one feature's folder under `herdapp/packages/`, holding one or more **mods**, their keys and a feature page. `hide-names` is one package of five mods; `editor-links` belongs to the `file-editor` package.
 
-**Power Tools** — The 17 **mod packages** vendored from stefanoginella/herdr-powertools under `herdapp/`, with herdgate's additions (Pi in Agent Usage, Oracle in Database Explorer) and without `spotify-mini`.
+**Herdgate Mods** — The 17 **mod packages** bundled under `herdapp/`, maintained by herdgate (Apache-2.0; see `herdapp/LICENSE` and `herdapp/NOTICE`), with Pi in Agent Usage and Oracle in Database Explorer, and without `spotify-mini`.
 
-**layout** — A saved arrangement of **mods** as blocks, with its link handlers and its toast and pane-menu slots, that Herdr shows as one window. `herdr-powertools` is the layout the **Power Tools** mods are built around; `herdgate-main` is the shipped `main` layout with the herdgate panel added.
+**layout** — A saved arrangement of **mods** as blocks, with its link handlers and its toast and pane-menu slots, that Herdr shows as one window. `herdgate-mods` is the layout the **Herdgate Mods** are built around; `herdgate-main` is the shipped `main` layout with the herdgate panel added.

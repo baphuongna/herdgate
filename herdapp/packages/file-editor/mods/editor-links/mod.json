@@ -1,4 +1,10 @@
 {
   "place": "none",
-  "link_handlers": [{ "kind": "file", "pattern": "." }]
+  "link_handlers": [
+    {
+      "kind": "file",
+      "pattern": "."
+    }
+  ],
+  "version": "0.23.2"
 }

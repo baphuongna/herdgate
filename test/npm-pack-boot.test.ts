@@ -93,7 +93,7 @@ test("npm package: laid out like an install and started with `cloud serve`, it i
     for (const path of ["dist/host-runtime/src/host/main.js", "dist/host-runtime/src/host/mobile-tui.js", "dist/host-runtime/src/protocol/envelope.js"]) {
       assert.ok(shipped.has(path), `the tarball carries ${path}`);
     }
-    // (herdapp/ is Power Tools as it was vendored — ADR 0003 — and may carry a mod's own .ts; it is not herdgate's.)
+    // (herdapp/ is the Herdgate mods fork — ADR 0006 — and may carry a mod's own .ts; it is not herdgate's.)
     assert.deepEqual([...shipped].filter((p) => !p.startsWith("herdapp/") && (/\.ts$/.test(p) || /(^|\/)tsconfig[^/]*\.json$/.test(p))), [], "no TypeScript source of herdgate's and no tsconfig ships");
     const unresolved = JSON.parse(execFileSync(process.execPath, ["--input-type=module", "-e", `
       import { readdirSync, readFileSync, existsSync, statSync } from "node:fs"; import { join, dirname, resolve } from "node:path";

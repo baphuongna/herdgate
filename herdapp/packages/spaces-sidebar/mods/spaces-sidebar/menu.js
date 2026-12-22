@@ -122,7 +122,7 @@ function rows(p, apps, adminer) {
       ]),
       { label: "Close", icon: "x", rule: true, hint: shortcut("space.close", tg.id), act: () => run("space.close", { id: tg.id }) },
       ...(apps?.settingsInstalled ? [{ label: "Configure external apps…", icon: "settings", rule: true,
-        act: () => run("mod.open", { name: "powertools-settings" }) }] : []),
+        act: () => run("mod.open", { name: "herdgate-settings" }) }] : []),
     ];
   }
   if (p.menu === "folder") {

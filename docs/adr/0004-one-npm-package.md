@@ -7,7 +7,7 @@ Status: accepted (the owner's word of 2026-12-20, "làm luôn theo đề xuất"
 
 Herdgate puts ten things on a machine: the Gate and its SSH leg, the publisher, the Agents and Mirror
 plugins, the PWA and the admin page, Herdview v2 with its bridge, the `herdgate` command, the Windows
-installer and updater, the Herdr app mod with Power Tools, and the release tooling. They could be several
+installer and updater, the Herdr app mod with Herdgate Mods, and the release tooling. They could be several
 packages in a workspace — a gate package, a host package, a Herdview package, one per plugin.
 
 ## Decision
@@ -19,7 +19,7 @@ entry, which the bench uses).
 ## Why
 
 - The install has to work on a machine that has nothing but Herdr and Node — ADR 0003 says the same of
-  Power Tools. One `npm i -g`, one version, one `herdgate update`. Several packages would need a rule for
+  Herdgate Mods. One `npm i -g`, one version, one `herdgate update`. Several packages would need a rule for
   which version of which package goes with which, and herdgate does not want to own one.
 - A Herdr plugin folder is copied whole into the Herdr home (`bin/herdgate.mjs:117`). A plugin cannot
   import from a package it does not contain, so separate packages would not split the plugins; they would

@@ -16,5 +16,6 @@
       "group": "Usage",
       "words": "limits tokens cost pace dashboard"
     }
-  ]
+  ],
+  "version": "0.23.2"
 }

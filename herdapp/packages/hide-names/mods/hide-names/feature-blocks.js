@@ -2,7 +2,7 @@
 // Keep the layout file's hidden defaults so Herdr can load it without these packages.
 import { appHome, layout, readTextFile, run, shared, setShared, watchFolder } from "herdr";
 
-const KEY = "powertools.features";
+const KEY = "herdgate.features";
 const blocks = [
   ["database_explorer", "database", "database-explorer"],
   ["machine_stats", "machine-stats", "machine-stats"],

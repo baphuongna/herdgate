@@ -50,7 +50,7 @@ export async function inputs(root = source) {
     }
     assets.push(...files(root, viewServer).filter(name => name.endsWith(".js")), ...files(root, viewPages));
   }
-  // The Power Tools mods and their manifest, so `herdgate mods` works from an installed release.
+  // The Herdgate mods and their manifest, so `herdgate mods` works from an installed release.
   // The same set the npm package ships (package.json "files"): the runtime files of each mod, the
   // layout, the keys, the feature pages and the helper's Go sources — no tests, stubs or images.
   if (stat(join(root, "mods.manifest.json"))?.isFile()) assets.push("mods.manifest.json");

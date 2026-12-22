@@ -16,7 +16,7 @@ Use the sort button beside **Agents** to switch between **Priority** and **Group
 - **Pin or unpin.** Click the pin that appears when you hover over a row, or right-click the row and choose **Pin to the top** or **Unpin**. The row moves at once. If the pin can't be saved, the row moves back.
 - **Close an agent.** Hover over the row or right-click it and choose **Close**. This ends its terminal. Close is available for idle agents with a pane, no pin and no unread mark.
 
-In the Power Tools layout, **Settings → Look → Agents → Under their spaces** moves agent rows into the [Spaces Sidebar](spaces-sidebar.md#agents-under-their-spaces). Pins, unread marks, Close and the row menu work there too. The numbered shortcuts follow the new order. Task lists show under the agents there too.
+In the Herdgate layout, **Settings → Look → Agents → Under their spaces** moves agent rows into the [Spaces Sidebar](spaces-sidebar.md#agents-under-their-spaces). Pins, unread marks, Close and the row menu work there too. The numbered shortcuts follow the new order. Task lists show under the agents there too.
 
 ## Mark an agent unread
 
@@ -39,7 +39,7 @@ The Agents list shows Claude Code's tasks, Codex's plan and OMP's todos under ea
 - **The count on the row** shows or folds the list by hand.
 - **A task the agent stopped in the middle of** shows a ✕: a log keeps it "in progress" after the agent was interrupted, so the spinner shows only while the agent works.
 
-The sidebar reads local agents' own task lists every four seconds while Herdr's window is visible. If Power Tools cannot match an agent to a session, it shows no list rather than guessing by project folder. To hide task lists and stop reading them, turn off **Agent tasks** in [Power Tools Settings → Features](powertools-settings.md).
+The sidebar reads local agents' own task lists every four seconds while Herdr's window is visible. If Herdgate cannot match an agent to a session, it shows no list rather than guessing by project folder. To hide task lists and stop reading them, turn off **Agent tasks** in [Herdgate Settings → Features](herdgate-settings.md).
 
 ### Set up task lists
 
@@ -53,7 +53,7 @@ The sidebar reads local agents' own task lists every four seconds while Herdr's 
   With a custom Herdr home, use the installed extension's path instead. You can add the same arguments to your usual OMP launch command.
 - **Codex:** Start `codex --no-daemon` in Herdr after the setup below. The embedded server lets the hook verify which terminal owns the session. A shared daemon does not reliably have that terminal identity. If you use `CODEX_HOME`, set it in the environment that starts both Herdr and Codex so the sidebar can find the transcript.
 
-Add the following entries to `$CODEX_HOME/hooks.json` (`~/.codex/hooks.json` by default). Keep existing hooks. If you already have the Power Tools `SessionStart` entry, add only `PostToolUse`. Use the absolute path to the installed `codex-tasks.mjs` in both entries. Forward slashes work on Windows too. `node` and `hc` must be on the hook's PATH.
+Add the following entries to `$CODEX_HOME/hooks.json` (`~/.codex/hooks.json` by default). Keep existing hooks. If you already have the Herdgate `SessionStart` entry, add only `PostToolUse`. Use the absolute path to the installed `codex-tasks.mjs` in both entries. Forward slashes work on Windows too. `node` and `hc` must be on the hook's PATH.
 
 ```json
 {
@@ -94,7 +94,7 @@ In Codex, open `/hooks` to review and trust both hooks, then restart with `codex
 
 The list appears when Codex calls `update_plan`. To try it, ask Codex to use that tool for three steps and update it after each step.
 
-`SessionStart` links the terminal to the session. On its own it lets the sidebar read direct plan calls and simple calls with the steps written out in code mode. The optional `PostToolUse` hook also captures steps built from variables. It keeps the latest step names and statuses for each process and session in `~/.cache/herdr-powertools/codex-plans/`. The sidebar prefers this copy while it exists. Each update removes copies older than seven days. You can delete the cache at any time.
+`SessionStart` links the terminal to the session. On its own it lets the sidebar read direct plan calls and simple calls with the steps written out in code mode. The optional `PostToolUse` hook also captures steps built from variables. It keeps the latest step names and statuses for each process and session in `~/.cache/herdgate/codex-plans/`. The sidebar prefers this copy while it exists. Each update removes copies older than seven days. You can delete the cache at any time.
 
 If both attempts to report a new session fail, the hook tries to clear the old checklist only when it can identify the new session and verify that the terminal label belongs to an earlier session of the same Codex process. If process lookup fails or Herdr's core cannot read or clear the label, the old checklist can remain until the next successful report.
 

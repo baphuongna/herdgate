@@ -1,12 +1,8 @@
 {
-  "$comment": "The Herdr app mods bundled under herdapp/ (a copy of stefanoginella/herdr-powertools): what each package is for, what it needs beside Herdr, the oldest Herdr each mod is known to load on (measured with `herdr-app check`, see docs/research/2026-12-18-herdr-powertools), and which package draws or registers it. `herdgate mods` reads this file and the tree under herdapp/packages/. `docs` is the feature page of a package under herdapp/ (shipped with the package; the same page upstream at `docsUrl` + ref). Bump ref and the tree together.",
-  "source": "stefanoginella/herdr-powertools",
-  "ref": "5b698f57a68e86d279f06847f166fff4ce347603",
-  "refDate": "2026-12-16",
+  "$comment": "The Herdr app mods bundled under herdapp/: what each package is for, what it needs beside Herdr, the oldest Herdr each mod is known to load on (measured with `herdr-app check`), and which package draws or registers it. `herdgate mods` reads this file and the tree under herdapp/packages/. `docs` is the feature page of a package under herdapp/, shipped with the package. Bump this file and the tree together.",
   "license": "Apache-2.0 (herdapp/LICENSE, herdapp/NOTICE)",
   "builtFor": "0.1.21",
-  "layout": "herdr-powertools",
-  "docsUrl": "https://github.com/stefanoginella/herdr-powertools/blob/",
+  "layout": "herdgate-mods",
   "packages": [
     {
       "name": "git-panel",
@@ -204,12 +200,12 @@
       ]
     },
     {
-      "name": "powertools-settings",
+      "name": "herdgate-settings",
       "summary": "Enable features and configure external apps, Quick Actions, Agent Usage and tab labels",
       "herdr": "0.1.21",
-      "docs": "docs/powertools-settings.md",
+      "docs": "docs/herdgate-settings.md",
       "mods": [
-        "powertools-settings"
+        "herdgate-settings"
       ]
     }
   ]

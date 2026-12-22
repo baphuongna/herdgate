@@ -72,13 +72,13 @@ export function taskPublisher(env = process.env, { run = exec, listening = isLis
           if (owner) {
             const identity = owner === true ? { pid: foreground.pid } : owner;
             if (onBound) {
-              const label = JSON.parse(terminal.labels?.["powertools.tasks"] ?? "null");
+              const label = JSON.parse(terminal.labels?.["herdgate.tasks"] ?? "null");
               if (label?.kind !== kind || label.pid !== identity.pid || label.session !== session.session) return false;
               onBound(identity.pid);
               return true;
             }
             // The label is idempotent: a retry after a failed write cannot duplicate it.
-            await run("hc", ["label", id, `powertools.tasks=${JSON.stringify({ kind, ...identity, ...session })}`], options);
+            await run("hc", ["label", id, `herdgate.tasks=${JSON.stringify({ kind, ...identity, ...session })}`], options);
             return true;
           }
         }
@@ -88,9 +88,9 @@ export function taskPublisher(env = process.env, { run = exec, listening = isLis
     }
     // Not reported: the reporter's own earlier label would show the previous session's list.
     // Removing it needs hc too, so a label stays when hc is unavailable.
-    const label = last?.labels?.["powertools.tasks"];
+    const label = last?.labels?.["herdgate.tasks"];
     if (!onBound && stale && label && current()) {
-      try { if (stale(JSON.parse(label))) await run("hc", ["label", id, "powertools.tasks="], options); }
+      try { if (stale(JSON.parse(label))) await run("hc", ["label", id, "herdgate.tasks="], options); }
       catch { /* Unparsable or not removable: left as it is. */ }
     }
     return false;

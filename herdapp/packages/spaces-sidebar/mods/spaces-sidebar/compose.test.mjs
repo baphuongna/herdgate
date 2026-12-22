@@ -123,7 +123,7 @@ test("switching off during discovery stops the timer and skips docker ps and que
   const timers = new Set(), calls = [], options = { container_discovery: false };
   cx.timer = { every(_ms, fn) { timers.add(fn); return { cancel: () => timers.delete(fn) }; } };
   const stacks = functionsFrom(source, {
-    shared: key => key === "powertools.features" ? options : null,
+    shared: key => key === "herdgate.features" ? options : null,
     sh: async () => { calls.push("find"); return { code: 0, stdout: "" }; },
     exec: async (cmd, args) => {
       calls.push(cmd + " " + args[0]);
@@ -163,7 +163,7 @@ test("standalone discovery defaults on and the managed sidebar waits for migrati
     shared: () => prefs, layout: () => tree, layoutOptions: () => ({}),
   }, ["enabled"]);
   assert.equal(enabled(), true);
-  tree = JSON.parse(readFileSync(new URL("../../../../layouts/herdr-powertools.json", import.meta.url), "utf8"));
+  tree = JSON.parse(readFileSync(new URL("../../../../layouts/herdgate-mods.json", import.meta.url), "utf8"));
   assert.equal(enabled(), false);
   prefs = {};
   assert.equal(enabled(), true);

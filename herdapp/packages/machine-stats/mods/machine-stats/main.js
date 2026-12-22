@@ -84,11 +84,11 @@ export default class MachineStats extends View {
   }
 
   on() {
-    return (shared("powertools.features") ?? layoutOptions()).machine_stats !== false;
+    return (shared("herdgate.features") ?? layoutOptions()).machine_stats !== false;
   }
 
   intervalMs() {
-    const sec = Number((shared("powertools.features") ?? layoutOptions()).stats_interval) || this.propSec || DEFAULT_SEC;
+    const sec = Number((shared("herdgate.features") ?? layoutOptions()).stats_interval) || this.propSec || DEFAULT_SEC;
     return Math.max(MIN_SEC, sec) * 1000;
   }
 

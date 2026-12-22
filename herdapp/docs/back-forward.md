@@ -4,7 +4,7 @@ Click **Back** in the status bar, or press <kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>
 
 Right-click either arrow, even a dim one, to see **Recent workspaces**. Each open space you’ve visited appears once, most recent first, with a check beside the current space. Click a name to switch directly to that space’s selected tab and pane. **Back** returns you to the tab you just left.
 
-In the Power Tools layout, point at a terminal and press the mouse’s **Back** or **Forward** button to use workspace history. In a split tab, the pointer decides which history you use. Over the File Editor the buttons switch files, and over a diff they move between changed files.
+In the Herdgate layout, point at a terminal and press the mouse’s **Back** or **Forward** button to use workspace history. In a split tab, the pointer decides which history you use. Over the File Editor the buttons switch files, and over a diff they move between changed files.
 
 **Option** (Alt) plus a side button also navigates workspace history over other panels when the mouse reports the modifier. With an MX Master 3 on macOS, Herdr can receive these as plain side clicks.
 

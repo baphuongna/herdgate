@@ -191,7 +191,7 @@ export class Viewer {
     return (
       focused()?.tab === this.props.tab &&
       focused()?.space === this.props.space &&
-      shared("powertools.features")?.database_explorer !== false
+      shared("herdgate.features")?.database_explorer !== false
     );
   }
 

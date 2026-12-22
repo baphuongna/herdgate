@@ -224,7 +224,7 @@ test("off has no timer, stops a hidden copy and rejects old results after re-ena
     if (args[1] === UNAME) return ok("Linux\n");
     if (first) { first = false; return pending.promise; }
     return ok(LINUX);
-  }, [], { "powertools.features": options });
+  }, [], { "herdgate.features": options });
   try {
     assert.equal(c.timers.size, 0);
     assert.equal(c.calls.length, 0);
@@ -253,7 +253,7 @@ test("off has no timer, stops a hidden copy and rejects old results after re-ena
 
 test("Stats refresh reads the shared interval, falling back to ten seconds", async () => {
   const prefs = { machine_stats: false };
-  const c = await start(() => assert.fail("off"), [], { "powertools.features": prefs });
+  const c = await start(() => assert.fail("off"), [], { "herdgate.features": prefs });
   try {
     assert.equal(c.view.intervalMs(), 10000);
     for (const seconds of [10, 30, 60]) {
@@ -509,9 +509,9 @@ test("the extras are asked only after a good read, never while a read fails", as
 // detect() runs sh, then cmd, then PowerShell; the read then runs typeperf and nvidia-smi, and
 // the extras come later. Whatever is running when the answer stops being wanted, nothing starts
 // after it.
-const disable = (c) => { c.h.shared["powertools.features"] = { machine_stats: false }; c.tick(); };
+const disable = (c) => { c.h.shared["herdgate.features"] = { machine_stats: false }; c.tick(); };
 const enable = async (c) => {
-  c.h.shared["powertools.features"].machine_stats = true;
+  c.h.shared["herdgate.features"].machine_stats = true;
   c.view.render(c.cx);
   await c.settle();
 };

@@ -14,7 +14,7 @@ See which subscription will run out first and where your tokens went. The sideba
 
 ## How it behaves
 
-When `shared("powertools.features")?.agent_usage` is false, hide the widget, cancel polling, close the dashboard and block new collections, remote copies and quota checks. Preserve history and individual preferences. Resume a single poller when the widget returns.
+When `shared("herdgate.features")?.agent_usage` is false, hide the widget, cancel polling, close the dashboard and block new collections, remote copies and quota checks. Preserve history and individual preferences. Resume a single poller when the widget returns.
 
 In Collection, offer **Simple mode**, off by default. Keep the widget and open a compact, scrollable list of all live windows with percentages, forecasts and resets. Include Settings, refresh and close. Share the widget’s local checks or run them only while the list is open if there is no widget. Skip full scans and connected machines. Keep history and preferences. Close only the usage view when the mode changes.
 
@@ -26,7 +26,7 @@ Start all machines together and give each 120 seconds including remote setup. On
 
 While Herdr is active, refresh the dashboard every five minutes, or every two while an agent works. Publish results to the widget. Poll local Claude and Copilot caches and imported files every minute, Codex every five. The widget’s refresh button requests an immediate local poll. Treat 0% as a reading. Show **Awaiting reading** after the last known window expires.
 
-**Settings** opens Agent Usage inside Power Tools Settings. If the integrated section is unavailable, open the same tabs in a standalone dialog. Tab and Shift-Tab move focus. Enter or Space activates a control. Escape backs out of setup, day editing or confirmation before closing Settings.
+**Settings** opens Agent Usage inside Herdgate Settings. If the integrated section is unavailable, open the same tabs in a standalone dialog. Tab and Shift-Tab move focus. Enter or Space activates a control. Escape backs out of setup, day editing or confirmation before closing Settings.
 
 - **Subscriptions** separates visibility from online permission. Show the machine, check progress, result, last success and retry guidance. Always list **Additional sources**, with refresh instructions when empty. Offer separate setup paths for a new Claude statusline and an existing display. Show both Pi paths, profile guidance and reload steps.
 - **Link…** opens a confirmation page. Require explicit verification of the account. Warn before linking to a hidden destination and offer **Same account · link and show**. List included sources under the destination. Its **Show** switch governs the combined reading. Allow unlinking even when a source is missing.
@@ -36,7 +36,7 @@ While Herdr is active, refresh the dashboard every five minutes, or every two wh
 
 ## Built from
 
-Install `mods/agent-usage/` and merge the package keys. Use `mod.open:agent-usage` for the dashboard or a 510 px dialog with `role: "limits"` when shared `agent-usage.simpleMode` is true and `{"mod":"agent-usage","props":{"role":"side"}}` in the `usage-side` block. Use `openOverlay` at width 880 with `section: "usage"` for `powertools-settings` or `role: "settings"` for the standalone view. Both use the same controls and shared preferences.
+Install `mods/agent-usage/` and merge the package keys. Use `mod.open:agent-usage` for the dashboard or a 510 px dialog with `role: "limits"` when shared `agent-usage.simpleMode` is true and `{"mod":"agent-usage","props":{"role":"side"}}` in the `usage-side` block. Use `openOverlay` at width 880 with `section: "usage"` for `herdgate-settings` or `role: "settings"` for the standalone view. Both use the same controls and shared preferences.
 
 Run `collect.mjs` with Node.js 18+ via Herdr’s `exec` here and on connected machines. Use `sh` to reuse a remote copy. Keep history in `~/.local/state/herdr-usage/` on each machine. The widget uses lightweight polls. Settings reads shared results without launching a collector.
 
@@ -69,4 +69,4 @@ Preserve shared `agent-usage.<id>` switches, `agent-usage.collectDevcontainers`,
 - The widget and dashboard agree after refresh. Hiding every limit keeps totals available. Switching off an agent leaves imported readings usable.
 - Claude and Pi appear separately until linked. Linking 38% to a newer 42% shows 42%. Unlinking restores both sources. A change of Copilot cache leaves the CLI separate.
 - A failed online check reports the failure and the age of the previous success when available. Disabling checks leaves cached Copilot readings and Antigravity transcripts usable.
-- Settings links work with and without Power Tools Settings. Switching price editors preserves drafts. Saving a price changes estimated totals and leaves the reported quota unchanged.
+- Settings links work with and without Herdgate Settings. Switching price editors preserves drafts. Saving a price changes estimated totals and leaves the reported quota unchanged.

@@ -14,7 +14,7 @@ import { layout, layoutOptions, exec, shared, setShared } from "herdr";
 import { sh } from "./sh.js";
 
 export function enabled() {
-  const prefs = shared("powertools.features");
+  const prefs = shared("herdgate.features");
   if (prefs) return prefs.container_discovery !== false;
   // Wait for the first import before scanning. Standalone sidebars have no
   // status block to do that import and keep their original defaults.

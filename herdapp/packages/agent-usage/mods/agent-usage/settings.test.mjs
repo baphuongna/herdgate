@@ -146,20 +146,20 @@ test("an installed settings panel receives every dashboard destination, older or
   const dashboard = view(moduleOf("main"), { ...h, appHome: () => "/demo",
     readTextFile: async path => installed.has(path) ? "{}" : null, openOverlay: spec => opened.push(plain(spec)) });
   assert.equal(await dashboard.settingsInstalled(), false);
-  installed.add("/demo/mods/powertools-settings/mod.json");
+  installed.add("/demo/mods/herdgate-settings/mod.json");
   assert.equal(await dashboard.settingsInstalled(), false);
-  installed.add("/demo/mods/powertools-settings/settings.js");
+  installed.add("/demo/mods/herdgate-settings/settings.js");
   assert.equal(await dashboard.settingsInstalled(), false);
-  installed.add("/demo/mods/powertools-settings/usage-mode.js");
+  installed.add("/demo/mods/herdgate-settings/usage-mode.js");
   assert.equal(await dashboard.settingsInstalled(), false);
-  installed.add("/demo/mods/powertools-settings/settings-forecast.js");
+  installed.add("/demo/mods/herdgate-settings/settings-forecast.js");
   dashboard.hasSettings = await dashboard.settingsInstalled();
   assert.equal(dashboard.hasSettings, true);
   dashboard.openSettings();
   dashboard.openSettings("subscriptions", { setup: "claude" });
   dashboard.openSettings("collection", { setup: "devcontainers" });
   dashboard.openSettings("models", { agent: "claude", model: "local" });
-  assert.ok(opened.every(spec => spec.mod === "powertools-settings" && spec.width === 880 && spec.kind === "dialog"));
+  assert.ok(opened.every(spec => spec.mod === "herdgate-settings" && spec.width === 880 && spec.kind === "dialog"));
   assert.deepEqual(opened.map(spec => spec.props), [
     { section: "usage", tab: "subscriptions" },
     { section: "usage", tab: "subscriptions", setup: "claude" },

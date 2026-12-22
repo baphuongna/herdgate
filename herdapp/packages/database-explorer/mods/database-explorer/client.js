@@ -7,7 +7,7 @@ export async function request(payload, task = {}) {
   try {
     path = (await exec("herdr-db", ["new"])).stdout.trim();
   } catch {
-    throw Error("Install herdr-db on PATH. See Database Explorer setup in the Power Tools docs.");
+    throw Error("Install herdr-db on PATH. See Database Explorer setup in the Herdgate docs.");
   }
   if (!path) throw Error("Could not create database request");
   const text = JSON.stringify(payload);

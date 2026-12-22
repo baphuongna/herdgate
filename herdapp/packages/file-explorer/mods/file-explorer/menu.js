@@ -124,7 +124,7 @@ function rows(m, apps, diffInstalled, localCopy) {
     out.push(copyPath("", false, true));
   }
   if (apps?.settingsInstalled) out.push({ label: "Configure external apps…", icon: "settings", rule: true,
-    act: () => run("mod.open", { name: "powertools-settings" }) });
+    act: () => run("mod.open", { name: "herdgate-settings" }) });
   return out;
 }
 

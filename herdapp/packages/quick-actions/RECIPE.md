@@ -12,7 +12,7 @@ Place a terminal icon in a 34 px block in the status row. It opens an 820 px wid
 
 Open the picker from the status bar, the command palette or Alt+Q. Search by name, select with Up or Down and press Enter to run. Favorites sort first. In an empty list, **Add 2 examples** saves Git status and DDEV project details. **New** opens the form for an inline script or a local script file. An action can ask for confirmation or prompt for values before it runs.
 
-Run foreground actions in a named tab in the originating space and folder. For a background action, show the job’s status, output and Stop control in the picker. The default background timeout is 30 minutes. With Power Tools Settings installed, the header gear opens the script folder and timeout preferences. **Write with an agent** starts the chosen local agent when the user asks for help authoring a script.
+Run foreground actions in a named tab in the originating space and folder. For a background action, show the job’s status, output and Stop control in the picker. The default background timeout is 30 minutes. With Herdgate Settings installed, the header gear opens the script folder and timeout preferences. **Write with an agent** starts the chosen local agent when the user asks for help authoring a script.
 
 ## Built from
 

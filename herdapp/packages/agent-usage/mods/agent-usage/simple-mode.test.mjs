@@ -64,7 +64,7 @@ test("a shortcut hands off to one compact overlay and toggles it closed", async 
   assert.equal(opened.length, 1);
   dialog.close();
   assert.equal(timers.size, 0);
-  state["powertools.features"] = { agent_usage: false };
+  state["herdgate.features"] = { agent_usage: false };
   assert.equal(open({ overlay: "disabled" }).disabled, true);
   assert.equal(opened.length, 1);
 });

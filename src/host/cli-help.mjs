@@ -35,10 +35,12 @@ export const help = `herdgate — every machine, one herd
       Install or refresh the third-party agent skills listed in skills.manifest.json
       for the agents found on this machine: Pi and OpenCode through skills.sh,
       Claude Code through its official plugin. Automatic setup runs the same sync.
-  herdgate mods [--all] [--layout] [--switch] [--keys]
-      The Herdr app mods bundled in this package under herdapp/ (the Power Tools collection).
-      In a terminal: one live list with what the Herdr home holds — space marks, ↵ installs or
-      removes, l adds the layout. Outside one: herdgate mods list | install | uninstall | check | docs.
+  herdgate mods [--json] [--dry-run] [--no-check]
+      The Herdr app mods bundled in this package under herdapp/ (Herdgate Mods).
+      In a terminal: one live list of what the Herdr home holds — space marks install, update or
+      remove, ↵ applies. Outside one: herdgate mods list | install | update | remove. Install and
+      update merge keys, show the herdgate-mods layout in Herdr live, and status shows whether each
+      mod is installed, whether a new version exists and its version.
 
   Compatibility commands:
   herdgate setup-host [--cloud <url>] [--name <machine-name>] [--app-home <dir>]

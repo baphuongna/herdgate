@@ -1,5 +1,5 @@
 // Modified from Herdr's `sheet-side` mod (version 0.1.21, Apache-2.0): see NOTICE at the repository
-// root. The Power Tools layout shows only its `top` and `foot` parts; `spaces` and `agents` are left
+// root. The Herdgate layout shows only its `top` and `foot` parts; `spaces` and `agents` are left
 // as shipped. Changes, each marked "names:": while shared `names.hidden` is on, the footer and the
 // machine menu draw made-up machine names (alias.js); and the top has no "Search or run" field (it only
 // opened the palette). The popups it opens itself are `side-names`.

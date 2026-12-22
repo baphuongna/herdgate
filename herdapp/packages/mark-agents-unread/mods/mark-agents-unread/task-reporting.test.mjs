@@ -56,7 +56,7 @@ test("OMP reports exact paths before persistence and ignores non-main or non-TUI
   agent.event("session_switch", undefined);
   await agent.drained();
   assert.deepEqual(writes, [prior, fresh, null].map(transcript =>
-    ["label", "t7", `powertools.tasks=${JSON.stringify({ kind: "omp", pid: 20, transcript })}`]));
+    ["label", "t7", `herdgate.tasks=${JSON.stringify({ kind: "omp", pid: 20, transcript })}`]));
 });
 
 test("OMP does not let a slow earlier write win a session switch", async () => {
@@ -100,7 +100,7 @@ test("OMP retries a failed startup write on a lettered Core terminal", async () 
   available = true;
   agent.event("turn_end", fresh);
   await agent.drained();
-  assert.deepEqual(published, [["label", "t1b", `powertools.tasks=${JSON.stringify({ kind: "omp", pid: 20, transcript: fresh })}`]]);
+  assert.deepEqual(published, [["label", "t1b", `herdgate.tasks=${JSON.stringify({ kind: "omp", pid: 20, transcript: fresh })}`]]);
 });
 
 test("OMP binds to its immediate native Windows launcher, not to an unrelated foreground", async () => {
@@ -112,11 +112,11 @@ test("OMP binds to its immediate native Windows launcher, not to an unrelated fo
   await agent.drained();
   agent.event("session_switch", fresh);
   await agent.drained();
-  assert.deepEqual(writes, [["label", "t7", `powertools.tasks=${JSON.stringify({ kind: "omp", pid: 30, transcript: prior })}`]]);
+  assert.deepEqual(writes, [["label", "t7", `herdgate.tasks=${JSON.stringify({ kind: "omp", pid: 30, transcript: prior })}`]]);
 });
 
 test("OMP removes its own previous session's label when a switch cannot be reported", async () => {
-  const label = (pid, transcript) => `powertools.tasks=${JSON.stringify({ kind: "omp", pid, transcript })}`;
+  const label = (pid, transcript) => `herdgate.tasks=${JSON.stringify({ kind: "omp", pid, transcript })}`;
   const cases = [
     [label(20, prior), true],
     [label(30, prior), true], // its Windows launcher's
@@ -131,7 +131,7 @@ test("OMP removes its own previous session's label when a switch cannot be repor
       settle: async () => {},
       run: async (_command, args) => {
         if (args[0] === "get") return { stdout: JSON.stringify({ address: "t7", state: "live", foreground: { pid: 77, name: "bash" },
-          labels: { "powertools.tasks": current.replace(/^powertools\.tasks=/, "") } }) };
+          labels: { "herdgate.tasks": current.replace(/^herdgate\.tasks=/, "") } }) };
         writes.push(args);
         return { stdout: "" };
       },
@@ -139,7 +139,7 @@ test("OMP removes its own previous session's label when a switch cannot be repor
     const agent = omp(report, 30);
     agent.event("session_switch", fresh);
     await agent.drained();
-    assert.deepEqual(writes, removed ? [["label", "t7", "powertools.tasks="]] : [], current);
+    assert.deepEqual(writes, removed ? [["label", "t7", "herdgate.tasks="]] : [], current);
   }
 });
 
@@ -157,7 +157,7 @@ test("OMP reports session switches behind PowerShell only for its own launcher",
   child = { ...child, pid: 31 };
   agent.event("session_switch", prior);
   await agent.drained();
-  assert.deepEqual(writes, [prior, fresh, null].map(transcript => ["label", "t7", `powertools.tasks=${JSON.stringify({
+  assert.deepEqual(writes, [prior, fresh, null].map(transcript => ["label", "t7", `herdgate.tasks=${JSON.stringify({
     kind: "omp", pid: 30, started: child.started, transcript,
   })}`]));
 });
@@ -173,7 +173,7 @@ test("Codex labels all SessionStart sources with the exact ID even without a pat
   for (const source of sources) {
     await reportCodexSession(hookInput(source, source === "resume" ? prior : null), { publisher, pid: 10, readProcesses: ownTree });
   }
-  assert.deepEqual(writes, sources.map(source => ["label", "t7", `powertools.tasks=${JSON.stringify({
+  assert.deepEqual(writes, sources.map(source => ["label", "t7", `herdgate.tasks=${JSON.stringify({
     kind: "codex", pid: 30, session: `thread-${source}`, transcript: source === "resume" ? prior : null,
   })}`]));
   assert.ok(routed.every(([command, actualSocket]) => command === "hc" && actualSocket === socket));
@@ -189,17 +189,17 @@ test("Codex removes only its own earlier session's label after a failed switch",
     [{ ...previous, session: null }, false],
   ];
   for (const [label, remove] of cases) {
-    const terminal = { address: "t7", state: "live", labels: { "powertools.tasks": JSON.stringify(label) } };
+    const terminal = { address: "t7", state: "live", labels: { "herdgate.tasks": JSON.stringify(label) } };
     const { publisher, writes } = core([null, null], terminal);
     await reportCodexSession(hookInput("resume", fresh), { publisher, pid: 10, readProcesses: ownTree });
-    assert.deepEqual(writes, remove ? [["label", "t7", "powertools.tasks="]] : [], JSON.stringify(label));
+    assert.deepEqual(writes, remove ? [["label", "t7", "herdgate.tasks="]] : [], JSON.stringify(label));
   }
 });
 
 test("Codex clears a verified npm launcher's old label only after both writes fail", async () => {
   const npm = { pid: 40, name: "node", argv: ["node", resolve("codex.js"), "--no-daemon"] };
   const previous = JSON.stringify({ kind: "codex", pid: 40, session: "thread-startup", transcript: prior });
-  const terminal = { address: "t7", state: "live", foreground: npm, labels: { "powertools.tasks": previous } };
+  const terminal = { address: "t7", state: "live", foreground: npm, labels: { "herdgate.tasks": previous } };
   const calls = [];
   const publisher = taskPublisher(env, {
     listening: async () => true,
@@ -207,13 +207,13 @@ test("Codex clears a verified npm launcher's old label only after both writes fa
     run: async (_command, args) => {
       calls.push(args);
       if (args[0] === "get") return { stdout: JSON.stringify(terminal) };
-      if (args[2] !== "powertools.tasks=") throw new Error("write failed");
+      if (args[2] !== "herdgate.tasks=") throw new Error("write failed");
       return { stdout: "" };
     },
   });
   await reportCodexSession(hookInput("resume", fresh), { publisher, pid: 10, readProcesses: ownTree });
   assert.deepEqual(calls.map(args => args[0]), ["get", "label", "get", "label", "label"]);
-  assert.deepEqual(calls.at(-1), ["label", "t7", "powertools.tasks="]);
+  assert.deepEqual(calls.at(-1), ["label", "t7", "herdgate.tasks="]);
 });
 
 test("Codex rejects other owners, nested headless invocations and shared daemons", async () => {
@@ -284,5 +284,5 @@ test("Codex binds to its foreground npm launcher's PID but not to a different No
   const options = { publisher, pid: 10, readProcesses: rows([10, 11, "node"], [11, 30, "sh"], [30, 40, "codex"], [40, 50, "node"]) };
   await reportCodexSession(hookInput("resume", "relative.jsonl"), options);
   await reportCodexSession(hookInput("startup"), options);
-  assert.deepEqual(writes, [["label", "t7", 'powertools.tasks={"kind":"codex","pid":40,"session":"thread-resume","transcript":null}']]);
+  assert.deepEqual(writes, [["label", "t7", 'herdgate.tasks={"kind":"codex","pid":40,"session":"thread-resume","transcript":null}']]);
 });

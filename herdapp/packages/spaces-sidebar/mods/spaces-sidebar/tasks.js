@@ -14,7 +14,7 @@
 //
 // This file is the same in mark-agents-unread and spaces-sidebar (docs/check-shared.py): the list
 // reads and draws tasks in its own rows, the sidebar under its spaces' agents, never both at once.
-// The Agent tasks switch (shared `powertools.features`, `agent_tasks`) turns both off: no reads,
+// The Agent tasks switch (shared `herdgate.features`, `agent_tasks`) turns both off: no reads,
 // and no chip or rows.
 
 import { div, svg } from "gpui-kit";
@@ -26,9 +26,9 @@ import { KINDS, CLAUDE_SESSION_BYTES, kindOf, foregroundPid, locate, parse, next
 
 const EVERY_MS = 4000;
 
-// The Agent tasks switch in Power Tools Settings → Features. On unless set to false, so an install
+// The Agent tasks switch in Herdgate Settings → Features. On unless set to false, so an install
 // without the shared preferences shows tasks.
-export const enabled = () => (shared("powertools.features") ?? {}).agent_tasks !== false;
+export const enabled = () => (shared("herdgate.features") ?? {}).agent_tasks !== false;
 // The home folder with forward slashes, as the script's globs want it on Windows too.
 const homeDir = () => String(home() ?? "").replace(/\\/g, "/");
 
@@ -170,7 +170,7 @@ function collect(w, page) {
 
 function work(binding, rebound = false) {
   const { address, kind, before, where, claudeId, session, pid } = binding;
-  const plan = kind === "codex" && session ? `${homeDir()}/.cache/herdr-powertools/codex-plans/${pid}-${session}.json` : "";
+  const plan = kind === "codex" && session ? `${homeDir()}/.cache/herdgate/codex-plans/${pid}-${session}.json` : "";
   return { binding, kind, before, rebound, args: [address, kind, claudeId ? `@claude:${claudeId}` : where, before ?? "-", plan] };
 }
 
@@ -235,7 +235,7 @@ export class TaskReader {
       const root = foregroundPid(t?.foreground?.pid);
       if (!root) continue;
       const wrapped = kind !== "codex" && isPowerShell(t.foreground.name) && needsGit();
-      const label = t.labels?.["powertools.tasks"];
+      const label = t.labels?.["herdgate.tasks"];
       if (wrapped && (kind === "claude" || label)) roots?.add(root);
       const child = wrapped ? this.children.get(root) : null;
       if (wrapped && child?.kind !== kind) continue;

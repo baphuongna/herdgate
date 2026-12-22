@@ -1,4 +1,8 @@
 {
   "place": "none",
-  "overlay": { "width": 220, "height": 260 }
+  "overlay": {
+    "width": 220,
+    "height": 260
+  },
+  "version": "0.23.2"
 }
