@@ -55,6 +55,17 @@ async function main() {
     return;
   }
   if (agentCommands.has(command) && !plugin) {
+    // `--owner`: a read with no pane to place a result in — the herdr-app mod, a shell, a script.
+    // The panes' reads answer for their pane; this one answers for the machine (owner.mjs).
+    if (args.includes("--owner")) {
+      const { OWNER_READS, ownerRead } = await import("./owner.mjs");
+      if (!OWNER_READS.has(command)) throw new Error(`${command} changes a worker, so it needs the pane that worker reports to; \`--owner\` serves ${[...OWNER_READS].join(", ")}`);
+      const result = await ownerRead(command, args.filter(a => a !== "--owner"), env);
+      if (typeof result?.output === "string") console.log(result.output);
+      else console.log(JSON.stringify(result));
+      if (result?.ok === false || result?.online === false) process.exitCode = 1;
+      return;
+    }
     if (env.HERDR_ENV !== "1" || !env.HERDR_PANE_ID || !env.HERDR_WORKSPACE_ID) {
       throw new Error("Run this from inside the calling agent's Herdr pane");
     }

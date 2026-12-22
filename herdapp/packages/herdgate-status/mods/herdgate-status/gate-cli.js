@@ -16,9 +16,12 @@ const EXES = ["herdgate", "herdgate.cmd"];
 const TREES = [`${home()}/.local/share/herdgate`, `${home()}/.npm-global/lib/node_modules/@bom0792/herdgate`,
   "/usr/local/lib/node_modules/@bom0792/herdgate"];
 
-// One program and its own arguments, so nothing a worker is called can change what runs.
-const BY_PATH = 'exec "$1" agents "$2" --json';
-const BY_NODE = 'exec node "$1" agents "$2" --json';
+// One program and its own arguments, so nothing a worker is called can change what runs. `--owner`
+// is what makes this read the machine instead of a pane: without a Herdr pane of its own, the CLI
+// would otherwise refuse with "run this from inside the calling agent's Herdr pane", and with one
+// it would answer for that one pane (see owner.mjs in the plugin).
+const BY_PATH = 'p=$1; c=$2; shift 2; exec "$p" agents "$c" --owner --json "$@"';
+const BY_NODE = 'n=$1; e=$2; c=$3; shift 3; exec "$n" "$e" agents "$c" --owner --json "$@"';
 
 // Answered once per run of the mod: a search for the CLI costs a dozen `exec`s, which must not
 // happen on every read. A failure is remembered too, so a machine without herdgate asks once.
@@ -44,12 +47,12 @@ async function where() {
 // The CLI in its own process: this panel never reads a terminal, and nothing it shows is guessed.
 // `on` is a space's machine; null is this computer. A machine without herdgate installed is a fact
 // to show, not an error to throw at the person.
-export async function agents(command, on = null) {
+export async function agents(command, on = null, flags = []) {
   const at = await where();
   if (!at) return { ok: false, why: "herdgate is not installed on this machine" };
   const args = at.via === "path"
-    ? ["-c", BY_PATH, "sh", at.exe, command]
-    : ["-c", BY_NODE, "sh", at.entry, command];
+    ? ["-c", BY_PATH, "sh", at.exe, command, ...flags]
+    : ["-c", BY_NODE, "sh", "node", at.entry, command, ...flags];
   let result;
   try {
     result = await sh(args, { timeout: TIMEOUT, on });
@@ -61,12 +64,13 @@ export async function agents(command, on = null) {
 
 // The same CLI, as a program to start in a terminal: the report and the trace are the CLI's own
 // text, so a pane runs exactly what this machine has, by path — a terminal's PATH is not this
-// process's, and a bare `herdgate` there is a program it cannot find (exit 127).
+// process's, and a bare `herdgate` there is a program it cannot find (exit 127). `--owner` again:
+// a terminal opened here has no Herdr pane either.
 export async function command(verb, id) {
   const at = await where();
   if (!at) return null;
   const argv = at.via === "path" ? [at.exe] : ["node", at.entry];
-  return [...argv, "agents", verb, String(id)];
+  return [...argv, "agents", verb, String(id), "--owner"];
 }
 
 // What an answer means: the JSON the CLI prints, or the reason there is none.

@@ -29,6 +29,9 @@ const RUNNING = new Set(["working", "starting", "planned", "running"]);
 // for the next one. Both are "it is not working right now"; what separates them from a worker that
 // answered is the request, not the pane.
 const READY = new Set(["idle", "done"]);
+// The CLI's own verdicts on a worker: `blocked_too_long`, `request_too_long`, `parent_gone`. A
+// `different_agent` and a `pane_turn_untracked` warning are facts about the pane, not calls for one.
+const ATTENTION = new Set(["blocked_too_long", "request_too_long", "parent_gone"]);
 
 // The four outcomes a request can have that are an answer or the end of one, as `outcome` spells
 // them. Anything else (`unverified_reply`, no outcome at all) is not a reply a person can read.
@@ -46,6 +49,10 @@ export function answered(worker) {
 export function band(worker) {
   const status = worker?.status ?? "unknown";
   if (NEEDS.has(status)) return "blocked";
+  // The CLI says what needs a person and the panel does not have to guess: `attention` is set when a
+  // worker is blocked for over ten minutes, runs a request for over thirty, or lost its parent pane
+  // (`attention()` in control.mjs). A waiting return is the same fact from the other side.
+  if (ATTENTION.has(worker?.attention)) return "blocked";
   if (status === "different_agent") return "other";
   if (RUNNING.has(status)) return "working";
   // A pane that is ready (`idle`, `done`) or over (`closed`, `exited`, `gone`) is history either
@@ -63,6 +70,10 @@ export function word(worker) {
   switch (band(worker)) {
     case "blocked":
       if (status === "blocked") return "needs you";
+      // Attention without a blocked pane: a long turn or a lost parent. Both want a person, and the
+      // row says which, so a list of "needs you" is not a list of guesses.
+      if (worker?.attention === "parent_gone") return "parent gone";
+      if (worker?.attention) return "long";
       return status === "launch_uncertain" ? "unknown" : "failed";
     case "working": return status === "planned" ? "starting" : "working";
     // A worker whose pane is still open answered and is ready for the next turn; one whose pane is
@@ -132,6 +143,7 @@ export function sections(workers, { query = "", fold = new Set(), now = Date.now
         id: w.id, worker: w, band: section.name, word: word(w), label: label(w),
         age: age(w.createdAt, now), answer: hasAnswer(w),
         request: w.request?.phase ?? null,
+        model: w.sessionModel?.model ?? w.profile?.model ?? null,
       })),
     });
   }

@@ -85,7 +85,7 @@ export default class Side {
       .on_click((_e, cx) => { cx.stop_propagation(); if (!this.reading) this.read(cx); });
     if (this.reading) return b.tooltip("Reading herdgate").child(svg(CHROME("spinner")).size(12).spin(900));
     return b.cursor_pointer().hover((st) => st.bg(t.hover).text_color(t.foreground))
-      .tooltip("Read herdgate again").child(svg(CHROME("refresh")).size(12));
+      .tooltip("Read herdgate again").child(svg(ICON("refresh")).size(12));
   }
 
   render(cx) {

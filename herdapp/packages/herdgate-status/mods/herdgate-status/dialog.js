@@ -15,7 +15,8 @@ import * as fieldKeys from "./fieldkeys.js";
 
 const MOD = "herdgate-status";
 const ROW = 26, HEAD = 24, PAD = 14;
-// The columns whose words line up down the list: the label, and the two figures on the right.
+// The columns whose words line up down the list: the label, and the two figures on the right. The
+// middle column has no fixed width: it holds the request's phase and the model it ran on.
 const LABEL_W = 170, WORD_W = 66, AGE_W = 34;
 // The list's own bound, as go-to bounds its destinations: the dialog is as tall as what it holds.
 const LIST_MAX = 452;
@@ -33,6 +34,7 @@ export default class Dialog {
     this.fold = new Set();
     this.selected = null;
     this.hot = null;
+    this.note = null;
     this.scroll = ScrollHandle.new();
     this.handle = cx.focus_handle();
     this.query = InputState.new({ placeholder: "Filter workers…" });
@@ -68,7 +70,9 @@ export default class Dialog {
     this.reading = true;
     cx.spawn(async (cx) => {
       const { agents } = await import("./gate-cli.js");
-      const answer = await agents("ls");
+      // `-a`: the dialog groups past work under Done and Closed, so it reads the records too. The
+      // card and the status bar do not — they are about what is live — so they read the open ones.
+      const answer = await agents("ls", null, ["-a"]);
       this.reading = false;
       if (answer.ok) {
         this.workers = answer.value.workers ?? [];
@@ -105,7 +109,10 @@ export default class Dialog {
     else this.fold.add(name);
   }
 
-  // What Enter opens: the selected row, or the first one the view shows.
+  // What Enter opens: the selected row, or the first one the view shows. A worker with no request — a
+  // pane that never opened, or one that never had a turn — has no report to open, and the panel says
+  // so instead of starting a program that will refuse (the CLI's own "Use the full worker and request
+  // IDs" line, which is a usage message, not an answer).
   openSelected(cx) {
     const list = flat(this.shown(Date.now())).filter((r) => !r.header);
     if (!list.length) return;
@@ -114,11 +121,18 @@ export default class Dialog {
     this.open(row, cx);
   }
 
+  // Whether this worker has a request for `report` and `trace` to read. `request.id` is what the CLI
+  // addresses: without one there is no report on record and no Pi conversation to trace.
+  readable(row) {
+    return Boolean(row?.worker?.request?.id);
+  }
+
   // The report is the CLI's own text: this panel runs it in a terminal beside the list, rather
   // than drawing a transcript it would have to parse and could get wrong. The program is the one
   // gate-cli.js found for its reads, by path: a fresh terminal's PATH is not this process's.
   async open(row, cx) {
     if (!row?.worker) return;
+    if (!this.readable(row)) return this.say(row, cx, "its pane never opened, so there is no request to read");
     const { command } = await import("./gate-cli.js");
     const argv = await command("report", row.worker.id);
     if (argv) run("terminal.open", { argv, place: "right" });
@@ -128,10 +142,19 @@ export default class Dialog {
   // The trace, likewise: the CLI's own timeline, in a pane.
   async trace(row, cx) {
     if (!row?.worker) return;
+    if (!this.readable(row)) return this.say(row, cx, "its pane never opened, so there is no conversation to trace");
     const { command } = await import("./gate-cli.js");
     const argv = await command("trace", row.worker.id);
     if (argv) run("terminal.open", { argv, place: "right" });
     cx.notify();
+  }
+
+  // Why a row cannot be opened, said in the dialog's own line rather than as a pane that fails. It
+  // clears itself, so the next read is not read under an old warning.
+  say(row, cx, why) {
+    this.note = { id: row.id, why };
+    cx.notify();
+    cx.timer.after(4_000, (cx2) => { if (this.note?.id === row.id) { this.note = null; cx2.notify(); } });
   }
 
   // Arrow keys and Enter for the list: from the dialog root while the list has the keyboard, and
@@ -192,6 +215,14 @@ export default class Dialog {
       .child(div().flex_1());
   }
 
+  // What the middle column says: the request's phase, and the model it ran on when the CLI named
+  // one (`sessionModel`, read off the worker's own Pi session — the model it is really on, not the
+  // profile it was launched with). The model's provider is dropped: the column is 300 px.
+  said(r) {
+    const model = r.model ? ` · ${String(r.model).split("/").pop()}` : "";
+    return `${r.request ?? ""}${model}`;
+  }
+
   row(t, r, selected, hot) {
     return h_flex().id(`hg-w-${r.id}`).flex_none().w_full().min_w(0).overflow_hidden().h(ROW)
       .pl(8).pr(hot ? 2 : 8).gap(7).items_center().rounded(6).cursor_pointer()
@@ -204,7 +235,7 @@ export default class Dialog {
       })
       .child(h_flex().w(14).flex_none().justify_center().child(mark(r.band, t, 12)))
       .child(div().w(LABEL_W).flex_none().min_w(0).truncate().font_medium().child(r.label))
-      .child(div().flex_1().min_w(0).truncate().text_size(11).text_color(t.dim).child(r.request ?? ""))
+      .child(div().flex_1().min_w(0).truncate().text_size(11).text_color(t.dim).child(this.said(r)))
       // A word takes the theme's ink only when it needs a person: a list where every row is
       // colored says nothing. The same rule as the status bar's own colors.
       .child(div().w(WORD_W).flex_none().text_right().truncate().text_size(11.5)
@@ -253,8 +284,8 @@ export default class Dialog {
     };
     return h_flex().id("hg-foot").flex_none().h(28).px(PAD).gap(16).items_center()
       .border_t(1).border_color(t.border).text_size(11).text_color(t.dim)
-      .child(div().flex_1().min_w(0).truncate().text_color(this.why ? t.blocked : t.muted)
-        .child(this.why ?? s.words))
+      .child(div().flex_1().min_w(0).truncate().text_color(this.why || this.note ? t.blocked : t.muted)
+        .child(this.why ?? (this.note ? `${this.note.id.slice(0, 8)}: ${this.note.why}` : s.words)))
       .child(div().flex_none().child("↑↓  Move"))
       .child(div().flex_none().child("↵  Report"))
       .when(Boolean(key("mod.open:herdgate-status")), (e) =>

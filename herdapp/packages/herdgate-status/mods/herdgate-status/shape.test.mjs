@@ -98,6 +98,27 @@ test("the sections come in the order the panel reads: needs you first, closed la
   assert.deepEqual(counts, [1, 1, 1, 1]);
 });
 
+test("the CLI's own attention verdict needs a person, whatever the pane says", () => {
+  // `attention()` in control.mjs sets these; the panel draws them as the call they are.
+  assert.equal(S.band({ status: "idle", attention: "parent_gone" }), "blocked");
+  assert.equal(S.word({ status: "idle", attention: "parent_gone" }), "parent gone");
+  assert.equal(S.band({ status: "working", attention: "request_too_long" }), "blocked");
+  assert.equal(S.word({ status: "working", attention: "request_too_long" }), "long");
+  assert.equal(S.band({ status: "blocked", attention: "blocked_too_long" }), "blocked");
+  assert.equal(S.word({ status: "blocked", attention: "blocked_too_long" }), "needs you", "the pane's own word wins");
+  // A warning about the pane is not a call for a person.
+  assert.equal(S.band({ status: "done", request: { id: "r", outcome: "reply" }, warning: "pane_turn_untracked" }), "done");
+  assert.equal(S.band({ status: "working", attention: "different_agent" }), "working");
+});
+
+test("a row carries the model the worker runs on, when the CLI names one", () => {
+  const [section] = S.sections([{ ...worker(), status: "closed", sessionModel: { model: "chiase/deepseek-v4.1-flash" } }], { now });
+  assert.equal(section.rows[0].model, "chiase/deepseek-v4.1-flash");
+  const [profile] = S.sections([{ ...worker(), status: "closed", profile: { model: "pi/opus" } }], { now });
+  assert.equal(profile.rows[0].model, "pi/opus", "the profile stands in before the session has one");
+  assert.equal(S.sections([{ ...worker(), status: "closed" }], { now })[0].rows[0].model, null);
+});
+
 test("a section with nothing in it is not drawn at all", () => {
   const one = S.sections([worker()], { now });
   assert.equal(one.length, 1);
