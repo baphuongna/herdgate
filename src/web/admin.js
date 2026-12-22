@@ -181,6 +181,7 @@ function renderOverview() {
   $("cards").replaceChildren(...M.countCards(o).map((c) => el("div", { class: "card stat" }, el("div", { class: "value", text: String(c.value) }), el("div", { class: "label", text: c.label }), el("div", { class: "small dim", text: c.note }))));
   $("gate-facts").replaceChildren(...M.gateFacts(o.gate).flatMap(([k, v]) => [el("dt", { text: k }), el("dd", { text: v })]));
   pendingList($("pending"), true);
+  renderBlocked(o.gate.blocked ?? []);
   $("overview-rooms").replaceChildren(
     table(
       ["Máy", "Host", "Publisher", "Thiết bị"],
@@ -192,6 +193,31 @@ function renderOverview() {
           td("actions", `${r.devices.live}/${r.devices.total}`, " ", button("Thiết bị", "jump-devices", r.id, { class: "link", "data-name": r.name })),
         ),
       ),
+    ),
+  );
+}
+
+/** Who the gate is refusing right now, and a button that lifts it (G1). */
+function renderBlocked(blocked) {
+  const target = $("blocked");
+  if (!blocked.length) {
+    target.replaceChildren(el("p", { class: "muted", text: "Không chặn ai." }));
+    return;
+  }
+  target.replaceChildren(
+    table(
+      ["Đối tượng", "Còn"],
+      blocked.map((b) => {
+        const t = M.blockedText(b.key);
+        return el("tr", {},
+          td("",
+            t.device ? el("span", { class: "name mono", text: t.device }) : el("span", { class: "name", text: t.kind }),
+            el("span", { class: "sub mono", text: `${t.kind} ${t.what}` }),
+          ),
+          td("actions", M.fmtDuration(Math.round(b.leftMs / 1000)), " ",
+            button("Bỏ chặn", "unblock", b.key, { class: "link" })),
+        );
+      }),
     ),
   );
 }
@@ -337,6 +363,8 @@ async function onAction(ev) {
       if (name === null) return;
       return act("Đổi tên máy", () => api("/v1/room/rename", { method: "POST", body: { room: id, name } }));
     }
+    case "unblock":
+      return act(`Bỏ chặn ${M.blockedText(id)}`, () => api("/v1/admin/unblock", { method: "POST", body: { key: id } }));
     case "room-remove":
       if (!room || !window.confirm(M.removeRoomText(room))) return;
       return act("Gỡ máy", () => api("/v1/room/remove", { method: "POST", body: { room: id } }));

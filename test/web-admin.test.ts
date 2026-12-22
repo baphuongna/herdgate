@@ -306,6 +306,11 @@ test("model: the gate's answers are told apart for the owner, and polling only r
   assert.deepEqual(facts[0], ["Phiên bản", "0.14.0"]);
   assert.deepEqual(facts[3], ["SSH-leg", "bật · cổng công khai 2299"]);
   assert.deepEqual(M.gateFacts({ ssh: { enabled: false } })[3], ["SSH-leg", "tắt"]);
+  // G1: a blocked key is an address, or a device scope; the card says which, and never a secret.
+  assert.deepEqual(M.blockedText("203.0.113.9"), { kind: "địa chỉ", what: "203.0.113.9" });
+  assert.deepEqual(M.blockedText("d_1a2b3c4d@203.0.113.9"), { kind: "thiết bị", what: "203.0.113.9", device: "d_1a2b3c4d" });
+  assert.deepEqual(M.blockedText(""), { kind: "địa chỉ", what: "" });
+  assert.deepEqual(M.blockedText(undefined), { kind: "địa chỉ", what: "?" });
   assert.equal(M.roomStateText({ connected: true, host: { version: "0.14.0" } }), "publisher online · bản 0.14.0");
   assert.equal(M.roomStateText({ connected: true, host: null }), "publisher online · chưa báo phiên bản");
   assert.equal(M.roomStateText({ connected: false }), "publisher offline");
