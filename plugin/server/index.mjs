@@ -1635,7 +1635,7 @@ const attachmentQuotaWhy = (device, size) => {
     // implementation — waiting for onclose alone stalled the publisher forever.
     let retried = false;
     let ka = null;
-    const retry = (why) => {
+    const retry = (why, immediate = false) => {
       if (retried) return;
       retried = true;
       lifecycle?.setConnected(false);
@@ -1646,12 +1646,25 @@ const attachmentQuotaWhy = (device, size) => {
       ssh.closeAll();
       e2eSessions.clear();
       devices = [];
+      // A restart is not a failure: dial at once, keep the backoff where it is.
+      if (immediate) {
+        log(`${why}; gate is restarting, retrying now`);
+        setTimeout(connect, 250).unref?.();
+        return;
+      }
       const wait = Math.min(30_000, backoff) + Math.random() * 500;
       backoff *= 2;
       log(`${why}; retrying in ${Math.round(wait)}ms`);
       setTimeout(connect, wait).unref?.();
     };
-    ws.onclose = () => retry("disconnected");
+    // Why the socket went is part of the line (G12): a code, and a reason when the gate sends one.
+    // 1001 means the gate is restarting — it is coming straight back, so the backoff is not doubled
+    // for it. Everything else is a drop and keeps the old behaviour.
+    ws.onclose = (ev) => {
+      const code = ev?.code ?? 0;
+      const reason = String(ev?.reason ?? "");
+      retry(`disconnected (code=${code}${reason ? ` reason=${reason.slice(0, 64)}` : ""})`, code === 1001);
+    };
     ws.onerror = () => retry("ws error");
     // Keepalive with a verdict (2026-11-24). The publisher used to rely on onclose/onerror
     // alone, and a path that died without a reset produces neither: the socket stays OPEN,
