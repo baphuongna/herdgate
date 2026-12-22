@@ -251,6 +251,22 @@ export function startCloud(cfg: CloudConfig): Promise<Cloud> {
             return ctx.sshd;
           },
           close: async () => {
+            // Say why first (G12). `terminate()` on the way out left every client with 1006 —
+            // indistinguishable from a network drop, and the publisher doubled its backoff for it.
+            // 1001 "going away" is what a restart is; a peer that will not take the close frame gets
+            // `terminate()` after a moment it will not miss.
+            const going = [...ctx.wss.clients];
+            for (const ws of going) {
+              try { ws.close(1001, "going away"); } catch { /* already closing */ }
+            }
+            if (going.length) {
+              await new Promise<void>((done) => {
+                const t = setTimeout(done, 1_000);
+                t.unref?.();
+                let left = going.length;
+                for (const ws of going) ws.once("close", () => { if (--left === 0) { clearTimeout(t); done(); } });
+              });
+            }
             for (const ws of ctx.wss.clients) ws.terminate();
             await Promise.all([ctx.sshd?.close(), new Promise<void>((done) => ctx.server.close(() => done()))]);
           },
