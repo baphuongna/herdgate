@@ -16,8 +16,9 @@ import * as fieldKeys from "./fieldkeys.js";
 const MOD = "herdgate-status";
 const ROW = 26, HEAD = 24, PAD = 14;
 // The columns whose words line up down the list: the label, and the two figures on the right. The
-// middle column has no fixed width: it holds the request's phase and the model it ran on.
-const LABEL_W = 170, WORD_W = 66, AGE_W = 34;
+// middle column has no fixed width: it holds the request's phase, what holds the row open, and the
+// model it ran on. `WORD_W` fits the longest call (`worktree kept`).
+const LABEL_W = 170, WORD_W = 82, AGE_W = 34;
 // The list's own bound, as go-to bounds its destinations: the dialog is as tall as what it holds.
 const LIST_MAX = 452;
 const READ_EVERY = 4_000;
@@ -166,12 +167,11 @@ export default class Dialog {
       const target = move(list, this.selected, e.key === "down" ? 1 : -1);
       if (target) this.selected = target.id;
     } else if (e.key === "enter") {
-      const row = list.find((r) => !r.header && r.id === this.selected);
-      if (row) this.open(row, cx);
+      this.openSelected(cx);
     } else if (e.key === "escape") {
       closeOverlay(this.overlay);
     } else return;
-    cx.stopPropagation();
+    cx.stop_propagation();
     cx.notify();
   }
 
@@ -215,12 +215,20 @@ export default class Dialog {
       .child(div().flex_1());
   }
 
-  // What the middle column says: the request's phase, and the model it ran on when the CLI named
-  // one (`sessionModel`, read off the worker's own Pi session — the model it is really on, not the
-  // profile it was launched with). The model's provider is dropped: the column is 300 px.
+  // What the middle column says: the request's phase; the facts the word column cannot hold — a
+  // held pane, a result that could not be delivered, a checkout kept with work in it — in the
+  // CLI's own words; and the model it ran on when the CLI named one (`sessionModel`, read off the
+  // worker's own Pi session — the model it is really on, not the profile it was launched with).
+  // The model's provider is dropped: the column is 300 px.
   said(r) {
-    const model = r.model ? ` · ${String(r.model).split("/").pop()}` : "";
-    return `${r.request ?? ""}${model}`;
+    const bits = [
+      r.request,
+      r.held ? "held" : "",
+      r.waiting ? `return pending (${r.waiting === "parent_session" ? "parent session" : "parent gone"})` : "",
+      r.kept ? `worktree kept${r.keptReason ? ` (${r.keptReason})` : ""}` : "",
+      r.model ? String(r.model).split("/").pop() : "",
+    ].filter(Boolean);
+    return bits.join(" · ");
   }
 
   row(t, r, selected, hot) {
@@ -304,7 +312,7 @@ export default class Dialog {
         cx2.notify();
         return;
       }
-      if (e.key === "up" || e.key === "down") this.key(e, cx2);
+      if (e.key === "up" || e.key === "down" || e.key === "enter") this.key(e, cx2);
     });
   }
 

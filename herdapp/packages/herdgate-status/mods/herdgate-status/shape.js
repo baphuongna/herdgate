@@ -37,6 +37,16 @@ const ATTENTION = new Set(["blocked_too_long", "request_too_long", "parent_gone"
 // them. Anything else (`unverified_reply`, no outcome at all) is not a reply a person can read.
 const ANSWERED = new Set(["reply"]);
 
+// A hold keeps a worker's pane open at its parent's request; an `until` deadline that passed holds
+// nothing (`holdView()` in lifecycle.mjs marks it `expired`).
+const holding = (worker) => Boolean(worker?.hold && !worker.hold.expired);
+// A verified result that cannot reach its parent's Pi conversation (`delivery.waiting` in
+// `publicWorker()`): the parent pane is gone (`parent_gone`), or its Pi is on another conversation
+// (`parent_session`). Nobody will read the answer until a person acts.
+const undelivered = (worker) => worker?.request?.delivery?.waiting ?? null;
+// A checkout the plugin kept because it still held work (`removeWorktree()` in control.mjs).
+const kept = (worker) => worker?.worktree?.state === "kept";
+
 // Whether the request came back with something to read. `outcome` is the verdict `ls` keeps; a
 // `results --json` record has the whole `result` and is read from its `status`.
 export function answered(worker) {
@@ -53,6 +63,9 @@ export function band(worker) {
   // worker is blocked for over ten minutes, runs a request for over thirty, or lost its parent pane
   // (`attention()` in control.mjs). A waiting return is the same fact from the other side.
   if (ATTENTION.has(worker?.attention)) return "blocked";
+  // An answer with nowhere to go, and a checkout left on disk with work in it, both wait for a
+  // person: the parent will not read the result, and nobody will commit or discard the files.
+  if (undelivered(worker) || kept(worker)) return "blocked";
   if (status === "different_agent") return "other";
   if (RUNNING.has(status)) return "working";
   // A pane that is ready (`idle`, `done`) or over (`closed`, `exited`, `gone`) is history either
@@ -74,6 +87,8 @@ export function word(worker) {
       // row says which, so a list of "needs you" is not a list of guesses.
       if (worker?.attention === "parent_gone") return "parent gone";
       if (worker?.attention) return "long";
+      if (undelivered(worker)) return "undelivered";
+      if (kept(worker)) return "worktree kept";
       return status === "launch_uncertain" ? "unknown" : "failed";
     case "working": return status === "planned" ? "starting" : "working";
     // A worker whose pane is still open answered and is ready for the next turn; one whose pane is
@@ -126,7 +141,8 @@ export function sections(workers, { query = "", fold = new Set(), now = Date.now
   const match = (w) => {
     if (!words.length) return true;
     const hay = [label(w), w?.id, w?.role, w?.mode, w?.status, w?.request?.phase, w?.request?.outcome,
-      w?.request?.result?.status].filter(Boolean).join(" ").toLowerCase();
+      w?.request?.result?.status, w?.request?.delivery?.waiting, w?.attention, w?.worktree?.state,
+      w?.worktree?.reason, w?.hold?.mode, word(w)].filter(Boolean).join(" ").toLowerCase();
     return words.every((word) => hay.includes(word));
   };
   const rows = (workers ?? []).filter((w) => w && match(w));
@@ -144,6 +160,10 @@ export function sections(workers, { query = "", fold = new Set(), now = Date.now
         age: age(w.createdAt, now), answer: hasAnswer(w),
         request: w.request?.phase ?? null,
         model: w.sessionModel?.model ?? w.profile?.model ?? null,
+        held: holding(w),
+        waiting: undelivered(w),
+        kept: kept(w),
+        keptReason: kept(w) ? w.worktree?.reason ?? null : null,
       })),
     });
   }

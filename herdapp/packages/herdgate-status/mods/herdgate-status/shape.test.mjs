@@ -111,6 +111,61 @@ test("the CLI's own attention verdict needs a person, whatever the pane says", (
   assert.equal(S.band({ status: "working", attention: "different_agent" }), "working");
 });
 
+test("an answer that could not be delivered needs a person, and says why", () => {
+  // `delivery.waiting` in publicWorker(): the result is queued for a parent Pi conversation that is
+  // gone or is on another conversation. The request still answered, so the pane word alone would
+  // file it under Done and nobody would read the answer.
+  const parentGone = { ...answered(), request: { id: "r1", phase: "settled", outcome: "reply", delivery: { phase: "pending", outcome: "reply", waiting: "parent_gone" } } };
+  assert.equal(S.band(parentGone), "blocked");
+  assert.equal(S.word(parentGone), "undelivered");
+  const otherSession = { ...answered(), request: { id: "r1", phase: "settled", outcome: "reply", delivery: { phase: "pending", outcome: "reply", waiting: "parent_session" } } };
+  assert.equal(S.band(otherSession), "blocked");
+  assert.equal(S.word(otherSession), "undelivered");
+  // A delivered result (`accepted`) is an ordinary done row.
+  const delivered = { ...answered(), request: { id: "r1", phase: "settled", outcome: "reply", delivery: { phase: "accepted", outcome: "reply" } } };
+  assert.equal(S.band(delivered), "done");
+  // The row carries the waiting value, so the dialog can say which parent it is.
+  const [section] = S.sections([parentGone], { now });
+  assert.equal(section.rows[0].waiting, "parent_gone");
+  assert.equal(section.rows[0].held, false);
+  assert.equal(section.rows[0].kept, false);
+});
+
+test("a kept checkout needs a person: the worker is over but its work is still on disk", () => {
+  const kept = { ...answered(), status: "closed", worktree: { state: "kept", reason: "dirty", path: "/tmp/wt" } };
+  assert.equal(S.band(kept), "blocked");
+  assert.equal(S.word(kept), "worktree kept");
+  const [section] = S.sections([kept], { now });
+  assert.equal(section.rows[0].kept, true);
+  assert.equal(section.rows[0].keptReason, "dirty");
+  // A removed checkout is history like the closed worker it belongs to.
+  const removed = { ...answered(), status: "closed", worktree: { state: "removed" } };
+  assert.equal(S.band(removed), "done");
+  assert.equal(S.word(removed), "done");
+});
+
+test("a live hold keeps the row where it is and marks it held; an expired one holds nothing", () => {
+  const held = { ...answered(), status: "idle", hold: { mode: "until", until: now + 60_000, by: "parent" } };
+  assert.equal(S.band(held), "done");
+  assert.equal(S.word(held), "done");
+  const [section] = S.sections([held], { now });
+  assert.equal(section.rows[0].held, true);
+  const expired = { ...answered(), status: "idle", hold: { mode: "until", until: now - 60_000, expired: true, by: "parent" } };
+  assert.equal(S.sections([expired], { now })[0].rows[0].held, false, "an expired hold is not a hold");
+  assert.equal(S.band(expired), "done", "and does not change the band");
+});
+
+test("the filter finds a worker by the facts the row draws", () => {
+  const waiting = { ...answered(), id: "wait0001", request: { id: "r", phase: "settled", outcome: "reply", delivery: { phase: "pending", waiting: "parent_session" } } };
+  assert.equal(S.sections([waiting], { query: "parent_session", now })[0].rows[0].id, "wait0001");
+  assert.equal(S.sections([waiting], { query: "undelivered", now })[0].rows[0].id, "wait0001");
+  const kept = { ...answered(), id: "kept0001", status: "closed", worktree: { state: "kept", reason: "dirty" } };
+  assert.equal(S.sections([kept], { query: "dirty", now })[0].rows[0].id, "kept0001");
+  assert.equal(S.sections([kept], { query: "worktree", now })[0].rows[0].id, "kept0001");
+  const gone = { ...answered(), id: "gone0001", status: "idle", attention: "parent_gone" };
+  assert.equal(S.sections([gone], { query: "parent gone", now })[0].rows[0].id, "gone0001");
+});
+
 test("a row carries the model the worker runs on, when the CLI names one", () => {
   const [section] = S.sections([{ ...worker(), status: "closed", sessionModel: { model: "chiase/deepseek-v4.1-flash" } }], { now });
   assert.equal(section.rows[0].model, "chiase/deepseek-v4.1-flash");

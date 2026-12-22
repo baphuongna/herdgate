@@ -212,7 +212,7 @@
       "name": "herdgate-status",
       "summary": "Herdgate's workers, in the status bar, the sidebar and a dialog",
       "needs": [
-        "herdgate (the CLI, on this machine)"
+        "herdgate (the CLI, on this machine) with `--owner`: main after e9ba0f9d — the npm 0.23.2 predates it; `herdgate agents install --shim` puts a checkout's CLI on the desktop PATH"
       ],
       "herdr": "0.1.16",
       "docs": "docs/herdgate-status.md",

@@ -7,6 +7,8 @@
 // under node; that is the last resort, and the panel says which of the two it used.
 import { exec, home } from "herdr";
 import { sh } from "./gate.js";
+import { read, explain, stay } from "./wire.js";
+import { shell } from "./term.js";
 
 // The CLI answers in a second or two; a machine whose publisher is asleep can hang. Long enough
 // for a cold Node start, short enough that the panel never looks dead.
@@ -65,31 +67,13 @@ export async function agents(command, on = null, flags = []) {
 // The same CLI, as a program to start in a terminal: the report and the trace are the CLI's own
 // text, so a pane runs exactly what this machine has, by path — a terminal's PATH is not this
 // process's, and a bare `herdgate` there is a program it cannot find (exit 127). `--owner` again:
-// a terminal opened here has no Herdr pane either.
+// a terminal opened here has no Herdr pane either. The program runs in a shell that waits for
+// Enter (`stay`, wire.js), because a terminal's pane closes the moment its program exits.
 export async function command(verb, id) {
   const at = await where();
   if (!at) return null;
-  const argv = at.via === "path" ? [at.exe] : ["node", at.entry];
-  return [...argv, "agents", verb, String(id), "--owner"];
+  const program = [...(at.via === "path" ? [at.exe] : ["node", at.entry]), "agents", verb, String(id), "--owner"];
+  const sh = await shell();
+  return sh ? stay(sh, program) : program;
 }
 
-// What an answer means: the JSON the CLI prints, or the reason there is none.
-function read(result) {
-  const text = (result?.stdout ?? "").trim();
-  if (!text) {
-    const said = (result?.stderr ?? "").trim().split("\n").filter(Boolean)[0] ?? "";
-    return { ok: false, why: said || (result?.code ? `herdgate exited ${result.code}` : "herdgate said nothing") };
-  }
-  try {
-    return { ok: true, value: JSON.parse(text) };
-  } catch {
-    return { ok: false, why: "herdgate did not answer with JSON" };
-  }
-}
-
-// The line the panel shows when it cannot read: short, and it says what to do about it.
-function explain(error) {
-  const message = error instanceof Error ? error.message : String(error);
-  if (/not found|ENOENT|no such file/i.test(message)) return "herdgate is not installed on this machine";
-  return message.split("\n")[0];
-}
