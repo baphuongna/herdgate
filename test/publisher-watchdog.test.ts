@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 // Spawned as from a clean shell: a Herdr pane may carry the publisher's variables (HERDGATE_PUBLISHER_CHILD), which turn `serve` into a loop.
 import { herdrChildEnv } from "../plugin/server/common.mjs";
+import { assertServeLineageEnded } from "./serve-lineage.helper.ts";
 import test from "node:test";
 import { WebSocketServer } from "ws";
 
@@ -80,19 +81,9 @@ function scratchConfig(port: number, extra: string[] = []): string {
   return dir;
 }
 
-/** Best-effort teardown: marker-stop like the CLI, then force-kill leftovers. */
-async function forceStop(dir: string) {
-  const marker = join(dir, "publisher.stop");
-  try { writeFileSync(marker, ""); } catch { /* gone already */ }
-  for (const f of ["publisher.pid", "publisher.supervisor.pid"]) {
-    const p = join(dir, f);
-    if (!existsSync(p)) continue;
-    try { process.kill(Number(readFileSync(p, "utf8").trim()), "SIGKILL"); } catch { /* dead */ }
-    try { rmSync(p, { force: true }); } catch { /* racing cleanup */ }
-  }
-  await sleep(200);
-  try { rmSync(marker, { force: true }); } catch { /* fine */ }
-}
+// Teardown is assertServeLineageEnded (./serve-lineage.helper.ts): what `serve` started under the state
+// directory, found by environment — a respawn the supervisor had not yet written to publisher.pid is in no
+// file (herdgate-teams ticket 11) — stopped, and a survivor fails the test.
 
 const serveHook = (dir: string, env: Record<string, string> = {}) => spawn(NODE, [INDEX.pathname, "serve"], {
   env: { ...herdrChildEnv(process.env), HERDR_PLUGIN_CONFIG_DIR: dir, HERDR_PLUGIN_STATE_DIR: dir, ...env },
@@ -105,6 +96,7 @@ test("serve babysits the publisher: crash log, respawn after SIGKILL, clean stop
   const dir = scratchConfig(port);
   // M1 rotation: an oversized log from a previous life must rotate away.
   writeFileSync(join(dir, "publisher.log"), "x".repeat(600 * 1024));
+  let failure: unknown;
   try {
     // The hook is one-shot: serve exits after spawning the supervisor.
     const hook = serveHook(dir, {
@@ -152,9 +144,12 @@ test("serve babysits the publisher: crash log, respawn after SIGKILL, clean stop
     await sleep(1_200);
     assert.equal(gate.hellos.length, hellosAtStop, "no zombie reconnects after stop");
     assert.ok(!existsSync(join(dir, "publisher.stop")), "stop marker consumed");
+  } catch (error) {
+    failure = error;
+    throw error;
   } finally {
-    await forceStop(dir);
     await gate.close();
+    await assertServeLineageEnded(dir, failure);
     rmSync(dir, { recursive: true, force: true });
   }
 });
@@ -163,6 +158,7 @@ test("supervisor gives up honestly when the publisher crash-loops past its budge
   const gate = fakeGate();
   const port = await gate.start();
   const dir = scratchConfig(port);
+  let failure: unknown;
   try {
     const hook = serveHook(dir, {
       HERDGATE_WATCHDOG_POLL_MS: "150",
@@ -204,9 +200,12 @@ test("supervisor gives up honestly when the publisher crash-loops past its budge
     });
     const log = readFileSync(join(dir, "publisher.log"), "utf8");
     assert.match(log, /giving up/i, "the surrender is on the record");
+  } catch (error) {
+    failure = error;
+    throw error;
   } finally {
-    await forceStop(dir);
     await gate.close();
+    await assertServeLineageEnded(dir, failure);
     rmSync(dir, { recursive: true, force: true });
   }
 });
@@ -215,6 +214,7 @@ test("a publisher started by an older version is adopted, not duplicated", async
   const gate = fakeGate();
   const port = await gate.start();
   const dir = scratchConfig(port);
+  let failure: unknown;
   try {
     // The pre-watchdog world: serve spawned the child itself and wrote the pid.
     const legacy = spawn(NODE, [INDEX.pathname, "serve"], {
@@ -240,9 +240,12 @@ test("a publisher started by an older version is adopted, not duplicated", async
       const pid = Number(readFileSync(pidPath, "utf8").trim());
       return pid !== legacyPid && isAlive(pid) && gate.hellos.length >= 2 ? pid : null;
     });
+  } catch (error) {
+    failure = error;
+    throw error;
   } finally {
-    await forceStop(dir);
     await gate.close();
+    await assertServeLineageEnded(dir, failure);
     rmSync(dir, { recursive: true, force: true });
   }
 });

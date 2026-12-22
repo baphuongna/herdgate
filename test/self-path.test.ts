@@ -7,6 +7,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 // Spawned as from a clean shell: a Herdr pane may carry the publisher's variables (HERDGATE_PUBLISHER_CHILD), which turn `serve` into a loop.
 import { herdrChildEnv } from "../plugin/server/common.mjs";
+import { assertServeLineageEnded } from "./serve-lineage.helper.ts";
 import test from "node:test";
 import { WebSocketServer } from "ws";
 
@@ -97,6 +98,7 @@ test("c24 T2: supervisor + publisher start from a path containing a space", asyn
   const pidPath = join(stateDir, "publisher.pid");
   const logPath = join(stateDir, "publisher.log");
   const logTail = () => { try { return readFileSync(logPath, "utf8").slice(-400); } catch { return "(no publisher.log yet)"; } };
+  let failure: unknown;
   try {
     const hook = spawn(NODE, [join(serverDir, "index.mjs"), "serve"], {
       env: { ...herdrChildEnv(process.env), HERDR_PLUGIN_CONFIG_DIR: cfgDir, HERDR_PLUGIN_STATE_DIR: stateDir, HERDGATE_WATCHDOG_POLL_MS: "250" },
@@ -113,17 +115,15 @@ test("c24 T2: supervisor + publisher start from a path containing a space", asyn
     });
     assert.doesNotMatch(logTail(), /Cannot find module/, `publisher.log must not show a spawn-path failure: ${logTail()}`);
   } catch (e) {
-    throw new Error(`${e instanceof Error ? e.message : String(e)}; publisher.log tail: ${logTail()}`);
+    // Kept for the finally below: node:test shows one error per test, and the lineage guard's must carry it.
+    failure = new Error(`${e instanceof Error ? e.message : String(e)}; publisher.log tail: ${logTail()}`);
+    throw failure;
   } finally {
-    try { writeFileSync(join(stateDir, "publisher.stop"), ""); } catch { /* gone */ }
-    for (const f of [pidPath, supPath]) {
-      if (!existsSync(f)) continue;
-      try { process.kill(Number(readFileSync(f, "utf8").trim()), "SIGKILL"); } catch { /* dead */ }
-    }
-    await sleep(200);
+    // Ends the lineage by environment, not by the pid files (herdgate-teams ticket 11); a survivor fails the test.
     for (const c of wss.clients) c.terminate();
     await new Promise<void>((r) => http.close(() => r()));
     wss.close();
+    await assertServeLineageEnded(stateDir, failure);
     rmSync(base, { recursive: true, force: true });
   }
 });
