@@ -11,6 +11,8 @@ const run = util.promisify(launch);
 const BIN = new URL("../bin/herdgate.mjs", import.meta.url).pathname;
 const ROOT = BIN.replace(/\/bin\/herdgate\.mjs$/, "");
 const PKG_VERSION = JSON.parse(readFileSync(path.join(ROOT, "package.json"), "utf8")).version as string;
+/** The package version as it prints in the tables: every mod ships at it. A literal here broke at the 0.24.0 bump. */
+const PV = PKG_VERSION.replace(/\./g, "\\.");
 
 // A herdr-app that answers the three calls the command makes: --version, status (no window) and
 // check, which fails for agent-usage the way 0.1.16 does and leaves editor stubs behind like the
@@ -145,8 +147,8 @@ test("list shows installed or not, whether a new version is there, and every mod
   assert.deepEqual([goTo.status, goTo.installed, goTo.version, goTo.installedVersion, goTo.outdated], ["same", true, PKG_VERSION, PKG_VERSION, false]);
   const table = (await cli(h, "list")).out;
   assert.match(table, /PACKAGE +MOD +VERSION +INSTALLED +INSTALLED VERSION +NEW VERSION +HERDR/);
-  assert.match(table, /go-to +go-to +0\.23\.2 +yes +0\.23\.2 +no/);
-  assert.match(table, /agent-usage +agent-usage +0\.23\.2 +no +- +- /);
+  assert.match(table, new RegExp(`go-to +go-to +${PV} +yes +${PV} +no`));
+  assert.match(table, new RegExp(`agent-usage +agent-usage +${PV} +no +- +- `));
   // An installed copy with an older version shows a new version and both versions.
   const installedMod = path.join(h.dir, "mods", "go-to", "mod.json");
   const meta = json(readFileSync(installedMod, "utf8"));
@@ -156,7 +158,7 @@ test("list shows installed or not, whether a new version is there, and every mod
   const oldGoTo = old.mods.find((m: { id: string }) => m.id === "go-to");
   assert.deepEqual([oldGoTo.installed, oldGoTo.installedVersion, oldGoTo.version, oldGoTo.outdated], [true, "0.22.0", PKG_VERSION, true]);
   assert.equal(old.packages.find((p: { name: string }) => p.name === "go-to").newVersion, true);
-  assert.match((await cli(h, "list")).out, /go-to +go-to +0\.23\.2 +yes +0\.22\.0 +yes/);
+  assert.match((await cli(h, "list")).out, new RegExp(`go-to +go-to +${PV} +yes +0\\.22\\.0 +yes`));
   const row = pickerRows(discover(), h.dir).find((r) => r.name === "go-to")!;
   assert.deepEqual([row.installed, row.outdated, row.newVersion, row.version, row.installedVersion], ["yes", true, true, PKG_VERSION, "0.22.0"]);
 });
@@ -583,7 +585,7 @@ test("the live list draws every package, the mods under the cursor, the notes an
   assert.doesNotMatch(text, /l layout|s switch|k keys/, "no layout, switch or keys toggles");
   assert.equal(text.includes("\x1b["), false, "no color unless asked");
   assert.match(text, /PACKAGE +INSTALLED +NEW VERSION +VERSION +HERDR +WHAT/);
-  assert.match(text, /agent-usage +not installed +- +0\.23\.2/);
+  assert.match(text, new RegExp(`agent-usage +not installed +- +${PV}`));
   assert.match(text, /MOD +VERSION +INSTALLED VERSION +STATE +WHERE +HERDR +LOADS/, "each mod has its own version and state");
   s.cursor = ctx.packages.indexOf("hide-names");
   s.marks.set("hide-names", "install");
@@ -597,8 +599,8 @@ test("the live list draws every package, the mods under the cursor, the notes an
   ]);
   s.progress = { steps: s.steps, total: 4, finished: 1, current: s.steps.get("git-panel")! };
   const plain = renderSession(s, ctx, "0.18.0", { width: 130 });
-  assert.match(plain, /hide-names +0\.23\.2 +- +not installed +layout\+palette +0\.1\.16 +ok/, "a mod that loaded says ok");
-  assert.match(plain, /pane-names +0\.23\.2 +- +not installed +layout .*0\.1\.16 +FAIL/, "a mod that failed says FAIL");
+  assert.match(plain, new RegExp(`hide-names +${PV} +- +not installed +layout\\+palette +0\\.1\\.16 +ok`), "a mod that loaded says ok");
+  assert.match(plain, new RegExp(`pane-names +${PV} +- +not installed +layout .*0\\.1\\.16 +FAIL`), "a mod that failed says FAIL");
   assert.match(plain, /bad/, "and its reason");
   assert.match(plain, /progress ▰{6}▱{18} 1\/4 25% +▸ install git-panel/, "progress while the apply runs");
   assert.match(plain, /next: install quick-actions/, "what is still to come");
