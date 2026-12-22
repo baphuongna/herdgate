@@ -2,33 +2,77 @@
 // Nothing here runs a program, reads a file or knows about Herdr, so the whole of it is tested by
 // calling it (shape.test.mjs). The view draws what this gives it and nothing else.
 //
-// The wire shapes it reads are the ones the CLI prints (`herdgate agents <cmd> --json`), which are
-// the plugin's own records: `{ online, workers: [...] }` for `ls` and `results`, and a worker's
-// `status`, `role`, `createdAt`, `request.phase`, `request.result.status` and the request's usage.
+// The wire shapes are the ones `herdgate agents ls --json` prints, which are the plugin's own
+// records after `publicWorker()` (plugin/agents/server/control.mjs): `{ online, workers: [...] }`,
+// and a worker's `status`, `role`, `createdAt` and `request`. Two things about that record are not
+// obvious and are the reason this file reads what it reads:
+//
+//   - `request.result` is **not** in `ls`. `publicWorker()` takes `result` (and `progress`, `brief`,
+//     `verification`) out of the request and keeps only its verdict as `request.outcome` — the
+//     `status` of the result, e.g. `"reply"`, `"provider_error"`, `"unverified_reply"`. So whether a
+//     request was answered is `request.outcome`, and `results --json` is the command that has the
+//     whole `result`.
+//   - `status` is Herdr's own word for the pane, read off the agent (`READY`, `STATES` in
+//     control.mjs): `idle`, `done`, `working`, `blocked`, `unknown`, or one of the plugin's own
+//     `starting`, `different_agent`, `exited`, `gone`, `closed`, `launch_failed`, `launch_uncertain`.
+//     A worker that answered goes back to `idle` or `done`, so the answer is what separates "done"
+//     from a pane that never answered.
 
-// A worker's status, in the four words the panel uses. `blocked` is what needs a person: a pane
-// reporting blocked, or a finished request whose answer nobody has looked at.
+// A status that needs a person. `launch_failed`/`launch_uncertain` are the plugin's own: the pane
+// never opened, or it opened and could not be proven to hold the worker.
 const NEEDS = new Set(["blocked", "launch_failed", "launch_uncertain"]);
-const DONE = new Set(["done", "exited", "closed", "gone"]);
+// The pane is over, one way or another. `closed` is the plugin's word for a pane it closed itself.
+const STOPPED = new Set(["closed", "exited", "gone"]);
+// Herdr is running the turn now. `planned`/`starting` are a worker that has not been prompted yet.
 const RUNNING = new Set(["working", "starting", "planned", "running"]);
+// Herdr's two words for a pane that is not busy: `done` after a turn it saw finish, `idle` ready
+// for the next one. Both are "it is not working right now"; what separates them from a worker that
+// answered is the request, not the pane.
+const READY = new Set(["idle", "done"]);
+
+// The four outcomes a request can have that are an answer or the end of one, as `outcome` spells
+// them. Anything else (`unverified_reply`, no outcome at all) is not a reply a person can read.
+const ANSWERED = new Set(["reply"]);
+
+// Whether the request came back with something to read. `outcome` is the verdict `ls` keeps; a
+// `results --json` record has the whole `result` and is read from its `status`.
+export function answered(worker) {
+  const request = worker?.request;
+  if (!request) return false;
+  const verdict = request.outcome ?? request.result?.status;
+  return ANSWERED.has(verdict);
+}
 
 export function band(worker) {
   const status = worker?.status ?? "unknown";
   if (NEEDS.has(status)) return "blocked";
   if (status === "different_agent") return "other";
   if (RUNNING.has(status)) return "working";
-  if (DONE.has(status)) return worker?.request?.result ? "done" : "closed";
+  // A pane that is ready (`idle`, `done`) or over (`closed`, `exited`, `gone`) is history either
+  // way; what it did is in its request. Without one it never had a turn.
+  if (READY.has(status) || STOPPED.has(status)) {
+    if (!worker?.request) return "closed";
+    return answered(worker) ? "done" : "closed";
+  }
   return "other";
 }
 
 // The row's own word, short enough for a 66 px column: what it is doing, not what it was before.
 export function word(worker) {
+  const status = worker?.status ?? "unknown";
   switch (band(worker)) {
-    case "blocked": return worker?.status === "blocked" ? "needs you" : "failed";
-    case "working": return worker?.status === "planned" ? "starting" : "working";
+    case "blocked":
+      if (status === "blocked") return "needs you";
+      return status === "launch_uncertain" ? "unknown" : "failed";
+    case "working": return status === "planned" ? "starting" : "working";
+    // A worker whose pane is still open answered and is ready for the next turn; one whose pane is
+    // over is done and gone. Both are "done" in the list's own word.
     case "done": return "done";
-    case "closed": return worker?.status === "gone" ? "gone" : "closed";
-    default: return worker?.status === "parent_gone" ? "parent gone" : "other";
+    case "closed":
+      if (status === "gone") return "gone";
+      if (status === "exited") return "exited";
+      return "closed";
+    default: return status === "parent_gone" ? "parent gone" : "other";
   }
 }
 
@@ -51,7 +95,7 @@ export function label(worker) {
 
 // Whether it is a request that could still be read: one that has an answer, or one still running.
 export function hasAnswer(worker) {
-  return Boolean(worker?.request?.result || worker?.request?.id);
+  return Boolean(answered(worker) || worker?.request?.id);
 }
 
 // The panels, in the order the rows are drawn: Needs you, Working, Done, then what is closed.
@@ -70,8 +114,8 @@ export function sections(workers, { query = "", fold = new Set(), now = Date.now
   const words = String(query ?? "").toLowerCase().split(/\s+/).filter(Boolean);
   const match = (w) => {
     if (!words.length) return true;
-    const hay = [label(w), w?.id, w?.role, w?.mode, w?.status, w?.request?.phase, w?.request?.result?.status]
-      .filter(Boolean).join(" ").toLowerCase();
+    const hay = [label(w), w?.id, w?.role, w?.mode, w?.status, w?.request?.phase, w?.request?.outcome,
+      w?.request?.result?.status].filter(Boolean).join(" ").toLowerCase();
     return words.every((word) => hay.includes(word));
   };
   const rows = (workers ?? []).filter((w) => w && match(w));

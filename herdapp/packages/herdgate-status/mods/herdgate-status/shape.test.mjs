@@ -1,4 +1,9 @@
 // node --test packages/herdgate-status/mods/herdgate-status/shape.test.mjs
+//
+// The fixtures are the records `herdgate agents ls --json` really prints, not a guess: a worker's
+// request carries `outcome` (the result's status) and never `result`, which `publicWorker()` in
+// plugin/agents/server/control.mjs takes out. A few cases use the `results --json` shape, where the
+// whole `result` is there, because `shape.js` reads both.
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as S from "./shape.js";
@@ -7,41 +12,67 @@ const now = 1_700_000_000_000;
 const worker = (o = {}) => ({
   id: "abcdef12-3456-7890-abcd-ef1234567890",
   role: "advisor", mode: "advisor", status: "blocked", createdAt: now - 180_000,
-  request: { id: "r1", phase: "replied", result: { status: "ok" } },
+  request: { id: "r1", phase: "submitted" },
   ...o,
 });
+// A request that came back with a reply, in `ls`'s shape: `outcome`, no `result`.
+const answered = (o = {}) => worker({ status: "done", request: { id: "r1", phase: "settled", outcome: "reply" }, ...o });
+// ...and in `results`'s shape, where `result` is the whole record.
+const withResult = (status = "reply") => worker({ status: "done", request: { id: "r1", phase: "settled", result: { status } } });
 
 const herd = [
   worker(),
   worker({ id: "beef1234-1111", role: "critic", status: "working", createdAt: now - 7_200_000,
-    request: { id: "r2", phase: "dispatched" } }),
-  worker({ id: "cafe5678-2222", role: "handoff", status: "closed", createdAt: now - 86_400_000,
-    request: { id: "r3", phase: "replied", result: { status: "ok" } } }),
+    request: { id: "r2", phase: "working" } }),
+  answered({ id: "cafe5678-2222", role: "handoff", createdAt: now - 86_400_000,
+    request: { id: "r3", phase: "settled", outcome: "reply" } }),
   worker({ id: "dead0000-3333", role: "rca", status: "gone", createdAt: now - 3_600_000, request: null }),
 ];
 
 test("a worker is banded by what it needs, not by the word its status happens to be", () => {
   assert.equal(S.band(worker()), "blocked");
-  assert.equal(S.band(worker({ status: "launch_failed" })), "blocked");
+  assert.equal(S.band(worker({ status: "launch_failed", request: null })), "blocked");
+  assert.equal(S.band(worker({ status: "launch_uncertain", request: null })), "blocked");
   assert.equal(S.band(worker({ status: "working" })), "working");
   assert.equal(S.band(worker({ status: "starting" })), "working");
   assert.equal(S.band(worker({ status: "planned" })), "working");
-  // A finished pane with an answer is done; a finished pane with none is closed.
-  assert.equal(S.band(worker({ status: "closed" })), "done");
-  assert.equal(S.band(worker({ status: "closed", request: null })), "closed");
-  assert.equal(S.band(worker({ status: "gone", request: null })), "closed");
   assert.equal(S.band(worker({ status: "different_agent" })), "other");
   assert.equal(S.band(undefined), "other", "a record with nothing on it is not a crash");
 });
 
+test("a pane that is ready or over is done when its request answered, closed when it did not", () => {
+  // Herdr's own words for a pane that is not busy: `idle` and `done`. Both are history once the
+  // turn is over, and it is the request — `outcome` — that says whether there is anything to read.
+  for (const status of ["idle", "done", "closed", "exited", "gone"]) {
+    assert.equal(S.band(worker({ status, request: { id: "r", phase: "settled", outcome: "reply" } })), "done", status + " with an answer");
+    assert.equal(S.band(worker({ status, request: { id: "r", phase: "settled", outcome: "provider_error" } })), "closed", status + " with none");
+    assert.equal(S.band(worker({ status, request: null })), "closed", status + " with no request");
+  }
+  // `results --json` keeps the whole result: the same answer, read from `status`.
+  assert.equal(S.band(withResult("reply")), "done");
+  assert.equal(S.band(withResult("provider_error")), "closed");
+});
+
 test("the word on a row says what it is doing now", () => {
   assert.equal(S.word(worker()), "needs you");
-  assert.equal(S.word(worker({ status: "launch_failed" })), "failed");
+  assert.equal(S.word(worker({ status: "launch_failed", request: null })), "failed");
+  assert.equal(S.word(worker({ status: "launch_uncertain", request: null })), "unknown");
   assert.equal(S.word(worker({ status: "working" })), "working");
   assert.equal(S.word(worker({ status: "planned" })), "starting");
-  assert.equal(S.word(worker({ status: "closed" })), "done");
+  assert.equal(S.word(answered()), "done");
   assert.equal(S.word(worker({ status: "gone", request: null })), "gone");
+  assert.equal(S.word(worker({ status: "exited", request: { id: "r", phase: "unverified", outcome: "unverified_reply" } })), "exited");
   assert.equal(S.word(worker({ status: "different_agent" })), "other");
+});
+
+test("an unverified reply is not an answer", () => {
+  // The CLI is explicit about it: a reply it could not verify is `unverified_reply`, not `reply`.
+  const w = worker({ status: "exited", request: { id: "r", phase: "unverified", outcome: "unverified_reply" } });
+  assert.equal(S.answered(w), false);
+  assert.equal(S.band(w), "closed");
+  // A request with no outcome at all has not answered either.
+  assert.equal(S.answered(worker()), false);
+  assert.equal(S.answered({}), false);
 });
 
 test("an age is two characters wide and rounds as a person reads it", () => {
@@ -85,9 +116,12 @@ test("a filter keeps a worker whose role, id or phase holds every word", () => {
   assert.equal(S.sections(herd, { query: "critic", now })[0].rows.length, 1);
   assert.equal(S.sections(herd, { query: "beef", now })[0].rows[0].id, "beef1234-1111");
   // The request's phase is searched too: filtering for what a worker is doing finds it.
-  const byPhase = S.sections(herd, { query: "dispatched", now });
-  assert.equal(byPhase.length, 1);
-  assert.equal(byPhase[0].rows[0].id, "beef1234-1111");
+  const byPhase = S.sections(herd, { query: "working", now });
+  assert.ok(byPhase.some((s) => s.rows.some((r) => r.id === "beef1234-1111")));
+  // And the outcome `ls` keeps, so `reply` finds what came back with one.
+  const byOutcome = S.sections(herd, { query: "reply", now });
+  assert.equal(byOutcome.length, 1);
+  assert.equal(byOutcome[0].rows[0].id, "cafe5678-2222");
   assert.equal(S.sections(herd, { query: "critic handoff", now }).length, 0, "words are all required, on one worker");
   assert.equal(S.sections(herd, { query: "", now }).length > 0, true);
 });
@@ -116,10 +150,11 @@ test("the summary says what the whole herd is, needs-you first", () => {
   assert.equal(S.summary(herd).closed, 1);
   // The card's own line drops history while anything is live, and says it when nothing is.
   assert.equal(S.summary(herd).live, "1 needs you · 1 working");
-  assert.equal(S.summary([worker({ status: "closed" })]).live, "1 done");
+  assert.equal(S.summary([answered()]).live, "1 done");
   assert.equal(S.summary([]).words, "no workers yet");
   // A record that is none of the four bands is still named, so the line adds up.
-  assert.equal(S.summary([worker({ status: "idle", request: null })]).words, "1 other");
+  assert.equal(S.summary([worker({ status: "idle", request: null })]).words, "1 closed");
+  assert.equal(S.summary([worker({ status: "different_agent", request: null })]).words, "1 other");
 });
 
 test("the meter has one row per section that has workers, and a full bar for the biggest", () => {
@@ -132,8 +167,8 @@ test("the meter has one row per section that has workers, and a full bar for the
 });
 
 test("the meter's color says what needs a person first", () => {
-  const t = { blocked: "#red", working: "#blue", dim: "#grey" };
-  assert.equal(S.level("blocked", t), "#red");
-  assert.equal(S.level("working", t), "#blue");
-  assert.equal(S.level("done", t), "#grey");
+  const t = { blocked: "#f00", working: "#fa0", dim: "#999" };
+  assert.equal(S.level("blocked", t), t.blocked);
+  assert.equal(S.level("working", t), t.working);
+  assert.equal(S.level("done", t), t.dim);
 });

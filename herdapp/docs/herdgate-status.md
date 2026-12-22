@@ -19,7 +19,7 @@ A sidebar narrower than 160 px gets the rail instead: each row a glyph and its f
 - A header with the gate, the number of workers, and how long ago the read was: `Herdgate 7 workers … 3s ago`. The refresh button reads again at once.
 - A filter field and three views: **All**, **Needs you**, **Working**. The filter searches the worker's label, its id, its role, its status and the phase of its request, so `dispatched` finds what is running and `critic` finds a committee's critic.
 - The list, grouped as sections: **Needs you**, **Working**, **Done**, **Other**, **Closed**. A section header folds its rows; the count after its name is how many it holds. Inside a section the newest worker is first.
-- A row: a mark, `role shortid`, the phase of its request, then on the right its state, its age and, under the pointer, two buttons — the report and the trace.
+- A row: a mark, `role shortid`, the phase of its request, then on the right its state, its age and, under the pointer, two buttons — the report and the trace. **Done** means its request came back with a reply; a worker whose pane is closed without one, or whose reply the CLI could not verify, is in **Closed**.
 - The footer: the whole herd in words — `2 need you · 2 working · 3 done · 1 closed` — and the keys that work here.
 
 ## How it behaves
@@ -32,7 +32,7 @@ A sidebar narrower than 160 px gets the rail instead: each row a glyph and its f
 
 ## Where it lives
 
-- `shape.js` turns the CLI's JSON into rows, sections, the summary and the meter. It never runs a program, reads a file or asks Herdr anything. `shape.test.mjs` covers the bands, the words, the ages, the sections, the filter, the fold, the arrow keys, the summary and the meter.
+- `shape.js` turns the CLI's JSON into rows, sections, the summary and the meter. It never runs a program, reads a file or asks Herdr anything. `shape.test.mjs` covers the bands, the words, the ages, `answered`, the sections, the filter, the fold, the arrow keys, the summary and the meter, on fixtures that are the records `herdgate agents ls --json` really prints: a request carries `outcome` (the verdict — `reply`, `provider_error`, `unverified_reply`), never `result`, which only `results --json` has.
 - `gate-cli.js` finds the CLI and runs it in its own process. `herdgate` on the PATH first, then the places a global install lands (`~/.local/bin`, `~/.npm-global/bin`, `~/.bun/bin`, `/usr/local/bin`, `/usr/bin`), then a release tree run under `node` (`~/.local/share/herdgate/bin/herdgate.mjs`, and the two npm global paths). The answer is remembered for the run of the mod, failures included, so a machine without Herdgate asks once.
 - `gate.js` is `sh()` — the `exec("sh", ...)` that also works on Windows, through Git for Windows' `sh.exe`. It is the same file as `sh.js` in the other mods that run programs; `docs/check-shared.py` keeps the copies the same.
 - `fieldkeys.js` installs the filter's arrow keys under the key context of a text field (`mod == herdgate-status > Input`), the copy the other five mods with a field carry: a field binds <kbd>↑</kbd> and <kbd>↓</kbd> for itself and passes nothing on.
