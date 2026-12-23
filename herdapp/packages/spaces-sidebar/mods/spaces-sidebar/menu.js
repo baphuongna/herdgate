@@ -1,33 +1,45 @@
 // The sidebar's right-click menus, opened as a popup with props { menu, target, keys }:
-//   "space":  Herdr's space actions, opening the project in an editor, starting and stopping its
-//             containers, and moving it between folders. target { id, git, nested, kids,
-//             open: { path, dir, on } | null, stacks: [stack + { acting }], on, local }
+//   "space":  Herdr's space actions, a new conversation, opening the project in an editor, starting
+//             and stopping its containers, and moving it between folders. target { id, name, git,
+//             nested, kids, open: { path, dir, on } | null, stacks: [stack + { acting }], on, local,
+//             folder? }
 //   "folder": new space here, new subfolder, rename, move into another folder or out, remove. target { id }
-//   "root":   new folder, new space, on target { machine? } (else the shown space's machine).
+//   "root":   new folder, new space, on target { machine?, info? } (else the shown space's machine).
+//   "conversation": start an installed agent in the space (knownAgents, shared new-menu.agents cache);
+//             target { id, name, on, folder }.
+//   "selection": several picked spaces (Shift/Cmd/Ctrl click): move them to a folder, recolor them,
+//             or close them (with a second-click confirm). target { ids }.
+//   "confirm": a second click before a machine is disconnected or forgotten, or several spaces are
+//             closed; target { name, action, info } or { kind: "close-spaces", ids }.
 // Folders are per machine: a space moves only among its own machine's folders.
 // ↑/↓ move, Enter runs, Esc closes. Drawn like Herdr's own menu.
 
-import { div, svg } from "gpui-kit";
+import { div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
-import { run, props, closeOverlay, openOverlay, theme, keys, spaces, shared, setShared, window } from "herdr";
+import { run, props, closeOverlay, openOverlay, theme, keys, spaces, shared, setShared, window, knownAgents } from "herdr";
 import { formatShortcut } from "./shortcut.js";
 import { applyStyle, quickChoices, removeImport, styleFor } from "./appearance.js";
-import { customMark, ink, spaceTile } from "./marks.js";
+import { customMark, ink, spaceTile, SYMBOLS } from "./marks.js";
 import { PALETTE, lettersOn, markFill } from "./colors.js";
 import * as model from "./model.js";
 import * as opening from "./open.js";
 import * as external from "./external-apps.js";
 import * as stacks from "./stacks.js";
+import * as sorting from "./sort-spaces.js";
 import * as names from "./names.js";
 
 const MOD = "spaces-sidebar";
-// Herdr's icons, and this mod's one own.
-const OWN = new Set(["open", "play", "stop", "globe"]);
-const icon = (name) => (OWN.has(name) ? `mods/${MOD}/${name}.svg` : `mods/workspace-chrome/${name}.svg`);
+// Herdr's icons, and this mod's own.
+const OWN = new Set(["open", "play", "stop", "globe", "cloud"]);
+const OWN_ICONS = new Set(["grip-vertical", "arrow-down-a-z"]);
+const icon = (name) => (OWN.has(name) || OWN_ICONS.has(name) ? `mods/${MOD}/${name}.svg` : `mods/workspace-chrome/${name}.svg`);
 const ROW = 31;
 const MAX_HEIGHT = 560;
 // More folders than this to move to, and their list scrolls.
 const MANY = 7;
+
+// A machine action asked from a popup, done by the sidebar: { name, action, info, at }.
+export const MACHINE_ASK = "spaces-sidebar.machine-ask";
 
 // Module memory is shared by the sidebar and its popups. The sidebar starts the lookup, and
 // the popup captures that promise in init. A later right-click gets its own lookup.
@@ -37,7 +49,7 @@ export function openMenu(kind, target, keys) {
   const menuId = ++lastMenu;
   const projects = stacks.enabled() && target.local ? (target.stacks ?? []).filter(s => s.kind === "ddev" && s.state === "running") : [];
   adminerLookup = projects.length ? Promise.all(projects.map(async s => [s.id, await stacks.adminerUrl(s)])) : null;
-  openOverlay({ mod: MOD, kind: "popup", width: 236, height: MAX_HEIGHT, props: { menu: kind, menuId, target, keys } });
+  openOverlay({ mod: MOD, kind: "popup", width: 236, height: kind === "sort" ? 136 : MAX_HEIGHT, props: { menu: kind, menuId, target, keys } });
 }
 
 export function naming(p) {
@@ -60,8 +72,55 @@ function change(fn) {
 // Rows: { label, icon, act, hint?, rule? (a line above), many? (one of a list that may be long),
 // quick? (a row of recent colors or icons) }
 // and { section } (a heading, not a choice).
-function rows(p, apps, adminer) {
+function rows(p, apps, adminer, conv = {}) {
+  if (p.menu === "sort") {
+    const current = sorting.sortOf(shared(sorting.SORT_KEY)).id;
+    return [
+      { section: "Sort spaces" },
+      ...sorting.SPACE_SORTS.map((s) => ({
+        key: `sort-${s.id}`, label: s.label, icon: s.icon, checked: s.id === current,
+        act: () => setShared(sorting.SORT_KEY, s.id),
+      })),
+    ];
+  }
   const tg = p.target ?? {};
+  if (p.menu === "conversation") {
+    const list = conv?.agents;
+    const installed = (list ?? []).filter((a) => a.installed);
+    const choices = conv?.failed ? installed : [...installed, ...(list ?? []).filter((a) => !a.installed).slice(0, 2)];
+    const where = tg.name ? ` in ${names.space(tg.name)}` : "";
+    const start = (a) => () => run("tab.new", { space: tg.id, folder: tg.folder ?? undefined, argv: a.run });
+    return [
+      { section: `New conversation${where}` },
+      ...(list == null && !conv?.failed ? [{ label: "Checking installed agents…", icon: "terminal" }] : []),
+      ...(conv?.failed ? [{ label: "Could not check installed agents", icon: "terminal" }] : []),
+      ...(Array.isArray(list) && !list.length ? [{ label: "No agents installed", icon: "terminal" }] : []),
+      ...choices.map((a) => ({
+        key: a.key, label: a.name, agent: a, disabled: !a.installed, hint: a.installed ? "" : "not installed",
+        act: a.installed ? start(a) : undefined,
+      })),
+    ];
+  }
+  if (p.menu === "confirm") {
+    if (tg.kind === "close-spaces") {
+      const ids = Array.isArray(tg.ids) ? tg.ids : [];
+      return [
+        { section: `Close ${ids.length} spaces?` },
+        { label: `Close ${ids.length} spaces`, icon: "x", hint: "all tabs close",
+          act: () => { for (const id of ids) run("space.close", { id }); } },
+        { label: "Cancel", icon: "chevron-left", act: () => {} },
+      ];
+    }
+    const info = tg.info ?? {};
+    const name = names.machine(tg.name ?? "");
+    const what = tg.action === "forget" ? "Forget" : "Disconnect";
+    return [
+      { section: `${what} ${name}?` },
+      { label: what, icon: "x", hint: tg.action === "forget" ? "leaves the sidebar" : "terminals keep running",
+        act: () => setShared(MACHINE_ASK, { name: tg.name, action: tg.action, info, at: Date.now() }) },
+      { label: "Cancel", icon: "chevron-left", act: () => {} },
+    ];
+  }
   const m = model.load();
   const worktree = (action, size) => () => openOverlay({ mod: "worktree", kind: "dialog", ...size, props: { space: tg.id, action } });
   const target = { id: tg.id, folder: p.menu === "folder", nested: Boolean(tg.nested) };
@@ -78,6 +137,44 @@ function rows(p, apps, adminer) {
   const fake = names.hidden() ? names.folderNames(model.folders(m)) : null;
   // A folder as the lists name it: with the folders it is in ("Work / Clients").
   const shown = (id) => model.path(m, id, (g) => fake?.get(g.id) ?? g.name);
+  if (p.menu === "selection") {
+    const live = new Map(spaces().map((w) => [w.id, w]));
+    const chosen = [...new Set(Array.isArray(tg.ids) ? tg.ids : [])].map((id) => live.get(id)).filter(Boolean);
+    if (!chosen.length) return [{ section: "Selection" }, { label: "No spaces selected", icon: "folder" }];
+    const machines = new Set(chosen.map((w) => w.machine ?? null));
+    const mixed = machines.size > 1;
+    const same = mixed ? undefined : [...machines][0];
+    const inFolder = chosen.some((w) => model.folderOf(m, w.id));
+    const folders = model.folders(m).filter((f) => (mixed ? machines.has(f.on) : f.on === same));
+    const moveTo = (destFor) => () => change((m) => {
+      for (const w of chosen) {
+        const dest = destFor(w, m);
+        if (dest) model.file(m, w.id, dest, { keys: p.keys ?? {} });
+      }
+    });
+    const target = { id: chosen[0].id, folder: false };
+    const recolor = (field, value) => {
+      for (const w of chosen) applyStyle({ folder: false, id: w.id }, { [field]: value });
+    };
+    return [
+      { section: `${chosen.length} spaces selected` },
+      ...(inFolder ? [{ label: "Move to top level", icon: "minus", act: moveTo((w, now) => (model.folderOf(now, w.id) ? { folder: null } : null)) }] : []),
+      ...(folders.length ? [
+        { section: "Move to", rule: true },
+        ...folders.map((f) => ({
+          key: `sel-${f.id}`, label: shown(f.id) + (mixed && f.on ? ` · ${names.machine(f.on)}` : ""),
+          icon: "folder", many: true,
+          act: moveTo((w) => ((w.machine ?? null) === f.on ? { folder: f.id } : null)),
+        })),
+      ] : []),
+      { section: "Color & Icon", rule: true },
+      { key: "sel-color", quick: "color", items: quickChoices("color"), target, act: (value) => recolor("color", value) },
+      { key: "sel-icon", quick: "icon", items: quickChoices("icon"), target, act: (value) => { if (SYMBOLS.includes(value)) recolor("icon", value); } },
+      { label: `Close ${chosen.length} spaces…`, icon: "x", rule: true,
+        act: () => openOverlay({ mod: MOD, kind: "popup", width: 260, height: 170,
+          props: { menu: "confirm", menuId: ++lastMenu, target: { kind: "close-spaces", ids: chosen.map((w) => w.id) } } }) },
+    ];
+  }
   if (p.menu === "space") {
     const at = model.folderOf(m, tg.id);
     const opts = { kids: tg.kids ?? [], keys: p.keys ?? {} };
@@ -85,6 +182,8 @@ function rows(p, apps, adminer) {
     const actions = tg.open ? external.choices(apps, tg.open, { reveal: false }) : [];
     return [
       { label: "Rename", icon: "square-pen", hint: shortcut("space.rename", tg.id), act: () => run("space.rename", { id: tg.id }) },
+      { label: "New conversation…", icon: "terminal", act: () => openOverlay({ mod: MOD, kind: "popup", width: 260, height: 560,
+        props: { menu: "conversation", menuId: ++lastMenu, target: { id: tg.id, name: tg.name ?? "", on: tg.on ?? null, folder: tg.folder ?? null } } }) },
       ...(tg.git ? [
         { label: "New worktree", icon: "git-branch", act: worktree("new", small) },
         { label: "Open worktree", icon: "git-branch", act: worktree("open", { width: 560, height: 480 }) },
@@ -154,9 +253,26 @@ function rows(p, apps, adminer) {
     ];
   }
   const on = tg.machine !== undefined ? tg.machine : spaces().find((s) => s.active)?.machine ?? null;
+  const info = tg.info ?? {};
+  const remote = typeof on === "string" && on !== "";
+  const confirm = (action) => () => openOverlay({ mod: MOD, kind: "popup", width: 260, height: 170,
+    props: { menu: "confirm", menuId: ++lastMenu, target: { name: on, action, info } } });
+  const ask = (action) => () => setShared(MACHINE_ASK, { name: on, action, info, at: Date.now() });
+  const connection = !remote ? []
+    : info.disconnected ? [
+        { label: "Connect", icon: "play", act: ask("connect") },
+        { label: "Remove from the sidebar", icon: "x", act: ask("drop") },
+      ] : [
+        ...(info.rebuilt ? [{ label: "Connect", icon: "play", act: ask("rebuilt") }]
+          : [{ label: "Reconnect", icon: "globe", act: ask("reconnect") }]),
+        ...(info.target && !info.via ? [{ label: "Disconnect…", icon: "minus", act: confirm("disconnect") }] : []),
+        { label: "Update hc there", icon: "cloud", act: ask("update") },
+        { label: "Forget…", icon: "x", act: confirm("forget") },
+      ];
   return [
     { label: "New folder", icon: "folder-plus", hint: names.machine(on) ?? "", act: () => naming({ title: on ? `New folder on ${names.machine(on)}` : "New folder", on }) },
     { label: "New space", icon: "plus", hint: shortcut("space.new"), act: () => run("space.new", { machine: on ?? "" }) },
+    ...connection.map((r, i) => (i === 0 ? { ...r, rule: true, section: "Machine" } : r)),
   ];
 }
 
@@ -166,6 +282,7 @@ export default class Menu {
     this.handle.focus();
     this.scroll = ScrollHandle.new();
     const p = props();
+    if (p?.menu === "sort") this.selected = `sort-${sorting.sortOf(shared(sorting.SORT_KEY)).id}`;
     const lookup = p?.menuId === lastMenu && adminerLookup;
     if (lookup) cx.spawn(async cx => {
       const urls = await lookup;
@@ -177,6 +294,19 @@ export default class Menu {
       this.apps = await external.load(p.target.on);
       cx.notify();
     });
+    if (p?.menu === "conversation") {
+      const on = p.target?.on ?? null, cache = shared("new-menu.agents");
+      const saved = cache && typeof cache === "object" ? cache[on ?? ""] : null;
+      if (Array.isArray(saved)) this.agents = saved;
+      cx.spawn(async (cx) => {
+        try {
+          const agents = await knownAgents({ on });
+          this.agents = agents;
+          setShared("new-menu.agents", { ...(shared("new-menu.agents") ?? {}), [on ?? ""]: agents });
+        } catch { this.failed = true; }
+        cx.notify();
+      });
+    }
   }
 
   close() {
@@ -186,7 +316,7 @@ export default class Menu {
   render() {
     const t = theme();
     const p = props() ?? {};
-    const list = rows(p, this.apps, this.adminer);
+    const list = rows(p, this.apps, this.adminer, { agents: this.agents, failed: this.failed });
     const choices = list.filter((r) => r.act);
     const at = Math.max(0, choices.findIndex(r => (r.key ?? r.label) === this.selected));
     const active = choices[at];
@@ -235,13 +365,16 @@ export default class Menu {
             .rounded(7)
             .items_center()
             .justify_between()
-            .text_color(t.foreground)
+            .text_color(r.disabled || !r.act ? t.dim : t.foreground)
             .when(choices[at] === r, (el) => el.bg(t.selected))
-            .hover((s) => s.bg(t.hover))
-            .on_click(() => choose(r))
-            .child(svg(icon(r.icon)).size(14).flex_none().text_color(t.muted))
+            .when(!r.disabled && Boolean(r.act), (el) => el.hover((s) => s.bg(t.hover)).on_click(() => choose(r)))
+            .child(r.agent
+              ? (r.agent.icon ? (r.agent.tint ? svg(r.agent.icon).size(14).flex_none().text_color(t.muted) : image(r.agent.icon).size(14).flex_none()) : svg(icon("terminal")).size(14).flex_none().text_color(t.muted))
+              : svg(icon(r.icon ?? "terminal")).size(14).flex_none().text_color(t.muted))
             .child(div().flex_1().min_w(0).truncate().child(r.label))
-            .child(div().max_w(112).truncate().text_size(11).text_color(t.dim).child(r.hint ?? "")));
+            .child(r.checked
+              ? svg(icon("check")).size(14).flex_none().text_color(t.foreground)
+              : div().max_w(112).truncate().text_size(11).text_color(t.dim).child(r.hint ?? "")));
     // Keep the root content-sized. Usually only the folder list needs to scroll. Several
     // projects with services can fill the menu on their own, so scroll all rows together then.
     const first = list.findIndex((r) => r.many);

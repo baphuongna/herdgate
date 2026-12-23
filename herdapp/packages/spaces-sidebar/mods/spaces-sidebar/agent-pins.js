@@ -51,6 +51,19 @@ export function toggle(a) {
   setShared(KEY, { ...all, [a.address]: { pinned: !pinnedOf(a, all, now), at: now, id: `${now}-${Math.random().toString(36).slice(2, 8)}` } });
 }
 
+// Asks for the same state on several agents at once (the multi-selection menu). Agents already
+// drawn in that state are left alone; one write per changed agent, in one shared update.
+export function setPinned(list, pinned, now = Date.now()) {
+  const all = pending();
+  let changed = false;
+  for (const a of list ?? []) {
+    if (pinnedOf(a, all, now) === pinned) continue;
+    all[a.address] = { pinned: Boolean(pinned), at: now, id: `${now}-${Math.random().toString(36).slice(2, 8)}` };
+    changed = true;
+  }
+  if (changed) setShared(KEY, { ...all });
+}
+
 // Requests that have served: written, and the core's label says so or the look has run out.
 // `pinnedNow`: address -> what agents() says now (absent: not listed).
 export function served(all, pinnedNow, now = Date.now()) {

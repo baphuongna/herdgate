@@ -22,6 +22,8 @@ function setup({ root, projects = {}, live, panes: paneList = () => [] }) {
   const panel = view(source("./main.js"), {
     Date: { now: () => now },
     model,
+    shared: k => sharedState[k],
+    setShared: (k, v) => { sharedState[k] = JSON.parse(JSON.stringify(v)); },
     spaces: () => live,
     panes: paneList,
     machines: () => [{ name: null, layout: "ready" }, { name: "box", layout: "ready" }],
@@ -384,4 +386,89 @@ test("a refused move retries once after 1 s and then stops instead of looping", 
   advance(5000);
   panel.arrange();
   assert.equal(moves.length, 2);
+});
+
+test("next and prev follow the drawn order: folded folders and hidden spaces left out, wrap around", () => {
+  const live = [
+    { id: "s1", name: "one", active: false },
+    { id: "s2", name: "two", active: false },
+    { id: "s3", name: "three", active: false },
+    { id: "s4", name: "four", active: false },
+    { id: "wt", name: "feat", active: false },
+  ];
+  const selected = [];
+  const panel = view(new URL("./main.js", import.meta.url), {
+    model: { machineOf: () => null },
+    spaces: () => live,
+    run: (cmd, args) => {
+      if (cmd !== "space.select") return;
+      selected.push(args.id);
+      for (const s of live) s.active = s.id === args.id;
+    },
+  });
+  panel.shown = new Set(live.map((s) => s.id));
+  panel.drawnOrder = ["s1", "s2", "s3", "s4", "wt"];
+  const top = [
+    { r: { w: live[0] }, kids: [{ w: live[4] }] },
+    { f: { on: null, folded: true, id: "f1", name: "Closed" }, subs: [], members: [{ r: { w: live[1] }, kids: [] }] },
+    { f: { on: null, folded: false, id: "f2", name: "Open" }, subs: [], members: [
+      { r: { w: live[2] }, kids: [] },
+      { r: { w: live[3] }, kids: [] },
+    ] },
+  ];
+  panel.visibleOrder = panel.drawOrderOf(top, []);
+  assert.deepEqual(JSON.parse(JSON.stringify(panel.visibleOrder)), ["s1", "wt", "s3", "s4"]);
+  live[0].active = true;
+  panel.command("next"); // s1 -> wt (worktree follows its main space)
+  assert.equal(selected.at(-1), "wt");
+  panel.command("next"); // wt -> s3
+  assert.equal(selected.at(-1), "s3");
+  panel.command("next"); // s3 -> s4
+  assert.equal(selected.at(-1), "s4");
+  panel.command("next"); // s4 -> wraps to s1
+  assert.equal(selected.at(-1), "s1");
+  panel.command("prev"); // s1 -> wraps to s4
+  assert.equal(selected.at(-1), "s4");
+  // A hidden active space (folded folder) goes to the first space for next, last for prev.
+  live[1].active = true;
+  for (const s of live) s.active = s.id === "s2";
+  panel.command("next");
+  assert.equal(selected.at(-1), "s1");
+  live[1].active = true;
+  panel.command("prev");
+  assert.equal(selected.at(-1), "s4");
+  // Filter hides every space: visibleOrder is empty, and next/prev do nothing rather than fall
+  // back to the unfiltered list.
+  panel.visibleOrder = [];
+  const count = selected.length;
+  panel.command("next");
+  panel.command("prev");
+  assert.equal(selected.length, count);
+});
+
+test("spaces-sidebar publishes each space's main-space parent, and prunes closed spaces", () => {
+  const state = {}, live = [{ id: "main", name: "app" }, { id: "wt", name: "feat" }];
+  const panel = view(new URL("./main.js", import.meta.url), {
+    model: { machineOf: () => null }, shared: (k) => state[k], setShared: (k, v) => { state[k] = v; },
+  });
+  const main = { name: "app", repo: JSON.stringify(["box", "/srv/app/.git"]), linked: false };
+  const worktree = { ...main, linked: true };
+  panel.publishParents([{ w: live[0], g: main }, { w: live[1], g: worktree }]);
+  assert.deepEqual(JSON.parse(JSON.stringify(state["agents.spaceParents"])), {
+    main: { key: main.repo, label: "app" },
+    wt: { key: main.repo, label: "app" },
+  });
+  // No main space open: the repo folder name labels the group.
+  panel.parentsText = null;
+  panel.publishParents([{ w: live[1], g: worktree }]);
+  assert.deepEqual(JSON.parse(JSON.stringify(state["agents.spaceParents"])), {
+    wt: { key: main.repo, label: "app" },
+  });
+  // A space closed: the map is published again without it, and unchanged maps are not rewritten.
+  panel.parentsText = null;
+  panel.publishParents([]);
+  assert.deepEqual(JSON.parse(JSON.stringify(state["agents.spaceParents"])), {});
+  state["agents.spaceParents"] = "untouched";
+  panel.publishParents([]);
+  assert.equal(state["agents.spaceParents"], "untouched");
 });

@@ -54,9 +54,12 @@ was and was not tried by hand.
   `file-editor`, `project-search`, `go-to`, `go-to-file`, `database-explorer` and
   `herdgate-status`), `remote.js` (in `file-editor` and `project-search`), `external-apps.js` (in
   `file-explorer`, `project-search` and `spaces-sidebar`), `app-config.js` (in those three mods and
-  `herdgate-settings`), `agent-row.js`, `agent-menu.js`, `agent-pins.js`, `unread.js`, `read.svg`
-  and `unread.svg` (an agent's row, its menu, the unread marks and the instant pins, in
-  `mark-agents-unread` and `spaces-sidebar`),
+  `herdgate-settings`), `agent-row.js`, `agent-name.js`, `glint.js`, `agent-menu.js`, `agent-pins.js`, `multi-select.js`,
+  `unread.js`, `read.svg`, `unread.svg`, `agent-colors.js`, `agent-color-menu.js`, `color.svg`,
+  `filter.js`, `multi-select.js` and `sidebar-tabs.js` (an agent's row, its title parsing, the
+  working-name glint, its menu, the unread and color marks, the color popup, the filter query, the
+  shared Shift/Cmd/Ctrl selection rules and the sidebar's two tabs, in `mark-agents-unread` and
+  `spaces-sidebar`),
   `shortcut.js` (Herdr's `formatShortcut`, in `spaces-sidebar`, `mark-agents-unread`, `file-editor`,
   `file-explorer` and `pane-menu`), `git-guard.js` (in `git-panel` and `git-diff`), `stats-row.js`
   and its `stat-*.svg` icons (the machine stats row, in `machine-stats` and `spaces-sidebar`) and
@@ -79,9 +82,13 @@ was and was not tried by hand.
   in its file, not here; a new mod gets a file and a row in the table.
 - **Layout `herdgate-mods`** (`layouts/herdgate-mods.json`): a clone of Herdr's `main` from version
   0.1.21, with the sheet look, main's four options `pane_gaps`, `sidebar_button`, `space_marks` and
-  `helpers`, and its own `agents` (`list`, or `spaces`: the agents under their spaces in
-  `spaces-sidebar`, the `agents` block 0 px tall and the `sidebar-lists` divider gone). Their
-  choices are saved under `layouts.herdgate-mods` in the home's `settings.json`. Its root has
+  `helpers`, its own `agents` (`tabs`, the default: the sidebar's Spaces and Agents tabs share
+  the column through `sidebar-tabs.js`, one block 0 px tall with `min: 0`, the `sidebar-lists`
+  divider gone; `list`: the agents in a separate list; or `spaces`: the agents under their spaces
+  in `spaces-sidebar`, the `agents` block 0 px tall and the `sidebar-lists` divider gone) and its
+  own `space_tabs` (`off`, the default; `tabs`: each space's tabs listed under it in the Spaces
+  tab; `terminals`: also its plain terminal panes, through `space-tabs.js`). Their choices are
+  saved under `layouts.herdgate-mods` in the home's `settings.json`. Its root has
   `"title": "Herdgate Mods"` and its own `preview`. The differences:
   - The sidebar: `sidebar-top` and `sidebar-footer` show `side-names` (a clone of `sheet-side`, for
     hide names) with `{ part: "top" }` and `{ part: "foot" }`. A block of its own, `usage-side` (62

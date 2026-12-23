@@ -30,7 +30,7 @@ COPIES = {
     "shortcut.js": {"spaces-sidebar", "mark-agents-unread", "file-editor", "file-explorer", "pane-menu"},
     # The agent rows, their menu, unread marks and instant pins: drawn by the agents list, and by the
     # spaces sidebar under each space while the layout's Agents option is "spaces".
-    **{name: {"mark-agents-unread", "spaces-sidebar"} for name in ("agent-row.js", "agent-menu.js", "agent-pins.js", "unread.js", "read.svg", "unread.svg", "tasks.js", "task-data.js", "task-processes.mjs")},
+    **{name: {"mark-agents-unread", "spaces-sidebar"} for name in ("agent-row.js", "agent-name.js", "glint.js", "agent-menu.js", "agent-pins.js", "unread.js", "agent-colors.js", "agent-color-menu.js", "multi-select.js", "color.svg", "filter.js", "read.svg", "unread.svg", "tasks.js", "task-data.js", "task-processes.mjs", "sidebar-tabs.js")},
 }
 
 # Files carried under another name in one mod: {shipped name: the name it is a copy of}.

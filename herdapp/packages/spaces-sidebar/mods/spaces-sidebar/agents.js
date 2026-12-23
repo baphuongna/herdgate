@@ -182,6 +182,7 @@ export class UnderSpaces {
     const shownMore = hidden && more ? alias.label(more, a.program?.name) : more;
     const shownMachine = hidden && machine ? alias.machine(machine) : machine;
     return agentRow(t, a, {
+      mod: MOD,
       unified: true,
       compactMark,
       name: hidden ? alias.label(name, a.program?.name) : name,

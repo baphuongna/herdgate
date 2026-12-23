@@ -23,6 +23,18 @@
       "command": "spaces-sidebar.unfold-all",
       "group": "Spaces",
       "words": "expand folders"
+    },
+    {
+      "title": "Next Space in Sidebar Order",
+      "command": "spaces-sidebar.next",
+      "group": "Spaces",
+      "words": "next switch space sidebar sort"
+    },
+    {
+      "title": "Previous Space in Sidebar Order",
+      "command": "spaces-sidebar.prev",
+      "group": "Spaces",
+      "words": "prev previous switch space sidebar sort"
     }
   ],
   "version": "0.23.4"

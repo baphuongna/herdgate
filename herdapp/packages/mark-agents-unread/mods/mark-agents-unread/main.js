@@ -11,15 +11,21 @@
 // still takes the toggle key, settles the unread marks, and writes the pins anyone asked for.
 
 import { View, div, svg } from "gpui-kit";
-import { v_flex, h_flex } from "gpui-base";
+import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { agents, terminals, panes, focused, spaces, machines, run, notify, hc, theme, shared, setShared, setAgentOrder, openOverlay, closeOverlay, props, window, layout, layoutOptions, nextCommand, checking } from "herdr";
 import AgentMenu, { openAgentMenu } from "./agent-menu.js";
+import AgentColorMenu from "./agent-color-menu.js";
 import { byAttention, nextAttention, agentAction } from "./attention.js";
 import { KEY as UNREAD, marks, toggle } from "./unread.js";
 import { RANK, kidStatus, tree, icon, status, labelsOf, nameUnder, helperChoices, saveHelperChoices, helpersOf, agentRow, subRow } from "./agent-row.js";
 import * as pins from "./agent-pins.js";
 import * as alias from "./alias.js";
 import { TaskReader, TaskView } from "./tasks.js";
+import { folderLabels, groupInfo, gatherGroups } from "./grouping.js";
+import * as filter from "./filter.js";
+import * as statuses from "./status-filter.js";
+import * as tabs from "./sidebar-tabs.js";
+import * as select from "./multi-select.js";
 
 const MOD = "mark-agents-unread";
 // How long a marked agent must be missing, its machine's layout readable, before its mark goes.
@@ -35,7 +41,7 @@ function find(node, id) {
 }
 
 // The sidebar's rail goes by its width, not a flag: dragging its edge narrows it too.
-const narrow = () => (find(layout(), "sidebar")?.size?.px ?? Infinity) < 160;
+const narrow = () => tabs.sidebarWidth() < 160;
 
 // The rail's » : back to the width the sidebar had, where Herdr 0.1.19's sidebar keeps it (per
 // layout, `["sidebar.width", <layout>]`, else the layout it was cloned from, else the old key).
@@ -56,8 +62,13 @@ const underSpaces = () => layoutOptions().agents === "spaces";
 const SORTS = [
   { id: "priority", label: "Priority", icon: "clock" },
   { id: "grouped", label: "Grouped by space", icon: "layers" },
+  { id: "parent", label: "Grouped by main space", icon: "git-branch" },
+  { id: "folder", label: "Grouped by folder", icon: "folder" },
+  { id: "prefix", label: "Grouped by prefix", icon: "tag" },
 ];
 const sortOf = () => SORTS.find((s) => s.id === shared("agents.sort")) ?? SORTS[0];
+// This mod's own icon for the prefix sort; the rest are Herdr's workspace-chrome icons.
+const sortIcon = (icon) => (icon === "tag" ? `mods/${MOD}/tag.svg` : `mods/workspace-chrome/${icon}.svg`);
 const SECTION = { 4: "Needs you", 3: "Done", 2: "Working", 1: "Idle" };
 const SECTION_STATUS = { 4: "blocked", 3: "done", 2: "working" };
 
@@ -70,6 +81,18 @@ export default class Agents extends View {
       this.other.init(cx);
       return;
     }
+    if (props()?.agentColorMenu) {
+      this.other = new AgentColorMenu();
+      this.other.init(cx);
+      return;
+    }
+    // The list's filter (filter.js): created here, never in render().
+    this.query = "";
+    this.finding = false;
+    this.filter = InputState.new({ placeholder: "Filter agents" });
+    this.filter.on("change", (_e, cx) => { this.query = this.filter.value(); cx.notify(); });
+    this.filter.on("focus", (_e, cx) => { this.finding = true; cx.notify(); });
+    this.filter.on("blur", (_e, cx) => { this.finding = false; cx.notify(); });
     // Helper folds were this mod's localStorage `helpers.folded` until spaces-sidebar drew them too:
     // carried into shared state once, the folds there winning.
     const local = localStorage.getItem("helpers.folded");
@@ -84,6 +107,10 @@ export default class Agents extends View {
     // The Idle section starts folded and remembers whether it is open (as sheet-side).
     this.idleOpen = localStorage.getItem("idle.open") === "true";
     this.attentionCycle = {};
+    // Shift / Cmd / Ctrl click picks several rows (multi-select.js): their menu acts on all of them.
+    this.selected = new Set();
+    this.selectionAnchor = null;
+    this.visibleOrder = [];
     this.missing = {}; // marked agent -> since when it hasn't been listed
     // Each agent's last state and when it changed (ms), kept across restarts.
     try { this.changed = JSON.parse(localStorage.getItem("changed") ?? "{}"); } catch { this.changed = {}; }
@@ -226,8 +253,28 @@ export default class Agents extends View {
     if (a) toggle(a.address);
   }
 
+  // A plain click focuses the pane and drops the pick; Shift/Cmd/Ctrl click changes the pick.
+  pickAgent(a, e, cx) {
+    if (select.multi(e)) {
+      const next = select.pickSelection(this.selected, this.selectionAnchor, this.visibleOrder, a.address, e);
+      this.selected = next.selected;
+      this.selectionAnchor = next.anchor;
+      cx?.notify?.();
+      return;
+    }
+    if (this.selected.size) this.selected = new Set();
+    this.selectionAnchor = null;
+    run("pane.focus", { pane: a.pane });
+    cx?.notify?.();
+  }
+
   menu(a) {
-    openAgentMenu(MOD, a);
+    if (this.selected.size > 1 && this.selected.has(a.address)) openAgentMenu(MOD, a, [...this.selected]);
+    else {
+      this.selected = new Set();
+      this.selectionAnchor = null;
+      openAgentMenu(MOD, a);
+    }
   }
 
   // The unread marks, less the ones that have served: the agent was opened again after the
@@ -265,6 +312,87 @@ export default class Agents extends View {
     return RANK[a.status] ?? 0;
   }
 
+  // The list's filter field, under the heading: search icon, the input, and a clear button once
+  // something is typed. Escape empties it, and with nothing in it gives the keyboard back.
+  finder(t) {
+    return h_flex().flex_none().mx(8).mb(4)
+      .child(h_flex().id("ag-find").flex_1().min_w(0).h(28).pl(8).pr(2).gap(6).items_center().rounded(8)
+        .border_1().border_color(this.finding ? t.accent : t.border).cursor_text()
+        .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+        .child(svg("mods/workspace-chrome/search.svg").size(12).flex_none().text_color(t.dim))
+        .child(div().flex_1().min_w(0).on_key_down((e, cx) => {
+          if (e.key !== "escape") return;
+          if (this.query) { this.filter.set_value(""); this.query = ""; }
+          else this.filter.blur();
+          cx.stop_propagation();
+          cx.notify();
+        }).child(Input.new(this.filter).w_full().text_size(12).text_color(t.foreground)))
+        .when(Boolean(this.query), (el) => el.child(h_flex().id("ag-find-clear").size(20).flex_none().rounded(4)
+          .items_center().justify_center().text_color(t.dim).cursor_pointer()
+          .hover((s) => s.bg(t.hover).text_color(t.foreground)).tooltip("Clear the filter")
+          .on_click((_e, cx) => {
+            cx.stop_propagation();
+            this.filter.set_value("");
+            this.query = "";
+            cx.notify();
+          })
+          .child(svg("mods/workspace-chrome/x.svg").size(11).flex_none()))));
+  }
+
+  // The quick status chips under the heading: All, then each section with agents, or the active
+  // one even when nothing matches now. Clicking the active chip returns to All.
+  statusBar(t, counts, active) {
+    const total = Object.values(counts).reduce((a, b) => a + b, 0);
+    if (!total && !active) return null;
+    return h_flex().id("ag-status").flex_none().flex_wrap().gap(2).items_center().px(8).mb(4).text_size(11.5)
+      .children(statuses.CHIPS.flatMap(({ id, label }) => {
+        const n = id ? counts[id] ?? 0 : 0;
+        if (id && n === 0 && active !== id) return [];
+        const on = active === id;
+        return [h_flex()
+          .id(`ag-status-${id || "all"}`)
+          .h(20)
+          .px(7)
+          .gap(4)
+          .flex_none()
+          .items_center()
+          .rounded(5)
+          .cursor_pointer()
+          .text_color(on ? t.foreground : n === 0 ? t.dim : t.muted)
+          .when(on, (el) => el.bg(t.raised))
+          .hover((s) => s.bg(t.hover).text_color(t.foreground))
+          .on_click((_e, cx) => {
+            cx.stop_propagation();
+            setShared(statuses.KEY, active === id || !id ? "" : id);
+            cx.notify();
+          })
+          .when(Boolean(id) && n > 0, (el) => el.child(div().size(6).rounded(3).flex_none().bg(t[id] ?? t.dim)))
+          .child(label)
+          .when(n > 0, (el) => el.child(div().text_color(t.dim).child(String(n))))];
+      }));
+  }
+
+  chooseTab(id, cx) {
+    tabs.pick(id, narrow());
+    cx.notify();
+  }
+
+  sortButton(t, sort) {
+    return h_flex()
+      .id("ag-sort")
+      .size(26)
+      .flex_none()
+      .items_center()
+      .justify_center()
+      .rounded(7)
+      .text_color(t.dim)
+      .hover((s) => s.bg(t.hover).text_color(t.foreground))
+      .cursor_pointer()
+      .tooltip(`Sort agents: ${sort.label}`)
+      .on_click(() => openOverlay({ mod: MOD, kind: "popup", width: 200, height: 200, props: { sortMenu: true } }))
+      .child(svg(sortIcon(sort.icon)).size(15).flex_none());
+  }
+
   sortMenu(t) {
     const on = sortOf().id;
     return v_flex()
@@ -286,7 +414,7 @@ export default class Agents extends View {
           setShared("agents.sort", s.id);
           closeOverlay(props().overlay);
         })
-        .child(svg(`mods/workspace-chrome/${s.icon}.svg`).size(14).flex_none().text_color(t.muted))
+        .child(svg(sortIcon(s.icon)).size(14).flex_none().text_color(t.muted))
         .child(div().flex_1().child(s.label))
         .when(s.id === on, (el) => el.child(svg("mods/workspace-chrome/check.svg").size(14).flex_none().text_color(t.foreground)))));
   }
@@ -297,7 +425,11 @@ export default class Agents extends View {
     if (props()?.sortMenu) return this.sortMenu(t);
     // The Agent tasks switch: off, forget the lists now, not on the next tick (tasks.js).
     this.tasks.observe();
-    const collapsed = narrow();
+    const width = tabs.sidebarWidth();
+    const collapsed = width < 160;
+    const tabsOn = tabs.isTabs();
+    const tab = tabs.tabOf(shared(tabs.KEY));
+    tabs.keep(cx, this, tab, collapsed);
     const sort = sortOf();
     // Hide names: read here, used by subRow() too.
     const hidden = this.hidden = shared("names.hidden") === true;
@@ -340,10 +472,83 @@ export default class Agents extends View {
     const urgency = new Map(list.map((a) => [a.address, Math.max(this.rank(a), ...kids(a).map((s) => kidRank(s.t)))]));
     const rankOf = (a) => urgency.get(a.address);
     if (byPriority) list = [...list].sort((x, y) => rankOf(y) - rankOf(x) || this.since(y) - this.since(x) || y.seq - x.seq);
+    // Read the pane snapshot once: every host read copies the whole list into JS. Labels come from
+    // the whole list, so counting tabs and telling look-alike rows apart is the same with a filter.
+    const labelOf = labelsOf(list, panes(), spaces());
+
+    // Spaces-sidebar's map of each space to its repo's main space (shared `agents.spaceParents`),
+    // for Grouped by main space. Read fresh: the other mod may have changed it.
+    const parentMap = shared("agents.spaceParents");
+    const parentOf = (id) => {
+      const p = parentMap && typeof parentMap === "object" && !Array.isArray(parentMap) ? parentMap[id] : null;
+      return p && typeof p.key === "string" && typeof p.label === "string" ? p : null;
+    };
+
+    // The filter (filter.js): every word of the query in the space, tab or program as drawn. Hidden
+    // names are matched by what is drawn (the made-up names), never leaking the real ones.
+    const query = this.query.trim();
+    if (filter.tokens(query).length) list = list.filter((a) => {
+      const { label, more } = labelOf(a);
+      const full = byPriority || a.pinned;
+      const name = full ? a.space_name || label : nameUnder({ label, more }, a);
+      if (!hidden) return filter.matches(query, [a.space_name, label, more, a.program?.name, a.title, sort.id === "parent" ? parentOf(a.space)?.label : ""]);
+      // Hide names: match only the made-up text drawn (and a space group's header), never the real one.
+      const shownName = full && a.space_name ? alias.project(name) : alias.label(name, a.program?.name);
+      const shownMore = more ? alias.label(more, a.program?.name) : "";
+      const groupName = sort.id === "grouped" || sort.id === "parent"
+        ? alias.project(sort.id === "parent" ? parentOf(a.space)?.label || a.space_name || "" : a.space_name || "")
+        : "";
+      return filter.matches(query, [shownName, shownMore, groupName]);
+    });
+
+    // The quick status chips: counts come from the query-filtered list, then the chosen section
+    // narrows the rows (before grouping, so headers, pinned and the order follow it).
+    const counts = statuses.counts(list);
+    const activeStatus = statuses.statusOf(shared(statuses.KEY));
+    if (activeStatus) list = statuses.filter(list, activeStatus);
+
+    // Grouping besides priority: by space, by the sidebar folder holding the space, or by the name
+    // prefix (grouping.js). The pinned group always comes first.
+    const folderMap = sort.id === "folder" ? folderLabels(shared("space.folders"), shared("space.folders.parents")) : null;
+    const fakeGroups = new Map();
+    const taken = new Set();
+    const info = (a) => {
+      if (byPriority) {
+        const r = rankOf(a) || RANK.idle;
+        return { id: `sec-${r}`, label: SECTION[r] };
+      }
+      if (sort.id === "grouped") return { id: `sp-${a.space}`, label: hidden ? alias.project(a.space_name || "") : a.space_name || "" };
+      const raw = groupInfo(a, sort.id, {
+        folderOf: (id) => folderMap?.get(id) ?? null,
+        parentOf,
+        tabName: (x) => { const l = labelOf(x); return l.more ?? l.label ?? ""; },
+      });
+      if (!hidden) return raw;
+      if (raw.id.startsWith("prefix-")) {
+        return raw.id === "prefix-none" ? raw : { ...raw, label: `${alias.project(raw.label.replace(/-$/, ""))}-` };
+      }
+      if (raw.id.startsWith("folder-")) {
+        if (!fakeGroups.has(raw.id)) { fakeGroups.set(raw.id, alias.folder(raw.label, taken)); taken.add(fakeGroups.get(raw.id)); }
+        return { ...raw, label: fakeGroups.get(raw.id) };
+      }
+      if (raw.id.startsWith("repo-")) return { ...raw, label: alias.project(raw.label) };
+      return raw.id.startsWith("sp-") ? { ...raw, label: hidden ? alias.project(a.space_name || "") : raw.label } : raw;
+    };
     const pinned = list.filter((a) => a.pinned);
-    const rest = list.filter((a) => !a.pinned);
+    let rest = list.filter((a) => !a.pinned);
+    if (!byPriority) rest = gatherGroups(rest, info, sort.id);
     list = [...pinned, ...rest];
     setAgentOrder(list.map((a) => a.address));
+    {
+      const live = new Set(core.map((a) => a.address));
+      this.selected = select.pruneSelection(this.selected, live);
+      if (this.selectionAnchor && !live.has(this.selectionAnchor)) this.selectionAnchor = null;
+      this.visibleOrder = list.map((a) => a.address);
+    }
+
+    // Two tabs: the Spaces tab hides this list with height only, never `hidden`, so it stays shown
+    // and keeps taking its commands, settling marks and writing pins.
+    if (tabsOn && tab !== "agents" && !collapsed) return div();
 
     // Helper folds, as the person chose them (shared `agents.helpersFolded`, agent-row.js). Until they
     // choose, the layout's Helpers option decides; a helper that needs you always shows (as sheet-side).
@@ -365,13 +570,11 @@ export default class Agents extends View {
       })];
     };
 
-    // Read the pane snapshot once: every host read copies the whole list into JS.
-    const labelOf = labelsOf(list, panes(), spaces());
-
     const row = (a, i, subs = [], helpers = { folded: false, forced: false }) => {
       const { label, more } = labelOf(a);
       // An agent on another machine (`vps/t7`) says which.
       const machine = a.address.includes("/") ? a.address.split("/")[0] : null;
+      const selected = this.selected.has(a.address);
       if (collapsed) {
         // A fixed cell centered in the rail (as sheet-side): the rail is wider where window buttons sit above it.
         const where = hidden ? `${alias.project(a.space_name || "")} · ${alias.label(a.tab_name || "", a.program?.name)}` : `${a.space_name} · ${a.tab_name}`;
@@ -385,9 +588,10 @@ export default class Agents extends View {
           .flex_none()
           .items_center()
           .when(a.focused, (el) => el.bg(t.selected))
+          .when(selected, (el) => el.bg(t.selected))
           .hover((s) => s.bg(t.hover))
           .tooltip(where)
-          .on_click(() => run("pane.focus", { pane: a.pane }))
+          .on_click((e, cx) => this.pickAgent(a, e, cx))
           .on_mouse_down("right", () => this.menu(a))
           .child(h_flex().flex_1().min_w(0).justify_end()
             .child(icon(a.program, 15, t.foreground) ?? div().text_color(a.focused ? t.foreground : t.muted).child(String(i + 1))))
@@ -402,6 +606,7 @@ export default class Agents extends View {
       const shownMore = hidden && more ? alias.label(more, a.program?.name) : more;
       const shownMachine = hidden && machine ? alias.machine(machine) : machine;
       return agentRow(t, a, {
+        mod: MOD,
         name: shownName,
         more: shownMore,
         full,
@@ -412,6 +617,8 @@ export default class Agents extends View {
         hovered: this.hovered === a.address,
         setHovered: (h) => { this.hovered = h; },
         onMenu: (a) => this.menu(a),
+        onClick: (e, agent, cx) => this.pickAgent(agent, e, cx),
+        selected,
         subs,
         helpers,
         listed: this.listed,
@@ -420,14 +627,14 @@ export default class Agents extends View {
       });
     };
 
-    // Groups in list order: spaces (grouped) or priority sections. Agents of a
-    // space are next to each other in agents(), so neighbours make a group.
+    // Groups in list order: sections (priority), spaces, folders or prefixes (gatherGroups kept each
+    // group's agents next to each other).
     const groups = pinned.length ? [{ id: "pinned", label: "Pinned", status: null, members: pinned }] : [];
     for (const a of rest) {
-      const r = rankOf(a) || RANK.idle;
-      const id = byPriority ? `sec-${r}` : `sp-${a.space}`;
-      if (groups.at(-1)?.id === id) groups.at(-1).members.push(a);
-      else groups.push({ id, label: byPriority ? SECTION[r] : hidden ? alias.project(a.space_name || "") : a.space_name || "", status: byPriority ? SECTION_STATUS[r] : null, idle: byPriority && r === RANK.idle, members: [a] });
+      const g = info(a);
+      const r = byPriority ? rankOf(a) || RANK.idle : 0;
+      if (groups.at(-1)?.id === g.id) groups.at(-1).members.push(a);
+      else groups.push({ id: g.id, label: g.label, status: byPriority ? SECTION_STATUS[r] : null, idle: byPriority && r === RANK.idle, members: [a] });
     }
 
     // A group's header, as sheet-side draws it; it folds the group. Folded, it says how many and the
@@ -468,7 +675,7 @@ export default class Agents extends View {
       : groups.flatMap((g) => [header(g), ...(isOpen(g) ? g.members.flatMap(withKids) : [])]);
 
     // Sheet-side's heading: "Agents 12", and grouped by space (no "Needs you" group then), how many need you.
-    const needs = byPriority ? 0 : raw.filter((a) => a.status === "blocked").length;
+    const needs = byPriority ? 0 : list.filter((a) => a.status === "blocked").length;
     const heading = h_flex()
       .h(30)
       .flex_none()
@@ -481,31 +688,35 @@ export default class Agents extends View {
       .font_medium()
       .text_color(t.dim)
       .child(h_flex().gap(6).items_center().child("Agents")
-        .when(raw.length > 0, (el) => el.child(div().text_color(t.dim).opacity(0.8).child(String(raw.length))))
+        .when(raw.length > 0, (el) => el.child(div().text_color(t.dim).opacity(0.8).child(String(query || activeStatus ? list.length : raw.length))))
         .when(needs > 0, (el) => el.child(div().text_color(t.blocked).child(`${needs} ${needs === 1 ? "needs" : "need"} you`))))
-      .child(h_flex()
-        .id("ag-sort")
-        .size(26)
-        .flex_none()
-        .items_center()
-        .justify_center()
-        .rounded(7)
-        .text_color(t.dim)
-        .hover((s) => s.bg(t.hover).text_color(t.foreground))
-        .cursor_pointer()
-        .tooltip(`Sort agents: ${sort.label}`)
-        .on_click(() => openOverlay({ mod: MOD, kind: "popup", width: 200, height: 140, props: { sortMenu: true } }))
-        .child(svg(`mods/workspace-chrome/${sort.icon}.svg`).size(15).flex_none()));
+      .child(this.sortButton(t, sort));
+    // With the Agents option on tabs, the tab bar replaces the heading: the sort button moves beside
+    // the tabs and the badge counts every agent; the blocked count colors it and sits in its tooltip.
+    const top = tabsOn
+      ? tabs.bar(t, {
+          tab: "agents",
+          width,
+          count: raw.length,
+          needs: raw.filter((a) => a.status === "blocked").length,
+          actions: [this.sortButton(t, sort)],
+          onPick: (id, cx) => this.chooseTab(id, cx),
+        })
+      : heading;
 
+    const chips = !collapsed && width >= 240 ? this.statusBar(t, counts, activeStatus) : null;
+    const filtered = Boolean(query) || Boolean(activeStatus);
     return v_flex()
       .size_full()
       .min_h(0)
       .text_size(13)
-      .when(!collapsed, (el) => el.child(heading))
+      .when(!collapsed, (el) => el.child(top))
+      .when(Boolean(chips), (el) => el.child(chips))
+      .when(!collapsed && (raw.length > 0 || filtered), (el) => el.child(this.finder(t)))
       .when(list.length === 0 && !collapsed, (el) =>
         el.child(div().px(16).text_size(12).line_height("18px").text_color(t.dim)
-          .tooltip("Older versions and agents inside tmux may not report it.")
-          .child("Agents show up here once they report their status.")),
+          .when(!filtered, (x) => x.tooltip("Older versions and agents inside tmux may not report it."))
+          .child(filtered ? "No agents match the filter." : "Agents show up here once they report their status.")),
       )
       .child(v_flex().id("ag-list").flex_1().min_h(0).px(collapsed ? 0 : 8).overflow_y_scrollbar().mode("hover").children(rows))
       .when(collapsed, (el) =>

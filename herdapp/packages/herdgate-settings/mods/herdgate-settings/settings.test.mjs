@@ -184,7 +184,7 @@ test("Features switches share choices across layouts and keep the interval throu
     toggle: (_t, id, label, on, click) => controls.set(id, { on, click }),
     segmented: (_t, id, choices, value, click) => controls.set(id, { choices, value, click }),
   });
-  const keys = ["machine_stats", "agent_usage", "container_discovery", "agent_tasks"];
+  const keys = ["machine_stats", "agent_usage", "container_discovery", "agent_tasks", "pr_status"];
   mod.available = Object.fromEntries(keys.map(k => [k, true]));
   mod.features({});
   const refresh = controls.get("stats-refresh");
@@ -208,7 +208,44 @@ test("Features switches share choices across layouts and keep the interval throu
   assert.equal(controls.get("stats-refresh").value, "30");
   assert.equal(state["herdgate.features"].container_discovery, false);
   assert.equal(state["herdgate.features"].agent_tasks, false);
+  assert.equal(state["herdgate.features"].pr_status, false);
+  // Sidebar agent preferences: names from the tab or the live title, and the working glint off.
+  const names = controls.get("agent-names");
+  assert.deepEqual(Array.from(names.choices, c => c[0]), ["tab", "title"]);
+  assert.equal(names.value, "tab");
+  names.click("title");
+  assert.equal(state["agents.name_by"], "title");
+  const glint = controls.get("agent-glint");
+  assert.equal(glint.on, false);
+  glint.click();
+  assert.equal(state["agents.glint"], true);
+  controls.clear();
+  mod.features({});
+  assert.equal(controls.get("agent-names").value, "title");
+  assert.equal(controls.get("agent-glint").on, true);
 });
+
+test("Dirty status in Spaces is off by default and can be turned on in Features", () => {
+  const state = {}, controls = new Map();
+  const el = { w_full: () => el, child: () => el, gap: () => el, text_size: () => el, text_color: () => el };
+  const mod = view(new URL("./main.js", import.meta.url), {
+    shared: key => state[key], setShared: (key, value) => { state[key] = value; },
+    layoutOptions: () => ({}), div: () => el, v_flex: () => el, card() {}, caption() {}, heading() {}, row() {},
+    toggle: (_t, id, label, on, click) => controls.set(id, { on, click }),
+    segmented: (_t, id, choices, value, click) => controls.set(id, { choices, value, click }),
+  });
+  mod.available = { space_dirty: true };
+  mod.features({});
+  const dirty = controls.get("feature-space_dirty");
+  assert.ok(dirty);
+  assert.equal(dirty.on, false);
+  dirty.click();
+  assert.equal(state["herdgate.features"].space_dirty, true);
+  controls.clear();
+  mod.features({});
+  assert.equal(controls.get("feature-space_dirty").on, true);
+});
+
 
 test("the embedded Collection switch uses the same mode preference as Agent Usage", async () => {
   const mode = await import("./usage-mode.js");

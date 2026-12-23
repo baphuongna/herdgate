@@ -5,7 +5,7 @@ import { functionsFrom } from "../../../../docs/tests/mod-view.mjs";
 function load() {
   const store = {};
   const host = { shared: (k) => store[k], setShared: (k, v) => { store[k] = v; } };
-  const pins = functionsFrom(new URL("./agent-pins.js", import.meta.url), host, ["KEY", "SHOW_MS", "pending", "pinnedOf", "drawn", "nextExpiry", "toggle", "served"]);
+  const pins = functionsFrom(new URL("./agent-pins.js", import.meta.url), host, ["KEY", "SHOW_MS", "pending", "pinnedOf", "drawn", "nextExpiry", "toggle", "setPinned", "served"]);
   return { pins, store };
 }
 
@@ -41,4 +41,17 @@ test("a request has served once written and echoed, or written and run out", () 
   };
   const core = new Map([["written", false], ["echoed", true], ["old", true], ["writing", false]]);
   assert.deepEqual([...pins.served(all, core, now)].sort(), ["echoed", "old"]);
+});
+
+test("a batch pin asks once per changed agent in one write, and skips the ones already there", () => {
+  const { pins, store } = load();
+  const list = [{ address: "a", pinned: false }, { address: "b", pinned: true }, { address: "c", pinned: false }];
+  pins.setPinned(list, true, 5000);
+  assert.deepEqual(Object.keys(store["agents.pendingPins"]).sort(), ["a", "c"]);
+  assert.equal(store["agents.pendingPins"].a.pinned, true);
+  assert.equal(store["agents.pendingPins"].c.pinned, true);
+  // Nothing to change: no write.
+  const before = JSON.stringify(store["agents.pendingPins"]);
+  pins.setPinned(list, true, 6000);
+  assert.equal(JSON.stringify(store["agents.pendingPins"]), before);
 });

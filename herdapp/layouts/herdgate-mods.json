@@ -195,9 +195,13 @@
     "agents": {
       "kind": "choice",
       "label": "Agents",
-      "description": "Where agents are listed: in a list of their own under the spaces, or under each space.",
-      "default": "list",
+      "description": "Where agents are listed: in a second tab beside the spaces, in a list of their own under the spaces, or under each space.",
+      "default": "tabs",
       "choices": [
+        {
+          "value": "tabs",
+          "label": "Second tab"
+        },
         {
           "value": "list",
           "label": "Separate list"
@@ -208,6 +212,17 @@
         }
       ],
       "set": {
+        "tabs": {
+          "spaces": {
+            "min": 0
+          },
+          "agents": {
+            "min": 0
+          },
+          "sidebar-lists": {
+            "divider": null
+          }
+        },
         "spaces": {
           "agents": {
             "size": {
@@ -234,6 +249,26 @@
         {
           "value": "folded",
           "label": "Folded"
+        }
+      ]
+    },
+    "space_tabs": {
+      "kind": "choice",
+      "label": "Space tabs",
+      "description": "List each space's tabs under it in the Spaces tab. Tabs and terminals also lists plain terminal panes.",
+      "default": "off",
+      "choices": [
+        {
+          "value": "off",
+          "label": "Off"
+        },
+        {
+          "value": "tabs",
+          "label": "Tabs"
+        },
+        {
+          "value": "terminals",
+          "label": "Tabs and terminals"
         }
       ]
     }

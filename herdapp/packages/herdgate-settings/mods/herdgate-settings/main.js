@@ -251,6 +251,8 @@ export default class PowerToolsSettings extends View {
         container_discovery: spaces,
         database_explorer: database,
         agent_tasks: list || spaces,
+        pr_status: spaces,
+        space_dirty: spaces,
       };
       this.hasUsage = installed;
       this.usage.helpers = { claude, pi, simple, forecast };
@@ -287,6 +289,17 @@ export default class PowerToolsSettings extends View {
         feature("database_explorer", "Database Explorer", "Browse local databases and run SQL in the current space."),
         feature("container_discovery", "Docker and DDEV in Spaces", "Find and control containers. Agent Usage has its own devcontainer setting."),
         feature("agent_tasks", "Agent tasks", "Show each agent's task list under it, in the agents list or under its space, read from its session log."),
+        feature("pr_status", "Pull requests in Spaces", "Show each space's GitHub pull request beside its branch, read with the gh program."),
+        ...(this.available?.space_dirty ? [row(t, "Dirty status in Spaces",
+          "Show a dot on spaces with uncommitted files. Runs git status in each checkout, at most once a minute, so it is off by default.",
+          toggle(t, "feature-space_dirty", prefs.space_dirty === true ? "Hide dirty status" : "Show dirty status", prefs.space_dirty === true,
+            () => this.setFeature("space_dirty", prefs.space_dirty !== true)))] : []),
+        row(t, "Agent names", "What an agent row calls it: the tab's name, or the agent's live terminal title when it says something useful.",
+          segmented(t, "agent-names", [["tab", "Tab"], ["title", "Terminal title"]], shared("agents.name_by") === "title" ? "title" : "tab",
+            value => setShared("agents.name_by", value))),
+        row(t, "Glint on working agents", "A moving highlight on the name of an agent that is working. Off keeps the rows still.",
+          toggle(t, "agent-glint", shared("agents.glint") === true ? "Turn glint off" : "Turn glint on", shared("agents.glint") === true,
+            () => setShared("agents.glint", shared("agents.glint") !== true))),
       ])))
       .child(caption(t, "Turning a feature off stops its background work across layouts. Commands already running can finish."));
   }

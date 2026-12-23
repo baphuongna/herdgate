@@ -84,8 +84,10 @@ test("the real space order follows the tree: a folder's subfolders before its sp
   const model = modelWith(state);
   const live = [{ id: "s1", name: "one", folder: "/w/1" }, { id: "s2", name: "two", folder: "/w/2" }, { id: "s3", name: "three", folder: "/w/3" }];
   const moves = [];
+  const sharedState = {};
   const panel = view(source("./main.js"), {
     Date, model,
+    shared: (k) => sharedState[k], setShared: (k, v) => { sharedState[k] = v; },
     spaces: () => live, panes: () => [], home: () => "/home/test",
     machines: () => [{ name: null, layout: "ready" }],
     run: (cmd, args) => {

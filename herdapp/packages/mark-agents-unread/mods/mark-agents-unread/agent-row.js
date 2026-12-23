@@ -15,6 +15,10 @@ import { run, shared, setShared, layoutOptions } from "herdr";
 import { toggle as toggleUnread } from "./unread.js";
 import * as pins from "./agent-pins.js";
 import * as alias from "./alias.js";
+import * as colors from "./agent-colors.js";
+import { openColorMenu } from "./agent-color-menu.js";
+import { isCodex, codexTitle, sentenceCase } from "./agent-name.js";
+import { glint } from "./glint.js";
 
 export const HELPERS = "agents.helpersFolded";
 export const RANK = { blocked: 4, done: 3, working: 2, idle: 1 };
@@ -36,13 +40,44 @@ export function leadPanes(all) {
   return leads;
 }
 
+// The title of an agent without a tab row (the desk or list couldn't map it): Codex's task
+// without its model/context tail, Antigravity in sentence case, else the cleaned title.
+function plainTitle(a) {
+  const live = clean(a?.title);
+  if (live && isCodex(a)) {
+    const info = codexTitle(live);
+    if (info.task) return info.task;
+    if ("task" in info) return a?.program?.name || "";
+  }
+  if (live && a?.app === "antigravity") return sentenceCase(live);
+  return live || a?.program?.name || "";
+}
+
+// What the live title says, with its fallback when the title carries no task (a new Codex
+// thread's UUID) or says nothing useful.
+function liveTitle(fallback, live, l) {
+  // Codex's title carries the task, model/effort and context; the row shows the task alone
+  // (agent-name.js), the rest goes to its tooltip and context chip.
+  if (isCodex(l)) {
+    const info = codexTitle(live);
+    if (info.task) return info.task;
+    if ("task" in info) return fallback;
+    return live;
+  }
+  return l?.app === "antigravity" ? sentenceCase(live) : live;
+}
+
 export function title(tab, l) {
   const prog = l?.program?.name;
   const live = clean(l?.title);
   // clean() would strip a path's leading ~ or /: test the title with only its status glyph gone.
   const path = /^[~/]|^[A-Za-z]:\\/.test((l?.title ?? "").replace(/^[^\p{L}\p{N}~/]+/u, ""));
   const telling = live && live !== (l?.terminal ?? l?.address) && live !== prog && !path && !live.includes("@") && live.toLowerCase() !== l?.program?.key;
-  return (tab.name === prog || !tab.named) && telling ? live : tab.name;
+  // Shared `agents.name_by` = "title": the live title wins over a named tab, falling back to the
+  // tab when the title says nothing useful (or is just a folder, address or program name).
+  if (shared("agents.name_by") === "title") return telling ? liveTitle(tab.name, live, l) : tab.name;
+  if (!((tab.name === prog || !tab.named) && telling)) return tab.name;
+  return liveTitle(tab.name, live, l);
 }
 
 // A row reads "space · detail": the detail is a tab someone named or the agent's own title, never an
@@ -57,7 +92,7 @@ export function labelsOf(list, ps, sp) {
   const labels = new Map(list.map((a) => {
     const tab = tabs.get(a.tab);
     const many = tabCounts.get(a.tab) > 1;
-    return [a.address, tab ? title(many ? { ...tab, named: false } : tab, many ? a : leads.get(a.tab)) : (a.title || a.program?.name || "")];
+    return [a.address, tab ? title(many ? { ...tab, named: false } : tab, many ? a : leads.get(a.tab)) : plainTitle(a)];
   }));
   const detail = new Map(list.map((a) => [a.address, /^\d+$/.test(labels.get(a.address)) ? null : labels.get(a.address)]));
   const seen = {};
@@ -177,18 +212,47 @@ function helperName(k, hidden) {
 //   when?, now           when it last changed (ms; 0: unknown)
 //   hovered, setHovered  whether the pointer is on it, and how the caller keeps that
 //   onMenu               opens its right-click menu
+//   onClick?(event,a,cx) row click handler (default: focus the pane); multi-selection uses its modifiers
+//   selected?            drawn as part of a multi-selection
 //   subs?, helpers?, listed   its helpers (tree()), their fold (helpersOf()), address -> status
 //   chip?                the task count (the agents list's tasks.js)
 //   unified?             emphasize waiting and finished agents in the spaces tree
 //   compactMark?         the mark's "!" in place of "Needs you"
 //   pl?, h?              its left padding and height: 8 and 30 in the list
+//   mod?                 the mod opening the color popup (which mod's overlay it is)
 export function agentRow(t, a, o) {
   const { name, more = null, full = false, machine = null, tip = "", when = 0, now = Date.now(), hovered = false,
-    setHovered = () => {}, onMenu = () => {}, subs = [], helpers = NO_HELPERS, listed = new Map(), chip = null,
-    compactMark = false, unified = false, pl = 8, h = 30 } = o;
+    setHovered = () => {}, onMenu = () => {}, onClick = null, selected = false,
+    subs = [], helpers = NO_HELPERS, listed = new Map(), chip = null,
+    compactMark = false, unified = false, pl = 8, h = 30, mod = "mark-agents-unread" } = o;
   const pic = icon(a.program, 15, t.foreground);
   const idle = a.status === "idle" && !a.focused;
   const isPinned = a.pinned;
+  const color = colors.colorOf(a.address);
+  // Codex's title says the model, effort and context; show the task alone and keep those
+  // here as a context chip and a tooltip line.
+  const codex = isCodex(a) ? codexTitle(clean(a.title)) : null;
+  const facts = codex ? [
+    [codex.model, codex.effort].filter(Boolean).join(" "),
+    codex.context != null ? `Context ${codex.context}%` : "",
+  ].filter(Boolean).join(" · ") : "";
+  const fullTip = [tip, facts].filter(Boolean).join("\n");
+  const swatch = div()
+    .id(`color-${a.address}`)
+    .flex_none()
+    .p(2)
+    .rounded(4)
+    .text_color(t.dim)
+    .cursor_pointer()
+    .hover((s) => s.bg(t.hover).text_color(t.foreground))
+    .tooltip(color ? "Change color mark" : "Mark with a color")
+    .on_click((_e, cx) => {
+      cx.stop_propagation();
+      openColorMenu(mod, a.address);
+    })
+    .child(div().size(11).rounded(6)
+      .when(Boolean(color), (el) => el.bg(color))
+      .when(!color, (el) => el.border(1.5).border_color(t.dim)));
   const pin = div()
     .id(`pin-${a.address}`)
     .flex_none()
@@ -226,6 +290,7 @@ export function agentRow(t, a, o) {
     .child(svg("mods/pane/close.svg").size(13));
   // The ring of an idle agent marks it unread; the dot of a marked one, read again.
   // A wider target than the dot, in the same room: the mark's 14 px slot.
+  const glinting = a.status === "working" && shared("agents.glint") === true;
   const dot = status(t, a, compactMark);
   const mark = a.unread || a.status === "idle"
     ? h_flex()
@@ -254,29 +319,38 @@ export function agentRow(t, a, o) {
     .rounded(7)
     .flex_none()
     .items_center()
-    .when(a.focused, (el) => el.bg(t.selected))
-    .hover((s) => s.bg(t.hover))
+    .when(Boolean(color), (el) => el.bg(colors.tint(color, a.focused)).hover((s) => s.bg(colors.tint(color, true))))
+    .when(!color && a.focused, (el) => el.bg(t.selected))
+    .when(selected, (el) => el.bg(t.selected))
+    .when(!color && !selected, (el) => el.hover((s) => s.bg(t.hover)))
     .cursor_pointer()
-    .tooltip(tip)
+    .tooltip(fullTip)
     .on_hover((on, cx) => {
       if (on) setHovered(a.address);
       else if (hovered) setHovered(null);
       cx.notify();
     })
-    .on_click(() => run("pane.focus", { pane: a.pane }))
+    .on_click((e, cx) => {
+      if (onClick) onClick(e, a, cx);
+      else run("pane.focus", { pane: a.pane });
+    })
     .on_mouse_down("right", () => onMenu(a))
     // The icon folds the helpers too, unless one needs you.
     .when(Boolean(pic), (el) => el.child(div().id(`agent-fold-${a.address}`).flex_none()
       .when(subs.length > 0 && !helpers.forced, (el) => el.on_click(toggleHelpers(a, helpers.folded))).child(pic)))
     .child(h_flex().flex_1().min_w(0).items_center().gap(5)
-      .child(div().min_w(0).max_w(full && more ? 112 : 200).truncate().text_color(idle ? t.muted : t.foreground)
-        .when(unified && a.status === "done", (el) => el.font_semibold()).child(name))
+      .child(div().min_w(0).max_w(full && more ? 112 : 200)
+        .when(!glinting, (el) => el.truncate()).text_color(idle ? t.muted : t.foreground)
+        .when(unified && a.status === "done", (el) => el.font_semibold())
+        .child(glinting ? glint(name, { text: t.foreground, muted: t.muted }, a.address) : name))
       .when(full && Boolean(more), (el) => el.child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(`· ${more}`))))
     .when(Boolean(machine), (el) => el.child(div().text_size(10).text_color(t.dim).child(machine)))
     .when(Boolean(chip), (el) => el.child(chip))
     .when(subs.length > 0, (el) => el.child(fold(t, a, subs, helpers, listed)))
+    .when(hovered, (el) => el.child(swatch))
     .when(hovered, (el) => el.child(pin))
     .when(hovered && closable, (el) => el.child(close))
+    .when(!hovered && codex?.context != null, (el) => el.child(div().flex_none().text_size(11).text_color(codex.context >= 80 ? t.ansi1 : codex.context >= 50 ? t.ansi3 : t.ansi2).child(`${codex.context}%`)))
     .when(!hovered && Boolean(when), (el) => el.child(div().flex_none().text_size(11.5).text_color(t.dim).child(duration(now - when))))
     .child(mark);
 }

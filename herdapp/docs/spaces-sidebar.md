@@ -6,9 +6,15 @@ See each space’s branch, agents and containers, open local project tools, and 
 
 *The sidebar: folders of spaces, with each space's branch, containers and agents, and the same folders folded to their counts. The names in the pictures are made up.*
 
+Type in **Filter spaces** under the heading to narrow the list by a space's name, repo or branch. Folders stay when anything inside them matches, and a match keeps its worktrees. Escape clears the field, and the x clears it with one click. While [names are hidden](hide-names.md), only the made-up names match. The filter is not shown on the collapsed rail.
+
+Cmd-click or Ctrl-click a space to add it to (or remove it from) a selection, or Shift-click to pick a range in the order drawn; a plain click selects that space alone again. Right-click a picked space to act on all selected spaces: move them into one of their machine's folders (or out to the top level), apply a color or icon to all of them, or **Close N spaces…**, which asks for a second click before closing anything. A space from another machine is left alone when moving to a folder of this machine. Selection only changes how the spaces are drawn; dragging still moves one space at a time.
+
+Use the sort button in the Spaces tab's bar (or in the Spaces header when Agents is **Separate list** or **Under their spaces**) to order spaces **Manual** (the default: drag to reorder), **Recent** (spaces whose tabs changed most recently first) or **Name** (alphabetical, ignoring case). Sorting only changes how the list is drawn: folders stay where you put them, worktrees stay under their main space, and in **Recent** or **Name** dragging no longer reorders spaces (dropping a space on a folder still files it there). Only **Manual** changes Herdr's own order, so Herdr's `space.next` and `space.prev` keys follow that order in the other sorts; the sidebar's own **Next Space in Sidebar Order** / **Previous Space in Sidebar Order** commands follow the drawn order instead (folded folders and filtered-out spaces skipped, wrapping at the ends). While [names are hidden](hide-names.md), **Name** sorts by the made-up names.
+
 Each machine has folders of its own, drawn under its header, and a folder holds only that machine's spaces.
 
-- **Add a folder:** the folder button next to `+` in the Spaces header, or right-click the header or the empty area under the list: the folder goes on the machine of the space shown. Right-click a machine's header for a folder on that machine. For a folder inside another, right-click that folder: **New subfolder…**.
+- **Add a folder:** the folder button next to `+` in the Spaces tab's bar (or the Spaces header), or right-click the header or the empty area under the list: the folder goes on the machine of the space shown. Right-click a machine's header for a folder on that machine. For a folder inside another, right-click that folder: **New subfolder…**.
 - **Move a space:** drag it onto a folder to put it in, onto a row to place it before or after that row, or under the list to take it out of every folder. Or right-click it: Move to, Out of folder, New folder.
 - **Move a folder:** drag its header. Drop it on another folder's header to put it inside, or on that header's top edge to place it before. Or right-click it: **Move to** lists the folders it can go into, and **Top level** takes it out of every folder. A folder never goes into itself or a folder inside it.
 - **New space in a folder:** the `+` on a folder's header, shown while the pointer is on it, makes a space in that machine's home folder and files it there. The folder menu’s **New space here** uses the same action. Both file the specific space they create.
@@ -19,12 +25,19 @@ A space's row also says what runs in it:
 
 - Each space gets a color automatically. [Choose a color or icon](#colors-and-icons) from its right-click menu.
 - **Branch:** the repo and branch after the name, when they say something the name doesn't, with how far it is ahead and behind. Hover them for all of it.
+- **Dirty status (off by default):** turn on **Dirty status in Spaces** in [Herdgate Settings → Features](herdgate-settings.md) to show a small amber dot after the branch when a checkout has uncommitted or untracked files; hover it for the count. It runs `git status` in each checkout at most once a minute, so it is off by default.
+- **Pull requests:** when `gh` is available and the space's checkout has a GitHub remote on a branch other than `main` or `master` (or a branch bound with `branch.<branch>.herdr-pr`), a small GitHub pull-request mark after the branch shows its state: open or ready (green), conflicts or changes requested (amber), failed checks (red), merged or closed (purple), or a draft (dim). Hover it for the PR number, title and link. Cmd-click on macOS or Ctrl-click elsewhere opens the PR; a plain click still selects the space. Turn it off with **Pull requests in Spaces** in [Herdgate Settings → Features](herdgate-settings.md).
+- **New conversation.** Right-click a space and choose **New conversation…** to start an installed agent in that space's folder without switching to it first. Installed agents come first; agents not installed on that machine are shown dimmed. The agent starts in the space's folder on its machine (`tab.new`).
 - **Agents.** The number on the space's avatar counts its agents. Its color shows the most urgent status, with a ring for idle. An idle agent [marked unread](unread-agents.md) counts as done. When a helper needs you, the warning shows on the space, the rail and any folded folder above it. A helper without a pane leaves the count unchanged.
 - **Containers.** The DDEV projects and Docker Compose stacks of the space’s project show as buttons at the row’s end, with a site icon for DDEV and a whale for Docker. Green means running. A Compose stack can be green after its required setup services finish successfully. Amber marks a partly running or unhealthy stack. Click a button to start or stop its stacks, or use the space menu for one stack at a time. A Compose-based dev container has its own button. Existing containers start with `start`, a stack that has never been started uses `up -d`, and stopping uses `stop`. Discovery uses `sh`, `find` and Unix-style paths, which limits native Windows support.
 
 Turn off **Docker and DDEV in Spaces** in **[Herdgate Settings](herdgate-settings.md) → Features** to stop scanning project folders and checking containers on every machine. The buttons and menu items disappear. Running containers keep running. To also skip Docker when the usage dashboard opens, turn off [Collect devcontainer usage](usage.md#collection) or disable Agent Usage.
 
 Right-click a running local DDEV project for **Open site** and **Open Mailpit**. **Open Adminer** appears when DDEV reports a running Adminer service with a web address. Each link opens in your default browser at the URL DDEV reports for that project, including custom ports. Mailpit uses the project’s DDEV router.
+
+## Machines
+
+Each machine has its own header: click it to fold its spaces, right-click it for its menu. When a machine was disconnected from this sidebar, the header shows **Connect** and remembers its target and session, so **Connect** can bring it back; **Remove from the sidebar** only forgets it here. A connected remote machine's menu offers **Reconnect** (or **Connect** when it was rebuilt), **Disconnect…** (not for machines reached through `--via`), **Update hc there** and **Forget…**. **Disconnect…** and **Forget…** ask for a second click first; disconnecting keeps the remote terminals running there and remembers how to connect again. **Connect**, **Reconnect** and **Update hc there** run `hc` in the background; if a password or code is asked for, a hidden terminal opens for you to answer. A machine's header shows the action in progress until it finishes. A machine that needs a login keeps its note and **Copy** button as before.
 
 ## Colors and icons
 
@@ -40,9 +53,19 @@ For more choices, open **Color & Icon…**. Click a color or icon to apply it im
 - Emoji and pictures keep their colors. For an SVG, click the tint option to match the folder color or contrast with the space’s tile.
 - A chosen icon replaces the space’s dot or letter, including in the collapsed sidebar. **Default icon** restores the usual mark and keeps your color. **Reset to default** also restores automatic space coloring or the standard folder color.
 
-## Agents under their spaces
+## Agents in the sidebar
 
-In the Herdgate layout, **Settings → Look → Agents** chooses where agents are listed. **Separate list**, the default, keeps the [Agents Sidebar](unread-agents.md) below the spaces. **Under their spaces** shows each space's agents directly beneath it, each followed by its helpers.
+<a id="agents-under-their-spaces"></a>
+
+In the Herdgate layout, **Settings → Look → Agents** chooses where agents are listed. **Second tab**, the default, puts a **Spaces | Agents** bar at the top of the sidebar: the picked list fills the column and the other stays at 0 px but shown, so its shortcuts, unread marks, pins and colors keep working. The Agents tab shows its agent count, colored when someone is blocked, with the blocked count in its tooltip. Clicking a tab remembers the choice. On the collapsed rail there is no tab bar: both lists share the height and draw as numbers (spaces as their marks). Under 240 px the active list's header buttons move to a second row so both tabs stay readable.
+
+**Separate list** keeps the [Agents Sidebar](unread-agents.md) below the spaces. **Under their spaces** shows each space's agents directly beneath it, each followed by its helpers. The rest of this section describes **Under their spaces**; in the other two choices, each agent row works as in the [Agents Sidebar](unread-agents.md).
+
+### Space tabs
+
+In **Settings → Look → Space tabs** choose what the Spaces tab lists under each space: **Off** (the default), **Tabs** (each tab's name and icon, with its program when different), or **Tabs and terminals** (also each plain terminal pane under its tab). A tab row opens that space and selects the tab; a terminal row focuses that pane. The focused tab or pane is highlighted, and rows line up under the space's name. In **Under their spaces**, a tab whose agents are already listed under the space has no separate tab row, so agents are not repeated; plain terminals can still show in **Tabs and terminals**. Space tabs are not drawn on the collapsed rail.
+
+### Under their spaces
 
 Waiting agents and helpers show **Needs you**, or `!` when space is tight. A folded folder shows `!` when someone inside needs you. Finished and unread agents have a solid dot and a heavier name. A spinner means working and a ring means idle.
 
@@ -56,15 +79,29 @@ Click the arrow at the end of a space’s row to hide or show its agents. The ar
 
 In a layout of your own, add the same `agents` option with its `set`, and keep a block of `mark-agents-unread` in it: in **Under their spaces**, that block is 0 px tall and draws nothing, but it still takes the unread key, settles the marks and writes the pins.
 
+## Pull requests
+
+Spaces whose checkout has a GitHub remote on a branch other than `main` or `master` show a small pull-request mark after the branch. Every GitHub remote of the checkout is read, so a fork or upstream shows its pull requests too; a branch's open pull requests are preferred over its closed history. The icon shows the state: open or ready to merge (green), conflicts or changes requested (amber), failed checks (red), merged or closed (purple), or a draft (dim). Hover it to see the repository and PR number, title, link and any other PRs for that branch. When there is room it also shows the number, with `✓` when ready and `+N` for further PRs.
+
+To show a specific pull request on a branch, even when its name doesn't match or it is on `main` or `master`, bind it in the repository's Git config:
+
+```sh
+git config branch.<branch>.herdr-pr owner/repo#N
+```
+
+The last matching value wins, and a malformed value is ignored. A bound branch asks `gh` for that PR directly (a detached head has no branch to bind). Other remotes and PRs from other hosts are never read.
+
+Cmd-click the mark on macOS, or Ctrl-click elsewhere, to open the PR in your browser. A plain click still selects the space. The sidebar only reads PRs with the `gh` program on this computer (never writing anything) and reuses an answer for a minute, also between checkouts of the same repository and branch. If `gh` fails for every lookup, the last known mark for that branch stays and the tooltip says the refresh failed; one remote failing doesn't hide the others. Turn it off with **Pull requests in Spaces** in [Herdgate Settings → Features](herdgate-settings.md).
+
 ## Placement and order
 
 Placement survives restarts. It is also remembered by project (the repo, else the folder), so the next space opened on a filed project lands in the same folder.
 
-The real order of spaces follows the sidebar, so `space.next`, `space.prev` and `space.select:N` match what is drawn. With Herdr open on two computers, each screen keeps its own sidebar order and moves only the spaces whose place changed in it: on the other screen, the keys can then follow an order it does not draw.
+The real order of spaces follows the sidebar in the default **Manual** sort, so `space.next`, `space.prev` and `space.select:N` match what is drawn. With **Recent** or **Name**, sorting is only a view: Herdr's order stays the Manual one, and those keys follow it rather than the sorted list. The sidebar's own **Next Space in Sidebar Order** and **Previous Space in Sidebar Order** commands always walk the drawn list, including **Recent**, **Name**, folded folders and the filter; bind `spaces-sidebar.next` / `spaces-sidebar.prev` in `keys.json` if you want keys for them. With Herdr open on two computers, each screen keeps its own sidebar order and moves only the spaces whose place changed in it: on the other screen, the keys can then follow an order it does not draw.
 
 A local space’s menu can open its project folder in an [external app](external-apps.md). It uses the repository’s top folder when the space is in a repository, and the space’s folder otherwise.
 
-Three commands can be bound in `keys.json`: `spaces-sidebar.new-folder`, `spaces-sidebar.fold-all` and `spaces-sidebar.unfold-all`. They are also in the command palette (Cmd+Shift+P).
+Five commands can be bound in `keys.json`: `spaces-sidebar.new-folder`, `spaces-sidebar.fold-all`, `spaces-sidebar.unfold-all`, `spaces-sidebar.next` and `spaces-sidebar.prev`. They are also in the command palette (Cmd+Shift+P).
 
 ## Upgrading from Space Folders
 

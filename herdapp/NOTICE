@@ -30,6 +30,56 @@ licensed under the Apache License, Version 2.0:
   foot, and status bar show `tabs-names`, `pane-names`, `side-names` and
   `hide-names`, and its notifications are drawn by `toast-names`.
 
+Some files in `packages/spaces-sidebar` and `packages/mark-agents-unread` are adapted from
+other mods under permissive licenses:
+
+- `agent-colors.js` (color marks: palette, shared `agent.colors` and row tints) is adapted from
+  `agent-color.js` in herdr-ray (https://github.com/speardragon/herdr-ray), MIT License,
+  Copyright (c) 2026 speardragon. Its license text is in `LICENSE.ray-sidebar` beside both copies.
+- `pr.js` (including `branch.<branch>.herdr-pr` bindings and shared `gh` lookups) and the
+  pull-request badge in `spaces-sidebar/main.js` are adapted from `git/pr-status.js` in herdr-mods
+  (https://github.com/munza/herdr-mods/tree/main/better-sidebar), Apache License 2.0, Copyright 2026
+  Tawsif Aqib, and from `git/pr-status.js` in herdr-adam
+  (https://github.com/adembilge/herdr-adam), MIT License, Copyright (c) 2026 adembilge. Its MIT
+  license text is in `LICENSE.adam` in the `spaces-sidebar` mod.
+- Grouping by name prefix in `mark-agents-unread/grouping.js` is adapted from `views/agents.js`
+  in herdr-mods (https://github.com/munza/herdr-mods/tree/main/better-sidebar), Apache License 2.0,
+  Copyright 2026 Tawsif Aqib.
+- Space sorting in `spaces-sidebar/sort-spaces.js` and its sort menu in
+  `spaces-sidebar/menu.js` are adapted from `views/spaces.js` in the same better-sidebar mod,
+  Apache License 2.0, Copyright 2026 Tawsif Aqib.
+- `agent-name.js` (reading Codex and Antigravity details from an agent's terminal title) is
+  adapted from `agent-name.js` in herdr-over9k (https://github.com/herunan/herdr-over9k), MIT
+  License, Copyright (c) 2026 the Over9k authors. Its license text is in `LICENSE.over9k` beside
+  both copies.
+- `spaces-sidebar/grip-vertical.svg` and `spaces-sidebar/arrow-down-a-z.svg` are Lucide icons
+  (https://lucide.dev, lucide-static v1.68.0), ISC License, Copyright (c) 2026 Lucide Icons and
+  Contributors. Its license text is in `LICENSE.lucide` in the `spaces-sidebar` mod.
+- `sidebar-tabs.js` (the sidebar's Spaces and Agents tabs, their shared `sidebar.tab` choice and
+  the layout resizes that show one block at a time) is adapted from the two-tab bar in
+  `views/lists.js` of better-sidebar (https://github.com/munza/herdr-mods/tree/main/better-sidebar),
+  Apache License 2.0, Copyright 2026 Tawsif Aqib.
+- `glint.js` (the moving highlight on a working agent's name) is adapted from `views/glint.js` in
+  herdr-adam (https://github.com/adembilge/herdr-adam), MIT License, Copyright (c) 2026 adembilge,
+  itself adapted from `ui-glint.js` in herdr-kanso (https://github.com/jlopezlira/herdr-kanso),
+  Apache License 2.0. The MIT license text is in `LICENSE.adam` beside both copies.
+- The quick status filter and the "Grouped by main space" agent sort in `mark-agents-unread` are
+  adapted from the filter bar and space parents of herdr-over9k
+  (https://github.com/herunan/herdr-over9k) and better-sidebar
+  (https://github.com/munza/herdr-mods/tree/main/better-sidebar), MIT License and Apache License 2.0
+  respectively; their license texts are in `LICENSE.over9k` and in the repository root.
+- Multiple selection in Spaces and Agents (`multi-select.js` shared by both mods, Shift/Cmd/Ctrl
+  click picking and the bulk row menus in `agent-menu.js` and `spaces-sidebar/menu.js`) follows the
+  multi-pick interaction of herdr-over9k (https://github.com/herunan/herdr-over9k), MIT License,
+  Copyright (c) 2026 the Over9k authors. The optional Dirty status in Spaces (`dirty.js`, shared
+  `herdgate.features.space_dirty`) follows the `gitCheck` idea there. Its license text is in
+  `LICENSE.over9k` beside both copies.
+- The machine connection menu (`spaces-sidebar/menu.js`), its `hc` actions in
+  `spaces-sidebar/main.js` and the next/previous space in drawn order
+  (`drawOrderOf()`/`stepSpace()`) follow the interaction and command shapes of `machines.js` and
+  `main.js` in herdr-falconherd (https://github.com/HugoFMiranda/herdr-falconherd), which has no
+  license file; no code was copied from it.
+
 The optional native indent-guide patch changes the Apache-2.0 gpui-base editor
 from longbridge/gpui-kit as vendored in Herdr 0.1.19.
 

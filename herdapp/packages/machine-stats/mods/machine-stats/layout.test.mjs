@@ -32,6 +32,6 @@ test("the collector block takes no room and draws nothing", () => {
 });
 
 test("only appearance and UI options remain under Look", () => {
-  assert.deepEqual(Object.keys(layout.options), ["pane_gaps", "sidebar_button", "space_marks", "agents", "helpers"]);
+  assert.deepEqual(Object.keys(layout.options), ["pane_gaps", "sidebar_button", "space_marks", "agents", "helpers", "space_tabs"]);
   assert.ok(layout.options.pane_gaps.set, "Herdr checks optional dependencies only with an option set");
 });
