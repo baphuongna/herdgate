@@ -1,6 +1,6 @@
 # 02 — `chat-sync`: test `resolve()` một read giữ sẵn mà fixture chưa nhận được
 
-**Status:** built — `heldIn()` chờ handler cầm read trước khi `reject`/`resolve`; `--only chat-sync` xanh; 3 lần chạy đủ lấy từ chứng từ phát hành 0.23.4 (xem Comments).
+**Status:** done — `heldIn()` chờ handler cầm read trước khi `reject`/`resolve`; `chat-sync` xanh 3 lần chạy đủ liên tiếp trên cây đã sửa (chứng từ 0.23.4 + hai lần trên `main`, 23/12 sáng).
 **Wave:** 1
 **Blocked by:** —
 **Blocks:** —
@@ -33,12 +33,15 @@ biết khoảng đó dài bao nhiêu dưới tải.
 
 ## Acceptance
 
-- [ ] `chat-sync` pass 3 lần liên tiếp khi chạy đủ (`node scripts/verify.mjs --out …`, không `--only`) trên máy
+- [x] `chat-sync` pass 3 lần liên tiếp khi chạy đủ (`node scripts/verify.mjs --out …`, không `--only`) trên máy
       đang có tải khác; report giữ lại.
+      → 23/12 sáng: chứng từ `rel_ba14e60_0.23.4` (58 / 0 / 4, 466 s) + `/tmp/hg-verify-main-6/` (58 / 0 / 4,
+      `chat-sync` 41 s, `heldAfterMs` `[12, 8]`) + `/tmp/hg-verify-main-7/` (58 / 0 / 4, 42 s, `[14, 8]`).
 - [x] `chat-sync-firefox.mjs` không còn giả định "giao diện `retrying` nghĩa là backend giả đã cầm read".
       → `heldIn(what, since)`: vòng `waitNode` có hạn 5 s cho `held !== null`, trước cả `reject` lần một lẫn `resolve` lần hai.
-- [ ] Một lần `verify-full` trên `main` xanh hoàn toàn (62 cổng) — điều kiện để bản 0.23.4 lấy chứng từ không
+- [x] Một lần `verify-full` trên `main` xanh hoàn toàn (62 cổng) — điều kiện để bản 0.23.4 lấy chứng từ không
       phải chạy lại may rủi như 0.23.3 (`../README.md`).
+      → 23/12 sáng: hai lần trên `main` (58 / 0 / 4); bản 0.23.4 ghi chứng từ xanh **ngay lần đầu**.
 
 ## Comments
 
@@ -47,3 +50,6 @@ biết khoảng đó dài bao nhiêu dưới tải.
 - 2026-12-22 đêm — làm luôn trước khi tag 0.23.4 (chủ dự án: "làm cả 2") để chứng từ của bản đó chạy trên cây đã sửa
   cả ba họ flake. `heldAfterMs` ghi vào JSON cuối bài: trên máy yên tĩnh `[18, 6]` ms — khoảng đó chỉ dài ra dưới tải,
   đúng như dự đoán.
+- 2026-12-23 sáng — đóng. `verify-full` của chứng từ `rel_ba14e60_0.23.4` xanh ngay lần đầu (0.23.3 phải chạy
+  lần thứ sáu), rồi hai lần chạy đủ trên `main` cùng cây cũng xanh: `chat-sync` 41 s và 42 s, `heldAfterMs` `[12, 8]`
+  và `[14, 8]` ms. Bảng đầy đủ ở `../README.md` ("Cập nhật 23/12 sáng").

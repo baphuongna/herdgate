@@ -9,17 +9,17 @@
 > Mọi lệnh chạy trên máy nhà. KHÔNG chạy cutover (Pha B) khi chưa có root key + deploy key + quyền DNS — đó là việc
 > của chủ sở hữu.
 
-## Hằng số (đúng bản đang chạy, cập nhật 2026-12-22)
+## Hằng số (đúng bản đang chạy, cập nhật 2026-12-23)
 
 | Unit | Chạy gì | Rollback 30 s |
 |---|---|---|
-| `herdgate.service` | node `v22.23.5` → `~/apps/herdgate-gate/herdgate-cloud-0.23.3/runtime/cloud/main.js` (tag `v0.23.3`, `861ccd1f` = `v0.23.2` + 10 commit sửa gate, cách cắt ở §5); port 8833, bind 127.0.0.1, sau cloudflared `gate.phuongnb.io.vn`; drop-in `pin.conf` **và** unit gốc cùng đường dẫn | về 0.23.2 ≈30 s: mục 6 của quy tắc dưới (chép 3 unit + 3 `pin.conf` từ bản backup → `daemon-reload` → `restart`) |
-| `herdgate-home-tui.service` | `~/apps/herdgate-release/v0.23.3/plugin/server/index.mjs serve` (publisher cho Herdr TUI máy nhà) | cùng lệnh ở trên (gộp ba unit) |
-| `herdgate-mobile-tui-control.service` | `~/apps/herdgate-release/v0.23.3/dist/host-runtime/src/host/mobile-tui.js` (controller TUI cho điện thoại đã pair) | như trên |
-| `herdgate-gate-backup.service` / `herdgate-gate-push.service` | `~/apps/herdgate-release/v0.21.0/scripts/gate-{backup,push}.mjs` (drop-in `zz-pinned-release.conf`); hai script **trùng byte** tới 0.23.3 nên pin cũ vô hại | — |
+| `herdgate.service` | node `v22.23.5` → `~/apps/herdgate-gate/herdgate-cloud-0.23.4/runtime/cloud/main.js` (tag `v0.23.4`, `ba14e604` = `main` sau bump + fix flake chat-sync, cắt thẳng từ `main` — phần gate trùng byte 0.23.3, cách cắt ở §5); port 8833, bind 127.0.0.1, sau cloudflared `gate.phuongnb.io.vn`; drop-in `pin.conf` **và** unit gốc cùng đường dẫn | về 0.23.3 ≈30 s: mục 6 của quy tắc dưới (chép 3 unit + 3 `pin.conf` từ bản backup → `daemon-reload` → `restart`) |
+| `herdgate-home-tui.service` | `~/apps/herdgate-release/v0.23.4/plugin/server/index.mjs serve` (publisher cho Herdr TUI máy nhà) | cùng lệnh ở trên (gộp ba unit) |
+| `herdgate-mobile-tui-control.service` | `~/apps/herdgate-release/v0.23.4/dist/host-runtime/src/host/mobile-tui.js` (controller TUI cho điện thoại đã pair) | như trên |
+| `herdgate-gate-backup.service` / `herdgate-gate-push.service` | `~/apps/herdgate-release/v0.21.0/scripts/gate-{backup,push}.mjs` (drop-in `zz-pinned-release.conf`); hai script **trùng byte** tới 0.23.4 nên pin cũ vô hại | — |
 
-- Bản trước còn trên đĩa: `herdgate-cloud-0.23.2/`, `…-0.23.0/`, `…-0.21.0/` (gate); `v0.23.2/`, `v0.23.0/`, `v0.21.0/`
-  (publisher). Các bản `pin.conf.*.bak` cũ hơn nằm ở
+- Bản trước còn trên đĩa: `herdgate-cloud-0.23.3/`, `…-0.23.2/`, `…-0.23.0/`, `…-0.21.0/` (gate); `v0.23.3/`, `v0.23.2/`,
+  `v0.23.0/`, `v0.21.0/` (publisher). Các bản `pin.conf.*.bak` cũ hơn nằm ở
   `~/.local/state/herdgate/unit-backups/0.23.2-base-pin-20261222-174957/old-pin-backups/`.
 - `herdgate-publisher.service` (trỏ thẳng vào checkout) **đang tắt** (`disabled`, `inactive`) — di sản, không chạy;
   xoá khi dọn.
@@ -29,7 +29,7 @@
   in ra log/shell history nếu tránh được.
 - Đường SSH trực tiếp **đã tắt** (22/12/2026, ticket 03b): sshd leg bind `127.0.0.1`
   (`herdgate.service.d/30-ssh-loopback.conf`), `HERDGATE_SSH_HOST` không còn trong unit **lẫn trong tiến trình gate**
-  (từ 19:04 22/12, khi gate 0.23.3 khởi động), `herdgate-ddns.timer` đã `disable --now` (nó không có token nên chưa từng cập nhật gì). Mọi thiết bị đi
+  (từ 19:04 22/12, khi gate 0.23.3 khởi động; vẫn vậy sau 08:01 23/12 với gate 0.23.4 — đã đo lại ở unit **và** `/proc/<pid>/environ`), `herdgate-ddns.timer` đã `disable --now` (nó không có token nên chưa từng cập nhật gì). Mọi thiết bị đi
   `/v1/ssh/ws`. Chủ dự án: xoá bản ghi AAAA `ssh.phuongnb.io.vn` nếu không còn gì dùng. Lùi: `systemctl --user
   enable --now herdgate-ddns.timer` + thêm lại dòng `Environment=HERDGATE_SSH_HOST=…` + `daemon-reload` + `restart`.
 - `herdgate-tunnel-ab-expire.timer` đã `disable --now` (đã bấm 25/11, không còn gì để hết hạn); tunnel chạy QUIC
@@ -47,10 +47,11 @@
 6. `pin.conf` mới **phải** có dòng `ExecStart=` rỗng trước `ExecStart=…` (xoá giá trị của unit gốc). Thiếu dòng đó
    systemd từ chừ cả unit ("more than one ExecStart=") — dính một lần lúc chuyển 0.23.3; `daemon-reload` chưa nạp cấu
    hình sai nên service không chết, nhưng `systemd-analyze --user verify` sẽ bắt.
-7. Lùi cả pin (ví dụ 0.23.3 → 0.23.2, ≈30 s; state không đổi dạng giữa hai bản, `backup-pre-0.23.3/` chỉ để phòng):
+7. Lùi cả pin (ví dụ 0.23.4 → 0.23.3, ≈30 s; state không đổi dạng giữa hai bản, `backup-pre-0.23.4/` chỉ để phòng;
+   lùi 0.23.3 → 0.23.2 thì `B=…/0.23.3-switch-20261222-190215`):
 
    ```sh
-   B=~/.local/state/herdgate/unit-backups/0.23.3-switch-20261222-190215
+   B=~/.local/state/herdgate/unit-backups/0.23.4-switch-20261223-080027
    U=~/.config/systemd/user
    for u in herdgate herdgate-home-tui herdgate-mobile-tui-control; do
      cp -p $B/$u.service $U/ && cp -p $B/$u.service.d/pin.conf $U/$u.service.d/
@@ -109,6 +110,11 @@ local) → `decryptArchive` → `verify OK` → gate 0.23.2 chạy từ thư m�
 Cùng lúc trước khi chuyển ghim sang 0.23.3 (19:00), diễn tập lại **bản mới** trên cổng 18833/12299 từ bản sao
 state/khoá (`backup-pre-0.23.3/`, không qua bản mã hoá): `gate started (v0.23.3)` ~500 ms, `/healthz` 200, `/admin`
 có dòng chặn, host key trùng fingerprint trên, `trusted proxy header: CF-Connecting-IP (default)`, 0 dòng lỗi.
+Trước khi chuyển ghim sang 0.23.4 (23/12 08:00) cũng vậy, từ bản sao `backup-pre-0.23.4/` (archive
+`gate-2026-12-23T00-59-12-914Z`, `verify OK: 5 entries`): `gate started (v0.23.4)` sau ~235 ms, `/healthz` 200 `ok`
+(Host sai → 421), trang chủ 200 7.921 B, `/admin` 200 5.563 B (thẻ "Đang chặn"), host key trùng fingerprint trên,
+`trusted proxy header: off` (rehearsal đặt `HERDGATE_TRUSTED_PROXY=0`), 0 dòng lỗi, state 5 room / 17 device cùng id
+với bản sống, TERM → `shutting down`, cổng trả lại.
 
 Các bước (để làm lại):
 
@@ -116,7 +122,7 @@ Các bước (để làm lại):
 # 2.1 Backup + verify bản vừa tạo (mục 1).
 # 2.2 Giải mã bản .enc vào thư mục tạm (mục "Nơi chứa thứ hai"), hoặc chép thẳng bản trong backups/ nếu chỉ tập gate.
 # 2.3 Chạy gate từ runtime của bản phát hành, cổng khác, không push, token tạm:
-#   cd ~/apps/herdgate-gate/herdgate-cloud-0.23.3 && HERDGATE_PORT=18833 HERDGATE_BIND=127.0.0.1 \
+#   cd ~/apps/herdgate-gate/herdgate-cloud-0.23.4 && HERDGATE_PORT=18833 HERDGATE_BIND=127.0.0.1 \
 #   HERDGATE_SSH_PORT=12299 HERDGATE_SSH_BIND=127.0.0.1 HERDGATE_STATE=/tmp/restore/state.json \
 #   HERDGATE_SSH_KEY=/tmp/restore/ssh_host_ed25519.json HERDGATE_PUBLIC_HOST=gate.phuongnb.io.vn \
 #   HERDGATE_ACCOUNT_TOKEN_FILE=/tmp/owner-token HERDGATE_TRUSTED_PROXY=0 \
@@ -260,10 +266,55 @@ các commit sửa gate, **không merge ngược** vào `main` (`main` đã có s
     cùng `main` khi chủ dự án cho phép. — **Đã push 22/12 22:30** (`v0.23.3` → `861ccd1f`, `rel/0.23.3`), cùng
     `main` (`7d1fbc65`) theo lệnh của chủ dự án.
 
+**Lần 2 — 0.23.4, 23/12 sáng (chủ dự án: "làm cả 2" = push `main` và phát hành).** Cắt **thẳng từ `main`**, không
+cherry-pick: commit của tag `ba14e604` = `0cc569fc` (bump 0.23.4, `npm version` đồng bộ 27 file) + fix flake
+`chat-sync` (herdview-verify-flakes 02) để chứng từ của bản này chạy trên cây đã đóng cả ba họ flake. Chủ dự án đã sửa
+số hiệu trước đó ("bump 0.23.4 thôi chứ sao lại 0.24"): 0.24.0 chưa từng tag, publish hay deploy. Phần gate của `main`
+(`src/cloud`, `src/protocol`, `src/web`, `templates/cloud`, `patch-ssh2`) **trùng byte v0.23.3** — gate 0.23.4 chỉ đổi
+số hiệu; phần thêm nằm ở `plugin/agents` (`--owner` chỉ đọc, runner xin `inbox-scan`, pane `--json` + lý do lead fail),
+`herdapp/` + `herdgate mods` (mod Herdgate Status), `src/host/cli-*` (fix Node/PATH).
+
+1. Kiểm trên commit của tag: `npm ci --ignore-scripts` (root + `herdview_v2`), `npm run check` 0 lỗi.
+2. Build trong worktree sạch `~/.cache/hg-rel-0.23.4`: `bom0792-herdgate-0.23.4.tgz` (sha1 `cd7396cbe8f2e93670b785186d1ff76405ee8c84`,
+   4149 file — 0.23.3: 4129), `herdgate-cloud-0.23.4.tar.gz`, `herdgate-host-0.23.4.zip`; `SHA256SUMS` OK; không chứa
+   khoá (quét tên lẫn nội dung); `runtime/cloud` + `runtime/protocol` của cloud archive trùng byte `dist/cloud-runtime`
+   trong tarball; `package-lock.json` của archive trùng của tag.
+3. Tag `v0.23.4` (annotated) push cùng `main` (`ba14e604`); publish `npm publish … --access public` →
+   `+ @bom0792/herdgate@0.23.4`, `latest`, `npm view` ra sha1 ngay (lần này không `E404`).
+4. Stage **hai nơi** như lần 1 (`herdgate-cloud-0.23.4`, `v0.23.4` + lock của tag): 19 gói mỗi nơi, `ssh2` vá trùng
+   byte 0.23.3 ở cả hai nơi; `plugin/server/index.mjs` của publisher trùng byte v0.23.3.
+5. Backup + diễn tập (mục 2, đoạn "0.23.4"): archive `gate-2026-12-23T00-59-12-914Z` `verify OK: 5 entries`;
+   `backup-pre-0.23.4/` (state, host key, vapid, ba `pin.conf` 0.23.3, `SHA256SUMS`); gate 0.23.4 chạy từ runtime đã
+   stage trên 18833/12299 xanh hết.
+6. Đổi ghim 08:00 theo quy tắc "Hằng số": `unit-backups/0.23.4-base-pin-20261223-080027/` (3 unit gốc) và
+   `0.23.4-switch-20261223-080027/` (cả cây unit + `*.service.d/`, để lùi 30 s); `pin.conf.0-23-3.bak` ở mỗi drop-in;
+   unit gốc **và** `pin.conf` đều trỏ bản mới, `pin.conf` có dòng `ExecStart=` rỗng; `daemon-reload` → `show` in đúng
+   `argv[]` ba unit; giấu `pin.conf` → vẫn đúng; đặt lại; `systemd-analyze --user verify` × 3 exit 0.
+7. Restart 08:01: gate trước — `/healthz` 200 sau 440 ms, `gate started (v0.23.4)`, `trusted proxy header:
+   CF-Connecting-IP (env)`, ba agent `disconnected code=1001 reason="going away"` lúc tắt rồi nối lại trong vài giây;
+   publisher ghi `gate is restarting, retrying now` + đúng một dòng `ws error; retrying in 1415ms` (kỳ vị, lúc gate
+   tắt), tự restart 08:01:29 (`KillMode=process` giữ herdr và mọi pane — journal ghi "remains running"), mobile
+   08:01:50 (`cloud hello: room r_bd42913c`); 0 dòng lỗi khác; `https://gate.phuongnb.io.vn/healthz` → `ok`.
+   `HERDGATE_SSH_HOST` không có trong unit lẫn `/proc/<pid>/environ` của gate mới.
+8. Chứng từ `rel_ba14e60_0.23.4`: `record … --suites` xanh **ngay lần đầu** trên clone chia sẻ tại commit của tag —
+   `root-unit` 1206 test / 1186 pass / 0 fail / 20 skip (777 s), `herdview-unit` 2052 / 2035 / 0 / 17 (55 s),
+   `verify-full` 62 cổng 58 / 0 / 4 (466 s). `approve … --environment gate` ghi lời chủ dự án; `prove deploy` →
+   `pass` (15 ms), `prove probe` → `pass` (17/17, healthz ok); `release show`: sáu bước `pass`, `serving: checked`,
+   exit 0. 20 skip = 19 skip opt-in như mọi lần chạy trên `main` (test Pi/Herdr/Firefox thật cần `TEST_PI_BIN`,
+   `TEST_HERDR_BIN`, `FIREFOX_BIN`) + 1 test chỉ chạy khi `herdview_v2` đã build ngay trong checkout
+   (`view-command.test.ts` "view serves the real herdview_v2/ when it is built in this checkout") — clone chia sẻ của
+   chứng từ không build view trong checkout; đã đối chiếu bằng hai lần chạy TAP cùng env (clone 20, `main` 19,
+   23/12 08:47–09:14). Đường đi gói npm thì test `cloud-release.test.ts` "`view` serves Herdview v2 from it" pass.
+   Bộ root chạy tay trên `main` cùng lúc: 1206 / 1187 pass / 0 fail / 19 skip.
+9. Dọn: `git worktree remove ~/.cache/hg-rel-0.23.4` (không có nhánh `rel/` — bản này từ `main`).
+
 ## Chưa phủ (nợ owner)
 
 - Bản rời máy: chưa chọn đích, chưa push lần đầu, chưa diễn tập **qua ssh** (phần mã hoá/verify/giải mã/khởi động đã
   xanh 22/12 trên transport thay thế).
-- Diễn tập với tarball phát hành thật (giải nén `herdgate-cloud-<ver>.tar.gz` thay vì dựng tay cloud stage) — C11d/C11e
-  phủ source và compiled stage, tarball-packing được cloud-release.test canh.
+- ~~Diễn tập với tarball phát hành thật (giải nén `herdgate-cloud-<ver>.tar.gz` thay vì dựng tay cloud stage)~~ — đã phủ
+  từ 0.23.3: stage gate **chính là** cloud archive giải nén (+ `npm ci --omit=dev` + `patch-ssh2`), và diễn tập chạy
+  trên stage đó (0.23.3 22/12 19:00, 0.23.4 23/12 08:00). C11d/C11e phủ source và compiled stage,
+  tarball-packing được cloud-release.test canh. Còn thiếu: diễn tập với **tarball npm** giải nén ra publisher
+  (bước 2.3 chỉ bật gate).
 - Pha C standby ấm — plan chốt cold standby đủ cho hệ 1 người dùng.
