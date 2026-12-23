@@ -34,7 +34,7 @@ Màn hình host là kênh ngoài băng thật; trang admin (owner token) là kê
 - [x] `npm run check` sạch; suite xanh; test mới đỏ trên code cũ
 
 ## Comments
-- 2026-12-23 — đóng. `c6f0c8d3` (nhánh `gate-identity`).
+- 2026-12-23 — đóng. `42e6bb29` (trước rebase `c6f0c8d3`; đã vào `main` bằng fast-forward).
   - Host: hello mang `info.e2eFp` (SHA-256 của khoá công khai E2E của chính máy); mỗi hello gate trả lời, publisher
     ghi `identity.json` cạnh khoá (`e2eFp`, `sshHostKeyFp` như gate nói, URL gate, room, thời gian — chỉ dữ liệu công,
     ghi bằng rename).

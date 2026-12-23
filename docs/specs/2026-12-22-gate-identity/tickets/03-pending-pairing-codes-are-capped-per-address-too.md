@@ -27,7 +27,7 @@ trước (`src/cloud/pair-offers.ts:24` `OFFERS_PER_IP = 2`, `:100`) — code th
 - [x] `/healthz`, `refusals` không đổi nghĩa; `npm run check` sạch; suite xanh; test mới đỏ trên code cũ
 
 ## Comments
-- 2026-12-23 — đóng. `cfe9e2fb` (nhánh `gate-identity`).
+- 2026-12-23 — đóng. `6c76b55f` (trước rebase `cfe9e2fb`; đã vào `main` cùng 01, 02, 04 bằng fast-forward).
   - `AgentCodes.mint(hostName, key?)`: đếm **chỉ** các code còn chờ quyết định theo địa chỉ khách —
     `PENDING_CODES_PER_KEY = 2` (soánh với `OFFERS_PER_IP`); từ chối, duyệt xong, hết hạn đều trả slot. Trần toàn cục
     `PENDING_CODES_MAX = 1024`. Hai trần đều là tunable (`pendingCodesPerKey`, `maxPendingCodes`, flat + grouped);

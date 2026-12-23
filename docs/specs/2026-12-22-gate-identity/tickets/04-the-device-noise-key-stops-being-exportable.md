@@ -24,7 +24,7 @@
 - [x] `npm run check` sạch; suite xanh
 
 ## Comments
-- 2026-12-23 — đóng. `c2428602` (nhánh `gate-identity`).
+- 2026-12-23 — đóng. `66e1edce` (trước rebase `c2428602`; đã vào `main` bằng fast-forward).
   - `src/web/app.js`: nửa riêng của khoá Noise là `CryptoKey` non-extractable trong IndexedDB (database
     `herdgate.e2ekey`, một bản ghi, qua store của `devicekey.js` — như khoá đăng nhập G2); chỉ điểm công khai ở lại
     localStorage (`herdgate.e2epub`). Mục cũ `herdgate.e2ekey` bị xoá ngay đầu lần lấy khoá; không có khoá trong

@@ -41,7 +41,7 @@ terminal, `file.read`, `term.read`, `receipt.body`.
       journal `herdgate-home-tui.service` phải cho thấy hello với `e2e-required` (mở lại và tick).
 
 ## Comments
-- 2026-12-23 — đóng. `140cb099` (nhánh `gate-identity`).
+- 2026-12-23 — đóng. `45295e65` (trước rebase `140cb099`; đã vào `main` bằng fast-forward).
   - Publisher `plugin/server/index.mjs`: sau `ping`, `if (!unwrapped && (requireE2e || e2eSessions.get(m.device)?.ready()))`
     → `{op:"error", code:"e2e-required"}`, op không chạy, một dòng log cho mỗi device. Chế độ strict
     (`HERDGATE_REQUIRE_E2E=1`, `docs/ENVIRONMENT.md`): mọi frame không phải `e2e.*` tới device **chưa** có session cũng
