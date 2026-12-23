@@ -1,6 +1,6 @@
 # 01 — Host từ chối plaintext khi device đã có session Noise (HIGH-1, B4)
 
-**Status:** ready-for-agent
+**Status:** claimed
 **Wave:** 1
 **Blocked by:** —
 **Blocks:** 06

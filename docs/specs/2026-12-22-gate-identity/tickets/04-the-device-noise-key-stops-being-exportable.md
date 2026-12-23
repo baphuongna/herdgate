@@ -1,6 +1,6 @@
 # 04 — Khoá Noise của device không còn extractable (LOW-7)
 
-**Status:** ready-for-agent
+**Status:** claimed
 **Wave:** 2
 **Blocked by:** —
 **Blocks:** —

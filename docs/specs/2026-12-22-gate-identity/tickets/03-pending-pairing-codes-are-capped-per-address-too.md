@@ -1,6 +1,6 @@
 # 03 — Code pairing chờ cũng trần theo địa chỉ (MEDIUM-3, B4)
 
-**Status:** ready-for-agent
+**Status:** claimed
 **Wave:** 1
 **Blocked by:** —
 **Blocks:** —

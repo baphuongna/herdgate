@@ -1,6 +1,6 @@
 # 02 — Fingerprint ở chỗ người so được (LOW-5, LOW-6; nền cho B2)
 
-**Status:** ready-for-agent
+**Status:** claimed
 **Wave:** 1
 **Blocked by:** —
 **Blocks:** 06
