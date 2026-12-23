@@ -99,6 +99,8 @@ export declare const LEGACY_LAYOUTS: Record<string, string>;
 export declare const LEGACY_SHARED: Record<string, string>;
 /** The bundled mods whose folder is in the home, as an apply leaves it: without what it removed, with the packages it installs. */
 export declare function installedMods(home: string, ctx: Pick<BundledTree, "mods">, opts?: { installing?: readonly string[]; removed?: readonly string[] }): Set<string>;
+/** What the person clicked in a layout, as Herdr keeps it (`layouts/.state/<layout>.json`): by node id. */
+export declare function layoutState(home: string, name: string): Record<string, { hidden?: boolean; [key: string]: unknown }>;
 /** What Herdr's own layout shows where the bundled layout names a mod, by node id and by path to the object that holds `mod`: the home's layouts/main.json, else what the manifest keeps of it. */
 export declare function layoutFallbacks(home: string, ctx: Pick<BundledTree, "mods" | "references" | "manifest">): Map<string, Map<string, { mod: string; props?: unknown }>>;
 export type LayoutChange =
@@ -112,7 +114,8 @@ export type LayoutChange =
  * Brings the layout tree in line with what the home holds, in place and node by node; everything
  * else in the file stays as the person has it. The packages in `installing` have their blocks
  * shown again as the bundle has them; one the bundle ships hidden stays so (`kept-hidden`, said
- * for a package in `installing`). Returns what changed.
+ * for a package in `installing`, unless the person's saved clicks show it: `state`, by node id).
+ * Returns what changed.
  */
 export declare function deriveLayout(tree: LayoutNode, ctx: Pick<BundledTree, "mods" | "references" | "containers" | "refs">, opts: { installed: Set<string>; installing?: readonly string[]; fallbacks?: Map<string, Map<string, { mod: string; props?: unknown }>> }): LayoutChange[];
 export interface LayoutSync {

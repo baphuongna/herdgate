@@ -42,13 +42,30 @@ Spec: [README](../README.md), Q7 (bổ sung 2026-12-23).
   qua restart; cài đủ → chuyển live; gỡ/cài lại theo đúng; ảnh chụp so sánh trước/sau.
 - `windows-cli`, `package-shape`, `database-explorer-install`: pass.
 
+## Trên app thật (23/12, 12:02–12:13, Herdr 0.1.21, home `~/.config/herdr-app`, bản mã `7c48ed0a`)
+
+Có backup trước (`~/.local/state/herdgate/mods-test-20261223/home-parts-before.tgz`); sau khi thử, mọi
+thứ được trả về đúng byte cũ — chỉ Herdr tự thêm editor stub (`gpui-kit.d.ts`, `jsconfig.json`) khi
+nạp mod.
+
+- `remove git-panel` khi app đang chạy: panel chuyển sang Changes của Herdr, mọi panel khác giữ
+  nguyên; file layout khác đúng 2 chỗ (`changes` block). **Restart app không có git-panel: vẫn
+  `herdgate-mods`**, không lỗi — đây chính là triệu chứng "xóa 1 cái thì xóa tất cả".
+- `remove spaces-sidebar back-and-forward`: sidebar Spaces về của Herdr, nút ◂ ▸ biến mất, không
+  lỗi layout. `install` ba gói lại: layout **byte-identical** với trước.
+- `agent-usage` với `.state` đang bật `usage-side` (như home chủ máy): gỡ → file ghi `hidden:
+  true`, app vẫn `herdgate-mods`; restart → vẫn `herdgate-mods`, không lỗi; cài lại → widget hiện
+  lại nhờ `.state`, lựa chọn người dùng còn nguyên.
+
 ## Ghi chú
 
 - Block mà bundle gửi kèm ở trạng thái ẩn (`usage-side`, `machine-stats`, `database`) do người dùng
-  bật trong Settings → Features (mod Sửa `hidden` trong file layout). Khi gỡ gói, block bị ẩn lại
-  (nếu còn hiện thì Herdr gác layout); khi cài lại, block về trạng thái của bundle (ẩn) và lệnh in
-  một dòng nhắc "Settings → Features shows it" — lựa chọn "đã bật" trước đó không được giữ (không
-  có nơi lưu state; `machine-stats` vẽ 0 px nên không nhắc). Block đó không có option set nào trong
-  layout hiện tại để thay thế.
+  bật trong Settings → Features; Herdr lưu lựa chọn đó trong `layouts/.state/herdgate-mods.json`
+  (`nodes.<id>.hidden`), không sửa file layout. Khi gỡ gói, file layout ghi `hidden: true` — Herdr
+  vẫn nạp layout và không hiện block, kể cả khi `.state` đang bật. Khi cài lại, block hiện lại theo
+  `.state`. Lệnh chỉ nhắc "Settings → Features shows it" khi `.state` chưa bật block đó;
+  `machine-stats` vẽ 0 px nên không bao giờ nhắc.
+- Gỡ một gói đang được app nạp để lại một dòng trong `herdr-app status` ("mod X: reloading … does
+  not exist") cho đến khi cài lại hoặc khởi động lại app; không hiện trên cửa sổ.
 - Bảng fallback là bản chép `main` 0.1.21 — khi Herdr đổi `main` thì cập nhật theo.
 - Chưa thử với gói thứ ba ngoài manifest (gói không có trong `herdapp/`).

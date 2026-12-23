@@ -196,8 +196,9 @@ layout.switch` while the app is running, `shared.json` when it is closed. Where 
 installed, its block shows Herdr's own panel again (the sidebar, the tab bar, Files, Changes, the
 pane headers) or stays hidden where Herdr has nothing to show in its place; a package installed
 later gets its block back, as the bundle has it. A block the bundle ships hidden (the Usage
-widget, Database Explorer's tab) stays hidden and is named once, as the person shows it in
-Settings → Features. So removing one package leaves every other panel in place: Herdr sets a whole layout aside when a shown block names a mod the home does not hold.
+widget, Database Explorer's tab) follows the person's choice, which Herdr keeps in
+`layouts/.state/`: it is named once, for whoever has not made that choice yet. So removing one
+package leaves every other panel in place: Herdr sets a whole layout aside when a shown block names a mod the home does not hold.
 `update` with names moves only those packages' blocks; `update` with no name brings the layout back
 to the bundled one. Herdr reloads mods and the layout as the files change, so the mods show up at
 once: nothing to wait for or choose. Installing, updating or applying the layout also tidies old

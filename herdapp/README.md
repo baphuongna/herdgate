@@ -31,8 +31,9 @@ layout, and Herdr goes to it when it was on its own default `main` (while the ap
 `shared.json` when it is closed). Where a package is not installed, its block shows Herdr's own
 panel again — the sidebar, the tab bar, Files, Changes, the pane headers — or stays hidden where
 Herdr has nothing to show in its place; a package installed later gets its block back, as the
-bundle has it. A block the bundle ships hidden (the Usage widget, Database Explorer's tab) stays
-hidden: show it in Settings → Features. `update` replaces every installed package whose copy or version differs from the
+bundle has it. A block the bundle ships hidden (the Usage widget, Database Explorer's tab) follows
+your choice in Settings → Features, which Herdr keeps: it comes back with the package. `update`
+replaces every installed package whose copy or version differs from the
 bundle and brings the layout back to the bundled one; with names it touches those packages and
 their blocks only. Herdr reloads mods and the layout as the files change, so the mods show up at
 once — nothing to restart or choose. Herdr 0.1.21 or newer loads every mod; older versions skip

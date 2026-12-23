@@ -844,6 +844,19 @@ test("a block the bundle ships hidden stays so when its package is installed —
   assert.match(r.out, /stays hidden, as the bundle ships it \(Settings → Features shows it\): agent-usage → usage-side/);
   assert.doesNotMatch(r.out, /machine-stats → /);
   assertLoadable(h);
+  // The person turned the widget on in Settings → Features: Herdr keeps that in layouts/.state, and it
+  // is not ours to report. The file goes hidden while the package is gone, whatever the saved choice
+  // says (Herdr still loads the layout); the block comes back as the bundle has it.
+  mkdirSync(path.join(h.dir, "layouts", ".state"), { recursive: true });
+  writeFileSync(path.join(h.dir, "layouts", ".state", "herdgate-mods.json"), JSON.stringify({ nodes: { "usage-side": { hidden: false } } }));
+  r = await cli(h, "remove", "agent-usage", "--no-check");
+  assert.equal(r.code, 0, r.out);
+  assert.equal(node(layoutOf(h), "usage-side").hidden, true);
+  assertLoadable(h);
+  r = await cli(h, "install", "agent-usage", "--no-check");
+  assert.equal(r.code, 0, r.out);
+  assert.deepEqual(node(layoutOf(h), "usage-side"), node(BUNDLED, "usage-side"));
+  assert.doesNotMatch(r.out, /stays hidden/);
 });
 
 test("a home from an earlier release, with a package taken out by hand, is put right by the next command", async (t) => {

@@ -392,10 +392,15 @@ export function layoutFallbacks(home, ctx) {
 
 const sameJson = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
+/** What the person clicked in a layout, as Herdr keeps it (`layouts/.state/<layout>.json`): by node id. */
+export function layoutState(home, name) {
+  return readJson(join(home, "layouts", ".state", `${name}.json`), {})?.nodes ?? {};
+}
+
 // Brings a layout tree in line with what the home holds: in place, node by node, and everything
 // else in the file stays as the person has it. The packages in `installing` (being installed or
 // updated now) have their blocks shown again as the bundle has them. Returns what changed.
-export function deriveLayout(tree, ctx, { installed, installing = [], fallbacks = new Map() }) {
+export function deriveLayout(tree, ctx, { installed, installing = [], fallbacks = new Map(), state = {} }) {
   const changes = [];
   const nodes = layoutNodes(tree);
   const pkgOf = new Map(ctx.mods.map((m) => [m.id, m.package]));
@@ -410,8 +415,9 @@ export function deriveLayout(tree, ctx, { installed, installing = [], fallbacks 
         if (r.own && installing.includes(pkgOf.get(r.mod))) {
           if (!r.hidden && n.hidden === true) { delete n.hidden; changes.push({ id, mod: r.mod, change: "shown" }); }
           // A block the bundle ships hidden (a widget the person turns on in Settings → Features) is
-          // left to them: said once, for a package that is being installed, unless it draws nothing.
-          else if (r.hidden && r.obj.props?.headless !== true && n.hidden === true) changes.push({ id, mod: r.mod, change: "kept-hidden" });
+          // left to them: said once, for a package that is being installed, unless it draws nothing
+          // or the person has it on already (Herdr keeps that in layouts/.state).
+          else if (r.hidden && r.obj.props?.headless !== true && n.hidden === true && state[id]?.hidden !== false) changes.push({ id, mod: r.mod, change: "kept-hidden" });
         }
       } else if (back) {
         if (!sameJson(holder, back)) { at(n, r.path.slice(0, -1))[r.path[r.path.length - 1]] = structuredClone(back); changes.push({ id, mod: r.mod, change: "fallback", fallback: back.mod }); }
@@ -521,6 +527,7 @@ export function syncLayout(home, ctx, { dry = false, installing = [], removed = 
   if (fromBundle) tree = structuredClone(ctx.layoutTree);
   const derived = deriveLayout(tree, ctx, {
     installed: installedMods(home, ctx, { installing, removed }), installing, fallbacks: layoutFallbacks(home, ctx),
+    state: layoutState(home, ctx.layoutName),
   });
   const text = `${JSON.stringify(tree, null, 2)}\n`;
   const state = before === null ? "installed" : fromBundle ? (text === before ? "same" : "replaced") : derived.some((c) => c.change !== "kept-hidden") ? "updated" : "same";
