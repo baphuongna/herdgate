@@ -6,7 +6,7 @@
  */
 
 import { agentBinaryEnabled, binaryFrameHeader, decodeAgentBinary, encode, encodeAgentBinary, sshDataBytes } from "../protocol/envelope.ts";
-import type { AgentToCloud, CloudHelloAgent, CloudToAgent, DeviceView } from "../protocol/agent.ts";
+import type { AgentToCloud, AgentWakeNote, CloudHelloAgent, CloudToAgent, DeviceView } from "../protocol/agent.ts";
 import { type AgentAdapter, type PairAsk } from "./adapter.ts";
 import WebSocket from "ws";
 
@@ -77,9 +77,9 @@ export class HerdGateAgent {
     this.#send({ t: "frame", device, payload: wire } as AgentToCloud);
   }
 
-  /** Ask the cloud to push-wake a device that is not connected (silent, no payload). */
-  wake(device: string): void {
-    this.#send({ t: "wake", device } satisfies AgentToCloud);
+  /** Ask the cloud to push-wake a device that is not connected, optionally with an encrypted note. */
+  wake(device: string, note?: AgentWakeNote): void {
+    this.#send({ t: "wake", device, ...(note ? { note } : {}) } satisfies AgentToCloud);
   }
 
   presence(online: boolean, detail?: string): void {

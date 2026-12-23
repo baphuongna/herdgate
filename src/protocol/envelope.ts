@@ -85,7 +85,7 @@ export const FRAME_SHAPES: Readonly<Record<SocketKind, Readonly<Record<string, F
     frame: { fields: { device: I(128), payload: O() } },
     "pair.response": { fields: { requestId: I(128), ok: B() } },
     presence: { fields: { online: B(false) } },
-    wake: { fields: { device: I(128), note: S(64 * 1024, true) } },
+    wake: { fields: { device: I(128), note: O(true) } },
     ping: { fields: { n: N(true) } },
   }),
   bridge: Object.freeze({

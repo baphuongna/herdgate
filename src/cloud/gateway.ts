@@ -23,7 +23,7 @@
  * Payload rule: `frame.payload` is routed, never parsed (see protocol/envelope.ts).
  */
 import { type Server } from "node:http";
-import { sshDataBytes, encodeAgentBinary, binaryFrameHeader, type SshStreamLimits } from "../protocol/index.ts";
+import { sshDataBytes, encodeAgentBinary, binaryFrameHeader, type SshStreamLimits, type AgentWakeNote } from "../protocol/index.ts";
 import { sendPush } from "./push.ts";
 import { type SshHandle, startSshd, type SshConfig } from "./sshd.ts";
 import { type VapidKeys } from "./vapid.ts";
@@ -44,10 +44,7 @@ import { makeSshWsLeg } from "./legs/ssh-ws.ts";
 import { makeDeviceLeg } from "./legs/device.ts";
 
 /** What changed on the host, for the encrypted push payload (Vietnamese copy is PWA-side). */
-export interface WakeNote {
-  kind: "settle" | "died" | "needs-you" | "activity";
-  agent?: string;
-}
+export type WakeNote = AgentWakeNote;
 
 
 export interface CloudConfig {

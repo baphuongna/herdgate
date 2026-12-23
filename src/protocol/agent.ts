@@ -44,9 +44,16 @@ export interface AgentPing {
   t: "ping";
   n: number;
 }
+/** The reason an away device is rung: what the host saw, carried encrypted to the phone. */
+export interface AgentWakeNote {
+  kind: "settle" | "died" | "needs-you" | "activity";
+  agent?: string;
+}
 export interface AgentWake {
   t: "wake";
   device: string;
+  /** Optional: without it the ring is a silent ping; with it, an encrypted payload (RFC 8291). */
+  note?: AgentWakeNote;
 }
 export type AgentToCloud = AgentHello | AgentFrame | AgentPresence | PairResponse | AgentPing | AgentWake;
 
