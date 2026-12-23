@@ -5,9 +5,9 @@ export declare const EVENT_VIEW_CAP: 500;
 export declare const KIND_LABEL: Record<string, string>;
 export interface SignKey { kid?: string; name?: string; at?: string; lastUsedAt?: string; [key: string]: unknown }
 export interface Device { id?: string; name?: string; roomName?: string; scope?: string; legs?: string[]; signKeys?: SignKey[]; keyOnly?: boolean; lastUsedAt?: string; [key: string]: unknown }
-export interface Room { id?: string; name?: string; host?: { name?: string; version?: string } | null; connected?: boolean; devices?: { total?: number }; [key: string]: unknown }
+export interface Room { id?: string; name?: string; host?: { name?: string; version?: string; e2eFp?: string } | null; connected?: boolean; devices?: { total?: number }; [key: string]: unknown }
 export interface Health { refused?: { total?: number; blocked?: number; hello?: number; timeout?: number; rate?: number } | null; blockedNow?: number; node?: string; [key: string]: unknown }
-export interface Gate { version?: string; uptimeSec?: number; startedAt?: string; blocked?: { key?: string; until?: number; leftMs?: number }[]; ssh?: { enabled?: boolean; publicPort?: number | string } | null; push?: boolean; web?: boolean; health?: Health | null; [key: string]: unknown }
+export interface Gate { version?: string; uptimeSec?: number; startedAt?: string; blocked?: { key?: string; until?: number; leftMs?: number }[]; ssh?: { enabled?: boolean; publicPort?: number | string; hostKeyFp?: string | null } | null; push?: boolean; web?: boolean; health?: Health | null; [key: string]: unknown }
 export interface AdminEvent { seq: number; [key: string]: unknown }
 /** A name as the owner may give one: trimmed, at most 64 characters, no control characters; null otherwise. */
 export declare function validateName(raw: unknown): string | null;
@@ -35,6 +35,10 @@ export interface Card { label: string; value: number; note: string }
 export declare function countCards(o: { counts?: Record<string, unknown> } | null | undefined): Card[];
 /** The gate's facts as label and value rows. */
 export declare function gateFacts(g: Gate | null | undefined): [string, string][];
+/** A fingerprint in the one shape (`SHA256:` + 43 base64 characters) as it is; "—" for anything else. */
+export declare function fingerprintText(fp: unknown): string;
+/** The line under a host's name in the rooms table: its E2E key, as `herdgate status` prints it on that machine; null when the host said nothing. */
+export declare function hostKeyText(fp: unknown): string | null;
 export declare function blockedText(key: unknown): { kind: string; what: string; device?: string };
 export declare function refusalText(h: Health | null | undefined): string;
 export declare function roomStateText(r: Room | null | undefined): string;

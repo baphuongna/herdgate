@@ -81,7 +81,7 @@ export function makeViews(ctx: CloudContext): Views {
         id: r.id,
         name: r.name,
         created: r.created,
-        host: r.hostInfo ? { name: r.hostInfo.name, version: r.hostInfo.version } : null,
+        host: r.hostInfo ? { name: r.hostInfo.name, version: r.hostInfo.version, ...(r.hostInfo.e2eFp ? { e2eFp: r.hostInfo.e2eFp } : {}) } : null,
         connected: ctx.agentByRoom.has(r.id),
         devices: { total: devices.length, live: devices.filter((d) => web.has(d.id) || ctx.sshLive.has(d.id)).length },
       };
@@ -113,7 +113,8 @@ export function makeViews(ctx: CloudContext): Views {
         version: BUILD_ID,
         startedAt: new Date(ctx.startedAt).toISOString(),
         uptimeSec: Math.round((Date.now() - ctx.startedAt) / 1000),
-        ssh: { enabled: !!ctx.sshd, publicPort: ctx.cfg.sshPublicPort ?? ctx.sshd?.port ?? ctx.cfg.ssh?.port ?? null },
+        // `hostKeyFp`: what every SSH client is asked to pin on its first connection (gate-identity 02).
+        ssh: { enabled: !!ctx.sshd, publicPort: ctx.cfg.sshPublicPort ?? ctx.sshd?.port ?? ctx.cfg.ssh?.port ?? null, hostKeyFp: ctx.sshd?.hostKeyFingerprint ?? null },
         push: !!ctx.cfg.push,
         web: !!ctx.cfg.webRoot,
         health: ctx.healthSnapshot(),

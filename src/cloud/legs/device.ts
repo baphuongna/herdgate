@@ -126,6 +126,9 @@ export function makeDeviceLeg(ctx: CloudContext): DeviceLeg {
         roomId: r.id, name: r.name, online: ctx.agentByRoom.has(r.id), scope: mine,
         ...(info?.e2e === undefined ? {} : { e2e: info.e2e }),
         ...(info?.e2eRequired ? { e2eRequired: true } : {}),
+        // …and so does its E2E fingerprint (gate-identity 02): a device can tell the key its handshake
+        // presented from the one the host advertised to the gate.
+        ...(info?.e2eFp ? { e2eFp: info.e2eFp } : {}),
       };
     });
     const helloMsg: Record<string, unknown> = {
@@ -133,6 +136,8 @@ export function makeDeviceLeg(ctx: CloudContext): DeviceLeg {
       session: randomId("s"),
       device: device ? { id: device.id, name: device.name, scope: device.scope, roomId: device.roomId } : null,
       agents,
+      // The gate's own SSH host key (gate-identity 02) — null when this gate has no sshd.
+      sshHostKeyFp: ctx.sshd?.hostKeyFingerprint ?? null,
     };
 
     // Resume: a returning device replays what it missed (bounded, best effort).

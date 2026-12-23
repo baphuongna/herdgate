@@ -72,8 +72,21 @@ function e2eB64d(s) {
 // Per-room channel state; reset when the socket drops. The channel only carries
 // traffic after the host's `e2e.ready` ack — nothing may race the handshake's
 // last step, or the transport counters desync for good.
-const e2e = { ch: null, initing: false, ready: false, verified: false, epoch: 0, keyChanged: false, beganAt: 0, required: false, timedOut: false, holdTimer: 0 };
+const e2e = {
+  ch: null, initing: false, ready: false, verified: false, epoch: 0, keyChanged: false, beganAt: 0, required: false, timedOut: false, holdTimer: 0,
+  /** The question put to the owner by the first handshake of a room: `{ roomId, fp }` while it is open (gate-identity 02). */
+  ask: null,
+  /** When a handshake presented a key the host never advertised: `{ presented, advertised }` for the note. */
+  foreign: null,
+};
 const pinnedHost = () => state.deviceRoom && localStorage.getItem(e2eFpKey(state.deviceRoom));
+/** The one shape a fingerprint is accepted in: `ssh-keygen -l`'s. */
+const E2E_FP_SHAPE = /^SHA256:[A-Za-z0-9+/]{43}$/;
+/** The E2E fingerprint the host advertised to the gate in its hello (gate-identity 02), when the roster carries one. */
+const hostAdvertisedFp = () => {
+  const fp = (state.hello?.agents ?? []).find((r) => r.roomId === state.deviceRoom)?.e2eFp;
+  return typeof fp === "string" && E2E_FP_SHAPE.test(fp) ? fp : null;
+};
 
 // When plaintext may leave this device (gate-identity 01). The roster says what the host said about
 // itself in its hello (`e2e`, `e2eRequired` — the gate forwards them), and a host may answer `e2e-required`
@@ -132,6 +145,51 @@ function e2eReset() {
   if (e2e.holdTimer) clearTimeout(e2e.holdTimer);
   e2e.holdTimer = 0;
 }
+
+/** gate-identity 02: the first handshake of a room puts the host's fingerprint in front of the owner — the
+ *  same line `herdgate status` prints on the host and the admin page shows — and asks them to compare.
+ *  Nothing is pinned before their word, and a skipped question comes back on the next load. The session
+ *  runs sealed meanwhile: the peer proved it holds the key, the question is only whose key it is. */
+function e2eAskPin(ch) {
+  const roomId = state.deviceRoom;
+  if (!roomId || !E2E_FP_SHAPE.test(ch.hostFingerprint ?? "")) return;
+  if (localStorage.getItem(e2eFpKey(roomId))) return;
+  e2e.ask = { roomId, fp: ch.hostFingerprint };
+  $("e2e-confirm-fp").textContent = ch.hostFingerprint;
+  const dialog = $("e2e-confirm");
+  if (typeof dialog.showModal === "function") {
+    if (!dialog.open) dialog.showModal();
+  } else if (dialog.getAttribute("open") === null) {
+    dialog.setAttribute("open", "");
+  }
+}
+
+/** The owner's answer to that question: `pin` (it matches — remember it), `skip` (later — remember
+ *  nothing), or `mismatch` (it does not — block the room like a changed key, remember nothing). */
+function e2eAnswerPin(answer) {
+  const ask = e2e.ask;
+  e2e.ask = null;
+  const dialog = $("e2e-confirm");
+  if (dialog.open && typeof dialog.close === "function") dialog.close();
+  else dialog.removeAttribute("open");
+  if (!ask) return;
+  if (answer === "pin") localStorage.setItem(e2eFpKey(ask.roomId), ask.fp);
+  if (answer === "mismatch") {
+    e2eReset();
+    e2e.keyChanged = true;
+    e2e.foreign = { presented: ask.fp, advertised: hostAdvertisedFp() };
+    clearRoomPayload();
+    console.warn("e2e: the owner did not recognise the host key");
+  }
+  renderRoom();
+}
+$("e2e-confirm-pin").addEventListener("click", () => e2eAnswerPin("pin"));
+$("e2e-confirm-skip").addEventListener("click", () => e2eAnswerPin("skip"));
+$("e2e-confirm-mismatch").addEventListener("click", () => e2eAnswerPin("mismatch"));
+$("e2e-confirm").addEventListener("cancel", (event) => {
+  event.preventDefault();
+  e2eAnswerPin("skip");
+});
 
 /** Begin (or restart) the Noise_XX handshake with this room's host. */
 async function e2eBegin() {
@@ -481,7 +539,10 @@ function renderRoom() {
   if (e2e.keyChanged) {
     e2eNote.hidden = false;
     e2eNote.className = "error small";
-    e2eNote.textContent = "Host key changed. Pane data is blocked. Verify the key with the host administrator.";
+    const other = e2e.foreign?.advertised ? `, but the host advertised ${e2e.foreign.advertised} to the gate` : "";
+    e2eNote.textContent = e2e.foreign
+      ? `Host key changed. Pane data is blocked. This handshake presented ${e2e.foreign.presented}${other}. Reload; if it persists, verify the key with the host administrator.`
+      : "Host key changed. Pane data is blocked. Verify the key with the host administrator.";
   } else if (e2e.timedOut && !e2e.ready) {
     e2eNote.hidden = false;
     e2eNote.className = "error small";
@@ -489,7 +550,7 @@ function renderRoom() {
   } else if (current || pinned) {
     e2eNote.hidden = false;
     e2eNote.className = "muted small";
-    e2eNote.textContent = current ? `E2E: bật · host key ${current}` : "Waiting for an encrypted connection to the pinned host…";
+    e2eNote.textContent = current ? `E2E: bật · host key ${current}${pinned ? "" : " · chưa ghim"}` : "Waiting for an encrypted connection to the pinned host…";
   } else if (hostE2e() === false) {
     e2eNote.hidden = false;
     e2eNote.className = "muted small";
@@ -3213,11 +3274,11 @@ async function onMessage(m, ws) {
           const inner = await ch.recv(payload);
           if (state.ws !== ws || e2e.ch !== ch) return;
           if (!e2e.verified) {
-            // The plaintext ready ack only starts transport. A valid encrypted
-            // response proves the peer has the static key before we store the pin.
-            localStorage.setItem(e2eFpKey(state.deviceRoom), ch.hostFingerprint);
+            // The plaintext ready ack only starts transport. A valid encrypted response proves the peer has the
+            // static key; whose key it is waits for the owner's word (gate-identity 02).
             e2e.verified = true;
             renderRoom();
+            e2eAskPin(ch);
           }
           applyPayload(inner);
         } catch {
@@ -3663,7 +3724,8 @@ function keysMatch(existing, serverKey) {
   return true;
 }
 
-/** The host answered our handshake: finish it, pin its fingerprint (TOFU). */
+/** The host answered our handshake: finish it. The pin itself waits for the owner's word (TOFU, asked —
+ *  gate-identity 02), and the key must be the one the host advertised to the gate. */
 async function onE2eReply(payload) {
   const ch = e2e.ch;
   const roomId = state.deviceRoom;
@@ -3672,6 +3734,17 @@ async function onE2eReply(payload) {
   try {
     const finish = await ch.acceptReply(payload, pinnedHost());
     if (e2e.ch !== ch) return;
+    // A relay between the gate and this tab cannot show the host's key — only its own. The roster carries
+    // the fingerprint the host stated to the gate (gate-identity 02): a handshake presenting anything else
+    // is stopped here, before a single sealed frame, and it is not a question for the owner.
+    const advertised = hostAdvertisedFp();
+    if (advertised && ch.hostFingerprint !== advertised) {
+      throw Object.assign(new Error("e2e: the handshake's key is not the one the host advertised"), {
+        code: "host-key-changed",
+        presented: ch.hostFingerprint,
+        advertised,
+      });
+    }
     clearRoomPayload();
     send({ t: "frame", payload: { op: "e2e.finish", c: finish.c } });
   } catch (err) {
@@ -3679,6 +3752,7 @@ async function onE2eReply(payload) {
     e2eReset();
     if (err?.code === "host-key-changed") {
       e2e.keyChanged = true;
+      if (err.presented) e2e.foreign = { presented: err.presented, advertised: err.advertised ?? null };
       clearRoomPayload();
     }
   } finally {
@@ -4419,6 +4493,7 @@ function resetRoomView() {
 }
 
 const goMachines = () => {
+  if (e2e.ask) e2eAnswerPin("skip"); // leaving the room is not an answer; the next load asks again
   resetRoomView();
   state.roomId = null;
   closePair();

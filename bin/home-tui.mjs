@@ -8,6 +8,7 @@ import { dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { readConfig } from '../plugin/server/common.mjs';
+import { formatIdentityCard, readIdentityCard } from '../src/host/identity-card.mjs';
 import { trySyncPiSkills } from '../src/host/pi-skills.mjs';
 import { trySyncAgentSkills } from '../src/host/skills.mjs';
 
@@ -151,6 +152,8 @@ try {
     const existing = installedUnit();
     if (!existing || !(existing.startsWith(marker) || legacyUnit(existing))) throw new Error('run herdgate home-tui setup first');
     systemctl(action, ...(action === 'status' ? ['--no-pager'] : []), unit);
+    // The unit's state, then the two lines an owner compares with what a device shows (gate-identity 02).
+    if (action === 'status') for (const line of formatIdentityCard(readIdentityCard(join(appHome, 'herdgate', 'state')))) console.log(line);
   } else throw new Error('usage: herdgate home-tui setup [--adopt] | start | status | restart | stop');
 } catch (error) {
   console.error('herdgate home-tui: ' + error.message);

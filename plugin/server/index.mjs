@@ -530,6 +530,23 @@ const attachmentQuotaWhy = (device, size) => {
     writeFileSync(e2eKeyPath, JSON.stringify({ jwk: key.jwk, pub: b64e(key.pub) }), { mode: 0o600, flag: "wx" });
     return key;
   })();
+  /** gate-identity 02: the fingerprint of that key, `SHA256:` + 43 base64 characters — the line `herdgate status`
+   *  prints on this machine, the gate's roster and admin page show, and a device's PWA asks the owner to
+   *  compare on the first handshake. Empty until the key is in hand (it is read, or minted, at start). */
+  let e2eFp = "";
+  /** The card `herdgate status` prints (src/host/identity-card.mjs): this host's E2E fingerprint and the gate's
+   *  SSH host key as the gate told it in its hello. Hashes of public keys and the gate's URL — nothing secret.
+   *  Rewritten at every hello; written whole (a rename) so the CLI never reads half a card. */
+  const identityCardPath = D.stateDir ? join(D.stateDir, "identity.json") : "";
+  const writeIdentityCard = ({ sshHostKeyFp, roomId }) => {
+    if (!identityCardPath || !e2eFp) return;
+    try {
+      mkdirSync(dirname(identityCardPath), { recursive: true, mode: 0o700 });
+      const tmp = `${identityCardPath}.tmp`;
+      writeFileSync(tmp, `${JSON.stringify({ url, roomId, e2eFp, sshHostKeyFp, at: new Date().toISOString() })}\n`, { mode: 0o600 });
+      renameSync(tmp, identityCardPath);
+    } catch (e) { log(`identity card not written: ${e.message}`); }
+  };
   const e2eSessions = new Map();
   const acceptingFinish = new WeakSet();
   /** Devices already told `e2e-required` on this connection: one log line each, not one per frame. */
@@ -745,11 +762,17 @@ const attachmentQuotaWhy = (device, size) => {
     agentBinary = false; // true once this socket's hello said so
     // Any frame from the cloud is proof of life; the keepalive below reads it.
     let lastInbound = Date.now();
-    ws.onopen = () => {
+    ws.onopen = async () => {
       // Advertise honestly: `act` only when the owner's switch allows it.
       let allowAct = false;
       try { allowAct = (JSON.parse(readFileSync(SETTINGS, "utf8")) ?? {}).allowAct === true; } catch { /* no settings yet */ }
-      ws.send(JSON.stringify({ v: 1, t: "hello", roomToken: token, info: { name: NAME, version: pkgVersion(), capabilities: ["dev.herdgate.host", "e2e", ...(requireE2e ? ["e2e-required"] : []), allowAct ? "act" : "read-only"] }, ...(agentBinaryEnabled() ? { binary: true } : {}) }));
+      // The key is read (or minted) here, before the first hello, so `e2eFp` is part of every hello.
+      if (!e2eFp) {
+        try { e2eFp = await fingerprint((await e2eSelfKey()).pub); }
+        catch (e) { log(`E2E host fingerprint unavailable: ${e.message}`); }
+      }
+      if (ws.readyState !== 1) return; // the socket went while the key was loading
+      ws.send(JSON.stringify({ v: 1, t: "hello", roomToken: token, info: { name: NAME, version: pkgVersion(), capabilities: ["dev.herdgate.host", "e2e", ...(requireE2e ? ["e2e-required"] : []), allowAct ? "act" : "read-only"], ...(e2eFp ? { e2eFp } : {}) }, ...(agentBinaryEnabled() ? { binary: true } : {}) }));
     };
     ws.onmessage = (ev) => {
       lastInbound = Date.now();
@@ -776,6 +799,11 @@ const attachmentQuotaWhy = (device, size) => {
         agentBinary = m.binary === true;
         backoff = 1_000;
         devices = m.devices ?? [];
+        // What the gate says about its own SSH host key (gate-identity 02) is kept only in the one shape.
+        writeIdentityCard({
+          sshHostKeyFp: typeof m.sshHostKeyFp === "string" && /^SHA256:[A-Za-z0-9+/]{43}$/.test(m.sshHostKeyFp) ? m.sshHostKeyFp : null,
+          roomId: typeof m.roomId === "string" ? m.roomId : "",
+        });
         lifecycle?.setConnected(true);
         log(`connected to ${url}${loopbackPort ? ` via loopback 127.0.0.1:${loopbackPort}` : ""} (room ${m.roomId}, ${devices.length} device(s), publish ${PUBLISH_MS}ms adaptive→${PUBLISH_MAX_MS}ms${agentBinary ? ", binary ssh.data" : ""})`);
         // A gate that names its stream budget is told no more than that; an older one keeps the

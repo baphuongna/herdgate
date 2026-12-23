@@ -275,7 +275,7 @@ export function makeHttp(ctx: CloudContext): Http {
         // websocket) from device liveness below — the two axes were conflated
         // once too often in an incident (2026-11-23).
         host: room.hostInfo
-          ? { name: room.hostInfo.name, version: room.hostInfo.version, connected: ctx.agentByRoom.has(room.id) }
+          ? { name: room.hostInfo.name, version: room.hostInfo.version, ...(room.hostInfo.e2eFp ? { e2eFp: room.hostInfo.e2eFp } : {}), connected: ctx.agentByRoom.has(room.id) }
           : { connected: ctx.agentByRoom.has(room.id) },
         devices: ctx.state.devices
           .filter((d) => d.roomId === room.id)

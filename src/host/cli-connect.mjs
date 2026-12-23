@@ -77,8 +77,13 @@ function gateNext(ws, wanted, timeoutMs = 70_000) {
   });
 }
 
-/** Replace (or add) this room's managed block; returns the previous alias if any. */
-function upsertSshBlock({ sshConfig, cloudKey, roomId, alias, deviceId, keyFile, viaPath, origin }) {
+/** The one shape a fingerprint is written in (gate-identity 02): `ssh-keygen -l`'s. */
+const FINGERPRINT = /^SHA256:[A-Za-z0-9+/]{43}$/;
+
+/** Replace (or add) this room's managed block; returns the previous alias if any.
+ *  `gateHostKeyFp` is the gate's SSH host key as the gate itself said it in its hello: it goes under the
+ *  Host line as a comment, where an owner reads it before ssh asks them to pin the same key. */
+function upsertSshBlock({ sshConfig, cloudKey, roomId, alias, deviceId, keyFile, viaPath, origin, gateHostKeyFp }) {
   const begin = `# herdgate connect:begin ${cloudKey} ${roomId}`;
   const end = `# herdgate connect:end ${cloudKey} ${roomId}`;
   let text = existsSync(sshConfig) ? readFileSync(sshConfig, "utf8") : "";
@@ -94,6 +99,7 @@ function upsertSshBlock({ sshConfig, cloudKey, roomId, alias, deviceId, keyFile,
   while (taken.has(chosen)) chosen = `${alias}-${n++}`;
   const block = [
     `Host ${chosen}`,
+    `  # herdgate: gate host key ${gateHostKeyFp ?? "(this gate did not say)"} - what ssh asks to pin on the first connection`,
     `  HostName ${chosen}`,
     `  User ${deviceId}`,
     `  IdentityFile ${keyFile}`,
@@ -126,6 +132,7 @@ async function connectController() {
     ws.send(JSON.stringify({ v: 1, t: "hello", accountToken: token }));
     const hello = await gateNext(ws, "hello", 10_000);
     const agents = Array.isArray(hello.agents) ? hello.agents : [];
+    const gateHostKeyFp = typeof hello.sshHostKeyFp === "string" && FINGERPRINT.test(hello.sshHostKeyFp) ? hello.sshHostKeyFp : null;
     if (!agents.length) throw new Error("this account has no machines to manage yet; pair a host first (herdgate pair)");
 
     const wanted = repeatArg("room");
@@ -190,7 +197,7 @@ async function connectController() {
       const out = await res.json().catch(() => ({}));
       if (!res.ok || out.ok !== true) throw new Error(`registering the SSH key for ${room.name} failed (HTTP ${res.status})`);
       const base = String(room.name || room.roomId).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "herd";
-      const alias = upsertSshBlock({ sshConfig, cloudKey, roomId: room.roomId, alias: base, deviceId, keyFile, viaPath, origin });
+      const alias = upsertSshBlock({ sshConfig, cloudKey, roomId: room.roomId, alias: base, deviceId, keyFile, viaPath, origin, gateHostKeyFp });
       results.push({ room, alias, deviceId, fp: out.fp });
     }
     console.log(`paired this machine with ${results.length} machine(s) on ${origin} (scope ${scope}):`);
@@ -198,6 +205,7 @@ async function connectController() {
       console.log(`  ${r.room.name} → ssh host '${r.alias}' (device ${r.deviceId}, key ${r.fp})`);
       console.log(`    herdr machine add ${r.alias} --label ${shellQuote(r.room.name)} --remote-session default`);
     }
+    if (gateHostKeyFp) console.log(`  gate host key ${gateHostKeyFp} - the first ssh connection pins it; compare it with the gate's admin page or \`herdgate status\` on a host`);
     console.log("The owner token and device secrets were not stored. The first ssh connection pins the gate's host key.");
     console.log("If this machine was connected before, revoke its previous device in the PWA roster.");
   } finally {

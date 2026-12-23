@@ -185,14 +185,17 @@ function renderOverview() {
   $("overview-rooms").replaceChildren(
     table(
       ["Máy", "Host", "Publisher", "Thiết bị"],
-      M.filterRooms(o.rooms, "").map((r) =>
-        el("tr", {},
+      M.filterRooms(o.rooms, "").map((r) => {
+        // gate-identity 02: the host's E2E key under its name — the line `herdgate status` prints on it.
+        const e2eKey = M.hostKeyText(r.host?.e2eFp);
+        return el("tr", {},
           td("", el("span", { class: "name", text: r.name }), el("span", { class: "sub mono", text: r.id })),
-          td("", r.host?.name ?? "—", r.host?.version ? el("span", { class: "sub", text: `bản ${r.host.version}` }) : []),
+          td("", r.host?.name ?? "—", r.host?.version ? el("span", { class: "sub", text: `bản ${r.host.version}` }) : [],
+            e2eKey ? el("span", { class: "sub mono", text: e2eKey, title: "Mã khoá E2E của host — so với dòng E2E host key của herdgate status trên máy đó" }) : []),
           td("", r.connected ? pill("good", "online") : pill("bad", "offline")),
           td("actions", `${r.devices.live}/${r.devices.total}`, " ", button("Thiết bị", "jump-devices", r.id, { class: "link", "data-name": r.name })),
-        ),
-      ),
+        );
+      }),
     ),
   );
 }

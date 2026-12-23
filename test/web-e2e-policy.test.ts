@@ -14,6 +14,13 @@
  *   the roster says nothing (an older gate or host) ....... as before
  *   any host answers `e2e-required` to a plaintext frame ... from then on, never in the clear
  *
+ * gate-identity #02 adds the other half of the same trust: the first handshake of a room no longer pins
+ * the host's key silently. The tab shows the fingerprint — the line `herdgate status` prints on the host
+ * and the admin page shows — and asks the owner to compare; nothing is pinned before their word, and a
+ * skipped question comes back on the next load. And the key a handshake presents is checked against the
+ * one the host advertised to the gate (`e2eFp` in the roster): a relay between the gate and this tab
+ * cannot present its own key without the tab saying so.
+ *
  * Run against the real app.js in a bare VM, real WebCrypto, a real loopback gate. The "relay" is the
  * room's agent socket doing what a relay does: swallowing the handshake, pushing a view of its own.
  *
@@ -27,7 +34,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { startCloud } from "../src/cloud/gateway.ts";
 import { hgFuzzy } from "../src/web/fuzzy.js";
 import WebSocket from "ws";
-import { DeviceChannel, HostChannel, generateKeyPair } from "../plugin/server/e2e.mjs";
+import { DeviceChannel, HostChannel, fingerprint, generateKeyPair } from "../plugin/server/e2e.mjs";
 import { DeviceSock, type Recv } from "./util2.ts";
 
 const accountToken = "web-e2e-policy-owner";
@@ -46,6 +53,7 @@ class Element {
   nodes = new Map<string, Element>();
   get content() { return this; }
   focus() {}
+  showModal() { this.open = true; }
   close() { this.open = false; }
   setAttribute() {}
   cloneNode() { return new Element(); }
@@ -114,7 +122,8 @@ interface World {
   close: () => Promise<void>;
 }
 
-async function world(capabilities?: string[]): Promise<World> {
+/** `capabilities` is what the host says about E2E; `e2eFp` the fingerprint it advertises (both in its hello). */
+async function world(capabilities?: string[], e2eFp?: string): Promise<World> {
   const cloud = await startCloud({ accounts: [{ id: "a", name: "owner", token: accountToken }], log: () => {} });
   const base = `http://127.0.0.1:${cloud.port}`;
   const ws = base.replace("http", "ws");
@@ -127,7 +136,7 @@ async function world(capabilities?: string[]): Promise<World> {
     const { roomToken, roomId } = await (await fetch(`${base}/v1/agent/code/${code}/status`)).json() as { roomToken: string; roomId: string };
     const agent = new DeviceSock(`${ws}/v1/agent/ws`);
     sockets.push(agent);
-    await agent.hello({ roomToken, info: { name: "Host", version: "test", ...(capabilities ? { capabilities } : {}) } });
+    await agent.hello({ roomToken, info: { name: "Host", version: "test", ...(capabilities ? { capabilities } : {}), ...(e2eFp ? { e2eFp } : {}) } });
 
     const probe = new DeviceSock(`${ws}/v1/device/ws`);
     sockets.push(probe);
@@ -290,29 +299,130 @@ test("a host that answers e2e-required to a plaintext frame closes the tab's cle
   }
 });
 
+/** The host's half of a handshake from the room's agent socket, with `identity` (a fresh key by default):
+ *  what a device sees is the channel's fingerprint and, once sealed, whatever the host sends.
+ *  `toTheEnd` false stops after the host's reply — for a tab that must refuse to go on. */
+async function shakeHands(w: World, identity?: { pub: Uint8Array } & Record<string, unknown>, toTheEnd = true) {
+  for (let i = 0; !w.toHost.some((p) => p.op === "e2e.init" && p.e !== "mock") && i < 200; i++) await delay(20);
+  const readPayload = async (op: string) => {
+    for (let i = 0; i < 200; i++) {
+      const hit = w.toHost.find((p) => p.op === op && p.e !== "mock");
+      if (hit) { w.toHost.splice(w.toHost.indexOf(hit), 1); return hit; }
+      await delay(20);
+    }
+    assert.fail(`the tab never sent ${op}`);
+  };
+  const key = identity ?? await generateKeyPair();
+  const init = await readPayload("e2e.init");
+  const host = new HostChannel(key as never);
+  w.agent.send({ t: "frame", device: w.device.id, payload: { op: "e2e.reply", ...await host.acceptInit(init as unknown as { e: string }) } });
+  if (!toTheEnd) return { host, identity: key, fp: await fingerprint(key.pub) };
+  await host.acceptFinish(await readPayload("e2e.finish") as unknown as { c: string });
+  w.agent.send({ t: "frame", device: w.device.id, payload: { op: "e2e.ready" } });
+  const asked = await readPayload("e2e");
+  assert.deepEqual(await host.recv(asked as unknown as { op: string; n: number; c: string }), { op: "view" }, "the tab asks for its view, sealed");
+  return { host, identity: key, fp: await fingerprint(key.pub) };
+}
+const sendSealed = async (w: World, host: HostChannel, text: string) =>
+  w.agent.send({ t: "frame", device: w.device.id, payload: await host.send({ op: "view", view: { summary: { herdr: text } } }) });
+const pinKeyOf = (w: World) => `herdgate.e2efp.${w.roomId}`;
+/** A tab that inherits a storage signs in by token first and lands on the machines list: open the room the way a person does. */
+async function openRoom(w: World, tab: Tab) {
+  await until(() => tab.$("room-list").children.some((node) => node.querySelector(".row").dataset.roomId === w.roomId), "the reload lists the room");
+  tab.open(w.roomId);
+}
+
 test("the path that works: a host that speaks E2E completes the handshake and every frame after it is sealed", async () => {
   const w = await world(speaksE2e);
   try {
     const tab = w.launch();
-    const readPayload = async (op: string) => {
-      for (;;) {
-        const hit = w.toHost.find((p) => p.op === op && p.e !== "mock");
-        if (hit) { w.toHost.splice(w.toHost.indexOf(hit), 1); return hit; }
-        await delay(20);
-      }
-    };
-    const init = await readPayload("e2e.init");
-    const host = new HostChannel(await generateKeyPair());
-    w.agent.send({ t: "frame", device: w.device.id, payload: { op: "e2e.reply", ...await host.acceptInit(init as unknown as { e: string }) } });
-    await host.acceptFinish(await readPayload("e2e.finish") as unknown as { c: string });
-    w.agent.send({ t: "frame", device: w.device.id, payload: { op: "e2e.ready" } });
-    const asked = await readPayload("e2e");
-    assert.deepEqual(await host.recv(asked as unknown as { op: string; n: number; c: string }), { op: "view" });
-    w.agent.send({ t: "frame", device: w.device.id, payload: await host.send({ op: "view", view: { summary: { herdr: "sealed-view" } } }) });
+    const { host, fp } = await shakeHands(w);
+    await sendSealed(w, host, "sealed-view");
     await until(() => Boolean(tab.$("view").find((n) => n.textContent === "sealed-view")), "the sealed view is displayed");
     assert.match(tab.$("e2e-note").textContent, /E2E: bật/);
     assert.deepEqual(w.plaintext(), [], "not one plaintext op, from connect to view");
     assert.deepEqual(tab.asks, []);
+
+    // gate-identity 02: the first handshake asks — with the very line `herdgate status` prints on the host.
+    const dialog = tab.$("e2e-confirm");
+    assert.equal(dialog.open, true, "the owner is asked to compare the fingerprint");
+    assert.equal(tab.$("e2e-confirm-fp").textContent, fp, "and it is the handshake's, in the one shape");
+    assert.equal(tab.storage.get(pinKeyOf(w)), undefined, "nothing is pinned before the owner's word");
+    assert.match(tab.$("e2e-note").textContent, /chưa ghim/, "the status line says the key is not pinned yet");
+    tab.$("e2e-confirm-pin").fire("click");
+    assert.equal(dialog.open, false);
+    assert.equal(tab.storage.get(pinKeyOf(w)), fp, "their word pins it");
+    assert.ok(!tab.$("e2e-note").textContent.includes("chưa ghim"));
+    assert.ok(tab.$("view").find((n) => n.textContent === "sealed-view"), "the view stayed up throughout");
+  } finally {
+    await w.close();
+  }
+});
+
+test("gate-identity 02: a skipped question pins nothing and comes back on the next load; a confirmed one is never asked again", async () => {
+  const w = await world(speaksE2e);
+  const pinKey = `herdgate.e2efp.${w.roomId}`;
+  const identity = await generateKeyPair();
+  const fp = await fingerprint(identity.pub);
+  try {
+    const skipping = w.launch();
+    await sendSealed(w, (await shakeHands(w, identity as never)).host, "sealed-view");
+    await until(() => skipping.$("e2e-confirm").open, "asked once");
+    skipping.$("e2e-confirm-skip").fire("click");
+    assert.equal(skipping.$("e2e-confirm").open, false);
+    assert.equal(skipping.storage.get(pinKey), undefined, "skipped: nothing pinned");
+    assert.match(skipping.$("e2e-note").textContent, /chưa ghim/, "and the line says so");
+    skipping.stop();
+
+    const askedAgain = w.launch({ storage: skipping.storage });
+    await openRoom(w, askedAgain);
+    await sendSealed(w, (await shakeHands(w, identity as never)).host, "sealed-view");
+    await until(() => askedAgain.$("e2e-confirm").open, "the next load asks again");
+    assert.equal(askedAgain.$("e2e-confirm-fp").textContent, fp);
+    askedAgain.$("e2e-confirm-pin").fire("click");
+    assert.equal(askedAgain.storage.get(pinKey), fp, "confirmed: pinned");
+    askedAgain.stop();
+
+    const quiet = w.launch({ storage: askedAgain.storage });
+    await openRoom(w, quiet);
+    const { host } = await shakeHands(w, identity as never);
+    await sendSealed(w, host, "sealed-view");
+    await until(() => Boolean(quiet.$("view").find((n) => n.textContent === "sealed-view")), "the pinned room works");
+    assert.equal(quiet.$("e2e-confirm").open, false, "a pinned room is not asked");
+    assert.equal(quiet.$("e2e-confirm-fp").textContent, "", "and no fingerprint is put in front of the owner");
+
+    // And when the owner does not recognise the line, the room is blocked and nothing is pinned.
+    const wary = w.launch();
+    await sendSealed(w, (await shakeHands(w, identity as never)).host, "sealed-view");
+    await until(() => wary.$("e2e-confirm").open, "asked");
+    wary.$("e2e-confirm-mismatch").fire("click");
+    assert.equal(wary.$("e2e-confirm").open, false);
+    assert.equal(wary.storage.get(pinKey), undefined, "a refused key pins nothing");
+    assert.match(wary.$("e2e-note").textContent, /Host key changed/);
+    assert.equal(wary.$("view").find((n) => n.textContent === "sealed-view"), undefined, "the view is taken down");
+    assert.deepEqual(w.plaintext(), [], "not one plaintext op through all four tabs");
+  } finally {
+    await w.close();
+  }
+});
+
+test("gate-identity 02: a key the host never advertised is refused without asking — and nothing is pinned", async () => {
+  const advertised = "SHA256:" + "c".repeat(43);
+  const w = await world(speaksE2e, advertised);
+  try {
+    const tab = w.launch();
+    const { fp } = await shakeHands(w, undefined, false); // the host's reply carries a key the roster never named
+    await until(() => /Host key changed/.test(tab.$("e2e-note").textContent), "the tab says the key is not the host's");
+    assert.ok(!w.toHost.some((p) => p.op === "e2e.finish"), "and the tab stops right there — the handshake is never finished");
+    const note = tab.$("e2e-note").textContent;
+    assert.ok(note.includes(advertised) && note.includes(fp), "naming both: the one presented and the one the host advertised");
+    assert.equal(tab.$("e2e-confirm").open, false, "this is not a question for the owner");
+    assert.equal(tab.storage.get(`herdgate.e2efp.${w.roomId}`), undefined, "and nothing is pinned");
+    // What a relay pushes afterwards, in the clear, is not shown either.
+    w.agent.send({ t: "frame", device: w.device.id, payload: { op: "view", view: { summary: { herdr: "relay-view" } } } });
+    await delay(150);
+    assert.equal(tab.$("view").find((n) => n.textContent === "relay-view"), undefined, "no view is rendered");
+    assert.deepEqual(w.plaintext(), [], "and no plaintext op leaves the tab");
   } finally {
     await w.close();
   }

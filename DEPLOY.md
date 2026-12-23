@@ -48,6 +48,20 @@ Devices → *Gửi thử* on that device; a notification appears with the PWA cl
 A PWA room with a Noise host pin no longer accepts plaintext pane data or a different
 host key.
 
+### Where the two fingerprints are read
+
+Both are `SHA256:` + 43 characters, the way `ssh-keygen -l` prints a key. Neither is a secret.
+
+| Line | Where | What it is |
+| --- | --- | --- |
+| `E2E host key` | `herdgate status` on a host; `/admin` → the rooms table, under the host's name | The SHA-256 of the host's E2E public key. A device's PWA shows this line on the room's first handshake and asks the owner to confirm it before it pins anything; a skipped question comes back on the next load. |
+| `Khoá SSH host của gate` | `/admin` → the gate's facts; the comment `herdgate connect` writes under `Host …` | The SHA-256 of the Gate's SSH host key — what every ssh client is asked to pin on its first connection. |
+
+The publisher writes `identity.json` (these two lines, the Gate's URL, the room, the time) in its
+state dir at every hello the Gate answers; `herdgate status` only prints it. The Gate forwards the
+host's line in every roster (`e2eFp`), and a PWA refuses — without asking — a handshake whose key is
+not the one the host advertised there.
+
 ### Client addresses behind a proxy (v0.9.34)
 
 Abuse limits (failed-hello strikes, pairing-code minting, SSH-over-WSS caps) key on

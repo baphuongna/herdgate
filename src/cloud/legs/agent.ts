@@ -6,7 +6,7 @@ import { WebSocket } from "ws";
 import { type Envelope, decodeAgentBinary, streamCharge, decode, checkFrame, isSshFrame, agentBinaryEnabled, encode } from "../../protocol/index.ts";
 import { type AgentConn, type CloudContext } from "../context.ts";
 import { type WakeNote } from "../gateway.ts";
-import { type HostInfo, type RoomRecord } from "../stores.ts";
+import { type HostInfo, isFingerprint, type RoomRecord } from "../stores.ts";
 import { sha256Hex } from "../util.ts";
 
 /** What `makeAgentLeg` hands to the context. */
@@ -20,7 +20,7 @@ export function makeAgentLeg(ctx: CloudContext): AgentLeg {
   const asHostInfo = (v: unknown): Omit<HostInfo, "at"> | undefined => {
     if (typeof v !== "object" || v === null) return undefined;
     const keys = Object.keys(v);
-    if (keys.length > 4) return undefined;
+    if (keys.length > 6) return undefined;
     const o = v as Record<string, unknown>;
     for (const k of ["name", "version"]) {
       if (k in o && !(typeof o[k] === "string" && (o[k] as string).length > 0 && (o[k] as string).length <= 64)) return undefined;
@@ -37,11 +37,15 @@ export function makeAgentLeg(ctx: CloudContext): AgentLeg {
       e2e = caps.includes("e2e");
       e2eRequired = caps.includes("e2e-required");
     }
+    // `e2eFp`: the fingerprint of the host's E2E key (gate-identity 02). Kept only in the one shape; any other
+    // value is treated like a bad name — the whole info is dropped, never partly trusted.
+    if (o.e2eFp !== undefined && !isFingerprint(o.e2eFp)) return undefined;
     return {
       name: typeof o.name === "string" ? o.name : undefined,
       version: typeof o.version === "string" ? o.version : undefined,
       ...(e2e === undefined ? {} : { e2e }),
       ...(e2eRequired === undefined ? {} : { e2eRequired }),
+      ...(o.e2eFp === undefined ? {} : { e2eFp: o.e2eFp }),
     };
   };
 
@@ -138,7 +142,9 @@ export function makeAgentLeg(ctx: CloudContext): AgentLeg {
           if (parsed) ctx.state.setRoomHostInfo(room.id, parsed);
         }
         ctx.log(`agent ${room.id} (${room.name}) connected`);
-        ctx.send(ws, { t: "hello", roomId: room.id, roomName: room.name, devices: ctx.deviceViews(room.id), resumed: false, limits: { ssh: ctx.streamLimits }, ...(conn.binary ? { binary: true } : {}) });
+        // The gate names its own SSH host key in every hello it answers (gate-identity 02): a host prints it
+        // in `herdgate status`, a device's `herdgate connect` records it beside its Host block.
+        ctx.send(ws, { t: "hello", roomId: room.id, roomName: room.name, devices: ctx.deviceViews(room.id), resumed: false, limits: { ssh: ctx.streamLimits }, sshHostKeyFp: ctx.sshd?.hostKeyFingerprint ?? null, ...(conn.binary ? { binary: true } : {}) });
         pushPresence(room, true);
         return;
       }

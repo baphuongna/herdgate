@@ -49,8 +49,14 @@ export interface HostInfo {
   e2e?: boolean;
   /** …and `e2e-required`: it answers nothing in the clear, handshake or not. */
   e2eRequired?: boolean;
+  /** Its E2E public key as `SHA256:` + 43 base64 characters: the line `herdgate status` prints on the host,
+   *  the admin page shows, and a device compares with the key its handshake presented (gate-identity 02). */
+  e2eFp?: string;
   at: string;
 }
+
+/** The one shape a fingerprint is kept in: `ssh-keygen -l`'s, SHA-256 of the public key, no padding. */
+export const isFingerprint = (v: unknown): v is string => typeof v === "string" && /^SHA256:[A-Za-z0-9+/]{43}$/.test(v);
 
 export interface RoomRecord {
   id: string;

@@ -42,9 +42,10 @@ const mintRoom = async (base: string, name: string): Promise<{ roomId: string; r
 };
 
 test('connect: pairs, keys, config blocks — idempotent, no secrets stored, act waits for the host', { timeout: 120_000 }, async () => {
-  const cloud = await startCloud({ accounts: [{ id: 'a', name: 'owner', token }], log: () => {} });
-  const base = `http://127.0.0.1:${cloud.port}`;
   const home = mkdtempSync(join(tmpdir(), 'hg-connect-'));
+  // With its ssh leg on (a throwaway host key): the block written below records the key it serves.
+  const cloud = await startCloud({ accounts: [{ id: 'a', name: 'owner', token }], ssh: { port: 0, keyPath: join(home, 'hostkey.json') }, log: () => {} });
+  const base = `http://127.0.0.1:${cloud.port}`;
   const env = {
     ...process.env, HOME: home, USERPROFILE: home,
     XDG_CONFIG_HOME: join(home, '.config'), HERDR_APP_HOME: join(home, 'app'),
@@ -77,6 +78,13 @@ test('connect: pairs, keys, config blocks — idempotent, no secrets stored, act
     assert.ok(existsSync(join(sshDir, 'herdgate-via-local.mjs')), 'the via transport is installed beside it');
     const cfg = readFileSync(join(sshDir, 'config'), 'utf8');
     assert.match(cfg, /# herdgate connect:begin local/);
+    // gate-identity 02: the block records the gate's SSH host key as the gate itself said it, so an owner
+    // can compare it with the admin page or `herdgate status` on a host before ssh asks them to pin it.
+    const gateFp = cloud.ssh!.hostKeyFingerprint!;
+    const literal = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); // a fingerprint is base64: `+` and `/` are regex syntax
+    assert.match(gateFp, /^SHA256:[A-Za-z0-9+/]{43}$/);
+    assert.match(cfg, new RegExp(`Host home\n  # herdgate: gate host key ${literal(gateFp)}[^\n]*\n  HostName home\n`), 'the comment sits right under the Host line');
+    assert.ok(r.stdout.includes(`gate host key ${gateFp}`), 'and is said out loud once');
     assert.match(cfg, new RegExp(`ProxyCommand node .+herdgate-via-local\\.mjs --tunnel --gate ${base.replace(/\//g, '\\/')}`));
     const deviceId = /User (d_[A-Za-z0-9]+)/.exec(cfg)![1];
 

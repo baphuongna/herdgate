@@ -325,12 +325,22 @@ test("uplift: the gate's health reads in the owner's words, and the test ring is
   assert.equal(M.refusalText({ refused: { total: 12, blocked: 1, hello: 10, timeout: 0, rate: 1 } }), "12 (1 bị chặn, 10 sai token, 0 quá hạn, 1 quá nhanh)");
   const facts = M.gateFacts({ health: { refused: { total: 12, blocked: 1, hello: 10, timeout: 0, rate: 1 }, blockedNow: 1, node: "v22.23.5" } });
   assert.deepEqual(facts.slice(0, 4), M.gateFacts({ ssh: { enabled: false } }).slice(0, 3).concat([["SSH-leg", "tắt"]]).slice(0, 3).concat([facts[3]]).slice(0, 4), "the facts that were there keep their places");
-  assert.deepEqual(facts.slice(6), [
+  assert.deepEqual(facts.slice(7), [
     ["Từ chối từ lúc khởi động", "12 (1 bị chặn, 10 sai token, 0 quá hạn, 1 quá nhanh)"],
     ["Đang chặn", "1 địa chỉ"],
     ["Node", "v22.23.5"],
   ]);
-  assert.deepEqual(M.gateFacts({}).slice(6), [["Từ chối từ lúc khởi động", "—"], ["Đang chặn", "0 địa chỉ"], ["Node", "?"]]);
+  assert.deepEqual(M.gateFacts({}).slice(7), [["Từ chối từ lúc khởi động", "—"], ["Đang chặn", "0 địa chỉ"], ["Node", "?"]]);
+  // gate-identity 02: the two fingerprints an owner compares, each where it belongs — the gate's own SSH
+  // host key among the gate's facts, each host's E2E key under its name. Only in the one shape.
+  const fp = "SHA256:" + "d".repeat(43);
+  assert.deepEqual(M.gateFacts({ ssh: { enabled: true, publicPort: 2299, hostKeyFp: fp } }).slice(3, 5), [["SSH-leg", "bật · cổng công khai 2299"], ["Khoá SSH host của gate", fp]]);
+  assert.equal(M.gateFacts({ ssh: { enabled: true } })[4][1], "—", "a gate that does not say");
+  assert.equal(M.gateFacts({ ssh: { enabled: true, hostKeyFp: "md5:12:34" } })[4][1], "—", "or says it in another shape");
+  assert.equal(M.hostKeyText(fp), `E2E key ${fp}`);
+  assert.equal(M.hostKeyText(undefined), null, "a host that said nothing gets no line at all");
+  assert.equal(M.hostKeyText("SHA256:short"), null);
+  assert.match(codeOnly(read("admin.js")), /M\.hostKeyText\(r\.host\?\.e2eFp\)/, "the rooms table shows each host's E2E key under its name");
   const src = codeOnly(read("admin.js"));
   assert.match(src, /button\("Gửi thử", "push-test", d\.id/, "the ring sits on the rows that hold a subscription");
   assert.match(src, /api\("\/v1\/admin\/push-test", \{ method: "POST", body: \{ device: id \} \}\)/, "and is a POST owner write through the one fetch site");

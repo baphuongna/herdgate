@@ -130,6 +130,21 @@
 
     <!-- G2-3: the phone's side. A device of the room that can act (and holds a sign-in key) is asked,
          one request at a time, to type the code the new device shows and let it in — or say no. -->
+    <!-- gate-identity 02: the first handshake with a machine. Its E2E fingerprint — the same line
+         `herdgate status` prints on the host, and the admin page shows — is put in front of the owner;
+         nothing is pinned until they say it matches. -->
+    <dialog id="e2e-confirm" aria-labelledby="e2e-confirm-title">
+      <h2 id="e2e-confirm-title">So sánh mã khoá của máy này</h2>
+      <p>Lần đầu mã hoá với máy này. So sánh mã khoá dưới đây với dòng <code>E2E host key</code> của <code>herdgate status</code> trên máy host, hoặc với trang quản trị gate.</p>
+      <p><code id="e2e-confirm-fp" class="code"></code></p>
+      <p class="muted small">Để sau: lần này vẫn mã hoá, nhưng chưa ghim — lần sau sẽ hỏi lại. Không khớp: chặn máy này, không ghim gì.</p>
+      <div class="row">
+        <button id="e2e-confirm-skip" type="button" class="link">Để sau</button>
+        <button id="e2e-confirm-mismatch" type="button" class="danger">Không khớp</button>
+        <button id="e2e-confirm-pin" type="button">Khớp — ghim mã khoá</button>
+      </div>
+    </dialog>
+
     <dialog id="offer" aria-labelledby="offer-title">
       <h2 id="offer-title">Pair a new device?</h2>
       <p><b id="offer-name"></b> asks to join <b id="offer-room"></b> with <b id="offer-scope"></b> access.</p>

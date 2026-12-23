@@ -139,6 +139,21 @@ export function countCards(o) {
   ];
 }
 
+/** A fingerprint in the one shape: `ssh-keygen -l`'s — SHA-256 of a public key, base64, no padding. */
+const FINGERPRINT = /^SHA256:[A-Za-z0-9+/]{43}$/;
+
+/** A fingerprint as it is; "—" for anything else (a gate that did not say, or said it another way). */
+export function fingerprintText(fp) {
+  return typeof fp === "string" && FINGERPRINT.test(fp) ? fp : "—";
+}
+
+/** The line under a host's name in the rooms table (gate-identity 02): its E2E key — the same line
+ *  `herdgate status` prints on that machine, and what its devices are asked to confirm. Null when the
+ *  host said nothing worth printing. */
+export function hostKeyText(fp) {
+  return typeof fp === "string" && FINGERPRINT.test(fp) ? `E2E key ${fp}` : null;
+}
+
 export function gateFacts(g) {
   const ssh = g?.ssh?.enabled ? `bật · cổng công khai ${g.ssh.publicPort ?? "?"}` : "tắt";
   return [
@@ -146,6 +161,8 @@ export function gateFacts(g) {
     ["Đã chạy", fmtDuration(g?.uptimeSec)],
     ["Bắt đầu lúc", fmtDateTime(g?.startedAt)],
     ["SSH-leg", ssh],
+    // What every ssh client is asked to pin; compare with `herdgate connect`'s note and `herdgate status` on a host.
+    ["Khoá SSH host của gate", g?.ssh?.enabled ? fingerprintText(g.ssh.hostKeyFp) : "—"],
     ["Push", g?.push ? "bật" : "tắt"],
     ["Web (PWA)", g?.web ? "bật" : "tắt"],
     ["Từ chối từ lúc khởi động", refusalText(g?.health)],

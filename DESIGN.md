@@ -102,9 +102,12 @@ single-owner deployment model provides multi-tenant isolation.
    plugin and the PWA run one identical module) over the payload channel; the device initiates after
    pairing, the host acks with `e2e.ready` (nothing encrypts before the ack — a frame racing the
    handshake's last step would desync the counters forever), and a decrypt failure drops the session for
-   renegotiation. Cipher operations are serialized per direction. Host identity is TOFU: the PWA uses
-   a full SHA-256 pin, upgrades a matching legacy pin and refuses changed keys or plaintext pane data
-   on a pinned room. See `plugin/server/e2e.mjs`. The host closes its own clear door too (gate-identity 01):
+   renegotiation. Cipher operations are serialized per direction. Host identity is TOFU, asked: on a
+   room's first handshake the PWA shows the host's `SHA256:` fingerprint — the line `herdgate status`
+   prints on the host — and pins nothing until the owner says it matches (gate-identity 02); it upgrades
+   a matching legacy pin, refuses changed keys or plaintext pane data on a pinned room, and refuses
+   outright a handshake whose key is not the one the host advertised to the Gate (`e2eFp` in the roster).
+   See `plugin/server/e2e.mjs`. The host closes its own clear door too (gate-identity 01):
    a device whose session is up gets `e2e-required` for anything in the clear but `ping`, and with
    `HERDGATE_REQUIRE_E2E=1` so does a device without one; the PWA sends nothing in the clear to a host that
    speaks E2E, and asks the owner once before it does to a host that says it has none.

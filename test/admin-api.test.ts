@@ -15,6 +15,7 @@
  */
 
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import test from "node:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -65,6 +66,12 @@ async function until(cond: () => boolean, what: string, ms = 5_000): Promise<voi
     if (Date.now() > end) throw new Error(`timeout waiting for ${what}`);
     await new Promise((r) => setTimeout(r, 20));
   }
+}
+
+/** The gate's SSH host key as `ssh-keygen -l` would print it, computed from the public line the gate stored. */
+function gateFingerprint(dir: string): string {
+  const { public: line } = JSON.parse(readFileSync(join(dir, "hostkey.json"), "utf8")) as { public: string };
+  return "SHA256:" + createHash("sha256").update(Buffer.from(line.split(" ")[1], "base64")).digest("base64").replace(/=+$/, "");
 }
 
 function tmp(): string {
@@ -133,7 +140,7 @@ test("admin: one overview lists rooms, devices, live legs and pending codes with
     const o = r.body;
     assert.equal(o.gate.version, JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version, "the gate names its package version");
     assert.ok(o.gate.uptimeSec >= 0 && typeof o.gate.startedAt === "string");
-    assert.deepEqual(o.gate.ssh, { enabled: true, publicPort: cloud.ssh!.port }, "the ssh leg's public port is the one clients dial");
+    assert.deepEqual(o.gate.ssh, { enabled: true, publicPort: cloud.ssh!.port, hostKeyFp: gateFingerprint(dir) }, "the ssh leg's public port is the one clients dial, and its host key is named");
     assert.equal(o.gate.push, false);
     assert.equal(o.gate.web, false, "no webRoot configured in this test");
     assert.deepEqual(o.counts, { rooms: 1, devices: 2, agentsOnline: 1, devicesLive: 2, pendingCodes: 1 });
@@ -149,6 +156,49 @@ test("admin: one overview lists rooms, devices, live legs and pending codes with
   } finally {
     for (const s of socks) s.ws.close();
     agent?.stop();
+    await cloud.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("admin: the two fingerprints an owner compares are in the overview, in every hello, and in the roster (gate-identity 02)", async () => {
+  const dir = tmp();
+  const cloud = await startCloud({ accounts: [{ id: "a1", name: "owner", token: ACCOUNT }], statePath: join(dir, "state.json"), ssh: { port: 0, keyPath: join(dir, "hostkey.json") }, log: () => {} });
+  const base = `http://127.0.0.1:${cloud.port}`;
+  const socks: DeviceSock[] = [];
+  const E2E_FP = "SHA256:" + "b".repeat(43);
+  try {
+    const gateFp = gateFingerprint(dir);
+    const machine = await pairMachine(base, "laptop-a");
+    const host = new DeviceSock(base.replace("http", "ws") + "/v1/agent/ws");
+    socks.push(host);
+    const hostHello = await host.hello({ roomToken: machine.roomToken, info: { name: "LAPTOP-A", version: "0.14.0-test", e2eFp: E2E_FP } }) as unknown as { sshHostKeyFp?: string };
+    assert.equal(hostHello.sshHostKeyFp, gateFp, "the gate tells a host its own SSH host key (herdgate status prints it)");
+
+    const device = new DeviceSock(base.replace("http", "ws") + "/v1/device/ws");
+    socks.push(device);
+    const deviceHello = await device.hello({ accountToken: ACCOUNT }) as unknown as { sshHostKeyFp?: string; agents: { roomId: string; e2eFp?: string }[] };
+    assert.equal(deviceHello.sshHostKeyFp, gateFp, "and a device (herdgate connect records it beside the Host block)");
+    assert.equal(deviceHello.agents.find((a) => a.roomId === machine.roomId)?.e2eFp, E2E_FP, "the roster carries the host's E2E fingerprint, as the host stated it");
+
+    const o = (await call(base, "/v1/admin/overview", { headers: OWNER })).body;
+    assert.deepEqual(o.gate.ssh, { enabled: true, publicPort: cloud.ssh!.port, hostKeyFp: gateFp });
+    assert.deepEqual(o.rooms[0].host, { name: "LAPTOP-A", version: "0.14.0-test", e2eFp: E2E_FP }, "the page can show each host's E2E key");
+    const roster = await call(base, `/v1/devices?room=${machine.roomId}`, { headers: OWNER });
+    assert.equal(roster.body.host.e2eFp, E2E_FP, "and so can the roster route");
+
+    // A fingerprint in any other shape is not kept: the whole info is dropped, the way a bad name is.
+    const other = await pairMachine(base, "laptop-b");
+    const bad = new DeviceSock(base.replace("http", "ws") + "/v1/agent/ws");
+    socks.push(bad);
+    await bad.hello({ roomToken: other.roomToken, info: { name: "LAPTOP-B", version: "0.14.0-test", e2eFp: "md5:12:34:56" } });
+    for (let i = 0; i < 100 && (await call(base, "/v1/admin/overview", { headers: OWNER })).body.rooms.length < 2; i++) await new Promise((r) => setTimeout(r, 30));
+    const later = (await call(base, "/v1/admin/overview", { headers: OWNER })).body;
+    const roomB = later.rooms.find((r: { id: string }) => r.id === other.roomId);
+    assert.equal(roomB.connected, true, "the publisher itself is welcome");
+    assert.equal(roomB.host, null, "but nothing it said about itself is kept");
+  } finally {
+    for (const s of socks) s.ws.close();
     await cloud.close();
     rmSync(dir, { recursive: true, force: true });
   }
