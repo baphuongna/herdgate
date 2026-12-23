@@ -66,10 +66,10 @@ và để quyết định [ticket 11](../2026-12-22-gate-deep-analysis/tickets/1
 
 | # | Tiêu đề | Finding | Mức | Status | Wave | Blocked by |
 |---|---|---|---|---|---|---|
-| [01](tickets/01-a-host-refuses-plaintext-once-a-device-has-a-noise-session.md) | Host từ chối plaintext khi device đã có session Noise | HIGH-1, B4 | Cao | ready-for-agent | 1 | — |
-| [02](tickets/02-fingerprints-where-a-human-can-compare-them.md) | Fingerprint ở chỗ người so được | LOW-5, LOW-6, B2 (nền) | Trung bình | ready-for-agent | 1 | — |
-| [03](tickets/03-pending-pairing-codes-are-capped-per-address-too.md) | Code pairing chờ cũng trần theo địa chỉ | MEDIUM-3, B4 | Thấp | ready-for-agent | 1 | — |
-| [04](tickets/04-the-device-noise-key-stops-being-exportable.md) | Khoá Noise của device không còn extractable | LOW-7 | Thấp | ready-for-agent | 2 | — |
+| [01](tickets/01-a-host-refuses-plaintext-once-a-device-has-a-noise-session.md) | Host từ chối plaintext khi device đã có session Noise | HIGH-1, B4 | Cao | claimed | 1 | — |
+| [02](tickets/02-fingerprints-where-a-human-can-compare-them.md) | Fingerprint ở chỗ người so được | LOW-5, LOW-6, B2 (nền) | Trung bình | claimed | 1 | — |
+| [03](tickets/03-pending-pairing-codes-are-capped-per-address-too.md) | Code pairing chờ cũng trần theo địa chỉ | MEDIUM-3, B4 | Thấp | claimed | 1 | — |
+| [04](tickets/04-the-device-noise-key-stops-being-exportable.md) | Khoá Noise của device không còn extractable | LOW-7 | Thấp | claimed | 2 | — |
 | [05](tickets/05-retire-the-legacy-bridge-and-the-tcp-edge.md) | Bridge cũ và TCP edge về hưu | MEDIUM-4, G5 | Trung bình | wontfix | 2 | — |
 | [06](tickets/06-sshd-runs-on-the-host-and-the-gate-relays.md) | sshd chạy trên host, Gate chỉ relay; danh tính có chữ ký | HIGH-2, MEDIUM-5, B2, B3 | Cao | ready-for-human | 3 | 01, 02 |
 
