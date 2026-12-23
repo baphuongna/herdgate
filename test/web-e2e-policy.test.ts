@@ -21,6 +21,11 @@
  * one the host advertised to the gate (`e2eFp` in the roster): a relay between the gate and this tab
  * cannot present its own key without the tab saying so.
  *
+ * gate-identity #04: the tab's own Noise identity stops being exportable. It used to sit in localStorage as
+ * a JWK, `d` included; now the private half is a non-extractable CryptoKey in IndexedDB (the way the sign-in
+ * key already lives), only the public point is in localStorage, and the old record is removed. No IndexedDB
+ * means no Noise key — and so no handshake, never a return to the exportable form.
+ *
  * Run against the real app.js in a bare VM, real WebCrypto, a real loopback gate. The "relay" is the
  * room's agent socket doing what a relay does: swallowing the handshake, pushing a view of its own.
  *
@@ -36,6 +41,10 @@ import { hgFuzzy } from "../src/web/fuzzy.js";
 import WebSocket from "ws";
 import { DeviceChannel, HostChannel, fingerprint, generateKeyPair } from "../plugin/server/e2e.mjs";
 import { DeviceSock, type Recv } from "./util2.ts";
+import { fakeIndexedDB } from "./util-idb.ts";
+
+// `src/web/devicekey.js` is a plain browser module (no allowJs here): load it by a non-literal specifier.
+const { openStore } = (await import(new URL("../src/web/devicekey.js", import.meta.url).href)) as { openStore: (indexedDB: unknown, name?: string) => Promise<unknown> };
 
 const accountToken = "web-e2e-policy-owner";
 const APP = readFileSync(new URL("../src/web/app.js", import.meta.url), "utf8").replace(/^import .*$/gm, "");
@@ -116,7 +125,8 @@ interface World {
   toHost: Payload[];
   /** Every payload the tab put on the wire, in order. */
   sent: Payload[];
-  launch: (o?: { storage?: Map<string, string>; confirm?: (message: string) => boolean }) => Tab;
+  /** `idb: null` is a browser without IndexedDB; otherwise a fresh stand-in per tab unless one is given. */
+  launch: (o?: { storage?: Map<string, string>; confirm?: (message: string) => boolean; idb?: unknown }) => Tab;
   /** Every op the tab put on the wire outside a handshake message. */
   plaintext: () => Payload[];
   close: () => Promise<void>;
@@ -161,7 +171,7 @@ async function world(capabilities?: string[], e2eFp?: string): Promise<World> {
     void drained.catch(() => {});
     closeAll.push(() => { draining = false; });
 
-    const launch = (o: { storage?: Map<string, string>; confirm?: (message: string) => boolean } = {}) => {
+    const launch = (o: { storage?: Map<string, string>; confirm?: (message: string) => boolean; idb?: unknown } = {}) => {
       const storage = o.storage ?? new Map([["herdgate.token", accountToken], ["herdgate.device", grant.device.id], ["herdgate.deviceSecret", grant.deviceSecret]]);
       // A second tab of the same device supersedes the first at the gate (the older socket is closed 1001),
       // so each tab owns its timers: `stop()` ends it for good, it never redials.
@@ -179,7 +189,9 @@ async function world(capabilities?: string[], e2eFp?: string): Promise<World> {
         navigator: { userAgent: "test" }, location: { origin: base },
         localStorage: { getItem: (k: string) => storage.get(k) ?? null, setItem: (k: string, v: string) => storage.set(k, v), removeItem: (k: string) => storage.delete(k) },
         WebSocket: class extends WebSocket { constructor(url: string) { super(url); tabSockets.push(this); } },
-        generateKeyPair, DeviceChannel, needsRekey: () => false,
+        indexedDB: o.idb === undefined ? fakeIndexedDB() : o.idb,
+        // app.js's imports, by hand (its import lines are stripped above): the Noise identity now lives in IndexedDB (gate-identity 04).
+        generateKeyPair, DeviceChannel, needsRekey: () => false, openStore,
         fetch, btoa, atob, console, setTimeout: timers.setTimeout, clearTimeout: timers.clearTimeout,
         ...(o.confirm ? { confirm: (message: string) => { asks.push(message); return o.confirm!(message); } } : {}),
       });
@@ -423,6 +435,57 @@ test("gate-identity 02: a key the host never advertised is refused without askin
     await delay(150);
     assert.equal(tab.$("view").find((n) => n.textContent === "relay-view"), undefined, "no view is rendered");
     assert.deepEqual(w.plaintext(), [], "and no plaintext op leaves the tab");
+  } finally {
+    await w.close();
+  }
+});
+
+/** What a browser upgraded from an older build still holds: the whole JWK of the old Noise identity. */
+const OLD_EXPORTABLE_KEY = JSON.stringify({ jwk: { kty: "EC", crv: "P-256", x: "AAAA", y: "AAAA", d: "TOP-SECRET-PRIVATE-HALF" }, pub: "AAAA" });
+const tabStorage = (w: World, extra: [string, string][] = []) =>
+  new Map<string, string>([["herdgate.token", accountToken], ["herdgate.device", w.device.id], ["herdgate.deviceSecret", w.device.secret], ...extra]);
+
+test("gate-identity 04: the Noise identity is a non-extractable key in IndexedDB — nothing in storage holds the private half, a reload handshakes with the same key", async () => {
+  const w = await world(speaksE2e);
+  const idb = fakeIndexedDB();
+  const storage = tabStorage(w, [["herdgate.e2ekey", OLD_EXPORTABLE_KEY]]);
+  try {
+    const tab = w.launch({ storage, idb });
+    const first = await shakeHands(w);
+    await sendSealed(w, first.host, "sealed-view");
+    await until(() => Boolean(tab.$("view").find((n) => n.textContent === "sealed-view")), "the sealed view is displayed");
+
+    assert.equal(storage.has("herdgate.e2ekey"), false, "the old exportable record is gone");
+    assert.ok(![...storage.values()].some((v) => v.includes("TOP-SECRET") || /"d"\s*:/.test(v)), "and no storage entry holds a private half");
+    const record = idb.record("self") as { priv: { type: string; extractable: boolean; usages: string[] }; pub: string; at: string };
+    assert.equal(record.priv.type, "private", "the identity lives in IndexedDB as a key object");
+    assert.equal(record.priv.extractable, false, "that cannot be exported");
+    assert.deepEqual([...record.priv.usages], ["deriveBits"]);
+    await assert.rejects(crypto.subtle.exportKey("jwk", record.priv as unknown as Parameters<typeof crypto.subtle.exportKey>[1]), "not by this page either");
+    assert.equal(storage.get("herdgate.e2epub"), record.pub, "the public point alone stays in localStorage");
+    assert.match(record.pub, /^[A-Za-z0-9+/]{87}={0,2}$/, "a P-256 point, base64");
+
+    // Reload: the same key comes back from the store — the host sees the same device fingerprint.
+    const reloaded = w.launch({ storage, idb });
+    await openRoom(w, reloaded);
+    const second = await shakeHands(w);
+    assert.equal(second.host.deviceFingerprint, first.host.deviceFingerprint, "the identity survived the reload");
+    assert.equal((idb.record("self") as { at: string }).at, record.at, "and no second key was minted");
+  } finally {
+    await w.close();
+  }
+});
+
+test("gate-identity 04: a browser without IndexedDB has no Noise identity — no handshake, no plaintext to a host that speaks E2E, and the old record goes anyway", async () => {
+  const w = await world(speaksE2e);
+  const storage = tabStorage(w, [["herdgate.e2ekey", OLD_EXPORTABLE_KEY]]);
+  try {
+    const tab = w.launch({ storage, idb: null });
+    await until(() => /E2E chưa thiết lập/.test(tab.$("e2e-note").textContent), "the banner says why nothing is sent");
+    await delay(200);
+    assert.equal(w.toHost.filter((p) => p.op === "e2e.init").length, 0, "no handshake was started");
+    assert.deepEqual(w.plaintext(), [], "and the old exportable key is not used to open the clear door");
+    assert.equal(storage.has("herdgate.e2ekey"), false, "the old record is removed even here");
   } finally {
     await w.close();
   }

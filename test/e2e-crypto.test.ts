@@ -269,3 +269,25 @@ test("e2e: a paired device handshakes through the gate and the view arrives encr
   live.stop();
   await cloud.close();
 });
+
+// gate-identity 04: a device's Noise identity is kept as a non-extractable CryptoKey (IndexedDB, the G2
+// way), so the channel must work from the key object alone — no JWK, nothing to export.
+test("e2e: a device identity that cannot be exported handshakes all the same (gate-identity 04)", async () => {
+  const identity = await generateKeyPair(false);
+  assert.equal(identity.priv.extractable, false, "the private half is a key object, not bytes");
+  assert.ok(!("jwk" in identity), "and no JWK comes with it");
+  await assert.rejects(crypto.subtle.exportKey("jwk", identity.priv), "nothing can export it");
+  assert.deepEqual([...identity.priv.usages], ["deriveBits"]);
+  const dev = new DeviceChannel({ priv: identity.priv, pub: identity.pub });
+  const host = new HostChannel(await generateKeyPair());
+  const init = await dev.begin();
+  const finish = await dev.acceptReply(await host.acceptInit(init));
+  await host.acceptFinish(finish);
+  assert.ok(dev.ready() && host.ready());
+  assert.equal(host.deviceFingerprint, await fingerprint(identity.pub), "the host sees the public point of that very key");
+  assert.deepEqual(await host.recv(await dev.send({ op: "view" })), { op: "view" });
+  assert.deepEqual(await dev.recv(await host.send({ op: "view" })), { op: "view" });
+  // The default is unchanged: an extractable pair still carries its JWK (the publisher's identity, a handshake's ephemeral).
+  const plain = await generateKeyPair();
+  assert.equal(typeof plain.jwk.d, "string");
+});

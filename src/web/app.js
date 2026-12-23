@@ -42,20 +42,33 @@ import { hgFuzzy } from "/fuzzy.js";
 import { newSignInKey, openStore, prove } from "/devicekey.js";
 
 // E2E payloads: this device's Noise_XX identity (kept locally, never sent to the cloud
-// in the clear) and the host fingerprints it has pinned (TOFU per room).
+// in the clear) and the host fingerprints it has pinned (TOFU per room, asked — gate-identity 02).
+// The identity's private half is a non-extractable CryptoKey in IndexedDB, the way the sign-in key
+// lives (devicekey.js; gate-identity 04). Until 0.23.x the whole JWK — `d` included — sat in
+// localStorage under E2E_KEY; that record is now only ever removed. The public point stays in
+// localStorage (E2E_PUB_KEY): it is public, and it is what a status line may show.
 const E2E_KEY = "herdgate.e2ekey";
+const E2E_PUB_KEY = "herdgate.e2epub";
+/** The IndexedDB database of the Noise identity; one record, `scope: "self"`, through devicekey.js's store. */
+const E2E_KEY_STORE = "herdgate.e2ekey";
 const e2eFpKey = (roomId) => `herdgate.e2efp.${roomId}`;
 
 async function e2eSelfKey() {
+  // An older build's exportable record goes first, whatever happens below.
+  localStorage.removeItem(E2E_KEY);
+  const store = await openStore(globalThis.indexedDB, E2E_KEY_STORE);
   try {
-    const v = JSON.parse(localStorage.getItem(E2E_KEY) ?? "null");
-    if (v?.jwk?.kty === "EC" && typeof v.pub === "string") return { jwk: v.jwk, pub: e2eB64d(v.pub) };
-  } catch {
-    /* mint below */
+    const found = await store.get("self");
+    if (found?.priv?.type === "private" && typeof found.pub === "string") return { priv: found.priv, pub: e2eB64d(found.pub) };
+    // No key yet: a fresh one. Nothing is lost — a host does not pin its devices' keys (plugin/server/e2e.mjs
+    // only fingerprints the host's), so a new identity handshakes as well as the old one would have.
+    const self = await generateKeyPair(false);
+    await store.put({ scope: "self", priv: self.priv, pub: e2eB64e(self.pub), at: new Date().toISOString() });
+    localStorage.setItem(E2E_PUB_KEY, e2eB64e(self.pub));
+    return self;
+  } finally {
+    store.close();
   }
-  const self = await generateKeyPair();
-  localStorage.setItem(E2E_KEY, JSON.stringify({ jwk: self.jwk, pub: e2eB64e(self.pub) }));
-  return self;
 }
 function e2eB64e(u8) {
   let s = "";
@@ -2793,10 +2806,14 @@ async function saveSignInKeys() {
   await state.keyStore.put(state.keys);
 }
 
-/** Every key of every gate in this browser's store, gone ("Forget token" asked). */
+/** Every key of every gate in this browser's store, gone ("Forget token" asked) — and with them this
+ *  device's Noise identity: a fresh one is minted on the next handshake. */
 async function clearSignInKeys() {
   state.keyStore ??= await openStore(globalThis.indexedDB);
   await state.keyStore.clear();
+  const noise = await openStore(globalThis.indexedDB, E2E_KEY_STORE);
+  try { await noise.clear(); } finally { noise.close(); }
+  localStorage.removeItem(E2E_PUB_KEY);
   state.keys = null;
   state.keyError = null;
   state.keyRefusal = null;

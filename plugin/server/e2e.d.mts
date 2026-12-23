@@ -13,7 +13,9 @@ export declare function utf8e(s: string): Uint8Array;
 export declare function utf8d(u8: Uint8Array): string;
 export declare function concat(...parts: Uint8Array[]): Uint8Array;
 export declare function fingerprint(pub: Uint8Array): Promise<string>;
-export declare function generateKeyPair(): Promise<{ jwk: JsonWebKey; pub: Uint8Array }>;
+/** A P-256 pair. Non-extractable when asked: the private half is then the key object alone — no JWK, no bytes anywhere. */
+export declare function generateKeyPair(extractable: false): Promise<{ priv: import("node:crypto").webcrypto.CryptoKey; pub: Uint8Array }>;
+export declare function generateKeyPair(extractable?: true): Promise<{ jwk: JsonWebKey; pub: Uint8Array }>;
 /** A session rekeys after this many messages, or this long since its handshake. */
 export declare const REKEY_AFTER_MESSAGES: number;
 export declare const REKEY_AFTER_MS: number;
@@ -28,7 +30,8 @@ export interface NoiseWire {
 }
 
 export declare class DeviceChannel {
-  constructor(self: { jwk: JsonWebKey; pub: Uint8Array });
+  /** `self` is `{ jwk, pub }` or — a device's non-extractable identity — `{ priv, pub }`. */
+  constructor(self: { jwk?: JsonWebKey; priv?: import("node:crypto").webcrypto.CryptoKey; pub: Uint8Array });
   begin(): Promise<{ e: string }>;
   acceptReply(msg: { e: string; c: string }, expectedHost?: string | null): Promise<{ c: string }>;
   ready(): boolean;

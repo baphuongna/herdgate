@@ -91,16 +91,22 @@ async function hkdf2(chainingKey, ikm) {
 }
 
 /** ECDH over P-256; returns the 32-byte shared secret (the X coordinate). */
-async function dh(privJwk, peerPubRaw) {
-  const priv = await subtle.importKey("jwk", privJwk, { name: "ECDH", namedCurve: "P-256" }, false, ["deriveBits"]);
+/** ECDH with a P-256 private key: given as a JWK (a handshake's ephemeral, the publisher's identity file)
+ *  or as the key object itself (a device's identity, kept non-extractable in IndexedDB — gate-identity 04). */
+async function dh(privKey, peerPubRaw) {
+  const priv = privKey?.type === "private" ? privKey : await subtle.importKey("jwk", privKey, { name: "ECDH", namedCurve: "P-256" }, false, ["deriveBits"]);
   const pub = await subtle.importKey("raw", peerPubRaw, { name: "ECDH", namedCurve: "P-256" }, false, []);
   return new Uint8Array(await subtle.deriveBits({ name: "ECDH", public: pub }, priv, 256));
 }
 
-export async function generateKeyPair() {
-  const pair = await subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"]);
-  const jwk = await subtle.exportKey("jwk", pair.privateKey);
+/** A P-256 pair. Extractable by default — `{ jwk, pub }`, the JWK travelling with it (the publisher's
+ *  identity file, a handshake's ephemeral). Asked non-extractable it is `{ priv, pub }`: the private half is
+ *  the key object alone, `deriveBits` only, nothing anywhere holds its bytes. */
+export async function generateKeyPair(extractable = true) {
+  const pair = await subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, extractable, ["deriveBits"]);
   const pub = new Uint8Array(await subtle.exportKey("raw", pair.publicKey));
+  if (!extractable) return { priv: pair.privateKey, pub };
+  const jwk = await subtle.exportKey("jwk", pair.privateKey);
   return { jwk, pub };
 }
 
@@ -230,7 +236,7 @@ export class DeviceChannel {
     this.hostFingerprint = fp;
     await this.#hs.mixKey(await dh(this.#e.jwk, sHost)); // es (e_dev × s_host)
     const c = await this.#hs.writeTokenStatic(this.#self.pub); // s_dev
-    await this.#hs.mixKey(await dh(this.#self.jwk, eHost)); // se (e_host × s_dev)
+    await this.#hs.mixKey(await dh(this.#self.jwk ?? this.#self.priv, eHost)); // se (e_host × s_dev)
     const [c1, c2] = await this.#hs.split();
     this.sendCs = c1; // device → host
     this.recvCs = c2; // host → device

@@ -7,7 +7,11 @@ import { setTimeout as delay } from "node:timers/promises";
 import { startCloud } from "../src/cloud/gateway.ts";
 import { hgFuzzy } from "../src/web/fuzzy.js";
 import { DeviceSock } from "./util2.ts";
+import { fakeIndexedDB } from "./util-idb.ts";
 import { DeviceChannel, HostChannel, fingerprint, generateKeyPair } from "../plugin/server/e2e.mjs";
+
+// `src/web/devicekey.js` is a plain browser module (no allowJs here): load it by a non-literal specifier.
+const { openStore } = (await import(new URL("../src/web/devicekey.js", import.meta.url).href)) as { openStore: (indexedDB: unknown, name?: string) => Promise<unknown> };
 
 // Run the actual browser module with a minimal DOM and real loopback WebSockets.
 class Element {
@@ -286,11 +290,12 @@ test("web: separate room pairings survive reload, and pinned rooms reject plaint
     old.close();
     const storage = new Map([["herdgate.token", accountToken], ["herdgate.device", grant.device.id], ["herdgate.deviceSecret", grant.deviceSecret]]);
     const source = readFileSync(new URL("../src/web/app.js", import.meta.url), "utf8").replace(/^import .*$/gm, "");
+    const idb = fakeIndexedDB(); // the Noise identity's home since gate-identity 04 (app.js's imports are stripped: openStore goes in by hand)
     const browser = (realCrypto = false) => {
       const doc = new Element();
       const $ = (id: string) => doc.querySelector(id);
       runInNewContext(source, {
-        hgFuzzy,
+        hgFuzzy, openStore, indexedDB: idb,
         document: Object.assign(doc, { getElementById: $, createElement: () => new Element() }), Element,
         navigator: { userAgent: "test" }, location: { origin: base },
         localStorage: { getItem: (k: string) => storage.get(k) ?? null, setItem: (k: string, v: string) => storage.set(k, v), removeItem: (k: string) => storage.delete(k) },

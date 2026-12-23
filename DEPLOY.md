@@ -62,6 +62,14 @@ state dir at every hello the Gate answers; `herdgate status` only prints it. The
 host's line in every roster (`e2eFp`), and a PWA refuses — without asking — a handshake whose key is
 not the one the host advertised there.
 
+A device's own Noise identity is a non-extractable `CryptoKey` in IndexedDB (database
+`herdgate.e2ekey`, one record), the way the sign-in key already lives; only its public point is in
+localStorage (`herdgate.e2epub`). A browser upgraded from an older version has its old
+`herdgate.e2ekey` record — the whole JWK — deleted at the next handshake, and a fresh identity is
+minted: no host pins its devices' keys, so nothing is lost. A browser without IndexedDB gets no E2E
+(the banner, never the exportable form). **Forget token** drops the identity too; the next
+handshake mints a new one.
+
 ### Client addresses behind a proxy (v0.9.34)
 
 Abuse limits (failed-hello strikes, pairing-code minting, SSH-over-WSS caps) key on
