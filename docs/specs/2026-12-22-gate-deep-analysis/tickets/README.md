@@ -22,7 +22,11 @@ Sinh từ [`../README.md`](../README.md) sau vòng đo thứ hai (E1–E5). Số
 runbook đã làm), 11 (đã quyết **retire**, chờ một câu xác nhận — chuyển sang
 `../../2026-12-22-gate-identity/tickets/05-…`). **19:04 22/12 gate máy nhà chạy 0.23.3** (bản patch = `v0.23.2` + 10
 commit của spec này, cắt từ tag vì `main` đã ở 0.24.0 chưa phát hành — `docs/runbooks/gate-migration.md` §5);
-ba dòng journal cho 03(b), 07, 10 đã kiểm, các ô đã tick. Spec kế tiếp: [`2026-12-22-gate-identity`](../../2026-12-22-gate-identity/README.md); bản review
+ba dòng journal cho 03(b), 07, 10 đã kiểm, các ô đã tick. **08:01 23/12 gate chạy 0.23.4** (cắt thẳng từ `main`
+sau khi 0.23.3 được duyệt; phần gate trùng byte 0.23.3 — `herdgate-cloud-0.23.4/runtime/` chỉ khác
+`herdgate-host.zip` ở `plugin/agents/`). Đo lại trên bản đang chạy 23/12 sáng: giấu `pin.conf` → ExecStart vẫn 0.23.4
+(3/3); 0.23.3 tắt bằng `code=1001 reason="going away"` sau 12,9 giờ; không có `HERDGATE_SSH_HOST` trong tiến trình;
+`trusted proxy header: CF-Connecting-IP (env)`; host key không đổi; 0 dòng lỗi. Spec kế tiếp: [`2026-12-22-gate-identity`](../../2026-12-22-gate-identity/README.md); bản review
 19/12: [`2026-12-22-gate-security-review`](../../2026-12-22-gate-security-review/README.md).
 
 ## Quy ước

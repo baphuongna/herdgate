@@ -223,9 +223,9 @@ feature is disabled` là precheck mới của 2026.12.x cho một tính năng kh
 
 ## 5. Phát hành patch từ tag (tiền lệ 0.23.3, 2026-12-22)
 
-Dùng khi `main` đã đi tiếp (0.23.4, chưa phát hành) mà gate cần sửa gấp: cắt nhánh từ tag **đang ghim**, cherry-pick
-các commit sửa gate, **không merge ngược** vào `main` (`main` đã có sẵn các commit đó). Chủ dự án ra lệnh:
-"bump lên 0.23.3 thôi, publish rồi deploy lại".
+Dùng khi `main` đã đi tiếp (có commit chưa tag, chưa publish) mà gate cần sửa gấp: cắt nhánh từ tag **đang ghim**,
+cherry-pick các commit sửa gate, **không merge ngược** vào `main` (`main` đã có sẵn các commit đó). Tiền lệ 22/12:
+`main` ở 0.24.0 chưa tag/publish, tag đang ghim 0.23.2; chủ dự án ra lệnh: "bump lên 0.23.3 thôi, publish rồi deploy lại".
 
 1. Nhánh: `git worktree add ~/.cache/hg-rel-0.23.3 -b rel/0.23.3 v0.23.2` rồi `git cherry-pick` từng commit (10 commit,
    sạch; nhánh sau bump = commit release `861ccd1f`).
