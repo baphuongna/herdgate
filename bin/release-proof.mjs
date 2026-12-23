@@ -4,7 +4,7 @@
 // variables, credentials, raw logs or paths. The store adds validation as a second line of defense.
 //   • `pending` and `skipped` are first-class: a source that is not there yet says so with a reason;
 //   • nothing here publishes, deploys, restarts or changes a pin. Steps only read.
-import { closeSync, constants, fstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, constants, existsSync, fstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
 import { homedir, tmpdir, userInfo } from "node:os";
 import { basename, join, resolve } from "node:path";
@@ -624,6 +624,15 @@ function prepareTree(c, tree) {
   }
   const status = c.cmd("git", ["-C", tree, "status", "--porcelain"], c.scratch, 60_000);
   if (!ok(status) || output(status) !== "") return "Cây clone không sạch; không chạy suite.";
+  // The Database Explorer engine (herdr-db) is built, never tracked: `windows-cli`'s staged-release test reads
+  // `dist/database-explorer/<platform>-<arch>/herdr-db` from the tree, so a clean clone without it is red for a
+  // reason that is not the release's. Built for this machine only (no --release: six platforms are the release
+  // builder's job), before the installs — it needs Go, not node_modules — and only where the tree knows the
+  // build (older commits; the fixture repos of release-proof.test do not).
+  if (existsSync(join(tree, "scripts", "build-database-explorer.mjs")) &&
+      !ok(c.cmd("node", ["scripts/build-database-explorer.mjs"], tree, 900_000))) {
+    return "Không build được Database Explorer engine (herdr-db) trong clone chia sẻ; cần Go 1.24+ trên PATH.";
+  }
   for (const dir of [tree, join(tree, VIEW)]) {
     if (!ok(c.cmd("npm", ["ci", "--ignore-scripts", "--no-audit", "--no-fund"], dir, 900_000))) {
       return "Không cài được phụ thuộc (npm ci) trong clone chia sẻ.";

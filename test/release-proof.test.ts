@@ -263,7 +263,7 @@ test("suite proof cannot accept TAP with a failure even at exit zero; rerun appe
  *  porcelain, no worktree registered in the source), so a runner that answers "ok" to everything
  *  would prove nothing. Only the suite run itself is faked; the two `npm ci` calls are real and
  *  fail on this fixture, so `wrap` can inspect the tree before they do. */
-function repoTrees(t: TestContext, wrap: (cmd: string, args: string[], options: { cwd: string }) => void = () => {}) {
+function repoTrees(t: TestContext, wrap: (cmd: string, args: string[], options: { cwd: string }) => void = () => {}, buildExit = 0) {
   const root = mkdtempSync(join(tmpdir(), "release-proof-clone-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const env = { PATH: process.env.PATH, HOME: root, XDG_STATE_HOME: join(root, "state"), LANG: "C.UTF-8" };
@@ -292,6 +292,7 @@ function repoTrees(t: TestContext, wrap: (cmd: string, args: string[], options: 
     assert.ok(options.timeout > 0); calls.push([cmd, ...args]); wrap(cmd, args, options);
     // Everything the preparation step does is real — clone, checkout, rev-parse, status, npm ci, git.
     if (cmd === "git" || cmd === "npm") return git(cmd, args, options);
+    if (cmd === "node" && args[0] === "scripts/build-database-explorer.mjs") return { status: buildExit, stdout: "" };
     if (cmd === "node" && args.includes("--test")) return { status: 0, stdout: "# tests 1\n# pass 1\n# fail 0\n# skipped 0" };
     if (cmd === "node" && args[0] === "scripts/verify.mjs") return { status: 1, stderr: "verify not run" };
     assert.fail(`unexpected ${cmd}`);
@@ -379,6 +380,48 @@ test("a dirty clone tree is refused before the suite runs", async t => {
   assert.equal(proof.status, "fail");
   assert.match(proof.note ?? "", /sạch/);
   assert.ok(!f.calls.some(c => c.includes("--test")), "a dirty tree never reaches the suite");
+});
+
+test("a tree that ships the Database Explorer engine builds it in the clone before the suites; a failed build is the proof's reason", async t => {
+  // `windows-cli`'s staged-release test reads dist/database-explorer/<platform>-<arch>/herdr-db from the tree, and
+  // the engine is built, never tracked (0.23.5, 2026-12-23): without this step every clean clone was red there.
+  // The build runs at the clone's root, for this machine only — never with --release, the six platforms are the
+  // release builder's — before the installs, and only where the tree knows the build (older commits; the fixture
+  // repos of the other tests here).
+  let builds: { cwd: string; args: string[] }[] = [];
+  const f = repoTrees(t, (cmd, args, options) => {
+    if (cmd === "node" && args[0] === "scripts/build-database-explorer.mjs") builds.push({ cwd: options.cwd, args });
+  });
+  const older = (await f.p("package", f.record, { suites: true, tgz: undefined })).proofs[1];
+  assert.equal(builds.length, 0, "no build script in the tree, no build");
+  assert.equal(older.status, "fail", "the fixture's suites still fail on their own npm ci");
+  // The same repo, one commit later, carrying the build: a second commit so the proven commit is the one with it.
+  const repo = f.repo;
+  const git = makeRunner({ PATH: process.env.PATH, HOME: repo, XDG_STATE_HOME: join(repo, "state"), LANG: "C.UTF-8" });
+  const run = (...args: string[]) => { const r = git("git", args, { cwd: repo, timeout: 10_000 }); assert.equal(r.status, 0, r.stderr); return r.stdout.trim(); };
+  run("checkout", "-q", f.record.repo.commit);
+  mkdirSync(join(repo, "scripts"));
+  writeFileSync(join(repo, "scripts", "build-database-explorer.mjs"), "// built by the runner\n");
+  run("add", "-A");
+  run("-c", "user.name=Fixture", "-c", "user.email=fixture@example.net", "commit", "-qm", "engine");
+  const built = newRecord({ commit: run("rev-parse", "HEAD"), tag: "v-engine", version, package: pkg, at });
+  const g = repoTrees(t, (cmd, args, options) => {
+    if (cmd === "node" && args[0] === "scripts/build-database-explorer.mjs") builds.push({ cwd: options.cwd, args });
+  });
+  const second = await g.p("package", built, { suites: true, tgz: undefined, repo });
+  const treeOfG = g.calls.find(c => c[0] === "git" && c[1] === "clone")?.at(-1) as string;
+  assert.deepEqual(builds.map(b => [b.cwd, ...b.args]), [[treeOfG, "scripts/build-database-explorer.mjs"]], "the engine is built once, in the shared clone's root, for this machine");
+  const firstInstall = second.proofs[1].facts ? g.calls.findIndex(c => c[0] === "npm" && c[1] === "ci") : -1;
+  const theBuild = g.calls.findIndex(c => c[0] === "node" && c[1] === "scripts/build-database-explorer.mjs");
+  assert.ok(theBuild >= 0 && theBuild < firstInstall, "the build comes before the installs: it needs Go, not node_modules");
+  assert.equal(second.proofs[1].status, "fail", "the fixture's own gap (no lock) still stops its suites");
+  assert.doesNotMatch(second.proofs[1].note ?? "", /herdr-db/, "the build is not what stopped them");
+  // A build that fails is named: the release is not proven on a tree that could not build what it ships.
+  const h = repoTrees(t, () => {}, 1);
+  const failed = (await h.p("package", built, { suites: true, tgz: undefined, repo })).proofs[1];
+  assert.equal(failed.status, "fail");
+  assert.match(failed.note ?? "", /herdr-db/);
+  assert.ok(!h.calls.some(c => c[0] === "npm" && c[1] === "ci"), "a failed build stops before the installs");
 });
 
 test("deployment requires owner and matching realpath; store only digests or basenames", async t => {
