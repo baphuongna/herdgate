@@ -3,6 +3,33 @@
   "license": "Apache-2.0 (herdapp/LICENSE, herdapp/NOTICE)",
   "builtFor": "0.1.21",
   "layout": "herdgate-mods",
+  "layoutFallback": {
+    "$comment": "While a package is not installed, the layout shows what Herdr's own `main` layout shows at the same node and path: read from the home's layouts/main.json, or from here before Herdr has written it (main 0.1.21). A block with nothing here stays hidden until its package is installed.",
+    "sidebar-top": {
+      "content": {"mod": "sheet-side", "props": {"part": "top"}}
+    },
+    "sidebar-footer": {
+      "content": {"mod": "sheet-side", "props": {"part": "foot"}}
+    },
+    "spaces": {
+      "content": {"mod": "sheet-side", "props": {"part": "spaces"}}
+    },
+    "agents": {
+      "content": {"mod": "sheet-side", "props": {"part": "agents"}}
+    },
+    "tabs": {
+      "content": {"mod": "sheet-tabs"}
+    },
+    "main": {
+      "content.pane.header.content": {"mod": "sheet-pane"}
+    },
+    "files": {
+      "content": {"mod": "files", "props": {"bare": true}}
+    },
+    "changes": {
+      "content": {"mod": "changes", "props": {"bare": true}}
+    }
+  },
   "packages": [
     {
       "name": "git-panel",

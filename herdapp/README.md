@@ -11,24 +11,34 @@ From the herdgate CLI — three actions, `install`, `update` and `remove`:
 ```sh
 herdgate mods                     # live list: ↑ ↓ move, space marks install/update/remove, ↵ applies, q quits
 herdgate mods list                # status table: installed or not, new version, version of every mod (--json too)
-herdgate mods install             # install every package and show the herdgate-mods layout in Herdr
-herdgate mods update              # replace installed packages whose copy or version is behind the bundle
-herdgate mods remove              # remove every installed package and the layout
+herdgate mods install git-panel   # that package only; every package and the herdgate-mods layout with no name
+herdgate mods update git-panel    # that package; every installed package behind the bundle with no name
+herdgate mods remove git-panel    # that package, every other panel stays; every package and the layout with no name
 ```
+
+A named command touches that package and nothing else: one package can be installed on its own
+into a home that has none, and one can be removed while every other panel stays where it is.
 
 While an apply runs the live list shows its progress — a bar of the whole work, the step it is on
 and what is still to come — highlights the row being worked on in cyan, turns rows that finished
 green and keeps a failed check red.
 
 `herdgate mods install` copies the packages into the Herdr home (`~/.config/herdr-app`, or
-`HERDR_APP_HOME`), merges their `keys.json` bindings without overriding yours, installs the
-`herdgate-mods` layout and makes it current, and checks each mod with `herdr-app check`. `update`
-replaces every installed package whose copy or version differs from the bundle the same way.
-Herdr reloads mods as files change and `install`/`update` switch the running app to the layout, so
-the mods show up at once — nothing to restart or choose. Herdr 0.1.21 or newer loads every mod;
-older versions skip the mods that need a newer API and report them. Installing and updating also
-clean up what earlier releases left under old names (old mods, layout, saved choices and keys
-backup) once the replacement is in the Herdr home; Herdr's own mods are never touched.
+`HERDR_APP_HOME`), merges their `keys.json` bindings without overriding yours, and checks each mod
+with `herdr-app check`. The `herdgate-mods` layout is the frame the panel mods sit in, and the copy
+in the home follows what is installed: the first package that has its place in it brings the
+layout, and Herdr goes to it when it was on its own default `main` (while the app is running, or
+`shared.json` when it is closed). Where a package is not installed, its block shows Herdr's own
+panel again — the sidebar, the tab bar, Files, Changes, the pane headers — or stays hidden where
+Herdr has nothing to show in its place; a package installed later gets its block back, as the
+bundle has it. A block the bundle ships hidden (the Usage widget, Database Explorer's tab) stays
+hidden: show it in Settings → Features. `update` replaces every installed package whose copy or version differs from the
+bundle and brings the layout back to the bundled one; with names it touches those packages and
+their blocks only. Herdr reloads mods and the layout as the files change, so the mods show up at
+once — nothing to restart or choose. Herdr 0.1.21 or newer loads every mod; older versions skip
+the mods that need a newer API and report them. Installing and updating also clean up what earlier
+releases left under old names (old mods, layout, saved choices and keys backup) once the
+replacement is in the Herdr home; Herdr's own mods are never touched.
 
 Each mod's version is in its `mod.json` and follows the herdgate package version; `herdgate mods
 list` shows whether it is installed, whether a new version is available and both versions when they
@@ -127,10 +137,12 @@ command palette, Cmd+Shift+P, and listed on each page.
 ## How the repository works
 
 The mod sources live under `packages/<feature>/mods/` and the layout in `layouts/herdgate-mods.json`.
-`herdgate mods install` copies them into the Herdr home (`~/.config/herdr-app`, or
-`HERDR_APP_HOME`) and `update` replaces installed copies whose version or files differ. Herdr
-reloads a mod when a file under the home's `mods/<name>/` changes and the layout is switched in the
-running app, so changes show up at once.
+`herdgate mods install <name>` copies that package into the Herdr home (`~/.config/herdr-app`, or
+`HERDR_APP_HOME`) and `update` replaces installed copies whose version or files differ. The layout
+`herdgate-mods.json` is the frame the panel mods sit in; `herdgate mods` keeps the copy in the home
+in line with what is installed, so one package can be installed or removed on its own. Herdr
+reloads a mod when a file under the home's `mods/<name>/` changes, and the layout file when it
+changes, so changes show up at once.
 
 Run the mod tests with `node --test packages/*/mods/*/*.test.mjs` from `herdapp/`, check shared helper
 copies with `python3 docs/check-shared.py`, and load a mod once with `herdr-app check <mod folder>`.

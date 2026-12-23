@@ -173,11 +173,14 @@ parts, see `herdapp/NOTICE`). The feature has three actions: **install**, **upda
 (`list` shows the status).
 
 ```sh
-herdgate mods install [name ...]   # all packages with no name, plus the herdgate-mods layout
+herdgate mods install [name ...]   # those packages only; all of them, and the layout Herdr shows, with no name
 herdgate mods update [name ...]    # installed packages whose copy or version is behind the bundle
 herdgate mods remove [name ...]    # named packages, or every installed package and the layout
 herdgate mods list [--json]        # installed or not, new version, and the version of every mod
 ```
+
+A named command touches that package and nothing else: one package can be installed on its own
+into a home that has none, and one can be removed while every other panel stays where it is.
 
 `herdgate mods list` shows, for every mod, whether it is installed, whether a new version is
 available, and its version (the installed version beside the bundled one when they differ). Each
@@ -185,15 +188,23 @@ mod's version lives in its `mod.json` and follows the herdgate package version.
 
 Install and update do the rest themselves: they copy the packages into the Herdr home
 (`~/.config/herdr-app`, or `--app-home <dir>`), merge the bundled `keys.json` bindings without
-overriding yours (the first change keeps `keys.json.bak-herdgate`), install the `herdgate-mods`
-layout when its mods are there and make it current — `herdr-app do layout.switch` while the app is
-running, `shared.json` when it is closed — and run `herdr-app check` on what changed (`--no-check`
-skips it). Herdr reloads mods as files change, so the mods show up at once: nothing to wait for or
-choose. Installing, updating or applying the layout also tidies old names from earlier releases
-(the old `powertools-settings` mod, `herdr-powertools` layout, saved choices, shared keys and keys
-backup) once their replacement is installed; mods Herdr installed itself are never touched. A mod
-that cannot load on the installed Herdr is installed all the same and reported: 14 of the 23 need
-Herdr 0.1.21.
+overriding yours (the first change keeps `keys.json.bak-herdgate`), and run `herdr-app check` on
+what changed (`--no-check` skips it). The `herdgate-mods` layout is the frame the panel mods sit
+in, and the copy in the home follows what is installed. The first package that has its place in it
+brings the layout, and Herdr goes to it when it was on its own default `main` — `herdr-app do
+layout.switch` while the app is running, `shared.json` when it is closed. Where a package is not
+installed, its block shows Herdr's own panel again (the sidebar, the tab bar, Files, Changes, the
+pane headers) or stays hidden where Herdr has nothing to show in its place; a package installed
+later gets its block back, as the bundle has it. A block the bundle ships hidden (the Usage
+widget, Database Explorer's tab) stays hidden and is named once, as the person shows it in
+Settings → Features. So removing one package leaves every other panel in place: Herdr sets a whole layout aside when a shown block names a mod the home does not hold.
+`update` with names moves only those packages' blocks; `update` with no name brings the layout back
+to the bundled one. Herdr reloads mods and the layout as the files change, so the mods show up at
+once: nothing to wait for or choose. Installing, updating or applying the layout also tidies old
+names from earlier releases (the old `powertools-settings` mod, `herdr-powertools` layout, saved
+choices, shared keys and keys backup) once their replacement is installed; mods Herdr installed
+itself are never touched. A mod that cannot load on the installed Herdr is installed all the same
+and reported: 14 of the 23 need Herdr 0.1.21.
 
 In a terminal, `herdgate mods` opens the live list: `↑ ↓` move, `space` marks install/update/remove
 (whichever the row needs), `i`, `u`, `r` mark one row, `a` marks every row that needs installing or

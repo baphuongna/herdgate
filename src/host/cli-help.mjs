@@ -38,9 +38,10 @@ export const help = `herdgate — every machine, one herd
   herdgate mods [--json] [--dry-run] [--no-check]
       The Herdr app mods bundled in this package under herdapp/ (Herdgate Mods).
       In a terminal: one live list of what the Herdr home holds — space marks install, update or
-      remove, ↵ applies. Outside one: herdgate mods list | install | update | remove. Install and
-      update merge keys, show the herdgate-mods layout in Herdr live, and status shows whether each
-      mod is installed, whether a new version exists and its version.
+      remove, ↵ applies. Outside one: herdgate mods list | install | update | remove. A named
+      command touches that package only. Install and update merge keys; the herdgate-mods layout
+      follows what is installed and Herdr shows it live. Status shows whether each mod is installed,
+      whether a new version exists and its version.
 
   Compatibility commands:
   herdgate setup-host [--cloud <url>] [--name <machine-name>] [--app-home <dir>]

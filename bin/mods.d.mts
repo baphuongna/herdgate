@@ -1,5 +1,6 @@
 // herdgate mods — the Herdr app mods bundled under herdapp/ (the Herdgate mods collection): list
-// status and versions, install, update and remove; install and update show the layout in Herdr.
+// status and versions, install, update and remove, one package at a time; the layout in the home
+// shows what is installed.
 import type { Console } from "node:console";
 
 export type Env = Record<string, string | undefined>;
@@ -9,6 +10,13 @@ export declare function shipped(name: string): boolean;
 export declare function compare(src: string, dest: string): "missing" | "same" | "differs";
 /** Every mod a layout names, however it names it: blocks, link handlers, root slots. */
 export declare function layoutMods(file: string): Set<string>;
+/** A node of a layout tree, as Herdr reads it. */
+export interface LayoutNode { id?: string; type?: string; hidden?: boolean; content?: { mod?: string; props?: unknown }; children?: LayoutNode[]; [key: string]: unknown }
+/** Every node of a layout tree that has an id, by id, with its depth under the root (0). */
+export declare function layoutNodes(tree: unknown): Map<string, { node: LayoutNode; depth: number }>;
+/** Where a node names a mod: every object under it that holds a string `mod`, with the path to it (nothing under `children`). `own` when it is the node's content, what a block shows. */
+export interface ModReference { path: string[]; key: string; obj: { mod: string; props?: unknown; [key: string]: unknown }; mod: string; own: boolean }
+export declare function modReferences(node: unknown, path?: string[], out?: ModReference[]): ModReference[];
 /** A mod under herdapp/packages/<package>/mods/<id>/, with what the manifest says about it. */
 export interface BundledMod {
   package: string;
@@ -31,6 +39,8 @@ export interface BundledMod {
 export interface ModsManifest {
   builtFor: string;
   layout: string;
+  /** By node id and path: what Herdr's own `main` layout shows where the bundled layout names a mod, for a home where Herdr has not written its layouts/main.json yet. */
+  layoutFallback?: Record<string, Record<string, { mod: string; props?: unknown }>>;
   packages: { name: string; summary: string; needs?: string[]; herdr?: string; docs?: string; mods: (string | { id: string; herdr?: string })[] }[];
 }
 /** The feature page of a package: the copy under herdapp/. */
@@ -39,9 +49,19 @@ export interface BundledTree {
   manifest: ModsManifest;
   layoutName: string;
   layoutFile: string;
+  /** The bundled layout as Herdr reads it; null when the package ships without it. */
+  layoutTree: LayoutNode | null;
   mods: BundledMod[];
   docs: Map<string, PackageDocs>;
   packages: string[];
+  /** By node id: where the bundled layout names a bundled mod (`hidden`: the node is hidden in the bundle, `depth`: under the root). */
+  references: Map<string, (ModReference & { hidden: boolean; depth: number })[]>;
+  /** The bundled layout's rows, columns and stacks, with `depth` and whether the bundle hides them. */
+  containers: { id: string; depth: number; hidden: boolean }[];
+  /** The bundled mods the layout's root names: `toast`, `terminal_menu`, and `link_handlers` in order. */
+  refs: { toast: string | null; terminal_menu: string | null; link_handlers: string[] };
+  /** The packages with a mod the layout names. */
+  layoutPkgs: Set<string>;
 }
 /** The bundled tree joined with the manifest. Throws when the package ships without it. */
 export declare function discover(): BundledTree;
@@ -77,6 +97,48 @@ export declare function mergeKeys(home: string, files: readonly string[], dry: b
 export declare const LEGACY_MODS: Record<string, string>;
 export declare const LEGACY_LAYOUTS: Record<string, string>;
 export declare const LEGACY_SHARED: Record<string, string>;
+/** The bundled mods whose folder is in the home, as an apply leaves it: without what it removed, with the packages it installs. */
+export declare function installedMods(home: string, ctx: Pick<BundledTree, "mods">, opts?: { installing?: readonly string[]; removed?: readonly string[] }): Set<string>;
+/** What Herdr's own layout shows where the bundled layout names a mod, by node id and by path to the object that holds `mod`: the home's layouts/main.json, else what the manifest keeps of it. */
+export declare function layoutFallbacks(home: string, ctx: Pick<BundledTree, "mods" | "references" | "manifest">): Map<string, Map<string, { mod: string; props?: unknown }>>;
+export type LayoutChange =
+  | { id: string; mod: string; change: "restored" | "shown" | "hidden" }
+  | { id: string; mod: string; change: "kept-hidden" }
+  | { id: string; mod: string; change: "fallback"; fallback: string }
+  | { id: string; change: "shown" | "hidden" }
+  | { key: string; mod: string; change: "restored" | "dropped" }
+  | { id: string; mod: string; key: string; change: "dropped"; nested: true };
+/**
+ * Brings the layout tree in line with what the home holds, in place and node by node; everything
+ * else in the file stays as the person has it. The packages in `installing` have their blocks
+ * shown again as the bundle has them; one the bundle ships hidden stays so (`kept-hidden`, said
+ * for a package in `installing`). Returns what changed.
+ */
+export declare function deriveLayout(tree: LayoutNode, ctx: Pick<BundledTree, "mods" | "references" | "containers" | "refs">, opts: { installed: Set<string>; installing?: readonly string[]; fallbacks?: Map<string, Map<string, { mod: string; props?: unknown }>> }): LayoutChange[];
+export interface LayoutSync {
+  name: string;
+  file: string;
+  /** "installed" (created), "updated" (brought in line with what is installed), "replaced" (the bundle's again) or "same". */
+  state: "installed" | "updated" | "replaced" | "same";
+  changes: LayoutChange[];
+  /** Whether the layout is the one Herdr shows after this; `how`: "already", "live" (`layout.switch` in the running app), "file" (shared.json), or null when it was not switched (`out` names the layout Herdr keeps showing, or why the switch failed). */
+  active: boolean | null;
+  how: "already" | "live" | "file" | null;
+  out: string | null;
+  /** Why Herdr set the new file aside, when it did (the file as it was is back then). */
+  rejected: string | null;
+}
+/**
+ * What one command did to the layout in the home: nothing (null: the home has none and `create` is
+ * off), created, brought in line with what is installed, or the bundle's again (`regenerate`).
+ * `activate` is "force" (switch the running app from any layout), "default" (only from Herdr's
+ * `main`) or null. A dry run writes nothing and says what would happen.
+ */
+export declare function syncLayout(home: string, ctx: BundledTree, opts?: { dry?: boolean; installing?: readonly string[]; removed?: readonly string[]; create?: boolean; regenerate?: boolean; activate?: "force" | "default" | null }): LayoutSync | null;
+/** The layout line of the headers: the one Herdr shows, and when ours is in the home but not shown. */
+export declare function layoutLabel(home: string, ctx: Pick<BundledTree, "layoutName">): string;
+/** The lines the layout step adds to the notes of a command or an apply. */
+export declare function layoutNotes(L: LayoutSync | null, ctx: Pick<BundledTree, "mods">, dry?: boolean): string[];
 /** Tidies old names once their replacement is installed; returns what it did (or would do, with dry). */
 export declare function cleanLegacy(home: string, ctx: Pick<BundledTree, "mods" | "layoutName">, opts?: { dry?: boolean; installing?: readonly string[]; layoutReady?: boolean }): string[];
 /** One row of the live list: a package, installed ("yes" every mod present, "partly", "-" none), whether a new version is available, and the bundled and installed versions. */

@@ -86,7 +86,9 @@ was and was not tried by hand.
   - The sidebar: `sidebar-top` and `sidebar-footer` show `side-names` (a clone of `sheet-side`, for
     hide names) with `{ part: "top" }` and `{ part: "foot" }`. A block of its own, `usage-side` (62
     px, the mod `agent-usage` with props `{ role: "side" }`), sits under `sidebar-top`. The `spaces`
-    block shows `spaces-sidebar` and the `agents` block shows `mark-agents-unread`.
+    block shows `spaces-sidebar` and the `agents` block shows `mark-agents-unread`. What Herdr's
+    `main` shows in each of these blocks is kept in `mods.manifest.json` under `layoutFallback`, by
+    block id: `herdgate mods` puts it back in a home that has not the package.
   - The tabs: the `tabs` block shows `tabs-names`. The tab block's pane header is `pane-names` with
     `{ terminalHistory: true }`. Its `veil` is 0.3, where main has 0.15: the panes you're not in
     fade, mod panes too.
@@ -126,11 +128,14 @@ defaults and the status row's handling of missing packages.
 
 - Edit under `packages/` and `layouts/`. Install the tree into a Herdr home with
   `herdgate mods install` (or the live `herdgate mods` list). `herdgate mods` copies the files into
-  the home, merges the keys, installs and switches the `herdgate-mods` layout, and runs
-  `herdr-app check` on each mod. `herdgate mods update` replaces every installed package whose copy
-  or version differs from the bundle; `remove` removes them. Installing and updating also tidy the
-  old names in `LEGACY_*` in `bin/mods.mjs`. The copies are real files, never symlinks: Herdr does
-  not reload a mod it reaches through a link.
+  the home, merges the keys, and runs `herdr-app check` on each mod; with a name it does that for
+  that package only. The `herdgate-mods` layout is the frame the panel mods sit in: it comes with
+  the first package that has its place in it, and the copy in the home follows what is installed
+  (a block whose package is missing shows Herdr's own panel again, or goes hidden), so one package
+  can be installed or removed on its own. `herdgate mods update` replaces every installed package
+  whose copy or version differs from the bundle; `remove` removes them. Installing and updating
+  also tidy the old names in `LEGACY_*` in `bin/mods.mjs`. The copies are real files, never
+  symlinks: Herdr does not reload a mod it reaches through a link.
 - Every mod's `mod.json` carries `version`, synced from `package.json` by
   `node scripts/sync-plugin-versions.mjs` (`npm version`, `prepack` and the package-shape test run
   it). `herdgate mods list` shows installed/not, new version, and the bundled and installed
