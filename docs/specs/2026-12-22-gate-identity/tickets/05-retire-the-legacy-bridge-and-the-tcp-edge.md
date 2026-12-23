@@ -65,3 +65,13 @@ thoại/laptop tới SSH bằng cách nào (PWA; `herdgate-via --tunnel`;
   đổi), hoặc củng cố theo `../README.md` §4 nếu có edge mới. Rủi ro còn lại trong lúc chờ: `/v1/bridge/ws` chỉ nhận
   hello bằng account token của chủ (`src/cloud/legs/bridge.ts:73`) — kẻ không có token không dùng được; TCP edge
   không chạy ở đây. `HERDGATE_SSH_TUNNELS_PER_IP=24` (nâng vì edge) vẫn để, gắn với 06.
+- 2026-12-23 chiều — **gỡ nốt ingress `ssh-tun` khỏi máy nhà** (chủ dự án: "dọn nó luôn" sau khi soát thấy cửa TCP mồ côi):
+  xoá rule `ssh-tun.phuongnb.io.vn → tcp://localhost:2299` khỏi `~/.cloudflared/herdgate.yml` (giữ backup
+  `herdgate.yml.bak-before-ssh-tun-removal-20261223-144108`), `cloudflared tunnel ingress validate` → OK,
+  `systemctl --user restart herdgate-tunnel.service` → active, 3 kết nối registered; `https://gate.phuongnb.io.vn/healthz`
+  → 200, `x-hg-build: 0.23.4`; DNS `ssh-tun.phuongnb.io.vn` giờ NXDOMAIN (DoH Cloudflare Status 3); gate vẫn nghe
+  `127.0.0.1:2299` (loopback) và `:8833`; `ss -tnp` không có peer nào tới 2299. Trước đó journal 1/11–23/12 có 450
+  dòng SSH `from 127.0.0.1/::1` chỉ trong 18–20/11, từ 21/11 tới nay 0 — không client nào dùng cửa này.
+  Ghi chú: sshd vẫn nghe `127.0.0.1:2299` (cùng process sshd với WS leg) nhưng không còn đường công khai;
+  `/v1/ssh/ws` là đường SSH duy nhất từ ngoài. Đã sửa comment `herdgate.service.d/30-ssh-loopback.conf` và dòng
+  "Đường đang dùng" ở `../README.md`.

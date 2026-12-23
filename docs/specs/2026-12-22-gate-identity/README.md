@@ -37,7 +37,9 @@ và để quyết định [ticket 11](../2026-12-22-gate-deep-analysis/tickets/1
   không thấy trong journal — chỉ chủ dự án biết (ticket 05 hỏi đúng một câu đó).
 - **Đường đang dùng, đo 2026-12-22:** PWA và `herdgate-via --tunnel` (trong `~/.ssh/config` của máy này) đi
   `/v1/ssh/ws`; cloudflared còn một hostname TCP `ssh-tun.phuongnb.io.vn → tcp://localhost:2299`
-  (`~/.cloudflared/herdgate.yml`). Cả hai đều không cần bridge lẫn edge.
+  (`~/.cloudflared/herdgate.yml`). Cả hai đều không cần bridge lẫn edge. **23/12:** ingress `ssh-tun` đã gỡ khỏi
+  `~/.cloudflared/herdgate.yml` (tunnel restart, gate vẫn 200), DNS `ssh-tun` không còn phân giải; `/v1/ssh/ws` là
+  đường SSH duy nhất.
 
 ## 3. Quyết định, mỗi dòng một
 
