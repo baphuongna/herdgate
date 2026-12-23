@@ -54,3 +54,7 @@ là cổng đó: phát hành, deploy, kiểm trên máy thật, rồi 06 mở.
 ## Comments
 - 2026-12-23 — mở ticket theo quyết định của chủ dự án về 06 ("làm theo đề nghị": làm, đợt riêng, sau khi bản
   mang 01–04 chạy ổn). Chờ một từ: **(a) patch từ tag** hay **(b) từ `main`**, và số phiên bản.
+- 2026-12-23 — chuẩn bị xong đường (a) ở nhánh cục bộ `rel/0.23.5` (`~/.cache/hg-rel-0.23.5`, chưa push, chưa
+  bump): `v0.23.4` + đúng bốn commit (`c00ad9b3`, `fb90f676`, `bbc53a28`, `37e5330e`), cắm sạch; `npm run check`
+  0 lỗi; 157/157 test liên quan (sau `npm --prefix herdview_v2 ci`). Chủ dự án: "commit đầy đủ là được" — chưa
+  phát hành; ticket giữ nguyên, 06 vẫn chờ ticket này.
