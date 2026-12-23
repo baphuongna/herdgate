@@ -178,7 +178,7 @@ export function makePairOffers(ctx: CloudContext): PairOffers {
     const ws = conn.ws;
     void verifyProof(key.pub, ["pair.approve", device.id, kid, offer.id, code, offer.room.id, offer.scope, offer.name, `EC.P-256.${offer.pub.x}.${offer.pub.y}`], m.sig as string).then((ok) => {
       if (!ok) {
-        ctx.strike(ip);
+        ctx.strike(ctx.deviceScope(device.id, ip));
         ctx.refuse("device", ip, "bad proof", "hello");
         return refused("bad proof");
       }

@@ -576,21 +576,85 @@ test("device-key §3c: HTTP by signature on both routes — bound to method, pat
   }
 });
 
-test("device-key §3c: an unknown (device, kid) pair is 404 and struck — five probes block the sixth; another address is merely refused", async () => {
+test("device-key §3c: an unknown (device, kid) pair is 404 and struck — a known device's probes block it; an unknown device's block the address", async () => {
   const r = await rig();
   try {
-    const { id } = await pair(r, await room(r));
+    const roomId = await room(r);
+    const { id } = await pair(r, roomId);
+    const { id: other } = await pair(r, roomId, "other");
     const key = await newKey(); // never attached: (id, kid) is an unknown pair
     const ip = "203.0.113.61";
     for (let i = 0; i < 5; i += 1) {
-      const device = i % 2 ? "d_nope" : id; // a real device with an unknown kid, or an unknown device: both a probe
-      assert.deepEqual(await sb(`${r.base}/v1/auth/challenge?device=${device}&kid=${key.kid}`, { ip }), [404, { error: "no such device key" }], `probe ${i + 1}`);
+      assert.deepEqual(await sb(`${r.base}/v1/auth/challenge?device=${id}&kid=${key.kid}`, { ip }), [404, { error: "no such device key" }], `probe ${i + 1}`);
     }
     assert.equal(r.logs.filter((l) => l === `refused device ${ip} unknown device key`).length, 5, "each probe refused in the log");
-    assert.deepEqual(await sb(`${r.base}/v1/auth/challenge?device=d_nope&kid=${key.kid}`, { ip: "203.0.113.62" }), [404, { error: "no such device key" }], "an unknown device, from an address that is not blocked: 404 too");
-    assert.equal((await sb(`${r.base}/v1/auth/challenge?device=${id}&kid=${key.kid}`, { ip }))[0], 429, "blocked, like a flood of wrong passwords");
+    assert.ok(r.logs.some((l) => l === `blocked ${id}@${ip} for 60s after 5 failed hellos`), "the fifth strike blocks the device, not the address");
+    assert.equal((await sb(`${r.base}/v1/auth/challenge?device=${id}&kid=${key.kid}`, { ip }))[0], 429, "the device that earned the strikes is blocked at this address");
+    assert.deepEqual(await sb(`${r.base}/v1/auth/challenge?device=${other}&kid=${key.kid}`, { ip }), [404, { error: "no such device key" }], "another device behind the same address is merely refused");
+    // An unknown device names nobody: that probe chain still belongs to the address.
+    const ipUnknown = "203.0.113.63";
+    for (let i = 0; i < 5; i += 1) {
+      assert.deepEqual(await sb(`${r.base}/v1/auth/challenge?device=d_nope&kid=${key.kid}`, { ip: ipUnknown }), [404, { error: "no such device key" }], `unknown-device probe ${i + 1}`);
+    }
+    assert.ok(r.logs.some((l) => l === `blocked ${ipUnknown} for 60s after 5 failed hellos`), "an unknown device blocks the address");
+    assert.equal((await sb(`${r.base}/v1/auth/challenge?device=${other}&kid=${key.kid}`, { ip: ipUnknown }))[0], 429, "the address is blocked for every caller");
     assert.equal((await sb(`${r.base}/v1/auth/challenge?device=${id}&kid=${key.kid}`, { ip: "203.0.113.62" }))[0], 404, "another address: not blocked, still no such key");
     assert.equal((await sb(`${r.base}/v1/auth/challenge?device=${id}&kid=${key.kid}`, { method: "POST", ip: "203.0.113.62" }))[0], 405);
+  } finally {
+    await r.close();
+  }
+});
+
+test("device-key §3c: a device's HTTP and key.add failures block that device at the address, not its neighbours (G1)", async () => {
+  const r = await rig();
+  try {
+    const roomId = await room(r);
+    const a = await pair(r, roomId, "phone-a");
+    const b = await pair(r, roomId, "phone-b");
+    const [ka, kb] = [await newKey(), await newKey()];
+    const sa = await bySecret(r, a.id, a.secret);
+    assert.equal((await attach(sa.sock, a.id, ka)).t, "key.added");
+    sa.sock.close();
+    const sb2 = await bySecret(r, b.id, b.secret);
+    assert.equal((await attach(sb2.sock, b.id, kb)).t, "key.added");
+    sb2.sock.close();
+
+    // Five bad proofs by signature for A at one address: each takes a challenge and signs with the wrong key.
+    const ip = "203.0.113.55";
+    for (let i = 0; i < 5; i += 1) {
+      const ch = await httpChallenge(r, a.id, ka.kid, ip);
+      const headers = await signed(ka, a.id, ch, "GET", "/v1/device/sshkey", { signer: kb });
+      assert.equal((await sb(`${r.base}/v1/device/sshkey?device=${a.id}`, { headers, ip }))[0], 401, `bad proof ${i + 1}`);
+    }
+    assert.ok(r.logs.some((l) => l === `blocked ${a.id}@${ip} for 60s after 5 failed hellos`), "the fifth strike blocks the device at this address");
+    assert.ok(!r.logs.some((l) => l === `blocked ${ip} for 60s after 5 failed hellos`), "the address itself is not blocked");
+    assert.equal((await sb(`${r.base}/v1/device/sshkey?device=${a.id}`, { headers: { "x-herdgate-secret": a.secret }, ip }))[0], 429, "the blocked device is out at this address, whatever credential it brings");
+    const chB = await httpChallenge(r, b.id, kb.kid, ip);
+    assert.equal((await sb(`${r.base}/v1/device/sshkey?device=${b.id}`, { headers: await signed(kb, b.id, chB, "GET", "/v1/device/sshkey"), ip }))[0], 200, "a neighbour on the same address is unaffected over HTTP");
+    const hb = await byKey(r, b.id, kb, { ip });
+    assert.equal(hb.hello.t, "hello", "…and over the websocket leg");
+    hb.sock.close();
+
+    // A key.add failure names its device too: A's socket earns A@address, and a new hello for A is blocked there.
+    const ip2 = "203.0.113.56";
+    const sockA = await bySecret(r, a.id, a.secret, ip2);
+    for (let i = 0; i < 5; i += 1) {
+      const res = await keyAdd(sockA.sock, a.id, { challengeId: "c_0000000000000000", challenge: "x" } as unknown as Recv, ka);
+      assert.equal(res.code, "unknown challenge", `key.add ${i + 1}`);
+    }
+    assert.ok(r.logs.some((l) => l === `blocked ${a.id}@${ip2} for 60s after 5 failed hellos`), "the key.add strikes belong to the device at that address");
+    assert.ok(!r.logs.some((l) => l === `blocked ${ip2} for 60s after 5 failed hellos`), "the key.add failures do not block the address");
+    const againA = new Sock(r.wsUrl, { "X-Client-Ip": ip2 });
+    await againA.send({ t: "hello", device: a.id, deviceSecret: a.secret });
+    assert.equal((await againA.closedWith()).reason, "blocked", "the device that earned them is out at that address");
+    const fineB = await bySecret(r, b.id, b.secret, ip2);
+    assert.equal(fineB.hello.t, "hello", "its neighbour behind the same address still gets in");
+    fineB.sock.close();
+    sockA.sock.close();
+
+    const blocked = (await overview(r)).gate.blocked.map((x: { key: string }) => x.key);
+    assert.ok(blocked.includes(`${a.id}@${ip}`) && blocked.includes(`${a.id}@${ip2}`), "the overview lists the device scopes");
+    assert.ok(!blocked.includes(ip) && !blocked.includes(ip2), "no bare address was blocked by a device-named failure");
   } finally {
     await r.close();
   }

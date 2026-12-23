@@ -10,7 +10,7 @@ import { pushEndpoint, canPayload, type PushKeys } from "./push.ts";
 import { sshKeyFingerprint, parseAuthorizedKey } from "./sshd.ts";
 import { serveStatic } from "./static.ts";
 import { type Account, type DeviceRecord, type RoomRecord } from "./stores.ts";
-import { sameSecret, readJsonBody } from "./util.ts";
+import { cleanName, sameSecret, readJsonBody } from "./util.ts";
 /** The admin page's pretty URL → its file (static.ts refuses to guess; it only serves real files). */
 export const ADMIN_ALIASES = { "/admin": "/admin.html" };
 
@@ -53,6 +53,14 @@ export function makeHttp(ctx: CloudContext): Http {
    *  captured signature is worth nothing on another request, and its challenge is spent on first
    *  look whatever the signature turns out to be. */
   const deviceByRequest = async (req: IncomingMessage, res: ServerResponse, deviceId: string, deviceSecret: string, path: string): Promise<DeviceRecord | null> => {
+    const key = ctx.clientKeyOf(req);
+    // A device-scoped block belongs to that device at that address (G1): checked before any credential,
+    // so the device that earned it is out whatever it brings and its neighbours behind the address are not.
+    const named = deviceId ? ctx.state.deviceById(deviceId) : null;
+    if (named && ctx.blocked(ctx.deviceScope(named.id, key))) {
+      json(res, 429, { error: "rate limited" });
+      return null;
+    }
     if (deviceId && deviceSecret) {
       const bySecret = ctx.state.deviceByCredentials(deviceId, deviceSecret);
       if (bySecret) return bySecret;
@@ -67,8 +75,8 @@ export function makeHttp(ctx: CloudContext): Http {
       const bound = !!c && c.deviceId === deviceId && c.kid === kid && c.channel === "http";
       const ok = bound && !!signKey && (await verifyProof(signKey.pub, ["device.http", deviceId, kid, c!.id, c!.challenge, req.method ?? "", path], signature));
       if (!ok) {
-        const key = ctx.clientKeyOf(req);
-        ctx.strike(key);
+        // A named, registered device's failed proof is that device's strike, not the address's (G1).
+        ctx.strike(device ? ctx.deviceScope(device.id, key) : key);
         ctx.refuse("device", key, bound ? "bad proof" : "unknown challenge", "hello");
         json(res, 401, { error: "bad key proof" });
         return null;
@@ -150,7 +158,7 @@ export function makeHttp(ctx: CloudContext): Http {
       m.at = now;
       ctx.mints.set(key, m);
       { void readJsonBody(req).then((body) => {
-        const name = typeof body?.name === "string" && body.name.trim() ? body.name.trim().slice(0, 64) : "host";
+        const name = cleanName(body?.name) ?? "host";
         const minted = ctx.codes.mint(name, key);
         if (!minted) return json(res, 429, { error: "too many pending pairing codes" });
         json(res, 200, minted);
@@ -217,9 +225,11 @@ export function makeHttp(ctx: CloudContext): Http {
       const deviceId = url.searchParams.get("device") ?? "";
       const kid = url.searchParams.get("kid") ?? "";
       const device = deviceId ? ctx.state.deviceById(deviceId) : null;
+      // A device-scoped block (G1) is this device's at this address; another device is unaffected.
+      if (device && ctx.blocked(ctx.deviceScope(device.id, key))) { json(res, 429, { error: "rate limited" }); return true; }
       const signKey = device ? ctx.state.deviceSignKey(device.id, kid) : null;
       if (!device || !signKey) {
-        ctx.strike(key);
+        ctx.strike(device ? ctx.deviceScope(device.id, key) : key);
         ctx.refuse("device", key, "unknown device key", "hello");
         { json(res, 404, { error: "no such device key" }); return true; }
       }

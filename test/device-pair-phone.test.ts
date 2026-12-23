@@ -550,7 +550,7 @@ test("pair-phone §3d: the table — each refusal is a `pair.refused` with its r
       await approve(phone.sock, phone.key, phone.id, offer, { signer: stray });
       await refused(phone.sock, "bad proof");
     }
-    assert.ok(r.logs.includes(`blocked ${PHONE_IP} for 60s after 5 failed hellos`), "the fifth strike blocks the address");
+    assert.ok(r.logs.includes(`blocked ${phone.id}@${PHONE_IP} for 60s after 5 failed hellos`), "the fifth strike blocks the device at that address");
     // The owner's socket is not a device: it may not approve at all.
     await approve(ownerSock, phone.key, phone.id, offer);
     assert.equal((await ownerSock.expect("error")).code, "device-only");
@@ -571,7 +571,7 @@ test("pair-phone §3d: the table — each refusal is a `pair.refused` with its r
     await second.sock.send({ t: "pair.propose", roomId: a.roomId, name: "two\nlines", scope: "read" });
     assert.equal((await second.sock.expect("error")).code, "bad-message");
 
-    // Through all of that the offer stood: the phone — its address blocked at the door by now, its
+    // Through all of that the offer stood: the phone — its device scope blocked at the door by now, its
     // socket long up — still approves properly, and the browser is paired.
     await approve(phone.sock, phone.key, phone.id, offer);
     const granted = await browser.expect("pair.granted");

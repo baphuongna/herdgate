@@ -259,7 +259,7 @@ export function makeDeviceLeg(ctx: CloudContext): DeviceLeg {
         // wrong key cannot be attached to a device.
         const c = ctx.challenges.take(m.challengeId);
         if (!c || c.deviceId !== device.id || c.kid !== kid || c.channel !== "ws") {
-          ctx.strike(sock.ip);
+          strikeDevice(sock, device.id);
           return ctx.fail(sock.ws, "unknown challenge", "key.add: the challenge is unknown, expired, or already used");
         }
         const me: DeviceConn = conn;
@@ -267,7 +267,7 @@ export function makeDeviceLeg(ctx: CloudContext): DeviceLeg {
           // The socket may have gone, or the device been revoked, while the signature was checked.
           if (!ctx.deviceConns.has(me) || ctx.state.deviceById(device.id) !== device) return;
           if (!ok) {
-            ctx.strike(sock.ip);
+            strikeDevice(sock, device.id);
             ctx.refuse("device", sock.ip, "bad proof", "hello");
             return ctx.fail(me.ws, "bad-proof", "key.add: the signature does not verify");
           }
@@ -411,7 +411,7 @@ export function makeDeviceLeg(ctx: CloudContext): DeviceLeg {
           }
           const c = ctx.challenges.issue(device.id, key.kid, "ws", sock.ip);
           if (!c) {
-            ctx.strike(sock.ip);
+            strikeDevice(sock, device.id);
             ctx.refuse("device", sock.ip, "busy", "hello");
             return sock.ws.close(4001, "busy");
           }
