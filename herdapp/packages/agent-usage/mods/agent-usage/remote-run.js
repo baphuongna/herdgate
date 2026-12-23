@@ -9,13 +9,13 @@
 // Kept apart from main.js so it runs under `node --test`: `exec` is Herdr's, or a stand-in.
 
 export const REMOTE_DIR = ".cache/herdr-agent-usage";
-export const REMOTE_CHUNK = 12_000;
+const REMOTE_CHUNK = 12_000;
 // The exit code that says "no copy, or not a whole one": node itself doesn't use it.
 const MISSING = 97;
 // A copy no host has run for this many days is deleted, as is a `.part` left for an hour.
 const KEEP_DAYS = 14;
 
-export function fnv(text) {
+function fnv(text) {
   let h = 0x811c9dc5;
   for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
   return h.toString(16).padStart(8, "0");

@@ -163,7 +163,7 @@ export function subscriptionSettings(view, t, cx) {
   });
   const subs = section(t, simple ? "Limits dialog and sidebar" : "Dashboard and sidebar", simple
     ? "Hidden limits still update. Simple mode checks only this computer. Returning to the dashboard also allows online checks on connected machines."
-    : "Hidden limits still update. Online checks run here and on connected machines. They’re off by default.",
+    : "Hidden limits still update. Online checks run here and on connected machines. They’re off unless enabled; the herdgate mods install or update command turns them on when unset.",
     controls([setupLink("claude", "Set up Claude"), setupLink("pi", "Set up Pi")]));
   for (const a of QUOTA_AGENTS) {
     const reading = readings.find(r => r.id === a.id);
@@ -274,7 +274,7 @@ function localSetup(view, t) {
       .child(section(t, "Keep your current display", "If your statusline already writes the Agent Usage cache, keep it as it is.")
         .when(paths.windows, el => el.child(caption(t, "On Windows, use an .exe or node with a script path. The wrapper can’t run .cmd or .bat files directly.")))
         .child(row(t, "Wrap your command",
-          "Replace node /path/to/previous.mjs in the example with your executable and arguments. Put pipes or redirects in a separate script. Merge statusLine into ~/.claude/settings.json. The helper forwards the original input.",
+          "Replace node /path/to/previous.mjs in the example with your executable and arguments. Put pipes or redirects in a separate script. Merge statusLine into Claude Code’s settings.json (CLAUDE_CONFIG_DIR/settings.json when set, otherwise ~/.claude/settings.json). The helper forwards the original input.",
           copy("claude-example", "Copy example", JSON.stringify(example, null, 2)))))
       .child(section(t, "Write your own cache", "Read the statusline JSON from stdin. Save ~/.claude/statusline/.usage-cache.json after a reply. Print your normal display to stdout.")
         .child(row(t, "From Claude Code to the cache", fields, copy("claude-format", "Copy format guide", cacheGuide)))
@@ -288,29 +288,30 @@ function localSetup(view, t) {
   })));
   const notice = paths.hidden ? " Paths are hidden on screen. Copy uses the full paths." : "";
   if (view.setup !== "pi") {
-    const claude = section(t, "Claude Code statusline", "Already seeing limits? Keep your setup. If you have a statusLine command, choose Custom statusline to keep your display. Only use Copy JSON for a new statusline. Merge just the statusLine entry and keep your other settings." + notice);
+    const claude = section(t, "Claude Code statusline", "Already seeing limits? Keep your setup. If you have a statusLine command, choose Custom statusline to keep your display. Only use Copy JSON for a new statusline; the herdgate mods install or update command adds the statusLine when none is set. Merge just the statusLine entry and keep your other settings." + notice);
     if (view.helpers?.claude !== false) {
       claude.child(pathRow(t, "Claude Code settings file", paths.settings.display,
         controls([guide, copy("claude", "Copy JSON", JSON.stringify(config, null, 2))])))
         .child(pathRow(t, "Helper used by the copied command", paths.claude.display,
           copy("claude-path", "Copy path", paths.claude.value)))
-        .child(caption(t, "Restart Claude Code and send a message. Open Agent Usage and press R. Session history works without this step."));
+        .child(caption(t, "Restart Claude Code and send a message. Open Agent Usage and press R. Session history works without this step."))
+        .child(caption(t, "If CLAUDE_CONFIG_DIR is set, its settings.json is the settings file."));
     } else claude.child(caption(t, "Update Agent Usage to install the Claude Code helper."));
     setup.child(claude);
   }
   if (view.setup === "claude") return setup;
-  const pi = section(t, "Pi extension", "Copy the file itself to Pi’s extensions folder. The buttons only copy paths." + notice);
+  const pi = section(t, "Pi extension", "The herdgate mods install or update command copies this file into Pi’s extensions folder. To copy it by hand, save the file there; the buttons only copy paths." + notice);
   if (view.helpers?.pi !== false) {
     pi.child(pathRow(t, "1. Copy this file", paths.pi.display, copy("pi", "Copy source path", paths.pi.value)))
       .child(pathRow(t, "2. Save the copy here", paths.destination.display, copy("pi-destination", "Copy destination path", paths.destination.value)))
-      .child(caption(t, "Create the extensions folder if needed. Keep the filename pi-quotas.js."))
+      .child(caption(t, "Create the extensions folder if needed. Keep the filename pi-quotas.js. If PI_CODING_AGENT_DIR is set, its extensions folder is the destination."))
       .child(row(t, "3. Using multiple Pi profiles?",
         "Set PI_HERDR_ACCOUNT before starting Pi. Use a unique label like work or personal. Profiles with the same or no label overwrite readings and share links for that provider.",
         copy("pi-account", "Copy variable name", "PI_HERDR_ACCOUNT")))
       .child(caption(t, "Use 1–24 lowercase letters, digits or dashes. Start with a letter or digit. Invalid labels prevent saving."))
       .child(row(t, "4. Reload Pi and check for a reading", "Restart Pi if you set a label. Otherwise run /reload in Pi. Send a message. Open Agent Usage and press R. Look for Pi under Subscriptions → Additional sources.",
         copy("pi-reload", "Copy /reload", "/reload")))
-      .child(caption(t, "Pi saves limits only when replies include them. If OpenAI omits them, enable Check online for Codex with the same ChatGPT login in Codex CLI. Copy the file again after updates."));
+      .child(caption(t, "Pi saves limits only when replies include them. If OpenAI omits them, enable Check online for Codex with the same ChatGPT login in Codex CLI. Copy the file again after manual updates; the herdgate mods update command refreshes a copied file."));
   } else pi.child(caption(t, "Update Agent Usage to install the Pi helper."));
   return setup.child(pi);
 }

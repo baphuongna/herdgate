@@ -200,8 +200,15 @@ widget, Database Explorer's tab) follows the person's choice, which Herdr keeps 
 `layouts/.state/`: it is named once, for whoever has not made that choice yet. So removing one
 package leaves every other panel in place: Herdr sets a whole layout aside when a shown block names a mod the home does not hold.
 `update` with names moves only those packages' blocks; `update` with no name brings the layout back
-to the bundled one. Herdr reloads mods and the layout as the files change, so the mods show up at
-once: nothing to wait for or choose. Installing, updating or applying the layout also tidies old
+to the bundled one. Installing or updating the `agent-usage` package also sets up what its quota
+readers need: a Claude Code `statusLine` when `~/.claude/settings.json` has none (the existing file
+is kept as `settings.json.bak-herdgate`; a statusLine of your own is never overwritten),
+`pi-quotas.js` copied into Pi's extensions folder (`PI_CODING_AGENT_DIR` or `~/.pi/agent`), and the
+Codex, Copilot and Antigravity online-check switches in `shared.json` turned on when unset (an
+explicit off is kept). `CLAUDE_CONFIG_DIR` and `PI_CODING_AGENT_DIR` choose other config folders;
+`--dry-run` prints what would change and `--json` includes the `quota` result. Herdr reloads mods
+and the layout as the files change, so the mods show up at once: nothing to wait for or choose.
+Installing, updating or applying the layout also tidies old
 names from earlier releases (the old `powertools-settings` mod, `herdr-powertools` layout, saved
 choices, shared keys and keys backup) once their replacement is installed; mods Herdr installed
 itself are never touched. A mod that cannot load on the installed Herdr is installed all the same

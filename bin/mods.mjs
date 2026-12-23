@@ -30,8 +30,10 @@ export const HELP = `usage: herdgate mods [options]          live list in a term
   (git-panel, agent-usage, hide-names, …) brings the layout when the home has none and shows in it.
   The layout shows what is installed: a block whose package is gone shows Herdr's own panel again
   or stays hidden, so removing one leaves the rest. install and update merge keys.json (your
-  bindings stay); Herdr reloads the mods live. Old names from earlier releases are cleaned up;
-  Herdr's own mods are never touched.
+  bindings stay); Herdr reloads the mods live. Installing or updating agent-usage also sets up its
+  quota helpers: the Claude Code statusLine when none is set, the Pi quota extension, and the
+  Codex/Agy/Copilot online-check switches when they are unset. Old names from earlier releases are
+  cleaned up; Herdr's own mods are never touched.
   --app-home <dir>   the Herdr home (default: $HERDR_APP_HOME, else ~/.config/herdr-app)
   --json             machine-readable output
   --dry-run          show what would change, change nothing
@@ -330,6 +332,172 @@ export function mergeKeys(home, files, dry) {
 }
 
 // ---------------------------------------------------------------------------
+// The quota helpers the Agent Usage mod reads (agent-usage package)
+//
+// The mod itself reads local caches and files and never edits anyone's configuration. Installing
+// or updating its package from here fills in what it needs to show limits at once: Claude Code's
+// statusLine (only when the person has none), the Pi extension (in the active Pi config dir), and
+// the online-check switches in shared.json (only when unset; a switch turned off stays off).
+
+const QUOTA_PACKAGE = "agent-usage";
+export const QUOTA_ONLINE_KEYS = [
+  "agent-usage.codexQuotaNetwork",
+  "agent-usage.agyQuotaNetwork",
+  "agent-usage.copilotQuotaNetwork",
+];
+
+function osHome(env) {
+  return env.HOME || env.USERPROFILE || homedir();
+}
+
+function envDir(value, home, fallback) {
+  if (!value) return join(home, fallback);
+  const expanded = value === "~" ? home : /^~[\\/]/.test(value) ? join(home, value.slice(2)) : value;
+  return resolve(expanded);
+}
+
+// A config file that is missing reads as {}; one that exists and cannot be parsed is reported so
+// the command never overwrites it with an empty object.
+function readConfig(file) {
+  if (!existsSync(file)) return { exists: false, ok: true, value: {} };
+  try {
+    const value = JSON.parse(readFileSync(file, "utf8"));
+    if (!value || typeof value !== "object" || Array.isArray(value)) return { exists: true, ok: false, reason: "not a JSON object" };
+    return { exists: true, ok: true, value };
+  } catch {
+    return { exists: true, ok: false, reason: "not valid JSON" };
+  }
+}
+
+function statuslineCommand(helper) {
+  const windows = process.platform === "win32";
+  const quoted = windows ? `"${helper.replaceAll("\\", "/")}"` : `'${helper.replaceAll("'", "'\\''")}'`;
+  return `node ${quoted}`;
+}
+
+function setupClaudeQuota(home, env, dry) {
+  const dir = envDir(env.CLAUDE_CONFIG_DIR, osHome(env), ".claude");
+  const file = join(dir, "settings.json");
+  const helper = join(home, "mods", QUOTA_PACKAGE, "claude-statusline.mjs");
+  const wanted = { type: "command", command: statuslineCommand(helper) };
+  const cfg = readConfig(file);
+  if (!cfg.ok) return { file, state: "skipped", reason: cfg.reason };
+  const settings = cfg.value;
+  const current = settings.statusLine;
+  let next = null, state = "same", reason = null;
+  if (current == null) {
+    next = wanted;
+    state = "added";
+  } else {
+    const command = typeof current === "object" ? current.command : null;
+    if (typeof command === "string" && command.includes("claude-statusline.mjs")) {
+      // A wrapped display (`... claude-statusline.mjs -- ...`) is the person's own: leave it alone.
+      if (!command.includes(" -- ") && (current.type !== wanted.type || command !== wanted.command)) {
+        next = { ...current, ...wanted };
+        state = "updated";
+      }
+    } else {
+      state = "kept";
+      reason = "existing statusLine left as it is";
+    }
+  }
+  const backup = `${file}.bak-herdgate`;
+  let backedUp = false;
+  if (next && !dry) {
+    try {
+      mkdirSync(dir, { recursive: true });
+      if (cfg.exists && !existsSync(backup)) { copyFileSync(file, backup); backedUp = true; }
+      writeFileSync(file, JSON.stringify({ ...settings, statusLine: next }, null, 2) + "\n");
+    } catch (e) {
+      return { file, state: "skipped", reason: e?.message ?? String(e) };
+    }
+  } else if (next && cfg.exists && !existsSync(backup)) backedUp = true;
+  return { file, state, command: (next ?? (typeof current === "object" ? current : null))?.command ?? null, backup: backedUp ? backup : null, ...(reason ? { reason } : {}) };
+}
+
+function setupPiQuota(home, ctx, env, dry) {
+  const installed = join(home, "mods", QUOTA_PACKAGE, "pi-quotas.js");
+  const bundled = join(ctx.mods.find((m) => m.id === QUOTA_PACKAGE)?.dir ?? join(TREE, "packages", QUOTA_PACKAGE, "mods", QUOTA_PACKAGE), "pi-quotas.js");
+  const source = existsSync(installed) ? installed : bundled;
+  const dir = envDir(env.PI_CODING_AGENT_DIR, osHome(env), join(".pi", "agent"));
+  const destination = join(dir, "extensions", "pi-quotas.js");
+  if (!existsSync(source)) return { source, destination, state: "skipped", reason: "helper file not found" };
+  const bytes = readFileSync(source);
+  const existing = statSync(destination, { throwIfNoEntry: false });
+  if (existing && !existing.isFile()) return { source, destination, state: "skipped", reason: "destination is not a file" };
+  const current = existing ? readFileSync(destination) : null;
+  if (current && current.equals(bytes)) return { source, destination, state: "same" };
+  const state = current ? "updated" : "copied";
+  const backup = `${destination}.bak-herdgate`;
+  let backedUp = false;
+  if (!dry) {
+    try {
+      mkdirSync(dirname(destination), { recursive: true });
+      if (current && !existsSync(backup)) { copyFileSync(destination, backup); backedUp = true; }
+      writeFileSync(destination, bytes);
+    } catch (e) {
+      return { source, destination, state: "skipped", reason: e?.message ?? String(e) };
+    }
+  } else if (current && !existsSync(backup)) backedUp = true;
+  return { source, destination, state, backup: backedUp ? backup : null };
+}
+
+function setupOnlineQuota(home, dry) {
+  const file = join(home, "shared.json");
+  const cfg = readConfig(file);
+  if (!cfg.ok) return { file, state: "skipped", added: [], keptOff: [], same: [], reason: `${file} is ${cfg.reason}` };
+  const shared = cfg.value;
+  const added = [], keptOff = [], same = [];
+  for (const key of QUOTA_ONLINE_KEYS) {
+    if (shared[key] === true) same.push(key);
+    else if (shared[key] === false) keptOff.push(key);
+    else { shared[key] = true; added.push(key); }
+  }
+  if (added.length && !dry) {
+    try {
+      mkdirSync(home, { recursive: true });
+      writeFileSync(file, JSON.stringify(shared, null, 2) + "\n");
+    } catch (e) {
+      return { file, state: "skipped", added: [], keptOff, same, reason: e?.message ?? String(e) };
+    }
+  }
+  return { file, state: added.length ? "enabled" : "same", added, keptOff, same };
+}
+
+// Adds or updates what the Agent Usage mod needs for quota readings. A dry run writes nothing.
+export function setupQuota(home, ctx, env = process.env, { dry = false } = {}) {
+  return {
+    package: QUOTA_PACKAGE,
+    claude: setupClaudeQuota(home, env, dry),
+    pi: setupPiQuota(home, ctx, env, dry),
+    online: setupOnlineQuota(home, dry),
+  };
+}
+
+// The lines an install or an apply prints for what setupQuota did (or would do).
+export function quotaNotes(q, dry = false) {
+  if (!q) return [];
+  const out = [];
+  const c = q.claude;
+  const backup = c.backup && !dry ? ` (backup ${c.backup})` : "";
+  if (c.state === "added") out.push(`quota: Claude Code statusLine ${dry ? "would be added" : "added"} in ${c.file}${backup}`);
+  else if (c.state === "updated") out.push(`quota: Claude Code statusLine ${dry ? "would be updated" : "updated"} in ${c.file}${backup}`);
+  else if (c.state === "kept") out.push(`quota: kept the existing Claude Code statusLine in ${c.file} (it does not run claude-statusline.mjs)`);
+  else if (c.state === "skipped") out.push(`quota: Kept ${c.file} as it is (${c.reason})`);
+  const p = q.pi;
+  const piBackup = p.backup && !dry ? ` (backup ${p.backup})` : "";
+  if (p.state === "copied") out.push(`quota: Pi extension ${dry ? "would be copied" : "copied"} to ${p.destination} — run /reload in Pi${piBackup}`);
+  else if (p.state === "updated") out.push(`quota: Pi extension ${dry ? "would be updated" : "updated"} at ${p.destination} — run /reload in Pi${piBackup}`);
+  else if (p.state === "skipped") out.push(`quota: Pi extension not changed: ${p.reason}`);
+  const o = q.online;
+  if (o.added.length) out.push(`quota: online checks ${dry ? "would be enabled" : "enabled"} in shared.json: ${o.added.join(", ")}`);
+  if (o.keptOff?.length) out.push(`quota: online checks kept off in shared.json: ${o.keptOff.join(", ")}`);
+  if (o.state === "skipped") out.push(`quota: online checks not changed: ${o.reason}`);
+  if (!out.length) out.push("quota: Claude statusLine, Pi extension and online checks already in place (nothing to change)");
+  return out;
+}
+
+// ---------------------------------------------------------------------------
 // The layout in the home
 //
 // The bundled layout is the frame the panel mods sit in, and the copy in the home shows what is
@@ -597,25 +765,18 @@ export function layoutNotes(L, ctx, dry = false) {
 
 // What earlier releases of herdgate left in a Herdr home under the old names. Installing,
 // updating or applying the layout moves the user's choices to the new names and removes the old
-// copies once their replacement is in the home, so an upgrade leaves no stale tool behind.
-export const LEGACY_MODS = { "powertools-settings": "herdgate-settings" };
-export const LEGACY_LAYOUTS = { "herdr-powertools": "herdgate-mods" };
+// copies once their replacement is in the home, so an upgrade leaves no stale tool behind. The
+// old setup-host panel (`herdgate` + its patched `tabs-herdgate` clone, in `herdgate-main`) has no
+// package of its own: the `herdgate-mods` layout is its replacement.
+export const LEGACY_MODS = { "powertools-settings": "herdgate-settings", "herdgate": "herdgate-mods", "tabs-herdgate": "herdgate-mods" };
+export const LEGACY_LAYOUTS = { "herdr-powertools": "herdgate-mods", "herdgate-main": "herdgate-mods" };
 export const LEGACY_SHARED = { "powertools.features": "herdgate.features" };
 const LEGACY_KEYS_BACKUP = "keys.json.bak-powertools";
 
 export function cleanLegacy(home, ctx, { dry = false, installing = [], layoutReady = false } = {}) {
   const done = [];
   const own = herdrsOwn(home);
-  // Old mod folders go only when the replacement is (or is being) installed and the folder is not
-  // one Herdr installed itself.
-  for (const [oldId, newId] of Object.entries(LEGACY_MODS)) {
-    const oldDir = join(home, "mods", oldId), newDir = join(home, "mods", newId);
-    if (!existsSync(oldDir) || own.has(oldId)) continue;
-    const pkg = ctx.mods.find((m) => m.id === newId)?.package ?? newId;
-    if (!installing.includes(pkg) && !existsSync(newDir)) continue;
-    if (!dry) rmSync(oldDir, { recursive: true, force: true });
-    done.push(`${dry ? "would remove" : "removed"} old mod ${oldId} (now ${newId})`);
-  }
+  const live = appLive();
   const haveLayout = layoutReady || existsSync(join(home, "layouts", `${ctx.layoutName}.json`));
   const legacyLayouts = Object.entries(LEGACY_LAYOUTS).filter(([, newName]) => newName === ctx.layoutName);
   // settings.json: choices saved under the old layout name move to the new one, once.
@@ -646,7 +807,7 @@ export function cleanLegacy(home, ctx, { dry = false, installing = [], layoutRea
       done.push(`${dry ? "would move" : "moved"} shared key ${oldKey} to ${newKey}`);
     }
     for (const [oldName, newName] of legacyLayouts) {
-      if (sh.layout === oldName && haveLayout && !appLive()) {
+      if (sh.layout === oldName && haveLayout && !live) {
         sh.layout = newName;
         sharedChanged = true;
         done.push(`${dry ? "would make" : "made"} layout ${newName} current (shared.json was ${oldName})`);
@@ -657,13 +818,46 @@ export function cleanLegacy(home, ctx, { dry = false, installing = [], layoutRea
     mkdirSync(home, { recursive: true });
     writeFileSync(sharedFile, JSON.stringify(sh, null, 2) + "\n");
   }
-  // Old layout files, once the new layout is installed and Herdr is not still showing the old one.
-  const now = readJson(sharedFile, {});
+  const now = sharedChanged ? sh : readJson(sharedFile, {});
+  // Old mod folders go only when the replacement is (or is being) installed and the folder is not
+  // one Herdr installed itself. A mod replaced by the layout waits until that layout is in the home
+  // and Herdr is not still showing the old layout that names it.
+  const removedMods = new Set();
+  for (const [oldId, newId] of Object.entries(LEGACY_MODS)) {
+    const oldDir = join(home, "mods", oldId);
+    if (!existsSync(oldDir) || own.has(oldId)) continue;
+    const byLayout = newId === ctx.layoutName;
+    if (byLayout) {
+      if (!haveLayout || now?.layout === "herdgate-main") continue;
+    } else {
+      const newDir = join(home, "mods", newId);
+      const pkg = ctx.mods.find((m) => m.id === newId)?.package ?? newId;
+      if (!installing.includes(pkg) && !existsSync(newDir)) continue;
+    }
+    if (!dry) rmSync(oldDir, { recursive: true, force: true });
+    removedMods.add(oldId);
+    done.push(`${dry ? "would remove" : "removed"} old mod ${oldId} (${byLayout ? `replaced by ${newId}` : `now ${newId}`})`);
+  }
+  // The old panel's id in workspace.panels goes with its mod. Only while Herdr is closed: the
+  // running app keeps shared.json in memory and writes the old list back on its next save.
+  const oldPanels = sh?.["workspace.panels"];
+  if (!live && Array.isArray(oldPanels) && oldPanels.includes("herdgate")
+      && (removedMods.has("herdgate") || !existsSync(join(home, "mods", "herdgate")))) {
+    sh["workspace.panels"] = oldPanels.filter((id) => id !== "herdgate");
+    if (!dry) writeFileSync(sharedFile, JSON.stringify(sh, null, 2) + "\n");
+    done.push(`${dry ? "would remove" : "removed"} old panel herdgate from shared.json (workspace.panels)`);
+  }
+  // Old layout files and their saved state, once the new layout is installed and Herdr is not still
+  // showing the old one.
   for (const [oldName] of legacyLayouts) {
     const oldFile = join(home, "layouts", `${oldName}.json`);
-    if (!existsSync(oldFile) || !haveLayout) continue;
-    if (now?.layout === oldName && appLive()) continue;
-    if (!dry) rmSync(oldFile, { force: true });
+    const oldState = join(home, "layouts", ".state", `${oldName}.json`);
+    if ((!existsSync(oldFile) && !existsSync(oldState)) || !haveLayout) continue;
+    if (now?.layout === oldName && live) continue;
+    if (!dry) {
+      if (existsSync(oldFile)) rmSync(oldFile, { force: true });
+      if (existsSync(oldState)) rmSync(oldState, { force: true });
+    }
     done.push(`${dry ? "would remove" : "removed"} old layout ${oldName}`);
   }
   // The backup of the first keys merge gets the new suffix.
@@ -737,10 +931,10 @@ export function pickerRows(ctx, home) {
 // The live list. The session is plain state — rows, cursor, marks, the outcome of the last apply —
 // so that keys, applying and drawing are three functions that can run anywhere.
 
-export function createSession(ctx, home) {
+export function createSession(ctx, home, env = process.env) {
   const state = installedState(home, ctx.mods);
   return {
-    home, state, rows: rowsFromState(state, ctx.packages, ctx.docs), cursor: 0, marks: new Map(), notes: [],
+    home, env, state, rows: rowsFromState(state, ctx.packages, ctx.docs), cursor: 0, marks: new Map(), notes: [],
     // The apply in progress, or the one that just ended: how far it got and what each package did.
     progress: null, steps: new Map(), checks: new Map(),
   };
@@ -820,6 +1014,7 @@ export function press(s, key) {
 // after it ends, with the row it is about, so the list can show the work as it happens. The
 // outcome goes to s.notes and back. A dry run writes nothing and the session stays as it was.
 export async function applySession(s, ctx, dry = false, noCheck = false, onProgress = () => {}) {
+  const env = s.env ?? process.env;
   // One row of work per package or layout step, in the order the apply reaches them.
   const steps = new Map();
   const total = () => steps.size;
@@ -832,9 +1027,10 @@ export async function applySession(s, ctx, dry = false, noCheck = false, onProgr
   };
   const plan = (row, what, detail) => { steps.set(row, { row, what, detail, state: "pending" }); return steps.get(row); };
   // What the running step is called on the progress line: a package by its name, the rest by what
-  // it is doing ("layout herdgate-mods", "keys.json", "check git-panel").
+  // it is doing ("layout herdgate-mods", "keys.json", "quota helpers", "check git-panel").
   const stepLabel = (st) => st.what === "layout" ? `layout ${st.row.replace(/^layout:/, "")}`
     : st.what === "keys" ? "keys.json"
+    : st.what === "quota" ? "quota helpers"
     : st.what === "check" ? `check ${st.detail}`
     : `${st.what === "update" ? "update" : st.what} ${st.row}`;
   const start = async (row) => {
@@ -879,6 +1075,7 @@ export async function applySession(s, ctx, dry = false, noCheck = false, onProgr
   for (const pkg of removes) plan(pkg, "remove", ctx.mods.filter((m) => m.package === pkg).map((m) => m.id).join(", "));
   if (hadLayout || willCreate) plan(`layout:${ctx.layoutName}`, "layout", ctx.layoutName);
   if (toInstall.length) plan("keys", "keys", "keys.json");
+  if (toInstall.includes(QUOTA_PACKAGE)) plan("quota", "quota", "quota helpers");
   // What `herdr-app check` will load: planned before anything is copied, so the work shows as a
   // whole from the first draw. The files are not there yet, so the bundle decides which mod has a
   // main.js; a package being removed is not checked.
@@ -933,6 +1130,7 @@ export async function applySession(s, ctx, dry = false, noCheck = false, onProgr
   const legacy = cleanLegacy(s.home, ctx, { dry, installing: toInstall, layoutReady: hadLayout || willCreate });
   notes.push(...legacy);
   if (dry) {
+    if (toInstall.includes(QUOTA_PACKAGE)) notes.push(...quotaNotes(setupQuota(s.home, ctx, env, { dry: true }), true));
     s.notes = notes;
     s.progress = null;
     s.steps = steps;
@@ -946,6 +1144,11 @@ export async function applySession(s, ctx, dry = false, noCheck = false, onProgr
     const k = mergeKeys(s.home, held.map(keysFile).filter(Boolean), false);
     notes.push(`keys.json: ${k.added.length} added${k.kept.length ? `, ${k.kept.length} of yours kept (${k.kept.join("; ")})` : ""}${k.changed ? "" : " (nothing to change)"}`);
     await done("keys");
+  }
+  if (toInstall.includes(QUOTA_PACKAGE)) {
+    await start("quota");
+    notes.push(...quotaNotes(setupQuota(s.home, ctx, env, { dry: false })));
+    await done("quota");
   }
   const checks = new Map(s.checks ?? []);
   for (const id of removed) checks.delete(id);
@@ -1075,7 +1278,7 @@ export function renderSession(s, ctx, version, { color = false, width = 100 } = 
     const pct = Math.round((100 * p.finished) / p.total);
     const barText = bar(p.finished, p.total, 24);
     lines.push(`  ${c.bold("progress")} ${c.cyan(barText)} ${c.bold(`${p.finished}/${p.total}`)} ${pct}%${cur ? c.cyan(`   ▸ ${cur.label}`) : p.finished === p.total ? c.green("   done") : ""}`);
-    const pending = [...p.steps.values()].filter((x) => x.state === "pending").map((x) => x.what === "layout" ? `layout ${x.row.slice(7)}` : x.what === "keys" ? "keys.json" : x.what === "check" ? `check ${x.detail}` : `${x.what} ${x.row}`);
+    const pending = [...p.steps.values()].filter((x) => x.state === "pending").map((x) => x.what === "layout" ? `layout ${x.row.slice(7)}` : x.what === "keys" ? "keys.json" : x.what === "quota" ? "quota helpers" : x.what === "check" ? `check ${x.detail}` : `${x.what} ${x.row}`);
     const failedSteps = [...p.steps.values()].filter((x) => x.state === "failed");
     if (pending.length && busy) lines.push(c.dim(`  ${"".padEnd(9)}next: ${pending.slice(0, 6).join(", ")}${pending.length > 6 ? ` (+${pending.length - 6})` : ""}`));
     if (failedSteps.length) lines.push(c.red(`  ${"".padEnd(9)}failed: ${failedSteps.map((x) => x.row).join(", ")}`));
@@ -1090,8 +1293,8 @@ export function renderSession(s, ctx, version, { color = false, width = 100 } = 
 }
 
 // The loop itself: keys in, the screen out, until q — which leaves the list on screen.
-function interactive(ctx, home, out, args) {
-  const s = createSession(ctx, home);
+function interactive(ctx, home, out, args, env = process.env) {
+  const s = createSession(ctx, home, env);
   const dry = args.includes("--dry-run"), noCheck = args.includes("--no-check");
   const input = process.stdin, output = process.stdout;
   const color = !process.env.NO_COLOR && process.env.TERM !== "dumb";
@@ -1266,6 +1469,7 @@ function activateLine(ctx, layout, dry) {
 // has none; install then shows it in Herdr, update never switches the running app.
 function cmdInstall(args, ctx, home, out, opts = {}) {
   const dry = args.includes("--dry-run"), json = args.includes("--json"), noCheck = args.includes("--no-check");
+  const env = opts.env ?? process.env;
   const update = opts.update === true;
   const names = args.filter((a) => !a.startsWith("--"));
   const all = names.length === 0 || names.includes("all");
@@ -1275,13 +1479,13 @@ function cmdInstall(args, ctx, home, out, opts = {}) {
   if (update && !all) chosen = resolveNames(names, ctx);
   else if (update) {
     const legacy = Object.entries(LEGACY_MODS)
-      .filter(([oldId]) => existsSync(join(home, "mods", oldId)))
+      .filter(([oldId, newId]) => newId !== ctx.layoutName && existsSync(join(home, "mods", oldId)))
       .map(([, newId]) => ctx.mods.find((m) => m.id === newId)?.package)
       .filter((p) => p && !currentCopy(rowsByName.get(p) ?? { installed: "-" }));
     chosen = [...new Set([...rows.filter((r) => isOutdated(r)).map((r) => r.name), ...legacy])].sort();
   } else chosen = all ? [...ctx.packages] : resolveNames(names, ctx);
   const layoutInstalled = existsSync(join(home, "layouts", `${ctx.layoutName}.json`));
-  const report = { home, dry, update, packages: [], layout: null, keys: null, check: [], legacy: [] };
+  const report = { home, dry, update, packages: [], layout: null, keys: null, quota: null, check: [], legacy: [] };
   if (!chosen.length && (update || all)) {
     // Nothing to copy, but old names, keys and the layout may still need tidying.
     const legacy = cleanLegacy(home, ctx, { dry, layoutReady: layoutInstalled });
@@ -1324,6 +1528,10 @@ function cmdInstall(args, ctx, home, out, opts = {}) {
   const k = mergeKeys(home, held.map(keysFile).filter(Boolean), dry);
   report.keys = { added: k.added.length, kept: k.kept, changed: k.changed };
   if (!json) out.log(`  keys.json: ${k.added.length} bindings added${k.kept.length ? `, ${k.kept.length} of yours kept (${k.kept.join("; ")})` : ""}${k.changed ? "" : " (nothing to change)"}`);
+  if (chosen.includes(QUOTA_PACKAGE)) {
+    report.quota = setupQuota(home, ctx, env, { dry });
+    if (!json) for (const l of quotaNotes(report.quota, dry)) out.log(`  ${l}`);
+  }
   let fails = [];
   if (!dry && !json && !noCheck) {
     const targets = checkTargets(ctx, home, chosen);
@@ -1419,11 +1627,11 @@ export async function run(args, env, out, opts = {}) {
   // A terminal on both ends gets the live list for `list` or no subcommand; install, update and
   // remove run at once, so a script and a person do the same thing without a confirmation screen.
   const live = process.stdin.isTTY && process.stdout.isTTY && !rest.includes("--json");
-  if (live && (sub === "list" || !sub)) return interactive(ctx, home, out, rest);
+  if (live && (sub === "list" || !sub)) return interactive(ctx, home, out, rest, env);
   const commands = {
     list: cmdList,
-    install: cmdInstall,
-    update: (a, c, h, o) => cmdInstall(a, c, h, o, { update: true }),
+    install: (a, c, h, o) => cmdInstall(a, c, h, o, { env }),
+    update: (a, c, h, o) => cmdInstall(a, c, h, o, { update: true, env }),
     remove: cmdRemove,
     uninstall: cmdRemove,
   };

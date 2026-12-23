@@ -58,21 +58,24 @@ esac
 exit 3
 `;
 
-interface Home { dir: string; env: NodeJS.ProcessEnv; log?: string }
+interface Home { dir: string; user: string; env: NodeJS.ProcessEnv; log?: string }
 type Tree = { id?: string; children?: Tree[]; [key: string]: unknown };
 
 function makeHome(t: TestContext, script: string): Home {
   const dir = mkdtempSync(path.join(os.tmpdir(), "hg-mods-home "));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  // The Herdr home and the fake herdr-app live in one temp tree: <dir>/home and <dir>/bin.
+  // The Herdr home, the user home (Claude, Pi helpers) and the fake herdr-app live in one temp tree.
   mkdirSync(path.join(dir, "home", "mods"), { recursive: true });
+  mkdirSync(path.join(dir, "user"), { recursive: true });
   mkdirSync(path.join(dir, "bin"));
   const fake = path.join(dir, "bin", "herdr-app");
   writeFileSync(fake, script);
   chmodSync(fake, 0o755);
   const log = path.join(dir, "herdr.log");
-  const env: NodeJS.ProcessEnv = { ...process.env, HERDR_APP_HOME: path.join(dir, "home"), HERDR_TEST_LOG: log, PATH: `${path.join(dir, "bin")}${path.delimiter}${process.env.PATH}` };
-  return { dir: path.join(dir, "home"), env, log };
+  const env: NodeJS.ProcessEnv = { ...process.env, HERDR_APP_HOME: path.join(dir, "home"), HERDR_TEST_LOG: log, HOME: path.join(dir, "user"), USERPROFILE: path.join(dir, "user"), PATH: `${path.join(dir, "bin")}${path.delimiter}${process.env.PATH}` };
+  delete env.CLAUDE_CONFIG_DIR;
+  delete env.PI_CODING_AGENT_DIR;
+  return { dir: path.join(dir, "home"), user: path.join(dir, "user"), env, log };
 }
 
 const home = (t: TestContext) => makeHome(t, FAKE_HERDR);
@@ -315,6 +318,109 @@ test("a mod that does not load on this Herdr is installed and reported with exit
   assert.ok(existsSync(path.join(h.dir, "mods", "agent-usage", "main.js")));
 });
 
+test("installing agent-usage wires its quota helpers: Claude statusLine, Pi extension and online checks", async (t) => {
+  const h = home(t);
+  const settingsFile = path.join(h.user, ".claude", "settings.json");
+  const piFile = path.join(h.user, ".pi", "agent", "extensions", "pi-quotas.js");
+  mkdirSync(path.dirname(settingsFile), { recursive: true });
+  const original = { model: "opus", permissions: { defaultMode: "auto" } };
+  writeFileSync(settingsFile, JSON.stringify(original, null, 2) + "\n");
+  writeFileSync(path.join(h.dir, "shared.json"), JSON.stringify({ layout: "main", keep: 1 }, null, 2) + "\n");
+  const r = await cli(h, "install", "agent-usage", "--no-check");
+  assert.equal(r.code, 0, r.out + r.err);
+  assert.match(r.out, /quota: Claude Code statusLine added in .*settings\.json \(backup .*settings\.json\.bak-herdgate\)/);
+  assert.match(r.out, /quota: Pi extension copied to .*pi-quotas\.js — run \/reload in Pi/);
+  assert.match(r.out, /quota: online checks enabled in shared\.json: agent-usage\.codexQuotaNetwork, agent-usage\.agyQuotaNetwork, agent-usage\.copilotQuotaNetwork/);
+  const settings = json(readFileSync(settingsFile, "utf8"));
+  assert.deepEqual(settings.permissions, original.permissions, "the person's other settings stay");
+  assert.equal(settings.statusLine.type, "command");
+  assert.ok(settings.statusLine.command.includes(path.join(h.dir, "mods", "agent-usage", "claude-statusline.mjs")), settings.statusLine.command);
+  assert.deepEqual(json(readFileSync(`${settingsFile}.bak-herdgate`, "utf8")), original, "the first change keeps the file as it was");
+  assert.equal(readFileSync(piFile, "utf8"), readFileSync(path.join(h.dir, "mods", "agent-usage", "pi-quotas.js"), "utf8"));
+  const shared = json(readFileSync(path.join(h.dir, "shared.json"), "utf8"));
+  assert.deepEqual(["agent-usage.codexQuotaNetwork", "agent-usage.agyQuotaNetwork", "agent-usage.copilotQuotaNetwork"].map((k) => shared[k]), [true, true, true]);
+  assert.equal(shared.keep, 1, "other shared state stays");
+  // Again: nothing is rewritten, and the command says so once.
+  const before = readFileSync(settingsFile, "utf8");
+  const again = await cli(h, "install", "agent-usage", "--no-check");
+  assert.equal(again.code, 0, again.out + again.err);
+  assert.match(again.out, /quota: Claude statusLine, Pi extension and online checks already in place \(nothing to change\)/);
+  assert.equal(readFileSync(settingsFile, "utf8"), before);
+  // A helper edited by hand is replaced on update, and the old copy is kept.
+  writeFileSync(piFile, "// old helper\n");
+  const up = await cli(h, "update", "agent-usage", "--no-check");
+  assert.equal(up.code, 0, up.out + up.err);
+  assert.match(up.out, /quota: Pi extension updated at .*pi-quotas\.js — run \/reload in Pi \(backup .*pi-quotas\.js\.bak-herdgate\)/);
+  assert.equal(readFileSync(piFile, "utf8"), readFileSync(path.join(h.dir, "mods", "agent-usage", "pi-quotas.js"), "utf8"));
+  assert.equal(readFileSync(`${piFile}.bak-herdgate`, "utf8"), "// old helper\n");
+});
+
+test("the quota setup respects a custom statusLine, a switch turned off, and files it cannot read", async (t) => {
+  const h = home(t);
+  const settingsFile = path.join(h.user, ".claude", "settings.json");
+  mkdirSync(path.dirname(settingsFile), { recursive: true });
+  const custom = { statusLine: { type: "command", command: "node my-status.mjs" }, model: "opus" };
+  writeFileSync(settingsFile, JSON.stringify(custom, null, 2) + "\n");
+  writeFileSync(path.join(h.dir, "shared.json"), JSON.stringify({ "agent-usage.codexQuotaNetwork": false, other: 2 }, null, 2) + "\n");
+  const r = await cli(h, "install", "agent-usage", "--no-check");
+  assert.equal(r.code, 0, r.out + r.err);
+  assert.match(r.out, /quota: kept the existing Claude Code statusLine in .*settings\.json/);
+  assert.match(r.out, /quota: online checks kept off in shared\.json: agent-usage\.codexQuotaNetwork/);
+  assert.deepEqual(json(readFileSync(settingsFile, "utf8")), custom, "a custom statusline is never overwritten");
+  assert.equal(existsSync(`${settingsFile}.bak-herdgate`), false, "and nothing is written beside it");
+  const shared = json(readFileSync(path.join(h.dir, "shared.json"), "utf8"));
+  assert.deepEqual([shared["agent-usage.codexQuotaNetwork"], shared["agent-usage.agyQuotaNetwork"], shared["agent-usage.copilotQuotaNetwork"], shared.other], [false, true, true, 2]);
+  // Files the setup cannot read are left exactly as they are.
+  writeFileSync(settingsFile, "{ not json");
+  writeFileSync(path.join(h.dir, "shared.json"), "{ not json");
+  const again = await cli(h, "install", "agent-usage", "--no-check");
+  assert.equal(again.code, 0, again.out + again.err);
+  assert.match(again.out, /quota: Kept .*settings\.json as it is \(not valid JSON\)/);
+  assert.match(again.out, /quota: online checks not changed: .*shared\.json is not valid JSON/);
+  assert.equal(readFileSync(settingsFile, "utf8"), "{ not json");
+  assert.equal(readFileSync(path.join(h.dir, "shared.json"), "utf8"), "{ not json");
+});
+
+test("the quota setup honours CLAUDE_CONFIG_DIR and PI_CODING_AGENT_DIR, and a dry run writes nothing", async (t) => {
+  const h = home(t);
+  const claudeDir = path.join(h.user, "claude-profile");
+  const piDir = path.join(h.user, "pi-profile");
+  const env = { ...h.env, CLAUDE_CONFIG_DIR: claudeDir, PI_CODING_AGENT_DIR: piDir };
+  const dry = await (async () => {
+    try {
+      const res = await run(process.execPath, [BIN, "mods", "install", "agent-usage", "--dry-run", "--no-check"], { env, maxBuffer: 64 << 20 });
+      return { code: 0, out: res.stdout, err: res.stderr };
+    } catch (e) {
+      const err = e as { code?: number; stdout?: string; stderr?: string };
+      return { code: err.code ?? 1, out: err.stdout ?? "", err: err.stderr ?? "" };
+    }
+  })();
+  assert.equal(dry.code, 0, dry.out + dry.err);
+  assert.match(dry.out, /quota: Claude Code statusLine would be added in .*claude-profile.*settings\.json/);
+  assert.match(dry.out, /quota: Pi extension would be copied to .*pi-profile.*pi-quotas\.js/);
+  assert.match(dry.out, /quota: online checks would be enabled in shared\.json/);
+  assert.equal(existsSync(path.join(claudeDir, "settings.json")), false);
+  assert.equal(existsSync(path.join(piDir, "extensions", "pi-quotas.js")), false);
+  assert.equal(existsSync(path.join(h.dir, "shared.json")), false);
+  assert.equal(existsSync(path.join(h.user, ".claude")), false, "the default Claude folder is not touched");
+  assert.equal(existsSync(path.join(h.user, ".pi")), false, "the default Pi folder is not touched");
+  // The real install lands in the profiles named by the environment.
+  const res = await (async () => {
+    try {
+      const out = await run(process.execPath, [BIN, "mods", "install", "agent-usage", "--no-check"], { env, maxBuffer: 64 << 20 });
+      return { code: 0, out: out.stdout, err: out.stderr };
+    } catch (e) {
+      const err = e as { code?: number; stdout?: string; stderr?: string };
+      return { code: err.code ?? 1, out: err.stdout ?? "", err: err.stderr ?? "" };
+    }
+  })();
+  assert.equal(res.code, 0, res.out + res.err);
+  assert.ok(existsSync(path.join(claudeDir, "settings.json")));
+  assert.ok(existsSync(path.join(piDir, "extensions", "pi-quotas.js")));
+  assert.equal(existsSync(path.join(h.user, ".claude", "settings.json")), false);
+  assert.equal(existsSync(path.join(h.user, ".pi", "agent", "extensions", "pi-quotas.js")), false);
+});
+
 test("update replaces installed copies with the newest bundled copy, and the window stays where it is", async (t) => {
   const h = home(t);
   const none = await cli(h, "update");
@@ -430,6 +536,51 @@ test("old names from earlier releases are cleaned up once the replacement is ins
   assert.ok(existsSync(path.join(h2.dir, "mods", "powertools-settings")), "Herdr's own mod stays");
 });
 
+test("old setup-host panel names are cleaned up once the herdgate-mods layout is in place", async (t) => {
+  const h = home(t);
+  assert.equal((await cli(h, "install", "hide-names", "--no-check")).code, 0);
+  // What `herdgate setup-host` left: its panel mod, the patched tabs clone and the cloned layout.
+  for (const id of ["herdgate", "tabs-herdgate"]) {
+    mkdirSync(path.join(h.dir, "mods", id), { recursive: true });
+    writeFileSync(path.join(h.dir, "mods", id, "mod.json"), "{}\n");
+  }
+  mkdirSync(path.join(h.dir, "layouts", ".state"), { recursive: true });
+  writeFileSync(path.join(h.dir, "layouts", "herdgate-main.json"), "{}\n");
+  writeFileSync(path.join(h.dir, "layouts", ".state", "herdgate-main.json"), "{}\n");
+  writeFileSync(path.join(h.dir, "shared.json"), JSON.stringify({ layout: "herdgate-mods", "workspace.panels": ["files", "changes", "herdgate", "search"] }, null, 2));
+  // A dry run says what would go and changes nothing.
+  const dry = await cli(h, "update", "--dry-run");
+  assert.equal(dry.code, 0, dry.out + dry.err);
+  assert.match(dry.out, /would remove old mod herdgate \(replaced by herdgate-mods\)/);
+  assert.match(dry.out, /would remove old mod tabs-herdgate \(replaced by herdgate-mods\)/);
+  assert.match(dry.out, /would remove old panel herdgate from shared\.json \(workspace\.panels\)/);
+  assert.match(dry.out, /would remove old layout herdgate-main/);
+  assert.ok(existsSync(path.join(h.dir, "mods", "herdgate")));
+  assert.ok(existsSync(path.join(h.dir, "layouts", "herdgate-main.json")));
+  const r = await cli(h, "update", "--no-check");
+  assert.equal(r.code, 0, r.out + r.err);
+  assert.match(r.out, /removed old mod herdgate \(replaced by herdgate-mods\)/);
+  assert.match(r.out, /removed old mod tabs-herdgate \(replaced by herdgate-mods\)/);
+  assert.match(r.out, /removed old panel herdgate from shared\.json \(workspace\.panels\)/);
+  assert.match(r.out, /removed old layout herdgate-main/);
+  assert.deepEqual(json(readFileSync(path.join(h.dir, "shared.json"), "utf8"))["workspace.panels"], ["files", "changes", "search"]);
+  assert.equal(existsSync(path.join(h.dir, "mods", "herdgate")), false);
+  assert.equal(existsSync(path.join(h.dir, "mods", "tabs-herdgate")), false);
+  assert.equal(existsSync(path.join(h.dir, "layouts", "herdgate-main.json")), false);
+  assert.equal(existsSync(path.join(h.dir, "layouts", ".state", "herdgate-main.json")), false);
+  // While Herdr is showing the old layout, its mods and layout stay; nothing is torn out under it.
+  const live = liveHome(t);
+  assert.equal((await cli(live, "install", "hide-names", "--no-check")).code, 0);
+  mkdirSync(path.join(live.dir, "mods", "herdgate"), { recursive: true });
+  writeFileSync(path.join(live.dir, "mods", "herdgate", "mod.json"), "{}\n");
+  writeFileSync(path.join(live.dir, "layouts", "herdgate-main.json"), "{}\n");
+  writeShared(live, "herdgate-main");
+  const kept = await cli(live, "update", "--no-check");
+  assert.equal(kept.code, 0, kept.out + kept.err);
+  assert.ok(existsSync(path.join(live.dir, "mods", "herdgate")));
+  assert.ok(existsSync(path.join(live.dir, "layouts", "herdgate-main.json")));
+});
+
 test("remove takes the named packages and leaves the rest of the layout; with no name it takes the layout too, and never Herdr's own mods", async (t) => {
   const h = home(t);
   mkdirSync(path.join(h.dir, "mods", "mine"));
@@ -523,7 +674,7 @@ test("the live list: keys mark install, update and remove; ↵ applies them", as
   process.env.PATH = h.env.PATH;
   t.after(() => { process.env.PATH = realPath; });
   const ctx = discover();
-  const s = createSession(ctx, h.dir);
+  const s = createSession(ctx, h.dir, h.env);
   assert.equal(s.rows.length, ctx.packages.length);
   assert.ok(s.rows.every((r) => r.installed === "-" && !r.outdated && !r.newVersion && r.version === PKG_VERSION && r.installedVersion === null));
   const idx = (name: string) => s.rows.findIndex((r) => r.name === name);
@@ -607,7 +758,7 @@ test("the live list: keys mark install, update and remove; ↵ applies them", as
   assertLoadable(h);
   // A changed copy shows a new version; space marks it as update, and applying replaces it.
   writeFileSync(path.join(h.dir, "mods", "git-panel", "main.js"), "// old\n");
-  const s2 = createSession(ctx, h.dir);
+  const s2 = createSession(ctx, h.dir, h.env);
   const gpRow = s2.rows.find((x) => x.name === "git-panel")!;
   assert.deepEqual([gpRow.installed, gpRow.outdated, gpRow.newVersion, gpRow.installedVersion], ["yes", true, true, PKG_VERSION]);
   s2.cursor = s2.rows.findIndex((x) => x.name === "git-panel");
@@ -655,7 +806,7 @@ test("the live list shows the apply as progress, colours the row it is on and th
   process.env.PATH = h.env.PATH;
   t.after(() => { process.env.PATH = realPath; });
   const ctx = discover();
-  const s = createSession(ctx, h.dir);
+  const s = createSession(ctx, h.dir, h.env);
   s.cursor = s.rows.findIndex((r) => r.name === "git-panel");
   press(s, { name: "i" });
   s.cursor = s.rows.findIndex((r) => r.name === "agent-usage");
@@ -667,13 +818,14 @@ test("the live list shows the apply as progress, colours the row it is on and th
     if (!p.current) return;
     frames.push({ finished: p.finished, total: p.total, row: p.current.row, label: p.current.label ?? "", text: renderSession(s, ctx, "0.23.2", { width: 130 }), colored: renderSession(s, ctx, "0.23.2", { color: true, width: 130 }) });
   });
-  // Two packages, the layout, the keys and two checks: every step draws, in order.
-  assert.deepEqual(frames.map((f) => f.row), ["agent-usage", "git-panel", "layout:herdgate-mods", "keys", "check:agent-usage", "check:git-panel"]);
+  // Two packages, the layout, the keys, the quota helpers and two checks: every step draws, in order.
+  assert.deepEqual(frames.map((f) => f.row), ["agent-usage", "git-panel", "layout:herdgate-mods", "keys", "quota", "check:agent-usage", "check:git-panel"]);
+  assert.ok(frames.some((f) => f.row === "quota" && /quota helpers/.test(f.label)), "the quota setup is a step of its own in the live list");
   // A frame taken while the second package is being copied: the row it is on says what is happening to it.
-  const mid = frames.find((f) => f.finished >= 1 && !/^(check:|layout:|keys$)/.test(f.row))!;
+  const mid = frames.find((f) => f.finished >= 1 && !/^(check:|layout:|keys$|quota$)/.test(f.row))!;
   assert.equal(mid.row, "git-panel");
-  // The bar counts the whole apply: the marked packages, the layout, the keys, every check.
-  assert.ok(mid.total >= 4, `the plan is the whole work: ${mid.total}`);
+  // The bar counts the whole apply: the marked packages, the layout, the keys, the quota helpers, every check.
+  assert.ok(mid.total >= 5, `the plan is the whole work: ${mid.total}`);
   assert.ok(mid.finished < mid.total, "it starts before it is done");
   const midLines = mid.text.split("\n");
   assert.match(mid.text, /progress ▰+▱* \d+\/\d+ \d+% +▸ /, "a bar, the count so far and the step it is on");
@@ -700,7 +852,7 @@ test("the live list shows the apply as progress, colours the row it is on and th
 test("the live list draws every package, the mods under the cursor, the notes and the keys", (t) => {
   const h = home(t);
   const ctx = discover();
-  const s = createSession(ctx, h.dir);
+  const s = createSession(ctx, h.dir, h.env);
   const text = renderSession(s, ctx, "0.18.0", { width: 130 });
   for (const p of ctx.packages) assert.ok(text.includes(p), p);
   assert.match(text, /needs: Node\.js 18\+/, "the needs of the row under the cursor");

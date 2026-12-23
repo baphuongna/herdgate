@@ -43,7 +43,6 @@ export const hasQuota = (agent) => {
 export const usesOtherRules = (agent) => entry(agent)?.otherRules === true;
 export const QUOTA_AGENTS = AGENTS.filter(hasQuota);
 export const QUOTA_AGENT_IDS = QUOTA_AGENTS.map((a) => a.id);
-export const agentName = (id) => agentOf(id)?.name ?? id;
 // The shared key of an agent's switch.
 export const agentKey = (id) => `agent-usage.${id}`;
 // shared: herdr's shared(). → whether the agent is on, and the agents that are on.

@@ -93,7 +93,20 @@ export declare function checkMod(dir: string): CheckResult;
 export interface KeysMerge { added: string[]; kept: string[]; changed: boolean }
 /** Merges keys.json files into <home>/keys.json key by key; a binding that is set stays. */
 export declare function mergeKeys(home: string, files: readonly string[], dry: boolean): KeysMerge;
-/** Old names earlier releases left in a Herdr home, and the current name of each. */
+/** The online-check switches the quota setup turns on when they are unset in shared.json. */
+export declare const QUOTA_ONLINE_KEYS: string[];
+/** What installing or updating agent-usage added to (or left in) the quota helpers its mod reads. */
+export interface QuotaSetup {
+  package: "agent-usage";
+  claude: { file: string; state: "added" | "updated" | "same" | "kept" | "skipped"; command?: string | null; backup?: string | null; reason?: string };
+  pi: { source: string; destination: string; state: "copied" | "updated" | "same" | "skipped"; backup?: string | null; reason?: string };
+  online: { file: string; state: "enabled" | "same" | "skipped"; added: string[]; keptOff: string[]; same: string[]; reason?: string };
+}
+/** Sets up the Agent Usage quota helpers: Claude Code statusLine when none is set, the Pi extension, and the Codex/Agy/Copilot online-check switches when unset. A dry run writes nothing. */
+export declare function setupQuota(home: string, ctx: Pick<BundledTree, "mods">, env?: Env, opts?: { dry?: boolean }): QuotaSetup;
+/** The lines an install or an apply prints for what setupQuota did (or would do). */
+export declare function quotaNotes(q: QuotaSetup | null, dry?: boolean): string[];
+/** Old names earlier releases left in a Herdr home, and the current name of each. A mod mapped to the layout name is replaced by the layout itself. */
 export declare const LEGACY_MODS: Record<string, string>;
 export declare const LEGACY_LAYOUTS: Record<string, string>;
 export declare const LEGACY_SHARED: Record<string, string>;
@@ -165,7 +178,7 @@ export interface Step {
   row: string;
   /** What the progress line calls the step ("install git-panel", "layout herdgate-mods", "keys.json", "check git-panel"); only set while it runs. */
   label?: string;
-  what: "install" | "update" | "remove" | "layout" | "keys" | "check";
+  what: "install" | "update" | "remove" | "layout" | "keys" | "quota" | "check";
   /** What it covers: the mods of the package, or the mod being checked. */
   detail: string;
   state: "pending" | "running" | "done" | "failed" | "skipped";
@@ -180,6 +193,7 @@ export interface Progress {
 /** The live list's state: the rows, the cursor, a mark per package ("install" | "update" | "remove") and the outcome of the last apply. */
 export interface Session {
   home: string;
+  env: Env;
   state: (BundledMod & { status: "missing" | "same" | "differs"; installedVersion: string | null; installed: boolean; outdated: boolean })[];
   rows: PickerRow[];
   cursor: number;
@@ -192,7 +206,7 @@ export interface Session {
   /** What `herdr-app check` last said of each mod, by mod id. */
   checks: Map<string, { result: "ok" | "fail" | "skip" | "missing"; reasons: string[] }>;
 }
-export declare function createSession(ctx: BundledTree, home: string): Session;
+export declare function createSession(ctx: BundledTree, home: string, env?: Env): Session;
 /** One key (readline's `key`: name, ctrl). Returns "apply" or "quit" when the key means that. */
 export declare function press(s: Session, key: { name?: string; ctrl?: boolean } | undefined): "apply" | "quit" | null;
 export interface ApplyResult { notes: string[]; fails: { id: string; reasons: string[] }[]; changed: boolean }

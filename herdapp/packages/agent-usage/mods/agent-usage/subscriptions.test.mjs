@@ -604,6 +604,10 @@ test("linking shows the destination, warns about hidden rows and rechecks the ca
   const click = key => { assert.ok(actions.has(key), key); actions.get(key)(events().cx); render(); };
   render();
   assert.match(words.join(" "), /statusLine command.*Custom statusline.*Only use Copy JSON/);
+  assert.match(words.join(" "), /herdgate mods install or update command adds the statusLine/);
+  assert.match(words.join(" "), /CLAUDE_CONFIG_DIR.*settings\.json/);
+  assert.match(words.join(" "), /herdgate mods install or update command copies this file/);
+  assert.match(words.join(" "), /PI_CODING_AGENT_DIR.*extensions folder/);
   assert.match(rows.get("3. Using multiple Pi profiles?"), /PI_HERDR_ACCOUNT.*overwrite/);
   assert.match(words.join(" "), /1–24 lowercase/);
   click("link-" + id);

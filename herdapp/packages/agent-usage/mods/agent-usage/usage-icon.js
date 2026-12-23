@@ -4,7 +4,7 @@ import { AGENTS } from "./usage-agents.js";
 
 // The agents' own icons, in full color, from the app's home.
 // "other": the models that are neither agent's own vendor's (issue #38), a glyph of this mod's.
-export const ICON = { ...Object.fromEntries(AGENTS.map((a) => [a.id, a.icon])), other: "mods/agent-usage/other.svg" };
+const ICON = { ...Object.fromEntries(AGENTS.map((a) => [a.id, a.icon])), other: "mods/agent-usage/other.svg" };
 // A one-color glyph (Copilot's, `fill="currentColor"`) is tinted with the theme's text color: as
 // an image it would draw black, unseen on a dark theme.
 const TINT = new Set(AGENTS.filter((a) => a.tint).map((a) => a.id));

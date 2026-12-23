@@ -31,7 +31,7 @@ To stop Agent Usage checks in every layout, turn off **Agent Usage** in **[Herdg
 
 Click **Settings** in Agent Usage or open [Herdgate Settings](herdgate-settings.md) → **Agent Usage** from the command palette. If Herdgate Settings is absent or lacks the new panel, Agent Usage opens the same four tabs in a standalone dialog. The steps below work in either dialog.
 
-**Upgrading?** Update both packages if you have both installed. Your agent switches, devcontainer preference, model rules, custom prices and history carry over. Keep a working Claude statusline. Agent Usage includes local Antigravity transcripts by default when present. Codex, Copilot and Antigravity online checks stay off unless you enable them separately. An older Copilot link without a recorded cache and machine needs [confirmation](#online-quota-checks) before the readings combine.
+**Upgrading?** Update both packages if you have both installed. Your agent switches, devcontainer preference, model rules, custom prices and history carry over. Keep a working Claude statusline. Agent Usage includes local Antigravity transcripts by default when present. Codex, Copilot and Antigravity online checks stay off unless you enable them separately; installing or updating the `agent-usage` package with `herdgate mods install` or `update` turns them on when their shared switch is unset and leaves an explicit off alone. An older Copilot link without a recorded cache and machine needs [confirmation](#online-quota-checks) before the readings combine.
 
 | Tab | What you can change |
 |---|---|
@@ -69,7 +69,7 @@ A reading that isn’t linked to a built-in row has no project shares or **Burni
 
 ### Set up Claude Code
 
-**If Claude limits already appear, keep your current setup.** Claude Code session history works without a statusline. The built-in quota reader needs a compatible cache. You can use the included helper without writing a script.
+**If Claude limits already appear, keep your current setup.** Claude Code session history works without a statusline. The built-in quota reader needs a compatible cache. You can use the included helper without writing a script. Installing or updating the `agent-usage` package with `herdgate mods install` or `update` adds that helper as `statusLine` when the settings file has none; the first change keeps `settings.json.bak-herdgate`, and an existing statusLine is never overwritten. The manual steps below are for adding it yourself or for a custom display.
 
 Open **Subscriptions → Set up Claude**. The dashboard also offers **Set up Claude** when it detects Claude Code projects without a reading. Check the settings file shown, normally `~/.claude/settings.json`, for an existing `statusLine` entry before choosing a path below.
 
@@ -82,7 +82,7 @@ For example, a command that keeps a display script in a folder with spaces could
 node "/path/to/agent-usage/claude-statusline.mjs" -- node "/path/to/My Scripts/status.mjs"
 ```
 
-When wrapping a command, the helper saves the quota fields and passes the original input to your command. Your command controls the display. For pipes, redirects or shell functions, put the original command in its own script and pass that script’s interpreter and path after `--`. On Windows, pass a native executable or `node` followed by the script path. The wrapper cannot start `.cmd` or `.bat` launchers directly. Agent Usage never edits your Claude settings. To undo the change, restore your previous `statusLine` entry or remove the entry you added.
+When wrapping a command, the helper saves the quota fields and passes the original input to your command. Your command controls the display. For pipes, redirects or shell functions, put the original command in its own script and pass that script’s interpreter and path after `--`. On Windows, pass a native executable or `node` followed by the script path. The wrapper cannot start `.cmd` or `.bat` launchers directly. Agent Usage itself never edits your Claude settings. `herdgate mods install` or `update` adds the `statusLine` only when none is set; to undo that change, restore `settings.json.bak-herdgate` or remove the entry.
 
 **Verify either setup.** Restart Claude Code, send a message, then press `r` in Agent Usage. The helper writes `~/.claude/statusline/.usage-cache.json` only when [Claude Code’s statusline input](https://code.claude.com/docs/en/statusline) supplies a valid limit. If neither window is present, it leaves the previous cache alone.
 
@@ -90,14 +90,14 @@ When wrapping a command, the helper saves the quota fields and passes the origin
 
 ### Set up Pi
 
-For Pi running on this computer, open **Subscriptions → Set up Pi**. The first path is the file included with Agent Usage. The second is where Pi looks for the copy. The paths in this picture belong to the demo. Use the ones shown on your computer.
+For Pi running on this computer, open **Subscriptions → Set up Pi**. The first path is the file included with Agent Usage. The second is where Pi looks for the copy. The paths in this picture belong to the demo. Use the ones shown on your computer. Installing or updating the `agent-usage` package with `herdgate mods install` or `update` copies this file for you into `PI_CODING_AGENT_DIR` (default `~/.pi/agent/extensions/pi-quotas.js`) unless the destination already matches.
 
 ![Pi setup showing the source file, destination and reload command](images/pi-setup.webp)
 
 1. Locate the file shown under **Copy this file**. With the default Herdr home, it’s `~/.config/herdr-app/mods/agent-usage/pi-quotas.js`.
 2. Copy the file to `~/.pi/agent/extensions/pi-quotas.js`. Create the folder if needed. **Copy source path** and **Copy destination path** put the addresses on the clipboard. You still need to copy the file. With Hide Names on, the screen conceals private folders and the buttons copy the complete paths.
 3. **Multiple profiles only.** Set the environment variable `PI_HERDR_ACCOUNT` before launching Pi. Give each profile its own label, such as `work` or `personal`. In a shell like Bash or Zsh, `PI_HERDR_ACCOUNT=work pi` sets it for that launch. Use 1–24 lowercase letters, digits or dashes, beginning with a letter or digit. An invalid label stops the extension from saving. Two profiles with the same label, including no label, overwrite each other’s readings and share links for the same provider and source.
-4. Restart Pi if you set a label. Otherwise run `/reload` in Pi. Send a message. Open Agent Usage, press `r`, then check **Subscriptions → Additional sources**. A separate row appears when a reply supplies a supported Claude or Codex limit. After updating the helper, copy the new file and reload Pi again.
+4. Restart Pi if you set a label. Otherwise run `/reload` in Pi. Send a message. Open Agent Usage, press `r`, then check **Subscriptions → Additional sources**. A separate row appears when a reply supplies a supported Claude or Codex limit. `herdgate mods update` refreshes the copied helper (keeping the old copy as `pi-quotas.js.bak-herdgate`); after a manual update, copy it again and reload Pi.
 
 **Where to check.** The extension writes to `~/.local/state/herdr-usage/quotas/`. A profile labeled `work` can produce `pi-claude-work.json`, `pi-bridge-claude-work.json` or `pi-codex-work.json`. Direct Claude and Claude Bridge stay separate even with the same label. If no file appears, check the label and whether the reply contained limits.
 
@@ -107,7 +107,7 @@ The extension only observes quota fields already present in responses. It makes 
 
 ### Online quota checks
 
-**Online checks are off by default.** To allow a provider check, enable the agent in **Collection** and turn on its **Check online** switch in **Subscriptions**. This can trigger a check immediately. No extra quota utility is required. Each command uses the installed CLI and its current sign-in on the machine where it runs.
+**Online checks are off by default.** To allow a provider check, enable the agent in **Collection** and turn on its **Check online** switch in **Subscriptions**. This can trigger a check immediately. No extra quota utility is required. Each command uses the installed CLI and its current sign-in on the machine where it runs. Installing or updating the `agent-usage` package with `herdgate mods install` or `update` sets the Codex, Copilot and Antigravity switches on when their shared key is unset; a switch already set to off is kept off, and Subscriptions remains the place to turn any of them off.
 
 | What triggers a check | Where it runs |
 |---|---|

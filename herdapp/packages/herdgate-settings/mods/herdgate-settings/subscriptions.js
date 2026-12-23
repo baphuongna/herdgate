@@ -83,7 +83,7 @@ export function linkTargets(q, quotas, links) {
 const JITTER = 3 * 3_600_000;
 const RESET_POINTS = 3;
 const CONFIRM_MS = 10 * 60_000;
-export const sameWindow = (a, b) => Math.abs(a.resets - b.resets) <= JITTER;
+const sameWindow = (a, b) => Math.abs(a.resets - b.resets) <= JITTER;
 const pairs = list => (Array.isArray(list) ? list : []);
 
 // The built-in reading (`own`) and a linked one of the same window, each { at, week }, as one

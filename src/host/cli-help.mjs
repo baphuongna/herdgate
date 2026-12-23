@@ -40,8 +40,10 @@ export const help = `herdgate — every machine, one herd
       In a terminal: one live list of what the Herdr home holds — space marks install, update or
       remove, ↵ applies. Outside one: herdgate mods list | install | update | remove. A named
       command touches that package only. Install and update merge keys; the herdgate-mods layout
-      follows what is installed and Herdr shows it live. Status shows whether each mod is installed,
-      whether a new version exists and its version.
+      follows what is installed and Herdr shows it live. Installing or updating agent-usage also
+      sets up its quota helpers (Claude Code statusLine when none, Pi extension, online-check
+      switches when unset). Status shows whether each mod is installed, whether a new version
+      exists and its version.
 
   Compatibility commands:
   herdgate setup-host [--cloud <url>] [--name <machine-name>] [--app-home <dir>]

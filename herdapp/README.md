@@ -35,8 +35,14 @@ bundle has it. A block the bundle ships hidden (the Usage widget, Database Explo
 your choice in Settings → Features, which Herdr keeps: it comes back with the package. `update`
 replaces every installed package whose copy or version differs from the
 bundle and brings the layout back to the bundled one; with names it touches those packages and
-their blocks only. Herdr reloads mods and the layout as the files change, so the mods show up at
-once — nothing to restart or choose. Herdr 0.1.21 or newer loads every mod; older versions skip
+their blocks only. Installing or updating `agent-usage` also sets up its quota helpers: a Claude
+Code `statusLine` when there is none (an existing one is left alone, and the first change keeps
+`settings.json.bak-herdgate`), the Pi extension copied to the active PI_CODING_AGENT_DIR or
+`~/.pi/agent/extensions/pi-quotas.js`, and the Codex, Copilot and Antigravity online-check switches
+in `shared.json` when unset (an explicit off stays off). `CLAUDE_CONFIG_DIR` selects another Claude
+config folder. `--dry-run` shows what would change without writing. Herdr reloads mods and the
+layout as the files change, so the mods show up at once — nothing to restart or choose. Herdr
+0.1.21 or newer loads every mod; older versions skip
 the mods that need a newer API and report them. Installing and updating also clean up what earlier
 releases left under old names (old mods, layout, saved choices and keys backup) once the
 replacement is in the Herdr home; Herdr's own mods are never touched.

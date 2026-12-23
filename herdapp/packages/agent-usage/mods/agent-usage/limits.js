@@ -50,7 +50,7 @@ export function dur(ms) {
 }
 
 // A run-out time moves by many minutes between readings: it is said to the half hour.
-export const HALF_HOUR = 30 * 60_000;
+const HALF_HOUR = 30 * 60_000;
 export function dryAt(ms) { return Math.round(ms / HALF_HOUR) * HALF_HOUR; }
 
 // The statusline's cache: the highest of its 7-day reading, the week's peak and its samples, when

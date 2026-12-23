@@ -20,7 +20,7 @@
 export const RULES = "agent-usage.modelRules";
 export const PRICES = "agent-usage.modelPrices";
 export const SEEN = "agent-usage.models";
-export const KINDS = ["other", "agent"];
+const KINDS = ["other", "agent"];
 
 const usable = (k) => typeof k === "string" && k.trim() !== "" && !/^\**$/.test(k.trim());
 const amount = (x) => typeof x === "number" && Number.isFinite(x) && x >= 0;
