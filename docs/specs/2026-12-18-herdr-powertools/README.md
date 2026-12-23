@@ -51,6 +51,8 @@ Decisions here are **Q**-numbered.
 12. [12 — the layout's steady cost, measured live](tickets/12-mods-performance.md) — **done** (2026-12-21: each mod reads less per draw, fewer redraws)
 13. [13 — `herdgate mods`: install one package, remove one package](tickets/13-mods-one-package-at-a-time.md) — **done** (2026-12-23: the layout follows what is installed)
 16. [16 — Herdgate Status: a panel beside Files/Git, no sidebar card](tickets/16-status-panel.md) — **done** (2026-12-23: `herdgate-workers` panel, missed band after a day, last release's layout and key moved)
+17. [17 — mod resource budget: CPU, child processes, RSS per package](tickets/17-mod-resource-budget.md) — **done** (2026-12-23: measured every package; hidden-panel leak fixed `fbd5fbab`; §9 of the evaluation)
+18. [18 — herdgate-status stops polling a 1.8 s-CPU CLI so often](tickets/18-status-poll-cost.md) — `needs-triage` (owner picks cadence / fast CLI path)
 
 Committed 2026-12-18 on `main`, not pushed: `3548a987` (the tree as upstream has it), `0de22e00` (Pi, Oracle, no
 `spotify-mini`), `00dd39e7` (`herdgate mods`), then the docs commit. The release is still open (ticket 11).

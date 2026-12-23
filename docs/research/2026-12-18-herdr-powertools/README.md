@@ -619,3 +619,110 @@ python3 /tmp/hg-live/drive.py no-<pkg> --home /tmp/hg-live/home-after --drop <pk
 cuối; mỗi lần chạy dùng một `HC_SESSION` riêng (dùng chung sẽ để lại terminal của lần trước: 90+ scripts/s
 giả). Bộ đo trong engine: mod `zz-probe` trên Xvfb `:78` (`/tmp/hg-live/y/`), `Date.now()` quanh từng lời
 gọi host 1 000 lần.
+
+## 9. Tài nguyên từng mod — đo lại 2026-12-23 (Herdr 0.1.21, home thật + home thử)
+
+Mục 8 đo chi phí *script trong engine*. Mục này đo **tài nguyên theo từng package**: CPU của app, CPU
+của **mọi tiến trình con** (`node`, `sh`, `git`, `gh`, `docker`, `agy`, `codex`…), RSS, số tiến trình, và
+nhịp chạy.
+
+### 9.1 Cách đo
+
+- Máy 4 lõi (i5-6300HQ), 16 GB; Herdr 0.1.21; X11 không DRI3 nên Vulkan là lavapipe/llvmpipe. Vì vậy
+  app CPU khi một terminal đang in liên tục là chi phí **vẽ terminal**, không phải mod (đo cả lúc ẩn panel
+  hay trước/sau khi sửa mod đều 35–42 %).
+- Home thử `w1` = bản sao home thật (`/tmp/hg-mods-probe/w1`, đủ 18 package/23 mod, layout `herdgate-mods`),
+  Xvfb `:99`, một bash rỗng, cửa sổ được `xdotool windowfocus`. Home thật: `~/.config/herdr-app`, app trên
+  `:20`, terminal Pi đang in.
+- `/tmp/hg-perf/monitor3.py <pid> <giây>`: đọc `/proc/<pid>/stat` (app CPU) và `statm` (RSS), quét mọi
+  **hậu duệ** của app mỗi 15 ms (`ppid` chain) để cộng CPU và đếm số tiến trình con. Con số app CPU dao
+  động ±0,3–0,5 pp; tiến trình sống <15 ms có thể bị bỏ sót CPU.
+- `herdgate agents ls` đo bằng `/usr/bin/time -v` và `node --cpu-prof` cho cả node bọc lẫn node con
+  `plugin/agents/server/index.mjs`.
+- `herdgate-status`: sửa lỗi rò rỉ ở `fbd5fbab` (panel ẩn vẫn đọc mỗi 4 s); các phép đo "ẩn" bên dưới là
+  **sau** khi sửa, trừ dòng home thật trước khi sửa được ghi chú rõ.
+
+### 9.2 Theo trạng thái (home thử `w1`, app + tất cả con)
+
+| Trạng thái | app CPU | app RSS | CPU con (ước) | Nguồn chính |
+|---|---|---|---|---|
+| Home trống (chỉ mod dựng sẵn của Herdr) | 1,4 % | 225,5 MB | 0,08 s / 25 s | 2 `curl` kiểm bản cập nhật lúc mở |
+| Đủ gói, panel ẩn (sau sửa rò rỉ) | 2,8 % | 234 MB | 6,1 s / 32 s = **19 % một lõi** | 3× `herdgate agents ls` (status bar, 15 s) = 5,97 s |
+| `w3` = đủ gói **trừ** `herdgate-status` | 1,7 % | 230 MB | 0,01 s / 30 s | `sh`+`sleep 1` của `machine-stats` ×3 |
+| Panel Files hiện | 3,3 % | 252 MB | 2,24 s / 20 s | 1× `agents ls` (1,93 s), 2× `git status` (0,21 s) |
+| Panel Changes (git-panel) hiện | 5,1 % | 271 MB | 4,56 s / 20 s | 2× `agents ls` (3,96 s), 4× `gh` (0,40 s), 2× `git` (0,15 s) |
+| Panel Search hiện | 2,9 % | 273 MB | 2,11 s / 20 s | 1× `agents ls` (2,06 s) |
+| Panel Workers hiện | 5,1 % | 274→286 MB | 13,9 s / 20 s = **69 % một lõi** | 5× `agents ls -a` (panel, 4 s) + 2× `agents ls` (status bar) = 13,4 s node con; JSON 574 KB→QuickJS, RSS +11 MB |
+| Home thật, panel ẩn, **trước khi sửa rò rỉ** | 38,6 %* | 302 MB | 9,15 s / 12 s = **76 % một lõi** | 4× `agents ls -a` rò rỉ (8,78 s) + 1× `ls` status bar + `sh`/`docker`/`collect --limits` |
+
+\* App CPU home thật là terminal Pi đang in (lavapipe): đo 35–42 % cả khi panel ẩn hay trước khi sửa mod.
+Không tính vào chi phí mod.
+
+Ghi chú: RSS app **không trả lại** sau khi ghé các panel (225 → 234 → 252 → 271 → 273 → 286 MB): đỉnh
+QuickJS heap theo những gì đã parse, không thấy rò rỉ tăng dần theo thời gian trong 30 s đo.
+
+### 9.3 Chi phí một lần gọi lệnh (đo trên máy này)
+
+| Lệnh | Wall | CPU | RSS đỉnh | Ghi chú |
+|---|---|---|---|---|
+| `herdgate agents ls --owner --json` | 2,7–3,5 s | 1,71 s user + 0,25 s sys | ~155 MB | 2 tiến trình node; 2,8 KB output; 324 worker trong SQLite (1,8 MB `request`) + đọc transcript worker đang mở (`parseLine`/`indexOfString`/`slice` ≈ 1,5 s CPU; `~/.claude/projects` 159 MB) |
+| `herdgate agents ls --owner --json -a` | 2,4–2,6 s | 1,68–1,75 s user + 0,25 s sys | ~155 MB | như trên, output **574 KB** (324 worker) |
+| `herdgate --version` | 0,07 s | 0,05 s | — | node + import module |
+| `node collect.mjs --limits` (agent-usage, 60 s) | ~0,05–0,1 s | 0,04–0,06 s | ~50 MB | 1 node |
+| `agy usage --json` (agent-usage online, 5 phút) | ~2 s | 0,52 s | — | 2 tiến trình (`agy` + binary) |
+| `codex … app-server` (agent-usage online, 5 phút) | 2,2 s | 0,16 s | — | 1 tiến trình |
+| `docker compose ls --all --format json` (spaces-sidebar, 15 s) | ~0,1 s | 0,01–0,04 s | — | + `docker-compose` plugin metadata |
+| `sh` của machine-stats (10 s) | 1,0–1,1 s | 3–5 ms | ~21 MB | có `sleep 1` bắt buộc; thêm `nvidia-smi`/`awk`/`head` vài ms |
+| `git status --porcelain --ignored` (file-explorer, hiện) | ~0,1 s | ~0,1 s | — | 2 lần/20 s trên repo herdgate |
+| `gh repo view` / `gh pr list` / `gh run list` (git-panel, hiện) | ~0,1–0,2 s | 0,10–0,12 s | — | 4 lần/20 s trong home thử = 0,40 s + mạng |
+
+### 9.4 Từng package
+
+| Package (mod) | Khi nào chạy | Nhịp / tiến trình con | Đo & đánh giá |
+|---|---|---|---|
+| **`herdgate-status`** | status bar luôn bật; panel `herdgate-workers` khi hiện | bar: `agents ls` mỗi 15 s; panel: `agents ls -a` mỗi 4 s khi hiện | **Nặng nhất, xa các mod còn lại.** Vì mỗi lần gọi là 1,9 s CPU + 150 MB (CLI chậm, không phải JS mod). Ẩn (sau sửa `fbd5fbab`): ~13 % một lõi (status bar); hiện: ~48 % lõi + 574 KB JSON mỗi 4 s và RSS +11 MB. Trước `fbd5fbab` panel ẩn vẫn poll 4 s (rò rỉ). Đề xuất: bỏ qua khi `window().active === false`, giãn nhịp (bar 60 s, panel 15–30 s), dùng chung một lần đọc giữa bar và panel, và/hoặc đường nhanh cho CLI (`--brief`, cache `sessionModel`). Ticket 18. |
+| `agent-usage` | glance ở sidebar (khi hiện) + dialog khi mở; `claude-statusline.mjs` cài trong Claude Code | glance: 60 s `node collect.mjs --limits`; 5 phút: `agy usage --json`, `codex app-server`, copilot; dialog: `collect.mjs` 5 phút (2 phút khi agent working) | Idle ~0,3–0,5 % + burst ~1 s CPU mỗi 5 phút (2 CLI ngoài, ~2 s wall); `--limits` 0,05 s mỗi phút. Dialog: 1 lần quét đọc 64 JSONL/152 MB (~0,9–1,0 s CPU, 80 MB RSS — §1) — chỉ khi mở. Ngoài Herdr: mỗi lần Claude vẽ statusline chạy `node claude-statusline.mjs` (~vài chục ms). Chấp nhận được; tăng `SLOW_POLL` nếu muốn tiết kiệm hơn. |
+| `machine-stats` | headless dưới sidebar (luôn bật khi feature on); thẻ khi hover | timer 1 s, đọc mỗi 10 s (min 5, `interval`); `sh`+`sleep 1` + `nvidia-smi`/`awk`/`head` mỗi read | ~0,01–0,02 s CPU/20 s (~0,05 % lõi); ~5–6 tiến trình/10 s, wall 1,0–1,1 s; publish chỉ khi hình đổi (bước 2 điểm) + heartbeat 60 s → mỗi lần publish là một burst vẽ lại mọi mod (~16 ms script, §8). Rẻ, chỉ ồn tiến trình; giãn 10 → 15 s được. |
+| `spaces-sidebar` | sidebar (luôn bật) | 250 ms `checkNew` (JS); 15 s `refreshMachines`; 15 s (có space hiện, feature bật) `docker compose ls` + `ddev list`; git check mỗi space lúc đầu/đổi (4 `git rev-parse`/`rev-list`); `watchFolder` theo repo; quét folder tìm stacks mỗi 5 phút; PR `gh pr list` mỗi 60 s nếu bật | ~0,1–0,2 % CPU idle + 3–4 tiến trình mỗi 15 s (docker/ddev). Vẽ ~3,3 ms/lần vẽ — **nặng nhất theo draw** (§8). |
+| `mark-agents-unread` | agents list (sidebar) | 30 s notify khi có agent; task reader 4 s: `sh -c SCRIPT` (`stat`/`tail`/`awk`/`cksum`) cho mỗi batch claude/codex/omp đang mở, chỉ khi `window().visible` | Trên máy này (chỉ Pi) = **0 tiến trình**. Với agent Claude/Codex/OMP đang mở: ~6 tiến trình con mỗi agent mỗi tick ấm (§8.1) — đáng kể khi có nhiều agent. Vẽ ~5 ms/lần (§8). |
+| `side-names` | sidebar-top/foot (luôn bật) | 250 ms `checkNew`; 15 s `refreshMachines`; git check/refresh như spaces-sidebar; 30 s notify khi có agent; `sh -c BOOT` ×1 lúc mở (cùng hide-names) | Rẻ; không tiến trình định kỳ ngoài git check/space và `watchFolder`. |
+| `hide-names` | status bar + feature switches (luôn bật) | 1 lần `sh -c BOOT` (ps) lúc khởi động; không timer | Rẻ. |
+| `tabs-names` | tab bar + nút panel | `timer.after` 30 ms/1 s khi layout đổi; không poll | Rẻ. |
+| `pane-names` | header terminal | không timer; `layout()` một lần/header có history | Rẻ. |
+| `toast-names` | toast | không timer | Rẻ. |
+| `quick-actions` | status block luôn bật; dialog khi mở | 500 ms `beat()` (focus + ghi shared khi target đổi; lease runner 45 s → ~1,3 burst/phút, §8); 1 s `track()` (chỉ khi job chạy: `terminalInfo`, `hc kill` khi quá hạn); dialog: 1 s refresh + 400 ms preview (đọc file script 2 s/lần, `prepare` khi draft đổi) | JS idle rất nhẹ; tiến trình con chỉ khi chạy action. Ghi shared → cả cửa sổ vẽ lại. |
+| `back-and-forward` | nút status | không timer, không tiến trình idle | Rẻ. |
+| `file-explorer` (Files) | panel Files, khi hiện | `sh` liệt kê mỗi folder; `git status --porcelain --ignored` mỗi lần đổi/poll ≥10 s; `git rev-parse` cho folder có `.git`; `watchFolder` | Ẩn = 0 (ticket 12). Hiện: đo 2 `git status`/20 s = 0,21 s CPU (~1 % lõi trên repo herdgate) + `sh`/folder; giữ tối đa 5000 entry. Tỉ lệ với kích thước repo. |
+| `git-panel` (Changes) | panel Changes, khi hiện | tick 1,5 s; refresh khi stale hoặc 15 s (local)/8 s (remote) → 6–8 `git` song song; hub `gh repo view`/`pr list`/`run list` 60 s (**15 s khi có workflow run đang chạy**); peek repo khác 30 s/lần (tối đa 12) | Ẩn = 0 (`shows()`). Hiện: đo 4 `gh` + 2 `git`/20 s (0,55 s CPU) + mạng GitHub; RSS app +~20 MB (252→271). Hiện ~2–3 % CPU; coi chừng rate limit `gh` khi có run đang chạy. |
+| `git-diff` | pane diff, khi tab hiện | tick 2 s (chỉ khi tab hiện) + `watchFolder` → `git diff` khi đổi | Rẻ; chỉ tốn khi xem diff. |
+| `file-editor` + `editor-links` | overlay/mở file (không nằm trong layout) | tick 1 s; `look` 5 s (đọc lại file khi stamp đổi); `head`: `git rev-parse`/`cat-file` mỗi 5 s khi file local hiện; preview markdown gọi tool ngoài; ảnh timer 20–45 s chỉ khi đang xem ảnh; click link → `test -f` | Idle 0. Mở 1 file local: 1–2 `git` + đọc file mỗi 5 s (~0,3 % lõi) + vẽ ~3,5 ms (§8). |
+| `project-search` | panel Search, khi gõ | không timer; mỗi lần gõ (debounce 150 ms) chạy `rg --json` trên project; `git rev-parse` 1 lần/project | Idle 0; chỉ tốn khi gõ (CPU tỉ lệ repo). |
+| `database-explorer` | panel/database viewer khi dùng | không timer; mỗi kết nối/query spawn helper CLI (`exec(engine, …)`, timeout 20–125 s) + client DB | Idle 0; chỉ tốn khi dùng (tiến trình helper ngoài). |
+| `go-to`, `go-to-file` | overlay | `go-to`: 30 s notify khi hiện (vẽ lại); `go-to-file`: `sh`/git tìm file sau 180 ms khi gõ | Idle 0. |
+| `herdgate-settings` | dialog cấu hình | không timer; không spawn khi đóng | Idle 0; ~0,9 MB bản sao code shared với agent-usage (đĩa). |
+| `pane-menu` | menu chuột phải terminal | `exec`/`hc` chỉ khi bấm entry | Idle 0. |
+
+### 9.5 Kết luận và việc nên làm (xếp theo mức tiết kiệm)
+
+1. **`herdgate-status`** — chi phối toàn bộ bảng: không phải vẽ, mà vì gọi CLI `herdgate agents ls` (1,8–2,0 s
+   CPU, ~150 MB RSS, 2,5–3,4 s wall trên máy này) ở nhịp 4 s (panel) và 15 s (status bar). Sau `fbd5fbab`:
+   ẩn ≈ 13 % một lõi; mở panel ≈ 48 % một lõi (cộng thêm 574 KB JSON + 11 MB RSS mỗi 4 s). Ticket 18:
+   (a) status bar chỉ đọc khi `window().active`, giãn nhịp 60 s (hoặc 30 s), đọc ngay khi mở panel/lệnh;
+   (b) panel và status bar dùng chung một lần đọc (in-flight + TTL), panel 15–30 s;
+   (c) đường nhanh cho CLI: `--brief` bỏ `sessionModel`/đọc transcript (0,17 s CPU khi chưa có worker) hoặc
+   cache `sessionModel` ra đĩa theo stamp.
+2. **`agent-usage`** — chấp nhận được; nếu cần: giãn `SLOW_POLL` 5 phút, cache kết quả `--limits` nhiều hơn
+   60 s, hoặc bỏ `claude-statusline.mjs` khỏi Claude Code nếu không cần số liệu cây.
+3. **`git-panel`** — chỉ mở khi cần; `gh` hub 15 s khi có run đang chạy là tiền + mạng; cân nhắc giãn
+   `HUB_RUNNING` và chỉ đọc `gh` khi panel hiện (đã gated theo `shows()` + `active`).
+4. **`machine-stats` + `spaces-sidebar`** — CPU rất thấp nhưng nhiều tiến trình ngắn (`sh`/`sleep`/docker/ddev)
+   và mỗi publish là một burst vẽ lại cả cửa sổ; giãn interval 10 → 15–20 s, bỏ `ddev list` khi máy không có
+   ddev, và tránh ghi shared khi hình không đổi (đã làm).
+5. **`mark-agents-unread`** — với nhiều agent Claude/Codex/OMP đang mở, task reader spawn ~6 tiến trình
+   mỗi agent mỗi 4 s; tăng nhịp hoặc gộp một script cho mọi agent.
+6. **RSS app không giảm** sau khi ghé panel (225 → 286 MB trong home thử): cân nhắc giải phóng dữ liệu panel
+   (git-panel/workers) khi ẩn lâu, hoặc đo thêm nếu thấy tăng lâu dài.
+
+Cách tái lập nhanh: `python3 /tmp/hg-perf/monitor3.py <pid-app> <giây> "nhãn"`; đổi panel bằng
+`herdr-app do layout.hide '{"id":"panel"}'` / `layout.select` + `layout.show`; đo lệnh bằng
+`/usr/bin/time -f 'wall %es user %Us sys %Ss maxrss %MKB' <lệnh>`.
