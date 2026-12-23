@@ -75,7 +75,12 @@ hc get tui-poc/t0952bf20bbf2
 hc read tui-poc/t0952bf20bbf2   → màn hình pane đó (một prompt shell)
 ```
 
-**3.4 Dọn.** `hc machine rm tui-poc`, `hc server stop` (core tạm). Sau đó: 7 tiến trình `herdr-core` như trước,
+**3.4 Không cần file wrapper.** `hc machine add --via 'sh -c "exec node …/plugin/server/mobile-tui-core.mjs connect"' --name
+tui2` cũng chạy (bỏ `--interactive` = chỉ đọc, thêm = gõ được): hc nối thêm dòng bootstrap làm đối số cuối, `sh -c`
+nhận nó làm `$0` nên adapter chỉ thấy `connect` (adapter gộp `args.join(" ")`). Đo trên core tạm C: nhận machine,
+`terminal.list` → 10 terminal `tui2/…`. Đã dọn. Entry thật vẫn nên qua đường cài đặt cố định (không trỏ checkout).
+
+**3.5 Dọn.** `hc machine rm tui-poc`, `hc server stop` (core tạm). Sau đó: 7 tiến trình `herdr-core` như trước,
 6 unit `hc-*` như trước, 0 tiến trình adapter, `hc machine ls` của app vẫn rỗng, app vẫn pid 861261.
 
 ## 4. "1:1" từng tầng, theo đường adapter
