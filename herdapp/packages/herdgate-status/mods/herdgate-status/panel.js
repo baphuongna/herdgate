@@ -12,8 +12,10 @@
 // records, and drawing a row for each of them on every frame is what makes a view too slow to
 // paint. Its rows carry no handlers — clicks come through the list's own `on_item_click`.
 //
-// It reads only while it is on screen: the panel starts hidden (`hidden: true` on its column in
-// the layout) until the Workers button, the status bar's block or the key binding shows it.
+// It reads only while it is on screen and Herdr is the active window: the panel starts hidden
+// (`hidden: true` on its column in the layout) until the Workers button, the status bar's block or
+// the key binding shows it. Its read of every record is shared with the status bar's read of the
+// open ones (`gate-cli.js`, `fleet.js`), so the two copies run one CLI between them.
 import { div, svg } from "gpui-kit";
 import { Scrollbar, VirtualListScrollHandle, v_virtual_list, h_flex, v_flex, InputState } from "gpui-base";
 import { checking, run, openOverlay, theme, window as app, nextCommand } from "herdr";
@@ -21,6 +23,7 @@ import { CHROME, ICON, empty, finder, icon, mono, segmented, tint } from "./ui.j
 import { mark } from "./icons.js";
 import { band, flat, move, sections, summary } from "./shape.js";
 import { place } from "./place.js";
+import { fleet, latest } from "./gate-cli.js";
 import * as fieldKeys from "./fieldkeys.js";
 
 const MOD = "herdgate-status";
@@ -28,7 +31,11 @@ export const ROW = 38, HEAD = 24, PAD = 12;
 // The figures on the right that line up down the list: the age in the terminals' font. The word
 // before it has no fixed width: it is short by construction (`word()`), and truncates after 84.
 const WORD_MAX = 84, AGE_W = 36;
-const READ_EVERY = 4_000;
+// The timer wakes often and reads rarely: whether Herdr is in front and whether half a minute has
+// passed are cheap checks, and the first wake with Herdr active again reads at once.
+const CHECK = 2_000;
+const READ_EVERY = 30_000;   // a read while the panel is on screen and Herdr is the active window
+const RETRY = 15_000;        // a failed read is tried again sooner, never on every wake
 const VIEWS = [["all", "All"], ["waiting", "Needs you"], ["running", "Working"]];
 
 export default class Panel {
@@ -37,6 +44,8 @@ export default class Panel {
     this.why = null;
     this.reading = false;
     this.readAt = null;
+    this.seenSeq = 0;   // the shared answer this panel has drawn (gate-cli.js `latest`)
+    this.away = false;  // Herdr was not the active window at the last check
     this.view = "all";
     this.fold = new Set(["done", "missed", "closed"]);   // history starts folded, as the agents list keeps it
     this.selected = null;
@@ -60,35 +69,60 @@ export default class Panel {
       }
     });
     // A panel that starts hidden reads nothing until it is shown (its `render` reads when it comes
-    // on screen, or the timer does if the draw never ran while it was away).
-    if (place()?.shown ?? true) this.read(cx);
-    else this.onScreen = false;
-    this.timer = cx.timer.every(READ_EVERY, (cx) => {
-      const onScreen = place()?.shown ?? true;
-      const came = onScreen && this.onScreen === false;
-      this.onScreen = onScreen;
-      if (app()?.visible === false || !onScreen) return;
-      if (came && this.readAt && Date.now() - this.readAt < READ_EVERY) return;
-      this.read(cx);
-    });
+    // on screen, or the timer does if the draw never ran while it was away). A window that starts
+    // behind another reads nothing until it is in front.
+    if (place()?.shown ?? true) {
+      if (app()?.active === false) this.away = true;
+      else this.read(cx);
+    } else this.onScreen = false;
+    this.timer = cx.timer.every(CHECK, (cx) => this.tick(cx));
   }
 
-  read(cx) {
+  // Each wake, in order: not on screen → nothing; Herdr not in front → nothing, and the first
+  // wake with it active again reads at once; a newer answer another copy read → take it without
+  // a CLI; on screen → read at once when it just came on screen, else every READ_EVERY.
+  tick(cx) {
+    const onScreen = place()?.shown ?? true;
+    const came = onScreen && this.onScreen === false;
+    this.onScreen = onScreen;
+    if (!onScreen) return;
+    if (app()?.active === false) { this.away = true; return; }
+    const cameBack = this.away;
+    this.away = false;
+    if (this.take(cx)) return;
+    if (came || cameBack) { this.read(cx); return; }
+    if (this.reading) return;
+    if (Date.now() - (this.readAt ?? 0) >= (this.why ? RETRY : READ_EVERY)) this.read(cx);
+  }
+
+  // The last good answer of every record, if a read — this panel's or another copy's — brought a
+  // newer one than it has drawn. No CLI runs: the answer is already in the shared fleet.
+  take(cx) {
+    const answer = latest({ all: true });
+    if (!answer || answer.seq === this.seenSeq) return false;
+    this.draw(answer);
+    cx.notify();
+    return true;
+  }
+
+  draw(answer) {
+    this.workers = answer.value.workers ?? [];
+    this.why = null;
+    this.readAt = answer.at;
+    this.seenSeq = answer.seq;
+  }
+
+  // `all`: the panel groups past work under Done, Missed and Closed, so it reads the records too.
+  // The status bar reads only the open ones; a status bar answer therefore never covers this
+  // read, while this read covers the status bar's (`gate-cli.js` narrows it with `openOnly`).
+  read(cx, force = false) {
     if (this.reading) return;
     this.reading = true;
     cx.spawn(async (cx) => {
-      const { agents } = await import("./gate-cli.js");
-      // `-a`: the panel groups past work under Done, Missed and Closed, so it reads the records too.
-      // The status bar does not — it is about what is live — so it reads the open ones.
-      const answer = await agents("ls", null, ["-a"]);
+      const answer = await fleet({ all: true, force });
       this.reading = false;
-      if (answer.ok) {
-        this.workers = answer.value.workers ?? [];
-        this.why = null;
-        this.readAt = Date.now();
-      } else {
-        this.why = answer.why;
-      }
+      if (answer.ok) this.draw(answer);
+      else { this.why = answer.why; this.readAt = Date.now(); }
       cx.notify();
     });
   }
@@ -235,7 +269,7 @@ export default class Panel {
         .child(div().flex_shrink(1).min_w(0).truncate().text_size(11.5).text_color(this.why ? t.blocked : t.dim)
           .child(this.why ?? count))
         .child(div().flex_none().font_family(mono()).text_size(11).text_color(t.dim).child(this.why ? "" : when))
-        .child(icon("hg-refresh", ICON("refresh"), "Read herdgate again", (cx) => this.read(cx), { glyph: 13 })))
+        .child(icon("hg-refresh", ICON("refresh"), "Read herdgate again", (cx) => this.read(cx, true), { glyph: 13 })))
       .child(h_flex().h(32).px(PAD).pb(6).gap(8).items_center()
         .child(this.bind(finder("hg-find", this.query), cx))
         .child(segmented("hg-views", VIEWS, this.view, (v) => { this.view = v; })));
@@ -344,9 +378,13 @@ export default class Panel {
   render(cx) {
     fieldKeys.watch(MOD, cx);
     const t = theme();
-    // On screen or not: a panel nobody can see is not read, and is read at once when it comes back.
+    // On screen or not: a panel nobody can see is not read, and is read at once when it comes back
+    // (while Herdr is the active window; otherwise the first active wake in `tick` reads).
     const onScreen = place()?.shown ?? true;
-    if (onScreen && this.onScreen === false && Date.now() - (this.readAt ?? 0) > READ_EVERY) this.read(cx);
+    if (onScreen && this.onScreen === false) {
+      if (app()?.active === false) this.away = true;
+      else this.read(cx);
+    }
     this.onScreen = onScreen;
     if (!onScreen) return div().id(MOD).size_full();
     if (this.selected) {

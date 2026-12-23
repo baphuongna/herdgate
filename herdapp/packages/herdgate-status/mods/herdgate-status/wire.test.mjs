@@ -6,7 +6,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { read, explain, stay } from "./wire.js";
+import { read, explain, stay, isOpen, openOnly } from "./wire.js";
 
 test("the JSON the CLI printed is the answer", () => {
   const r = read({ stdout: '{"online":true,"workers":[]}\n', stderr: "", code: 0 });
@@ -52,6 +52,23 @@ test("a program that could not be started is named as not installed", () => {
 test("any other start error keeps its first line", () => {
   assert.equal(explain(new Error("timed out after 12000 ms\nstack line")), "timed out after 12000 ms");
   assert.equal(explain("plain text"), "plain text");
+});
+
+test("a `ls -a` answer narrowed to `ls` keeps the open workers by the CLI's own rule", () => {
+  const value = { online: true, workers: [
+    { id: "a", status: "working" },
+    { id: "b", status: "closed" },
+    { id: "c", status: "gone" },
+    { id: "d", status: "closed", worktree: { state: "kept" } },
+    { id: "e", status: "launch_failed" },
+  ] };
+  const open = openOnly(value);
+  assert.deepEqual(open.workers.map((w) => w.id), ["a", "d", "e"]);
+  assert.equal(open.online, true);
+  assert.equal(isOpen({ status: "closed", worktree: { state: "removed" } }), false);
+  // Anything that is not a `{ workers }` answer is handed back as it came.
+  assert.deepEqual(openOnly({ online: false }), { online: false });
+  assert.equal(openOnly(null), null);
 });
 
 test("a report runs through a shell that stays open until Enter", { skip: process.platform === "win32" }, () => {

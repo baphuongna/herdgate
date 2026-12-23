@@ -32,6 +32,18 @@ export function read(result) {
 export const STAY = '"$@"; printf "\\n(press Enter to close)\\n"; read -r _';
 export const stay = (shell, program) => [shell, "-c", STAY, "herdgate", ...program];
 
+// Whether a record is one `ls` names without `-a`: the CLI's own rule (owner.mjs `open`,
+// render.mjs), repeated here because the status bar may take the open workers out of the panel's
+// `-a` answer instead of running the CLI a second time for them. Pure, so `wire.test.mjs` calls it.
+export const isOpen = (worker) => !["closed", "gone"].includes(worker?.status) || worker?.worktree?.state === "kept";
+
+// A `ls -a` answer narrowed to what `ls` prints without `-a`: every record is in it, the open ones
+// as above. Anything that is not a `{ workers }` answer is handed back as it came.
+export function openOnly(value) {
+  if (!value || !Array.isArray(value.workers)) return value;
+  return { ...value, workers: value.workers.filter(isOpen) };
+}
+
 // The line the panel shows when the program could not be started: short, and it says what to do.
 export function explain(error) {
   const message = error instanceof Error ? error.message : String(error);
