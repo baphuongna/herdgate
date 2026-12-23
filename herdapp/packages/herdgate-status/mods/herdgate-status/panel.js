@@ -59,9 +59,16 @@ export default class Panel {
         if (command === "up" || command === "down") this.walk(command === "up" ? -1 : 1, cx);
       }
     });
-    this.read(cx);
+    // A panel that starts hidden reads nothing until it is shown (its `render` reads when it comes
+    // on screen, or the timer does if the draw never ran while it was away).
+    if (place()?.shown ?? true) this.read(cx);
+    else this.onScreen = false;
     this.timer = cx.timer.every(READ_EVERY, (cx) => {
-      if (app()?.visible === false || this.onScreen === false) return;
+      const onScreen = place()?.shown ?? true;
+      const came = onScreen && this.onScreen === false;
+      this.onScreen = onScreen;
+      if (app()?.visible === false || !onScreen) return;
+      if (came && this.readAt && Date.now() - this.readAt < READ_EVERY) return;
       this.read(cx);
     });
   }
