@@ -59,7 +59,7 @@ client IP header, set `HERDGATE_TRUSTED_PROXY=1` (and optionally
 `HERDGATE_REAL_IP_HEADER`, default `CF-Connecting-IP`) to restore per-client budgets;
 a raw TCP edge cannot convey real addresses, so size the shared budget with
 `HERDGATE_SSH_TUNNELS_PER_IP` and `HERDGATE_SSH_TUNNELS_TOTAL`. Pairing-code minting
-is bounded per client (10 per 10 minutes) and globally (256 pending). Matching legacy pins are upgraded without re-pairing. Keep the publisher’s
+is bounded per client (10 per 10 minutes), per address (2 pending) and globally (1024 pending). Matching legacy pins are upgraded without re-pairing. Keep the publisher’s
 `e2e-host.json` in backups; on a key-change warning verify the identity with the host
 admin rather than clearing browser data. Noise does not cover the separate SSH leg.
 

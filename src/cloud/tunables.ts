@@ -7,6 +7,7 @@
  */
 import { HELD_MAX_BYTES, HELLO_TIMEOUT_MS, PAIR_ANSWER_MS, SEND_PAUSE_BYTES, STALL_MS } from "../protocol/index.ts";
 import type { CloudConfig } from "./gateway.ts";
+import { PENDING_CODES_MAX, PENDING_CODES_PER_KEY } from "./pairing.ts";
 
 export interface CloudTunables {
   /** How long a websocket may stay silent before its hello is due. Default 10 s (`HELLO_TIMEOUT_MS`). */
@@ -32,8 +33,12 @@ export interface CloudTunables {
   maxPendingOffers: number;
   /** How long the host has to answer an `act` pairing (`pair.request`). Default `PAIR_ANSWER_MS` (60 s). */
   pairAnswerMs: number;
-  /** Cap on concurrently pending pairing codes. Default 256. */
+  /** Cap on concurrently pending pairing codes. Default 1024 (`PENDING_CODES_MAX`). */
   maxPendingCodes: number;
+  /** Pending pairing codes one client address may hold - only those still waiting for a decision count.
+   *  Default 2 (`PENDING_CODES_PER_KEY`); with the per-client mint rate of 10 per 10 minutes this is the
+   *  tighter bound unless it is sized above 10. */
+  pendingCodesPerKey: number;
   /** The refusal log's budget: `lines` per `windowMs`, then one summary line for the rest. The counters in
    *  overview.gate.health are never cut. Default 60 lines per 10 s. */
   logBudget: { lines: number; windowMs: number };
@@ -58,15 +63,16 @@ export const CLOUD_TUNABLES: Readonly<CloudTunables> = Object.freeze({
   pairOfferTtlMs: 300_000,
   maxPendingOffers: 256,
   pairAnswerMs: PAIR_ANSWER_MS,
-  maxPendingCodes: 256,
+  maxPendingCodes: PENDING_CODES_MAX,
+  pendingCodesPerKey: PENDING_CODES_PER_KEY,
   logBudget: Object.freeze({ lines: 60, windowMs: 10_000 }),
   preHelloPerKey: 32,
   preHelloTotal: 512,
   sshTunnelLimits: Object.freeze({ perKey: 6, total: 64 }),
 });
 
-type Flat = "helloTimeoutMs" | "heartbeatMs" | "stallMs" | "sendPauseBytes" | "heldMaxBytes" | "keyChallengeTtlMs" | "proposerIdleMs" | "pairOfferTtlMs" | "maxPendingOffers" | "pairAnswerMs" | "maxPendingCodes" | "preHelloPerKey" | "preHelloTotal";
-const FLAT: readonly Flat[] = ["helloTimeoutMs", "heartbeatMs", "stallMs", "sendPauseBytes", "heldMaxBytes", "keyChallengeTtlMs", "proposerIdleMs", "pairOfferTtlMs", "maxPendingOffers", "pairAnswerMs", "maxPendingCodes", "preHelloPerKey", "preHelloTotal"];
+type Flat = "helloTimeoutMs" | "heartbeatMs" | "stallMs" | "sendPauseBytes" | "heldMaxBytes" | "keyChallengeTtlMs" | "proposerIdleMs" | "pairOfferTtlMs" | "maxPendingOffers" | "pairAnswerMs" | "maxPendingCodes" | "pendingCodesPerKey" | "preHelloPerKey" | "preHelloTotal";
+const FLAT: readonly Flat[] = ["helloTimeoutMs", "heartbeatMs", "stallMs", "sendPauseBytes", "heldMaxBytes", "keyChallengeTtlMs", "proposerIdleMs", "pairOfferTtlMs", "maxPendingOffers", "pairAnswerMs", "maxPendingCodes", "pendingCodesPerKey", "preHelloPerKey", "preHelloTotal"];
 
 /** The tunables one cloud runs with: `CLOUD_TUNABLES`, then `cfg.tunables` field by field, then the flat
  *  fields `CloudConfig` keeps - the more specific wins. `logBudget` and `sshTunnelLimits` are merged the same

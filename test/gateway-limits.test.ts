@@ -279,8 +279,10 @@ test("pairing-code minting is bounded per client and in total", async () => {
   now += 11 * 60_000;
   assert.ok(codes.mint("d"), "expired entries free the inventory");
 
-  // Route: per-client rate plus the global pending cap.
-  const cloud = await startCloud({ accounts, trustedProxy: true, realIpHeader: "X-Client-Ip", maxPendingCodes: 64, log: () => {} });
+  // Route: per-client rate plus the global pending cap. The per-address pending cap
+  // (gate-identity #03, default 2 - test/pairing-codes-per-key.test.ts) is sized wide here so
+  // this stays a test of the rate budget: ten minted, the eleventh refused.
+  const cloud = await startCloud({ accounts, trustedProxy: true, realIpHeader: "X-Client-Ip", tunables: { maxPendingCodes: 64, pendingCodesPerKey: 20 }, log: () => {} });
   const base = `http://127.0.0.1:${cloud.port}`;
   try {
     const mint = (ip: string) => fetch(base + "/v1/agent/code", {
@@ -332,7 +334,7 @@ test("minting beyond the budget-map cap resets stale client budgets instead of g
   // proxy every request used to add a permanent Map entry. Overflowing the
   // hard cap must clear the budget map, which an outside observer sees as the
   // first client's rate block disappearing.
-  const cloud = await startCloud({ accounts, trustedProxy: true, realIpHeader: "X-Client-Ip", maxPendingCodes: 5_000, log: () => {} });
+  const cloud = await startCloud({ accounts, trustedProxy: true, realIpHeader: "X-Client-Ip", tunables: { maxPendingCodes: 5_000, pendingCodesPerKey: 20 }, log: () => {} });
   const base = `http://127.0.0.1:${cloud.port}`;
   const mint = (ip: string | null) => fetch(base + "/v1/agent/code", {
     method: "POST",

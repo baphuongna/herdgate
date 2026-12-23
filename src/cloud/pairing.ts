@@ -13,6 +13,11 @@
 import { AGENT_CODE_TTL_MS } from "../protocol/envelope.ts";
 import { randomCode } from "./util.ts";
 
+/** Pending host-pairing codes in all (gate-identity #03: 256 let 26 addresses × 10 lock a real host out). */
+export const PENDING_CODES_MAX = 1024;
+/** Pending codes one client address may hold - the same number device-pairing offers get (`OFFERS_PER_IP`). */
+export const PENDING_CODES_PER_KEY = 2;
+
 export interface MintedCode {
   code: string;
   url: string;
@@ -27,6 +32,8 @@ interface Entry {
   /** Plaintext room token, cleared after the first successful poll. */
   roomToken: string | null;
   roomId: string | null;
+  /** The client address (strike key) that minted it; `null` for a caller that named none. */
+  key: string | null;
 }
 
 export class AgentCodes {
@@ -34,19 +41,26 @@ export class AgentCodes {
   readonly #now: () => number;
   readonly #publicUrl: string | null;
   readonly #maxPending: number;
+  readonly #maxPendingPerKey: number;
 
-  constructor(now: () => number = Date.now, publicUrl: string | null = null, maxPending = 256) {
+  constructor(now: () => number = Date.now, publicUrl: string | null = null, maxPending = PENDING_CODES_MAX, maxPendingPerKey = PENDING_CODES_PER_KEY) {
     this.#now = now;
     this.#publicUrl = publicUrl;
     this.#maxPending = Math.max(1, maxPending);
+    this.#maxPendingPerKey = Math.max(1, maxPendingPerKey);
   }
 
-  mint(hostName: string): MintedCode | null {
+  /** A code for `hostName`, or `null` when the total or - for a named `key` - the address is full. */
+  mint(hostName: string, key?: string): MintedCode | null {
     this.#prune();
     // A bounded inventory: an unauthenticated mint loop must not grow memory
     // without limit (audit pairing:unbounded-code-mint).
     if (this.#entries.length >= this.#maxPending) return null;
-    const e: Entry = { code: randomCode(8), hostName, expires: this.#now() + AGENT_CODE_TTL_MS, approved: false, roomToken: null, roomId: null };
+    // …and a bounded share of it: one address holding two codes that still wait for a
+    // decision is refused its third, so no loop from a few addresses can fill the total
+    // (gate-identity #03). Approval, refusal and expiry each free a slot.
+    if (key !== undefined && this.#entries.filter((e) => !e.approved && e.key === key).length >= this.#maxPendingPerKey) return null;
+    const e: Entry = { code: randomCode(8), hostName, expires: this.#now() + AGENT_CODE_TTL_MS, approved: false, roomToken: null, roomId: null, key: key ?? null };
     this.#entries.push(e);
     return { code: e.code, url: this.#publicUrl ? `${this.#publicUrl.replace(/\/$/, "")}/pair?code=${e.code}` : e.code, expiresIn: AGENT_CODE_TTL_MS / 1000 };
   }

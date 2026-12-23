@@ -215,7 +215,7 @@ export function createCloudContext(cfg: CloudConfig): CloudBase {
   };
   log(`gate started (v${BUILD_ID || "?"})`);
   const state = new State(cfg.accounts, cfg.statePath);
-  const codes = new AgentCodes(Date.now, cfg.publicUrl ?? null, tunables.maxPendingCodes);
+  const codes = new AgentCodes(Date.now, cfg.publicUrl ?? null, tunables.maxPendingCodes, tunables.pendingCodesPerKey);
   /** Every `/v1/ssh/ws` tunnel: its WebSocket and the virtual socket the sshd was given (held sinks pause them). */
   const sshTunnelSockets = new Map<WebSocket, VirtualSshSocket>();
 

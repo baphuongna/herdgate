@@ -131,9 +131,9 @@ export function makeHttp(ctx: CloudContext): Http {
     if (req.method === "POST" && path === "/v1/agent/code") {
       const key = ctx.clientKeyOf(req);
       if (ctx.blocked(key)) { json(res, 429, { error: "rate limited" }); return true; }
-      // Two budgets so minting cannot be driven without limit (audit
-      // pairing:unbounded-code-mint): a small per-client rate and a global
-      // pending cap inside AgentCodes.
+      // Three budgets so minting cannot be driven without limit (audit
+      // pairing:unbounded-code-mint): a small per-client rate, and inside
+      // AgentCodes a per-address cap and a global pending cap.
       ctx.pruneMints();
       const m = ctx.mints.get(key) ?? { n: 0, until: 0, at: Date.now() };
       const now = Date.now();
@@ -151,7 +151,7 @@ export function makeHttp(ctx: CloudContext): Http {
       ctx.mints.set(key, m);
       { void readJsonBody(req).then((body) => {
         const name = typeof body?.name === "string" && body.name.trim() ? body.name.trim().slice(0, 64) : "host";
-        const minted = ctx.codes.mint(name);
+        const minted = ctx.codes.mint(name, key);
         if (!minted) return json(res, 429, { error: "too many pending pairing codes" });
         json(res, 200, minted);
       }); return true; }

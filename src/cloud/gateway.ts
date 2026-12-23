@@ -88,8 +88,10 @@ export interface CloudConfig {
   /** SSH-over-WSS budget. Defaults: 6 per client, 64 total. Raw-TCP edges cannot
    * convey real client addresses, so size these for the shared edge address. */
   sshTunnelLimits?: { perKey?: number; total?: number };
-  /** Cap on concurrently pending pairing codes; default 256. */
+  /** Cap on concurrently pending pairing codes; default 1024. */
   maxPendingCodes?: number;
+  /** Pending pairing codes one client address may hold; default 2 (gate-identity #03). */
+  pendingCodesPerKey?: number;
   heartbeatMs?: number;
   /** How long a websocket may stay silent before its hello is due. Default HELLO_TIMEOUT_MS. */
   helloTimeoutMs?: number;
