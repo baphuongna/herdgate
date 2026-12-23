@@ -12,8 +12,8 @@ export declare function compare(src: string, dest: string): "missing" | "same" |
 export declare function layoutMods(file: string): Set<string>;
 /** A node of a layout tree, as Herdr reads it. */
 export interface LayoutNode { id?: string; type?: string; hidden?: boolean; content?: { mod?: string; props?: unknown }; children?: LayoutNode[]; [key: string]: unknown }
-/** Every node of a layout tree that has an id, by id, with its depth under the root (0). */
-export declare function layoutNodes(tree: unknown): Map<string, { node: LayoutNode; depth: number }>;
+/** Every node of a layout tree that has an id, by id, with its depth under the root (0) and the id of the node it is under (null at the root). */
+export declare function layoutNodes(tree: unknown): Map<string, { node: LayoutNode; depth: number; parent: string | null }>;
 /** Where a node names a mod: every object under it that holds a string `mod`, with the path to it (nothing under `children`). `own` when it is the node's content, what a block shows. */
 export interface ModReference { path: string[]; key: string; obj: { mod: string; props?: unknown; [key: string]: unknown }; mod: string; own: boolean }
 export declare function modReferences(node: unknown, path?: string[], out?: ModReference[]): ModReference[];
@@ -41,7 +41,18 @@ export interface ModsManifest {
   layout: string;
   /** By node id and path: what Herdr's own `main` layout shows where the bundled layout names a mod, for a home where Herdr has not written its layouts/main.json yet. */
   layoutFallback?: Record<string, Record<string, { mod: string; props?: unknown }>>;
-  packages: { name: string; summary: string; needs?: string[]; herdr?: string; docs?: string; mods: (string | { id: string; herdr?: string })[] }[];
+  /** By node id: the bundled mod an earlier release gave a block the bundle no longer has. `herdgate mods` takes such a block out of a home's copy when it installs or updates that package. */
+  layoutRetired?: Record<string, string>;
+  packages: {
+    name: string;
+    summary: string;
+    needs?: string[];
+    herdr?: string;
+    docs?: string;
+    mods: (string | { id: string; herdr?: string })[];
+    /** By keys.json section and key: the actions earlier releases bound there. A home's binding that still holds one follows the package's current keys. */
+    keysRenamed?: Record<string, Record<string, string[]> | string>;
+  }[];
 }
 /** The feature page of a package: the copy under herdapp/. */
 export interface PackageDocs { file: string; rel: string }
@@ -58,6 +69,10 @@ export interface BundledTree {
   references: Map<string, (ModReference & { hidden: boolean; depth: number })[]>;
   /** The bundled layout's rows, columns and stacks, with `depth` and whether the bundle hides them. */
   containers: { id: string; depth: number; hidden: boolean }[];
+  /** By node id: the node the bundle has it under and its place among that node's children. */
+  places: Map<string, { parent: string | null; index: number }>;
+  /** `layoutRetired` from the manifest: node id → bundled mod. */
+  retired: Record<string, string>;
   /** The bundled mods the layout's root names: `toast`, `terminal_menu`, and `link_handlers` in order. */
   refs: { toast: string | null; terminal_menu: string | null; link_handlers: string[] };
   /** The packages with a mod the layout names. */
@@ -90,8 +105,8 @@ export declare function cmpVersion(a: string, b: string): -1 | 0 | 1;
 export interface CheckResult { ok: boolean; reasons: string[]; missing?: boolean }
 /** `herdr-app check <dir>`; the editor stubs it drops into the folder are removed again. */
 export declare function checkMod(dir: string): CheckResult;
-export interface KeysMerge { added: string[]; kept: string[]; changed: boolean }
-/** Merges keys.json files into <home>/keys.json key by key; a binding that is set stays. */
+export interface KeysMerge { added: string[]; kept: string[]; moved: string[]; changed: boolean }
+/** Merges keys.json files into <home>/keys.json key by key; a binding that is set stays, unless it is one an earlier release of the same package wrote (the manifest's `keysRenamed`): that one follows the package (`moved`). */
 export declare function mergeKeys(home: string, files: readonly string[], dry: boolean): KeysMerge;
 /** The online-check switches the quota setup turns on when they are unset in shared.json. */
 export declare const QUOTA_ONLINE_KEYS: string[];
@@ -119,6 +134,8 @@ export declare function layoutFallbacks(home: string, ctx: Pick<BundledTree, "mo
 export type LayoutChange =
   | { id: string; mod: string; change: "restored" | "shown" | "hidden" }
   | { id: string; mod: string; change: "kept-hidden" }
+  /** A block the bundle has and the home's copy lacked, put where the bundle has it; one an earlier release left (the manifest's `layoutRetired`), taken out. Both for a package in `installing` only. */
+  | { id: string; mod: string; change: "added" | "retired" }
   | { id: string; mod: string; change: "fallback"; fallback: string }
   | { id: string; change: "shown" | "hidden" }
   | { key: string; mod: string; change: "restored" | "dropped" }
@@ -130,7 +147,7 @@ export type LayoutChange =
  * for a package in `installing`, unless the person's saved clicks show it: `state`, by node id).
  * Returns what changed.
  */
-export declare function deriveLayout(tree: LayoutNode, ctx: Pick<BundledTree, "mods" | "references" | "containers" | "refs">, opts: { installed: Set<string>; installing?: readonly string[]; fallbacks?: Map<string, Map<string, { mod: string; props?: unknown }>> }): LayoutChange[];
+export declare function deriveLayout(tree: LayoutNode, ctx: Pick<BundledTree, "mods" | "references" | "containers" | "refs" | "places" | "retired" | "layoutTree">, opts: { installed: Set<string>; installing?: readonly string[]; fallbacks?: Map<string, Map<string, { mod: string; props?: unknown }>>; state?: Record<string, { hidden?: boolean }> }): LayoutChange[];
 export interface LayoutSync {
   name: string;
   file: string;

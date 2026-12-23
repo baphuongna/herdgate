@@ -17,6 +17,12 @@
 //     `starting`, `different_agent`, `exited`, `gone`, `closed`, `launch_failed`, `launch_uncertain`.
 //     A worker that answered goes back to `idle` or `done`, so the answer is what separates "done"
 //     from a pane that never answered.
+//
+// A need has a day. A worker whose only need is a parent that is gone — an answer nobody will read,
+// or a start that failed with nobody left to tell — is "needs you" for a day after it came to rest,
+// and "missed" from then on: history that waited, drawn in its own section and counted nowhere
+// urgent. Without that rule a machine that has run Herdgate for a month says "need you 28" forever,
+// and the one worker that needs a person today is the twenty-ninth row.
 
 // A status that needs a person. `launch_failed`/`launch_uncertain` are the plugin's own: the pane
 // never opened, or it opened and could not be proven to hold the worker.
@@ -47,6 +53,20 @@ const undelivered = (worker) => worker?.request?.delivery?.waiting ?? null;
 // A checkout the plugin kept because it still held work (`removeWorktree()` in control.mjs).
 const kept = (worker) => worker?.worktree?.state === "kept";
 
+// How long a need that is only a lost parent's counts as one: a day after the worker came to rest
+// (`statusSince`, the CLI's own time for when its status was last set; `createdAt` before that).
+export const FRESH_FOR = 24 * 60 * 60_000;
+// Whether the worker's need is a lost parent's and old. Not when the pane is still open and asking:
+// a person can answer it at any time. Not for a checkout with work in it on its own: the files
+// wait as long as they are there.
+const missed = (worker, now) => {
+  if (worker?.status === "blocked") return false;
+  const stranded = undelivered(worker) !== null;
+  if (worker?.attention !== "parent_gone" && !stranded) return false;
+  const at = worker?.statusSince ?? worker?.createdAt;
+  return Number.isFinite(at) && now - at > FRESH_FOR;
+};
+
 // Whether the request came back with something to read. `outcome` is the verdict `ls` keeps; a
 // `results --json` record has the whole `result` and is read from its `status`.
 export function answered(worker) {
@@ -56,16 +76,18 @@ export function answered(worker) {
   return ANSWERED.has(verdict);
 }
 
-export function band(worker) {
+export function band(worker, now = Date.now()) {
   const status = worker?.status ?? "unknown";
-  if (NEEDS.has(status)) return "blocked";
+  // A need that is only a lost parent's is a call for a day, then history (see `missed`).
+  const passes = missed(worker, now);
+  if (NEEDS.has(status)) return passes ? "missed" : "blocked";
   // The CLI says what needs a person and the panel does not have to guess: `attention` is set when a
   // worker is blocked for over ten minutes, runs a request for over thirty, or lost its parent pane
   // (`attention()` in control.mjs). A waiting return is the same fact from the other side.
-  if (ATTENTION.has(worker?.attention)) return "blocked";
+  if (ATTENTION.has(worker?.attention)) return passes ? "missed" : "blocked";
   // An answer with nowhere to go, and a checkout left on disk with work in it, both wait for a
   // person: the parent will not read the result, and nobody will commit or discard the files.
-  if (undelivered(worker) || kept(worker)) return "blocked";
+  if (undelivered(worker) || kept(worker)) return passes ? "missed" : "blocked";
   if (status === "different_agent") return "other";
   if (RUNNING.has(status)) return "working";
   // A pane that is ready (`idle`, `done`) or over (`closed`, `exited`, `gone`) is history either
@@ -77,10 +99,10 @@ export function band(worker) {
   return "other";
 }
 
-// The row's own word, short enough for a 66 px column: what it is doing, not what it was before.
-export function word(worker) {
+// The row's own word, short enough for a 70 px column: what it is doing, not what it was before.
+export function word(worker, now = Date.now()) {
   const status = worker?.status ?? "unknown";
-  switch (band(worker)) {
+  switch (band(worker, now)) {
     case "blocked":
       if (status === "blocked") return "needs you";
       // Attention without a blocked pane: a long turn or a lost parent. Both want a person, and the
@@ -90,6 +112,7 @@ export function word(worker) {
       if (undelivered(worker)) return "undelivered";
       if (kept(worker)) return "worktree kept";
       return status === "launch_uncertain" ? "unknown" : "failed";
+    case "missed": return "missed";
     case "working": return status === "planned" ? "starting" : "working";
     // A worker whose pane is still open answered and is ready for the next turn; one whose pane is
     // over is done and gone. Both are "done" in the list's own word.
@@ -124,11 +147,13 @@ export function hasAnswer(worker) {
   return Boolean(answered(worker) || worker?.request?.id);
 }
 
-// The panels, in the order the rows are drawn: Needs you, Working, Done, then what is closed.
+// The sections, in the order the rows are drawn: Needs you, Working, Done, then what waited for
+// nobody (Missed), then the rest.
 export const SECTIONS = [
   { name: "blocked", label: "Needs you" },
   { name: "working", label: "Working" },
   { name: "done", label: "Done" },
+  { name: "missed", label: "Missed" },
   { name: "other", label: "Other" },
   { name: "closed", label: "Closed" },
 ];
@@ -142,13 +167,13 @@ export function sections(workers, { query = "", fold = new Set(), now = Date.now
     if (!words.length) return true;
     const hay = [label(w), w?.id, w?.role, w?.mode, w?.status, w?.request?.phase, w?.request?.outcome,
       w?.request?.result?.status, w?.request?.delivery?.waiting, w?.attention, w?.worktree?.state,
-      w?.worktree?.reason, w?.hold?.mode, word(w)].filter(Boolean).join(" ").toLowerCase();
+      w?.worktree?.reason, w?.hold?.mode, word(w, now)].filter(Boolean).join(" ").toLowerCase();
     return words.every((word) => hay.includes(word));
   };
   const rows = (workers ?? []).filter((w) => w && match(w));
   const out = [];
   for (const section of SECTIONS) {
-    const mine = rows.filter((w) => band(w) === section.name)
+    const mine = rows.filter((w) => band(w, now) === section.name)
       .sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0));
     if (!mine.length) continue;
     out.push({
@@ -156,7 +181,7 @@ export function sections(workers, { query = "", fold = new Set(), now = Date.now
       total: mine.length,
       open: !fold.has(section.name),
       rows: mine.map((w) => ({
-        id: w.id, worker: w, band: section.name, word: word(w), label: label(w),
+        id: w.id, worker: w, band: section.name, word: word(w, now), label: label(w),
         age: age(w.createdAt, now), answer: hasAnswer(w),
         request: w.request?.phase ?? null,
         model: w.sessionModel?.model ?? w.profile?.model ?? null,
@@ -191,49 +216,23 @@ export function move(list, selected, step) {
   return list[pickable[next]];
 }
 
-// What the sidebar's footer says about the whole herd, in one line: the counts that matter and
-// the one that needs a person first. A herd's closed and gone workers are counted, so the line
-// adds up to what the list holds, and they come last.
-export function summary(workers) {
+// What the panel's footer and the status bar say about the whole herd, in one line: the counts
+// that matter and the one that needs a person first. A herd's missed, closed and gone workers are
+// counted, so the line adds up to what the list holds, and they come last.
+export function summary(workers, now = Date.now()) {
   const all = (workers ?? []).filter(Boolean);
-  const waiting = all.filter((w) => band(w) === "blocked").length;
-  const working = all.filter((w) => band(w) === "working").length;
-  const done = all.filter((w) => band(w) === "done").length;
-  const closed = all.filter((w) => band(w) === "closed").length;
-  const other = all.filter((w) => band(w) === "other").length;
+  const count = (name) => all.filter((w) => band(w, now) === name).length;
+  const waiting = count("blocked"), working = count("working"), done = count("done");
+  const missed = count("missed"), closed = count("closed"), other = count("other");
   // Everything is named, so the line adds up to what the list holds: a herd with one odd worker
   // says so rather than saying "nothing".
   const words = [];
   if (waiting) words.push(`${waiting} need${waiting === 1 ? "s" : ""} you`);
   if (working) words.push(`${working} working`);
   if (done) words.push(`${done} done`);
+  if (missed) words.push(`${missed} missed`);
   if (closed) words.push(`${closed} closed`);
   if (other) words.push(`${other} other`);
   if (!words.length) words.push("no workers yet");
-  // The same line for a 62 px card, which cannot hold four counts: what needs a person, then
-  // what is running. History (done, closed, other) is said only when there is nothing else.
-  const live = [waiting && `${waiting} need${waiting === 1 ? "s" : ""} you`, working && `${working} working`]
-    .filter(Boolean).join(" · ") || words[words.length - 1];
-  return { waiting, working, done, closed, other, total: all.length, words: words.join(" · "), live };
-}
-
-// The widget's rows: one per section that has workers, with the count and a share of the whole,
-// so the sidebar draws meter bars the way Agent Usage draws its limits. `total` is what a full
-// bar means: the most of any one section, so one worker in a small herd still fills its bar.
-export function meter(workers) {
-  const s = summary(workers);
-  const rows = [
-    { id: "blocked", label: "Need you", count: s.waiting },
-    { id: "working", label: "Working", count: s.working },
-    { id: "done", label: "Done", count: s.done },
-  ].filter((row) => row.count > 0);
-  const most = Math.max(1, ...rows.map((row) => row.count));
-  return rows.map((row) => ({ ...row, pct: Math.round((row.count / most) * 100), of: s.total }));
-}
-
-// The bar's color for a count, in the theme's own words: what needs a person first, then what is
-// working, then the calm one. Read off `summary` rather than a worker, so the widget has one
-// rule for both its rows and its rail.
-export function level(id, t) {
-  return id === "blocked" ? t.blocked : id === "working" ? t.working : t.dim;
+  return { waiting, working, done, missed, closed, other, total: all.length, words: words.join(" · ") };
 }

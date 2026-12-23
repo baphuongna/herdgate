@@ -30,6 +30,10 @@
       "content": {"mod": "changes", "props": {"bare": true}}
     }
   },
+  "layoutRetired": {
+    "$comment": "Blocks an earlier release of a package gave a home that this one no longer has, by node id and the bundled mod that drew them: nothing draws them now. `herdgate mods` takes one out of the home's layouts/<layout>.json when it installs or updates that package. herdgate-side was Herdgate Status's card under the sidebar's top; its panel is the herdgate-workers block in the panel stack.",
+    "herdgate-side": "herdgate-status"
+  },
   "packages": [
     {
       "name": "git-panel",
@@ -237,10 +241,17 @@
     },
     {
       "name": "herdgate-status",
-      "summary": "Herdgate's workers, in the status bar, the sidebar and a dialog",
+      "summary": "Herdgate's workers, in a panel beside Files, Git and Search, and a count in the status bar",
       "needs": [
         "herdgate (the CLI, on this machine) with `--owner`: main after e9ba0f9d — the npm 0.23.2 predates it; `herdgate agents install --shim` puts a checkout's CLI on the desktop PATH"
       ],
+      "keysRenamed": {
+        "$comment": "What earlier releases bound to these keys (the overlay dialog, `mod.open`): a home's binding that still holds it follows the package to the panel's command. Anything else set on the key is the person's and stays.",
+        "global": {
+          "cmd-shift-g": ["mod.open:herdgate-status"],
+          "alt-shift-g": ["mod.open:herdgate-status"]
+        }
+      },
       "herdr": "0.1.16",
       "docs": "docs/herdgate-status.md",
       "mods": [

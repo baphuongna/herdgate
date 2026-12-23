@@ -1,6 +1,6 @@
 {
   "global": {
-    "cmd-shift-g": "mod.open:herdgate-status"
+    "cmd-shift-g": "herdgate-status.workers"
   },
   "mod:herdgate-status > Input": {
     "up": "herdgate-status.up",

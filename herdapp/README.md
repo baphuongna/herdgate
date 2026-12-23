@@ -77,7 +77,7 @@ panes beside the terminals.
 | [File Explorer](docs/file-actions.md) | The Files panel with icons, change marks, drag and drop and search shortcuts | `file-explorer` |
 | [Hide Names](docs/hide-names.md) | Made-up names around the content, for a screenshot or a screen share | `hide-names`, `tabs-names`, `pane-names`, `side-names`, `toast-names` |
 | [Equalize panes](docs/pane-menu.md) | Evenly share a tab’s space among its panes from the terminal right-click menu | `pane-menu` |
-| [Herdgate Status](docs/herdgate-status.md) | The workers `herdgate agents` started: a count in the status bar, a card under the sidebar, a dialog with reports | `herdgate-status` |
+| [Herdgate Status](docs/herdgate-status.md) | The workers `herdgate agents` started: a Workers panel beside Files, Git and Search, and a count in the status bar | `herdgate-status` |
 
 Every feature page lives in `docs/`. Notes for people changing the mods live in `docs/agents/`,
 indexed by [AGENTS.md](AGENTS.md).

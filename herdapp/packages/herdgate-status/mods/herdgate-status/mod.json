@@ -1,17 +1,10 @@
 {
   "place": "none",
   "title": "Herdgate Status",
-  "overlay": {
-    "kind": "dialog",
-    "width": 880
-  },
   "palette": [
     {
-      "title": "Herdgate Workers…",
-      "command": "mod.open",
-      "args": {
-        "name": "herdgate-status"
-      },
+      "title": "Herdgate Workers",
+      "command": "herdgate-status.workers",
       "group": "Agents",
       "words": "herdgate workers advisor committee handoff subagent results verdict report trace"
     }

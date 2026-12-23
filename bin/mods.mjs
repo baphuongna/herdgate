@@ -152,11 +152,12 @@ export function discover() {
   // content, or a reference inside it such as a pane header), the containers a block can leave
   // empty, and the mods its root names.
   const bundled = new Map(mods.map((m) => [m.id, m]));
-  const references = new Map(), containers = [];
+  const references = new Map(), containers = [], places = new Map();
   for (const [id, { node, depth }] of layoutNodes(layoutTree)) {
     const refs = modReferences(node).filter((r) => bundled.has(r.mod));
     if (refs.length) references.set(id, refs.map((r) => ({ path: r.path, key: r.key, own: r.own, mod: r.mod, obj: structuredClone(r.obj), hidden: node.hidden === true, depth })));
     if (Array.isArray(node.children)) containers.push({ id, depth, hidden: node.hidden === true });
+    if (Array.isArray(node.children)) node.children.forEach((c, index) => { if (c && typeof c.id === "string") places.set(c.id, { parent: id, index }); });
   }
   const refs = {
     toast: bundled.has(layoutTree?.toast) ? layoutTree.toast : null,
@@ -165,7 +166,7 @@ export function discover() {
   };
   const named = layoutTree ? layoutMods(layoutFile) : new Set();
   const layoutPkgs = new Set(mods.filter((m) => named.has(m.id)).map((m) => m.package));
-  return { manifest, layoutName, layoutFile, layoutTree, mods, docs, references, containers, refs, layoutPkgs, packages: [...new Set(mods.map((m) => m.package))] };
+  return { manifest, layoutName, layoutFile, layoutTree, mods, docs, references, containers, places, refs, layoutPkgs, retired: manifest.layoutRetired ?? {}, packages: [...new Set(mods.map((m) => m.package))] };
 }
 
 // A package's own keys, when it has any.
@@ -302,19 +303,39 @@ function copyMod(src, dest, dry) {
   cpSync(src, dest, { recursive: true, filter: (p) => shipped(basename(p)) });
 }
 
+// The bindings a package wrote in earlier releases (the manifest's `keysRenamed`, by section and
+// key, with the actions they had), so a home's binding that still holds one of them can follow
+// the package. By keys.json section and key.
+function renamedKeys(pkg) {
+  const out = new Map();
+  const p = readJson(MANIFEST, {}).packages?.find((x) => x.name === pkg);
+  for (const [section, keys] of Object.entries(p?.keysRenamed ?? {})) {
+    if (section === "$comment" || !keys || typeof keys !== "object") continue;
+    for (const [key, was] of Object.entries(keys)) if (Array.isArray(was)) out.set(`${section}\u0000${key}`, was);
+  }
+  return out;
+}
+
 // Merge keys.json files into the home's keys.json, key by key: a binding that is set stays, and is
-// reported. The first merge that changes the file keeps a copy of it as it was.
+// reported — unless it is one an earlier release of the same package wrote (`keysRenamed`): that
+// one follows the package. The first merge that changes the file keeps a copy of it as it was.
 export function mergeKeys(home, files, dry) {
   const target = join(home, "keys.json");
   const current = readJson(target, {});
   const before = JSON.stringify(current);
-  const added = [], kept = [];
+  const added = [], kept = [], moved = [];
   for (const f of files) {
+    const renamed = renamedKeys(basename(dirname(f)));
     for (const [section, keys] of Object.entries(readJson(f, {}))) {
       current[section] ??= {};
       for (const [key, action] of Object.entries(keys ?? {})) {
         if (current[section][key] !== undefined) {
-          if (current[section][key] !== action) kept.push(`${key} in "${section}": yours is ${current[section][key]}`);
+          if (current[section][key] === action) continue;
+          const was = renamed.get(`${section}\u0000${key}`) ?? [];
+          if (was.includes(current[section][key])) {
+            moved.push(`${key} in "${section}": ${current[section][key]} → ${action}`);
+            current[section][key] = action;
+          } else kept.push(`${key} in "${section}": yours is ${current[section][key]}`);
         } else {
           current[section][key] = action;
           added.push(`${key} → ${action}`);
@@ -328,8 +349,11 @@ export function mergeKeys(home, files, dry) {
     if (existsSync(target) && !existsSync(join(home, KEYS_BACKUP))) copyFileSync(target, join(home, KEYS_BACKUP));
     writeFileSync(target, JSON.stringify(current, null, 2) + "\n");
   }
-  return { added, kept: [...new Set(kept)], changed };
+  return { added, kept: [...new Set(kept)], moved, changed };
 }
+
+// The keys line of a command or an apply.
+const keysLine = (k, word = "bindings ") => `keys.json: ${k.added.length} ${word}added${k.kept.length ? `, ${k.kept.length} of yours kept (${k.kept.join("; ")})` : ""}${k.moved?.length ? `, ${k.moved.length} follow${k.moved.length === 1 ? "s" : ""} ${k.moved.length === 1 ? "its" : "their"} package (${k.moved.join("; ")})` : ""}${k.changed ? "" : " (nothing to change)"}`;
 
 // ---------------------------------------------------------------------------
 // The quota helpers the Agent Usage mod reads (agent-usage package)
@@ -508,16 +532,18 @@ export function quotaNotes(q, dry = false) {
 // goes with it; the root's toast, pane menu and link handlers drop a mod that is gone, and Herdr
 // uses its own. Installing the package puts its blocks back as the bundle has them.
 
-// Every node of a layout tree that has an id, by id, with its depth.
+// Every node of a layout tree that has an id, by id, with its depth under the root (0) and the id
+// of the node it is under (null at the root).
 export function layoutNodes(tree) {
   const out = new Map();
-  const walk = (n, depth) => {
+  const walk = (n, depth, parent) => {
     if (!n || typeof n !== "object") return;
-    if (Array.isArray(n)) { n.forEach((c) => walk(c, depth)); return; }
-    if (typeof n.id === "string") out.set(n.id, { node: n, depth });
-    if (Array.isArray(n.children)) n.children.forEach((c) => walk(c, depth + 1));
+    if (Array.isArray(n)) { n.forEach((c) => walk(c, depth, parent)); return; }
+    const id = typeof n.id === "string" ? n.id : null;
+    if (id) out.set(id, { node: n, depth, parent });
+    if (Array.isArray(n.children)) n.children.forEach((c) => walk(c, depth + 1, id ?? parent));
   };
-  walk(tree, 0);
+  walk(tree, 0, null);
   return out;
 }
 
@@ -596,6 +622,32 @@ export function deriveLayout(tree, ctx, { installed, installing = [], fallbacks 
         delete holder.mod;
         changes.push({ id, mod: r.mod, change: "dropped", nested: true });
       }
+    }
+  }
+  // A package being installed or updated brings what the bundle has and the home's copy lacks — a
+  // block a later release added — under the node the bundle has it under, at its place; and takes
+  // out the blocks the manifest names as retired (`layoutRetired`: the id and the mod an earlier
+  // release gave them), which nothing draws now. Only while that package is the one being
+  // installed or updated: the rest of the file is the person's.
+  const bundle = layoutNodes(ctx.layoutTree);
+  for (const m of ctx.mods) {
+    if (!installing.includes(m.package)) continue;
+    for (const [id, where] of ctx.places ?? []) {
+      if (nodes.has(id) || where.parent === null || !nodes.has(where.parent)) continue;
+      if (!ctx.references.get(id)?.some((r) => r.own && r.mod === m.id)) continue;
+      const holder = nodes.get(where.parent).node;
+      if (!Array.isArray(holder.children)) continue;
+      holder.children.splice(Math.min(where.index, holder.children.length), 0, structuredClone(bundle.get(id).node));
+      changes.push({ id, mod: m.id, change: "added" });
+    }
+    for (const [id, mod] of Object.entries(ctx.retired ?? {})) {
+      if (mod !== m.id) continue;
+      const found = nodes.get(id);
+      if (!found || found.node.content?.mod !== mod || found.parent === null || !nodes.has(found.parent)) continue;
+      const holder = nodes.get(found.parent).node, i = holder.children?.indexOf(found.node) ?? -1;
+      if (i < 0) continue;
+      holder.children.splice(i, 1);
+      changes.push({ id, mod, change: "retired" });
     }
   }
   // A container the bundle shows goes when nothing in it is shown, and comes back with the first.
@@ -730,11 +782,13 @@ export function layoutNotes(L, ctx, dry = false) {
   if (!L) return [];
   const would = dry ? "would " : "";
   const pkgOf = new Map(ctx.mods.map((m) => [m.id, m.package]));
-  const own = new Map(), hidden = new Set(), back = new Set(), inner = new Set(), kept = new Map(), slots = { dropped: new Set(), restored: new Set() };
+  const own = new Map(), hidden = new Set(), back = new Set(), inner = new Set(), kept = new Map(), added = new Map(), retired = new Map(), slots = { dropped: new Set(), restored: new Set() };
   for (const c of L.changes) {
     if (!c.mod) continue; // a container that went with its last block, or came back with the first
     const pkg = pkgOf.get(c.mod) ?? c.mod;
-    if (c.change === "kept-hidden") kept.set(pkg, [...new Set([...(kept.get(pkg) ?? []), c.id])]);
+    if (c.change === "added") added.set(pkg, [...new Set([...(added.get(pkg) ?? []), c.id])]);
+    else if (c.change === "retired") retired.set(pkg, [...new Set([...(retired.get(pkg) ?? []), c.id])]);
+    else if (c.change === "kept-hidden") kept.set(pkg, [...new Set([...(kept.get(pkg) ?? []), c.id])]);
     else if (c.nested) inner.add(pkg);
     else if (c.key) slots[c.change].add(pkg);
     else if (c.change === "fallback") own.set(pkg, [...new Set([...(own.get(pkg) ?? []), c.fallback])]);
@@ -756,6 +810,8 @@ export function layoutNotes(L, ctx, dry = false) {
   if (own.size) lines.push(`  ${would}show Herdr's own where a package is not installed: ${list([...own].map(([p, f]) => `${p} → ${f.join("/")}`))}`);
   if (hidden.size) lines.push(`  ${would ? "would hide" : "hidden"}, not installed: ${list(hidden)}`);
   if (back.size) lines.push(`  ${would}put back in the layout: ${list(back)}`);
+  if (added.size) lines.push(`  ${would}add to the layout: ${list([...added].map(([p, b]) => `${p} → ${b.join("/")}`))}`);
+  if (retired.size) lines.push(`  ${would}take out of the layout (an earlier release's block, which nothing draws now): ${list([...retired].map(([p, b]) => `${p} → ${b.join("/")}`))}`);
   if (inner.size) lines.push(`  ${would}leave what it drew inside a block (a pane header) to Herdr's own, not installed: ${list(inner)}`);
   if (slots.dropped.size) lines.push(`  ${would}leave the layout's toast, pane menu and link handling to Herdr's own, not installed: ${list(slots.dropped)}`);
   if (slots.restored.size) lines.push(`  ${would}give the layout's toast, pane menu and links back to: ${list(slots.restored)}`);
@@ -1142,7 +1198,7 @@ export async function applySession(s, ctx, dry = false, noCheck = false, onProgr
     await start("keys");
     const held = [...new Set(s.state.filter((m) => m.status !== "missing").map((m) => m.package))];
     const k = mergeKeys(s.home, held.map(keysFile).filter(Boolean), false);
-    notes.push(`keys.json: ${k.added.length} added${k.kept.length ? `, ${k.kept.length} of yours kept (${k.kept.join("; ")})` : ""}${k.changed ? "" : " (nothing to change)"}`);
+    notes.push(keysLine(k, ""));
     await done("keys");
   }
   if (toInstall.includes(QUOTA_PACKAGE)) {
@@ -1526,8 +1582,8 @@ function cmdInstall(args, ctx, home, out, opts = {}) {
   if (!json) for (const l of legacy) out.log(`  ${l}`);
   const held = installedPackages(ctx, home);
   const k = mergeKeys(home, held.map(keysFile).filter(Boolean), dry);
-  report.keys = { added: k.added.length, kept: k.kept, changed: k.changed };
-  if (!json) out.log(`  keys.json: ${k.added.length} bindings added${k.kept.length ? `, ${k.kept.length} of yours kept (${k.kept.join("; ")})` : ""}${k.changed ? "" : " (nothing to change)"}`);
+  report.keys = { added: k.added.length, kept: k.kept, moved: k.moved, changed: k.changed };
+  if (!json) out.log(`  ${keysLine(k)}`);
   if (chosen.includes(QUOTA_PACKAGE)) {
     report.quota = setupQuota(home, ctx, env, { dry });
     if (!json) for (const l of quotaNotes(report.quota, dry)) out.log(`  ${l}`);

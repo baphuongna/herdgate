@@ -30,6 +30,18 @@ test("workspace switches apply to Files and Changes and preserve custom choices"
   assert.deepEqual(enabled, new Set(["custom", "search"]));
 });
 
+test("Herdgate Status's panel is a button when the stack holds its block, and is not one without it", () => {
+  const workers = { id: "herdgate-workers", content: { mod: "herdgate-status", props: { role: "panel" } } };
+  const { buttons, enabled } = panelTools({ children: [files, changes, workers] }, null);
+  assert.deepEqual(buttons.at(-1), { id: "herdgate-workers", mod: "herdgate-status", label: "Workers", icon: "mods/herdgate-status/herdgate.svg", width: 86 });
+  assert(enabled.has("herdgate-workers"));
+  for (const children of [[files, changes], [files, changes, { ...workers, hidden: true }], [files, changes, { ...workers, content: { mod: "other" } }]]) {
+    const without = panelTools({ children }, ["herdgate-workers"]);
+    assert.equal(without.buttons.some(b => b.id === "herdgate-workers"), false);
+    assert.equal(without.enabled.has("herdgate-workers"), false);
+  }
+});
+
 test("stale preferences cannot draw or restore an unavailable panel", () => {
   for (const children of [[], [{ ...search, hidden: true }], [{ id: "search", content: { mod: "other" } }]]) {
     const { buttons, enabled } = panelTools({ children }, ["files", "changes", "search"]);

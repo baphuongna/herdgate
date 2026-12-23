@@ -116,11 +116,12 @@ test("an answer that could not be delivered needs a person, and says why", () =>
   // gone or is on another conversation. The request still answered, so the pane word alone would
   // file it under Done and nobody would read the answer.
   const parentGone = { ...answered(), request: { id: "r1", phase: "settled", outcome: "reply", delivery: { phase: "pending", outcome: "reply", waiting: "parent_gone" } } };
-  assert.equal(S.band(parentGone), "blocked");
-  assert.equal(S.word(parentGone), "undelivered");
+  // With `now`, as the panel passes it: a day later the same answer is Missed (see the test for that).
+  assert.equal(S.band(parentGone, now), "blocked");
+  assert.equal(S.word(parentGone, now), "undelivered");
   const otherSession = { ...answered(), request: { id: "r1", phase: "settled", outcome: "reply", delivery: { phase: "pending", outcome: "reply", waiting: "parent_session" } } };
-  assert.equal(S.band(otherSession), "blocked");
-  assert.equal(S.word(otherSession), "undelivered");
+  assert.equal(S.band(otherSession, now), "blocked");
+  assert.equal(S.word(otherSession, now), "undelivered");
   // A delivered result (`accepted`) is an ordinary done row.
   const delivered = { ...answered(), request: { id: "r1", phase: "settled", outcome: "reply", delivery: { phase: "accepted", outcome: "reply" } } };
   assert.equal(S.band(delivered), "done");
@@ -224,27 +225,49 @@ test("the summary says what the whole herd is, needs-you first", () => {
   assert.deepEqual(S.summary(herd).words, "1 needs you · 1 working · 1 done · 1 closed");
   assert.equal(S.summary(herd).total, 4, "every worker is counted once");
   assert.equal(S.summary(herd).closed, 1);
-  // The card's own line drops history while anything is live, and says it when nothing is.
-  assert.equal(S.summary(herd).live, "1 needs you · 1 working");
-  assert.equal(S.summary([answered()]).live, "1 done");
   assert.equal(S.summary([]).words, "no workers yet");
   // A record that is none of the four bands is still named, so the line adds up.
   assert.equal(S.summary([worker({ status: "idle", request: null })]).words, "1 closed");
   assert.equal(S.summary([worker({ status: "different_agent", request: null })]).words, "1 other");
 });
 
-test("the meter has one row per section that has workers, and a full bar for the biggest", () => {
-  const rows = S.meter(herd);
-  assert.deepEqual(rows.map((r) => r.id), ["blocked", "working", "done"]);
-  assert.ok(rows.every((r) => r.pct === 100), "one of each: every bar is full");
-  const lopsided = S.meter([worker(), worker({ id: "b1" }), worker({ id: "b2", status: "working" })]);
-  assert.deepEqual(lopsided.map((r) => r.pct), [100, 50]);
-  assert.deepEqual(S.meter([]), [], "no workers, no rows");
+// A need that is only a lost parent's: the CLI says `parent_gone`, or the answer is waiting for a
+// parent that is not there. The fixtures are what this machine really carries — starts that failed
+// weeks ago with nobody left to tell, answers that settled days ago for a pane since closed.
+const day = S.FRESH_FOR;
+const stranded = (o = {}) => answered({ status: "idle", attention: "parent_gone", request: { id: "r1", phase: "settled", outcome: "reply", delivery: { waiting: "parent_gone" } }, ...o });
+const failedStart = (o = {}) => worker({ status: "launch_failed", request: null, attention: "parent_gone", ...o });
+
+test("a need that is only a lost parent's is needs you for a day, then missed", () => {
+  const fresh = stranded({ createdAt: now - 2 * 3_600_000, statusSince: now - 3_600_000 });
+  const old = stranded({ createdAt: now - 6 * day, statusSince: now - 5 * day });
+  assert.equal(S.band(fresh, now), "blocked", "a person still has the day to pick the answer up");
+  assert.equal(S.band(old, now), "missed", "after that it waited for nobody");
+  assert.equal(S.word(old, now), "missed");
+  assert.equal(S.band(failedStart({ createdAt: now - 22 * day, statusSince: now - 22 * day }), now), "missed");
+  assert.equal(S.band(failedStart({ createdAt: now - 3_600_000 }), now), "blocked", "a start that failed today is still news");
+  // The day counts from when the worker came to rest, not from when it was made.
+  assert.equal(S.band(stranded({ createdAt: now - 10 * day, statusSince: now - 2 * 3_600_000 }), now), "blocked");
+  assert.equal(S.band(stranded({ createdAt: now - 10 * day }), now), "missed", "no `statusSince`: from when it was made");
+  // A blocked pane is alive and asking: a person can answer it whenever, so it never ages out.
+  assert.equal(S.band(worker({ attention: "parent_gone", createdAt: now - 9 * day, statusSince: now - 9 * day }), now), "blocked");
+  // A checkout with work in it waits as long as the files do.
+  assert.equal(S.band(worker({ status: "closed", request: null, worktree: { state: "kept" }, createdAt: now - 9 * day }), now), "blocked");
+  // A need with a parent still there is not a lost parent's, however old.
+  assert.equal(S.band(worker({ status: "launch_failed", request: null, createdAt: now - 9 * day }), now), "blocked");
+  assert.equal(S.band(worker({ status: "working", attention: "request_too_long", createdAt: now - 9 * day }), now), "blocked");
 });
 
-test("the meter's color says what needs a person first", () => {
-  const t = { blocked: "#f00", working: "#fa0", dim: "#999" };
-  assert.equal(S.level("blocked", t), t.blocked);
-  assert.equal(S.level("working", t), t.working);
-  assert.equal(S.level("done", t), t.dim);
+test("missed is its own section, after Done, and is counted apart from needs you", () => {
+  const old = stranded({ id: "dead0000-4444", createdAt: now - 5 * day, statusSince: now - 4 * day });
+  const list = [worker(), old, answered()];
+  const sections = S.sections(list, { now });
+  assert.deepEqual(sections.map((x) => x.name), ["blocked", "done", "missed"]);
+  assert.deepEqual(sections[2].rows.map((r) => [r.label, r.word]), [["advisor dead0000", "missed"]]);
+  assert.equal(S.summary(list, now).waiting, 1, "the one blocked pane");
+  assert.equal(S.summary(list, now).missed, 1);
+  assert.deepEqual(S.summary(list, now).words, "1 needs you · 1 done · 1 missed");
+  // The views: a filter for `missed` finds it, as every word a row draws does.
+  assert.equal(S.sections(list, { query: "missed", now }).length, 1);
+  assert.equal(S.sections(list, { query: "parent gone", now }).length, 1, "the fact is still on the row");
 });

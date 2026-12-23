@@ -288,19 +288,6 @@
           "hidden": true
         },
         {
-          "id": "herdgate-side",
-          "type": "block",
-          "size": {
-            "px": 62
-          },
-          "content": {
-            "mod": "herdgate-status",
-            "props": {
-              "role": "side"
-            }
-          }
-        },
-        {
           "id": "sidebar-lists",
           "type": "column",
           "divider": {
@@ -487,6 +474,16 @@
                                 "stack": "panel-body",
                                 "child": "files"
                               }
+                            }
+                          }
+                        },
+                        {
+                          "id": "herdgate-workers",
+                          "type": "block",
+                          "content": {
+                            "mod": "herdgate-status",
+                            "props": {
+                              "role": "panel"
                             }
                           }
                         }

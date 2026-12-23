@@ -40,7 +40,7 @@ was and was not tried by hand.
 | `herdgate-settings` | The preferences dialog for features, External Apps, Quick Actions, Agent Usage and tab labels | `docs/agents/herdgate-settings.md` |
 | `quick-actions` | A picker for saved project commands from the Quick Actions gallery mod | `docs/agents/quick-actions.md` |
 | `agent-usage` | The dialog, settings and sidebar widget for AI agent limits and usage. Not a clone | `docs/agents/usage.md` |
-| `herdgate-status` | The workers `herdgate agents` started on this machine, in a status-row block, a card under the sidebar's top and a dialog. Not a clone | `docs/agents/herdgate-status.md` |
+| `herdgate-status` | The workers `herdgate agents` started on this machine, in a Workers panel beside Files, Git and Search and a status-row block. Not a clone | `docs/agents/herdgate-status.md` |
 | `tabs-names`, `pane-names`, `hide-names`, `side-names`, `toast-names` | Clones of Herdr's `sheet-tabs`, `sheet-pane`, `workspace-status`, `sheet-side` and `toast` (from version 0.1.21), for hide names | `docs/agents/hide-names.md` |
 
 - **Hide names** is a mode of the whole window, not one mod: `spaces-sidebar`, `mark-agents-unread`,

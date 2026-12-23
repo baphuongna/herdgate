@@ -253,7 +253,7 @@ test("install copies the shipped files, merges keys and checks the result; a pac
   assert.match(withLayout.out, /Installing into .* — 1 package/);
   assert.match(withLayout.out, /layout herdgate-mods: installed; set as current in shared\.json/);
   assert.match(withLayout.out, /show Herdr's own where a package is not installed: hide-names → sheet-side\/sheet-tabs\/sheet-pane, spaces-sidebar → sheet-side, mark-agents-unread → sheet-side, file-explorer → files/);
-  assert.match(withLayout.out, /hidden, not installed: herdgate-status, project-search, hide-names, back-and-forward, quick-actions/);
+  assert.match(withLayout.out, /hidden, not installed: project-search, herdgate-status, hide-names, back-and-forward, quick-actions/);
   assert.match(withLayout.out, /leave the layout's toast, pane menu and link handling to Herdr's own, not installed: hide-names, pane-menu, file-editor/);
   assert.deepEqual(readdirSync(path.join(h.dir, "mods")).sort(), ["git-panel", "go-to"], "the home holds the two packages that were named");
   const L = layoutOf(h);
@@ -261,8 +261,9 @@ test("install copies the shipped files, merges keys and checks the result; a pac
     { mod: "git-panel" }, { mod: "sheet-tabs" }, { mod: "sheet-side", props: { part: "spaces" } }, { mod: "files", props: { bare: true } },
   ]);
   assert.deepEqual(at(node(L, "main"), ["content", "pane", "header", "content"]), { mod: "sheet-pane" }, "the pane header is a reference inside a block, and goes Herdr's way too");
-  assert.equal(node(L, "herdgate-side").hidden, true);
-  assert.equal(node(L, "status-row").hidden, true, "a row with nothing left to show goes with its last block");
+  assert.equal(layoutNodes(L).has("herdgate-side"), false, "the bundle has no card under the sidebar's top any more");
+  assert.equal(node(L, "herdgate-workers").hidden, true, "the panel's block is hidden while its package is not installed");
+  assert.equal(node(L, "herdgate-status").hidden, true);
   assert.deepEqual([L.toast, L.terminal_menu, L.link_handlers], [undefined, undefined, undefined], "the root's slots go back to Herdr's own");
   assert.equal(node(L, "panel").hidden, true, "what the bundle hides stays hidden");
   assertLoadable(h);
@@ -667,6 +668,36 @@ test("mergeKeys adds what is missing and keeps what is set", (t) => {
   assert.equal(again.changed, false);
 });
 
+test("a binding an earlier release of a package wrote follows the package; one of the person's stays", async (t) => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "hg-mods-keys "));
+  t.after(() => rmSync(dir, { recursive: true }));
+  const file = path.resolve(modOf(ctx0, "herdgate-status").dir, "..", "..", "keys.json");
+  assert.deepEqual(Object.entries(ctx0.manifest.packages.find((p) => p.name === "herdgate-status")!.keysRenamed?.global ?? {}).map(([k, was]) => [k, was]), [
+    ["cmd-shift-g", ["mod.open:herdgate-status"]], ["alt-shift-g", ["mod.open:herdgate-status"]],
+  ]);
+  // The home of the earlier release: cmd-shift-g opened the overlay dialog. A binding of the person's own on the filter's Up.
+  const target = path.join(dir, "home", "keys.json");
+  mkdirSync(path.join(dir, "home"));
+  writeFileSync(target, JSON.stringify({ global: { "cmd-shift-g": "mod.open:herdgate-status" }, "mod:herdgate-status > Input": { up: "mine.up" } }, null, 2) + "\n");
+  const dry = mergeKeys(path.join(dir, "home"), [file], true);
+  assert.equal(dry.changed, true);
+  assert.equal(json(readFileSync(target, "utf8")).global["cmd-shift-g"], "mod.open:herdgate-status", "a dry run writes nothing");
+  const r = mergeKeys(path.join(dir, "home"), [file], false);
+  assert.deepEqual(r.added, ["down → herdgate-status.down"]);
+  assert.deepEqual(r.moved, ['cmd-shift-g in "global": mod.open:herdgate-status → herdgate-status.workers']);
+  assert.deepEqual(r.kept, ['up in "mod:herdgate-status > Input": yours is mine.up']);
+  assert.deepEqual(json(readFileSync(target, "utf8")), { global: { "cmd-shift-g": "herdgate-status.workers" }, "mod:herdgate-status > Input": { up: "mine.up", down: "herdgate-status.down" } });
+  assert.equal(mergeKeys(path.join(dir, "home"), [file], false).changed, false);
+  // Through the command, on a home that has the earlier release's binding.
+  const h = home(t);
+  mkdirSync(h.dir, { recursive: true });
+  writeFileSync(path.join(h.dir, "keys.json"), JSON.stringify({ global: { "cmd-shift-g": "mod.open:herdgate-status" } }, null, 2) + "\n");
+  const install = await cli(h, "install", "herdgate-status", "--no-check");
+  assert.equal(install.code, 0, install.out);
+  assert.match(install.out, /keys\.json: 2 bindings added, 1 follows its package \(cmd-shift-g in "global": mod\.open:herdgate-status → herdgate-status\.workers\)/);
+  assert.equal(json(readFileSync(path.join(h.dir, "keys.json"), "utf8")).global["cmd-shift-g"], "herdgate-status.workers");
+});
+
 test("the live list: keys mark install, update and remove; ↵ applies them", async (t) => {
   const h = home(t);
   // These calls run in this process: the fake herdr-app must be on its PATH too.
@@ -1035,6 +1066,53 @@ test("a home from an earlier release, with a package taken out by hand, is put r
   const fixed = await cli(h, "install", "go-to", "--no-check");
   assert.match(fixed.out, /layout herdgate-mods: back to the bundled layout/);
   assertLoadable(h);
+});
+
+test("a block a later release added comes where the bundle has it, and the one it retired goes, when that package is installed or updated", async (t) => {
+  const h = home(t);
+  assert.equal((await cli(h, "install", "--no-check")).code, 0);
+  // What a home from the earlier release has: Herdgate Status's card under the sidebar's top, and
+  // no block for its panel. The bundle has the panel block (`herdgate-workers`, last in the panel
+  // stack) and no card; the manifest names the card as retired.
+  assert.equal(layoutNodes(BUNDLED).has("herdgate-side"), false);
+  assert.equal(ctx0.retired["herdgate-side"], "herdgate-status");
+  assert.equal((node(BUNDLED, "panel-body").children as Tree[]).at(-1)?.id, "herdgate-workers");
+  const L = layoutOf(h);
+  const body = node(L, "panel-body");
+  body.children = (body.children as Tree[]).filter((c) => c.id !== "herdgate-workers");
+  const sidebar = node(L, "sidebar");
+  (sidebar.children as Tree[]).splice(1, 0, { id: "herdgate-side", type: "block", size: { px: 62 }, content: { mod: "herdgate-status", props: { role: "side" } } });
+  node(L, "sidebar").mine = true;
+  writeFileSync(layoutPath(h), JSON.stringify(L, null, 2) + "\n");
+  assertLoadable(h);
+  // Another package's command leaves both alone: the file is the person's.
+  const other = await cli(h, "install", "go-to", "--no-check");
+  assert.equal(other.code, 0, other.out);
+  assert.doesNotMatch(other.out, /herdgate-workers|herdgate-side/);
+  assert.ok(node(layoutOf(h), "herdgate-side"));
+  assert.equal(layoutNodes(layoutOf(h)).has("herdgate-workers"), false);
+  // Updating herdgate-status: the panel block is in the stack where the bundle has it, the card is gone, the rest stays.
+  const dry = await cli(h, "update", "herdgate-status", "--no-check", "--dry-run");
+  assert.match(dry.out, /would add to the layout: herdgate-status → herdgate-workers/);
+  assert.match(dry.out, /would take out of the layout \(an earlier release's block, which nothing draws now\): herdgate-status → herdgate-side/);
+  assert.ok(node(layoutOf(h), "herdgate-side"), "a dry run writes nothing");
+  const r = await cli(h, "update", "herdgate-status", "--no-check");
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /add to the layout: herdgate-status → herdgate-workers/);
+  assert.match(r.out, /take out of the layout \(an earlier release's block, which nothing draws now\): herdgate-status → herdgate-side/);
+  const after = layoutOf(h);
+  assert.equal(layoutNodes(after).has("herdgate-side"), false);
+  assert.deepEqual(node(after, "herdgate-workers"), node(BUNDLED, "herdgate-workers"));
+  assert.equal((node(after, "panel-body").children as Tree[]).at(-1)?.id, "herdgate-workers");
+  assert.equal(node(after, "sidebar").mine, true);
+  assertLoadable(h);
+  assert.doesNotMatch((await cli(h, "update", "herdgate-status", "--no-check")).out, /herdgate-workers|herdgate-side/, "in line already: nothing to say");
+  // A card the person made their own — another mod in it — is theirs: it stays.
+  const mine = layoutOf(h);
+  (node(mine, "sidebar").children as Tree[]).splice(1, 0, { id: "herdgate-side", type: "block", size: { px: 70 }, content: { mod: "agent-usage", props: { role: "side" } } });
+  writeFileSync(layoutPath(h), JSON.stringify(mine, null, 2) + "\n");
+  await cli(h, "update", "herdgate-status", "--no-check");
+  assert.deepEqual(node(layoutOf(h), "herdgate-side"), { id: "herdgate-side", type: "block", size: { px: 70 }, content: { mod: "agent-usage", props: { role: "side" } } });
 });
 
 test("the person's edits to the layout stay under a named install or remove; update with no name brings the bundle back", async (t) => {

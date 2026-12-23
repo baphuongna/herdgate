@@ -1,16 +1,20 @@
-// The 28 px block in the layout's status row, beside Back and Forward: one glyph and the count of
-// what needs a person. A click opens the dialog, as Quick Actions' block opens its list.
+// The block in the layout's status row, beside Back and Forward: one glyph and the count of what
+// needs a person. A click opens the panel, as Quick Actions' block opens its list, and so does the
+// key binding and the palette entry (`herdgate-status.workers`, a command every copy is told:
+// this block is the one copy a layout with the panel is sure to hold).
 //
-// It reads nothing of its own: the count comes from the same command the widget and the dialog
-// read, on the same slow timer, and a failed read keeps the last count instead of showing a zero
-// that would be a lie.
+// It reads nothing of its own: the count comes from the same command the panel reads, on a slow
+// timer of its own, and a failed read keeps the last count instead of showing a zero that would be
+// a lie.
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { checking, run, theme, window as app } from "herdr";
+import { checking, theme, window as app, nextCommand } from "herdr";
 import { ICON } from "./ui.js";
 import { summary } from "./shape.js";
+import { show } from "./place.js";
 
 const TICK = 15_000;
+export const OPEN = "workers";   // the command, as `nextCommand()` names it: `herdgate-status.workers`
 
 export default class StatusBar {
   init(_given, cx) {
@@ -18,6 +22,12 @@ export default class StatusBar {
     this.why = null;
     this.reading = false;
     if (checking()) return;
+    cx.spawn(async () => {
+      for (;;) {
+        const command = await nextCommand();
+        if (command === OPEN) show();
+      }
+    });
     this.read(cx);
     this.timer = cx.timer.every(TICK, (cx) => {
       if (app()?.visible === false) return;
@@ -54,7 +64,7 @@ export default class StatusBar {
         .text_color(ink)
         .hover((x) => x.bg(t.hover).text_color(t.foreground))
         .tooltip(this.note())
-        .on_click(() => run("mod.open", { name: "herdgate-status" }))
+        .on_click(() => show())
         .child(svg(ICON("herdgate")).size(13).flex_none())
         .when(Boolean(s.waiting), (e) => e.child(div().flex_none().text_size(11).font_semibold().child(String(s.waiting))))
         .when(!s.waiting && Boolean(s.working), (e) => e.child(svg("mods/workspace-chrome/spinner.svg").size(9).flex_none().spin(1600))));
