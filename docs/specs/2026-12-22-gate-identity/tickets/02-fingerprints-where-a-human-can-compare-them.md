@@ -1,6 +1,6 @@
 # 02 — Fingerprint ở chỗ người so được (LOW-5, LOW-6; nền cho B2)
 
-**Status:** claimed
+**Status:** done
 **Wave:** 1
 **Blocked by:** —
 **Blocks:** 06
@@ -26,10 +26,33 @@ Màn hình host là kênh ngoài băng thật; trang admin (owner token) là kê
 
 ## Acceptance
 
-- [ ] `herdgate status` in hai dòng fp; test so với fp tính từ `e2e-host.json` và `ssh_host_ed25519.json`
-- [ ] overview có `e2eFp` mỗi room và `gate.sshHostKeyFp`; `test/admin-api.test.ts` thêm case; trang admin có chỗ hiển thị
-- [ ] PWA: test modal lần đầu, không pin khi bỏ qua, pin khi xác nhận; `host-key-changed` vẫn chặn (test cũ xanh)
-- [ ] chỉ fingerprint được in — không khoá riêng, không token
-- [ ] `npm run check` sạch; suite xanh; test mới đỏ trên code cũ
+- [x] `herdgate status` in hai dòng fp; test so với fp tính từ `e2e-host.json` và `ssh_host_ed25519.json`
+- [x] overview có `e2eFp` mỗi room và `gate.sshHostKeyFp`; `test/admin-api.test.ts` thêm case; trang admin có chỗ hiển thị
+      — trường đặt tên `gate.ssh.hostKeyFp` (cạnh `enabled`/`publicPort` của leg ssh), không phải `gate.sshHostKeyFp`
+- [x] PWA: test modal lần đầu, không pin khi bỏ qua, pin khi xác nhận; `host-key-changed` vẫn chặn (test cũ xanh)
+- [x] chỉ fingerprint được in — không khoá riêng, không token
+- [x] `npm run check` sạch; suite xanh; test mới đỏ trên code cũ
 
 ## Comments
+- 2026-12-23 — đóng. `c6f0c8d3` (nhánh `gate-identity`).
+  - Host: hello mang `info.e2eFp` (SHA-256 của khoá công khai E2E của chính máy); mỗi hello gate trả lời, publisher
+    ghi `identity.json` cạnh khoá (`e2eFp`, `sshHostKeyFp` như gate nói, URL gate, room, thời gian — chỉ dữ liệu công,
+    ghi bằng rename).
+  - `herdgate status` (Linux): sau `systemctl status` in hai dòng `E2E host key:` và `Gate SSH host key:` từ thẻ đó
+    (`src/host/identity-card.mjs`); thẻ rách/giả/từ gate cũ → dòng trống có lý do, không bao giờ in dạng khác.
+  - `herdgate connect`: ghi `# herdgate: gate host key SHA256:…` ngay dưới dòng `Host …` mà nó quản lý, lấy từ hello
+    của gate.
+  - Gate: cả hai hello gate trả lời (agent, device) mang `sshHostKeyFp`; roster mang `e2eFp` của host; overview có
+    `rooms[].host.e2eFp` và `gate.ssh.hostKeyFp` (`/v1/devices` cũng có). `e2eFp` chỉ giữ đúng một dạng `SHA256:` +
+    43 ký tự base64, dạng khác bỏ cả info (như tên sai).
+  - PWA: lần bắt tay đầu của một room hiện hộp thoại "So sánh mã khoá của máy này" — **Khớp — ghim** thì ghim, **Để
+    sau** không ghim gì và lần nạp lại hỏi lại, **Không khớp** chặn room như khoá đổi; Esc = Để sau. Dòng trạng thái
+    ghi "chưa ghim" tới khi được ghim. Thêm một điều không có trong ticket: khoá của lần bắt tay được đối chiếu với
+    `e2eFp` trong roster — khác thì dừng ngay sau `e2e.reply`, **trước** `e2e.finish`, không hỏi; relay đứng giữa gate
+    và tab không thể đưa ra khoá của host.
+  - Trang quản trị: mã khoá E2E của từng host ngay dưới tên host; "Khoá SSH host của gate" trong bảng sự kiện gate.
+  - Test: `test/host-fingerprints.test.ts` (mới, 2 case — fp tính lại từ JWK trong `e2e-host.json` bằng WebCrypto của
+    Node, không dùng code publisher; thẻ chỉ có 5 trường công; restart giữ fp), `test/admin-api.test.ts` (+1 case, fp
+    SSH tính từ khoá công khai gate lưu; case overview cũ mở rộng), `test/cli-connect.test.ts` (dòng comment, gate bật
+    leg ssh), `test/home-tui-cli.test.ts` (+1 case, gồm thẻ rách/giả), `test/web-admin.test.ts` (+model), `test/
+    web-e2e-policy.test.ts` (6 → 8 case). Tất cả đỏ trên code cũ. `npm run check` sạch.

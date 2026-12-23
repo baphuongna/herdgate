@@ -12,7 +12,7 @@ và để quyết định [ticket 11](../2026-12-22-gate-deep-analysis/tickets/1
 |---|---|---|---|
 | **B4** | Host từ chối plaintext khi device đã có session Noise (`e2e-required`, HIGH-1) | **Làm.** Rule A (đã có session → chỉ nhận `e2e`/`e2e.*`/`ping`) **mặc định**; Rule B (`HERDGATE_REQUIRE_E2E=1`: trước handshake cũng chỉ nhận handshake) **tuỳ chọn**, vì host SDK (`src/host/*`) không có E2E và PWA cũ chưa biết báo lỗi. Bản gốc hỏi "strict mặc định hay `0`" — câu trả lời: `0` trong code, `1` trên hai publisher máy nhà sau khi PWA trong bản phát hành mang banner | [01](tickets/01-a-host-refuses-plaintext-once-a-device-has-a-noise-session.md) |
 | **B4** | Token bridge giới hạn phạm vi (MEDIUM-4) | **Không làm** — bridge về hưu. Nếu chủ dự án giữ bridge lại thì token scope `bridge.*` là điều kiện để nó ở lại | [05](tickets/05-retire-the-legacy-bridge-and-the-tcp-edge.md) |
-| **B4** | Trần theo client + `trustedProxy` mặc định (MEDIUM-3) | `trustedProxy` **xong** (`615dd936`, gate-deep-analysis 10). Code chờ: trần **pending theo địa chỉ** cho `POST /v1/agent/code` — hôm nay chỉ có trần toàn cục 256 (`src/cloud/pairing.ts:47`), 26 địa chỉ × 10 vẫn lấp | [03](tickets/03-pending-pairing-codes-are-capped-per-address-too.md) |
+| **B4** | Trần theo client + `trustedProxy` mặc định (MEDIUM-3) | Trần **pending theo địa chỉ** cho `POST /v1/agent/code` **xong** (`cfe9e2fb`, gate-identity 03: 2 code chờ mỗi địa chỉ, trần toàn cục 1024); `trustedProxy` **xong** (`615dd936`, gate-deep-analysis 10). Trước đó chỉ có trần toàn cục 256 (`src/cloud/pairing.ts:47`), 26 địa chỉ × 10 vẫn lấp | [03](tickets/03-pending-pairing-codes-are-capped-per-address-too.md) |
 | **B4** | `attachment.upload` cần `act` + quota (MEDIUM-2) | **Xong**, 0.21.0 (data-plane 08) | — |
 | **B2** | Gate Key — Gate ký danh tính host, client pin khoá Gate | **Chỉ làm cùng B3.** Một mình, B2 chỉ dời TOFU từ "khoá host mỗi room" sang "khoá Gate một lần" — kẻ đứng giữa lúc **đầu** vẫn thắng (RustDesk cũng vậy). Giá trị thật của nó là *không TOFU cho SSH*, mà điều đó cần mỗi host một host key — tức B3. Cái rẻ ngay: fingerprint in ở chỗ người so được | [02](tickets/02-fingerprints-where-a-human-can-compare-them.md), [06](tickets/06-sshd-runs-on-the-host-and-the-gate-relays.md) |
 | **B3** | sshd trên host, Gate chỉ relay byte | **Đề nghị làm.** Đây là sửa thật cho leg SSH — đường **duy nhất** của Herdr TUI/app tới máy khác: keystroke, màn hình, `terminal.read`, `doc.get` hiện rõ ở Cloudflare và Gate (`src/cloud/sshd.ts` chấm dứt SSH; byte sang agent WS là `ssh.data` plaintext). 1–2 tuần, đổi wire, rollout theo room bằng capability — chủ dự án quyết | [06](tickets/06-sshd-runs-on-the-host-and-the-gate-relays.md) |
@@ -66,10 +66,10 @@ và để quyết định [ticket 11](../2026-12-22-gate-deep-analysis/tickets/1
 
 | # | Tiêu đề | Finding | Mức | Status | Wave | Blocked by |
 |---|---|---|---|---|---|---|
-| [01](tickets/01-a-host-refuses-plaintext-once-a-device-has-a-noise-session.md) | Host từ chối plaintext khi device đã có session Noise | HIGH-1, B4 | Cao | claimed | 1 | — |
-| [02](tickets/02-fingerprints-where-a-human-can-compare-them.md) | Fingerprint ở chỗ người so được | LOW-5, LOW-6, B2 (nền) | Trung bình | claimed | 1 | — |
-| [03](tickets/03-pending-pairing-codes-are-capped-per-address-too.md) | Code pairing chờ cũng trần theo địa chỉ | MEDIUM-3, B4 | Thấp | claimed | 1 | — |
-| [04](tickets/04-the-device-noise-key-stops-being-exportable.md) | Khoá Noise của device không còn extractable | LOW-7 | Thấp | claimed | 2 | — |
+| [01](tickets/01-a-host-refuses-plaintext-once-a-device-has-a-noise-session.md) | Host từ chối plaintext khi device đã có session Noise | HIGH-1, B4 | Cao | done | 1 | — |
+| [02](tickets/02-fingerprints-where-a-human-can-compare-them.md) | Fingerprint ở chỗ người so được | LOW-5, LOW-6, B2 (nền) | Trung bình | done | 1 | — |
+| [03](tickets/03-pending-pairing-codes-are-capped-per-address-too.md) | Code pairing chờ cũng trần theo địa chỉ | MEDIUM-3, B4 | Thấp | done | 1 | — |
+| [04](tickets/04-the-device-noise-key-stops-being-exportable.md) | Khoá Noise của device không còn extractable | LOW-7 | Thấp | done | 2 | — |
 | [05](tickets/05-retire-the-legacy-bridge-and-the-tcp-edge.md) | Bridge cũ và TCP edge về hưu | MEDIUM-4, G5 | Trung bình | wontfix | 2 | — |
 | [06](tickets/06-sshd-runs-on-the-host-and-the-gate-relays.md) | sshd chạy trên host, Gate chỉ relay; danh tính có chữ ký | HIGH-2, MEDIUM-5, B2, B3 | Cao | ready-for-human | 3 | 01, 02 |
 

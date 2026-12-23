@@ -1,6 +1,6 @@
 # 01 — Host từ chối plaintext khi device đã có session Noise (HIGH-1, B4)
 
-**Status:** claimed
+**Status:** done
 **Wave:** 1
 **Blocked by:** —
 **Blocks:** 06
@@ -30,11 +30,34 @@ terminal, `file.read`, `term.read`, `receipt.body`.
 
 ## Acceptance
 
-- [ ] test host: device có session ready gửi `view` plaintext → `e2e-required`, op không chạy; `ping` qua; ở chế độ `0`
+- [x] test host: device có session ready gửi `view` plaintext → `e2e-required`, op không chạy; `ping` qua; ở chế độ `0`
       session chưa ready giữ hành vi cũ
-- [ ] test host, `HERDGATE_REQUIRE_E2E=1`: `view` trước handshake → `e2e-required`; `e2e.init`/`e2e.finish` qua
-- [ ] fixture "Gate ác ý" (nuốt `e2e.reply`, tự gửi `view` plaintext): host từ chối, PWA không lộ gì và hiện banner
-- [ ] `npm run check` sạch; suite xanh; test mới đỏ trên code cũ (stash nguồn, chạy, pop)
-- [ ] máy này: journal publisher cho thấy `capabilities` có `e2e-required` sau lần restart kế tiếp
+- [x] test host, `HERDGATE_REQUIRE_E2E=1`: `view` trước handshake → `e2e-required`; `e2e.init`/`e2e.finish` qua
+- [x] fixture "Gate ác ý" (nuốt `e2e.reply`, tự gửi `view` plaintext): host từ chối, PWA không lộ gì và hiện banner
+- [x] `npm run check` sạch; suite xanh; test mới đỏ trên code cũ (stash nguồn, chạy, pop)
+- [ ] máy này: journal publisher cho thấy `capabilities` có `e2e-required` sau lần restart kế tiếp — **chưa áp dụng:**
+      Rule B là tuỳ chọn và chưa được bật ở nhà. Hộp này chỉ còn nghĩa khi chủ dự án quyết định đặt
+      `HERDGATE_REQUIRE_E2E=1` trên hai publisher (sau khi bản phát hành mang PWA biết báo lỗi) và deploy; khi đó
+      journal `herdgate-home-tui.service` phải cho thấy hello với `e2e-required` (mở lại và tick).
 
 ## Comments
+- 2026-12-23 — đóng. `140cb099` (nhánh `gate-identity`).
+  - Publisher `plugin/server/index.mjs`: sau `ping`, `if (!unwrapped && (requireE2e || e2eSessions.get(m.device)?.ready()))`
+    → `{op:"error", code:"e2e-required"}`, op không chạy, một dòng log cho mỗi device. Chế độ strict
+    (`HERDGATE_REQUIRE_E2E=1`, `docs/ENVIRONMENT.md`): mọi frame không phải `e2e.*` tới device **chưa** có session cũng
+    bị từ chối, và host không đẩy gì trong sáng cả (`sendPayload(…, {clear})`). `pong` và lời từ chối vẫn đi trong
+    sáng — không mang dữ liệu, và là cách PWA biết vì sao bị giữ. Hello: `capabilities: ["dev.herdgate.host","e2e",
+    "e2e-required"(chỉ Rule B), "act"|"read-only"]`.
+  - Gate: `asHostInfo` giữ `e2e`/`e2eRequired` thành hai boolean trong `hostInfo`; roster của device (`src/cloud/legs/
+    device.ts`) chuyển tiếp, vắng mặt khi host không nói.
+  - PWA `src/web/app.js`: thứ tự — host insist hoặc room đã ghim → không bao giờ trong sáng; host nói có E2E → chỉ
+    frame đã mã hoá, host im lặng thì banner "E2E chưa thiết lập — không gửi dữ liệu." (không có nút hạ cấp); host nói
+    không có E2E → trong sáng chỉ sau khi chủ dự án đồng ý một lần (nhớ theo room); roster im lặng (gate/host cũ) →
+    như cũ; một lời `e2e-required` đóng hẳn cửa trong sáng từ đó.
+  - Test: `test/host-e2e-required.test.ts` (publisher thật + Noise thật: 3/3, đỏ 3/3 trên code cũ) và
+    `test/web-e2e-policy.test.ts` (app.js thật + gate thật: 6 case lúc đóng ticket này, 5/6 đỏ trên code cũ — case
+    thứ sáu ghim hành vi của host cũ). `npm run check` sạch; các suite lân cận (web-*, ops-contract, source-lint,
+    e2e-crypto, publisher, admin API…) 179/179.
+  - Hai điều không thuộc cửa này, ghi lại cho 06: `ssh.*` chưa có dạng mã hoá; và sau khi publisher khởi động lại,
+    host không còn biết device nào đã có session — PWA đã ghim không bao giờ hiện dữ liệu trong sáng, nhưng byte vẫn
+    đi qua gate.
