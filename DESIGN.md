@@ -68,7 +68,8 @@ HTTP: `GET /healthz`, `POST /v1/agent/code`, `POST /v1/agent/approve` (bearer ac
 `GET /v1/agent/code/:code/status`.
 
 Limits: frames 256 KiB (`maxPayload`), 60 msg/s per socket (token bucket), hello within 10s, failed-hello
-strikes per IP (5/min → 60s block), and WebSocket heartbeat pings (8s by default) with termination on silence.
+strikes (5/min → 60s block): `device@address` when the failure names a registered device, otherwise per IP; and
+WebSocket heartbeat pings (8s by default) with termination on silence.
 
 ## 4. State
 

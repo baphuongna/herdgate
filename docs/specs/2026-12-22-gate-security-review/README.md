@@ -6,6 +6,12 @@ CRITICAL-1, M-2, B2–B4, nhưng bản review chưa từng nằm trong cây (`rg
 tối 19/12/2026. Ở đây là nguyên văn năm bài đó, không sửa một chữ (kể cả lỗi gõ của bản gốc), cùng bảng trạng thái
 từng finding tính đến `gate-deep-analysis`, 2026-12-22. Lối A của ticket 09.
 
+## Bổ sung 2026-12-23
+
+Lượt soát chỉ-đọc thứ hai (trên bản 0.23.4 đang chạy + `main`) tìm thêm năm điểm F1–F5:
+[`06-followups-2026-12-23.md`](06-followups-2026-12-23.md). F1 (ingress `ssh-tun`) đã gỡ (`84bf4f3d`); F2, F3, F5 đã sửa
+trên `main` (`6e9233eb`, `8cfb39e3`); F4 là hành vi đã chốt trong hợp đồng G2 §3e — chờ chủ dự án quyết nếu muốn đổi.
+
 ## Nguồn
 
 - Phiên: `~/.pi/agent/sessions/--home-bom-source-herdgate--/2026-12-19T16-01-31-984Z_01a28f09-….jsonl` (23:01 +07
