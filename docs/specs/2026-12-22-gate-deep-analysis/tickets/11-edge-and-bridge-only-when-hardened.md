@@ -1,8 +1,8 @@
 # 11 — Edge và bridge chỉ còn khi đã củng cố (G5)
 
-**Status:** needs-info
+**Status:** wontfix
 **Wave:** 3
-**Blocked by:** gate-identity 05 (một câu của chủ dự án)
+**Blocked by:** —
 **Blocks:** —
 
 ## Hôm nay, đo 2026-12-22 (`../README.md` G5)
@@ -36,3 +36,10 @@ Chờ `09` quyết định edge/bridge đi hay ở lại. Nếu ở lại:
 - **Chưa xoá code**, vì một tiền đề chỉ chủ dự án biết: có app SSH native nào đang nối một edge trên VPS khác không?
   Gate không ghi log mở tunnel (`src/cloud/legs/ssh-ws.ts`). Trả lời "không" → thực thi gate-identity 05 rồi đóng ticket
   này; "có" → ticket này `wontfix`, mở ticket củng cố theo spec §4.
+- 2026-12-23 — **câu trả lời của chủ dự án: "có, nhưng VPS đã hết hạn rồi; tạm đóng".** Tức đã từng có app SSH
+  native nối một edge trên VPS khác; VPS đó hết hạn nên hiện không còn edge hay bridge nào chạy ở đâu cả. Theo luật
+  ở trên: `wontfix`. **Chưa retire** (code edge/bridge vẫn trong gate, không chạy) và **không mở ticket củng cố** —
+  không có gì để củng cố. Ô acceptance để trống vì cả hai nhánh (retire / củng cố) đều bị hoãn theo lời này. Mở lại
+  khi thuê lại VPS hoặc dựng một edge mới: chọn retire theo gate-identity 05 hoặc củng cố theo spec §4. Đo 23/12:
+  env của gate không còn biến `EDGE`/`BRIDGE` nào (chỉ `SSH_BIND`/`SSH_KEY`/`SSH_PORT`/`SSH_TUNNELS_PER_IP`), hai
+  publisher không có biến edge/bridge; hello không còn `sshHost` (ticket 03b).

@@ -1,6 +1,6 @@
 # 05 — Bridge cũ và TCP edge về hưu (MEDIUM-4, G5)
 
-**Status:** needs-info
+**Status:** wontfix
 **Wave:** 2
 **Blocked by:** —
 **Blocks:** —
@@ -51,10 +51,17 @@ thoại/laptop tới SSH bằng cách nào (PWA; `herdgate-via --tunnel`;
 
 ## Acceptance
 
-- [ ] câu trả lời của chủ dự án ghi ở Comments; "có" → `wontfix` + ticket củng cố
+- [x] câu trả lời của chủ dự án ghi ở Comments; "có" → `wontfix`; ticket củng cố **không mở** (23/12: VPS đã hết hạn, không còn gì chạy — chủ dự án: tạm đóng)
 - [ ] `rg -n 'bridge\.open|/v1/bridge/ws|ssh-tcp-edge|startTcpEdge|HERDGATE_TCP_EDGE' src bin templates scripts test package.json` → 0 dòng
 - [ ] archive cloud (`scripts/build-release.sh`) không còn `ssh-tcp-edge.js` và service edge; `test/cloud-release.test.ts` xanh
 - [ ] README/DEPLOY/GLOSSARY/ENVIRONMENT không còn hứa edge
 - [ ] `npm run check` sạch; suite xanh; số test giảm đúng bằng số file xoá
 
 ## Comments
+- 2026-12-23 — **câu trả lời của chủ dự án: "có nhưng do VPS hết hạn rồi, bạn có thể tạm đóng phần đó".** Đã từng có app
+  SSH native nối một edge trên VPS khác; VPS đó hết hạn, hiện không edge/bridge nào chạy. Trả lời "có" → ticket này
+  `wontfix` theo luật ở trên, và theo lời "tạm đóng" thì **chưa retire**: ba ô còn lại (xoá code, archive, tài liệu)
+  không thực thi, giữ nguyên tới khi chủ dự án mở lại. Nếu mở lại: vẫn retire theo danh sách ở "Việc" (code không
+  đổi), hoặc củng cố theo `../README.md` §4 nếu có edge mới. Rủi ro còn lại trong lúc chờ: `/v1/bridge/ws` chỉ nhận
+  hello bằng account token của chủ (`src/cloud/legs/bridge.ts:73`) — kẻ không có token không dùng được; TCP edge
+  không chạy ở đây. `HERDGATE_SSH_TUNNELS_PER_IP=24` (nâng vì edge) vẫn để, gắn với 06.

@@ -14,12 +14,13 @@ Sinh từ [`../README.md`](../README.md) sau vòng đo thứ hai (E1–E5). Số
 | [08](08-a-block-can-be-seen-and-lifted.md) | Một block được thấy và gỡ được | G1 | Cao | done | 3 | 01 |
 | [09](09-the-review-gets-a-home-and-b2-b4-a-spec.md) | Bản review 19/12 có chỗ ở, B2–B4 có spec | G8 | Thông tin | done | 3 | — |
 | [10](10-trusted-proxy-defaults-on-behind-a-tunnel.md) | `trustedProxy` mặc định khi đứng sau tunnel | G8 | Thấp | done | 3 | — |
-| [11](11-edge-and-bridge-only-when-hardened.md) | Edge và bridge chỉ còn khi đã củng cố | G5 | Thấp | needs-info | 3 | gate-identity 05 |
+| [11](11-edge-and-bridge-only-when-hardened.md) | Edge và bridge chỉ còn khi đã củng cố | G5 | Thấp | wontfix | 3 | — |
 
 ## Trạng thái 2026-12-22 chiều (cuối ngày)
 
 **Done:** 01, 03–10. **Còn của chủ dự án:** 02 (chọn nơi chứa backup + một lệnh bật push; phần diễn tập và
-runbook đã làm), 11 (đã quyết **retire**, chờ một câu xác nhận — chuyển sang
+runbook đã làm). 11 → `wontfix` 23/12 (chủ dự án: đã có app SSH native qua edge trên VPS, nhưng VPS đã hết hạn;
+"tạm đóng" — chưa retire, chưa củng cố; cùng trạng thái cho
 `../../2026-12-22-gate-identity/tickets/05-…`). **19:04 22/12 gate máy nhà chạy 0.23.3** (bản patch = `v0.23.2` + 10
 commit của spec này, cắt từ tag vì `main` đã ở 0.24.0 chưa phát hành — `docs/runbooks/gate-migration.md` §5);
 ba dòng journal cho 03(b), 07, 10 đã kiểm, các ô đã tick. **08:01 23/12 gate chạy 0.23.4** (cắt thẳng từ `main`

@@ -46,6 +46,9 @@ và để quyết định [ticket 11](../2026-12-22-gate-deep-analysis/tickets/1
    đóng LOW-6 một nửa, và là nền cho B2 sau này.
 3. **Bridge cũ và TCP edge về hưu** (05). Không ai dùng; mỗi cái là một bản G1 tệ hơn (một client trượt khóa tất cả);
    B3 sẽ phải viết lại cả hai nếu giữ. Điều kiện duy nhất: chủ dự án xác nhận không có edge nào đang chạy trên VPS khác.
+   **23/12:** chủ dự án trả lời "có, nhưng VPS đã hết hạn rồi — tạm đóng": đã từng có app SSH native qua một edge trên
+   VPS khác, nay không còn gì chạy. Chưa retire, chưa củng cố; ticket 05 và gate-deep-analysis 11 → `wontfix`, mở lại
+   khi có VPS/edge mới hoặc khi muốn dọn code.
 4. **B3 + B2 làm chung**, theo room, có cờ lùi (`HERDGATE_SSH_MODE=relay|terminate`), sau 01–02.
 5. **Không clone RustDesk** (như bản gốc đã kết): giữ Noise_XX (có static hai bên và forward secrecy), không P2P, không
    dùng khoá public làm admission. Lấy của RustDesk ba ý: Gate chứng nhận danh tính, relay mù cho SSH, fail-closed.
@@ -67,7 +70,7 @@ và để quyết định [ticket 11](../2026-12-22-gate-deep-analysis/tickets/1
 | [02](tickets/02-fingerprints-where-a-human-can-compare-them.md) | Fingerprint ở chỗ người so được | LOW-5, LOW-6, B2 (nền) | Trung bình | ready-for-agent | 1 | — |
 | [03](tickets/03-pending-pairing-codes-are-capped-per-address-too.md) | Code pairing chờ cũng trần theo địa chỉ | MEDIUM-3, B4 | Thấp | ready-for-agent | 1 | — |
 | [04](tickets/04-the-device-noise-key-stops-being-exportable.md) | Khoá Noise của device không còn extractable | LOW-7 | Thấp | ready-for-agent | 2 | — |
-| [05](tickets/05-retire-the-legacy-bridge-and-the-tcp-edge.md) | Bridge cũ và TCP edge về hưu | MEDIUM-4, G5 | Trung bình | needs-info | 2 | — |
+| [05](tickets/05-retire-the-legacy-bridge-and-the-tcp-edge.md) | Bridge cũ và TCP edge về hưu | MEDIUM-4, G5 | Trung bình | wontfix | 2 | — |
 | [06](tickets/06-sshd-runs-on-the-host-and-the-gate-relays.md) | sshd chạy trên host, Gate chỉ relay; danh tính có chữ ký | HIGH-2, MEDIUM-5, B2, B3 | Cao | ready-for-human | 3 | 01, 02 |
 
 Thứ tự: 01 → 02 → 03 (mỗi cái ≤ một ngày, test đỏ trên code cũ) → 04 → 05 (một câu của chủ dự án) → 06 (quyết định
