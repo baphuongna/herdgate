@@ -104,7 +104,10 @@ single-owner deployment model provides multi-tenant isolation.
    handshake's last step would desync the counters forever), and a decrypt failure drops the session for
    renegotiation. Cipher operations are serialized per direction. Host identity is TOFU: the PWA uses
    a full SHA-256 pin, upgrades a matching legacy pin and refuses changed keys or plaintext pane data
-   on a pinned room. See `plugin/server/e2e.mjs`.
+   on a pinned room. See `plugin/server/e2e.mjs`. The host closes its own clear door too (gate-identity 01):
+   a device whose session is up gets `e2e-required` for anything in the clear but `ping`, and with
+   `HERDGATE_REQUIRE_E2E=1` so does a device without one; the PWA sends nothing in the clear to a host that
+   speaks E2E, and asks the owner once before it does to a host that says it has none.
 4. ~~**Official Herdr adapter**~~ — **done (v0.1.0)**, read-only. `src/host/herdr.ts` runs
    `herdr api snapshot` (verified on Herdr 0.9.5, protocol 22) and maps `workspaces[]`, `tabs[]`, `panes[]`,
    `agents[]` and the focused ids into a versioned view. Device ops are `view` and `ping`; every other op is

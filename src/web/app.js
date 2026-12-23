@@ -72,8 +72,54 @@ function e2eB64d(s) {
 // Per-room channel state; reset when the socket drops. The channel only carries
 // traffic after the host's `e2e.ready` ack — nothing may race the handshake's
 // last step, or the transport counters desync for good.
-const e2e = { ch: null, initing: false, ready: false, verified: false, epoch: 0, keyChanged: false, beganAt: 0 };
+const e2e = { ch: null, initing: false, ready: false, verified: false, epoch: 0, keyChanged: false, beganAt: 0, required: false, timedOut: false, holdTimer: 0 };
 const pinnedHost = () => state.deviceRoom && localStorage.getItem(e2eFpKey(state.deviceRoom));
+
+// When plaintext may leave this device (gate-identity 01). The roster says what the host said about
+// itself in its hello (`e2e`, `e2eRequired` — the gate forwards them), and a host may answer `e2e-required`
+// to a frame it refused. In order:
+//   - the host insists, or the room is pinned: never in the clear;
+//   - the host speaks E2E: only sealed. A host that then stays silent is broken or silenced — a banner,
+//     never a downgrade someone could click;
+//   - the host has no E2E: in the clear only after the owner agreed once (remembered per room);
+//   - the roster says nothing (an older gate or host): as before — the clear until the handshake is up.
+const E2E_HOLD_MS = 10_000;
+const e2ePlainKey = (roomId) => `herdgate.e2eplain.${roomId}`;
+/** Rooms whose owner was already asked about a host without E2E in this page's life. */
+const e2eAskedPlain = new Set();
+/** "required" | true | false | null (not said). */
+function hostE2e() {
+  const room = (state.hello?.agents ?? []).find((r) => r.roomId === state.deviceRoom);
+  if (e2e.required || room?.e2eRequired === true) return "required";
+  return typeof room?.e2e === "boolean" ? room.e2e : null;
+}
+function e2ePlaintextAllowed() {
+  if (e2e.keyChanged || e2e.ch?.ready()) return false;
+  const known = hostE2e();
+  if (known === "required" || known === true || pinnedHost()) return false;
+  if (known === false) return Boolean(state.deviceRoom) && localStorage.getItem(e2ePlainKey(state.deviceRoom)) === "1";
+  return true;
+}
+/** A send was held: start the clock that ends in the banner, or — for a host with no E2E — ask the owner once. */
+function e2eHold() {
+  if (e2e.ready || e2e.holdTimer) return;
+  const roomId = state.deviceRoom;
+  if (hostE2e() === false && roomId && !e2eAskedPlain.has(roomId)) {
+    e2eAskedPlain.add(roomId);
+    const yes = typeof confirm === "function" && confirm("Máy này không hỗ trợ mã hoá đầu-cuối (E2E). Tiếp tục gửi dữ liệu không mã hoá?");
+    if (yes) localStorage.setItem(e2ePlainKey(roomId), "1");
+    renderRoom();
+    if (yes) askView();
+    return;
+  }
+  e2e.holdTimer = setTimeout(() => {
+    e2e.holdTimer = 0;
+    if (!e2e.ready) {
+      e2e.timedOut = true;
+      renderRoom();
+    }
+  }, E2E_HOLD_MS);
+}
 function e2eReset() {
   e2e.epoch++;
   e2e.ch = null;
@@ -82,6 +128,9 @@ function e2eReset() {
   e2e.verified = false;
   e2e.keyChanged = false;
   e2e.beganAt = 0;
+  e2e.timedOut = false;
+  if (e2e.holdTimer) clearTimeout(e2e.holdTimer);
+  e2e.holdTimer = 0;
 }
 
 /** Begin (or restart) the Noise_XX handshake with this room's host. */
@@ -261,8 +310,12 @@ function opFetch(op, replyOp, payload = {}, { fresh = false, key = op, errCodes 
     () => finishFetch(entry, { fault: "fetch-timeout", message: "máy không trả lời kịp — giữ dữ liệu gần nhất" }),
     OP_TIMEOUT_MS,
   );
-  if (transportOpen()) sendPayload({ op, ...payload });
-  else finishFetch(entry, { fault: "transport", message: "mất kết nối tới máy — giữ dữ liệu gần nhất" });
+  if (transportOpen() && (e2e.ready || e2ePlaintextAllowed())) sendPayload({ op, ...payload });
+  else if (transportOpen()) {
+    // The line is up, the data path is not: sealed traffic waits for the handshake, and the clear is closed.
+    void e2eHold();
+    finishFetch(entry, { fault: "e2e", message: "E2E chưa thiết lập — không gửi dữ liệu" });
+  } else finishFetch(entry, { fault: "transport", message: "mất kết nối tới máy — giữ dữ liệu gần nhất" });
   return promise;
 }
 
@@ -420,7 +473,8 @@ function renderRoom() {
   text("room-name", room?.name || state.roomId);
   text("room-state", room ? (room.online ? "host online" : "host offline") : "unknown room");
 
-  // E2E status: the pinned host fingerprint, or a loud note when it changed.
+  // E2E status: one line a person can read - on (sealed, with the host key), off (the clear, by consent),
+  // none (the host has no E2E) - plus the two loud notes: a changed key, a handshake that never came.
   const e2eNote = $("e2e-note");
   const pinned = state.roomId ? localStorage.getItem(e2eFpKey(state.roomId)) : null;
   const current = e2e.verified ? e2e.ch.hostFingerprint : null;
@@ -428,10 +482,20 @@ function renderRoom() {
     e2eNote.hidden = false;
     e2eNote.className = "error small";
     e2eNote.textContent = "Host key changed. Pane data is blocked. Verify the key with the host administrator.";
+  } else if (e2e.timedOut && !e2e.ready) {
+    e2eNote.hidden = false;
+    e2eNote.className = "error small";
+    e2eNote.textContent = "E2E chưa thiết lập — không gửi dữ liệu.";
   } else if (current || pinned) {
     e2eNote.hidden = false;
     e2eNote.className = "muted small";
-    e2eNote.textContent = current ? `end-to-end encrypted · host key ${current}` : "Waiting for an encrypted connection to the pinned host…";
+    e2eNote.textContent = current ? `E2E: bật · host key ${current}` : "Waiting for an encrypted connection to the pinned host…";
+  } else if (hostE2e() === false) {
+    e2eNote.hidden = false;
+    e2eNote.className = "muted small";
+    e2eNote.textContent = e2ePlaintextAllowed()
+      ? "E2E: tắt · máy này không hỗ trợ E2E — dữ liệu đi không mã hoá (bạn đã đồng ý)"
+      : "E2E: không có · máy này không hỗ trợ E2E — không gửi dữ liệu";
   } else {
     e2eNote.hidden = true;
   }
@@ -3135,6 +3199,9 @@ async function onMessage(m, ws) {
       if (payload?.op === "e2e.ready") {
         if (!e2e.ch?.ready() || e2e.ready || e2e.initing || e2e.keyChanged) return;
         e2e.ready = true;
+        e2e.timedOut = false;
+        if (e2e.holdTimer) clearTimeout(e2e.holdTimer);
+        e2e.holdTimer = 0;
         renderRoom();
         void askView();
         return;
@@ -3161,10 +3228,14 @@ async function onMessage(m, ws) {
         return;
       }
       if (e2e.keyChanged) return;
-      if (pinnedHost() || e2e.ch?.ready()) {
+      if (payload?.code === "e2e-required") e2e.required = true; // the host closed its own door (gate-identity 01)
+      if (!e2ePlaintextAllowed()) {
         // Plaintext after a publisher restart may trigger renegotiation, but is never displayed.
-        if (e2e.ready && (payload?.code === "e2e" || payload?.op === "view")) restartEncryptedRoom();
-        else if (!e2e.ready) void e2eBegin();
+        if (e2e.ready && (payload?.code === "e2e" || payload?.op === "view" || payload?.code === "e2e-required")) restartEncryptedRoom();
+        else if (!e2e.ready) {
+          void e2eBegin();
+          void e2eHold();
+        }
         return;
       }
       applyPayload(payload);
@@ -3247,7 +3318,8 @@ async function sendPayload(message) {
     return;
   }
   void e2eBegin();
-  if (!pinnedHost() && !ch?.ready()) send({ t: "frame", payload: message });
+  if (e2ePlaintextAllowed()) send({ t: "frame", payload: message });
+  else void e2eHold();
 }
 
 /** One block of an upload: 64 KiB raw → ~87 KB base64, a ~90 KB frame, well under the gate's 256 KiB. */

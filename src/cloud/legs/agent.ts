@@ -6,7 +6,7 @@ import { WebSocket } from "ws";
 import { type Envelope, decodeAgentBinary, streamCharge, decode, checkFrame, isSshFrame, agentBinaryEnabled, encode } from "../../protocol/index.ts";
 import { type AgentConn, type CloudContext } from "../context.ts";
 import { type WakeNote } from "../gateway.ts";
-import { type RoomRecord } from "../stores.ts";
+import { type HostInfo, type RoomRecord } from "../stores.ts";
 import { sha256Hex } from "../util.ts";
 
 /** What `makeAgentLeg` hands to the context. */
@@ -17,7 +17,7 @@ export interface AgentLeg {
 export function makeAgentLeg(ctx: CloudContext): AgentLeg {
   /** Host hello `info`: strings only, few keys, sane lengths — anything else is
    *  dropped whole (never partially trusted), keeping the roster honest. */
-  const asHostInfo = (v: unknown): { name?: string; version?: string } | undefined => {
+  const asHostInfo = (v: unknown): Omit<HostInfo, "at"> | undefined => {
     if (typeof v !== "object" || v === null) return undefined;
     const keys = Object.keys(v);
     if (keys.length > 4) return undefined;
@@ -25,7 +25,24 @@ export function makeAgentLeg(ctx: CloudContext): AgentLeg {
     for (const k of ["name", "version"]) {
       if (k in o && !(typeof o[k] === "string" && (o[k] as string).length > 0 && (o[k] as string).length <= 64)) return undefined;
     }
-    return { name: typeof o.name === "string" ? o.name : undefined, version: typeof o.version === "string" ? o.version : undefined };
+    // `capabilities`: a few short words. The gate keeps two of them — `e2e` (the host speaks Noise_XX to
+    // devices) and `e2e-required` (it answers nothing in the clear, gate-identity 01) — as booleans for the
+    // roster, so a device can tell a host without E2E from a relay that silenced one. A host that names no
+    // capabilities says nothing: both stay undefined.
+    let e2e: boolean | undefined;
+    let e2eRequired: boolean | undefined;
+    if (o.capabilities !== undefined) {
+      const caps = o.capabilities;
+      if (!Array.isArray(caps) || caps.length > 12 || !caps.every((c) => typeof c === "string" && c.length > 0 && c.length <= 32)) return undefined;
+      e2e = caps.includes("e2e");
+      e2eRequired = caps.includes("e2e-required");
+    }
+    return {
+      name: typeof o.name === "string" ? o.name : undefined,
+      version: typeof o.version === "string" ? o.version : undefined,
+      ...(e2e === undefined ? {} : { e2e }),
+      ...(e2eRequired === undefined ? {} : { e2eRequired }),
+    };
   };
 
   const pushPresence = (room: RoomRecord, online: boolean): void => {

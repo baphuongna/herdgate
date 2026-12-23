@@ -511,8 +511,11 @@ const attachmentQuotaWhy = (device, size) => {
 
   // ---- E2E payloads: the host speaks Noise_XX to every paired device ----
   // Handshake + transport live inside frame.payload; the cloud routes them blind.
-  // A device that has not completed the handshake keeps working in the clear —
-  // the plaintext path stays the compat fallback.
+  // A device that has not completed the handshake may still work in the clear - but once its session
+  // is up, the clear is closed to it (gate-identity #01, Rule A), and with HERDGATE_REQUIRE_E2E=1 it is
+  // closed before the handshake too (Rule B). The cloud is a relay: a frame in the clear that claims to be
+  // a device with a session is the relay speaking, not the device.
+  const requireE2e = process.env.HERDGATE_REQUIRE_E2E === "1";
   const e2eKeyPath = D.stateDir ? join(D.stateDir, "e2e-host.json") : "";
   let e2eIdentity;
   const e2eSelfKey = () => e2eIdentity ??= (async () => {
@@ -529,6 +532,8 @@ const attachmentQuotaWhy = (device, size) => {
   })();
   const e2eSessions = new Map();
   const acceptingFinish = new WeakSet();
+  /** Devices already told `e2e-required` on this connection: one log line each, not one per frame. */
+  const e2eRefusals = new Set();
   /** Per-device last-call times for the subprocess-backed term.* ops (1/s each). */
   const termThrottle = new Map();
   /** null = not an e2e payload; {reply} = handshake answer to send; {inner} = decrypted device payload. */
@@ -575,11 +580,14 @@ const attachmentQuotaWhy = (device, size) => {
     }
     return null;
   };
-  /** Encrypt for this device when a session exists; passthrough for legacy clients. */
-  const sendPayload = async (ws, device, payload) => {
+  /** Encrypt for this device when a session exists; passthrough for legacy clients. A host that insists
+   *  on E2E (Rule B) has no legacy clients: nothing goes out in the clear before the session is up - except
+   *  an answer that carries no data (`clear`): the `e2e-required` refusal and `pong`. */
+  const sendPayload = async (ws, device, payload, { clear = false } = {}) => {
     if (wsRef !== ws || ws.readyState !== 1 || !devices.some(d => d.id === device)) return;
     const ch = e2eSessions.get(device);
     if (acceptingFinish.has(ch)) return;
+    if (requireE2e && !ch?.ready() && !clear) return;
     const wire = ch?.ready() ? await ch.send(payload) : payload;
     if (wsRef === ws && ws.readyState === 1 && e2eSessions.get(device) === ch) {
       ws.send(JSON.stringify({ v: 1, t: "frame", device, payload: wire }));
@@ -741,7 +749,7 @@ const attachmentQuotaWhy = (device, size) => {
       // Advertise honestly: `act` only when the owner's switch allows it.
       let allowAct = false;
       try { allowAct = (JSON.parse(readFileSync(SETTINGS, "utf8")) ?? {}).allowAct === true; } catch { /* no settings yet */ }
-      ws.send(JSON.stringify({ v: 1, t: "hello", roomToken: token, info: { name: NAME, version: pkgVersion(), capabilities: ["dev.herdgate.host", allowAct ? "act" : "read-only"] }, ...(agentBinaryEnabled() ? { binary: true } : {}) }));
+      ws.send(JSON.stringify({ v: 1, t: "hello", roomToken: token, info: { name: NAME, version: pkgVersion(), capabilities: ["dev.herdgate.host", "e2e", ...(requireE2e ? ["e2e-required"] : []), allowAct ? "act" : "read-only"] }, ...(agentBinaryEnabled() ? { binary: true } : {}) }));
     };
     ws.onmessage = (ev) => {
       lastInbound = Date.now();
@@ -822,7 +830,18 @@ const attachmentQuotaWhy = (device, size) => {
         const payload = unwrapped?.inner ?? m.payload;
         const op = payload && typeof payload === "object" ? payload.op : undefined;
         const replyTo = (out) => sendPayload(ws, m.device, out).catch(e => log(`payload send failed: ${e.message}`));
-        if (op === "ping") return void replyTo({ op: "pong", n: payload.n ?? null, at: new Date().toISOString() });
+        const replyClear = (out) => sendPayload(ws, m.device, out, { clear: true }).catch(e => log(`payload send failed: ${e.message}`));
+        if (op === "ping") return void replyClear({ op: "pong", n: payload.n ?? null, at: new Date().toISOString() });
+        // gate-identity #01: a frame in the clear from a device that has a session (Rule A), or - when the host
+        // insists - from one that does not yet (Rule B). Handshake messages and ciphertext never reach this line
+        // (e2eOnDevice takes them above); `ssh.*` was dispatched before it - the SSH leg has no encrypted form yet.
+        if (!unwrapped && (requireE2e || e2eSessions.get(m.device)?.ready())) {
+          if (!e2eRefusals.has(m.device)) {
+            e2eRefusals.add(m.device);
+            log(`e2e: refused a plaintext ${String(op).slice(0, 32)} from ${m.device} — e2e-required (${e2eSessions.get(m.device)?.ready() ? "session up" : "host insists"})`);
+          }
+          return void replyClear({ op: "error", code: "e2e-required", message: "this host answers this device only over its E2E session" });
+        }
         if (op === "receipt.get") {
           // Experimental (opt-in HERDGATE_PI_RECEIPTS=1): answer from the local Pi
           // receipt journal written by the experiments/pi-receipt observer.
@@ -1645,6 +1664,7 @@ const attachmentQuotaWhy = (device, size) => {
       ka = null;
       ssh.closeAll();
       e2eSessions.clear();
+      e2eRefusals.clear();
       devices = [];
       // A restart is not a failure: dial at once, keep the backoff where it is.
       if (immediate) {

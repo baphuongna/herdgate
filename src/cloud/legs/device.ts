@@ -119,7 +119,14 @@ export function makeDeviceLeg(ctx: CloudContext): DeviceLeg {
     }
     const agents = ctx.state.roomsOfAccount(account.id).map((r) => {
       const mine = device && device.roomId === r.id ? device.scope : null;
-      return { roomId: r.id, name: r.name, online: ctx.agentByRoom.has(r.id), scope: mine };
+      // What the host said about E2E rides along (gate-identity 01): a device tells a host without it from a
+      // relay that silenced one. Absent when the host said nothing.
+      const info = r.hostInfo;
+      return {
+        roomId: r.id, name: r.name, online: ctx.agentByRoom.has(r.id), scope: mine,
+        ...(info?.e2e === undefined ? {} : { e2e: info.e2e }),
+        ...(info?.e2eRequired ? { e2eRequired: true } : {}),
+      };
     });
     const helloMsg: Record<string, unknown> = {
       t: "hello",

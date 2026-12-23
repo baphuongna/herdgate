@@ -41,16 +41,27 @@ export interface Account {
   token: string;
 }
 
+/** What a room's publisher said in its hello `info`, after the gate's `asHostInfo` kept what it trusts. */
+export interface HostInfo {
+  name?: string;
+  version?: string;
+  /** The host's capabilities said `e2e`: it speaks Noise_XX to its devices (gate-identity 01). */
+  e2e?: boolean;
+  /** …and `e2e-required`: it answers nothing in the clear, handshake or not. */
+  e2eRequired?: boolean;
+  at: string;
+}
+
 export interface RoomRecord {
   id: string;
   accountId: string;
   name: string;
   tokenHash: string;
   created: string;
-  /** What the room's publisher advertised in its hello (name, build version) —
-   *  the owner's answer to "which machine runs which build". Absent when the
-   *  publisher is older than this field or said nothing. */
-  hostInfo?: { name?: string; version?: string; at: string };
+  /** What the room's publisher advertised in its hello — the owner's answer to "which machine runs which
+   *  build", and what that host said about E2E. Absent when the publisher is older than this field or said
+   *  nothing. */
+  hostInfo?: HostInfo;
 }
 
 export interface DeviceRecord {
@@ -161,7 +172,7 @@ export class State {
   /** Remember what the room's publisher advertised in its hello. Last valid
    *  hello wins; an absent `info` clears it (honest absence beats stale data).
    *  Skips the disk write while the value is unchanged and fresh. */
-  setRoomHostInfo(roomId: string, info: { name?: string; version?: string } | undefined): void {
+  setRoomHostInfo(roomId: string, info: Omit<HostInfo, "at"> | undefined): void {
     const r = this.rooms.find((x) => x.id === roomId);
     if (!r) return;
     if (!info) {
@@ -171,7 +182,7 @@ export class State {
       return;
     }
     const next = { ...info, at: new Date().toISOString() };
-    if (r.hostInfo && r.hostInfo.name === next.name && r.hostInfo.version === next.version && Date.now() - Date.parse(r.hostInfo.at) < 60_000) return;
+    if (r.hostInfo && r.hostInfo.name === next.name && r.hostInfo.version === next.version && r.hostInfo.e2e === next.e2e && r.hostInfo.e2eRequired === next.e2eRequired && Date.now() - Date.parse(r.hostInfo.at) < 60_000) return;
     r.hostInfo = next;
     this.#save();
   }

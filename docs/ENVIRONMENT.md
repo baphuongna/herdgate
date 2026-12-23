@@ -12,7 +12,7 @@ Herdview v2, **cli** `bin/`, **windows** the Windows installer and updater, **sc
 **app-mod** the Herdr app mod, **pwa** `src/web`, **dev**, **experiments**. A name ending in `_` is a
 prefix: the code builds the rest of the name at run time.
 
-173 names: HERDGATE_* 128, HERDVIEW_* 24, HERDR_* 21.
+174 names: HERDGATE_* 129, HERDVIEW_* 24, HERDR_* 21.
 
 ## HERDGATE_*
 
@@ -99,6 +99,7 @@ prefix: the code builds the rest of the name at run time.
 | `HERDGATE_QUOTA_URL_` | publisher | — | Prefix: `HERDGATE_QUOTA_URL_<source>` replaces the URL the provider quota is read from for that source. |
 | `HERDGATE_REAL_IP_HEADER` | gate, templates | `CF-Connecting-IP` | With the trusted proxy: the header that carries the client's address. |
 | `HERDGATE_RELEASE_RECORDS_DIR` | herdview | — | Herdview's release view: where `herdgate release record` keeps its records. |
+| `HERDGATE_REQUIRE_E2E` | publisher | — | `1`: the publisher answers a device nothing in the clear before its Noise session is up - only the handshake and `ping` (the hello then says `e2e-required`). Unset or `0`: the clear is closed to a device only once its session exists. |
 | `HERDGATE_ROOM_TOKEN` | app-mod, publisher, host | — | The host's room token, from pairing: what the publisher and the standalone host authenticate with. |
 | `HERDGATE_SETTINGS` | publisher | — | The publisher panel's `settings.json`; a test points it elsewhere. |
 | `HERDGATE_SNAPSHOT_FRESH_MS` | publisher | `2000` | The publisher: how long a snapshot is replayed for a `view` op instead of asking Herdr again (ms). |

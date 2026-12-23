@@ -80,6 +80,7 @@
   "HERDGATE_QUOTA_URL_": { "what": "Prefix: `HERDGATE_QUOTA_URL_<source>` replaces the URL the provider quota is read from for that source." },
   "HERDGATE_REAL_IP_HEADER": { "what": "With the trusted proxy: the header that carries the client's address." },
   "HERDGATE_RELEASE_RECORDS_DIR": { "what": "Herdview's release view: where `herdgate release record` keeps its records." },
+  "HERDGATE_REQUIRE_E2E": { "what": "`1`: the publisher answers a device nothing in the clear before its Noise session is up - only the handshake and `ping` (the hello then says `e2e-required`). Unset or `0`: the clear is closed to a device only once its session exists." },
   "HERDGATE_ROOM_TOKEN": { "what": "The host's room token, from pairing: what the publisher and the standalone host authenticate with." },
   "HERDGATE_SETTINGS": { "what": "The publisher panel's `settings.json`; a test points it elsewhere." },
   "HERDGATE_SNAPSHOT_FRESH_MS": { "what": "The publisher: how long a snapshot is replayed for a `view` op instead of asking Herdr again (ms)." },
