@@ -45,7 +45,7 @@ function get(base: string, path: string, headers: Record<string, string> = {}): 
   });
 }
 
-test("npm package: laid out like an install and started with `cloud serve`, it is a gate — and `view` serves Herdview v2 from it", { timeout: 300_000, skip: process.platform !== "linux" }, async () => {
+test("npm package: laid out like an install and started with `cloud serve`, it is a gate — and `view` serves Herdview v2 from it", { timeout: 900_000, skip: process.platform !== "linux" }, async () => {
   const stage = mkdtempSync(join(tmpdir(), "herdgate-npm-pack-"));
   let child: ChildProcess | undefined;
   let view: ChildProcess | undefined;
@@ -62,15 +62,23 @@ test("npm package: laid out like an install and started with `cloud serve`, it i
     // the background npm holds their output and prints it on stderr only when a script fails.
     const tree = join(stage, "tree");
     exportTree(repo, tree);
-    const packed = JSON.parse(execFileSync("npm", ["pack", "--json", "--foreground-scripts=false", "--pack-destination", stage], { cwd: tree, encoding: "utf8", env, timeout: 240_000 }))[0] as { filename: string; files: { path: string }[] };
+    const packed = JSON.parse(execFileSync("npm", ["pack", "--json", "--foreground-scripts=false", "--pack-destination", stage], { cwd: tree, encoding: "utf8", env, timeout: 600_000 }))[0] as { filename: string; files: { path: string }[] };
     const shipped = new Set(packed.files.map((f) => f.path));
+    for (const platform of ["darwin", "linux", "win32"]) {
+      for (const arch of ["arm64", "x64"]) {
+        const binary = platform === "win32" ? "herdr-db.exe" : "herdr-db";
+        const directory = `dist/database-explorer/${platform}-${arch}`;
+        assert.ok(shipped.has(`${directory}/${binary}`), `the npm package includes the database engine for ${platform}-${arch}`);
+        assert.ok(shipped.has(`${directory}/THIRD-PARTY-NOTICES.txt`), `the engine for ${platform}-${arch} includes its notices`);
+      }
+    }
     if (distStamp !== null) assert.equal(statSync(join(repo, "dist/cloud-runtime/cloud/main.js")).mtimeMs, distStamp, "npm pack rebuilt dist/cloud-runtime in the checkout");
     const packlist = join(stage, "packlist.json");
     writeFileSync(packlist, JSON.stringify([...shipped]));
     // In the copy too: its dry-run packlist is taken where the real tarball was built, so the two agree whatever
-    // ignored build output the checkout holds.
+    // ignored build output the checkout holds. Its dry run packs the six engine binaries too: minutes, not seconds.
     execFileSync(process.execPath, ["--test", "test/release-shape.test.ts"], {
-      cwd: tree, env: { ...env, HG_TEST_BUILT_PACKLIST: packlist }, encoding: "utf8", timeout: 60_000,
+      cwd: tree, env: { ...env, HG_TEST_BUILT_PACKLIST: packlist }, encoding: "utf8", timeout: 360_000,
     });
 
     const version = JSON.parse(readFileSync(join(repo, "package.json"), "utf8")).version as string;

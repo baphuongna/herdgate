@@ -1,71 +1,6 @@
-// A path as it is compared: forward slashes, none at the end. Docker prints "<no value>"
-// for a label a container does not have.
-const slashed = (s) => (s && s !== "<no value>" ? s.replace(/\\/g, "/").replace(/\/+$/, "") : "");
-const under = (p, dir) => p === dir || p.startsWith(dir + "/");
-// How far below a space's folder a project may be, as the sidebar looks for its containers.
-const DEPTH = 3;
+import { sqlCompletionContext } from "./completion_context.js";
 
-// A folder too wide to stand for one project: the root, a folder just under it (/srv, a
-// Windows drive), a disk (/Volumes/Disk, /mnt/disk, /media/me/Disk), or a home folder or one
-// holding it. A space at home has no project. A project two levels down (/opt/shop) is one.
-function tooWide(folder, home, mounts) {
-  const parts = folder.split("/").filter(Boolean);
-  const disk =
-    (["Volumes", "media"].includes(parts[0]) && parts.length <= (parts[0] === "media" ? 3 : 2)) ||
-    (parts[0] === "mnt" && parts.length === 2 && (!mounts || mounts.has(folder))) ||
-    (parts[0] === "run" && parts[1] === "media" && parts.length <= 4);
-  return parts.length < 2 || disk || (Boolean(home) && under(home, folder));
-}
-
-// Whether a project in `dir` is the one a space in `folder` works on: the project is the
-// folder or a few levels under it, or the folder is somewhere inside the project.
-function near(dir, folder, home, mounts) {
-  if (!dir || !folder || tooWide(folder, home, mounts)) return false;
-  const below = under(dir, folder) && dir.slice(folder.length).split("/").filter(Boolean).length <= DEPTH;
-  return below || (under(folder, dir) && !tooWide(dir, home, mounts));
-}
-
-// Where a space is now: the folders its terminals are in, not the one it was made in, which
-// stays behind when its terminals move. `panes` is Herdr's panes(). Only a space without a
-// terminal's folder falls back to its own.
-export function spaceFolders(space, panes) {
-  const tabs = new Set((space?.tabs ?? []).map((t) => t.id));
-  const at = panes.filter((p) => p.terminal && p.cwd && tabs.has(p.tab)).map((p) => slashed(p.cwd));
-  return [...new Set(at.length ? at : [slashed(space?.folder)])].filter(Boolean);
-}
-
-// The published database ports of the containers that belong to the project in one of
-// `folders`. `rows`: a container's DDEV root, Compose working directory, name, the host
-// ports of 3306 and 5432 and its image, which tells MariaDB from MySQL on the same port.
-// `home`: the home folder, never a project. A folder that holds many projects has none.
-const MANY = 4;
-export function connections(folders, rows, home = "", mounts = null) {
-  const at = [].concat(folders).map(slashed).filter(Boolean);
-  const h = slashed(home);
-  const found = [];
-  for (const [root, project, name, mysql, pg, image] of rows) {
-    const ddev = at.some((f) => near(slashed(root), f, h, mounts));
-    // A DDEV container's Compose folder is its project's .ddev: only its root counts.
-    if (!ddev && (slashed(root) || !at.some((f) => near(slashed(project), f, h, mounts)))) continue;
-    for (const [port, engine] of [
-      [mysql, /mariadb/i.test(image || "") ? "mariadb" : "mysql"],
-      [pg, "postgres"],
-    ]) {
-      if (!Number(port)) continue;
-      found.push({
-        Source: ddev ? "DDEV" : name,
-        Port: Number(port),
-        Engine: engine,
-        Database: ddev ? "db" : "",
-        User: ddev ? "db" : "",
-        Secret: ddev ? "ddev" : "",
-      });
-    }
-  }
-  return found.length > MANY ? [] : found;
-}
-
-// The keyring entry a connection owns. DDEV's fixed login and a connection without a password have none.
+// The retired automatic-login marker was never a keyring entry. A connection without a password has none either.
 export function secretOf(c) {
   return c?.Secret && c.Secret !== "ddev" ? c.Secret : "";
 }
@@ -82,7 +17,51 @@ export function connection(base, [Database, User, port, password], mint) {
   const Port = Number(port);
   if (!Database || !User || !Number.isInteger(Port) || Port < 1 || Port > 65535)
     throw Error("Enter database, user and port");
-  return { ...base, Database, User, Port, Secret: password ? mint() : base.Secret || "" };
+  return { Engine: base.Engine, Source: "Host", Database, User, Port, Secret: password ? mint() : secretOf(base) };
+}
+
+const sameEndpoint = (a, b) => a.Engine === b.Engine && a.Database === b.Database &&
+  (a.User ?? "") === (b.User ?? "") && (a.Port ?? 0) === (b.Port ?? 0);
+const loginRef = ({ Source = "", Secret = "" }) => JSON.stringify([Source, Secret]);
+const managedServer = (c) => c.Engine !== "sqlite" && c.Secret !== "ddev";
+
+export function profileStore(space) {
+  return "database.profiles:" + space;
+}
+
+// Keep the binding only when the endpoint is unchanged. A legacy tab can follow its
+// original credential through rotations, but never match a new profile just by endpoint.
+export function savedProfile(conn, old, mint) {
+  if (!managedServer(conn)) return conn;
+  const { Engine, Database, Source, User, Port, Secret = "" } = conn;
+  const kept = old && managedServer(old) && sameEndpoint(old, conn);
+  const Profile = (kept && old.Profile) || mint();
+  const Legacy = kept && (old.Profile ? old.Legacy : loginRef(old));
+  return { Engine, Database, Source, User, Port, Secret, Profile, ...(Legacy && { Legacy }) };
+}
+
+export function profileSnapshot(saved) {
+  return saved.filter(managedServer).flatMap((c) => {
+    const Conn = descriptor(c);
+    return Conn ? [{ Conn, ...(text(c.Legacy, 3072) && { Legacy: c.Legacy }) }] : [];
+  });
+}
+
+export function connectionKey(c) {
+  return JSON.stringify([c.Engine, c.Database, c.User ?? "", c.Port ?? 0, loginRef(c), c.Profile ?? ""]);
+}
+
+export function resolveConnection(conn, profiles) {
+  if (!managedServer(conn)) return conn;
+  // A legacy session can precede the panel's first load (or run in a layout without it).
+  if (!Array.isArray(profiles)) return conn.Profile ? null : conn;
+  const found = profiles.filter((profile) => {
+    const Conn = profile?.Conn;
+    if (!Conn || !sameEndpoint(conn, Conn)) return false;
+    if (conn.Profile) return Conn.Profile === conn.Profile;
+    return loginRef(conn) === (Conn.Profile ? profile.Legacy : loginRef(Conn));
+  });
+  return found.length === 1 ? found[0].Conn : null;
 }
 
 // The engines as they are called. The values stay sqlite, mysql, mariadb, postgres and oracle.
@@ -90,25 +69,19 @@ export const ENGINE = { sqlite: "SQLite", mysql: "MySQL", mariadb: "MariaDB", po
 // The port each server engine answers on by default, on this computer.
 export const PORTS = { mysql: "3306", mariadb: "3306", postgres: "5432", oracle: "1521" };
 
-// How a connection reads: `name` is what it is called in a list (the database, a SQLite
-// file's name, or where a service without a database yet came from), `engine` its engine as
-// it is called, `where` the port or the file's folder, `from` who found it (DDEV, a Compose
-// service) and `full` all of it in one line, for a tooltip and a write's review.
+// The display label and the complete target for tooltips and write review.
 export function describe(c) {
   const engine = ENGINE[c.Engine] ?? c.Engine;
   if (c.Engine === "sqlite") {
     const cut = Math.max(c.Database.lastIndexOf("/"), c.Database.lastIndexOf("\\"));
-    return { name: c.Database.slice(cut + 1), engine, where: "", from: "", full: engine + " · " + c.Database };
+    return { name: c.Database.slice(cut + 1), engine, where: "", full: engine + " · " + c.Database };
   }
-  // Docker names a container with a slash before it.
-  const from = c.Source && c.Source !== "Host" ? c.Source.replace(/^\//, "") : "";
   const where = ":" + c.Port;
   return {
-    name: c.Database || from || engine,
+    name: c.Database || engine,
     engine,
     where,
-    from: c.Database ? from : "",
-    full: [engine, c.Database || "no database yet", "127.0.0.1" + where, c.User && "user " + c.User, from]
+    full: [engine, c.Database, "127.0.0.1" + where, c.User && "user " + c.User]
       .filter(Boolean)
       .join(" · "),
   };
@@ -120,12 +93,35 @@ export function describe(c) {
 // table's name, never SQL or a password. `pane`: whether that tab still has a Database pane.
 export function shownTable(shown, { space, tab, conn, pane }) {
   if (!shown?.Table || !conn || !pane || shown.space !== space || shown.tab !== tab) return null;
-  return JSON.stringify(shown.Conn) === JSON.stringify(conn) ? [shown.Schema ?? "", shown.Table] : null;
+  return shown.Conn && connectionKey(shown.Conn) === connectionKey(conn) ? [shown.Schema ?? "", shown.Table] : null;
+}
+
+export function sqlScope(editor) {
+  const { start, end } = editor.selected_range();
+  const text = editor.value();
+  return { editor, text, start, end, sql: (start === end ? text : text.slice(start, end)).trim() };
 }
 
 export function selection(editor) {
+  return sqlScope(editor).sql;
+}
+
+// The query owns its editor snapshot; a reply must still match it when inserted.
+export function completionAt(editor, engine) {
   const { start, end } = editor.selected_range();
-  return (start === end ? editor.value() : editor.value().slice(start, end)).trim();
+  return start === end ? sqlCompletionContext(editor.value(), start, engine) : null;
+}
+
+export function completionItems(answer, query, engine) {
+  const mark = engine === "mysql" || engine === "mariadb" ? "`" : '"';
+  const quote = (s) => mark + s.split(mark).join(mark + mark) + mark;
+  const prefix = query.prefix.toLowerCase();
+  const candidates = query.Table ? (answer.Columns || []).map((name) => ["", name]) : answer.Rows || [];
+  return candidates.filter(([, name]) => typeof name === "string" && (!query.Table || name.toLowerCase().startsWith(prefix)))
+    .sort((a, b) => Number(b[1].toLowerCase().startsWith(prefix)) - Number(a[1].toLowerCase().startsWith(prefix)))
+    .slice(0, 40)
+    .map(([schema, name]) => ({ label: schema ? schema + "." + name : name,
+      insert: schema && engine !== "sqlite" ? quote(schema) + "." + quote(name) : quote(name) }));
 }
 
 // Whether a database type holds numbers, as a driver names it (INT4, UNSIGNED BIGINT) or as
@@ -136,10 +132,50 @@ export function numeric(type) {
   return NUMBERS.test(type || "");
 }
 
+export function isBinaryCell(value) {
+  return value?.encoding === "base64" && typeof value.data === "string" && Number.isSafeInteger(value.bytes);
+}
+
+export function isDeferredCell(value) {
+  return value?.encoding === "deferred";
+}
+
+export function cellClipboard(value) {
+  if (isDeferredCell(value)) return null;
+  return isBinaryCell(value) ? value.data : value ?? "NULL";
+}
+
+export const MAX_COLUMN_RULES = 5;
+const NULL_OPS = [["null", "Is NULL"], ["not-null", "Not NULL"]];
+const RANGE_OPS = [["gte", "≥"], ["lte", "≤"]];
+export function columnOperators(kind, engine) {
+  if (!kind || kind === "null") return NULL_OPS;
+  const extra = kind === "text" ? [["contains", "Contains"]] : RANGE_OPS;
+  const raw = engine === "sqlite" && (kind === "date" || kind === "datetime") ? [["stored-eq", "Exact text"]] : [];
+  return [["eq", "="], ...extra, ...raw, ...NULL_OPS];
+}
+
+export function columnFilterKey(filter = "", rules = []) {
+  return JSON.stringify([filter, rules]);
+}
+
+// Cell-derived rules live only in the tab's memory, never in its session.
+export function cellRuleDraft(column, kind, value, engine) {
+  if (value === null) return { Column: column, Op: "null", Value: "" };
+  if (typeof value !== "string" || value.length > 1024 || !kind || kind === "null") return null;
+  if (engine === "sqlite" && (kind === "date" || kind === "datetime"))
+    return /^\d{4}-\d{2}-\d{2}/.test(value) ? { Column: column, Op: "stored-eq", Value: value } : null;
+  if (kind === "date") value = value.slice(0, 10);
+  if (kind === "datetime") value = value.slice(0, 19).replace("T", " ");
+  return { Column: column, Op: "eq", Value: value };
+}
+
 // What a cell draws of a value: its first line, as far as the widest column shows it.
 const CELL = 120;
 export function cellText(value) {
   if (value == null) return "NULL";
+  if (isBinaryCell(value)) return `BLOB · ${value.bytes} B`;
+  if (isDeferredCell(value)) return `${value.binary ? "BLOB" : "Text"} · ${value.bytes} B · not loaded`;
   const head = value.slice(0, CELL);
   const end = head.search(/[\r\n]/);
   const line = end < 0 ? head : head.slice(0, end);
@@ -202,6 +238,7 @@ export function rangeText(page, rows, more, total = null, cached = false) {
 }
 
 export function exportPage(grid, json) {
+  if (grid.Rows.some((row) => row.some(isDeferredCell))) return null;
   const data = [grid.Columns, ...grid.Rows];
   if (json) return JSON.stringify({ columns: grid.Columns, rows: grid.Rows }, null, 2);
   return data
@@ -209,7 +246,8 @@ export function exportPage(grid, json) {
       row
         .map((v) => {
           if (v == null) return "";
-          const safe = /^[=+@\-\t\r]/.test(v) ? "'" + v : v;
+          const text = isBinaryCell(v) ? "base64:" + v.data : v;
+          const safe = /^[=+@\-\t\r]/.test(text) ? "'" + text : text;
           return '"' + safe.replace(/"/g, '""') + '"';
         })
         .join(","),
@@ -219,7 +257,8 @@ export function exportPage(grid, json) {
 
 // Decode data only. Never instantiate PHP classes or evaluate embedded content.
 export function inspect(value) {
-  if (value == null) return "NULL";
+  if (value == null || isBinaryCell(value)) return cellClipboard(value);
+  if (isDeferredCell(value)) return cellText(value);
   try {
     return JSON.stringify(JSON.parse(value), null, 2);
   } catch {}
@@ -316,7 +355,7 @@ export const SESSION = {
 };
 const ENGINES = ["sqlite", "mysql", "mariadb", "postgres", "oracle"];
 const MODES = ["data", "structure", "indexes", "relations"];
-const TEXTS = { Engine: 16, Database: 1024, Source: 256, User: 256, Secret: 256 };
+const TEXTS = { Engine: 16, Database: 1024, Source: 256, User: 256, Secret: 256, Profile: 64 };
 
 const text = (v, max) => (typeof v === "string" && v.length <= max ? v : null);
 // What a text takes of the total: its length escaped twice, in the session and in the store.
@@ -337,6 +376,40 @@ function descriptor(c) {
   return ENGINES.includes(out.Engine) && out.Database ? out : null;
 }
 
+// A layout belongs to a table in this pane, not to an open database tab. Password
+// replacements and descriptor property order do not change the layout's identity.
+export function tableLayoutKey({ Conn, Schema, Table }) {
+  if (!Conn || !Table) return "";
+  return JSON.stringify([Conn.Engine, Conn.Database, Conn.User ?? "", Conn.Port ?? 0, Schema ?? "", Table]);
+}
+
+export function layoutsFrom(stored) {
+  try {
+    const entries = JSON.parse(stored ?? "null");
+    return new Map(JSON.parse(layoutsText(Array.isArray(entries) ? entries : [])));
+  } catch {
+    return new Map();
+  }
+}
+
+export function layoutsText(entries) {
+  const kept = [];
+  let room = 128 * 1024;
+  // The Map keeps the newest applied layout last. Bound both work and storage.
+  for (const entry of Array.from(entries).slice(-48).reverse()) {
+    if (!Array.isArray(entry) || !text(entry[0], 4096) || !Array.isArray(entry[1])) continue;
+    const [key, columns] = entry;
+    if (!columns.length || columns.length > 512 || new Set(columns).size !== columns.length ||
+      !columns.every((column) => text(column, SESSION.name))) continue;
+    const layout = [key, columns];
+    const size = cost(layout);
+    if (size > room) continue;
+    room -= size;
+    kept.unshift(layout);
+  }
+  return JSON.stringify(kept);
+}
+
 // One tab as it is kept, or null: a table with its view, or a query with its text.
 function keptTab(t) {
   const Conn = descriptor(t?.Conn);
@@ -350,12 +423,13 @@ function keptTab(t) {
     ...(t.Schema == null ? {} : { Schema: t.Schema }),
     Table: t.Table,
     mode: MODES.includes(t.mode) ? t.mode : "data",
-    Sort: Number.isInteger(t.Sort) && Math.abs(t.Sort) <= 4096 ? t.Sort : 0,
+    // Old sessions stored a column position. Keep their tabs, but never reapply that sort.
+    ...(text(t.SortBy?.Column, SESSION.name) ? { SortBy: { Column: t.SortBy.Column, Desc: t.SortBy.Desc === true } } : {}),
     Filter: text(t.Filter, SESSION.filter) ?? "",
   };
 }
 
-// The session of a pane, from its tabs ({ Conn, Schema, Table, mode, Sort, Filter } or
+// The session of a pane, from its tabs ({ Conn, Schema, Table, mode, SortBy, Filter } or
 // { Conn, title, SQL }), the index of the shown one, the query counter and the history
 // ({ Conn, SQL }, newest first). Over the cap, the oldest tabs go, never the shown one.
 // SQL takes of the total in this order: the shown tab's, the other tabs', then the history's.

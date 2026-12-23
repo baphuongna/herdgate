@@ -64,9 +64,31 @@ function fingerprints(dir) {
   return out;
 }
 
+// Shipped releases contain all supported targets. A checkout can build just its own.
+const DB_BINARY = process.platform === "win32" ? "herdr-db.exe" : "herdr-db";
+const DB_RELEASE_DIR = `dist/database-explorer/${process.platform}-${process.arch}`;
+const DB_NOTICES = "THIRD-PARTY-NOTICES.txt";
+export const databaseRuntimeAssets = [`${DB_RELEASE_DIR}/${DB_BINARY}`, `${DB_RELEASE_DIR}/${DB_NOTICES}`];
+function databaseRuntime(src) {
+  if (basename(src) !== "database-explorer") return null;
+  const file = join(ROOT, databaseRuntimeAssets[0]);
+  return statSync(file, { throwIfNoEntry: false })?.isFile() ? file : null;
+}
+
 // "missing" | "same" | "differs" — the bundled folder against the one in the Herdr home.
 export function compare(src, dest) {
   if (!existsSync(dest)) return "missing";
+  const runtime = databaseRuntime(src);
+  if (runtime) {
+    const bundled = [runtime, join(dirname(runtime), DB_NOTICES)];
+    for (const file of bundled) {
+      if (!existsSync(file)) continue;
+      const installed = join(dest, ".runtime", basename(file));
+      const st = statSync(installed, { throwIfNoEntry: false });
+      if (!st?.isFile() || (file === runtime && process.platform !== "win32" && !(st.mode & 0o100))) return "differs";
+      if (st.size !== statSync(file).size || !readFileSync(file).equals(readFileSync(installed))) return "differs";
+    }
+  }
   const a = fingerprints(src), b = fingerprints(dest);
   return a.size === b.size && [...a].every(([k, v]) => b.get(k) === v) ? "same" : "differs";
 }
@@ -299,7 +321,23 @@ function checkModAsync(dir) {
 
 function copyMod(src, dest, dry) {
   if (dry) return;
-  rmSync(dest, { recursive: true, force: true });
+  const runtime = databaseRuntime(src);
+  // Keep the installed engine if updating from an unbuilt checkout. Make the
+  // executable ready before copying the manifest that Herdr watches for.
+  if (basename(src) === "database-explorer" && !runtime && existsSync(join(dest, ".runtime", DB_BINARY))) {
+    for (const entry of readdirSync(dest)) if (entry !== ".runtime") rmSync(join(dest, entry), { recursive: true, force: true });
+  } else {
+    rmSync(dest, { recursive: true, force: true });
+  }
+  if (runtime) {
+    const dir = join(dest, ".runtime");
+    const binary = join(dir, DB_BINARY);
+    mkdirSync(dir, { recursive: true });
+    copyFileSync(runtime, binary);
+    if (process.platform !== "win32") chmodSync(binary, 0o755);
+    const notices = join(dirname(runtime), DB_NOTICES);
+    if (existsSync(notices)) copyFileSync(notices, join(dir, DB_NOTICES));
+  }
   cpSync(src, dest, { recursive: true, filter: (p) => shipped(basename(p)) });
 }
 

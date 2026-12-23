@@ -16,47 +16,90 @@ import (
 var (
 	destructive = regexp.MustCompile("(?i)^(DROP|TRUNCATE)\\s+(?:TABLE\\s+)?([a-z_][a-z_0-9]*)$")
 	// Only preview single-table changes with literal assignments and simple predicates.
-	literal    = `(?:-?[0-9]+(?:[.][0-9]+)?|'[^'\\]*'|NULL|TRUE|FALSE)`
-	ident      = `[a-z_][a-z_0-9]*`
-	simple     = regexp.MustCompile(`(?i)^(?:UPDATE\s+(` + ident + `)\s+SET\s+` + ident + `\s*=\s*` + literal + `|DELETE\s+FROM\s+(` + ident + `))(\s+WHERE\s+` + ident + `\s*(?:=|<>|!=|<=|>=|<|>)\s*` + literal + `)?$`)
-	where      = regexp.MustCompile(`(?i)\bWHERE\b`)
-	quoted     = regexp.MustCompile(`'[^']*'`)
-	unsafeRead = regexp.MustCompile(`(?i)\b(INTO|INSERT|DELETE|UPDATE|REPLACE|MERGE|LOAD_FILE|COPY|LOCK)\b`)
+	literal = `(?:-?[0-9]+(?:[.][0-9]+)?|'(?:[^'\\]|'')*'|NULL|TRUE|FALSE)`
+	ident   = `[a-z_][a-z_0-9]*`
+	simple  = regexp.MustCompile(`(?i)^(?:UPDATE\s+(` + ident + `)\s+SET\s+` + ident + `\s*=\s*` + literal + `|DELETE\s+FROM\s+(` + ident + `))(\s+WHERE\s+` + ident + `\s*(?:=|<>|!=|<=|>=|<|>)\s*` + literal + `)?$`)
 )
 
+type classifiedStatement struct {
+	Result
+	sql         string
+	previewFrom string
+	returning   bool
+	bindings    queryParameters
+}
+
 // Restrict the input before asking the connected engine to compile it.
-// Reject ambiguous batches even inside literals. Never run client commands.
-func classify(q Request) (Result, error) {
-	var r Result
-	s := q.SQL
-	if s == "" || strings.ContainsAny(s, ";\x00") || strings.Contains(s, "/*") || strings.Contains(s, "--") || strings.Contains(s, "#") {
-		return r, errors.New("use one statement without comments or embedded semicolons")
+// Never run batches or client commands. Quoted data is not SQL policy input.
+func classify(q Request) (classifiedStatement, error) {
+	p, err := scanStatement(q.Conn.Engine, q.SQL)
+	if err != nil {
+		return classifiedStatement{}, err
 	}
-	op := strings.ToUpper(strings.Fields(s)[0])
-	// The page of a write's preview: as the engine pages. Oracle has no LIMIT.
-	page := " LIMIT 100"
-	if q.Conn.Engine == "oracle" {
-		page = " OFFSET 0 ROWS FETCH FIRST 100 ROWS ONLY"
+	return classifyParts(q, p)
+}
+
+func classifyParts(q Request, p statementParts) (classifiedStatement, error) {
+	r := classifiedStatement{sql: p.text}
+	op := p.op
+	// Exports and bound reads share the narrower SELECT policy. Parameter values
+	// never participate in classification and cannot turn a read into a write.
+	readSelect := p.outerSelect && (op == "SELECT" || op == "WITH") &&
+		!(op == "WITH" && (p.words["FUNCTION"] || p.words["PROCEDURE"])) &&
+		!(p.words["FOR"] && p.words["SHARE"])
+	if !readSelect {
+		switch q.Action {
+		case "describe-select", "export-select", "export-select-bound":
+			return r, errors.New("file export requires one read-only SELECT")
+		case "run-bound":
+			return r, errors.New("parameters require one read-only SELECT")
+		}
 	}
 	switch op {
 	case "SELECT", "WITH":
-		if unsafeRead.MatchString(s) {
-			return r, errors.New("unsupported read or nested write")
+		for _, keyword := range []string{"INTO", "INSERT", "DELETE", "UPDATE", "REPLACE", "MERGE", "LOAD_FILE", "COPY", "LOCK"} {
+			if p.words[keyword] {
+				return r, errors.New("unsupported read or nested write")
+			}
+		}
+		if len(p.markers) != 0 || p.unsupportedBind {
+			if !readSelect {
+				return r, errors.New("parameters require one read-only SELECT")
+			}
+			bindings, err := parameterPlan(q.Conn.Engine, p.markers, p.unsupportedBind)
+			if err != nil {
+				return r, err
+			}
+			r.bindings = bindings
 		}
 		return r, nil
 	case "UPDATE", "DELETE", "INSERT":
+		if p.outerReturning {
+			switch q.Conn.Engine {
+			case "sqlite", "postgres":
+				r.returning = true
+			case "mariadb":
+				if op == "UPDATE" {
+					return r, errors.New("UPDATE RETURNING is unsupported on MariaDB")
+				}
+				r.returning = true
+			default:
+				return r, errors.New("RETURNING is unsupported on this engine")
+			}
+		}
 		if op != "INSERT" {
 			r.Warning = "Check the filter before applying changes."
-			if !where.MatchString(quoted.ReplaceAllString(s, "")) {
+			if !p.outerWhere {
 				r.Warning = "No WHERE clause. This may affect every row."
 			}
-			if m := simple.FindStringSubmatch(s); m != nil {
-				r.Preview = "SELECT * FROM " + m[1] + m[2] + m[3] + page
+			if m := simple.FindStringSubmatch(p.withoutComments); m != nil {
+				r.previewFrom = " FROM " + m[1] + m[2] + m[3]
+				r.Preview = "SELECT *" + r.previewFrom + previewLimit(q.Conn.Engine, 100)
 			}
 		}
 	case "DROP", "TRUNCATE":
-		m := destructive.FindStringSubmatch(s)
-		if m == nil || op == "DROP" && len(strings.Fields(s)) != 3 {
+		m := destructive.FindStringSubmatch(p.withoutComments)
+		if m == nil || op == "DROP" && len(strings.Fields(p.withoutComments)) != 3 {
 			return r, errors.New("only simple DROP TABLE or TRUNCATE statements are supported")
 		}
 		r.Target = m[2]
@@ -64,8 +107,18 @@ func classify(q Request) (Result, error) {
 	default:
 		return r, errors.New("unsupported statement")
 	}
+	if len(p.markers) != 0 || p.unsupportedBind {
+		return r, errors.New("parameters are not supported for writes")
+	}
 	r.Write = op
 	return r, nil
+}
+
+func previewLimit(engine string, rows int) string {
+	if engine == "oracle" {
+		return fmt.Sprintf(" OFFSET 0 ROWS FETCH FIRST %d ROWS ONLY", rows)
+	}
+	return " LIMIT " + strconv.Itoa(rows)
 }
 
 type querier interface {
@@ -120,23 +173,56 @@ func identities(ctx context.Context, db querier, c Connection) ([]string, error)
 	return ids, nil
 }
 
-// Which database an Oracle port reaches, readable by any session: the database, instance and
-// server names from the session's context, and the instance's start. That is now, in UTC, less
-// DBMS_UTILITY.GET_TIME, the centiseconds since the instance started; to the second, with
-// the readings around it as the same start (as MySQL's).
+// The running Oracle instance and pluggable database. GET_TIME measures elapsed
+// time; it does not identify the instance's startup. If the account cannot read
+// the actual startup time, refuse to issue or accept a write review.
 func oracleIdentities(ctx context.Context, db querier) ([]string, error) {
-	var names string
-	var start int64
-	const q = "SELECT SYS_CONTEXT('USERENV','DB_NAME') || ' ' || SYS_CONTEXT('USERENV','INSTANCE_NAME') || ' ' || SYS_CONTEXT('USERENV','SERVER_HOST'), " +
-		"ROUND((CAST(SYSTIMESTAMP AT TIME ZONE 'UTC' AS DATE) - DATE '1970-01-01') * 86400 - DBMS_UTILITY.GET_TIME() / 100) FROM dual"
-	if err := db.QueryRowContext(ctx, q).Scan(&names, &start); err != nil {
+	var id string
+	const q = "SELECT SYS_CONTEXT('USERENV','DB_UNIQUE_NAME') || ' ' || SYS_CONTEXT('USERENV','CON_NAME') || ' ' || " +
+		"instance_name || ' ' || host_name || ' ' || TO_CHAR(startup_time, 'YYYYMMDDHH24MISS') FROM v$instance"
+	if err := db.QueryRowContext(ctx, q).Scan(&id); err != nil {
+		if strings.Contains(err.Error(), "ORA-00942") || strings.Contains(err.Error(), "ORA-01031") {
+			return nil, fmt.Errorf("Oracle write review requires read access to SYS.V_$INSTANCE: %w", err)
+		}
 		return nil, err
 	}
-	ids := []string{}
-	for _, d := range []int64{0, -1, 1, -2, 2, -startSlack, startSlack} {
-		ids = append(ids, fmt.Sprintf("%s %d", names, start+d))
+	return []string{id}, nil
+}
+
+// go-ora's PrepareContext only creates a client-side statement. Parse reads and
+// DML on the server without executing them. DBMS_SQL.PARSE can execute DDL, so
+// the supported DDL goes through a catalog check instead, never through PARSE.
+func oracleValidate(ctx context.Context, tx *sql.Tx, q Request, r *Result) error {
+	switch r.Write {
+	case "DROP", "TRUNCATE":
+		var found int
+		err := tx.QueryRowContext(ctx, "SELECT 1 FROM all_tables WHERE owner=SYS_CONTEXT('USERENV','CURRENT_SCHEMA') AND table_name=UPPER(:1)", r.Target).Scan(&found)
+		if errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("table %s was not found in the current schema", r.Target)
+		}
+		if err != nil {
+			return err
+		}
+		r.Message = "Target found; Oracle checks this DDL on execution"
+		return nil
+	case "", "INSERT", "UPDATE", "DELETE":
+		const parse = `DECLARE
+  cursor_id INTEGER := DBMS_SQL.OPEN_CURSOR;
+BEGIN
+  DBMS_SQL.PARSE(cursor_id, :1, DBMS_SQL.NATIVE);
+  DBMS_SQL.CLOSE_CURSOR(cursor_id);
+EXCEPTION WHEN OTHERS THEN
+  IF DBMS_SQL.IS_OPEN(cursor_id) THEN DBMS_SQL.CLOSE_CURSOR(cursor_id); END IF;
+  RAISE;
+END;`
+		if _, err := tx.ExecContext(ctx, parse, q.SQL); err != nil {
+			return err
+		}
+		r.Message = "Statement parsed by Oracle"
+		return nil
+	default:
+		return errors.New("unsupported Oracle validation")
 	}
-	return ids, nil
 }
 
 // The confirmation digests of a write: the connection, the statement and the database it
@@ -150,41 +236,91 @@ func tokens(q Request, ids []string) []string {
 	return out
 }
 
-func execute(ctx context.Context, q Request) (Result, error) {
+func execute(ctx context.Context, q Request) (result Result, err error) {
 	var r Result
-	custom := false
+	if q.Password != nil {
+		if q.Action != "test" {
+			return r, errors.New("draft passwords are only accepted by Test connection")
+		}
+		// Never return a draft password in a driver message.
+		defer func() {
+			if err != nil && *q.Password != "" {
+				err = errors.New(strings.ReplaceAll(err.Error(), *q.Password, "[redacted]"))
+			}
+		}()
+	}
+	bound := q.Action == "run-bound" || q.Action == "export-select-bound"
+	if !bound && q.Bindings != nil {
+		return r, errors.New("parameter values are accepted only for bound SELECT actions")
+	}
+	var args []any
+	custom, returning := false, false
+	preview := q.Action == "preview-write" || q.Action == "count-preview"
+	var previewFrom string
 	switch q.Action {
-	case "validate", "run", "explain", "apply":
+	case "statement-at":
+		if q.Caret == nil {
+			return r, errors.New("place the caret in a SQL statement")
+		}
+		text, err := statementAt(q.Conn.Engine, q.SQL, *q.Caret)
+		return Result{Statement: text}, err
+	case "validate", "run", "explain", "apply", "describe-select", "export-select", "run-bound", "export-select-bound", "preview-write", "count-preview":
 		custom = true
-		q.SQL = strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(q.SQL), ";"))
-		var err error
-		r, err = classify(q)
+		statement, err := classify(q)
 		if err != nil {
 			return Result{}, err
 		}
-	case "tables", "data", "count", "structure", "indexes", "relations":
+		r, q.SQL, returning = statement.Result, statement.sql, statement.returning
+		if preview {
+			previewFrom = statement.previewFrom
+			if previewFrom == "" {
+				return Result{}, errors.New("no read-only preview for this statement")
+			}
+		}
+		params := statement.bindings
+		switch {
+		case bound:
+			args, err = params.bind(q.Bindings)
+			if err != nil {
+				return Result{}, err
+			}
+			q.Action = strings.TrimSuffix(q.Action, "-bound")
+		case q.Action == "describe-select", q.Action == "run" && len(params.labels) > 0:
+			// Discovery never opens a connection or issues a review token.
+			return Result{Parameters: params.labels}, nil
+		case len(params.labels) > 0:
+			if q.Action == "validate" {
+				return Result{Message: "Enter parameter values with Run or Run to file"}, nil
+			}
+			return Result{}, errors.New("parameter values are supported through Run and Run to file")
+		}
+	case "test":
+		// Use the same read-only catalog query that opening a connection needs.
+		q.Action, q.SQL, q.Page = "tables", "", 0
+	case "tables", "data", "count", "structure", "indexes", "relations", "cell", "ddl", "export", "export-rows", "export-columns", "save-cell", "suggest":
 		q.SQL = ""
 	default:
 		return r, errors.New("unknown action")
 	}
 	write := q.Action == "apply"
 	again := errors.New("review the statement and connection again")
-	if write && (r.Write == "" || q.Confirm == "" || r.Target != q.Typed) {
+	if (write || preview) && (r.Write == "" || q.Confirm == "" || r.Target != q.Typed) {
 		return Result{}, again
 	}
-	db, err := q.Conn.open(write)
+	db, err := q.Conn.openWithPassword(write, q.Password)
 	if err != nil {
 		return Result{}, err
 	}
 	defer db.Close()
 	sqlite := q.Conn.Engine == "sqlite"
-	// Oracle's driver refuses a read-only transaction. Its reads still run in one, rolled back.
+	// go-ora rejects the ReadOnly flag. An Oracle read runs in an ordinary
+	// transaction, which is rolled back when the request ends.
 	oracle := q.Conn.Engine == "oracle"
 	// MySQL and MariaDB reject even COM_STMT_PREPARE for DML in a
 	// read-only transaction. Compile and immediately close the handle.
 	// No execute command is sent on this path.
 	mysql := q.Conn.Engine == "mysql" || q.Conn.Engine == "mariadb"
-	if mysql && !write && r.Write != "" {
+	if mysql && !write && !preview && r.Write != "" {
 		ids, err := identities(ctx, db, q.Conn)
 		if err != nil {
 			return Result{}, err
@@ -222,8 +358,19 @@ func execute(ctx context.Context, q Request) (Result, error) {
 	if !custom {
 		return browse(ctx, tx, q)
 	}
+	if q.Action == "export-select" {
+		return exportQueryRows(ctx, tx, q, q.SQL, args)
+	}
+	if oracle && (q.Action == "validate" || q.Action == "run" && r.Write != "") {
+		if err := oracleValidate(ctx, tx, q, &r); err != nil {
+			return Result{}, err
+		}
+		if q.Action == "validate" {
+			return r, nil
+		}
+	}
 	// Taken once the transaction holds the connection: what it reaches is what the write changes.
-	if r.Write != "" {
+	if r.Write != "" && !(oracle && q.Action == "explain") {
 		ids, err := identities(ctx, tx, q.Conn)
 		if err != nil {
 			return Result{}, err
@@ -233,13 +380,29 @@ func execute(ctx context.Context, q Request) (Result, error) {
 		}
 		t := tokens(q, ids)
 		r.Token = t[0]
-		if write && !slices.Contains(t, q.Confirm) {
+		if (write || preview) && !slices.Contains(t, q.Confirm) {
 			return Result{}, again
 		}
+		if oracle && q.Action == "run" {
+			return r, nil
+		}
+	}
+	// Only the generated reads run here. One extra row tells the grid whether the
+	// matching set exceeds the preview; a count is a separate, optional snapshot.
+	if preview {
+		if q.Action == "count-preview" {
+			var total int64
+			if err := tx.QueryRowContext(ctx, "SELECT COUNT(*)"+previewFrom).Scan(&total); err != nil {
+				return Result{}, err
+			}
+			return Result{Total: &total}, nil
+		}
+		rows, err := tx.QueryContext(ctx, "SELECT *"+previewFrom+previewLimit(q.Conn.Engine, 101))
+		return grid(q.Conn, rows, err)
 	}
 	// SQLite's driver prepares lazily. EXPLAIN forces compilation without stepping the original.
 	if sqlite {
-		rows, e := tx.QueryContext(ctx, "EXPLAIN "+q.SQL)
+		rows, e := tx.QueryContext(ctx, "EXPLAIN "+q.SQL, args...)
 		if e != nil {
 			return Result{}, e
 		}
@@ -274,20 +437,43 @@ func execute(ctx context.Context, q Request) (Result, error) {
 	}
 	defer stmt.Close()
 	if write {
-		result, e := stmt.ExecContext(ctx)
-		if e != nil {
-			return Result{}, e
+		var out Result
+		message := r.Write + " complete"
+		if returning {
+			var n int64
+			rows, e := stmt.QueryContext(ctx)
+			out, err = readGrid(q.Conn, rows, e, gridOptions{returned: &n})
+			if err != nil {
+				return Result{}, err
+			}
+			if len(out.Columns) == 0 {
+				return Result{}, errors.New("RETURNING did not produce a result set")
+			}
+			message += fmt.Sprintf(" · %d affected", n)
+			if out.More {
+				message += fmt.Sprintf(" · showing %d returned", len(out.Rows))
+			}
+		} else {
+			result, e := stmt.ExecContext(ctx)
+			if e != nil {
+				return Result{}, e
+			}
+			if n, e := result.RowsAffected(); e == nil {
+				message += fmt.Sprintf(" · %d affected", n)
+			} else {
+				message += " · affected row count unavailable"
+			}
 		}
-		n, _ := result.RowsAffected()
 		if err = tx.Commit(); err != nil {
 			return Result{}, err
 		}
-		return Result{Message: fmt.Sprintf("%s complete · %d affected", r.Write, n)}, nil
+		out.Message = message
+		return out, nil
 	}
 	if r.Write != "" || q.Action == "validate" {
 		r.Message = "Statement prepared successfully"
 		return r, nil
 	}
-	rows, e := stmt.QueryContext(ctx)
+	rows, e := stmt.QueryContext(ctx, args...)
 	return grid(q.Conn, rows, e)
 }

@@ -5,7 +5,6 @@ import {
   checking,
   props,
   focused,
-  home,
   layout,
   nextCommand,
   openOverlay,
@@ -17,9 +16,12 @@ import {
   spaces,
   theme,
 } from "herdr";
-import { cancel, discover, request } from "./client.js";
+import { cancel, request } from "./client.js";
 import * as fieldKeys from "./fieldkeys.js";
-import { ENGINE, PORTS, connection, describe, panelPath, pathShown, secretOf, shownTable, spaceFolders, unclaimed } from "./model.js";
+import {
+  ENGINE, PORTS, connection, describe, panelPath, pathShown, profileSnapshot, profileStore,
+  savedProfile, secretOf, shownTable, unclaimed,
+} from "./model.js";
 import { Confirm, Launch, Menu, menuHeight } from "./overlays.js";
 import { CHROME, ICON, button, empty, field, finder, heading, icon, segmented, working } from "./ui.js";
 import { alias, privateConnection } from "./privacy.js";
@@ -68,11 +70,17 @@ export default class Explorer extends View {
     this.fields = FIELDS.map((name) => InputState.new({ placeholder: name === "Password" ? "Optional" : "" }));
     this.fields[3].set_masked(true);
     // Enter in a field of the server form is its Connect or Save button.
-    for (const f of this.fields)
+    for (const f of this.fields) {
+      f.on("change", (_, cx) => {
+        if (!this.tested) return;
+        this.tested = false;
+        cx.notify();
+      });
       f.on("submit", (_, cx) => {
         if (this.form) this.submit(this.form, this.editing, cx);
         cx.notify();
       });
+    }
     if (!this.viewer || checking()) return;
     // The Run key in the SQL's own text (keys.json, `mod:database-explorer > Input`): the
     // text takes Cmd+Enter for a new line and passes nothing on, so the key is bound as deep
@@ -110,44 +118,30 @@ export default class Explorer extends View {
     this.space = space.id;
     this.key = "connections:" + space.id;
     this.saved = JSON.parse(localStorage.getItem(this.key) || "[]");
-    this.found = [];
     this.fields[3].set_value("");
     this.shut();
     this.error = this.form = this.editing = null;
     this.search.set_value("");
-    this.discovery = {};
+    this.scope = {};
+    this.publishProfiles(this.space, this.saved);
     this.sweep(cx);
-    this.find(space, cx);
   }
 
-  // Looks for the databases of the project the space is in now: where its terminals are,
-  // not the folder it was made in. Asked again when a terminal moves (render()).
-  find(space, cx) {
-    const folders = spaceFolders(space, panes());
-    this.at = folders.join("\n");
-    const current = this.discovery;
-    const looking = (this.looking = {});
-    cx.spawn(async (cx) => {
-      const found = await discover(folders, home()).catch(() => []);
-      if (current !== this.discovery || looking !== this.looking) return;
-      // The open connection stays the same object, so it stays open.
-      const kept = (c) => this.found.find((x) => JSON.stringify(x) === JSON.stringify(c)) ?? c;
-      this.found = found.filter((c) => !this.saved.some((s) => s.Port === c.Port)).map(kept);
-      // A found connection that is gone with its project is no longer open.
-      if (this.active && !this.saved.includes(this.active) && !this.found.includes(this.active)) this.shut();
-      cx.notify();
-    });
+  publishProfiles(space, saved) {
+    const key = profileStore(space);
+    const profiles = profileSnapshot(saved);
+    if (JSON.stringify(shared(key)) !== JSON.stringify(profiles)) setShared(key, profiles);
   }
 
   // `conn`: the connection an error belongs to, drawn under its row. None: at the top.
   work(cx, fn, conn = null) {
-    const ticket = this.discovery;
+    const scope = this.scope;
     this.error = null;
     cx.spawn(async (cx) => {
       try {
-        await fn(() => ticket === this.discovery && focused()?.space === this.space, cx);
+        await fn(() => scope === this.scope && focused()?.space === this.space, cx);
       } catch (e) {
-        if (ticket === this.discovery) this.error = { text: e.message, conn };
+        if (scope === this.scope) this.error = { text: e.message, conn };
       }
       cx.notify();
     });
@@ -155,20 +149,22 @@ export default class Explorer extends View {
 
   // `old`: the saved connection the form edited, replaced in place. The list is written by
   // the next render: after an await, localStorage may answer for another copy.
-  save(c, old) {
+  save(conn, old) {
+    const c = savedProfile(conn, old, randomUUID);
     const i = this.saved.indexOf(old);
     if (i < 0) this.saved.push(c);
     else this.saved[i] = c;
     this.queueSave(old);
-    this.found = this.found.filter((x) => x.Port !== c.Port);
     if (old && this.active === old) this.shut();
     this.form = this.editing = null;
+    return c;
   }
 
   edit(c = { Engine: "mysql", Source: "Host", Port: 3306 }, saved = null) {
     if (shared("names.hidden")) return;
     this.form = { ...c };
     this.editing = saved;
+    this.tested = false;
     this.error = null;
     this.fields.forEach((f, i) => f.set_value(String([c.Database, c.User, c.Port, ""][i] ?? "")));
   }
@@ -179,16 +175,19 @@ export default class Explorer extends View {
     const retired = this.store?.retired ?? [];
     const entry = secretOf(old);
     if (entry && !this.saved.some((c) => c.Secret === entry)) retired.push({ space: this.space, entry });
-    this.store = { key: this.key, text: JSON.stringify(this.saved), retired };
+    this.store = { space: this.space, key: this.key, text: JSON.stringify(this.saved), retired };
   }
 
   persist(cx) {
-    const { key, text, retired } = this.store;
+    const { space, key, text, retired } = this.store;
     if (retired.length) {
       const notes = cleanupNotes();
       localStorage.setItem(NOTES, JSON.stringify([...notes, ...retired]));
     }
     localStorage.setItem(key, text);
+    // Publish only saved profiles, before retiring keyring entries. Closed panes can
+    // resolve their saved IDs on reopen; no password or SQL is in the snapshot.
+    this.publishProfiles(space, JSON.parse(text));
     this.store = null;
     if (retired.length) this.sweep(cx);
   }
@@ -234,25 +233,42 @@ export default class Explorer extends View {
     });
   }
 
-  // The form's connection, saved and opened. A typed password goes to the keyring first.
-  // One at a time: until it settles the form's buttons and Enter do nothing, since the
-  // keyring's answer cannot be called back.
-  submit(c, old, cx) {
+  // Test the draft before changing the profile or writing anything to the keyring.
+  // One submit at a time: a keyring prompt cannot be cancelled reliably.
+  submit(c, old, cx, testOnly = false) {
     if (this.submitting || shared("names.hidden")) return;
     this.submitting = true;
+    this.tested = false;
     this.work(cx, async (live, cx) => {
       try {
         const values = this.fields.map((f) => f.value());
-        const conn = connection(c, values, randomUUID);
-        const current = () => live() && this.form === c && (!old || this.saved.includes(old)) && !shared("names.hidden");
-        // A new entry is noted before it is written, here before the first await, in this
-        // copy's store. One the panel does not save is deleted below or by the next sweep().
+        const conn = connection(c, values, testOnly ? () => "" : randomUUID);
+        const current = () => live() && this.form === c && conn.Engine === c.Engine &&
+          (!old || this.saved.includes(old)) && !shared("names.hidden") &&
+          shared("herdgate.features")?.database_explorer !== false &&
+          this.fields.every((f, i) => f.value() === values[i]);
         const fresh = values[3] ? conn.Secret : "";
+        const Filter = this.search.value().trim();
+        let validated;
+        try {
+          validated = await request({ Action: "test", Conn: values[3] ? { ...conn, Secret: "" } : conn, Filter,
+            ...(values[3] ? { Password: values[3] } : {}) });
+        } catch (error) {
+          if (current()) throw error;
+          return;
+        }
+        if (!current()) return;
+        if (testOnly) {
+          this.tested = true;
+          return;
+        }
         if (fresh) {
           this.saving = fresh;
-          const notes = cleanupNotes();
-          localStorage.setItem(NOTES, JSON.stringify([...notes, { space: this.space, entry: fresh, pending: true }]));
-          await localStorage.flush();
+          // Hand the note to render, which owns this panel's storage scope.
+          await new Promise((resolve, reject) => {
+            this.note = { space: this.space, entry: fresh, resolve, reject };
+            cx.notify();
+          });
           if (!current()) return void this.cleared.add(fresh);
           const task = {};
           try {
@@ -269,14 +285,35 @@ export default class Explorer extends View {
           return;
         }
         this.fields[3].set_value("");
-        this.save(conn, old);
+        const saved = this.save(conn, old);
         if (fresh) this.cleared.add(fresh);
-        this.connect(conn, cx);
+        this.connect(saved, cx, 0, { Filter, result: validated });
       } finally {
         this.saving = null;
         this.submitting = false;
       }
     });
+  }
+
+  // Record the intent in this panel's store before the keyring can receive a write.
+  recordNote(cx) {
+    const { space, entry, resolve, reject } = this.note;
+    this.note = null;
+    try {
+      const notes = cleanupNotes();
+      localStorage.setItem(NOTES, JSON.stringify([...notes, { space, entry, pending: true }]));
+      cx.spawn(async (cx) => {
+        try {
+          await cx.sleep(0);
+          await localStorage.flush();
+          resolve();
+        } catch (e) {
+          reject(e);
+        }
+      });
+    } catch (e) {
+      reject(e);
+    }
   }
 
   // Stops waiting for tables. What is listed stays.
@@ -293,7 +330,7 @@ export default class Explorer extends View {
 
   // One page of the tables whose name contains the filter. What is listed stays, dimmed,
   // until the answer comes. A newer request drops this one's answer and its error.
-  connect(c, cx, page = 0) {
+  connect(c, cx, page = 0, tested = null) {
     if (!c.Database) return this.edit(c);
     if (this.active !== c) this.shut();
     this.active = c;
@@ -304,7 +341,7 @@ export default class Explorer extends View {
       cx,
       async (live) => {
         try {
-          const r = await request({ Action: "tables", Conn: c, Page: page, Filter }, task);
+          const r = tested?.Filter === Filter ? tested.result : await request({ Action: "tables", Conn: c, Page: page, Filter }, task);
           if (!live() || this.task !== task) return;
           this.tables = r.Rows || [];
           this.more = r.More;
@@ -328,9 +365,10 @@ export default class Explorer extends View {
     // pane the props as written here, and after a restart with their names in alphabetical
     // order. Written any other way, a restart would leave the pane's kept tabs behind.
     const props = { space, tab };
+    const { Legacy, ...Conn } = this.active;
     setShared("database.open", {
       ...props,
-      Conn: this.active,
+      Conn,
       Schema: table?.[0],
       Table: table?.[1],
       time: Date.now(),
@@ -398,7 +436,6 @@ export default class Explorer extends View {
         .gap(3)
         .child(div().text_size(11).text_color(t.muted).child(FIELDS[i]))
         .child(field(this.fields[i]));
-    const from = c.Source && c.Source !== "Host" ? " · " + c.Source : "";
     return v_flex()
       .id("server")
       .flex_none()
@@ -410,11 +447,12 @@ export default class Explorer extends View {
         h_flex().child(
           segmented("engine", ENGINES, c.Engine, (e) => {
             c.Engine = e;
+            this.tested = false;
             this.fields[2].set_value(PORTS[e] ?? "3306");
-          }),
+          }, this.submitting),
         ),
       )
-      .child(div().text_size(11.5).text_color(t.dim).child("On this computer, 127.0.0.1" + from + (c.Engine === "oracle" ? " · the database is the service name, ORCL or XEPDB1" : "")))
+      .child(div().text_size(11.5).text_color(t.dim).child("On this computer, 127.0.0.1" + (c.Engine === "oracle" ? " · the database is the service name, ORCL or XEPDB1" : "")))
       .child(named(0))
       .child(h_flex().gap(6).child(named(1).flex_1()).child(named(2).flex_none().w(84)))
       .child(named(3))
@@ -428,6 +466,10 @@ export default class Explorer extends View {
               : "Passwords are saved in the system keyring.",
           ),
       )
+      .child(this.tested || this.submitting
+        ? div().text_size(11.5).text_color(t.muted).child(this.tested ? "Connection successful" : "Working…")
+        : div())
+      .child(button("test-server", "Test connection", (cx) => this.submit(c, old, cx, true), { off: this.submitting }))
       .child(
         h_flex()
           .pt(2)
@@ -489,9 +531,9 @@ export default class Explorer extends View {
           .truncate()
           .text_size(11)
           .text_color(t.dim)
-          .child([d.engine, d.where, d.from].filter(Boolean).join(" · ")),
+          .child([d.engine, d.where].filter(Boolean).join(" · ")),
       );
-    if (this.hidden || !this.saved.includes(c)) return el;
+    if (this.hidden) return el;
     const tip = c.Engine === "sqlite" ? "Forget this connection…" : "Edit or forget this connection…";
     return el
       .pr(2)
@@ -521,6 +563,10 @@ export default class Explorer extends View {
       )
       .child(div().flex_1());
     if (this.task) tools.child(working("", () => this.stop()).id("loading").tooltip("Loading tables…"));
+    else tools.child(icon("reload-tables", ICON("refresh"), "Refresh tables", (cx) => {
+      const sameList = this.tables && this.search.value().trim() === this.filter;
+      this.connect(c, cx, sameList ? this.page : 0);
+    }));
     out.push(tools);
     // The table that is the shown tab of the Database pane in this Herdr tab.
     const at = focused();
@@ -590,6 +636,7 @@ export default class Explorer extends View {
   render(cx) {
     if (this.other) return this.other.render();
     if (this.store) this.persist(cx);
+    if (this.note) this.recordNote(cx);
     if (this.cleared.size || this.settled.size) {
       const notes = cleanupNotes().filter((n) => !this.cleared.has(n.entry));
       for (const n of notes) if (this.settled.has(n.entry)) n.pending = false;
@@ -641,17 +688,7 @@ export default class Explorer extends View {
           cx.notify();
         });
       }
-      return root.child(this.head(t, bare)).child(say("Looking for databases…"));
-    }
-    // A terminal of the space moved to another folder: the project may be another one. Asked
-    // while the panel is on screen: panes() is a host read, and the first draw that is asks.
-    if (shown && !checking() && spaceFolders(space, panes()).join("\n") !== this.at && !this.moving) {
-      this.moving = true;
-      cx.spawn(async (cx) => {
-        await cx.sleep(0);
-        this.moving = false;
-        if (focused()?.space === this.space) this.find(space, cx);
-      });
+      return root.child(this.head(t, bare)).child(say("Loading saved connections…"));
     }
     const ask = shared("database.connection");
     if (ask && ask.time !== this.asked) {
@@ -673,16 +710,13 @@ export default class Explorer extends View {
         this.hidden
           ? []
           : [
-              icon("reload", ICON("refresh"), "Look for this space's databases again", (cx) => this.load(space, cx)),
               icon("host", ICON("add-server"), "Add a server…", () => this.edit()),
               icon("file", ICON("add-file"), "Open a SQLite file…", (cx) => this.pick(cx)),
             ],
       ),
     );
     const saved = this.saved || [];
-    const found = this.found || [];
-    const all = [...saved, ...found];
-    if (this.error && (this.form || !all.includes(this.error.conn)))
+    if (this.error && (this.form || !saved.includes(this.error.conn)))
       root.child(
         div()
           .px(14)
@@ -693,15 +727,12 @@ export default class Explorer extends View {
       );
     if (this.hidden) root.child(say("Names hidden · Browse only"));
     if (this.form && !this.hidden) return root.child(this.server(t, this.form, this.editing));
-    if (!all.length && this.hidden) return root.child(say("No databases yet"));
-    if (!all.length)
+    if (!saved.length && this.hidden) return root.child(say("No databases yet"));
+    if (!saved.length)
       return root.child(
         empty(
           "No databases yet",
-          [
-            "Browse this space's local databases and run SQL in a pane beside the terminals.",
-            "A running DDEV or Docker Compose database of this folder shows up here by itself.",
-          ],
+          "Open a SQLite file or add a local database server. Connections are saved in this space.",
           {
             start: true,
             actions: [
@@ -712,27 +743,21 @@ export default class Explorer extends View {
         ),
       );
     const list = v_flex().id("connections").flex_1().min_h(0).px(5).pb(5).overflow_y_scrollbar();
-    // Saved by the person, then found running: each part under its own small heading.
-    const part = (name, tip, items, from) => {
-      if (!items.length) return;
-      list.child(heading(name, tip));
-      items.forEach((c, n) => {
-        list.child(this.row(t, c, from + n));
-        if (this.error?.conn === c)
-          list.child(
-            div()
-              .pl(27)
-              .pr(8)
-              .pb(4)
-              .text_size(11.5)
-              .text_color(t.blocked)
-              .child(this.hidden ? "Database request failed" : this.error.text),
-          );
-        if (this.active === c) list.children(this.inside(t, c));
-      });
-    };
-    part("Saved", "Connections you added in this space", saved, 0);
-    part("Found", "Running DDEV and Docker Compose databases of this space's folder", found, saved.length);
+    list.child(heading("Saved", "Connections you added in this space"));
+    saved.forEach((c, n) => {
+      list.child(this.row(t, c, n));
+      if (this.error?.conn === c)
+        list.child(
+          div()
+            .pl(27)
+            .pr(8)
+            .pb(4)
+            .text_size(11.5)
+            .text_color(t.blocked)
+            .child(this.hidden ? "Database request failed" : this.error.text),
+        );
+      if (this.active === c) list.children(this.inside(t, c));
+    });
     if (!this.hidden) root.child(h_flex().flex_none().px(12).pb(6).child(finder("find", this.search)));
     return root.child(list);
   }

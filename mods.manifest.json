@@ -208,8 +208,7 @@
       "name": "database-explorer",
       "summary": "Browse local tables and review SQL writes (SQLite, MySQL, MariaDB, PostgreSQL, Oracle)",
       "needs": [
-        "Go 1.24+ to build the herdr-db helper (packages/database-explorer/helper)",
-        "docker (optional: discovered containers)"
+        "Built-in engine on Linux, macOS and Windows (x64/arm64); Go 1.24+ only when building from source"
       ],
       "herdr": "0.1.21",
       "docs": "docs/database-explorer.md",

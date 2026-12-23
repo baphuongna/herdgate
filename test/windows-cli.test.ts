@@ -331,25 +331,29 @@ test("a staged release carries the bundled Herdr mods, so `herdgate mods` works 
   const tmp = mkdtempSync(join(tmpdir(), "herdgate mods stage "));
   const source = join(tmp, "bundle");
   try {
-    for (const dir of ["bin", "plugin", "src/host", "windows", "herdapp"]) cpSync(join(repo, dir), join(source, dir), { recursive: true });
+    // The npm layout: the mods, and the database engine as it ships, built.
+    for (const dir of ["bin", "plugin", "src/host", "windows", "herdapp", "dist/database-explorer"]) cpSync(join(repo, dir), join(source, dir), { recursive: true });
     cpSync(join(repo, "mods.manifest.json"), join(source, "mods.manifest.json"));
     writeFileSync(join(source, "package.json"), JSON.stringify({ name: "@bom0792/herdgate", version: "9.9.9-fixture" }) + "\n");
     const out = execFileSync(process.execPath, [join(source, "windows", "install-cli.mjs"), "--root", join(tmp, "Herdgate", "cli"), "--stage"], {
       env: { ...process.env, LOCALAPPDATA: tmp }, encoding: "utf8",
     }).trim();
     const release = join(tmp, "Herdgate", "cli", "releases", out);
+    const engine = `dist/database-explorer/${process.platform}-${process.arch}`;
     for (const rel of [
       "mods.manifest.json", "herdapp/layouts/herdgate-mods.json", "herdapp/keys.json", "herdapp/LICENSE", "herdapp/NOTICE",
       "herdapp/packages/go-to/keys.json", "herdapp/packages/git-panel/mods/git-panel/main.js",
-      "herdapp/packages/agent-usage/mods/agent-usage/collect.mjs", "herdapp/packages/database-explorer/helper/main.go",
-      "herdapp/packages/database-explorer/helper/go.sum", "herdapp/docs/usage.md", "herdapp/docs/agents/usage.md",
+      "herdapp/packages/agent-usage/mods/agent-usage/collect.mjs", `${engine}/herdr-db${process.platform === "win32" ? ".exe" : ""}`,
+      `${engine}/THIRD-PARTY-NOTICES.txt`, "herdapp/docs/usage.md", "herdapp/docs/agents/usage.md",
       "herdapp/docs/herdgate-status.md", "herdapp/packages/herdgate-status/mods/herdgate-status/main.js",
     ]) assert.ok(existsSync(join(release, rel)), rel);
-    // The same set the npm package ships: no tests, editor stubs, images or screenshots.
+    // The same set the npm package ships: no tests, editor stubs, images or screenshots, and
+    // of the database engine only this machine's build, never its sources or another platform's.
     for (const rel of [
       "herdapp/packages/agent-usage/mods/agent-usage/pi.test.mjs", "herdapp/packages/agent-usage/mods/agent-usage/gpui-kit.d.ts",
       "herdapp/packages/agent-usage/mods/agent-usage/jsconfig.json", "herdapp/docs/images", "herdapp/docs/screenshots",
-      "herdapp/AGENTS.md",
+      "herdapp/AGENTS.md", "herdapp/packages/database-explorer/helper/main.go", "herdapp/packages/database-explorer/helper/go.sum",
+      `dist/database-explorer/${process.platform === "darwin" ? "linux" : "darwin"}-${process.arch}/herdr-db`,
     ]) assert.equal(existsSync(join(release, rel)), false, rel);
     // And the command finds them from inside the release.
     const env = { ...process.env, HERDR_APP_HOME: join(tmp, "app-home"), HERDGATE_NO_SKILLS: "1" };

@@ -59,7 +59,9 @@ export function privateCell(mode, field, value) {
     if (key === "name" || key === "column_name") return alias("column", value);
   }
   if (mode === "indexes" || mode === "relations") {
-    if (key === "table" || key === "referenced_table_name") return alias("table", value);
+    if (key === "table" || key === "referenced_table_name" || key === "related_table") return alias("table", value);
+    if (key === "related_schema") return alias("schema", value);
+    if (mode === "relations" && key === "direction" && (value === "References" || value === "Referenced by")) return value;
     if (["column_name", "referenced_column_name", "from", "to"].includes(key)) return alias("column", value);
   }
   return MASK;

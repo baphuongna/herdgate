@@ -108,7 +108,7 @@ node bin/herdgate.mjs view status | stop | log
 
 ## Self-hosted release
 
-Herdgate ships as one versioned release set. Build it from the checkout with
+Herdgate ships as one versioned release set. On a build machine with Node 22+ and Go 1.24+, run
 `npm ci --ignore-scripts`, `npm --prefix herdview_v2 ci --ignore-scripts` and `npm run build:release`.
 The output under `dist/<version>/`
 contains a clean **Cloud** archive (Gate, PWA, optional Mobile TCP edge), a **host** ZIP,

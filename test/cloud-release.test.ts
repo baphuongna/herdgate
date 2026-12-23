@@ -28,7 +28,7 @@ function run(a: number | string, b: string, c: string, ...rest: string[]) {
 }
 
 test('release set contains a clean compiled Cloud that serves the PWA and preserves pairing and pins', {
-  skip: process.platform !== 'linux', timeout: 240_000,
+  skip: process.platform !== 'linux', timeout: 660_000,
 }, async () => {
   const stage = mkdtempSync(join(tmpdir(), 'hg cloud release '));
   const version = (JSON.parse(readFileSync(join(repo, 'package.json'), 'utf8')) as { version: string }).version;
@@ -109,11 +109,12 @@ test('release set contains a clean compiled Cloud that serves the PWA and preser
     const tree = join(stage, 'tree');
     exportTree(repo, tree);
     assert.equal(existsSync(join(tree, 'dist/cloud-runtime')), false, 'the copy starts without a compiled cloud');
-    run(180_000, tree, 'bash', 'scripts/build-release.sh', out);
+    run(600_000, tree, 'bash', 'scripts/build-release.sh', out);
     assert.equal(existsSync(checkoutDist) ? statSync(checkoutDist).mtimeMs : null, distStamp, 'the release script built into the checkout');
     assert.equal(run(out, 'sha256sum', '-c', 'SHA256SUMS').split('\n').length, 3);
     const cloudFiles = run(out, 'tar', '-tzf', archive).split('\n');
     const npmFiles = run(out, 'tar', '-tzf', npm).split('\n');
+    assert.equal(npmFiles.filter(file => /^package\/dist\/database-explorer\/[^/]+\/herdr-db(?:\.exe)?$/.test(file)).length, 6);
     // Herdview v1 and its view runtime left the package (2026-12-20): the tarball must carry neither.
     assert.deepEqual(npmFiles.filter((f) => /^package\/(herdview\/|dist\/view-runtime\/)/.test(f)), []);
     run(stage, 'tar', '-xzf', join(out, npm));

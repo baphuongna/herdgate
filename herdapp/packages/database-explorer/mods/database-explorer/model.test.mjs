@@ -2,13 +2,20 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   COLUMN,
+  cellClipboard,
+  cellRuleDraft,
   cellText,
+  columnFilterKey,
+  columnOperators,
   columnWidths,
+  completionAt,
+  completionItems,
   connection,
-  connections,
   describe,
   exportPage,
   inspect,
+  layoutsFrom,
+  layoutsText,
   numeric,
   panelPath,
   pathShown,
@@ -20,83 +27,35 @@ import {
   sessionFrom,
   sessionOf,
   shownTable,
-  spaceFolders,
+  tableLayoutKey,
   unclaimed,
 } from "./model.js";
 
-test("discovery is limited to this project's published database ports", () => {
-  const result = connections("/srv/sites/work", [
-    ["/srv/sites/work/", "/srv/sites/work/.ddev", "db", "3310", ""],
-    ["<no value>", "/srv/sites/work", "api", "", "5400"],
-    ["/srv/sites/other", "/srv/sites/other/.ddev", "other", "3306", ""],
-    ["", "/srv/sites/work", "web", "", ""],
+test("schema completion replaces the word at the caret and quotes catalog names", () => {
+  const sql = "SELECT SALES.BOOKS.TitLe, id";
+  const caret = sql.indexOf("Le");
+  const query = completionAt({ value: () => sql, selected_range: () => ({ start: caret, end: caret }) }, "oracle");
+  assert.equal(query.Table, "BOOKS");
+  assert.equal(query.Schema, "SALES");
+  assert.equal(query.prefix, "Tit");
+  assert.equal(sql.slice(query.start, query.end), "TitLe");
+  assert.deepEqual(completionItems({ Columns: ['Title"New', "id"] }, query, "oracle"), [
+    { label: 'Title"New', insert: '"Title""New"' },
   ]);
-  assert.deepEqual(
-    result.map((c) => [c.Source, c.Port]),
-    [
-      ["DDEV", 3310],
-      ["api", 5400],
-    ],
-  );
+  assert.deepEqual(completionItems({ Rows: [["shop", "sales`2027", "TABLE"]] }, { prefix: "sal" }, "mysql"), [
+    { label: "shop.sales`2027", insert: "`shop`.`sales``2027`" },
+  ]);
+  const line = "SELECT title\n";
+  const atEnd = completionAt({ value: () => line, selected_range: () => ({ start: line.length, end: line.length }) }, "sqlite");
+  assert.equal(atEnd.prefix, "");
+  assert.equal(atEnd.start, line.length);
 });
 
-test("a project is found from a folder inside it, or a few levels above it", () => {
-  const home = "/home/me";
-  const rows = [
-    ["/home/me/sites/shop/wordpress", "/home/me/sites/shop/wordpress/.ddev", "db", "3310", ""],
-    ["<no value>", "/home/me/sites/mail/deploy", "pg", "", "5433"],
-  ];
-  const ports = (folders) => connections(folders, rows, home).map((c) => c.Port);
-  // The space is at the project's top, with the DDEV root or the Compose folder under it.
-  assert.deepEqual(ports("/home/me/sites/shop"), [3310]);
-  assert.deepEqual(ports("/home/me/sites/mail"), [5433]);
-  // A terminal deep inside the project.
-  assert.deepEqual(ports("/home/me/sites/shop/wordpress/wp-content/themes"), [3310]);
-  // Several terminals: every project one of them is in.
-  assert.deepEqual(ports(["/home/me/sites/shop", "/home/me/sites/mail/"]), [3310, 5433]);
-  // Home, a folder holding it, a disk and another project find nothing.
-  for (const wide of ["/home/me", "/home", "/", "/Volumes/Disk", "/home/me/sites/blog", ""])
-    assert.deepEqual(ports(wide), [], wide);
-  // A folder that holds many projects is none of them.
-  const many = [1, 2, 3, 4, 5].map((n) => ["/srv/sites/p" + n, "", "db", String(3300 + n), ""]);
-  assert.equal(connections("/srv/sites/all", many.map(([r, ...rest]) => [r.replace("sites", "sites/all"), ...rest])).length, 0);
-  // The image tells MariaDB from MySQL.
-  assert.deepEqual(
-    connections("/srv/sites/a", [
-      ["/srv/sites/a", "", "db", "3306", "", "ddev/ddev-dbserver-mariadb-11.8:v1"],
-      ["/srv/sites/a", "", "db2", "3307", "", "ddev/ddev-dbserver-mysql-8.4:v1"],
-    ]).map((c) => c.Engine),
-    ["mariadb", "mysql"],
-  );
-  // A project two levels down is one, from its folder or from inside it. A disk is not.
-  const shallow = [["<no value>", "/opt/shop", "db", "", "5434"]];
-  assert.equal(connections("/opt/shop/src", shallow).length, 1);
-  assert.equal(connections("/opt/shop", shallow).length, 1);
-  for (const disk of ["/opt", "/Volumes/Disk", "/mnt/disk", "/media/me", "/media/me/Disk", "/run/media/me/Disk"])
-    assert.deepEqual(connections(disk, [[disk + "/shop", "", "db", "3306", ""]]), [], disk);
-  const mounted = [["", "/mnt/shop", "db", "3306", ""]];
-  for (const folder of ["/mnt/shop", "/mnt/shop/src"]) {
-    assert.equal(connections(folder, mounted, "", new Set(["/mnt/disk"])).length, 1);
-    assert.deepEqual(connections(folder, mounted, "", new Set(["/mnt/shop"])), []);
-  }
-  // Too far below the folder.
-  assert.deepEqual(connections("/srv/a/b", [["/srv/a/b/1/2/3/4", "", "db", "3306", ""]]), []);
-  // Windows paths.
-  assert.equal(connections("C:\\Users\\me\\sites\\shop\\", [["C:\\Users\\me\\sites\\shop", "", "db", "3306", ""]], "C:\\Users\\me").length, 1);
-});
-
-test("a space is where its terminals are, not where it was made", () => {
-  const space = { folder: "/home/me", tabs: [{ id: "t1" }, { id: "t2" }] };
-  const panes = [
-    { tab: "t1", terminal: "a", cwd: "/home/me/sites/shop/" },
-    { tab: "t2", terminal: "b", cwd: "/home/me/sites/shop" },
-    { tab: "t2", terminal: "c", cwd: "/home/me/sites/mail" },
-    { tab: "t2", mod: "file-editor" },
-    { tab: "other", terminal: "d", cwd: "/home/me/elsewhere" },
-  ];
-  assert.deepEqual(spaceFolders(space, panes), ["/home/me/sites/shop", "/home/me/sites/mail"]);
-  assert.deepEqual(spaceFolders(space, []), ["/home/me"]);
-  assert.deepEqual(spaceFolders({ tabs: [] }, []), []);
+test("a deferred cell is not copied or silently exported as a value", () => {
+  const value = { encoding: "deferred", bytes: 420000, binary: true, token: "fixture" };
+  assert.equal(cellText(value), "BLOB · 420000 B · not loaded");
+  assert.equal(cellClipboard(value), null);
+  for (const json of [true, false]) assert.equal(exportPage({ Columns: ["x"], Rows: [[value]] }, json), null);
 });
 
 test("only a saved password has a keyring entry to delete", () => {
@@ -130,7 +89,11 @@ test("an edit uses a new entry only when a password is typed", () => {
   });
   assert.equal(connection(saved, ["shop", "app", "3307", "typed"], mint).Secret, "new");
   assert.equal(connection({ ...saved, Secret: "" }, ["shop", "app", "3307", "typed"], mint).Secret, "new");
-  assert.equal(connection({ ...saved, Secret: "ddev" }, ["db", "db", "3307", "typed"], mint).Secret, "new");
+  const retired = { ...saved, Source: "retired", Secret: "ddev" };
+  const manual = connection(retired, ["shop", "app", "3307", ""], mint);
+  assert.equal(manual.Source, "Host");
+  assert.equal(manual.Secret, "");
+  assert.equal(connection(retired, ["shop", "app", "3307", "typed"], mint).Secret, "new");
   assert.equal(connection({ Engine: "postgres", Source: "Host" }, ["shop", "app", "5432", ""], mint).Secret, "");
   for (const bad of [
     ["", "app", "3306", ""],
@@ -257,9 +220,10 @@ test("a session keeps the tabs and their SQL, and nothing a request answered", (
       Schema: "main",
       Table: "books",
       mode: "structure",
-      Sort: -2,
+      SortBy: { Column: "title", Desc: true },
       Filter: "moon",
       title: "books",
+      Rules: [{ Column: "title", Op: "eq", Value: "private cell value" }],
       // What a live tab also holds, and must never be written.
       Page: 4,
       grid: { Columns: ["id"], Rows: [["1"]] },
@@ -282,7 +246,7 @@ test("a session keeps the tabs and their SQL, and nothing a request answered", (
   assert.deepEqual(kept, {
     v: 1,
     tabs: [
-      { Conn: sqlite, Schema: "main", Table: "books", mode: "structure", Sort: -2, Filter: "moon" },
+      { Conn: sqlite, Schema: "main", Table: "books", mode: "structure", SortBy: { Column: "title", Desc: true }, Filter: "moon" },
       { Conn: server, title: "Query 2", SQL: "DELETE FROM books WHERE id = 1" },
     ],
     current: 1,
@@ -290,11 +254,45 @@ test("a session keeps the tabs and their SQL, and nothing a request answered", (
     history: [{ Conn: server, SQL: "SELECT 1" }],
   });
   const stored = JSON.stringify(kept);
-  for (const leak of ["Paper Moon", "secret-token", "pending", "grid", "Rows", "no such table", "Page"])
+  for (const leak of ["Paper Moon", "secret-token", "pending", "grid", "Rows", "no such table", "Page", "private cell value", "Rules"])
     assert.ok(!stored.includes(leak), leak);
   // What comes back is what was kept, and a connection reads the same as the panel's own.
   assert.deepEqual(sessionFrom(stored), kept);
   assert.equal(JSON.stringify(sessionFrom(stored).tabs[1].Conn), JSON.stringify(server));
+});
+
+test("column layouts are isolated by table and endpoint, not by a password entry", () => {
+  const table = { Conn: server, Schema: "shop", Table: "books" };
+  const original = tableLayoutKey(table);
+  const rotated = tableLayoutKey({ ...table, Conn: { ...server, Secret: "replacement" } });
+  const otherSchema = tableLayoutKey({ ...table, Schema: "archive" });
+  const otherPort = tableLayoutKey({ ...table, Conn: { ...server, Port: 4306 } });
+  assert.equal(rotated, original);
+  assert.notEqual(otherSchema, original);
+  assert.notEqual(otherPort, original);
+  const json = layoutsText(new Map([[original, ["title"]], [otherSchema, ["author"]], ["invalid", []]]));
+  assert.deepEqual([...layoutsFrom(json)], [[original, ["title"]], [otherSchema, ["author"]]]);
+  assert.doesNotMatch(json, /space-1|replacement/);
+  assert.equal(layoutsFrom("broken JSON").size, 0);
+  assert.equal(layoutsFrom(layoutsText(Array.from({ length: 60 }, (_, i) => [String(i), ["id"]]))).size, 48);
+});
+
+test("legacy tabs survive but their positional sort is not restored", () => {
+  const old = { v: 1, tabs: [{ Conn: sqlite, Table: "books", Sort: -2 }], current: 0 };
+  assert.deepEqual(sessionFrom(JSON.stringify(old)).tabs, [{ Conn: sqlite, Table: "books", mode: "data", Filter: "" }]);
+});
+
+test("column filters distinguish NULL, empty text and unavailable cell values", () => {
+  assert.deepEqual(cellRuleDraft("name", "text", ""), { Column: "name", Op: "eq", Value: "" });
+  assert.deepEqual(cellRuleDraft("name", "text", null), { Column: "name", Op: "null", Value: "" });
+  assert.equal(cellRuleDraft("blob", "null", { encoding: "deferred" }), null);
+  const stored = "2025-01-02T10:00:00.001";
+  assert.deepEqual(cellRuleDraft("at", "datetime", stored, "sqlite"), { Column: "at", Op: "stored-eq", Value: stored });
+  assert.ok(columnOperators("datetime", "sqlite").some(([op]) => op === "stored-eq"));
+  assert.ok(!columnOperators("datetime", "postgres").some(([op]) => op === "stored-eq"));
+  assert.ok(columnOperators("number").some(([op]) => op === "gte"));
+  assert.ok(!columnOperators("number").some(([op]) => op === "contains"));
+  assert.notEqual(columnFilterKey("a", [{ Column: "name", Op: "null", Value: "" }]), columnFilterKey("a", []));
 });
 
 test("a connection keeps only its own fields, and never a password", () => {
@@ -332,7 +330,7 @@ test("SQL over the cap is left out and its tab is kept, and the history is cappe
     kept.tabs.map((t) => t.SQL?.length),
     [0, SESSION.sql, undefined],
   );
-  assert.deepEqual(kept.tabs[2], { Conn: sqlite, Table: "books", mode: "data", Sort: 0, Filter: "" });
+  assert.deepEqual(kept.tabs[2], { Conn: sqlite, Table: "books", mode: "data", Filter: "" });
   assert.equal(kept.history.length, SESSION.history);
   assert.equal(kept.history[0].SQL, "SELECT 0");
   assert.equal(kept.history.at(-1).SQL, "SELECT 19");
@@ -416,7 +414,7 @@ test("stored text that is not a session of this version is an empty pane", () =>
     v: 1,
     tabs: [
       { Conn: sqlite, title: "Query", SQL: "" },
-      { Conn: sqlite, Table: "books", mode: "data", Sort: 0, Filter: "" },
+      { Conn: sqlite, Table: "books", mode: "data", Filter: "" },
     ],
     current: -1,
     count: 0,
@@ -431,12 +429,20 @@ test("clipboard export preserves null and escapes quotes", () => {
   assert.equal(exportPage(grid, false), '"x","y"\r\n,"a""b"');
 });
 
+test("binary cells are distinguishable and export without replacing any byte", () => {
+  const blob = { encoding: "base64", data: "/wD+", bytes: 3 };
+  const grid = { Columns: ["payload", "text"], Rows: [[blob, "literal base64:/wD+"]] };
+  assert.equal(cellText(blob), "BLOB · 3 B");
+  assert.equal(inspect(blob), "/wD+");
+  assert.equal(exportPage(grid, false), '"payload","text"\r\n"base64:/wD+","literal base64:/wD+"');
+  assert.deepEqual(JSON.parse(exportPage(grid, true)).rows, grid.Rows);
+});
+
 test("a connection reads as its database, its engine by name and its port or file", () => {
   assert.deepEqual(describe({ Engine: "sqlite", Database: "/work/data/catalog.sqlite", Source: "File" }), {
     name: "catalog.sqlite",
     engine: "SQLite",
     where: "",
-    from: "",
     full: "SQLite · /work/data/catalog.sqlite",
   });
   assert.equal(describe({ Engine: "sqlite", Database: "C:\\work\\catalog.db", Source: "File" }).name, "catalog.db");
@@ -445,16 +451,10 @@ test("a connection reads as its database, its engine by name and its port or fil
     name: "shop",
     engine: "MariaDB",
     where: ":3306",
-    from: "",
     full: "MariaDB · shop · 127.0.0.1:3306 · user app",
   });
-  const ddev = describe({ Engine: "mysql", Source: "DDEV", Port: 32768, Database: "db", User: "db", Secret: "ddev" });
-  assert.deepEqual([ddev.name, ddev.engine, ddev.where, ddev.from], ["db", "MySQL", ":32768", "DDEV"]);
-  assert.equal(ddev.full, "MySQL · db · 127.0.0.1:32768 · user db · DDEV");
-  // A Compose service has no database until the form names one: it is called by its service.
-  const compose = describe({ Engine: "postgres", Source: "/api-db-1", Port: 5400, Database: "", User: "", Secret: "" });
-  assert.deepEqual([compose.name, compose.engine, compose.where, compose.from], ["api-db-1", "PostgreSQL", ":5400", ""]);
-  assert.equal(compose.full, "PostgreSQL · no database yet · 127.0.0.1:5400 · api-db-1");
+  const legacy = describe({ Engine: "mysql", Source: "retired", Port: 32768, Database: "db", User: "db" });
+  assert.equal(legacy.full, "MySQL · db · 127.0.0.1:32768 · user db");
   // Never a password or a keyring entry's name.
   assert.ok(!saved.full.includes("s-1"));
   // Oracle: the database is the service name, kept as any server's connection is.

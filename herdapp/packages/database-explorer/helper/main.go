@@ -10,7 +10,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"time"
 
@@ -28,7 +27,17 @@ type Connection struct {
 type Request struct {
 	Conn                                               Connection
 	Action, SQL, Confirm, Typed, Table, Schema, Filter string
-	Page, Sort                                         int
+	Page, Sort, Row, Column, DisplayedParts            int
+	Caret                                              *int // UTF-16 offset from the SQL editor.
+	CellToken, ColumnName, Folder, Format              string
+	Filtered                                           bool
+	progress                                           func(exportProgress)
+	SortBy                                             *columnSort
+	Columns                                            []string
+	Rules                                              []columnRule
+	RowKey                                             []rowKeyPart
+	Password                                           *string // Override a saved credential only for the test action.
+	Bindings                                           []queryBinding
 }
 
 // Types has each column's database type as the driver names it, in upper case,
@@ -36,6 +45,16 @@ type Request struct {
 // its rows. Total answers a count and is absent from every other result.
 type Result struct {
 	Columns, Types, Keys                                   []string
+	AvailableColumns                                       []string       `json:",omitempty"`
+	Parameters                                             []string       `json:",omitempty"`
+	Related                                                []tableLink    `json:",omitempty"`
+	MetadataPage                                           bool           `json:",omitempty"`
+	Sortable                                               []bool         `json:",omitempty"`
+	ColumnKinds                                            []string       `json:",omitempty"`
+	RowKeys                                                [][]rowKeyPart `json:",omitempty"`
+	SortCleared                                            bool           `json:",omitempty"`
+	Cell                                                   any            `json:",omitempty"`
+	Text, File, Statement                                  string         `json:",omitempty"`
 	Rows                                                   [][]any
 	More, Deleted                                          bool
 	Total                                                  *int64
@@ -43,6 +62,10 @@ type Result struct {
 }
 
 func (c Connection) open(write bool) (*sql.DB, error) {
+	return c.openWithPassword(write, nil)
+}
+
+func (c Connection) openWithPassword(write bool, password *string) (*sql.DB, error) {
 	if c.Engine == "sqlite" {
 		if !filepath.IsAbs(c.Database) {
 			return nil, errors.New("choose an existing SQLite file")
@@ -64,7 +87,10 @@ func (c Connection) open(write bool) (*sql.DB, error) {
 	}
 	pass := ""
 	if c.Secret == "ddev" {
-		pass = "db"
+		return nil, errors.New("automatic credentials are no longer supported; add the server manually and reopen the tab")
+	}
+	if password != nil {
+		pass = *password
 	} else if c.Secret != "" {
 		var err error
 		pass, err = keyring.Get("herdr-db", c.Secret)
@@ -72,7 +98,8 @@ func (c Connection) open(write bool) (*sql.DB, error) {
 			return nil, errors.New("password missing from system keyring")
 		}
 	}
-	addr := fmt.Sprintf("127.0.0.1:%d", c.Port)
+	const host = "127.0.0.1"
+	addr := fmt.Sprintf("%s:%d", host, c.Port)
 	switch c.Engine {
 	case "postgres":
 		u := url.URL{Scheme: "postgres", Host: addr, User: url.UserPassword(c.User, pass), Path: "/" + c.Database, RawQuery: "sslmode=disable&connect_timeout=4"}
@@ -91,85 +118,13 @@ func (c Connection) open(write bool) (*sql.DB, error) {
 		return sql.OpenDB(driver), nil
 	case "oracle":
 		// Pure Go: no Oracle client to install. The database is the service name (ORCL, XEPDB1).
-		return sql.Open("oracle", go_ora.BuildUrl(addr, c.Port, c.Database, c.User, pass, map[string]string{"CONNECTION TIMEOUT": "4"}))
+		return sql.Open("oracle", go_ora.BuildUrl(host, c.Port, c.Database, c.User, pass, map[string]string{"CONNECTION TIMEOUT": "4"}))
 	}
 	return nil, errors.New("unsupported database")
 }
 
-// The values are text: numbers without an exponent (an identifier of nine digits stays one),
-// and, on Oracle, whose driver returns time.Time, a date or time as the grid shows it.
-func grid(c Connection, rows *sql.Rows, err error) (Result, error) {
-	var r Result
-	if err != nil {
-		return r, err
-	}
-	defer rows.Close()
-	r.Columns, err = rows.Columns()
-	if err != nil {
-		return r, err
-	}
-	r.Types = make([]string, len(r.Columns))
-	if types, e := rows.ColumnTypes(); e == nil {
-		for i, t := range types {
-			if i < len(r.Types) {
-				r.Types[i] = strings.ToUpper(t.DatabaseTypeName())
-			}
-		}
-	}
-	budget := 512 * 1024
-	for rows.Next() {
-		if len(r.Rows) == 100 {
-			r.More = true
-			break
-		}
-		values := make([]any, len(r.Columns))
-		ptr := make([]any, len(values))
-		for i := range values {
-			ptr[i] = &values[i]
-		}
-		if err = rows.Scan(ptr...); err != nil {
-			return r, err
-		}
-		for i, v := range values {
-			if v == nil {
-				continue
-			}
-			// An expression has no declared type in SQLite: name the value's storage class.
-			if r.Types[i] == "" {
-				switch v.(type) {
-				case int64:
-					r.Types[i] = "INTEGER"
-				case float64:
-					r.Types[i] = "REAL"
-				}
-			}
-			var s string
-			switch x := v.(type) {
-			case []byte:
-				s = string(x)
-			case float64:
-				s = strconv.FormatFloat(x, 'f', -1, 64)
-			case time.Time:
-				s = fmt.Sprint(x)
-				if c.Engine == "oracle" {
-					s = x.Format("2006-01-02 15:04:05.999999999")
-				}
-			default:
-				s = fmt.Sprint(x)
-			}
-			budget -= len(s)
-			if budget < 0 {
-				return Result{}, errors.New("page exceeds 512 KiB, select fewer columns or rows")
-			}
-			values[i] = s
-		}
-		r.Rows = append(r.Rows, values)
-	}
-	return r, rows.Err()
-}
-
-// Saves or deletes one password in the OS keyring. DDEV's fixed login and
-// connections without a password have no entry, so both are refused.
+// Saves or deletes one password in the OS keyring. Empty IDs and the retired
+// automatic-login marker do not name keyring entries.
 // A missing entry is fine for Forget. For an interrupted save, only an actual
 // deletion proves that the keyring write has already landed.
 func secret(q Request) (Result, error) {
@@ -187,6 +142,21 @@ func secret(q Request) (Result, error) {
 }
 
 func main() {
+	if len(os.Args) == 3 {
+		switch os.Args[1] {
+		case "new-displayed":
+			path, err := newDisplayed(os.Args[2])
+			if err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				os.Exit(1)
+			}
+			fmt.Print(path)
+			return
+		case "discard-displayed":
+			discardDisplayed(os.Args[2])
+			return
+		}
+	}
 	if len(os.Args) == 2 && os.Args[1] == "new" {
 		d, err := os.MkdirTemp("", "herdr-db-")
 		if err != nil {
@@ -200,18 +170,44 @@ func main() {
 		return
 	}
 	p := os.Args[1]
+	displayed := isDisplayedRequest(p)
+	if !displayed && (filepath.Base(p) != "request" || !strings.HasPrefix(filepath.Base(filepath.Dir(p)), "herdr-db-")) {
+		return
+	}
+	if displayed {
+		defer discardDisplayed(p)
+	}
 	b, err := os.ReadFile(p)
-	if err != nil || filepath.Base(p) != "request" || !strings.HasPrefix(filepath.Base(filepath.Dir(p)), "herdr-db-") {
+	if err != nil {
 		return
 	}
 	os.Remove(p)
 	defer os.Remove(filepath.Dir(p))
+	defer os.Remove(p + ".cancel")
 	if _, err := os.Stat(p + ".cancel"); err == nil {
 		os.Remove(p + ".cancel")
 		json.NewEncoder(os.Stdout).Encode(Result{Error: "Cancelled"})
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	var q Request
+	if err = json.Unmarshal(b, &q); err != nil {
+		json.NewEncoder(os.Stdout).Encode(Result{Error: err.Error()})
+		return
+	}
+	if displayed != (q.Action == "export-displayed") {
+		json.NewEncoder(os.Stdout).Encode(Result{Error: "wrong request directory for this action"})
+		return
+	}
+	timeout := 15 * time.Second
+	transferring := fileTransferAction(q.Action)
+	if transferring {
+		timeout = 2 * time.Minute
+		path := p + ".progress"
+		q.progress = func(progress exportProgress) { writeExportProgress(path, progress) }
+		defer os.Remove(path)
+		defer os.Remove(path + ".next")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	go func() {
 		tick := time.NewTicker(150 * time.Millisecond)
@@ -229,17 +225,25 @@ func main() {
 			}
 		}
 	}()
-	var q Request
 	var r Result
-	if err = json.Unmarshal(b, &q); err == nil {
-		if q.Action == "save" || q.Action == "forget" {
-			r, err = secret(q)
-		} else {
-			r, err = execute(ctx, q)
-		}
+	switch q.Action {
+	case "save", "forget":
+		r, err = secret(q)
+	case "export-displayed":
+		r, err = exportDisplayed(ctx, q, p)
+	default:
+		r, err = execute(ctx, q)
 	}
 	if err != nil {
 		r = Result{Error: err.Error()}
+		if transferring {
+			switch ctx.Err() {
+			case context.Canceled:
+				r.Error = "Cancelled"
+			case context.DeadlineExceeded:
+				r.Error = "File transfer timed out after 2 minutes"
+			}
+		}
 	}
 	json.NewEncoder(os.Stdout).Encode(r)
 }

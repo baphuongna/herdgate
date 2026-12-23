@@ -3,10 +3,19 @@ package main
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
+
+func TestRetiredAutomaticCredentialsRequireManualSetup(t *testing.T) {
+	_, err := (Connection{Engine: "mysql", Database: "old", User: "old", Port: 3306, Secret: "ddev"}).open(false)
+	if err == nil || !strings.Contains(err.Error(), "add the server manually") {
+		t.Fatalf("expected manual setup error, got %v", err)
+	}
+}
 
 func TestExplorer(t *testing.T) {
 	c := Connection{Engine: "sqlite", Database: filepath.Join(t.TempDir(), "store #1.db")}
@@ -35,8 +44,12 @@ func TestExplorer(t *testing.T) {
 	if len(call("data", true).Rows) != 1 {
 		t.Fatal("filter")
 	}
-	for _, q.SQL = range []string{"SELECT bad FROM items", "SELECT * FROM missing", "SELECT 1; DELETE FROM items", "PRAGMA query_only=0", "WITH x AS (SELECT 1) DELETE FROM items", "SELECT FROM", "/* hidden */ DELETE FROM items"} {
+	for _, q.SQL = range []string{"SELECT bad FROM items", "SELECT * FROM missing", "SELECT 1; DELETE FROM items", "PRAGMA query_only=0", "WITH x AS (SELECT 1) DELETE FROM items", "SELECT FROM"} {
 		call("run", false)
+	}
+	q.SQL = "/* comment */ DELETE FROM items"
+	if review := call("run", true); review.Write != "DELETE" || review.Token == "" || len(call("data", true).Rows) != 1 {
+		t.Fatal("a commented write must be reviewed without changing rows", review)
 	}
 	q.SQL = "UPDATE items SET id=2 WHERE id=1;"
 	r := call("run", true)
@@ -64,6 +77,36 @@ func TestExplorer(t *testing.T) {
 	call("apply", false)
 	q.Typed = "items"
 	call("apply", true)
+}
+
+func TestBinaryCellsKeepOriginalBytes(t *testing.T) {
+	name := filepath.Join(t.TempDir(), "bytes.sqlite")
+	db, err := sql.Open("sqlite", name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err = db.Exec("CREATE TABLE fixtures (id INTEGER PRIMARY KEY)"); err != nil {
+		t.Fatal(err)
+	}
+	q := Request{Conn: Connection{Engine: "sqlite", Database: name}, Action: "run",
+		SQL: "SELECT X'FF00FE' AS invalid, X'4142' AS ascii, X'' AS empty, CAST(X'FF' AS TEXT) AS invalid_text, 'AB' AS normal, NULL AS missing"}
+	r, err := execute(context.Background(), q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := json.Marshal(r.Rows)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `[[{"encoding":"base64","data":"/wD+","bytes":3},{"encoding":"base64","data":"QUI=","bytes":2},{"encoding":"base64","data":"","bytes":0},{"encoding":"base64","data":"/w==","bytes":1},"AB",null]]`
+	if string(got) != want {
+		t.Fatalf("binary data was converted or confused with text:\n%s\nwant %s", got, want)
+	}
+	q.SQL = "SELECT zeroblob(420000)"
+	if _, err := execute(context.Background(), q); err == nil || !strings.Contains(err.Error(), "page exceeds 512 KiB") {
+		t.Fatalf("base64 expansion must count against the result budget: %v", err)
+	}
 }
 
 // A confirmed write on SQLite keeps foreign keys: a parent still referenced stays, and a cascade runs.

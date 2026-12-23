@@ -40,19 +40,24 @@ func TestTablesQueryBindsFilter(t *testing.T) {
 	}
 }
 
-// Oracle, which no test server here runs: the statements the helper would send, each with
-// its owner and table as bound values, and a write's preview paged as Oracle pages.
+// Oracle catalog statements use bound owner and table names, and write
+// previews use the driver's paging dialect.
 func TestOracleStatements(t *testing.T) {
 	for action, wants := range map[string][]string{
-		"structure": {"FROM all_tab_columns WHERE owner=:1 AND table_name=:2", "THEN 'YES' ELSE 'NO' END,data_default"},
-		"indexes":   {"FROM all_indexes", "all_ind_columns", "ic.column_position"},
-		"relations": {"constraint_type='R'", "c.r_constraint_name", "rc.position=cc.position"},
+		"structure": {"FROM all_tab_columns WHERE owner=:1 AND table_name=:2", "THEN 'YES' ELSE 'NO' END AS is_nullable"},
+		"indexes":   {"FROM all_indexes", "all_ind_columns", "ic.column_position", "ic.descend"},
 	} {
 		s := oracleCatalog(action)
 		for _, want := range wants {
 			if !strings.Contains(s, want) || strings.Contains(s, ";") {
 				t.Fatalf("%s lacks %q: %s", action, want, s)
 			}
+		}
+	}
+	for incoming, owner := range map[bool]string{false: "c", true: "r"} {
+		s := relationQuery("oracle", incoming)
+		if !strings.Contains(s, owner+".owner=:1 AND "+owner+".table_name=:2") || !strings.Contains(s, "rc.position=cc.position") {
+			t.Fatalf("Oracle FK relation %v: %s", incoming, s)
 		}
 	}
 	c := Connection{Engine: "oracle", Database: "XEPDB1", User: "scott", Port: 1521}
@@ -177,6 +182,63 @@ func TestCountMatchesThePages(t *testing.T) {
 	q.Action, q.Filter, q.Table = "count", "", "missing"
 	if _, e = execute(context.Background(), q); e == nil {
 		t.Fatal("counted a missing table")
+	}
+}
+
+func TestSQLiteStructureIncludesGeneratedColumns(t *testing.T) {
+	c := Connection{Engine: "sqlite", Database: filepath.Join(t.TempDir(), "generated.db")}
+	db, err := sql.Open("sqlite", c.Database)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err = db.Exec("CREATE TABLE items (id INTEGER, derived INTEGER GENERATED ALWAYS AS (id * 2) STORED)"); err != nil {
+		t.Fatal(err)
+	}
+	q := Request{Conn: c, Schema: "main", Table: "items", Action: "structure"}
+	r, err := execute(context.Background(), q)
+	if err != nil || len(r.Rows) != 2 || r.Rows[1][1] != "derived" {
+		t.Fatalf("missing generated column: %v (%v)", r.Rows, err)
+	}
+	q.Action, q.Sort = "data", 3
+	if _, err = execute(context.Background(), q); err == nil || !strings.Contains(err.Error(), "cannot sort") {
+		t.Fatalf("out-of-range sort: %v", err)
+	}
+}
+
+func TestDataPageCanOpenAnOversizedValueWithoutShowingChangedData(t *testing.T) {
+	c := Connection{Engine: "sqlite", Database: filepath.Join(t.TempDir(), "large.db")}
+	db, err := sql.Open("sqlite", c.Database)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err = db.Exec("CREATE TABLE items (id INTEGER PRIMARY KEY, payload BLOB); INSERT INTO items VALUES (1, zeroblob(420000)), (2, X'AA')"); err != nil {
+		t.Fatal(err)
+	}
+	q := Request{Conn: c, Schema: "main", Table: "items", Action: "data", Sort: -1}
+	r, err := execute(context.Background(), q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Rows) != 2 || r.Rows[0][0] != "2" || r.Rows[1][0] != "1" {
+		t.Fatalf("ordinary cells lost from the page: %v", r.Rows)
+	}
+	v, ok := r.Rows[1][1].(deferredCell)
+	if !ok || !v.Binary || v.Bytes != 420000 || v.Token == "" {
+		t.Fatalf("large value not deferred: %v", r.Rows[1][1])
+	}
+	q.Action, q.Row, q.Column, q.CellToken = "cell", 1, 2, v.Token
+	r, err = execute(context.Background(), q)
+	opened, ok := r.Cell.(binaryCell)
+	if err != nil || !ok || opened.Bytes != 420000 || opened.Data != strings.Repeat("A", 560000) {
+		t.Fatalf("large value not read back losslessly: %v", err)
+	}
+	if _, err = db.Exec("UPDATE items SET payload = X'FF' WHERE id = 1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = execute(context.Background(), q); err == nil || !strings.Contains(err.Error(), "refresh") {
+		t.Fatalf("a different value was returned in place of the one clicked: %v", err)
 	}
 }
 

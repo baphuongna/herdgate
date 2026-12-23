@@ -49,6 +49,7 @@ tar -czf "$OUT/$NAME.tar.gz" -C "$STAGE" "$NAME"
 npm run -s build:cloud
 npm run -s build:host
 npm run -s build:view
+npm run -s build:database-explorer -- --release
 # The plugin manifests carry this version (npm's `version` script keeps them so in a checkout; a clean
 # export has no git to stage them with, so the release says it here).
 node scripts/sync-plugin-versions.mjs

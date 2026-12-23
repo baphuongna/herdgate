@@ -64,7 +64,7 @@ panes beside the terminals.
 | [Spaces Sidebar](docs/spaces-sidebar.md) | Group spaces, see agent activity and open local DDEV services | `spaces-sidebar` |
 | [Machine Stats](docs/machine-stats.md) | CPU, GPU, RAM, disk, power and temperature of every machine, under its name in the sidebar | `machine-stats` |
 | [Agents Sidebar](docs/unread-agents.md) | Track tasks, pin agents and mark idle agents unread | `mark-agents-unread` |
-| [Database Explorer](docs/database-explorer.md) | Browse local tables and review SQL writes. Requires the Go helper | `database-explorer` |
+| [Database Explorer](docs/database-explorer.md) | Open a SQLite file or add a local server; browse tables and review SQL writes | `database-explorer` |
 | [Git Panel](docs/git-panel.md) | Commit history, refs, branch review and everyday Git actions | `git-panel` |
 | [Git Diff](docs/git-diff.md) | A diff pane, side by side, with the changed words marked | `git-diff` |
 | [File Editor](docs/file-editor.md) | Edit and preview files in a pane, also from a path Cmd-clicked in a terminal | `file-editor`, `editor-links` |
@@ -129,7 +129,7 @@ command palette, Cmd+Shift+P, and listed on each page.
   [`gh`](https://cli.github.com), and its message writer a logged-in `claude`, `codex` or `copilot`
   CLI.
 - The layout can load without `agent-usage`. When installed, it needs Node.js 18 or later on each
-  machine it reads. `database-explorer` needs its Go helper built (Go 1.24+).
+  machine it reads. `database-explorer` includes its query engine in published packages.
 - `editor-links` is turned on by the layout's `"link_handlers": ["editor-links"]`.
 - `go-to`, `go-to-file` and the `agent-usage` dialog are in no layout: their keys open them.
 - `machine-stats` draws nothing itself in the layout: `spaces-sidebar` draws its rows. On a Mac,

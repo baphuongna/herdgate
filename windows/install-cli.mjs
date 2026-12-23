@@ -52,11 +52,11 @@ export async function inputs(root = source) {
   }
   // The Herdgate mods and their manifest, so `herdgate mods` works from an installed release.
   // The same set the npm package ships (package.json "files"): the runtime files of each mod, the
-  // layout, the keys, the feature pages and the helper's Go sources — no tests, stubs or images.
+  // layout, the keys and the feature pages, plus only the database engine for this machine.
   if (stat(join(root, "mods.manifest.json"))?.isFile()) assets.push("mods.manifest.json");
   if (stat(join(root, "herdapp", "packages"))?.isDirectory()) {
     // A bundle from before `herdgate mods` has herdapp/ but no bin/mods.mjs to ask for `shipped`.
-    const { shipped } = stat(join(root, "bin", "mods.mjs"))?.isFile()
+    const { shipped, databaseRuntimeAssets = [] } = stat(join(root, "bin", "mods.mjs"))?.isFile()
       ? await import("../bin/mods.mjs")
       : { shipped: (name) => !(name.endsWith(".test.mjs") || name.endsWith(".d.ts") || name === "jsconfig.json" || name.startsWith(".") || name === "node_modules" || name === "__pycache__") };
     const base = join(root, "herdapp");
@@ -73,11 +73,7 @@ export async function inputs(root = source) {
         if (name.split("/").every(shipped)) assets.push(name);
       }
     }
-    if (stat(join(base, "packages/database-explorer/helper"))?.isDirectory()) {
-      for (const name of files(root, "herdapp/packages/database-explorer/helper")) {
-        if (/\.(go|mod|sum)$/.test(name)) assets.push(name);
-      }
-    }
+    assets.push(...databaseRuntimeAssets.filter(name => stat(join(root, name))?.isFile()));
   }
   if (stat(join(root, ".agents", "skills"))?.isDirectory()) {
     const { piSkillFiles } = await import("../src/host/pi-skills.mjs");

@@ -36,9 +36,11 @@ test("plugin/server modules never import from outside the shipped tree", () => {
 // not). The tarball listing is the source of truth, not a regex over `files`.
 // Versioned install bundles (herdgate-win-*.zip, *.tgz) sit beside the sources
 // and are dropped on purpose via src/web/.npmignore — they are not assets.
-test("npm tarball ships every asset under src/web, the admin page included", { timeout: 60_000 }, () => {
+// The package now carries the database engine for six platforms (about 145 MiB): npm builds the
+// tarball to list it, which takes well over a minute on a laptop.
+test("npm tarball ships every asset under src/web, the admin page included", { timeout: 300_000 }, () => {
   const out = execFileSync("npm", ["pack", "--dry-run", "--ignore-scripts", "--json"], {
-    cwd: ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"],
+    cwd: ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 280_000,
   });
   const packed = new Set((JSON.parse(out)[0].files as { path: string }[]).map((f) => f.path));
   const { files } = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as { files: string[] };

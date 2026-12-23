@@ -1,0 +1,51 @@
+import assert from "node:assert/strict";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import test from "node:test";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { inputs } from "../windows/install-cli.mjs";
+
+test("a packaged Database Explorer installs only the local executable and removes it with the mod", async (t) => {
+  const root = fileURLToPath(new URL("../", import.meta.url));
+  const tmp = mkdtempSync(join(tmpdir(), "hg-db-install-"));
+  t.after(() => rmSync(tmp, { recursive: true, force: true }));
+  const pkg = join(tmp, "package"), home = join(tmp, "home with spaces");
+  for (const required of ["plugin", "windows"]) mkdirSync(join(pkg, required), { recursive: true });
+  for (const rel of ["bin/mods.mjs", "mods.manifest.json", "herdapp/layouts", "herdapp/packages/database-explorer/mods", "herdapp/packages/database-explorer/keys.json"]) {
+    const dest = join(pkg, rel);
+    mkdirSync(dirname(dest), { recursive: true });
+    cpSync(join(root, rel), dest, { recursive: true });
+  }
+  const binary = process.platform === "win32" ? "herdr-db.exe" : "herdr-db";
+  const target = join(pkg, "dist/database-explorer", `${process.platform}-${process.arch}`, binary);
+  mkdirSync(dirname(target), { recursive: true });
+  writeFileSync(target, "native build for this platform", { mode: 0o644 });
+  const notices = join(dirname(target), "THIRD-PARTY-NOTICES.txt");
+  writeFileSync(notices, "Dependency notice fixture");
+  const foreign = join(pkg, "dist/database-explorer/foreign/herdr-db");
+  mkdirSync(dirname(foreign), { recursive: true });
+  writeFileSync(foreign, "wrong platform");
+  const staged = (await inputs(pkg)).filter(([name]) => name.startsWith("dist/database-explorer/"));
+  const releaseDir = `dist/database-explorer/${process.platform}-${process.arch}`;
+  assert.deepEqual(staged, [[`${releaseDir}/THIRD-PARTY-NOTICES.txt`, notices], [`${releaseDir}/${binary}`, target]]);
+  const { run } = await import(pathToFileURL(join(pkg, "bin/mods.mjs")).href);
+  const cli = (...args: string[]) => run([...args, "database-explorer", "--json"], { HERDR_APP_HOME: home }, { log() {} });
+  const installed = join(home, "mods/database-explorer/.runtime", binary);
+  assert.equal(await cli("install", "--dry-run"), 0);
+  assert.equal(existsSync(installed), false);
+  assert.equal(await cli("install"), 0);
+  assert.equal(readFileSync(installed, "utf8"), "native build for this platform");
+  assert.equal(readFileSync(join(dirname(installed), "THIRD-PARTY-NOTICES.txt"), "utf8"), "Dependency notice fixture");
+  if (process.platform !== "win32") assert.ok(statSync(installed).mode & 0o100, "the executable bit must be set");
+  writeFileSync(target, "second build for this platform");
+  assert.equal(statSync(target).size, statSync(installed).size);
+  const current = () => run(["update", "--json"], { HERDR_APP_HOME: home }, { log() {} });
+  assert.equal(await current(), 0);
+  assert.equal(readFileSync(installed, "utf8"), "second build for this platform");
+  rmSync(installed);
+  assert.equal(await current(), 0);
+  assert.equal(readFileSync(installed, "utf8"), "second build for this platform");
+  assert.equal(await cli("remove"), 0);
+  assert.equal(existsSync(installed), false);
+});

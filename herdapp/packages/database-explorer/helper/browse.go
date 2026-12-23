@@ -3,7 +3,9 @@ package main
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -121,6 +123,86 @@ func rowOrder(sort int, keys, names []string, pg bool, quote func(string) string
 	return " ORDER BY " + strings.Join(by, ",")
 }
 
+// Use native ordering only for types known to support it. An unfamiliar PostgreSQL
+// type may have a user-defined operator class, but a failed ORDER BY must not hide the grid.
+func sortableColumn(engine, typ string) bool {
+	switch engine {
+	case "postgres":
+		switch typ {
+		case "INT2", "INT4", "INT8", "FLOAT4", "FLOAT8", "NUMERIC", "TEXT", "NAME", "VARCHAR", "BPCHAR", "CHAR", "BOOL",
+			"DATE", "TIME", "TIMETZ", "TIMESTAMP", "TIMESTAMPTZ", "INTERVAL", "UUID", "INET", "CIDR", "MACADDR", "MACADDR8",
+			"MONEY", "BIT", "VARBIT", "BYTEA", "OID", "JSONB":
+			return true
+		}
+		return false
+	case "oracle":
+		switch typ {
+		case "CHAR", "NCHAR", "VARCHAR", "VARCHAR2", "NVARCHAR2", "NUMBER", "FLOAT", "IBFLOAT", "IBDOUBLE", "BFLOAT", "BDOUBLE", "RAW",
+			"DATE", "TIMESTAMP", "TIMESTAMPDTY", "TIMESTAMPTZ", "TIMESTAMPTZ_DTY", "TIMESTAMPLTZ", "TIMESTAMPLTZ_DTY", "TIMETZ",
+			"INTERVALYM_DTY", "INTERVALDS_DTY", "ROWID", "UROWID":
+			return true
+		}
+		return false
+	case "mysql", "mariadb":
+		return typ != "GEOMETRY"
+	default:
+		return true
+	}
+}
+
+func filterExpression(engine, col, typ string) string {
+	if engine != "sqlite" && binaryColumn(engine, typ) {
+		return ""
+	}
+	switch engine {
+	case "oracle":
+		switch typ {
+		case "CLOB", "NCLOB", "OCICLOBLOCATOR":
+			return "DBMS_LOB.SUBSTR(" + col + ", 1000, 1)"
+		case "DATE", "TIMESTAMP", "TIMESTAMPDTY", "TIMESTAMPTZ", "TIMESTAMPTZ_DTY", "TIMESTAMPLTZ", "TIMESTAMPLTZ_DTY", "TIMETZ":
+			return "TO_CHAR(" + col + ", 'YYYY-MM-DD HH24:MI:SS')"
+		case "CHAR", "NCHAR", "VARCHAR", "VARCHAR2", "NVARCHAR2", "NUMBER", "FLOAT", "IBFLOAT", "IBDOUBLE", "BFLOAT", "BDOUBLE":
+			return "CAST(" + col + " AS VARCHAR2(4000))"
+		}
+		return ""
+	case "mysql", "mariadb":
+		if typ == "GEOMETRY" {
+			return ""
+		}
+		return "CAST(" + col + " AS CHAR)"
+	default:
+		return "CAST(" + col + " AS TEXT)"
+	}
+}
+
+// A page, its count and a deferred cell use the same filter and binding order.
+func tableFilter(engine, filter string, names, types []string, quote func(string) string) (string, []any) {
+	if filter == "" {
+		return "", nil
+	}
+	var parts []string
+	var args []any
+	for i, col := range names {
+		expr := filterExpression(engine, quote(col), types[i])
+		if expr == "" {
+			continue
+		}
+		parts = append(parts, expr+" LIKE "+bind(engine, len(args)+1))
+		args = append(args, "%"+filter+"%")
+	}
+	if len(parts) == 0 {
+		return " WHERE 1=0", nil
+	}
+	return " WHERE (" + strings.Join(parts, " OR ") + ")", args
+}
+
+func pageClause(oracle bool, offset, limit int) string {
+	if oracle {
+		return fmt.Sprintf(" OFFSET %d ROWS FETCH NEXT %d ROWS ONLY", offset, limit)
+	}
+	return fmt.Sprintf(" LIMIT %d OFFSET %d", limit, offset)
+}
+
 func browse(ctx context.Context, tx *sql.Tx, q Request) (Result, error) {
 	pg := q.Conn.Engine == "postgres"
 	lite := q.Conn.Engine == "sqlite"
@@ -129,7 +211,7 @@ func browse(ctx context.Context, tx *sql.Tx, q Request) (Result, error) {
 		rows, e := tx.QueryContext(ctx, s, args...)
 		return grid(q.Conn, rows, e)
 	}
-	if q.Action == "tables" {
+	if q.Action == "tables" || q.Action == "suggest" && q.Table == "" {
 		s, args := tablesQuery(q.Conn.Engine, q.Filter, q.Page)
 		return run(s, args...)
 	}
@@ -139,6 +221,29 @@ func browse(ctx context.Context, tx *sql.Tx, q Request) (Result, error) {
 	}
 	quote := func(s string) string { return delim + strings.ReplaceAll(s, delim, delim+delim) + delim }
 	name := quote(q.Schema) + "." + quote(q.Table)
+	if q.Action == "suggest" && q.Schema == "" {
+		// Resolve unqualified aliases through the engine's search path, just as
+		// the FROM item does (current_schema can hide a later schema).
+		name = quote(q.Table)
+	}
+	if q.Action == "ddl" {
+		return tableDDL(ctx, tx, q, name)
+	}
+	exporting := tableExportAction(q.Action)
+	if q.Action == "export-columns" && len(q.Columns) == 0 {
+		return Result{}, errors.New("choose columns for the export")
+	}
+	if exporting && q.Action != "export-columns" && q.Columns != nil {
+		return Result{}, errors.New("selected export columns require the export-columns action")
+	}
+	if q.Action == "export" {
+		// Legacy requests are whole-table CSV only. New clients use a new action
+		// so older engines cannot silently export all rows for a filtered request.
+		q.Filtered, q.Format = false, "csv"
+	}
+	if exporting && !q.Filtered {
+		q.Filter, q.Rules = "", nil
+	}
 	// A table's columns and, from the same statement, the driver's names of their types.
 	empty := " LIMIT 0"
 	if ora {
@@ -150,114 +255,161 @@ func browse(ctx context.Context, tx *sql.Tx, q Request) (Result, error) {
 			return nil, nil, e
 		}
 		defer cols.Close()
-		types := make([]string, 0)
-		if ct, e := cols.ColumnTypes(); e == nil {
-			for _, t := range ct {
-				types = append(types, strings.ToUpper(t.DatabaseTypeName()))
-			}
-		}
-		names, e := cols.Columns()
-		return names, types, e
-	}
-	// The rows a filter keeps: every column as text, matched against one bound value.
-	// A page and its count share it, so the total is of the rows the pages show.
-	filter := func() (string, []any, error) {
-		if q.Filter == "" {
-			return "", nil, nil
-		}
-		names, types, e := columns()
+		ct, e := cols.ColumnTypes()
 		if e != nil {
-			return "", nil, e
+			return nil, nil, e
 		}
-		var parts []string
-		var args []any
-		for i, col := range names {
-			typ, mark := "CHAR", "?"
-			if pg {
-				typ = "TEXT"
-				mark = fmt.Sprintf("$%d", i+1)
-			}
-			if ora {
-				// As the grid shows each column: a date or time in one format, a CLOB by its
-				// start, and no binary or structured value, which has no text to match.
-				expr := "CAST(" + quote(col) + " AS VARCHAR2(4000))"
-				if i < len(types) {
-					switch types[i] {
-					case "OCIBLOBLOCATOR", "OCIFILELOCATOR", "RAW", "LONGRAW", "LONGVARRAW", "VARRAW", "XMLTYPE", "OCIREF", "REFCURSOR":
-						continue
-					case "OCICLOBLOCATOR":
-						expr = "DBMS_LOB.SUBSTR(" + quote(col) + ", 4000, 1)"
-					case "DATE", "TIMESTAMP", "TIMESTAMPDTY", "TIMESTAMPTZ", "TIMESTAMPTZ_DTY", "TIMESTAMPLTZ", "TIMESTAMPLTZ_DTY", "TIMETZ":
-						expr = "TO_CHAR(" + quote(col) + ", 'YYYY-MM-DD HH24:MI:SS')"
-					}
-				}
-				parts = append(parts, expr+" LIKE :"+strconv.Itoa(len(args)+1))
-				args = append(args, "%"+q.Filter+"%")
-				continue
-			}
-			parts = append(parts, "CAST("+quote(col)+" AS "+typ+") LIKE "+mark)
-			args = append(args, "%"+q.Filter+"%")
+		names, types := make([]string, len(ct)), make([]string, len(ct))
+		for i, t := range ct {
+			names[i], types[i] = t.Name(), strings.ToUpper(t.DatabaseTypeName())
 		}
-		return " WHERE " + strings.Join(parts, " OR "), args, nil
+		return names, types, nil
 	}
-	if q.Action == "count" {
-		where, args, e := filter()
-		if e != nil {
-			return Result{}, e
-		}
-		var n int64
-		if e = tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM "+name+where, args...).Scan(&n); e != nil {
-			return Result{}, e
-		}
-		return Result{Total: &n}, nil
+	if q.Action == "suggest" {
+		names, _, err := columns()
+		return Result{Columns: names}, err
 	}
-	if q.Action == "data" {
-		where, args, e := filter()
-		if e != nil {
-			return Result{}, e
-		}
-		keys := primaryKey(ctx, tx, q, name)
+	saving := q.Action == "save-cell"
+	if q.Action == "data" || q.Action == "count" || q.Action == "cell" || saving || exporting {
 		var names, types []string
-		if len(keys) == 0 {
+		var e error
+		if q.Action == "data" || q.Action == "cell" || saving || q.Columns != nil || exporting && lite || q.Filter != "" || len(q.Rules) != 0 {
 			if names, types, e = columns(); e != nil {
 				return Result{}, e
 			}
 		}
-		page := fmt.Sprintf(" LIMIT 101 OFFSET %d", 100*q.Page)
-		order := rowOrder(q.Sort, keys, names, pg, quote)
-		if ora {
-			page = fmt.Sprintf(" OFFSET %d ROWS FETCH NEXT 101 ROWS ONLY", 100*q.Page)
-			order = oraOrder(q.Sort, keys, types)
+		kinds := make([]string, len(types))
+		for i, typ := range types {
+			kinds[i] = columnKind(q.Conn.Engine, typ)
 		}
-		s := "SELECT * FROM " + name + where + order
-		r, e := run(s+page, args...)
-		r.Keys = keys
+		where, args := tableFilter(q.Conn.Engine, q.Filter, names, types, quote)
+		where, args, e = appendColumnRules(q.Conn.Engine, where, args, q.Rules, names, kinds, quote)
+		if e != nil {
+			return Result{}, e
+		}
+		if q.Action == "count" {
+			var n int64
+			if e = tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM "+name+where, args...).Scan(&n); e != nil {
+				return Result{}, e
+			}
+			return Result{Total: &n}, nil
+		}
+		// SQLite's driver converts a declared DATE/DATETIME to time.Time, merging
+		// distinct stored strings. Unary + preserves the value and clears its declared
+		// type for the driver. Keep the declared type separately for the grid header.
+		visible, e := selectedColumns(q.Columns, names)
+		if e != nil {
+			return Result{}, e
+		}
+		orderQuote := quote
+		cellProjection := func(i int) string { return quote(names[i]) }
+		rawTemporal := lite && slices.ContainsFunc(kinds, func(kind string) bool { return sqliteTemporal(q.Conn.Engine, kind) })
+		if rawTemporal {
+			orderQuote = func(s string) string { return name + "." + quote(s) }
+			cellProjection = func(i int) string {
+				col := orderQuote(names[i])
+				if sqliteTemporal(q.Conn.Engine, kinds[i]) {
+					return "+" + col + " AS " + quote(names[i])
+				}
+				return col
+			}
+		}
+		if exporting {
+			return exportQueryRows(ctx, tx, q, "SELECT "+projectionSQL(names, visible, cellProjection)+" FROM "+name+where, args)
+		}
+		if q.Page < 0 || q.Page > 10_000_000 {
+			return Result{}, errors.New("invalid page")
+		}
+		sortable := make([]bool, len(types))
+		for i, typ := range types {
+			sortable[i] = sortableColumn(q.Conn.Engine, typ)
+		}
+		keys := primaryKey(ctx, tx, q, name)
+		keyCols := keyColumns(keys, names, types)
+		col := -1
+		if q.Action == "cell" || saving {
+			if q.ColumnName != "" {
+				col = slices.Index(names, q.ColumnName)
+			} else if !saving && q.Column > 0 && q.Column <= len(visible) {
+				col = visible[q.Column-1]
+			}
+			if saving && len(q.RowKey) == 0 {
+				return Result{}, errors.New("saving a value requires a usable primary key")
+			}
+			if col < 0 || !saving && (q.Row < 0 || q.Row >= 100 || len(q.CellToken) != 65) {
+				return Result{}, errors.New("invalid cell selection; refresh the Data page")
+			}
+			if len(q.RowKey) != 0 {
+				where, args, e = appendRowKey(q.Conn.Engine, where, args, q.RowKey, keyCols, quote)
+				if e != nil {
+					return Result{}, e
+				}
+				s := "SELECT " + cellProjection(col) + " FROM " + name + where + pageClause(ora, 0, 2)
+				if saving {
+					return saveCellFile(ctx, tx, q, s, args)
+				}
+				rows, e := tx.QueryContext(ctx, s, args...)
+				return readDeferredCell(q, rows, e, 0, true)
+			}
+		}
+		sort, cleared := q.Sort, false
+		first := ""
+		if q.SortBy != nil {
+			sort = 0
+			i := slices.Index(names, q.SortBy.Column)
+			if i < 0 || !sortable[i] {
+				if q.Action == "cell" {
+					return Result{}, errors.New("the page sort changed; refresh the Data page")
+				}
+				cleared = true
+			} else {
+				first = orderQuote(names[i]) + " ASC"
+				if q.SortBy.Desc {
+					first = orderQuote(names[i]) + " DESC"
+				}
+			}
+		} else if sort != 0 {
+			if n := max(sort, -sort); n < 1 || n > len(visible) || !sortable[visible[n-1]] {
+				return Result{}, errors.New("cannot sort by this column")
+			}
+		}
+		shownNames, shownTypes := projected(names, visible), projected(types, visible)
+		order := rowOrder(sort, keys, shownNames, pg, orderQuote)
+		if ora {
+			order = oraOrder(sort, keys, shownTypes)
+		}
+		if first != "" {
+			if order == "" {
+				order = " ORDER BY " + first
+			} else {
+				order = " ORDER BY " + first + "," + strings.TrimPrefix(order, " ORDER BY ")
+			}
+		}
+		offset := 100 * q.Page
+		if q.Action == "cell" {
+			index := slices.Index(visible, col)
+			if index < 0 {
+				return Result{}, errors.New("cell is not in the current projection; refresh the Data page")
+			}
+			s := "SELECT " + projectionSQL(names, visible, cellProjection) + " FROM " + name + where + order
+			rows, e := tx.QueryContext(ctx, s+pageClause(ora, offset+q.Row, 1), args...)
+			return readDeferredCell(q, rows, e, index, false)
+		}
+		selected := withLocatorColumns(visible, keyCols, kinds)
+		selectedTypes := projected(types, selected)
+		options := gridOptions{deferLarge: true, hiddenKeys: len(selected) - len(visible),
+			keys: keyColumns(keys, projected(names, selected), selectedTypes)}
+		if rawTemporal {
+			options.types = selectedTypes
+		}
+		s := "SELECT " + projectionSQL(names, selected, cellProjection) + " FROM " + name + where + order
+		rows, e := tx.QueryContext(ctx, s+pageClause(ora, offset, 101), args...)
+		r, e := readGrid(q.Conn, rows, e, options)
+		r.AvailableColumns = names
+		r.Keys, r.Sortable, r.ColumnKinds, r.SortCleared = keys, projected(sortable, visible), projected(kinds, visible), cleared
 		return r, e
 	}
-	if lite {
-		f := map[string]string{"structure": "table_info", "indexes": "index_list", "relations": "foreign_key_list"}[q.Action]
-		return run("SELECT * FROM pragma_"+f+"(?)", q.Table)
-	}
-	if ora {
-		return run(oracleCatalog(q.Action), q.Schema, q.Table)
-	}
-	s := "SELECT column_name,data_type,is_nullable,column_default FROM information_schema.columns WHERE table_schema=? AND table_name=? ORDER BY ordinal_position"
-	if q.Action == "indexes" {
-		if pg {
-			return run("SELECT indexname,indexdef FROM pg_indexes WHERE schemaname=$1 AND tablename=$2", q.Schema, q.Table)
-		}
-		return run("SHOW INDEX FROM " + name)
-	}
-	if q.Action == "relations" {
-		s = "SELECT column_name,referenced_table_name,referenced_column_name FROM information_schema.key_column_usage WHERE referenced_table_name IS NOT NULL AND table_schema=? AND table_name=?"
-		if pg {
-			return run("SELECT conname,pg_get_constraintdef(oid) FROM pg_constraint WHERE contype='f' AND conrelid=to_regclass($1)", name)
-		}
-	}
-	if pg {
-		s = strings.Replace(strings.Replace(s, "?", "$1", 1), "?", "$2", 1)
-	}
-	return run(s, q.Schema, q.Table)
+	return metadataPage(ctx, tx, q, name)
 }
 
 // The order of an Oracle page: the sorted column, then the key's columns; a table without a
@@ -277,36 +429,13 @@ func oraOrder(sort int, keys, types []string) string {
 	}
 	if len(keys) == 0 {
 		for i, t := range types {
-			switch t {
-			case "OCICLOBLOCATOR", "OCIBLOBLOCATOR", "OCIFILELOCATOR", "LONG", "LONGVARCHAR", "LONGRAW", "LONGVARRAW", "XMLTYPE", "OCIREF", "REFCURSOR":
-				continue
+			if sortableColumn("oracle", t) {
+				by = append(by, strconv.Itoa(i+1))
 			}
-			by = append(by, strconv.Itoa(i+1))
 		}
 	}
 	if len(by) == 0 {
 		return ""
 	}
 	return " ORDER BY " + strings.Join(by, ",")
-}
-
-// A table's structure, indexes or foreign keys on Oracle, from its catalog: the columns as
-// information_schema names them (type, YES or NO, default), each index with its columns in
-// order, and each foreign key with the table and column it points to. :1 is the owner, :2 the table.
-func oracleCatalog(action string) string {
-	switch action {
-	case "structure":
-		return "SELECT column_name,data_type || CASE WHEN data_type IN ('CHAR','NCHAR','VARCHAR2','NVARCHAR2','RAW') THEN '(' || data_length || ')'" +
-			" WHEN data_type='NUMBER' AND data_precision IS NOT NULL THEN '(' || data_precision || CASE WHEN data_scale>0 THEN ',' || data_scale ELSE '' END || ')' ELSE '' END," +
-			" CASE WHEN nullable='Y' THEN 'YES' ELSE 'NO' END,data_default FROM all_tab_columns WHERE owner=:1 AND table_name=:2 ORDER BY column_id"
-	case "indexes":
-		return "SELECT i.index_name,i.uniqueness,ic.column_position,ic.column_name,i.index_type FROM all_indexes i" +
-			" JOIN all_ind_columns ic ON ic.index_owner=i.owner AND ic.index_name=i.index_name WHERE i.owner=:1 AND i.table_name=:2 ORDER BY i.index_name,ic.column_position"
-	default:
-		return "SELECT c.constraint_name,cc.column_name,r.table_name AS referenced_table_name,rc.column_name AS referenced_column_name FROM all_constraints c" +
-			" JOIN all_cons_columns cc ON cc.owner=c.owner AND cc.constraint_name=c.constraint_name" +
-			" JOIN all_constraints r ON r.owner=c.r_owner AND r.constraint_name=c.r_constraint_name" +
-			" JOIN all_cons_columns rc ON rc.owner=r.owner AND rc.constraint_name=r.constraint_name AND rc.position=cc.position" +
-			" WHERE c.constraint_type='R' AND c.owner=:1 AND c.table_name=:2 ORDER BY c.constraint_name,cc.position"
-	}
 }
