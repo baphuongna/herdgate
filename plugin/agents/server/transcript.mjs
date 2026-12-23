@@ -1,7 +1,7 @@
 // Passive Pi JSONL evidence. Only reads files in this plugin's private worker
 // directory; no hook, model call, marker in the brief, or transcript export.
 import { createHash } from "node:crypto";
-import { closeSync, constants, fstatSync, openSync, readSync, readdirSync, statSync } from "node:fs";
+import { closeSync, constants, fstatSync, openSync, readFileSync, readSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, normalize } from "node:path";
 import { performance } from "node:perf_hooks";
 import { plain } from "./herdr.mjs";
@@ -71,6 +71,57 @@ const modelAnswer = (read, log) => !read || "unknown" in read ? read && { ...rea
   model: read.model, thinking: read.thinking, modelChangedAt: read.modelChangedAt, thinkingChangedAt: read.thinkingChangedAt,
   source: read.change ? modelSource({ model: read.change.value, thinking: null, at: read.change.at, root: read.change.root, log }) : null,
 };
+// Ticket 18 (2026-12-23): a CLI call is a new Node process, so the cache above is empty every time `herdgate
+// agents ls` runs and the same conversations were read again on every call. The cache file in the plugin's
+// private state directory carries the answers across calls, keyed by the same stamp: a file that changed is
+// read again and its entry rewritten. It holds answers only — model, thinking, times, never a message — and
+// is written atomically as `model-cache.json` (0600), at most MODEL_CACHE_MAX entries.
+const MODEL_CACHE_FILE = "model-cache.json";
+const diskCaches = new Map();
+function diskCache(state) {
+  let cache = diskCaches.get(state);
+  if (cache) return cache;
+  cache = { entries: new Map(), dirty: false, timer: null };
+  diskCaches.set(state, cache);
+  try {
+    const parsed = JSON.parse(readFileSync(join(state, MODEL_CACHE_FILE), "utf8"));
+    if (parsed?.v === 1 && parsed.entries && typeof parsed.entries === "object")
+      for (const [path, entry] of Object.entries(parsed.entries))
+        if (typeof entry?.stamp === "string" && (entry.value === null || (typeof entry.value === "object" && !Array.isArray(entry.value))))
+          cache.entries.set(path, { stamp: entry.stamp, value: entry.value });
+  } catch { /* no cache yet, or one a crash left unreadable: the conversations are the truth */ }
+  return cache;
+}
+function rememberModel(state, path, entry) {
+  modelCache.set(path, entry);
+  while (modelCache.size > MODEL_CACHE_MAX) modelCache.delete(modelCache.keys().next().value);
+  const cache = diskCache(state);
+  if (cache.entries.get(path)?.stamp === entry.stamp) return;
+  cache.entries.delete(path);
+  cache.entries.set(path, entry);
+  while (cache.entries.size > MODEL_CACHE_MAX) cache.entries.delete(cache.entries.keys().next().value);
+  cache.dirty = true;
+  if (cache.timer) return;
+  // A batch of new answers (a first sweep has hundreds) is written once, on the next turn of the event
+  // loop; the timer is not unref'd, so a short CLI call still writes it before exiting.
+  cache.timer = setTimeout(() => {
+    cache.timer = null;
+    if (!cache.dirty) return;
+    cache.dirty = false;
+    const file = join(state, MODEL_CACHE_FILE);
+    const tmp = `${file}.${process.pid}.${Math.random().toString(36).slice(2, 8)}.tmp`;
+    try {
+      writeFileSync(tmp, JSON.stringify({ v: 1, entries: Object.fromEntries(cache.entries) }), { mode: 0o600 });
+      renameSync(tmp, file);
+    } catch { try { rmSync(tmp, { force: true }); } catch { /* a cache that cannot be written costs time, never an answer */ } }
+  }, 0);
+}
+// A Pi row says its type — and an assistant message its role — in its first bytes, before any tool result or
+// screenshot: over the 76,267 rows of a 336 MiB corpus `"role":"assistant"` starts at or before byte 106. A tool
+// result can be several MiB, so the token is looked for in the first 4 KiB of the line instead of all of it; the
+// parsed row is still checked for its exact type and role.
+const TOKEN_HEAD = 4096;
+const mentions = (line, token) => (line.length > TOKEN_HEAD ? line.subarray(0, TOKEN_HEAD) : line).includes(token);
 
 function withSnapshot(path, id, use) {
   const fd = openSync(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
@@ -437,11 +488,19 @@ export function sessionModel(state, id, { log } = {}) {
     if (!path) return null;
     let before;
     try { before = statSync(path); } catch (error) { if (error.code === "ENOENT") return null; throw error; }
+    const stampNow = fileStamp(before);
     const remembered = modelCache.get(path);
-    if (remembered?.stamp === fileStamp(before)) {
+    if (remembered?.stamp === stampNow) {
       modelCache.delete(path);
       modelCache.set(path, remembered);
       return modelAnswer(remembered.value, log);
+    }
+    const saved = diskCache(state).entries.get(path);
+    if (saved?.stamp === stampNow) {
+      modelCache.delete(path);
+      modelCache.set(path, saved);
+      while (modelCache.size > MODEL_CACHE_MAX) modelCache.delete(modelCache.keys().next().value);
+      return modelAnswer(saved.value, log);
     }
     let stamp;
     const value = withSnapshot(path, id, (fd, stat, head) => {
@@ -456,13 +515,13 @@ export function sessionModel(state, id, { log } = {}) {
           // A change entry is the record of a change and carries its time; an
           // assistant row only confirms what a turn ran on, so it is used when
           // no entry exists at all and leaves the change time unknown.
-          if (line.includes('"model_change"')) {
+          if (mentions(line, '"model_change"')) {
             const row = parseLine(line);
             if (!found.model && row?.type === "model_change" && typeof row.provider === "string" && typeof row.modelId === "string" && row.modelId) found.model = { value: `${row.provider}/${row.modelId}`, at: stampOf(row), root: row.parentId === null };
-          } else if (!found.thinking && line.includes('"thinking_level_change"')) {
+          } else if (!found.thinking && mentions(line, '"thinking_level_change"')) {
             const row = parseLine(line);
             if (row?.type === "thinking_level_change" && typeof row.thinkingLevel === "string") found.thinking = { value: row.thinkingLevel, at: stampOf(row) };
-          } else if (line.includes('"role":"assistant"')) {
+          } else if (mentions(line, '"role":"assistant"')) {
             const row = parseLine(line);
             const msg = row?.message;
             if (row?.type === "message" && msg?.role === "assistant") {
@@ -482,10 +541,7 @@ export function sessionModel(state, id, { log } = {}) {
       };
     });
     // The stamp is the one taken inside the read, which `withSnapshot` checked against the file after it.
-    if (stamp) {
-      modelCache.set(path, { stamp, value });
-      while (modelCache.size > MODEL_CACHE_MAX) modelCache.delete(modelCache.keys().next().value);
-    }
+    if (stamp) rememberModel(state, path, { stamp, value });
     return modelAnswer(value, log);
   } catch { return null; }
 }

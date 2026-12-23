@@ -3,10 +3,12 @@
 // no longer end the turn as unverified, while the lineage, the prompt match and the torn-write rules hold.
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { spawnSync } from "node:child_process";
 import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
+import { pathToFileURL } from "node:url";
 import { beforePrompt, classifyError, outcome, resetAt, sessionDir, sessionModel, transcriptEvents, type Progress } from "../plugin/agents/server/transcript.mjs";
 
 const PROMPT = "Read only: do not modify files, run commands that mutate state, or delegate to another agent. Answer in this session.\n\nWhat is 2+2?";
@@ -311,4 +313,68 @@ test("a conversation's model is read from its file once per change: an unchanged
   const other = s.open();
   writeFileSync(other.file, jsonl([{ type: "session", version: 3, id: other.id }, modelChange("m1", null, "2026-12-02T08:15:00.900Z", "anthropic", "claude-sonnet-5")]));
   assert.equal(sessionModel(s.state, other.id)?.model, "anthropic/claude-sonnet-5");
+});
+
+test("the model scan looks for a row's tokens in its first bytes, not through a multi-MiB payload, and still finds an assistant row in one", t => {
+  const s = session(t);
+  const { id, file } = s.open();
+  writeFileSync(file, jsonl([
+    { type: "session", version: 3, id },
+    modelChange("m1", null, "2026-12-02T08:15:00.900Z", "openai-codex", "gpt-6.1-terra"),
+    thinkingChange("t1", "m1", "2026-12-02T08:15:01.000Z", "high"),
+    // A multi-MiB user row quoting all three tokens far inside its text is not a change or an answer.
+    { type: "message", id: "u-big", parentId: "t1", message: { role: "user", content: "x".repeat(3_000_000) + ' "model_change" "thinking_level_change" "role":"assistant"' } },
+  ]));
+  assert.deepEqual([sessionModel(s.state, id)?.model, sessionModel(s.state, id)?.thinking], ["openai-codex/gpt-6.1-terra", "high"]);
+  // With no change row at all, a multi-MiB assistant row still gives its model and thinking: the role
+  // is in the first hundred bytes, before the content.
+  const other = s.open();
+  const row = ran("a-big", null, "2026-12-02T08:15:04.000Z", "zai", "glm-5.3-flash", "max");
+  writeFileSync(other.file, jsonl([{ type: "session", version: 3, id: other.id },
+    { ...row, message: { ...row.message, content: [{ type: "text", text: "x".repeat(3_000_000) }] } }]));
+  assert.deepEqual([sessionModel(s.state, other.id)?.model, sessionModel(s.state, other.id)?.thinking], ["zai/glm-5.3-flash", "max"]);
+});
+
+test("a conversation's model is carried across CLI calls in a cache file in the state directory, and a corrupt file is ignored", async t => {
+  const s = session(t);
+  const { id, file } = s.open();
+  writeFileSync(file, jsonl([{ type: "session", version: 3, id }, modelChange("m1", null, "2026-12-02T08:15:00.900Z", "openai-codex", "gpt-6.1-terra")]));
+  const first = sessionModel(s.state, id);
+  assert.equal(first?.source, "launch");
+  // The batch is written on the next turn of the event loop, as a CLI call leaves it before exiting.
+  await new Promise(resolve => setTimeout(resolve, 20));
+  const cacheFile = join(s.state, "model-cache.json");
+  const cached = JSON.parse(readFileSync(cacheFile, "utf8"));
+  assert.deepEqual(Object.keys(cached), ["v", "entries"]);
+  // Another process — every `herdgate agents ls` is one — answers from the cache without opening the
+  // conversation. The entry's model is changed in the file, keeping its stamp: the answer proves the
+  // cache answered, and the `source` is still said per caller over the cached change.
+  const [[path, entry]] = Object.entries(cached.entries) as [[string, { stamp: string; value: { model: string } }]];
+  assert.ok(path.endsWith(id + ".jsonl"));
+  entry.value.model = "cached/model";
+  writeFileSync(cacheFile, JSON.stringify(cached));
+  const module = pathToFileURL(join(import.meta.dirname, "..", "plugin", "agents", "server", "transcript.mjs")).href;
+  const inChild = () => {
+    const child = spawnSync(process.execPath, ["--input-type=module", "-e", `
+      const { sessionModel } = await import(process.env.HG_MODULE);
+      const plain = sessionModel(process.env.HG_STATE, process.env.HG_ID);
+      const cli = sessionModel(process.env.HG_STATE, process.env.HG_ID, { log: [{ at: Date.parse("2026-12-02T08:14:50.000Z"), kind: "model", model: "openai-codex/gpt-6.1-terra" }] });
+      process.stdout.write(JSON.stringify({ plain, cli }));
+    `], { encoding: "utf8", env: { ...process.env, HG_MODULE: module, HG_STATE: s.state, HG_ID: id } });
+    assert.equal(child.status, 0, child.stderr);
+    return JSON.parse(child.stdout) as { plain: typeof first; cli: typeof first };
+  };
+  const got = inChild();
+  assert.equal(got.plain?.model, "cached/model", "a new process answered from the cache file without reading the conversation");
+  assert.equal(got.cli?.source, "cli", "the source is still said per caller on a cached answer");
+  // The conversation rewritten in place (same size, another model): its stamp moved, so the next
+  // process reads it again instead of trusting the entry.
+  writeFileSync(file, jsonl([{ type: "session", version: 3, id }, modelChange("m1", null, "2026-12-02T08:15:00.900Z", "openai-codex", "gpt-5.1-terra")]));
+  assert.equal(inChild().plain?.model, "openai-codex/gpt-5.1-terra");
+  // A cache file a crash left unreadable is ignored, and the conversation is read again.
+  const bad = session(t);
+  const opened = bad.open();
+  writeFileSync(opened.file, jsonl([{ type: "session", version: 3, id: opened.id }, modelChange("m1", null, "2026-12-02T08:15:00.900Z", "zai", "glm-5.3-flash")]));
+  writeFileSync(join(bad.state, "model-cache.json"), "not json");
+  assert.equal(sessionModel(bad.state, opened.id)?.model, "zai/glm-5.3-flash");
 });
