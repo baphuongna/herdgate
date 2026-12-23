@@ -1,6 +1,6 @@
 # 02 — `chat-sync`: test `resolve()` một read giữ sẵn mà fixture chưa nhận được
 
-**Status:** ready-for-agent
+**Status:** built — `heldIn()` chờ handler cầm read trước khi `reject`/`resolve`; `--only chat-sync` xanh; 3 lần chạy đủ lấy từ chứng từ phát hành 0.23.4 (xem Comments).
 **Wave:** 1
 **Blocked by:** —
 **Blocks:** —
@@ -35,7 +35,8 @@ biết khoảng đó dài bao nhiêu dưới tải.
 
 - [ ] `chat-sync` pass 3 lần liên tiếp khi chạy đủ (`node scripts/verify.mjs --out …`, không `--only`) trên máy
       đang có tải khác; report giữ lại.
-- [ ] `chat-sync-firefox.mjs` không còn giả định "giao diện `retrying` nghĩa là backend giả đã cầm read".
+- [x] `chat-sync-firefox.mjs` không còn giả định "giao diện `retrying` nghĩa là backend giả đã cầm read".
+      → `heldIn(what, since)`: vòng `waitNode` có hạn 5 s cho `held !== null`, trước cả `reject` lần một lẫn `resolve` lần hai.
 - [ ] Một lần `verify-full` trên `main` xanh hoàn toàn (62 cổng) — điều kiện để bản 0.23.4 lấy chứng từ không
       phải chạy lại may rủi như 0.23.3 (`../README.md`).
 
@@ -43,3 +44,6 @@ biết khoảng đó dài bao nhiêu dưới tải.
 
 - 2026-12-22 tối — mở sau lần đỏ 23:31–23:40. Không sửa trong lần đó: ngoài phạm vi ticket 01 (họ attach/contrast);
   cách sửa rõ, một chỗ, nhưng cần 3 lần chạy đủ để chứng minh nên để riêng.
+- 2026-12-22 đêm — làm luôn trước khi tag 0.23.4 (chủ dự án: "làm cả 2") để chứng từ của bản đó chạy trên cây đã sửa
+  cả ba họ flake. `heldAfterMs` ghi vào JSON cuối bài: trên máy yên tĩnh `[18, 6]` ms — khoảng đó chỉ dài ra dưới tải,
+  đúng như dự đoán.

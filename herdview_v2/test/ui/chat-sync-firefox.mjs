@@ -72,6 +72,15 @@ const waitNode = async (predicate, what, ms = 8000) => {
     if (Date.now() > end) throw new Error(`timed out: ${what}`);
   }
 };
+/** The backend's handler has the read in hand. The view says "retrying" on the click, before the read that click
+ *  posts has reached the handler — under load that took longer than the state change, and `held` was still null
+ *  (herdview-verify-flakes 02). */
+const heldIn = async (what, since, ms = 5000) => {
+  for (const end = Date.now() + ms; !held; await hold(20)) {
+    if (Date.now() > end) throw new Error(`timed out: ${what}`);
+  }
+  return { held, afterMs: Date.now() - since };
+};
 const waitState = (page, state, ms = 15000) => page.until((wanted) => document.querySelector('[data-testid="workbench-chat-view"]')?.dataset.transcript === wanted, `transcript ${state}`, ms, state);
 const theme = (page, value) => page.eval((v) => {
   const style = document.createElement("style");
@@ -140,18 +149,23 @@ try {
   assert.match(await page.eval((sel) => document.querySelector(sel)?.textContent ?? "", id(C.retry)), /^Retrying in 30s$/);
   mode = "manualHold";
   const beforeManual = calls.length;
+  const click1 = Date.now();
   await page.click(id(C.retryButton));
   await waitState(page, "retrying", 5000);
   assert.equal(calls.length, beforeManual + 1, "Try again posts one read");
   assert.equal(await page.eval((sel) => document.querySelector(sel)?.length ?? 0, id(C.retry)), 0, "no countdown while retrying");
-  held.reject();
+  const hold1 = await heldIn("the handler holding the first manual read", click1);
+  hold1.held.reject();
   held = null;
   await waitState(page, "failed", 5000);
   assert.equal(await page.eval((sel) => document.querySelector(sel)?.textContent ?? "", id(C.retry)), "Retrying in 30s", "a failed retry keeps the ladder's delay");
+  const click2 = Date.now();
   await page.click(id(C.retryButton));
   await waitState(page, "retrying", 5000);
-  held.resolve();
+  const hold2 = await heldIn("the handler holding the second manual read", click2);
+  hold2.held.resolve();
   held = null;
+  measured.heldAfterMs = [hold1.afterMs, hold2.afterMs];
   await waitState(page, "ready", 8000);
   assert.equal(await page.eval((sel) => document.querySelectorAll(sel).length, id(C.retryButton)), 0, "the failed state is gone after landing");
   assert.deepEqual(await page.err(), [], "no console errors on the ladder page");
