@@ -1,8 +1,8 @@
 # 06 — sshd chạy trên host, Gate chỉ relay; danh tính có chữ ký (HIGH-2, MEDIUM-5, B2, B3)
 
-**Status:** ready-for-human
+**Status:** ready-for-agent
 **Wave:** 3
-**Blocked by:** 01, 02
+**Blocked by:** 07
 **Blocks:** —
 
 ## Hôm nay, đo 2026-12-22 (`../README.md` §2)
@@ -37,7 +37,7 @@ là của chủ dự án: 1–2 tuần, đổi wire trên agent leg, rollout the
 
 ## Acceptance
 
-- [ ] quyết định của chủ dự án ở Comments: làm / không làm / làm sau (và vì sao)
+- [x] quyết định của chủ dự án ở Comments: làm / không làm / làm sau (và vì sao) — **làm**, đợt riêng, sau [07]
 - [ ] test: sshd-on-host qua duplex (như `test/ssh.test.ts`, auth tại host); fixture MITM (Gate thay host key) → client
       báo mismatch; fixture "Gate có `gateSK`, không có `hostSK`" → device từ chối; pacer/rate test của data-plane giữ
       nguyên
@@ -47,3 +47,10 @@ là của chủ dự án: 1–2 tuần, đổi wire trên agent leg, rollout the
 - [ ] docs ở mục 7 xong; `npm run check` sạch; suite xanh
 
 ## Comments
+- 2026-12-23 — **quyết định của chủ dự án: làm** (theo đề nghị của agent sau khi ticket được mô tả lại). Điều
+  kèm theo: **một đợt riêng**, không trộn với việc khác, và bắt đầu **sau khi** bản phát hành mang gate-identity
+  01–04 đã chạy ổn trên máy nhà — cổng đó là [07](07-ship-gate-identity-and-let-it-run.md) (`Blocked by: 07`;
+  01 và 02 đã `done` nên không còn chặn). Vì sao: đây là sửa thật cho leg SSH — đường duy nhất của Herdr TUI/app
+  tới máy khác; 1–2 tuần, đổi wire trên agent leg, rollout theo room. Trong lúc chờ, rủi ro còn lại không đổi:
+  Gate chấm dứt SSH nên đọc được byte SSH của mọi room, và mọi client pin một host key của Gate. Đã giảm một
+  phần từ 01 + 02: host từ chối payload trong sáng khi device đã có session, và người dùng có chỗ so mã khoá.

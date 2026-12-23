@@ -15,7 +15,7 @@ và để quyết định [ticket 11](../2026-12-22-gate-deep-analysis/tickets/1
 | **B4** | Trần theo client + `trustedProxy` mặc định (MEDIUM-3) | Trần **pending theo địa chỉ** cho `POST /v1/agent/code` **xong** (`6c76b55f`, gate-identity 03: 2 code chờ mỗi địa chỉ, trần toàn cục 1024); `trustedProxy` **xong** (`615dd936`, gate-deep-analysis 10). Trước đó chỉ có trần toàn cục 256 (`src/cloud/pairing.ts:47`), 26 địa chỉ × 10 vẫn lấp | [03](tickets/03-pending-pairing-codes-are-capped-per-address-too.md) |
 | **B4** | `attachment.upload` cần `act` + quota (MEDIUM-2) | **Xong**, 0.21.0 (data-plane 08) | — |
 | **B2** | Gate Key — Gate ký danh tính host, client pin khoá Gate | **Chỉ làm cùng B3.** Một mình, B2 chỉ dời TOFU từ "khoá host mỗi room" sang "khoá Gate một lần" — kẻ đứng giữa lúc **đầu** vẫn thắng (RustDesk cũng vậy). Giá trị thật của nó là *không TOFU cho SSH*, mà điều đó cần mỗi host một host key — tức B3. Cái rẻ ngay: fingerprint in ở chỗ người so được | [02](tickets/02-fingerprints-where-a-human-can-compare-them.md), [06](tickets/06-sshd-runs-on-the-host-and-the-gate-relays.md) |
-| **B3** | sshd trên host, Gate chỉ relay byte | **Đề nghị làm.** Đây là sửa thật cho leg SSH — đường **duy nhất** của Herdr TUI/app tới máy khác: keystroke, màn hình, `terminal.read`, `doc.get` hiện rõ ở Cloudflare và Gate (`src/cloud/sshd.ts` chấm dứt SSH; byte sang agent WS là `ssh.data` plaintext). 1–2 tuần, đổi wire, rollout theo room bằng capability — chủ dự án quyết | [06](tickets/06-sshd-runs-on-the-host-and-the-gate-relays.md) |
+| **B3** | sshd trên host, Gate chỉ relay byte | **Làm** (chủ dự án, 23/12) — một đợt riêng, sau khi bản mang 01–04 chạy ổn ([07](tickets/07-ship-gate-identity-and-let-it-run.md)). Đây là sửa thật cho leg SSH — đường **duy nhất** của Herdr TUI/app tới máy khác: keystroke, màn hình, `terminal.read`, `doc.get` hiện rõ ở Cloudflare và Gate (`src/cloud/sshd.ts` chấm dứt SSH; byte sang agent WS là `ssh.data` plaintext). 1–2 tuần, đổi wire, rollout theo room bằng capability | [06](tickets/06-sshd-runs-on-the-host-and-the-gate-relays.md) |
 
 ## 2. Hôm nay, tại sao (đo 2026-12-22)
 
@@ -71,7 +71,9 @@ và để quyết định [ticket 11](../2026-12-22-gate-deep-analysis/tickets/1
 | [03](tickets/03-pending-pairing-codes-are-capped-per-address-too.md) | Code pairing chờ cũng trần theo địa chỉ | MEDIUM-3, B4 | Thấp | done | 1 | — |
 | [04](tickets/04-the-device-noise-key-stops-being-exportable.md) | Khoá Noise của device không còn extractable | LOW-7 | Thấp | done | 2 | — |
 | [05](tickets/05-retire-the-legacy-bridge-and-the-tcp-edge.md) | Bridge cũ và TCP edge về hưu | MEDIUM-4, G5 | Trung bình | wontfix | 2 | — |
-| [06](tickets/06-sshd-runs-on-the-host-and-the-gate-relays.md) | sshd chạy trên host, Gate chỉ relay; danh tính có chữ ký | HIGH-2, MEDIUM-5, B2, B3 | Cao | ready-for-human | 3 | 01, 02 |
+| [06](tickets/06-sshd-runs-on-the-host-and-the-gate-relays.md) | sshd chạy trên host, Gate chỉ relay; danh tính có chữ ký | HIGH-2, MEDIUM-5, B2, B3 | Cao | ready-for-agent | 3 | 07 |
+| [07](tickets/07-ship-gate-identity-and-let-it-run.md) | Phát hành bản mang 01–04 và để nó chạy ổn trên máy nhà | — | Trung bình | ready-for-human | 3 | — |
 
 Thứ tự: 01 → 02 → 03 (mỗi cái ≤ một ngày, test đỏ trên code cũ) → 04 → 05 (một câu của chủ dự án) → 06 (quyết định
-của chủ dự án: 1–2 tuần, đổi wire, rollout theo room).
+của chủ dự án: 1–2 tuần, đổi wire, rollout theo room) → [07](tickets/07-ship-gate-identity-and-let-it-run.md)
+(phát hành bản mang 01–04, kiểm trên máy thật, để chạy ổn — cổng mở của 06).

@@ -42,3 +42,8 @@ An toàn vì: bind loopback ⇒ chỉ tiến trình cùng máy nối được tr
   đặt `HERDGATE_PUBLIC_HOST`, nên không env cũng ra cùng header ở mode `default` (diễn tập 0.23.3 không env đã in
   đúng `(default)`). Bỏ hay không là lựa chọn của chủ dự án — bỏ thì xoá dòng trong drop-in + `daemon-reload` +
   `restart herdgate.service` (mất ≤ 2 s như lần này), journal phải đổi `(env)` → `(default)`.
+- 2026-12-23 — câu hỏi "bỏ `HERDGATE_TRUSTED_PROXY=1` khỏi `20-ip-sharing.conf` thì sao": hành vi không đổi — bind
+  `127.0.0.1` + `HERDGATE_PUBLIC_HOST` đã cho cùng chế độ theo mặc định (`default`), chỉ journal đổi `(env)` →
+  `(default)`; bỏ đi thì gọn drop-in nhưng phụ thuộc cấu hình bind/public host. **Chủ dự án: giữ** (theo đề nghị
+  của agent — tuyên bố rõ ràng hơn). Không đổi gì trên máy.
+
