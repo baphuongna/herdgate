@@ -79,11 +79,28 @@ Spec: [README](../README.md).
   empty state; Esc xóa lọc; click block gate trên status bar mở lại panel sau khi nút toolbar ẩn nó.
   Sidebar không còn card, danh sách Spaces rộng ra.
 
+## Trên home thật (23/12, 14:04, Herdr 0.1.21, `~/.config/herdr-app`, bản mã `2b9138ae` xuất từ `git archive`)
+
+Backup trước: `~/.local/state/herdgate/mods-test-20261223/status-panel-before.tgz` (layout, `.state`,
+`keys.json`, `shared.json`, hai mod) + `sha256sum` vào `/tmp/hg-real-before.sha`.
+
+- `node /tmp/hg-verify-16/bin/herdgate.mjs mods update herdgate-status hide-names --no-check`:
+  `add to the layout: herdgate-status → herdgate-workers`, `take out of the layout … → herdgate-side`,
+  `keys.json: 1 follows its package (cmd-shift-g in "global": mod.open:herdgate-status → herdgate-status.workers)`,
+  và `cleanLegacy` gỡ panel cũ `herdgate` khỏi `workspace.panels` trong `shared.json` (khoá người dùng
+  đặt giữ nguyên: `['files', 'changes', 'search']`).
+- App đang chạy: `layout herdgate-mods`, `errors: []`. Nút **Workers** trên tab row mở panel
+  (`Workers 246 done · 28 missed · 50 closed`); Missed mở 28 dòng; chuột phải hiện menu; Esc đóng.
+  `layouts/.state/herdgate-mods.json`: `panel.hidden = false`, `panel-body.active = herdgate-workers`.
+- Sự cố trong lượt: `restart.sh` của home thử dùng `pkill -f` theo đường dẫn binary nên đã tắt luôn
+  app thật trên `:20`; đã khởi động lại app thật (DISPLAY=:20, env TUI đã bỏ) và sửa `restart.sh`
+  để chỉ tắt app có `HERDR_APP_HOME` của home thử.
+
 ## Ghi chú
 
 - Bảng `keysRenamed` / `layoutRetired` là của bản release trước (`mod.open:herdgate-status`,
   `herdgate-side`); release sau đổi command/layout nữa thì thêm vào đây.
-- Home thật `~/.config/herdr-app` chưa cập nhật trong lượt này (mod ở đó là 0.24.0): cần
-  `herdgate mods update herdgate-status` từ bản đã commit, có backup trước.
+- Gói `hide-names` cũng phải được cập nhật cùng `herdgate-status` thì nút **Workers** trên toolbar
+  mới có (`panels.js` nằm trong gói `hide-names`).
 - Trong home không có space nào đang mở, `terminal.open` trả `no pane to split` (toast của app).
 - Chưa thử: worker đang chạy giữa lượt, phím Windows.
