@@ -710,7 +710,7 @@ QuickJS heap theo những gì đã parse, không thấy rò rỉ tăng dần the
    (a) status bar chỉ đọc khi `window().active`, giãn nhịp 60 s (hoặc 30 s), đọc ngay khi mở panel/lệnh;
    (b) panel và status bar dùng chung một lần đọc (in-flight + TTL), panel 15–30 s;
    (c) đường nhanh cho CLI: `--brief` bỏ `sessionModel`/đọc transcript (0,17 s CPU khi chưa có worker) hoặc
-   cache `sessionModel` ra đĩa theo stamp.
+   cache `sessionModel` ra đĩa theo stamp. **→ đã làm 2026-12-23 (a, b và cache đĩa của c), đo lại ở §10.**
 2. **`agent-usage`** — chấp nhận được; nếu cần: giãn `SLOW_POLL` 5 phút, cache kết quả `--limits` nhiều hơn
    60 s, hoặc bỏ `claude-statusline.mjs` khỏi Claude Code nếu không cần số liệu cây.
 3. **`git-panel`** — chỉ mở khi cần; `gh` hub 15 s khi có run đang chạy là tiền + mạng; cân nhắc giãn
@@ -726,3 +726,93 @@ QuickJS heap theo những gì đã parse, không thấy rò rỉ tăng dần the
 Cách tái lập nhanh: `python3 /tmp/hg-perf/monitor3.py <pid-app> <giây> "nhãn"`; đổi panel bằng
 `herdr-app do layout.hide '{"id":"panel"}'` / `layout.select` + `layout.show`; đo lệnh bằng
 `/usr/bin/time -f 'wall %es user %Us sys %Ss maxrss %MKB' <lệnh>`.
+
+## 10. Đã làm phần đề xuất của §9.5 — ticket 18 (2026-12-23)
+
+Theo yêu cầu "sửa luôn phần đề xuất", làm mục 1 của §9.5: `herdgate-status` (cổng active, giãn nhịp,
+một lần đọc dùng chung) và đường nhanh cho CLI `herdgate agents ls` (cache `sessionModel` ra đĩa theo
+stamp). Các mục 2–6 của §9.5 chưa làm.
+
+### 10.1 CLI: cache `sessionModel` ra đĩa theo stamp + cổng 4 KiB
+
+- Nguyên nhân: mỗi lần gọi CLI là một tiến trình Node mới (2 node), nên `modelCache` trong bộ nhớ
+  (`transcript.mjs`) lạnh mỗi lần; 311 phiên Pi (336 MB, 76.267 dòng) bị quét lại mỗi lần gọi (~1,5 s CPU).
+- `plugin/agents/server/transcript.mjs`:
+  - `model-cache.json` trong thư mục state của plugin (`sessions/<key>/`), `{ v: 1, entries: { [path]: { stamp, value } } }`,
+    khóa theo `fileStamp` (`dev:ino:size:mtimeMs:ctimeMs`), tối đa `MODEL_CACHE_MAX` = 512, chỉ giữ câu trả lời
+    (model, thinking, các mốc thời gian — không có nội dung tin nhắn), ghi nguyên tử (tmp + rename, mode 0600)
+    một lần mỗi vòng event loop. Timer **không** `unref` để một lệnh CLI ngắn vẫn ghi file trước khi thoát.
+    File hỏng/không ghi được đều bị nuốt ("a cache that cannot be written costs time, never an answer").
+  - `mentions(line, token)`: tìm `"model_change"`, `"thinking_level_change"`, `"role":"assistant"` trong
+    **4 KiB đầu** của dòng thay vì cả dòng (tool result có thể vài MiB); dòng parse ra vẫn được kiểm tra đúng type/role.
+- Đo trên state thật của máy này (324 worker, 311 phiên Pi; cây repo có patch):
+
+| Lệnh | Wall | user + sys | RSS đỉnh | Output |
+|---|---|---|---|---|
+| `ls` **cold** (đã bỏ `model-cache.json`) | 3,05 s | 2,19 s (1,66 + 0,53) | 155 MB | 2,8 KB; **giống hệt** warm |
+| `ls` **warm** | 0,32–0,34 s | 0,35 s (0,27–0,28 + 0,07) | 90 MB | 2,8 KB |
+| `ls -a` **warm** | 0,34–0,35 s | 0,36 s (0,29 + 0,07) | 92–95 MB | 573.900 B; **giống hệt** trước khi sửa |
+| trước (§9.3) | 2,4–3,5 s | 1,93–2,0 s | ~155 MB | |
+
+- `model-cache.json` sau lần cold: 165.960 B, mode 0600 (311 entry). Cold/warm/`-a` so bằng `cmp` với output
+  trước khi sửa: giống từng byte.
+- Trong tiến trình (`sessionModel` trên 311 worker thật): lần 1 = 1641 ms, lần sau = 13 ms. Tiến trình mới,
+  chỉ `sessionModel`: 1,63 s → 0,10 s. Warm 0,35 s CPU ≈ sàn không quét (2 node + đọc SQLite 324 worker +
+  in 574 KB JSON cho `-a`; sàn đo được 0,31 s wall / 0,22–0,26 s user / 94 MB): phần quét transcript còn ~0.
+  Khi chưa có cache (hoặc cache bị xoá) lần đầu là 3,05 s wall / 2,19 s CPU; sau đó phiên nào đổi stamp
+  thì chỉ phiên đó được đọc lại, entry của nó ghi đè.
+
+### 10.2 Mod `herdgate-status`: cổng active, giãn nhịp, một lần đọc dùng chung
+
+- `fleet.js` (mới, thuần, 7 test): một lần đọc `agents ls` dùng chung cho mọi bản sao của mod — một CLI
+  tại một thời điểm, lệnh đang chạy được gộp (join), câu trả lời tốt giữ `FRESH` 15 s, câu trả lời `-a`
+  đủ cho bar hỏi tập mở (ngược lại thì không), `latest({ all })` trả câu trả lời tốt cuối (kèm `seq`, `at`)
+  để bản sao kia vẽ lại mà không gọi CLI, lỗi thì không giữ. `wire.js`: `isOpen`/`openOnly` lặp đúng luật
+  `open` của CLI (`!closed/gone` hoặc worktree `kept`) để cắt `-a` cho thanh trạng thái.
+- `gate-cli.js`: một fleet cho mỗi máy (`fleets`), `fleet({ all, force, on })`, `latest({ all, on })`; `where()`
+  gọi `home()` lúc tìm CLI lần đầu chứ không lúc load module (để mod load được trong `herdr-app check`).
+- `panel.js`: timer thức mỗi `CHECK` 2 s; đọc `fleet({ all: true })` mỗi `READ_EVERY` 30 s, chỉ khi panel
+  đang hiện và `window().active !== false`; đọc ngay khi panel hiện lại hoặc Herdr active trở lại; nút
+  refresh dùng `force`; lấy câu trả lời mới hơn của bản sao khác qua `latest` (không gọi CLI); lỗi thử lại
+  sau `RETRY` 15 s; tuổi lần đọc = `at` của câu trả lời.
+- `statusbar.js`: timer 2 s; đọc `fleet({ all })` mỗi `EVERY` 60 s chỉ khi active; đọc ngay khi bấm, khi nhận
+  lệnh `herdgate-status.workers` và khi active trở lại; khi panel đang hiện thì hỏi luôn tập đầy đủ (dùng
+  chung lần đọc của panel); khi panel vừa đọc thì lấy câu trả lời của panel (`latest`); lỗi thử lại sau 15 s.
+- Tài liệu cập nhật: `herdapp/docs/herdgate-status.md`, `herdapp/docs/agents/herdgate-status.md`. Test:
+  `herdapp` 37 (shape 21, wire 9, fleet 7); `herdr-app check` qua; `check-shared.py` sạch.
+
+### 10.3 Đo lại (probe `w1`, Herdr 0.1.21, Xvfb `:99`, cửa sổ `xdotool windowfocus`, CLI thật 324 worker)
+
+- Mốc đọc (bắt tiến trình con xuất hiện mỗi 15 ms):
+  - Panel ẩn, active, 130 s: đúng 2 lần `agents ls` (không `-a`), cách nhau 60 s (+59 s và +121 s); panel = 0.
+  - Panel hiện, active, 62 s (`monitor3.py`): đúng 2 lần `ls -a`, cách nhau ~32 s; 2 node × 0,33 s = 0,66 s
+    CPU ⇒ **1,06 % một lõi**. App 2,30 s = 3,7 % (nền Xvfb/lavapipe của home này 2,8 %; §9 trước là 5,1 %
+    với 5 lần đọc/20 s); RSS app 218,5 → 220,7 MB.
+  - Cửa sổ không active (chuyển focus sang cửa sổ probe khác): 70 s panel ẩn → **0** tiến trình `herdgate`;
+    40 s panel hiện → **0**.
+  - Focus lại: đọc sau 2,4–2,5 s (lần thức 2 s kế tiếp). Mở panel: 1 `ls -a` ngay, lần kế +32 s, không có
+    `ls` riêng của bar.
+
+| Trạng thái | Trước (§9.2): con / lõi | Sau: con / lõi | app CPU trước → sau |
+|---|---|---|---|
+| Đủ gói, panel ẩn | 19 % (6,1 s/32 s) | **0,44 %** (0,33 s/75 s — bar 1 lần/60 s) | 2,8 % → 2,8 % |
+| Panel Workers hiện | 69 % (13,9 s/20 s) | **1,06 %** (0,66 s/62 s) | 5,1 % → 3,7 % |
+| Herdr không active | (không có cổng) | **0** | — |
+
+- Mục tiêu đề xuất (a)+(b)+(c) đều đạt; tiêu chí "≤ 3 % một lõi" tính riêng phần mod (child + parse):
+  0,44 % khi ẩn panel, 1,06 % khi hiện — nền 2,8 % của app là vẽ Xvfb/lavapipe, không phải mod.
+- Panel ẩn: 0 tiến trình từ panel; thanh trạng thái còn đúng 1 lần đọc/60 s khi Herdr active (đã giãn từ 15 s).
+- Chưa làm trong §9.5: (2) `agent-usage`, (3) `git-panel` `HUB_RUNNING`, (4) `machine-stats` + `spaces-sidebar`,
+  (5) `mark-agents-unread` gộp task reader, (6) giữ RSS app.
+
+### 10.4 Lệnh tái lập cho mục 10
+
+- Mod: `cd herdapp && node --test packages/herdgate-status/mods/herdgate-status/*.test.mjs` (37 pass);
+  `python3 docs/check-shared.py`; `herdr-app check packages/herdgate-status/mods/herdgate-status` (`DISPLAY` + `VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json`).
+- Plugin: `npx tsx --test test/agents-transcript.test.ts` (15 pass), `test/agents-owner-read.test.ts` (6 pass),
+  `test/agents-plugin.test.ts` (106 pass, ~751 s, nền); `npx tsc --noEmit`.
+- CLI: `herdgate agents ls --owner --json` bằng `/usr/bin/time -f 'wall %es user %Us sys %Ss maxrss %MKB'`;
+  cold bằng cách `mv` `model-cache.json` ra ngoài rồi gọi lại (tự ghi lại 165.960 B, 0600).
+- Probe: `python3 /tmp/readtimes.py <pid-app> <giây>` (in mỗi tiến trình `herdgate` con xuất hiện);
+  `/tmp/hg-perf/monitor3.py <pid-app> <giây> "nhãn"`; `DISPLAY=:99 xdotool windowfocus <win>` để đổi active;
+  panel bằng `herdr-app do layout.select` + `layout.show`.
