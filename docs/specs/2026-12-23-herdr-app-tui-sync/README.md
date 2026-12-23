@@ -127,3 +127,23 @@ hc read tui-poc/t0952bf20bbf2   → màn hình pane đó (một prompt shell)
 
 Chờ chủ dự án: chọn A (chỉ đọc trước) hay chỉ dùng B; tên hiển thị trong sidebar (đề xuất `Herdr TUI`); có muốn làm C
 không. Chưa mở ticket nào.
+
+## 8. Máy khác nối vào core thấy gì (đo 23/12, hai core tạm A ← B)
+
+Dựng core A (tạm) thêm machine `tui-poc` bằng `--via` hướng adapter; core B (tạm) thêm A bằng machine `laptop` — đúng
+kiểu một máy khác dùng core A. Đo:
+
+| Câu hỏi (client của B) | Kết quả |
+|---|---|
+| `machine.list` của B | Chỉ `laptop` (= core A), **không** có `tui-poc` — `machine.list` là "machines this core has added" (schema `hc schema`), không đệ quy |
+| `terminal.list` của B | Chỉ terminal **của riêng A** (`laptop/t1`; A thử tạo 1 terminal), **không** có 10 terminal của `tui-poc` — core chỉ gộp một tầng |
+| `doc.get on=laptop` (herdr-app) | Tài liệu `herdr-app` **của riêng A** (`null` ở A tạm vì không có app viết), không phải của adapter |
+| `doc.get on="laptop/tui-poc"` | `machine_unknown "laptop/tui-poc"` (hint: machines: laptop) — `on` nhận một tên máy |
+| `hc get laptop/tui-poc/<addr>`, `hc read …` | **Chạy được** — địa chỉ sâu đọc thẳng được nếu biết địa chỉ; nhưng liệt kê/app thì không thấy |
+| Client nối **trực tiếp** vào core A | Thấy `tui-poc` trong `machine.list`, 10 terminal `tui-poc/…`, `doc.get on=tui-poc` → 7 space |
+
+Nghĩa là: wrapper là machine **của core nơi nó được thêm vào**. Client dùng core đó làm core của mình (app trên chính máy
+này) thì thấy; máy khác chỉ *kết nối đến* core đó như một machine thì không thừa hưởng machines của nó. Muốn điện thoại
+hay máy khác thấy TUI thì phía core của máy đó phải thêm machine trỏ **thẳng vào adapter** — đúng mô hình entry
+`herdgate-mobile-tui-control` qua gate hôm nay; wrapper cục bộ chỉ phục vụ app trên chính máy này.
+
