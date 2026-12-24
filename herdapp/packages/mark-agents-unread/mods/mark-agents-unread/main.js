@@ -125,6 +125,7 @@ export default class Agents extends View {
     this.taskView = new TaskView();
     // Background work: not in a check, which would leave the loop and the timer stranded.
     if (checking()) return;
+    tabs.healLayout();
     cx.spawn(async (cx) => {
       for (;;) {
         this.command(await nextCommand());

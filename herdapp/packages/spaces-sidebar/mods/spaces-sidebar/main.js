@@ -249,6 +249,7 @@ export default class Spaces extends View {
     // Background work: not in a check, which would run `hc` for real and leave the host calls,
     // timers and loop stranded. What the first draw needs is set above.
     if (checking()) return;
+    tabs.healLayout();
     this.agentsUnder.start(cx);
     cx.spawn(async (cx) => {
       for (;;) {

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { events, functionsFrom } from "../../../../docs/tests/mod-view.mjs";
 
-const tabs = functionsFrom(new URL("./sidebar-tabs.js", import.meta.url), {}, ["KEY", "TABS", "tabOf", "wanted", "plan"]);
+const tabs = functionsFrom(new URL("./sidebar-tabs.js", import.meta.url), {}, ["KEY", "TABS", "tabOf", "wanted", "plan", "upgradeLayout"]);
 const plain = (value) => JSON.parse(JSON.stringify(value));
 const tree = (spaces, agents) => ({ id: "root", children: [{ id: "sidebar-lists", children: [
   { id: "spaces", type: "block", ...(spaces ? { size: spaces } : {}) },
@@ -107,4 +107,80 @@ test("leaving tabs clears a tab-click 0 px in list, but never the agents block o
   spaces.api.keep(cx, spaces.holder, "spaces", false);
   await settle();
   assert.deepEqual(spaces.runs, [{ name: "layout.resize", args: { id: "spaces", weight: 1 } }]);
+});
+
+const oldLayout = (extra = {}) => `${JSON.stringify({
+  options: {
+    agents: {
+      kind: "choice",
+      label: "Agents",
+      description: "Where agents are listed: in a list of their own under the spaces, or under each space.",
+      default: "list",
+      choices: [{ value: "list", label: "Separate list" }, { value: "spaces", label: "Under their spaces" }],
+      set: { spaces: { agents: { size: { px: 0 }, min: 0 }, "sidebar-lists": { divider: null } } },
+    },
+  },
+  children: [{ id: "sidebar", type: "column", children: [{
+    id: "sidebar-lists", type: "column", children: [
+      { id: "spaces", type: "block", content: { mod: "spaces-sidebar" } },
+      { id: "agents", type: "block", content: { mod: "mark-agents-unread" } },
+    ],
+  }] }],
+  ...extra,
+}, null, 2)}\n`;
+
+test("an old bundled layout gains the tab choice, default and set sizes without losing the rest", () => {
+  const raw = oldLayout({ toast: "toast-names" });
+  const out = tabs.upgradeLayout(raw);
+  assert.equal(typeof out, "string");
+  const tree = JSON.parse(out);
+  assert.equal(tree.toast, "toast-names");
+  const agents = tree.options.agents;
+  assert.equal(agents.default, "tabs");
+  assert.deepEqual(agents.choices.map((c) => c.value), ["tabs", "list", "spaces"]);
+  assert.deepEqual(plain(agents.set.tabs), {
+    spaces: { min: 0 }, agents: { min: 0 }, "sidebar-lists": { divider: null },
+  });
+  assert.deepEqual(plain(agents.set.spaces), { agents: { size: { px: 0 }, min: 0 }, "sidebar-lists": { divider: null } });
+  // Already upgraded or unrelated layouts are left alone.
+  assert.equal(tabs.upgradeLayout(out), null);
+  assert.equal(tabs.upgradeLayout("{not json"), null);
+  assert.equal(tabs.upgradeLayout(JSON.stringify({ options: {} })), null);
+  const other = JSON.parse(raw);
+  other.children[0].children[0].children[0].content.mod = "other-sidebar";
+  assert.equal(tabs.upgradeLayout(JSON.stringify(other)), null);
+});
+
+function healEnv({ raw = oldLayout(), checking = false, failRead = false, failWrite = false, state = { layout: "herdgate-mods" } } = {}) {
+  const reads = [], writes = [];
+  const api = functionsFrom(new URL("./sidebar-tabs.js", import.meta.url), {
+    shared: (k) => state[k],
+    checking: () => checking,
+    appHome: () => "/home/herdr",
+    readTextFile: async (path) => { reads.push(path); if (failRead) throw new Error("no"); return raw; },
+    writeTextFile: async (path, text, expected) => { writes.push({ path, text, expected }); if (failWrite) throw new Error("no"); return null; },
+  }, ["healLayout"]);
+  return { api, reads, writes };
+}
+
+test("healLayout writes an old layout through compare-and-swap and stays quiet otherwise", async () => {
+  const env = healEnv();
+  assert.equal(await env.api.healLayout(), true);
+  assert.deepEqual(env.reads, ["/home/herdr/layouts/herdgate-mods.json"]);
+  assert.equal(env.writes.length, 1);
+  assert.equal(env.writes[0].path, "/home/herdr/layouts/herdgate-mods.json");
+  assert.equal(env.writes[0].expected, oldLayout());
+  assert.equal(JSON.parse(env.writes[0].text).options.agents.default, "tabs");
+  // New layout: no write. A check, a failed read, a failed write or a missing layout name: false.
+  const fresh = healEnv({ raw: JSON.stringify({ options: { agents: { choices: [{ value: "tabs" }] } } }) });
+  assert.equal(await fresh.api.healLayout(), false);
+  assert.equal(fresh.writes.length, 0);
+  const checked = healEnv({ checking: true });
+  assert.equal(await checked.api.healLayout(), false);
+  assert.equal(checked.reads.length, 0);
+  assert.equal(await healEnv({ failRead: true }).api.healLayout(), false);
+  assert.equal(await healEnv({ failWrite: true }).api.healLayout(), false);
+  const unnamed = healEnv({ state: {} });
+  assert.equal(await unnamed.api.healLayout(), false);
+  assert.equal(unnamed.reads.length, 0);
 });

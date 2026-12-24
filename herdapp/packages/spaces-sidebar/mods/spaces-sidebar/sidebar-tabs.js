@@ -11,13 +11,70 @@
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { shared, setShared, layout, layoutOptions, run, checking } from "herdr";
+import { shared, setShared, layout, layoutOptions, run, checking, appHome, readTextFile, writeTextFile } from "herdr";
 
 export const KEY = "sidebar.tab";
 export const TABS = ["spaces", "agents"];
 
 export function isTabs() {
   return layoutOptions().agents === "tabs";
+}
+
+// Older copies of the bundled layout (before the Agents option knew "tabs") leave the two blocks
+// stacked. `upgradeLayout()` adds the tab choice, default and the `set.tabs` sizes to such a
+// layout, keeping everything else in the file; `healLayout()` writes it once through the same
+// compare-and-swap Herdr uses, so editing the layout by hand stays safe. An update that only
+// copied the sidebar mods then still gets the two horizontal tabs on the next draw.
+export function upgradeLayout(raw) {
+  let tree;
+  try { tree = JSON.parse(raw); } catch { return null; }
+  const opt = tree?.options?.agents;
+  if (!opt || typeof opt !== "object" || !Array.isArray(opt.choices)) return null;
+  if (opt.choices.some((c) => c?.value === "tabs")) return null;
+  const choice = (value) => opt.choices.some((c) => c?.value === value);
+  if (!choice("list") || !choice("spaces")) return null;
+  let lists = null;
+  const walk = (n) => {
+    if (!n || typeof n !== "object") return;
+    if (n.id === "sidebar-lists") lists = n;
+    for (const c of Array.isArray(n.children) ? n.children : []) walk(c);
+  };
+  walk(tree);
+  const spaces = lists?.children?.find((c) => c?.id === "spaces");
+  const agents = lists?.children?.find((c) => c?.id === "agents");
+  if (spaces?.content?.mod !== "spaces-sidebar" || agents?.content?.mod !== "mark-agents-unread") return null;
+  opt.description = "Where agents are listed: in a second tab beside the spaces, in a list of their own under the spaces, or under each space.";
+  opt.default = "tabs";
+  opt.choices = [{ value: "tabs", label: "Second tab" }, ...opt.choices];
+  opt.set = {
+    tabs: { spaces: { min: 0 }, agents: { min: 0 }, "sidebar-lists": { divider: null } },
+    ...(opt.set && typeof opt.set === "object" && !Array.isArray(opt.set) ? opt.set : {}),
+  };
+  return `${JSON.stringify(tree, null, 2)}\n`;
+}
+
+let healing = false;
+
+export async function healLayout() {
+  if (healing || checking()) return false;
+  if (typeof appHome !== "function" || typeof readTextFile !== "function" || typeof writeTextFile !== "function") return false;
+  const name = shared("layout");
+  if (typeof name !== "string" || !name) return false;
+  const path = `${appHome()}/layouts/${name}.json`;
+  let raw;
+  try { raw = await readTextFile(path); } catch { return false; }
+  if (typeof raw !== "string") return false;
+  const next = upgradeLayout(raw);
+  if (!next) return false;
+  healing = true;
+  try {
+    await writeTextFile(path, next, raw);
+    return true;
+  } catch {
+    return false;
+  } finally {
+    healing = false;
+  }
 }
 
 export function tabOf(value) {
