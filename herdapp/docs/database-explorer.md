@@ -22,7 +22,7 @@ You can browse, sort and page through tables. **Copy still puts real values on y
 
 ## Connect
 
-Open **Databases** beside Git, press **Ctrl+Cmd+D**, or choose **Databases** in the command palette. The button and the key close the panel again. The feature must be on in Herdgate Settings → Features to connect: turn it off there only to hide it. Only local spaces are supported. Each space keeps its own connections.
+Open **Databases** beside Git, press **Ctrl+Cmd+D**, or choose **Databases** in the command palette. The button and the key close the panel again. The feature must be on in Herdgate Settings → Features to connect: turn it off there only to hide it. Only local spaces are supported. Saved connections are shared across local spaces, so switching spaces keeps them.
 
 - **Open a SQLite file…** opens an existing database file.
 - **Add a server…** connects to the host you enter. Choose MySQL, MariaDB, PostgreSQL or Oracle and enter the server's **Host** (an IP address or name; `127.0.0.1` is this computer), database, user, port and optional password. Press Enter in a field to connect. For Oracle, the database is its service name (`ORCL`, `XEPDB1`); the default port is 1521.
@@ -35,7 +35,7 @@ Click **⋯** on a saved connection, or right-click it, for its menu. **Edit…*
 
 Passwords use the system credential store under `herdr-db`. A new password gets its own entry. An interrupted edit leaves the previous password in place. When only the password changes, open and restored tabs on that profile use the new credential and discard any pending write confirmation. If you change the engine, database, user or port, or forget the profile, the old tab does not switch targets. Choose a saved server in the SQL tab to keep its text and reconnect without running it. For a table tab, open the table again from Databases.
 
-The explorer removes unused keyring entries after saving or forgetting a connection. If deletion fails, it retries when the panel next loads the space. A system password prompt can finish after a timeout. The explorer keeps the entry ID for later cleanup until it confirms deletion. If the password never arrives, that ID can remain on disk indefinitely.
+The explorer removes unused keyring entries after saving or forgetting a connection. If deletion fails, it retries when the panel next loads. A system password prompt can finish after a timeout. The explorer keeps the entry ID for later cleanup until it confirms deletion. If the password never arrives, that ID can remain on disk indefinitely.
 
 The helper normally removes its private temporary request file before processing it. If the helper fails to start, the explorer tries to clear the file. A crash or failed cleanup can leave SQL or a typed password on disk.
 

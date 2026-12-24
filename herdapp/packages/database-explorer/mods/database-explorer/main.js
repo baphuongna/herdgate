@@ -35,6 +35,8 @@ const FIELDS = ["Host", "Database", "User", "Port", "Password"];
 // These are keyring entry IDs only. Older versions used "Secret" for the ID
 // and timestamped new saves. Their age cannot establish completion.
 const NOTES = "keyring:new";
+// Saved server descriptors are shared by every local space.
+const CONNECTIONS = "connections";
 function cleanupNotes() {
   return JSON.parse(localStorage.getItem(NOTES) || "[]").map((n) => ({
     space: n.space,
@@ -114,17 +116,72 @@ export default class Explorer extends View {
     });
   }
 
+  // Saved connections are global. load() runs once to read them; later space switches
+  // only update the current space and publish its profile snapshot, keeping an open form,
+  // an open connection and an in-flight submit alive.
   load(space, cx) {
     this.space = space.id;
-    this.key = "connections:" + space.id;
-    this.saved = JSON.parse(localStorage.getItem(this.key) || "[]");
-    this.fields[4].set_value("");
-    this.shut();
-    this.error = this.form = this.editing = null;
-    this.search.set_value("");
-    this.scope = {};
+    this.key = CONNECTIONS;
+    if (!this.loaded) {
+      this.loaded = true;
+      this.saved = this.readConnections(space.id);
+      this.fields[4].set_value("");
+      this.scope = {};
+      this.sweep(cx);
+    }
     this.publishProfiles(this.space, this.saved);
-    this.sweep(cx);
+  }
+
+  readConnections(spaceId) {
+    const read = (key) => {
+      try {
+        const value = JSON.parse(localStorage.getItem(key) || "[]");
+        return Array.isArray(value) ? value : [];
+      } catch {
+        return [];
+      }
+    };
+    if (localStorage.getItem(CONNECTIONS) != null) return read(CONNECTIONS);
+    return spaceId ? read("connections:" + spaceId) : read(CONNECTIONS);
+  }
+
+  // Move old per-space lists into the shared list once, in render's own storage scope.
+  migrateConnections() {
+    if (this.migrated) return;
+    this.migrated = true;
+    const read = (key) => {
+      try {
+        const value = JSON.parse(localStorage.getItem(key) || "[]");
+        return Array.isArray(value) ? value : [];
+      } catch {
+        return [];
+      }
+    };
+    const merged = [];
+    const seen = new Set();
+    const add = (c) => {
+      if (!c || typeof c !== "object") return false;
+      const id = c.Profile || JSON.stringify(c);
+      if (seen.has(id)) return false;
+      seen.add(id);
+      merged.push(c);
+      return true;
+    };
+    for (const c of read(CONNECTIONS)) add(c);
+    const slots = new Set();
+    const known = typeof spaces === "function" ? spaces() || [] : [];
+    for (const s of known) if (!s.machine) slots.add(s.id);
+    if (this.space) slots.add(this.space);
+    let changed = localStorage.getItem(CONNECTIONS) == null;
+    for (const id of slots) {
+      const key = "connections:" + id;
+      if (localStorage.getItem(key) == null) continue;
+      for (const c of read(key)) if (add(c)) changed = true;
+      if (typeof localStorage.removeItem === "function") localStorage.removeItem(key);
+      else localStorage.setItem(key, "[]");
+      changed = true;
+    }
+    if (changed) localStorage.setItem(CONNECTIONS, JSON.stringify(merged));
   }
 
   publishProfiles(space, saved) {
@@ -139,7 +196,7 @@ export default class Explorer extends View {
     this.error = null;
     cx.spawn(async (cx) => {
       try {
-        await fn(() => scope === this.scope && focused()?.space === this.space, cx);
+        await fn(() => scope === this.scope, cx);
       } catch (e) {
         if (scope === this.scope) this.error = { text: e.message, conn };
       }
@@ -196,8 +253,7 @@ export default class Explorer extends View {
   sweep(cx) {
     const notes = cleanupNotes();
     if (!notes.length) return;
-    const savedOf = (space) =>
-      space === this.space ? this.saved : JSON.parse(localStorage.getItem("connections:" + space) || "[]");
+    const savedOf = () => this.saved ?? [];
     // A note a saved connection owns goes now. The others stay until their delete succeeds
     // (render() drops them then), so a failed or cut-off delete is tried again next time.
     const left = unclaimed(notes, savedOf);
@@ -656,6 +712,7 @@ export default class Explorer extends View {
     const t = theme();
     const off = shared("herdgate.features")?.database_explorer === false;
     const space = spaces().find((s) => s.id === focused()?.space);
+    if (!this.viewer && space) this.migrateConnections();
     // Nothing to browse here: said the same way in the panel (at the start) and in the pane.
     const start = !this.viewer;
     const none = off
@@ -741,7 +798,7 @@ export default class Explorer extends View {
       return root.child(
         empty(
           "No databases yet",
-          "Open a SQLite file or add a local database server. Connections are saved in this space.",
+          "Open a SQLite file or add a local database server. Connections are shared across local spaces.",
           {
             start: true,
             actions: [
@@ -752,7 +809,7 @@ export default class Explorer extends View {
         ),
       );
     const list = v_flex().id("connections").flex_1().min_h(0).px(5).pb(5).overflow_y_scrollbar();
-    list.child(heading("Saved", "Connections you added in this space"));
+    list.child(heading("Saved", "Connections you added; shared by every local space"));
     saved.forEach((c, n) => {
       list.child(this.row(t, c, n));
       if (this.error?.conn === c)

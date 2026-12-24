@@ -521,33 +521,101 @@ test("failed helper launch clears only an unconsumed request", async () => {
   }
 });
 
-test("opening a space restores only its saved connections and starts no discovery", () => {
+test("the panel loads the shared saved connections once without discovery", () => {
   const saved = [{ Engine: "sqlite", Database: "/tmp/local.sqlite", Source: "File" }, Conn];
   const jobs = [];
+  const published = [];
   const { Explorer } = load("main", "Explorer", {
     View: class {},
-    localStorage: { getItem: (key) => key === "connections:s" ? JSON.stringify(saved) : null },
+    localStorage: { getItem: (key) => key === "connections" ? JSON.stringify(saved) : null },
     shared: () => null,
     setShared(key, value) {
-      assert.equal(key, model.profileStore("s"));
-      assert.equal(value.length, 1);
-      assert.equal(value[0].Conn.Engine, "postgres");
+      published.push([key, value]);
+      if (key === model.profileStore("s")) assert.equal(value[0].Conn.Engine, "postgres");
     },
     cancel() {},
     panes: () => [],
   });
   const panel = Object.assign(new Explorer(), {
     fields: [null, null, null, null, { set_value() {} }],
-    search: { set_value() {} },
   });
   panel.load({ id: "s" }, { spawn: (job) => jobs.push(job) });
+  panel.load({ id: "other" }, { spawn: (job) => jobs.push(job) });
   assert.deepEqual(JSON.parse(JSON.stringify(panel.saved)), saved);
+  assert.deepEqual(published.map(([key]) => key), [model.profileStore("s"), model.profileStore("other")]);
   assert.deepEqual(jobs, [], "loading connections must not start a background lookup");
+});
+
+test("legacy per-space connection lists migrate into the shared list", () => {
+  const a = { ...Conn, Profile: "p-a" };
+  const b = { Engine: "sqlite", Database: "/tmp/b.sqlite", Source: "File", Profile: "p-b" };
+  const stored = new Map([
+    ["connections:a", JSON.stringify([a])],
+    ["connections:b", JSON.stringify([b, a])],
+  ]);
+  const { Explorer } = load("main", "Explorer", {
+    View: class {},
+    spaces: () => [{ id: "a" }, { id: "b" }],
+    localStorage: {
+      getItem: (key) => (stored.has(key) ? stored.get(key) : null),
+      setItem: (key, value) => stored.set(key, value),
+      removeItem: (key) => stored.delete(key),
+    },
+  });
+  const panel = new Explorer();
+  panel.migrateConnections();
+  assert.deepEqual(JSON.parse(stored.get("connections")).map((c) => c.Profile), ["p-a", "p-b"]);
+  assert.equal(stored.has("connections:a"), false);
+  assert.equal(stored.has("connections:b"), false);
+});
+
+test("an in-flight save finishes after switching spaces", async () => {
+  let release;
+  const gate = new Promise((resolve) => (release = resolve));
+  const calls = [];
+  const { panel, cx, storage, settle } = panelFixture(async ({ Action }) => {
+    calls.push(Action);
+    if (Action === "test") {
+      await gate;
+      return { Rows: [], More: false };
+    }
+    if (Action === "save") return {};
+    return { Deleted: true };
+  });
+  panel.load({ id: "s" }, cx);
+  panel.submit(panel.form, panel.saved[0], cx);
+  panel.load({ id: "other" }, cx);
+  release();
+  await settle();
+  if (panel.store) panel.persist(cx);
+  await settle();
+  const fresh = JSON.parse(storage.get("connections"))[0];
+  assert.equal(panel.space, "other");
+  assert.equal(fresh.Port, 5433);
+  assert.match(fresh.Secret, /^[a-f0-9-]{36}$/);
+  assert.deepEqual(calls, ["test", "save", "forget"]);
+});
+
+test("switching space keeps the open form, active connection and shared list", () => {
+  const { panel, cx, saved } = panelFixture(async () => ({}));
+  const form = { ...saved, Database: "draft" };
+  panel.load({ id: "s" }, cx);
+  panel.form = form;
+  panel.editing = saved;
+  panel.active = saved;
+  panel.tables = [["public", "books"]];
+  panel.load({ id: "other" }, cx);
+  assert.equal(panel.space, "other");
+  assert.deepEqual(JSON.parse(JSON.stringify(panel.saved[0])), JSON.parse(JSON.stringify(saved)));
+  assert.equal(panel.form, form);
+  assert.equal(panel.editing, saved);
+  assert.equal(panel.active, saved);
+  assert.deepEqual(panel.tables, [["public", "books"]]);
 });
 
 function panelFixture(request) {
   const saved = { ...Conn, Secret: "old" };
-  const key = "connections:s";
+  const key = "connections";
   const storage = new Map([[key, JSON.stringify([saved])]]);
   const global = new Map();
   const jobs = [];

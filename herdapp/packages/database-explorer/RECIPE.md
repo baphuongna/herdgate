@@ -1,6 +1,6 @@
 # Database Explorer
 
-Browse the current space’s SQL databases in a panel and inspect tables or run queries in a zoomable pane.
+Browse SQL databases in a panel and inspect tables or run queries in a zoomable pane. Saved connections are shared by every local space.
 
 ![Database Explorer](preview.png)
 
