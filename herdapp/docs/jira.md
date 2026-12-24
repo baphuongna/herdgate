@@ -2,7 +2,7 @@
 
 Your Jira issues in the side panel, beside Files, Git, Search and Workers: the sprint, what is assigned to you, what you watch, a search, an issue's detail — and an agent started on an issue, in a new tab, with the issue as its first message.
 
-It talks to the Jira site itself over its REST API, Cloud and Server / Data Center alike, with a token that is never typed into Herdr: the panel reads it from a variable, from your login shell or from a keyring's own program, when the first request needs it, and keeps it in memory for as long as the panel lives. Nothing else is written: an issue's status, assignee and comments stay in Jira, where the workflow is. The one write is the watch list.
+It talks to the Jira site itself over its REST API, Cloud and Server / Data Center alike, with a token that is never typed into Herdr: the panel reads it from a variable, from your login shell, from your Windows user environment, from a keyring's own program, or from the env of a Jira MCP server found in the machine's MCP configs, when the first request needs it, and keeps it in memory for as long as the panel lives. Nothing else is written: an issue's status, assignee and comments stay in Jira, where the workflow is. The one write is the watch list.
 
 ## What you see
 
@@ -19,7 +19,7 @@ It talks to the Jira site itself over its REST API, Cloud and Server / Data Cent
 
 ## Setting it up
 
-Until the settings say which Jira, the panel is its own form: **Site**, **Email**, **Project**, **Token variable**, **Token command**, with **Test** (asks Jira who the token is, with what the form holds; nothing is saved) and **Save**. What it saves is `data/jira/config.json` under Herdr's home (`~/.config/herdr-app`):
+Until the settings say which Jira, the panel is its own form: **Site**, **Email**, **Project**, **Token variable**, **Token command**, with **Scan MCP** (reads the MCP configs on this machine for a Jira server — Pi's `~/.pi/agent/mcp.json`, Claude Code's `~/.claude.json`, Claude Desktop, Cursor's `~/.cursor/mcp.json`, VS Code, Windsurf and Codex's `~/.codex/config.toml` — and fills **Site** from `JIRA_URL`, **Email** from `JIRA_USERNAME`, **Token variable** from `JIRA_PERSONAL_TOKEN` or `JIRA_API_TOKEN`), **Test** (asks Jira who the token is, with what the form holds; nothing is saved) and **Save**. A server whose `env` carries the token itself is named in the file, and the token is read from there. What it saves is `data/jira/config.json` under Herdr's home (`~/.config/herdr-app`):
 
 ```json
 {
@@ -35,10 +35,10 @@ Until the settings say which Jira, the panel is its own form: **Site**, **Email*
 - **type**: `cloud` or `server`; empty reads it from the address (an `atlassian.net` host is Cloud).
 - **email**: the Atlassian account the token is for. Cloud only: Cloud's Basic auth is `email:token`; a server takes a Personal Access Token as a Bearer token and no email.
 - **project**: the home project's key. Its active sprint is the Sprint list, and a word search looks there first.
-- **tokenEnv** (`JIRA_API_TOKEN`): the variable the token is read from. **tokenCommand**: a program that prints it, as a list of words — a keyring's own CLI, as `secret-tool lookup service jira` (libsecret), `security find-generic-password -s jira -w` (macOS Keychain) or `pass show jira`. A token typed where the program belongs is refused.
+- **tokenEnv** (`JIRA_API_TOKEN`): the variable the token is read from. **tokenCommand**: a program that prints it, as a list of words — a keyring's own CLI, as `secret-tool lookup service jira` (libsecret), `security find-generic-password -s jira -w` (macOS Keychain) or `pass show jira`. A token typed where the program belongs is refused. **mcp** (`{ "file": "…", "server": "mcp-atlassian" }`, written by Scan MCP): an MCP config file and the Jira server in it; the token is also read from that server's `env` value for `tokenEnv` when it is written there (a value such as `${JIRA_API_TOKEN}` or `{env:JIRA_API_TOKEN}` is a placeholder and is not a token).
 - **refreshSeconds** (180): how long a list or the detail may be shown before it is read again, 30 to 3600. **branch** (`feature/{key}-{slug}`) and **prompt**: templates with `{key}`, `{title}`, `{url}`, `{slug}`, `{branch}` and `{body}`; the branch and the prompt need a `{key}`.
 
-**Where the token comes from**, in order: the variable in Herdr's own environment (`printenv JIRA_API_TOKEN`); the same variable in a login shell (`sh -lc`, as a terminal would have it — a Herdr started from the desktop has none of the profile's variables); then the token command. Only a program's output is read, never its error output, and a program that cannot start is skipped, not failed. The token is kept in memory, shown nowhere, logged nowhere, and written nowhere; when Jira refuses it (HTTP 401) it is forgotten, and **Retry** looks for it again — the other places first, so a stale one cannot mask a newer.
+**Where the token comes from**, in order: the variable in Herdr's own environment (`printenv JIRA_API_TOKEN`); on Windows, the same variable asked of PowerShell (Herdr's environment, then the user's, where `setx` puts it); the same variable in a login shell (`sh -lc`, as a terminal would have it — a Herdr started from the desktop has none of the profile's variables); then the token command; then the env of the MCP server the settings name. Only a program's output is read, never its error output, and a program that cannot start is skipped, not failed. The token is kept in memory, shown nowhere, logged nowhere, and written nowhere; when Jira refuses it (HTTP 401) it is forgotten, and **Retry** looks for it again — the other places first, so a stale one cannot mask a newer.
 
 ## How it behaves
 
@@ -53,7 +53,7 @@ Until the settings say which Jira, the panel is its own form: **Site**, **Email*
 ## Where it lives
 
 - `herdapp/packages/jira/mods/jira/`: `main.js` picks the panel, a popup or the keys-only copy from the props Herdr gave; `panel.js` is the panel (settings, lists, detail, keys); `menu.js` the popups (`props { menu: { issue } }`, `props { agents: { issue } }`, opened by the panel itself with `openOverlay`); `ui.js` the panel grammar it shares with the panels beside it; `place.js` finds the panel's block in the running layout, opens it as the tab bar's buttons do, puts it away (`toggle()`) and asks it for the keyboard.
-- `config.js` reads and writes the settings file, with every refusal in words. `core.js` is everything pure: the JQL of each tab, the search box's reading, the issues and comments as the panel shows them, each Jira's paging, the sprint field on both Jiras, Jira's error bodies, the branch name's slug, the ages, base64, and the text: an Atlassian document and wiki markup to Markdown with nothing a renderer would act on. `client.js` is one site over its REST API, taking `fetch`, a timeout and a way to the token, so node can test it with fakes. `token.js` is the token's three places.
+- `config.js` reads and writes the settings file, with every refusal in words. `core.js` is everything pure: the JQL of each tab, the search box's reading, the issues and comments as the panel shows them, each Jira's paging, the sprint field on both Jiras, Jira's error bodies, the branch name's slug, the ages, base64, and the text: an Atlassian document and wiki markup to Markdown with nothing a renderer would act on. `client.js` is one site over its REST API, taking `fetch`, a timeout and a way to the token, so node can test it with fakes. `mcp.js` finds Jira MCP servers in the MCP configs of the other tools (JSON and Codex's TOML) and says what each fills; `token.js` is the token's places.
 - `fieldkeys.js` installs the search field's arrows under a text field's key context, the copy the other mods with a field carry. `sh.js` is the `sh()` that also works on Windows, the same file as in the other mods that run programs; `docs/check-shared.py` keeps the copies the same.
 - `alias.js` is Hide Names' made-up names, the copy every mod that hides a name carries; `docs/check-shared.py` keeps the copies the same.
 - `keys.json` binds `cmd-shift-j` (`ctrl-shift-j` on Windows) to `jira.toggle` and the field's arrows in `mod:jira > Input`. `mod.json` declares the palette entry `jira.open`, no overlay.
@@ -61,7 +61,7 @@ Until the settings say which Jira, the panel is its own form: **Site**, **Email*
 
 ## Behavior to preserve
 
-- **The token is never typed, shown, logged or written.** It comes from `token.js`'s three places, lives in `panel.js`'s memory, and goes into one header. An error names the site, never a header; a token command's error output is never read.
+- **The token is never typed, shown, logged or written.** It comes from `token.js`'s places (environment, login shell, token command, the env of a named MCP server in its config file), lives in `panel.js`'s memory, and goes into one header. An error names the site, never a header; a token command's error output is never read. Scan MCP fills the settings, never the token.
 - **Read-only, but the watchers.** No status, assignee, comment or field is ever written: `client.js` has two writes, `watch` and `unwatch`.
 - **Nothing from Jira can make the panel draw something of its own.** Every text run goes through `inert()`, every link through `link()` (only `http(s)` becomes a link; anything else is written out), and the description is drawn with `raw_html(false)`. Code keeps its text as it is, fenced.
 - **A hidden panel reads nothing, and neither copy while Herdr is not the active window.** `place()` is asked on every wake.

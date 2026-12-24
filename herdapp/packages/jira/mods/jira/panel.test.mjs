@@ -6,6 +6,7 @@ import * as cfg from "./config.js";
 import * as core from "./core.js";
 import { createJira, JiraError } from "./client.js";
 import * as tokens from "./token.js";
+import * as mcp from "./mcp.js";
 import * as alias from "./alias.js";
 
 const source = (name) => new URL(`./${name}.js`, import.meta.url);
@@ -68,7 +69,7 @@ function jiraServer(overrides = {}) {
 
 // The panel as Herdr would host it: elements that remember what was drawn and what a click does.
 // `shown`: whether the panel's block is on screen; null: place.js's own answer, for the layout tree.
-function mount(t, { configText = null, server = jiraServer(), token = "tok-1", shown = true, active = true, features, ask = undefined, tree = LAYOUT, names = false } = {}) {
+function mount(t, { configText = null, server = jiraServer(), token = "tok-1", shown = true, active = true, features, ask = undefined, tree = LAYOUT, names = false, mcpFiles = {}, platform = "linux" } = {}) {
   const { cx } = events();
   const elements = [], writes = [], overlays = [], clipboard = [], urls = [], toasts = [], scrolls = [], execs = [], focused = [], timers = [], runs = [], opened = [], glyphs = [];
   const store = { "herdgate.features": features, [ASK]: ask, "names.hidden": names || undefined };
@@ -105,16 +106,16 @@ function mount(t, { configText = null, server = jiraServer(), token = "tok-1", s
     let value = "";
     return { placeholder: options?.placeholder, handlers, value: () => value, set_value: (v) => { value = String(v ?? ""); }, focus() { act((own) => handlers.focus?.({}, own)); }, blur() { act((own) => handlers.blur?.({}, own)); }, emit: (name) => act((own) => handlers[name]?.({}, own)), on: (name, fn) => { handlers[name] = fn; } };
   };
-  const files = { [FILE]: configText };
+  const files = { ...mcpFiles, [FILE]: configText };
   const state = { active, shown, writeFails: false, configText: null, drawing: false };
   const ui = functionsFrom(source("ui"), { div: el, svg: el, h_flex: el, v_flex: el, Input: { new: () => el() }, settings: () => ({}), theme: () => T },
     ["CHROME", "ICON", "button", "caption", "dot", "empty", "entry", "field", "finder", "formRow", "heading", "icon", "mono", "problem", "segmented", "working"]);
   const host = {
-    ...ui, cfg, core, createJira, JiraError, tokens, alias, MOD: where.MOD, ASK: where.ASK, fresh: where.fresh,
+    ...ui, cfg, core, createJira, JiraError, tokens, mcp, alias, MOD: where.MOD, ASK: where.ASK, fresh: where.fresh,
     open: (...a) => { opened.push(a); return where.open(...a); },
     div: el, svg: el, image: el, h_flex: el, v_flex: el, InputState: { new: input }, ScrollHandle: { new: () => ({ scroll_to_item: (i) => scrolls.push(i) }) }, TextView: { markdown: (id, text) => el().id(id).child(text) },
     mkdir: async () => {}, fetch: async (url, options) => { const r = await server.respond(url, options); const status = r.status ?? 200; return { status, ok: status < 400, url, text: async () => (r.text !== undefined ? r.text : JSON.stringify(r.json ?? null)) }; },
-    appHome: () => HOME, checking: () => false,
+    appHome: () => HOME, home: () => HOME, checking: () => false,
     exec: async (cmd, args, options) => { execs.push({ cmd, args, options }); return cmd === "printenv" && args[0] === "JIRA_API_TOKEN" && token ? { code: 0, stdout: token + "\n", stderr: "" } : { code: 1, stdout: "", stderr: "" }; },
     sh: async () => ({ code: 1, stdout: "", stderr: "" }),
     nextCommand: () => (commands.length ? Promise.resolve(commands.shift()) : new Promise((resolve) => { release = resolve; })),
@@ -122,7 +123,7 @@ function mount(t, { configText = null, server = jiraServer(), token = "tok-1", s
     send: (command) => { if (release) { const r = release; release = null; r(command); } else commands.push(command); },
     notify: (n) => toasts.push(plain(n)), openOverlay: (o) => overlays.push(plain(o)), readTextFile: async (path) => { const text = state.configText ?? files[path]; if (text === undefined || text === null) throw new Error("ENOENT"); return text; },
     writeTextFile: async (path, text, expected) => { if (state.writeFails) throw new Error("EACCES"); writes.push({ path, text, expected }); files[path] = text; },
-    theme: () => T, app: () => ({ active: state.active }), place: shown === null ? where.place : () => ({ shown: state.shown }), fieldKeys: { bind() {}, watch() {} }, shared: (k) => store[k],
+    theme: () => T, app: () => ({ active: state.active, platform }), place: shown === null ? where.place : () => ({ shown: state.shown }), fieldKeys: { bind() {}, watch() {} }, shared: (k) => store[k],
   };
   const isFocused = () => focused.at(-1) === "panel";
   let notified = 0;
@@ -224,6 +225,56 @@ test("with no settings the panel is its own setup form, which tests what it hold
   const list = h.render();
   assert.deepEqual(["jira-issue-WEB-1", "jira-issue-WEB-2", "jira-issue-WEB-3"].map((id) => Boolean(h.find(id))), [true, true, true]);
   assert.ok(h.texts(h.find("jira-head")).some((s) => s.includes("3 · WEB · example.atlassian.net")));
+});
+
+test("Scan MCP fills the setup form from a Jira MCP server, and Save points the token at its file", async (t) => {
+  const MCP = `${HOME}/.pi/agent/mcp.json`;
+  const mcpFiles = { [MCP]: JSON.stringify({ mcpServers: { "mcp-atlassian": { command: "uvx", args: ["mcp-atlassian"], env: { JIRA_URL: "https://tasks.vetc.com.vn", JIRA_PERSONAL_TOKEN: "mcp-tok-9", CONFLUENCE_URL: "https://docs.vetc.com.vn", CONFLUENCE_PERSONAL_TOKEN: "" } } } }) };
+  const server = jiraServer({
+    "/myself": () => ({ json: { name: "ada", displayName: "Ada Lovelace", emailAddress: "ada@example.co" } }),
+    "/search": () => ({ json: { issues: LIST.mine, total: LIST.mine.length, startAt: 0, maxResults: 50 } }),
+  });
+  const h = mount(t, { token: null, mcpFiles, server });
+  await h.settle();
+  h.render();
+  assert.equal(typeof h.find("jira-scan").clicks.left, "function");
+  h.click("jira-scan");
+  await h.done();
+  assert.deepEqual(plain(h.p.formNote), { error: false, text: "Filled from mcp-atlassian in ~/.pi/agent/mcp.json" });
+  assert.equal(h.p.form.site.value(), "https://tasks.vetc.com.vn");
+  assert.equal(h.p.form.tokenEnv.value(), "JIRA_PERSONAL_TOKEN");
+  assert.equal(h.p.form.email.value(), "");
+  assert.deepEqual(plain(h.p.formMcp), { file: MCP, server: "mcp-atlassian" });
+  // Test uses the token written in the MCP server's env: no environment variable needed.
+  h.click("jira-test");
+  await h.done();
+  assert.deepEqual(plain(h.p.formNote), { error: false, text: "Connected as Ada Lovelace (ada@example.co) · https://tasks.vetc.com.vn" });
+  assert.equal(h.calls.at(-1).auth, "Bearer mcp-tok-9");
+  assert.equal(h.writes.length, 0);
+  // Save writes the settings and the MCP pointer, and reads Jira with that token.
+  h.click("jira-save");
+  await h.done();
+  const saved = JSON.parse(h.writes[0].text);
+  assert.deepEqual(saved.mcp, { file: MCP, server: "mcp-atlassian" });
+  assert.equal(saved.site, "https://tasks.vetc.com.vn");
+  assert.equal(saved.type, "");
+  assert.equal(saved.tokenEnv, "JIRA_PERSONAL_TOKEN");
+  assert.equal(h.p.config.site, "https://tasks.vetc.com.vn");
+  assert.equal(h.calls.at(-1).auth, "Bearer mcp-tok-9");
+  assert.equal(h.p.lists.mine.loaded, true);
+  assert.deepEqual(h.p.lists.mine.items.map((i) => i.key), ["WEB-1", "WEB-2", "WEB-3"]);
+});
+
+test("Scan MCP with no Jira server says so and leaves the form alone", async (t) => {
+  const h = mount(t, { mcpFiles: { [`${HOME}/.claude.json`]: JSON.stringify({ mcpServers: { other: { command: "npx", args: ["firecrawl-mcp"] } } }) } });
+  await h.settle();
+  h.render();
+  h.click("jira-scan");
+  await h.done();
+  assert.equal(h.p.formNote.error, true);
+  assert.match(h.p.formNote.text, /^No Jira MCP server in the 7 MCP configs looked at/);
+  assert.equal(h.p.form.site.value(), "");
+  assert.equal(h.p.formMcp, null);
 });
 
 test("a bad address is refused in place, and a failed save says so", async (t) => {

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { extractValue, plan, printVarScript, read, validEnvName } from "./token.js";
+import { extractValue, plan, printVarScript, read, validEnvName, winVarScript } from "./token.js";
 import { DEFAULTS, parse } from "./config.js";
 
 const config = (o = {}) => parse({ site: "x.atlassian.net", email: "a@b.co", ...o }).config;
@@ -104,4 +104,32 @@ test("each lookup gets the timeout it was given", async () => {
   const r = run({ "printenv JIRA_API_TOKEN": { code: 0, stdout: "x" } });
   await read(config(), { ...r, timeout: 1234 });
   assert.deepEqual(r.calls.map((c) => c.options), [{ timeout: 1234 }]);
+});
+
+test("the MCP server in the settings is a token source after the others, read from its file", async () => {
+  const c = config({ tokenEnv: "JIRA_PERSONAL_TOKEN", mcp: { file: "/h/.pi/agent/mcp.json", server: "mcp-atlassian" } });
+  assert.deepEqual(plan(c).map((s) => s.source), ["$JIRA_PERSONAL_TOKEN", "$JIRA_PERSONAL_TOKEN (login shell)", "mcp-atlassian (mcp.json)"]);
+  const text = JSON.stringify({ mcpServers: { "mcp-atlassian": { command: "uvx", args: ["mcp-atlassian"], env: { JIRA_URL: "https://jira.corp.local", JIRA_PERSONAL_TOKEN: "from-mcp" } } } });
+  const reads = [];
+  const readFile = async (p) => { reads.push(p); return text; };
+  assert.deepEqual(await read(c, { ...run({}), readFile }), { value: "from-mcp", source: "mcp-atlassian (mcp.json)" });
+  assert.deepEqual(reads, ["/h/.pi/agent/mcp.json"]);
+  const both = run({ "printenv JIRA_PERSONAL_TOKEN": { code: 0, stdout: "from-env" } });
+  assert.equal((await read(c, { ...both, readFile })).source, "$JIRA_PERSONAL_TOKEN");
+  assert.equal(await read(c, { ...run({}), readFile: async () => { throw new Error("ENOENT"); } }), null);
+  assert.equal(await read(c, { ...run({}), readFile: async () => JSON.stringify({ mcpServers: { "mcp-atlassian": { command: "uvx", env: { JIRA_PERSONAL_TOKEN: "${JIRA_PERSONAL_TOKEN}" } } } }) }), null);
+  assert.equal(await read(c, run({})), null); // no readFile given: skipped
+  const skipped = await read(c, { ...run({}), readFile, skip: new Set(["from-mcp"]) });
+  assert.deepEqual(skipped, { value: "from-mcp", source: "mcp-atlassian (mcp.json)" });
+});
+
+test("on Windows the variable is also asked of PowerShell, process then user environment", async () => {
+  const c = config({ tokenEnv: "JIRA_PERSONAL_TOKEN" });
+  const steps = plan(c, "windows");
+  assert.deepEqual(steps.map((s) => s.cmd ?? "sh"), ["printenv", "powershell.exe", "sh"]);
+  assert.match(steps[1].args.at(-1), /GetEnvironmentVariable\('JIRA_PERSONAL_TOKEN','User'\)/);
+  const w = run({ "powershell.exe -NoProfile": { code: 0, stdout: "from-win" } });
+  assert.deepEqual(await read(c, { ...w, platform: "windows" }), { value: "from-win", source: "$JIRA_PERSONAL_TOKEN (Windows environment)" });
+  assert.equal(printVarScript("JIRA_PERSONAL_TOKEN").startsWith("printf "), true);
+  assert.throws(() => winVarScript("X; rm -rf /"), /bad variable name/);
 });

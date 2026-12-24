@@ -18,6 +18,7 @@ export const DEFAULTS = {
   project: "",                     // the home project's key; the Sprint list and text search use it
   tokenEnv: "JIRA_API_TOKEN",      // the variable the token is read from
   tokenCommand: [],                // a program that prints the token: a keyring's own CLI
+  mcp: null,                       // { file, server }: an MCP config with a Jira server, read for the token
   allowInsecure: false,            // an http:// site: the token would travel in clear text
   refreshSeconds: 180,
   branch: "feature/{key}-{slug}",  // the branch name Copy branch and Start agent use
@@ -53,7 +54,7 @@ export function parse(raw) {
   }
 
   if (j.type !== undefined) {
-    if (typeof j.type === "string" && KINDS.includes(j.type)) config.type = j.type;
+    if (typeof j.type === "string" && (j.type === "" || KINDS.includes(j.type))) config.type = j.type;
     else problems.push('type: "cloud" or "server", or nothing to read it from the address');
   }
 
@@ -81,6 +82,13 @@ export function parse(raw) {
     } else if (looksLikeToken(words)) {
       problems.push("tokenCommand: that reads as a token pasted in place of the program. Keep the token in a keyring and name the program that reads it");
     } else config.tokenCommand = words.map((w) => w.trim());
+  }
+
+  if (j.mcp !== undefined && j.mcp !== null) {
+    const m = j.mcp;
+    if (m && typeof m === "object" && !Array.isArray(m) && typeof m.file === "string" && m.file.trim() && typeof m.server === "string" && m.server.trim()) {
+      config.mcp = { file: m.file.trim(), server: m.server.trim() };
+    } else problems.push("mcp: { file, server } naming the MCP config file and the server in it");
   }
 
   if (j.allowInsecure !== undefined) {
@@ -129,6 +137,7 @@ export const configSig = (config) => `${config.site}|${kindOf(config)}|${config.
 export function serialize(config) {
   const out = { site: config.site, type: config.type, email: config.email, project: config.project, tokenEnv: config.tokenEnv };
   if (config.tokenCommand?.length) out.tokenCommand = config.tokenCommand;
+  if (config.mcp) out.mcp = { file: config.mcp.file, server: config.mcp.server };
   if (config.allowInsecure) out.allowInsecure = true;
   if (config.refreshSeconds !== DEFAULTS.refreshSeconds) out.refreshSeconds = config.refreshSeconds;
   if (config.branch !== DEFAULTS.branch) out.branch = config.branch;

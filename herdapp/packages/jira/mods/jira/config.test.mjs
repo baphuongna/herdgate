@@ -118,3 +118,28 @@ test("ready says whether the panel can ask; the signature says whose the answers
   assert.notEqual(configSig(a), configSig({ ...a, type: "server" }));
   assert.equal(configSig(a), configSig({ ...a, refreshSeconds: 60, tokenEnv: "OTHER" }));
 });
+
+test("the MCP server pointer is kept, checked and written", () => {
+  const r = parse({ site: "x.atlassian.net", email: "a@b.co", mcp: { file: "/h/.pi/agent/mcp.json", server: "mcp-atlassian" } });
+  assert.deepEqual(r.problems, []);
+  assert.deepEqual(r.config.mcp, { file: "/h/.pi/agent/mcp.json", server: "mcp-atlassian" });
+  const back = JSON.parse(serialize(r.config));
+  assert.deepEqual(back.mcp, { file: "/h/.pi/agent/mcp.json", server: "mcp-atlassian" });
+  assert.deepEqual(parse(back).config.mcp, { file: "/h/.pi/agent/mcp.json", server: "mcp-atlassian" });
+  for (const bad of ["file", [], { file: "/x" }, { server: "x" }, { file: " ", server: "x" }, { file: "/x", server: 1 }]) {
+    const b = parse({ site: "x.atlassian.net", email: "a@b.co", mcp: bad });
+    assert.equal(b.config.mcp, null, JSON.stringify(bad));
+    assert.match(b.problems.join("\n"), /mcp: \{ file, server \}/);
+  }
+  assert.equal(parse({ site: "x.atlassian.net", email: "a@b.co" }).config.mcp, null);
+  assert.equal(JSON.parse(serialize(parse({ site: "x.atlassian.net", email: "a@b.co" }).config)).mcp, undefined);
+});
+
+test("an empty type in the file is no type, as serialize() writes it", () => {
+  const r = parse({ site: "jira.corp.example", type: "" });
+  assert.deepEqual(r.problems, []);
+  assert.equal(r.config.type, "");
+  assert.equal(kindOf(r.config), "server");
+  assert.equal(parse({ site: "jira.corp.example", type: "nope" }).config.type, "");
+  assert.match(parse({ site: "jira.corp.example", type: "nope" }).problems[0], /^type: /);
+});

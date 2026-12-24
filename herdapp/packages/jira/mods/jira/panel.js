@@ -13,11 +13,12 @@
 import { div, svg } from "gpui-kit";
 import { ScrollHandle, TextView, h_flex, v_flex, InputState } from "gpui-base";
 import { mkdir } from "fs/promises";
-import { appHome, checking, exec, nextCommand, notify, openOverlay, readTextFile, shared, theme, window as app, writeTextFile } from "herdr";
+import { appHome, checking, exec, home, nextCommand, notify, openOverlay, readTextFile, shared, theme, window as app, writeTextFile } from "herdr";
 import * as cfg from "./config.js";
 import * as core from "./core.js";
 import { createJira, JiraError } from "./client.js";
 import * as tokens from "./token.js";
+import * as mcp from "./mcp.js";
 import { sh } from "./sh.js";
 import * as fieldKeys from "./fieldkeys.js";
 import * as alias from "./alias.js";
@@ -63,7 +64,9 @@ export default class Panel {
     this.onScreen = null;
     this.editing = false;       // the settings form is showing
     this.formBusy = false;
-    this.formNote = null;       // what Test or Save said: { error, text }
+    this.formNote = null;       // what Test, Scan or Save said: { error, text }
+    this.formMcp = null;        // { file, server }: the MCP config the form's settings came from
+    this.formAllowInsecure = false;
     this.search = InputState.new({ placeholder: "Key, link, jql: … or words, then Enter" });
     this.search.on("change", (_e, cx) => cx.notify());
     this.search.on("submit", (_e, cx) => this.submitSearch(cx));
@@ -174,6 +177,8 @@ export default class Panel {
     this.form.project.set_value(c?.project ?? "");
     this.form.tokenEnv.set_value(c?.tokenEnv ?? cfg.DEFAULTS.tokenEnv);
     this.form.tokenCommand.set_value((c?.tokenCommand ?? []).join(" "));
+    this.formMcp = c?.mcp ?? null;
+    this.formAllowInsecure = c?.allowInsecure === true;
   }
 
   // What the form holds, as cfg reads it: the saved file's other settings (allowInsecure,
@@ -181,7 +186,7 @@ export default class Panel {
   formConfig() {
     const base = this.saved && typeof this.saved === "object" && !Array.isArray(this.saved) ? this.saved : {};
     const words = this.form.tokenCommand.value().trim().split(/\s+/).filter(Boolean);
-    const read = cfg.parse({ ...base, site: this.form.site.value(), email: this.form.email.value(), project: this.form.project.value(), tokenEnv: this.form.tokenEnv.value(), ...(words.length ? { tokenCommand: words } : {}) });
+    const read = cfg.parse({ ...base, site: this.form.site.value(), email: this.form.email.value(), project: this.form.project.value(), tokenEnv: this.form.tokenEnv.value(), ...(this.formMcp ? { mcp: this.formMcp } : {}), ...(this.formAllowInsecure ? { allowInsecure: true } : {}), ...(words.length ? { tokenCommand: words } : {}) });
     return read;
   }
 
@@ -204,6 +209,39 @@ export default class Panel {
     return problems.length ? `Fix the settings first: ${problems[0]}` : "Fill in the site first";
   }
 
+  // Scan looks for a Jira MCP server in the MCP configs on this machine (mcp.js) and puts what it
+  // says in the form: the site, the account, the token's variable, and the server to read a token
+  // written in its env from. Nothing is saved until Save. In a task: the handler's cx is stale
+  // after an await.
+  scan(cx) {
+    if (this.formBusy) return;
+    this.formBusy = true;
+    this.formNote = null;
+    cx.notify();
+    cx.spawn(async (cx) => {
+      try {
+        const files = mcp.configFiles(home(), app()?.platform ?? "");
+        const read = await Promise.all(files.map(async (path) => ({ path, text: await readTextFile(path).catch(() => null) })));
+        const found = mcp.scan(read);
+        if (!found.length) {
+          this.formNote = { error: true, text: `No Jira MCP server in the ${files.length} MCP configs looked at (Pi, Claude, Cursor, VS Code, Windsurf, Codex)` };
+        } else {
+          const hit = found[0];
+          this.form.site.set_value(hit.site);
+          if (hit.email) this.form.email.set_value(hit.email);
+          this.form.tokenEnv.set_value(hit.tokenEnv);
+          this.formMcp = { file: hit.path, server: hit.name };
+          if (hit.allowInsecure) this.formAllowInsecure = true;
+          this.formNote = { error: false, text: `Filled from ${hit.name} in ${mcp.shortPath(hit.path, home())}${found.length > 1 ? ` (${found.length - 1} more found)` : ""}` };
+        }
+      } catch (e) {
+        this.formNote = { error: true, text: `The MCP configs could not be read: ${String(e?.message ?? e)}` };
+      }
+      this.formBusy = false;
+      cx.notify();
+    });
+  }
+
   // Test asks Jira who the token is, with what the form holds and nothing saved. The work runs in
   // a task with the task's own cx: a handler's cx is valid only for the call that gave it, and
   // after an await Herdr reports a stale context (gpui-kit.d.ts, Context).
@@ -220,7 +258,7 @@ export default class Panel {
     cx.notify();
     cx.spawn(async (cx) => {
       try {
-        const found = await tokens.read(config, { exec, sh, skip: this.rejected });
+        const found = await tokens.read(config, { exec, sh, readFile: readTextFile, platform: app()?.platform ?? "", skip: this.rejected });
         const client = createJira({ config, token: async () => found, fetch: (url, options) => fetch(url, options), race: this.race(cx) });
         const me = await client.myself();
         this.formNote = { error: false, text: `Connected as ${me.name}${me.email ? ` (${me.email})` : ""} · ${config.site}` };
@@ -290,7 +328,7 @@ export default class Panel {
   async ensureToken() {
     if (this.tokenValue) return this.tokenValue;
     if (!this.tokenTask) {
-      const task = tokens.read(this.config, { exec, sh, skip: this.rejected });
+      const task = tokens.read(this.config, { exec, sh, readFile: readTextFile, platform: app()?.platform ?? "", skip: this.rejected });
       this.tokenTask = task;
       const clear = () => { if (this.tokenTask === task) this.tokenTask = null; };
       task.then(clear, clear);
@@ -748,7 +786,7 @@ export default class Panel {
     const c = this.config;
     if (a.missing) {
       return problem("No Jira API token", [
-        `Nothing in $${c.tokenEnv} (Herdr's environment, then a login shell)${c.tokenCommand.length ? `, and ${c.tokenCommand[0]} printed nothing` : ""}.`,
+        `Nothing in $${c.tokenEnv} (Herdr's environment, then a login shell)${c.tokenCommand.length ? `, and ${c.tokenCommand[0]} printed nothing` : ""}${c.mcp ? `, and ${tokens.mcpSource(c.mcp)} has none` : ""}.`,
         `Export ${c.tokenEnv} where your login shell reads it, or set a token command in the settings: a keyring's program that prints the token.`,
       ], t, (cx2) => this.retry(cx2));
     }
@@ -903,6 +941,7 @@ export default class Panel {
           .child(formRow("Token variable", field(this.form.tokenEnv), "The environment variable that holds the API token."))
           .child(formRow("Token command", field(this.form.tokenCommand), "A program that prints the token: a keyring's own CLI. Its words, separated by spaces.")))
         .child(h_flex().flex_none().gap(4)
+          .child(button("jira-scan", "Scan MCP", (cx2) => this.scan(cx2), { still: this.formBusy, tip: "Fill the site, account and token variable from a Jira MCP server in this machine's MCP configs (Pi, Claude, Cursor, VS Code, Windsurf, Codex)" }))
           .child(button("jira-test", "Test", (cx2) => this.test(cx2), { still: this.formBusy, tip: "Ask Jira who the token is, with what the form holds; nothing is saved" }))
           .child(button("jira-save", "Save", (cx2) => this.save(cx2), { kind: "primary", still: this.formBusy, tip: "Write the settings and read Jira" }))
           .when(this.editing, (el2) => el2.child(button("jira-cancel", "Cancel", (cx2) => this.cancelEdit(cx2), { still: this.formBusy, tip: "Keep the settings as they were (Esc)" }))))
@@ -913,6 +952,7 @@ export default class Panel {
           .child(caption("Where the token may be, in the order the panel looks:", t))
           .child(code(`$${config.tokenEnv} in Herdr's environment, or exported in a profile its login shell reads`))
           .when(config.tokenCommand.length > 0, (el2) => el2.child(code(config.tokenCommand.join(" "))))
+          .when(Boolean(config.mcp), (el2) => el2.child(code(`${config.mcp.server} env ${config.tokenEnv} in ${mcp.shortPath(config.mcp.file, home())}`)))
           .child(code("secret-tool lookup service jira            # Linux, libsecret"))
           .child(code("security find-generic-password -s jira -w  # macOS Keychain"))
           .child(code("pass show jira                             # pass")))
