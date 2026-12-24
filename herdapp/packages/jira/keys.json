@@ -1,0 +1,9 @@
+{
+  "global": {
+    "cmd-shift-j": "jira.toggle"
+  },
+  "mod:jira > Input": {
+    "up": "jira.up",
+    "down": "jira.down"
+  }
+}

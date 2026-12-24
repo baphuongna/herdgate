@@ -26,6 +26,7 @@
     "cmd-shift-p": "app.palette",
     "cmd-shift-u": "mod.open:agent-usage",
     "cmd-shift-h": "hide-names.toggle",
+    "cmd-shift-j": "jira.toggle",
     "cmd-,": "app.settings",
     "cmd-d": "pane.split:right",
     "cmd-shift-d": "pane.split:down",
@@ -164,5 +165,9 @@
   "mod:herdgate-status > Input": {
     "up": "herdgate-status.up",
     "down": "herdgate-status.down"
+  },
+  "mod:jira > Input": {
+    "up": "jira.up",
+    "down": "jira.down"
   }
 }

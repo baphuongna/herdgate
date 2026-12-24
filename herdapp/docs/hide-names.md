@@ -8,7 +8,7 @@ For a screenshot or a screen share: Cmd+Shift+H (or "Hide Names / Show Names" in
 
 What stays as it is:
 
-- The content: terminals, the editor, the diff, and the right panel (Files, Git, Search).
+- The content: terminals, the editor, the diff, and the right panel (Files, Git, Search, Databases, Jira).
 - This computer, `~`, a tab's number and a program's name.
 - `main`, `master`, `develop`, `dev`, `staging`, `production`, `trunk`, `HEAD` and a branch's prefix (`feat/`, `fix/`, …).
 - What is Herdr's own: its menus and dialogs, and the window's title where the system shows it.
@@ -18,6 +18,8 @@ In [Go To](go-to.md), Hide Names disguises the results and disables message prev
 In [Agent Usage](usage.md#subscriptions), Hide Names disguises account labels and remote machine names in the dashboard, sidebar and settings. The Claude and Pi setup guides hide private folders while keeping filenames visible. Copy buttons still put the full paths and commands on the clipboard.
 
 In [Database Explorer](database-explorer.md#hide-names), the panel and pane mask names, values and SQL. You can browse and copy the original data. SQL and connection changes are disabled.
+
+In [Jira](jira.md), the site in the panel's header and the account in its auth box are made up. The issues, as the Git panel's commits, are content and stay as they are.
 
 A rename dialog still holds the real name, and copying a machine’s login command copies the real one.
 

@@ -5,6 +5,7 @@ import { appHome, layout, readTextFile, run, shared, setShared, watchFolder } fr
 const KEY = "herdgate.features";
 const blocks = [
   ["database_explorer", "database", "database-explorer"],
+  ["jira", "jira", "jira"],
   ["machine_stats", "machine-stats", "machine-stats"],
   ["agent_usage", "usage-side", "agent-usage"],
 ];

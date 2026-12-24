@@ -520,6 +520,14 @@
                               "role": "panel"
                             }
                           }
+                        },
+                        {
+                          "id": "jira",
+                          "type": "block",
+                          "hidden": true,
+                          "content": {
+                            "mod": "jira"
+                          }
                         }
                       ]
                     }
@@ -616,6 +624,19 @@
                 "child": "search",
                 "panel": "panel"
               }
+            }
+          },
+          "size": {
+            "px": 0
+          }
+        },
+        {
+          "id": "jira-keys",
+          "type": "block",
+          "content": {
+            "mod": "jira",
+            "props": {
+              "keys": true
             }
           },
           "size": {

@@ -43,7 +43,7 @@ test("late migration cannot overwrite a change or an active layout switch", asyn
 });
 
 test("the status block shows only installed, enabled features and hides them without editing the layout file", async () => {
-  const h = setup(async path => path.includes("/database-explorer/") ? null : "{}"); // database-explorer is not installed
+  const h = setup(async path => path.includes("/database-explorer/") || path.includes("/jira/") ? null : "{}"); // neither is installed
   assert.equal(h.find(layout, "status").content.props.manageFeatures, true);
   h.values[key] = { agent_usage: false };
   await h.syncBlocks();
@@ -62,7 +62,7 @@ test("late manifest replies do not show disabled blocks", async () => {
   const h = setup(async () => "{}");
   h.values[key] = {};
   const pending = h.syncBlocks();
-  h.values[key] = { agent_usage: false, machine_stats: false, database_explorer: false };
+  h.values[key] = { agent_usage: false, machine_stats: false, database_explorer: false, jira: false };
   await pending;
   assert.deepEqual(h.calls, []);
 });
@@ -79,7 +79,7 @@ test("watch only for missing enabled packages, and release the watch on disable"
     pending.cancel = () => { cancels++; resolve([]); };
     return pending;
   };
-  h.values[key] = { machine_stats: false, database_explorer: true };
+  h.values[key] = { machine_stats: false, database_explorer: true, jira: false };
   h.followBlocks(owner, cx);
   h.followBlocks(owner, cx);
   await new Promise(resolve => setImmediate(resolve));

@@ -1,6 +1,6 @@
 # Herdgate Mods — notes for agents
 
-This tree holds Herdgate Mods: a layout and 18 mod packages for the Herdr app. The mod sources live
+This tree holds Herdgate Mods: a layout and 19 mod packages for the Herdr app. The mod sources live
 under `packages/<feature>/mods/<name>/` and the layout in `layouts/herdgate-mods.json`. Herdgate's
 CLI copies them into the Herdr home (`~/.config/herdr-app`, or `HERDR_APP_HOME`) with
 `herdgate mods`.
@@ -38,6 +38,7 @@ was and was not tried by hand.
 | `pane-menu` | A clone of Herdr's terminal right-click menu with Equalize panes | `docs/agents/pane-menu.md` |
 | `back-and-forward` | History of spaces, tabs, focused panes and side panels, kept between restarts, adapted from PostHog's mod | `docs/agents/back-forward.md` |
 | `herdgate-settings` | The preferences dialog for features, External Apps, Quick Actions, Agent Usage and tab labels | `docs/agents/herdgate-settings.md` |
+| `jira` | Jira issues in a side panel beside Files, Git, Search and Workers: the sprint, your issues, what you watch, a search, an issue's detail, Start an Agent on an issue. Jira Cloud and Server / Data Center; read-only but the watch list. Not a clone | `docs/agents/jira.md` |
 | `quick-actions` | A picker for saved project commands from the Quick Actions gallery mod | `docs/agents/quick-actions.md` |
 | `agent-usage` | The dialog, settings and sidebar widget for AI agent limits and usage. Not a clone | `docs/agents/usage.md` |
 | `herdgate-status` | The workers `herdgate agents` started on this machine, in a Workers panel beside Files, Git and Search and a status-row block. Not a clone | `docs/agents/herdgate-status.md` |
@@ -49,10 +50,10 @@ was and was not tried by hand.
   where any of them draws a name.
 - **Files kept the same in several mods**, since a mod imports only from its own folder: `alias.js`
   (in `hide-names`, `tabs-names`, `pane-names`, `side-names`, `toast-names`, `spaces-sidebar`,
-  `mark-agents-unread`, `agent-usage`, `herdgate-settings`, `back-and-forward`, `go-to` and
-  `machine-stats`), `attention.js` (in `go-to` and `mark-agents-unread`), `fieldkeys.js` (in
-  `file-editor`, `project-search`, `go-to`, `go-to-file`, `database-explorer` and
-  `herdgate-status`), `remote.js` (in `file-editor` and `project-search`), `external-apps.js` (in
+  `mark-agents-unread`, `agent-usage`, `herdgate-settings`, `back-and-forward`, `go-to`,
+  `machine-stats` and `jira`), `attention.js` (in `go-to` and `mark-agents-unread`), `fieldkeys.js`
+  (in `file-editor`, `project-search`, `go-to`, `go-to-file`, `database-explorer`,
+  `herdgate-status` and `jira`), `remote.js` (in `file-editor` and `project-search`), `external-apps.js` (in
   `file-explorer`, `project-search` and `spaces-sidebar`), `app-config.js` (in those three mods and
   `herdgate-settings`), `agent-row.js`, `agent-name.js`, `glint.js`, `agent-menu.js`, `agent-pins.js`, `multi-select.js`,
   `unread.js`, `read.svg`, `unread.svg`, `agent-colors.js`, `agent-color-menu.js`, `color.svg`,
@@ -65,7 +66,7 @@ was and was not tried by hand.
   and its `stat-*.svg` icons (the machine stats row, in `machine-stats` and `spaces-sidebar`) and
   `sh.js` (`exec("sh", ...)` that works on Windows, with Git for Windows' `sh.exe`: in `agent-usage`,
   `file-editor`, `file-explorer`, `git-diff`, `git-panel`, `go-to-file`, `machine-stats`,
-  `pane-menu`, `project-search` and `spaces-sidebar`). Change every copy together.
+  `pane-menu`, `project-search`, `spaces-sidebar` and `jira`). Change every copy together.
   `python3 docs/check-shared.py` verifies these and the Agent Usage settings files.
 - **Agent Usage settings** ship in both `agent-usage` and `herdgate-settings`. Edit the panel modules
   listed in `USAGE_PANEL` in `docs/check-shared.py` under `agent-usage`. Run
@@ -102,11 +103,12 @@ was and was not tried by hand.
   - The panel: the `files` block shows `file-explorer` and the `changes` block shows `git-panel` (the
     block keeps its id, so the tab bar's Git button opens it). The panel's stack has a third child,
     `search`, which shows `project-search`. The optional fourth child, `database`, shows
-    `database-explorer`. None of the four gets main's `bare` prop: a mod's `localStorage` is keyed by
-    its props, so each draws bare when it finds its block inside the `sheet` node of `layout()`.
+    `database-explorer`; the optional fifth, `jira`, shows `jira`. None of the five gets main's
+    `bare` prop: a mod's `localStorage` is keyed by its props, so each draws bare when it finds its
+    block inside the `sheet` node of `layout()`.
   - The bottom: main's empty 8 px `work-bottom` is replaced by the 28 px `status-row` (below). The
-    `work` column ends with `search-keys`, a block 0 px tall with a second copy of `project-search`
-    that only takes a key.
+    `work` column ends with two blocks 0 px tall, each with a second copy of a panel mod that only
+    takes a key: `search-keys` (`project-search`) and `jira-keys` (`jira`).
   - The root: `link_handlers: ["editor-links"]` (Herdr added it when it first saw that mod),
     `"toast": "toast-names"` for notifications (see `docs/agents/hide-names.md`), and
     `"terminal_menu": "pane-menu"` for terminal right-clicks.
@@ -187,8 +189,8 @@ defaults and the status row's handling of missing packages.
   `keys.json` section called `mod:<x> > Input` did that, because Herdr pasted the name into a
   key-context expression. Since 0.1.17 (`src/keys.rs`, `tab()`) a section's name is one literal mod
   name: such a section is still valid and listed by `keys()`, binds nothing, and writes no
-  `keys.error`. So `go-to`, `go-to-file`, `project-search`, `file-editor`, `database-explorer` and
-  `herdgate-status` install that section's keys themselves with `cx.bind_keys`, under the context
+  `keys.error`. So `go-to`, `go-to-file`, `project-search`, `file-editor`, `database-explorer`,
+  `herdgate-status` and `jira` install that section's keys themselves with `cx.bind_keys`, under the context
   `mod == <x> > Input` and with the same actions (`fieldkeys.js`). Herdr runs every script action at
   the window root (`run_action`), as it runs one from `keys.json`, so the command reaches
   `nextCommand()` unchanged.

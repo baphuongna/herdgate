@@ -1,0 +1,13 @@
+{
+  "place": "none",
+  "title": "Jira",
+  "palette": [
+    {
+      "title": "Jira",
+      "command": "jira.open",
+      "group": "Issues",
+      "words": "issues tickets sprint backlog atlassian tracker"
+    }
+  ],
+  "version": "0.23.4"
+}

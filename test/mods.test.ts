@@ -253,7 +253,7 @@ test("install copies the shipped files, merges keys and checks the result; a pac
   assert.match(withLayout.out, /Installing into .* — 1 package/);
   assert.match(withLayout.out, /layout herdgate-mods: installed; set as current in shared\.json/);
   assert.match(withLayout.out, /show Herdr's own where a package is not installed: hide-names → sheet-side\/sheet-tabs\/sheet-pane, spaces-sidebar → sheet-side, mark-agents-unread → sheet-side, file-explorer → files/);
-  assert.match(withLayout.out, /hidden, not installed: agent-usage, project-search, herdgate-status, hide-names, back-and-forward, quick-actions/);
+  assert.match(withLayout.out, /hidden, not installed: agent-usage, project-search, herdgate-status, hide-names, back-and-forward, quick-actions, jira/);
   assert.match(withLayout.out, /leave the layout's toast, pane menu and link handling to Herdr's own, not installed: hide-names, pane-menu, file-editor/);
   assert.deepEqual(readdirSync(path.join(h.dir, "mods")).sort(), ["git-panel", "go-to"], "the home holds the two packages that were named");
   const L = layoutOf(h);
@@ -289,7 +289,7 @@ test("install with no name installs every package and shows the layout live; upd
   const h = liveHome(t);
   const r = await cli(h, "install");
   assert.equal(r.code, 0, r.out + r.err);
-  assert.match(r.out, /Installing into .* — 18 packages/);
+  assert.match(r.out, /Installing into .* — 19 packages/);
   assert.match(r.out, /layout herdgate-mods: installed; shown in Herdr now/);
   assert.doesNotMatch(r.out, /restart/i);
   assert.match(logOf(h), /do layout\.switch \{"name":"herdgate-mods"\}/, "the running app switches to the layout at once");
@@ -908,7 +908,7 @@ test("the live list draws every package, the mods under the cursor, the notes an
   const text = renderSession(s, ctx, "0.18.0", { width: 130 });
   for (const p of ctx.packages) assert.ok(text.includes(p), p);
   assert.match(text, /needs: Node\.js 18\+/, "the needs of the row under the cursor");
-  assert.match(text, /14 mods need Herdr 0\.1\.21\+/);
+  assert.match(text, /15 mods need Herdr 0\.1\.21\+/);
   assert.match(text, /space mark +i install +u update +r remove +a mark all +c clear +↵ apply +q quit/);
   assert.doesNotMatch(text, /l layout|s switch|k keys/, "no layout, switch or keys toggles");
   assert.equal(text.includes("\x1b["), false, "no color unless asked");
@@ -1095,10 +1095,10 @@ test("a block a later release added comes where the bundle has it, and the one i
   assert.equal((await cli(h, "install", "--no-check")).code, 0);
   // What a home from the earlier release has: Herdgate Status's card under the sidebar's top, and
   // no block for its panel. The bundle has the panel block (`herdgate-workers`, last in the panel
-  // stack) and no card; the manifest names the card as retired.
+  // stack but Jira's, which ships after it) and no card; the manifest names the card as retired.
   assert.equal(layoutNodes(BUNDLED).has("herdgate-side"), false);
   assert.equal(ctx0.retired["herdgate-side"], "herdgate-status");
-  assert.equal((node(BUNDLED, "panel-body").children as Tree[]).at(-1)?.id, "herdgate-workers");
+  assert.equal((node(BUNDLED, "panel-body").children as Tree[]).at(-2)?.id, "herdgate-workers");
   const L = layoutOf(h);
   const body = node(L, "panel-body");
   body.children = (body.children as Tree[]).filter((c) => c.id !== "herdgate-workers");
@@ -1125,7 +1125,7 @@ test("a block a later release added comes where the bundle has it, and the one i
   const after = layoutOf(h);
   assert.equal(layoutNodes(after).has("herdgate-side"), false);
   assert.deepEqual(node(after, "herdgate-workers"), node(BUNDLED, "herdgate-workers"));
-  assert.equal((node(after, "panel-body").children as Tree[]).at(-1)?.id, "herdgate-workers");
+  assert.equal((node(after, "panel-body").children as Tree[]).at(-2)?.id, "herdgate-workers");
   assert.equal(node(after, "sidebar").mine, true);
   assertLoadable(h);
   assert.doesNotMatch((await cli(h, "update", "herdgate-status", "--no-check")).out, /herdgate-workers|herdgate-side/, "in line already: nothing to say");

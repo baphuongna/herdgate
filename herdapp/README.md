@@ -1,6 +1,6 @@
 # Herdgate Mods
 
-The Herdr app mods bundled with herdgate under `herdapp/`: a layout and 18 mod packages (23 mods)
+The Herdr app mods bundled with herdgate under `herdapp/`: a layout and 19 mod packages (24 mods)
 for the Herdr app. Herdgate owns this fork (Apache-2.0; see [LICENSE](LICENSE) and [NOTICE](NOTICE)
 for the upstream and Herdr attribution).
 
@@ -81,6 +81,7 @@ panes beside the terminals.
 | [Hide Names](docs/hide-names.md) | Made-up names around the content, for a screenshot or a screen share | `hide-names`, `tabs-names`, `pane-names`, `side-names`, `toast-names` |
 | [Equalize panes](docs/pane-menu.md) | Evenly share a tab’s space among its panes from the terminal right-click menu | `pane-menu` |
 | [Herdgate Status](docs/herdgate-status.md) | The workers `herdgate agents` started: a Workers panel beside Files, Git and Search, and a count in the status bar | `herdgate-status` |
+| [Jira](docs/jira.md) | Your Jira issues in a panel beside Files, Git, Search and Workers: the sprint, what is assigned to you, what you watch, a search, an issue's detail, and an agent started on an issue (Jira Cloud and Server / Data Center) | `jira` |
 
 Every feature page lives in `docs/`. Notes for people changing the mods live in `docs/agents/`,
 indexed by [AGENTS.md](AGENTS.md).
@@ -110,6 +111,7 @@ bindings without overriding the ones you set (the first merge keeps `keys.json.b
 | Git Panel | `ctrl-cmd-g` from `global` to toggle Git with the Herdgate tab bar |
 | Database Explorer | `ctrl-cmd-d` from `global` to toggle Databases with the Herdgate tab bar, and the section `mod:database-explorer > Input` |
 | Project Search | the sections `mod:project-search` and `mod:project-search > Input`, and `cmd-shift-f`, `f4`, `shift-f4` from `global` |
+| Jira | `cmd-shift-j` from `global` (`ctrl-shift-j` on Windows) to toggle the panel with the keyboard in it, and the section `mod:jira > Input` |
 | Go To | the section `mod:go-to > Input` and `cmd-p` from `global`, replacing `mod.open:picker` |
 | Go to File | the section `mod:go-to-file > Input`, and `cmd-o` from `global` |
 | Back and Forward | `cmd-shift-left` and `cmd-shift-right` from `global` |

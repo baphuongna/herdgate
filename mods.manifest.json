@@ -217,6 +217,18 @@
       ]
     },
     {
+      "name": "jira",
+      "summary": "Jira issues in a panel beside Files, Git, Search and Workers: the sprint, your issues, what you watch, a search, an issue's detail, and an agent started on it (Jira Cloud and Server / Data Center)",
+      "needs": [
+        "A Jira Cloud site with an API token (read from an environment variable, a login shell or a keyring's program; never typed into Herdr), or a Jira Server / Data Center 8.0+ with a Personal Access Token"
+      ],
+      "herdr": "0.1.21",
+      "docs": "docs/jira.md",
+      "mods": [
+        "jira"
+      ]
+    },
+    {
       "name": "agent-usage",
       "summary": "Subscription limits, token use and costs of Claude Code, Codex, Copilot, Pi, OpenCode and Antigravity",
       "needs": [

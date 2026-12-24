@@ -14,15 +14,15 @@ USAGE_PANEL = (
 
 COPIES = {
     **{file: {"agent-usage", "herdgate-settings"} for file in USAGE_PANEL},
-    "alias.js": {"herdgate-settings", "hide-names", "tabs-names", "pane-names", "toast-names", "spaces-sidebar", "mark-agents-unread", "agent-usage", "back-and-forward", "side-names", "machine-stats", "go-to"},
-    "fieldkeys.js": {"file-editor", "project-search", "go-to-file", "go-to", "database-explorer", "herdgate-status"},
+    "alias.js": {"herdgate-settings", "hide-names", "tabs-names", "pane-names", "toast-names", "spaces-sidebar", "mark-agents-unread", "agent-usage", "back-and-forward", "side-names", "machine-stats", "go-to", "jira"},
+    "fieldkeys.js": {"file-editor", "project-search", "go-to-file", "go-to", "database-explorer", "herdgate-status", "jira"},
     "attention.js": {"mark-agents-unread", "go-to"},
     "remote.js": {"file-editor", "project-search"},
     "external-apps.js": {"file-explorer", "project-search", "spaces-sidebar"},
     "app-config.js": {"file-explorer", "project-search", "spaces-sidebar", "herdgate-settings"},
     "git-guard.js": {"git-panel", "git-diff"},
     # herdgate-status ships the same file as `gate.js`: a mod imports only from its own folder.
-    "sh.js": {"agent-usage", "file-editor", "file-explorer", "git-diff", "git-panel", "go-to-file", "mark-agents-unread", "project-search", "spaces-sidebar", "machine-stats", "pane-menu"},
+    "sh.js": {"agent-usage", "file-editor", "file-explorer", "git-diff", "git-panel", "go-to-file", "mark-agents-unread", "project-search", "spaces-sidebar", "machine-stats", "pane-menu", "jira"},
     "gate.js": {"herdgate-status"},
     "stats-row.js": {"machine-stats", "spaces-sidebar"},
     # The icons stats-row.js draws: svg() reads a mod's pictures from its own folder.

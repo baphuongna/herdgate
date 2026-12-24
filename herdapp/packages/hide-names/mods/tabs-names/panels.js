@@ -1,6 +1,6 @@
 // In toolbar order. Width includes the icon, padding and label at 12.5 px.
 // Files and Changes follow Herdr's preferences. Other panels opt in by layout id and mod;
-// Herdgate Status's panel is `herdgate-workers`, at the end.
+// Herdgate Status's panel is `herdgate-workers`; Jira's is `jira`, at the end.
 const definitions = [
   { id: "files", label: "Files", icon: "mods/files/file.svg", width: 64, workspace: true },
   { id: "search", mod: "project-search", label: "Search", icon: "mods/workspace-chrome/search.svg", width: 78, open: "project-search.open" },
@@ -8,6 +8,7 @@ const definitions = [
     variant: { mod: "git-panel", label: "Git", width: 54 } },
   { id: "database", mod: "database-explorer", label: "Databases", icon: "mods/database-explorer/database.svg", width: 102 },
   { id: "herdgate-workers", mod: "herdgate-status", label: "Workers", icon: "mods/herdgate-status/herdgate.svg", width: 86 },
+  { id: "jira", mod: "jira", label: "Jira", icon: "mods/jira/jira.svg", width: 66 },
 ];
 
 export function panelTools(body, workspace) {
