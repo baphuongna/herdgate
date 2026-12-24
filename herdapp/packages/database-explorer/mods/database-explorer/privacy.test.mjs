@@ -13,6 +13,8 @@ test("labels match across views and omit the original word and connection detail
   const d = privateConnection(Conn);
   assert.deepEqual(d, privateConnection({ ...Conn }));
   assert.doesNotMatch(JSON.stringify(d), /private|5432/);
+  const hosted = privateConnection({ ...Conn, Host: "db.private.internal" });
+  assert.doesNotMatch(JSON.stringify(hosted), /private|5432|internal/);
   assert.doesNotMatch(alias("table", "books"), /books/);
   assert.equal(privateCell("structure", "name", "title"), alias("column", "title"));
   assert.equal(privateCell("relations", "referenced_table_name", "books"), alias("table", "books"));
@@ -535,7 +537,7 @@ test("opening a space restores only its saved connections and starts no discover
     panes: () => [],
   });
   const panel = Object.assign(new Explorer(), {
-    fields: [null, null, null, { set_value() {} }],
+    fields: [null, null, null, null, { set_value() {} }],
     search: { set_value() {} },
   });
   panel.load({ id: "s" }, { spawn: (job) => jobs.push(job) });
@@ -578,7 +580,7 @@ function panelFixture(request) {
     deleting: new Set(),
     cleared: new Set(),
     settled: new Set(),
-    fields: ["db", "user", "5433", "replacement"].map((value) => ({ value: () => value, set_value() {} })),
+    fields: ["127.0.0.1", "db", "user", "5433", "replacement"].map((value) => ({ value: () => value, set_value() {} })),
     form: { ...saved },
     search: { value: () => "" },
     connect() {},
@@ -1223,7 +1225,7 @@ test("same-endpoint rotation follows a legacy SQL tab across restarts and invali
 
   async function rotate(old, password) {
     panel.form = { ...old };
-    panel.fields = [old.Database, old.User, String(old.Port), password].map((v) => ({ value: () => v, set_value() {} }));
+    panel.fields = [old.Host ?? "127.0.0.1", old.Database, old.User, String(old.Port), password].map((v) => ({ value: () => v, set_value() {} }));
     panel.submit(panel.form, old, f.cx);
     await f.settle();
     panel.persist(f.cx);
@@ -1270,8 +1272,8 @@ test("changed targets block tab requests until explicit selection; returning to 
   const original = model.savedProfile({ ...Conn, Source: "Host", Secret: "unchanged" }, null, () => "original");
   const SQL = "DELETE FROM books WHERE id=1";
   const calls = [];
-  for (const field of ["Database", "User", "Port", "Engine"]) {
-    const latest = model.savedProfile({ ...original, [field]: { Database: "different", User: "other", Port: 4444, Engine: "mysql" }[field] },
+  for (const field of ["Host", "Database", "User", "Port", "Engine"]) {
+    const latest = model.savedProfile({ ...original, [field]: { Host: "db.other", Database: "different", User: "other", Port: 4444, Engine: "mysql" }[field] },
       original, () => "changed-" + field);
     const returned = model.savedProfile({ ...original }, latest, () => "new-id");
     assert.equal(model.resolveConnection(original, model.profileSnapshot([returned])), null);

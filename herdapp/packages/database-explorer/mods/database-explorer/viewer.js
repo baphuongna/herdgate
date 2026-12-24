@@ -655,7 +655,7 @@ export class Viewer {
       .child(div().flex_shrink(1).min_w(0).truncate().text_color(t.foreground).child(d.name));
     if (schema) el.child(next()).child(div().flex_shrink(1).min_w(0).truncate().child(schema));
     if (hidden) return el;
-    const rest = [d.where && "127.0.0.1" + d.where, c.User && "user " + c.User].filter(Boolean).join(" · ");
+    const rest = [d.where, c.User && "user " + c.User].filter(Boolean).join(" · ");
     return el.child(div().flex_1().min_w(20).truncate().text_right().text_color(t.dim).child(rest));
   }
 

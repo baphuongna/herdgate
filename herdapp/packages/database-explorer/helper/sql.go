@@ -238,6 +238,7 @@ func tokens(q Request, ids []string) []string {
 
 func execute(ctx context.Context, q Request) (result Result, err error) {
 	var r Result
+	q.Conn.Host = hostOf(q.Conn)
 	if q.Password != nil {
 		if q.Action != "test" {
 			return r, errors.New("draft passwords are only accepted by Test connection")

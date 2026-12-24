@@ -19,7 +19,7 @@ import {
 import { cancel, request } from "./client.js";
 import * as fieldKeys from "./fieldkeys.js";
 import {
-  ENGINE, PORTS, connection, describe, panelPath, pathShown, profileSnapshot, profileStore,
+  ENGINE, PORTS, connection, describe, hostOf, panelPath, pathShown, profileSnapshot, profileStore,
   savedProfile, secretOf, shownTable, unclaimed,
 } from "./model.js";
 import { Confirm, Launch, Menu, menuHeight } from "./overlays.js";
@@ -31,7 +31,7 @@ const MOD = "database-explorer";
 // A row of the list, as the Git panel's.
 const ROW = 26;
 // The server form: its fields, each under its name, and the engines as they are called.
-const FIELDS = ["Database", "User", "Port", "Password"];
+const FIELDS = ["Host", "Database", "User", "Port", "Password"];
 // These are keyring entry IDs only. Older versions used "Secret" for the ID
 // and timestamped new saves. Their age cannot establish completion.
 const NOTES = "keyring:new";
@@ -67,8 +67,8 @@ export default class Explorer extends View {
     this.settled = new Set();
     this.search = InputState.new({ placeholder: "Filter tables" });
     this.search.on("change", (_, cx) => this.refilter(cx));
-    this.fields = FIELDS.map((name) => InputState.new({ placeholder: name === "Password" ? "Optional" : "" }));
-    this.fields[3].set_masked(true);
+    this.fields = FIELDS.map((name) => InputState.new({ placeholder: name === "Password" ? "Optional" : name === "Host" ? "127.0.0.1" : "" }));
+    this.fields[4].set_masked(true);
     // Enter in a field of the server form is its Connect or Save button.
     for (const f of this.fields) {
       f.on("change", (_, cx) => {
@@ -118,7 +118,7 @@ export default class Explorer extends View {
     this.space = space.id;
     this.key = "connections:" + space.id;
     this.saved = JSON.parse(localStorage.getItem(this.key) || "[]");
-    this.fields[3].set_value("");
+    this.fields[4].set_value("");
     this.shut();
     this.error = this.form = this.editing = null;
     this.search.set_value("");
@@ -160,13 +160,13 @@ export default class Explorer extends View {
     return c;
   }
 
-  edit(c = { Engine: "mysql", Source: "Host", Port: 3306 }, saved = null) {
+  edit(c = { Engine: "mysql", Source: "Host", Host: "127.0.0.1", Port: 3306 }, saved = null) {
     if (shared("names.hidden")) return;
     this.form = { ...c };
     this.editing = saved;
     this.tested = false;
     this.error = null;
-    this.fields.forEach((f, i) => f.set_value(String([c.Database, c.User, c.Port, ""][i] ?? "")));
+    this.fields.forEach((f, i) => f.set_value(String([hostOf(c), c.Database, c.User, c.Port, ""][i] ?? "")));
   }
 
   // Record retired entries before replacing the stored list, in render's own scope.
@@ -247,12 +247,12 @@ export default class Explorer extends View {
           (!old || this.saved.includes(old)) && !shared("names.hidden") &&
           shared("herdgate.features")?.database_explorer !== false &&
           this.fields.every((f, i) => f.value() === values[i]);
-        const fresh = values[3] ? conn.Secret : "";
+        const fresh = values[4] ? conn.Secret : "";
         const Filter = this.search.value().trim();
         let validated;
         try {
-          validated = await request({ Action: "test", Conn: values[3] ? { ...conn, Secret: "" } : conn, Filter,
-            ...(values[3] ? { Password: values[3] } : {}) });
+          validated = await request({ Action: "test", Conn: values[4] ? { ...conn, Secret: "" } : conn, Filter,
+            ...(values[4] ? { Password: values[4] } : {}) });
         } catch (error) {
           if (current()) throw error;
           return;
@@ -272,7 +272,7 @@ export default class Explorer extends View {
           if (!current()) return void this.cleared.add(fresh);
           const task = {};
           try {
-            await request({ Action: "save", Conn: conn, SQL: values[3] }, task);
+            await request({ Action: "save", Conn: conn, SQL: values[4] }, task);
           } finally {
             // A normal reply or a failure before dispatch rules out a late write.
             if (!task.inFlight) this.settled.add(fresh);
@@ -284,7 +284,7 @@ export default class Explorer extends View {
           if (fresh) await request({ Action: "forget", Conn: conn }).then(() => this.cleared.add(fresh), () => {});
           return;
         }
-        this.fields[3].set_value("");
+        this.fields[4].set_value("");
         const saved = this.save(conn, old);
         if (fresh) this.cleared.add(fresh);
         this.connect(saved, cx, 0, { Filter, result: validated });
@@ -448,14 +448,23 @@ export default class Explorer extends View {
           segmented("engine", ENGINES, c.Engine, (e) => {
             c.Engine = e;
             this.tested = false;
-            this.fields[2].set_value(PORTS[e] ?? "3306");
+            this.fields[3].set_value(PORTS[e] ?? "3306");
           }, this.submitting),
         ),
       )
-      .child(div().text_size(11.5).text_color(t.dim).child("On this computer, 127.0.0.1" + (c.Engine === "oracle" ? " · the database is the service name, ORCL or XEPDB1" : "")))
-      .child(named(0))
-      .child(h_flex().gap(6).child(named(1).flex_1()).child(named(2).flex_none().w(84)))
-      .child(named(3))
+      .child(
+        div()
+          .text_size(11.5)
+          .text_color(t.dim)
+          .child(
+            "Host is an IP address or server name; 127.0.0.1 is this computer." +
+              (c.Engine === "oracle" ? " The database is the service name, ORCL or XEPDB1." : ""),
+          ),
+      )
+      .child(h_flex().gap(6).child(named(0).flex_1()).child(named(3).flex_none().w(84)))
+      .child(named(1))
+      .child(named(2))
+      .child(named(4))
       .child(
         div()
           .text_size(11.5)
@@ -481,7 +490,7 @@ export default class Explorer extends View {
               "Cancel",
               () => {
                 this.form = this.editing = null;
-                this.fields[3].set_value("");
+                this.fields[4].set_value("");
               },
               { off: this.submitting },
             ),

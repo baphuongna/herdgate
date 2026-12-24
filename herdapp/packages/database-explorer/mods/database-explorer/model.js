@@ -13,14 +13,32 @@ export function unclaimed(notes, savedOf) {
 
 // The connection the form describes, from `base` and its fields. A typed password goes to a
 // new entry so a discarded edit cannot overwrite the saved password. An empty field keeps what is there.
-export function connection(base, [Database, User, port, password], mint) {
+export function connection(base, [Host, Database, User, port, password], mint) {
   const Port = Number(port);
-  if (!Database || !User || !Number.isInteger(Port) || Port < 1 || Port > 65535)
-    throw Error("Enter database, user and port");
-  return { Engine: base.Engine, Source: "Host", Database, User, Port, Secret: password ? mint() : secretOf(base) };
+  const host = cleanHost(Host);
+  if (!host || !Database || !User || !Number.isInteger(Port) || Port < 1 || Port > 65535)
+    throw Error("Enter host, database, user and port");
+  return { Engine: base.Engine, Source: "Host", Host: host, Database, User, Port, Secret: password ? mint() : secretOf(base) };
 }
 
-const sameEndpoint = (a, b) => a.Engine === b.Engine && a.Database === b.Database &&
+const cleanHost = (value) => {
+  let h = typeof value === "string" ? value.trim() : "";
+  if (h.startsWith("[") && h.endsWith("]")) h = h.slice(1, -1);
+  return h;
+};
+
+// The address saved before Host was a connection field is this computer.
+export function hostOf(c) {
+  return cleanHost(c?.Host) || "127.0.0.1";
+}
+
+// A server's address as it reads and connects, with an IPv6 literal in brackets.
+export function addressOf(c) {
+  const host = hostOf(c);
+  return (host.includes(":") ? "[" + host + "]" : host) + ":" + c.Port;
+}
+
+const sameEndpoint = (a, b) => a.Engine === b.Engine && hostOf(a) === hostOf(b) && a.Database === b.Database &&
   (a.User ?? "") === (b.User ?? "") && (a.Port ?? 0) === (b.Port ?? 0);
 const loginRef = ({ Source = "", Secret = "" }) => JSON.stringify([Source, Secret]);
 const managedServer = (c) => c.Engine !== "sqlite" && c.Secret !== "ddev";
@@ -37,7 +55,7 @@ export function savedProfile(conn, old, mint) {
   const kept = old && managedServer(old) && sameEndpoint(old, conn);
   const Profile = (kept && old.Profile) || mint();
   const Legacy = kept && (old.Profile ? old.Legacy : loginRef(old));
-  return { Engine, Database, Source, User, Port, Secret, Profile, ...(Legacy && { Legacy }) };
+  return { Engine, Database, Source, User, Port, Host: hostOf(conn), Secret, Profile, ...(Legacy && { Legacy }) };
 }
 
 export function profileSnapshot(saved) {
@@ -48,7 +66,7 @@ export function profileSnapshot(saved) {
 }
 
 export function connectionKey(c) {
-  return JSON.stringify([c.Engine, c.Database, c.User ?? "", c.Port ?? 0, loginRef(c), c.Profile ?? ""]);
+  return JSON.stringify([c.Engine, hostOf(c), c.Database, c.User ?? "", c.Port ?? 0, loginRef(c), c.Profile ?? ""]);
 }
 
 export function resolveConnection(conn, profiles) {
@@ -66,7 +84,7 @@ export function resolveConnection(conn, profiles) {
 
 // The engines as they are called. The values stay sqlite, mysql, mariadb, postgres and oracle.
 export const ENGINE = { sqlite: "SQLite", mysql: "MySQL", mariadb: "MariaDB", postgres: "PostgreSQL", oracle: "Oracle" };
-// The port each server engine answers on by default, on this computer.
+// The port each server engine answers on by default.
 export const PORTS = { mysql: "3306", mariadb: "3306", postgres: "5432", oracle: "1521" };
 
 // The display label and the complete target for tooltips and write review.
@@ -76,12 +94,12 @@ export function describe(c) {
     const cut = Math.max(c.Database.lastIndexOf("/"), c.Database.lastIndexOf("\\"));
     return { name: c.Database.slice(cut + 1), engine, where: "", full: engine + " · " + c.Database };
   }
-  const where = ":" + c.Port;
+  const where = addressOf(c);
   return {
     name: c.Database || engine,
     engine,
     where,
-    full: [engine, c.Database, "127.0.0.1" + where, c.User && "user " + c.User]
+    full: [engine, c.Database, where, c.User && "user " + c.User]
       .filter(Boolean)
       .join(" · "),
   };
@@ -355,7 +373,7 @@ export const SESSION = {
 };
 const ENGINES = ["sqlite", "mysql", "mariadb", "postgres", "oracle"];
 const MODES = ["data", "structure", "indexes", "relations"];
-const TEXTS = { Engine: 16, Database: 1024, Source: 256, User: 256, Secret: 256, Profile: 64 };
+const TEXTS = { Engine: 16, Host: 256, Database: 1024, Source: 256, User: 256, Secret: 256, Profile: 64 };
 
 const text = (v, max) => (typeof v === "string" && v.length <= max ? v : null);
 // What a text takes of the total: its length escaped twice, in the session and in the store.
@@ -380,7 +398,11 @@ function descriptor(c) {
 // replacements and descriptor property order do not change the layout's identity.
 export function tableLayoutKey({ Conn, Schema, Table }) {
   if (!Conn || !Table) return "";
-  return JSON.stringify([Conn.Engine, Conn.Database, Conn.User ?? "", Conn.Port ?? 0, Schema ?? "", Table]);
+  const host = hostOf(Conn);
+  return JSON.stringify([
+    Conn.Engine, Conn.Database, Conn.User ?? "", Conn.Port ?? 0,
+    ...(host === "127.0.0.1" ? [] : [host]), Schema ?? "", Table,
+  ]);
 }
 
 export function layoutsFrom(stored) {

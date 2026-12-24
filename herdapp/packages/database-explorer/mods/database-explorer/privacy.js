@@ -1,5 +1,5 @@
 // Display only. The same identifier gets the same label in the panel, tabs and grid.
-import { ENGINE } from "./model.js";
+import { ENGINE, hostOf } from "./model.js";
 
 export const MASK = "••••••";
 const words = {
@@ -28,7 +28,7 @@ export function alias(kind, value) {
 
 export function privateConnection(c) {
   const engine = ENGINE[c.Engine] || "Database";
-  const name = alias("database", JSON.stringify([c.Engine, c.Database, c.Source, c.Port, c.User]));
+  const name = alias("database", JSON.stringify([c.Engine, hostOf(c), c.Database, c.Source, c.Port, c.User]));
   return { engine, name, full: engine + " · " + name };
 }
 

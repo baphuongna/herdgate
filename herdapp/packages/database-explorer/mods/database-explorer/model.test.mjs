@@ -81,27 +81,32 @@ test("a noted keyring entry no saved connection of its space owns is left to del
 test("an edit uses a new entry only when a password is typed", () => {
   const mint = () => "new";
   const saved = { Engine: "mysql", Source: "Host", Database: "old", User: "u", Port: 3306, Secret: "kept" };
-  assert.deepEqual(connection(saved, ["shop", "app", "3307", ""], mint), {
+  assert.deepEqual(connection(saved, ["10.0.0.5", "shop", "app", "3307", ""], mint), {
     ...saved,
+    Host: "10.0.0.5",
     Database: "shop",
     User: "app",
     Port: 3307,
   });
-  assert.equal(connection(saved, ["shop", "app", "3307", "typed"], mint).Secret, "new");
-  assert.equal(connection({ ...saved, Secret: "" }, ["shop", "app", "3307", "typed"], mint).Secret, "new");
+  assert.equal(connection(saved, [" 10.0.0.5 ", "shop", "app", "3307", ""], mint).Host, "10.0.0.5");
+  assert.equal(connection(saved, ["[::1]", "shop", "app", "3307", ""], mint).Host, "::1");
+  assert.equal(connection(saved, ["127.0.0.1", "shop", "app", "3307", "typed"], mint).Secret, "new");
+  assert.equal(connection({ ...saved, Secret: "" }, ["127.0.0.1", "shop", "app", "3307", "typed"], mint).Secret, "new");
   const retired = { ...saved, Source: "retired", Secret: "ddev" };
-  const manual = connection(retired, ["shop", "app", "3307", ""], mint);
+  const manual = connection(retired, ["db.internal", "shop", "app", "3307", ""], mint);
   assert.equal(manual.Source, "Host");
+  assert.equal(manual.Host, "db.internal");
   assert.equal(manual.Secret, "");
-  assert.equal(connection(retired, ["shop", "app", "3307", "typed"], mint).Secret, "new");
-  assert.equal(connection({ Engine: "postgres", Source: "Host" }, ["shop", "app", "5432", ""], mint).Secret, "");
+  assert.equal(connection(retired, ["db.internal", "shop", "app", "3307", "typed"], mint).Secret, "new");
+  assert.equal(connection({ Engine: "postgres", Source: "Host" }, ["127.0.0.1", "shop", "app", "5432", ""], mint).Secret, "");
   for (const bad of [
-    ["", "app", "3306", ""],
-    ["shop", "", "3306", ""],
-    ["shop", "app", "0", ""],
-    ["shop", "app", "x", ""],
+    ["", "shop", "app", "3306", ""],
+    ["127.0.0.1", "", "app", "3306", ""],
+    ["127.0.0.1", "shop", "", "3306", ""],
+    ["127.0.0.1", "shop", "app", "0", ""],
+    ["127.0.0.1", "shop", "app", "x", ""],
   ])
-    assert.throws(() => connection(saved, bad, mint), /Enter database, user and port/);
+    assert.throws(() => connection(saved, bad, mint), /Enter host, database, user and port/);
 });
 
 test("only the selected SQL runs", () => {
@@ -267,14 +272,25 @@ test("column layouts are isolated by table and endpoint, not by a password entry
   const rotated = tableLayoutKey({ ...table, Conn: { ...server, Secret: "replacement" } });
   const otherSchema = tableLayoutKey({ ...table, Schema: "archive" });
   const otherPort = tableLayoutKey({ ...table, Conn: { ...server, Port: 4306 } });
+  const otherHost = tableLayoutKey({ ...table, Conn: { ...server, Host: "db.internal" } });
   assert.equal(rotated, original);
   assert.notEqual(otherSchema, original);
   assert.notEqual(otherPort, original);
+  assert.notEqual(otherHost, original);
+  assert.equal(tableLayoutKey({ ...table, Conn: { ...server, Host: "127.0.0.1" } }), original);
   const json = layoutsText(new Map([[original, ["title"]], [otherSchema, ["author"]], ["invalid", []]]));
   assert.deepEqual([...layoutsFrom(json)], [[original, ["title"]], [otherSchema, ["author"]]]);
   assert.doesNotMatch(json, /space-1|replacement/);
   assert.equal(layoutsFrom("broken JSON").size, 0);
   assert.equal(layoutsFrom(layoutsText(Array.from({ length: 60 }, (_, i) => [String(i), ["id"]]))).size, 48);
+});
+
+test("a session keeps the entered host and accepts old connections without one", () => {
+  const remote = { ...server, Host: "db.internal" };
+  const [tab] = sessionOf([{ Conn: remote, title: "Query 1", SQL: "SELECT 1" }], 0, 1, []).tabs;
+  assert.deepEqual(tab.Conn, remote);
+  assert.equal(JSON.stringify(sessionFrom(JSON.stringify(sessionOf([{ Conn: server, title: "Query 1", SQL: "" }], 0, 1, []))).tabs[0].Conn), JSON.stringify(server));
+  assert.deepEqual(sessionOf([{ Conn: { ...remote, Host: 7 }, title: "Query 1", SQL: "" }], 0, 1, []).tabs, []);
 });
 
 test("legacy tabs survive but their positional sort is not restored", () => {
@@ -450,13 +466,18 @@ test("a connection reads as its database, its engine by name and its port or fil
   assert.deepEqual(saved, {
     name: "shop",
     engine: "MariaDB",
-    where: ":3306",
+    where: "127.0.0.1:3306",
     full: "MariaDB · shop · 127.0.0.1:3306 · user app",
   });
   const legacy = describe({ Engine: "mysql", Source: "retired", Port: 32768, Database: "db", User: "db" });
   assert.equal(legacy.full, "MySQL · db · 127.0.0.1:32768 · user db");
   // Never a password or a keyring entry's name.
   assert.ok(!saved.full.includes("s-1"));
+  // A server on an address the person entered reads and connects there.
+  const remote = describe({ Engine: "postgres", Source: "Host", Host: "db.internal", Port: 5433, Database: "shop", User: "app" });
+  assert.equal(remote.where, "db.internal:5433");
+  assert.equal(remote.full, "PostgreSQL · shop · db.internal:5433 · user app");
+  assert.equal(describe({ Engine: "oracle", Source: "Host", Host: "::1", Port: 1521, Database: "XEPDB1", User: "scott" }).where, "[::1]:1521");
   // Oracle: the database is the service name, kept as any server's connection is.
   const oracle = { Engine: "oracle", Source: "Host", Port: 1521, Database: "XEPDB1", User: "scott", Secret: "s-2" };
   assert.equal(describe(oracle).full, "Oracle · XEPDB1 · 127.0.0.1:1521 · user scott");

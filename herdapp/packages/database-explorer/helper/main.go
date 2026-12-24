@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -21,9 +22,39 @@ import (
 )
 
 type Connection struct {
-	Engine, Database, User, Source, Secret string
-	Port                                   int
+	Engine, Database, User, Source, Secret, Host string
+	Port                                         int
 }
+
+// The server address to dial: what the person entered, or this computer for
+// descriptors saved before Host was part of a connection.
+func hostOf(c Connection) string {
+	h := strings.TrimSpace(c.Host)
+	if strings.HasPrefix(h, "[") && strings.HasSuffix(h, "]") {
+		h = h[1 : len(h)-1]
+	}
+	if h == "" {
+		return "127.0.0.1"
+	}
+	return h
+}
+
+// Accept an IP literal or a host name, never a URL, a host:port pair or a path.
+func validHost(host string) bool {
+	if len(host) == 0 || len(host) > 255 {
+		return false
+	}
+	if net.ParseIP(host) != nil {
+		return true
+	}
+	for _, r := range host {
+		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '.' || r == '-' || r == '_') {
+			return false
+		}
+	}
+	return true
+}
+
 type Request struct {
 	Conn                                               Connection
 	Action, SQL, Confirm, Typed, Table, Schema, Filter string
@@ -83,7 +114,7 @@ func (c Connection) openWithPassword(write bool, password *string) (*sql.DB, err
 		return sql.Open("sqlite", u.String())
 	}
 	if c.Port < 1 || c.Port > 65535 {
-		return nil, errors.New("invalid local port")
+		return nil, errors.New("invalid port")
 	}
 	pass := ""
 	if c.Secret == "ddev" {
@@ -98,8 +129,11 @@ func (c Connection) openWithPassword(write bool, password *string) (*sql.DB, err
 			return nil, errors.New("password missing from system keyring")
 		}
 	}
-	const host = "127.0.0.1"
-	addr := fmt.Sprintf("%s:%d", host, c.Port)
+	host := hostOf(c)
+	if !validHost(host) {
+		return nil, errors.New("invalid server address")
+	}
+	addr := net.JoinHostPort(host, fmt.Sprintf("%d", c.Port))
 	switch c.Engine {
 	case "postgres":
 		u := url.URL{Scheme: "postgres", Host: addr, User: url.UserPassword(c.User, pass), Path: "/" + c.Database, RawQuery: "sslmode=disable&connect_timeout=4"}

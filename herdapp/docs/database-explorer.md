@@ -25,7 +25,7 @@ You can browse, sort and page through tables. **Copy still puts real values on y
 Open **Databases** beside Git, press **Ctrl+Cmd+D**, or choose **Databases** in the command palette. The button and the key close the panel again. The feature must be on in Herdgate Settings → Features to connect: turn it off there only to hide it. Only local spaces are supported. Each space keeps its own connections.
 
 - **Open a SQLite file…** opens an existing database file.
-- **Add a server…** connects to `127.0.0.1`. Choose MySQL, MariaDB, PostgreSQL or Oracle and enter the database, user, local port and optional password. Press Enter in a field to connect. For Oracle, use its service name (`ORCL`, `XEPDB1`); the default port is 1521.
+- **Add a server…** connects to the host you enter. Choose MySQL, MariaDB, PostgreSQL or Oracle and enter the server's **Host** (an IP address or name; `127.0.0.1` is this computer), database, user, port and optional password. Press Enter in a field to connect. For Oracle, the database is its service name (`ORCL`, `XEPDB1`); the default port is 1521.
 
 The panel lists only connections you add. Click a row to open or fold it; use **Refresh tables** next to **New SQL query** to reload an open connection's table list. If an older tab used automatic credentials, add the server manually and open a new tab on that connection. Any SQL in the older tab is still available to copy.
 
@@ -107,7 +107,7 @@ Execute asks for a fresh review if the database identity changes. SQLite checks 
 
 For simple single-table updates and deletes with literal values, the confirmation offers **Preview rows** and **Count matching rows**. Both are read-only and neither runs the write. **Preview rows** opens a separate **Preview** output with a sample of up to 100 matching rows; its line says how many are shown and whether more rows matched, so a sample of 100 is never mistaken for the whole set. **Count matching rows** adds the current number of matching rows to that line. Both spend the confirmation: run the original statement again to review and Execute. The preview's line names the statement it belongs to, and editing the SQL or changing the connection clears it. The count is a snapshot, not a promise of how many rows Execute will change: data can change between requests, and a preview cannot predict triggers or cascading changes. The generated read never enters History.
 
-Use trusted local databases and SQL. Read-only transactions cannot isolate external side effects of server functions. Prefer restricted accounts. The explorer accepts one supported statement, including ordinary comments and quoted text. It rejects batches, executable comments and ambiguous backslash escapes in MySQL/MariaDB and standard PostgreSQL strings. It cannot guarantee that a validated statement will succeed.
+Use trusted databases and SQL. A server connection reaches the host you enter, so keep the database on a trusted network and prefer restricted accounts. Read-only transactions cannot isolate external side effects of server functions. The explorer accepts one supported statement, including ordinary comments and quoted text. It rejects batches, executable comments and ambiguous backslash escapes in MySQL/MariaDB and standard PostgreSQL strings. It cannot guarantee that a validated statement will succeed.
 
 ## Keys
 
