@@ -781,6 +781,39 @@ function activateLayout(home, name, { force = false, dry = false } = {}) {
   return { active: true, how: "file", out: null };
 }
 
+// A saved hide in layouts/.state/<layout>.json outlives the layout file: Herdr applies it again
+// on the next start even after `install` removed `hidden` from the block. A package being
+// installed or updated takes its bundle-shown blocks back, including that saved hide. Only the
+// saved `hidden` flag is removed; sizes and other nodes stay as the person left them.
+function clearShownState(home, ctx, tree, installing, { dry = false } = {}) {
+  if (!installing.length) return [];
+  const stateFile = join(home, "layouts", ".state", `${ctx.layoutName}.json`);
+  const raw = readJson(stateFile, null);
+  if (!raw?.nodes) return [];
+  const bundle = layoutNodes(ctx.layoutTree), nodes = layoutNodes(tree);
+  const pkgOf = new Map(ctx.mods.map((m) => [m.id, m.package]));
+  const ids = [];
+  for (const [id, refs] of ctx.references) {
+    if (raw.nodes[id]?.hidden !== true) continue;
+    const b = bundle.get(id)?.node, n = nodes.get(id)?.node;
+    if (!b || b.hidden === true || n?.hidden === true) continue;
+    if (!refs.some((r) => r.own && installing.includes(pkgOf.get(r.mod)))) continue;
+    ids.push(id);
+  }
+  if (!ids.length || dry) return ids;
+  if (appLive()) {
+    for (const id of ids) spawnSync("herdr-app", ["do", "layout.show", JSON.stringify({ id })], { encoding: "utf8", windowsHide: true });
+    return ids;
+  }
+  const next = structuredClone(raw);
+  for (const id of ids) {
+    delete next.nodes[id].hidden;
+    if (!Object.keys(next.nodes[id]).length) delete next.nodes[id];
+  }
+  writeFileSync(stateFile, JSON.stringify(next, null, 2) + "\n");
+  return ids;
+}
+
 // What one command did to the layout in the home: nothing (the home has none and the command does
 // not bring it), installed, updated to follow what is installed, or replaced from the bundle (with
 // no names, `update` and `install` bring it back to the bundle). `activate` is "force", "default"
@@ -810,6 +843,7 @@ export function syncLayout(home, ctx, { dry = false, installing = [], removed = 
     writeFileSync(file, text);
     report.rejected = layoutRejected(home, ctx.layoutName, before);
   }
+  clearShownState(home, ctx, tree, installing, { dry });
   if (activate) Object.assign(report, activateLayout(home, ctx.layoutName, { force: activate === "force", dry }));
   return report;
 }

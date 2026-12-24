@@ -358,6 +358,26 @@ test("installing agent-usage wires its quota helpers: Claude statusLine, Pi exte
   assert.equal(readFileSync(`${piFile}.bak-herdgate`, "utf8"), "// old helper\n");
 });
 
+test("installing agent-usage clears a stale saved hide of the usage widget", async (t) => {
+  const h = home(t);
+  assert.equal((await cli(h, "install", "agent-usage", "--no-check")).code, 0);
+  // An older bundle shipped usage-side hidden and Herdr saved a hide in layouts/.state.
+  const tree = layoutOf(h);
+  node(tree, "usage-side").hidden = true;
+  writeFileSync(layoutPath(h), `${JSON.stringify(tree, null, 2)}\n`);
+  const stateFile = path.join(h.dir, "layouts", ".state", "herdgate-mods.json");
+  mkdirSync(path.dirname(stateFile), { recursive: true });
+  writeFileSync(stateFile, JSON.stringify({ nodes: { "usage-side": { hidden: true, size: { px: 104 } }, "machine-stats": { hidden: true } }, other: 1 }, null, 2));
+  const r = await cli(h, "install", "agent-usage", "--no-check");
+  assert.equal(r.code, 0, r.out + r.err);
+  assert.equal(node(layoutOf(h), "usage-side").hidden, undefined);
+  const state = json(readFileSync(stateFile, "utf8"));
+  assert.equal(state.nodes["usage-side"].hidden, undefined, "the saved hide is gone");
+  assert.deepEqual(state.nodes["usage-side"].size, { px: 104 }, "the saved height stays");
+  assert.equal(state.nodes["machine-stats"].hidden, true, "other blocks are not touched");
+  assert.equal(state.other, 1);
+});
+
 test("the quota setup respects a custom statusLine, a switch turned off, and files it cannot read", async (t) => {
   const h = home(t);
   const settingsFile = path.join(h.user, ".claude", "settings.json");

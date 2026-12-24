@@ -122,7 +122,8 @@ Quick Actions launcher. Both ship with the full layout. The `status` block takes
 
 Keep appearance and UI options in Settings → Look. Feature preferences live in Herdgate Settings →
 Features, in shared `herdgate.features` (see `docs/agents/herdgate-settings.md`). Keep `machine-stats`
-and `usage-side` hidden in the file and keep the pane gaps option's `set`. Herdr checks optional
+hidden in the file and keep the pane gaps option's `set`. `usage-side` ships shown; `herdgate mods`
+hides it in the home layout while `agent-usage` is not installed. Herdr checks optional
 dependencies only for a layout using option sets. The status row shows installed, enabled blocks
 (`docs/agents/hide-names.md`). Each mod checks its own switch too, since a hidden copy stays alive.
 
