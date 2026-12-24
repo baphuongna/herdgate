@@ -18,8 +18,8 @@ copy mod thì `setupQuota()` tự thêm những phần mod cần để đọc qu
   `~/.pi/agent/extensions/`), không copy nếu đã giống hệt; bản khác được thay và giữ bản cũ
   `pi-quotas.js.bak-herdgate`.
 - **Online checks:** bật `agent-usage.codexQuotaNetwork`, `agent-usage.agyQuotaNetwork`,
-  `agent-usage.copilotQuotaNetwork` trong `shared.json` nếu chưa đặt; khoá đang `false` (người
-  dùng đã tắt) giữ nguyên.
+  `agent-usage.copilotQuotaNetwork`, `agent-usage.piQuotaNetwork` trong `shared.json` nếu chưa
+  đặt; khoá đang `false` (người dùng đã tắt) giữ nguyên.
 - `--dry-run` chỉ in "would …", không ghi file nào; `--json` thêm `report.quota`; env
   `CLAUDE_CONFIG_DIR` / `PI_CODING_AGENT_DIR` được tôn trọng (hỗ trợ `~`). Output thêm các dòng
   `quota: …` (lần chạy lại in "nothing to change").
@@ -54,3 +54,15 @@ Tài liệu: `README.md`, `herdapp/README.md`, `herdapp/docs/usage.md`,
   (0% / 99%); `--agy-limits --agy-quota-network` đọc được Agy (0% / 12.78%). Claude chờ phiên
   Claude Code gửi message (token đã hết hạn 21/12) mới có cache.
 - `herdr-app` chưa chạy lại nên widget/dashboard sẽ thấy limit ở lần mở kế tiếp; Pi cần `/reload`.
+
+## Bổ sung — Pi online quota (z.ai / OpenAI Codex)
+
+Sau khi đối chiếu với `herdgate usage --json` (herdview), app bổ sung kênh đọc quota Pi để phủ
+ngang các nguồn đang có: z.ai (5 giờ + tháng tools) và Pi OpenAI Codex (5 giờ + tuần). Cờ
+`--pi-quota-network` (khoá `agent-usage.piQuotaNetwork`, bật sẵn khi cài/update như 3 khoá trên)
+đọc `auth.json` của Pi, gọi endpoint chính thức, chỉ lưu `provider/source/at/plan/fiveHour/week/month`
+vào `agent-usage.piSources`; token và account ID không rời bộ nhớ. Dashboard, sidebar và remote
+đều dùng chung `beginPiCheck`; `subscriptionReadings`/`weekView`/`subscriptionRows` hiển thị
+cửa sổ tháng của z.ai; **Subscriptions → Pi online quotas** có công tắc và trạng thái kiểm tra
+riêng. Test: `pi-network.test.mjs`, `pi-quota.test.mjs`; đọc thử endpoint thật trả
+z.ai (5h/tháng) và Codex (5h/tuần) như herdview.

@@ -253,7 +253,7 @@ test("install copies the shipped files, merges keys and checks the result; a pac
   assert.match(withLayout.out, /Installing into .* — 1 package/);
   assert.match(withLayout.out, /layout herdgate-mods: installed; set as current in shared\.json/);
   assert.match(withLayout.out, /show Herdr's own where a package is not installed: hide-names → sheet-side\/sheet-tabs\/sheet-pane, spaces-sidebar → sheet-side, mark-agents-unread → sheet-side, file-explorer → files/);
-  assert.match(withLayout.out, /hidden, not installed: project-search, herdgate-status, hide-names, back-and-forward, quick-actions/);
+  assert.match(withLayout.out, /hidden, not installed: agent-usage, project-search, herdgate-status, hide-names, back-and-forward, quick-actions/);
   assert.match(withLayout.out, /leave the layout's toast, pane menu and link handling to Herdr's own, not installed: hide-names, pane-menu, file-editor/);
   assert.deepEqual(readdirSync(path.join(h.dir, "mods")).sort(), ["git-panel", "go-to"], "the home holds the two packages that were named");
   const L = layoutOf(h);
@@ -331,15 +331,17 @@ test("installing agent-usage wires its quota helpers: Claude statusLine, Pi exte
   assert.equal(r.code, 0, r.out + r.err);
   assert.match(r.out, /quota: Claude Code statusLine added in .*settings\.json \(backup .*settings\.json\.bak-herdgate\)/);
   assert.match(r.out, /quota: Pi extension copied to .*pi-quotas\.js — run \/reload in Pi/);
-  assert.match(r.out, /quota: online checks enabled in shared\.json: agent-usage\.codexQuotaNetwork, agent-usage\.agyQuotaNetwork, agent-usage\.copilotQuotaNetwork/);
+  assert.match(r.out, /quota: online checks enabled in shared\.json: agent-usage\.codexQuotaNetwork, agent-usage\.agyQuotaNetwork, agent-usage\.copilotQuotaNetwork, agent-usage\.piQuotaNetwork/);
   const settings = json(readFileSync(settingsFile, "utf8"));
   assert.deepEqual(settings.permissions, original.permissions, "the person's other settings stay");
   assert.equal(settings.statusLine.type, "command");
   assert.ok(settings.statusLine.command.includes(path.join(h.dir, "mods", "agent-usage", "claude-statusline.mjs")), settings.statusLine.command);
   assert.deepEqual(json(readFileSync(`${settingsFile}.bak-herdgate`, "utf8")), original, "the first change keeps the file as it was");
+  assert.equal(node(layoutOf(h), "usage-side").hidden, undefined, "installing agent-usage shows the quota widget without any Settings step");
+  assert.doesNotMatch(r.out, /stays hidden/);
   assert.equal(readFileSync(piFile, "utf8"), readFileSync(path.join(h.dir, "mods", "agent-usage", "pi-quotas.js"), "utf8"));
   const shared = json(readFileSync(path.join(h.dir, "shared.json"), "utf8"));
-  assert.deepEqual(["agent-usage.codexQuotaNetwork", "agent-usage.agyQuotaNetwork", "agent-usage.copilotQuotaNetwork"].map((k) => shared[k]), [true, true, true]);
+  assert.deepEqual(["agent-usage.codexQuotaNetwork", "agent-usage.agyQuotaNetwork", "agent-usage.copilotQuotaNetwork", "agent-usage.piQuotaNetwork"].map((k) => shared[k]), [true, true, true, true]);
   assert.equal(shared.keep, 1, "other shared state stays");
   // Again: nothing is rewritten, and the command says so once.
   const before = readFileSync(settingsFile, "utf8");
@@ -370,7 +372,7 @@ test("the quota setup respects a custom statusLine, a switch turned off, and fil
   assert.deepEqual(json(readFileSync(settingsFile, "utf8")), custom, "a custom statusline is never overwritten");
   assert.equal(existsSync(`${settingsFile}.bak-herdgate`), false, "and nothing is written beside it");
   const shared = json(readFileSync(path.join(h.dir, "shared.json"), "utf8"));
-  assert.deepEqual([shared["agent-usage.codexQuotaNetwork"], shared["agent-usage.agyQuotaNetwork"], shared["agent-usage.copilotQuotaNetwork"], shared.other], [false, true, true, 2]);
+  assert.deepEqual([shared["agent-usage.codexQuotaNetwork"], shared["agent-usage.agyQuotaNetwork"], shared["agent-usage.copilotQuotaNetwork"], shared["agent-usage.piQuotaNetwork"], shared.other], [false, true, true, true, 2]);
   // Files the setup cannot read are left exactly as they are.
   writeFileSync(settingsFile, "{ not json");
   writeFileSync(path.join(h.dir, "shared.json"), "{ not json");
@@ -380,6 +382,25 @@ test("the quota setup respects a custom statusLine, a switch turned off, and fil
   assert.match(again.out, /quota: online checks not changed: .*shared\.json is not valid JSON/);
   assert.equal(readFileSync(settingsFile, "utf8"), "{ not json");
   assert.equal(readFileSync(path.join(h.dir, "shared.json"), "utf8"), "{ not json");
+});
+
+test("the quota setup keeps a statusLine helper from another Herdr home in a custom home, and the default home repairs it", async (t) => {
+  const h = home(t);
+  const settingsFile = path.join(h.user, ".claude", "settings.json");
+  mkdirSync(path.dirname(settingsFile), { recursive: true });
+  const other = "node '/other/herdr/home/mods/agent-usage/claude-statusline.mjs'";
+  writeFileSync(settingsFile, JSON.stringify({ statusLine: { type: "command", command: other } }, null, 2) + "\n");
+  const custom = await cli(h, "install", "agent-usage", "--no-check");
+  assert.equal(custom.code, 0, custom.out + custom.err);
+  assert.match(custom.out, /quota: kept the existing Claude Code statusLine in .*settings\.json \(it runs claude-statusline\.mjs from another Herdr home\)/);
+  assert.equal(json(readFileSync(settingsFile, "utf8")).statusLine.command, other, "a scratch home never takes over the user's Claude statusLine");
+  const defaultHome = path.join(h.user, ".config", "herdr-app");
+  mkdirSync(path.join(defaultHome, "mods"), { recursive: true });
+  const env = { ...h.env, HOME: h.user, USERPROFILE: h.user, HERDR_APP_HOME: defaultHome };
+  const r = await run(process.execPath, [BIN, "mods", "install", "agent-usage", "--no-check"], { env, maxBuffer: 64 << 20 });
+  assert.match(r.stdout, /quota: Claude Code statusLine updated in .*settings\.json \(backup .*settings\.json\.bak-herdgate\)/);
+  const settings = json(readFileSync(settingsFile, "utf8"));
+  assert.ok(settings.statusLine.command.includes(path.join(defaultHome, "mods", "agent-usage", "claude-statusline.mjs")), settings.statusLine.command);
 });
 
 test("the quota setup honours CLAUDE_CONFIG_DIR and PI_CODING_AGENT_DIR, and a dry run writes nothing", async (t) => {
@@ -1006,39 +1027,40 @@ test("one package at a time: the layout shows whatever is installed, and never n
   assert.equal(json(readFileSync(path.join(h.dir, "shared.json"), "utf8")).layout, "herdgate-mods", "installing one at a time never moves the window");
 });
 
-test("a block the bundle ships hidden stays so when its package is installed — said once — and is hidden again when the package goes", async (t) => {
+test("the bundle shows the usage widget; a block the bundle ships hidden stays so when its package is installed — said once — and is hidden again when the package goes", async (t) => {
   const h = home(t);
   assert.equal((await cli(h, "install", "--no-check")).code, 0);
-  // The bundle hides `usage-side`, `machine-stats` and `database`; the person shows a widget in Settings → Features.
-  for (const id of ["usage-side", "machine-stats", "database"]) assert.equal(node(BUNDLED, id).hidden, true, id);
-  // The person turned the usage widget on, then takes the package out: the block has to go hidden, or Herdr would set the layout aside.
+  assert.equal(node(BUNDLED, "usage-side").hidden, undefined, "the quota widget is shown as soon as its package is installed");
+  // The bundle hides `machine-stats` and `database`; the person shows a widget in Settings → Features.
+  for (const id of ["machine-stats", "database"]) assert.equal(node(BUNDLED, id).hidden, true, id);
+  // The person turned the database panel on, then takes the package out: the block has to go hidden, or Herdr would set the layout aside.
   const shown = layoutOf(h);
-  delete node(shown, "usage-side").hidden;
+  delete node(shown, "database").hidden;
   writeFileSync(layoutPath(h), `${JSON.stringify(shown, null, 2)}\n`);
-  let r = await cli(h, "remove", "agent-usage", "--no-check");
+  let r = await cli(h, "remove", "database-explorer", "--no-check");
   assert.equal(r.code, 0, r.out);
-  assert.equal(node(layoutOf(h), "usage-side").hidden, true);
-  assert.match(r.out, /hidden, not installed: agent-usage/);
+  assert.equal(node(layoutOf(h), "database").hidden, true);
+  assert.match(r.out, /hidden, not installed: database-explorer/);
   assertLoadable(h);
   // Back again: the block is the bundle's, hidden; one line says where to show it. A block that draws nothing is not mentioned.
-  r = await cli(h, "install", "agent-usage", "machine-stats", "--no-check");
+  r = await cli(h, "install", "database-explorer", "machine-stats", "--no-check");
   assert.equal(r.code, 0, r.out);
-  assert.deepEqual(node(layoutOf(h), "usage-side"), node(BUNDLED, "usage-side"));
-  assert.match(r.out, /stays hidden, as the bundle ships it \(Settings → Features shows it\): agent-usage → usage-side/);
+  assert.deepEqual(node(layoutOf(h), "database"), node(BUNDLED, "database"));
+  assert.match(r.out, /stays hidden, as the bundle ships it \(Settings → Features shows it\): database-explorer → database/);
   assert.doesNotMatch(r.out, /machine-stats → /);
   assertLoadable(h);
   // The person turned the widget on in Settings → Features: Herdr keeps that in layouts/.state, and it
   // is not ours to report. The file goes hidden while the package is gone, whatever the saved choice
   // says (Herdr still loads the layout); the block comes back as the bundle has it.
   mkdirSync(path.join(h.dir, "layouts", ".state"), { recursive: true });
-  writeFileSync(path.join(h.dir, "layouts", ".state", "herdgate-mods.json"), JSON.stringify({ nodes: { "usage-side": { hidden: false } } }));
-  r = await cli(h, "remove", "agent-usage", "--no-check");
+  writeFileSync(path.join(h.dir, "layouts", ".state", "herdgate-mods.json"), JSON.stringify({ nodes: { "database": { hidden: false } } }));
+  r = await cli(h, "remove", "database-explorer", "--no-check");
   assert.equal(r.code, 0, r.out);
-  assert.equal(node(layoutOf(h), "usage-side").hidden, true);
+  assert.equal(node(layoutOf(h), "database").hidden, true);
   assertLoadable(h);
-  r = await cli(h, "install", "agent-usage", "--no-check");
+  r = await cli(h, "install", "database-explorer", "--no-check");
   assert.equal(r.code, 0, r.out);
-  assert.deepEqual(node(layoutOf(h), "usage-side"), node(BUNDLED, "usage-side"));
+  assert.deepEqual(node(layoutOf(h), "database"), node(BUNDLED, "database"));
   assert.doesNotMatch(r.out, /stays hidden/);
 });
 

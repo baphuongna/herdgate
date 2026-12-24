@@ -117,7 +117,7 @@ export interface QuotaSetup {
   pi: { source: string; destination: string; state: "copied" | "updated" | "same" | "skipped"; backup?: string | null; reason?: string };
   online: { file: string; state: "enabled" | "same" | "skipped"; added: string[]; keptOff: string[]; same: string[]; reason?: string };
 }
-/** Sets up the Agent Usage quota helpers: Claude Code statusLine when none is set, the Pi extension, and the Codex/Agy/Copilot online-check switches when unset. A dry run writes nothing. */
+/** Sets up the Agent Usage quota helpers: Claude Code statusLine when none is set, the Pi extension, and the Codex/Agy/Copilot/Pi online-check switches when unset. A dry run writes nothing. */
 export declare function setupQuota(home: string, ctx: Pick<BundledTree, "mods">, env?: Env, opts?: { dry?: boolean }): QuotaSetup;
 /** The lines an install or an apply prints for what setupQuota did (or would do). */
 export declare function quotaNotes(q: QuotaSetup | null, dry?: boolean): string[];

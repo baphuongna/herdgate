@@ -19,6 +19,7 @@
 //   --codex-quota-network    allow Codex CLI to read ChatGPT account limits online
 //   --copilot-quota-network  allow Copilot CLI to refresh its quota online
 //   --agy-quota-network  allow `agy usage --json` to refresh quotas (may contact its backend)
+//   --pi-quota-network   allow Pi's z.ai and OpenAI Codex logins to read account limits online
 //   --agy-limits    only Agy's limits and limits.json: the sidebar's 5-minute poll
 //
 // Environment:
@@ -37,6 +38,7 @@
 //                       script by its name. Unset or empty: `docker`, from PATH.
 //   HERDR_USAGE_AGY     the command run in place of `agy`, as a JSON array of strings (for tests).
 //   HERDR_USAGE_COPILOT the same for Copilot CLI's optional quota request.
+//   HERDR_USAGE_QUOTA_URL_ZAI, HERDR_USAGE_QUOTA_URL_CODEX  the online quota endpoints, for tests.
 //
 // Node >= 18, no dependencies. Prints one JSON document on stdout; errors go to
 // stderr with exit code 1. Missing sources are empty parts, never errors.
@@ -201,7 +203,7 @@ const AGENTS = [...Object.keys(NEEDLES), 'opencode', 'agy'];
 function parseArgs(argv) {
   const o = { home: null, state: undefined, rg: true, now: null, pretty: false, help: false, limits: false,
     quotas: true, agyLimits: false, agyQuotaNetwork: false, codexQuotaNetwork: false, copilotQuotaNetwork: false,
-    devcontainers: true, dockerTimeout: 3000, off: [] };
+    piQuotaNetwork: false, devcontainers: true, dockerTimeout: 3000, off: [] };
   for (let i = 0; i < argv.length; i++) {
     let a = argv[i];
     let inline = null;
@@ -223,6 +225,7 @@ function parseArgs(argv) {
     else if (a === '--agy-quota-network' && inline === null) o.agyQuotaNetwork = true;
     else if (a === '--codex-quota-network' && inline === null) o.codexQuotaNetwork = true;
     else if (a === '--copilot-quota-network' && inline === null) o.copilotQuotaNetwork = true;
+    else if (a === '--pi-quota-network' && inline === null) o.piQuotaNetwork = true;
     else if (/^--no-/.test(a) && AGENTS.includes(a.slice(5))) { if (!o.off.includes(a.slice(5))) o.off.push(a.slice(5)); }
     else if (a === '--docker-timeout') { o.dockerTimeout = Number(val()); if (!Number.isFinite(o.dockerTimeout) || o.dockerTimeout <= 0) throw new Error('--docker-timeout needs a number of ms'); }
     else if (a === '--pretty') o.pretty = true;
@@ -868,6 +871,114 @@ async function refreshCodexQuota(home, customHome, fixedTime) {
     const cmd = quotaCommand('codex', home, customHome);
     return cmd && await codexRequest(cmd, fixedTime);
   } catch { return null; }
+}
+
+// ---------------------------------------------------------------- Pi online quotas
+
+const QUOTA_HTTP_MS = 8000;
+const QUOTA_UA = 'Mozilla/5.0 (X11; Linux x86_64; rv:134.0) Gecko/20100101 Firefox/134.0';
+const ZAI_QUOTA_URL = 'https://api.z.ai/api/monitor/usage/quota/limit';
+const CODEX_QUOTA_URL = 'https://chatgpt.com/backend-api/wham/usage';
+const PI_HOUR_MS = 3600000, PI_DAY_MS = 86400000, PI_WEEK_MS = 7 * PI_DAY_MS;
+const ZAI_UNITS = { 1: PI_DAY_MS, 3: PI_HOUR_MS, 5: 60000, 6: PI_WEEK_MS };
+
+function piAgentDir(home, customHome) {
+  const env = !customHome && process.env.PI_CODING_AGENT_DIR;
+  if (!env) return path.join(home, '.pi', 'agent');
+  if (env === '~') return home;
+  return env.startsWith('~/') || env.startsWith('~\\') ? path.join(home, env.slice(2)) : path.resolve(env);
+}
+
+const quotaText = v => typeof v === 'string' && v.trim() ? v.trim().slice(0, 64) : null;
+const quotaToken = v => typeof v === 'string' && v.trim() ? v.trim() : null;
+const quotaPct = v => Number.isFinite(v) && v >= 0 && v <= 100 ? v : null;
+const quotaEpoch = v => {
+  if (typeof v === 'number' && Number.isFinite(v)) return v > 1e12 ? v : v * 1000;
+  if (typeof v === 'string' && v) { const t = Date.parse(v); return Number.isFinite(t) ? t : null; }
+  return null;
+};
+
+// z.ai's plan reports coding windows as TOKENS_LIMIT (unit 3 hours, 6 weeks) and a
+// monthly tools lane as TIME_LIMIT (unit 5). Never turn that tools lane into a
+// coding-plan month. Keep only percentages and reset times; never the account or token.
+function zaiReading(body, at) {
+  const payload = body?.data;
+  const limits = payload?.limits;
+  if (!Array.isArray(limits)) return null;
+  const pick = (old, next) => !old ? next
+    : (next.resets <= at || old.resets <= at ? (next.resets > old.resets ? next : old)
+      : next.pct > old.pct ? next : old);
+  let fiveHour = null, week = null, month = null;
+  for (const l of limits) {
+    const pct = quotaPct(l?.percentage);
+    const resets = quotaEpoch(l?.nextResetTime);
+    if (pct === null || !Number.isFinite(resets)) continue;
+    if (l.type === 'TOKENS_LIMIT') {
+      const ms = (ZAI_UNITS[l.unit] ?? NaN) * (Number.isFinite(l.number) && l.number > 0 ? l.number : 1);
+      const next = { pct, resets };
+      if (ms === 5 * PI_HOUR_MS && resets > at && resets <= at + ms + 5 * 60000) fiveHour = pick(fiveHour, next);
+      else if (ms === PI_WEEK_MS && resets > at && resets <= at + ms + 5 * 60000) week = pick(week, next);
+    } else if (l.type === 'TIME_LIMIT') {
+      const start = monthBefore(resets);
+      if (resets > at && resets <= at + 32 * PI_DAY_MS && resets - start > 7 * PI_DAY_MS) month = pick(month, { pct, resets, start });
+    }
+  }
+  if (!fiveHour && !week && !month) return null;
+  const plan = quotaText(payload?.level);
+  return { provider: 'zai', source: 'pi', at, ...(plan && { plan }), ...(fiveHour && { fiveHour }), ...(week && { week }), ...(month && { month }) };
+}
+
+function codexPiReading(body, at) {
+  const rate = body?.rate_limit;
+  if (!rate || typeof rate !== 'object') return null;
+  const reading = { provider: 'codex', source: 'pi', at };
+  const plan = quotaText(body?.plan_type);
+  if (plan) reading.plan = plan;
+  for (const [raw, slot] of [[rate.primary_window, 'fiveHour'], [rate.secondary_window, 'week']]) {
+    const pct = quotaPct(raw?.used_percent);
+    const resets = quotaEpoch(raw?.reset_at);
+    if (pct === null || !Number.isFinite(resets)) continue;
+    const seconds = Number.isFinite(raw?.limit_window_seconds) && raw.limit_window_seconds > 0 ? raw.limit_window_seconds : null;
+    const ms = seconds === null ? (slot === 'fiveHour' ? 5 * PI_HOUR_MS : PI_WEEK_MS) : seconds * 1000;
+    const key = ms === 5 * PI_HOUR_MS ? 'fiveHour' : ms === PI_WEEK_MS ? 'week' : null;
+    if (!key || resets <= at || resets > at + ms + 5 * 60000) continue;
+    if (!reading[key]) reading[key] = { pct, resets };
+  }
+  return reading.week || reading.fiveHour ? reading : null;
+}
+
+async function quotaJson(url, token, headers = {}) {
+  try {
+    const res = await fetch(url, {
+      headers: { Accept: 'application/json', Authorization: `Bearer ${token}`, ...headers },
+      redirect: 'error', signal: AbortSignal.timeout(QUOTA_HTTP_MS),
+    });
+    if (res.status !== 200) return null;
+    const text = await res.text();
+    try { return JSON.parse(text); } catch { return null; }
+  } catch { return null; }
+}
+
+async function readPiQuota(home, customHome, at) {
+  const auth = readJson(path.join(piAgentDir(home, customHome), 'auth.json'));
+  const a = auth && typeof auth === 'object' && !Array.isArray(auth) ? auth : {};
+  const zaiKey = quotaToken(a.zai?.key) ?? quotaToken(a.glm?.key);
+  const codex = a['openai-codex'] && typeof a['openai-codex'] === 'object' ? a['openai-codex'] : null;
+  const codexToken = quotaToken(codex?.access);
+  if (!zaiKey && !codexToken) return { at, readings: [] };
+  const zaiUrl = process.env.HERDR_USAGE_QUOTA_URL_ZAI || ZAI_QUOTA_URL;
+  const codexUrl = process.env.HERDR_USAGE_QUOTA_URL_CODEX || CODEX_QUOTA_URL;
+  const accountId = quotaText(codex?.accountId);
+  const [zaiBody, codexBody] = await Promise.all([
+    zaiKey ? quotaJson(zaiUrl, zaiKey) : null,
+    codexToken ? quotaJson(codexUrl, codexToken, { 'User-Agent': QUOTA_UA, ...(accountId && { 'ChatGPT-Account-Id': accountId }) }) : null,
+  ]);
+  const readings = [];
+  const zai = zaiKey && zaiReading(zaiBody, at);
+  if (zai) readings.push(zai);
+  const piCodex = codexToken && codexPiReading(codexBody, at);
+  if (piCodex) readings.push(piCodex);
+  return readings.length ? { at, readings } : null;
 }
 
 // ---------------------------------------------------------------- Agy (Antigravity CLI)
@@ -3394,7 +3505,7 @@ function cmp(a, b) {
   return 0;
 }
 
-const HELP = `usage: node collect.mjs [--home <dir>] [--state <dir> | --no-state] [--no-rg] [--now <ms>] [--no-devcontainers] [--no-claude] [--no-codex] [--no-copilot] [--no-pi] [--no-opencode] [--no-agy] [--no-quotas] [--docker-timeout <ms>] [--pretty] [--limits | --agy-limits] [--agy-quota-network] [--copilot-quota-network] [--codex-quota-network]\n`;
+const HELP = `usage: node collect.mjs [--home <dir>] [--state <dir> | --no-state] [--no-rg] [--now <ms>] [--no-devcontainers] [--no-claude] [--no-codex] [--no-copilot] [--no-pi] [--no-opencode] [--no-agy] [--no-quotas] [--docker-timeout <ms>] [--pretty] [--limits | --agy-limits] [--agy-quota-network] [--copilot-quota-network] [--codex-quota-network] [--pi-quota-network]\n`;
 
 async function main(argv) {
   const t0 = Date.now();
@@ -3420,15 +3531,16 @@ async function main(argv) {
     }
     return imports;
   };
-  const [agyLim, freshCopilot, codexCheck] = await Promise.all([
+  const [agyLim, freshCopilot, codexCheck, piCheck] = await Promise.all([
     on('agy') && opt.agyQuotaNetwork && !opt.limits ? agyLimits(home, now, customHome) : null,
     on('copilot') && opt.copilotQuotaNetwork && !opt.agyLimits ? refreshCopilotQuota(home, customHome, opt.now) : null,
     on('codex') && opt.codexQuotaNetwork && !opt.agyLimits ? refreshCodexQuota(home, customHome, opt.now) : null,
+    on('pi') && opt.piQuotaNetwork && !opt.agyLimits ? readPiQuota(home, customHome, now) : null,
   ]);
   const readCache = on('copilot') && !opt.agyLimits;
   const cacheAt = readCache ? opt.now ?? Date.now() : undefined;
   const cpCache = readCache ? readCopilotCache(copilotCacheFile(home, !customHome)) : [];
-  const online = { ...codexCheck, ...(freshCopilot && { copilotOnline: freshCopilot }) };
+  const online = { ...codexCheck, ...(freshCopilot && { copilotOnline: freshCopilot }), ...(piCheck && { piOnline: piCheck }) };
   if (opt.limits || opt.agyLimits) {
     const limits = on('claude') && !opt.agyLimits ? claudeLimits(home) : null;
     if (stateDir && (limits || agyLim || (quotaDir && exists(quotaDir)))) {

@@ -47,14 +47,14 @@ test("the status block shows only installed, enabled features and hides them wit
   assert.equal(h.find(layout, "status").content.props.manageFeatures, true);
   h.values[key] = { agent_usage: false };
   await h.syncBlocks();
-  assert.deepEqual(h.calls, [["layout.show", "machine-stats"]]); // and no show for the missing package
+  assert.deepEqual(h.calls, [["layout.show", "machine-stats"], ["layout.hide", "usage-side"]]); // and no show for the missing package
   const block = h.find(layout, "machine-stats");
   assert.equal(block.hidden, true);
   block.hidden = false;
   try {
     h.values[key].machine_stats = false;
     await h.syncBlocks();
-    assert.deepEqual(h.calls.at(-1), ["layout.hide", "machine-stats"]);
+    assert.deepEqual(h.calls.slice(2), [["layout.hide", "machine-stats"], ["layout.hide", "usage-side"]]);
   } finally { block.hidden = true; }
 });
 
@@ -79,12 +79,12 @@ test("watch only for missing enabled packages, and release the watch on disable"
     pending.cancel = () => { cancels++; resolve([]); };
     return pending;
   };
-  h.values[key] = { machine_stats: false, database_explorer: false };
+  h.values[key] = { machine_stats: false, database_explorer: true };
   h.followBlocks(owner, cx);
   h.followBlocks(owner, cx);
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(watches, 1);
-  h.values[key].agent_usage = false;
+  h.values[key].database_explorer = false;
   h.followBlocks(owner, cx);
   await Promise.all(tasks);
   assert.equal(cancels, 1);

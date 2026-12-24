@@ -60,7 +60,7 @@ function checkStatus(online, enabled, masked, now) {
     const status = pending ? "Checking…" : (c.ok == null ? "Check interrupted" : "No quota returned") + " " + age(c.started, now);
     return `${host} · ${status}${c.success ? " · last success " + age(c.success, now) : ""}`;
   });
-  if (retry) lines.push(`Check that ${online.id === "agy" ? online.name : online.name + " CLI"} is installed and signed in. Press R in Agent Usage to retry.`);
+  if (retry) lines.push(`${online.retry ?? `Check that ${online.id === "agy" ? online.name : online.name + " CLI"} is installed and signed in.`} Press R in Agent Usage to retry.`);
   return lines.join("\n");
 }
 
@@ -97,7 +97,7 @@ function linkPage(view, t, source, targets, cache, prefs, name) {
           if (!live.copilotOnline || !agentOn(shared, "copilot") || cacheTarget !== copilotTarget(current.copilot) ||
               !current.online?.some(q => cliId(q) === id)) return back(cx);
         } else {
-          const files = [...(current.quotas ?? []), ...live.codexSources];
+          const files = [...(current.quotas ?? []), ...live.codexSources, ...live.piSources];
           const q = files.find(item => quotaId(item) === id);
           if (!q || !linkTargets(q, files, live.links).includes(target) ||
               files.some(item => live.links[quotaId(item)] === id)) return back(cx);
@@ -117,7 +117,7 @@ export function subscriptionSettings(view, t, cx) {
   const prefs = quotaPrefs(shared);
   const name = id => subscriptionName(id, prefs.masked);
   const limits = settingsSources(shared);
-  const quotas = [...(limits.quotas ?? []), ...prefs.codexSources];
+  const quotas = [...(limits.quotas ?? []), ...prefs.codexSources, ...prefs.piSources];
   const now = Date.now();
   if (cx) scheduleCheckDeadline(view, cx, now);
   const cliRows = prefs.copilotOnline && agentOn(shared, "copilot") ? limits.online ?? [] : [];
@@ -195,6 +195,16 @@ export function subscriptionSettings(view, t, cx) {
     simple ? "To refresh local limits, open Agent Usage and press R. Link only apps that use the same account."
       : "To refresh, press R in Agent Usage. Link only sources for the same account.");
   if (!sources.size) accounts.child(caption(t, "No additional readings yet. For Pi, send a message after setup. Some replies contain no limits."));
+  const piOnline = ONLINE_QUOTAS.find(q => q.id === "pi");
+  if (piOnline) {
+    const allowed = shared(piOnline.key) === true;
+    const piEnabled = agentOn(shared, "pi");
+    accounts.child(row(t, "Pi online quotas",
+      "z.ai and OpenAI Codex limits from the accounts signed in to Pi." + (piEnabled ? "" : " Pi is off in Collection.") + "\n" +
+        checkStatus(piOnline, piEnabled, prefs.masked, now),
+      labeledSwitch(t, "online-pi", "Check online", "Allow online Pi quota checks via " + piOnline.method,
+        allowed, () => setShared(piOnline.key, shared(piOnline.key) !== true)), "pi-online"));
+  }
   for (const [id, q] of sources) {
     const saved = prefs.links[id];
     const dest = destination(id);
@@ -208,7 +218,7 @@ export function subscriptionSettings(view, t, cx) {
       }));
     }
     if (!dest) actions.push(visibility(id));
-    const reset = Math.max(q.week?.resets ?? 0, q.fiveHour?.resets ?? 0, q.resets ?? 0,
+    const reset = Math.max(q.week?.resets ?? 0, q.month?.resets ?? 0, q.fiveHour?.resets ?? 0, q.resets ?? 0,
       q.free?.chat?.resets ?? 0, q.free?.completions?.resets ?? 0);
     const state = q.unlimited ? "Unlimited" : reset <= now ? "Awaiting reading"
       : (now - q.at >= 21_600_000 ? "Stale · " : "Read ") + age(q.at, now);

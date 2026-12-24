@@ -413,8 +413,9 @@ function rank(rows, w) {
 // AI Credits, not premium requests) and `tb` (the plan's entitlement is: its cache says it is
 // billed by tokens).
 export function weekView(data, now, agent = "claude") {
-  const month = agent === "copilot";
   const lim = data[agent];
+  // A monthly reading of any source (Copilot, or z.ai's tools window) uses day slots.
+  const month = agent === "copilot" || (!lim?.week && Boolean(lim?.month));
   const week = month ? lim?.month : lim?.week;
   const origin = agent === "agy" ? { shortAt: lim?.shortAt, weekMachine: lim?.weekMachine, shortMachine: lim?.shortMachine } : {};
   const SLOT = month ? DAY_MS : HOUR_MS;

@@ -11,7 +11,7 @@
 // publishes its limits to the widget. Its refresh button reads every agent immediately using the
 // same light poll. An agent turned off in Agent Usage settings (usage-agents.js) is not read.
 // The limits step also reads independent local quota files. Only explicit opt-ins add
-// online Codex, Agy or Copilot quota commands to the five-minute poll.
+// online Codex, Agy, Copilot or Pi quota checks to the five-minute poll.
 //
 // Each subscription has a row for its most urgent window. The shared footer previews the
 // hovered row. The rail keeps every icon and percentage, with the full reading on hover.
@@ -22,7 +22,7 @@ import { layoutOptions, readTextFile, exec, home, theme, settings, layout, run, 
 import { fromCache, codexLast, codexPick, sampledCodexWeek, widgetRows, limitRows, widgetForecast, levelColor, dur } from "./limits.js";
 import { agentIcon } from "./usage-icon.js";
 import { QUOTA_AGENTS, quotaAgentsOn } from "./usage-agents.js";
-import { quotaPrefs, beginCheck, beginCodexCheck, POLL_SOURCES, settingsSources, mergeAgy, codexFiveHour } from "./subscriptions.js";
+import { quotaPrefs, beginCheck, beginCodexCheck, beginPiCheck, POLL_SOURCES, settingsSources, mergeAgy, codexFiveHour } from "./subscriptions.js";
 import { WEEK_MS } from "./pace.js";
 import { runLocal } from "./local-run.js";
 import { sh } from "./sh.js";
@@ -134,6 +134,7 @@ export default class Glance {
     this.agyAt = 0;
     this.codexOnlineAt = 0;
     this.copilotOnlineAt = 0;
+    this.piOnlineAt = 0;
     this.online = [];
     this.quotas = [];
     this.prefs = quotaPrefs(shared);
@@ -246,7 +247,9 @@ export default class Glance {
       // Local quota files work even when all agents are disabled. They share the Node poll.
       const onlineCodex = active && on("codex") && this.prefs.codexOnline && (manual || now - this.codexOnlineAt >= SLOW_POLL);
       if (onlineCodex) this.codexOnlineAt = now;
-      const step = this.readLimits(on, onlineCopilot, onlineCodex);
+      const onlinePi = active && this.prefs.piOnline && (manual || now - this.piOnlineAt >= SLOW_POLL);
+      if (onlinePi) this.piOnlineAt = now;
+      const step = this.readLimits(on, onlineCopilot, onlineCodex, onlinePi);
       const [doc, local, codex, agy] = await Promise.all([
         step,
         on("claude") ? step.then((d) => usageOn() && id === this.pollId ? this.readClaude(d?.limits) : null) : null,
@@ -262,6 +265,7 @@ export default class Glance {
         this.agyAt = Math.max(this.agyAt, now);
       }
       this.prefs.codexSources = quotaPrefs(shared).codexSources;
+      this.prefs.piSources = quotaPrefs(shared).piSources;
       this.publishSources(doc, now, onlineCopilot);
       if (dashboardAt !== this.dashboardAt) {
         if (this.updateShown(Date.now())) cx.notify();
@@ -314,8 +318,8 @@ export default class Glance {
   }
 
   // The collector's limits step. Keep the previous local files on failure (e.g. no Node).
-  async readLimits(on, onlineCopilot, onlineCodex) {
-    let finish, finishCodex, doc;
+  async readLimits(on, onlineCopilot, onlineCodex, onlinePi = false) {
+    let finish, finishCodex, finishPi, doc;
     try {
       const flags = ["claude", "copilot"].filter((a) => !on(a)).map((a) => `--no-${a}`);
       if (onlineCopilot && on("copilot") && quotaPrefs(shared).copilotOnline) {
@@ -326,12 +330,17 @@ export default class Glance {
         flags.push("--codex-quota-network");
         finishCodex = beginCodexCheck(shared, setShared);
       }
-      const r = await runLocal(["--limits", ...flags], onlineCopilot || onlineCodex ? ONLINE_TIMEOUT : LIMITS_TIMEOUT);
+      if (onlinePi && quotaPrefs(shared).piOnline) {
+        flags.push("--pi-quota-network");
+        finishPi = beginPiCheck(shared, setShared);
+      }
+      const r = await runLocal(["--limits", ...flags], onlineCopilot || onlineCodex || onlinePi ? ONLINE_TIMEOUT : LIMITS_TIMEOUT);
       if (r.code === 0) doc = JSON.parse(r.stdout);
     } catch {} finally {
       if (usageOn()) {
         finish?.(doc?.limits?.copilotOnline);
         finishCodex?.(doc?.limits);
+        finishPi?.(doc?.limits?.piOnline);
       }
     }
     return doc;
@@ -439,11 +448,12 @@ export default class Glance {
     const enabled = quotaAgentsOn(shared);
     const prefs = quotaPrefs(shared);
     const repoll = this.enabled.join() !== enabled.join() || this.prefs.online !== prefs.online || this.prefs.copilotOnline !== prefs.copilotOnline ||
-      this.prefs.codexOnline !== prefs.codexOnline;
+      this.prefs.codexOnline !== prefs.codexOnline || this.prefs.piOnline !== prefs.piOnline;
     if (repoll || JSON.stringify(this.prefs) !== JSON.stringify(prefs)) {
       this.enabled = enabled;
       this.prefs = prefs;
       if (!prefs.codexOnline) this.codexOnlineAt = 0;
+      if (!prefs.piOnline) this.piOnlineAt = 0;
       if (!prefs.online) this.agy = null;
       if (!prefs.online || !enabled.includes("agy")) this.agyAt = 0;
       if (!prefs.copilotOnline || !enabled.includes("copilot")) {

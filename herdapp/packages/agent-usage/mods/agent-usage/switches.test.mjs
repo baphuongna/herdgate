@@ -230,10 +230,11 @@ test("Agent Usage off blocks direct opens, refresh and a remote launch pending t
   assert.equal(mod.failed, null);
 });
 
-test("the Agent Usage block starts hidden until the status row checks the saved preference", () => {
+test("the bundled layout shows the Agent Usage block, and its preference stays out of layout options", () => {
   const layout = JSON.parse(readFileSync(new URL("../../../../layouts/herdgate-mods.json", import.meta.url), "utf8"));
   const find = node => node.id === "usage-side" ? node : node.children?.map(find).find(Boolean);
-  assert.equal(find(layout).hidden, true);
+  assert.equal(find(layout).hidden, undefined);
+  assert.equal(find(layout).content.mod, "agent-usage");
   assert.equal(layout.options.agent_usage, undefined);
 });
 

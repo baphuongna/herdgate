@@ -18,6 +18,7 @@ export const COLLECT_DEVCONTAINERS = "agent-usage.collectDevcontainers";
 export const AGY_QUOTA_NETWORK = "agent-usage.agyQuotaNetwork";
 export const CODEX_QUOTA_NETWORK = "agent-usage.codexQuotaNetwork";
 export const COPILOT_QUOTA_NETWORK = "agent-usage.copilotQuotaNetwork";
+export const PI_QUOTA_NETWORK = "agent-usage.piQuotaNetwork";
 
 export const AGENTS = [
   { id: "claude", name: "Claude", long: "Claude Code", icon: "icons/claude.svg", files: "~/.claude/projects",
@@ -55,4 +56,6 @@ export const ONLINE_QUOTAS = [
   { id: "codex", key: CODEX_QUOTA_NETWORK, name: "Codex", method: "Codex CLI" },
   { id: "agy", key: AGY_QUOTA_NETWORK, name: "Antigravity CLI", method: "agy usage --json" },
   { id: "copilot", key: COPILOT_QUOTA_NETWORK, name: "Copilot", method: "Copilot CLI" },
+  { id: "pi", key: PI_QUOTA_NETWORK, name: "Pi", method: "z.ai and OpenAI Codex logins in Pi",
+    retry: "Check that Pi has a signed-in z.ai or OpenAI Codex account." },
 ];

@@ -1,5 +1,5 @@
 // The status row stays mounted when the sidebar or an optional feature is hidden.
-// Keep the layout file's hidden defaults so Herdr can load it without these packages.
+// Optional blocks the bundle hides keep their defaults so Herdr can load it without these packages.
 import { appHome, layout, readTextFile, run, shared, setShared, watchFolder } from "herdr";
 
 const KEY = "herdgate.features";

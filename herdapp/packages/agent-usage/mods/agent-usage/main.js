@@ -50,7 +50,7 @@ import { collectorPath, runLocal } from "./local-run.js";
 import { prepareRemote, runRemote } from "./remote-run.js";
 import { RULES, PRICES, SEEN, cleanRules, cleanPrices, rulesSig, seen as seenList } from "./model-rules.js";
 import { AGENTS as AGENT_LIST, AGENT_IDS, QUOTA_AGENT_IDS, agentOf, agentsOn, COLLECT_DEVCONTAINERS } from "./usage-agents.js";
-import { beginCheck, beginCodexCheck, codexFiveHour, hostName, quotaPrefs, quotaFlags, subscriptionName, collectionKey, linkedViewAt } from "./subscriptions.js";
+import { beginCheck, beginCodexCheck, beginPiCheck, codexFiveHour, hostName, quotaPrefs, quotaFlags, subscriptionName, collectionKey, linkedViewAt } from "./subscriptions.js";
 import { simpleMode, modeRevision } from "./usage-mode.js";
 import { compactView } from "./compact.js";
 import UsageSettings from "./settings.js";
@@ -269,11 +269,13 @@ function startCollection(cx, view) {
   const startChecks = machine => {
     const agy = prefs.online && on.includes("agy") && beginCheck(shared, setShared, "agy", machine);
     const copilot = prefs.copilotOnline && on.includes("copilot") && beginCheck(shared, setShared, "copilot", machine);
-    const codex = prefs.codexOnline && beginCodexCheck(shared, setShared, machine);
-    if (agy || copilot || codex) checks.set(machine, limits => {
+    const codex = prefs.codexOnline && on.includes("codex") && beginCodexCheck(shared, setShared, machine);
+    const pi = prefs.piOnline && on.includes("pi") && beginPiCheck(shared, setShared, machine);
+    if (agy || copilot || codex || pi) checks.set(machine, limits => {
       if (codex) codex(limits);
       if (agy) agy(limits?.agy);
       if (copilot) copilot(limits?.copilotOnline);
+      if (pi) pi(limits?.piOnline);
     });
   };
   const pending = new Set([null]);
@@ -681,10 +683,14 @@ export default class Usage extends View {
 
   // Keep the snapshot's offline views intact. CLI readings live in shared
   // state and can change between collections, including from a sidebar poll.
+  sourceSig(prefs) {
+    return JSON.stringify([prefs.codexSources ?? [], prefs.piSources ?? []]);
+  }
+
   buildCodexViews(snap, prefs) {
-    this.codexSig = JSON.stringify(prefs.codexSources);
+    this.codexSig = this.sourceSig(prefs);
     this.codexViews = {};
-    if (!prefs.codexSources.length) return;
+    if (!(prefs.codexSources?.length || prefs.piSources?.length)) return;
     // Before the first scan finishes, reconstruct the native windows from
     // the saved session reading, and the rows that split a linked reading
     // from those the snapshot kept. Never restore an old combined account.
@@ -695,16 +701,16 @@ export default class Usage extends View {
     this.codexViews = this.codexViewsOf(codex, rows, snap.quotas ?? [], prefs, Date.now(), snap.at);
   }
 
-  // Codex's views with its online readings (the files linked with them too), at `now`.
+  // Codex and Pi online views (and the files linked with them), at `now`.
   codexViewsOf(codex, rows, quotas, prefs, now, snapshotAt = now) {
-    if (!prefs.codexSources.length) return {};
+    if (!(prefs.codexSources?.length || prefs.piSources?.length)) return {};
     const files = quotas.filter(q => q.provider === "codex");
-    return importedViews({ rows, codex }, [...files, ...prefs.codexSources], prefs, now, snapshotAt);
+    return importedViews({ rows, codex }, [...files, ...(prefs.codexSources ?? []), ...(prefs.piSources ?? [])], prefs, now, snapshotAt);
   }
 
   followCodex(cx) {
     const prefs = prefsNow();
-    if (!this.snap || this.codexPending || this.codexSig === JSON.stringify(prefs.codexSources)) return;
+    if (!this.snap || this.codexPending || this.codexSig === this.sourceSig(prefs)) return;
     this.codexPending = true;
     cx.spawn(async task => {
       await task.sleep(0);
@@ -1050,7 +1056,7 @@ export default class Usage extends View {
     if (this.memo?.key === key && wallTime < this.memo.expires) return this.memo;
     const s = this.snap;
     const now = s?.at ?? Date.now();
-    const codex = this.codexSig === JSON.stringify(prefs.codexSources) ? this.codexViews : null;
+    const codex = this.codexSig === this.sourceSig(prefs) ? this.codexViews : null;
     const weeks = { ...s?.weeks, ...s?.imports, ...codex, ...(prefs.copilotOnline && s?.accounts) };
     for (const id of Object.keys(weeks)) {
       if (id === "agy" && !prefs.online) { delete weeks[id]; continue; }

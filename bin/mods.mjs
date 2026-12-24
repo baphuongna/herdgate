@@ -32,7 +32,7 @@ export const HELP = `usage: herdgate mods [options]          live list in a term
   or stays hidden, so removing one leaves the rest. install and update merge keys.json (your
   bindings stay); Herdr reloads the mods live. Installing or updating agent-usage also sets up its
   quota helpers: the Claude Code statusLine when none is set, the Pi quota extension, and the
-  Codex/Agy/Copilot online-check switches when they are unset. Old names from earlier releases are
+  Codex/Agy/Copilot/Pi online-check switches when they are unset. Old names from earlier releases are
   cleaned up; Herdr's own mods are never touched.
   --app-home <dir>   the Herdr home (default: $HERDR_APP_HOME, else ~/.config/herdr-app)
   --json             machine-readable output
@@ -406,6 +406,7 @@ export const QUOTA_ONLINE_KEYS = [
   "agent-usage.codexQuotaNetwork",
   "agent-usage.agyQuotaNetwork",
   "agent-usage.copilotQuotaNetwork",
+  "agent-usage.piQuotaNetwork",
 ];
 
 function osHome(env) {
@@ -437,6 +438,13 @@ function statuslineCommand(helper) {
   return `node ${quoted}`;
 }
 
+// `--app-home` scratch homes and fixtures must not take over a real Claude statusLine that already
+// runs claude-statusline.mjs from another Herdr home. Installing into the default home may fix a
+// stale path.
+function isDefaultAppHome(home, env) {
+  return resolve(home) === resolve(join(osHome(env), ".config", "herdr-app"));
+}
+
 function setupClaudeQuota(home, env, dry) {
   const dir = envDir(env.CLAUDE_CONFIG_DIR, osHome(env), ".claude");
   const file = join(dir, "settings.json");
@@ -455,12 +463,17 @@ function setupClaudeQuota(home, env, dry) {
     if (typeof command === "string" && command.includes("claude-statusline.mjs")) {
       // A wrapped display (`... claude-statusline.mjs -- ...`) is the person's own: leave it alone.
       if (!command.includes(" -- ") && (current.type !== wanted.type || command !== wanted.command)) {
-        next = { ...current, ...wanted };
-        state = "updated";
+        if (isDefaultAppHome(home, env) || command.includes(helper)) {
+          next = { ...current, ...wanted };
+          state = "updated";
+        } else {
+          state = "kept";
+          reason = "it runs claude-statusline.mjs from another Herdr home";
+        }
       }
     } else {
       state = "kept";
-      reason = "existing statusLine left as it is";
+      reason = "it does not run claude-statusline.mjs";
     }
   }
   const backup = `${file}.bak-herdgate`;
@@ -544,7 +557,7 @@ export function quotaNotes(q, dry = false) {
   const backup = c.backup && !dry ? ` (backup ${c.backup})` : "";
   if (c.state === "added") out.push(`quota: Claude Code statusLine ${dry ? "would be added" : "added"} in ${c.file}${backup}`);
   else if (c.state === "updated") out.push(`quota: Claude Code statusLine ${dry ? "would be updated" : "updated"} in ${c.file}${backup}`);
-  else if (c.state === "kept") out.push(`quota: kept the existing Claude Code statusLine in ${c.file} (it does not run claude-statusline.mjs)`);
+  else if (c.state === "kept") out.push(`quota: kept the existing Claude Code statusLine in ${c.file} (${c.reason ?? "it does not run claude-statusline.mjs"})`);
   else if (c.state === "skipped") out.push(`quota: Kept ${c.file} as it is (${c.reason})`);
   const p = q.pi;
   const piBackup = p.backup && !dry ? ` (backup ${p.backup})` : "";

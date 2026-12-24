@@ -262,7 +262,7 @@ export function limitRows(claude, codex, now, copilot = null, agy = null, quotas
 function subscriptionRows(subscriptions, now, all, schedule) {
   const blocks = [];
   const expired = new Map();
-  const add = (agent, label, x, windowMs, at, source) => {
+  const add = (agent, label, x, windowMs, at, source, month = false) => {
     const b = x ? limitBlock(x.pct, x.resets, windowMs, now, schedule) : null;
     if (!b) {
       if (x?.resets > 0 && x.resets <= now) expired.set(agent, Math.max(x.resets, expired.get(agent) ?? 0));
@@ -271,7 +271,7 @@ function subscriptionRows(subscriptions, now, all, schedule) {
     const [rank, projection] = danger(b);
     // Among windows that will run out, the first run-out matters most in the sidebar.
     const priority = b.pace?.runsOutAt ? -b.pace.runsOutAt : projection;
-    blocks.push({ agent, label, weekly: windowMs === WEEK_MS, b, rank, priority, at, source });
+    blocks.push({ agent, label, weekly: windowMs === WEEK_MS, month, b, rank, priority, at, source });
   };
   for (const q of subscriptions) {
     if (q.id === "copilot" || q.monthly) {
@@ -288,6 +288,11 @@ function subscriptionRows(subscriptions, now, all, schedule) {
         add(q.id, label, quota, quota.resets - quota.start, quota.at, quota.source ?? q.source);
       }
       continue;
+    }
+    if (q.month) {
+      const m = q.month;
+      const len = m.resets - (m.start ?? (m.resets - 30 * DAY_MS));
+      add(q.id, q.name, m, len > 0 ? len : 30 * DAY_MS, q.at, q.source, true);
     }
     add(q.id, q.name, q.week, WEEK_MS, q.at, q.source);
     for (const s of q.shorts ?? []) add(q.id, `${q.name} ${dur(s.windowMs)}`, s, s.windowMs, s.at ?? q.at);
@@ -307,13 +312,13 @@ function subscriptionRows(subscriptions, now, all, schedule) {
       continue;
     }
     for (const item of all ? windows : [windows[0]]) {
-      const { label, weekly, b, at, source } = item;
+      const { label, weekly, month, b, at, source } = item;
       // Codex's own replies refresh its reading on use. A second source can age independently.
       const stale = (agent !== "codex" || Boolean(source)) && at != null && now - at > 6 * HOUR_MS;
       const bu = weekly && !stale ? burn(week, at ?? now, now) : null;
       const pct = Math.round(b.pct);
       const words = stale ? `${b.level === "out" ? "dry" : pct + "% used"} as of ${WEEKDAYS[new Date(at).getDay()]} ${clock(at)}` : short(b, now);
-      rows.push({ agent, label, weekly, ...(agent === "copilot" || q.monthly ? { month: true } : {}), order: ranked.indexOf(item), pct, even: Math.round(b.even * 2) / 2,
+      rows.push({ agent, label, weekly, ...((month || agent === "copilot" || q.monthly) ? { month: true } : {}), order: ranked.indexOf(item), pct, even: Math.round(b.even * 2) / 2,
         ...(source && { source, at }), ...(all && { at, resets: b.resets }), level: b.level, old: stale, words, rate: bu ? `${formatRate(bu.perHour)}%/h` : null });
     }
   }

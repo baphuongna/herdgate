@@ -195,18 +195,21 @@ brings the layout, and Herdr goes to it when it was on its own default `main` â€
 layout.switch` while the app is running, `shared.json` when it is closed. Where a package is not
 installed, its block shows Herdr's own panel again (the sidebar, the tab bar, Files, Changes, the
 pane headers) or stays hidden where Herdr has nothing to show in its place; a package installed
-later gets its block back, as the bundle has it. A block the bundle ships hidden (the Usage
-widget, Database Explorer's tab) follows the person's choice, which Herdr keeps in
-`layouts/.state/`: it is named once, for whoever has not made that choice yet. So removing one
+later gets its block back, as the bundle has it. The Agent Usage quota widget is shown as soon as
+its package is installed. A block the bundle ships hidden (Database Explorer's tab) follows the
+person's choice, which Herdr keeps in `layouts/.state/`: it is named once, for whoever has not made
+that choice yet. So removing one
 package leaves every other panel in place: Herdr sets a whole layout aside when a shown block names a mod the home does not hold.
 `update` with names moves only those packages' blocks; `update` with no name brings the layout back
 to the bundled one. Installing or updating the `agent-usage` package also sets up what its quota
 readers need: a Claude Code `statusLine` when `~/.claude/settings.json` has none (the existing file
-is kept as `settings.json.bak-herdgate`; a statusLine of your own is never overwritten),
-`pi-quotas.js` copied into Pi's extensions folder (`PI_CODING_AGENT_DIR` or `~/.pi/agent`), and the
-Codex, Copilot and Antigravity online-check switches in `shared.json` turned on when unset (an
-explicit off is kept). `CLAUDE_CONFIG_DIR` and `PI_CODING_AGENT_DIR` choose other config folders;
-`--dry-run` prints what would change and `--json` includes the `quota` result. Herdr reloads mods
+is kept as `settings.json.bak-herdgate`; a statusLine of your own is never overwritten, and a helper
+path from another Herdr home is left when installing with `--app-home`), `pi-quotas.js` copied into
+Pi's extensions folder (`PI_CODING_AGENT_DIR` or `~/.pi/agent`), and the Codex, Copilot,
+Antigravity and Pi online-check switches in `shared.json` turned on when unset (an explicit off is kept).
+A stale `claude-statusline.mjs` path is repaired by installing into the default Herdr home.
+`CLAUDE_CONFIG_DIR` and `PI_CODING_AGENT_DIR` choose other config folders; `--dry-run` prints what
+would change and `--json` includes the `quota` result. Herdr reloads mods
 and the layout as the files change, so the mods show up at once: nothing to wait for or choose.
 Installing, updating or applying the layout also tidies old
 names from earlier releases (the old `powertools-settings` mod, `herdr-powertools` layout, saved

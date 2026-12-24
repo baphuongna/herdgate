@@ -31,15 +31,18 @@ layout, and Herdr goes to it when it was on its own default `main` (while the ap
 `shared.json` when it is closed). Where a package is not installed, its block shows Herdr's own
 panel again — the sidebar, the tab bar, Files, Changes, the pane headers — or stays hidden where
 Herdr has nothing to show in its place; a package installed later gets its block back, as the
-bundle has it. A block the bundle ships hidden (the Usage widget, Database Explorer's tab) follows
-your choice in Settings → Features, which Herdr keeps: it comes back with the package. `update`
+bundle has it. The Agent Usage quota widget is shown as soon as its package is installed. A block
+the bundle ships hidden (Database Explorer's tab) follows your choice in Settings → Features,
+which Herdr keeps: it comes back with the package. `update`
 replaces every installed package whose copy or version differs from the
 bundle and brings the layout back to the bundled one; with names it touches those packages and
 their blocks only. Installing or updating `agent-usage` also sets up its quota helpers: a Claude
-Code `statusLine` when there is none (an existing one is left alone, and the first change keeps
-`settings.json.bak-herdgate`), the Pi extension copied to the active PI_CODING_AGENT_DIR or
-`~/.pi/agent/extensions/pi-quotas.js`, and the Codex, Copilot and Antigravity online-check switches
-in `shared.json` when unset (an explicit off stays off). `CLAUDE_CONFIG_DIR` selects another Claude
+Code `statusLine` when there is none (an existing one is left alone, a helper path from another
+Herdr home is kept when installing with `--app-home`, and the default home repairs a stale
+`claude-statusline.mjs` path; the first change keeps `settings.json.bak-herdgate`), the Pi extension
+copied to the active PI_CODING_AGENT_DIR or
+`~/.pi/agent/extensions/pi-quotas.js`, and the Codex, Copilot, Antigravity and Pi online-check
+switches in `shared.json` when unset (an explicit off stays off). `CLAUDE_CONFIG_DIR` selects another Claude
 config folder. `--dry-run` shows what would change without writing. Herdr reloads mods and the
 layout as the files change, so the mods show up at once — nothing to restart or choose. Herdr
 0.1.21 or newer loads every mod; older versions skip
