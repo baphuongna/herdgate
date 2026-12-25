@@ -1,0 +1,110 @@
+# 19 — Agent Usage: bỏ widget chiếm chỗ ở sidebar, thay bằng 1 icon ở footer + popup nhỏ
+
+**Status:** done. **Wave:** 3. **Blocked by:** nothing. **Blocks:** nothing.
+
+Spec: [README](../README.md).
+
+## Báo cáo lỗi (chủ máy, 2026-12-25)
+
+> *"thiết kế lại usage nhé, khá lộn xộn và chiếm không gian, còn UI ở sidebar thì chuyển xuống 1 icon
+> trong footer, click vào thì popup nhỏ, click vào popup thì mở cái lớn giống như hiện tại"*
+
+## Nguyên nhân
+
+- `usage-side` (62 px, cao 84 với 3 row, 144 px với 6) nằm giữa `sidebar-top` và Spaces: chiếm chỗ
+  danh sách, nhồi 4 việc vào một khối (row + bar + %, footer forecast đổi theo hover, dot "N agent
+  đang chạy", nút refresh), click anywhere mở thẳng dashboard 1280 px.
+- Header dashboard dồn 6 nút chữ (`Set up Claude`, `Settings`, `Hide names`, `updated …`, `R`, `✕`)
+  vào một hàng.
+
+## Cách sửa
+
+### Layout + CLI
+
+- `layouts/herdgate-mods.json`: bỏ `usage-side`; `sidebar-footer` (32 px) thành hàng `sidebar-foot`
+  gồm `sidebar-footer` (weight 1, `side-names` `{part:"foot"}`) + `usage-foot` (34 px,
+  `agent-usage` `{role:"foot"}`).
+- `mods.manifest.json`: `layoutFallback["sidebar-foot"]` = footer của Herdr với `usage-foot`
+  `hidden`; `layoutRetired["usage-side"] = "agent-usage"`.
+- `bin/mods.mjs` `deriveLayout()`: một node bao quanh block khác (`sidebar-foot`, row không có
+  `content.mod`) cũng được thêm vào home khi **một block bên trong** hiện mod của package đang
+  install/update (`shows()`), không chỉ node có `content.mod` trực tiếp.
+- `hide-names/feature-blocks.js`: `agent_usage` quản `usage-foot` thay `usage-side`.
+
+### `agent-usage`
+
+- `glance.js`: bỏ `side()`, `rail()`, `fitBlock()`, `scrollRows()`, `heightFor`, `hoverAgent`,
+  `usage-side.autoHeight`. Thêm `worst()` (agent tệ nhất: fresh trước stale, `out/over` → `tight` →
+  `ok` → `none`, rồi `order`), `foot()` (icon 24 px + dot 7 px màu level, hairline trên như footer
+  cạnh nó; `on_mouse_down` để có `e.position`), `popup(at)` (mở phía trên icon, rộng 300, cao theo
+  số row `48 + 62n + 40` ≤ 440), `popupView()` (mỗi window 1 row từ `limitRows()`: icon, tên, %,
+  bar 4 px + tick even-pace, `words · resets …` / `Awaiting reading` / `read … ago`; footer
+  forecast + working + refresh; nút "Open dashboard ↗"), `open()` (dashboard trước, đóng popup sau
+  — đóng trước thì view chết trước khi `run()` tới), `fitFoot()` (hỏi `layout()` ≤ 1 lần/s: sidebar
+  < 160 px → `usage-foot` 0 px, ngược lại 34 px; size người dùng đặt không đụng).
+- `main.js`: `role:"foot"` → Glance + `listenFor(cx,"popup")` (`herdr-app do agent-usage.popup`);
+  `role:"popup"` → `popupView()` vẽ từ `Glance` của icon (`compactRows()`), tự mở poll nếu layout
+  không có icon. Header dashboard: 1 hàng icon (`usage-setup-claude` khi chưa có reading, ⚙, `H`,
+  ⟳ + tuổi, ✕), mỗi icon có tooltip; `cx?.stop_propagation()` để stub test không cần `cx`.
+
+## Kiểm chứng
+
+- `node --test` toàn bộ `agent-usage/*.test.mjs`: pass (glance 18/18, switches 23/23, pi-quota
+  7/7, simple-mode 5/5); `test/mods.test.ts` 34/34 (test mới: home từ bản cũ mất `usage-side`, có
+  `sidebar-foot` khi `update agent-usage`); `feature-blocks.test.mjs` 5/5; `check-shared.py
+  --sync-usage` exit 0; `herdr-app check` agent-usage + hide-names pass; `npm run check` pass.
+- Trên Herdr 0.1.21 thật (Xvfb `:99`, `HERDR_APP_HOME=/tmp/hg-foot/home`, HOME cô lập có quota file
+  giả): icon Codex + dot đỏ ở footer cạnh ⚙, hairline liền; click mở popup trên icon với 8 row
+  (Claude week/5h, Pi·demo, Codex·Pi·demo, Zai·Pi…), cuộn; Esc và click ngoài đóng; click row mở
+  dashboard và đóng popup; rail 44 px → icon về 0 px, mở rộng 268 → về 34 px; dashboard header 1
+  hàng. `herdr-app do agent-usage.popup` mở từ shell.
+- Lỗi gặp và sửa trong lúc làm: `setShared` rơi khỏi import (unhandled rejection trong `readAgy`);
+  `ClickEvent` không có `position` → dùng `on_mouse_down`; popup `at` sát đáy cửa sổ bị vẽ ra
+  ngoài → mở phía trên theo chiều cao dự kiến; `shortWhen(undefined)` do widget rows không có
+  `resets` → popup dùng `limitRows()`; `closeOverlay` trước `mod.open` nuốt lệnh mở dashboard.
+
+## Sau đó: zone một của dashboard (cùng ngày)
+
+Câu hỏi tiếp theo của chủ máy: *"đã thiết lại phần quota ở cả popup chính của mod chưa"* — phần quota
+bên trong dashboard lúc đó vẫn là bản cũ, và nó là chỗ lộn xộn nhất.
+
+- `main.js` zone một (`rulers()`): bỏ dải verdict lớn (`headline()`) và dải chart tuần 260 px
+  (`charts()`, `column()`, `week()`, `chartShapes()`, `switcher()`, `focused()`, `ticks()`), bỏ trục
+  ngày/giờ dưới mỗi thanh. Thay bằng **lưới thẻ limit** cùng ngôn ngữ với popup: `card()` (stripe màu
+  level, icon, tên, `%`, thanh 12 px có segment dự án + hatch dự đoán + vạch even-pace, `words ·
+  resets · tuổi reading`), `rulerRows()` (xếp theo `byDanger`, 3/2/1 cột theo `columns()`,
+  `CARD_MIN` 340), `quotaRow()` (dòng "Awaiting reading"), `limitNote()`.
+- Thẻ tuần/tháng có `trend()` + `trendShapes()` + `scales()` ở phải (124 × 62 px): band dự án, even
+  pace, projection nét đứt, burst nét chấm, vùng khô hatch, dot ở reading (pulse khi agent đang
+  chạy), hairline + số giờ khi hover → **mọi tuần thấy cùng lúc**, không còn 1 chart + tab.
+- **Burning now** (`burningNow()`, `burners()`, `perHour()`, `burning()`, `burnLines()`) gộp thành
+  một dải chung dưới thẻ, mỗi agent một cột, thay vì lặp dưới từng chart.
+- `fit()` tính `limitsH = rows·CELL_H + gaps + waiting` từ `rulerRows()`; `render()` gọi
+  `this.rulers(t)` rồi zone hai như cũ (thân zone hai không đụng).
+
+### Lỗi tìm thấy khi xem ảnh thật (và đã sửa)
+
+1. **`this.bars = {}` đè method `bars(t, rv)`** — cache độ rộng thanh của thẻ (zone một) trùng tên
+   với method vẽ thanh của zone hai, nên `middle()` gọi `this.bars(...)` → *"not a function"*, cả
+   dashboard không re-render được. Đổi cache thành `this.barW`. Đây là lỗi mà test và `herdr-app
+   check` không bắt được: không test nào có reading thật để vẽ thẻ.
+2. **`popupView()` gắn sai ngoặc** — `.when(!x.reset, …)` của `%` nằm ngoài `h_flex` nên `%` xuống
+   dòng riêng, mỗi row cao 89 px thay vì 62 → popup cao `48 + 62n + 40` cắt mất row cuối. Đưa
+   `.when(…)` vào trong `h_flex` cùng title.
+3. **Footer popup nằm trong vùng scroll** (`body.child(foot)`) nên bị đẩy khỏi tầm nhìn khi nhiều
+   row. Tách ra: `.child(body).child(foot)`.
+
+### Kiểm chứng zone một
+
+- 3 test mới trong `subscriptions.test.mjs`: thẻ xếp theo `byDanger` và ngưỡng cột (1116 px → 3,
+  752 px → 2, 751 px → 1); một thẻ tuần vẽ đúng `%`, words, `resets`, và xin shape `trend|…`; dải
+  Burning now (chưa có collector / không có gì trong giờ / nhiều agent).
+- `subscriptions.test.mjs` 35/35; toàn bộ `agent-usage/*.test.mjs` fail=0; `test/mods.test.ts`
+  34/34; `check-shared.py --sync-usage` exit 0; `herdr-app check` agent-usage + hide-names pass;
+  `npm run check` pass.
+- Ảnh thật trên Xvfb `:99` (`/tmp/hg-foot/home`): 7 thẻ, hàng 3/3/1, sparkline ở thẻ tuần, dải
+  Burning now, không banner lỗi; popup 6 row đủ footer.
+
+## Comments
+
+- 2026-12-25: xong cả hai phần (icon+popup, zone một), chưa commit (chờ chủ máy).

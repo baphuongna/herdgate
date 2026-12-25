@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { usageView as view } from "../../../../docs/tests/usage-host.mjs";
+import { levelColor } from "./limits.js";
+const chain = new Proxy(function () {}, { get: (_t, k) => (k === "then" ? undefined : () => chain) });
 import { events, functionsFrom } from "../../../../docs/tests/mod-view.mjs";
 import * as mode from "./usage-mode.js";
 import * as registry from "./usage-agents.js";
@@ -141,7 +143,7 @@ test("Pi online polls are opt-in, local, active-only, respect the five-minute ca
     beginCodexCheck: subscriptions.beginCodexCheck, beginPiCheck: subscriptions.beginPiCheck, POLL_SOURCES: subscriptions.POLL_SOURCES,
     setShared: (key, value) => { state[key] = value; }, AGENTS: registry.AGENTS, quotaAgentsOn: registry.quotaAgentsOn, quotaPrefs,
     widgetRows: limits.widgetRows, dur: limits.dur, shared: key => state[key], appHome: () => "/fixture",
-    checking: () => true, app: () => ({ active }), theme: () => ({}), layout: () => null,
+    checking: () => true, app: () => ({ active }), theme: () => ({}), layout: () => null, div: () => chain, svg: () => chain, v_flex: () => chain, h_flex: () => chain, levelColor, agents: () => [],
     Date: class extends Date { static now() { return now; } },
     exec: async (_cmd, args) => {
       calls.push(args.slice(1).join(" "));
@@ -151,8 +153,8 @@ test("Pi online polls are opt-in, local, active-only, respect the five-minute ca
       return { code: 0, stdout: JSON.stringify({ limits: args.includes("--pi-quota-network") ? { piOnline } : {} }) };
     },
   });
-  mod.init(cx, "side");
-  mod.side = (_t, rows) => rows;
+  mod.init(cx, "foot");
+  mod.foot = (_t, rows) => rows;
   const local = "--limits --no-claude --no-copilot";
   await mod.look(cx, true);
   assert.deepEqual(calls.splice(0), [local]);

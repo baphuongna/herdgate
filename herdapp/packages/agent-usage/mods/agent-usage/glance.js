@@ -1,25 +1,27 @@
-// The glance of the limits: the sidebar widget (props `{ role: "side" }`). A click on it opens
-// the dialog.
+// The glance of the limits: one icon in the sidebar's last row (props `{ role: "foot" }`). A click
+// on it opens a small popup with a row per subscription; a click on a row, or Open dashboard,
+// opens the dashboard (mod.open:agent-usage), as before.
 //
 // They never run a collection. Every TICK, while Herdr is the active app, they run the collector's
 // limits step (`collect.mjs --limits`): for Claude, the statusline's cache file, a few hundred
-// bytes, and limits.json, so the widget believes what the dialog does, a reset of the limit
-// too; without node, they read the cache file and its age themselves. For Copilot, its user
-// cache's newest reading (copilot-user-cache.json, a few KB), or the dialog's when newer. Every
-// SLOW_POLL, one small `sh` (CODEX_READ) prints the last rate_limits lines of the newest Codex
-// session file, and without one the dialog's snapshot stands in. Every dashboard collection
-// publishes its limits to the widget. Its refresh button reads every agent immediately using the
-// same light poll. An agent turned off in Agent Usage settings (usage-agents.js) is not read.
-// The limits step also reads independent local quota files. Only explicit opt-ins add
-// online Codex, Agy, Copilot or Pi quota checks to the five-minute poll.
+// bytes, and limits.json, so the icon believes what the dialog does, a reset of the limit too;
+// without node, they read the cache file and its age themselves. For Copilot, its user cache's
+// newest reading (copilot-user-cache.json, a few KB), or the dialog's when newer. Every SLOW_POLL,
+// one small `sh` (CODEX_READ) prints the last rate_limits lines of the newest Codex session file,
+// and without one the dialog's snapshot stands in. Every dashboard collection publishes its limits
+// to the icon. The popup's refresh button reads every agent immediately using the same light poll.
+// An agent turned off in Agent Usage settings (usage-agents.js) is not read. The limits step also
+// reads independent local quota files. Only explicit opt-ins add online Codex, Agy, Copilot or Pi
+// quota checks to the five-minute poll.
 //
-// Each subscription has a row for its most urgent window. The shared footer previews the
-// hovered row. The rail keeps every icon and percentage, with the full reading on hover.
+// The icon is the agent whose most urgent window is in the worst shape (out, then over, then tight,
+// then ok, then a dimmed stale one), with a level-colored dot. The popup keeps one row per
+// subscription: its most urgent window, a bar and the words the dashboard's ruler would say.
 
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { layoutOptions, readTextFile, exec, home, theme, settings, layout, run, checking, agents, shared, setShared, window as app } from "herdr";
-import { fromCache, codexLast, codexPick, sampledCodexWeek, widgetRows, limitRows, widgetForecast, levelColor, dur } from "./limits.js";
+import { layoutOptions, readTextFile, exec, home, theme, settings, shared, setShared, run, checking, openOverlay, closeOverlay, props, agents, layout, window as app } from "herdr";
+import { fromCache, codexLast, codexPick, sampledCodexWeek, widgetRows, limitRows, widgetForecast, levelColor, dur, shortWhen } from "./limits.js";
 import { agentIcon } from "./usage-icon.js";
 import { QUOTA_AGENTS, quotaAgentsOn } from "./usage-agents.js";
 import { quotaPrefs, beginCheck, beginCodexCheck, beginPiCheck, POLL_SOURCES, settingsSources, mergeAgy, codexFiveHour } from "./subscriptions.js";
@@ -33,9 +35,7 @@ const CACHE = () => `${home()}/.claude/statusline/.usage-cache.json`;
 const LIMITS_TIMEOUT = 20_000, ONLINE_TIMEOUT = 35_000;
 const SNAPSHOT = () => `${home()}/.local/state/herdr-usage/view.json`;
 const CODEX_SESSIONS = () => `${home()}/.codex/sessions`;
-const SIDE_ID = "usage-side", SIDE_H = 62, SIDE_H3 = 84, MAX_ROWS = 6;
-const AUTO_HEIGHT = "usage-side.autoHeight";
-const heightFor = rows => rows < 3 ? SIDE_H : SIDE_H3 + (Math.min(MAX_ROWS, rows) - 3) * 20;
+const POPUP_W = 300, POPUP_MAX_H = 440, FOOT_ID = "usage-foot", FOOT_PX = 34;
 export const DASHBOARD_LIMITS = "agent-usage.limits";
 const TICK = 60_000;
 const SLOW_POLL = 5 * 60_000;
@@ -51,16 +51,11 @@ done
 f=$(ls -1t "$@" | head -n 1)
 tail -c 524288 "$f" | grep '"rate_limits":{' | tail -n 8`;
 const MONO = () => settings()?.font_family ?? "JetBrains Mono";
-function find(node, id) {
-  if (node?.id === id) return node;
-  for (const child of node?.children ?? []) { const f = find(child, id); if (f) return f; }
-  return null;
+function* nodes(node) {
+  if (!node || typeof node !== "object") return;
+  if (node.id) yield { node };
+  for (const child of node.children ?? []) yield* nodes(child);
 }
-// The sidebar's rail goes by its width, as in spaces-sidebar.
-// `tree` is the shown layout as the draw read it (layout() builds the whole tree on every call:
-// 190 µs in Herdr's engine, measured), so a draw reads it once and asks both questions of it.
-const sidebarWidth = (tree = layout()) => find(tree, "sidebar")?.size?.px ?? Infinity;
-
 function snapshotCodex(s) {
   const w = s?.weeks?.codex;
   const lx = s?.codex;
@@ -143,7 +138,6 @@ export default class Glance {
     this.pollId = 0;
     this.refreshing = null;
     this.sig = null;
-    this.hoverAgent = null;
     this.shown = null;     // what render() draws: one forecast per agent with a reading
     if (!checking()) this.start(cx);
   }
@@ -420,20 +414,6 @@ export default class Glance {
     try { return snapshotWeek(JSON.parse(await readTextFile(SNAPSHOT()))?.weeks?.agy); } catch { return null; }
   }
 
-  // Retain user heights. Besides the original 62/84 px presets, only resize from a height
-  // the widget set itself (including a size restored across an app restart).
-  fitBlock(rows) {
-    const px = find(layout(), SIDE_ID)?.size?.px;
-    const want = heightFor(rows);
-    if (px == null || px === want) return;
-    if (px !== SIDE_H && px !== SIDE_H3 && String(px) !== localStorage.getItem(AUTO_HEIGHT)) return;
-    try {
-      run("layout.resize", { id: SIDE_ID, px: want });
-      if (want > SIDE_H3) localStorage.setItem(AUTO_HEIGHT, String(want));
-      else localStorage.removeItem(AUTO_HEIGHT);
-    } catch {}
-  }
-
   follow(cx) {
     const on = usageOn();
     const restarting = !checking() && on && !this.timer;
@@ -478,20 +458,38 @@ export default class Glance {
     return this.rows(now, quotaPrefs(shared), limitRows, quotaAgentsOn(shared));
   }
 
-  render(cx) {
-    if (!this.follow(cx)) return div().size_0();
-    const rows = this.shown ?? [];
-    if (this.rowCount !== rows.length && !checking()) {
-      this.rowCount = rows.length;
-      cx.spawn(async (cx) => { await cx.sleep(0); if (usageOn()) this.fitBlock(this.rowCount); });
+  // The sidebar's rail (under 160 px) has room for Herdr's two footer buttons and nothing else:
+  // the icon's block goes to 0 px there and back to FOOT_PX when the sidebar widens. Asked of the
+  // layout at most once a second (layout() builds the whole tree, 190 µs in Herdr's engine).
+  fitFoot() {
+    const now = Date.now();
+    if (this.fittedAt != null && now - this.fittedAt < 1000) return;
+    this.fittedAt = now;
+    let width = null, px = null;
+    for (const { node } of nodes(layout())) {
+      if (node.id === "sidebar") width = node.size?.px ?? null;
+      if (node.id === FOOT_ID) px = node.size?.px ?? null;
     }
-    const tree = layout(), t = theme(), width = sidebarWidth(tree);
-    return width < 160
-      ? v_flex().size_full().items_center().pb(2).child(this.rail(t, rows, tree)).child(this.refreshButton(t))
-      : this.side(t, rows, width, tree);
+    if (width == null || px == null) return;
+    const want = width < 160 ? 0 : FOOT_PX;
+    if (px !== want && (px === 0 || px === FOOT_PX)) { try { run("layout.resize", { id: FOOT_ID, px: want }); } catch {} }
   }
 
-  open() { run("mod.open", { name: "agent-usage" }); }
+  render(cx) {
+    if (!this.follow(cx)) return div().size_0();
+    if (!checking()) this.fitFoot();
+    return this.foot(theme(), this.shown ?? []);
+  }
+
+  // From the popup: it closes first, so the dashboard does not open over a list that still says
+  // the same thing (props().overlay is the popup's id, when this copy is the popup).
+  open() {
+    // From the popup: the dashboard first (a dialog, it covers the list), then the list goes; the
+    // other way round the closing took the view down before its run() was heard.
+    const overlay = props()?.overlay;
+    run("mod.open", { name: "agent-usage" });
+    if (overlay) closeOverlay(overlay);
+  }
 
   refreshButton(t) {
     const b = div().id("usage-refresh").size(18).flex_none().flex().items_center().justify_center().rounded(4).text_color(t.muted)
@@ -519,84 +517,106 @@ export default class Glance {
     return `${x.label}${x.weekly ? " week" : x.month ? " month" : ""} · ${reading}${x.rate ? ` · last hour ${x.rate}` : ""}${source}${age}`;
   }
 
-  scrollRows(rows, tree = layout()) {
-    return rows.length > MAX_ROWS || (find(tree, SIDE_ID)?.size?.px ?? Infinity) < heightFor(rows.length);
+  // The icon: the agent in the worst shape, and a dot in its level's color. Hidden behind
+  // nothing: a person who wants no icon turns Agent Usage off in Herdgate Settings → Features.
+  worst(rows) {
+    const rank = { out: 0, over: 0, tight: 1, ok: 2, none: 3 };
+    return rows.slice().sort((a, b) => (Number(a.old) - Number(b.old)) || (rank[a.level] ?? 2) - (rank[b.level] ?? 2) || a.order - b.order)[0] ?? null;
   }
 
-  side(t, rows, width, tree = layout()) {
-    const el = v_flex().id("usage-side").size_full().px(16).justify_center().gap(4).cursor_pointer()
-      .hover((st) => st.bg(t.hover)).on_click(() => this.open());
-    if (!rows.length) return el.child(h_flex().items_center()
-      .child(div().flex_1().text_size(11.5).text_color(t.dim).child(this.allHidden ? "Limits hidden" : "No reading yet"))
-      .child(this.refreshButton(t)));
+  foot(t, rows) {
+    const x = this.worst(rows), level = x?.level ?? "none";
+    const tone = x?.old || !x ? t.dim : levelColor(level, t);
+    const tip = rows.length ? rows.map((r) => this.tip(r)).join("\n") : this.allHidden ? "Limits hidden" : "No reading yet";
+    // The same hairline the footer beside it draws, so the line runs the sidebar's whole width.
+    return h_flex().id("usage-foot").size_full().items_center().justify_center().border_t(1).border_color(t.border)
+      .child(div().id("usage-open").size(24).flex_none().relative().flex().items_center().justify_center().rounded(6).cursor_pointer()
+        .text_color(t.muted)
+        .hover((st) => st.bg(t.hover).text_color(t.foreground))
+        .tooltip(`Agent limits · ${tip}`)
+        .role("button").accessibility_label("Agent limits").tab_index(0)
+        // A press, not a click: the press carries the pointer's place, where the list opens.
+        .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); this.popup(e.position); })
+        .child(agentIcon(x ? x.agent : "claude", 15, t.foreground))
+        .when(Boolean(x), (d) => d.child(div().absolute().right(3).bottom(3).size(7).rounded_full().bg(tone)
+          .border_1().border_color(t.chrome))));
+  }
 
-    const mono = MONO();
-    const preview = (row, x) => row.id(`usage-row-${x.agent}`)
-      .when(width < 250 || Boolean(x.source) || x.agent.startsWith("q:"), (d) => d.tooltip(this.tip(x)))
-      .on_hover((over, cx) => {
-        if (!over && this.hoverAgent !== x.agent) return;
-        this.hoverAgent = over ? x.agent : null;
-        cx.notify();
-      });
-    if (rows.length === 1) {
-      const x = rows[0];
-      const row = preview(v_flex().gap(4), x);
-      row.child(h_flex().gap(5).items_center()
-        .child(agentIcon(x.agent, 12))
-        .child(div().flex_1().min_w(0).truncate().text_size(11.5).text_color(x.old ? t.dim : t.muted).child(x.weekly ? `${x.label} week` : x.month ? `${x.label} month` : x.label))
-        .when(!x.reset, (d) => d.child(div().font_family(mono).text_size(13).font_semibold().text_color(x.old ? t.dim : t.foreground).child(`${x.pct}%`))));
-      if (!x.reset) row.child(this.track(t, x, 4, 8));
-      el.child(row);
-    } else {
-      el.gap(5);
-      // The names' column is as wide as the longest name ("Copilot Chat"), up to 45% of the row,
-      // and the bars start a clear gap after it.
-      const longest = Math.max(...rows.map((x) => x.label.length));
-      const nameW = Math.min(Math.round((width - 32) * 0.45), Math.max(width < 210 ? 62 : 74, 17 + Math.ceil(longest * 11.5 * 0.56)));
-      const list = this.scrollRows(rows, tree) ? v_flex().id("usage-scroll").flex_1().min_h(0).gap(5).overflow_y_scroll() : el;
-      for (const x of rows) {
-        const row = preview(h_flex().h(13).flex_none().gap(width < 210 ? 6 : 10).items_center(), x);
-        row.child(h_flex().w(nameW).flex_none().gap(5).items_center()
-          .child(agentIcon(x.agent, 12, t.foreground))
-          .child(div().min_w(0).truncate().text_size(11.5).text_color(x.old ? t.dim : t.muted).child(x.label)))
-          .when(Boolean(x.reset), (d) => d.child(div().flex_1().min_w(0).truncate().text_size(11.5).text_color(t.dim).child(x.words)))
-          .when(!x.reset, (d) => d.child(div().flex_1().min_w(0).child(this.track(t, x, 4, 8)))
-            .child(div().w(32).flex_none().text_right().font_family(mono).text_size(12).font_semibold().text_color(x.old ? t.dim : t.foreground).child(`${x.pct}%`)));
-        list.child(row);
-      }
-      if (list !== el) el.child(list);
+  // The small list: a row per subscription, the forecast's words, refresh and the dashboard.
+  // An overlay of this mod with `role: "popup"` (glance.js draws it: the sidebar's copy owns the poll).
+  // `at` is the press, window-relative: the list opens above the icon, its right edge at the
+  // sidebar's (the icon is the last thing in the sidebar's last row), clear of the window's bottom.
+  popup(at) {
+    let pos = "pointer";
+    if (at && Number.isFinite(at.x)) {
+      // As tall as popupView() makes it for the rows it will show (its formula), so its bottom
+      // rests a hand's width above the icon whatever the count.
+      let rows = 0;
+      try { rows = this.compactRows(Date.now()).length; } catch { /* drawn from the snapshot alone */ }
+      const h = Math.min(POPUP_MAX_H, 48 + rows * 62 + 40);
+      pos = { x: Math.max(8, at.x + 24 - POPUP_W), y: Math.max(8, at.y - 10 - h) };
     }
+    openOverlay({ mod: "agent-usage", kind: "popup", at: pos, width: POPUP_W, props: { role: "popup" } });
+  }
 
-    const x = widgetForecast(rows, this.hoverAgent);
-    const footer = h_flex().id("usage-forecast").gap(6).items_center().text_size(11.5);
+  // The popup's body, drawn by the overlay copy through main.js (render() hands it the sidebar's
+  // Glance). `rows` is the sidebar's shown rows; they change under an open popup (every poll
+  // publishes), and the popup is redrawn with them, as a Popover's content would be.
+  popupView(t, rows, now) {
+    const mono = MONO();
+    const body = v_flex().id("usage-popup-list").flex_1().min_h(0).px(6).py(4).gap(2).overflow_y_scroll();
+    if (!rows.length) {
+      body.child(h_flex().items_center().px(8).py(8).text_size(12).text_color(t.muted)
+        .child(this.allHidden ? "Limits hidden" : "No reading yet"));
+    }
+    for (const x of rows) {
+      const color = x.old ? t.dim : levelColor(x.level, t);
+      const title = x.weekly ? `${x.label} week` : x.month ? `${x.label} month` : x.label;
+      const row = h_flex().id(`usage-row-${x.agent}`).w_full().flex_none().items_center().gap(8).px(8).py(6).rounded(7)
+        .cursor_pointer().hover((st) => st.bg(t.hover))
+        .tooltip(this.tip(x))
+        .on_click((_e, cx) => { cx.stop_propagation(); this.open(); });
+      row.child(agentIcon(x.agent, 13, t.foreground))
+        .child(v_flex().flex_1().min_w(0).gap(4)
+          .child(h_flex().items_center().gap(6)
+            .child(div().flex_1().min_w(0).truncate().text_size(12.5).text_color(t.foreground).child(title))
+            .when(!x.reset, (d) => d.child(div().flex_none().font_family(mono).text_size(12.5).font_semibold().text_color(x.old ? t.dim : t.foreground).child(`${x.pct}%`))))
+          .when(!x.reset, (d) => d.child(this.track(t, x, 4, 8)))
+          .child(div().min_w(0).truncate().text_size(11.5).text_color(color).child(x.reset ? x.words : `${x.words} · resets ${x.month ? "in " + dur(x.resets - now) : shortWhen(x.resets, now)}`)));
+      body.child(row);
+    }
+    const x = widgetForecast(rows, null);
+    const working = agents().filter((a) => a.status === "working").length;
+    const foot = h_flex().flex_none().items_center().gap(6).px(10).py(8).border_t(1).border_color(t.border).text_size(11.5);
     if (x) {
       const color = x.old ? t.dim : x.level === "ok" ? t.muted : levelColor(x.level, t);
-      footer.tooltip(x.agent ? this.tip(x) : rows.map((r) => this.tip(r)).join("\n"));
-      if (x.agent) footer.child(agentIcon(x.agent, 12, t.foreground));
-      footer.child(div().flex_1().min_w(0).truncate().text_color(color).child(x.words));
-      if (x.rate && width >= 250) footer.child(div().flex_none().font_family(mono).text_size(11).text_color(t.muted).child(x.rate));
-    } else {
-      footer.child(div().flex_1());
-    }
-    const working = agents().filter((a) => a.status === "working").length;
-    if (working) footer.child(div().size(5).rounded(2.5).flex_none().bg(t.working).loop("opacity", { from: 0.25, to: 1, period: 1600 }))
-      .child(div().flex_none().text_color(t.muted).child(String(working)));
-    return el.child(footer.child(this.refreshButton(t)));
+      foot.tooltip(x.agent ? this.tip(x) : rows.map((r) => this.tip(r)).join("\n"));
+      if (x.agent) foot.child(agentIcon(x.agent, 12, t.foreground));
+      foot.child(div().flex_1().min_w(0).truncate().text_color(color).child(x.words));
+    } else foot.child(div().flex_1());
+    if (working) foot.child(h_flex().flex_none().gap(4).items_center().text_color(t.muted)
+      .child(div().size(5).rounded(2.5).bg(t.working).loop("opacity", { from: 0.25, to: 1, period: 1600 }))
+      .child(div().text_size(11).child(String(working))));
+    foot.child(this.refreshButton(t));
+    const height = Math.min(POPUP_MAX_H, 48 + rows.length * 62 + 40);
+    return v_flex().id("usage-popup").w_full().h(height).min_h(0).bg(t.popover).text_color(t.foreground).text_size(12.5)
+      .border_1().border_color(t.border).rounded(8).shadow_lg().overflow_hidden()
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .child(h_flex().flex_none().items_center().gap(6).px(10).pt(8).pb(4)
+        .child(div().flex_1().min_w(0).truncate().font_semibold().text_size(12.5).child("Agent limits"))
+        .child(this.openButton(t)))
+      .child(body)
+      .child(foot);
   }
 
-  rail(t, rows, tree = layout()) {
-    const el = v_flex().id("usage-rail").flex_1().min_h(0).w_full().items_center().gap(2).cursor_pointer()
-      .hover((st) => st.bg(t.hover)).on_click(() => this.open());
-    if (this.scrollRows(rows, tree)) el.overflow_y_scroll();
-    else el.justify_center();
-    if (!rows.length) return el.tooltip(this.allHidden ? "Limits hidden" : "No reading yet").child(div().text_size(11.5).text_color(t.dim).child("—"));
-    for (const x of rows) {
-      el.child(v_flex().id(`usage-rail-${x.agent}`).flex_none().items_center().tooltip(this.tip(x))
-        .child(h_flex().gap(2).items_center().h(14)
-          .child(agentIcon(x.agent, 10, t.foreground))
-          .child(div().font_family(MONO()).text_size(10.5).font_semibold().text_color(x.old ? t.dim : levelColor(x.level, t)).child(x.reset ? "—" : `${x.pct}%`)))
-        .when(!x.reset, (d) => d.child(div().w(28).child(this.track(t, x, 2, 0)))));
-    }
-    return el;
+  openButton(t) {
+    return div().id("usage-dashboard").flex_none().h(20).px(6).flex().items_center().rounded(5).cursor_pointer()
+      .text_size(11).font_semibold().text_color(t.muted)
+      .hover((st) => st.bg(t.hover).text_color(t.foreground))
+      .tooltip("Open the dashboard (Cmd+Shift+U)")
+      .role("button").accessibility_label("Open the dashboard").tab_index(0)
+      .on_click((_e, cx) => { cx.stop_propagation(); this.open(); })
+      .child("Open dashboard ↗");
   }
+
 }

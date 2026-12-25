@@ -92,11 +92,13 @@ was and was not tried by hand.
   saved under `layouts.herdgate-mods` in the home's `settings.json`. Its root has
   `"title": "Herdgate Mods"` and its own `preview`. The differences:
   - The sidebar: `sidebar-top` and `sidebar-footer` show `side-names` (a clone of `sheet-side`, for
-    hide names) with `{ part: "top" }` and `{ part: "foot" }`. A block of its own, `usage-side` (62
-    px, the mod `agent-usage` with props `{ role: "side" }`), sits under `sidebar-top`. The `spaces`
-    block shows `spaces-sidebar` and the `agents` block shows `mark-agents-unread`. What Herdr's
-    `main` shows in each of these blocks is kept in `mods.manifest.json` under `layoutFallback`, by
-    block id: `herdgate mods` puts it back in a home that has not the package.
+    hide names) with `{ part: "top" }` and `{ part: "foot" }`. The last row, `sidebar-foot` (32 px),
+    holds `sidebar-footer` (weight 1) and `usage-foot` (34 px, the mod `agent-usage` with props
+    `{ role: "foot" }`: one icon, a press opens its list); the mod resizes `usage-foot` to 0 px in
+    the rail and back. The `spaces` block shows `spaces-sidebar` and the `agents` block shows
+    `mark-agents-unread`. What Herdr's `main` shows in each of these blocks is kept in
+    `mods.manifest.json` under `layoutFallback`, by block id (`sidebar-foot` falls back to the
+    footer alone, its icon hidden): `herdgate mods` puts it back in a home that has not the package.
   - The tabs: the `tabs` block shows `tabs-names`. The tab block's pane header is `pane-names` with
     `{ terminalHistory: true }`. Its `veil` is 0.3, where main has 0.15: the panes you're not in
     fade, mod panes too.
@@ -114,7 +116,7 @@ was and was not tried by hand.
     `"terminal_menu": "pane-menu"` for terminal right-clicks.
 
 The 28 px status row, under the sheet, holds `status` (the mod `hide-names`, a clone of
-`workspace-status` with no usage figures, since the widget shows them), then Back and Forward and the
+`workspace-status` with no usage figures, since Agent Usage shows them), then Back and Forward and the
 Quick Actions launcher. Both ship with the full layout. The `status` block takes
 `{ "manageFeatures": true }` to manage the three optional blocks. The sidebar column ends with
 `machine-stats`, a 0 px block with props `{ "headless": true }` for the collector whose figures
@@ -122,8 +124,11 @@ Quick Actions launcher. Both ship with the full layout. The `status` block takes
 
 Keep appearance and UI options in Settings → Look. Feature preferences live in Herdgate Settings →
 Features, in shared `herdgate.features` (see `docs/agents/herdgate-settings.md`). Keep `machine-stats`
-hidden in the file and keep the pane gaps option's `set`. `usage-side` ships shown; `herdgate mods`
-hides it in the home layout while `agent-usage` is not installed. Herdr checks optional
+hidden in the file and keep the pane gaps option's `set`. `usage-foot` ships shown; `herdgate mods`
+hides it in the home layout while `agent-usage` is not installed, and `layoutRetired` takes the
+earlier `usage-side` block (rows above Spaces) out of a home when that package is installed or
+updated. A block the bundle added around other blocks (`sidebar-foot`) is added too, when a block
+inside it shows the package's mod. Herdr checks optional
 dependencies only for a layout using option sets. The status row shows installed, enabled blocks
 (`docs/agents/hide-names.md`). Each mod checks its own switch too, since a hidden copy stays alive.
 

@@ -1,10 +1,10 @@
 # Agent Usage
 
-Open **Agent Usage** from the command palette, click the widget above Spaces or press Cmd+Shift+U (Alt+Shift+U with the Windows keymap). By default, the dashboard shows how long your limits may last and which projects used tokens on this computer and connected machines.
+Open **Agent Usage** from the command palette, click the usage icon in the sidebar's last row, or press Cmd+Shift+U (Alt+Shift+U with the Windows keymap). By default, the dashboard shows how long your limits may last and which projects used tokens on this computer and connected machines.
 
-[Setup by agent](#what-works-out-of-the-box) · [Settings](#settings) · [Forecasts](#will-it-last) · [Sidebar](#the-sidebar-widget) · [Keys](#keys) · [Data sources](#where-the-figures-come-from)
+[Setup by agent](#what-works-out-of-the-box) · [Settings](#settings) · [Forecasts](#will-it-last) · [Sidebar icon](#the-sidebar-icon) · [Keys](#keys) · [Data sources](#where-the-figures-come-from)
 
-![The Usage dialog: a forecast and ruler for each agent, two weekly charts and the Copilot monthly chart, then projects, models, sessions and a year calendar](images/usage-whole.webp)
+![The Usage dialog: a card per limit with its bar and forecast, a week's trend on each week card, then Burning now, projects, models, sessions and a year calendar](images/usage-whole.webp)
 
 *The Usage dialog. Every project, session and figure in the picture is made up.*
 
@@ -27,7 +27,7 @@ Using another app? It can [write a local quota file](#add-a-local-quota-source) 
 
 ## Settings
 
-To stop Agent Usage checks in every layout, turn off **Agent Usage** in **[Herdgate Settings](herdgate-settings.md) → Features**. The widget disappears and the dashboard closes. Shortcuts and the command palette cannot restart collection. This includes local quota files, online checks and remote scans. A command already running can finish. Your history and preferences stay saved. Helpers you configured separately in Claude Code or Pi still run there.
+To stop Agent Usage checks in every layout, turn off **Agent Usage** in **[Herdgate Settings](herdgate-settings.md) → Features**. The sidebar icon disappears and the dashboard closes. Shortcuts and the command palette cannot restart collection. This includes local quota files, online checks and remote scans. A command already running can finish. Your history and preferences stay saved. Helpers you configured separately in Claude Code or Pi still run there.
 
 Click **Settings** in Agent Usage or open [Herdgate Settings](herdgate-settings.md) → **Agent Usage** from the command palette. If Herdgate Settings is absent or lacks the new panel, Agent Usage opens the same four tabs in a standalone dialog. The steps below work in either dialog.
 
@@ -44,9 +44,9 @@ Click **Settings** in Agent Usage or open [Herdgate Settings](herdgate-settings.
 
 ![Herdgate Settings showing separate Claude and Pi readings with online checks off](images/providers.webp)
 
-- **Show** controls the sidebar and both views of Agent Usage. Hidden readings still update. If you hide every available limit, **Manage subscriptions** takes you back here. In the full dashboard, usage totals stay visible.
+- **Show** controls the sidebar icon's list and both views of Agent Usage. Hidden readings still update. If you hide every available limit, **Manage subscriptions** takes you back here. In the full dashboard, usage totals stay visible.
 - **Check online** allows an enabled CLI to contact its provider [here and on connected machines](#online-quota-checks). Hiding a limit leaves this permission unchanged.
-- **Additional sources** lists quota files and readings from Codex CLI, Copilot CLI and Pi online checks found by the dashboard or sidebar. Under them, **Pi online quotas** holds the Check online switch for Pi. If a source is missing, press `r` in Agent Usage. For the Pi extension, send a message first; some replies contain no limits.
+- **Additional sources** lists quota files and readings from Codex CLI, Copilot CLI and Pi online checks found by the dashboard or the sidebar's poll. Under them, **Pi online quotas** holds the Check online switch for Pi. If a source is missing, press `r` in Agent Usage. For the Pi extension, send a message first; some replies contain no limits.
 
 #### Link two readings
 
@@ -112,7 +112,7 @@ The extension only observes quota fields already present in responses. It makes 
 | What triggers a check | Where it runs |
 |---|---|
 | Open the full dashboard, press `r` there or let it refresh | This computer and connected machines |
-| Refresh the widget or compact dialog, or let them poll every five minutes while Herdr is active | This computer only |
+| Refresh the sidebar list or compact dialog, or let them poll every five minutes while Herdr is active | This computer only |
 | Open Herdgate Settings | No check. Settings displays the latest results. |
 
 The switch shows permission. The text below the provider shows the outcome for each machine. A check with no completion report changes to **Check interrupted** after 2½ minutes. This includes a remote check left unfinished when the local scan fails, or when its machine doesn’t answer the dashboard within 120 seconds. If a check fails, you may still see an older reading and the time of the last success. Check that the CLI is installed and signed in on the named machine, then press `r` on the dashboard to retry.
@@ -166,17 +166,17 @@ Press `r` on the dashboard and look in **Subscriptions → Additional sources**.
 
 #### Simple mode
 
-Turn on **Agent Usage → Collection → Simple mode** if you only need quotas and forecasts. The sidebar still shows the most urgent limit for each subscription. Click it or use the usual shortcut to see **all** current windows, including weekly and five-hour limits for the same account. Each bar shows the percentage used and the short vertical mark shows an even pace. Below it you’ll see the projection or expected run-out time and when the limit resets.
+Turn on **Agent Usage → Collection → Simple mode** if you only need quotas and forecasts. The sidebar icon still shows the subscription in the worst shape. Click it for the list of limits, or use the usual shortcut to see **all** current windows in the compact dialog, including weekly and five-hour limits for the same account. Each bar shows the percentage used and the short vertical mark shows an even pace. Below it you’ll see the projection or expected run-out time and when the limit resets.
 
 ![Compact Agent Usage dialog with weekly, monthly and five-hour limits](images/usage-simple.webp)
 
-Simple mode uses the [widget’s local checks](#the-sidebar-widget). Codex still reads the end of the latest session for rate limits. Optional online checks run on this computer only. Without a widget in your layout, checks run while the compact dialog is open. Remote readings can age out.
+Simple mode uses the [icon’s local checks](#the-sidebar-icon). Codex still reads the end of the latest session for rate limits. Optional online checks run on this computer only. Without the icon in your layout, checks run while the compact dialog is open. Remote readings can age out.
 
 Agent Usage skips full session, project, cost and devcontainer scans on all machines. A command already running can finish. Saved history, prices and preferences stay in place. Switching modes closes the current usage view and leaves Settings open. Turn Simple mode off and reopen Agent Usage to resume the dashboard and its scans.
 
 #### Agents and devcontainers
 
-Under **Agents**, choose which apps Agent Usage reads on this computer and connected machines. All six agents are on by default. Turning off an agent skips its files and online checks and preserves its history. Imported subscriptions still work. The dashboard refreshes immediately. The sidebar also checks again when you change an agent with a quota.
+Under **Agents**, choose which apps Agent Usage reads on this computer and connected machines. All six agents are on by default. Turning off an agent skips its files and online checks and preserves its history. Imported subscriptions still work. The dashboard refreshes immediately. The sidebar icon also checks again when you change an agent with a quota.
 
 **Collect devcontainer usage** is on by default for Claude Code and Codex. If you only run agents on the host, turn it off to skip Docker on every machine at the next refresh. Turning it back on restores saved container usage. A Docker warning’s **Open settings** link takes you straight to this switch.
 
@@ -190,7 +190,7 @@ Choose **Set price…** beside an unpriced third-party model on the dashboard, o
 
 ### Forecast
 
-One weekly schedule applies to all agents in the dashboard, sidebar and Simple mode. The default is **08:00 to midnight every day**, in your local time.
+One weekly schedule applies to all agents in the dashboard, the sidebar list and Simple mode. The default is **08:00 to midnight every day**, in your local time.
 
 ![Forecast settings with a weekday lunch break, a shorter Saturday and Sunday off](images/usage-forecast.webp)
 
@@ -203,14 +203,12 @@ Saving recalculates the current weekly and monthly forecasts, including the time
 
 ## Will it last
 
-**Forecasts** show expected usage at reset, when you may hit the limit or when an exhausted limit resets. Each weekly or monthly forecast has a colored risk indicator. The second line shows the daily budget or a recent surge. The ruler, chart and sidebar round the projected run-out time to the same half hour.
+**Forecasts** show expected usage at reset, when you may hit the limit or when an exhausted limit resets. Each weekly or monthly forecast has a colored risk indicator. The second line shows the daily budget or a recent surge. The card, its trend and the sidebar list round the projected run-out time to the same half hour.
 
 **Why can I be over pace but still have enough left?** The pace line shows how much you’d have used by now if you spread usage evenly. The projection counts at least one average active day. The daily budget uses that same average, calculated from scheduled hours per week divided by days with active hours. With the default schedule, early on day one, 8% used projects to 56% for the week even if you’ve already passed the pace line.
 
-- **Rulers** group each subscription’s week or month with shorter limits, such as five hours. Two fit on a row when there’s room. Colored segments estimate project shares where available. Hatching shows projected additional usage. Ticks mark midnights, or hours for a short window. Copilot’s monthly ruler marks Mondays and shows the age of the reading.
-- **Charts** compare recorded usage, even pace and the projection. Shading marks breaks and days off. The even pace and the projection stay flat during those times. Copilot’s monthly chart uses one step per day. Two charts fit side by side from 900 px, three from 1200 px. When they don’t fit or there are four or more, forecasts stack and you can switch charts using their names or the arrows. Press Tab to focus a chart control, then Enter or Space to activate it.
-- **Recent surges** appear as a second dashed projection when usage rises by at least two percentage points over at least 20 minutes and that rate would use up the weekly limit within eight hours of the latest reading and before reset.
-- **Burning now** shows the projects active in the last hour, including sessions outside Herdr. Where project data is available, it estimates hourly usage and the cost of 1% of the limit. Copilot uses credits or premium requests.
+- **Limit cards.** One card per live window, the most in danger first: a stripe in its level’s color, the agent’s icon, its name and percentage, a bar, and the same words as the sidebar list. Three cards fit on a row from 1116 px wide, two from 752 px, one below that. A week’s or month’s card has the trend at its right: recorded usage by project, the even pace, the projection (dashed) and a recent surge (dotted), with the dry stretch hatched. Hover a segment or the trend to read that project’s share or that hour’s figure in the card’s words.
+- **Burning now** shows the projects active in the last hour, including sessions outside Herdr, one column per agent. Where project data is available, it estimates hourly usage and the cost of 1% of the limit. Copilot uses credits or premium requests.
 
 ## Where it went
 
@@ -225,14 +223,14 @@ The calendar shows the last twelve months, busiest day, active days and longest 
 
 If Codex briefly reports a later reset and then returns to the original window, the temporary window is omitted. A dashed outline marks a week that ended early. Hover to see how long it lasted and how early it reset.
 
-## The sidebar widget
+## The sidebar icon
 
-Each subscription gets a row for its most urgent limit. Click the readings to open the dashboard or the compact list in [Simple mode](#simple-mode). The widget starts at 62 px, grows to 84 px for three rows and reaches 144 px for six. Extra rows scroll. A custom height stays in place.
+One icon sits at the right end of the sidebar's last row, beside the machine menu and Settings. It shows the agent whose most urgent limit is in the worst shape, with a small dot in its level's color (red for a limit that runs out before reset or is dry, amber for tight, green when the rest will last, dim for a reading older than six hours or none yet). Hover for one line per subscription. In the collapsed sidebar the icon gives way to Herdr's own two buttons.
 
-- **Forecast.** The footer highlights the limit expected to run out first. Exhausted limits keep their 100% bars. If all are exhausted the forecast stays blank. When all readings are fresh with room to spare and no recent surge, it says “both will last” or “all will last”.
-- **Hover.** Point at a row to preview its forecast or reset time. Move away to restore the summary. In the collapsed sidebar, hover a logo or percentage.
-- **Freshness.** Claude, Copilot, Antigravity, Codex CLI and imported readings older than six hours appear dimmed. The footer prioritizes fresh forecasts. After the last known window resets, **Awaiting reading** appears until the next report. An agent that has never reported a quota has no limit row. A fresh 0% is a valid reading.
-- **Refresh.** Click the refresh icon for an immediate local poll. While Herdr is active, the widget checks Claude and Copilot caches and imported files every minute, Codex every five minutes. It also receives dashboard results. The widget skips agents disabled in **Collection**. Imported files remain independent. [Online checks](#online-quota-checks) have separate switches.
+- **The list.** Click the icon for a small list above it: every live window, one row each, with the agent's icon, the window's name, the percentage used, a bar with the even-pace mark, and the words the dashboard's ruler would say — the projection or run-out time, then when it resets, or how old the reading is. A row in **Awaiting reading** says so since the reset. Long lists scroll.
+- **Open the dashboard.** Click any row, or **Open dashboard**, for the full dashboard; Escape or a click beside the list closes it. `herdr-app do agent-usage.popup` opens the list from a shell.
+- **Refresh.** The list's refresh icon runs an immediate local poll. While Herdr is active, the icon checks Claude and Copilot caches and imported files every minute, Codex every five minutes, and receives dashboard results. It skips agents disabled in **Collection**. Imported files remain independent. [Online checks](#online-quota-checks) have separate switches.
+- **Freshness.** Claude, Copilot, Antigravity, Codex CLI and imported readings older than six hours appear dimmed, in the list and in the icon's dot. After the last known window resets, **Awaiting reading** appears until the next report. An agent that has never reported a quota has no row. A fresh 0% is a valid reading.
 
 ## Keys
 
@@ -292,7 +290,7 @@ Copilot CLI and VS Code’s Copilot can update `copilot-user-cache.json`. Older 
 
 **What counts toward the limit?** The monthly balance (`premium_interactions`) covers all clients, including VS Code and github.com. Agent Usage can only attribute charges to the CLI sessions it reads. It estimates the built-in ruler’s project segments from those sessions, so work done in other clients can appear under CLI projects. A CLI reading [linked](#link-two-readings) to the cache keeps that split. A CLI reading that isn’t linked has none.
 
-Copilot Free shows **Chat** and **Completions** separately with the amount remaining and the age of each reading. The sidebar prefers live Chat, then Completions, then the premium reading. An unlimited or zero premium allowance has no premium chart. Session usage still appears. Calls billed to your own key appear under **Other models** and stay outside Copilot’s limit.
+Copilot Free shows **Chat** and **Completions** separately with the amount remaining and the age of each reading. The sidebar list prefers live Chat, then Completions, then the premium reading. An unlimited or zero premium allowance has no premium chart. Session usage still appears. Calls billed to your own key appear under **Other models** and stay outside Copilot’s limit.
 
 **Which unit is shown?** Agent Usage uses one unit across machines for the entire collection.
 

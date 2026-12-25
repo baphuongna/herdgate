@@ -11,6 +11,13 @@
     "sidebar-footer": {
       "content": {"mod": "sheet-side", "props": {"part": "foot"}}
     },
+    "sidebar-foot": {
+      "$comment": "The sidebar's last row: Herdr's footer, with no usage icon while agent-usage is not installed.",
+      "children": [
+        {"id": "sidebar-footer", "type": "block", "size": {"weight": 1}, "content": {"mod": "sheet-side", "props": {"part": "foot"}}},
+        {"id": "usage-foot", "type": "block", "size": {"px": 34}, "hidden": true}
+      ]
+    },
     "spaces": {
       "content": {"mod": "sheet-side", "props": {"part": "spaces"}}
     },
@@ -31,8 +38,9 @@
     }
   },
   "layoutRetired": {
-    "$comment": "Blocks an earlier release of a package gave a home that this one no longer has, by node id and the bundled mod that drew them: nothing draws them now. `herdgate mods` takes one out of the home's layouts/<layout>.json when it installs or updates that package. herdgate-side was Herdgate Status's card under the sidebar's top; its panel is the herdgate-workers block in the panel stack.",
-    "herdgate-side": "herdgate-status"
+    "$comment": "Blocks an earlier release of a package gave a home that this one no longer has, by node id and the bundled mod that drew them: nothing draws them now. `herdgate mods` takes one out of the home's layouts/<layout>.json when it installs or updates that package. herdgate-side was Herdgate Status's card under the sidebar's top; its panel is the herdgate-workers block in the panel stack. usage-side was Agent Usage's rows above Spaces; the usage-foot icon in the sidebar's last row opens them.",
+    "herdgate-side": "herdgate-status",
+    "usage-side": "agent-usage"
   },
   "packages": [
     {

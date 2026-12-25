@@ -615,6 +615,7 @@ export function modReferences(node, path = [], out = []) {
 }
 
 const at = (node, path) => path.reduce((x, k) => (x == null ? undefined : x[k]), node);
+const under = (node, id) => Array.isArray(node?.children) && node.children.some((c) => c?.id === id || under(c, id));
 
 // What Herdr's own layout shows where the bundled layout names a mod: by node id and path, from
 // the home's layouts/main.json once Herdr has written it, else from what the manifest keeps of it.
@@ -681,11 +682,17 @@ export function deriveLayout(tree, ctx, { installed, installing = [], fallbacks 
   // release gave them), which nothing draws now. Only while that package is the one being
   // installed or updated: the rest of the file is the person's.
   const bundle = layoutNodes(ctx.layoutTree);
+  // A bundle node's own mod, or the one a block inside it shows (a row the bundle added around blocks).
+  const shows = (id, mod) => {
+    if (ctx.references.get(id)?.some((r) => r.own && r.mod === mod)) return true;
+    const own = new Set([...ctx.references].filter(([, refs]) => refs.some((r) => r.own && r.mod === mod)).map(([key]) => key));
+    return [...bundle.values()].some(({ node }) => own.has(node.id) && under(bundle.get(id)?.node, node.id));
+  };
   for (const m of ctx.mods) {
     if (!installing.includes(m.package)) continue;
     for (const [id, where] of ctx.places ?? []) {
       if (nodes.has(id) || where.parent === null || !nodes.has(where.parent)) continue;
-      if (!ctx.references.get(id)?.some((r) => r.own && r.mod === m.id)) continue;
+      if (!shows(id, m.id)) continue;
       const holder = nodes.get(where.parent).node;
       if (!Array.isArray(holder.children)) continue;
       holder.children.splice(Math.min(where.index, holder.children.length), 0, structuredClone(bundle.get(id).node));

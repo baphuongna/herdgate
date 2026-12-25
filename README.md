@@ -195,7 +195,7 @@ brings the layout, and Herdr goes to it when it was on its own default `main` â€
 layout.switch` while the app is running, `shared.json` when it is closed. Where a package is not
 installed, its block shows Herdr's own panel again (the sidebar, the tab bar, Files, Changes, the
 pane headers) or stays hidden where Herdr has nothing to show in its place; a package installed
-later gets its block back, as the bundle has it. The Agent Usage quota widget is shown as soon as
+later gets its block back, as the bundle has it. The Agent Usage icon in the sidebar's last row is shown as soon as
 its package is installed. A block the bundle ships hidden (Database Explorer's tab) follows the
 person's choice, which Herdr keeps in `layouts/.state/`: it is named once, for whoever has not made
 that choice yet. So removing one

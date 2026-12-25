@@ -1,30 +1,31 @@
 # Agent Usage
 
-See which subscription will run out first and where your tokens went. The sidebar shows the most urgent limit for each subscription. The dashboard adds forecasts, project and session breakdowns, model costs and a year of activity across machines.
+See which subscription will run out first and where your tokens went. One icon in the sidebar's last row shows the subscription in the worst shape; a press opens a small list of every live limit. The dashboard adds forecasts, project and session breakdowns, model costs and a year of activity across machines.
 
 ![Agent Usage](preview.png)
 
 ## What you see
 
-- Above Spaces, start at 62 px for up to two rows. Grow to 84 px for three, then add 20 px per row through six. Scroll extra rows and respect a custom height. In the collapsed sidebar, keep the icons and percentages.
-- Open a 1280 px dashboard at 93% of the window height. The header shows the working-agent count, Settings, Hide names, refresh time and close button. Use the theme’s text colors and Geist Mono for figures.
-- Give weekly and monthly forecasts a left border in the risk color. Give each limit a ruler with an even-pace marker and hatched projection. Include shorter limits such as five hours. Show Copilot Free Chat and Completions separately.
-- Fit two charts side by side from 900 px and three from 1200 px. Otherwise stack forecasts and switch charts. Show project segments and **Burning now** where usage can be attributed. Keep imported, online and linked readings free of project estimates.
-- Below the limits, show range totals, projects, sessions, models, machines and a calendar of daily usage. When every available limit is hidden, show one **Manage subscriptions** link above the totals. Leave out empty forecasts and charts.
+- In the sidebar's last row, beside the machine menu and Settings, one 34 px block: the agent whose most urgent limit is worst, with a dot in its level's color. Nothing else. In the collapsed sidebar the block goes to 0 px so Herdr's two buttons fit; a size the person set stays.
+- A press opens a 300 px list above the icon: every live window, one row each (icon, name, percentage, a 4 px bar with the even-pace mark, the forecast's words and the reset time, or how old the reading is), scrolling past 440 px. A row opens the dashboard and closes the list; Escape or a press beside it closes it. The footer keeps the forecast, the working count and refresh.
+- Open a 1280 px dashboard at 93% of the window height. The header is one line: the working-agent count, then one icon each for Set up Claude (when it has no reading), Settings, Hide names (H), refresh with its age, and close. Use the theme’s text colors and Geist Mono for figures.
+- Give weekly and monthly forecasts a level-colored stripe at the card's left. Give each limit a card with a bar (project segments, even-pace marker, hatched projection) and the sidebar list's words. Include shorter limits such as five hours. Show Copilot Free Chat and Completions separately.
+- Fit three cards to a row from 1116 px wide and two from 752 px. A week's card carries its trend at the right (usage by project, even pace, projection, recent surge, dry stretch hatched). Show project segments and **Burning now** (one strip under the cards, a column per agent) where usage can be attributed. Keep imported, online and linked readings free of project estimates.
+- Below the limits, show range totals, projects, sessions, models, machines and a calendar of daily usage. When every available limit is hidden, show one **Manage subscriptions** link above the totals. Leave out empty cards.
 
 ## How it behaves
 
-When `shared("herdgate.features")?.agent_usage` is false, hide the widget, cancel polling, close the dashboard and block new collections, remote copies and quota checks. Preserve history and individual preferences. Resume a single poller when the widget returns.
+When `shared("herdgate.features")?.agent_usage` is false, hide the icon and its list, cancel polling, close the dashboard and block new collections, remote copies and quota checks. Preserve history and individual preferences. Resume a single poller when the icon returns.
 
-In Collection, offer **Simple mode**, off by default. Keep the widget and open a compact, scrollable list of all live windows with percentages, forecasts and resets. Include Settings, refresh and close. Share the widget’s local checks or run them only while the list is open if there is no widget. Skip full scans and connected machines. Keep history and preferences. Close only the usage view when the mode changes.
+In Collection, offer **Simple mode**, off by default. Keep the icon and its list and open a compact dialog of all live windows with percentages, forecasts and resets. Include Settings, refresh and close. Share the icon's local checks or run them only while the dialog is open if there is no icon. Skip full scans and connected machines. Keep history and preferences. Close only the usage view when the mode changes.
 
-By default, click the widget or press Cmd+Shift+U to open the dashboard. Use 1 through 4 for 24 hours, 7 days, 30 days or all history. Click a project row to filter or its linked name to open the space. Press R to refresh and H to disguise names. Escape clears a filter before closing.
+By default, press the icon for its list, a row of the list or Cmd+Shift+U to open the dashboard. Use 1 through 4 for 24 hours, 7 days, 30 days or all history. Click a project row to filter or its linked name to open the space. Press R to refresh and H to disguise names. Escape clears a filter before closing.
 
-Show the next forecast to run dry in the widget footer. Keep exhausted bars at 100%. Leave the forecast blank if all are dry. Hover a row to preview its reading and restore the summary on exit. When all readings are fresh, comfortable and without a surge, use “both will last” or “all will last”. Keep the working count and refresh button at the right. Only working agents increase the count and shorten the refresh interval.
+Show the next forecast to run dry in the list's footer. Keep exhausted bars at 100%. Leave the forecast blank if all are dry. When all readings are fresh, comfortable and without a surge, use “both will last” or “all will last”. Keep the working count and refresh button at the right. Only working agents increase the count and shorten the refresh interval.
 
 Start all machines together and give each 120 seconds including remote setup. On first load, show local figures as soon as possible and add replies as they arrive. Mark totals **Partial** while waiting. On refresh, keep the previous compatible figures visible. Mark timed-out machines unreachable and offer **Try again** for a local failure. Ignore late replies. Save and publish only the final figures.
 
-While Herdr is active, refresh the dashboard every five minutes, or every two while an agent works. Publish results to the widget. Poll local Claude and Copilot caches and imported files every minute, Codex every five. The widget’s refresh button requests an immediate local poll. Treat 0% as a reading. Show **Awaiting reading** after the last known window expires.
+While Herdr is active, refresh the dashboard every five minutes, or every two while an agent works. Publish results to the widget. Poll local Claude and Copilot caches and imported files every minute, Codex every five. The list's refresh button requests an immediate local poll. Treat 0% as a reading. Show **Awaiting reading** after the last known window expires.
 
 **Settings** opens Agent Usage inside Herdgate Settings. If the integrated section is unavailable, open the same tabs in a standalone dialog. Tab and Shift-Tab move focus. Enter or Space activates a control. Escape backs out of setup, day editing or confirmation before closing Settings.
 
@@ -36,7 +37,7 @@ While Herdr is active, refresh the dashboard every five minutes, or every two wh
 
 ## Built from
 
-Install `mods/agent-usage/` and merge the package keys. Use `mod.open:agent-usage` for the dashboard or a 510 px dialog with `role: "limits"` when shared `agent-usage.simpleMode` is true and `{"mod":"agent-usage","props":{"role":"side"}}` in the `usage-side` block. Use `openOverlay` at width 880 with `section: "usage"` for `herdgate-settings` or `role: "settings"` for the standalone view. Both use the same controls and shared preferences.
+Install `mods/agent-usage/` and merge the package keys. Use `mod.open:agent-usage` for the dashboard, a 510 px dialog with `role: "limits"` when shared `agent-usage.simpleMode` is true, `{"mod":"agent-usage","props":{"role":"foot"}}` in the `usage-foot` block of the sidebar's last row, and `openOverlay` with `kind: "popup"` and `role: "popup"` for the list (the icon opens it itself; `herdr-app do agent-usage.popup` opens it from a shell). Use `openOverlay` at width 880 with `section: "usage"` for `herdgate-settings` or `role: "settings"` for the standalone view. Both use the same controls and shared preferences.
 
 Run `collect.mjs` with Node.js 18+ via Herdr’s `exec` here and on connected machines. Use `sh` to reuse a remote copy. Keep history in `~/.local/state/herdr-usage/` on each machine. The widget uses lightweight polls. Settings reads shared results without launching a collector.
 
@@ -65,8 +66,8 @@ Preserve shared `agent-usage.<id>` switches, `agent-usage.collectDevcontainers`,
 ## Done when
 
 - A fresh install reads sessions without contacting quota providers. A failed Docker scan leaves host totals visible. An unavailable remote machine leaves the others usable.
-- In Simple mode, the compact list and widget share projections. A late full scan cannot publish after a mode change.
-- The widget and dashboard agree after refresh. Hiding every limit keeps totals available. Switching off an agent leaves imported readings usable.
+- In Simple mode, the compact dialog and the icon's list share projections. A late full scan cannot publish after a mode change.
+- The icon's list and dashboard agree after refresh. Hiding every limit keeps totals available. Switching off an agent leaves imported readings usable.
 - Claude and Pi appear separately until linked. Linking 38% to a newer 42% shows 42%. Unlinking restores both sources. A change of Copilot cache leaves the CLI separate.
 - A failed online check reports the failure and the age of the previous success when available. Disabling checks leaves cached Copilot readings, Pi extension files and Antigravity transcripts usable.
 - Settings links work with and without Herdgate Settings. Switching price editors preserves drafts. Saving a price changes estimated totals and leaves the reported quota unchanged.

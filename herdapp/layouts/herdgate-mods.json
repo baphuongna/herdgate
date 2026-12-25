@@ -309,19 +309,6 @@
           }
         },
         {
-          "id": "usage-side",
-          "type": "block",
-          "size": {
-            "px": 62
-          },
-          "content": {
-            "mod": "agent-usage",
-            "props": {
-              "role": "side"
-            }
-          }
-        },
-        {
           "id": "sidebar-lists",
           "type": "column",
           "divider": {
@@ -356,17 +343,40 @@
           ]
         },
         {
-          "id": "sidebar-footer",
-          "type": "block",
+          "id": "sidebar-foot",
+          "type": "row",
           "size": {
             "px": 32
           },
-          "content": {
-            "mod": "side-names",
-            "props": {
-              "part": "foot"
+          "resizable": false,
+          "children": [
+            {
+              "id": "sidebar-footer",
+              "type": "block",
+              "size": {
+                "weight": 1
+              },
+              "content": {
+                "mod": "side-names",
+                "props": {
+                  "part": "foot"
+                }
+              }
+            },
+            {
+              "id": "usage-foot",
+              "type": "block",
+              "size": {
+                "px": 34
+              },
+              "content": {
+                "mod": "agent-usage",
+                "props": {
+                  "role": "foot"
+                }
+              }
             }
-          }
+          ]
         },
         {
           "id": "machine-stats",

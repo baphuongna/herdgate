@@ -1,21 +1,32 @@
 import { usageView as view } from "../../../../docs/tests/usage-host.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { events } from "../../../../docs/tests/mod-view.mjs";
+import { events, functionsFrom } from "../../../../docs/tests/mod-view.mjs";
 import { AGENTS, CODEX_QUOTA_NETWORK, AGY_QUOTA_NETWORK, COPILOT_QUOTA_NETWORK, quotaAgentsOn } from "./usage-agents.js";
 import { mergeAgy, codexFiveHour, beginCheck, beginCodexCheck, POLL_SOURCES, settingsSources, ONLINE_CHECKS, HIDDEN_QUOTAS, QUOTA_LINKS, quotaPrefs, quotaId } from "./subscriptions.js";
-import { widgetRows, dur } from "./limits.js";
+import { widgetRows, widgetForecast, dur, levelColor } from "./limits.js";
 import { WEEK_MS, HOUR_MS } from "./pace.js";
 
 const source = new URL("glance.js", import.meta.url);
 const dashboard = "agent-usage.limits";
+const ROLE = "foot";
+
+// The chain every builder returns: a draw only asks questions of it, nothing is laid out here.
+const chain = new Proxy(function () {}, { get: (_t, k) => (k === "then" ? undefined : () => chain) });
+const draw = { div: () => chain, svg: () => chain, v_flex: () => chain, h_flex: () => chain, levelColor };
+// The icon is the real one (it reads the registry and the theme), loaded as the view tests load it;
+// a test may listen for the paths it asks for.
+const iconCalls = { image: () => chain, svg: () => chain };
+const { agentIcon } = functionsFrom(new URL("usage-icon.js", import.meta.url), { AGENTS, theme: () => ({ foreground: "#abc" }),
+  image: (path) => iconCalls.image(path), svg: (path) => iconCalls.svg(path) }, ["agentIcon"]);
+draw.agentIcon = agentIcon;
 
 function widget(state, host = {}) {
   const { cx, settle } = events();
-  const mod = view(source, { layoutOptions: () => ({}), mergeAgy, codexFiveHour, settingsSources, beginCheck, beginCodexCheck, POLL_SOURCES, setShared: (key, value) => { state[key] = value; }, AGENTS, quotaAgentsOn, quotaPrefs, widgetRows, dur, shared: key => state[key],
-    appHome: () => "/fixture", checking: () => true, app: () => ({ active: true }), theme: () => ({}), layout: () => null, ...host });
-  mod.init(cx, "side");
-  mod.side = (_t, rows) => rows;
+  const mod = view(source, { layoutOptions: () => ({}), mergeAgy, codexFiveHour, settingsSources, beginCheck, beginCodexCheck, POLL_SOURCES, setShared: (key, value) => { state[key] = value; }, AGENTS, quotaAgentsOn, quotaPrefs, widgetRows, widgetForecast, dur, shared: key => state[key],
+    appHome: () => "/fixture", checking: () => true, app: () => ({ active: true }), agents: () => [], theme: () => ({}), ...draw, ...host });
+  mod.init(cx, ROLE);
+  mod.foot = (_t, rows) => rows;
   return { mod, cx, settle };
 }
 
@@ -117,23 +128,27 @@ test("linking and unlinking dashboard readings never overwrites the original val
   assert.deepEqual(rows(), separate);
 });
 
-test("the sidebar scrolls past six readings, remembers automatic heights and respects custom ones", () => {
-  const block = { id: "usage-side", size: { px: 62 } };
-  const store = new Map();
-  const host = { layout: () => block, run: (_cmd, { px }) => { block.size.px = px; },
-    localStorage: { setItem: (k, v) => store.set(k, v), getItem: k => store.get(k), removeItem: k => store.delete(k) } };
-  const { mod } = widget({}, host);
-  for (const [rows, height] of [[3, 84], [4, 104], [5, 124], [6, 144], [9, 144]]) {
-    mod.fitBlock(rows);
-    assert.equal(block.size.px, height);
-    assert.equal(mod.scrollRows(Array(rows)), rows > 6);
-  }
-  widget({}, host).mod.fitBlock(2);
-  assert.equal(block.size.px, 62);
-  block.size.px = 104;
-  mod.fitBlock(5);
-  assert.equal(block.size.px, 104);
-  assert.equal(mod.scrollRows(Array(5)), true);
+test("the icon names the agent in the worst shape, fresh before stale, and the popup keeps every subscription", () => {
+  const { mod } = widget({});
+  const row = (agent, level, old, order) => ({ agent, level, old, order, pct: 10, label: agent, words: "heading for 40%" });
+  assert.equal(mod.worst([]), null);
+  assert.equal(mod.worst([row("claude", "ok", false, 0), row("codex", "tight", false, 1), row("agy", "ok", false, 2)]).agent, "codex");
+  assert.equal(mod.worst([row("claude", "ok", false, 0), row("codex", "out", true, 1)]).agent, "claude", "a fresh reading outranks a stale dry one");
+  assert.equal(mod.worst([row("pi", "ok", false, 3), row("q:x:pi:a", "ok", false, 1)]).agent, "q:x:pi:a", "equals keep the forecast's order");
+  // The popup: one row per subscription, the words with a reset time, and a footer with the forecast.
+  const seen = [];
+  // Every builder records the words a child() is given; nothing is laid out.
+  const words = new Proxy(function () {}, { get: (_t, k) => k === "then" ? undefined : (x) => { if (k === "child" && typeof x === "string") seen.push(x); return words; }, apply: () => words });
+  const t = { foreground: "ink", muted: "m", dim: "d", hover: "h", border: "b", popover: "p", working: "w", chrome: "c", ansi2: "g", ansi3: "y", ansi1: "r" };
+  const now = Date.now();
+  const paths = [];
+  iconCalls.image = iconCalls.svg = (path) => { paths.push(path); return chain; };
+  const { mod: drawn } = widget({}, { shortWhen: () => "Fri 11:00", settings: () => ({}), div: () => words, v_flex: () => words, h_flex: () => words });
+  drawn.popupView(t, [row("claude", "tight", false, 0)], now);
+  assert.ok(paths.includes("icons/claude.svg"), "the row carries its agent's icon");
+  assert.ok(seen.includes("Agent limits"));
+  assert.ok(seen.includes("Open dashboard ↗"));
+  assert.ok(seen.includes("heading for 40% · resets Fri 11:00"), "a fresh row says its forecast and its reset");
 });
 
 test("inactive init and settings changes only read local data and leave both checks due", async () => {
@@ -144,11 +159,10 @@ test("inactive init and settings changes only read local data and leave both che
   cx.timer = { every() { return { cancel() {} }; } };
   // Use the real init path, including its initial automatic poll.
   const real = view(source, { layoutOptions: () => ({}), mergeAgy, codexFiveHour, settingsSources, beginCheck, beginCodexCheck, POLL_SOURCES, setShared: (key, value) => { state[key] = value; }, AGENTS, quotaAgentsOn, quotaPrefs, widgetRows, shared: k => state[k],
-    appHome: () => "/fixture", checking: () => false, app: () => ({ active }), theme: () => ({}), layout: () => null,
+    appHome: () => "/fixture", checking: () => false, app: () => ({ active }), agents: () => [], theme: () => ({}), layout: () => null,
     exec: async (_, args) => { calls.push(...args.filter(x => x.endsWith("-quota-network"))); return { code: 0, stdout: '{"limits":{}}' }; } });
-  real.side = () => [];
-  real.fitBlock = () => {};
-  real.init(cx, "side");
+  real.foot = () => [];
+  real.init(cx, ROLE);
   await settle();
   state["agent-usage.claude"] = false;
   real.render(cx);
@@ -413,31 +427,38 @@ test("WSL launches both limits polls with the installed collector and their own 
   ]);
 });
 
-test("a draw reads the layout once, however many of its questions need it", () => {
-  // layout() builds the whole tree on every call (190 µs in Herdr's engine): the rail's width and
-  // the block's height come from the one tree the draw read.
-  const tree = { id: "root", type: "column", children: [
-    { id: "sidebar", size: { px: 120 }, children: [{ id: "usage-side", size: { px: 50 } }] },
-  ] };
-  let reads = 0;
-  const chain = new Proxy(function () {}, { get: (_t, k) => (k === "then" ? undefined : () => chain) });
-  const { mod, cx } = widget({}, { layout: () => { reads++; return tree; }, theme: () => ({ foreground: "ink" }), v_flex: () => chain, h_flex: () => chain, div: () => chain, svg: () => chain });
-  const asked = [];
-  mod.rail = (t, rows, read) => { asked.push(["rail", read]); };
-  mod.side = (t, rows, width, read) => { asked.push(["side", width, read]); };
-  mod.shown = [{ agent: "pi", pct: 40, label: "Pi" }];
-  mod.render(cx);
-  assert.deepEqual(asked, [["rail", tree]], "a narrow sidebar: the rail, with the tree the draw read");
-  assert.equal(reads, 1, "layout() once");
+test("the icon's block goes to 0 px in the sidebar's rail and back when it widens, asked once a second", () => {
+  // The rail (44 px) has room for Herdr's two footer buttons and nothing else. layout() builds the
+  // whole tree on every call (190 µs in Herdr's engine), so a draw asks it at most once a second.
+  let now = Date.now(), reads = 0;
+  const resized = [];
+  const tree = { id: "root", children: [{ id: "sidebar", size: { px: 268 }, children: [{ id: "sidebar-foot", children: [{ id: "usage-foot", size: { px: 34 } }] }] }] };
+  const { mod } = widget({}, { Date: class extends Date { static now() { return now; } }, layout: () => { reads++; return tree; }, run: (cmd, args) => resized.push(`${cmd} ${JSON.stringify(args)}`) });
+  mod.fitFoot();
+  assert.equal(reads, 1, "the first ask reads");
+  assert.deepEqual(resized, [], "wide: nothing to resize");
+  tree.children[0].size.px = 44;
+  mod.fitFoot();
+  assert.equal(reads, 1, "within a second: not asked again");
+  now += 1001;
+  mod.fitFoot();
+  assert.deepEqual(resized, ['layout.resize {"id":"usage-foot","px":0}'], "the rail: the icon's block is gone");
+  resized.length = 0;
+  tree.children[0].children[0].children[0].size.px = 0;
   tree.children[0].size.px = 268;
-  mod.rowCount = 1;
-  mod.render(cx);
-  assert.deepEqual(asked[1], ["side", 268, tree], "a wide sidebar: the side, the width from the same tree");
-  assert.equal(reads, 2, "once per draw");
-  // scrollRows asks the tree it is given, and only reads the layout itself when given none.
+  now += 1001;
+  mod.fitFoot();
+  assert.deepEqual(resized, ['layout.resize {"id":"usage-foot","px":34}'], "wide again: the block is back");
+  // A size the person set themselves is theirs: never resized away.
+  resized.length = 0;
+  tree.children[0].children[0].children[0].size.px = 40;
+  tree.children[0].size.px = 44;
+  now += 1001;
+  mod.fitFoot();
+  assert.deepEqual(resized, [], "a custom size stays");
+  // A layout without the icon's block (the person's own): nothing to ask.
   reads = 0;
-  assert.equal(mod.scrollRows(mod.shown, tree), true, "50 px is less than a row needs (62)");
-  assert.equal(reads, 0);
-  mod.scrollRows(mod.shown);
+  const { mod: bare } = widget({}, { layout: () => { reads++; return { id: "root", children: [] }; }, run: () => { throw new Error("no"); } });
+  bare.fitFoot();
   assert.equal(reads, 1);
 });

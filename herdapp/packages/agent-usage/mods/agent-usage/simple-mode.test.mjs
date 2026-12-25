@@ -37,7 +37,7 @@ function setup(state = { "agent-usage.simpleMode": true, "agent-usage.codex": fa
   function open(p) {
     props = p;
     const mod = new Usage();
-    mod.listen = () => {}; // No command queue in the test host.
+    mod.listen = () => {}; mod.listenFor = () => {}; // No command queue in the test host.
     mod.init({}, cx);
     return mod;
   }
@@ -71,7 +71,7 @@ test("a shortcut hands off to one compact overlay and toggles it closed", async 
 
 test("sidebar and dialog share polls and switch ownership with the layout", async () => {
   const { open, cx, timers, settle, calls, state } = setup();
-  const side = open({ role: "side" });
+  const side = open({ role: "foot" });
   const dialog = open({ role: "limits", overlay: "small" });
   await settle();
   assert.equal(dialog.localPoll, undefined);
@@ -92,7 +92,7 @@ test("sidebar and dialog share polls and switch ownership with the layout", asyn
   await settle();
   assert.equal(timers.size, 1);
   assert.ok(dialog.localPoll);
-  const mounted = open({ role: "side" });
+  const mounted = open({ role: "foot" });
   await settle();
   assert.equal(dialog.localPoll, null);
   assert.equal(timers.size, 1);
@@ -108,7 +108,7 @@ test("Simple mode shares one local Codex check and shows both CLI windows", asyn
   const cli = { provider: "codex", source: "CLI", key: "login", at,
     week: { pct: 21, resets: at + WEEK_MS }, fiveHour: { pct: 29, resets: at + HOUR_MS } };
   const { open, cx, settle, calls } = setup({ "agent-usage.simpleMode": true, [registry.CODEX_QUOTA_NETWORK]: true }, cli);
-  const side = open({ role: "side" });
+  const side = open({ role: "foot" });
   const dialog = open({ role: "limits", overlay: "small" });
   await settle();
   assert.deepEqual(calls, [["node", "--limits", "--codex-quota-network"]]);
@@ -121,7 +121,7 @@ test("Simple mode shares one local Codex check and shows both CLI windows", asyn
 
 test("switching back closes only the old dialog and leaves no refresh owner behind", async () => {
   const { open, cx, host, timers, settle, closed } = setup();
-  const side = open({ role: "side" });
+  const side = open({ role: "foot" });
   const dialog = open({ role: "limits", overlay: "small" });
   await settle();
   let resolve;
@@ -143,7 +143,7 @@ test("switching back closes only the old dialog and leaves no refresh owner behi
 
 test("a sidebar cache fallback wakes the compact view without replacing shared sources", async () => {
   const { open, cx, settle, state, timers, calls } = setup();
-  const side = open({ role: "side" });
+  const side = open({ role: "foot" });
   const dialog = open({ role: "limits", overlay: "small" });
   await settle();
   assert.equal(dialog.render(cx)[0].pct, 13);

@@ -337,7 +337,7 @@ test("installing agent-usage wires its quota helpers: Claude statusLine, Pi exte
   assert.equal(settings.statusLine.type, "command");
   assert.ok(settings.statusLine.command.includes(path.join(h.dir, "mods", "agent-usage", "claude-statusline.mjs")), settings.statusLine.command);
   assert.deepEqual(json(readFileSync(`${settingsFile}.bak-herdgate`, "utf8")), original, "the first change keeps the file as it was");
-  assert.equal(node(layoutOf(h), "usage-side").hidden, undefined, "installing agent-usage shows the quota widget without any Settings step");
+  assert.equal(node(layoutOf(h), "usage-foot").hidden, undefined, "installing agent-usage shows the sidebar's usage icon without any Settings step");
   assert.doesNotMatch(r.out, /stays hidden/);
   assert.equal(readFileSync(piFile, "utf8"), readFileSync(path.join(h.dir, "mods", "agent-usage", "pi-quotas.js"), "utf8"));
   const shared = json(readFileSync(path.join(h.dir, "shared.json"), "utf8"));
@@ -358,24 +358,64 @@ test("installing agent-usage wires its quota helpers: Claude statusLine, Pi exte
   assert.equal(readFileSync(`${piFile}.bak-herdgate`, "utf8"), "// old helper\n");
 });
 
-test("installing agent-usage clears a stale saved hide of the usage widget", async (t) => {
+test("installing agent-usage clears a stale saved hide of the usage icon", async (t) => {
   const h = home(t);
   assert.equal((await cli(h, "install", "agent-usage", "--no-check")).code, 0);
-  // An older bundle shipped usage-side hidden and Herdr saved a hide in layouts/.state.
+  // An older bundle shipped usage-foot hidden and Herdr saved a hide in layouts/.state.
   const tree = layoutOf(h);
-  node(tree, "usage-side").hidden = true;
+  node(tree, "usage-foot").hidden = true;
   writeFileSync(layoutPath(h), `${JSON.stringify(tree, null, 2)}\n`);
   const stateFile = path.join(h.dir, "layouts", ".state", "herdgate-mods.json");
   mkdirSync(path.dirname(stateFile), { recursive: true });
-  writeFileSync(stateFile, JSON.stringify({ nodes: { "usage-side": { hidden: true, size: { px: 104 } }, "machine-stats": { hidden: true } }, other: 1 }, null, 2));
+  writeFileSync(stateFile, JSON.stringify({ nodes: { "usage-foot": { hidden: true, size: { px: 40 } }, "machine-stats": { hidden: true } }, other: 1 }, null, 2));
   const r = await cli(h, "install", "agent-usage", "--no-check");
   assert.equal(r.code, 0, r.out + r.err);
-  assert.equal(node(layoutOf(h), "usage-side").hidden, undefined);
+  assert.equal(node(layoutOf(h), "usage-foot").hidden, undefined);
   const state = json(readFileSync(stateFile, "utf8"));
-  assert.equal(state.nodes["usage-side"].hidden, undefined, "the saved hide is gone");
-  assert.deepEqual(state.nodes["usage-side"].size, { px: 104 }, "the saved height stays");
+  assert.equal(state.nodes["usage-foot"].hidden, undefined, "the saved hide is gone");
+  assert.deepEqual(state.nodes["usage-foot"].size, { px: 40 }, "the saved size stays");
   assert.equal(state.nodes["machine-stats"].hidden, true, "other blocks are not touched");
   assert.equal(state.other, 1);
+});
+
+test("a home from the earlier release loses the usage rows above Spaces and gains the sidebar's icon when agent-usage is installed or updated", async (t) => {
+  const h = home(t);
+  assert.equal((await cli(h, "install", "--no-check")).code, 0);
+  // What a home from the earlier release has: the rows block under the sidebar's top, and a footer
+  // that is a block of its own. The bundle has the last row (`sidebar-foot`) and no rows block; the
+  // manifest names the rows block as retired.
+  assert.equal(layoutNodes(BUNDLED).has("usage-side"), false);
+  assert.equal(ctx0.retired["usage-side"], "agent-usage");
+  const L = layoutOf(h);
+  const sidebar = node(L, "sidebar");
+  (sidebar.children as Tree[]).splice(1, 0, { id: "usage-side", type: "block", size: { px: 62 }, content: { mod: "agent-usage", props: { role: "side" } } });
+  const foot = (sidebar.children as Tree[]).find((c) => c.id === "sidebar-foot")!;
+  const i = (sidebar.children as Tree[]).indexOf(foot);
+  (sidebar.children as Tree[]).splice(i, 1, { id: "sidebar-footer", type: "block", size: { px: 32 }, content: foot.children![0]!.content });
+  node(L, "sidebar").mine = true;
+  writeFileSync(layoutPath(h), JSON.stringify(L, null, 2) + "\n");
+  assertLoadable(h);
+  // Another package's command leaves both alone: the file is the person's.
+  const other = await cli(h, "install", "go-to", "--no-check");
+  assert.equal(other.code, 0, other.out);
+  assert.doesNotMatch(other.out, /sidebar-foot|usage-side/);
+  assert.ok(node(layoutOf(h), "usage-side"));
+  assert.equal(layoutNodes(layoutOf(h)).has("sidebar-foot"), false);
+  const dry = await cli(h, "update", "agent-usage", "--no-check", "--dry-run");
+  assert.match(dry.out, /would add to the layout: agent-usage → sidebar-foot/);
+  assert.match(dry.out, /would take out of the layout \(an earlier release's block, which nothing draws now\): agent-usage → usage-side/);
+  assert.ok(node(layoutOf(h), "usage-side"), "a dry run writes nothing");
+  const r = await cli(h, "update", "agent-usage", "--no-check");
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /add to the layout: agent-usage → sidebar-foot/);
+  assert.match(r.out, /take out of the layout \(an earlier release's block, which nothing draws now\): agent-usage → usage-side/);
+  const after = layoutOf(h);
+  assert.equal(layoutNodes(after).has("usage-side"), false);
+  assert.equal(layoutNodes(after).has("sidebar-footer"), true, "the old footer's block is the one the person had: it stays");
+  assert.deepEqual(node(after, "sidebar-foot"), node(BUNDLED, "sidebar-foot"), "the bundle's last row comes at its place");
+  assert.equal(node(after, "sidebar").mine, true);
+  assertLoadable(h);
+  assert.doesNotMatch((await cli(h, "update", "agent-usage", "--no-check")).out, /sidebar-foot|usage-side/, "in line already: nothing to say");
 });
 
 test("the quota setup respects a custom statusLine, a switch turned off, and files it cannot read", async (t) => {
@@ -1050,7 +1090,7 @@ test("one package at a time: the layout shows whatever is installed, and never n
 test("the bundle shows the usage widget; a block the bundle ships hidden stays so when its package is installed — said once — and is hidden again when the package goes", async (t) => {
   const h = home(t);
   assert.equal((await cli(h, "install", "--no-check")).code, 0);
-  assert.equal(node(BUNDLED, "usage-side").hidden, undefined, "the quota widget is shown as soon as its package is installed");
+  assert.equal(node(BUNDLED, "usage-foot").hidden, undefined, "the sidebar's usage icon is shown as soon as its package is installed");
   // The bundle hides `machine-stats` and `database`; the person shows a widget in Settings → Features.
   for (const id of ["machine-stats", "database"]) assert.equal(node(BUNDLED, id).hidden, true, id);
   // The person turned the database panel on, then takes the package out: the block has to go hidden, or Herdr would set the layout aside.

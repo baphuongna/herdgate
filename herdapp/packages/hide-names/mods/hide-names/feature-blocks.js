@@ -7,7 +7,7 @@ const blocks = [
   ["database_explorer", "database", "database-explorer"],
   ["jira", "jira", "jira"],
   ["machine_stats", "machine-stats", "machine-stats"],
-  ["agent_usage", "usage-side", "agent-usage"],
+  ["agent_usage", "usage-foot", "agent-usage"],
 ];
 
 function find(node, id) {

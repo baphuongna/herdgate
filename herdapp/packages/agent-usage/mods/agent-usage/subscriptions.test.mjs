@@ -634,7 +634,7 @@ test("linking shows the destination, warns about hidden rows and rechecks the ca
   assert.match(words.join(" "), /Additional sources.*press R.*No additional readings/);
 });
 
-test("no charts or forecast space with hidden or short-only limits, and one way back to Settings", () => {
+test("no card with every limit hidden, one for a short window alone, and one way back to Settings", () => {
   const state = { [HIDDEN_QUOTAS]: { claude: true } }, words = [], actions = {};
   const el = () => {
     let key;
@@ -649,21 +649,24 @@ test("no charts or forecast space with hidden or short-only limits, and one way 
   const mod = panel(state, { h_flex: el, v_flex: el, div: el });
   mod.snap = { at: now, weeks: { claude: reduce.weekView({ claude, rows: [] }, now) } };
   assert.equal(mod.reading().allHidden, true);
-  assert.equal(mod.fit().chart, 0);
-  assert.equal(mod.fit().headlineH, 0);
+  assert.equal(mod.rulerRows().length, 0);
+  assert.equal(mod.reading().verdicts.length, 0);
+  assert.equal(typeof mod.fit().lower, "number", "a dialog with no card still has zone two");
   mod.rulers({});
   assert.deepEqual(words, ["Limits hidden", "Manage subscriptions"]);
   mod.openSettings = tab => { state.tab = tab; };
   actions["manage-subscriptions"]();
   assert.equal(state.tab, "subscriptions");
   state[HIDDEN_QUOTAS] = {};
-  assert.ok(mod.fit().chart > 0);
+  assert.equal(mod.rulerRows().length, 1);
+  assert.equal(mod.reading().verdicts.length, 1);
   mod.version++;
   mod.snap.weeks.claude = { none: true, fiveHour: claude.fiveHour };
   assert.equal(mod.reading().allHidden, false);
   assert.equal(mod.reading().rulers.length, 1);
-  assert.equal(mod.fit().chart, 0);
-  assert.equal(mod.fit().headlineH, 0);
+  // The short window alone: its card, and no verdict (there is a verdict for a week only).
+  assert.equal(mod.rulerRows().length, 1);
+  assert.equal(mod.reading().verdicts.length, 0);
 });
 
 test("Agy keeps separate live windows and timestamps when another machine has only a partial reading", () => {
@@ -698,34 +701,6 @@ test("duplicate Codex five-hour slots choose the live slot in Settings, widget a
     const mod = panel({});
     mod.snap = { at: now, codex, weeks: { codex: reduce.weekView(data, now, "codex") } };
     assert.deepEqual(Array.from(mod.reading().rulers, r => r.block.pct), [41]);
-  }
-});
-
-test("narrow chart controls expose focus, names, and wrap in both directions", () => {
-  const controls = new Map();
-  const el = () => {
-    const props = {};
-    const node = new Proxy({}, { get: (_, method) => arg => {
-      if (method === "id") controls.set(arg, props);
-      props[method] = arg;
-      return node;
-    } });
-    return node;
-  };
-  const mod = panel({}, { h_flex: el, div: el, agentIcon: el });
-  mod.dims = { width: 250 };
-  mod.weekly = () => ["claude", "codex", "agy"];
-  mod.focused = () => mod.focus ?? "claude";
-  mod.reading = () => ({ weeks: {} });
-  for (const [n, label, expected] of [[-1, "Previous chart", "agy"], [1, "Next chart", "claude"]]) {
-    mod.switcher({});
-    const props = controls.get("usage-chart-" + n);
-    assert.equal(props.tab_index, 0);
-    assert.equal(props.role, "button");
-    assert.equal(props.accessibility_label, label);
-    assert.equal(typeof props.focus, "function");
-    props.on_click({}, events().cx);
-    assert.equal(mod.focus, expected);
   }
 });
 
@@ -903,14 +878,7 @@ test("a linked Codex reading is drawn with its projects, also from a restored sn
   const native = { at: now - 3 * HOUR_MS, week: { pct: 11, resets, trail: [[now - 30 * HOUR_MS, 6]] } };
   const local = { provider: "codex", source: "CLI", key: "login", at: now, week: { pct: 21, resets } };
   const state = { [registry.CODEX_QUOTA_NETWORK]: true, [QUOTA_LINKS]: { [quotaId(local)]: "codex" } };
-  const words = [];
-  const el = () => {
-    const node = new Proxy({}, { get: (_, method) => a => {
-      if (method === "child" && typeof a === "string") words.push(a);
-      return node;
-    } });
-    return node;
-  };
+  const el = () => new Proxy({}, { get: () => el });
   const host = { h_flex: el, v_flex: el, div: el };
   const mod = panel(state, { ...host, exec: async () => ({ code: 0, stdout: JSON.stringify({ rows, limits: { codex: native, codexOnline: local } }) }) });
   await mod.collect(events().cx);
@@ -925,8 +893,7 @@ test("a linked Codex reading is drawn with its projects, also from a restored sn
   // The snapshot stays offline for Codex: its own reading, and the rows that split a linked one.
   assert.equal(mod.snap.weeks.codex.pct, 11);
   assert.deepEqual(mod.snap.codexRows.keys, [key]);
-  mod.side({}, "codex", 1);
-  assert.ok(words.includes("Burning now") && !words.some(x => x.includes("No project breakdown")));
+  assert.equal(mod.limitNote("codex"), null, "a linked reading has its projects: nothing to explain");
   const stored = JSON.stringify(mod.snap);
   const restored = panel(state, { ...host, home: () => "/fixture", readTextFile: async () => stored });
   await restored.restore(events().cx);
@@ -941,9 +908,7 @@ test("a linked Codex reading is drawn with its projects, also from a restored sn
   assert.equal(mod.snap.codexRows, undefined);
   const alone = mod.reading().weeks[quotaId(local)];
   assert.deepEqual([alone.pct, alone.split, alone.pts], [21, undefined, []]);
-  words.length = 0;
-  mod.side({}, quotaId(local), 1);
-  assert.ok(words.some(x => x.includes("No project breakdown")));
+  assert.match(mod.limitNote(quotaId(local)), /No project breakdown/, "an account quota of its own has no projects");
 });
 
 test("the rows kept for a linked chart are the window's, summed by hour and project", () => {
@@ -1024,4 +989,83 @@ test("a monthly chart and its ruler agree when an online reading precedes the mo
   const b = mod.reading().rulers[0].block;
   assert.equal(b.start, start);
   assert.deepEqual(w.pace, b.pace);
+});
+
+// The dashboard's zone one: cards in rows by danger, and Burning now under them.
+function plainEl(words = [], ids = []) {
+  const el = () => {
+    let key;
+    const node = new Proxy({}, { get: (_, method) => (...args) => {
+      if (method === "id") { key = args[0]; ids.push(key); }
+      if (method === "child" && typeof args[0] === "string") words.push(args[0]);
+      if (method === "when" && args[0]) args[1](node);
+      return node;
+    } });
+    return node;
+  };
+  return el;
+}
+
+test("limit cards sit by danger, three to a row from 1116 px and two from 752", () => {
+  const mod = panel({});
+  const ruler = (agent, pct, level) => ({ id: `${agent}-week`, agent, name: agent, week: true,
+    block: { pct, resets: now + HOUR_MS, start: now - HOUR_MS, level, pace: { state: level === "out" ? "out" : "ok", projected: pct } } });
+  mod.reading = () => ({ rulers: [ruler("claude", 20, "ok"), ruler("codex", 96, "out"), ruler("agy", 80, "tight"), ruler("pi", 50, "ok")] });
+  mod.dims = { width: 1280, height: 900 };
+  assert.equal(mod.columns(), 3);
+  assert.deepEqual(JSON.parse(JSON.stringify(mod.rulerRows().map(row => Array.from(row, r => r.agent)))), [["codex", "agy", "pi"], ["claude"]]);
+  mod.dims.width = 1115;
+  assert.equal(mod.columns(), 2);
+  assert.deepEqual(Array.from(mod.rulerRows(), row => row.length), [2, 2]);
+  mod.dims.width = 752;
+  assert.equal(mod.columns(), 2);
+  mod.dims.width = 751;
+  assert.equal(mod.columns(), 1);
+  assert.deepEqual(Array.from(mod.rulerRows(), row => row.length), [1, 1, 1, 1]);
+});
+
+test("a week's card draws its percentage and words, with the week's trend at its right", () => {
+  const words = [], ids = [];
+  const el = plainEl(words, ids);
+  const week = reduce.weekView({ claude, rows: [] }, now);
+  const t = { foreground: "ink", muted: "m", dim: "d", hover: "h", border: "b", popover: "p", working: "w", chrome: "c", accent: "a", ansi2: "g", ansi3: "y", ansi1: "r" };
+  const mod = panel({}, { h_flex: el, v_flex: el, div: el, settings: () => ({}), agentIcon: () => el(), rect: () => null, wordsOf: limits.short, whenShort: limits.shortWhen });
+  Object.assign(mod, { version: 1, wanted: new Map(), sizes: { "claude-week": { width: 124, height: 62 } },
+    barW: {}, colors: new Map(), snap: { at: now, weeks: { claude: week } } });
+  mod.dims = { width: 1280, height: 900 };
+  const [r] = mod.reading().rulers;
+  assert.equal(r.id, "claude-week");
+  mod.card(t, r);
+  assert.ok(ids.includes("usage-ruler-claude-week"));
+  assert.ok(words.includes("38%"), "the reading's percentage");
+  assert.ok(words.some(w => /^heading for/.test(w)), "the forecast's words");
+  assert.ok(words.some(w => / · resets /.test(w)), "when it resets");
+  assert.ok([...mod.wanted.keys()].some(k => k.startsWith("trend|")), "the week's trend is asked of the shape builder");
+  assert.equal(mod.barW["claude-week"], undefined, "the bar's width is measured after the first layout");
+});
+
+test("Burning now is one strip under the cards, a column per agent with rows in the last hour", () => {
+  const words = [], ids = [];
+  const el = plainEl(words, ids);
+  const t = { foreground: "ink", muted: "m", dim: "d", hover: "h", border: "b", popover: "p", working: "w", chrome: "c", accent: "a", ansi2: "g", ansi3: "y", ansi1: "r" };
+  const week = reduce.weekView({ claude, rows: [] }, now);
+  const mod = panel({}, { h_flex: el, v_flex: el, div: el, settings: () => ({}), agentIcon: () => el(), rect: () => null, wordsOf: limits.short });
+  Object.assign(mod, { version: 1, wanted: new Map(), sizes: {}, barW: {}, colors: new Map(),
+    snap: { at: now, weeks: { claude: week }, projects: { app: { name: "app" } } } });
+  mod.burningNow(t);
+  assert.ok(ids.includes("usage-burning"));
+  assert.ok(words.includes("Burning now"));
+  assert.ok(words.includes("Needs a newer collector."));
+  mod.snap.recent = { claude: { rows: [], more: 0, moreTok: 0 } };
+  assert.equal(mod.burnLines(), 0);
+  mod.burningNow(t);
+  assert.ok(words.includes("Nothing in the last hour."));
+  mod.snap.recent = { claude: { rows: [{ p: "app", tok60: 2000, cost60: 1, last: now - 60_000 }], more: 0, moreTok: 0 },
+    codex: { rows: [{ p: "app", tok60: 1000, cost60: 1, last: now - 60_000 }, { p: "other", tok60: 500, cost60: 0.2, last: now - 60_000 }], more: 1, moreTok: 400 } };
+  assert.equal(mod.burnLines(), 1, "the agents whose limits are shown, each only");
+  words.length = 0; ids.length = 0;
+  mod.burningNow(t);
+  assert.ok(words.includes("Claude") && words.includes("app"), "each agent with rows in the last hour, its projects");
+  assert.ok(words.includes("Burning now"));
+  assert.ok(!words.includes("Nothing in the last hour."));
 });

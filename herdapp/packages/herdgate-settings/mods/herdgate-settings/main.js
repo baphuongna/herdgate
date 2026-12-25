@@ -286,7 +286,7 @@ export default class PowerToolsSettings extends View {
     }
     return v_flex().w_full().gap(22)
       .child(v_flex().w_full().child(heading(t, "Sidebar")).child(card(t, [
-        feature("agent_usage", "Agent Usage", "Show the widget and check usage limits."),
+        feature("agent_usage", "Agent Usage", "Show the sidebar icon and check usage limits."),
         ...stats,
         feature("database_explorer", "Database Explorer", "Browse local databases and run SQL in the current space."),
         feature("jira", "Jira", "The Jira panel in the side panel: your issues, what you watch, and an agent started on one."),

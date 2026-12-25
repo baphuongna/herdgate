@@ -47,14 +47,14 @@ test("the status block shows only installed, enabled features and hides them wit
   assert.equal(h.find(layout, "status").content.props.manageFeatures, true);
   h.values[key] = { agent_usage: false };
   await h.syncBlocks();
-  assert.deepEqual(h.calls, [["layout.show", "machine-stats"], ["layout.hide", "usage-side"]]); // and no show for the missing package
+  assert.deepEqual(h.calls, [["layout.show", "machine-stats"], ["layout.hide", "usage-foot"]]); // and no show for the missing package
   const block = h.find(layout, "machine-stats");
   assert.equal(block.hidden, true);
   block.hidden = false;
   try {
     h.values[key].machine_stats = false;
     await h.syncBlocks();
-    assert.deepEqual(h.calls.slice(2), [["layout.hide", "machine-stats"], ["layout.hide", "usage-side"]]);
+    assert.deepEqual(h.calls.slice(2), [["layout.hide", "machine-stats"], ["layout.hide", "usage-foot"]]);
   } finally { block.hidden = true; }
 });
 

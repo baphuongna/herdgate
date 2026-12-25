@@ -1,4 +1,6 @@
 import { usageView as view } from "../../../../docs/tests/usage-host.mjs";
+import { levelColor } from "./limits.js";
+const chain = new Proxy(function () {}, { get: (_t, k) => (k === "then" ? undefined : () => chain) });
 import { prepareRemote, runRemote } from "./remote-run.js";
 import * as mode from "./usage-mode.js";
 import test from "node:test";
@@ -24,8 +26,8 @@ test("the widget applies switches on redraw and ignores a poll for the old selec
   const shared = key => state[key];
   const mod = view(source("glance.js"), { layoutOptions: () => ({}), shared, mergeAgy, codexFiveHour, settingsSources, POLL_SOURCES, setShared: (key, value) => { state[key] = value; }, checking: () => true, app: () => ({ active: true }), AGENTS, quotaAgentsOn, quotaPrefs, widgetRows,
     theme: () => ({}), layout: () => null });
-  mod.init(cx, "side");
-  mod.side = (_t, rows) => rows.map(r => r.agent);
+  mod.init(cx, "foot");
+  mod.foot = (_t, rows) => rows.map(r => r.agent);
   const polls = [];
   mod.readLimits = async on => { polls.push(AGENT_IDS.filter(on)); return {}; };
   mod.readClaude = async () => week;
@@ -230,12 +232,16 @@ test("Agent Usage off blocks direct opens, refresh and a remote launch pending t
   assert.equal(mod.failed, null);
 });
 
-test("the bundled layout shows the Agent Usage block, and its preference stays out of layout options", () => {
+test("the bundled layout shows the Agent Usage icon in the sidebar's last row, and its preference stays out of layout options", () => {
   const layout = JSON.parse(readFileSync(new URL("../../../../layouts/herdgate-mods.json", import.meta.url), "utf8"));
-  const find = node => node.id === "usage-side" ? node : node.children?.map(find).find(Boolean);
-  assert.equal(find(layout).hidden, undefined);
-  assert.equal(find(layout).content.mod, "agent-usage");
+  const find = node => node.id === "usage-foot" ? node : node.children?.map(find).find(Boolean);
+  const icon = find(layout);
+  assert.equal(icon.hidden, undefined, "shown as soon as its package is installed");
+  assert.deepEqual(icon.content, { mod: "agent-usage", props: { role: "foot" } });
+  assert.equal(find(layout) === icon, true);
+  assert.equal(layoutNodes(layout).has("usage-side"), false, "no rows above Spaces any more");
   assert.equal(layout.options.agent_usage, undefined);
+  function layoutNodes(tree, out = new Map()) { if (tree?.id) out.set(tree.id, tree); for (const c of tree?.children ?? []) layoutNodes(c, out); return out; }
 });
 
 test("a fast mode round trip invalidates remote preparation and pending full results", async () => {
