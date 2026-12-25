@@ -1,9 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  JQL, LIST_FIELDS, PAGE, ago, base64, commentsOf, errorText, fill, groupsOf, isKey, issueOf, jqlString, listOf, listRows,
-  myselfOf, nextPage, parseQuery, parseTime, priorityOf, relTime, searchRequest, slug, sprintDays, sprintFieldOf, sprintOf,
-  statusOf, textTerm, typeOf, varsOf,
+  DIRECTIONS, FILTERS, FILTER_KEY, JQL, LIST_FIELDS, PAGE, SORTS, SORT_KEY, ago, arrange, base64, commentsOf, defaultDir,
+  errorText, fill, filteredBy, filtersOf, groupsOf, isKey, issueOf, jqlString, listOf, listRows, myselfOf, nextPage, parseQuery,
+  parseTime, priorityOf, relTime, searchRequest, slug, sortItems, sortOf, sprintDays, sprintFieldOf, sprintOf, statusOf, textTerm,
+  typeOf, varsOf,
 } from "./core.js";
 
 const NOW = Date.parse("2026-12-20T12:00:00.000Z");
@@ -261,6 +262,87 @@ test("the Sprint list groups by status category in Jira's order, and the arrows 
   assert.deepEqual(flat.order.map((i) => i.key), ["A", "B", "C", "D", "E"]);
   assert.equal(flat.rows.some((r) => r.kind === "head"), false);
   assert.deepEqual(listRows(null, false).rows, []);
+});
+
+// A list as the panel filters and sorts it: the four status categories and every field the order
+// can use, with the missing ones (no priority, unassigned, no dates) among them.
+const sorting = () => [
+  issueOf(cloudIssue("WEB-10", { status: "Open", cat: "new", priority: "Highest" }), CLOUD),
+  issueOf(cloudIssue("WEB-2", { status: "In Progress", cat: "indeterminate", priority: "Low", assignee: null }), CLOUD),
+  issueOf(cloudIssue("WEB-1", { status: "Done", cat: "done", priority: null }), CLOUD),
+  issueOf(cloudIssue("WEB-21", { status: "Open", cat: "new", summary: "apple", assignee: { displayName: "Zoe" } }), CLOUD),
+];
+const keys = (list) => list.map((i) => i.key);
+
+test("the status filter keeps the categories chosen, several at once, and none is all of them", () => {
+  const items = sorting();
+  assert.deepEqual(FILTERS.map((f) => f.label), ["To Do", "In Progress", "Done"]);
+  assert.deepEqual(filtersOf(null), []);
+  assert.deepEqual(filtersOf([]), []);
+  assert.deepEqual(filtersOf("new"), ["new"], "one value as a string reads the same");
+  assert.deepEqual(filtersOf(["done", "new", "done", "other"]), ["new", "done"], "in the list's order, known ones only");
+  assert.deepEqual(filtersOf(["nope"]), []);
+  assert.deepEqual(filtersOf({}), []);
+  // Nothing chosen: everything.
+  assert.deepEqual(keys(filteredBy(items, [])), ["WEB-10", "WEB-2", "WEB-1", "WEB-21"]);
+  assert.deepEqual(keys(filteredBy(items, null)), keys(items));
+  // One, and several.
+  assert.deepEqual(keys(filteredBy(items, ["new"])), ["WEB-10", "WEB-21"]);
+  assert.deepEqual(keys(filteredBy(items, ["indeterminate"])), ["WEB-2"]);
+  assert.deepEqual(keys(filteredBy(items, ["done", "new"])), ["WEB-10", "WEB-1", "WEB-21"], "Jira's order is kept");
+  assert.deepEqual(keys(filteredBy(items, ["new", "done", "indeterminate"])), keys(items));
+  assert.deepEqual(filteredBy(null, ["done"]), []);
+  assert.deepEqual(filteredBy([null, { key: "A-1" }], ["done"]), [], "an item with no status is not done");
+  assert.equal(FILTER_KEY, "jira.filter");
+  assert.equal(SORT_KEY, "jira.sort");
+});
+
+test("the order: by a field, ascending or descending, with the missing values last either way", () => {
+  const items = sorting();
+  assert.deepEqual(SORTS.map((s) => s.id), ["", "key", "type", "status", "priority", "summary", "assignee", "updated", "created"]);
+  assert.deepEqual(DIRECTIONS.map((d) => d.id), ["asc", "desc"]);
+  // No field: Jira's own order, untouched, and a new array.
+  assert.deepEqual(keys(sortItems(items, null)), keys(items));
+  assert.deepEqual(keys(sortItems(items, { field: "", dir: "desc" })), keys(items));
+  assert.notEqual(sortItems(items, null), items);
+  // Key: the project, then the number by value (WEB-2 before WEB-10, not after).
+  assert.deepEqual(keys(sortItems(items, { field: "key", dir: "asc" })), ["WEB-1", "WEB-2", "WEB-10", "WEB-21"]);
+  assert.deepEqual(keys(sortItems(items, { field: "key", dir: "desc" })), ["WEB-21", "WEB-10", "WEB-2", "WEB-1"]);
+  // Status in Jira's order: To Do, In Progress, Done; equal ones keep Jira's own order.
+  assert.deepEqual(keys(sortItems(items, { field: "status", dir: "asc" })), ["WEB-10", "WEB-21", "WEB-2", "WEB-1"]);
+  assert.deepEqual(keys(sortItems(items, { field: "status", dir: "desc" })), ["WEB-1", "WEB-2", "WEB-10", "WEB-21"]);
+  // Priority, most important first: Highest, High, Low, then the one with none.
+  assert.deepEqual(keys(sortItems(items, { field: "priority", dir: "asc" })), ["WEB-10", "WEB-21", "WEB-2", "WEB-1"]);
+  // Descending never carries the empty ones to the top.
+  assert.deepEqual(keys(sortItems(items, { field: "priority", dir: "desc" })), ["WEB-2", "WEB-21", "WEB-10", "WEB-1"]);
+  // Text: A to Z, in any case, unassigned last.
+  assert.deepEqual(keys(sortItems(items, { field: "summary", dir: "asc" })), ["WEB-21", "WEB-1", "WEB-2", "WEB-10"], "numbers inside a title in their own order");
+  assert.deepEqual(keys(sortItems(items, { field: "assignee", dir: "asc" })), ["WEB-10", "WEB-1", "WEB-21", "WEB-2"], "A to Z, unassigned last");
+  assert.deepEqual(keys(sortItems(items, { field: "assignee", dir: "desc" })), ["WEB-21", "WEB-10", "WEB-1", "WEB-2"], "Z to A, unassigned still last");
+  // Dates read newest first when picked, and a missing stamp is last.
+  assert.deepEqual(keys(sortItems(items, { field: "updated", dir: "desc" })), ["WEB-10", "WEB-2", "WEB-1", "WEB-21"]);
+  assert.deepEqual(sortItems(null, { field: "key", dir: "asc" }), []);
+});
+
+test("what the shared order says is made safe, and filter-then-sort is what the list draws", () => {
+  assert.deepEqual(sortOf(null), { field: "", dir: "asc" });
+  assert.deepEqual(sortOf("key"), { field: "", dir: "asc" });
+  assert.deepEqual(sortOf({ field: "nope", dir: "sideways" }), { field: "", dir: "asc" });
+  assert.deepEqual(sortOf({ field: "key" }), { field: "key", dir: "asc" });
+  assert.deepEqual(sortOf({ field: "updated" }), { field: "updated", dir: "desc" }, "a date reads newest first");
+  assert.deepEqual(sortOf({ field: "key", dir: "desc" }), { field: "key", dir: "desc" });
+  assert.equal(defaultDir("updated"), "desc");
+  assert.equal(defaultDir("created"), "desc");
+  assert.equal(defaultDir("key"), "asc");
+  assert.equal(defaultDir(""), "asc");
+  const items = sorting();
+  assert.deepEqual(keys(arrange(items, ["new"], { field: "summary", dir: "asc" })), ["WEB-21", "WEB-10"]);
+  assert.deepEqual(keys(arrange(items, [], { field: "key", dir: "desc" })), ["WEB-21", "WEB-10", "WEB-2", "WEB-1"]);
+  // And the rows the panel draws are that order, grouped or not.
+  const arranged = arrange(items, ["new"], { field: "summary", dir: "asc" });
+  assert.deepEqual(keys(listRows(arranged, false).order), ["WEB-21", "WEB-10"]);
+  assert.deepEqual(listRows(arranged, true).order.length, 2);
+  assert.deepEqual(listRows(arranged, true).rows.filter((r) => r.kind === "head").map((r) => r.label), ["To Do"]);
 });
 
 test("a branch name's slug is a title made safe, short and lowercase", () => {

@@ -280,6 +280,127 @@ export function groupsOf(items) {
   return [...by.entries()].sort((a, b) => rank(a[0]) - rank(b[0])).map(([cat, list]) => ({ cat, label: CATEGORY_LABEL[cat], count: list.length, items: list }));
 }
 
+// ---- filter and sort ----
+
+// Shared state: the status filter (`jira.filter`, an array of categories, none is all of them) and
+// the sort (`jira.sort`), kept by shared so the panel reads and writes the same choice.
+export const FILTER_KEY = "jira.filter";
+export const SORT_KEY = "jira.sort";
+
+export const FILTERS = [
+  { id: "new", label: "To Do" },
+  { id: "indeterminate", label: "In Progress" },
+  { id: "done", label: "Done" },
+];
+
+const FILTER_IDS = new Set(FILTERS.map((f) => f.id));
+
+// What the shared filter says, made safe: the known categories chosen, in the list's own order,
+// without duplicates. None (or nothing usable): all of them.
+export function filtersOf(value) {
+  const list = Array.isArray(value) ? value : typeof value === "string" && value ? [value] : [];
+  const chosen = new Set(list.filter((id) => FILTER_IDS.has(id)));
+  return FILTERS.map((f) => f.id).filter((id) => chosen.has(id));
+}
+
+// The issues of a list whose status category is one of those chosen (none: all of them).
+export function filteredBy(items, statuses) {
+  const ids = filtersOf(statuses);
+  const all = items ?? [];
+  return ids.length ? all.filter((it) => ids.includes(it?.status?.cat)) : all;
+}
+
+// The fields a list can be sorted by. "" keeps Jira's own order (rank, or the order a search
+// answered in), which is the default; the others sort the issues the panel already holds.
+export const SORTS = [
+  { id: "", label: "Jira order" },
+  { id: "key", label: "Key" },
+  { id: "type", label: "Type" },
+  { id: "status", label: "Status" },
+  { id: "priority", label: "Priority" },
+  { id: "summary", label: "Summary" },
+  { id: "assignee", label: "Assignee" },
+  { id: "updated", label: "Updated" },
+  { id: "created", label: "Created" },
+];
+
+export const DIRECTIONS = [
+  { id: "asc", label: "Ascending", glyph: "↑" },
+  { id: "desc", label: "Descending", glyph: "↓" },
+];
+
+const SORT_IDS = new Set(SORTS.map((s) => s.id));
+
+// A field with dates reads newest first when picked; the rest read A to Z, 0 to 9.
+export const defaultDir = (field) => (field === "updated" || field === "created" ? "desc" : "asc");
+
+// What the shared sort state says, made safe: a known field (or none) and a known direction.
+export function sortOf(value) {
+  const v = value && typeof value === "object" ? value : {};
+  const field = SORT_IDS.has(v.field) ? v.field : "";
+  const dir = v.dir === "asc" || v.dir === "desc" ? v.dir : defaultDir(field);
+  return { field, dir };
+}
+
+const KEY_PARTS = /^([A-Z][A-Z0-9_]*)-(\d+)$/;
+// How each field compares: text A-Z, numbers by value, dates by time. A missing value (no
+// priority, unassigned, no updated stamp) is null and stays last whichever direction.
+function sortValue(item, field) {
+  switch (field) {
+    case "key": {
+      const m = KEY_PARTS.exec(item?.key ?? "");
+      return m ? [m[1], Number(m[2])] : [String(item?.key ?? ""), 0];
+    }
+    case "type": return item?.type?.name ?? null;
+    case "status": return [CATEGORIES.indexOf(item?.status?.cat ?? "other") < 0 ? CATEGORIES.length : CATEGORIES.indexOf(item?.status?.cat ?? "other"), item?.status?.name ?? ""];
+    case "priority": {
+      const level = item?.priority?.level;
+      return level === undefined ? null : [PRIORITY_RANK[level] ?? 9, item?.priority?.name ?? ""];
+    }
+    case "summary": return item?.summary ?? null;
+    case "assignee": return item?.assignee ?? null;
+    case "updated": return parseTime(item?.updated);
+    case "created": return parseTime(item?.created);
+    default: return null;
+  }
+}
+const PRIORITY_RANK = { high: 0, raised: 1, normal: 2, low: 3, lowest: 4 };
+
+function compareValues(a, b) {
+  if (Array.isArray(a) && Array.isArray(b)) {
+    for (let i = 0; i < Math.max(a.length, b.length); i++) {
+      const c = compareValues(a[i], b[i]);
+      if (c) return c;
+    }
+    return 0;
+  }
+  if (typeof a === "number" && typeof b === "number") return a > b ? 1 : a < b ? -1 : 0;
+  return String(a ?? "").localeCompare(String(b ?? ""), undefined, { sensitivity: "base", numeric: true });
+}
+
+// The issues in the chosen order, as a new array; equal keys keep the order Jira sent them in
+// (and missing values stay last both ways). No field: the same order.
+export function sortItems(items, sort) {
+  const { field, dir } = sortOf(sort);
+  const list = [...(items ?? [])];
+  if (!field) return list;
+  const keyed = list.map((it, i) => ({ it, i, v: sortValue(it, field) }));
+  keyed.sort((a, b) => {
+    const an = a.v === null || a.v === undefined, bn = b.v === null || b.v === undefined;
+    if (an !== bn) return an ? 1 : -1;
+    if (an && bn) return a.i - b.i;
+    const c = compareValues(a.v, b.v);
+    if (c) return dir === "asc" ? c : -c;
+    return a.i - b.i;
+  });
+  return keyed.map((x) => x.it);
+}
+
+// Filter first, then sort: what the list draws, before it is grouped.
+export function arrange(items, filter, sort) {
+  return sortItems(filteredBy(items, filter), sort);
+}
+
 // What a list draws, top to bottom: { kind: "head", cat, label, count } and { kind: "issue",
 // index, item }. `order` is the issues in drawn order, which is what the arrows walk.
 export function listRows(items, grouped) {

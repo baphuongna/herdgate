@@ -123,7 +123,7 @@ function mount(t, { configText = null, server = jiraServer(), token = "tok-1", s
     send: (command) => { if (release) { const r = release; release = null; r(command); } else commands.push(command); },
     notify: (n) => toasts.push(plain(n)), openOverlay: (o) => overlays.push(plain(o)), readTextFile: async (path) => { const text = state.configText ?? files[path]; if (text === undefined || text === null) throw new Error("ENOENT"); return text; },
     writeTextFile: async (path, text, expected) => { if (state.writeFails) throw new Error("EACCES"); writes.push({ path, text, expected }); files[path] = text; },
-    theme: () => T, app: () => ({ active: state.active, platform }), place: shown === null ? where.place : () => ({ shown: state.shown }), fieldKeys: { bind() {}, watch() {} }, shared: (k) => store[k],
+    theme: () => T, app: () => ({ active: state.active, platform }), place: shown === null ? where.place : () => ({ shown: state.shown }), fieldKeys: { bind() {}, watch() {} }, shared: (k) => store[k], setShared: (k, v) => { store[k] = v; },
   };
   const isFocused = () => focused.at(-1) === "panel";
   let notified = 0;
@@ -167,15 +167,19 @@ function mount(t, { configText = null, server = jiraServer(), token = "tok-1", s
   const later = async () => { while (timers.length) timers.splice(0).forEach((timer) => timer.fn(cx)); await settle(); };
   // The panel's popups (menu.js), as Herdr hosts them: a copy with the props the panel opened it
   // with. A popup that goes, however it went, gets Herdr's final close(), as an overlay's does.
-  const menu = (props, agents = []) => {
+  // `agents`: what knownAgents() answers; `running`: what agents() lists, for the picker's sends;
+  // `sends`: every `hc send` the popup ran, with what it answered.
+  const sends = [];
+  let hcAnswer = { code: 0, stdout: "", stderr: "" };
+  const menu = (props, agents = [], running = []) => {
     const closed = [];
     let m;
     const gone = (id) => { closed.push(id); m.close(); };
-    m = view(source("menu"), { ...host, checking: () => false, props: () => null, closeOverlay: gone, knownAgents: async () => agents, openOverlay: (o) => overlays.push(plain(o)), run: (name, args) => runs.push([name, args]), ask: where.ask, CHROME: ui.CHROME, ICON: ui.ICON });
+    m = view(source("menu"), { ...host, checking: () => false, props: () => null, closeOverlay: gone, knownAgents: async () => agents, agents: () => running, shared: (k) => store[k], hc: async (args) => { sends.push(args); return hcAnswer; }, openOverlay: (o) => overlays.push(plain(o)), run: (name, args) => runs.push([name, args]), ask: where.ask, CHROME: ui.CHROME, ICON: ui.ICON });
     act((own) => m.init({ overlay: "o1", ...props }, own));
     return { m, closed, draw: () => act(() => m.render()).node(), key: (e) => act((own) => find("jira-menu").keydown(e, own)) };
   };
-  return { p, cx, act, host, state, store, settle, done, later, render, find, texts, click, key, keydown, menu, send: host.send, writes, overlays, clipboard, urls, toasts, scrolls, execs, focused, timers, runs, opened, glyphs, CHROME: ui.CHROME, calls: server.calls, get notified() { return notified; }, get stopped() { return stopped; } };
+  return { p, cx, act, host, state, store, settle, done, later, render, find, texts, click, key, keydown, menu, sends, setHc: (answer) => { hcAnswer = answer; }, send: host.send, writes, overlays, clipboard, urls, toasts, scrolls, execs, focused, timers, runs, opened, glyphs, CHROME: ui.CHROME, calls: server.calls, get notified() { return notified; }, get stopped() { return stopped; } };
 }
 
 const settings = (o = {}) => JSON.stringify({ site: "example.atlassian.net", email: "ada@example.co", project: "WEB", ...o }, null, 2);
@@ -420,6 +424,94 @@ test("the list: the arrows walk the rows, Enter opens, the tabs switch, and the 
   assert.equal(h.p.detail.key, "WEB-3");
 });
 
+test("the status filter is a set of buttons, several statuses at once, and the order is a field and a direction", async (t) => {
+  const h = mount(t, { configText: settings() });
+  await h.settle();
+  h.render();
+  // Nothing filtered, in Jira's order.
+  const drawn = () => { h.render(); return h.find("jira-list").children.map((c) => c.node().id).filter((id) => /^jira-issue-/.test(id)); };
+  assert.deepEqual(drawn(), ["jira-issue-WEB-1", "jira-issue-WEB-2", "jira-issue-WEB-3"]);
+  assert.deepEqual(plain(h.p.filterOf()), []);
+  // To Do: WEB-3 only (Open), and the header says how many are drawn after the filter.
+  h.click("jira-filter-new");
+  assert.deepEqual(plain(h.p.filterOf()), ["new"]);
+  assert.deepEqual(drawn(), ["jira-issue-WEB-3"]);
+  assert.ok(h.texts(h.find("jira-head")).some((s) => s.startsWith("1 · WEB")));
+  // In Progress joins it: both, and the All button clears them together.
+  h.click("jira-filter-indeterminate");
+  assert.deepEqual(plain(h.p.filterOf()), ["new", "indeterminate"]);
+  assert.deepEqual(drawn(), ["jira-issue-WEB-1", "jira-issue-WEB-2", "jira-issue-WEB-3"]);
+  // A chip clicked again turns only itself off.
+  h.click("jira-filter-new");
+  assert.deepEqual(plain(h.p.filterOf()), ["indeterminate"]);
+  assert.deepEqual(drawn(), ["jira-issue-WEB-1", "jira-issue-WEB-2"]);
+  h.click("jira-filter-all");
+  assert.deepEqual(plain(h.p.filterOf()), []);
+  assert.deepEqual(drawn(), ["jira-issue-WEB-1", "jira-issue-WEB-2", "jira-issue-WEB-3"]);
+  // A filter nothing matches: said, with a way back.
+  h.p.lists.mine.items = h.p.lists.mine.items.filter((i) => i.status.cat !== "done");
+  h.click("jira-filter-done");
+  assert.deepEqual(drawn(), []);
+  assert.ok(h.texts(h.find("jira-list")).includes("No Done issues"));
+  h.click("jira-clear-filter");
+  assert.deepEqual(plain(h.p.filterOf()), []);
+  // The order: Jira's own until a field is picked; Key A to Z, then the arrow flips it.
+  assert.deepEqual(plain(h.p.sortOf()), { field: "", dir: "asc" });
+  h.store[core.SORT_KEY] = { field: "key" };
+  assert.deepEqual(drawn(), ["jira-issue-WEB-1", "jira-issue-WEB-2", "jira-issue-WEB-3"]);
+  h.click("jira-sort-dir");
+  assert.deepEqual(plain(h.store[core.SORT_KEY]), { field: "key", dir: "desc" });
+  assert.deepEqual(drawn(), ["jira-issue-WEB-3", "jira-issue-WEB-2", "jira-issue-WEB-1"]);
+  // The sort's own button says the field and its direction, and opens the popup.
+  h.render();
+  assert.ok(h.texts(h.find("jira-sort")).includes("Key ↓"));
+  h.click("jira-sort");
+  assert.deepEqual(h.overlays.map((o) => [o.mod, o.kind, o.props]), [[MOD, "popup", { sort: true }]]);
+});
+
+test("the order popup: a field row writes it, both directions are rows, and the popup closes with the keyboard back to the panel", async (t) => {
+  const h = mount(t, { configText: settings() });
+  await h.settle();
+  h.store[core.SORT_KEY] = { field: "summary", dir: "asc" };
+  const sort = h.menu({ sort: true });
+  const rows = h.texts(sort.draw());
+  for (const s of ["Sort the list", "Sort by", "Jira order", "Key", "Summary", "Updated", "Direction", "Ascending", "Descending"]) assert.ok(rows.includes(s), s);
+  // Enter on the field in use keeps its direction; on another field it takes that field's default.
+  h.store[core.SORT_KEY] = { field: "summary", dir: "desc" };
+  const again = h.menu({ sort: true });
+  again.draw();
+  // Jira order is first, Key second, Type third, Status, Priority, Summary sixth.
+  for (let i = 0; i < 5; i++) again.key({ key: "down" });
+  again.key({ key: "enter" });
+  assert.deepEqual(plain(h.store[core.SORT_KEY]), { field: "summary", dir: "desc" }, "the field in use keeps its direction");
+  assert.deepEqual(again.closed, ["o1"]);
+  assert.equal(Number.isInteger(h.store[ASK]?.at), true, "the panel is asked back: it is still open under the popup");
+  // A date picked for the first time reads newest first.
+  h.store[core.SORT_KEY] = { field: "key", dir: "asc" };
+  const picked = h.menu({ sort: true });
+  picked.draw();
+  for (let i = 0; i < 7; i++) picked.key({ key: "down" }); // Jira order, Key, Type, Status, Priority, Summary, Assignee, Updated
+  picked.key({ key: "enter" });
+  assert.deepEqual(plain(h.store[core.SORT_KEY]), { field: "updated", dir: "desc" });
+  // On Jira's own order the direction rows cannot be reached at all: the keyboard walks the
+  // fields only, and going round comes back to them.
+  h.store[core.SORT_KEY] = { field: "", dir: "asc" };
+  const bare = h.menu({ sort: true });
+  const seen = [];
+  bare.draw();
+  for (let i = 0; i < 9; i++) { bare.key({ key: "down" }); seen.push(bare.m.rows().filter((r) => r.act && !r.disabled)[Math.min(bare.m.at, 8)]?.label); }
+  assert.deepEqual(seen.filter(Boolean).every((l) => l !== "Ascending" && l !== "Descending"), true, "no direction is a choice without a field");
+  bare.key({ key: "enter" });
+  assert.deepEqual(plain(h.store[core.SORT_KEY]), { field: "", dir: "asc" }, "Jira's own order, unchanged");
+  // With a field, the direction rows set it.
+  h.store[core.SORT_KEY] = { field: "key", dir: "asc" };
+  const dir = h.menu({ sort: true });
+  dir.draw();
+  for (let i = 0; i < 10; i++) dir.key({ key: "down" }); // Descending: 9 fields, then the two directions
+  dir.key({ key: "enter" });
+  assert.deepEqual(plain(h.store[core.SORT_KEY]), { field: "key", dir: "desc" });
+});
+
 test("the detail: what it shows, and what its keys do", async (t) => {
   const h = mount(t, { configText: settings() });
   await h.settle();
@@ -452,10 +544,10 @@ test("the detail: what it shows, and what its keys do", async (t) => {
   assert.ok(h.texts(h.find("jira-foot")).includes("Copied"));
   h.click("jira-open");
   assert.equal(h.urls.length, 2);
-  // Start an Agent: the picker popup, with what an agent needs.
+  // An Agent: the picker popup, with what an agent needs.
   h.key("a");
   assert.equal(h.overlays.length, 1);
-  assert.deepEqual([h.overlays[0].mod, h.overlays[0].kind, h.overlays[0].width], [MOD, "popup", 272]);
+  assert.deepEqual([h.overlays[0].mod, h.overlays[0].kind, h.overlays[0].width], [MOD, "popup", 300]);
   assert.deepEqual(plain({ ...h.overlays[0].props.agents.issue, task: null }), { key: "WEB-2", summary: "[Auth] Fix login: can't log in", url: `${SITE}/browse/WEB-2`, branch: "feature/WEB-2-auth-fix-login-cant-log-in", task: null });
   assert.match(h.overlays[0].props.agents.issue.task, /^Work on WEB-2: \[Auth\] Fix login: can't log in \(https:\/\/example\.atlassian\.net\/browse\/WEB-2\)\.\n/);
   assert.ok(h.overlays[0].props.agents.issue.task.includes("Body of WEB-2"));
@@ -946,14 +1038,14 @@ test("Hide Names: the site in the header and the account in the auth box are mad
 const HANDOFF = { key: "WEB-1", summary: "Summary of WEB-1", url: `${SITE}/browse/WEB-1`, branch: "feature/WEB-1-summary-of", task: "Work on WEB-1" };
 const AGENTS = [{ name: "Claude Code", installed: true, run: ["claude"], icon: "mods/x/claude.svg", tint: "#d97757" }, { name: "Codex", installed: true, run: ["codex"], icon: "mods/x/codex.svg" }, { name: "Not installed", installed: false, run: ["nope"] }];
 
-test("a row's menu: Esc gives the keyboard back to the panel (a new ask); Copy does too; Start an Agent… opens the picker without asking", async (t) => {
+test("a row's menu: Esc gives the keyboard back to the panel (a new ask); Copy does too; Give It to an Agent… opens the picker without asking", async (t) => {
   const h = mount(t, { configText: settings() });
   await h.settle();
   assert.equal(h.store[ASK], undefined);
   // Esc on the menu: closed, and the panel asked to take the keyboard.
   const menu = h.menu({ menu: { issue: HANDOFF } });
   const drawn = menu.draw();
-  assert.deepEqual(h.texts(drawn).filter((s) => /Open in Jira|Copy Key|Copy Branch Name|Start an Agent…/.test(s)), ["Open in Jira", "Copy Key", "Copy Branch Name", "Start an Agent…"]);
+  assert.deepEqual(h.texts(drawn).filter((s) => /Open in Jira|Copy Key|Copy Branch Name|Give It to an Agent…/.test(s)), ["Open in Jira", "Copy Key", "Copy Branch Name", "Give It to an Agent…"]);
   menu.key({ key: "escape" });
   assert.deepEqual(menu.closed, ["o1"]);
   assert.equal(Number.isInteger(h.store[ASK]?.at), true);
@@ -966,7 +1058,7 @@ test("a row's menu: Esc gives the keyboard back to the panel (a new ask); Copy d
   assert.deepEqual(copy.closed, ["o1"]);
   assert.deepEqual(h.clipboard, ["WEB-1"]);
   assert.equal(Number.isInteger(h.store[ASK]?.at), true);
-  // Start an Agent…: the menu closes, the picker opens over the panel, and the panel is not
+  // Give It to an Agent…: the menu closes, the picker opens over the panel, and the panel is not
   // asked: the picker has the keyboard.
   h.store[ASK] = undefined;
   h.overlays.length = 0;
@@ -977,11 +1069,49 @@ test("a row's menu: Esc gives the keyboard back to the panel (a new ask); Copy d
   start.key({ key: "down" });
   start.key({ key: "enter" });
   assert.deepEqual(start.closed, ["o1"]);
-  assert.deepEqual(h.overlays.map((o) => [o.mod, o.kind, o.width, o.props]), [["jira", "popup", 272, { agents: { issue: HANDOFF } }]]);
+  assert.deepEqual(h.overlays.map((o) => [o.mod, o.kind, o.width, o.props]), [["jira", "popup", 300, { agents: { issue: HANDOFF } }]]);
   assert.equal(h.store[ASK], undefined);
 });
 
-test("the agent picker lists the installed agents; a choice starts one in a new tab and asks nothing; Esc asks the panel", async (t) => {
+const RUNNING = [
+  { address: "t3", name: "pi", space_name: "herdgate", tab_name: "fix-login", status: "idle", program: { key: "pi", name: "Pi", agent: true, shell: false } },
+  { address: "t7", name: "pi", space_name: "herdgate", tab_name: "review", status: "working", program: { key: "pi", name: "Pi", agent: true, shell: false } },
+  { address: "t9", name: "zsh", tab_name: "shell", status: "idle", program: { key: "shell", name: "zsh", agent: false, shell: true } },
+];
+
+test("the agent picker lists the agents running now, and a choice sends the issue to that terminal", async (t) => {
+  const h = mount(t, { configText: settings() });
+  await h.settle();
+  const picker = h.menu({ agents: { issue: HANDOFF } }, AGENTS, RUNNING);
+  picker.draw();
+  await new Promise((r) => setTimeout(r, 2));
+  const rows = h.texts(picker.draw());
+  // The running ones first, each named for its agent with where it is and what it is doing; the
+  // plain shell is not offered, and neither is an agent that is not installed.
+  assert.deepEqual(rows.filter((s) => s === "Send it to an agent running" || s === "Or start a new one"), ["Send it to an agent running", "Or start a new one"]);
+  assert.ok(rows.includes("Pi") && rows.includes("herdgate · fix-login") && rows.includes("working · herdgate · review"));
+  assert.ok(!rows.includes("zsh"), "a plain shell is not an agent");
+  assert.ok(h.texts(picker.draw()).includes("An agent on WEB-1"));
+  // Enter on the first row: the issue goes to t3, which is closed, and the panel is asked back.
+  picker.key({ key: "enter" });
+  assert.deepEqual(picker.closed, ["o1"]);
+  assert.deepEqual(plain(h.sends), [["send", "t3", "Work on WEB-1"]]);
+  await new Promise((r) => setTimeout(r, 2));
+  assert.deepEqual(h.toasts.map((x) => x.title), ["Sent WEB-1 to Pi"]);
+  assert.equal(Number.isInteger(h.store[ASK]?.at), true, "the panel keeps the issue's keys");
+  assert.deepEqual(h.runs, [], "no tab is started");
+  // A send hc refuses: said, and nothing else.
+  h.setHc({ code: 1, stdout: "", stderr: "no such terminal" });
+  const refused = h.menu({ agents: { issue: HANDOFF } }, AGENTS, RUNNING);
+  refused.draw();
+  await new Promise((r) => setTimeout(r, 2));
+  refused.key({ key: "down" });
+  refused.key({ key: "enter" });
+  await new Promise((r) => setTimeout(r, 2));
+  assert.deepEqual(h.toasts.at(-1), { title: "Couldn't send WEB-1 to Pi", body: "no such terminal", level: "error" });
+});
+
+test("the agent picker lists the installed agents too; a choice starts one in a new tab and asks nothing; Esc asks the panel", async (t) => {
   const h = mount(t, { configText: settings() });
   await h.settle();
   const picker = h.menu({ agents: { issue: HANDOFF } }, AGENTS);
@@ -991,7 +1121,7 @@ test("the agent picker lists the installed agents; a choice starts one in a new 
   assert.equal(picker.m.agents.length, 2, "the installed ones only");
   const rows = h.texts(picker.draw());
   assert.ok(rows.includes("Claude Code") && rows.includes("Codex") && !rows.includes("Not installed"));
-  assert.ok(rows.includes("Start an agent on WEB-1"));
+  assert.ok(rows.includes("Start an agent"));
   picker.key({ key: "down" });
   picker.key({ key: "enter" });
   assert.deepEqual(plain(h.runs.filter((r) => r[0] === "tab.new")), [["tab.new", { name: "WEB-1", argv: ["codex"], task: "Work on WEB-1" }]]);
@@ -1003,12 +1133,12 @@ test("the agent picker lists the installed agents; a choice starts one in a new 
   again.key({ key: "escape" });
   assert.deepEqual(again.closed, ["o1"]);
   assert.equal(Number.isInteger(h.store[ASK]?.at), true);
-  // No agent to start with: said, and Enter or Esc closes it the same way.
+  // No agent to give it to: said, and Enter or Esc closes it the same way.
   h.store[ASK] = undefined;
   const none = h.menu({ agents: { issue: HANDOFF } }, []);
   none.draw();
   await new Promise((r) => setTimeout(r, 2));
-  assert.ok(h.texts(none.draw()).includes("No agent is installed on this machine"));
+  assert.ok(h.texts(none.draw()).includes("No agent is running or installed on this machine"));
   none.key({ key: "enter" });
   assert.deepEqual(none.closed, ["o1"]);
   assert.equal(Number.isInteger(h.store[ASK]?.at), true);

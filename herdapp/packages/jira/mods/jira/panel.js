@@ -13,7 +13,7 @@
 import { div, svg } from "gpui-kit";
 import { ScrollHandle, TextView, h_flex, v_flex, InputState } from "gpui-base";
 import { mkdir } from "fs/promises";
-import { appHome, checking, exec, home, nextCommand, notify, openOverlay, readTextFile, shared, theme, window as app, writeTextFile } from "herdr";
+import { appHome, checking, exec, home, nextCommand, notify, openOverlay, readTextFile, setShared, shared, theme, window as app, writeTextFile } from "herdr";
 import * as cfg from "./config.js";
 import * as core from "./core.js";
 import { createJira, JiraError } from "./client.js";
@@ -413,8 +413,48 @@ export default class Panel {
     return q.kind === "jql" || q.kind === "text" ? q.jql : null;
   }
 
+  // The status filter (a set of categories, none: all) and the sort are shared state
+  // (`core.FILTER_KEY`, `core.SORT_KEY`), so the panel reads and writes the same choice.
+  filterOf() {
+    return core.filtersOf(shared(core.FILTER_KEY));
+  }
+
+  sortOf() {
+    return core.sortOf(shared(core.SORT_KEY));
+  }
+
+  // A status chip turns one category on or off; the All chip clears them all.
+  toggleFilter(id, cx) {
+    cx.stop_propagation();
+    const on = this.filterOf();
+    const next = on.includes(id) ? on.filter((x) => x !== id) : on.concat(id);
+    setShared(core.FILTER_KEY, core.filtersOf(next).length ? core.filtersOf(next) : null);
+    const l = this.lists[this.tab];
+    l.sel = 0;
+  }
+
+  clearFilter(cx) {
+    cx.stop_propagation();
+    setShared(core.FILTER_KEY, null);
+    const l = this.lists[this.tab];
+    l.sel = 0;
+  }
+
+  toggleDir(cx) {
+    const sort = this.sortOf();
+    if (!sort.field) return;
+    setShared(core.SORT_KEY, { ...sort, dir: sort.dir === "asc" ? "desc" : "asc" });
+    cx.stop_propagation();
+  }
+
+  sortMenu(cx) {
+    cx.stop_propagation();
+    openOverlay({ mod: MOD, kind: "popup", width: 236, props: { sort: true } });
+  }
+
+  // What the list draws: the status filter and the chosen order applied to what Jira sent.
   rows(tab, items) {
-    return core.listRows(items, tab === "sprint");
+    return core.listRows(core.arrange(items, this.filterOf(), this.sortOf()), tab === "sprint");
   }
 
   // One request per list at a time; `force` starts a new one and the older answer is dropped.
@@ -607,11 +647,12 @@ export default class Panel {
     });
   }
 
-  // The agent picker (menu.js): the installed agents, most picked first, each a new tab on the issue.
+  // The agent picker (menu.js): the agents running now (the issue is sent to one) and the
+  // installed ones (a new tab on the issue).
   startAgent(cx, issue = null) {
     const it = issue ?? (this.detail?.issue ? this.handoff(this.detail.issue) : null);
     if (!it) return;
-    openOverlay({ mod: MOD, kind: "popup", width: 272, props: { agents: { issue: it } } });
+    openOverlay({ mod: MOD, kind: "popup", width: 300, props: { agents: { issue: it } } });
   }
 
   // A row's right-click menu (menu.js). A list row has no watch state, so only Start from here.
@@ -746,10 +787,27 @@ export default class Panel {
       .child(icon("jira-refresh", ICON("refresh"), "Refresh (r)", (cx) => this.retry(cx), { glyph: 13 }));
   }
 
+  // The filter chips and the sort controls are buttons: **All** clears the status filter, each
+  // status category toggles on or off on its own (several at once), the sort field opens its
+  // popup and the direction's own button flips it. No key is bound to them.
+  arrangeBar(t, cx) {
+    const filter = this.filterOf();
+    const sort = this.sortOf();
+    const field = core.SORTS.find((s) => s.id === sort.field) ?? core.SORTS[0];
+    const dir = core.DIRECTIONS.find((d) => d.id === sort.dir) ?? core.DIRECTIONS[0];
+    return h_flex().id("jira-arrange").flex_none().px(12).pb(6).gap(4).items_center().flex_wrap()
+      .child(button("jira-filter-all", "All", (cx2) => this.clearFilter(cx2), { on: filter.length === 0, tip: "Show every status" }))
+      .children(core.FILTERS.map((f) => button(`jira-filter-${f.id}`, f.label, (cx2) => this.toggleFilter(f.id, cx2), { on: filter.includes(f.id), tip: `Only ${f.label}${filter.includes(f.id) ? " (click to stop filtering it)" : " (click to add it to the filter)"}` })))
+      .child(div().flex_1())
+      .child(button("jira-sort", `${field.label}${field.id ? ` ${dir.glyph}` : ""}`, (cx2) => this.sortMenu(cx2), { tip: "Sort the list by a field, ascending or descending" }))
+      .when(Boolean(field.id), (el) => el.child(button("jira-sort-dir", dir.glyph, (cx2) => this.toggleDir(cx2), { tip: sort.dir === "asc" ? "Ascending: click for descending" : "Descending: click for ascending" })));
+  }
+
   bar(t, cx) {
     return v_flex().flex_none()
       .child(h_flex().h(32).flex_none().px(12).pb(6).items_center()
         .child(segmented("jira-tabs", core.VIEWS.map((v) => [v.id, v.label]), this.tab, (v, cx2) => this.selectTab(v, cx2))))
+      .child(this.arrangeBar(t, cx))
       .when(this.tab === "search", (el) => el.child(h_flex().flex_none().px(12).pb(6).child(this.bind(finder("jira-search", this.search)))));
   }
 
@@ -818,10 +876,13 @@ export default class Panel {
     for (const row of rows) children.push(row.kind === "head" ? this.group(t, row) : this.row(t, row, row.index === l.sel));
     if (!rows.length && !l.error) {
       const noProject = this.tab === "sprint" && !this.config.project;
+      const filter = this.filterOf();
+      const hidden = filter.length > 0 && l.items.length > 0;
+      const label = filter.map((id) => core.FILTERS.find((f) => f.id === id)?.label).filter(Boolean).join(" / ");
       children.push(empty(
-        l.loading && !l.loaded ? "Loading…" : this.emptyText(),
-        l.loading && !l.loaded ? [] : noProject ? ["Its active sprint is the Sprint list. Set the project key in the settings."] : [],
-        { start: true, icon: CHROME(l.loading && !l.loaded ? "spinner" : "files"), actions: noProject ? [button("jira-open-settings", "Open settings", (cx2) => this.edit(cx2))] : [] },
+        l.loading && !l.loaded ? "Loading…" : hidden ? `No ${label} issues` : this.emptyText(),
+        l.loading && !l.loaded ? [] : hidden ? ["The filter hides the rest of the list."] : noProject ? ["Its active sprint is the Sprint list. Set the project key in the settings."] : [],
+        { start: true, icon: CHROME(l.loading && !l.loaded ? "spinner" : "files"), actions: hidden ? [button("jira-clear-filter", "Show all", (cx2) => this.clearFilter(cx2), { still: false })] : noProject ? [button("jira-open-settings", "Open settings", (cx2) => this.edit(cx2))] : [] },
       ));
     }
     return body.children(children);
@@ -832,8 +893,7 @@ export default class Panel {
     const hint = this.editing ? "Enter  Save    Esc  Cancel"
       : d ? (d.issue ? "o Open   c Key   b Branch   w Watch   a Agent   r Refresh   Esc Back" : "Esc  Back")
         : this.typing ? (this.answered() ? "Enter  Open    ↑↓  Move    Esc  Leave the field" : "Enter  Search    ↑↓  Move    Esc  Leave the field")
-          : "↑↓  Move   ↵  Open   /  Search   1-4  Tabs   r  Refresh   s  Settings";
-    return h_flex().id("jira-foot").flex_none().h(28).px(12).items_center()
+          : "↑↓  Move   ↵  Open   /  Search   1-4  Tabs   r  Refresh   s  Settings";    return h_flex().id("jira-foot").flex_none().h(28).px(12).items_center()
       .border_t(1).border_color(t.border).text_size(11).text_color(this.flash ? t.foreground : t.dim)
       .child(div().flex_1().min_w(0).truncate().child(this.flash ?? hint));
   }
@@ -892,7 +952,7 @@ export default class Panel {
         .child(button("jira-copy", this.flash === "Copied" && this.flashOn === "key" ? "Copied" : "Copy Key", (cx2) => { this.flashOn = "key"; this.copy(it.key, cx2); }, { icon: ICON("copy"), tip: `${it.key} to the clipboard (c)` }))
         .child(button("jira-branch", this.flash === "Copied" && this.flashOn === "branch" ? "Copied" : "Copy Branch", (cx2) => { this.flashOn = "branch"; this.copy(branch, cx2); }, { icon: CHROME("git-branch"), tip: `${branch} to the clipboard (b)` }))
         .when(it.watching !== null, (el) => el.child(button("jira-watch", it.watching ? "Watching" : "Watch", (cx2) => this.toggleWatch(cx2), { icon: ICON("eye"), on: it.watching, still: d.watchBusy, tip: `${it.watching ? "Stop watching" : "Watch"} (w)${it.watchers !== null ? ` · ${it.watchers} watching` : ""}` })))
-        .child(button("jira-agent", "Start an Agent", (cx2) => this.startAgent(cx2), { icon: ICON("play"), kind: "primary", tip: `A new tab with an agent on ${it.key}, its first message the issue (a)` })))
+        .child(button("jira-agent", "An Agent…", (cx2) => this.startAgent(cx2), { icon: ICON("play"), kind: "primary", tip: `Send ${it.key} to an agent already running, or start one in a new tab (a)` })))
       .when(Boolean(d.error), (el) => el.child(problem("Couldn't refresh", [d.error], t, (cx2) => this.retry(cx2))))
       .child(v_flex().gap(3)
         .child(entry("Status", it.status.name, t, this.statusColor(it.status.cat, t)))
@@ -987,7 +1047,8 @@ export default class Panel {
       .on_key_down((e, cx2) => this.key(e, cx2));
     if (this.detail) return root.child(this.detailView(t, cx)).child(this.foot(t));
     const l = this.lists[this.tab];
-    const right = `${l.loaded ? `${l.items.length} · ` : ""}${this.config.project ? `${this.config.project} · ` : ""}${this.host()}${l.at ? ` · ${core.ago(l.at)}` : ""}`;
+    const shown = this.rows(this.tab, l.items).order.length;
+    const right = `${l.loaded ? `${shown} · ` : ""}${this.config.project ? `${this.config.project} · ` : ""}${this.host()}${l.at ? ` · ${core.ago(l.at)}` : ""}`;
     return root
       .child(this.head(t, right, l.loading))
       .child(this.bar(t, cx))

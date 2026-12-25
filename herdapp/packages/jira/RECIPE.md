@@ -6,7 +6,7 @@ Your Jira issues in a panel beside Files, Git, Search and Workers: the sprint, w
 
 ## What you see
 
-A 38 px header (`Jira`, how many issues, the home project, the site, how long ago the read was, the settings and refresh buttons), a row of four tabs (Sprint, Mine, Watching, Search), the list, and a footer that says the keys. A row is the priority's mark, the type's mark, the key, the summary and the status in the ink of its category. Search adds a field: an issue key in any case, an issue's address pasted whole, `jql:` with your own JQL, or words in the home project. An issue's detail is the key, the type and the priority, the summary, the buttons (Open in Jira, Copy Key, Copy Branch, Watch, Start an Agent), the fields, the description as Markdown, the sub-tasks and the newest fifty comments.
+A 38 px header (`Jira`, how many issues, the home project, the site, how long ago the read was, the settings and refresh buttons), a row of four tabs (Sprint, Mine, Watching, Search), a bar of buttons for the status filter (All, and To Do, In Progress, Done toggled on or off one by one, several at once) and the order (a button naming the field that opens its popup, with an arrow button flipping the direction), the list, and a footer that says the keys. A row is the priority's mark, the type's mark, the key, the summary and the status in the ink of its category. Search adds a field: an issue key in any case, an issue's address pasted whole, `jql:` with your own JQL, or words in the home project. An issue's detail is the key, the type and the priority, the summary, the buttons (Open in Jira, Copy Key, Copy Branch, Watch, An Agent…), the fields, the description as Markdown, the sub-tasks and the newest fifty comments.
 
 ## How it behaves
 
@@ -28,4 +28,4 @@ A handler's `cx` is valid only for the call that gave it: Test and Save check th
 
 ## Done when
 
-Open the panel with the key from a terminal, walk the list, open an issue, watch and unwatch it, and start an agent from the picker. Toggle the panel away with the key, type in the terminal, and toggle it back: the keyboard follows each time. Set the panel up from its own form with Test and Save. With names hidden, the header shows a made-up site. Stop Jira mid-session and see the list's box with Retry, the rows under it kept.
+Open the panel with the key from a terminal, walk the list, open an issue, watch and unwatch it, send an issue to an agent already running (it arrives in that tab with `hc send`) or start a new one from the picker. Toggle the panel away with the key, type in the terminal, and toggle it back: the keyboard follows each time. Set the panel up from its own form with Test and Save. With names hidden, the header shows a made-up site. Stop Jira mid-session and see the list's box with Retry, the rows under it kept.
