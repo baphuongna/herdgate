@@ -124,3 +124,25 @@ test("the token a server writes in its env, looked up by name, a placeholder ref
   const toml = "[mcp_servers.mcp-atlassian]\nenv = { JIRA_PERSONAL_TOKEN = \"pt-9\" }\n";
   assert.equal(tokenValue(toml, "mcp-atlassian", "JIRA_PERSONAL_TOKEN", "/h/.codex/config.toml"), "pt-9");
 });
+
+test("the older Pi adapter file, opencode with comments, and mya's servers array", () => {
+  const linux = configFiles("/home/test", "linux");
+  assert.equal(linux[1], "/home/test/.pi/agent/mcp-adapter.json");
+  const win = configFiles("C:\\Users\\phuongnb", "windows");
+  assert.ok(win.includes("C:/Users/phuongnb/.pi/agent/mcp-adapter.json"));
+  assert.ok(linux.includes("/home/test/.config/opencode/opencode.jsonc"));
+  assert.ok(linux.includes("/home/test/.mya/agent/mcp.json"));
+  const adapter = JSON.stringify({ mcpServers: { "mcp-atlassian": vetc } });
+  assert.deepEqual(scan([{ path: `${HOME}/.pi/agent/mcp-adapter.json`, text: adapter }]).map((s) => s.site), ["https://tasks.vetc.com.vn"]);
+  const jsonc = `{
+    // opencode config
+    "mcp": {
+      /* the Jira one */
+      "mcp-atlassian": { "type": "local", "command": ["uvx", "mcp-atlassian"], "environment": { "JIRA_URL": "https://jira.corp.example" }, },
+    },
+  }`;
+  assert.deepEqual(serversOf(jsonc, "/h/opencode.jsonc").map((s) => [s.name, s.args[0], s.env.JIRA_URL]), [["mcp-atlassian", "mcp-atlassian", "https://jira.corp.example"]]);
+  assert.equal(serversOf('{"mcpServers":{"a":{"command":"uvx","args":["https://x//y"]}}}')[0].args[0], "https://x//y");
+  const mya = JSON.stringify({ servers: [{ id: "mcp-atlassian", command: "uvx", args: ["mcp-atlassian"], env: { JIRA_URL: "https://jira.corp.example", JIRA_PERSONAL_TOKEN: "pt" } }] });
+  assert.deepEqual(scan([{ path: `${HOME}/.mya/agent/mcp.json`, text: mya }]).map((s) => [s.name, s.site, s.tokenEnv]), [["mcp-atlassian", "https://jira.corp.example", "JIRA_PERSONAL_TOKEN"]]);
+});

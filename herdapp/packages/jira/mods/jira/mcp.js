@@ -16,7 +16,7 @@ const ENV_NAME = /^[A-Z_][A-Z0-9_]*$/;
 export function configFiles(home, platform = "") {
   const h = String(home ?? "").replace(/\\/g, "/").replace(/\/+$/, "");
   if (!h) return [];
-  const out = [`${h}/.pi/agent/mcp.json`, `${h}/.claude.json`, `${h}/.cursor/mcp.json`];
+  const out = [`${h}/.pi/agent/mcp.json`, `${h}/.pi/agent/mcp-adapter.json`, `${h}/.claude.json`, `${h}/.cursor/mcp.json`];
   if (platform === "windows") {
     out.push(`${h}/AppData/Roaming/Claude/claude_desktop_config.json`, `${h}/AppData/Roaming/Code/User/mcp.json`);
   } else if (platform === "darwin") {
@@ -24,7 +24,7 @@ export function configFiles(home, platform = "") {
   } else {
     out.push(`${h}/.config/Claude/claude_desktop_config.json`, `${h}/.config/Code/User/mcp.json`);
   }
-  out.push(`${h}/.codeium/windsurf/mcp_config.json`, `${h}/.codex/config.toml`);
+  out.push(`${h}/.config/opencode/opencode.jsonc`, `${h}/.config/opencode/opencode.json`, `${h}/.mya/agent/mcp.json`, `${h}/.codeium/windsurf/mcp_config.json`, `${h}/.codex/config.toml`);
   return out;
 }
 
@@ -60,9 +60,40 @@ function serverOf(name, v, where) {
   return { name, where: where ?? null, command, args, env, url };
 }
 
-// The servers a config file holds, as [name, command, args, env, url]. JSON: `mcpServers`,
-// Claude Code's `projects[*].mcpServers`, opencode's `mcp`, or a bare map of servers. A file that
-// is neither (a `.toml`, a broken JSON) is read as Codex's TOML when its name says so.
+// A JSONC text with its comments and trailing commas taken out, so JSON.parse reads opencode's
+// config. Strings are left as they are: a `//` inside one is not a comment.
+function plainJson(text) {
+  let out = "";
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i], n = text[i + 1];
+    if (c === '"') {
+      let j = i + 1;
+      while (j < text.length) {
+        if (text[j] === "\\") j += 2;
+        else if (text[j] === '"') break;
+        else j++;
+      }
+      out += text.slice(i, j + 1);
+      i = j;
+    } else if (c === "/" && n === "/") {
+      while (i < text.length && text[i] !== "\n") i++;
+      out += "\n";
+    } else if (c === "/" && n === "*") {
+      i += 2;
+      while (i < text.length && !(text[i] === "*" && text[i + 1] === "/")) i++;
+      i++;
+    } else {
+      out += c;
+    }
+  }
+  return out.replace(/,\s*([}\]])/g, "$1");
+}
+
+// The servers a config file holds, as [name, command, args, env, url]. JSON (or JSONC): `mcpServers`
+// (Pi's mcp.json and its older mcp-adapter.json, Claude, Cursor, Claude Desktop, VS Code, Windsurf),
+// Claude Code's `projects[*].mcpServers`, opencode's `mcp`, mya's `servers` array, or a bare map of
+// servers. A file that is neither (a `.toml`, a broken JSON) is read as Codex's TOML when its name
+// says so.
 export function serversOf(text, file = "") {
   const s = String(text ?? "");
   if (/\.toml\s*$/i.test(file)) return tomlServers(s);
@@ -70,7 +101,11 @@ export function serversOf(text, file = "") {
   try {
     doc = JSON.parse(s);
   } catch {
-    return /^\s*\[mcp_servers\./m.test(s) ? tomlServers(s) : [];
+    try {
+      doc = JSON.parse(plainJson(s));
+    } catch {
+      return /^\s*\[mcp_servers\./m.test(s) ? tomlServers(s) : [];
+    }
   }
   if (!doc || typeof doc !== "object" || Array.isArray(doc)) return [];
   const out = [];
@@ -82,6 +117,13 @@ export function serversOf(text, file = "") {
     }
   };
   add(doc.mcpServers);
+  if (Array.isArray(doc.servers)) {
+    const map = {};
+    for (const v of doc.servers) {
+      if (v && typeof v === "object" && typeof v.id === "string") map[v.id] = v;
+    }
+    add(map);
+  }
   if (doc.projects && typeof doc.projects === "object" && !Array.isArray(doc.projects)) {
     for (const [dir, proj] of Object.entries(doc.projects)) {
       if (proj && typeof proj === "object") add(proj.mcpServers, dir);

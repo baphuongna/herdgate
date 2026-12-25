@@ -224,7 +224,7 @@ export default class Panel {
         const read = await Promise.all(files.map(async (path) => ({ path, text: await readTextFile(path).catch(() => null) })));
         const found = mcp.scan(read);
         if (!found.length) {
-          this.formNote = { error: true, text: `No Jira MCP server in the ${files.length} MCP configs looked at (Pi, Claude, Cursor, VS Code, Windsurf, Codex)` };
+          this.formNote = { error: true, text: `No Jira MCP server in the ${files.length} MCP configs looked at (Pi, Claude, Cursor, VS Code, Windsurf, Codex, opencode, mya)` };
         } else {
           const hit = found[0];
           this.form.site.set_value(hit.site);
@@ -941,7 +941,7 @@ export default class Panel {
           .child(formRow("Token variable", field(this.form.tokenEnv), "The environment variable that holds the API token."))
           .child(formRow("Token command", field(this.form.tokenCommand), "A program that prints the token: a keyring's own CLI. Its words, separated by spaces.")))
         .child(h_flex().flex_none().gap(4)
-          .child(button("jira-scan", "Scan MCP", (cx2) => this.scan(cx2), { still: this.formBusy, tip: "Fill the site, account and token variable from a Jira MCP server in this machine's MCP configs (Pi, Claude, Cursor, VS Code, Windsurf, Codex)" }))
+          .child(button("jira-scan", "Scan MCP", (cx2) => this.scan(cx2), { still: this.formBusy, tip: "Fill the site, account and token variable from a Jira MCP server in this machine's MCP configs (Pi, Claude, Cursor, VS Code, Windsurf, Codex, opencode, mya)" }))
           .child(button("jira-test", "Test", (cx2) => this.test(cx2), { still: this.formBusy, tip: "Ask Jira who the token is, with what the form holds; nothing is saved" }))
           .child(button("jira-save", "Save", (cx2) => this.save(cx2), { kind: "primary", still: this.formBusy, tip: "Write the settings and read Jira" }))
           .when(this.editing, (el2) => el2.child(button("jira-cancel", "Cancel", (cx2) => this.cancelEdit(cx2), { still: this.formBusy, tip: "Keep the settings as they were (Esc)" }))))

@@ -272,7 +272,7 @@ test("Scan MCP with no Jira server says so and leaves the form alone", async (t)
   h.click("jira-scan");
   await h.done();
   assert.equal(h.p.formNote.error, true);
-  assert.match(h.p.formNote.text, /^No Jira MCP server in the 7 MCP configs looked at/);
+  assert.match(h.p.formNote.text, /^No Jira MCP server in the 11 MCP configs looked at/);
   assert.equal(h.p.form.site.value(), "");
   assert.equal(h.p.formMcp, null);
 });
