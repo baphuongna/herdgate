@@ -2,7 +2,7 @@
 // What the dashboard works out, on a small made-up answer of collect.mjs from two machines.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { prepare, weekView, rangeView, yearView, modelName, dayString, burning, tokens, weekSpan, SCRATCH_KEY, EVAL_BOX } from './reduce.js';
+import { prepare, weekView, rangeView, yearView, modelName, dayString, burning, tokens, weekSpan, machineLimits, machineNames, SCRATCH_KEY, EVAL_BOX } from './reduce.js';
 
 const H = 3_600_000;
 const now = new Date(2026, 10, 24, 18, 30).getTime(); // Tue 24 Nov, 18:30 local
@@ -625,4 +625,31 @@ test('weekSpan: the days of a weekly window', () => {
   // Cut short: it ends on the day it stopped.
   assert.equal(weekSpan(new Date(2026, 10, 29, 16, 0).getTime(), new Date(2026, 10, 28, 22, 0).getTime()), '22–28 Nov');
   assert.equal(weekSpan(new Date(2026, 11, 9, 8, 0).getTime(), new Date(2026, 11, 3, 8, 0).getTime()), '2–3 Dec');
+});
+
+test("every machine's own limit readings are kept, and one machine's can be picked", () => {
+  const now = Date.now(), resets = now + 7 * 864e5;
+  const doc = (pct) => ({ rows: [], limits: { claude: { at: now, week: { pct, resets } }, codex: { at: now, week: { pct: pct + 1, resets } } } });
+  const data = prepare([{ machine: null, doc: doc(10) }, { machine: "laptop", doc: doc(90) }], now, {}, {});
+  // The merged reading stays what the sidebar's one subscription per agent shows.
+  assert.equal(data.claude.week.pct, 10);
+  assert.deepEqual(data.byMachine.claude.map((r) => [r.machine, r.week.pct]), [[null, 10], ["laptop", 90]]);
+  assert.deepEqual(machineNames(data), [null, "laptop"]);
+  // One machine's own: this computer, or the laptop, each with its own figure and no other's.
+  assert.equal(machineLimits(data, null).claude.week.pct, 10);
+  assert.equal(machineLimits(data, "laptop").claude.week.pct, 90);
+  assert.equal(machineLimits(data, "desktop").claude, undefined, "a machine that reported nothing has no reading");
+  // A machine's rows and projects stay the whole set: only the limit is scoped.
+  assert.equal(machineLimits(data, "laptop").rows, data.rows);
+  // Agy merges its two windows per machine, as it does for the whole set.
+  const agy = (weekPct, fivePct) => ({ rows: [], limits: { agy: { at: now, week: { pct: weekPct, resets }, fiveHour: { pct: fivePct, resets: now + 36e5 } } } });
+  const two = prepare([{ machine: null, doc: agy(20, 5) }, { machine: "box", doc: agy(70, 55) }], now, {}, {});
+  assert.equal(two.agy.week.pct, 20, "the merged set keeps this computer's freshest week");
+  assert.deepEqual([machineLimits(two, "box").agy.week.pct, machineLimits(two, "box").agy.fiveHour.pct], [70, 55]);
+  assert.equal(machineLimits(two, "box").agy.weekMachine, "box");
+  // A machine not reporting a limit at all: nothing for that agent, not the merged one.
+  const partial = prepare([{ machine: "box", doc: { rows: [], limits: { codex: { at: now, week: { pct: 44, resets } } } } }], now, {}, {});
+  assert.equal(machineLimits(partial, "box").codex.week.pct, 44);
+  assert.equal(machineLimits(partial, "box").claude, undefined);
+  assert.equal(machineLimits(partial, null).claude, undefined);
 });

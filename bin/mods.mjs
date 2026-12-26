@@ -695,8 +695,18 @@ export function deriveLayout(tree, ctx, { installed, installing = [], fallbacks 
       if (!shows(id, m.id)) continue;
       const holder = nodes.get(where.parent).node;
       if (!Array.isArray(holder.children)) continue;
-      holder.children.splice(Math.min(where.index, holder.children.length), 0, structuredClone(bundle.get(id).node));
+      const added = structuredClone(bundle.get(id).node);
+      holder.children.splice(Math.min(where.index, holder.children.length), 0, added);
       changes.push({ id, mod: m.id, change: "added" });
+      // The bundle now nests blocks the home had at this same level (an earlier release's flat
+      // row: `sidebar-footer` beside the row that is the bundle's last one). Two nodes with one id
+      // is a layout Herdr cannot key its sizes to, and it draws both. The nested copy is the one
+      // the bundle has, so the old sibling goes.
+      const inside = new Set([...layoutNodes(added).keys()].filter((k) => k !== id));
+      for (const c of holder.children.filter((c) => c !== added && typeof c?.id === "string" && inside.has(c.id))) {
+        holder.children.splice(holder.children.indexOf(c), 1);
+        changes.push({ id: c.id, mod: modReferences(c).find((r) => r.own)?.mod ?? m.id, change: "moved" });
+      }
     }
     for (const [id, mod] of Object.entries(ctx.retired ?? {})) {
       if (mod !== m.id) continue;
@@ -874,12 +884,13 @@ export function layoutNotes(L, ctx, dry = false) {
   if (!L) return [];
   const would = dry ? "would " : "";
   const pkgOf = new Map(ctx.mods.map((m) => [m.id, m.package]));
-  const own = new Map(), hidden = new Set(), back = new Set(), inner = new Set(), kept = new Map(), added = new Map(), retired = new Map(), slots = { dropped: new Set(), restored: new Set() };
+  const own = new Map(), hidden = new Set(), back = new Set(), inner = new Set(), kept = new Map(), added = new Map(), retired = new Map(), moved = new Map(), slots = { dropped: new Set(), restored: new Set() };
   for (const c of L.changes) {
     if (!c.mod) continue; // a container that went with its last block, or came back with the first
     const pkg = pkgOf.get(c.mod) ?? c.mod;
     if (c.change === "added") added.set(pkg, [...new Set([...(added.get(pkg) ?? []), c.id])]);
     else if (c.change === "retired") retired.set(pkg, [...new Set([...(retired.get(pkg) ?? []), c.id])]);
+    else if (c.change === "moved") moved.set(pkg, [...new Set([...(moved.get(pkg) ?? []), c.id])]);
     else if (c.change === "kept-hidden") kept.set(pkg, [...new Set([...(kept.get(pkg) ?? []), c.id])]);
     else if (c.nested) inner.add(pkg);
     else if (c.key) slots[c.change].add(pkg);
@@ -904,6 +915,7 @@ export function layoutNotes(L, ctx, dry = false) {
   if (back.size) lines.push(`  ${would}put back in the layout: ${list(back)}`);
   if (added.size) lines.push(`  ${would}add to the layout: ${list([...added].map(([p, b]) => `${p} → ${b.join("/")}`))}`);
   if (retired.size) lines.push(`  ${would}take out of the layout (an earlier release's block, which nothing draws now): ${list([...retired].map(([p, b]) => `${p} → ${b.join("/")}`))}`);
+  if (moved.size) lines.push(`  ${would}put inside the row that replaced it (one block, one id): ${list([...moved].map(([p, b]) => `${p} → ${b.join("/")}`))}`);
   if (inner.size) lines.push(`  ${would}leave what it drew inside a block (a pane header) to Herdr's own, not installed: ${list(inner)}`);
   if (slots.dropped.size) lines.push(`  ${would}leave the layout's toast, pane menu and link handling to Herdr's own, not installed: ${list(slots.dropped)}`);
   if (slots.restored.size) lines.push(`  ${would}give the layout's toast, pane menu and links back to: ${list(slots.restored)}`);

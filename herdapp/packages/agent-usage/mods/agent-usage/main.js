@@ -40,7 +40,7 @@
 import { View, div, svg, PathBuilder, Background } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
 import { layoutOptions, notify, exec, readTextFile, writeTextFile, home, appHome, checking, machines, spaces, panes, agents, theme, settings, shared, setShared, run, props, nextCommand, openOverlay, closeOverlay, window as app } from "herdr";
-import { prepare, importedViews, onlineViews, windowDigest, digestRows, weekView, rangeView, yearView, burning, tokens, weekSpan, RANGES, WEEKDAYS, MONTHS, SCRATCH_KEY, EVAL_BOX, YEAR_WEEKS, COLORS, TOP, shiftDay } from "./reduce.js";
+import { prepare, importedViews, onlineViews, windowDigest, digestRows, weekView, rangeView, yearView, burning, tokens, weekSpan, machineLimits, machineNames, RANGES, WEEKDAYS, MONTHS, SCRATCH_KEY, EVAL_BOX, YEAR_WEEKS, COLORS, TOP, shiftDay } from "./reduce.js";
 import { HOUR_MS, localMidnight, nextLocalMidnight, chartForecast, WEEK_MS } from "./pace.js";
 import { verdict, limitBlock, paceWords, levelColor, dayWord, clock, dur, dryAt, byDanger, widgetRows, short as wordsOf, shortWhen as whenShort } from "./limits.js";
 import { agentIcon } from "./usage-icon.js";
@@ -66,6 +66,11 @@ const modelRules = () => cleanRules(shared(RULES));
 const modelPrices = () => cleanPrices(shared(PRICES));
 const rulesNow = () => rulesSig(modelRules(), modelPrices());
 const SETTINGS_MOD = "herdgate-settings";
+// The machine whose limits the dashboard shows: absent or null is this computer.
+const MACHINE_KEY = "agent-usage.machine";
+// The machines a collection found a reading on (this computer as ""), for the picker's list: the
+// overlay copy that draws it has no collection of its own.
+const MACHINES_KEY = "agent-usage.machines";
 const SPINNER = "mods/workspace-chrome/spinner.svg";
 // Collected again while open, only while Herdr is the active app: every EVERY, or every
 // EVERY_BUSY while an agent is working.
@@ -416,6 +421,9 @@ export default class Usage extends View {
       return;
     }
     if (role === "popup") { this.popup = true; return; }
+    // The machine picker's list: a small overlay of this mod, drawn by machinesView() from the
+    // dashboard's own list, which is the copy that holds the collection.
+    if (role === "machines") { this.machinesOnly = true; return; }
     this.handle = cx.focus_handle();
     this.handle.focus();
     if (this.simple) {
@@ -829,6 +837,7 @@ export default class Usage extends View {
     this.cache = new Map(RANGES.map((r) => [`${r.id}|`, ranges[r.id]]));
     this.pending.clear();
     this.snap = snap;
+    this.publishMachines();
     this.version++;
     this.shapes.clear();
     this.memo = null;
@@ -1001,6 +1010,9 @@ export default class Usage extends View {
   // click, a key or a command. A made-up name is a function of the real one (alias.js), so a
   // project has the same one here as its space has in the sidebar.
   hidden() { return shared("names.hidden") === true; }
+  // The machine whose limits the cards show: shared state, so the picker's overlay copy and the
+  // dashboard agree. null is this computer, the default.
+  selMachine() { return shared(MACHINE_KEY) ?? null; }
   flipNames() { setShared("names.hidden", !this.hidden()); }
   name(key) {
     if (key === SCRATCH_KEY) return "Other folders";
@@ -1070,13 +1082,31 @@ export default class Usage extends View {
   // of that moment too, so all say the same until the next collection.
   reading() {
     const prefs = prefsNow();
-    const key = `${this.version}|${prefsJson(prefs)}`;
+    const key = `${this.version}|${prefsJson(prefs)}|${this.selMachine() ?? ""}`;
     const wallTime = Date.now();
     if (this.memo?.key === key && wallTime < this.memo.expires) return this.memo;
     const s = this.snap;
     const now = s?.at ?? Date.now();
     const codex = this.codexSig === this.sourceSig(prefs) ? this.codexViews : null;
     const weeks = { ...s?.weeks, ...s?.imports, ...codex, ...(prefs.copilotOnline && s?.accounts) };
+    // One machine's own readings, when the person picked one: the quota is that machine's, while
+    // the rows, the projects and Burning now stay everyone's. Without a collection of this session
+    // (a restored snapshot) there is nothing per machine to pick, and the merged view stays.
+    const machine = this.selMachine();
+    if (machine !== null && this.data?.byMachine) {
+      const own = machineLimits(this.data, machine);
+      for (const id of QUOTA_AGENT_IDS) {
+        const w = own[id] ? weekView(own, now, id) : null;
+        if (w) weeks[id] = w; else delete weeks[id];
+      }
+      // An imported reading is another client's quota file on this computer, and a window with no
+      // reading has no import either: both are dropped, then the picked machine's own accounts
+      // (Copilot's online check answers on each machine) take their place.
+      for (const id of Object.keys(s?.imports ?? {})) delete weeks[id];
+      for (const id of Object.keys(s?.accounts ?? {})) delete weeks[id];
+      const online = (s?.online ?? []).filter((o) => (o.machine ?? null) === machine);
+      Object.assign(weeks, onlineViews(this.data.copilot, online, prefs, now, this.data));
+    }
     for (const id of Object.keys(weeks)) {
       if (id === "agy" && !prefs.online) { delete weeks[id]; continue; }
       weeks[id] = linkedViewAt(weeks[id], wallTime);
@@ -1175,6 +1205,90 @@ export default class Usage extends View {
     openOverlay({ mod, kind: "dialog", width: 880, props: { ...route, tab, ...target } });
   }
 
+  // The machines a limit was read on, this computer first, with the ones the layout knows that
+  // reported no reading (kept out: a switch that shows nothing is a trap). One machine has no
+  // picker: there is nothing to pick.
+  machineOptions() {
+    const known = shared(MACHINES_KEY);
+    const names = Array.isArray(known) ? known.map((m) => (m === "" ? null : m)) : [];
+    // A machine picked earlier that reports nothing now (it is off, or the app is on another
+    // computer) stays listed: going back to this computer has to be one click away.
+    const picked = this.selMachine();
+    if (picked !== null && !names.includes(picked)) names.push(picked);
+    return names.length > 1 ? names : [];
+  }
+
+  // Keeps the picker's list in shared state: the overlay copy that draws it reads it from there.
+  publishMachines() {
+    if (!this.data?.byMachine) return;
+    const names = machineNames(this.data).map((m) => m ?? "");
+    if (JSON.stringify(shared(MACHINES_KEY)) !== JSON.stringify(names)) setShared(MACHINES_KEY, names);
+    // A pick that no longer reports a limit falls back to this computer, the one always read.
+    const picked = this.selMachine();
+    if (picked !== null && !names.includes(picked)) setShared(MACHINE_KEY, null);
+  }
+
+  // The machine whose limits the cards show, as a small menu: a press opens the list above it (a
+  // popup of this mod), a row picks that machine. This computer is the first row and the default.
+  machinePicker(t, names) {
+    const label = this.machineName(this.selMachine());
+    const chip = h_flex().id("usage-machine").h(24).flex_none().gap(6).px(8).rounded(6).cursor_pointer()
+      .text_size(LABEL).text_color(t.muted).border_1().border_color(t.border)
+      .tab_index(0).role("button").accessibility_label(`Limits from ${label}`)
+      .focus((st) => st.border_1().border_color(t.accent))
+      .hover((st) => st.bg(t.hover).text_color(t.foreground))
+      .tooltip(`Show the limits read on ${label}`)
+      // A press, as the sidebar's icon does: the click's release would land on the list and close it.
+      .on_mouse_down("left", (e, cx) => {
+        cx?.stop_propagation();
+        if (names.length < 2) return;
+        // `at` is the popup's bottom edge: its height (a row per machine, 30 px, plus the 5 px
+        // padding above and below) hangs its top just under the 24 px chip that was pressed.
+        const h = names.length * 30 + 10;
+        const pos = e?.position && Number.isFinite(e.position.x)
+          ? { x: Math.max(8, e.position.x - 12), y: e.position.y + 26 + h }
+          : "pointer";
+        openOverlay({ mod: "agent-usage", kind: "popup", at: pos, width: 240, props: { role: "machines" } });
+      })
+      .child(svg(`mods/workspace-chrome/${this.selMachine() === null ? "monitor" : "server"}.svg`).size(12))
+      .child(div().min_w(0).truncate().child(label))
+      .child(svg("mods/workspace-chrome/chevron-down.svg").size(10));
+    return chip;
+  }
+
+  // The picker's list: one row a machine, the one shown marked. Drawn by the overlay copy through
+  // render() (`role: "machines"`), which reads the list and the pick from shared state.
+  machinesView(t) {
+    const known = shared(MACHINES_KEY);
+    const names = (Array.isArray(known) ? known.map((m) => (m === "" ? null : m)) : []);
+    const picked = shared(MACHINE_KEY) ?? null;
+    if (picked !== null && !names.includes(picked)) names.push(picked);
+    const list = names.length ? names : [null];
+    const body = v_flex().id("usage-machines").w_full().p(5).bg(t.popover).text_size(12.8).text_color(t.foreground)
+      .border_1().border_color(t.border).rounded(8).shadow_lg()
+      .on_mouse_down("left", (_e, cx) => cx?.stop_propagation());
+    for (const m of list) {
+      const shown = (m ?? null) === picked;
+      body.child(h_flex().id(`usage-machine-${m ?? "here"}`).h(30).px(8).gap(9).items_center().rounded(7).flex_none().cursor_pointer()
+        .when(shown, (d) => d.bg(t.selected))
+        .hover((st) => st.bg(t.hover))
+        .on_click((_e, cx) => { cx?.stop_propagation(); this.pickMachine(m); })
+        .child(svg(`mods/workspace-chrome/${m === null ? "monitor" : "server"}.svg`).size(13).flex_none().text_color(t.muted))
+        .child(div().flex_1().min_w(0).truncate().child(this.machineName(m)))
+        .when(shown, (d) => d.child(svg("mods/workspace-chrome/check.svg").size(13).flex_none().text_color(t.accent))));
+    }
+    return body;
+  }
+
+  // The pick is shared state, so every copy of the dashboard (and the next open) shows that
+  // machine's limits; the list closes.
+  pickMachine(m) {
+    setShared(MACHINE_KEY, m ?? null);
+    const overlay = props()?.overlay;
+    if (overlay) closeOverlay(overlay);
+    notify();
+  }
+
   header(t) {
     const now = Date.now();
     const s = this.snap;
@@ -1186,6 +1300,8 @@ export default class Usage extends View {
         .child(div().size(6).rounded(3).flex_none().bg(t.working).loop("opacity", { from: 0.25, to: 1, period: 1600 }))
         .child(div().child(`${working} ${working === 1 ? "agent" : "agents"} working`)));
     }
+    const machinesList = this.machineOptions();
+    if (machinesList.length > 1) el.child(this.machinePicker(t, machinesList));
     el.child(div().flex_1());
     // One icon per action, each with its words on hover: the header is one line, as the panels' are.
     const icon = (id, glyph, label, action, { on = false, accent = false } = {}) => {
@@ -2294,6 +2410,7 @@ export default class Usage extends View {
     if (this.preferences) return this.preferences.render(cx);
     if (this.redirect) return div().size_0();
     if (this.popup) return this.popupView(cx);
+    if (this.machinesOnly) return this.machinesView(theme());
     if (this.disabled || this.obsolete || !this.currentMode()) {
       if (!this.closing && !checking()) {
         this.closing = true;

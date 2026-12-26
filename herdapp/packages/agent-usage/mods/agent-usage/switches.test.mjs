@@ -13,10 +13,12 @@ import { HOUR_MS, WEEK_MS } from "./pace.js";
 import { byDanger, limitBlock, verdict, widgetRows } from "./limits.js";
 import * as rules from "./model-rules.js";
 import { beginCheck, hostName, ONLINE_CHECKS, mergeAgy, codexFiveHour, settingsSources, POLL_SOURCES, quotaPrefs, collectionKey, quotaFlags, subscriptionName, linkedViewAt } from "./subscriptions.js";
+import { prepare } from "./reduce.js";
+const MACHINE = "agent-usage.machine", MACHINES = "agent-usage.machines";
 
 const source = name => new URL(name, import.meta.url);
 const dashboard = "agent-usage.limits";
-const panel = { ...mode, prepareRemote, layoutOptions: () => ({}), codexFiveHour, quotaPrefs, collectionKey, quotaFlags, subscriptionName, linkedViewAt, shared: () => undefined, AGENT_LIST: AGENTS, AGENT_IDS, COLLECT_DEVCONTAINERS, QUOTA_AGENT_IDS, agentOf, agentsOn, HOUR_MS, WEEK_MS };
+const panel = { ...mode, prepareRemote, layoutOptions: () => ({}), codexFiveHour, quotaPrefs, collectionKey, quotaFlags, subscriptionName, linkedViewAt, shared: () => undefined, setShared: () => {}, AGENT_LIST: AGENTS, AGENT_IDS, COLLECT_DEVCONTAINERS, QUOTA_AGENT_IDS, agentOf, agentsOn, HOUR_MS, WEEK_MS };
 
 test("the widget applies switches on redraw and ignores a poll for the old selection", async () => {
   const { cx, settle } = events();
@@ -625,4 +627,39 @@ test("the dashboard shows the Node error and keeps its details out of Hide Names
   assert.equal(failureMessage(mod.failed, false), reason);
   assert.doesNotMatch(failureMessage(mod.failed, true), /fixture/);
   assert.equal(failureMessage("node: not found\nmore", false), "node: not found");
+});
+
+test("the machine picker lists the machines with a reading, and the cards follow the picked one", () => {
+  const now = Date.now(), resets = now + WEEK_MS;
+  const limits = (pct) => ({ claude: { at: now, week: { pct, resets } } });
+  const state = {};
+  const shared = key => state[key], setShared = (key, value) => { state[key] = value; };
+  const mod = view(source("main.js"), { ...panel, ...reduce, shared, setShared, byDanger, limitBlock, verdict,
+    Date: class extends Date { static now() { return now; } } });
+  mod.version = 1;
+  // What a collection of this computer alone leaves in the snapshot.
+  const here = prepare([{ machine: null, doc: { rows: [], limits: limits(52) } }], now, {}, {});
+  mod.snap = { at: now, weeks: { claude: reduce.weekView(here, now, "claude") } };
+  // No collection yet: no list and no chip (a switch that shows nothing is a trap).
+  assert.equal(mod.machineOptions().length, 0);
+  // A collection of two machines, and the list they publish.
+  mod.data = prepare([{ machine: null, doc: { rows: [], limits: limits(52) } },
+    { machine: "laptop", doc: { rows: [], limits: limits(90) } }], now, {}, {});
+  mod.publishMachines();
+  assert.deepEqual(Array.from(state[MACHINES]), ["", "laptop"], "this computer first, the others by name");
+  assert.deepEqual(Array.from(mod.machineOptions()), [null, "laptop"]);
+  // This computer is the default: the merged reading, as the sidebar's icon shows it.
+  assert.equal(mod.selMachine(), null);
+  assert.equal(mod.reading().weeks.claude.pct, 52);
+  // The laptop's own: its figure, and nothing of the other machine's agents.
+  setShared(MACHINE, "laptop");
+  assert.equal(mod.reading().weeks.claude.pct, 90);
+  assert.equal(mod.reading().weeks.codex, undefined, "a machine with no reading for an agent shows none");
+  // Back to this computer, and the merged reading is what the cards show again.
+  setShared(MACHINE, null);
+  assert.equal(mod.reading().weeks.claude.pct, 52);
+  // One machine has no picker: there is nothing to switch to.
+  mod.data = prepare([{ machine: null, doc: { rows: [], limits: limits(52) } }], now, {}, {});
+  mod.publishMachines();
+  assert.equal(mod.machineOptions().length, 0);
 });

@@ -409,9 +409,17 @@ test("a home from the earlier release loses the usage rows above Spaces and gain
   assert.equal(r.code, 0, r.out);
   assert.match(r.out, /add to the layout: agent-usage → sidebar-foot/);
   assert.match(r.out, /take out of the layout \(an earlier release's block, which nothing draws now\): agent-usage → usage-side/);
+  assert.match(r.out, /put inside the row that replaced it \(one block, one id\): hide-names → sidebar-footer/);
   const after = layoutOf(h);
   assert.equal(layoutNodes(after).has("usage-side"), false);
-  assert.equal(layoutNodes(after).has("sidebar-footer"), true, "the old footer's block is the one the person had: it stays");
+  // The footer the home had flat beside the row is not kept beside it: two nodes with one id are a
+  // layout Herdr cannot keep a size for, and it drew both rows (the owner's screenshot, #19).
+  const ids = [...layoutNodes(after).keys()];
+  assert.deepEqual(ids.filter((id) => id === "sidebar-footer"), ["sidebar-footer"], "one footer block, inside the new row");
+  assert.equal(ids.length, new Set(ids).size, "no node id twice in the layout");
+  const footAfter = (node(after, "sidebar").children as Tree[]).find((c) => c.id === "sidebar-foot")!;
+  assert.deepEqual(footAfter.children!.map((c) => (c as Tree).id), ["sidebar-footer", "usage-foot"], "the bundle's last row, its footer inside it");
+  assert.equal((node(after, "sidebar").children as Tree[]).filter((c) => c.id === "sidebar-footer").length, 0, "and nothing left beside it");
   assert.deepEqual(node(after, "sidebar-foot"), node(BUNDLED, "sidebar-foot"), "the bundle's last row comes at its place");
   assert.equal(node(after, "sidebar").mine, true);
   assertLoadable(h);

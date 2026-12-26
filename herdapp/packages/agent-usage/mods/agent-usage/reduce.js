@@ -178,6 +178,9 @@ export function prepare(docs, now, rules = {}, prices = {}) {
   const recent = new Map();
   const docker = {};
   const limits = { claude: null, codex: null };
+  // Each machine's own limit readings, by agent: [{ machine, ...reading }]. The dashboard's machine
+  // switch picks one machine's, where `limits` merges them into one subscription per agent.
+  const byMachine = {};
   let older = null, firstClaude = null, firstDay = null, tz = null, blocked = false;
   let firstRecord = null;
   // Every model each agent ran, with its tokens and what the collectors judged it (any machine
@@ -220,9 +223,14 @@ export function prepare(docs, now, rules = {}, prices = {}) {
     if (typeof doc.took?.docker === "string") docker[machine ?? ""] = doc.took.docker;
     for (const id of QUOTA_AGENT_IDS) {
       const reading = doc.limits?.[id];
-      if (id === "agy" && reading) {
+      if (!reading) continue;
+      // Every machine's own reading, kept as it came: the dashboard's machine switch reads these,
+      // and the merged `limits` below is what the one subscription per agent shows.
+      const own = { ...reading, machine };
+      (byMachine[id] ??= []).push(own);
+      if (id === "agy") {
         limits[id] = mergeAgy(limits[id], { ...reading, weekMachine: machine, shortMachine: machine }, now);
-      } else if (reading && (!limits[id] || reading.at > limits[id].at)) {
+      } else if (!limits[id] || reading.at > limits[id].at) {
         limits[id] = id === "copilot" ? { ...reading, cacheMachine: machine } : reading;
       }
     }
@@ -344,6 +352,7 @@ export function prepare(docs, now, rules = {}, prices = {}) {
   // blocked: OrbStack's volumes did not answer on some machine (collector v1).
   return {
     now, rows, sessions, projects: Object.fromEntries(projects), ...limits, ...(credits ? { credits: true } : {}), older, firstClaude, firstRecord, firstDay, tz, blocked,
+    byMachine,
     top, docker, hasRecent: docs.some(({ doc }) => Array.isArray(doc?.recent)),
     models: [...models.values()].sort((a, b) => (a.agent < b.agent ? -1 : a.agent > b.agent ? 1 : b.T - a.T || (a.model < b.model ? -1 : 1))),
     recent: [...recent.values()].sort((a, b) => b.tok60 - a.tok60 || b.n60 - a.n60 || (a.p < b.p ? -1 : a.p > b.p ? 1 : 0))
@@ -949,4 +958,35 @@ export function onlineViews(cached, online, prefs, now, data = null) {
     }
   }
   return views;
+}
+
+// One machine's limits, as `prepare()` merged the others': its own readings of each agent, with
+// the same merge the whole set gets (Agy's separate windows, the newest Copilot cache). `machine`
+// is null for this computer. The rows and sessions of `data` are untouched: only the limits are
+// the machine's, so a week's projects stay everyone's.
+export function machineLimits(data, machine) {
+  const out = { ...data };
+  for (const id of QUOTA_AGENT_IDS) {
+    delete out[id];
+    const own = (data.byMachine?.[id] ?? []).filter((r) => (r.machine ?? null) === (machine ?? null));
+    if (!own.length) continue;
+    if (id === "agy") {
+      // Each reading is marked with its machine, as the merged set marks them: the card says
+      // which machine's window it draws.
+      const marked = own.map((r) => ({ ...r, weekMachine: r.machine ?? null, shortMachine: r.machine ?? null }));
+      const merged = marked.reduce((a, r) => mergeAgy(a, r, data.now), null);
+      if (merged) out[id] = merged;
+    } else {
+      const newest = own.slice().sort((a, b) => (b.at ?? 0) - (a.at ?? 0))[0];
+      out[id] = id === "copilot" ? { ...newest, cacheMachine: newest.machine } : newest;
+    }
+  }
+  return out;
+}
+
+// The machines a limit was read on, this computer first ("This computer" when drawn).
+export function machineNames(data) {
+  const seen = new Set();
+  for (const list of Object.values(data.byMachine ?? {})) for (const r of list) seen.add(r.machine ?? null);
+  return [null, ...[...seen].filter((m) => m !== null).sort()];
 }

@@ -105,6 +105,23 @@ bên trong dashboard lúc đó vẫn là bản cũ, và nó là chỗ lộn xộ
 - Ảnh thật trên Xvfb `:99` (`/tmp/hg-foot/home`): 7 thẻ, hàng 3/3/1, sparkline ở thẻ tuần, dải
   Burning now, không banner lỗi; popup 6 row đủ footer.
 
+## Lỗi trùng footer sau khi nâng cấp (chủ máy báo, 2026-12-25)
+
+> *"bị duplicate UI ở top right sidebar"* (ảnh: hai hàng `This computer + ⚙ + icon usage`)
+
+- Nguyên nhân: `deriveLayout()` thêm subtree `sidebar-foot` (bên trong có `sidebar-footer`) nhưng
+  `sidebar-footer` cũ nằm phẳng ở cấp `sidebar` (layout bản cũ) không thuộc `layoutRetired` nên
+  không bị dọn → hai node cùng id `sidebar-footer` trong một layout. Herdr key `.state` theo id
+  nên vẽ cả hai hàng.
+- Sửa: sau khi thêm một container của bundle, `deriveLayout()` dọn các block cùng cấp có id trùng với
+  block nằm bên trong container vừa thêm (`change: "moved"`), báo
+  `put inside the row that replaced it (one block, one id): hide-names → sidebar-footer`.
+- Test `test/mods.test.ts`: bỏ assert cũ ("the old footer's block … stays" — chính là bug), thêm
+  assert: mọi id trong layout là duy nhất, `sidebar-footer` chỉ còn trong `sidebar-foot`, và báo cáo
+  có dòng `put inside`. 34/34 pass; `npm run check` pass; `herdr-app check` pass.
+- Tái hiện trên scratch home copy từ home thật: trước fix dups = `{sidebar-footer: 2}`, sau fix
+  dups = none; chạy lần hai idempotent (không in gì).
+
 ## Comments
 
 - 2026-12-25: xong cả hai phần (icon+popup, zone một), chưa commit (chờ chủ máy).

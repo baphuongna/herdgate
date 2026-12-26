@@ -128,7 +128,10 @@ hidden in the file and keep the pane gaps option's `set`. `usage-foot` ships sho
 hides it in the home layout while `agent-usage` is not installed, and `layoutRetired` takes the
 earlier `usage-side` block (rows above Spaces) out of a home when that package is installed or
 updated. A block the bundle added around other blocks (`sidebar-foot`) is added too, when a block
-inside it shows the package's mod. Herdr checks optional
+inside it shows the package's mod. When it goes in, the blocks the bundle now nests inside it that
+the home had flat beside it (`sidebar-footer`) are taken out of that level too: two nodes with one
+id are a layout Herdr cannot key its sizes to, and it draws both (the duplicated footer row of
+#19, `put inside the row that replaced it`). Herdr checks optional
 dependencies only for a layout using option sets. The status row shows installed, enabled blocks
 (`docs/agents/hide-names.md`). Each mod checks its own switch too, since a hidden copy stays alive.
 
