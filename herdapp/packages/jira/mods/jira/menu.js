@@ -6,6 +6,8 @@
 //                                is sent the issue's first message) or an installed one, started in
 //                                a new tab, as the + menu lists them
 //   props { sort }               the list's order: a field, then ascending or descending
+//   props { filter: { statuses } }  the statuses to show: a multi-select list of the ones the connected
+//                                Jira has, written to shared state as they are picked
 //
 // ↑/↓ move, Enter runs, Esc closes. Drawn like Herdr's own menu, as the Files panel's is. The popup
 // holds what it needs in its props (the issue's branch and first message are made by the panel), so
@@ -27,7 +29,9 @@ export default class Menu {
   init(given, cx) {
     const p = given ?? props() ?? {};
     this.overlay = p.overlay;
-    this.kind = p.sort ? "sort" : p.agents ? "agents" : "menu";
+    this.kind = p.sort ? "sort" : p.filter ? "filter" : p.agents ? "agents" : "menu";
+    this.statuses = this.kind === "filter" ? core.statusesOf(p.filter?.statuses ?? []) : null;
+    this.asked = Boolean(p.filter?.asked); // the panel is reading them: say so rather than "none"
     this.issue = p.menu?.issue ?? p.agents?.issue ?? null;
     this.sort = this.kind === "sort" ? core.sortOf(p.sort && typeof p.sort === "object" ? p.sort : null) : null;
     this.agents = this.kind === "agents" ? null : undefined; // undefined: not that popup; null: still reading
@@ -163,7 +167,48 @@ export default class Menu {
     ];
   }
 
+  // The statuses Jira's answer lists. It may land after the popup opened: it is read again at every
+  // draw, and the popup is drawn again when shared state changes, so they fill in as they arrive.
+  listed() {
+    const read = shared(core.STATUSES_KEY);
+    return Array.isArray(read?.items) && read.items.length ? core.statusesOf(read.items) : this.statuses ?? [];
+  }
+
+  // The filter's rows: **Every status**, then a category heading the statuses under it, each a check to
+  // turn on or off. A pick writes shared state at once (`jira.filter`), so the list behind the popup
+  // narrows as it is clicked; the popup stays open, since several are picked one after another.
+  filterRows() {
+    const listed = this.listed();
+    const chosen = new Set(core.filtersOf(shared(core.FILTER_KEY)).map((n) => n.toLowerCase()));
+    const rows = [{
+      id: "status-all",
+      label: "Every status",
+      checked: chosen.size === 0,
+      keep: true,
+      act: () => setShared(core.FILTER_KEY, null),
+    }];
+    for (const g of core.statusGroups(listed)) {
+      rows.push({ section: g.label, sub: true });
+      for (const s of g.items) {
+        rows.push({
+          id: `status-${s.name.replace(/\s+/g, "-").toLowerCase()}`,
+          label: s.name,
+          checked: chosen.has(s.name.toLowerCase()),
+          keep: true, // the popup stays open: several statuses are picked one after another
+          act: () => {
+            const now = core.filtersOf(shared(core.FILTER_KEY));
+            const at = now.findIndex((n) => n.toLowerCase() === s.name.toLowerCase());
+            const next = at < 0 ? now.concat(s.name) : now.filter((_n, i) => i !== at);
+            setShared(core.FILTER_KEY, next.length ? next : null);
+          },
+        });
+      }
+    }
+    return rows;
+  }
+
   rows() {
+    if (this.kind === "filter") return this.filterRows();
     if (this.kind === "sort") return this.sortRows();
     if (this.kind === "agents") return this.agentRows();
     return this.choices();
@@ -177,6 +222,11 @@ export default class Menu {
     if (this.kind === "menu") {
       this.leave(Boolean(row.handsOn));
       return row.act(cx);
+    }
+    if (this.kind === "filter") {
+      row.act(cx);
+      if (!row.keep) this.leave(false); // the panel is still open under it, and takes the keyboard back
+      return undefined;
     }
     if (this.kind === "sort") {
       row.act(cx);
@@ -192,7 +242,8 @@ export default class Menu {
     const choices = rows.filter((r) => r.act && !r.disabled);
     const index = () => Math.min(Math.max(0, this.at), Math.max(0, choices.length - 1));
     const active = choices[index()];
-    const head = this.kind === "sort" ? "Sort the list"
+    const head = this.kind === "filter" ? "Show only these statuses"
+      : this.kind === "sort" ? "Sort the list"
       : this.kind === "agents" ? (this.issue ? `An agent on ${this.issue.key}` : "An agent")
         : this.issue ? `${this.issue.key}  ${this.issue.summary}` : "";
     const list = v_flex().id("jira-menu").track_focus(this.handle).w_full().min_h(0).p(5).bg(t.popover)
@@ -214,6 +265,12 @@ export default class Menu {
       list.child(div().px(8).py(8).text_size(12).text_color(this.why ? t.blocked : t.dim)
         .child(this.agents === null ? "Reading the agents…" : (this.why ? `The agents could not be read: ${this.why}` : "No agent is running or installed on this machine")));
     }
+    // A filter with nothing to offer yet says so: the answer may still be on its way (the popup is
+    // opened as it is asked for), or the Jira may list no status the token can see.
+    if (this.kind === "filter" && !this.listed().length) {
+      list.child(div().px(8).py(6).text_size(11.5).text_color(t.dim)
+        .child(this.asked ? "Reading the statuses from Jira…" : "This Jira lists no statuses yet. Open the panel's list first, or press r to read again."));
+    }
     return list.children(rows.map((r) => this.row(t, r, active)));
   }
 
@@ -222,7 +279,8 @@ export default class Menu {
     if (r.section) {
       return div().px(8).pb(4).text_size(11).text_color(t.dim)
         .when(Boolean(r.rule), (el) => el.mt(3).pt(6).border_t(1).border_color(t.border))
-        .when(!r.rule, (el) => el.pt(3))
+        .when(Boolean(r.sub), (el) => el.pl(14).pt(4).text_size(10.5))
+        .when(!r.rule && !r.sub, (el) => el.pt(3))
         .child(r.section);
     }
     const p = r.program ?? r.standing?.program;

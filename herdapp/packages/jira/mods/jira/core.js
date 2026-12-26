@@ -282,32 +282,56 @@ export function groupsOf(items) {
 
 // ---- filter and sort ----
 
-// Shared state: the status filter (`jira.filter`, an array of categories, none is all of them) and
-// the sort (`jira.sort`), kept by shared so the panel reads and writes the same choice.
+// Shared state: the status filter (`jira.filter`, the names of the statuses chosen — none is all of
+// them) and the sort (`jira.sort`), kept by shared so the panel reads and writes the same choice.
 export const FILTER_KEY = "jira.filter";
 export const SORT_KEY = "jira.sort";
+// The statuses the connected Jira has ({ sig, items: [{ name, cat }] | null }), read once per site so
+// the filter's popup draws them and fills in when the answer lands.
+export const STATUSES_KEY = "jira.statuses";
 
-export const FILTERS = [
-  { id: "new", label: "To Do" },
-  { id: "indeterminate", label: "In Progress" },
-  { id: "done", label: "Done" },
-];
 
-const FILTER_IDS = new Set(FILTERS.map((f) => f.id));
-
-// What the shared filter says, made safe: the known categories chosen, in the list's own order,
-// without duplicates. None (or nothing usable): all of them.
-export function filtersOf(value) {
-  const list = Array.isArray(value) ? value : typeof value === "string" && value ? [value] : [];
-  const chosen = new Set(list.filter((id) => FILTER_IDS.has(id)));
-  return FILTERS.map((f) => f.id).filter((id) => chosen.has(id));
+// GET /status: the statuses this Jira has, in the order its own workflow lists them, a category at a
+// time. An issue's `status.name` is what the filter holds, since that is all a list row carries.
+export function statusesOf(json) {
+  const seen = new Set();
+  const out = [];
+  for (const s of list(json)) {
+    const name = str(obj(s)?.name);
+    if (!name || seen.has(name)) continue;
+    const key = str(obj(s.statusCategory)?.key) ?? str(obj(s).cat);
+    seen.add(name);
+    out.push({ name, cat: CATEGORIES.includes(key) ? key : "other" });
+  }
+  const rank = (cat) => { const i = CATEGORIES.indexOf(cat); return i < 0 ? CATEGORIES.length : i; };
+  return out
+    .map((s, i) => ({ s, i }))
+    .sort((a, b) => rank(a.s.cat) - rank(b.s.cat) || a.i - b.i) // Jira's own order within a category
+    .map((x) => x.s);
 }
 
-// The issues of a list whose status category is one of those chosen (none: all of them).
-export function filteredBy(items, statuses) {
-  const ids = filtersOf(statuses);
+// Those statuses as the filter draws them: a heading a category, its statuses under it.
+export function statusGroups(statuses) {
+  return groupsOf(statuses.map((s) => ({ status: s }))).map((g) => ({ cat: g.cat, label: g.label, items: g.items.map((x) => x.status) }));
+}
+
+// What the shared filter says, made safe: the names chosen, trimmed, without duplicates or blanks.
+// None (or nothing usable) means every status.
+export function filtersOf(value) {
+  const names = Array.isArray(value) ? value : typeof value === "string" && value ? [value] : [];
+  return [...new Set(names.filter((n) => typeof n === "string" && n.trim()).map((n) => n.trim()))];
+}
+
+// The issues whose status is one of those chosen (none: all of them). A name is matched against the
+// issue's own status name, in any case; a category id ("new", "done") against its category, which is
+// what an earlier version of the panel kept.
+export function filteredBy(items, chosen) {
+  const picked = filtersOf(chosen);
   const all = items ?? [];
-  return ids.length ? all.filter((it) => ids.includes(it?.status?.cat)) : all;
+  if (!picked.length) return all;
+  const names = new Set(picked.filter((n) => !CATEGORIES.includes(n)).map((n) => n.toLowerCase()));
+  const cats = new Set(picked.filter((n) => CATEGORIES.includes(n)));
+  return all.filter((it) => names.has(String(it?.status?.name ?? "").toLowerCase()) || cats.has(it?.status?.cat));
 }
 
 // The fields a list can be sorted by. "" keeps Jira's own order (rank, or the order a search

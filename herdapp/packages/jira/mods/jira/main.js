@@ -6,7 +6,8 @@
 //   props { keys: true }            draws nothing: it sits in a block 0 px tall in the layout and
 //                                    takes `jira.open` and `jira.toggle`, so the key and the palette
 //                                    work while the panel's own block is hidden or shows another panel
-//   props { menu } | { agents }     a popup: a row's menu, or which agent to start on an issue
+//   props { menu } | { agents } | { sort } | { filter }   a popup: a row's menu, which agent gets an
+//                                    issue, the list's order, or its status filter
 //
 // The keys-only copy is here because Herdr reaches a mod's command only through a shown copy, and
 // the panel's block is hidden until the person shows it (the layout ships it so, as it ships
@@ -49,7 +50,7 @@ export default class Jira extends View {
     // Kept: after an await, props() may answer for another copy of the mod.
     const given = p ?? props() ?? {};
     if (given.keys === true) this.copy = new Keys();
-    else if (given.menu || given.agents) this.copy = new Menu();
+    else if (given.menu || given.agents || given.sort || given.filter) this.copy = new Menu();
     else this.copy = new Panel();
     this.copy.init(given, cx);
   }

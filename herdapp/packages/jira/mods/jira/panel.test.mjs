@@ -34,6 +34,13 @@ const issue = (key, o = {}) => ({
     subtasks: o.subtasks ?? [],
   },
 });
+// GET /status, as a Jira whose workflow names its own statuses (not just the three categories).
+const STD_STATUSES = [
+  { name: "Open", statusCategory: { key: "new" } },
+  { name: "In Progress", statusCategory: { key: "indeterminate" } },
+  { name: "In Review", statusCategory: { key: "indeterminate" } },
+  { name: "Done", statusCategory: { key: "done" } },
+];
 const LIST = {
   mine: [issue("WEB-1"), issue("WEB-2", { summary: "[Auth] Fix login: can't log in" }), issue("WEB-3", { status: "Open", cat: "new" })],
   watching: [issue("WEB-5", { watching: true })],
@@ -57,6 +64,7 @@ function jiraServer(overrides = {}) {
       return { json: { issues: list, isLast: true } };
     }
     if (path === "/field") return { json: [{ id: "customfield_10001", name: "Other", schema: { custom: "x" } }, { id: "customfield_10020", name: "Sprint", schema: { custom: "com.pyxis.greenhopper.jira:gh-sprint" } }] };
+    if (path === "/status") return { json: STD_STATUSES };
     if (path.endsWith("/comment")) return { json: { startAt: 0, total: 2, maxResults: 50, comments: [{ id: "1", author: { displayName: "Ada" }, created: "2026-12-18T10:00:00.000+0000", updated: "2026-12-18T10:00:00.000+0000", body: adf("First") }, { id: "2", author: { displayName: "Grace" }, created: "2026-12-19T10:00:00.000+0000", updated: "2026-12-19T11:00:00.000+0000", body: adf("Edited later") }] } };
     if (path.endsWith("/watchers")) return { status: 204, text: "" };
     const key = decodeURIComponent(path.split("/").pop());
@@ -424,37 +432,93 @@ test("the list: the arrows walk the rows, Enter opens, the tabs switch, and the 
   assert.equal(h.p.detail.key, "WEB-3");
 });
 
-test("the status filter is a set of buttons, several statuses at once, and the order is a field and a direction", async (t) => {
+test("the status filter is a multi-select of the statuses the connected Jira has, several at once, and the order is a field and a direction", async (t) => {
   const h = mount(t, { configText: settings() });
   await h.settle();
   h.render();
-  // Nothing filtered, in Jira's order.
+  // Nothing filtered, in Jira's order, and no status has been asked for yet: the panel reads nothing
+  // it does not show.
   const drawn = () => { h.render(); return h.find("jira-list").children.map((c) => c.node().id).filter((id) => /^jira-issue-/.test(id)); };
   assert.deepEqual(drawn(), ["jira-issue-WEB-1", "jira-issue-WEB-2", "jira-issue-WEB-3"]);
   assert.deepEqual(plain(h.p.filterOf()), []);
-  // To Do: WEB-3 only (Open), and the header says how many are drawn after the filter.
-  h.click("jira-filter-new");
-  assert.deepEqual(plain(h.p.filterOf()), ["new"]);
+  assert.deepEqual(h.calls.map((c) => c.path), ["/search/jql"], "the statuses wait until the filter is opened");
+  h.render();
+  assert.ok(h.texts(h.find("jira-filter")).includes("All statuses ▾"), "the button says nothing is filtered");
+  // The button opens the popup, and the statuses are read from this Jira: the ones its workflow names.
+  h.click("jira-filter");
+  await h.settle();
+  assert.deepEqual(h.calls.map((c) => c.path), ["/search/jql", "/status"]);
+  const read = plain(h.store[core.STATUSES_KEY]);
+  assert.deepEqual(read.items, STD_STATUSES.map((x) => ({ name: x.name, cat: x.statusCategory.key })));
+  assert.deepEqual(h.overlays.map((o) => [o.mod, o.kind, o.width]), [[MOD, "popup", 264]]);
+  // The popup draws the statuses from shared state as it stands, so a popup opened before Jira
+  // answers says it is reading and fills in when the answer lands (shared re-renders every copy).
+  const keep = h.store[core.STATUSES_KEY];
+  h.store[core.STATUSES_KEY] = { sig: keep.sig, items: null };
+  const early = h.menu({ filter: { statuses: [], asked: true } });
+  assert.equal(h.texts(early.draw()).includes("Reading the statuses from Jira…"), true, "says it is reading, not that there are none");
+  h.store[core.STATUSES_KEY] = keep;
+  const late = h.menu({ filter: { statuses: [], asked: true } });
+  assert.ok(h.texts(late.draw()).includes("Done"), "the answer filled it in");
+  // In the popup: Every status first, then a heading a category and the statuses under it.
+  const pop = h.menu({ filter: { statuses: read.items } });
+  const rows = h.texts(pop.draw());
+  for (const s of ["Show only these statuses", "Every status", "To Do", "Open", "In Progress", "In Review", "Done"]) assert.ok(rows.includes(s), s);
+  // Enter on the highlighted row picks that status, puts a check by it, writes shared state, and the
+  // popup stays open for the next: several are picked one after the other.
+  const pick = (menu, id) => {
+    menu.draw();
+    const row = menu.m.rows().find((r) => r.id === id);
+    assert.ok(row, id);
+    menu.m.choose(row, null);
+  };
+  pick(pop, "status-open");
+  assert.deepEqual(plain(h.store[core.FILTER_KEY]), ["Open"]);
+  assert.deepEqual(pop.closed, [], "the popup stays open: several are picked in a row");
   assert.deepEqual(drawn(), ["jira-issue-WEB-3"]);
-  assert.ok(h.texts(h.find("jira-head")).some((s) => s.startsWith("1 · WEB")));
-  // In Progress joins it: both, and the All button clears them together.
-  h.click("jira-filter-indeterminate");
-  assert.deepEqual(plain(h.p.filterOf()), ["new", "indeterminate"]);
+  assert.ok(h.texts(h.find("jira-filter")).includes("Open ▾"), "the button names the one status");
+  assert.equal(pop.m.rows().find((r) => r.id === "status-open").checked, true, "its row is checked");
+  // Another status joins it (several at once: Open and In Progress).
+  pick(pop, "status-in-progress");
+  assert.deepEqual(plain(h.store[core.FILTER_KEY]), ["Open", "In Progress"]);
   assert.deepEqual(drawn(), ["jira-issue-WEB-1", "jira-issue-WEB-2", "jira-issue-WEB-3"]);
-  // A chip clicked again turns only itself off.
-  h.click("jira-filter-new");
-  assert.deepEqual(plain(h.p.filterOf()), ["indeterminate"]);
+  h.render();
+  assert.ok(h.texts(h.find("jira-filter")).includes("2 statuses ▾"), "the button counts them when there are several");
+  // Picked again, a status leaves the filter on its own.
+  pick(pop, "status-open");
+  assert.deepEqual(plain(h.store[core.FILTER_KEY]), ["In Progress"]);
   assert.deepEqual(drawn(), ["jira-issue-WEB-1", "jira-issue-WEB-2"]);
-  h.click("jira-filter-all");
-  assert.deepEqual(plain(h.p.filterOf()), []);
+  // Every status clears them all.
+  pick(pop, "status-all");
+  assert.deepEqual(plain(h.store[core.FILTER_KEY]), null);
   assert.deepEqual(drawn(), ["jira-issue-WEB-1", "jira-issue-WEB-2", "jira-issue-WEB-3"]);
+  // Esc leaves the popup with the keyboard back to the panel, the choice kept.
+  h.click("jira-filter");
+  const esc = h.menu({ filter: { statuses: read.items } });
+  esc.draw();
+  esc.key({ key: "down" });
+  esc.key({ key: "enter" });
+  esc.key({ key: "escape" });
+  assert.deepEqual(esc.closed, ["o1"]);
+  assert.equal(Number.isInteger(h.store[ASK]?.at), true);
+  // The header counts what the filter leaves.
+  h.render();
+  assert.ok(h.texts(h.find("jira-head")).some((s) => s.startsWith("1 · WEB")));
   // A filter nothing matches: said, with a way back.
-  h.p.lists.mine.items = h.p.lists.mine.items.filter((i) => i.status.cat !== "done");
-  h.click("jira-filter-done");
+  h.store[core.FILTER_KEY] = null;
+  h.click("jira-filter");
+  const none = h.menu({ filter: { statuses: read.items } });
+  none.draw();
+  none.m.choose(none.m.rows().find((r) => r.id === "status-open"), null);
+  none.m.choose(none.m.rows().find((r) => r.id === "status-done"), null);
+  assert.deepEqual(plain(h.store[core.FILTER_KEY]), ["Open", "Done"]);
+  const held = h.p.lists.mine.items;
+  h.p.lists.mine.items = held.filter((i) => i.status.name !== "Done" && i.status.name !== "Open");
   assert.deepEqual(drawn(), []);
-  assert.ok(h.texts(h.find("jira-list")).includes("No Done issues"));
+  assert.ok(h.texts(h.find("jira-list")).includes("No Open / Done issues"));
   h.click("jira-clear-filter");
   assert.deepEqual(plain(h.p.filterOf()), []);
+  h.p.lists.mine.items = held;
   // The order: Jira's own until a field is picked; Key A to Z, then the arrow flips it.
   assert.deepEqual(plain(h.p.sortOf()), { field: "", dir: "asc" });
   h.store[core.SORT_KEY] = { field: "key" };
@@ -466,7 +530,7 @@ test("the status filter is a set of buttons, several statuses at once, and the o
   h.render();
   assert.ok(h.texts(h.find("jira-sort")).includes("Key ↓"));
   h.click("jira-sort");
-  assert.deepEqual(h.overlays.map((o) => [o.mod, o.kind, o.props]), [[MOD, "popup", { sort: true }]]);
+  assert.deepEqual(h.overlays.map((o) => [o.mod, o.kind, o.props]).at(-1), [MOD, "popup", { sort: true }]);
 });
 
 test("the order popup: a field row writes it, both directions are rows, and the popup closes with the keyboard back to the panel", async (t) => {

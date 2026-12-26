@@ -1,10 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  DIRECTIONS, FILTERS, FILTER_KEY, JQL, LIST_FIELDS, PAGE, SORTS, SORT_KEY, ago, arrange, base64, commentsOf, defaultDir,
+  DIRECTIONS, FILTER_KEY, JQL, LIST_FIELDS, PAGE, SORTS, SORT_KEY, ago, arrange, base64, commentsOf, defaultDir,
   errorText, fill, filteredBy, filtersOf, groupsOf, isKey, issueOf, jqlString, listOf, listRows, myselfOf, nextPage, parseQuery,
-  parseTime, priorityOf, relTime, searchRequest, slug, sortItems, sortOf, sprintDays, sprintFieldOf, sprintOf, statusOf, textTerm,
-  typeOf, varsOf,
+  parseTime, priorityOf, relTime, searchRequest, slug, sortItems, sortOf, sprintDays, sprintFieldOf, sprintOf, statusesOf,
+  statusGroups, statusOf, textTerm, typeOf, varsOf,
 } from "./core.js";
 
 const NOW = Date.parse("2026-12-20T12:00:00.000Z");
@@ -274,25 +274,60 @@ const sorting = () => [
 ];
 const keys = (list) => list.map((i) => i.key);
 
-test("the status filter keeps the categories chosen, several at once, and none is all of them", () => {
+test("the statuses come from the Jira connected: its own names, deduplicated, in its category order", () => {
+  // GET /status. An unnamed entry is dropped, a repeated name is kept once, and a category Jira does
+  // not know is "other", which sorts last.
+  const read = statusesOf([
+    { name: "Done", statusCategory: { key: "done" } },
+    { name: "In Progress", statusCategory: { key: "indeterminate" } },
+    { name: "Open", statusCategory: { key: "new" } },
+    { name: "Open", statusCategory: { key: "new" } },
+    { name: "Review", statusCategory: { key: "indeterminate" } },
+    { name: "", statusCategory: { key: "new" } },
+    { name: "Blocked", statusCategory: { key: "unknown" } },
+    { name: 42, statusCategory: { key: "new" } },
+  ]);
+  assert.deepEqual(read, [
+    { name: "Open", cat: "new" },
+    { name: "In Progress", cat: "indeterminate" },
+    { name: "Review", cat: "indeterminate" },
+    { name: "Done", cat: "done" },
+    { name: "Blocked", cat: "other" },
+  ], "To Do, then In Progress in Jira's order, then Done, then the rest");
+  assert.deepEqual(statusesOf(null), []);
+  assert.deepEqual(statusesOf({}), []);
+  assert.deepEqual(statusesOf([]), []);
+  // The popup's headings: a category, the statuses under it.
+  assert.deepEqual(statusGroups(read).map((g) => [g.label, g.items.map((s) => s.name)]), [
+    ["To Do", ["Open"]],
+    ["In Progress", ["In Progress", "Review"]],
+    ["Done", ["Done"]],
+    ["Other", ["Blocked"]],
+  ]);
+});
+
+test("the status filter keeps the status names chosen, several at once, and none is all of them", () => {
   const items = sorting();
-  assert.deepEqual(FILTERS.map((f) => f.label), ["To Do", "In Progress", "Done"]);
   assert.deepEqual(filtersOf(null), []);
   assert.deepEqual(filtersOf([]), []);
-  assert.deepEqual(filtersOf("new"), ["new"], "one value as a string reads the same");
-  assert.deepEqual(filtersOf(["done", "new", "done", "other"]), ["new", "done"], "in the list's order, known ones only");
-  assert.deepEqual(filtersOf(["nope"]), []);
+  assert.deepEqual(filtersOf("Open"), ["Open"], "one value as a string reads the same");
+  assert.deepEqual(filtersOf(["Done", " Open ", "Done", "", null, 7]), ["Done", "Open"], "trimmed, without duplicates or blanks");
   assert.deepEqual(filtersOf({}), []);
   // Nothing chosen: everything.
   assert.deepEqual(keys(filteredBy(items, [])), ["WEB-10", "WEB-2", "WEB-1", "WEB-21"]);
   assert.deepEqual(keys(filteredBy(items, null)), keys(items));
-  // One, and several.
+  // By the status's name, in any case: this Jira's own names, not a fixed list.
+  assert.deepEqual(keys(filteredBy(items, ["Open"])), ["WEB-10", "WEB-21"]);
+  assert.deepEqual(keys(filteredBy(items, ["open"])), ["WEB-10", "WEB-21"], "a name is matched in any case");
+  assert.deepEqual(keys(filteredBy(items, ["In Progress"])), ["WEB-2"]);
+  assert.deepEqual(keys(filteredBy(items, ["Done", "Open"])), ["WEB-10", "WEB-1", "WEB-21"], "Jira's order is kept");
+  assert.deepEqual(keys(filteredBy(items, ["Open", "Done", "In Progress"])), keys(items));
+  assert.deepEqual(keys(filteredBy(items, ["Closed", "Reopened"])), [], "a status no issue has shows nothing");
+  // A category id still reads, so a filter saved by an earlier version is not lost.
   assert.deepEqual(keys(filteredBy(items, ["new"])), ["WEB-10", "WEB-21"]);
-  assert.deepEqual(keys(filteredBy(items, ["indeterminate"])), ["WEB-2"]);
-  assert.deepEqual(keys(filteredBy(items, ["done", "new"])), ["WEB-10", "WEB-1", "WEB-21"], "Jira's order is kept");
-  assert.deepEqual(keys(filteredBy(items, ["new", "done", "indeterminate"])), keys(items));
-  assert.deepEqual(filteredBy(null, ["done"]), []);
-  assert.deepEqual(filteredBy([null, { key: "A-1" }], ["done"]), [], "an item with no status is not done");
+  assert.deepEqual(keys(filteredBy(items, ["done", "new"])), ["WEB-10", "WEB-1", "WEB-21"]);
+  assert.deepEqual(filteredBy(null, ["Done"]), []);
+  assert.deepEqual(filteredBy([null, { key: "A-1" }], ["Done"]), [], "an item with no status is not Done");
   assert.equal(FILTER_KEY, "jira.filter");
   assert.equal(SORT_KEY, "jira.sort");
 });

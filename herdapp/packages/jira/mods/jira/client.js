@@ -6,7 +6,7 @@
 // Everything here reads, but the two watcher calls. An issue's status, assignee, comments and
 // fields are never written: that stays in Jira, where the workflow is.
 import { kindOf } from "./config.js";
-import { COMMENTS, DETAIL_FIELDS, LIST_FIELDS, MAX_ITEMS, MAX_PAGES, base64, commentsOf, errorText, issueOf, listOf, myselfOf, nextPage, searchRequest, sprintFieldOf } from "./core.js";
+import { COMMENTS, DETAIL_FIELDS, LIST_FIELDS, MAX_ITEMS, MAX_PAGES, base64, commentsOf, errorText, issueOf, listOf, myselfOf, nextPage, searchRequest, sprintFieldOf, statusesOf } from "./core.js";
 
 export class JiraError extends Error {
   // kind: auth (Jira refused the token) | missing-token | timeout | http | network | bad (an
@@ -125,6 +125,11 @@ export function createJira({ config, token, fetch, race, timeout = 15000 }) {
     // The Sprint field's id on this Jira (customfield_NNNNN), or null.
     async sprintField() {
       return sprintFieldOf(await send("GET", "/field"));
+    },
+
+    // The statuses this Jira has, as its workflow names them: what the status filter offers.
+    async statuses() {
+      return statusesOf(await send("GET", "/status"));
     },
 
     // One issue with everything the detail shows. `sprintField`: what sprintField() found, or

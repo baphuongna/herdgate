@@ -413,8 +413,8 @@ export default class Panel {
     return q.kind === "jql" || q.kind === "text" ? q.jql : null;
   }
 
-  // The status filter (a set of categories, none: all) and the sort are shared state
-  // (`core.FILTER_KEY`, `core.SORT_KEY`), so the panel reads and writes the same choice.
+  // The status filter (a set of status names, none: all) and the sort are shared state
+  // (`core.FILTER_KEY`, `core.SORT_KEY`), so the panel and its popups read and write the same choice.
   filterOf() {
     return core.filtersOf(shared(core.FILTER_KEY));
   }
@@ -423,21 +423,56 @@ export default class Panel {
     return core.sortOf(shared(core.SORT_KEY));
   }
 
-  // A status chip turns one category on or off; the All chip clears them all.
-  toggleFilter(id, cx) {
-    cx.stop_propagation();
-    const on = this.filterOf();
-    const next = on.includes(id) ? on.filter((x) => x !== id) : on.concat(id);
-    setShared(core.FILTER_KEY, core.filtersOf(next).length ? core.filtersOf(next) : null);
-    const l = this.lists[this.tab];
-    l.sel = 0;
-  }
-
   clearFilter(cx) {
     cx.stop_propagation();
     setShared(core.FILTER_KEY, null);
     const l = this.lists[this.tab];
     l.sel = 0;
+  }
+
+  // The statuses the connected Jira has (GET /status), read once per site and kept in shared state so
+  // the filter's popup draws them, and fills in if the answer lands after it was opened. Asked for
+  // when the filter is opened, not before: a panel whose filter is never touched costs no request.
+  readStatuses(cx) {
+    const keep = shared(core.STATUSES_KEY);
+    if (keep?.sig === this.sig && keep.items !== undefined) return; // already read, or being read by this site
+    setShared(core.STATUSES_KEY, { sig: this.sig, items: null });
+    const sig = this.sig;
+    cx.spawn(async (cx) => {
+      // The client is made with the task's own cx: a handler's is stale by the time Jira answers
+      // (its timer is refused), so the timeout would throw instead of the request.
+      let items = null;
+      try {
+        const got = await this.client(cx).statuses();
+        items = Array.isArray(got) ? got : null;
+      } catch {
+        items = null; // a Jira without the endpoint: the filter offers what the held lists show
+      }
+      if (sig === this.sig) setShared(core.STATUSES_KEY, { sig, items });
+      cx.notify();
+    });
+  }
+
+  // The statuses the filter may offer: Jira's own once they are read, else those the held lists show,
+  // so the filter always names what the person can see.
+  statusChoices() {
+    const keep = shared(core.STATUSES_KEY);
+    if (keep?.sig === this.sig && Array.isArray(keep.items) && keep.items.length) return keep.items;
+    const seen = [];
+    for (const tab of Object.values(this.lists)) for (const it of tab.items ?? []) {
+      if (it?.status?.name) seen.push({ name: it.status.name, statusCategory: { key: it.status.cat } });
+    }
+    return core.statusesOf(seen);
+  }
+
+  // The filter popup: a multi-select list of Jira's statuses. The choice outlives the popup in shared
+  // state (`jira.filter`), and the popup stays open while statuses are picked and unpicked.
+  filterMenu(cx) {
+    cx.stop_propagation();
+    if (this.config) this.readStatuses(cx);
+    const keep = shared(core.STATUSES_KEY);
+    const reading = keep?.sig === this.sig && keep.items === null;
+    openOverlay({ mod: MOD, kind: "popup", width: 264, props: { filter: { statuses: this.statusChoices(), asked: reading } } });
   }
 
   toggleDir(cx) {
@@ -795,9 +830,9 @@ export default class Panel {
     const sort = this.sortOf();
     const field = core.SORTS.find((s) => s.id === sort.field) ?? core.SORTS[0];
     const dir = core.DIRECTIONS.find((d) => d.id === sort.dir) ?? core.DIRECTIONS[0];
+    const filt = filter.length === 0 ? "All statuses" : filter.length === 1 ? filter[0] : `${filter.length} statuses`;
     return h_flex().id("jira-arrange").flex_none().px(12).pb(6).gap(4).items_center().flex_wrap()
-      .child(button("jira-filter-all", "All", (cx2) => this.clearFilter(cx2), { on: filter.length === 0, tip: "Show every status" }))
-      .children(core.FILTERS.map((f) => button(`jira-filter-${f.id}`, f.label, (cx2) => this.toggleFilter(f.id, cx2), { on: filter.includes(f.id), tip: `Only ${f.label}${filter.includes(f.id) ? " (click to stop filtering it)" : " (click to add it to the filter)"}` })))
+      .child(button("jira-filter", `${filt} ▾`, (cx2) => this.filterMenu(cx2), { on: filter.length > 0, tip: filter.length ? `Filtered to ${filter.join(", ")} — click to change` : "Filter the list by status" }))
       .child(div().flex_1())
       .child(button("jira-sort", `${field.label}${field.id ? ` ${dir.glyph}` : ""}`, (cx2) => this.sortMenu(cx2), { tip: "Sort the list by a field, ascending or descending" }))
       .when(Boolean(field.id), (el) => el.child(button("jira-sort-dir", dir.glyph, (cx2) => this.toggleDir(cx2), { tip: sort.dir === "asc" ? "Ascending: click for descending" : "Descending: click for ascending" })));
@@ -878,7 +913,7 @@ export default class Panel {
       const noProject = this.tab === "sprint" && !this.config.project;
       const filter = this.filterOf();
       const hidden = filter.length > 0 && l.items.length > 0;
-      const label = filter.map((id) => core.FILTERS.find((f) => f.id === id)?.label).filter(Boolean).join(" / ");
+      const label = filter.join(" / ");
       children.push(empty(
         l.loading && !l.loaded ? "Loading…" : hidden ? `No ${label} issues` : this.emptyText(),
         l.loading && !l.loaded ? [] : hidden ? ["The filter hides the rest of the list."] : noProject ? ["Its active sprint is the Sprint list. Set the project key in the settings."] : [],
