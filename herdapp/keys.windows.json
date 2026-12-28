@@ -92,9 +92,5 @@
   "mod:herdgate-status > Input": {
     "up": "herdgate-status.up",
     "down": "herdgate-status.down"
-  },
-  "mod:jira > Input": {
-    "up": "jira.up",
-    "down": "jira.down"
   }
 }

@@ -80,8 +80,9 @@ export function ask(again = false, now = Date.now()) {
 }
 
 // What `jira.open` runs: nothing while the feature is off in Herdgate Settings (the tab bar's own
-// shortcut does nothing then either); else the panel is shown and asked for the keyboard, so its
-// keys work at once: the arrows and Enter in the list, 1-4, r, s. False when nothing opened.
+// shortcut does nothing then either); else the panel is shown and asked for the keyboard, so the
+// list takes the arrows at once. Every action in the panel is a button all the same. False when
+// nothing opened.
 export function open() {
   if (shared("herdgate.features")?.jira === false) return false;
   const shown = show();

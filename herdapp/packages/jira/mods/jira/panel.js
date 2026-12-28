@@ -1,8 +1,12 @@
 // The panel: Jira's issues in the side panel, beside Files, Git, Search and Workers, in the
 // grammar they share — a header with the title, the read and the settings, a row with the tabs and
-// the search, the list, and a footer that says the keys. Enter or a click opens an issue's detail
-// (fields, description, sub-tasks, comments); from there it opens in Jira, its key and its branch
-// name can be copied, it can be watched, and an agent can be started on it in a new tab.
+// the search, the list, and a footer that says what is selected. A click opens an issue's detail
+// (fields, description, sub-tasks, comments); from there a button opens it in Jira, copies its key
+// or its branch name, watches it, starts an agent on it in a new tab, or goes back to the list.
+//
+// Every action is a button: nothing in the panel names a key, in a tooltip, in the footer or in a
+// message. The list, like any list, still takes the arrows and Enter when it has the keyboard, and
+// Esc goes back; no action depends on them, and keys.json binds nothing inside the panel.
 //
 // It reads only while it is on screen and Herdr is the active window. Lists are kept in memory,
 // for as long as the panel lives, and nowhere else: no issue text is written to the Herdr home.
@@ -20,7 +24,6 @@ import { createJira, JiraError } from "./client.js";
 import * as tokens from "./token.js";
 import * as mcp from "./mcp.js";
 import { sh } from "./sh.js";
-import * as fieldKeys from "./fieldkeys.js";
 import * as alias from "./alias.js";
 import { ASK, fresh, MOD, open, place } from "./place.js";
 import { CHROME, ICON, button, caption, dot, empty, entry, field, finder, formRow, heading, icon, mono, problem, segmented, working } from "./ui.js";
@@ -67,7 +70,7 @@ export default class Panel {
     this.formNote = null;       // what Test, Scan or Save said: { error, text }
     this.formMcp = null;        // { file, server }: the MCP config the form's settings came from
     this.formAllowInsecure = false;
-    this.search = InputState.new({ placeholder: "Key, link, jql: … or words, then Enter" });
+    this.search = InputState.new({ placeholder: "Key, link, jql: … or words" });
     this.search.on("change", (_e, cx) => cx.notify());
     this.search.on("submit", (_e, cx) => this.submitSearch(cx));
     this.search.on("focus", (_e, cx) => { this.typing = true; cx.notify(); });
@@ -85,24 +88,21 @@ export default class Panel {
       tokenEnv: blank("JIRA_API_TOKEN"),
       tokenCommand: blank("secret-tool lookup service jira"),
     };
-    fieldKeys.bind(MOD, cx);
     if (checking()) return;
-    // Not in a check: the loops would be left stranded, and the file read.
+    // Not in a check: the loop would be left stranded, and the file read.
     cx.spawn(async (cx) => {
       await this.loadConfig();
       if (this.due()) this.refresh(cx);
       cx.notify();
     });
-    // The search field's arrows arrive as commands (fieldkeys.js), since a field binds Up and Down
-    // for itself and passes nothing on. `open` is `jira.open` too: it is for whichever copy of the
-    // mod Herdr gives the key to (the copy that only takes a key, or this one); `toggle` is the
-    // keys-only copy's alone (place.js). The cx is touched at every turn (cx.notify), so a reload
-    // ends the loop at its next key, and a move made from the field is drawn.
+    // `open` is `jira.open` (the palette): it is for whichever copy of the mod Herdr gives the
+    // command to (the copy that only takes a key, or this one); `toggle` is the keys-only copy's
+    // alone (place.js). The cx is touched at every turn (cx.notify), so a reload ends the loop at
+    // its next command.
     cx.spawn(async (cx) => {
       for (;;) {
         const command = await nextCommand();
-        if (command === "up" || command === "down") this.move(command === "up" ? -1 : 1, cx);
-        else if (command === "open") open();
+        if (command === "open") open();
         cx.notify();
       }
     });
@@ -366,7 +366,7 @@ export default class Panel {
     return String(e?.message ?? e).slice(0, 400);
   }
 
-  // r, Refresh and Retry: the settings read again, and after an auth problem the token looked for again.
+  // Refresh and Retry: the settings read again, and after an auth problem the token looked for again.
   retry(cx) {
     if (this.detail?.watchBusy) return; // the toggle's answer would land on a reloaded issue
     if (this.auth) {
@@ -527,7 +527,7 @@ export default class Panel {
   }
 
   selectTab(id, cx) {
-    // The Search tab is its field: picked, the keyboard is in it, whether by 4, by / or by a click.
+    // The Search tab is its field: picked, the caret is in it.
     if (id === "search") this.search.focus();
     if (this.tab === id) return;
     this.tab = id;
@@ -535,22 +535,13 @@ export default class Panel {
     cx.notify();
   }
 
-  // The Search list is the answer to the field's text as it stands: Enter in the field then opens
-  // the selected issue, instead of asking the same thing again.
-  answered() {
-    const l = this.lists.search;
-    return this.tab === "search" && !l.loading && l.items.length > 0 && l.query === this.search.value().trim();
-  }
-
+  // The Search button, and the field's own submit: a key or a link opens the issue at once, words or
+  // JQL become the Search list. A result is opened by clicking its row.
   submitSearch(cx) {
     if (!this.config) return;
     const text = this.search.value().trim();
     const q = core.parseQuery(text, this.config.project);
     if (q.kind === "key") return this.open(q.key, cx);
-    if (q.kind !== "empty" && this.answered()) {
-      const it = this.rows("search", this.lists.search.items).order[this.lists.search.sel];
-      if (it) return this.open(it.key, cx);
-    }
     const l = this.lists.search;
     l.query = text;
     l.seq++;
@@ -712,8 +703,8 @@ export default class Panel {
     });
   }
 
-  // The keyboard goes to the panel's root, where the list's keys are read (the arrows, Enter, 1-4,
-  // r, s) and the detail's; the settings form keeps it, since its fields are what is typed in.
+  // The keyboard goes to the panel's root, where the list reads its own keys (the arrows, Enter)
+  // and the detail Esc; the settings form keeps it, since its fields are what is typed in.
   takeKeyboard(cx) {
     if (this.editing) return;
     this.handle.focus();
@@ -722,54 +713,38 @@ export default class Panel {
     }
   }
 
+  // What the focused list reads, as any list does: the arrows move the selection and Enter opens
+  // the selected issue; in the detail Esc goes back. Every one of these has a button (a row is
+  // clicked to open it, the detail has Back), so nothing depends on them, and no other key does
+  // anything: no letter, digit or slash is a command here.
   key(e, cx) {
     const k = e.key, m = e.modifiers ?? {};
     if (m.platform || m.control || m.alt) return;
     if (this.editing) return;
     if (this.typing) {
-      if (k === "escape") { this.search.blur(); this.handle.focus(); }
-      else if (k === "down" || k === "up") this.move(k === "down" ? 1 : -1, cx);
-      else return;
-      cx.stop_propagation();
-      cx.notify();
-      return;
-    }
-    const ch = e.key_char ?? k;
-    let used = true;
-    if (this.detail) {
-      const d = this.detail;
-      if (k === "escape" || k === "backspace") this.back(cx);
-      else if (ch === "o") this.browse(cx);
-      else if (ch === "c") this.copy(d.issue?.key ?? d.key, cx);
-      else if (ch === "b") this.copy(d.issue ? this.handoff(d.issue).branch : "", cx);
-      else if (ch === "w") this.toggleWatch(cx);
-      else if (ch === "a") this.startAgent(cx);
-      else if (ch === "r") this.retry(cx);
-      else used = false;
-    } else if (!this.config) used = false;
-    else {
+      if (k !== "escape") return; // leaves the field
+      this.search.blur();
+      this.handle.focus();
+    } else if (this.detail) {
+      if (k !== "escape") return;
+      this.back(cx);
+    } else if (this.config) {
       const l = this.lists[this.tab];
       if (k === "down" || k === "up") this.move(k === "down" ? 1 : -1, cx);
       else if (k === "enter") {
         const it = this.rows(this.tab, l.items).order[l.sel];
-        if (it) this.open(it.key, cx);
-      } else if (ch === "/") this.selectTab("search", cx);
-      else if (ch === "r") this.retry(cx);
-      else if (ch === "s") this.edit(cx);
-      else if (/^[1-4]$/.test(ch)) this.selectTab(core.VIEWS[Number(ch) - 1].id, cx);
-      else used = false;
-    }
-    if (!used) return;
+        if (!it) return;
+        this.open(it.key, cx);
+      } else return;
+    } else return;
     cx.stop_propagation();
     cx.notify();
   }
 
-  // In the search field, Escape leaves it; the arrows and Enter are read from the root and from
-  // the field both, because a text field binds Up and Down for itself and passes nothing on.
+  // In the search field, Escape leaves it.
   bind(el) {
     return el.on_key_down((e, cx) => {
-      if (!this.typing) return;
-      if (e.key === "escape" || e.key === "down" || e.key === "up") this.key(e, cx);
+      if (this.typing && e.key === "escape") this.key(e, cx);
     });
   }
 
@@ -811,15 +786,17 @@ export default class Panel {
     return this.hidden() ? alias.project(email) : email;
   }
 
-  head(t, right, busy) {
+  // The header: in the list the mark and the name; in the detail, in their place, Back to the list.
+  head(t, right, busy, back = false) {
     return h_flex().id("jira-head").h(38).flex_none().px(12).gap(6).items_center().border_b(1).border_color(t.border)
       .on_mouse_down("left", (_e, cx) => { if (!this.typing) this.handle.focus(); })
-      .child(svg(ICON("jira")).size(15).flex_none().text_color(t.muted))
-      .child(div().flex_none().font_medium().child("Jira"))
+      .when(back, (el) => el.child(icon("jira-back", CHROME("chevron-left"), "Back to the list", (cx) => this.back(cx))))
+      .when(!back, (el) => el.child(svg(ICON("jira")).size(15).flex_none().text_color(t.muted))
+        .child(div().flex_none().font_medium().child("Jira")))
       .child(div().flex_1().min_w(0).truncate().font_family(mono()).text_size(11).text_color(t.dim).child(right ?? ""))
       .when(Boolean(busy), (el) => el.child(svg(CHROME("spinner")).size(13).flex_none().text_color(t.dim).spin(900)))
-      .child(icon("jira-settings", CHROME("settings"), "Jira settings (s)", (cx) => this.edit(cx), { glyph: 14 }))
-      .child(icon("jira-refresh", ICON("refresh"), "Refresh (r)", (cx) => this.retry(cx), { glyph: 13 }));
+      .child(icon("jira-settings", CHROME("settings"), "Jira settings", (cx) => this.edit(cx), { glyph: 14 }))
+      .child(icon("jira-refresh", ICON("refresh"), "Refresh", (cx) => this.retry(cx), { glyph: 13 }));
   }
 
   // The filter chips and the sort controls are buttons: **All** clears the status filter, each
@@ -843,7 +820,9 @@ export default class Panel {
       .child(h_flex().h(32).flex_none().px(12).pb(6).items_center()
         .child(segmented("jira-tabs", core.VIEWS.map((v) => [v.id, v.label]), this.tab, (v, cx2) => this.selectTab(v, cx2))))
       .child(this.arrangeBar(t, cx))
-      .when(this.tab === "search", (el) => el.child(h_flex().flex_none().px(12).pb(6).child(this.bind(finder("jira-search", this.search)))));
+      .when(this.tab === "search", (el) => el.child(h_flex().flex_none().px(12).pb(6).gap(6).items_center()
+        .child(this.bind(finder("jira-search", this.search)))
+        .child(button("jira-search-button", "Search", (cx2) => this.submitSearch(cx2), { tip: "Search Jira with what the field holds" }))));
   }
 
   group(t, row) {
@@ -896,7 +875,7 @@ export default class Panel {
       sprint: c.project ? `No issues in ${c.project}'s open sprints` : "No home project",
       mine: "Nothing open is assigned to you",
       watching: "You aren't watching anything open",
-      search: this.lists.search.query ? "No matches" : `Type an issue key (${c.project ? `${c.project}-123` : "ABC-123"}), paste a link, start with jql: for your own JQL, or search words${c.project ? ` in ${c.project}` : ""}, then press Enter`,
+      search: this.lists.search.query ? "No matches" : `Type an issue key (${c.project ? `${c.project}-123` : "ABC-123"}), paste a link, start with jql: for your own JQL, or search words${c.project ? ` in ${c.project}` : ""}, then press Search`,
     }[this.tab];
   }
 
@@ -923,14 +902,19 @@ export default class Panel {
     return body.children(children);
   }
 
-  foot(t) {
+  // The footer is a status line, not a list of keys: the message (Copied), else what is selected —
+  // the issue in the detail, or the selected row, whole where the row truncates it.
+  footText() {
     const d = this.detail;
-    const hint = this.editing ? "Enter  Save    Esc  Cancel"
-      : d ? (d.issue ? "o Open   c Key   b Branch   w Watch   a Agent   r Refresh   Esc Back" : "Esc  Back")
-        : this.typing ? (this.answered() ? "Enter  Open    ↑↓  Move    Esc  Leave the field" : "Enter  Search    ↑↓  Move    Esc  Leave the field")
-          : "↑↓  Move   ↵  Open   /  Search   1-4  Tabs   r  Refresh   s  Settings";    return h_flex().id("jira-foot").flex_none().h(28).px(12).items_center()
+    if (d) return d.issue ? `${d.issue.key}  ${d.issue.summary || "(no summary)"}` : d.key;
+    const it = this.rows(this.tab, this.lists[this.tab].items).order[this.lists[this.tab].sel];
+    return it ? `${it.key}  ${it.summary || "(no summary)"}` : "";
+  }
+
+  foot(t) {
+    return h_flex().id("jira-foot").flex_none().h(28).px(12).items_center()
       .border_t(1).border_color(t.border).text_size(11).text_color(this.flash ? t.foreground : t.dim)
-      .child(div().flex_1().min_w(0).truncate().child(this.flash ?? hint));
+      .child(div().flex_1().min_w(0).truncate().child(this.flash ?? this.footText()));
   }
 
   rich(id, text, t) {
@@ -966,7 +950,7 @@ export default class Panel {
     const it = d.issue;
     const scroll = v_flex().id("jira-detail").flex_1().min_h(0).overflow_y_scrollbar().track_scroll(this.detailScroll)
       .on_mouse_down("left", () => { if (!this.typing) this.handle.focus(); });
-    const column = v_flex().size_full().min_h(0).overflow_hidden().child(this.head(t, d.key, d.loading));
+    const column = v_flex().size_full().min_h(0).overflow_hidden().child(this.head(t, d.key, d.loading, true));
     if (this.auth) return column.child(scroll.child(this.authBox(t, cx)));
     if (!it) {
       return column.child(scroll.child(d.error
@@ -978,16 +962,16 @@ export default class Panel {
     return column.child(scroll.px(12).py(10).gap(8)
       .child(h_flex().gap(6).items_center().text_size(11.5)
         .child(div().id("jira-key").font_family(mono()).text_color(t.accent).cursor_pointer().hover((s) => s.text_color(t.foreground))
-          .tooltip("Open in Jira (o)").on_click((_e, cx2) => this.browse(cx2)).child(it.key))
+          .tooltip("Open in Jira").on_click((_e, cx2) => this.browse(cx2)).child(it.key))
         .when(Boolean(it.type), (el) => el.child(div().text_color(t.dim).child(`· ${it.type.name}`)))
         .when(Boolean(it.priority), (el) => el.child(div().text_color(this.priorityColor(it.priority, t)).child(`${it.priority.glyph} ${it.priority.name}`))))
       .child(div().text_size(13).font_medium().child(it.summary || "(no summary)"))
       .child(h_flex().gap(4).flex_wrap()
-        .child(button("jira-open", "Open in Jira", (cx2) => this.browse(cx2), { icon: ICON("external"), tip: "Open in the browser (o)" }))
-        .child(button("jira-copy", this.flash === "Copied" && this.flashOn === "key" ? "Copied" : "Copy Key", (cx2) => { this.flashOn = "key"; this.copy(it.key, cx2); }, { icon: ICON("copy"), tip: `${it.key} to the clipboard (c)` }))
-        .child(button("jira-branch", this.flash === "Copied" && this.flashOn === "branch" ? "Copied" : "Copy Branch", (cx2) => { this.flashOn = "branch"; this.copy(branch, cx2); }, { icon: CHROME("git-branch"), tip: `${branch} to the clipboard (b)` }))
-        .when(it.watching !== null, (el) => el.child(button("jira-watch", it.watching ? "Watching" : "Watch", (cx2) => this.toggleWatch(cx2), { icon: ICON("eye"), on: it.watching, still: d.watchBusy, tip: `${it.watching ? "Stop watching" : "Watch"} (w)${it.watchers !== null ? ` · ${it.watchers} watching` : ""}` })))
-        .child(button("jira-agent", "An Agent…", (cx2) => this.startAgent(cx2), { icon: ICON("play"), kind: "primary", tip: `Send ${it.key} to an agent already running, or start one in a new tab (a)` })))
+        .child(button("jira-open", "Open in Jira", (cx2) => this.browse(cx2), { icon: ICON("external"), tip: "Open the issue in the browser" }))
+        .child(button("jira-copy", this.flash === "Copied" && this.flashOn === "key" ? "Copied" : "Copy Key", (cx2) => { this.flashOn = "key"; this.copy(it.key, cx2); }, { icon: ICON("copy"), tip: `${it.key} to the clipboard` }))
+        .child(button("jira-branch", this.flash === "Copied" && this.flashOn === "branch" ? "Copied" : "Copy Branch", (cx2) => { this.flashOn = "branch"; this.copy(branch, cx2); }, { icon: CHROME("git-branch"), tip: `${branch} to the clipboard` }))
+        .when(it.watching !== null, (el) => el.child(button("jira-watch", it.watching ? "Watching" : "Watch", (cx2) => this.toggleWatch(cx2), { icon: ICON("eye"), on: it.watching, still: d.watchBusy, tip: `${it.watching ? "Stop watching" : "Watch"}${it.watchers !== null ? ` · ${it.watchers} watching` : ""}` })))
+        .child(button("jira-agent", "An Agent…", (cx2) => this.startAgent(cx2), { icon: ICON("play"), kind: "primary", tip: `Send ${it.key} to an agent already running, or start one in a new tab` })))
       .when(Boolean(d.error), (el) => el.child(problem("Couldn't refresh", [d.error], t, (cx2) => this.retry(cx2))))
       .child(v_flex().gap(3)
         .child(entry("Status", it.status.name, t, this.statusColor(it.status.cat, t)))
@@ -1039,7 +1023,7 @@ export default class Panel {
           .child(button("jira-scan", "Scan MCP", (cx2) => this.scan(cx2), { still: this.formBusy, tip: "Fill the site, account and token variable from a Jira MCP server in this machine's MCP configs (Pi, Claude, Cursor, VS Code, Windsurf, Codex, opencode, mya)" }))
           .child(button("jira-test", "Test", (cx2) => this.test(cx2), { still: this.formBusy, tip: "Ask Jira who the token is, with what the form holds; nothing is saved" }))
           .child(button("jira-save", "Save", (cx2) => this.save(cx2), { kind: "primary", still: this.formBusy, tip: "Write the settings and read Jira" }))
-          .when(this.editing, (el2) => el2.child(button("jira-cancel", "Cancel", (cx2) => this.cancelEdit(cx2), { still: this.formBusy, tip: "Keep the settings as they were (Esc)" }))))
+          .when(this.editing, (el2) => el2.child(button("jira-cancel", "Cancel", (cx2) => this.cancelEdit(cx2), { still: this.formBusy, tip: "Keep the settings as they were" }))))
         .when(Boolean(this.formNote), (el) => el.child(caption(this.formNote.text, t, this.formNote.error ? t.blocked : t.done ?? t.ansi2)))
         .when(problems.length > 0, (el) => el.child(v_flex().gap(2).children(problems.map((p) => caption(p, t, t.blocked))))
           .child(caption("Jira is read over https://. To allow an http:// address, put \"allowInsecure\": true in the file below.", t)))
@@ -1055,7 +1039,6 @@ export default class Panel {
   }
 
   render(cx) {
-    fieldKeys.watch(MOD, cx);
     const t = theme();
     // On screen or not: a panel nobody can see is not read, and is read at once when it comes back
     // or Herdr is active again.
@@ -1069,9 +1052,10 @@ export default class Panel {
     this.asked(cx);
     if ((came || back) && this.due()) this.refresh(cx);
     if (this.editing) {
+      // No footer here: the form's buttons are its way, and the notes say what Test and Save said.
       return v_flex().id(MOD).size_full().min_h(0).overflow_hidden().track_focus(this.handle).text_color(t.foreground).text_size(12.5)
         .on_key_down((e, cx2) => { if (e.key === "escape" && !this.formBusy) { this.cancelEdit(cx2); cx2.stop_propagation(); } })
-        .child(this.setup(t, cx)).child(this.foot(t));
+        .child(this.setup(t, cx));
     }
     if (!this.config) {
       return v_flex().id(MOD).size_full().min_h(0).overflow_hidden().text_color(t.foreground).text_size(12.5)

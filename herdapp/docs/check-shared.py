@@ -15,7 +15,7 @@ USAGE_PANEL = (
 COPIES = {
     **{file: {"agent-usage", "herdgate-settings"} for file in USAGE_PANEL},
     "alias.js": {"herdgate-settings", "hide-names", "tabs-names", "pane-names", "toast-names", "spaces-sidebar", "mark-agents-unread", "agent-usage", "back-and-forward", "side-names", "machine-stats", "go-to", "jira"},
-    "fieldkeys.js": {"file-editor", "project-search", "go-to-file", "go-to", "database-explorer", "herdgate-status", "jira"},
+    "fieldkeys.js": {"file-editor", "project-search", "go-to-file", "go-to", "database-explorer", "herdgate-status"},
     "attention.js": {"mark-agents-unread", "go-to"},
     "remote.js": {"file-editor", "project-search"},
     "external-apps.js": {"file-explorer", "project-search", "spaces-sidebar"},

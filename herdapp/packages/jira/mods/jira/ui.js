@@ -164,7 +164,7 @@ export function problem(title, lines, t, retry = null, retryLabel = "Retry") {
   return v_flex().mx(12).my(6).p(10).gap(6).rounded(8).border_1().border_color(t.border).flex_none()
     .child(div().text_size(12.5).font_medium().text_color(t.blocked).child(title))
     .children([].concat(lines ?? []).filter(Boolean).map((l) => div().text_size(12).text_color(t.muted).child(l)))
-    .when(Boolean(retry), (el) => el.child(v_flex().mt(2).mx(-8).child(button("jira-retry", retryLabel, retry, { tip: "Try again (r)" }))));
+    .when(Boolean(retry), (el) => el.child(v_flex().mt(2).mx(-8).child(button("jira-retry", retryLabel, retry, { tip: "Try again" }))));
 }
 
 // A status dot, 7 px.

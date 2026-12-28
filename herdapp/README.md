@@ -111,7 +111,7 @@ bindings without overriding the ones you set (the first merge keeps `keys.json.b
 | Git Panel | `ctrl-cmd-g` from `global` to toggle Git with the Herdgate tab bar |
 | Database Explorer | `ctrl-cmd-d` from `global` to toggle Databases with the Herdgate tab bar, and the section `mod:database-explorer > Input` |
 | Project Search | the sections `mod:project-search` and `mod:project-search > Input`, and `cmd-shift-f`, `f4`, `shift-f4` from `global` |
-| Jira | `cmd-shift-j` from `global` (`ctrl-shift-j` on Windows) to toggle the panel with the keyboard in it, and the section `mod:jira > Input` |
+| Jira | `cmd-shift-j` from `global` (`ctrl-shift-j` on Windows) to toggle the panel; inside it every action is a button, and no other key is bound |
 | Go To | the section `mod:go-to > Input` and `cmd-p` from `global`, replacing `mod.open:picker` |
 | Go to File | the section `mod:go-to-file > Input`, and `cmd-o` from `global` |
 | Back and Forward | `cmd-shift-left` and `cmd-shift-right` from `global` |

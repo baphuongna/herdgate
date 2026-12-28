@@ -131,7 +131,7 @@ function mount(t, { configText = null, server = jiraServer(), token = "tok-1", s
     send: (command) => { if (release) { const r = release; release = null; r(command); } else commands.push(command); },
     notify: (n) => toasts.push(plain(n)), openOverlay: (o) => overlays.push(plain(o)), readTextFile: async (path) => { const text = state.configText ?? files[path]; if (text === undefined || text === null) throw new Error("ENOENT"); return text; },
     writeTextFile: async (path, text, expected) => { if (state.writeFails) throw new Error("EACCES"); writes.push({ path, text, expected }); files[path] = text; },
-    theme: () => T, app: () => ({ active: state.active, platform }), place: shown === null ? where.place : () => ({ shown: state.shown }), fieldKeys: { bind() {}, watch() {} }, shared: (k) => store[k], setShared: (k, v) => { store[k] = v; },
+    theme: () => T, app: () => ({ active: state.active, platform }), place: shown === null ? where.place : () => ({ shown: state.shown }), shared: (k) => store[k], setShared: (k, v) => { store[k] = v; },
   };
   const isFocused = () => focused.at(-1) === "panel";
   let notified = 0;
@@ -314,7 +314,7 @@ test("over saved settings, a save that cannot write says so and the settings for
   const h = mount(t, { configText: settings() });
   await h.settle();
   assert.equal(h.p.lists.mine.items.length, 3);
-  h.key("s");
+  h.click("jira-settings");
   assert.equal(h.p.editing, true);
   h.p.form.project.set_value("OTHER");
   h.state.writeFails = true;
@@ -334,7 +334,7 @@ test("over saved settings, a save that cannot write says so and the settings for
   // Esc keeps the settings as they were, so the form opens with them again. Enter in a field
   // saves the same way (the field's submit).
   h.state.writeFails = false;
-  h.key("s");
+  h.click("jira-settings");
   assert.equal(h.p.form.project.value(), "WEB");
   h.p.form.project.set_value("OTHER");
   h.p.form.project.emit("submit");
@@ -394,7 +394,7 @@ test("with settings the list is read once the panel is on screen and Herdr is ac
   assert.ok(bad.texts(bad.find("jira-setup")).some((s) => s.startsWith("The settings file isn't JSON")));
 });
 
-test("the list: the arrows walk the rows, Enter opens, the tabs switch, and the keys that do nothing are left alone", async (t) => {
+test("the list: the arrows walk the rows and Enter opens, as any list's do; the tabs are buttons, and no letter or digit is a command", async (t) => {
   const h = mount(t, { configText: settings() });
   await h.settle();
   h.render();
@@ -405,16 +405,21 @@ test("the list: the arrows walk the rows, Enter opens, the tabs switch, and the 
   assert.deepEqual(h.scrolls, [1, 2, 2]);
   h.key("up");
   assert.equal(h.p.lists.mine.sel, 1);
-  h.key("x");
+  // Nothing else is a command: every action has its button, and the keys that were commands
+  // (1-4 the tabs, / the search, r refresh, s settings) do nothing now.
+  for (const k of ["x", "1", "3", "4", "/", "r", "s"]) h.key(k);
   assert.equal(h.stopped, 4);
-  h.key("1");
+  assert.equal(h.p.tab, "mine");
+  assert.equal(h.p.editing, false);
+  assert.equal(h.calls.filter((c) => c.path === "/search/jql").length, 1, "r read nothing again");
+  h.click("jira-tabs-sprint");
   assert.equal(h.p.tab, "sprint");
   await h.settle();
   assert.deepEqual(h.p.lists.sprint.items.map((i) => i.key), ["WEB-7", "WEB-8"]); // as Jira sent it
   h.render();
   assert.deepEqual(h.find("jira-list").children.map((c) => c.node().id).filter((id) => /^jira-issue-/.test(id)), ["jira-issue-WEB-8", "jira-issue-WEB-7"]); // To Do before Done
   assert.deepEqual(h.texts(h.find("jira-list")).filter((s) => s === "TO DO" || s === "DONE"), ["TO DO", "DONE"]);
-  h.key("3");
+  h.click("jira-tabs-watching");
   await h.settle();
   assert.deepEqual(h.p.lists.watching.items.map((i) => i.key), ["WEB-5"]);
   h.click("jira-tabs-mine");
@@ -426,6 +431,7 @@ test("the list: the arrows walk the rows, Enter opens, the tabs switch, and the 
   assert.equal(h.p.lists.mine.sel, 2);
   await h.settle();
   assert.equal(h.p.detail.issue.summary, "Summary of WEB-3");
+  // In the detail, Esc goes back; Enter opens the selected issue again.
   h.key("escape");
   assert.equal(h.p.detail, null);
   h.key("enter");
@@ -576,7 +582,7 @@ test("the order popup: a field row writes it, both directions are rows, and the 
   assert.deepEqual(plain(h.store[core.SORT_KEY]), { field: "key", dir: "desc" });
 });
 
-test("the detail: what it shows, and what its keys do", async (t) => {
+test("the detail: what it shows, and its buttons — Back, Open in Jira, Copy Key, Copy Branch, Watch, An Agent…; no key but Esc", async (t) => {
   const h = mount(t, { configText: settings() });
   await h.settle();
   h.key("down");
@@ -589,38 +595,58 @@ test("the detail: what it shows, and what its keys do", async (t) => {
   assert.equal(d.commentsMore, false);
   const root = h.render();
   assert.equal(root.id, MOD);
-  for (const id of ["jira-key", "jira-open", "jira-copy", "jira-branch", "jira-watch", "jira-agent", "jira-desc-WEB-2", "jira-comment-WEB-2-2", "jira-comment-WEB-2-1"]) assert.ok(h.find(id), id);
+  for (const id of ["jira-back", "jira-key", "jira-open", "jira-copy", "jira-branch", "jira-watch", "jira-agent", "jira-desc-WEB-2", "jira-comment-WEB-2-2", "jira-comment-WEB-2-1"]) assert.ok(h.find(id), id);
   const text = h.texts(h.find("jira-detail"));
   for (const s of ["· Bug", "↑ High", "[Auth] Fix login: can't log in", "Status", "In Progress", "Assignee", "Ada Lovelace", "Reporter", "Grace Hopper", "Sprint", "Sprint 14", "Labels", "auth", "DESCRIPTION", "Body of WEB-2", "COMMENTS", "2", "Edited later"]) assert.ok(text.includes(s), s);
   assert.ok(text.some((s) => s.endsWith(" · edited")), "a comment marked edited");
   assert.equal(h.texts(h.find("jira-watch")).join("|"), "Watch");
   assert.equal(h.find("jira-detail").id, "jira-detail");
-  assert.ok(h.texts(h.find("jira-foot")).some((s) => s.startsWith("o Open")));
-  // Keys: copy the key, copy the branch, open in Jira, back.
-  h.key("c");
+  // The footer is a status line: what is open, whole where the row truncated it. It names no key.
+  assert.equal(h.texts(h.find("jira-foot")).join(""), "WEB-2  [Auth] Fix login: can't log in");
+  // The buttons: copy the key, copy the branch, open in Jira.
+  h.click("jira-copy");
   assert.deepEqual(h.clipboard, ["WEB-2"]);
-  h.key("b");
+  h.click("jira-branch");
   assert.equal(h.clipboard[1], "feature/WEB-2-auth-fix-login-cant-log-in");
-  h.key("o");
+  h.click("jira-open");
   assert.deepEqual(h.urls, [`${SITE}/browse/WEB-2`]);
   assert.equal(h.p.flash, "Copied");
   h.render();
+  assert.equal(h.texts(h.find("jira-branch")).join(""), "Copied", "the button that copied says so");
   assert.ok(h.texts(h.find("jira-foot")).includes("Copied"));
   h.click("jira-open");
   assert.equal(h.urls.length, 2);
   // An Agent: the picker popup, with what an agent needs.
-  h.key("a");
+  h.click("jira-agent");
   assert.equal(h.overlays.length, 1);
   assert.deepEqual([h.overlays[0].mod, h.overlays[0].kind, h.overlays[0].width], [MOD, "popup", 300]);
   assert.deepEqual(plain({ ...h.overlays[0].props.agents.issue, task: null }), { key: "WEB-2", summary: "[Auth] Fix login: can't log in", url: `${SITE}/browse/WEB-2`, branch: "feature/WEB-2-auth-fix-login-cant-log-in", task: null });
   assert.match(h.overlays[0].props.agents.issue.task, /^Work on WEB-2: \[Auth\] Fix login: can't log in \(https:\/\/example\.atlassian\.net\/browse\/WEB-2\)\.\n/);
   assert.ok(h.overlays[0].props.agents.issue.task.includes("Body of WEB-2"));
   assert.ok(h.overlays[0].props.agents.issue.task.endsWith("on the branch `feature/WEB-2-auth-fix-login-cant-log-in`."));
-  // The field has the keyboard: Escape leaves it; a modified key is not ours.
+  // The letters that were commands (o, c, b, w, a, r) and Backspace do nothing now; Esc goes back.
+  const calls = h.calls.length;
+  for (const k of ["o", "c", "b", "w", "a", "r", "backspace"]) h.key(k);
+  assert.equal(h.clipboard.length, 2);
+  assert.equal(h.urls.length, 2);
+  assert.equal(h.overlays.length, 1);
+  assert.equal(h.calls.length, calls, "r read nothing again");
+  assert.equal(h.p.detail?.key, "WEB-2");
+  // A modified key is not ours.
   h.key({ key: "c", modifiers: { control: true } });
   assert.equal(h.clipboard.length, 2);
-  h.key("backspace");
+  h.key("escape");
   assert.equal(h.p.detail, null);
+  // Back is a button too: it goes back to the list, with the list's selection kept.
+  h.key("enter");
+  assert.equal(h.p.detail.key, "WEB-2");
+  await h.settle();
+  h.render();
+  assert.equal(h.find("jira-head").children[0].node().id, "jira-back");
+  h.click("jira-back");
+  assert.equal(h.p.detail, null);
+  h.render();
+  assert.equal(h.find("jira-back"), undefined, "the list's header has no Back");
 });
 
 test("watching: optimistic, written to Jira with the user's id, rolled back with a toast when Jira says no", async (t) => {
@@ -628,7 +654,7 @@ test("watching: optimistic, written to Jira with the user's id, rolled back with
   let watchCalls = 0;
   const h = mount(t, { configText: settings(), server });
   await h.settle();
-  h.key("3");
+  h.click("jira-tabs-watching");
   await h.settle();
   h.key("enter");
   await h.settle();
@@ -650,12 +676,14 @@ test("watching: optimistic, written to Jira with the user's id, rolled back with
   assert.equal(h.toasts.length, 1);
 });
 
-test("the search box: a key, a link, jql:, or words; Enter opens or searches", async (t) => {
+test("the search box: a key, a link, jql:, or words; the Search button and the field's own submit search, and a result is opened by clicking its row", async (t) => {
   const h = mount(t, { configText: settings() });
   await h.settle();
-  h.key("/");
+  // The Search tab is its button, and its button puts the caret in the field.
+  h.click("jira-tabs-search");
   assert.equal(h.p.tab, "search");
   assert.equal(h.p.typing, true);
+  assert.equal(h.p.search.placeholder, "Key, link, jql: … or words", "the field names no key either");
   h.p.search.set_value("  web-9 ");
   h.p.search.emit("submit");
   assert.equal(h.p.detail.key, "WEB-9");
@@ -666,81 +694,72 @@ test("the search box: a key, a link, jql:, or words; Enter opens or searches", a
   h.p.search.emit("submit");
   assert.equal(h.p.detail.key, "WEB-1");
   h.key("escape");
+  // The button does what the field's submit does.
   h.p.search.set_value("jql: labels = auth ORDER BY key");
-  h.p.search.emit("submit");
+  h.render();
+  h.click("jira-search-button");
   await h.settle();
   assert.equal(h.p.detail, null);
   assert.equal(h.p.lists.search.query, "jql: labels = auth ORDER BY key");
   assert.equal(h.calls.at(-1).body.jql, "labels = auth ORDER BY key");
   assert.deepEqual(h.p.lists.search.items.map((i) => i.key), ["WEB-9"]);
-  h.p.search.focus();
   h.p.search.set_value("login fails");
-  h.render();
-  assert.ok(h.texts(h.find("jira-foot")).some((s) => s.includes("Enter  Search")), "nothing answered yet");
-  h.p.search.emit("submit");
+  h.click("jira-search-button");
   await h.settle();
   assert.equal(h.calls.at(-1).body.jql, 'project = "WEB" AND text ~ "login fails" ORDER BY updated DESC');
-  // The answer to the text as it stands: Enter in the field opens the selected issue, and says so.
+  // A result is opened by its row, which leaves the field; the issue is read, not the search again.
   h.render();
-  assert.ok(h.texts(h.find("jira-foot")).some((s) => s.includes("Enter  Open")));
-  h.p.search.focus();
-  h.find("jira-search").keydown({ key: "down" }, h.cx);
   const before = h.calls.length;
-  h.p.search.emit("submit");
+  h.find("jira-issue-WEB-9").clicks.left({}, h.cx);
   await h.settle();
   assert.equal(h.p.detail?.key, "WEB-9");
   assert.equal(h.p.typing, false);
-  assert.equal(h.calls.length, before + 2, "the issue and its comments, and not the search again");
+  assert.equal(h.calls.slice(before).some((c) => c.path === "/search/jql"), false);
   h.key("escape");
   assert.equal(h.p.detail, null);
-  // The text changed since the answer: Enter asks again.
+  // The text changed: the button asks again. The same text: it asks again too, as a Search button does.
   h.p.search.set_value("login fails again");
-  h.p.search.emit("submit");
+  h.click("jira-search-button");
   await h.settle();
   assert.equal(h.p.detail, null);
   assert.equal(h.calls.at(-1).body.jql, 'project = "WEB" AND text ~ "login fails again" ORDER BY updated DESC');
   h.p.search.set_value("   ");
   const asked = h.calls.length;
-  h.p.search.emit("submit");
+  h.click("jira-search-button");
   assert.deepEqual(plain(h.p.lists.search.items), []);
   assert.equal(h.p.lists.search.loaded, false);
   assert.equal(h.calls.length, asked);
-  // In the field, the arrows move and Escape leaves it; the field's own key handler is bound.
+  // In the field no key is the panel's but Esc, which leaves it; the arrows are the field's own.
   h.render();
   assert.equal(typeof h.find("jira-search").keydown, "function");
   h.p.search.focus();
   assert.equal(h.p.typing, true);
   h.find("jira-search").keydown({ key: "down" }, h.cx);
+  assert.equal(h.p.typing, true);
   assert.equal(h.p.lists.search.sel, 0);
   h.find("jira-search").keydown({ key: "escape" }, h.cx);
   assert.equal(h.p.typing, false);
 });
 
-test("the Search tab is its field (4, / and the tab's button put the keyboard in it), and its empty state turns only while reading", async (t) => {
+test("the Search tab is its field (its button puts the caret in it), and its empty state turns only while reading", async (t) => {
   let release = null; // the search's own read (words), held until let go; the lists answer at once
   const held = jiraServer({ "/search/jql": (body) => /text ~/.test(body.jql) ? new Promise((r) => { release = () => r({ json: { issues: [issue("WEB-5")], isLast: true } }); }) : { json: { issues: LIST.mine, isLast: true } } });
   const h = mount(t, { configText: settings(), server: held });
   await h.settle();
   assert.equal(h.p.tab, "mine");
-  // 4: the tab, and the keyboard in its field.
-  h.key("4");
+  // The tab's button: the tab, and the caret in its field.
+  h.click("jira-tabs-search");
   assert.equal(h.p.tab, "search");
   assert.equal(h.p.typing, true);
-  // Again while on it: the keyboard still goes to the field.
+  // Again while on it: the caret still goes to the field.
   h.key("escape");
   assert.equal(h.p.typing, false);
-  h.key("4");
+  h.click("jira-tabs-search");
   assert.equal(h.p.typing, true);
   h.key("escape");
-  // From another tab, / does the same.
-  h.key("2");
+  // From another tab too.
+  h.click("jira-tabs-mine");
   assert.equal(h.p.tab, "mine");
-  h.key("/");
-  assert.equal(h.p.tab, "search");
-  assert.equal(h.p.typing, true);
-  h.key("escape");
-  // The tab's own button too.
-  h.key("2");
   h.click("jira-tabs-search");
   assert.equal(h.p.tab, "search");
   assert.equal(h.p.typing, true);
@@ -788,7 +807,7 @@ test("a refused token puts the panel in its auth state; Retry looks for the toke
   assert.equal(h.calls.length, 1);
   // Retry: the token is looked for again (it may have changed), and the list loads.
   refused = false;
-  h.key("r");
+  h.click("jira-refresh");
   await h.settle();
   assert.equal(h.p.auth, null);
   assert.equal(h.execs.filter((e) => e.cmd === "printenv").length, 2);
@@ -818,7 +837,7 @@ test("a list that fails says so in place, and Retry loads it again", async (t) =
   assert.ok(list.includes("Couldn't load the list"));
   assert.ok(list.includes("Jira had a problem (HTTP 503)"));
   down = false;
-  h.key("r");
+  h.click("jira-refresh");
   await h.settle();
   assert.equal(h.p.lists.mine.error, null);
   assert.equal(h.p.lists.mine.items.length, 3);
@@ -840,20 +859,20 @@ test("a row's menu and the settings form", async (t) => {
   row.downs.right({}, h.cx);
   assert.equal(h.overlays[0].props.menu.issue.key, "WEB-1");
   assert.equal(h.stopped, 1);
-  h.key("s");
+  h.click("jira-settings");
   assert.equal(h.p.editing, true);
   h.render();
   assert.ok(h.texts(h.find("jira-setup")).includes("Jira settings"));
   assert.equal(h.p.form.site.value(), "https://example.atlassian.net");
   assert.ok(h.find("jira-cancel"));
-  assert.ok(h.texts(h.find("jira-foot")).includes("Enter  Save    Esc  Cancel"));
+  assert.equal(h.find("jira-foot"), undefined, "no footer of keys: the form's buttons are its way");
   // Escape in the form is read by the form's own root, not by the panel's keys.
   h.key("escape");
   assert.equal(h.p.editing, true);
   h.find(MOD).keydown({ key: "escape" }, h.cx);
   assert.equal(h.p.editing, false);
   // Editing keeps the saved settings the form does not show.
-  h.key("s");
+  h.click("jira-settings");
   h.p.form.project.set_value("");
   h.click("jira-save");
   await h.done();
@@ -888,11 +907,11 @@ test("the settings file changing underneath resets what was held", async (t) => 
   assert.equal(h.p.me, null);
   h.key("down"); h.key("enter");
   await h.settle();
-  h.key("w"); // who the token is, for the watcher call
+  h.click("jira-watch"); // who the token is, for the watcher call
   await h.settle();
   assert.deepEqual(plain(h.p.me), { id: "5b10a2", name: "Ada Lovelace", email: "ada@example.co", active: true });
   h.state.configText = settings({ email: "grace@example.co" });
-  h.key("r");
+  h.click("jira-refresh");
   await h.settle();
   assert.equal(h.p.sig, `${SITE}|cloud|grace@example.co|WEB`);
   assert.equal(h.p.me, null);
@@ -972,7 +991,7 @@ test("the key asks for the keyboard: the panel takes it once, takes it again if 
   await h.later();
   assert.equal(h.focused.length, 4);
   // While the settings form is up, its fields keep the keyboard.
-  h.key("s");
+  h.click("jira-settings");
   assert.equal(h.p.editing, true);
   h.store[ASK] = { at: Date.now() + 2 };
   await draw();
@@ -1026,26 +1045,26 @@ test("`open` given to the panel's own copy opens the panel too, and the keyboard
   await h.settle();
   assert.deepEqual(h.focused, ["panel"]);
   assert.deepEqual(h.p.lists.mine.items.map((i) => i.key), ["WEB-1", "WEB-2", "WEB-3"]);
-  // The field's arrows are still this copy's to move.
+  // The panel binds no key of its own now (the search field's arrows once were commands): a
+  // command it does not know is left alone.
   h.send("down");
   await turn();
-  assert.equal(h.p.lists.mine.sel, 1);
+  assert.equal(h.p.lists.mine.sel, 0);
 });
 
-test("the arrows that arrive as commands (the search field's, by fieldkeys.js) move the selection and are drawn: the loop notifies, and so touches its cx", async (t) => {
+test("a command the panel does not know (a home may still hold the search field's old arrows) moves nothing, and the loop still ends its turn with a notify, touching its cx", async (t) => {
   const h = mount(t, { configText: settings() });
   await h.settle();
   assert.equal(h.p.lists.mine.sel, 0);
   const before = h.notified;
   h.send("down");
   await new Promise((r) => setTimeout(r, 5));
-  assert.equal(h.p.lists.mine.sel, 1);
-  assert.ok(h.notified > before, "the move is drawn");
-  // A command the panel does not know is left alone, and still ends the turn with a notify.
+  assert.equal(h.p.lists.mine.sel, 0, "the arrows are the list's, read when it has the keyboard: not a command");
+  assert.ok(h.notified > before, "the turn ends with a notify");
   const again = h.notified;
-  h.send("open");
+  h.send("up");
   await new Promise((r) => setTimeout(r, 5));
-  assert.equal(h.p.lists.mine.sel, 1);
+  assert.equal(h.p.lists.mine.sel, 0);
   assert.ok(h.notified > again);
 });
 
@@ -1059,7 +1078,7 @@ test("a list that fails says it once, in the list, with Retry; the header keeps 
   assert.equal(texts.filter((s) => s === "Jira had a problem (HTTP 503)").length, 1, "said once");
   assert.ok(h.texts(h.find("jira-list")).includes("Couldn't load the list"));
   assert.ok(h.texts(h.find("jira-head")).some((s) => /example\.atlassian\.net/.test(s)), "the header still names the site");
-  // The detail's footer says its keys in a line that fits the panel.
+  // The detail's footer says what is open, in a line that fits the panel: no keys.
   h.p.lists.mine.error = null;
   h.p.lists.mine.items = [issue("WEB-1")];
   h.key("down");
@@ -1067,7 +1086,7 @@ test("a list that fails says it once, in the list, with Retry; the header keeps 
   h.key("enter");
   await h.settle();
   h.render();
-  assert.equal(h.texts(h.find("jira-foot")).join(""), "o Open   c Key   b Branch   w Watch   a Agent   r Refresh   Esc Back");
+  assert.equal(h.texts(h.find("jira-foot")).join(""), "WEB-1  Summary of WEB-1");
 });
 
 test("Hide Names: the site in the header and the account in the auth box are made up while names are hidden; the issues are content and stay", async (t) => {
@@ -1206,4 +1225,63 @@ test("the agent picker lists the installed agents too; a choice starts one in a 
   none.key({ key: "enter" });
   assert.deepEqual(none.closed, ["o1"]);
   assert.equal(Number.isInteger(h.store[ASK]?.at), true);
+});
+
+test("every action is a button, and nothing the panel draws names a key: no tooltip, footer, placeholder, empty state or popup; keys.json binds only the key that opens the panel", async (t) => {
+  const h = mount(t, { configText: settings() });
+  await h.settle();
+  // A key named: a capitalized key's word, the return sign, or a letter in brackets as a shortcut.
+  // (The priority's marks use ↑ and ↓, and an issue has a "key" of its own: neither is one.)
+  const named = (s) => /\b(?:Esc|Enter|Shift|Cmd|Ctrl|Super)\b|↵|\([a-z0-9]\)/.test(s);
+  const walk = function* (n) {
+    n = typeof n?.node === "function" ? n.node() : n;
+    if (!n || typeof n !== "object") return;
+    yield n;
+    for (const c of n.children ?? []) yield* walk(c);
+  };
+  const sweep = (label) => {
+    const root = h.render();
+    const nodes = [...walk(root)];
+    const tips = nodes.map((n) => n.tip).filter(Boolean);
+    const texts = h.texts(root).filter((s) => typeof s === "string");
+    const words = [...tips, ...texts, h.p.search.placeholder];
+    for (const s of words) assert.ok(!named(s), `${label}: names a key: ${JSON.stringify(s)}`);
+    return new Set(nodes.filter((n) => n.clicks.left).map((n) => n.id));
+  };
+  // The list: every action has its button.
+  let buttons = sweep("the list");
+  for (const id of ["jira-tabs-sprint", "jira-tabs-mine", "jira-tabs-watching", "jira-tabs-search", "jira-filter", "jira-sort", "jira-settings", "jira-refresh", "jira-issue-WEB-1"]) assert.ok(buttons.has(id), id);
+  // The Search tab: a Search button beside the field.
+  h.click("jira-tabs-search");
+  buttons = sweep("the search tab");
+  assert.ok(buttons.has("jira-search-button"));
+  h.click("jira-tabs-mine");
+  // The detail: Back, and what it does with the issue.
+  h.render();
+  h.find("jira-issue-WEB-1").clicks.left({}, h.cx);
+  await h.settle();
+  buttons = sweep("the detail");
+  for (const id of ["jira-back", "jira-open", "jira-copy", "jira-branch", "jira-watch", "jira-agent", "jira-settings", "jira-refresh"]) assert.ok(buttons.has(id), id);
+  // The settings form: its four buttons, and no footer at all.
+  h.click("jira-settings");
+  buttons = sweep("the settings form");
+  for (const id of ["jira-scan", "jira-test", "jira-save", "jira-cancel"]) assert.ok(buttons.has(id), id);
+  assert.equal(h.find("jira-foot"), undefined);
+  h.p.cancelEdit(h.cx);
+  // The popups, as Herdr draws them.
+  const issue = { key: "WEB-1", summary: "Summary of WEB-1", url: `${SITE}/browse/WEB-1`, branch: "feature/WEB-1-summary", task: "Work on WEB-1" };
+  for (const [label, m] of [
+    ["the row's menu", h.menu({ menu: { issue } })],
+    ["the agent picker", h.menu({ agents: { issue } })],
+    ["the order", h.menu({ sort: true })],
+    ["the status filter", h.menu({ filter: { statuses: [], asked: false } })],
+  ]) {
+    for (const s of h.texts(m.draw())) assert.ok(!named(s), `${label}: names a key: ${JSON.stringify(s)}`);
+    m.closed.length = 0; // not opened through the panel: nothing to ask
+  }
+  // keys.json: the key that opens the panel, and nothing inside it.
+  const keys = JSON.parse(readFileSync(new URL("../../keys.json", import.meta.url), "utf8"));
+  assert.deepEqual(Object.keys(keys), ["global"]);
+  assert.deepEqual(Object.keys(keys.global), ["cmd-shift-j"]);
+  assert.equal(keys.global["cmd-shift-j"], "jira.toggle");
 });

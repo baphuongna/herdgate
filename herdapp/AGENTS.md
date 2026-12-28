@@ -52,8 +52,8 @@ was and was not tried by hand.
   (in `hide-names`, `tabs-names`, `pane-names`, `side-names`, `toast-names`, `spaces-sidebar`,
   `mark-agents-unread`, `agent-usage`, `herdgate-settings`, `back-and-forward`, `go-to`,
   `machine-stats` and `jira`), `attention.js` (in `go-to` and `mark-agents-unread`), `fieldkeys.js`
-  (in `file-editor`, `project-search`, `go-to`, `go-to-file`, `database-explorer`,
-  `herdgate-status` and `jira`), `remote.js` (in `file-editor` and `project-search`), `external-apps.js` (in
+  (in `file-editor`, `project-search`, `go-to`, `go-to-file`, `database-explorer` and
+  `herdgate-status`; not in `jira`, where every action is a button and the field binds nothing), `remote.js` (in `file-editor` and `project-search`), `external-apps.js` (in
   `file-explorer`, `project-search` and `spaces-sidebar`), `app-config.js` (in those three mods and
   `herdgate-settings`), `agent-row.js`, `agent-name.js`, `glint.js`, `agent-menu.js`, `agent-pins.js`, `multi-select.js`,
   `unread.js`, `read.svg`, `unread.svg`, `agent-colors.js`, `agent-color-menu.js`, `color.svg`,

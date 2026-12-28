@@ -13,9 +13,10 @@
 // the panel's block is hidden until the person shows it (the layout ships it so, as it ships
 // Database Explorer's). project-search has the same copy for the same reason. It opens the panel
 // through place.js, the way the tab bar's own buttons do, and asks it for the keyboard, so the
-// keys work at once; the key that opens it puts it away too (`toggle`, as Project Search's does,
-// and only this copy handles that command: Herdr gives a key to every shown copy); and it does
-// nothing while the feature is off in Herdgate Settings, as the tab bar's own shortcut does then.
+// list takes the arrows at once; the key that opens it puts it away too (`toggle`, as Project
+// Search's does, and only this copy handles that command: Herdr gives a key to every shown copy);
+// and it does nothing while the feature is off in Herdgate Settings, as the tab bar's own shortcut
+// does then. Inside the panel every action is a button: the one key is the one that opens it.
 import { View, div } from "gpui-kit";
 import { checking, nextCommand, props } from "herdr";
 import Panel from "./panel.js";

@@ -269,7 +269,7 @@ export default class Menu {
     // opened as it is asked for), or the Jira may list no status the token can see.
     if (this.kind === "filter" && !this.listed().length) {
       list.child(div().px(8).py(6).text_size(11.5).text_color(t.dim)
-        .child(this.asked ? "Reading the statuses from Jira…" : "This Jira lists no statuses yet. Open the panel's list first, or press r to read again."));
+        .child(this.asked ? "Reading the statuses from Jira…" : "This Jira lists no statuses yet. Open the panel's list first, or refresh it and open this again."));
     }
     return list.children(rows.map((r) => this.row(t, r, active)));
   }
