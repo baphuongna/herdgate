@@ -142,6 +142,24 @@ bên trong dashboard lúc đó vẫn là bản cũ, và nó là chỗ lộn xộ
   update riêng agent-usage / rồi update all / update all từ đầu / chạy lại — tất cả ra
   `[top, lists, foot, machine-stats]`, foot = `[sidebar-footer, usage-foot]`.
 
+## Lỗi mồ côi: remove rồi install lại vẫn vẽ rows trên top (chủ máy báo, 2026-12-28, Windows)
+
+> Cùng ảnh báo lỗi lần thứ hai. TUI Windows cho thấy chuỗi thật: `r` (remove agent-usage) rồi `i`
+> (install lại) trên `herdgate mods` 0.24.11.
+
+- Nguyên nhân: vòng đầu của `deriveLayout()` chỉ duyệt **node có trong bundle** (`ctx.references`).
+  `usage-side` không còn trong bundle (đã retire) nên khi **remove** mod, block này không bị ẩn hay
+  bỏ — mồ côi với `content.mod: agent-usage`, vẫn 62 px trên Spaces. Install lại → code 0.24.11
+  chèn `sidebar-foot` ở index bundle (2) trong khi `usage-side` còn ở index 1 → foot rơi giữa, rồi
+  retire `usage-side` → **foot trên lists**. Đó là ảnh: icon trên top, không có footer đáy.
+- Sửa: block trong `layoutRetired` mà mod không còn installed bị retire **ngay trong vòng đầu**, bất
+  kể lệnh đang thao tác package nào (`change: "retired"`, báo `take out of the layout`).
+- Test `test/mods.test.ts` (mới): remove → dry-run và thật đều báo take out `usage-side`, không còn
+  `sidebar-foot`; install lại → thứ tự sidebar = bundle, id duy nhất. Code cũ 34/35, code mới 35/35.
+- Tái hiện **chuỗi Windows đúng** trên app thật: home có mọi mod bản cũ + layout cũ, `herdgate mods`
+  TUI thật qua pty: `r`→`↵` (báo `take out … usage-side`), `i`→`↵`; mở `herdr-app`: không còn gì trên
+  top, footer đáy = This computer + ⚙ + icon usage; click icon → popup Agent limits.
+
 ## Comments
 
 - 2026-12-25: xong cả hai phần (icon+popup, zone một), chưa commit (chờ chủ máy).

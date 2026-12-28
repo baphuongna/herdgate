@@ -135,7 +135,9 @@ id are a layout Herdr cannot key its sizes to, and it draws both (the duplicated
 blocks the home has too, once the retired ones are out: at the bundle's index it landed over the
 lists while the home still had the retired rows block (#19, the icon on top and no footer). A
 subtree that went in counts as in the home, so the package's next mod does not add a block the
-subtree brought. Herdr checks optional
+subtree brought. A retired block whose mod is gone goes as well, whatever the command is about:
+left in place it outlived a remove, and drew the old rows on top again at the next install (#19).
+Herdr checks optional
 dependencies only for a layout using option sets. The status row shows installed, enabled blocks
 (`docs/agents/hide-names.md`). Each mod checks its own switch too, since a hidden copy stays alive.
 

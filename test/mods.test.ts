@@ -432,6 +432,41 @@ test("a home from the earlier release loses the usage rows above Spaces and gain
   assert.doesNotMatch((await cli(h, "update", "agent-usage", "--no-check")).out, /sidebar-foot|usage-side/, "in line already: nothing to say");
 });
 
+test("removing agent-usage takes the earlier release's rows block out too, so a later install does not draw it on top", async (t) => {
+  const h = home(t);
+  assert.equal((await cli(h, "install", "--no-check")).code, 0);
+  // The home from the earlier release again: the rows block under the top, the footer flat.
+  const L = layoutOf(h);
+  const sidebar = node(L, "sidebar");
+  (sidebar.children as Tree[]).splice(1, 0, { id: "usage-side", type: "block", size: { px: 62 }, content: { mod: "agent-usage", props: { role: "side" } } });
+  const foot = (sidebar.children as Tree[]).find((c) => c.id === "sidebar-foot")!;
+  const i = (sidebar.children as Tree[]).indexOf(foot);
+  (sidebar.children as Tree[]).splice(i, 1, { id: "sidebar-footer", type: "block", size: { px: 32 }, content: foot.children![0]!.content });
+  writeFileSync(layoutPath(h), JSON.stringify(L, null, 2) + "\n");
+  assertLoadable(h);
+  // Remove: the rows block drew the removed mod, and nothing draws it now. It is not the bundle's
+  // block, so the first pass over the bundle's references never saw it (the owner's Windows home:
+  // the rows block outlived a remove, and drew the rows on top again after the next install).
+  const dry = await cli(h, "remove", "agent-usage", "--no-check", "--dry-run");
+  assert.match(dry.out, /would take out of the layout .*: agent-usage → usage-side/);
+  assert.ok(node(layoutOf(h), "usage-side"), "a dry run writes nothing");
+  const r = await cli(h, "remove", "agent-usage", "--no-check");
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /take out of the layout .*: agent-usage → usage-side/);
+  assert.equal(layoutNodes(layoutOf(h)).has("usage-side"), false);
+  assert.equal(layoutNodes(layoutOf(h)).has("sidebar-foot"), false, "and the bundle's row went with it");
+  assertLoadable(h);
+  // Back again: the icon in the sidebar's last row, nothing above the lists.
+  const back = await cli(h, "install", "agent-usage", "--no-check");
+  assert.equal(back.code, 0, back.out);
+  const after = layoutOf(h);
+  const order = (node(after, "sidebar").children as Tree[]).map((c) => c.id);
+  assert.deepEqual(order, [...(node(BUNDLED, "sidebar").children as Tree[]).map((c) => c.id)], "the sidebar's blocks in the bundle's order");
+  const ids = [...layoutNodes(after).keys()];
+  assert.equal(ids.length, new Set(ids).size, "no node id twice in the layout");
+  assertLoadable(h);
+});
+
 test("the quota setup respects a custom statusLine, a switch turned off, and files it cannot read", async (t) => {
   const h = home(t);
   const settingsFile = path.join(h.user, ".claude", "settings.json");

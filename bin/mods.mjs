@@ -676,6 +676,18 @@ export function deriveLayout(tree, ctx, { installed, installing = [], fallbacks 
       }
     }
   }
+  // A block an earlier release gave the home that nothing draws now (`layoutRetired`) goes when
+  // its mod is gone, whatever package the command is about: left in place it kept its 62 px over
+  // Spaces with the mod removed, and drew the old rows there again when it came back (#19).
+  for (const [id, mod] of Object.entries(ctx.retired ?? {})) {
+    const found = nodes.get(id);
+    if (!found || found.node.content?.mod !== mod || installed.has(mod) || found.parent === null || !nodes.has(found.parent)) continue;
+    const holder = nodes.get(found.parent).node, i = holder.children?.indexOf(found.node) ?? -1;
+    if (i < 0) continue;
+    holder.children.splice(i, 1);
+    nodes.delete(id);
+    changes.push({ id, mod, change: "retired" });
+  }
   // A package being installed or updated brings what the bundle has and the home's copy lacks — a
   // block a later release added — under the node the bundle has it under, at its place; and takes
   // out the blocks the manifest names as retired (`layoutRetired`: the id and the mod an earlier
