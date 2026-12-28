@@ -467,6 +467,45 @@ test("removing agent-usage takes the earlier release's rows block out too, so a 
   assertLoadable(h);
 });
 
+test("installing agent-usage while hide-names is not installed keeps a footer Herdr can draw, and the icon in it", async (t) => {
+  const h = home(t);
+  assert.equal((await cli(h, "install", "--no-check")).code, 0);
+  // The earlier release's sidebar again.
+  const L = layoutOf(h);
+  const sidebar = node(L, "sidebar");
+  (sidebar.children as Tree[]).splice(1, 0, { id: "usage-side", type: "block", size: { px: 62 }, content: { mod: "agent-usage", props: { role: "side" } } });
+  const foot = (sidebar.children as Tree[]).find((c) => c.id === "sidebar-foot")!;
+  const i = (sidebar.children as Tree[]).indexOf(foot);
+  (sidebar.children as Tree[]).splice(i, 1, { id: "sidebar-footer", type: "block", size: { px: 32 }, content: foot.children![0]!.content });
+  writeFileSync(layoutPath(h), JSON.stringify(L, null, 2) + "\n");
+  // Both gone, then agent-usage back on its own (the owner's home: hide-names stays off).
+  assert.equal((await cli(h, "remove", "agent-usage", "hide-names", "--no-check")).code, 0);
+  const before = layoutOf(h);
+  assert.equal(node(before, "sidebar-footer").content?.mod, "sheet-side", "with the package gone, Herdr's own footer");
+  const r = await cli(h, "install", "agent-usage", "--no-check");
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /add to the layout: agent-usage → sidebar-foot/);
+  assert.match(r.out, /put inside the row that replaced it/);
+  const after = layoutOf(h);
+  // The row the bundle brings names the footer of a package that is not installed: left as the
+  // bundle has it, nothing drew it (no wheel, no click). What it shows is settled by what is installed.
+  const row = (node(after, "sidebar").children as Tree[]).find((c) => c.id === "sidebar-foot")!;
+  assert.deepEqual(row.children!.map((c) => (c as Tree).id), ["sidebar-footer", "usage-foot"], "the footer and the icon, in the last row");
+  assert.equal(node(after, "sidebar-footer").content?.mod, "sheet-side", "Herdr's own footer draws where side-names is not installed");
+  assert.equal(node(after, "sidebar-top").content?.mod, "sheet-side");
+  assert.equal(node(after, "usage-foot").content?.mod, "agent-usage");
+  assert.equal(layoutNodes(after).has("usage-side"), false);
+  assertLoadable(h);
+  // And hide-names back: its footer and top again, the icon kept.
+  const back = await cli(h, "install", "hide-names", "--no-check");
+  assert.equal(back.code, 0, back.out);
+  const full = layoutOf(h);
+  assert.equal(node(full, "sidebar-footer").content?.mod, "side-names");
+  assert.equal(node(full, "sidebar-top").content?.mod, "side-names");
+  assert.equal(node(full, "usage-foot").content?.mod, "agent-usage");
+  assertLoadable(h);
+});
+
 test("the quota setup respects a custom statusLine, a switch turned off, and files it cannot read", async (t) => {
   const h = home(t);
   const settingsFile = path.join(h.user, ".claude", "settings.json");

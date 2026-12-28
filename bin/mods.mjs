@@ -650,32 +650,39 @@ export function deriveLayout(tree, ctx, { installed, installing = [], fallbacks 
   const changes = [];
   const nodes = layoutNodes(tree);
   const pkgOf = new Map(ctx.mods.map((m) => [m.id, m.package]));
-  for (const [id, refs] of ctx.references) {
-    const n = nodes.get(id)?.node;
-    if (!n) continue;
-    for (const r of refs) {
-      const holder = at(n, r.path); // the object that holds `mod`
-      const has = installed.has(r.mod), back = fallbacks.get(id)?.get(r.key);
-      if (has) {
-        if (holder !== undefined && !sameJson(holder, r.obj)) { at(n, r.path.slice(0, -1))[r.path[r.path.length - 1]] = structuredClone(r.obj); changes.push({ id, mod: r.mod, change: "restored" }); }
-        if (r.own && installing.includes(pkgOf.get(r.mod))) {
-          if (!r.hidden && n.hidden === true) { delete n.hidden; changes.push({ id, mod: r.mod, change: "shown" }); }
-          // A block the bundle ships hidden (a widget the person turns on in Settings → Features) is
-          // left to them: said once, for a package that is being installed, unless it draws nothing
-          // or the person has it on already (Herdr keeps that in layouts/.state).
-          else if (r.hidden && r.obj.props?.headless !== true && n.hidden === true && state[id]?.hidden !== false) changes.push({ id, mod: r.mod, change: "kept-hidden" });
+  // What each block shows, by what is installed: the bundle's, Herdr's own in its place, or
+  // hidden. Once more below for the blocks a package brings in, which name mods of other packages.
+  const reconcile = (only) => {
+    for (const [id, refs] of ctx.references) {
+      const n = nodes.get(id)?.node;
+      if (!n || (only && !only.has(id))) continue;
+      for (const r of refs) {
+        const holder = at(n, r.path); // the object that holds `mod`
+        const has = installed.has(r.mod), back = fallbacks.get(id)?.get(r.key);
+        if (has) {
+          if (holder !== undefined && !sameJson(holder, r.obj)) { at(n, r.path.slice(0, -1))[r.path[r.path.length - 1]] = structuredClone(r.obj); changes.push({ id, mod: r.mod, change: "restored" }); }
+          if (r.own && installing.includes(pkgOf.get(r.mod))) {
+            if (!r.hidden && n.hidden === true) { delete n.hidden; changes.push({ id, mod: r.mod, change: "shown" }); }
+            // A block the bundle ships hidden (a widget the person turns on in Settings → Features) is
+            // left to them: said once, for a package that is being installed, unless it draws nothing
+            // or the person has it on already (Herdr keeps that in layouts/.state).
+            else if (r.hidden && r.obj.props?.headless !== true && n.hidden === true && state[id]?.hidden !== false) changes.push({ id, mod: r.mod, change: "kept-hidden" });
+          }
+        } else if (back) {
+          if (!sameJson(holder, back)) { at(n, r.path.slice(0, -1))[r.path[r.path.length - 1]] = structuredClone(back); changes.push({ id, mod: r.mod, change: "fallback", fallback: back.mod }); }
+        } else if (r.own) {
+          if (n.hidden !== true) { n.hidden = true; changes.push({ id, mod: r.mod, change: "hidden" }); }
+        } else if (holder !== undefined) {
+          // A reference inside the node (a pane header) with nothing of Herdr's to show in its place.
+          delete holder.mod;
+          changes.push({ id, mod: r.mod, change: "dropped", nested: true });
         }
-      } else if (back) {
-        if (!sameJson(holder, back)) { at(n, r.path.slice(0, -1))[r.path[r.path.length - 1]] = structuredClone(back); changes.push({ id, mod: r.mod, change: "fallback", fallback: back.mod }); }
-      } else if (r.own) {
-        if (n.hidden !== true) { n.hidden = true; changes.push({ id, mod: r.mod, change: "hidden" }); }
-      } else if (holder !== undefined) {
-        // A reference inside the node (a pane header) with nothing of Herdr's to show in its place.
-        delete holder.mod;
-        changes.push({ id, mod: r.mod, change: "dropped", nested: true });
       }
     }
-  }
+  };
+  reconcile();
+  // The blocks a package brought in this round, to reconcile once more below.
+  const brought = new Set();
   // A block an earlier release gave the home that nothing draws now (`layoutRetired`) goes when
   // its mod is gone, whatever package the command is about: left in place it kept its 62 px over
   // Spaces with the mod removed, and drew the old rows there again when it came back (#19).
@@ -730,7 +737,7 @@ export function deriveLayout(tree, ctx, { installed, installing = [], fallbacks 
       const added = structuredClone(bundle.get(id).node);
       holder.children.splice(at, 0, added);
       // The whole subtree is in the home now, so a later mod of this package does not add a block it brought.
-      for (const [k, { node: sub, depth: d, parent: p }] of layoutNodes(added)) nodes.set(k, { node: sub, depth: nodes.get(where.parent).depth + d, parent: k === id ? where.parent : p });
+      for (const [k, { node: sub, depth: d, parent: p }] of layoutNodes(added)) { nodes.set(k, { node: sub, depth: nodes.get(where.parent).depth + d, parent: k === id ? where.parent : p }); brought.add(k); }
       changes.push({ id, mod: m.id, change: "added" });
       // The bundle now nests blocks the home had at this same level (an earlier release's flat
       // row: `sidebar-footer` beside the row that is the bundle's last one). Two nodes with one id
@@ -739,11 +746,16 @@ export function deriveLayout(tree, ctx, { installed, installing = [], fallbacks 
       const inside = new Set([...layoutNodes(added).keys()].filter((k) => k !== id));
       for (const c of holder.children.filter((c) => c !== added && typeof c?.id === "string" && inside.has(c.id))) {
         holder.children.splice(holder.children.indexOf(c), 1);
-        nodes.delete(c.id);
+        // The node of that id is the subtree's now (registered above); it stays, to be reconciled below.
         changes.push({ id: c.id, mod: modReferences(c).find((r) => r.own)?.mod ?? m.id, change: "moved" });
       }
     }
   }
+  // The blocks a package brought in name the bundle's mods, other packages' among them: a row
+  // installed while its footer's package is not names a mod that is not there (the owner's home:
+  // hide-names removed, agent-usage installed, a footer nothing could draw). What each of them
+  // shows is settled once more, by what is installed.
+  if (brought.size) reconcile(brought);
   // A container the bundle shows goes when nothing in it is shown, and comes back with the first.
   // A container with no children is a spacer: it is shown by itself.
   const shown = (n) => n.hidden !== true && (!Array.isArray(n.children) || n.children.length === 0 || n.children.some(shown));

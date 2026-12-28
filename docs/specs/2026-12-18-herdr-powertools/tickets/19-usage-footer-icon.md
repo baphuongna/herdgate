@@ -160,6 +160,28 @@ bên trong dashboard lúc đó vẫn là bản cũ, và nó là chỗ lộn xộ
   TUI thật qua pty: `r`→`↵` (báo `take out … usage-side`), `i`→`↵`; mở `herdr-app`: không còn gì trên
   top, footer đáy = This computer + ⚙ + icon usage; click icon → popup Agent limits.
 
+## Lỗi footer chết khi install agent-usage mà hide-names chưa có (chủ máy báo, 2026-12-28)
+
+> *"khi xóa agent usage + hidden-name … icon setting ở footer không dùng được, footer bị duplicate
+> trên dưới"*; *"tôi cần bạn add icon agent usage vào footer mà bạn lại đưa lên đầu"*
+
+- Chuỗi thật: remove `agent-usage` + `hide-names`, rồi install lại `agent-usage` **một mình".
+- Nguyên nhân: `sidebar-foot` subtree từ bundle chứa `sidebar-footer` trỏ `side-names` (mod **chưa
+  installed**). Vòng "moved" xoá sibling cũ (fallback `sheet-side`, có ⚙) **và** `nodes.delete` id đó →
+  node trong subtree mới không còn trong `nodes` → pass reconcile không chạm → layout giữ
+  `side-names` không tồn tại: footer vẽ không ⚙, không click; hàng trên cùng nhận widget kia.
+- Sửa: (1) pass references tách thành `reconcile(only?)`, chạy **lần nữa** cho các block một package
+  vừa mang vào (`brought`) — subtree bundle nói tên mod của package khác, nên content phải settled
+  theo installed; (2) vòng "moved" không `nodes.delete` id mà subtree mới đã đăng ký.
+- Kết quả chuỗi 6 bước trên home scratch: remove cả hai → fallback `sheet-side`; install
+  agent-usage một mình → `[added, moved, fallback]`, footer `sheet-side` + `usage-foot`; install
+  hide-names → `restored` cả top/footer; lặp lại → same; remove hide-names một mình → fallback,
+  icon vẫn ở footer; update all → replaced, đúng.
+- Test `test/mods.test.ts` (mới): 36/36; code cũ 35/36.
+- **App thật** (`herdr-app` `:99`, đúng trạng thái đó, qua `herdgate mods` thật): footer đáy = This
+  computer + ⚙ + icon usage, không có gì trên top; click ⚙ → `frame-settings`; click icon → popup
+  Agent limits.
+
 ## Comments
 
 - 2026-12-25: xong cả hai phần (icon+popup, zone một), chưa commit (chờ chủ máy).
