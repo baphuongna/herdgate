@@ -962,8 +962,8 @@ export function onlineViews(cached, online, prefs, now, data = null) {
 
 // One machine's limits, as `prepare()` merged the others': its own readings of each agent, with
 // the same merge the whole set gets (Agy's separate windows, the newest Copilot cache). `machine`
-// is null for this computer. The rows and sessions of `data` are untouched: only the limits are
-// the machine's, so a week's projects stay everyone's.
+// is null for this computer. Only the limits are the machine's: `scopeRows()` is what limits the
+// rows.
 export function machineLimits(data, machine) {
   const out = { ...data };
   for (const id of QUOTA_AGENT_IDS) {
@@ -982,6 +982,25 @@ export function machineLimits(data, machine) {
     }
   }
   return out;
+}
+
+// The rows, sessions, biggest sessions and Burning now of one machine, for a dashboard that shows
+// that machine alone. A row carries its machine (`m`); a session, a biggest session and a Burning
+// now entry do not, but their project key does (it was made with it), so the project tells them
+// apart. null keeps everything.
+export function scopeRows(data, machine) {
+  if (machine === null || machine === undefined || !data) return data;
+  const m = machine;
+  const keep = (r) => (r.m ?? null) === m;
+  const mine = (key) => (data.projects?.[key]?.machine ?? null) === m;
+  const recent = (data.recent ?? []).filter((x) => mine(x.p));
+  return {
+    ...data, rows: data.rows.filter(keep),
+    sessions: (data.sessions ?? []).filter((s) => mine(s.p)),
+    top: (data.top ?? []).filter((s) => mine(s.p)),
+    recent,
+    hasRecent: recent.length > 0,
+  };
 }
 
 // The machines a limit was read on, this computer first ("This computer" when drawn).

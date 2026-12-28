@@ -663,3 +663,49 @@ test("the machine picker lists the machines with a reading, and the cards follow
   mod.publishMachines();
   assert.equal(mod.machineOptions().length, 0);
 });
+
+test("the whole dashboard follows the picked machine: range, projects, Burning now and the year", async () => {
+  const now = Date.now(), resets = now + WEEK_MS;
+  const day = (k) => { const d = new Date(now + k * 86_400_000); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+  const row = (project, cost) => ({ d: day(0), h: 1, agent: "claude", where: "host", box: null, model: "claude-opus-5-5", sub: false, n: 1, in: 10 * cost, out: 0, cr: 0, cw: 0, cost, project });
+  const limits = (pct) => ({ claude: { at: now, week: { pct, resets } } });
+  const here = { rows: [row("/fixtures/u/here", 1)], limits: limits(52), recent: [{ project: "/fixtures/u/here", agent: "claude", tok60: 5, n60: 1 }] };
+  const laptop = { rows: [row("/fixtures/u/laptop", 2), row("/fixtures/u/laptop", 3)], limits: limits(90), recent: [{ project: "/fixtures/u/laptop", agent: "claude", tok60: 9, n60: 1 }] };
+  const state = {};
+  const shared = key => state[key], setShared = (key, value) => { state[key] = value; };
+  const { cx, settle } = events();
+  const mod = view(source("main.js"), { ...panel, ...reduce, shared, setShared, byDanger, limitBlock, verdict,
+    Date: class extends Date { static now() { return now; } } });
+  mod.version = 1;
+  mod.range = "week";
+  mod.pending = new Set();
+  mod.data = prepare([{ machine: null, doc: here }, { machine: "laptop", doc: laptop }], now, {}, {});
+  mod.publishMachines();
+  const whole = reduce.rangeView(mod.data, "week", null, now, []);
+  mod.snap = { at: now, weeks: { claude: reduce.weekView(mod.data, now, "claude") }, claims: [], ranges: { week: whole },
+    projects: Object.fromEntries(Object.entries(mod.data.projects)), recent: reduce.burning(mod.data.recent, 3, ["claude"]), year: reduce.yearView(mod.data, now) };
+  mod.cache = new Map([["week|null|", whole]]);
+  // This computer: the merged view, both machines' projects.
+  assert.equal(mod.ensure(cx), whole);
+  assert.equal(whole.projects.length, 2, "both machines' projects");
+  assert.equal(whole.T, 60, "both machines' tokens");
+  assert.equal(mod.burnRecent().claude.rows.length, 2, "Burning now lists both machines' projects");
+  // The laptop: its own range view is worked out in a task, with its projects alone.
+  setShared(MACHINE, "laptop");
+  assert.equal(mod.ensure(cx), null, "not yet: a task works it out");
+  mod.yearOf(cx);
+  await settle();
+  const own = mod.ensure(cx);
+  assert.ok(own, "then it is here");
+  const laptopKey = mod.data.rows.find((r) => r.m === "laptop").p;
+  assert.deepEqual(own.projects.map((p) => p.key), [laptopKey], "the laptop's project alone");
+  assert.equal(own.T, 50, "the laptop's tokens");
+  assert.deepEqual(own.machines.map((m) => m.m), ["laptop"]);
+  assert.deepEqual(mod.burnRecent().claude.rows.map((r) => r.p), [laptopKey], "Burning now: the laptop's project alone");
+  assert.ok(mod.yearCache?.view, "the laptop's year is worked out too");
+  assert.deepEqual(mod.yearCache.view === mod.snap.year, false);
+  // Back to this computer: the snapshot's own views, with no task.
+  setShared(MACHINE, null);
+  assert.equal(mod.ensure(cx), whole);
+  assert.equal(mod.burnRecent(), mod.snap.recent);
+});

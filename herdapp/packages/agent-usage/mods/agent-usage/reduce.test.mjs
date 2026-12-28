@@ -2,7 +2,7 @@
 // What the dashboard works out, on a small made-up answer of collect.mjs from two machines.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { prepare, weekView, rangeView, yearView, modelName, dayString, burning, tokens, weekSpan, machineLimits, machineNames, SCRATCH_KEY, EVAL_BOX } from './reduce.js';
+import { prepare, weekView, rangeView, yearView, modelName, dayString, burning, tokens, weekSpan, machineLimits, machineNames, scopeRows, SCRATCH_KEY, EVAL_BOX } from './reduce.js';
 
 const H = 3_600_000;
 const now = new Date(2026, 10, 24, 18, 30).getTime(); // Tue 24 Nov, 18:30 local
@@ -652,4 +652,20 @@ test("every machine's own limit readings are kept, and one machine's can be pick
   assert.equal(machineLimits(partial, "box").codex.week.pct, 44);
   assert.equal(machineLimits(partial, "box").claude, undefined);
   assert.equal(machineLimits(partial, null).claude, undefined);
+});
+
+test("a machine's rows, sessions, biggest sessions and Burning now are its own alone", () => {
+  const data = prepare([{ machine: null, doc: here }, { machine: 'server', doc: there }], now);
+  const all = scopeRows(data, null);
+  assert.equal(all, data, "this computer's merged view keeps every machine's rows");
+  const mine = scopeRows(data, 'server');
+  assert.ok(mine.rows.length > 0 && mine.rows.every((r) => r.m === 'server'), "only the server's rows");
+  assert.ok(data.rows.length > mine.rows.length);
+  assert.ok(mine.sessions.every((s) => data.projects[s.p].machine === 'server'), "sessions follow the project's machine");
+  assert.ok(mine.top.every((s) => data.projects[s.p].machine === 'server'), "the biggest sessions too");
+  assert.equal(scopeRows(data, 'box').rows.length, 0, "a machine that reported nothing shows no rows");
+  // The range view of a machine's rows shows that machine's projects and machines alone.
+  const rv = rangeView(mine, 'week', null, now, []);
+  assert.ok(rv.projects.every((p) => data.projects[p.key].machine === 'server'));
+  assert.deepEqual(rv.machines.map((m) => m.m), ['server']);
 });

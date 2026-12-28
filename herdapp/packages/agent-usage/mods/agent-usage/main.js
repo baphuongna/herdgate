@@ -40,7 +40,7 @@
 import { View, div, svg, PathBuilder, Background } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
 import { layoutOptions, notify, exec, readTextFile, writeTextFile, home, appHome, checking, machines, spaces, panes, agents, theme, settings, shared, setShared, run, props, nextCommand, openOverlay, closeOverlay, window as app } from "herdr";
-import { prepare, importedViews, onlineViews, windowDigest, digestRows, weekView, rangeView, yearView, burning, tokens, weekSpan, machineLimits, machineNames, RANGES, WEEKDAYS, MONTHS, SCRATCH_KEY, EVAL_BOX, YEAR_WEEKS, COLORS, TOP, shiftDay } from "./reduce.js";
+import { prepare, importedViews, onlineViews, windowDigest, digestRows, weekView, rangeView, yearView, burning, tokens, weekSpan, machineLimits, machineNames, scopeRows, RANGES, WEEKDAYS, MONTHS, SCRATCH_KEY, EVAL_BOX, YEAR_WEEKS, COLORS, TOP, shiftDay } from "./reduce.js";
 import { HOUR_MS, localMidnight, nextLocalMidnight, chartForecast, WEEK_MS } from "./pace.js";
 import { verdict, limitBlock, paceWords, levelColor, dayWord, clock, dur, dryAt, byDanger, widgetRows, short as wordsOf, shortWhen as whenShort } from "./limits.js";
 import { agentIcon } from "./usage-icon.js";
@@ -834,8 +834,9 @@ export default class Usage extends View {
     this.data = data;
     this.buildCodexViews(snap, quotaPrefs(shared));
     this.localTz = data.tz;
-    this.cache = new Map(RANGES.map((r) => [`${r.id}|`, ranges[r.id]]));
+    this.cache = new Map(RANGES.map((r) => [`${r.id}|null|`, ranges[r.id]]));
     this.pending.clear();
+    this.yearCache = null;
     this.snap = snap;
     this.publishMachines();
     this.version++;
@@ -878,18 +879,48 @@ export default class Usage extends View {
 
   // The figures of the range shown, for the filter; worked out in a task the first time.
   // A filter is only taken once the rows are here (toggle()), so it never shows unfiltered.
-  ensure(cx) {
-    const k = `${this.range}|${this.filter ?? ""}`;
-    const v = this.cache.get(k);
-    if (v) return v;
-    if (!this.filter || !this.data) return this.snap?.ranges?.[this.range] ?? null;
-    if (!this.pending.has(k)) {
-      this.pending.add(k);
-      const { range, filter, data } = this;
+  // The rows of the dashboard's machine: everything when this computer's merged view is shown
+  // (null), that machine's rows, sessions and Burning now alone when one is picked.
+  scoped() {
+    return scopeRows(this.data, this.selMachine());
+  }
+
+  // The year of the dashboard's machine, worked out the first time it is drawn for a collection
+  // and a machine (a task, as the range views are), and kept until the next collection.
+  yearOf(cx) {
+    const data = this.data, machine = this.selMachine();
+    if (!data || machine === null) return this.snap?.year ?? null;
+    const k = this.version;
+    if (this.yearCache?.key === `${k}|${machine}`) return this.yearCache.view;
+    if (!this.yearPending) {
+      this.yearPending = true;
       cx.spawn(async (cx) => {
         await cx.sleep(0);
-        if (!this.active() || data !== this.data) return;
-        this.cache.set(k, rangeView(data, range, filter, data.now, this.snap.claims ?? []));
+        this.yearPending = false;
+        if (!this.active() || data !== this.data || machine !== this.selMachine()) return;
+        this.yearCache = { key: `${k}|${machine}`, view: yearView(this.scoped(), data.now) };
+        cx.notify();
+      });
+    }
+    return null;
+  }
+
+  ensure(cx) {
+    const machine = this.selMachine();
+    const k = `${this.range}|${this.filter ?? ""}|${machine ?? ""}`;
+    const v = this.cache.get(k);
+    if (v) return v;
+    // A picked machine always needs its own view: the snapshot's ranges are every machine's.
+    if (!this.filter && machine === null) return this.snap?.ranges?.[this.range] ?? null;
+    if (!this.data) return this.snap?.ranges?.[this.range] ?? null;
+    if (!this.pending.has(k)) {
+      this.pending.add(k);
+      const { range, filter } = this;
+      const data = this.data, machine = this.selMachine();
+      cx.spawn(async (cx) => {
+        await cx.sleep(0);
+        if (!this.active() || data !== this.data || machine !== this.selMachine()) return;
+        this.cache.set(k, rangeView(this.scoped(), range, filter, data.now, this.snap.claims ?? []));
         this.pending.delete(k);
         cx.notify();
       });
@@ -1665,7 +1696,7 @@ export default class Usage extends View {
   // Burning now, under the cards: a block for each agent with rows in the last hour, its name and
   // the projects that spent most (burning()); one line when nothing did.
   burningNow(t) {
-    const recent = this.snap.recent;
+    const recent = this.burnRecent();
     const el = h_flex().id("usage-burning").flex_none().items_start().gap(CELL_GAP_X);
     const label = v_flex().flex_none().w(92).pt(1).gap(1)
       .child(div().text_size(BODY).font_semibold().child("Burning now"))
@@ -2225,7 +2256,7 @@ export default class Usage extends View {
   // PITCH_MIN and PITCH_MAX), the records, and the earlier weeks taking what is left, up to the
   // right edge. Narrow: the calendar, then the records and the earlier weeks under it.
   year(t, lay) {
-    const y = this.snap?.year;
+    const y = this.snap ? (this.selMachine() === null ? this.snap.year : this.yearCache?.view) : null;
     const el = v_flex().flex_none().px(PAD).pt(10).pb(10).border_t(1).border_color(t.border).id("usage-year");
     if (!y) return el;
     const pitch = lay.pitch, cell = pitch - CELL_GAP;
@@ -2394,10 +2425,26 @@ export default class Usage extends View {
     return { W, H, three, yearOne, pitch, earlierW, lower };
   }
 
+  // Burning now's rows for the dashboard's machine: the snapshot's when every machine's is
+  // shown, the picked machine's own projects of the last hour otherwise.
+  burnRecent() {
+    const recent = this.snap?.recent;
+    if (!recent || this.selMachine() === null || !this.data) return recent;
+    const machine = this.selMachine();
+    const mine = new Set(this.data.recent.filter((x) => (this.data.projects[x.p]?.machine ?? null) === machine).map((x) => `${x.agent}\n${x.p}`));
+    const out = {};
+    for (const [agent, b] of Object.entries(recent)) {
+      const rows = b.rows.filter((x) => mine.has(`${agent}\n${x.p}`));
+      if (!rows.length) continue;
+      out[agent] = { ...b, rows, more: 0 };
+    }
+    return out;
+  }
+
   // Burning now's rows: the most any agent with rows in the last hour has (its rows and its "N
   // more" line); none when no agent has any.
   burnLines() {
-    const r = this.snap?.recent;
+    const r = this.burnRecent();
     let most = 0;
     if (r) for (const agent of this.burners()) { const b = r[agent]; if (b) most = Math.max(most, b.rows.length + (b.more > 0 ? 1 : 0)); }
     return most;
@@ -2486,6 +2533,7 @@ export default class Usage extends View {
     }
     this.relink(cx);
     const rv = this.snap ? this.ensure(cx) : null;
+    if (this.snap && this.selMachine() !== null) this.yearOf(cx);
     this.colors = this.palette(rv ?? this.snap?.ranges?.[this.range]);
     const range = RANGES.find((r) => r.id === this.range);
     const lay = this.fit(rv);
