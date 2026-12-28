@@ -508,6 +508,46 @@ test("installing agent-usage while hide-names is not installed keeps a footer He
   assertLoadable(h);
 });
 
+test("a saved node state the layout no longer matches goes: a stale id, or a size a block had before it showed Herdr's own", async (t) => {
+  const h = home(t);
+  assert.equal((await cli(h, "install", "--no-check")).code, 0);
+  const stateFile = path.join(h.dir, "layouts", ".state", "herdgate-mods.json");
+  mkdirSync(path.dirname(stateFile), { recursive: true });
+  // What Herdr keeps: the Agents block at 0 px (the mod layout's tab mode), an id from the earlier
+  // release's rows block, and a size the person gave the sidebar's lists.
+  writeFileSync(stateFile, JSON.stringify({ nodes: { agents: { size: { px: 0 } }, "usage-side": { size: { px: 104 } }, "sidebar-lists": { size: { px: 240 } } } }, null, 2) + "\n");
+  // mark-agents-unread goes: its block shows Herdr's own agents list, and the saved 0 px would draw
+  // nothing of it (the owner's sidebar, once the mods were gone, had no Agents at all).
+  const r = await cli(h, "remove", "mark-agents-unread", "--no-check");
+  assert.equal(r.code, 0, r.out);
+  const st = json(readFileSync(stateFile, "utf8"));
+  assert.equal(st.nodes.agents, undefined, "the 0 px size went with the block it was saved for");
+  assert.equal(st.nodes["usage-side"], undefined, "an id the layout no longer has goes");
+  assert.deepEqual(st.nodes["sidebar-lists"], { size: { px: 240 } }, "a size of a block the layout still has stays");
+  assertLoadable(h);
+});
+
+test("removing every package in the live list takes the layout, its saved node state and the shared layout name with it", async (t) => {
+  const h = home(t);
+  const realPath = process.env.PATH;
+  process.env.PATH = h.env.PATH;
+  t.after(() => { process.env.PATH = realPath; });
+  const ctx = discover();
+  assert.equal((await cli(h, "install", "--no-check")).code, 0);
+  const stateFile = path.join(h.dir, "layouts", ".state", "herdgate-mods.json");
+  mkdirSync(path.dirname(stateFile), { recursive: true });
+  writeFileSync(stateFile, JSON.stringify({ nodes: { agents: { size: { px: 0 } } } }));
+  const s = createSession(ctx, h.dir, h.env);
+  for (const p of ctx.packages) s.marks.set(p, "remove");
+  await applySession(s, ctx);
+  assert.equal(existsSync(layoutPath(h)), false, "the layout goes with the last package");
+  assert.equal(existsSync(stateFile), false, "its saved node state too");
+  assert.equal(json(readFileSync(path.join(h.dir, "shared.json"), "utf8")).layout, undefined, "and the name in shared.json, with Herdr closed");
+  const notes = s.notes.join("\n");
+  assert.match(notes, /layout herdgate-mods: removed/);
+  assert.match(notes, /shared\.json no longer names layout herdgate-mods \(back to the default\)/);
+});
+
 test("the quota setup respects a custom statusLine, a switch turned off, and files it cannot read", async (t) => {
   const h = home(t);
   const settingsFile = path.join(h.user, ".claude", "settings.json");
@@ -970,7 +1010,13 @@ test("the live list: keys mark install, update and remove; ↵ applies them", as
   assert.match(s2.notes.join("\n"), /installed git-panel\n/);
   assert.doesNotMatch(s2.notes.join("\n"), /layout herdgate-mods/, "the layout did not change");
   assert.equal(s2.rows.find((x) => x.name === "git-panel")!.outdated, false);
-  // `u` on an installed row marks update; `r` marks remove.
+  // `u` on an installed row marks update; `r` marks remove. A second package of the layout is
+  // installed too: removing one of them leaves the layout in the home.
+  s2.cursor = s2.rows.findIndex((x) => x.name === "file-explorer");
+  press(s2, { name: "i" });
+  await applySession(s2, ctx, false, true);
+  assert.equal(existsSync(path.join(h.dir, "mods", "file-explorer", "main.js")), true);
+  s2.cursor = s2.rows.findIndex((x) => x.name === "git-panel");
   press(s2, { name: "u" });
   assert.equal(s2.marks.get("git-panel"), "update");
   press(s2, { name: "r" });

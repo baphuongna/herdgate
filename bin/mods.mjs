@@ -869,6 +869,33 @@ function clearShownState(home, ctx, tree, installing, { dry = false } = {}) {
   return ids;
 }
 
+// A saved node state (`layouts/.state/<layout>.json`) outlives the layout file and the mods: an
+// id the layout no longer has, or a size saved for a block now showing Herdr's own in place of a
+// bundle mod (the Agents block at 0 px after its mods came out, so the list is not drawn at all),
+// is applied over the layout and wins. Those entries go; sizes of blocks that still show what the
+// bundle has stay as the person left them.
+function pruneState(home, ctx, tree, { dry = false } = {}) {
+  const stateFile = join(home, "layouts", ".state", `${ctx.layoutName}.json`);
+  const raw = readJson(stateFile, null);
+  if (!raw?.nodes) return [];
+  const nodes = layoutNodes(tree), bundle = layoutNodes(ctx.layoutTree);
+  const next = structuredClone(raw);
+  const pruned = [];
+  for (const [id, st] of Object.entries(raw.nodes)) {
+    const n = nodes.get(id)?.node;
+    if (!n) { delete next.nodes[id]; pruned.push(id); continue; }
+    const shown = n.content?.mod, bundled = bundle.get(id)?.node?.content?.mod;
+    if (st && typeof st === "object" && "size" in st && shown !== bundled) {
+      delete next.nodes[id].size;
+      if (!Object.keys(next.nodes[id]).length) delete next.nodes[id];
+      pruned.push(id);
+    }
+  }
+  if (!pruned.length || dry) return pruned;
+  writeFileSync(stateFile, JSON.stringify(next, null, 2) + "\n");
+  return pruned;
+}
+
 // What one command did to the layout in the home: nothing (the home has none and the command does
 // not bring it), installed, updated to follow what is installed, or replaced from the bundle (with
 // no names, `update` and `install` bring it back to the bundle). `activate` is "force", "default"
@@ -899,6 +926,7 @@ export function syncLayout(home, ctx, { dry = false, installing = [], removed = 
     report.rejected = layoutRejected(home, ctx.layoutName, before);
   }
   clearShownState(home, ctx, tree, installing, { dry });
+  pruneState(home, ctx, tree, { dry });
   if (activate) Object.assign(report, activateLayout(home, ctx.layoutName, { force: activate === "force", dry }));
   return report;
 }
@@ -1320,9 +1348,28 @@ export async function applySession(s, ctx, dry = false, noCheck = false, onProgr
   let layout = null;
   if (hadLayout || willCreate) {
     await start(layoutStep);
-    layout = syncLayout(s.home, ctx, { dry, installing: toInstall, removed, create: willCreate, activate: willCreate ? "default" : null });
-    notes.push(...layoutNotes(layout, ctx, dry));
-    await done(layoutStep, layout?.rejected ? "failed" : "done");
+    // Nothing of the bundle is left after the removes: the layout goes the way `remove` (all)
+    // takes it — file, saved node state and, with Herdr closed, the name in shared.json — so the
+    // next start shows Herdr's own layout, not blocks of mods that are gone.
+    const keptLayout = Boolean(readJson(join(s.home, "installed.json"), {})[`layout:${ctx.layoutName}`]);
+    const noneLeft = hadLayout && !willCreate && removed.length && ctx.mods.every((m) => !existsSync(join(s.home, "mods", m.id)));
+    if (noneLeft && !keptLayout) {
+      if (!dry) { rmSync(join(s.home, "layouts", `${ctx.layoutName}.json`), { force: true }); rmSync(join(s.home, "layouts", ".state", `${ctx.layoutName}.json`), { force: true }); }
+      notes.push(`layout ${ctx.layoutName}: ${dry ? "would remove" : "removed"}`);
+      if (!appLive()) {
+        const shFile = join(s.home, "shared.json");
+        const sh = readJson(shFile, null);
+        if (sh && sh.layout === ctx.layoutName) {
+          if (!dry) { delete sh.layout; writeFileSync(shFile, JSON.stringify(sh, null, 2) + "\n"); }
+          notes.push(`shared.json no longer names layout ${ctx.layoutName} (back to the default)`);
+        }
+      }
+      await done(layoutStep, "done");
+    } else {
+      layout = syncLayout(s.home, ctx, { dry, installing: toInstall, removed, create: willCreate, activate: willCreate ? "default" : null });
+      notes.push(...layoutNotes(layout, ctx, dry));
+      await done(layoutStep, layout?.rejected ? "failed" : "done");
+    }
   }
   // Old names and the old layout are tidied in the same pass, once their replacements are here.
   const legacy = cleanLegacy(s.home, ctx, { dry, installing: toInstall, layoutReady: hadLayout || willCreate });
@@ -1774,7 +1821,7 @@ function cmdRemove(args, ctx, home, out) {
     const installed = readJson(join(home, "installed.json"), {});
     if (installed[`layout:${ctx.layoutName}`]) { kept.push(`layout:${ctx.layoutName}`); layoutKept = true; }
     else {
-      if (!dry) rmSync(layoutFile, { force: true });
+      if (!dry) { rmSync(layoutFile, { force: true }); rmSync(join(home, "layouts", ".state", `${ctx.layoutName}.json`), { force: true }); }
       layout = ctx.layoutName;
       if (!json) out.log(`  layout ${ctx.layoutName}: ${dry ? "would remove" : "removed"}`);
     }

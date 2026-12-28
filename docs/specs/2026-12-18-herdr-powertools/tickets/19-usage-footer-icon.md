@@ -182,6 +182,37 @@ bên trong dashboard lúc đó vẫn là bản cũ, và nó là chỗ lộn xộ
   computer + ⚙ + icon usage, không có gì trên top; click ⚙ → `frame-settings`; click icon → popup
   Agent limits.
 
+## Lỗi xoá hết mods vẫn sai sidebar: mất tab Agents (chủ máy báo, 2026-12-28)
+
+> *"xóa hết các mods rồi right sidebar vẫn lỗi"*; *"nó còn bị mất cả tab Agents"*
+
+- Nguyên nhân 1: Herdr lưu node state theo id trong `layouts/.state/<layout>.json` và **áp đè**
+  layout. Herdr ghi `agents: {size:{px:0}}` (chế độ tab của layout mods), cùng id cũ
+  `usage-side: {px:104}`. Sau khi remove hết, block `agents` fallback về `sheet-side` (weight 1,
+  min 90) nhưng state px 0 vẫn thắng → **Agents không vẽ**. Xoá entry `agents` khỏi `.state` →
+  Agents hiện lại (đã thử).
+- Nguyên nhân 2: TUI `r` từng dòng rồi `↵` (remove hết) không bao giờ bỏ layout file — khác CLI
+  `remove` (all) — nên `herdgate-mods.json` + `.state` còn lại mãi.
+- Sửa: `pruneState()` trong `syncLayout` dọn id không còn trong layout và bỏ `size` của block
+  đã đổi sang Herdr's own (mod khác bundle); `applySession` khi remove hết (không còn mod nào của
+  bundle) thì xoá layout file + `.state` + (khi app đóng) reset `shared.json.layout`, như CLI.
+- Test mới (`test/mods.test.ts`): prune state + TUI remove all (38/38; code cũ 36/38).
+- **App thật** (`herdr-app` `:99`): install all → app → TUI `r`×19 → `↵` → restart: layout `main`
+  của Herdr, có **Agents 1**; case remove một phần (`mark-agents-unread`): `.state` mất `agents`,
+  block fallback `sheet-side` weight 1 → restart vẽ Agents.
+
+## Rác còn lại sau remove/update (chưa xoá, có chủ đích)
+
+- `keys.json`: bindings của mod đã gỡ vẫn còn (merge không xoá để không mất phím người dùng).
+- `shared.json`: `agent-usage.*`, `herdgate.features`, `quick-actions.*`, `space.*` — prefs giữ để
+  cài lại còn lựa chọn.
+- `data/<mod>/`: dữ liệu mod (vd lịch sử usage `data/agent-usage/store-*.json`) — không xoá.
+- `~/.claude/settings.json` statusLine và `~/.pi/agent/extensions/pi-quotas.js`: remove
+  agent-usage **không gỡ** → statusLine trỏ vào `mods/agent-usage/claude-statusline.mjs` đã mất
+  (cần dọn khi remove — chưa làm).
+- `.bak-herdgate` / `keys.backup.json` — backup vĩnh viễn; remote
+  `~/.cache/herdr-agent-usage/collect-*.mjs` hết hạn sau 14 ngày.
+
 ## Comments
 
 - 2026-12-25: xong cả hai phần (icon+popup, zone một), chưa commit (chờ chủ máy).

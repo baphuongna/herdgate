@@ -139,7 +139,12 @@ subtree brought. What the subtree's blocks show is settled once more by what is 
 row names the footer of another package, and with that package off the block would name a mod
 that is not there (#19, a footer nothing could draw). A retired block whose mod is gone goes as
 well, whatever the command is about: left in place it outlived a remove, and drew the old rows on
-top again at the next install (#19). Herdr checks optional
+top again at the next install (#19). Herdr's own node state (`layouts/.state/<layout>.json`)
+overrides the layout by node id, and outlives both: a stale id, and a size saved for a block now
+showing Herdr's own in place of a bundle mod (the Agents block at 0 px, so the list was not drawn
+at all), are pruned; sizes of blocks that still show what the bundle has stay (#19). A session
+that removes every package drops the layout file, its saved node state and, with Herdr closed,
+the name in shared.json, as `remove` (all) does. Herdr checks optional
 dependencies only for a layout using option sets. The status row shows installed, enabled blocks
 (`docs/agents/hide-names.md`). Each mod checks its own switch too, since a hidden copy stays alive.
 
