@@ -122,6 +122,26 @@ bên trong dashboard lúc đó vẫn là bản cũ, và nó là chỗ lộn xộ
 - Tái hiện trên scratch home copy từ home thật: trước fix dups = `{sidebar-footer: 2}`, sau fix
   dups = none; chạy lần hai idempotent (không in gì).
 
+## Lỗi icon vẫn trên top sau khi update riêng agent-usage (chủ máy báo, 2026-12-28)
+
+> *"vẫn lỗi UI, vẫn hiển thị lên top right sidebar chứ không phải lên footer của right sidebar,
+> và giờ ở footer các tính năng cũng không dùng được nữa"* (Windows, `herdgate mods` mới update
+> mỗi `agent-usage` từ layout bản 0.23)
+
+- Nguyên nhân: `deriveLayout()` thêm `sidebar-foot` vào `sidebar` theo **index của bundle** (2:
+  top, lists, foot). Layout bản cũ có `usage-side` ở index 1 nên hàng mới rơi vào index 2 =
+  **giữa `usage-side` và `sidebar-lists`**. Sau đó `usage-side` mới bị retire → hàng foot dời lên
+  index 1, **trên Spaces**, đúng như ảnh. Footer biến mất khỏi đáy nên "không dùng được".
+- Sửa: (1) retire **trước** khi thêm; (2) vị trí chèn tính theo sibling thực tế của home (sau block
+  đứng trước nó trong bundle, trước block đứng sau nó trong bundle), không dùng index cứng; (3) sau
+  khi thêm một subtree, đăng ký **toàn bộ** subtree vào `nodes` để mod tiếp theo của cùng package
+  không thêm lại block đã có (thấy `usage-foot` ×2 khi sửa bước 1).
+- Test `test/mods.test.ts`: assert thứ tự con của `sidebar` = bundle, `sidebar-foot` đứng sau
+  `sidebar-lists`, `usage-foot` đúng 1 lần. Code cũ fail 33/34, code mới 34/34.
+- Tái hiện 4 case trên scratch home (`/tmp/hg-lone`, layout copy từ backup trước update):
+  update riêng agent-usage / rồi update all / update all từ đầu / chạy lại — tất cả ra
+  `[top, lists, foot, machine-stats]`, foot = `[sidebar-footer, usage-foot]`.
+
 ## Comments
 
 - 2026-12-25: xong cả hai phần (icon+popup, zone một), chưa commit (chờ chủ máy).

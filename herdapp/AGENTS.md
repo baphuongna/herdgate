@@ -131,7 +131,11 @@ updated. A block the bundle added around other blocks (`sidebar-foot`) is added 
 inside it shows the package's mod. When it goes in, the blocks the bundle now nests inside it that
 the home had flat beside it (`sidebar-footer`) are taken out of that level too: two nodes with one
 id are a layout Herdr cannot key its sizes to, and it draws both (the duplicated footer row of
-#19, `put inside the row that replaced it`). Herdr checks optional
+#19, `put inside the row that replaced it`). The row goes where the bundle has it among the
+blocks the home has too, once the retired ones are out: at the bundle's index it landed over the
+lists while the home still had the retired rows block (#19, the icon on top and no footer). A
+subtree that went in counts as in the home, so the package's next mod does not add a block the
+subtree brought. Herdr checks optional
 dependencies only for a layout using option sets. The status row shows installed, enabled blocks
 (`docs/agents/hide-names.md`). Each mod checks its own switch too, since a hidden copy stays alive.
 

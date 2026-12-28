@@ -421,6 +421,12 @@ test("a home from the earlier release loses the usage rows above Spaces and gain
   assert.deepEqual(footAfter.children!.map((c) => (c as Tree).id), ["sidebar-footer", "usage-foot"], "the bundle's last row, its footer inside it");
   assert.equal((node(after, "sidebar").children as Tree[]).filter((c) => c.id === "sidebar-footer").length, 0, "and nothing left beside it");
   assert.deepEqual(node(after, "sidebar-foot"), node(BUNDLED, "sidebar-foot"), "the bundle's last row comes at its place");
+  // Where the home had the retired rows block (under the top, above the lists), the new row goes
+  // last, not at the index the rows block used to hold (the owner's screenshot: the row over Spaces).
+  const order = (node(after, "sidebar").children as Tree[]).map((c) => c.id);
+  assert.deepEqual(order, [...(node(BUNDLED, "sidebar").children as Tree[]).map((c) => c.id)], "the sidebar's blocks in the bundle's order");
+  assert.ok(order.indexOf("sidebar-foot") > order.indexOf("sidebar-lists"), "the last row is under the lists");
+  assert.equal(order.filter((id) => id === "usage-foot").length + ids.filter((id) => id === "usage-foot").length, 1, "the icon once: the row brought it");
   assert.equal(node(after, "sidebar").mine, true);
   assertLoadable(h);
   assert.doesNotMatch((await cli(h, "update", "agent-usage", "--no-check")).out, /sidebar-foot|usage-side/, "in line already: nothing to say");

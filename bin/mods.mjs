@@ -690,13 +690,35 @@ export function deriveLayout(tree, ctx, { installed, installing = [], fallbacks 
   };
   for (const m of ctx.mods) {
     if (!installing.includes(m.package)) continue;
+    // The retired blocks go first: an index in the bundle counts them, and a row put where they
+    // still are would land one place too high once they are gone (the sidebar's last row over the lists).
+    for (const [id, mod] of Object.entries(ctx.retired ?? {})) {
+      if (mod !== m.id) continue;
+      const found = nodes.get(id);
+      if (!found || found.node.content?.mod !== mod || found.parent === null || !nodes.has(found.parent)) continue;
+      const holder = nodes.get(found.parent).node, i = holder.children?.indexOf(found.node) ?? -1;
+      if (i < 0) continue;
+      holder.children.splice(i, 1);
+      nodes.delete(id);
+      changes.push({ id, mod, change: "retired" });
+    }
     for (const [id, where] of ctx.places ?? []) {
       if (nodes.has(id) || where.parent === null || !nodes.has(where.parent)) continue;
       if (!shows(id, m.id)) continue;
       const holder = nodes.get(where.parent).node;
       if (!Array.isArray(holder.children)) continue;
+      // Where the bundle has it among the siblings the home has too, not at the bundle's index: the
+      // home may lack the ones before it, or have earlier releases' blocks the bundle does not.
+      const siblings = bundle.get(where.parent)?.node?.children ?? [];
+      const after = siblings.slice(0, where.index).map((c) => c?.id);
+      const before = siblings.slice(where.index + 1).map((c) => c?.id);
+      let at = holder.children.length;
+      for (const [i, c] of holder.children.entries()) if (after.includes(c?.id)) at = i + 1;
+      for (const [i, c] of holder.children.entries()) if (before.includes(c?.id)) { at = Math.min(at, i); break; }
       const added = structuredClone(bundle.get(id).node);
-      holder.children.splice(Math.min(where.index, holder.children.length), 0, added);
+      holder.children.splice(at, 0, added);
+      // The whole subtree is in the home now, so a later mod of this package does not add a block it brought.
+      for (const [k, { node: sub, depth: d, parent: p }] of layoutNodes(added)) nodes.set(k, { node: sub, depth: nodes.get(where.parent).depth + d, parent: k === id ? where.parent : p });
       changes.push({ id, mod: m.id, change: "added" });
       // The bundle now nests blocks the home had at this same level (an earlier release's flat
       // row: `sidebar-footer` beside the row that is the bundle's last one). Two nodes with one id
@@ -705,17 +727,9 @@ export function deriveLayout(tree, ctx, { installed, installing = [], fallbacks 
       const inside = new Set([...layoutNodes(added).keys()].filter((k) => k !== id));
       for (const c of holder.children.filter((c) => c !== added && typeof c?.id === "string" && inside.has(c.id))) {
         holder.children.splice(holder.children.indexOf(c), 1);
+        nodes.delete(c.id);
         changes.push({ id: c.id, mod: modReferences(c).find((r) => r.own)?.mod ?? m.id, change: "moved" });
       }
-    }
-    for (const [id, mod] of Object.entries(ctx.retired ?? {})) {
-      if (mod !== m.id) continue;
-      const found = nodes.get(id);
-      if (!found || found.node.content?.mod !== mod || found.parent === null || !nodes.has(found.parent)) continue;
-      const holder = nodes.get(found.parent).node, i = holder.children?.indexOf(found.node) ?? -1;
-      if (i < 0) continue;
-      holder.children.splice(i, 1);
-      changes.push({ id, mod, change: "retired" });
     }
   }
   // A container the bundle shows goes when nothing in it is shown, and comes back with the first.
