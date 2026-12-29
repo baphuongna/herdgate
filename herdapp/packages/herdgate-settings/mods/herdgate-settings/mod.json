@@ -12,7 +12,7 @@
       "args": {
         "name": "herdgate-settings"
       },
-      "words": "preferences features machine stats refresh containers ddev external apps quick actions launchers timeout agent usage docker devcontainer tab bar toolbar labels icons"
+      "words": "preferences features machine stats refresh containers ddev external apps quick actions launchers timeout agent usage docker devcontainer"
     }
   ],
   "version": "0.24.15"

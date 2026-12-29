@@ -302,7 +302,7 @@
           },
           "window_drag": true,
           "content": {
-            "mod": "side-names",
+            "mod": "sheet-side",
             "props": {
               "part": "top"
             }
@@ -357,7 +357,7 @@
                 "weight": 1
               },
               "content": {
-                "mod": "side-names",
+                "mod": "sheet-side",
                 "props": {
                   "part": "foot"
                 }
@@ -407,7 +407,7 @@
           },
           "window_drag": true,
           "content": {
-            "mod": "tabs-names"
+            "mod": "sheet-tabs"
           }
         },
         {
@@ -460,10 +460,7 @@
                       "lone": true,
                       "header": {
                         "content": {
-                          "mod": "pane-names",
-                          "props": {
-                            "terminalHistory": true
-                          }
+                          "mod": "sheet-pane"
                         },
                         "program_background": true,
                         "height": 32
@@ -575,10 +572,7 @@
               "id": "status",
               "type": "block",
               "content": {
-                "mod": "hide-names",
-                "props": {
-                  "manageFeatures": true
-                }
+                "mod": "workspace-status"
               },
               "size": {
                 "weight": 1
@@ -593,7 +587,8 @@
               "content": {
                 "mod": "herdgate-status",
                 "props": {
-                  "part": "status"
+                  "part": "status",
+                  "manageFeatures": true
                 }
               }
             },
@@ -659,6 +654,5 @@
   "link_handlers": [
     "editor-links"
   ],
-  "toast": "toast-names",
   "terminal_menu": "pane-menu"
 }

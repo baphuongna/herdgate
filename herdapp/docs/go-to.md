@@ -20,7 +20,7 @@ Type words in any order to search across spaces, machines, named tabs, pane name
 
 The selected agent's preview shows its reported message when available. Otherwise Go To looks for a recent reply or approval prompt on that agent's current terminal screen. This works best with Claude Code and Codex. It can miss a message that scrolled away or mistake other output for a reply. The preview is a short excerpt. Opening the pane shows the full context.
 
-Go To keeps no message history and reads no transcript files. [Hide Names](hide-names.md) disables the preview and replaces names in results. Search accepts both the displayed names and the originals. Text you type in the search field stays visible.
+Go To keeps no message history and reads no transcript files. Hide Names disables the preview and replaces names in results. Search accepts both the displayed names and the originals. Text you type in the search field stays visible.
 
 ## Jump without opening Go To
 

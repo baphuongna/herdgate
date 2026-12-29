@@ -42,14 +42,14 @@ esac
 exit 3
 `;
 
-// A running Herdr that sets a layout aside when it names pane-names: the copy of the layout is put
-// back as it was, and the command says so.
+// A running Herdr that sets a layout aside when it shows the back-and-forward block: the copy of
+// the layout is put back as it was, and the command says so.
 const FAKE_HERDR_PICKY = `#!/bin/sh
 case "$1" in
   --version) echo "herdr-app 0.1.21"; exit 0 ;;
   status)
-    if grep -q '"pane-names"' "$HERDR_APP_HOME/layouts/herdgate-mods.json" 2>/dev/null; then
-      printf "%s\\n" "{" '  "layout": "main",' '  "errors": [' '    "layouts/herdgate-mods.json was not applied: pane-names: this Herdr draws no pane headers"' '  ]' "}"
+    if "$HERDR_TEST_NODE" -e 'const fs=require("fs");const p=process.env.HERDR_APP_HOME+"/layouts/herdgate-mods.json";if(!fs.existsSync(p))process.exit(1);const t=JSON.parse(fs.readFileSync(p,"utf8"));const f=(x)=>{if(x&&typeof x==="object"){if(x.id==="back-forward")return x;for(const k in x){const r=f(x[k]);if(r)return r}}return null};const n=f(t);process.exit(n&&!n.hidden?0:1)' 2>/dev/null; then
+      printf "%s\\n" "{" '  "layout": "main",' '  "errors": [' '    "layouts/herdgate-mods.json was not applied: back-and-forward: this Herdr has no status row"' '  ]' "}"
     fi
     exit 0 ;;
   do) printf "%s\\n" "$*" >> "$HERDR_TEST_LOG"; exit 0 ;;
@@ -72,7 +72,7 @@ function makeHome(t: TestContext, script: string): Home {
   writeFileSync(fake, script);
   chmodSync(fake, 0o755);
   const log = path.join(dir, "herdr.log");
-  const env: NodeJS.ProcessEnv = { ...process.env, HERDR_APP_HOME: path.join(dir, "home"), HERDR_TEST_LOG: log, HOME: path.join(dir, "user"), USERPROFILE: path.join(dir, "user"), PATH: `${path.join(dir, "bin")}${path.delimiter}${process.env.PATH}` };
+  const env: NodeJS.ProcessEnv = { ...process.env, HERDR_APP_HOME: path.join(dir, "home"), HERDR_TEST_LOG: log, HERDR_TEST_NODE: process.execPath, HOME: path.join(dir, "user"), USERPROFILE: path.join(dir, "user"), PATH: `${path.join(dir, "bin")}${path.delimiter}${process.env.PATH}` };
   delete env.CLAUDE_CONFIG_DIR;
   delete env.PI_CODING_AGENT_DIR;
   return { dir: path.join(dir, "home"), user: path.join(dir, "user"), env, log };
@@ -86,7 +86,7 @@ const ctx0 = discover();
 const BUNDLED_TEXT = readFileSync(ctx0.layoutFile, "utf8");
 const BUNDLED: Tree = JSON.parse(BUNDLED_TEXT);
 /** Herdr's own mods the bundled layout falls back on (the manifest's table); a test home holds none of them. */
-const SHIPPED = new Set(["sheet-side", "sheet-tabs", "sheet-pane", "files", "changes"]);
+const SHIPPED = new Set(["sheet-side", "sheet-tabs", "sheet-pane", "files", "changes", "workspace-status"]);
 const bundledIds = new Set(ctx0.mods.map((m) => m.id));
 const layoutPath = (h: Home) => path.join(h.dir, "layouts", "herdgate-mods.json");
 const layoutOf = (h: Home): Tree => JSON.parse(readFileSync(layoutPath(h), "utf8"));
@@ -154,17 +154,17 @@ test("the bundled tree and the manifest agree, and every mod carries the package
     assert.ok(ctx.manifest.packages.some((p: { name: string; mods: ({ id: string } | string)[] }) => p.name === m.package && p.mods.some((x) => (typeof x === "string" ? x : x.id) === m.id)), `${m.id} is in the manifest`);
     assert.equal(m.version, PKG_VERSION, `${m.id} has the package version in mod.json`);
   }
-  // Every mod the layout names ships, so install can bring all of them.
-  for (const id of layoutMods(ctx.layoutFile)) assert.ok(ids.includes(id), `layout mod ${id} is bundled`);
+  // Every mod the layout names ships (or is Herdr's own), so install can bring all of them.
+  for (const id of layoutMods(ctx.layoutFile)) if (!SHIPPED.has(id)) assert.ok(ids.includes(id), `layout mod ${id} is bundled`);
   const links = modOf(ctx, "editor-links");
   assert.equal(links.hasMain, false);
   assert.match(links.where, /link handler/);
-  assert.match(modOf(ctx, "toast-names").where, /toast/);
+  assert.match(modOf(ctx, "pane-menu").where, /pane menu/);
   assert.match(modOf(ctx, "git-panel").where, /layout/);
   assert.match(modOf(ctx, "go-to").where, /palette/);
   assert.equal(modOf(ctx, "git-panel").herdr, "0.1.16");
-  assert.equal(modOf(ctx, "side-names").herdr, "0.1.21");
-  assert.equal(modOf(ctx, "hide-names").herdr, "0.1.16");
+  assert.equal(modOf(ctx, "agent-usage").herdr, "0.1.21");
+  assert.equal(modOf(ctx, "back-and-forward").herdr, "0.1.21");
   // Every package names its feature page, and the page is in the tree (it ships with the package).
   for (const p of ctx.manifest.packages) {
     assert.ok(p.docs, `${p.name} has docs`);
@@ -184,8 +184,9 @@ test("names resolve to packages; numbers count the picker's rows", () => {
   assert.deepEqual(resolveNames(["go-to"], ctx), ["go-to"]);
   assert.deepEqual(resolveNames(["editor-links"], ctx), ["file-editor"], "a mod name means its package");
   assert.deepEqual(resolveNames(["1"], ctx), [ctx.packages[0]]);
-  assert.deepEqual(resolveNames(["git-panel", "tabs-names", "all"], ctx), ctx.packages);
-  assert.deepEqual(resolveNames(["pane-names"], ctx), ["hide-names"]);
+  assert.deepEqual(resolveNames(["git-panel", "editor-links", "all"], ctx), ctx.packages);
+  assert.deepEqual(resolveNames(["editor-links"], ctx), ["file-editor"]);
+  assert.throws(() => resolveNames(["hide-names"], ctx), /unknown mod or package "hide-names"/);
   assert.throws(() => resolveNames(["nope"], ctx), /unknown mod or package "nope".*Packages: agent-usage/);
   assert.throws(() => resolveNames(["99"], ctx), /no package number 99/);
   assert.equal(cmpVersion("0.1.16", "0.1.21"), -1);
@@ -254,15 +255,18 @@ test("install copies the shipped files, merges keys and checks the result; a pac
   assert.equal(withLayout.code, 0, withLayout.out + withLayout.err);
   assert.match(withLayout.out, /Installing into .* — 1 package/);
   assert.match(withLayout.out, /layout herdgate-mods: installed; set as current in shared\.json/);
-  assert.match(withLayout.out, /show Herdr's own where a package is not installed: hide-names → sheet-side\/sheet-tabs\/sheet-pane, spaces-sidebar → sheet-side, mark-agents-unread → sheet-side, file-explorer → files/);
-  assert.match(withLayout.out, /hidden, not installed: agent-usage, project-search, herdgate-status, hide-names, back-and-forward, quick-actions, jira/);
-  assert.match(withLayout.out, /leave the layout's toast, pane menu and link handling to Herdr's own, not installed: hide-names, pane-menu, file-editor/);
+  assert.match(withLayout.out, /show Herdr's own where a package is not installed: spaces-sidebar → sheet-side, mark-agents-unread → sheet-side, file-explorer → files/);
+  assert.match(withLayout.out, /hidden, not installed: agent-usage, project-search, herdgate-status, back-and-forward, quick-actions, jira/);
+  assert.match(withLayout.out, /leave the layout's toast, pane menu and link handling to Herdr's own, not installed: pane-menu, file-editor/);
   assert.deepEqual(readdirSync(path.join(h.dir, "mods")).sort(), ["git-panel", "go-to"], "the home holds the two packages that were named");
   const L = layoutOf(h);
   assert.deepEqual([node(L, "changes").content, node(L, "tabs").content, node(L, "spaces").content, node(L, "files").content], [
     { mod: "git-panel" }, { mod: "sheet-tabs" }, { mod: "sheet-side", props: { part: "spaces" } }, { mod: "files", props: { bare: true } },
   ]);
   assert.deepEqual(at(node(L, "main"), ["content", "pane", "header", "content"]), { mod: "sheet-pane" }, "the pane header is a reference inside a block, and goes Herdr's way too");
+  assert.deepEqual([node(L, "sidebar-top").content, node(L, "sidebar-footer").content, node(L, "status").content], [
+    { mod: "sheet-side", props: { part: "top" } }, { mod: "sheet-side", props: { part: "foot" } }, { mod: "workspace-status" },
+  ], "the bundle shows Herdr's own search box, footer and status bar");
   assert.equal(layoutNodes(L).has("herdgate-side"), false, "the bundle has no card under the sidebar's top any more");
   assert.equal(node(L, "herdgate-workers").hidden, true, "the panel's block is hidden while its package is not installed");
   assert.equal(node(L, "herdgate-status").hidden, true);
@@ -291,7 +295,7 @@ test("install with no name installs every package and shows the layout live; upd
   const h = liveHome(t);
   const r = await cli(h, "install");
   assert.equal(r.code, 0, r.out + r.err);
-  assert.match(r.out, /Installing into .* — 19 packages/);
+  assert.match(r.out, /Installing into .* — 18 packages/);
   assert.match(r.out, /layout herdgate-mods: installed; shown in Herdr now/);
   assert.doesNotMatch(r.out, /restart/i);
   assert.match(logOf(h), /do layout\.switch \{"name":"herdgate-mods"\}/, "the running app switches to the layout at once");
@@ -411,7 +415,7 @@ test("a home from the earlier release loses the usage rows above Spaces and gain
   assert.equal(r.code, 0, r.out);
   assert.match(r.out, /add to the layout: agent-usage → sidebar-foot/);
   assert.match(r.out, /take out of the layout \(an earlier release's block, which nothing draws now\): agent-usage → usage-side/);
-  assert.match(r.out, /put inside the row that replaced it \(one block, one id\): hide-names → sidebar-footer/);
+  assert.match(r.out, /put inside the row that replaced it \(one block, one id\): sheet-side → sidebar-footer/);
   const after = layoutOf(h);
   assert.equal(layoutNodes(after).has("usage-side"), false);
   // The footer the home had flat beside the row is not kept beside it: two nodes with one id are a
@@ -469,7 +473,7 @@ test("removing agent-usage takes the earlier release's rows block out too, so a 
   assertLoadable(h);
 });
 
-test("installing agent-usage while hide-names is not installed keeps a footer Herdr can draw, and the icon in it", async (t) => {
+test("installing agent-usage into an earlier home's flat footer keeps Herdr's own footer beside the icon", async (t) => {
   const h = home(t);
   assert.equal((await cli(h, "install", "--no-check")).code, 0);
   // The earlier release's sidebar again.
@@ -480,31 +484,20 @@ test("installing agent-usage while hide-names is not installed keeps a footer He
   const i = (sidebar.children as Tree[]).indexOf(foot);
   (sidebar.children as Tree[]).splice(i, 1, { id: "sidebar-footer", type: "block", size: { px: 32 }, content: foot.children![0]!.content });
   writeFileSync(layoutPath(h), JSON.stringify(L, null, 2) + "\n");
-  // Both gone, then agent-usage back on its own (the owner's home: hide-names stays off).
-  assert.equal((await cli(h, "remove", "agent-usage", "hide-names", "--no-check")).code, 0);
-  const before = layoutOf(h);
-  assert.equal(shown(node(before, "sidebar-footer")), "sheet-side", "with the package gone, Herdr's own footer");
+  // agent-usage gone, then back on its own.
+  assert.equal((await cli(h, "remove", "agent-usage", "--no-check")).code, 0);
   const r = await cli(h, "install", "agent-usage", "--no-check");
   assert.equal(r.code, 0, r.out);
   assert.match(r.out, /add to the layout: agent-usage → sidebar-foot/);
   assert.match(r.out, /put inside the row that replaced it/);
   const after = layoutOf(h);
-  // The row the bundle brings names the footer of a package that is not installed: left as the
-  // bundle has it, nothing drew it (no wheel, no click). What it shows is settled by what is installed.
+  // The row the bundle brings names Herdr's own footer, and the icon beside it.
   const row = (node(after, "sidebar").children as Tree[]).find((c) => c.id === "sidebar-foot")!;
   assert.deepEqual(row.children!.map((c) => (c as Tree).id), ["sidebar-footer", "usage-foot"], "the footer and the icon, in the last row");
-  assert.equal(shown(node(after, "sidebar-footer")), "sheet-side", "Herdr's own footer draws where side-names is not installed");
+  assert.equal(shown(node(after, "sidebar-footer")), "sheet-side", "Herdr's own footer");
   assert.equal(shown(node(after, "sidebar-top")), "sheet-side");
   assert.equal(shown(node(after, "usage-foot")), "agent-usage");
   assert.equal(layoutNodes(after).has("usage-side"), false);
-  assertLoadable(h);
-  // And hide-names back: its footer and top again, the icon kept.
-  const back = await cli(h, "install", "hide-names", "--no-check");
-  assert.equal(back.code, 0, back.out);
-  const full = layoutOf(h);
-  assert.equal(shown(node(full, "sidebar-footer")), "side-names");
-  assert.equal(shown(node(full, "sidebar-top")), "side-names");
-  assert.equal(shown(node(full, "usage-foot")), "agent-usage");
   assertLoadable(h);
 });
 
@@ -750,7 +743,7 @@ test("old names from earlier releases are cleaned up once the replacement is ins
 
 test("old setup-host panel names are cleaned up once the herdgate-mods layout is in place", async (t) => {
   const h = home(t);
-  assert.equal((await cli(h, "install", "hide-names", "--no-check")).code, 0);
+  assert.equal((await cli(h, "install", "git-panel", "--no-check")).code, 0);
   // What `herdgate setup-host` left: its panel mod, the patched tabs clone and the cloned layout.
   for (const id of ["herdgate", "tabs-herdgate"]) {
     mkdirSync(path.join(h.dir, "mods", id), { recursive: true });
@@ -782,7 +775,7 @@ test("old setup-host panel names are cleaned up once the herdgate-mods layout is
   assert.equal(existsSync(path.join(h.dir, "layouts", ".state", "herdgate-main.json")), false);
   // While Herdr is showing the old layout, its mods and layout stay; nothing is torn out under it.
   const live = liveHome(t);
-  assert.equal((await cli(live, "install", "hide-names", "--no-check")).code, 0);
+  assert.equal((await cli(live, "install", "git-panel", "--no-check")).code, 0);
   mkdirSync(path.join(live.dir, "mods", "herdgate"), { recursive: true });
   writeFileSync(path.join(live.dir, "mods", "herdgate", "mod.json"), "{}\n");
   writeFileSync(path.join(live.dir, "layouts", "herdgate-main.json"), "{}\n");
@@ -805,29 +798,29 @@ test("remove takes the named packages and leaves the rest of the layout; with no
   assert.match(dry.out, /would show Herdr's own where a package is not installed: git-panel → changes/);
   assert.ok(existsSync(path.join(h.dir, "mods", "git-panel")));
   assert.equal(readFileSync(layoutPath(h), "utf8"), BUNDLED_TEXT, "a dry run leaves the layout as it is");
-  const r = await cli(h, "remove", "git-panel", "go-to", "hide-names");
+  const r = await cli(h, "remove", "git-panel", "go-to", "spaces-sidebar", "agent-usage", "pane-menu", "file-editor");
   assert.equal(r.code, 0);
   assert.match(r.out, /git-panel: removed/);
   assert.match(r.out, /go-to: kept — Herdr's own/);
-  for (const id of ["git-panel", "hide-names", "pane-names", "side-names", "tabs-names", "toast-names"]) assert.equal(existsSync(path.join(h.dir, "mods", id)), false, id);
+  for (const id of ["git-panel", "spaces-sidebar", "agent-usage", "pane-menu", "file-editor", "editor-links"]) assert.equal(existsSync(path.join(h.dir, "mods", id)), false, id);
   assert.ok(existsSync(path.join(h.dir, "mods", "go-to")) && existsSync(path.join(h.dir, "mods", "mine")));
-  // The layout stays, and shows Herdr's own where the two packages were.
+  // The layout stays, and shows Herdr's own where the packages were.
   assert.match(r.out, /layout herdgate-mods: follows what is installed/);
-  assert.match(r.out, /show Herdr's own where a package is not installed: .*hide-names → sheet-side\/sheet-tabs\/sheet-pane/);
+  assert.match(r.out, /show Herdr's own where a package is not installed: .*spaces-sidebar → sheet-side/);
   assert.match(r.out, /show Herdr's own where a package is not installed: .*git-panel → changes/);
-  assert.match(r.out, /hidden, not installed: hide-names/);
-  assert.match(r.out, /leave the layout's toast, pane menu and link handling to Herdr's own, not installed: hide-names/);
+  assert.match(r.out, /hidden, not installed: agent-usage/);
+  assert.match(r.out, /leave the layout's toast, pane menu and link handling to Herdr's own, not installed: pane-menu, file-editor/);
   const L = layoutOf(h);
-  assert.deepEqual([node(L, "changes").content, node(L, "sidebar-top").content, node(L, "tabs").content, at(node(L, "main"), ["content", "pane", "header", "content"])], [
-    { mod: "changes", props: { bare: true } }, { mod: "sheet-side", props: { part: "top" } }, { mod: "sheet-tabs" }, { mod: "sheet-pane" },
+  assert.deepEqual([node(L, "changes").content, node(L, "spaces").content, node(L, "sidebar-top").content, node(L, "tabs").content, at(node(L, "main"), ["content", "pane", "header", "content"]), node(L, "status").content], [
+    { mod: "changes", props: { bare: true } }, { mod: "sheet-side", props: { part: "spaces" } }, { mod: "sheet-side", props: { part: "top" } }, { mod: "sheet-tabs" }, { mod: "sheet-pane" }, { mod: "workspace-status" },
   ]);
-  assert.deepEqual([node(L, "spaces").content, node(L, "files").content, node(L, "agents").content], [{ mod: "spaces-sidebar" }, { mod: "file-explorer" }, { mod: "mark-agents-unread" }], "the packages that stayed keep their blocks");
-  assert.equal(node(L, "status").hidden, true, "the status bar of hide-names is hidden");
-  assert.equal(L.toast, undefined, "toast-names is gone: Herdr's own toast shows");
+  assert.deepEqual([node(L, "files").content, node(L, "agents").content], [{ mod: "file-explorer" }, { mod: "mark-agents-unread" }], "the packages that stayed keep their blocks");
+  assert.equal(node(L, "usage-foot").hidden, true, "the usage icon is hidden, not left naming a missing mod");
+  assert.deepEqual([L.toast, L.terminal_menu, L.link_handlers], [undefined, undefined, undefined], "the root slots the packages named go back to Herdr's own");
   assert.equal(json(readFileSync(path.join(h.dir, "shared.json"), "utf8")).layout, "herdgate-mods", "removing does not move the window");
   assertLoadable(h);
   // Everything else is where it was.
-  const gone = new Set(["git-panel", "hide-names", "pane-names", "side-names", "tabs-names", "toast-names"]);
+  const gone = new Set(["git-panel", "spaces-sidebar", "agent-usage", "pane-menu", "file-editor", "editor-links"]);
   for (const m of ctx0.mods) if (!gone.has(m.id)) assert.ok(existsSync(path.join(h.dir, "mods", m.id)), `${m.id} stayed`);
   assert.match((await cli(h, "remove", "git-panel")).out, /git-panel: not installed/);
   // Installing it again puts its block back, as the bundle has it.
@@ -845,6 +838,52 @@ test("remove takes the named packages and leaves the rest of the layout; with no
   assert.ok(existsSync(path.join(h.dir, "mods", "go-to")), "Herdr's own go-to stays");
   assert.ok(existsSync(path.join(h.dir, "mods", "mine")), "another mod stays");
   assert.equal(existsSync(layoutPath(h)), false);
+});
+
+test("a home's layout that still names the hide-names mods moves to Herdr's own mods, and their keys go", async (t) => {
+  const h = home(t);
+  assert.equal((await cli(h, "install", "--no-check")).code, 0);
+  const L = structuredClone(BUNDLED) as Tree;
+  node(L, "sidebar-top").content = { mod: "side-names", props: { part: "top" } };
+  node(L, "sidebar-footer").content = { mod: "side-names", props: { part: "foot" } };
+  node(L, "tabs").content = { mod: "tabs-names" };
+  (at(node(L, "main"), ["content", "pane", "header"]) as Tree).content = { mod: "pane-names", props: { terminalHistory: true } };
+  node(L, "status").content = { mod: "hide-names", props: { manageFeatures: true } };
+  node(L, "status").hidden = true;
+  node(L, "herdgate-status").content = { mod: "herdgate-status", props: { part: "status" } };
+  L.toast = "toast-names";
+  mkdirSync(path.join(h.dir, "layouts"), { recursive: true });
+  writeFileSync(layoutPath(h), `${JSON.stringify(L, null, 2)}\n`);
+  writeFileSync(path.join(h.dir, "keys.json"), `${JSON.stringify({ global: { "cmd-shift-h": "hide-names.toggle", "cmd-shift-j": "my.action", "alt-e": "tabs-names.toggle-editor" } }, null, 2)}\n`);
+  for (const id of ["hide-names", "side-names", "tabs-names", "pane-names", "toast-names"]) {
+    mkdirSync(path.join(h.dir, "mods", id), { recursive: true });
+    writeFileSync(path.join(h.dir, "mods", id, "mod.json"), "{}\n");
+  }
+  const r = await cli(h, "install", "git-panel", "--no-check");
+  assert.equal(r.code, 0, r.out + r.err);
+  for (const id of ["hide-names", "side-names", "tabs-names", "pane-names", "toast-names"]) assert.equal(existsSync(path.join(h.dir, "mods", id)), false, id);
+  assert.match(r.out, /removed old mod side-names \(no package ships it now\)/);
+  const after = layoutOf(h);
+  assert.deepEqual([node(after, "sidebar-top").content, node(after, "sidebar-footer").content, node(after, "tabs").content, at(node(after, "main"), ["content", "pane", "header", "content"]), node(after, "status").content], [
+    { mod: "sheet-side", props: { part: "top" } }, { mod: "sheet-side", props: { part: "foot" } }, { mod: "sheet-tabs" }, { mod: "sheet-pane" }, { mod: "workspace-status" },
+  ]);
+  assert.equal(after.toast, undefined, "toast-names is gone: Herdr's own toast shows");
+  assert.equal(node(after, "status").hidden, undefined, "the status bar shows again");
+  assert.deepEqual(node(after, "herdgate-status").content, { mod: "herdgate-status", props: { part: "status", manageFeatures: true } }, "the feature switches follow the status block");
+  assert.equal(readFileSync(layoutPath(h), "utf8"), BUNDLED_TEXT, "the file is the bundle's again");
+  assert.equal(after.terminal_menu, "pane-menu", "pane-menu stays: its package is installed");
+  assert.match(r.out, /replace what an earlier release's mod drew \(no package ships it now\): .*hide-names → workspace-status/);
+  assert.match(r.out, /replace what an earlier release's mod drew \(no package ships it now\): .*side-names → sheet-side/);
+  assert.match(r.out, /replace what an earlier release's mod drew \(no package ships it now\): .*tabs-names → sheet-tabs/);
+  assert.match(r.out, /replace what an earlier release's mod drew \(no package ships it now\): .*pane-names → sheet-pane/);
+  assert.match(r.out, /leave the layout's toast, pane menu and link handling to Herdr's own, not installed: .*toast-names/);
+  assert.match(r.out, /removed binding cmd-shift-h → hide-names\.toggle from keys\.json \(no package ships it now\)/);
+  assert.match(r.out, /removed binding alt-e → tabs-names\.toggle-editor from keys\.json \(no package ships it now\)/);
+  const keys = json(readFileSync(path.join(h.dir, "keys.json"), "utf8"));
+  assert.equal(keys.global["cmd-shift-j"], "my.action", "a binding the person set stays");
+  assert.equal(keys.global["cmd-shift-h"], undefined);
+  assert.equal(keys.global["alt-e"], undefined);
+  assertLoadable(h);
 });
 
 test("dry-run changes nothing", async (t) => {
@@ -1104,17 +1143,17 @@ test("the live list draws every package, the mods under the cursor, the notes an
   const text = renderSession(s, ctx, "0.18.0", { width: 130 });
   for (const p of ctx.packages) assert.ok(text.includes(p), p);
   assert.match(text, /needs: Node\.js 18\+/, "the needs of the row under the cursor");
-  assert.match(text, /15 mods need Herdr 0\.1\.21\+/);
+  assert.match(text, /13 mods need Herdr 0\.1\.21\+/);
   assert.match(text, /space mark +i install +u update +r remove +a mark all +c clear +↵ apply +q quit/);
   assert.doesNotMatch(text, /l layout|s switch|k keys/, "no layout, switch or keys toggles");
   assert.equal(text.includes("\x1b["), false, "no color unless asked");
   assert.match(text, /PACKAGE +INSTALLED +NEW VERSION +VERSION +HERDR +WHAT/);
   assert.match(text, new RegExp(`agent-usage +not installed +- +${PV}`));
   assert.match(text, /MOD +VERSION +INSTALLED VERSION +STATE +WHERE +HERDR +LOADS/, "each mod has its own version and state");
-  s.cursor = ctx.packages.indexOf("hide-names");
-  s.marks.set("hide-names", "install");
-  s.checks.set("hide-names", { result: "ok", reasons: [] });
-  s.checks.set("pane-names", { result: "fail", reasons: ["bad"] });
+  s.cursor = ctx.packages.indexOf("file-editor");
+  s.marks.set("file-editor", "install");
+  s.checks.set("file-editor", { result: "ok", reasons: [] });
+  s.checks.set("editor-links", { result: "fail", reasons: ["bad"] });
   s.notes = ["installed go-to"];
   s.steps = new Map([
     ["git-panel", { row: "git-panel", what: "install", detail: "git-panel", state: "running", label: "install git-panel" }],
@@ -1123,19 +1162,21 @@ test("the live list draws every package, the mods under the cursor, the notes an
   ]);
   s.progress = { steps: s.steps, total: 4, finished: 1, current: s.steps.get("git-panel")! };
   const plain = renderSession(s, ctx, "0.18.0", { width: 130 });
-  assert.match(plain, new RegExp(`hide-names +${PV} +- +not installed +layout\\+palette +0\\.1\\.16 +ok`), "a mod that loaded says ok");
-  assert.match(plain, new RegExp(`pane-names +${PV} +- +not installed +layout .*0\\.1\\.16 +FAIL`), "a mod that failed says FAIL");
+  assert.match(plain, new RegExp(`file-editor +${PV} +- +not installed +palette +0\\.1\\.21 ! +ok`), "a mod that loaded says ok");
   assert.match(plain, /bad/, "and its reason");
   assert.match(plain, /progress ▰{6}▱{18} 1\/4 25% +▸ install git-panel/, "progress while the apply runs");
   assert.match(plain, /next: install quick-actions/, "what is still to come");
   const colored = renderSession(s, ctx, "0.18.0", { color: true, width: 130 });
   assert.ok(colored.includes("\x1b[7m"), "the cursor row is reversed");
   assert.match(colored, /\x1b\[32minstall +\x1b\[39m/, "a mark is green, padded before the color so the columns line up");
-  for (const id of ["hide-names", "pane-names", "side-names", "tabs-names", "toast-names"]) assert.ok(colored.includes(id), id);
+  for (const id of ["file-editor", "editor-links"]) assert.ok(colored.includes(id), id);
   assert.match(colored, /installed go-to/);
-  assert.match(colored, /docs: herdapp\/docs\/hide-names\.md/, "the page of the row under the cursor");
+  assert.match(colored, /docs: herdapp\/docs\/file-editor\.md/, "the page of the row under the cursor");
   assert.doesNotMatch(colored, /herdgate mods docs/, "no command that no longer exists");
   assert.match(colored, /\x1b\[31m\s+bad\x1b\[39m/, "the reason is red");
+  s.checks.set("file-editor", { result: "fail", reasons: ["broken"] });
+  const failed = renderSession(s, ctx, "0.18.0", { width: 130 });
+  assert.match(failed, new RegExp(`file-editor +${PV} +- +not installed +palette +0\\.1\\.21 ! +FAIL`), "a mod that failed says FAIL");
 });
 
 test("the command line has only install, update, remove and status", async (t) => {
@@ -1206,7 +1247,8 @@ test("one package at a time: the layout shows whatever is installed, and never n
   // None of the layout's packages is left: the layout is Herdr's own main, with nothing extra.
   const bare = layoutOf(h);
   for (const [id, { node: n }] of layoutNodes(bare)) for (const ref of modReferences(n)) if (bundledIds.has(ref.mod)) assert.equal((n as Tree).hidden, true, `${id} names ${ref.mod}: hidden, as the bundle hides a block whose package is gone`);
-  assert.equal(node(bare, "status-row").hidden, true);
+  assert.equal(node(bare, "status").hidden, undefined, "the status block shows Herdr's own bar");
+  assert.deepEqual(node(bare, "status").content, { mod: "workspace-status" });
   for (const key of ["toast", "terminal_menu", "link_handlers"]) assert.equal(bare[key], undefined, key);
   // And one at a time back: each package's places return as the bundle has them, until the file is the bundle's again.
   for (const pkg of layoutPkgs) {
@@ -1408,12 +1450,13 @@ test("a dry run says what the layout would do, and writes nothing", async (t) =>
   assert.deepEqual(readdirSync(h.dir).sort(), ["mods"]);
   assert.equal((await cli(h, "install", "--no-check")).code, 0);
   const before = readFileSync(layoutPath(h), "utf8");
-  const d = await cli(h, "remove", "git-panel", "hide-names", "--dry-run");
+  const d = await cli(h, "remove", "git-panel", "spaces-sidebar", "agent-usage", "pane-menu", "--dry-run");
   assert.equal(d.code, 0, d.out);
   assert.match(d.out, /layout herdgate-mods: would follow what is installed/);
   assert.match(d.out, /would show Herdr's own where a package is not installed: .*git-panel → changes/);
-  assert.match(d.out, /would show Herdr's own where a package is not installed: .*hide-names → sheet-side\/sheet-tabs\/sheet-pane/);
-  assert.match(d.out, /would hide, not installed: hide-names/);
+  assert.match(d.out, /would show Herdr's own where a package is not installed: .*spaces-sidebar → sheet-side/);
+  assert.match(d.out, /would hide, not installed: agent-usage/);
+  assert.match(d.out, /would leave the layout's toast, pane menu and link handling to Herdr's own, not installed: pane-menu/);
   assert.equal(readFileSync(layoutPath(h), "utf8"), before, "the layout is as it was");
   assertLoadable(h);
 });
@@ -1422,14 +1465,14 @@ test("a layout Herdr will not apply is put back as it was, and the command fails
   const h = pickyHome(t);
   assert.equal((await cli(h, "install", "git-panel", "--no-check")).code, 0);
   const before = readFileSync(layoutPath(h), "utf8");
-  const r = await cli(h, "install", "hide-names", "--no-check");
+  const r = await cli(h, "install", "back-and-forward", "--no-check");
   assert.equal(r.code, 1);
-  assert.match(r.out, /Herdr did not apply layouts\/herdgate-mods\.json: layouts\/herdgate-mods\.json was not applied: pane-names: this Herdr draws no pane headers; the file as it was is back/);
+  assert.match(r.out, /Herdr did not apply layouts\/herdgate-mods\.json: layouts\/herdgate-mods\.json was not applied: back-and-forward: this Herdr has no status row; the file as it was is back/);
   assert.equal(readFileSync(layoutPath(h), "utf8"), before, "the layout is as it was");
-  assert.ok(existsSync(path.join(h.dir, "mods", "hide-names", "main.js")), "the package itself stays installed");
+  assert.ok(existsSync(path.join(h.dir, "mods", "back-and-forward", "main.js")), "the package itself stays installed");
   // A first layout that is not applied goes away again, as if it had never been written.
   const f = pickyHome(t);
-  const first = await cli(f, "install", "hide-names", "--no-check");
+  const first = await cli(f, "install", "back-and-forward", "--no-check");
   assert.equal(first.code, 1);
   assert.equal(existsSync(layoutPath(f)), false);
 });
@@ -1438,21 +1481,20 @@ test("what stands in for a package is what the home's own main layout shows, onc
   const h = home(t);
   // Herdr writes layouts/main.json when it starts. A later Herdr may show something else at a node.
   mkdirSync(path.join(h.dir, "layouts"));
-  writeFileSync(path.join(h.dir, "layouts", "main.json"), JSON.stringify({ id: "root", type: "row", children: [{ id: "tabs", type: "block", content: { mod: "sheet-tabs", props: { dense: true } } }] }));
+  writeFileSync(path.join(h.dir, "layouts", "main.json"), JSON.stringify({ id: "root", type: "row", children: [{ id: "spaces", type: "block", content: { mod: "sheet-side", props: { dense: true } } }] }));
   assert.equal((await cli(h, "install", "git-panel", "--no-check")).code, 0);
   const L = layoutOf(h);
-  assert.deepEqual(node(L, "tabs").content, { mod: "sheet-tabs", props: { dense: true } }, "main's node at the same id");
-  assert.equal(node(L, "spaces").hidden, true, "main has nothing at that node: hidden, not the manifest's guess");
-  assert.equal(node(L, "sidebar-top").hidden, true);
+  assert.deepEqual(node(L, "spaces").content, { mod: "sheet-side", props: { dense: true } }, "main's node at the same id");
+  assert.equal(node(L, "files").hidden, true, "main has nothing at that node: hidden, not the manifest's guess");
   assertLoadable(h);
 });
 
 test("modReferences finds every place a node names a mod; the layout's link handlers follow what is installed and keep the person's own", async (t) => {
-  assert.deepEqual(modReferences(node(BUNDLED, "main")).map((r) => [r.key, r.mod, r.own]), [["content.pane.header.content", "pane-names", false]]);
+  assert.deepEqual(modReferences(node(BUNDLED, "main")).map((r) => [r.key, r.mod, r.own]), [["content.pane.header.content", "sheet-pane", false]]);
   assert.deepEqual(modReferences(node(BUNDLED, "spaces")).map((r) => [r.key, r.mod, r.own]), [["content", "spaces-sidebar", true]]);
   const named = new Set([...layoutNodes(BUNDLED).values()].flatMap(({ node: n }) => modReferences(n).map((r) => r.mod)));
   const every = layoutMods(ctx0.layoutFile);
-  for (const mod of ["editor-links", "toast-names", "pane-menu"]) { assert.ok(every.has(mod) && !named.has(mod), `${mod} is named by the root, not by a node`); every.delete(mod); }
+  for (const mod of ["editor-links", "pane-menu"]) { assert.ok(every.has(mod) && !named.has(mod), `${mod} is named by the root, not by a node`); every.delete(mod); }
   assert.deepEqual(named, every, "and layoutMods finds the same mods in the nodes");
   const h = home(t);
   await cli(h, "install", "--no-check");

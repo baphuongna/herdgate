@@ -214,8 +214,8 @@ Terms for the herdgate teams feature (`plugin/agents/`, `herdgate agents`). Defi
 
 **Herdr's own mod** — A **mod** Herdr installed itself (`files`, `tabs`, `spaces`…), recorded in the **Herdr home**. herdgate never changes or removes one.
 
-**mod package** — The unit `herdgate mods` installs: one feature's folder under `herdapp/packages/`, holding one or more **mods**, their keys and a feature page. `hide-names` is one package of five mods; `editor-links` belongs to the `file-editor` package.
+**mod package** — The unit `herdgate mods` installs: one feature's folder under `herdapp/packages/`, holding one or more **mods**, their keys and a feature page. `file-editor` is one package of two mods; `editor-links` belongs to the `file-editor` package.
 
-**Herdgate Mods** — The 17 **mod packages** bundled under `herdapp/`, maintained by herdgate (Apache-2.0; see `herdapp/LICENSE` and `herdapp/NOTICE`), with Pi in Agent Usage and Oracle in Database Explorer, and without `spotify-mini`.
+**Herdgate Mods** — The 18 **mod packages** bundled under `herdapp/`, maintained by herdgate (Apache-2.0; see `herdapp/LICENSE` and `herdapp/NOTICE`), with Pi in Agent Usage and Oracle in Database Explorer, and without `spotify-mini`.
 
 **layout** — A saved arrangement of **mods** as blocks, with its link handlers and its toast and pane-menu slots, that Herdr shows as one window. `herdgate-mods` is the layout the **Herdgate Mods** are built around; `herdgate-main` is the shipped `main` layout with the herdgate panel added. The copy of `herdgate-mods` in the **Herdr home** follows what is installed: a block whose package the home does not hold shows Herdr's own panel again (or stays hidden), so one **Herdgate Mod** can be installed or removed on its own while Herdr keeps showing the layout.

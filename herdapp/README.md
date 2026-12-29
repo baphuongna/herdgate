@@ -1,6 +1,6 @@
 # Herdgate Mods
 
-The Herdr app mods bundled with herdgate under `herdapp/`: a layout and 19 mod packages (24 mods)
+The Herdr app mods bundled with herdgate under `herdapp/`: a layout and 18 mod packages (19 mods)
 for the Herdr app. Herdgate owns this fork (Apache-2.0; see [LICENSE](LICENSE) and [NOTICE](NOTICE)
 for the upstream and Herdr attribution).
 
@@ -73,12 +73,11 @@ panes beside the terminals.
 | [File Editor](docs/file-editor.md) | Edit and preview files in a pane, also from a path Cmd-clicked in a terminal | `file-editor`, `editor-links` |
 | [Project Search](docs/project-search.md) | Search and replace in every file of the project | `project-search` |
 | [Back and Forward](docs/back-forward.md) | Return to the tab and pane you left | `back-and-forward` |
-| [Herdgate Settings](docs/herdgate-settings.md) | Enable features and configure external apps, Quick Actions, Agent Usage and tab labels | `herdgate-settings` |
+| [Herdgate Settings](docs/herdgate-settings.md) | Enable features and configure external apps, Quick Actions and Agent Usage | `herdgate-settings` |
 | [Quick Actions](docs/quick-actions.md) | Run saved commands for the current project | `quick-actions` |
 | [Go To](docs/go-to.md) | Preview waiting agents and jump to a specific pane | `go-to` |
 | [Go to File](docs/go-to-file.md) | Any file of the project, by some of its name | `go-to-file` |
 | [File Explorer](docs/file-actions.md) | The Files panel with icons, change marks, drag and drop and search shortcuts | `file-explorer` |
-| [Hide Names](docs/hide-names.md) | Made-up names around the content, for a screenshot or a screen share | `hide-names`, `tabs-names`, `pane-names`, `side-names`, `toast-names` |
 | [Equalize panes](docs/pane-menu.md) | Evenly share a tab’s space among its panes from the terminal right-click menu | `pane-menu` |
 | [Herdgate Status](docs/herdgate-status.md) | The workers `herdgate agents` started: a Workers panel beside Files, Git and Search, and a count in the status bar | `herdgate-status` |
 | [Jira](docs/jira.md) | Your Jira issues in a panel beside Files, Git, Search and Workers: the sprint, what is assigned to you, what you watch, a search, an issue's detail, and an agent started on an issue (Jira Cloud and Server / Data Center) | `jira` |
@@ -107,16 +106,14 @@ bindings without overriding the ones you set (the first merge keeps `keys.json.b
 |---|---|
 | Undo in the Files panel | `"cmd-z": "file-explorer.undo"` in `global` |
 | Copy Path, Copy Relative Path and Move to Trash in the Files panel | the section `mod:file-explorer` |
-| The editor | the sections `mod:file-editor` and `mod:file-editor > Input`, plus `cmd-shift-e` from `global` to toggle its pane with the Herdgate tab bar |
-| Git Panel | `ctrl-cmd-g` from `global` to toggle Git with the Herdgate tab bar |
-| Database Explorer | `ctrl-cmd-d` from `global` to toggle Databases with the Herdgate tab bar, and the section `mod:database-explorer > Input` |
+| The editor | the sections `mod:file-editor` and `mod:file-editor > Input` |
+| Database Explorer | the section `mod:database-explorer > Input` |
 | Project Search | the sections `mod:project-search` and `mod:project-search > Input`, and `cmd-shift-f`, `f4`, `shift-f4` from `global` |
 | Jira | `cmd-shift-j` from `global` (`ctrl-shift-j` on Windows) to toggle the panel; inside it every action is a button, and no other key is bound |
 | Go To | the section `mod:go-to > Input` and `cmd-p` from `global`, replacing `mod.open:picker` |
 | Go to File | the section `mod:go-to-file > Input`, and `cmd-o` from `global` |
 | Back and Forward | `cmd-shift-left` and `cmd-shift-right` from `global` |
 | Quick Actions | `alt-q` from `global` |
-| Hide Names | `cmd-shift-h` from `global` |
 | Usage | `cmd-shift-u` from `global` |
 | Jumping to an agent | `cmd-alt-p` for the next one needing attention and `cmd-alt-1` to `cmd-alt-9` from `global` |
 
@@ -140,10 +137,8 @@ command palette, Cmd+Shift+P, and listed on each page.
 - `machine-stats` draws nothing itself in the layout: `spaces-sidebar` draws its rows. On a Mac,
   temperature and power need [macmon](https://github.com/vladkens/macmon); GPU figures on Linux and
   Windows need `nvidia-smi`.
-- The Hide Names package provides the toggle. Agent Usage, Herdgate Settings and other participating
-  mods [disguise names](docs/hide-names.md) when it is on.
-- The layout and the cloned mods are copies of Herdr's `main`, `spaces`, `agents`, `files`, `tabs`,
-  `pane`, `workspace-status` and `toast`, so they do not pick up changes Herdr makes to those later.
+- The layout and the adapted mods are copies of Herdr's `main`, `spaces`, `agents`, `files` and `menu`,
+  so they do not pick up changes Herdr makes to those later.
   Clone a shipped layout before editing it: `herdr-app do layout.clone '{"name":"main","as":"my-layout"}'`.
 
 ## How the repository works

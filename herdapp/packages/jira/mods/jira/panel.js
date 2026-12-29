@@ -766,7 +766,7 @@ export default class Panel {
     return type ? dot(t[type.color] ?? t.dim) : div().size(7).flex_none();
   }
 
-  // Hide Names (shared `names.hidden`, docs/hide-names.md): the site and the account are names
+  // Hide Names (shared `names.hidden`): the site and the account are names
   // around the content, as a machine's name is, so they are made up while names are hidden. What
   // Jira holds (keys, summaries, people) is content, and stays, as the Git panel's commits do; so
   // do the settings form's fields, which are what it edits, as a rename dialog's does.

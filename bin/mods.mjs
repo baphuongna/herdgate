@@ -25,9 +25,9 @@ export const HELP = `usage: herdgate mods [options]          live list in a term
   herdgate mods remove [name ...]       remove installed packages (all without a name, or "all")
   herdgate mods help                    this help
 
-  A name is a package (git-panel, file-editor, hide-names) or one of its mods (go-to, editor-links).
+  A name is a package (git-panel, file-editor, agent-usage) or one of its mods (go-to, editor-links).
   A named command touches that package only. A package that sits in the herdgate-mods layout
-  (git-panel, agent-usage, hide-names, …) brings the layout when the home has none and shows in it.
+  (git-panel, agent-usage, spaces-sidebar, …) brings the layout when the home has none and shows in it.
   The layout shows what is installed: a block whose package is gone shows Herdr's own panel again
   or stays hidden, so removing one leaves the rest. install and update merge keys.json (your
   bindings stay); Herdr reloads the mods live. Installing or updating agent-usage also sets up its
@@ -188,7 +188,7 @@ export function discover() {
   };
   const named = layoutTree ? layoutMods(layoutFile) : new Set();
   const layoutPkgs = new Set(mods.filter((m) => named.has(m.id)).map((m) => m.package));
-  return { manifest, layoutName, layoutFile, layoutTree, mods, docs, references, containers, places, refs, layoutPkgs, retired: manifest.layoutRetired ?? {}, packages: [...new Set(mods.map((m) => m.package))] };
+  return { manifest, layoutName, layoutFile, layoutTree, mods, docs, references, containers, places, refs, layoutPkgs, retired: manifest.layoutRetired ?? {}, gone: manifest.layoutGone?.mods ?? [], packages: [...new Set(mods.map((m) => m.package))] };
 }
 
 // A package's own keys, when it has any.
@@ -701,6 +701,36 @@ export function deriveLayout(tree, ctx, { installed, installing = [], fallbacks 
   // release gave them), which nothing draws now. Only while that package is the one being
   // installed or updated: the rest of the file is the person's.
   const bundle = layoutNodes(ctx.layoutTree);
+  // Mods an earlier release of the bundle named in the layout and no longer ships (the hide-names
+  // package): a block, or a reference inside a block (a pane header), that still names one takes
+  // what the bundle has at the same place — Herdr's own mod — and shows again if the old mod's
+  // absence had hidden it; a root slot naming one goes, so Herdr uses its own. The person's other
+  // choices stay.
+  const gone = new Set(ctx.gone ?? []);
+  if (gone.size) {
+    for (const [id, { node: n }] of nodes) {
+      const b = bundle.get(id)?.node;
+      if (!b) continue;
+      let swapped = false;
+      for (const r of modReferences(b)) {
+        if (gone.has(r.mod)) continue;
+        const holder = at(n, r.path);
+        if (!holder || typeof holder !== "object" || typeof holder.mod !== "string" || !gone.has(holder.mod)) continue;
+        const old = holder.mod;
+        at(n, r.path.slice(0, -1))[r.path[r.path.length - 1]] = structuredClone(r.obj);
+        changes.push({ id, mod: old, change: "gone", to: r.mod });
+        swapped = true;
+      }
+      if (swapped && n.hidden === true && b.hidden !== true) delete n.hidden;
+    }
+    for (const k of Object.keys(LAYOUT_SLOTS)) {
+      const mod = tree[k];
+      if (typeof mod === "string" && gone.has(mod)) {
+        delete tree[k];
+        changes.push({ key: k, mod, change: "dropped" });
+      }
+    }
+  }
   // A bundle node's own mod, or the one a block inside it shows (a row the bundle added around blocks).
   const shows = (id, mod) => {
     if (ctx.references.get(id)?.some((r) => r.own && r.mod === mod)) return true;
@@ -950,7 +980,7 @@ export function layoutNotes(L, ctx, dry = false) {
   if (!L) return [];
   const would = dry ? "would " : "";
   const pkgOf = new Map(ctx.mods.map((m) => [m.id, m.package]));
-  const own = new Map(), hidden = new Set(), back = new Set(), inner = new Set(), kept = new Map(), added = new Map(), retired = new Map(), moved = new Map(), slots = { dropped: new Set(), restored: new Set() };
+  const own = new Map(), hidden = new Set(), back = new Set(), inner = new Set(), kept = new Map(), added = new Map(), retired = new Map(), moved = new Map(), switched = new Map(), slots = { dropped: new Set(), restored: new Set() };
   for (const c of L.changes) {
     if (!c.mod) continue; // a container that went with its last block, or came back with the first
     const pkg = pkgOf.get(c.mod) ?? c.mod;
@@ -958,6 +988,7 @@ export function layoutNotes(L, ctx, dry = false) {
     else if (c.change === "retired") retired.set(pkg, [...new Set([...(retired.get(pkg) ?? []), c.id])]);
     else if (c.change === "moved") moved.set(pkg, [...new Set([...(moved.get(pkg) ?? []), c.id])]);
     else if (c.change === "kept-hidden") kept.set(pkg, [...new Set([...(kept.get(pkg) ?? []), c.id])]);
+    else if (c.change === "gone") switched.set(c.mod, [...new Set([...(switched.get(c.mod) ?? []), c.to])]);
     else if (c.nested) inner.add(pkg);
     else if (c.key) slots[c.change].add(pkg);
     else if (c.change === "fallback") own.set(pkg, [...new Set([...(own.get(pkg) ?? []), c.fallback])]);
@@ -981,6 +1012,7 @@ export function layoutNotes(L, ctx, dry = false) {
   if (back.size) lines.push(`  ${would}put back in the layout: ${list(back)}`);
   if (added.size) lines.push(`  ${would}add to the layout: ${list([...added].map(([p, b]) => `${p} → ${b.join("/")}`))}`);
   if (retired.size) lines.push(`  ${would}take out of the layout (an earlier release's block, which nothing draws now): ${list([...retired].map(([p, b]) => `${p} → ${b.join("/")}`))}`);
+  if (switched.size) lines.push(`  ${would}replace what an earlier release's mod drew (no package ships it now): ${list([...switched].map(([p, b]) => `${p} → ${b.join("/")}`))}`);
   if (moved.size) lines.push(`  ${would}put inside the row that replaced it (one block, one id): ${list([...moved].map(([p, b]) => `${p} → ${b.join("/")}`))}`);
   if (inner.size) lines.push(`  ${would}leave what it drew inside a block (a pane header) to Herdr's own, not installed: ${list(inner)}`);
   if (slots.dropped.size) lines.push(`  ${would}leave the layout's toast, pane menu and link handling to Herdr's own, not installed: ${list(slots.dropped)}`);
@@ -1019,6 +1051,35 @@ export function cleanLegacy(home, ctx, { dry = false, installing = [], layoutRea
     }
   }
   if (settingsChanged && !dry) writeFileSync(settingsFile, JSON.stringify(settings, null, 2) + "\n");
+  // Mod folders of a package an earlier release shipped and this one no longer does
+  // (`layoutGone.mods`): left in the home they would still load in Herdr. One a package still ships
+  // is never touched.
+  const shipped = new Set(ctx.mods.map((m) => m.id));
+  for (const id of ctx.gone ?? []) {
+    if (shipped.has(id)) continue;
+    const dir = join(home, "mods", id);
+    if (!existsSync(dir)) continue;
+    if (!dry) rmSync(dir, { recursive: true, force: true });
+    done.push(`${dry ? "would remove" : "removed"} old mod ${id} (no package ships it now)`);
+  }
+  // keys.json: bindings an earlier release's package wrote that no package ships now (the
+  // manifest's `keysRemoved`): a binding that still holds one of them goes; one the person set stays.
+  const keysFileNow = join(home, "keys.json");
+  const keysNow = readJson(keysFileNow, null);
+  let keysChanged = false;
+  if (keysNow && typeof keysNow === "object") {
+    for (const [section, keys] of Object.entries(ctx.manifest.keysRemoved ?? {})) {
+      if (section === "$comment" || !keys || typeof keys !== "object") continue;
+      for (const [key, action] of Object.entries(keys)) {
+        if (keysNow[section]?.[key] !== action) continue;
+        delete keysNow[section][key];
+        if (!Object.keys(keysNow[section]).length) delete keysNow[section];
+        keysChanged = true;
+        done.push(`${dry ? "would remove" : "removed"} binding ${key} → ${action} from keys.json (no package ships it now)`);
+      }
+    }
+  }
+  if (keysChanged && !dry) writeFileSync(keysFileNow, JSON.stringify(keysNow, null, 2) + "\n");
   // shared.json: old shared keys move to the new name; an old layout that is current becomes the
   // new one when Herdr is closed.
   const sharedFile = join(home, "shared.json");

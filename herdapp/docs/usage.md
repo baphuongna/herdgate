@@ -235,7 +235,7 @@ One icon sits at the right end of the sidebar's last row, beside the machine men
 ## Keys
 
 - **Simple mode** — `r` refreshes local limits, `h` toggles Hide Names and Escape closes the list.
-- **Dashboard** — `1` to `4` select the range, `r` refreshes, and `h` [hides names](hide-names.md). Escape clears a project filter first, then closes the dashboard.
+- **Dashboard** — `1` to `4` select the range, `r` refreshes, and `h` hides names. Escape clears a project filter first, then closes the dashboard.
 - **Settings** — Tab and Shift-Tab move between controls. Enter or Space activates a focused button or switch. Escape goes back from setup or link confirmation before closing Settings. The × closes Settings directly.
 
 The default `keys.json` binds `cmd-shift-u` to `mod.open:agent-usage` in `global`. You can also bind `agent-usage.refresh`, `agent-usage.day`, `agent-usage.week`, `agent-usage.month`, `agent-usage.all`, `agent-usage.names`, `agent-usage.claude`, `agent-usage.codex`, `agent-usage.copilot`, `agent-usage.agy` and `agent-usage.settings` (also available as `agent-usage.providers`).

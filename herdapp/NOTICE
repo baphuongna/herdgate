@@ -13,11 +13,6 @@ licensed under the Apache License, Version 2.0:
   The `shortcut.js` in both of these mods is copied from `sheet-side` (version 0.1.21).
 - packages/file-explorer/mods/file-explorer/main.js is a modified copy of Herdr's `files` mod
   (version 0.1.21). It adds file type icons, a right-click menu and drag to move.
-- packages/hide-names/mods/tabs-names/ is a modified copy of Herdr's `sheet-tabs` mod (version 0.1.21),
-  packages/hide-names/mods/pane-names/ of `sheet-pane` (version 0.1.21), packages/hide-names/mods/side-names/
-  of `sheet-side` (version 0.1.21), packages/hide-names/mods/hide-names/ of `workspace-status` (version 0.1.21)
-  and packages/hide-names/mods/toast-names/ of `toast` (version 0.1.21). They draw made-up names while names
-  are hidden. Their icons, and tabs-names' `sidebar.js`, are unmodified copies of those mods' files.
 - packages/pane-menu/mods/pane-menu/main.js adapts the terminal pane menu from Herdr's `menu` mod
   (version 0.1.21) and adds Equalize panes.
 - layouts/herdgate-mods.json is a modified copy of Herdr's `main` layout
@@ -26,9 +21,9 @@ licensed under the Apache License, Version 2.0:
   `file-explorer` instead of `files`, and its Changes block `git-panel`
   instead of `changes`. It also has two blocks of its own for
   `project-search` (the Search panel, and one that only takes a key), the
-  Usage widget, and a status row. Its tab bar, pane headers, sidebar top and
-  foot, and status bar show `tabs-names`, `pane-names`, `side-names` and
-  `hide-names`, and its notifications are drawn by `toast-names`.
+  Usage widget, and a status row. Its sidebar top, sidebar footer, tab bar, pane headers,
+  status bar and notifications are Herdr's own `sheet-side`, `sheet-tabs`, `sheet-pane`,
+  `workspace-status` and toast.
 
 Some files in `packages/spaces-sidebar` and `packages/mark-agents-unread` are adapted from
 other mods under permissive licenses:

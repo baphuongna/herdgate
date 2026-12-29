@@ -24,7 +24,7 @@ The **Settings** button in either Agent Usage view opens its section directly. S
 
 ## Built from
 
-Install `mods/herdgate-settings/` as a palette dialog. Read `props()` at initialization. Use the host’s theme, native fields, `pickFolder` and expected-text writes to `external-apps.json`. Share `file-explorer.externalExtensions`, `quick-actions.scriptDir`, `quick-actions.timeoutMin` and `tabs-names.toolbarLabels` with their consumers.
+Install `mods/herdgate-settings/` as a palette dialog. Read `props()` at initialization. Use the host’s theme, native fields, `pickFolder` and expected-text writes to `external-apps.json`. Share `file-explorer.externalExtensions`, `quick-actions.scriptDir` and `quick-actions.timeoutMin` with their consumers.
 
 Check for the `agent-usage` manifest and each installed helper. Show the Simple mode switch in Collection when `compact.js` is installed. It keeps local quota checks and pauses dashboard scans. Render the shared panel in `section: "usage"` with the parent focus handle. Accept `tab`, `setup`, `agent` and `model` to open a specific guide, the devcontainer switch or a model price. Use a fresh scroll area for each guide and link confirmation.
 

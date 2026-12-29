@@ -12,7 +12,7 @@ Use the sort button beside the Agents tab or heading to switch between **Priorit
 
 Quick status chips under the bar or heading (**All**, **Needs you**, **Done**, **Working**, **Idle**) show how many agents are in each section; click a chip to show only that section, and click it again (or **All**) to clear it. A chip with no agents is hidden unless it is active. The chips count agents that already match the text search and are hidden on the collapsed rail and in very narrow sidebars.
 
-Type in the **Filter agents** field under the bar or heading to show only agents whose space, tab, program or title contains every word you type. With a query, the heading's count shows the matches and **needs you** counts the blocked ones; the Agents tab's badge counts every agent, with every blocked one in its tooltip. Escape clears the search. While [names are hidden](hide-names.md), filtering matches only the made-up names shown. A text query and a status chip combine.
+Type in the **Filter agents** field under the bar or heading to show only agents whose space, tab, program or title contains every word you type. With a query, the heading's count shows the matches and **needs you** counts the blocked ones; the Agents tab's badge counts every agent, with every blocked one in its tooltip. Escape clears the search. While names are hidden, filtering matches only the made-up names shown. A text query and a status chip combine.
 
 Hover an agent and click the color circle, or right-click it and choose **Mark with a color…** (or **Change color…**), to tint its row in one of eight colors. **No color** removes the mark. The same marks show when agents are under their spaces in the [Spaces Sidebar](spaces-sidebar.md#agents-under-their-spaces).
 

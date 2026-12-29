@@ -10,19 +10,19 @@ From a published Herdgate package, install the mod with:
 herdgate mods install database-explorer
 ```
 
-Herdgate installs the query engine with the mod on Linux, macOS and Windows (x64 and arm64). No separate install, PATH changes, database client, or background process are needed. Install Hide Names for the tab-bar button and Herdgate Settings to manage the feature switch.
+Herdgate installs the query engine with the mod on Linux, macOS and Windows (x64 and arm64). No separate install, PATH changes, database client, or background process are needed. Enable Database Explorer in Herdgate Settings → Features and open the panel from the command palette (**Databases**).
 
 If you are developing from a checkout, use Go 1.24+ to run `npm run build:database-explorer` before installing or updating the mod from that checkout.
 
 ## Hide Names
 
-With [Hide Names](hide-names.md) on, the panel and pane use matching made-up names for connections, schemas, tables and columns. Every data value, including NULL, appears as `••••••` even when you open it. Row counts, common data types and primary key marks stay visible. The explorer hides connection details, filter text, SQL, history and error details.
+While names are hidden (shared `names.hidden`), the panel and pane use matching made-up names for connections, schemas, tables and columns. Every data value, including NULL, appears as `••••••` even when you open it. Row counts, common data types and primary key marks stay visible. The explorer hides connection details, filter text, SQL, history and error details.
 
 You can browse, sort and page through tables. **Copy still puts real values on your clipboard**, including the original column names in CSV and JSON. Show names again to change filters or columns, load or save deferred values, copy DDL, export data, add, edit or forget connections, or run SQL. Hiding names clears an open write confirmation. Requests already sent can still finish.
 
 ## Connect
 
-Open **Databases** beside Git, press **Ctrl+Cmd+D**, or choose **Databases** in the command palette. The button and the key close the panel again. The feature must be on in Herdgate Settings → Features to connect: turn it off there only to hide it. Only local spaces are supported. Saved connections are shared across local spaces, so switching spaces keeps them.
+Choose **Databases** in the command palette to open or close the panel. The feature must be on in Herdgate Settings → Features to connect: turn it off there only to hide it. Only local spaces are supported. Saved connections are shared across local spaces, so switching spaces keeps them.
 
 - **Open a SQLite file…** opens an existing database file.
 - **Add a server…** connects to the host you enter. Choose MySQL, MariaDB, PostgreSQL or Oracle and enter the server's **Host** (an IP address or name; `127.0.0.1` is this computer), database, user, port and optional password. Press Enter in a field to connect. For Oracle, the database is its service name (`ORCL`, `XEPDB1`); the default port is 1521.
@@ -113,7 +113,6 @@ Use trusted databases and SQL. A server connection reaches the host you enter, s
 
 | Key | What it does |
 |---|---|
-| Ctrl+Cmd+D | Show or hide the Databases panel. `ctrl-cmd-d` in `global`, run by the Herdgate tab bar |
 | Cmd+Enter in the SQL editor | Run, as the button. `cmd-enter` in the section `mod:database-explorer > Input` |
 | Enter in the filter field | Apply the filter |
 | Enter in the server form | Connect or Save |

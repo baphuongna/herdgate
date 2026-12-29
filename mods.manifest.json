@@ -5,30 +5,11 @@
   "layout": "herdgate-mods",
   "layoutFallback": {
     "$comment": "While a package is not installed, the layout shows what Herdr's own `main` layout shows at the same node and path: read from the home's layouts/main.json, or from here before Herdr has written it (main 0.1.21). A block with nothing here stays hidden until its package is installed.",
-    "sidebar-top": {
-      "content": {"mod": "sheet-side", "props": {"part": "top"}}
-    },
-    "sidebar-footer": {
-      "content": {"mod": "sheet-side", "props": {"part": "foot"}}
-    },
-    "sidebar-foot": {
-      "$comment": "The sidebar's last row: Herdr's footer, with no usage icon while agent-usage is not installed.",
-      "children": [
-        {"id": "sidebar-footer", "type": "block", "size": {"weight": 1}, "content": {"mod": "sheet-side", "props": {"part": "foot"}}},
-        {"id": "usage-foot", "type": "block", "size": {"px": 34}, "hidden": true}
-      ]
-    },
     "spaces": {
       "content": {"mod": "sheet-side", "props": {"part": "spaces"}}
     },
     "agents": {
       "content": {"mod": "sheet-side", "props": {"part": "agents"}}
-    },
-    "tabs": {
-      "content": {"mod": "sheet-tabs"}
-    },
-    "main": {
-      "content.pane.header.content": {"mod": "sheet-pane"}
     },
     "files": {
       "content": {"mod": "files", "props": {"bare": true}}
@@ -41,6 +22,23 @@
     "$comment": "Blocks an earlier release of a package gave a home that this one no longer has, by node id and the bundled mod that drew them: nothing draws them now. `herdgate mods` takes one out of the home's layouts/<layout>.json when it installs or updates that package. herdgate-side was Herdgate Status's card under the sidebar's top; its panel is the herdgate-workers block in the panel stack. usage-side was Agent Usage's rows above Spaces; the usage-foot icon in the sidebar's last row opens them.",
     "herdgate-side": "herdgate-status",
     "usage-side": "agent-usage"
+  },
+  "layoutGone": {
+    "$comment": "Mods an earlier release of the bundle named in the layout which it no longer ships (the hide-names package). A home's layout that still names one takes what the bundle has at the same place (Herdr's own sheet-side, sheet-tabs, sheet-pane, workspace-status) or drops the root slot (toast).",
+    "mods": ["hide-names", "pane-names", "side-names", "tabs-names", "toast-names"]
+  },
+  "keysRemoved": {
+    "$comment": "Bindings an earlier release's package wrote that no package ships now (the hide-names package): a home's keys.json binding that still holds one of them goes; one the person set stays.",
+    "global": {
+      "cmd-shift-h": "hide-names.toggle",
+      "cmd-shift-e": "tabs-names.toggle-editor",
+      "ctrl-cmd-g": "tabs-names.toggle-git",
+      "ctrl-cmd-d": "tabs-names.toggle-database",
+      "ctrl-shift-h": "hide-names.toggle",
+      "alt-e": "tabs-names.toggle-editor",
+      "alt-g": "tabs-names.toggle-git",
+      "alt-shift-d": "tabs-names.toggle-database"
+    }
   },
   "packages": [
     {
@@ -194,25 +192,6 @@
       ]
     },
     {
-      "name": "hide-names",
-      "summary": "Disguise the names of spaces, folders, tabs, panes and toasts in screenshots",
-      "herdr": "0.1.16",
-      "docs": "docs/hide-names.md",
-      "mods": [
-        "hide-names",
-        "pane-names",
-        "toast-names",
-        {
-          "id": "side-names",
-          "herdr": "0.1.21"
-        },
-        {
-          "id": "tabs-names",
-          "herdr": "0.1.21"
-        }
-      ]
-    },
-    {
       "name": "database-explorer",
       "summary": "Browse local tables and review SQL writes (SQLite, MySQL, MariaDB, PostgreSQL, Oracle)",
       "needs": [
@@ -251,7 +230,7 @@
     },
     {
       "name": "herdgate-settings",
-      "summary": "Enable features and configure external apps, Quick Actions, Agent Usage and tab labels",
+      "summary": "Enable features and configure external apps, Quick Actions and Agent Usage",
       "herdr": "0.1.21",
       "docs": "docs/herdgate-settings.md",
       "mods": [

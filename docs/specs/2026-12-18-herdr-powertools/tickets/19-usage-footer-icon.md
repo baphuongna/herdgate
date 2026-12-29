@@ -216,3 +216,30 @@ bên trong dashboard lúc đó vẫn là bản cũ, và nó là chỗ lộn xộ
 ## Comments
 
 - 2026-12-25: xong cả hai phần (icon+popup, zone một), chưa commit (chờ chủ máy).
+
+## Gỡ hẳn package hide-names khỏi bộ cài (chủ máy yêu cầu, 2026-12-29)
+
+> *"ý là gỡ khỏi bộ cài luôn"*
+
+- Xoá `herdapp/packages/hide-names` (5 mod: `hide-names`, `side-names`, `tabs-names`,
+  `pane-names`, `toast-names`), docs + ảnh của nó, khỏi `mods.manifest.json` (còn **18 package,
+  19 mod**), khỏi `herdapp/keys.json` / `keys.windows.json` (4 phím mỗi file), và mục **Tab Bar**
+  (Toolbar labels) khỏi `herdgate-settings`.
+- `herdgate-mods.json` quay về dùng mod gốc Herdr: `sidebar-top`/`sidebar-footer` → `sheet-side`
+  (`part: top/foot`), `tabs` → `sheet-tabs`, pane header → `sheet-pane`, `status` →
+  `workspace-status`, bỏ slot `toast` (Herdr's own toast); nhờ vậy **ô "Search or run" trở lại**.
+- `manageFeatures` + `feature-blocks.js` (seed `herdgate.features`, show/hide `database`,
+  `jira`, `machine-stats`, `usage-foot`) chuyển vào `herdgate-status` (status-row block,
+  props `{part:"status", manageFeatures:true}`).
+- Home cũ còn layout/keys/mod của hide-names được dọn khi `herdgate mods install/update`:
+  `layoutGone.mods` thay thế ref mod đã gỡ trong layout theo node của bundle (và bỏ slot root),
+  `keysRemoved` xoá binding cũ, `cleanLegacy()` xoá folder `mods/<id>` của 5 mod đã gỡ.
+- Test: `test/mods.test.ts` 39/39 (thêm test migrate layout + keys + folder cũ; cũ 36/38), tsc
+  `npm run check` sạch, `check-shared.py` sạch. Lưu ý: 2 test `machine-stats/parse.test.mjs` fail
+  sẵn do locale dấu phẩy thập phân của máy (không liên quan).
+- **App thật** (`herdr-app` :99, home scratch `/tmp/hg-hnrem`, cài bằng `herdgate mods install`
+  thật): có lại ô **Search or run**; footer `This computer ⌄` + ⚙ + icon usage; click ⚙ →
+  `frame-settings`; click icon → popup `agent-usage`; `errors: []`; Herdr ghi `.state` cho
+  `database`/`jira`/`machine-stats` (feature-blocks đã chạy trong `herdgate-status`).
+- Home Linux thật (`~/.config/herdr-app`, backup `/tmp/hg-before-hnrem-migration/`):
+  `herdgate mods update` → layout giống bundle, hết ref hide-names, keys cũ đã xoá.

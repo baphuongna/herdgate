@@ -37,21 +37,18 @@ was and was not tried by hand.
 | `git-diff` | The diff pane beside the terminals, opened by the Git panel. Not a clone | `docs/agents/git-diff.md` |
 | `pane-menu` | A clone of Herdr's terminal right-click menu with Equalize panes | `docs/agents/pane-menu.md` |
 | `back-and-forward` | History of spaces, tabs, focused panes and side panels, kept between restarts, adapted from PostHog's mod | `docs/agents/back-forward.md` |
-| `herdgate-settings` | The preferences dialog for features, External Apps, Quick Actions, Agent Usage and tab labels | `docs/agents/herdgate-settings.md` |
+| `herdgate-settings` | The preferences dialog for features, External Apps, Quick Actions and Agent Usage | `docs/agents/herdgate-settings.md` |
 | `jira` | Jira issues in a side panel beside Files, Git, Search and Workers: the sprint, your issues, what you watch, a search, an issue's detail, Start an Agent on an issue. Jira Cloud and Server / Data Center; read-only but the watch list. Not a clone | `docs/agents/jira.md` |
 | `quick-actions` | A picker for saved project commands from the Quick Actions gallery mod | `docs/agents/quick-actions.md` |
 | `agent-usage` | The dialog, settings and sidebar widget for AI agent limits and usage. Not a clone | `docs/agents/usage.md` |
-| `herdgate-status` | The workers `herdgate agents` started on this machine, in a Workers panel beside Files, Git and Search and a status-row block. Not a clone | `docs/agents/herdgate-status.md` |
-| `tabs-names`, `pane-names`, `hide-names`, `side-names`, `toast-names` | Clones of Herdr's `sheet-tabs`, `sheet-pane`, `workspace-status`, `sheet-side` and `toast` (from version 0.1.21), for hide names | `docs/agents/hide-names.md` |
+| `herdgate-status` | The workers `herdgate agents` started on this machine, in a Workers panel beside Files, Git and Search and a status-row block that also manages the optional feature blocks. Not a clone | `docs/agents/herdgate-status.md` |
 
-- **Hide names** is a mode of the whole window, not one mod: `spaces-sidebar`, `mark-agents-unread`,
-  `go-to`, `agent-usage`, `herdgate-settings`, `back-and-forward` and the five clones above draw
-  made-up names while shared `names.hidden` is set. Read `docs/agents/hide-names.md` before changing
-  where any of them draws a name.
+- **Hide names.** The former `hide-names` package is no longer in the bundle: none of its mods,
+  keys or pages ship. Several mods still read shared `names.hidden` and carry `alias.js` for it;
+  nothing in the bundle sets that key except `agent-usage`'s own `h` / `agent-usage.names`.
 - **Files kept the same in several mods**, since a mod imports only from its own folder: `alias.js`
-  (in `hide-names`, `tabs-names`, `pane-names`, `side-names`, `toast-names`, `spaces-sidebar`,
-  `mark-agents-unread`, `agent-usage`, `herdgate-settings`, `back-and-forward`, `go-to`,
-  `machine-stats` and `jira`), `attention.js` (in `go-to` and `mark-agents-unread`), `fieldkeys.js`
+  (in `spaces-sidebar`, `mark-agents-unread`, `agent-usage`, `herdgate-settings`, `back-and-forward`,
+  `go-to`, `machine-stats` and `jira`), `attention.js` (in `go-to` and `mark-agents-unread`), `fieldkeys.js`
   (in `file-editor`, `project-search`, `go-to`, `go-to-file`, `database-explorer` and
   `herdgate-status`; not in `jira`, where every action is a button and the field binds nothing), `remote.js` (in `file-editor` and `project-search`), `external-apps.js` (in
   `file-explorer`, `project-search` and `spaces-sidebar`), `app-config.js` (in those three mods and
@@ -91,16 +88,17 @@ was and was not tried by hand.
   tab; `terminals`: also its plain terminal panes, through `space-tabs.js`). Their choices are
   saved under `layouts.herdgate-mods` in the home's `settings.json`. Its root has
   `"title": "Herdgate Mods"` and its own `preview`. The differences:
-  - The sidebar: `sidebar-top` and `sidebar-footer` show `side-names` (a clone of `sheet-side`, for
-    hide names) with `{ part: "top" }` and `{ part: "foot" }`. The last row, `sidebar-foot` (32 px),
+  - The sidebar: `sidebar-top` and `sidebar-footer` show Herdr's own `sheet-side` with
+    `{ part: "top" }` and `{ part: "foot" }`. The last row, `sidebar-foot` (32 px),
     holds `sidebar-footer` (weight 1) and `usage-foot` (34 px, the mod `agent-usage` with props
     `{ role: "foot" }`: one icon, a press opens its list); the mod resizes `usage-foot` to 0 px in
     the rail and back. The `spaces` block shows `spaces-sidebar` and the `agents` block shows
     `mark-agents-unread`. What Herdr's `main` shows in each of these blocks is kept in
-    `mods.manifest.json` under `layoutFallback`, by block id (`sidebar-foot` falls back to the
-    footer alone, its icon hidden): `herdgate mods` puts it back in a home that has not the package.
-  - The tabs: the `tabs` block shows `tabs-names`. The tab block's pane header is `pane-names` with
-    `{ terminalHistory: true }`. Its `veil` is 0.3, where main has 0.15: the panes you're not in
+    `mods.manifest.json` under `layoutFallback`, by block id: `herdgate mods` puts it back in a home
+    that has not the package. Blocks that name Herdr's own mods (`sheet-side`, `sheet-tabs`,
+    `sheet-pane`, `workspace-status`) stay as the bundle has them.
+  - The tabs: the `tabs` block shows Herdr's own `sheet-tabs`. The tab block's pane header is
+    Herdr's `sheet-pane`. Its `veil` is 0.3, where main has 0.15: the panes you're not in
     fade, mod panes too.
   - The panel: the `files` block shows `file-explorer` and the `changes` block shows `git-panel` (the
     block keeps its id, so the tab bar's Git button opens it). The panel's stack has a third child,
@@ -111,14 +109,16 @@ was and was not tried by hand.
   - The bottom: main's empty 8 px `work-bottom` is replaced by the 28 px `status-row` (below). The
     `work` column ends with two blocks 0 px tall, each with a second copy of a panel mod that only
     takes a key: `search-keys` (`project-search`) and `jira-keys` (`jira`).
-  - The root: `link_handlers: ["editor-links"]` (Herdr added it when it first saw that mod),
-    `"toast": "toast-names"` for notifications (see `docs/agents/hide-names.md`), and
-    `"terminal_menu": "pane-menu"` for terminal right-clicks.
+  - The root: `link_handlers: ["editor-links"]` (Herdr added it when it first saw that mod), and
+    `"terminal_menu": "pane-menu"` for terminal right-clicks. No toast slot: Herdr's own toast
+    draws notifications.
 
-The 28 px status row, under the sheet, holds `status` (the mod `hide-names`, a clone of
-`workspace-status` with no usage figures, since Agent Usage shows them), then Back and Forward and the
-Quick Actions launcher. Both ship with the full layout. The `status` block takes
-`{ "manageFeatures": true }` to manage the three optional blocks. The sidebar column ends with
+The 28 px status row, under the sheet, holds `status` (Herdr's own `workspace-status`, since Agent
+Usage shows the usage figures), `herdgate-status` with props
+`{ "part": "status", "manageFeatures": true }`, then Back and Forward and the
+Quick Actions launcher. Both ship with the full layout. The `herdgate-status` block's
+`manageFeatures` makes it manage the optional blocks (`database`, `jira`, `machine-stats` and
+`usage-foot`). The sidebar column ends with
 `machine-stats`, a 0 px block with props `{ "headless": true }` for the collector whose figures
 `spaces-sidebar` draws.
 
@@ -146,7 +146,7 @@ at all), are pruned; sizes of blocks that still show what the bundle has stay (#
 that removes every package drops the layout file, its saved node state and, with Herdr closed,
 the name in shared.json, as `remove` (all) does. Herdr checks optional
 dependencies only for a layout using option sets. The status row shows installed, enabled blocks
-(`docs/agents/hide-names.md`). Each mod checks its own switch too, since a hidden copy stays alive.
+(`docs/agents/herdgate-status.md`). Each mod checks its own switch too, since a hidden copy stays alive.
 
 Every block of the layout names a mod of this repository. Herdr leaves a layout out of the picker, and
 starts on `main` with a notice, when the mod of one of its blocks is missing, unless the block is

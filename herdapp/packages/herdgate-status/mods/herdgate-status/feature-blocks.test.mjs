@@ -44,7 +44,7 @@ test("late migration cannot overwrite a change or an active layout switch", asyn
 
 test("the status block shows only installed, enabled features and hides them without editing the layout file", async () => {
   const h = setup(async path => path.includes("/database-explorer/") || path.includes("/jira/") ? null : "{}"); // neither is installed
-  assert.equal(h.find(layout, "status").content.props.manageFeatures, true);
+  assert.equal(h.find(layout, "herdgate-status").content.props.manageFeatures, true);
   h.values[key] = { agent_usage: false };
   await h.syncBlocks();
   assert.deepEqual(h.calls, [["layout.show", "machine-stats"], ["layout.hide", "usage-foot"]]); // and no show for the missing package

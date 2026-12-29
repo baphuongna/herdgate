@@ -10,11 +10,12 @@
 // panel's read (`latest`) instead of running a second CLI.
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { checking, theme, window as app, nextCommand } from "herdr";
+import { checking, theme, window as app, nextCommand, shared, notify } from "herdr";
 import { ICON } from "./ui.js";
 import { summary } from "./shape.js";
 import { place, show } from "./place.js";
 import { fleet, latest } from "./gate-cli.js";
+import { importFeatures, followBlocks } from "./feature-blocks.js";
 
 // The timer wakes often and reads rarely: whether Herdr is in front and whether a minute has
 // passed are two cheap checks, and the first wake with Herdr back in front reads at once.
@@ -24,7 +25,7 @@ const RETRY = 15_000;   // a failed read is tried again sooner, never on every w
 export const OPEN = "workers";   // the command, as `nextCommand()` names it: `herdgate-status.workers`
 
 export default class StatusBar {
-  init(_given, cx) {
+  init(given, cx) {
     this.workers = null;
     this.why = null;
     this.reading = false;
@@ -32,6 +33,13 @@ export default class StatusBar {
     this.seenSeq = 0;   // the shared answer this block has drawn (gate-cli.js `latest`)
     this.away = false;  // Herdr was not the active window at the last wake
     if (checking()) return;
+    // Only the Herdgate layout delegates its optional blocks to the status row (the bundle passes
+    // `manageFeatures: true` on this block): the feature switches show and hide them.
+    this.manageFeatures = given?.manageFeatures === true;
+    if (this.manageFeatures && shared("herdgate.features") == null) cx.spawn(async c => {
+      try { await importFeatures(); }
+      catch { notify({ title: "Could not import Herdgate preferences", body: "Check settings.json and reopen the layout.", level: "warning" }); }
+    });
     cx.spawn(async (cx) => {
       for (;;) {
         const command = await nextCommand();
@@ -94,7 +102,8 @@ export default class StatusBar {
     return this.workers ? `herdgate · ${s.words}` : "herdgate: reading…";
   }
 
-  render() {
+  render(cx) {
+    if (this.manageFeatures) followBlocks(this, cx);
     const t = theme(), s = summary(this.workers);
     // An unreachable CLI is not "needs you": it takes the dim ink, and its reason is the tooltip.
     // Only a worker that needs a person paints the block, as the agents list paints its own.

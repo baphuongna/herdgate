@@ -1,9 +1,0 @@
-{
-  "place": "none",
-  "title": "Notifications",
-  "cloned_from": {
-    "name": "toast",
-    "version": "0.1.18"
-  },
-  "version": "0.24.15"
-}
