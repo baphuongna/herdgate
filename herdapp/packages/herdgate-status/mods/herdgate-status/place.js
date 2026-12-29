@@ -1,5 +1,5 @@
 // Where the panel's block is in the layout, and how to bring it on screen: the same two commands
-// the tab bar's own buttons run (tabs-names `showPanel`) — the stack's child first, then the panel.
+// the tab bar's own buttons run (herdgate-tabs `showPanel`) — the stack's child first, then the panel.
 // The status bar's block and the key binding open the panel through here.
 import { layout, run } from "herdr";
 

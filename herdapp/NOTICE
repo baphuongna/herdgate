@@ -13,6 +13,11 @@ licensed under the Apache License, Version 2.0:
   The `shortcut.js` in both of these mods is copied from `sheet-side` (version 0.1.21).
 - packages/file-explorer/mods/file-explorer/main.js is a modified copy of Herdr's `files` mod
   (version 0.1.21). It adds file type icons, a right-click menu and drag to move.
+- packages/herdgate-settings/mods/herdgate-tabs/ is a modified copy of Herdr's `sheet-tabs` mod
+  (version 0.1.21). It adds the Herdgate toolbar buttons (Editor, Files, Search, Changes/Git,
+  Databases, Workers and Jira), their labels setting and the tab drag's feedback. Its `sidebar.js`
+  is an unmodified copy of `sheet-tabs`'s; its `foot-*.svg` and `win-*.svg` are copies of Herdr's
+  `sheet-tabs` and `tabs` icons.
 - packages/pane-menu/mods/pane-menu/main.js adapts the terminal pane menu from Herdr's `menu` mod
   (version 0.1.21) and adds Equalize panes.
 - layouts/herdgate-mods.json is a modified copy of Herdr's `main` layout
@@ -21,9 +26,9 @@ licensed under the Apache License, Version 2.0:
   `file-explorer` instead of `files`, and its Changes block `git-panel`
   instead of `changes`. It also has two blocks of its own for
   `project-search` (the Search panel, and one that only takes a key), the
-  Usage widget, and a status row. Its sidebar top, sidebar footer, tab bar, pane headers,
-  status bar and notifications are Herdr's own `sheet-side`, `sheet-tabs`, `sheet-pane`,
-  `workspace-status` and toast.
+  Usage widget, and a status row. Its sidebar top, sidebar footer, pane headers, status bar and
+  notifications are Herdr's own `sheet-side`, `sheet-pane`, `workspace-status` and toast; its tab
+  bar shows `herdgate-tabs`, a modified copy of `sheet-tabs`.
 
 Some files in `packages/spaces-sidebar` and `packages/mark-agents-unread` are adapted from
 other mods under permissive licenses:

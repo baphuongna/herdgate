@@ -680,32 +680,13 @@ export function deriveLayout(tree, ctx, { installed, installing = [], fallbacks 
       }
     }
   };
-  reconcile();
-  // The blocks a package brought in this round, to reconcile once more below.
-  const brought = new Set();
-  // A block an earlier release gave the home that nothing draws now (`layoutRetired`) goes when
-  // its mod is gone, whatever package the command is about: left in place it kept its 62 px over
-  // Spaces with the mod removed, and drew the old rows there again when it came back (#19).
-  for (const [id, mod] of Object.entries(ctx.retired ?? {})) {
-    const found = nodes.get(id);
-    if (!found || found.node.content?.mod !== mod || installed.has(mod) || found.parent === null || !nodes.has(found.parent)) continue;
-    const holder = nodes.get(found.parent).node, i = holder.children?.indexOf(found.node) ?? -1;
-    if (i < 0) continue;
-    holder.children.splice(i, 1);
-    nodes.delete(id);
-    changes.push({ id, mod, change: "retired" });
-  }
-  // A package being installed or updated brings what the bundle has and the home's copy lacks — a
-  // block a later release added — under the node the bundle has it under, at its place; and takes
-  // out the blocks the manifest names as retired (`layoutRetired`: the id and the mod an earlier
-  // release gave them), which nothing draws now. Only while that package is the one being
-  // installed or updated: the rest of the file is the person's.
   const bundle = layoutNodes(ctx.layoutTree);
   // Mods an earlier release of the bundle named in the layout and no longer ships (the hide-names
   // package): a block, or a reference inside a block (a pane header), that still names one takes
-  // what the bundle has at the same place — Herdr's own mod — and shows again if the old mod's
-  // absence had hidden it; a root slot naming one goes, so Herdr uses its own. The person's other
-  // choices stay.
+  // what the bundle has at the same place — Herdr's own mod, or the mod that replaced it — and
+  // shows again if the old mod's absence had hidden it; a root slot naming one goes, so Herdr uses
+  // its own. The person's other choices stay. Before reconcile, so a replacement whose package is
+  // not installed falls back to Herdr's own too.
   const gone = new Set(ctx.gone ?? []);
   if (gone.size) {
     for (const [id, { node: n }] of nodes) {
@@ -731,6 +712,26 @@ export function deriveLayout(tree, ctx, { installed, installing = [], fallbacks 
       }
     }
   }
+  reconcile();
+  // The blocks a package brought in this round, to reconcile once more below.
+  const brought = new Set();
+  // A block an earlier release gave the home that nothing draws now (`layoutRetired`) goes when
+  // its mod is gone, whatever package the command is about: left in place it kept its 62 px over
+  // Spaces with the mod removed, and drew the old rows there again when it came back (#19).
+  for (const [id, mod] of Object.entries(ctx.retired ?? {})) {
+    const found = nodes.get(id);
+    if (!found || found.node.content?.mod !== mod || installed.has(mod) || found.parent === null || !nodes.has(found.parent)) continue;
+    const holder = nodes.get(found.parent).node, i = holder.children?.indexOf(found.node) ?? -1;
+    if (i < 0) continue;
+    holder.children.splice(i, 1);
+    nodes.delete(id);
+    changes.push({ id, mod, change: "retired" });
+  }
+  // A package being installed or updated brings what the bundle has and the home's copy lacks — a
+  // block a later release added — under the node the bundle has it under, at its place; and takes
+  // out the blocks the manifest names as retired (`layoutRetired`: the id and the mod an earlier
+  // release gave them), which nothing draws now. Only while that package is the one being
+  // installed or updated: the rest of the file is the person's.
   // A bundle node's own mod, or the one a block inside it shows (a row the bundle added around blocks).
   const shows = (id, mod) => {
     if (ctx.references.get(id)?.some((r) => r.own && r.mod === mod)) return true;
@@ -1028,7 +1029,7 @@ export function layoutNotes(L, ctx, dry = false) {
 // package of its own: the `herdgate-mods` layout is its replacement.
 export const LEGACY_MODS = { "powertools-settings": "herdgate-settings", "herdgate": "herdgate-mods", "tabs-herdgate": "herdgate-mods" };
 export const LEGACY_LAYOUTS = { "herdr-powertools": "herdgate-mods", "herdgate-main": "herdgate-mods" };
-export const LEGACY_SHARED = { "powertools.features": "herdgate.features" };
+export const LEGACY_SHARED = { "powertools.features": "herdgate.features", "tabs-names.toolbarLabels": "herdgate-tabs.toolbarLabels" };
 const LEGACY_KEYS_BACKUP = "keys.json.bak-powertools";
 
 export function cleanLegacy(home, ctx, { dry = false, installing = [], layoutReady = false } = {}) {

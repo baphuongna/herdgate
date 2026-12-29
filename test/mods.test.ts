@@ -255,7 +255,7 @@ test("install copies the shipped files, merges keys and checks the result; a pac
   assert.equal(withLayout.code, 0, withLayout.out + withLayout.err);
   assert.match(withLayout.out, /Installing into .* — 1 package/);
   assert.match(withLayout.out, /layout herdgate-mods: installed; set as current in shared\.json/);
-  assert.match(withLayout.out, /show Herdr's own where a package is not installed: spaces-sidebar → sheet-side, mark-agents-unread → sheet-side, file-explorer → files/);
+  assert.match(withLayout.out, /show Herdr's own where a package is not installed: spaces-sidebar → sheet-side, mark-agents-unread → sheet-side, herdgate-settings → sheet-tabs, file-explorer → files/);
   assert.match(withLayout.out, /hidden, not installed: agent-usage, project-search, herdgate-status, back-and-forward, quick-actions, jira/);
   assert.match(withLayout.out, /leave the layout's toast, pane menu and link handling to Herdr's own, not installed: pane-menu, file-editor/);
   assert.deepEqual(readdirSync(path.join(h.dir, "mods")).sort(), ["git-panel", "go-to"], "the home holds the two packages that were named");
@@ -812,7 +812,7 @@ test("remove takes the named packages and leaves the rest of the layout; with no
   assert.match(r.out, /leave the layout's toast, pane menu and link handling to Herdr's own, not installed: pane-menu, file-editor/);
   const L = layoutOf(h);
   assert.deepEqual([node(L, "changes").content, node(L, "spaces").content, node(L, "sidebar-top").content, node(L, "tabs").content, at(node(L, "main"), ["content", "pane", "header", "content"]), node(L, "status").content], [
-    { mod: "changes", props: { bare: true } }, { mod: "sheet-side", props: { part: "spaces" } }, { mod: "sheet-side", props: { part: "top" } }, { mod: "sheet-tabs" }, { mod: "sheet-pane" }, { mod: "workspace-status" },
+    { mod: "changes", props: { bare: true } }, { mod: "sheet-side", props: { part: "spaces" } }, { mod: "sheet-side", props: { part: "top" } }, { mod: "herdgate-tabs" }, { mod: "sheet-pane" }, { mod: "workspace-status" },
   ]);
   assert.deepEqual([node(L, "files").content, node(L, "agents").content], [{ mod: "file-explorer" }, { mod: "mark-agents-unread" }], "the packages that stayed keep their blocks");
   assert.equal(node(L, "usage-foot").hidden, true, "the usage icon is hidden, not left naming a missing mod");
@@ -865,7 +865,7 @@ test("a home's layout that still names the hide-names mods moves to Herdr's own 
   assert.match(r.out, /removed old mod side-names \(no package ships it now\)/);
   const after = layoutOf(h);
   assert.deepEqual([node(after, "sidebar-top").content, node(after, "sidebar-footer").content, node(after, "tabs").content, at(node(after, "main"), ["content", "pane", "header", "content"]), node(after, "status").content], [
-    { mod: "sheet-side", props: { part: "top" } }, { mod: "sheet-side", props: { part: "foot" } }, { mod: "sheet-tabs" }, { mod: "sheet-pane" }, { mod: "workspace-status" },
+    { mod: "sheet-side", props: { part: "top" } }, { mod: "sheet-side", props: { part: "foot" } }, { mod: "herdgate-tabs" }, { mod: "sheet-pane" }, { mod: "workspace-status" },
   ]);
   assert.equal(after.toast, undefined, "toast-names is gone: Herdr's own toast shows");
   assert.equal(node(after, "status").hidden, undefined, "the status bar shows again");
@@ -874,7 +874,7 @@ test("a home's layout that still names the hide-names mods moves to Herdr's own 
   assert.equal(after.terminal_menu, "pane-menu", "pane-menu stays: its package is installed");
   assert.match(r.out, /replace what an earlier release's mod drew \(no package ships it now\): .*hide-names → workspace-status/);
   assert.match(r.out, /replace what an earlier release's mod drew \(no package ships it now\): .*side-names → sheet-side/);
-  assert.match(r.out, /replace what an earlier release's mod drew \(no package ships it now\): .*tabs-names → sheet-tabs/);
+  assert.match(r.out, /replace what an earlier release's mod drew \(no package ships it now\): .*tabs-names → herdgate-tabs/);
   assert.match(r.out, /replace what an earlier release's mod drew \(no package ships it now\): .*pane-names → sheet-pane/);
   assert.match(r.out, /leave the layout's toast, pane menu and link handling to Herdr's own, not installed: .*toast-names/);
   assert.match(r.out, /removed binding cmd-shift-h → hide-names\.toggle from keys\.json \(no package ships it now\)/);
@@ -883,6 +883,33 @@ test("a home's layout that still names the hide-names mods moves to Herdr's own 
   assert.equal(keys.global["cmd-shift-j"], "my.action", "a binding the person set stays");
   assert.equal(keys.global["cmd-shift-h"], undefined);
   assert.equal(keys.global["alt-e"], undefined);
+  assert.equal(keys.global["cmd-shift-e"], "herdgate-tabs.toggle-editor", "the tab bar keeps its keys under the new mod");
+  assertLoadable(h);
+});
+
+test("a home from 0.24.16 gets the tab bar mod back on update", async (t) => {
+  const h = home(t);
+  assert.equal((await cli(h, "install", "--no-check")).code, 0);
+  // As 0.24.16 left it: the tab bar was Herdr's own sheet-tabs, the new mod and its keys were gone.
+  const L = layoutOf(h);
+  node(L, "tabs").content = { mod: "sheet-tabs" };
+  writeFileSync(layoutPath(h), `${JSON.stringify(L, null, 2)}\n`);
+  rmSync(path.join(h.dir, "mods", "herdgate-tabs"), { recursive: true, force: true });
+  const keysPath = path.join(h.dir, "keys.json");
+  const keysBefore = json(readFileSync(keysPath, "utf8"));
+  for (const k of ["cmd-shift-e", "ctrl-cmd-g", "ctrl-cmd-d"]) delete keysBefore.global[k];
+  writeFileSync(keysPath, `${JSON.stringify(keysBefore, null, 2)}\n`);
+  const up = await cli(h, "update", "--no-check");
+  assert.equal(up.code, 0, up.out + up.err);
+  assert.match(up.out, /copying herdgate-settings: herdgate-settings herdgate-tabs/);
+  assert.match(up.out, /layout herdgate-mods: back to the bundled layout/);
+  assert.ok(existsSync(path.join(h.dir, "mods", "herdgate-tabs", "main.js")));
+  assert.deepEqual(node(layoutOf(h), "tabs").content, { mod: "herdgate-tabs" });
+  const keys = json(readFileSync(keysPath, "utf8"));
+  assert.deepEqual([keys.global["cmd-shift-e"], keys.global["ctrl-cmd-g"], keys.global["ctrl-cmd-d"]], [
+    "herdgate-tabs.toggle-editor", "herdgate-tabs.toggle-git", "herdgate-tabs.toggle-database",
+  ]);
+  assert.equal(readFileSync(layoutPath(h), "utf8"), BUNDLED_TEXT);
   assertLoadable(h);
 });
 
@@ -1143,7 +1170,7 @@ test("the live list draws every package, the mods under the cursor, the notes an
   const text = renderSession(s, ctx, "0.18.0", { width: 130 });
   for (const p of ctx.packages) assert.ok(text.includes(p), p);
   assert.match(text, /needs: Node\.js 18\+/, "the needs of the row under the cursor");
-  assert.match(text, /13 mods need Herdr 0\.1\.21\+/);
+  assert.match(text, /14 mods need Herdr 0\.1\.21\+/);
   assert.match(text, /space mark +i install +u update +r remove +a mark all +c clear +↵ apply +q quit/);
   assert.doesNotMatch(text, /l layout|s switch|k keys/, "no layout, switch or keys toggles");
   assert.equal(text.includes("\x1b["), false, "no color unless asked");

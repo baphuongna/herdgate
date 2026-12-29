@@ -1,0 +1,7 @@
+{
+  "global": {
+    "cmd-shift-e": "herdgate-tabs.toggle-editor",
+    "ctrl-cmd-g": "herdgate-tabs.toggle-git",
+    "ctrl-cmd-d": "herdgate-tabs.toggle-database"
+  }
+}

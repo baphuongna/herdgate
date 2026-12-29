@@ -1,5 +1,5 @@
 // Where the panel's block is in the layout, and how to bring it on screen: the same two commands
-// the tab bar's own buttons run (tabs-names `showPanel`) — the stack's child first, then every
+// the tab bar's own buttons run (herdgate-tabs `showPanel`) — the stack's child first, then every
 // hidden block above it. The copy that only takes a key opens the panel through here (`open()`),
 // asks it for the keyboard, and puts it away (`toggle()`), as Project Search's does; a popup that
 // closes asks for the keyboard again (`ask(true)`).

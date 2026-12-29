@@ -24,7 +24,7 @@ The **Settings** button in either Agent Usage view opens its section directly. S
 
 ## Built from
 
-Install `mods/herdgate-settings/` as a palette dialog. Read `props()` at initialization. Use the host’s theme, native fields, `pickFolder` and expected-text writes to `external-apps.json`. Share `file-explorer.externalExtensions`, `quick-actions.scriptDir` and `quick-actions.timeoutMin` with their consumers.
+Install `mods/herdgate-settings/` as a palette dialog and `mods/herdgate-tabs/` as the layout’s `tabs` block (cloned from Herdr’s `sheet-tabs`). Read `props()` at initialization. Use the host’s theme, native fields, `pickFolder` and expected-text writes to `external-apps.json`. Share `file-explorer.externalExtensions`, `quick-actions.scriptDir` and `quick-actions.timeoutMin` with their consumers.
 
 Check for the `agent-usage` manifest and each installed helper. Show the Simple mode switch in Collection when `compact.js` is installed. It keeps local quota checks and pauses dashboard scans. Render the shared panel in `section: "usage"` with the parent focus handle. Accept `tab`, `setup`, `agent` and `model` to open a specific guide, the devcontainer switch or a model price. Use a fresh scroll area for each guide and link confirmation.
 
@@ -39,4 +39,5 @@ Preserve other platforms’ launcher definitions. Leave a changed file untouched
 - Opening preferences preserves the current configuration. Disabling and re-enabling a custom app keeps its arguments. A stale write preserves the disk version.
 - Quick Actions opens its own section. The Agent Usage dashboard opens the requested tab and returns to the same project filter on close.
 - A link confirmation opens in view. Escape returns without linking. A model price draft survives a trip to another section.
+- The tab bar shows the toolbar buttons for installed features and Editor, the toolbar-labels switch changes them at once, and the toggle keys show and hide the panels.
 - Without Agent Usage the other sections work, and an old link to its section opens External Apps.

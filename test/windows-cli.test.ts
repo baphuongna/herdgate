@@ -358,7 +358,7 @@ test("a staged release carries the bundled Herdr mods, so `herdgate mods` works 
     // And the command finds them from inside the release.
     const env = { ...process.env, HERDR_APP_HOME: join(tmp, "app-home"), HERDGATE_NO_SKILLS: "1" };
     const doc = JSON.parse(execFileSync(process.execPath, [join(release, "bin", "herdgate.mjs"), "mods", "list", "--json"], { env, encoding: "utf8" })) as { mods: { id: string }[] };
-    assert.equal(doc.mods.length, 19);
+    assert.equal(doc.mods.length, 20);
   } finally {
     rmSync(tmp, { force: true, recursive: true });
   }

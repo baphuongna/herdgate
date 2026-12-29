@@ -1,6 +1,6 @@
 # Git Panel
 
-Click **Changes** (the branch icon) in Herdr's tab bar to show the Git panel; click **Files** to go back. The panel follows the focused pane’s repository, on this Mac or another machine.
+Press **Ctrl+Cmd+G** or click **Git** (the branch icon) on the Herdgate tab bar to show the Git panel. Use either control again to close it. The panel follows the focused pane’s repository, on this Mac or another machine.
 
 ![The Git panel's graph of commits and branches, and its list of branches, remotes, tags and stashes](images/git-panel.webp)
 

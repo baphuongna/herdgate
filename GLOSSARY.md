@@ -214,7 +214,7 @@ Terms for the herdgate teams feature (`plugin/agents/`, `herdgate agents`). Defi
 
 **Herdr's own mod** — A **mod** Herdr installed itself (`files`, `tabs`, `spaces`…), recorded in the **Herdr home**. herdgate never changes or removes one.
 
-**mod package** — The unit `herdgate mods` installs: one feature's folder under `herdapp/packages/`, holding one or more **mods**, their keys and a feature page. `file-editor` is one package of two mods; `editor-links` belongs to the `file-editor` package.
+**mod package** — The unit `herdgate mods` installs: one feature's folder under `herdapp/packages/`, holding one or more **mods**, their keys and a feature page. `file-editor` is one package of two mods; `herdgate-settings` holds `herdgate-settings` and `herdgate-tabs`.
 
 **Herdgate Mods** — The 18 **mod packages** bundled under `herdapp/`, maintained by herdgate (Apache-2.0; see `herdapp/LICENSE` and `herdapp/NOTICE`), with Pi in Agent Usage and Oracle in Database Explorer, and without `spotify-mini`.
 

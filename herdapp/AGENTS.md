@@ -37,15 +37,18 @@ was and was not tried by hand.
 | `git-diff` | The diff pane beside the terminals, opened by the Git panel. Not a clone | `docs/agents/git-diff.md` |
 | `pane-menu` | A clone of Herdr's terminal right-click menu with Equalize panes | `docs/agents/pane-menu.md` |
 | `back-and-forward` | History of spaces, tabs, focused panes and side panels, kept between restarts, adapted from PostHog's mod | `docs/agents/back-forward.md` |
-| `herdgate-settings` | The preferences dialog for features, External Apps, Quick Actions and Agent Usage | `docs/agents/herdgate-settings.md` |
+| `herdgate-settings` | The preferences dialog for features, External Apps, Quick Actions and Agent Usage, and the Herdgate tab bar (`herdgate-tabs`) with its toolbar | `docs/agents/herdgate-settings.md` |
 | `jira` | Jira issues in a side panel beside Files, Git, Search and Workers: the sprint, your issues, what you watch, a search, an issue's detail, Start an Agent on an issue. Jira Cloud and Server / Data Center; read-only but the watch list. Not a clone | `docs/agents/jira.md` |
 | `quick-actions` | A picker for saved project commands from the Quick Actions gallery mod | `docs/agents/quick-actions.md` |
 | `agent-usage` | The dialog, settings and sidebar widget for AI agent limits and usage. Not a clone | `docs/agents/usage.md` |
 | `herdgate-status` | The workers `herdgate agents` started on this machine, in a Workers panel beside Files, Git and Search and a status-row block that also manages the optional feature blocks. Not a clone | `docs/agents/herdgate-status.md` |
 
 - **Hide names.** The former `hide-names` package is no longer in the bundle: none of its mods,
-  keys or pages ship. Several mods still read shared `names.hidden` and carry `alias.js` for it;
-  nothing in the bundle sets that key except `agent-usage`'s own `h` / `agent-usage.names`.
+  keys or pages ship. Its tab bar toolbar survives as `herdgate-tabs` in `herdgate-settings`: Files,
+  Search, Git, Databases, Workers, Jira and Editor buttons, the toolbar-labels switch and the toggle
+  keys. The layout keeps Herdr's own `sheet-tabs` as its fallback. Several mods still read shared
+  `names.hidden` and carry `alias.js` for it; nothing in the bundle sets that key except
+  `agent-usage`'s own `h` / `agent-usage.names`.
 - **Files kept the same in several mods**, since a mod imports only from its own folder: `alias.js`
   (in `spaces-sidebar`, `mark-agents-unread`, `agent-usage`, `herdgate-settings`, `back-and-forward`,
   `go-to`, `machine-stats` and `jira`), `attention.js` (in `go-to` and `mark-agents-unread`), `fieldkeys.js`

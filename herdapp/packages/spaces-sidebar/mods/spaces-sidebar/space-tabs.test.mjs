@@ -31,7 +31,7 @@ test("Space tabs mode lists tab rows, and terminals adds only plain terminal pan
   assert.deepEqual(tabIds(all), ["tab:t1", "tab:t2", "term:p2", "term:p3", "tab:t3"]);
   assert.equal(leadPane([]), null);
 
-  // Tab names follow tabs-names: a named tab keeps its name, an unnamed one shows its leading
+  // Tab names follow herdgate-tabs: a named tab keeps its name, an unnamed one shows its leading
   // program or the agent's live title when it says something useful.
   assert.equal(tabTitle({ id: "t1", name: "login", named: true }, { program: { name: "Claude", agent: true }, title: "Fix login" }), "login");
   assert.equal(tabTitle({ id: "t2", name: "2", named: false }, { program: { name: "zsh" } }), "zsh");

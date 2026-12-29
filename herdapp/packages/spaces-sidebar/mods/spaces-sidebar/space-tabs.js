@@ -9,7 +9,7 @@
 export const MODES = ["off", "tabs", "terminals"];
 export const modeOf = (value) => (MODES.includes(value) ? value : "off");
 
-// A tab's shown name, following tabs-names: a named tab keeps its name; an unnamed tab (or one
+// A tab's shown name, following herdgate-tabs: a named tab keeps its name; an unnamed tab (or one
 // named after its program) reading an agent's live title, when the title says something useful,
 // else its leading program's name or "Terminal". Pure; the caller aliases it while names are hidden.
 const cleanTitle = (s) => (s ?? "").replace(/^[^\p{L}\p{N}\p{Ps}\p{Pi}]+/u, "").replace(/^\[ [!.] \] /, "").trim();

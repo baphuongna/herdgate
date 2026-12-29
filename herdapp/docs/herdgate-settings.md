@@ -29,4 +29,4 @@ These choices follow you across layouts. On the first use of the updated Herdgat
 
 **Show** only changes visibility. Codex, Copilot, Antigravity and Pi each have a separate **Check online** switch, off by default. Enabling one allows that provider check to run here and on connected machines. Simple mode checks this computer only.
 
-**Tab Bar** settings are no longer shown: the former `tabs-names` package is not in the bundle.
+**Tab Bar** has **Toolbar labels**: on, the Editor, Files, Search, Git, Databases, Workers and Jira buttons on the Herdgate tab bar show their names; off, the default, they are icons, each named when you point at it. The tab bar changes at once. A window too narrow for the names shows the icons either way, and one too narrow for the icons hides the buttons, as before.

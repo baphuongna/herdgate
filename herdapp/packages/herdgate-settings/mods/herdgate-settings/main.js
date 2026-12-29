@@ -13,11 +13,13 @@ const savedExtensions = () => {
   return Array.isArray(extensions) ? extensions.join(", ") : "";
 };
 const DIR = "quick-actions.scriptDir", TIMEOUT = "quick-actions.timeoutMin";
+// Whether herdgate-tabs labels its Editor, Files, Search and Git buttons: off unless true.
+const TOOLBAR_LABELS = "herdgate-tabs.toolbarLabels";
 const DEFAULT_DIR = "~/.config/herdr-app/data/quick-actions/scripts";
 const FEATURES = "herdgate.features";
 const featurePrefs = () => shared(FEATURES) ?? layoutOptions();
 const intervals = [["10", "10s"], ["30", "30s"], ["60", "60s"]];
-const sections = { apps: ["External Apps", "layers"], features: ["Features", "settings"], quick: ["Quick Actions", "terminal"], usage: ["Agent Usage", "usage"] };
+const sections = { apps: ["External Apps", "layers"], features: ["Features", "settings"], quick: ["Quick Actions", "terminal"], usage: ["Agent Usage", "usage"], tabs: ["Tab Bar", "square"] };
 const osNames = { macos: "macOS", linux: "Linux", windows: "Windows" };
 const message = err => String(err?.message ?? err);
 const effectiveTimeout = () => Number(shared(TIMEOUT)) > 0 ? Number(shared(TIMEOUT)) : 30;
@@ -305,6 +307,14 @@ export default class PowerToolsSettings extends View {
       .child(caption(t, "Turning a feature off stops its background work across layouts. Commands already running can finish."));
   }
 
+  // The tab bar's toolbar: names beside its buttons, or icons only (herdgate-tabs reads the key on its next draw).
+  tabBar(t) {
+    const on = shared(TOOLBAR_LABELS) === true;
+    return v_flex().w_full().child(card(t, [row(t, "Toolbar labels",
+      "Names beside the Editor, Files, Search, Git, Databases, Workers and Jira buttons. Off, they are icons, each named in its tooltip. A window too narrow for the names shows the icons, and one too narrow for the icons hides the buttons.",
+      toggle(t, "toolbar-labels", on ? "Show the toolbar as icons" : "Show the toolbar's labels", on, () => setShared(TOOLBAR_LABELS, !on)))]));
+  }
+
   render(cx) {
     const t = theme();
     // Herdr 0.1.19's Settings: as tall as 620 px or 85% of the window, and a
@@ -336,6 +346,7 @@ export default class PowerToolsSettings extends View {
     if (this.section === "features") body.child(this.features(t));
     else if (this.section === "quick") body.child(this.quick(t));
     else if (usage) body.child(this.usage.content(t, cx));
+    else if (this.section === "tabs") body.child(this.tabBar(t));
     else {
       if (this.error) body.child(card(t, [row(t, "External apps could not be saved or loaded", this.error,
         button(t, "reload-apps", "Reload", cx => this.load(cx)))]));

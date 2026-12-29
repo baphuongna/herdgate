@@ -1,6 +1,6 @@
 # Herdgate Mods
 
-The Herdr app mods bundled with herdgate under `herdapp/`: a layout and 18 mod packages (19 mods)
+The Herdr app mods bundled with herdgate under `herdapp/`: a layout and 18 mod packages (20 mods)
 for the Herdr app. Herdgate owns this fork (Apache-2.0; see [LICENSE](LICENSE) and [NOTICE](NOTICE)
 for the upstream and Herdr attribution).
 
@@ -73,7 +73,7 @@ panes beside the terminals.
 | [File Editor](docs/file-editor.md) | Edit and preview files in a pane, also from a path Cmd-clicked in a terminal | `file-editor`, `editor-links` |
 | [Project Search](docs/project-search.md) | Search and replace in every file of the project | `project-search` |
 | [Back and Forward](docs/back-forward.md) | Return to the tab and pane you left | `back-and-forward` |
-| [Herdgate Settings](docs/herdgate-settings.md) | Enable features and configure external apps, Quick Actions and Agent Usage | `herdgate-settings` |
+| [Herdgate Settings](docs/herdgate-settings.md) | Enable features, configure external apps, Quick Actions and Agent Usage, and show the tab bar's toolbar | `herdgate-settings`, `herdgate-tabs` |
 | [Quick Actions](docs/quick-actions.md) | Run saved commands for the current project | `quick-actions` |
 | [Go To](docs/go-to.md) | Preview waiting agents and jump to a specific pane | `go-to` |
 | [Go to File](docs/go-to-file.md) | Any file of the project, by some of its name | `go-to-file` |
@@ -106,8 +106,9 @@ bindings without overriding the ones you set (the first merge keeps `keys.json.b
 |---|---|
 | Undo in the Files panel | `"cmd-z": "file-explorer.undo"` in `global` |
 | Copy Path, Copy Relative Path and Move to Trash in the Files panel | the section `mod:file-explorer` |
-| The editor | the sections `mod:file-editor` and `mod:file-editor > Input` |
-| Database Explorer | the section `mod:database-explorer > Input` |
+| The editor | the sections `mod:file-editor` and `mod:file-editor > Input`, plus `cmd-shift-e` from `global` to toggle its pane with the Herdgate tab bar |
+| Git Panel | `ctrl-cmd-g` from `global` to toggle Git with the Herdgate tab bar |
+| Database Explorer | `ctrl-cmd-d` from `global` to toggle Databases with the Herdgate tab bar, and the section `mod:database-explorer > Input` |
 | Project Search | the sections `mod:project-search` and `mod:project-search > Input`, and `cmd-shift-f`, `f4`, `shift-f4` from `global` |
 | Jira | `cmd-shift-j` from `global` (`ctrl-shift-j` on Windows) to toggle the panel; inside it every action is a button, and no other key is bound |
 | Go To | the section `mod:go-to > Input` and `cmd-p` from `global`, replacing `mod.open:picker` |
@@ -137,8 +138,8 @@ command palette, Cmd+Shift+P, and listed on each page.
 - `machine-stats` draws nothing itself in the layout: `spaces-sidebar` draws its rows. On a Mac,
   temperature and power need [macmon](https://github.com/vladkens/macmon); GPU figures on Linux and
   Windows need `nvidia-smi`.
-- The layout and the adapted mods are copies of Herdr's `main`, `spaces`, `agents`, `files` and `menu`,
-  so they do not pick up changes Herdr makes to those later.
+- The layout and the adapted mods are copies of Herdr's `main`, `spaces`, `agents`, `files`, `tabs`
+  and `menu`, so they do not pick up changes Herdr makes to those later.
   Clone a shipped layout before editing it: `herdr-app do layout.clone '{"name":"main","as":"my-layout"}'`.
 
 ## How the repository works
