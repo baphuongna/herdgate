@@ -112,7 +112,7 @@ export const USAGE = `herdgate agents — control your own subagents from their 
   --json                      Machine-readable output instead of one line per worker
   --owner                     Read with no Herdr pane (the herdr-app mod, a shell): every worker on this
                               machine; ls, status, report, trace, results only
-IDs: any unique prefix of a worker ID (4+ characters). All commands act only on workers of this pane.
+IDs: any unique prefix of a worker ID (4+ characters). Worker commands default to this pane; --owner reads across panes.
 
 ${TEAM_USAGE}`;
 
@@ -247,7 +247,7 @@ export async function delegate(command, args, env) {
     const strict = command === "retire" || command === "send" || command === "resume" || workflow;
     if (strict && !reported) refusal = new Error("Automatic results need an identified Pi session in the calling pane; enable the Herdr Pi integration; no prompt was sent");
     else if (strict && session?.failed) refusal = new Error(`The Herdgate Agents inbox could not start in this Pi conversation (${session.failed}); no prompt was sent. Check the Herdr session, then /reload Pi`);
-    else if (strict && !session) refusal = new Error("No Herdgate Agents inbox in this Pi conversation; install agents --with-pi and /reload Pi. No prompt was sent");
+    else if (strict && !session) refusal = new Error("No Herdgate Agents inbox in this Pi conversation; run herdgate agents install --with-pi and /reload Pi. No prompt was sent");
     if (refusal && !workflow) throw refusal;
   }
   const dirs = await paths(herdr, env);

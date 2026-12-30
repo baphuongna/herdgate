@@ -11,6 +11,20 @@ const groups = {
 
 const reasons = { permission: "Approval", auth: "Sign in", question: "Question" };
 
+// byAttention groups manually marked idle agents with done replies. Keep
+// the two distinct when filtering, but in the same order as the direct jump.
+const filters = new Map([
+  ["is:waiting", a => a.status === "blocked" || a.status === "done"],
+  ["is:blocked", a => a.status === "blocked"],
+  ["is:done", a => a.status === "done" && !a.unread],
+  ["is:unread", a => a.unread],
+  ["is:working", a => a.status === "working"],
+  ["is:idle", a => a.status === "idle"],
+  ["is:pinned", a => a.pinned],
+  ["is:helper", a => a.helper],
+]);
+export const filterHint = [...filters.keys()].join("  ");
+
 export function age(since, now) {
   if (since == null) return "";
   const mins = Math.floor((now - since) / 60000);
@@ -59,6 +73,8 @@ function destination(space, tab, item, agent, hidden) {
 
 export function rows({ spaces, panes, agents, terminals, marks, hidden, query, expanded }) {
   const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const tests = terms.map(term => filters.get(term)).filter(Boolean);
+  const words = terms.filter(term => !filters.has(term));
   const tabs = new Map();
   for (const space of spaces) {
     for (const tab of space.tabs) tabs.set(tab.id, { space, tab, occupied: false });
@@ -95,8 +111,9 @@ export function rows({ spaces, panes, agents, terminals, marks, hidden, query, e
   for (const row of targets) {
     const k = key(row);
     if (counts.get(k) > 1) row.detail += " · " + row.where;
-    const search = [row.search, row.title, row.detail].join(" ").toLowerCase();
-    if (terms.every(term => search.includes(term))) buckets.get(row.status).push(row);
+    if (tests.length && (!row.agent || !tests.every(test => test(row.agent)))) continue;
+    const search = [row.search, row.title, row.detail, row.tag].join(" ").toLowerCase();
+    if (words.every(term => search.includes(term))) buckets.get(row.status).push(row);
   }
 
   const out = [];

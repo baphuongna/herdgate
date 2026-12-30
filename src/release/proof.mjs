@@ -1,15 +1,13 @@
-// Release evidence, kept on the host that published (O.9 §1–§2, D12). One file per release under
-// `~/.local/state/herdgate/release-proof/records/`, readable by the bridge (O9-4) and nothing else.
-// Collectors must project evidence into bounded facts, never pass through unit bodies, environment
+// Local release evidence, one file per release under ~/.local/state/herdgate/release-proof/records/.
+// Collectors must project evidence into bounded facts, never pass through environment
 // variables, credentials, raw logs or paths. The store adds validation as a second line of defense.
 //   • `pending` and `skipped` are first-class: a source that is not there yet says so with a reason;
-//   • nothing here publishes, deploys, restarts or changes a pin. Steps only read.
-import { closeSync, constants, existsSync, fstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+//   • nothing here publishes. Registry evidence reads npm metadata.
+import { closeSync, constants, existsSync, fstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
-import { homedir, tmpdir, userInfo } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
-import { get } from "node:http";
 
 export const SCHEMA = "herdgate.release-proof.v1";
 
@@ -18,18 +16,20 @@ export const MAX_RECORD_BYTES = 256 * 1024;
 export const MAX_FACTS = 40;
 export const MAX_FACT_VALUE = 240;
 
-export const STEPS = ["bump", "tag", "package", "registry", "deploy", "probe"];
+export const STEPS = ["bump", "tag", "package", "registry"];
+// v1 records can also contain historical service evidence. Validate and display it, never collect it.
+const HISTORICAL_STEPS = [...STEPS, "deploy", "probe"];
+const hasServiceHistory = record => record.deploys.length > 0 || record.steps.some(p => !STEPS.includes(p.step));
+const recordSteps = record => hasServiceHistory(record) ? HISTORICAL_STEPS : STEPS;
 export const STATUSES = ["pass", "fail", "pending", "skipped"];
 export const SOURCE_KINDS = ["git", "npm", "tarball", "file", "systemd", "http", "owner", "suite"];
 
 const COMMIT = /^[0-9a-f]{40}$/;
 const VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
 const RELEASE_ID = /^rel_[0-9a-f]{7}_\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
-// Environment, unit and host are the three names that end up in a DeployRecord and in an HTTP
-// request header; each has one narrow shape so a value from the command line cannot become a path.
+// Historical DeployRecord fields.
 const ENVIRONMENT = /^[a-z0-9][a-z0-9-]{0,31}$/;
 const UNIT = /^[A-Za-z0-9][A-Za-z0-9@._-]{0,127}\.service$/;
-const HOST = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
 const TAG = /^[A-Za-z0-9][A-Za-z0-9._/-]{0,127}$/;
 const PACKAGE = /^(?:@[a-z0-9][a-z0-9._-]{0,63}\/)?[a-z0-9][a-z0-9._-]{0,63}$/;
 const isIsoDate = (value) => typeof value === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/.test(value) && !Number.isNaN(Date.parse(value));
@@ -42,21 +42,17 @@ export const isVersion = (v) => typeof v === "string" && VERSION.test(v);
 export const isReleaseId = (v) => typeof v === "string" && RELEASE_ID.test(v);
 export const isEnvironment = (v) => typeof v === "string" && ENVIRONMENT.test(v);
 export const isUnit = (v) => typeof v === "string" && UNIT.test(v);
-export const isHost = (v) => typeof v === "string" && HOST.test(v);
 export const isTag = (v) => typeof v === "string" && TAG.test(v);
 export const isPackage = (v) => typeof v === "string" && PACKAGE.test(v);
 
-/** `rel_<commit 7>_<version>`: the same SHA deployed twice is one file with two `deploys[]` entries. */
+/** `rel_<commit 7>_<version>` */
 export function releaseId(commit, version) {
   if (!isCommit(commit)) fail("commit must be 40 lowercase hex characters");
   if (!isVersion(version)) fail("version must be MAJOR.MINOR.PATCH");
   return `rel_${commit.slice(0, 7)}_${version}`;
 }
 
-/**
- * The host's own state directory, the rule `herdview_v2/server/device-store.ts` keeps for the
- * bridges: `XDG_STATE_HOME` (or the platform default) + `herdgate/release-proof`.
- */
+/** `XDG_STATE_HOME` (or the platform default) + `herdgate/release-proof`. */
 export function stateDir(env = process.env, platform = process.platform, home = homedir()) {
   const base = platform === "win32" ? env.LOCALAPPDATA || join(home, "AppData", "Local")
     : platform === "darwin" ? join(home, "Library", "Application Support")
@@ -111,7 +107,7 @@ export function assertFacts(where, facts) {
 /** A `StepProof`: what was compared, where it came from, how long it took, and what it concluded. */
 export function assertStepProof(step) {
   if (!step || typeof step !== "object") fail("a StepProof must be an object");
-  if (!STEPS.includes(step.step)) fail(`step must be one of ${STEPS.join(", ")}`);
+  if (!HISTORICAL_STEPS.includes(step.step)) fail(`step must be one of ${HISTORICAL_STEPS.join(", ")}`);
   const where = `step ${step.step}`;
   if (!STATUSES.includes(step.status)) fail(`${where}: status must be one of ${STATUSES.join(", ")}`);
   if (!isIsoDate(step.at)) fail(`${where}: at must be an ISO 8601 timestamp`);
@@ -228,10 +224,7 @@ export function newRecord({ origin, commit, tag, package: name, version, at }) {
   });
 }
 
-/**
- * The last step of a kind. History stays in `steps[]`; a reader asking "what does this record say
- * about deploy" gets the newest one, never a merge of the two.
- */
+/** The newest proof of a step, never a merge of two. */
 export const latestStep = (record, step) => {
   for (let i = record.steps.length - 1; i >= 0; i--) if (record.steps[i].step === step) return record.steps[i];
   return null;
@@ -293,13 +286,13 @@ export function write(record, options = {}) {
 /** Add proofs to a record, appending: an earlier run's evidence is never replaced by a later one. */
 export function append(id, { steps = [], deploys = [], at }, options = {}) {
   if (!isIsoDate(at)) fail("append needs an ISO 8601 `at`");
+  if (deploys.length || steps.some(p => !STEPS.includes(p?.step))) fail("Service evidence is historical only.");
   const existing = read(id, options);
   if (!existing) fail(`${id}: no record here (run \`release record\` first)`);
   const record = {
     ...existing,
     updatedAt: at,
     steps: [...existing.steps, ...steps.map(assertStepProof)],
-    deploys: [...existing.deploys, ...deploys.map(assertDeployRecord)],
   };
   return { record, file: write(record, options) };
 }
@@ -346,7 +339,7 @@ export const show = read;
 export function serving(record) {
   if (!record) return { serving: false, why: "chưa có bản ghi" };
   const missing = ["bump", "tag", "registry"].filter((step) => latestStep(record, step)?.status !== "pass");
-  if (artifact(record)?.status !== "pass" || SUITES.some(s => record.steps.findLast(p => p.source.kind === "suite" && p.source.ref === s && p.status !== "skipped")?.status !== "pass")) missing.push("package");
+  if (artifact(record)?.status !== "pass" || suiteNames(record).some(s => record.steps.findLast(p => p.source.kind === "suite" && p.source.ref === s && p.status !== "skipped")?.status !== "pass")) missing.push("package");
   if (missing.length) return { serving: false, why: `chưa đạt: ${missing.join(", ")}` };
   for (const deploy of [...record.deploys].reverse()) {
     if (!deploy.ownerApproval || deploy.probe !== "pass") continue;
@@ -381,24 +374,23 @@ export function makeRunner(env = process.env) {
       npmrc = join(scratch, "npmrc");
       try { writeFileSync(npmrc, "audit=false\nfund=false\n", { flag: "wx", mode: 0o600 }); } catch { /* the first call in this scratch wrote it */ }
     }
-    const runEnv = { ...clean, ...(scratch ? { npm_config_cache: join(scratch, "npm-cache"), npm_config_userconfig: npmrc, TMPDIR: scratch } : {}),
-      // env -i cannot reach the user manager on this host. Derive only its local socket;
-      // never forward the pane's bus address or publisher environment.
-      ...(cmd === "systemctl" && process.getuid ? { XDG_RUNTIME_DIR: `/run/user/${process.getuid()}` } : {}) };
+    const runEnv = { ...clean, ...(scratch ? { npm_config_cache: join(scratch, "npm-cache"), npm_config_userconfig: npmrc, TMPDIR: scratch } : {}) };
     return spawnSync(cmd, args, { cwd, timeout, encoding: "utf8", maxBuffer: 8 * 1024 * 1024, killSignal: "SIGKILL", windowsHide: true, env: runEnv });
   };
 }
 
 const PKG = "@bom0792/herdgate";
-const ROOT = resolve(import.meta.dirname, "..");
-const SUITES = ["root-unit", "herdview-unit", "verify-full"];
-/** The view's package in the tree — Herdview v2, its own lock, not a workspace. `herdview/`, the first view (with the
- *  verify runner at the root), left the tree in 4f563086 (2026-12-20) and the suites kept looking there: `npm ci`
- *  in a directory that was gone, so every suite proof was `fail` and no release could be approved (0.20.0, 0.21.0). */
-const VIEW = "herdview_v2";
+const ROOT = resolve(import.meta.dirname, "../..");
+// root-unit runs scripts/test-local.mjs. Historical suites still count when present.
+const SUITES = ["root-unit"];
+const LEGACY_SUITES = ["herdview-unit", "verify-full"];
+const suiteNames = (record) => {
+  const names = new Set(SUITES);
+  for (const proof of record.steps) if (proof.source.kind === "suite" && LEGACY_SUITES.includes(proof.source.ref)) names.add(proof.source.ref);
+  return [...names];
+};
 const SHA1 = /^[a-f0-9]{40}$/;
 const INTEGRITY = /^sha512-[A-Za-z0-9+/]{86}==$/;
-const PROPS = ["MainPID", "WorkingDirectory", "ActiveEnterTimestamp", "NRestarts", "ControlGroup"];
 const ok = (r) => r?.status === 0 && !r.error;
 const output = (r) => ok(r) ? String(r.stdout ?? "").trim() : "";
 const parse = (s) => { try { return JSON.parse(s); } catch { return null; } };
@@ -408,31 +400,6 @@ const count = (n) => Number.isSafeInteger(n) && n >= 0;
 const iso = (ms) => new Date(ms).toISOString();
 const latest = (record, step, kind) => record.steps.findLast(p => p.step === step && (!kind || p.source.kind === kind));
 const artifact = (record) => latest(record, "package", "tarball");
-const approval = (record, environment) => record.steps.findLast(p => p.step === "deploy" && p.source.kind === "owner" && p.source.ref === environment);
-const procId = (p) => /^[1-9]\d{0,9}$/.test(p ?? "");
-
-/**
- * Why `approve` may not record the owner's word on this record — empty means it may. The approval
- * happens *before* deploy and probe, so those two are never required here; the four steps that come
- * first are, on their newest non-suite proof. Suites are grouped by name and judged on the newest
- * proof of each: a `prove` without `--suites` appends a `skipped` suite proof, and since steps only
- * append, a rule over *every* suite proof would lock a record out after one run without the flag.
- */
-export function approveBlockers(record) {
-  const reasons = [];
-  for (const step of ["bump", "tag", "package", "registry"]) {
-    const proof = record.steps.findLast(p => p.step === step && p.source.kind !== "suite");
-    if (!proof) reasons.push(`${step}: missing`);
-    else if (proof.status !== "pass") reasons.push(`${step}: ${proof.status} (${proof.at})`);
-  }
-  const names = [...new Set(record.steps.filter(p => p.source.kind === "suite").map(p => p.source.ref))];
-  if (!names.length) reasons.push("no suite: chưa có chứng từ suite nào");
-  for (const name of names) {
-    const proof = record.steps.findLast(p => p.source.kind === "suite" && p.source.ref === name);
-    if (proof.status !== "pass") reasons.push(`suite ${name}: ${proof.status}`);
-  }
-  return reasons;
-}
 
 function bump(c) {
   const read = (file) => parse(output(c.cmd("git", ["show", `${c.ref.commit}:${file}`])));
@@ -519,94 +486,11 @@ export function boundedFile(path, max) {
   } finally { closeSync(fd); }
 }
 
-function deploy(c) {
-  const source = { kind: "systemd", ref: c.unit ?? "unit" };
-  if (!c.unit || !c.pinned) return { source, status: "skipped", note: "Cần --unit và --pinned." };
-  const result = c.cmd("systemctl", ["--user", "show", c.unit, ...PROPS.flatMap(p => ["-p", p])]);
-  const props = Object.fromEntries(output(result).split("\n").filter(l => l.includes("=")).map(l => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]));
-  const pending = (note, fields = {}) => ({ ...fields, source, status: "pending", note });
-  if (!procId(props.MainPID) || !props.ControlGroup?.startsWith("/") || !props.WorkingDirectory) return pending("Không có đủ thuộc tính tiến trình từ user manager.");
-  const cwd = output(c.cmd("readlink", [join(c.procRoot, props.MainPID, "cwd")]));
-  const real = (p) => { try { return p && realpathSync(p); } catch { return null; } };
-  const pin = real(c.pinned), observedCwd = real(cwd), working = real(props.WorkingDirectory);
-  if (!pin || !observedCwd || !working) return pending("Không đọc được cwd hoặc thư mục ghim.");
-  const digest = (p) => { try { return sha(boundedFile(p, 32 * 1024 * 1024)); } catch { return null; } };
-  const version = (() => { try { return parse(boundedFile(join(pin, "package.json"), 256 * 1024))?.version; } catch { return null; } })();
-  const time = props.ActiveEnterTimestamp?.replace(/ ([+-]\d{2})$/, " $1:00");
-  const active = Date.parse(time);
-  const restarts = /^\d+$/.test(props.NRestarts ?? "") ? Number(props.NRestarts) : null;
-  const facts = { environment: c.environment, MainPID: Number(props.MainPID), WorkingDirectory: safe(basename(working)),
-    ActiveEnterTimestamp: Number.isFinite(active) ? iso(active) : null, NRestarts: count(restarts) ? restarts : null,
-    mainSha256: digest(join(pin, "runtime", "cloud", "main.js")),
-    pinSha256: digest(join(c.configHome, "systemd", "user", `${c.unit}.d`, "pin.conf")),
-    version: isVersion(version) ? version : null };
-  const fields = { source, expected: `${c.ref.version} @ ${safe(basename(pin)) ?? "pinned"}`,
-    observed: `${facts.version ?? "?"} @ ${safe(basename(observedCwd)) ?? "?"}`, facts };
-  if (pin !== observedCwd || pin !== working || (facts.version && facts.version !== c.ref.version)) {
-    return { ...fields, status: "fail", note: "Cwd hoặc version không khớp bản ghim." };
-  }
-  if (Object.values(facts).includes(null)) return pending("Thiếu version, timestamp hoặc hash bản ghim/pin.", fields);
-  const approved = approval(c.record, c.environment);
-  const entry = { deployId: `${c.environment}@${props.MainPID}`, environment: c.environment,
-    at: facts.ActiveEnterTimestamp, unit: c.unit, facts, ownerApproval: approved ? { by: approved.facts.by, at: approved.at, note: approved.note } : null,
-    rollbackOf: c.rollback(c.environment, facts.ActiveEnterTimestamp), probe: "pending" };
-  return { ...(approved ? { ...fields, matches: true } : pending("Chưa có ownerApproval.", fields)), deploy: entry };
-}
-
-function loopback(path, host, port, limit) {
-  return new Promise((resolve) => {
-    const req = get({ hostname: "127.0.0.1", port, path, headers: { Host: host }, agent: false }, res => {
-      const chunks = [];
-      let size = 0;
-      res.on("error", () => resolve(null));
-      res.on("data", b => { size += b.length; if (size > limit) req.destroy(new Error("body limit")); else chunks.push(b); });
-      res.on("end", () => resolve({ status: res.statusCode, body: Buffer.concat(chunks) }));
-    });
-    const deadline = setTimeout(() => req.destroy(new Error("probe deadline")), 5000);
-    req.on("close", () => clearTimeout(deadline));
-    req.on("error", () => resolve(null));
-  });
-}
-
-async function probe(c) {
-  const source = { kind: "http", ref: c.host ?? "loopback" };
-  if (!c.host || !c.pinned) return { source, status: "skipped", note: "Cần --host và --pinned." };
-  const dir = join(c.pinned, "runtime", "web");
-  let files;
-  try {
-    files = readdirSync(dir, { recursive: true, withFileTypes: true }).filter(f => !f.isDirectory());
-  } catch { return { source, status: "pending", note: "Không có nguồn runtime/web." }; }
-  if (!files.length) return { source, status: "pending", note: "runtime/web không có file." };
-  if (files.length > 512) return { source, status: "fail", note: "runtime/web vượt giới hạn 512 file." };
-  const health = await loopback("/healthz", c.host, c.port, 64);
-  const healthy = health?.status === 200 && health.body.equals(Buffer.from("ok"));
-  const facts = { files: files.length, matched: 0, mismatched: 0, missing: 0, healthy };
-  let names = 0;
-  const end = Date.now() + 30_000;
-  for (const f of files) {
-    const full = join(f.parentPath, f.name);
-    const rel = full.slice(dir.length + 1);
-    let local, remote;
-    if (f.isFile() && Date.now() < end) {
-      try {
-        local = boundedFile(full, 16 * 1024 * 1024);
-        remote = await loopback(`/${rel.split(/[\\/]/).map(encodeURIComponent).join("/")}`, c.host, c.port, local.length + 1);
-      } catch { /* missing/unreadable is not a match */ }
-    }
-    if (remote?.status === 200 && sha(remote.body) === sha(local)) { facts.matched++; continue; }
-    if (remote?.status === 200) facts.mismatched++; else facts.missing++;
-    if (names < 20) facts[`file${++names}`] = safe(f.name) ?? "(name omitted)";
-  }
-  return { source, expected: `${files.length}/${files.length} khớp; healthz ok`,
-    observed: `${facts.matched}/${files.length} khớp; healthz ${healthy ? "ok" : "fail"}`, facts,
-    matches: healthy && facts.matched === files.length };
-}
-
 /** A shared clone of the source repo at the proven commit: what a `git archive` export cannot give.
- *  The suites are repository tests, not package tests — they run `git ls-files -co`, `git rev-parse
- *  --show-toplevel` and an ignored-path check, and an export with no `.git` fails them for a reason
- *  that has nothing to do with the commit under test. `--shared` borrows the source's objects
- *  read-only and every write (checkout, index, npm ci) stays inside the scratch tree; a
+ *  The local tests are repository tests, not package tests — they run `git ls-files -co`,
+ *  `git rev-parse --show-toplevel` and an ignored-path check, and an export with no `.git` fails them
+ *  for a reason that has nothing to do with the commit under test. `--shared` borrows the source's
+ *  objects read-only and every write (checkout, index) stays inside the scratch tree; a
  *  `git worktree add` would register itself in the source repo, so it is never used. Returns null
  *  once the tree is ready, or the note that says why it is not. */
 function prepareTree(c, tree) {
@@ -624,24 +508,14 @@ function prepareTree(c, tree) {
   }
   const status = c.cmd("git", ["-C", tree, "status", "--porcelain"], c.scratch, 60_000);
   if (!ok(status) || output(status) !== "") return "Cây clone không sạch; không chạy suite.";
-  // The Database Explorer engine (herdr-db) is built, never tracked: `windows-cli`'s staged-release test reads
-  // `dist/database-explorer/<platform>-<arch>/herdr-db` from the tree, so a clean clone without it is red for a
-  // reason that is not the release's. Built for this machine only (no --release: six platforms are the release
-  // builder's job), before the installs — it needs Go, not node_modules — and only where the tree knows the
-  // build (older commits; the fixture repos of release-proof.test do not).
+  // Build only this machine's DB engine. The six-target build belongs to prepack.
+  // Root dependencies are installed without lifecycle scripts; no web checkout is needed.
   if (existsSync(join(tree, "scripts", "build-database-explorer.mjs")) &&
       !ok(c.cmd("node", ["scripts/build-database-explorer.mjs"], tree, 900_000))) {
     return "Không build được Database Explorer engine (herdr-db) trong clone chia sẻ; cần Go 1.24+ trên PATH.";
   }
-  for (const dir of [tree, join(tree, VIEW)]) {
-    if (!ok(c.cmd("npm", ["ci", "--ignore-scripts", "--no-audit", "--no-fund"], dir, 900_000))) {
-      return "Không cài được phụ thuộc (npm ci) trong clone chia sẻ.";
-    }
-  }
-  // What `npm test` in the view runs first (`pretest`): the catalog under `.tavrix` is generated and gitignored, so
-  // a clean clone has none, and the view's sources and tests import it.
-  if (!ok(c.cmd("node", ["scripts/codegen-tavrix.mjs"], join(tree, VIEW), 300_000))) {
-    return "Không sinh được catalog (.tavrix) trong clone chia sẻ cho test của herdview_v2.";
+  if (!ok(c.cmd("npm", ["ci", "--ignore-scripts", "--no-audit", "--no-fund"], tree, 900_000))) {
+    return "Không cài được phụ thuộc (npm ci) trong clone chia sẻ.";
   }
   return null;
 }
@@ -652,59 +526,29 @@ function suite(c, name) {
   const finish = (fields) => evaluateStep("package", { at: c.at, durationMs: Date.now() - start, source, ...fields });
   if (!c.suites && !c.rerun) return finish({ status: "skipped", note: "Không yêu cầu --suites; chưa thu chứng từ suite." });
   const tree = join(c.scratch, "tree");
-  const view = join(tree, VIEW);
   if (c.prepared === undefined) c.prepared = prepareTree(c, tree);
   if (c.prepared !== null) return finish({ status: "fail", note: c.prepared, facts: { checkout: "shared-clone" } });
-  const out = join(c.scratch, "verify");
-  const verify = name === "verify-full";
-  // Each suite is its package's own test command, with TAP for the counts: the root's `npm test`; the view's, which
-  // loads its alias hooks first (`npm test` there); and the view's `npm run verify` — the browser gates.
-  const commands = {
-    "root-unit": [tree, ["--test", "--test-reporter=tap", "test/*.test.ts"]],
-    "herdview-unit": [view, ["--import", "./test/loader/register.mjs", "--test", "--test-reporter=tap", "test/*.test.ts"]],
-    "verify-full": [view, ["scripts/verify.mjs", "--out", out]],
-  };
-  const [cwd, argv] = commands[name];
-  const run = c.cmd("node", argv, cwd, 2_400_000);
+  const run = c.cmd("node", ["scripts/test-local.mjs"], tree, 2_400_000);
   const log = String(run?.stdout ?? "");
   const tap = (k) => { const value = [...log.matchAll(new RegExp(`^# ${k} (\\d+)\\r?$`, "gm"))].at(-1)?.[1]; return value === undefined ? null : Number(value); };
-  let report;
-  if (verify) { try { report = parse(boundedFile(join(out, "report.json"), 8 * 1024 * 1024)); } catch { /* missing is a failure */ } }
-  const summary = report?.summary;
-  // A verify job names itself `suite`; a TAP failure is named by its `not ok` line. Reading the wrong
-  // key left every verify failure nameless ("(name omitted)") in a real run — the step still failed,
-  // but the evidence did not say where.
-  const failures = verify ? report?.jobs?.filter(j => j.status !== "pass" && j.status !== "skipped")?.map(j => j.suite ?? j.name) ?? [] :
-    [...log.matchAll(/^not ok \d+ - (.+)$/gm)].map(m => m[1]);
-  const facts = { checkout: "shared-clone", tests: verify ? report?.jobs?.length ?? null : tap("tests"), pass: verify ? summary?.pass ?? null : tap("pass"),
-    fail: verify ? summary && [summary.fail, summary.timeout, summary.refused].every(count) ? summary.fail + summary.timeout + summary.refused : null : tap("fail"),
-    skipped: verify ? summary?.skipped ?? null : tap("skipped"), exit: run?.status ?? null,
-    durationMs: Date.now() - start, logSha256: sha(`${log}\n${run?.stderr ?? ""}`) };
+  const failures = [...log.matchAll(/^not ok \d+ - (.+)$/gm)].map(m => m[1]);
+  const facts = { checkout: "shared-clone", tests: tap("tests"), pass: tap("pass"), fail: tap("fail"), skipped: tap("skipped"),
+    exit: run?.status ?? null, durationMs: Date.now() - start, logSha256: sha(`${log}\n${run?.stderr ?? ""}`) };
   const matches = ok(run) && facts.fail === 0 && facts.pass > 0 && [facts.tests, facts.pass, facts.skipped].every(count) &&
-    facts.tests === facts.pass + facts.skipped && !failures.length && (!verify || (report?.exit === 0 && !report.dryRun &&
-      // `rerun` marks a suite the runner retried on a known quirk: a retry is a signal, not a pass.
-      !report.jobs.some(j => j.rerun)));
+    facts.tests === facts.pass + facts.skipped && !failures.length;
   for (const [i, failure] of failures.slice(0, 20).entries()) facts[`failed${i + 1}`] = safe(failure?.slice(0, 200)) ?? "(name omitted)";
   return finish({ expected: "exit 0; 0 fail", observed: `exit ${facts.exit ?? "?"}; ${facts.fail ?? "?"} fail`, matches, facts,
-    note: matches ? null : "Suite lỗi, thiếu kết quả, hoặc có retry; không tự chấp nhận flake." });
+    note: matches ? null : "Suite lỗi hoặc thiếu kết quả; không tự chấp nhận flake." });
 }
 
-// ── running the six steps ──────────────────────────────────────────────────────────────────────
+const USAGE = `herdgate release — release evidence on this host (nothing here publishes)
 
-const USAGE = `herdgate release — release evidence on this host (read-only; nothing here publishes)
+  herdgate release record [--repo <dir>] --version X --tag T [--commit C] [--tgz <file>] [--suites] [--json]
+  herdgate release prove  <step> <releaseId> [--repo <dir>] [--tgz <file> | --rerun root-unit] [--json]
+  herdgate release show   <releaseId> [--json]
+  herdgate release list   [--cursor <iso>] [--limit n] [--json]
 
-  herdgate release record  [--repo <dir>] --version X --tag T [--commit C] [--tgz <file>]
-                           [--pinned <dir>] [--unit <name>] [--host <domain>]
-                           [--environment <env>] [--suites] [--json]
-  herdgate release prove   <step> <releaseId> [--tgz …] [--pinned …] [--unit …] [--host …]
-                           [--repo <dir>] [--environment <env>] [--rerun <suite>] [--json]
-  herdgate release approve <releaseId> --environment <env> --note "<owner's words>"
-                           (only when bump/tag/package/registry newest pass and every suite's
-                            newest proof pass; a red record: re-run prove — no skip flag)
-  herdgate release show    <releaseId> [--json]
-  herdgate release list    [--cursor <iso>] [--limit n] [--json]
-
-Steps: bump, tag, package, registry, deploy, probe.
+Steps: ${STEPS.join(", ")}. Registry reads npm metadata. A complete record also needs root-unit.
 Exit: 0 pass, 1 fail, 2 input error, 3 pending or skipped (evidence incomplete).`;
 
 const at0 = (ms) => new Date(ms).toISOString();
@@ -742,23 +586,17 @@ function gitOrigin(run, repo) {
 }
 
 
-const collectors = { bump, tag, package: tarball, registry, deploy, probe };
-const flags = ["repo", "tgz", "pinned", "unit", "host", "environment", "json"];
+const collectors = { bump, tag, package: tarball, registry };
+const flags = ["repo", "tgz", "json"];
 function checkInputs(inputs, step) {
-  for (const [key, validate] of Object.entries({ unit: isUnit, host: isHost, environment: isEnvironment })) {
-    if (inputs[key] !== undefined && !validate(inputs[key])) fail(`Invalid --${key}.`);
-  }
   if (inputs.rerun !== undefined && (step !== "package" || !SUITES.includes(inputs.rerun) || inputs.tgz)) {
     fail(`--rerun requires prove package, no --tgz, and one of: ${SUITES.join(", ")}`);
   }
 }
 
-const sameDeploy = (a, b) => a && b && a.deployId === b.deployId && a.at === b.at && a.unit === b.unit &&
-  a.facts.mainSha256 === b.facts.mainSha256 && a.facts.pinSha256 === b.facts.pinSha256;
-
 /** Collect and append to a new value, not the input record or the durable store. */
 export async function prove({ record, releaseId: id, step, runner, at, inputs = {}, env = process.env,
-  home = env.HOME || homedir(), now = Date.now, history = [] }) {
+  home = env.HOME || homedir(), now = Date.now }) {
   if (!STEPS.includes(step)) fail("Unknown proof step.");
   checkInputs(inputs, step);
   const snapshot = assertRecord(record ?? read(id, { env, home }) ?? fail("Release not found."));
@@ -767,42 +605,13 @@ export async function prove({ record, releaseId: id, step, runner, at, inputs = 
   try {
     const repo = resolve(inputs.repo ?? ROOT);
     const context = { ref: snapshot.repo, record: snapshot, at: at ?? iso(started), repo, scratch,
-      tgz: inputs.tgz && resolve(inputs.tgz), pinned: inputs.pinned && resolve(inputs.pinned), host: inputs.host, unit: inputs.unit,
-      port: inputs.port ?? 8833, environment: inputs.environment ?? "local", configHome: env.XDG_CONFIG_HOME || join(home, ".config"),
-      procRoot: inputs.procRoot ?? "/proc", suites: inputs.suites, rerun: inputs.rerun,
+      tgz: inputs.tgz && resolve(inputs.tgz), suites: inputs.suites, rerun: inputs.rerun,
       cmd: (cmd, args, cwd = repo, timeout = 30_000) => runner(cmd, args, { cwd, timeout, scratch }),
-      rollback(environment, before) {
-        const candidates = [];
-        for (const r of [...history.filter(r => r.releaseId !== snapshot.releaseId), snapshot]) {
-          for (const d of r.deploys.filter(d => d.environment === environment)) {
-            for (const p of r.steps) if (p.step === "probe" && p.status === "pass" && p.facts.deployId === d.deployId &&
-              Date.parse(p.at) > Date.parse(d.at) && Date.parse(p.at) < Date.parse(before)) candidates.push([Date.parse(p.at), r.releaseId]);
-          }
-        }
-        return candidates.sort((a, b) => b[0] - a[0])[0]?.[1] ?? null;
-      },
     };
-    let deploys = [...snapshot.deploys];
     let proofs;
     if (context.rerun) proofs = [suite(context, context.rerun)];
     else {
-      const before = step === "probe" && context.unit && context.host ? deploy(context)?.deploy : null;
       const result = await collectors[step](context);
-      if (result.deploy) {
-        const i = deploys.findIndex(d => sameDeploy(d, result.deploy));
-        if (i < 0) deploys.push(result.deploy);
-        else deploys[i] = { ...result.deploy, probe: deploys[i].probe };
-      }
-      if (before) {
-        const after = deploy(context)?.deploy;
-        const i = deploys.findLastIndex(d => sameDeploy(d, before));
-        if (!sameDeploy(before, after)) { result.status = "pending"; result.note = "Tiến trình hoặc pin đổi trong lúc probe."; }
-        else if (i >= 0 && Date.parse(context.at) > Date.parse(before.at)) {
-          result.facts = { ...result.facts, deployId: before.deployId };
-          const pass = result.status === undefined ? result.matches : result.status === "pass";
-          deploys[i] = { ...deploys[i], probe: pass ? "pass" : result.status === "pending" ? "pending" : "fail" };
-        }
-      }
       if (step === "package" && result.status === undefined) {
         const prior = latest(snapshot, "registry", "npm");
         if (prior?.facts.shasum && prior.facts.shasum !== result.facts.sha1) {
@@ -812,7 +621,7 @@ export async function prove({ record, releaseId: id, step, runner, at, inputs = 
       proofs = [evaluateStep(step, { at: context.at, durationMs: Math.max(0, now() - started), ...result })];
       if (step === "package" && (inputs.suites || inputs.recording)) proofs.push(...SUITES.map(name => suite(context, name)));
     }
-    const updated = assertRecord({ ...snapshot, updatedAt: at ?? iso(now()), steps: [...snapshot.steps, ...proofs], deploys });
+    const updated = assertRecord({ ...snapshot, updatedAt: at ?? iso(now()), steps: [...snapshot.steps, ...proofs] });
     return { record: updated, proofs };
   } finally { rmSync(scratch, { recursive: true, force: true }); }
 }
@@ -821,14 +630,14 @@ const proofExit = (proofs) => proofs.some(p => p.status === "fail") ? 1 :
   !proofs.length || proofs.some(p => p.status !== "pass") ? 3 : 0;
 const primary = (record, step) => record.steps.findLast(p => p.step === step && !["suite", "owner"].includes(p.source.kind));
 export function exitCode(record) {
-  const required = STEPS.map(s => primary(record, s));
-  const ran = SUITES.map(s => record.steps.findLast(p => p.source.kind === "suite" && p.source.ref === s && p.status !== "skipped"));
+  const required = recordSteps(record).map(s => primary(record, s));
+  const ran = suiteNames(record).map(s => record.steps.findLast(p => p.source.kind === "suite" && p.source.ref === s && p.status !== "skipped"));
   const result = proofExit([...required, ...ran].filter(Boolean));
   return result === 0 && [...required, ...ran].some(p => !p) ? 3 : result;
 }
 
 const table = (record) => {
-  const rows = STEPS.map((step) => {
+  const rows = recordSteps(record).map((step) => {
     const proof = primary(record, step);
     return [step, proof?.status ?? "-", String(proof?.durationMs ?? ""), proof?.expected ?? "-", proof?.observed ?? "-", proof?.note ?? ""];
   });
@@ -843,17 +652,6 @@ const line = (record) => {
 };
 
 const suites = (record) => record.steps.filter((proof) => proof.source.kind === "suite");
-
-function allRecords(ctx) {
-  const records = [];
-  let cursor = null;
-  do {
-    const page = list({ cursor, limit: 200 }, ctx);
-    records.push(...page.records);
-    cursor = page.nextCursor;
-  } while (cursor);
-  return records;
-}
 
 // Collect outside the lock; refuse a stale write and ask the operator to retry rather than lose evidence.
 export function save(initial, record, ctx) {
@@ -872,9 +670,6 @@ async function recordCommand(opts, { run, env, platform, home, now }) {
   const repo = resolve(opts.repo ?? ROOT);
   if (!isTag(opts.tag)) fail("--tag is required (a Git tag name)");
   if (!isVersion(opts.version)) fail("--version is required (MAJOR.MINOR.PATCH)");
-  if (opts.unit !== undefined && !isUnit(opts.unit)) fail("--unit must be a systemd unit name, e.g. herdgate.service");
-  if (opts.host !== undefined && !isHost(opts.host)) fail("--host must be a bare domain name");
-  if (opts.environment !== undefined && !isEnvironment(opts.environment)) fail("--environment must be a lowercase name");
   const commit = resolveCommit(run, repo, opts.commit, opts.tag);
   const name = PKG;
   const at = at0(now());
@@ -894,10 +689,8 @@ export async function run(args, env = process.env, io = console, runner = makeRu
     if (!command || command === "--help" || command === "-h" || command === "help") { io.log(`${USAGE}\n`); return 0; }
     if (command === "record") {
       const opts = fields(rest, [...flags, "version", "tag", "commit", "suites"]);
-      checkInputs(opts);
       let { record, existing } = await recordCommand(opts, ctx);
-      const history = opts.unit ? allRecords(ctx) : [];
-      for (const step of STEPS) ({ record } = await prove({ ...ctx, record, step, inputs: { ...opts, recording: true }, history }));
+      for (const step of STEPS) ({ record } = await prove({ ...ctx, record, step, inputs: { ...opts, recording: true } }));
       save(existing, record, ctx);
       if (opts.json) io.log(JSON.stringify(record, null, 2));
       else io.log(`recorded ${record.releaseId} (${record.steps.length} step(s))\n${table(record)}`);
@@ -908,28 +701,11 @@ export async function run(args, env = process.env, io = console, runner = makeRu
       if (!step || !id) fail("prove needs a step and a releaseId");
       const opts = fields(args, [...flags, "rerun"]);
       const initial = show(id, ctx) ?? fail("Release not found.");
-      const { record, proofs } = await prove({ ...ctx, record: initial, step, inputs: opts, history: step === "deploy" && opts.unit ? allRecords(ctx) : [] });
+      const { record, proofs } = await prove({ ...ctx, record: initial, step, inputs: opts });
       save(initial, record, ctx);
       if (opts.json) io.log(JSON.stringify({ record, proofs }, null, 2));
       else io.log(`${record.releaseId}\n${proofs.map(p => `${p.step}${p.source.kind === "suite" ? `/${p.source.ref}` : ""}: ${p.status} (${p.durationMs} ms)${p.note ? ` — ${p.note}` : ""}`).join("\n")}`);
       return proofExit(proofs);
-    }
-    if (command === "approve") {
-      const [id, ...flags] = rest;
-      if (!id) fail("approve needs a releaseId");
-      const opts = fields(flags, ["environment", "note"]);
-      if (!isEnvironment(opts.environment)) fail("--environment is required (a lowercase name)");
-      if (!opts.note) fail('--note is required: the owner\'s words, not an inference');
-      const at = at0(ctx.now());
-      const approval = evaluateStep("deploy", { at, source: { kind: "owner", ref: opts.environment }, status: "pass",
-        note: opts.note, facts: { by: userInfo().username, environment: opts.environment } });
-      const initial = read(id, ctx) ?? fail("Release not found.");
-      // Refused *before* `save`: a rejected approval must leave the record byte-for-byte as it was.
-      const blockers = approveBlockers(initial);
-      if (blockers.length) fail(`chưa đủ điều kiện duyệt — ${blockers.join("; ")}. Chạy lại \`release record\`/\`prove\` cho đúng; không có cờ bỏ qua.`);
-      save(initial, { ...initial, steps: [...initial.steps, approval], updatedAt: at }, ctx);
-      io.log(`approved ${id} for ${opts.environment}`);
-      return 0;
     }
     if (command === "show") {
       const [id, ...flags] = rest;
@@ -940,8 +716,11 @@ export async function run(args, env = process.env, io = console, runner = makeRu
       if (opts.json) io.log(JSON.stringify(record, null, 2));
       else {
         const proof = suites(record);
-        const verdict = serving(record);
-        io.log(`${line(record)}\n${table(record)}\nserving: ${verdict.serving ? "checked" : verdict.why}`);
+        io.log(`${line(record)}\n${table(record)}`);
+        if (hasServiceHistory(record)) {
+          const verdict = serving(record);
+          io.log(`historical serving: ${verdict.serving ? "checked" : verdict.why}`);
+        }
         if (proof.length) io.log(`suites: ${proof.map((p) => `${p.source.ref}=${p.status}${p.facts.fail === undefined ? "" : `(${p.facts.fail} fail)`}`).join(" ")}`);
       }
       return exitCode(record);

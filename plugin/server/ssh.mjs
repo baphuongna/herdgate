@@ -1,3 +1,4 @@
+// FROZEN after 0.24.17: reference only, excluded from local releases. See docs/frozen/STATUS.md.
 /**
  * The host side of the SSH leg for the plugin publisher — the same rules as
  * src/host/ssh.ts, self-contained (a Herdr plugin ships this directory alone).

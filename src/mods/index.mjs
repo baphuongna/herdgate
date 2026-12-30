@@ -5,17 +5,21 @@
 // the Herdr home, merge keys, keep the layout in step with what is installed, and Herdr reloads
 // the mods as files change: nothing to restart or choose.
 import { createHash } from "node:crypto";
-import { spawn, spawnSync } from "node:child_process";
+import { app, appLive, checkModAsync, herdrVersion, versionLabel } from "./herdr-app.mjs";
+export { checkMod, herdrVersion } from "./herdr-app.mjs";
 import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { emitKeypressEvents } from "node:readline";
 import { basename, dirname, join, relative, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 
-const HERE = dirname(fileURLToPath(import.meta.url)); // <pkg>/bin
-const ROOT = dirname(HERE);
-const TREE = join(ROOT, "herdapp");
-const MANIFEST = join(ROOT, "mods.manifest.json");
+import { ROOT, TREE, MANIFEST, DB_BINARY, DB_NOTICES, readJson, shipped, databaseRuntimeAssets } from "./files.mjs";
+import { QUOTA_PACKAGE, quotaNotes, setupQuota } from "./quota-setup.mjs";
+import { layoutMods, layoutBlocks, layoutSlots, layoutNodes, modReferences, deriveLayout, installedMods, layoutFallbacks, layoutState } from "./layout.mjs";
+
+export { shipped, databaseRuntimeAssets } from "./files.mjs";
+export { quotaNotes, setupQuota, QUOTA_ONLINE_KEYS } from "./quota-setup.mjs";
+export * from "./layout.mjs";
+
 const KEYS_BACKUP = "keys.json.bak-herdgate";
 
 export const HELP = `usage: herdgate mods [options]          live list in a terminal: ↑ ↓ move, space marks install/update/remove, ↵ applies, q leaves
@@ -35,18 +39,12 @@ export const HELP = `usage: herdgate mods [options]          live list in a term
   Codex/Agy/Copilot/Pi online-check switches when they are unset. Old names from earlier releases are
   cleaned up; Herdr's own mods are never touched.
   --app-home <dir>   the Herdr home (default: $HERDR_APP_HOME, else ~/.config/herdr-app)
-  --json             machine-readable output
+  --json             machine-readable output (same checks and exit status)
   --dry-run          show what would change, change nothing
   --no-check         skip \`herdr-app check\` after installing or updating`;
 
 // ---------------------------------------------------------------------------
 // The bundled tree
-
-// What a mod folder holds once Herdr loads it. Tests, editor stubs and tool caches stay behind.
-export function shipped(name) {
-  return !(name.endsWith(".test.mjs") || name.endsWith(".d.ts") || name === "jsconfig.json"
-    || name.startsWith(".") || name === "node_modules" || name === "__pycache__");
-}
 
 function walk(dir, base = dir, out = []) {
   for (const ent of readdirSync(dir, { withFileTypes: true })) {
@@ -64,11 +62,6 @@ function fingerprints(dir) {
   return out;
 }
 
-// Shipped releases contain all supported targets. A checkout can build just its own.
-const DB_BINARY = process.platform === "win32" ? "herdr-db.exe" : "herdr-db";
-const DB_RELEASE_DIR = `dist/database-explorer/${process.platform}-${process.arch}`;
-const DB_NOTICES = "THIRD-PARTY-NOTICES.txt";
-export const databaseRuntimeAssets = [`${DB_RELEASE_DIR}/${DB_BINARY}`, `${DB_RELEASE_DIR}/${DB_NOTICES}`];
 function databaseRuntime(src) {
   if (basename(src) !== "database-explorer") return null;
   const file = join(ROOT, databaseRuntimeAssets[0]);
@@ -91,34 +84,6 @@ export function compare(src, dest) {
   }
   const a = fingerprints(src), b = fingerprints(dest);
   return a.size === b.size && [...a].every(([k, v]) => b.get(k) === v) ? "same" : "differs";
-}
-
-// Mods of a layout, however it names them: every block's mod, its link handlers, and the mods
-// in its root slots (`toast`, `terminal_menu`).
-function layoutBlocks(n, mods = new Set()) {
-  if (!n || typeof n !== "object") return mods;
-  if (Array.isArray(n)) { n.forEach((c) => layoutBlocks(c, mods)); return mods; }
-  if (typeof n.mod === "string") mods.add(n.mod);
-  for (const v of Object.values(n)) if (v && typeof v === "object") layoutBlocks(v, mods);
-  return mods;
-}
-
-// The root slots a layout fills with a mod, by name.
-export const LAYOUT_SLOTS = { toast: "toast", terminal_menu: "pane menu" };
-
-export function layoutMods(file) {
-  const tree = JSON.parse(readFileSync(file, "utf8"));
-  const mods = layoutBlocks(tree);
-  for (const h of tree.link_handlers ?? []) if (typeof h === "string") mods.add(h);
-  for (const k of Object.keys(LAYOUT_SLOTS)) if (typeof tree[k] === "string") mods.add(tree[k]);
-  return mods;
-}
-
-export function layoutSlots(tree) {
-  const slots = new Map(); // mod id → what the layout uses it for, beside its blocks
-  for (const h of tree.link_handlers ?? []) if (typeof h === "string") slots.set(h, "link handler");
-  for (const [k, label] of Object.entries(LAYOUT_SLOTS)) if (typeof tree[k] === "string") slots.set(tree[k], label);
-  return slots;
 }
 
 // Every mod under herdapp/packages/*/mods/*/, joined with mods.manifest.json. Read when a
@@ -206,10 +171,6 @@ export function homeDir(env) {
   return join(homedir(), ".config", "herdr-app");
 }
 
-function readJson(file, fallback) {
-  try { return JSON.parse(readFileSync(file, "utf8")); } catch { return fallback; }
-}
-
 // The layout Herdr shows: shared.json's "layout" (Herdr writes it when the layout changes).
 function currentLayout(home) {
   const sh = readJson(join(home, "shared.json"), {});
@@ -263,14 +224,6 @@ export function foreignMods(home, bundled) {
 // ---------------------------------------------------------------------------
 // Herdr itself
 
-let cachedVersion;
-export function herdrVersion() {
-  if (cachedVersion !== undefined) return cachedVersion;
-  const r = spawnSync("herdr-app", ["--version"], { encoding: "utf8", windowsHide: true });
-  cachedVersion = r.status === 0 ? (r.stdout.match(/(\d+\.\d+\.\d+)/) ?? [])[1] ?? null : null;
-  return cachedVersion;
-}
-
 export function cmpVersion(a, b) {
   const pa = String(a).split(".").map(Number), pb = String(b).split(".").map(Number);
   for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
@@ -278,42 +231,6 @@ export function cmpVersion(a, b) {
     if (x !== y) return x < y ? -1 : 1;
   }
   return 0;
-}
-
-function appLive() {
-  return spawnSync("herdr-app", ["status"], { encoding: "utf8", windowsHide: true }).status === 0;
-}
-
-// `herdr-app check` loads a mod once and prints what is wrong with it. It also drops
-// gpui-kit.d.ts/jsconfig.json into the folder it checked; those never ship, so take them back out.
-// What `herdr-app check` said, with the two stubs it drops into the folder taken back out.
-function checkReport(dir, code, stdout, stderr) {
-  const reasons = `${stdout}${stderr}`.split("\n").map((s) => s.trim())
-    .filter((s) => s && !/^check (passed|failed):/.test(s) && !/^An application directory must contain main\.js/.test(s))
-    .map((s) => s.replace(/herdr\?m=[0-9a-f]+/, "herdr"));
-  try { for (const n of readdirSync(dir)) if (n.endsWith(".d.ts") || n === "jsconfig.json") rmSync(join(dir, n), { force: true }); } catch { /* gone meanwhile */ }
-  return { ok: code === 0, reasons };
-}
-
-export function checkMod(dir) {
-  if (!herdrVersion()) return { ok: false, missing: true, reasons: ["herdr-app not found on PATH"] };
-  const r = spawnSync("herdr-app", ["check", dir], { encoding: "utf8", windowsHide: true });
-  return checkReport(dir, r.status, r.stdout, r.stderr);
-}
-
-// The same check without blocking the event loop, so the live list can redraw while it runs.
-function checkModAsync(dir) {
-  if (!herdrVersion()) return Promise.resolve({ ok: false, missing: true, reasons: ["herdr-app not found on PATH"] });
-  return new Promise((resolve) => {
-    let stdout = "", stderr = "", done = false;
-    const finish = (r) => { if (!done) { done = true; resolve(r); } };
-    let p;
-    try { p = spawn("herdr-app", ["check", dir], { windowsHide: true }); } catch { return finish({ ok: false, missing: true, reasons: ["herdr-app not found on PATH"] }); }
-    p.stdout?.on("data", (d) => { stdout += d; });
-    p.stderr?.on("data", (d) => { stderr += d; });
-    p.on("error", () => finish({ ok: false, missing: true, reasons: ["herdr-app not found on PATH"] }));
-    p.on("close", (code) => finish(checkReport(dir, code, stdout, stderr)));
-  });
 }
 
 // ---------------------------------------------------------------------------
@@ -394,448 +311,17 @@ export function mergeKeys(home, files, dry) {
 const keysLine = (k, word = "bindings ") => `keys.json: ${k.added.length} ${word}added${k.kept.length ? `, ${k.kept.length} of yours kept (${k.kept.join("; ")})` : ""}${k.moved?.length ? `, ${k.moved.length} follow${k.moved.length === 1 ? "s" : ""} ${k.moved.length === 1 ? "its" : "their"} package (${k.moved.join("; ")})` : ""}${k.changed ? "" : " (nothing to change)"}`;
 
 // ---------------------------------------------------------------------------
-// The quota helpers the Agent Usage mod reads (agent-usage package)
-//
-// The mod itself reads local caches and files and never edits anyone's configuration. Installing
-// or updating its package from here fills in what it needs to show limits at once: Claude Code's
-// statusLine (only when the person has none), the Pi extension (in the active Pi config dir), and
-// the online-check switches in shared.json (only when unset; a switch turned off stays off).
-
-const QUOTA_PACKAGE = "agent-usage";
-export const QUOTA_ONLINE_KEYS = [
-  "agent-usage.codexQuotaNetwork",
-  "agent-usage.agyQuotaNetwork",
-  "agent-usage.copilotQuotaNetwork",
-  "agent-usage.piQuotaNetwork",
-];
-
-function osHome(env) {
-  return env.HOME || env.USERPROFILE || homedir();
-}
-
-function envDir(value, home, fallback) {
-  if (!value) return join(home, fallback);
-  const expanded = value === "~" ? home : /^~[\\/]/.test(value) ? join(home, value.slice(2)) : value;
-  return resolve(expanded);
-}
-
-// A config file that is missing reads as {}; one that exists and cannot be parsed is reported so
-// the command never overwrites it with an empty object.
-function readConfig(file) {
-  if (!existsSync(file)) return { exists: false, ok: true, value: {} };
-  try {
-    const value = JSON.parse(readFileSync(file, "utf8"));
-    if (!value || typeof value !== "object" || Array.isArray(value)) return { exists: true, ok: false, reason: "not a JSON object" };
-    return { exists: true, ok: true, value };
-  } catch {
-    return { exists: true, ok: false, reason: "not valid JSON" };
-  }
-}
-
-function statuslineCommand(helper) {
-  const windows = process.platform === "win32";
-  const quoted = windows ? `"${helper.replaceAll("\\", "/")}"` : `'${helper.replaceAll("'", "'\\''")}'`;
-  return `node ${quoted}`;
-}
-
-// `--app-home` scratch homes and fixtures must not take over a real Claude statusLine that already
-// runs claude-statusline.mjs from another Herdr home. Installing into the default home may fix a
-// stale path.
-function isDefaultAppHome(home, env) {
-  return resolve(home) === resolve(join(osHome(env), ".config", "herdr-app"));
-}
-
-function setupClaudeQuota(home, env, dry) {
-  const dir = envDir(env.CLAUDE_CONFIG_DIR, osHome(env), ".claude");
-  const file = join(dir, "settings.json");
-  const helper = join(home, "mods", QUOTA_PACKAGE, "claude-statusline.mjs");
-  const wanted = { type: "command", command: statuslineCommand(helper) };
-  const cfg = readConfig(file);
-  if (!cfg.ok) return { file, state: "skipped", reason: cfg.reason };
-  const settings = cfg.value;
-  const current = settings.statusLine;
-  let next = null, state = "same", reason = null;
-  if (current == null) {
-    next = wanted;
-    state = "added";
-  } else {
-    const command = typeof current === "object" ? current.command : null;
-    if (typeof command === "string" && command.includes("claude-statusline.mjs")) {
-      // A wrapped display (`... claude-statusline.mjs -- ...`) is the person's own: leave it alone.
-      if (!command.includes(" -- ") && (current.type !== wanted.type || command !== wanted.command)) {
-        if (isDefaultAppHome(home, env) || command.includes(helper)) {
-          next = { ...current, ...wanted };
-          state = "updated";
-        } else {
-          state = "kept";
-          reason = "it runs claude-statusline.mjs from another Herdr home";
-        }
-      }
-    } else {
-      state = "kept";
-      reason = "it does not run claude-statusline.mjs";
-    }
-  }
-  const backup = `${file}.bak-herdgate`;
-  let backedUp = false;
-  if (next && !dry) {
-    try {
-      mkdirSync(dir, { recursive: true });
-      if (cfg.exists && !existsSync(backup)) { copyFileSync(file, backup); backedUp = true; }
-      writeFileSync(file, JSON.stringify({ ...settings, statusLine: next }, null, 2) + "\n");
-    } catch (e) {
-      return { file, state: "skipped", reason: e?.message ?? String(e) };
-    }
-  } else if (next && cfg.exists && !existsSync(backup)) backedUp = true;
-  return { file, state, command: (next ?? (typeof current === "object" ? current : null))?.command ?? null, backup: backedUp ? backup : null, ...(reason ? { reason } : {}) };
-}
-
-function setupPiQuota(home, ctx, env, dry) {
-  const installed = join(home, "mods", QUOTA_PACKAGE, "pi-quotas.js");
-  const bundled = join(ctx.mods.find((m) => m.id === QUOTA_PACKAGE)?.dir ?? join(TREE, "packages", QUOTA_PACKAGE, "mods", QUOTA_PACKAGE), "pi-quotas.js");
-  const source = existsSync(installed) ? installed : bundled;
-  const dir = envDir(env.PI_CODING_AGENT_DIR, osHome(env), join(".pi", "agent"));
-  const destination = join(dir, "extensions", "pi-quotas.js");
-  if (!existsSync(source)) return { source, destination, state: "skipped", reason: "helper file not found" };
-  const bytes = readFileSync(source);
-  const existing = statSync(destination, { throwIfNoEntry: false });
-  if (existing && !existing.isFile()) return { source, destination, state: "skipped", reason: "destination is not a file" };
-  const current = existing ? readFileSync(destination) : null;
-  if (current && current.equals(bytes)) return { source, destination, state: "same" };
-  const state = current ? "updated" : "copied";
-  const backup = `${destination}.bak-herdgate`;
-  let backedUp = false;
-  if (!dry) {
-    try {
-      mkdirSync(dirname(destination), { recursive: true });
-      if (current && !existsSync(backup)) { copyFileSync(destination, backup); backedUp = true; }
-      writeFileSync(destination, bytes);
-    } catch (e) {
-      return { source, destination, state: "skipped", reason: e?.message ?? String(e) };
-    }
-  } else if (current && !existsSync(backup)) backedUp = true;
-  return { source, destination, state, backup: backedUp ? backup : null };
-}
-
-function setupOnlineQuota(home, dry) {
-  const file = join(home, "shared.json");
-  const cfg = readConfig(file);
-  if (!cfg.ok) return { file, state: "skipped", added: [], keptOff: [], same: [], reason: `${file} is ${cfg.reason}` };
-  const shared = cfg.value;
-  const added = [], keptOff = [], same = [];
-  for (const key of QUOTA_ONLINE_KEYS) {
-    if (shared[key] === true) same.push(key);
-    else if (shared[key] === false) keptOff.push(key);
-    else { shared[key] = true; added.push(key); }
-  }
-  if (added.length && !dry) {
-    try {
-      mkdirSync(home, { recursive: true });
-      writeFileSync(file, JSON.stringify(shared, null, 2) + "\n");
-    } catch (e) {
-      return { file, state: "skipped", added: [], keptOff, same, reason: e?.message ?? String(e) };
-    }
-  }
-  return { file, state: added.length ? "enabled" : "same", added, keptOff, same };
-}
-
-// Adds or updates what the Agent Usage mod needs for quota readings. A dry run writes nothing.
-export function setupQuota(home, ctx, env = process.env, { dry = false } = {}) {
-  return {
-    package: QUOTA_PACKAGE,
-    claude: setupClaudeQuota(home, env, dry),
-    pi: setupPiQuota(home, ctx, env, dry),
-    online: setupOnlineQuota(home, dry),
-  };
-}
-
-// The lines an install or an apply prints for what setupQuota did (or would do).
-export function quotaNotes(q, dry = false) {
-  if (!q) return [];
-  const out = [];
-  const c = q.claude;
-  const backup = c.backup && !dry ? ` (backup ${c.backup})` : "";
-  if (c.state === "added") out.push(`quota: Claude Code statusLine ${dry ? "would be added" : "added"} in ${c.file}${backup}`);
-  else if (c.state === "updated") out.push(`quota: Claude Code statusLine ${dry ? "would be updated" : "updated"} in ${c.file}${backup}`);
-  else if (c.state === "kept") out.push(`quota: kept the existing Claude Code statusLine in ${c.file} (${c.reason ?? "it does not run claude-statusline.mjs"})`);
-  else if (c.state === "skipped") out.push(`quota: Kept ${c.file} as it is (${c.reason})`);
-  const p = q.pi;
-  const piBackup = p.backup && !dry ? ` (backup ${p.backup})` : "";
-  if (p.state === "copied") out.push(`quota: Pi extension ${dry ? "would be copied" : "copied"} to ${p.destination} — run /reload in Pi${piBackup}`);
-  else if (p.state === "updated") out.push(`quota: Pi extension ${dry ? "would be updated" : "updated"} at ${p.destination} — run /reload in Pi${piBackup}`);
-  else if (p.state === "skipped") out.push(`quota: Pi extension not changed: ${p.reason}`);
-  const o = q.online;
-  if (o.added.length) out.push(`quota: online checks ${dry ? "would be enabled" : "enabled"} in shared.json: ${o.added.join(", ")}`);
-  if (o.keptOff?.length) out.push(`quota: online checks kept off in shared.json: ${o.keptOff.join(", ")}`);
-  if (o.state === "skipped") out.push(`quota: online checks not changed: ${o.reason}`);
-  if (!out.length) out.push("quota: Claude statusLine, Pi extension and online checks already in place (nothing to change)");
-  return out;
-}
-
-// ---------------------------------------------------------------------------
-// The layout in the home
-//
-// The bundled layout is the frame the panel mods sit in, and the copy in the home shows what is
-// installed and nothing else. Herdr sets a whole layout aside when a shown block names a mod the
-// home does not hold, so without this removing one package would take every other panel with it at
-// the next start. A block whose package is not installed shows what Herdr's own `main` layout
-// shows at that node, or is hidden where `main` has nothing; a container left with nothing to show
-// goes with it; the root's toast, pane menu and link handlers drop a mod that is gone, and Herdr
-// uses its own. Installing the package puts its blocks back as the bundle has them.
-
-// Every node of a layout tree that has an id, by id, with its depth under the root (0) and the id
-// of the node it is under (null at the root).
-export function layoutNodes(tree) {
-  const out = new Map();
-  const walk = (n, depth, parent) => {
-    if (!n || typeof n !== "object") return;
-    if (Array.isArray(n)) { n.forEach((c) => walk(c, depth, parent)); return; }
-    const id = typeof n.id === "string" ? n.id : null;
-    if (id) out.set(id, { node: n, depth, parent });
-    if (Array.isArray(n.children)) n.children.forEach((c) => walk(c, depth + 1, id ?? parent));
-  };
-  walk(tree, 0, null);
-  return out;
-}
-
-// The bundled mods whose folder is in the home, as an apply leaves it: without what it removed (a
-// dry run has not removed it yet), with the packages it installs.
-export function installedMods(home, ctx, { installing = [], removed = [] } = {}) {
-  const gone = new Set(removed);
-  return new Set(ctx.mods.filter((m) => installing.includes(m.package) || (!gone.has(m.id) && existsSync(join(home, "mods", m.id)))).map((m) => m.id));
-}
-
-// Where a node names a mod: every object under it that holds a string `mod`, with the path to that
-// object (nothing under `children`). `own` when it is the node's content, what a block shows.
-export function modReferences(node, path = [], out = []) {
-  if (!node || typeof node !== "object" || Array.isArray(node)) return out;
-  if (typeof node.mod === "string") out.push({ path, key: path.join("."), obj: node, mod: node.mod, own: path.length === 1 && path[0] === "content" });
-  for (const [k, v] of Object.entries(node)) if (k !== "children" && v && typeof v === "object") modReferences(v, [...path, k], out);
-  return out;
-}
-
-const at = (node, path) => path.reduce((x, k) => (x == null ? undefined : x[k]), node);
-const under = (node, id) => Array.isArray(node?.children) && node.children.some((c) => c?.id === id || under(c, id));
-
-// What Herdr's own layout shows where the bundled layout names a mod: by node id and path, from
-// the home's layouts/main.json once Herdr has written it, else from what the manifest keeps of it.
-export function layoutFallbacks(home, ctx) {
-  const own = layoutNodes(readJson(join(home, "layouts", "main.json"), null));
-  const kept = ctx.manifest.layoutFallback ?? {};
-  const bundled = new Set(ctx.mods.map((m) => m.id));
-  const out = new Map();
-  for (const [id, refs] of ctx.references) {
-    for (const r of refs) {
-      const back = own.size ? at(own.get(id)?.node, r.path) : kept[id]?.[r.key];
-      if (typeof back?.mod === "string" && !bundled.has(back.mod)) {
-        if (!out.has(id)) out.set(id, new Map());
-        out.get(id).set(r.key, back);
-      }
-    }
-  }
-  return out;
-}
-
-const sameJson = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-
-/** What the person clicked in a layout, as Herdr keeps it (`layouts/.state/<layout>.json`): by node id. */
-export function layoutState(home, name) {
-  return readJson(join(home, "layouts", ".state", `${name}.json`), {})?.nodes ?? {};
-}
-
-// Brings a layout tree in line with what the home holds: in place, node by node, and everything
-// else in the file stays as the person has it. The packages in `installing` (being installed or
-// updated now) have their blocks shown again as the bundle has them. Returns what changed.
-export function deriveLayout(tree, ctx, { installed, installing = [], fallbacks = new Map(), state = {} }) {
-  const changes = [];
-  const nodes = layoutNodes(tree);
-  const pkgOf = new Map(ctx.mods.map((m) => [m.id, m.package]));
-  // What each block shows, by what is installed: the bundle's, Herdr's own in its place, or
-  // hidden. Once more below for the blocks a package brings in, which name mods of other packages.
-  const reconcile = (only) => {
-    for (const [id, refs] of ctx.references) {
-      const n = nodes.get(id)?.node;
-      if (!n || (only && !only.has(id))) continue;
-      for (const r of refs) {
-        const holder = at(n, r.path); // the object that holds `mod`
-        const has = installed.has(r.mod), back = fallbacks.get(id)?.get(r.key);
-        if (has) {
-          if (holder !== undefined && !sameJson(holder, r.obj)) { at(n, r.path.slice(0, -1))[r.path[r.path.length - 1]] = structuredClone(r.obj); changes.push({ id, mod: r.mod, change: "restored" }); }
-          if (r.own && installing.includes(pkgOf.get(r.mod))) {
-            if (!r.hidden && n.hidden === true) { delete n.hidden; changes.push({ id, mod: r.mod, change: "shown" }); }
-            // A block the bundle ships hidden (a widget the person turns on in Settings → Features) is
-            // left to them: said once, for a package that is being installed, unless it draws nothing
-            // or the person has it on already (Herdr keeps that in layouts/.state).
-            else if (r.hidden && r.obj.props?.headless !== true && n.hidden === true && state[id]?.hidden !== false) changes.push({ id, mod: r.mod, change: "kept-hidden" });
-          }
-        } else if (back) {
-          if (!sameJson(holder, back)) { at(n, r.path.slice(0, -1))[r.path[r.path.length - 1]] = structuredClone(back); changes.push({ id, mod: r.mod, change: "fallback", fallback: back.mod }); }
-        } else if (r.own) {
-          if (n.hidden !== true) { n.hidden = true; changes.push({ id, mod: r.mod, change: "hidden" }); }
-        } else if (holder !== undefined) {
-          // A reference inside the node (a pane header) with nothing of Herdr's to show in its place.
-          delete holder.mod;
-          changes.push({ id, mod: r.mod, change: "dropped", nested: true });
-        }
-      }
-    }
-  };
-  const bundle = layoutNodes(ctx.layoutTree);
-  // Mods an earlier release of the bundle named in the layout and no longer ships (the hide-names
-  // package): a block, or a reference inside a block (a pane header), that still names one takes
-  // what the bundle has at the same place — Herdr's own mod, or the mod that replaced it — and
-  // shows again if the old mod's absence had hidden it; a root slot naming one goes, so Herdr uses
-  // its own. The person's other choices stay. Before reconcile, so a replacement whose package is
-  // not installed falls back to Herdr's own too.
-  const gone = new Set(ctx.gone ?? []);
-  if (gone.size) {
-    for (const [id, { node: n }] of nodes) {
-      const b = bundle.get(id)?.node;
-      if (!b) continue;
-      let swapped = false;
-      for (const r of modReferences(b)) {
-        if (gone.has(r.mod)) continue;
-        const holder = at(n, r.path);
-        if (!holder || typeof holder !== "object" || typeof holder.mod !== "string" || !gone.has(holder.mod)) continue;
-        const old = holder.mod;
-        at(n, r.path.slice(0, -1))[r.path[r.path.length - 1]] = structuredClone(r.obj);
-        changes.push({ id, mod: old, change: "gone", to: r.mod });
-        swapped = true;
-      }
-      if (swapped && n.hidden === true && b.hidden !== true) delete n.hidden;
-    }
-    for (const k of Object.keys(LAYOUT_SLOTS)) {
-      const mod = tree[k];
-      if (typeof mod === "string" && gone.has(mod)) {
-        delete tree[k];
-        changes.push({ key: k, mod, change: "dropped" });
-      }
-    }
-  }
-  reconcile();
-  // The blocks a package brought in this round, to reconcile once more below.
-  const brought = new Set();
-  // A block an earlier release gave the home that nothing draws now (`layoutRetired`) goes when
-  // its mod is gone, whatever package the command is about: left in place it kept its 62 px over
-  // Spaces with the mod removed, and drew the old rows there again when it came back (#19).
-  for (const [id, mod] of Object.entries(ctx.retired ?? {})) {
-    const found = nodes.get(id);
-    if (!found || found.node.content?.mod !== mod || installed.has(mod) || found.parent === null || !nodes.has(found.parent)) continue;
-    const holder = nodes.get(found.parent).node, i = holder.children?.indexOf(found.node) ?? -1;
-    if (i < 0) continue;
-    holder.children.splice(i, 1);
-    nodes.delete(id);
-    changes.push({ id, mod, change: "retired" });
-  }
-  // A package being installed or updated brings what the bundle has and the home's copy lacks — a
-  // block a later release added — under the node the bundle has it under, at its place; and takes
-  // out the blocks the manifest names as retired (`layoutRetired`: the id and the mod an earlier
-  // release gave them), which nothing draws now. Only while that package is the one being
-  // installed or updated: the rest of the file is the person's.
-  // A bundle node's own mod, or the one a block inside it shows (a row the bundle added around blocks).
-  const shows = (id, mod) => {
-    if (ctx.references.get(id)?.some((r) => r.own && r.mod === mod)) return true;
-    const own = new Set([...ctx.references].filter(([, refs]) => refs.some((r) => r.own && r.mod === mod)).map(([key]) => key));
-    return [...bundle.values()].some(({ node }) => own.has(node.id) && under(bundle.get(id)?.node, node.id));
-  };
-  for (const m of ctx.mods) {
-    if (!installing.includes(m.package)) continue;
-    // The retired blocks go first: an index in the bundle counts them, and a row put where they
-    // still are would land one place too high once they are gone (the sidebar's last row over the lists).
-    for (const [id, mod] of Object.entries(ctx.retired ?? {})) {
-      if (mod !== m.id) continue;
-      const found = nodes.get(id);
-      if (!found || found.node.content?.mod !== mod || found.parent === null || !nodes.has(found.parent)) continue;
-      const holder = nodes.get(found.parent).node, i = holder.children?.indexOf(found.node) ?? -1;
-      if (i < 0) continue;
-      holder.children.splice(i, 1);
-      nodes.delete(id);
-      changes.push({ id, mod, change: "retired" });
-    }
-    for (const [id, where] of ctx.places ?? []) {
-      if (nodes.has(id) || where.parent === null || !nodes.has(where.parent)) continue;
-      if (!shows(id, m.id)) continue;
-      const holder = nodes.get(where.parent).node;
-      if (!Array.isArray(holder.children)) continue;
-      // Where the bundle has it among the siblings the home has too, not at the bundle's index: the
-      // home may lack the ones before it, or have earlier releases' blocks the bundle does not.
-      const siblings = bundle.get(where.parent)?.node?.children ?? [];
-      const after = siblings.slice(0, where.index).map((c) => c?.id);
-      const before = siblings.slice(where.index + 1).map((c) => c?.id);
-      let at = holder.children.length;
-      for (const [i, c] of holder.children.entries()) if (after.includes(c?.id)) at = i + 1;
-      for (const [i, c] of holder.children.entries()) if (before.includes(c?.id)) { at = Math.min(at, i); break; }
-      const added = structuredClone(bundle.get(id).node);
-      holder.children.splice(at, 0, added);
-      // The whole subtree is in the home now, so a later mod of this package does not add a block it brought.
-      for (const [k, { node: sub, depth: d, parent: p }] of layoutNodes(added)) { nodes.set(k, { node: sub, depth: nodes.get(where.parent).depth + d, parent: k === id ? where.parent : p }); brought.add(k); }
-      changes.push({ id, mod: m.id, change: "added" });
-      // The bundle now nests blocks the home had at this same level (an earlier release's flat
-      // row: `sidebar-footer` beside the row that is the bundle's last one). Two nodes with one id
-      // is a layout Herdr cannot key its sizes to, and it draws both. The nested copy is the one
-      // the bundle has, so the old sibling goes.
-      const inside = new Set([...layoutNodes(added).keys()].filter((k) => k !== id));
-      for (const c of holder.children.filter((c) => c !== added && typeof c?.id === "string" && inside.has(c.id))) {
-        holder.children.splice(holder.children.indexOf(c), 1);
-        // The node of that id is the subtree's now (registered above); it stays, to be reconciled below.
-        changes.push({ id: c.id, mod: modReferences(c).find((r) => r.own)?.mod ?? m.id, change: "moved" });
-      }
-    }
-  }
-  // The blocks a package brought in name the bundle's mods, other packages' among them: a row
-  // installed while its footer's package is not names a mod that is not there (the owner's home:
-  // hide-names removed, agent-usage installed, a footer nothing could draw). What each of them
-  // shows is settled once more, by what is installed.
-  if (brought.size) reconcile(brought);
-  // A container the bundle shows goes when nothing in it is shown, and comes back with the first.
-  // A container with no children is a spacer: it is shown by itself.
-  const shown = (n) => n.hidden !== true && (!Array.isArray(n.children) || n.children.length === 0 || n.children.some(shown));
-  for (const c of [...ctx.containers].sort((x, y) => y.depth - x.depth)) {
-    const n = nodes.get(c.id)?.node;
-    if (!n || c.hidden || !Array.isArray(n.children) || n.children.length === 0) continue;
-    if (n.children.some(shown)) {
-      if (n.hidden === true) { delete n.hidden; changes.push({ id: c.id, change: "shown" }); }
-    } else if (n.hidden !== true) {
-      n.hidden = true;
-      changes.push({ id: c.id, change: "hidden" });
-    }
-  }
-  // The root's slots and link handlers.
-  for (const k of ["toast", "terminal_menu"]) {
-    const mod = ctx.refs[k];
-    if (!mod) continue;
-    if (installed.has(mod)) {
-      if (tree[k] !== mod && (tree[k] === undefined || pkgOf.has(tree[k]))) { tree[k] = mod; changes.push({ key: k, mod, change: "restored" }); }
-    } else if (pkgOf.has(tree[k])) {
-      delete tree[k];
-      changes.push({ key: k, mod, change: "dropped" });
-    }
-  }
-  const handlers = ctx.refs.link_handlers;
-  if (handlers.length) {
-    const now = Array.isArray(tree.link_handlers) ? tree.link_handlers : [];
-    const next = [...handlers.filter((m) => installed.has(m)), ...now.filter((m) => !handlers.includes(m) && (installed.has(m) || !pkgOf.has(m)))];
-    if (!sameJson(now, next)) {
-      if (next.length) tree.link_handlers = next; else delete tree.link_handlers;
-      for (const m of handlers) {
-        if (installed.has(m) ? !now.includes(m) : now.includes(m)) changes.push({ key: "link_handlers", mod: m, change: installed.has(m) ? "restored" : "dropped" });
-      }
-    }
-  }
-  return changes;
-}
-
 const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
 // Herdr reads the layout again as its file changes; one it cannot apply it sets aside and says why
 // in `status` and in layout.error. Watched for only while the app runs; then the file as it was
 // goes back, so the next start does not fall back to Herdr's default layout. The reason, or null.
 function layoutRejected(home, name, before) {
-  if (!appLive()) return null;
+  if (!appLive(home)) return null;
   const file = join(home, "layouts", `${name}.json`);
   for (const ms of [400, 450, 600]) {
     pause(ms);
-    const r = spawnSync("herdr-app", ["status"], { encoding: "utf8", windowsHide: true });
+    const r = app(home, "status");
     const line = `${r.stdout}${r.stderr}`.split("\n").find((l) => l.includes(`layouts/${name}.json`) && /not applied/.test(l));
     if (line) {
       if (before !== null) writeFileSync(file, before); else rmSync(file, { force: true });
@@ -852,9 +338,9 @@ function activateLayout(home, name, { force = false, dry = false } = {}) {
   const current = currentLayout(home) ?? "main";
   if (current === name) return { active: true, how: "already", out: null };
   if (!force && current !== "main") return { active: false, how: null, out: current };
-  if (appLive()) {
+  if (appLive(home)) {
     if (dry) return { active: true, how: "live", out: null };
-    const r = spawnSync("herdr-app", ["do", "layout.switch", JSON.stringify({ name })], { encoding: "utf8", windowsHide: true });
+    const r = app(home, "do", "layout.switch", JSON.stringify({ name }));
     const ok = r.status === 0;
     return { active: ok, how: "live", out: ok ? null : `${r.stdout}${r.stderr}`.trim() };
   }
@@ -887,8 +373,8 @@ function clearShownState(home, ctx, tree, installing, { dry = false } = {}) {
     ids.push(id);
   }
   if (!ids.length || dry) return ids;
-  if (appLive()) {
-    for (const id of ids) spawnSync("herdr-app", ["do", "layout.show", JSON.stringify({ id })], { encoding: "utf8", windowsHide: true });
+  if (appLive(home)) {
+    for (const id of ids) app(home, "do", "layout.show", JSON.stringify({ id }));
     return ids;
   }
   const next = structuredClone(raw);
@@ -955,6 +441,7 @@ export function syncLayout(home, ctx, { dry = false, installing = [], removed = 
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(file, text);
     report.rejected = layoutRejected(home, ctx.layoutName, before);
+    if (report.rejected) return report;
   }
   clearShownState(home, ctx, tree, installing, { dry });
   pruneState(home, ctx, tree, { dry });
@@ -979,6 +466,7 @@ const ACTIVATION = {
 // for the packages that are not installed, and what came back. By package: that is the unit.
 export function layoutNotes(L, ctx, dry = false) {
   if (!L) return [];
+  if (L.rejected) return [`  Herdr did not apply layouts/${L.name}.json: ${L.rejected}; the file as it was is back`];
   const would = dry ? "would " : "";
   const pkgOf = new Map(ctx.mods.map((m) => [m.id, m.package]));
   const own = new Map(), hidden = new Set(), back = new Set(), inner = new Set(), kept = new Map(), added = new Map(), retired = new Map(), moved = new Map(), switched = new Map(), slots = { dropped: new Set(), restored: new Set() };
@@ -1000,7 +488,7 @@ export function layoutNotes(L, ctx, dry = false) {
   const lines = [];
   const head = `layout ${L.name}`;
   if (L.state === "installed") {
-    const how = ACTIVATION[L.how]?.(dry) ?? (L.active ? "made current" : `added; Herdr keeps showing ${L.out}, ctrl-shift-l switches`);
+    const how = ACTIVATION[L.how]?.(dry) ?? (L.active ? "made current" : `added; Herdr keeps showing ${L.out ?? "the current layout"}, ctrl-shift-l switches`);
     lines.push(`${head}: installed; ${L.active === false && L.how === "live" ? `could not switch the running app: ${L.out}` : how}`);
   } else if (L.state === "replaced") {
     lines.push(`${head}: back to the bundled layout${L.how === "live" ? "; shown in Herdr now" : L.how === "file" ? "; set as current in shared.json" : ""}`);
@@ -1018,7 +506,6 @@ export function layoutNotes(L, ctx, dry = false) {
   if (inner.size) lines.push(`  ${would}leave what it drew inside a block (a pane header) to Herdr's own, not installed: ${list(inner)}`);
   if (slots.dropped.size) lines.push(`  ${would}leave the layout's toast, pane menu and link handling to Herdr's own, not installed: ${list(slots.dropped)}`);
   if (slots.restored.size) lines.push(`  ${would}give the layout's toast, pane menu and links back to: ${list(slots.restored)}`);
-  if (L.rejected) lines.push(`  Herdr did not apply layouts/${L.name}.json: ${L.rejected}; the file as it was is back`);
   return lines;
 }
 
@@ -1035,7 +522,7 @@ const LEGACY_KEYS_BACKUP = "keys.json.bak-powertools";
 export function cleanLegacy(home, ctx, { dry = false, installing = [], layoutReady = false } = {}) {
   const done = [];
   const own = herdrsOwn(home);
-  const live = appLive();
+  const live = appLive(home);
   const haveLayout = layoutReady || existsSync(join(home, "layouts", `${ctx.layoutName}.json`));
   const legacyLayouts = Object.entries(LEGACY_LAYOUTS).filter(([, newName]) => newName === ctx.layoutName);
   // settings.json: choices saved under the old layout name move to the new one, once.
@@ -1418,7 +905,7 @@ export async function applySession(s, ctx, dry = false, noCheck = false, onProgr
     if (noneLeft && !keptLayout) {
       if (!dry) { rmSync(join(s.home, "layouts", `${ctx.layoutName}.json`), { force: true }); rmSync(join(s.home, "layouts", ".state", `${ctx.layoutName}.json`), { force: true }); }
       notes.push(`layout ${ctx.layoutName}: ${dry ? "would remove" : "removed"}`);
-      if (!appLive()) {
+      if (!appLive(s.home)) {
         const shFile = join(s.home, "shared.json");
         const sh = readJson(shFile, null);
         if (sh && sh.layout === ctx.layoutName) {
@@ -1434,7 +921,7 @@ export async function applySession(s, ctx, dry = false, noCheck = false, onProgr
     }
   }
   // Old names and the old layout are tidied in the same pass, once their replacements are here.
-  const legacy = cleanLegacy(s.home, ctx, { dry, installing: toInstall, layoutReady: hadLayout || willCreate });
+  const legacy = cleanLegacy(s.home, ctx, { dry, installing: toInstall, layoutReady: hadLayout || (willCreate && !layout?.rejected) });
   notes.push(...legacy);
   if (dry) {
     if (toInstall.includes(QUOTA_PACKAGE)) notes.push(...quotaNotes(setupQuota(s.home, ctx, env, { dry: true }), true));
@@ -1459,34 +946,24 @@ export async function applySession(s, ctx, dry = false, noCheck = false, onProgr
   }
   const checks = new Map(s.checks ?? []);
   for (const id of removed) checks.delete(id);
+  for (const m of ctx.mods) if (toInstall.includes(m.package)) checks.delete(m.id);
+  s.checks = checks;
   let fails = [];
   if (checkIds.length) {
     const have = herdrVersion();
     const targets = checkTargets(ctx, s.home, toInstall);
-    const results = [];
-    for (const t of targets) {
-      let r;
-      if (t.status === "missing") r = { ...t, result: "missing", reasons: [] };
-      else if (!t.hasMain) r = { ...t, result: "skip", reasons: ["no main.js: a link handler or block helper, loaded with its layout"] };
-      else {
-        await start(`check:${t.id}`);
-        const c = await checkModAsync(t.dir);
-        r = { ...t, result: c.ok ? "ok" : "fail", reasons: c.reasons, fail: !c.ok, missing: !!c.missing };
-        await done(`check:${t.id}`, r.result === "ok" ? "done" : "failed");
-      }
-      results.push(r);
-      checks.set(t.id, { result: r.result, reasons: r.reasons });
-    }
-    s.checks = checks;
-    fails = results.filter((r) => r.result === "fail");
-    const skipped = results.filter((r) => r.result === "skip").length;
-    notes.push(`check on herdr-app ${have ?? "not found on PATH"}: ${results.length - fails.length - skipped} of ${results.length - skipped} load`);
-    for (const r of fails) {
-      const newer = r.herdr && have && cmpVersion(have, r.herdr) < 0;
-      notes.push(`  FAIL ${r.id}${newer ? ` (needs Herdr ${r.herdr})` : ""}: ${r.reasons.join("; ")}`);
-    }
+    const results = await runChecks(targets, s.home, {
+      before: (t) => start(`check:${t.id}`),
+      after: async (r) => {
+        checks.set(r.id, { result: r.result, reasons: r.reasons });
+        if (r.result !== "skip") await done(`check:${r.id}`, r.fail ? "failed" : "done");
+      },
+    });
+    fails = results.filter((r) => r.fail);
+    notes.push(checkSummary(results));
+    for (const r of fails) notes.push(`  ${checkLine(r, have)}`);
+    if (fails.length) notes.push(checkAdvice(fails, have));
   }
-  s.checks = checks;
   if (layout?.rejected) fails.push({ id: layoutStep, reasons: [layout.rejected] });
   s.marks.clear();
   s.notes = notes;
@@ -1522,7 +999,7 @@ export function renderSession(s, ctx, version, { color = false, width = 100 } = 
   const staleCount = s.state.filter((m) => have && cmpVersion(have, m.herdr) < 0).length;
   const lines = [
     `${c.bold(`Herdr mods bundled with herdgate ${version}`)}`,
-    `Herdr home: ${s.home}   herdr-app: ${have ?? "not found on PATH"}   layout: ${layoutLabel(s.home, ctx)}${staleCount ? c.yellow(`   ${staleCount} mods need Herdr ${ctx.manifest.builtFor}+`) : ""}`,
+    `Herdr home: ${s.home}   herdr-app: ${versionLabel()}   layout: ${layoutLabel(s.home, ctx)}${staleCount ? c.yellow(`   ${staleCount} mods need Herdr ${ctx.manifest.builtFor}+`) : ""}`,
     "",
     `  ${pad("", 5)}${pad("PACKAGE", 20)}${pad("INSTALLED", 13)}${pad("NEW VERSION", 12)}${pad("VERSION", 15)}${pad("HERDR", 10)}WHAT`,
   ];
@@ -1531,7 +1008,8 @@ export function renderSession(s, ctx, version, { color = false, width = 100 } = 
   const steps = s.progress?.steps ?? s.steps ?? new Map();
   const busy = !!s.progress && s.progress.current !== null;
   s.rows.forEach((r, i) => {
-    const step = steps.get(r.name);
+    const checking = r.mods.map((id) => steps.get(`check:${id}`)).find((st) => st?.state === "running");
+    const step = checking ?? steps.get(r.name);
     const failed = r.installed !== "-" && r.mods.some((id) => s.checks?.get(id)?.result === "fail");
     const base = STATE_LABEL[r.installed] ?? r.installed;
     // While a row's step runs, the row says what is happening to it; once it is done, the row
@@ -1539,11 +1017,11 @@ export function renderSession(s, ctx, version, { color = false, width = 100 } = 
     // not been applied yet stays on the row.
     const RUNNING = { install: "installing", update: "updating", remove: "removing", check: "checking", layout: "layout", keys: "keys" };
     const rowStepLabel = step?.state === "running" ? RUNNING[step.what] ?? step.what : step?.state === "failed" ? "failed" : null;
-    const mark = rowStepLabel === null && ["done", "skipped"].includes(step?.state) ? undefined : s.marks.get(r.name);
+    const mark = busy && ["done", "skipped"].includes(step?.state) ? undefined : s.marks.get(r.name);
     const shown = `${rowStepLabel ?? mark ?? base}${failed && !mark ? " !" : ""}`;
     const stateColor = step?.state === "running" ? c.cyan : step?.state === "failed" ? c.red : step?.state === "skipped" ? c.dim
-      : step?.state === "done" ? c.green
-      : mark === "install" ? c.green : mark === "update" ? c.yellow : mark === "remove" ? c.red : failed ? c.red
+      : failed && !mark ? c.red : step?.state === "done" && !mark ? c.green
+      : mark === "install" ? c.green : mark === "update" ? c.yellow : mark === "remove" ? c.red
       : { yes: c.green, partly: c.yellow, "-": c.dim }[r.installed];
     const newText = r.installed === "-" ? "-" : r.newVersion ? "yes" : "no";
     const newColor = newText === "yes" ? c.yellow : newText === "no" ? c.green : c.dim;
@@ -1553,7 +1031,7 @@ export function renderSession(s, ctx, version, { color = false, width = 100 } = 
     const text = `  ${pad(String(i + 1), 3)}  ${pad(r.name, 20)}${stateColor(pad(shown, 13))}${newColor(pad(newText, 12))}${pad(versionText, 15)}${stale ? c.yellow(herdrText) : herdrText}${cut(r.summary, room)}`;
     // A row the apply is on right now is bold cyan, one that finished is green, a failed one red,
     // one that was skipped dim; the row under the cursor stays reversed as well.
-    const body = step?.state === "running" ? c.cyanBold(text) : step?.state === "done" ? c.green(text)
+    const body = step?.state === "running" ? c.cyanBold(text) : failed && !mark ? c.red(text) : step?.state === "done" && !mark ? c.green(text)
       : step?.state === "failed" ? c.red(text) : step?.state === "skipped" ? c.dim(text) : text;
     lines.push(i === s.cursor ? c.cursor(body) : body);
   });
@@ -1622,7 +1100,7 @@ function interactive(ctx, home, out, args, env = process.env) {
       input.setRawMode(false);
       input.pause();
       draw();
-      if (changed && !dry) out.log("Herdr reloads the mods as files change.");
+      if (changed && !dry && !code) out.log("Herdr reloads the mods as files change.");
       done(code);
     };
     const onKey = async (_str, key) => {
@@ -1667,7 +1145,7 @@ const cut = (s, n) => (s.length <= n ? s : `${s.slice(0, n - 1)}…`);
 function header(ctx, home, version) {
   return [
     `Herdr mods bundled with herdgate ${version}`,
-    `Herdr home: ${home}   herdr-app: ${herdrVersion() ?? "not found on PATH"}   layout: ${layoutLabel(home, ctx)}`,
+    `Herdr home: ${home}   herdr-app: ${versionLabel()}   layout: ${layoutLabel(home, ctx)}`,
   ];
 }
 
@@ -1713,30 +1191,31 @@ function cmdList(args, ctx, home, out) {
   return 0;
 }
 
-// The mods to load with `herdr-app check`: those of the named packages, or every folder in the home.
+// Only check mods in the packages just copied, never unrelated home folders.
 function checkTargets(ctx, home, names) {
-  const dir = join(home, "mods");
-  const known = new Map(ctx.mods.map((m) => [m.id, m]));
-  const ids = names.length ? ctx.mods.filter((m) => names.includes(m.package)).map((m) => m.id)
-    : existsSync(dir) ? readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name).sort() : [];
-  return ids.map((id) => {
-    const k = known.get(id), d = join(dir, id);
-    return { id, dir: d, hasMain: existsSync(join(d, "main.js")), herdr: k?.herdr ?? null, status: k ? compare(k.dir, d) : existsSync(d) ? "other" : "missing" };
+  return ctx.mods.filter((m) => names.includes(m.package)).map((m) => {
+    const dir = join(home, "mods", m.id);
+    return { id: m.id, dir, hasMain: m.hasMain, herdr: m.herdr, status: compare(m.dir, dir) };
   });
 }
 
-function runChecks(targets, onEach = () => {}) {
-  return targets.map((t, i) => {
+async function runChecks(targets, home, { before, after }) {
+  const results = [];
+  for (const t of targets) {
     let r;
-    if (t.status === "missing") r = { ...t, result: "missing", reasons: [] };
-    else if (!t.hasMain) r = { ...t, result: "skip", reasons: ["no main.js: a link handler or block helper, loaded with its layout"] };
-    else {
-      const c = checkMod(t.dir);
+    if (!t.hasMain) {
+      r = { ...t, result: "skip", reasons: ["no main.js: a link handler or block helper, loaded with its layout"] };
+    } else {
+      await before?.(t);
+      const c = existsSync(join(t.dir, "main.js"))
+        ? await checkModAsync(t.dir, home)
+        : { ok: false, reasons: ["main.js missing after copy"] };
       r = { ...t, result: c.ok ? "ok" : "fail", reasons: c.reasons, fail: !c.ok, missing: !!c.missing };
     }
-    onEach(r, i, targets.length);
-    return r;
-  });
+    results.push(r);
+    await after(r, results.length, targets.length);
+  }
+  return results;
 }
 
 // One result as a line: `FAIL agent-usage (needs Herdr 0.1.21): ...`, `ok git-panel`, `— editor-links (no main.js: ...)`.
@@ -1746,35 +1225,32 @@ function checkLine(r, have) {
     return `FAIL ${r.id}${newer ? ` (needs Herdr ${r.herdr})` : ""}: ${r.reasons.join("; ")}`;
   }
   if (r.result === "skip") return `— ${r.id} (${r.reasons[0]})`;
-  if (r.result === "missing") return `— ${r.id} (not installed)`;
   return `ok ${r.id}`;
 }
 
-function printCheck(out, results) {
-  const have = herdrVersion();
-  const checked = results.filter((r) => r.result === "ok" || r.result === "fail");
-  const fails = checked.filter((r) => r.fail);
-  out.log(`  check on herdr-app ${have}: ${checked.length - fails.length} of ${checked.length} load`);
-  if (!checked.length) out.log(have ? "    nothing to load: no installed mod with a main.js" : "    nothing to check: herdr-app not found on PATH");
-  return fails;
+function checkSummary(results) {
+  const loaded = results.filter((r) => r.result === "ok").length;
+  const skipped = results.filter((r) => r.result === "skip").length;
+  return `check on herdr-app ${versionLabel()}: ${loaded} of ${results.length - skipped} load${skipped ? `, ${skipped} skipped` : ""}`;
+}
+
+function checkAdvice(fails, have) {
+  const required = fails.map((r) => r.herdr).sort(cmpVersion).at(-1);
+  const action = fails.some((r) => r.missing) ? "Add herdr-app to PATH"
+    : have && cmpVersion(have, required) < 0 ? `Update Herdr App to ${required} or newer`
+    : "Fix the errors above";
+  return `Files remain installed. ${action}, then rerun the same command with the failed mod names: ${fails.map((r) => r.id).join(" ")}.`;
 }
 
 function installedPackages(ctx, home) {
   return ctx.packages.filter((p) => ctx.mods.some((m) => m.package === p && existsSync(join(home, "mods", m.id))));
 }
 
-function activateLine(ctx, layout, dry) {
-  const how = layout.how === "live" ? (dry ? "would show in Herdr" : "shown in Herdr now") : (dry ? "would set current in shared.json" : "set as current in shared.json");
-  return layout.active === false
-    ? `  layout ${ctx.layoutName} → ${layout.file} (${layout.state}); could not switch the running app: ${layout.out ?? ""}`
-    : `  layout ${ctx.layoutName} → ${layout.file} (${layout.state}); ${how}`;
-}
-
 // install and update. With no name they take every package (install) or the ones behind the bundle
 // (update), and the layout follows the bundle again; with names they touch those packages only,
 // and the layout moves just their blocks. A package that sits in the layout brings it when the home
 // has none; install then shows it in Herdr, update never switches the running app.
-function cmdInstall(args, ctx, home, out, opts = {}) {
+async function cmdInstall(args, ctx, home, out, opts = {}) {
   const dry = args.includes("--dry-run"), json = args.includes("--json"), noCheck = args.includes("--no-check");
   const env = opts.env ?? process.env;
   const update = opts.update === true;
@@ -1798,7 +1274,7 @@ function cmdInstall(args, ctx, home, out, opts = {}) {
     const legacy = cleanLegacy(home, ctx, { dry, layoutReady: layoutInstalled });
     report.legacy = legacy;
     if (layoutInstalled) report.layout = syncLayout(home, ctx, { dry, regenerate: true });
-    report.upToDate = true;
+    report.upToDate = !report.layout?.rejected;
     if (json) out.log(JSON.stringify(report, null, 2));
     else {
       out.log(update ? "Every installed package is current" : "Every package is current");
@@ -1806,7 +1282,7 @@ function cmdInstall(args, ctx, home, out, opts = {}) {
       for (const l of legacy) out.log(`  ${l}`);
       if (dry) out.log("Dry run: nothing changed.");
     }
-    return 0;
+    return report.upToDate ? 0 : 1;
   }
   const verb = update ? (dry ? "Would update" : "Updating") : (dry ? "Would install" : "Installing");
   const where = update ? "" : " into";
@@ -1828,31 +1304,38 @@ function cmdInstall(args, ctx, home, out, opts = {}) {
     : all || bound ? syncLayout(home, ctx, { dry, installing: chosen, create: true, activate: update ? null : all ? "force" : "default" }) : null;
   report.layout = L;
   if (!json) for (const l of layoutNotes(L, ctx, dry)) out.log(`  ${l}`);
-  const legacy = cleanLegacy(home, ctx, { dry, installing: chosen, layoutReady: layoutInstalled || !!L });
+  const legacy = cleanLegacy(home, ctx, { dry, installing: chosen, layoutReady: layoutInstalled || (!!L && !L.rejected) });
   report.legacy = legacy;
   if (!json) for (const l of legacy) out.log(`  ${l}`);
-  const held = installedPackages(ctx, home);
+  const held = [...new Set([...installedPackages(ctx, home), ...chosen])].sort();
   const k = mergeKeys(home, held.map(keysFile).filter(Boolean), dry);
   report.keys = { added: k.added.length, kept: k.kept, moved: k.moved, changed: k.changed };
-  if (!json) out.log(`  ${keysLine(k)}`);
+  if (!json) out.log(`  ${keysLine(k, dry ? "bindings would be " : "bindings ")}`);
   if (chosen.includes(QUOTA_PACKAGE)) {
     report.quota = setupQuota(home, ctx, env, { dry });
     if (!json) for (const l of quotaNotes(report.quota, dry)) out.log(`  ${l}`);
   }
   let fails = [];
-  if (!dry && !json && !noCheck) {
+  if (!dry && !noCheck) {
     const targets = checkTargets(ctx, home, chosen);
     const have = herdrVersion();
-    out.log(`  checking ${targets.length} mod${targets.length === 1 ? "" : "s"} with herdr-app ${have ?? "(not found on PATH)"}…`);
-    const results = runChecks(targets, (r, i, n) => out.log(`  [${i + 1}/${n}] ${checkLine(r, have)}`));
+    report.herdr = have;
+    if (!json) out.log(`  checking ${targets.length} mod${targets.length === 1 ? "" : "s"} with herdr-app ${versionLabel()}…`);
+    const results = await runChecks(targets, home, {
+      after: (r, i, n) => { if (!json) out.log(`  [${i}/${n}] ${checkLine(r, have)}`); },
+    });
     report.check = results.map(({ dir, ...r }) => r);
-    fails = printCheck(out, results);
-  }
+    fails = results.filter((r) => r.fail);
+    if (!json) {
+      out.log(`  ${checkSummary(results)}`);
+      if (fails.length) out.log(`  ${checkAdvice(fails, have)}`);
+    }
+  } else if (!json && noCheck && !dry) out.log("  Load checks skipped (--no-check).");
   // A layout Herdr would not apply is reported by its notes; it counts as a failure.
   if (L?.rejected) fails.push({ id: `layout:${ctx.layoutName}`, reasons: [L.rejected] });
   if (json) out.log(JSON.stringify(report, null, 2));
-  else if (!dry) out.log("Herdr reloads the mods as files change.");
-  else out.log("Dry run: nothing changed.");
+  else if (dry) out.log("Dry run: nothing changed.");
+  else if (!fails.length) out.log("Herdr reloads the mods as files change.");
   return fails.length ? 1 : 0;
 }
 
@@ -1891,7 +1374,7 @@ function cmdRemove(args, ctx, home, out) {
   // A shared.json that still names the removed layout goes back to the default once Herdr is closed,
   // so the next start does not ask for a layout that is gone.
   let layoutReset = null;
-  if (layout && !appLive()) {
+  if (layout && !appLive(home)) {
     const shFile = join(home, "shared.json");
     const sh = readJson(shFile, null);
     if (sh && sh.layout === layout) {
@@ -1926,6 +1409,7 @@ export async function run(args, env, out, opts = {}) {
   }
   const bad = rest.find((a) => a.startsWith("--") && !/^--(json|dry-run|no-check)$/.test(a));
   if (bad) throw new Error(`unknown option "${bad}". ${HELP.split("\n")[0]}\n  herdgate mods help lists the commands`);
+  if (!sub && rest.includes("--json")) sub = "list";
   if (!sub && !(process.stdin.isTTY && process.stdout.isTTY)) {
     out.log(HELP);
     return 0;

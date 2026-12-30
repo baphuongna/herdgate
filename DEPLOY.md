@@ -1,3 +1,5 @@
+> **FROZEN after 0.24.17.** Historical remote distribution only. See the root README for current packages.
+
 # Deploying Herdgate
 
 Every `HERDGATE_*`, `HERDVIEW_*` and `HERDR_*` variable a unit or a command here may set, with its

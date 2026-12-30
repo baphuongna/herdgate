@@ -6,17 +6,13 @@
 // PATH), then the places a global install lands. A release ships `bin/herdgate.mjs`, which runs
 // under node; that is the last resort, and the panel says which of the two it used.
 import { exec, home } from "herdr";
+import { locate } from "./locate.js";
 import { sh } from "./gate.js";
-import { read, explain, stay, openOnly } from "./wire.js";
+import { read, explain, stay, scope } from "./wire.js";
 import { shell } from "./term.js";
 import { fleet as makeFleet } from "./fleet.js";
 
-// The CLI answers in a second or two; a machine whose publisher is asleep can hang. Long enough
-// for a cold Node start, short enough that the panel never looks dead.
 const TIMEOUT = 12_000;
-const EXES = ["herdgate", "herdgate.cmd"];
-// The places a global install lands are listed inside `where()` from `home()` at the first search,
-// not when this file is loaded: a mod's module is loaded in `herdr-app check` too, where nothing runs.
 
 // One program and its own arguments, so nothing a worker is called can change what runs. `--owner`
 // is what makes this read the machine instead of a pane: without a Herdr pane of its own, the CLI
@@ -25,27 +21,11 @@ const EXES = ["herdgate", "herdgate.cmd"];
 const BY_PATH = 'p=$1; c=$2; shift 2; exec "$p" agents "$c" --owner --json "$@"';
 const BY_NODE = 'n=$1; e=$2; c=$3; shift 3; exec "$n" "$e" agents "$c" --owner --json "$@"';
 
-// Answered once per run of the mod: a search for the CLI costs a dozen `exec`s, which must not
-// happen on every read. A failure is remembered too, so a machine without herdgate asks once.
+// Timers reuse even a negative lookup. Explicit refresh discovers a new
+// installation or a replacement shim without restarting the App.
 let found;
 async function where() {
-  if (found !== undefined) return found;
-  const BINS = [`${home()}/.local/bin`, `${home()}/.npm-global/bin`, `${home()}/.bun/bin`, "/usr/local/bin", "/usr/bin"];
-  const TREES = [`${home()}/.local/share/herdgate`, `${home()}/.npm-global/lib/node_modules/@bom0792/herdgate`,
-    "/usr/local/lib/node_modules/@bom0792/herdgate"];
-  for (const dir of BINS) {
-    for (const name of EXES) {
-      const exe = `${dir}/${name}`;
-      const r = await exec(exe, ["--version"], { timeout: 6_000 }).catch(() => null);
-      if (r?.code === 0) { found = { via: "path", exe }; return found; }
-    }
-  }
-  for (const tree of TREES) {
-    const entry = `${tree}/bin/herdgate.mjs`;
-    const r = await exec("node", [entry, "--version"], { timeout: 6_000 }).catch(() => null);
-    if (r?.code === 0) { found = { via: "node", entry }; return found; }
-  }
-  found = null;
+  if (found === undefined) found = await locate(home(), sh, exec);
   return found;
 }
 
@@ -71,8 +51,9 @@ export async function agents(command, on = null, flags = []) {
 // (`all: false`), the panel for every record (`all: true`, `-a`). One CLI process at a time — a
 // read already on its way is joined — and a good answer is kept for FRESH ms and reused, so a
 // panel opened a moment after a status bar read does not start a second process. A read of every
-// record answers a status bar ask: `openOnly(value)` narrows it to what `ls` prints without `-a`
-// (wire.js). `force` asks again (the refresh button) but still joins a read on its way.
+// record answers a status bar ask: `scope` narrows it to what `ls` prints without `-a`
+// (wire.js). `force` waits for any older process on its way, then reads again; simultaneous
+// refreshes share that one new read.
 const fleets = new Map();   // by machine: null is this computer
 function fleetOn(on) {
   let f = fleets.get(on);
@@ -84,18 +65,18 @@ function fleetOn(on) {
 }
 
 export async function fleet({ all = false, force = false, on = null } = {}) {
+  if (force) found = undefined;
   const answer = await fleetOn(on).read({ all, force });
-  if (answer.ok !== true) return answer;
-  return { ...answer, value: all || answer.all ? answer.value : openOnly(answer.value) };
+  return scope(answer, all);
 }
 
-// The last good answer, fresh or not, for a copy that takes what another one read without asking
+// The latest observation (including errors), fresh or not, for a copy that takes what another one read without asking
 // the CLI (`seq` tells it whether the answer is newer than the one it drew). Null before a read,
-// or when only the open workers were read and every record is asked for.
+// or when no full answer exists for a panel ask. The status bar always gets only open workers,
+// even when the shared answer came from a panel read.
 export function latest({ all = false, on = null } = {}) {
-  const answer = fleetOn(on).latest({ all });
-  if (!answer) return null;
-  return { ...answer, value: all || answer.all ? answer.value : openOnly(answer.value) };
+  const answer = fleetOn(on).latest({ all, includeFailure: true });
+  return scope(answer, all);
 }
 
 // The same CLI, as a program to start in a terminal: the report and the trace are the CLI's own

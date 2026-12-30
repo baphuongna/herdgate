@@ -12,7 +12,7 @@
 //     against the real controller, in a temp state directory, in the second half.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { OWNER_READS, open, read } from "../plugin/agents/server/owner.mjs";
@@ -133,4 +133,20 @@ test("a thin PATH still finds herdr where its installer puts it", async (t) => {
   await assert.rejects(
     () => herdrCli({ HOME: home, PATH: empty, HERDR_BIN_PATH: join(home, "nope") } as never).text(["status", "--json"]),
     /Herdr status --json: command_failed/, "an explicit HERDR_BIN_PATH is not second-guessed");
+});
+
+test('owner projections show live panes without recovering leases or writing worker history', async t => {
+  const { store, dirs } = registry(t);
+  const id = WORKERS[0].id;
+  store.db.prepare(`UPDATE workers SET body=json_set(body,'$.status','working'), token='abandoned', holder=2147483647 WHERE id=?`).run(id);
+  const raw = () => store.db.prepare('SELECT * FROM workers ORDER BY id').all();
+  const before = raw();
+  const view = Store.snapshot(databasePath(dirs.state));
+  const owner = controller(herdr as never, view as never, dirs, {}, {});
+  assert.equal((await owner.status(id)).workers[0].status, 'gone');
+  assert.equal((await owner.results({ all: true })).waiting, 3);
+  assert.deepEqual(raw(), before);
+  assert.equal(view.get(id).worker.status, 'working');
+  assert.deepEqual(Store.snapshot(join(dirs.state, 'missing.sqlite')).rows(), []);
+  assert.equal(existsSync(join(dirs.state, 'missing.sqlite')), false);
 });

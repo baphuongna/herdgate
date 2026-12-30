@@ -14,21 +14,15 @@
  */
 
 import assert from 'node:assert/strict';
-import { execFile, spawn, type ChildProcess } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { setTimeout as delay } from 'node:timers/promises';
-import { once } from 'node:events';
 import { promisify } from 'node:util';
 import { diffRepoDir, gitRead, PLUGIN_DIR, scrubEnv } from '../plugin/server/git-safe.mjs';
-import { startCloud } from '../src/cloud/gateway.ts';
-import { State } from '../src/cloud/stores.ts';
-import { DeviceSock } from './util2.ts';
 
 const run = promisify(execFile);
-const root = join(import.meta.dirname, '..');
 const hasGit = await run('git', ['--version']).then(() => true, () => false);
 
 type Hostile = {
@@ -193,146 +187,6 @@ test('gitRead: hostile hooks/config neutralized, GIT_* scrubbed, bad args/cwds r
     else process.env.GIT_DIR = saved.gitDir;
     if (saved.workTree === undefined) delete process.env.GIT_WORK_TREE;
     else process.env.GIT_WORK_TREE = saved.workTree;
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-type DiffReply = { op: string; ref: string; text: string; bytes: number; truncated: boolean };
-
-test('diff.get e2e over the device frame: same old shape, hardened underneath', { skip: !hasGit && 'git is required' }, async t => {
-  const dir = mkdtempSync(join(tmpdir(), 'hg-gitsafe-e2e-'));
-  const logs: string[][] = [];
-  let cloud: Awaited<ReturnType<typeof startCloud>> | undefined;
-  const children: ChildProcess[] = [];
-  try {
-    const h = await hostileRepo(dir);
-    const notARepo = join(dir, 'not-a-repo');
-    mkdirSync(notARepo);
-
-    // stub herdr: answers only the --help probes; snapshots fail gracefully.
-    const stub = join(dir, 'herdr-stub.sh');
-    writeFileSync(stub, [
-      '#!/bin/sh',
-      'case "$1 $2" in',
-      '  "pane --help") printf "Usage: herdr pane\\n\\nCommands:\\n  list\\n  focus\\n" ;;',
-      '  "tab --help") printf "Usage: herdr tab\\n\\nCommands:\\n  list\\n" ;;',
-      'esac',
-      'exit 0',
-      '',
-    ].join('\n'));
-    chmodSync(stub, 0o755);
-
-    const accounts = [{ id: 'a1', name: 'test', token: 'gitsafe-owner' }];
-    const statePath = join(dir, 'state.json');
-    const state = new State(accounts, statePath);
-    // Rooms/devices must exist in statePath BEFORE the cloud constructs its own
-    // State (the web-pwa2 order) — a room minted afterwards is unknown to it.
-    const prep = (name: string) => {
-      const { room, token } = state.addRoom('a1', `${name}-host`);
-      const { device, secret } = state.addDevice(room, `${name}-device`, 'read');
-      return { token, device: device.id, secret };
-    };
-    const hostileCred = prep('hostile');
-    const bareCred = prep('norepo');
-    cloud = await startCloud({ accounts, statePath, log: () => {} });
-    const gate = `ws://127.0.0.1:${cloud.port}`;
-
-    const startPublisher = (name: string, diffRepo: string, cred: { token: string; device: string; secret: string }) => {
-      const config = join(dir, name);
-      mkdirSync(config, { recursive: true });
-      writeFileSync(join(config, 'herdgate.env'), `HERDGATE_URL=http://127.0.0.1:${cloud!.port}\nHERDGATE_ROOM_TOKEN=${cred.token}\n`, { mode: 0o600 });
-      const log: string[] = [];
-      logs.push(log);
-      const child = spawn(process.execPath, [join(root, 'plugin/server/index.mjs'), 'serve'], {
-        cwd: dir,
-        env: {
-          PATH: process.env.PATH, HOME: dir,
-          HERDR_BIN_PATH: stub, HERDR_PLUGIN_ID: 'dev.herdgate.host',
-          HERDR_PLUGIN_CONFIG_DIR: config, HERDR_PLUGIN_STATE_DIR: config,
-          HERDGATE_PUBLISHER_CHILD: '1', HERDGATE_TUI_ONLY: '1',
-          HERDGATE_DIFF_REPO_DIR: diffRepo,
-        },
-        stdio: ['ignore', 'ignore', 'pipe'],
-      });
-      child.stderr!.setEncoding('utf8').on('data', chunk => log.push(chunk));
-      children.push(child);
-      return { device: cred.device, secret: cred.secret };
-    };
-
-    const waitFor = async (label: string, check: () => boolean | Promise<boolean>) => {
-      const deadline = performance.now() + 10_000;
-      for (;;) {
-        if (await check()) return;
-        if (performance.now() > deadline) throw new Error(`timed out: ${label}\n${logs.flat().join('').slice(-2000)}`);
-        await delay(50);
-      }
-    };
-
-    const hostile = startPublisher('hostile', h.repo, hostileCred);
-    const bare = startPublisher('norepo', notARepo, bareCred);
-    await waitFor('publishers connected', async () =>
-      logs.length === 2 && logs.every(l => l.join('').includes('herdgate: connected to')));
-
-    const ask = async (device: string, secret: string, payload: Record<string, unknown>, expectOp: string): Promise<Record<string, unknown>> => {
-      const sock = new DeviceSock(`${gate}/v1/device/ws`);
-      try {
-        const hello = await sock.hello({ device, deviceSecret: secret });
-        assert.equal(hello.t, 'hello', JSON.stringify(hello));
-        await sock.send({ t: 'frame', payload });
-        const deadline = performance.now() + 10_000;
-        for (;;) {
-          const frame = await sock.expect('frame');
-          const reply = frame.payload as { op?: string } | undefined;
-          if (reply?.op === expectOp || reply?.op === 'error') return reply as Record<string, unknown>;
-          if (performance.now() > deadline) throw new Error(`no ${expectOp} frame in time (got ${String(reply?.op)})`);
-        }
-      } finally { sock.close(); }
-    };
-
-    t.diagnostic('diff.get on the hostile repo: old shape, true content, nothing executed');
-    const diff = await ask(hostile.device, hostile.secret, { op: 'diff.get', ref: h.head }, 'diff.result') as unknown as DiffReply;
-    assert.equal(diff.op, 'diff.result');
-    assert.equal(diff.ref, h.head);
-    assert.match(diff.text, /diff --git a\/hello\.txt b\/hello\.txt/);
-    assert.match(diff.text, /^\+two$/m);
-    assert.match(diff.text, /hello\.txt \|/);
-    assert.equal(diff.truncated, false);
-    assert.ok(diff.bytes > 0);
-    assert.ok(!existsSync(h.textconvRan) && !existsSync(h.extdiffRan) && !existsSync(h.hookRan),
-      'no hostile driver or hook executed behind the device frame');
-
-    t.diagnostic('refusing junk refs with the same old error codes');
-    for (const bad of ['main; rm -rf /', 'HEAD$(id -u)', 'a b c', 'x&y', '']) {
-      const refused = await ask(hostile.device, hostile.secret, { op: 'diff.get', ref: bad }, 'diff.result');
-      assert.equal(refused.op, 'error', `${JSON.stringify(bad)} must be refused`);
-      assert.equal(refused.code, 'bad-ref');
-    }
-    const missing = await ask(hostile.device, hostile.secret, { op: 'diff.get', ref: 'deadbeefdeadbeef' }, 'diff.result');
-    assert.equal(missing.op, 'error');
-    assert.equal(missing.code, 'diff.ref', 'a syntactically legal but unknown ref is a git-level refusal');
-
-    t.diagnostic('a non-repo diff dir keeps the diff.repo error code');
-    const norepo = await ask(bare.device, bare.secret, { op: 'diff.get', ref: 'HEAD' }, 'diff.result');
-    assert.equal(norepo.op, 'error');
-    assert.equal(norepo.code, 'diff.repo');
-
-    t.diagnostic('the publisher survives every refusal');
-    const after = await ask(hostile.device, hostile.secret, { op: 'diff.get', ref: h.prev }, 'diff.result') as unknown as DiffReply;
-    assert.equal(after.op, 'diff.result');
-    assert.match(after.text, /diff --git a\/hello\.txt b\/hello\.txt/);
-    assert.match(after.text, /^\+one$/m, 'the first commit still reads after all the refusals');
-  } catch (err) {
-    t.diagnostic(logs.flat().join('\n').slice(-4000));
-    throw err;
-  } finally {
-    for (const child of children) {
-      if (child.exitCode !== null || child.signalCode !== null) continue;
-      const exited = once(child, 'exit');
-      child.kill();
-      const timer = setTimeout(() => child.kill('SIGKILL'), 1500).unref();
-      try { await exited; } finally { clearTimeout(timer); }
-    }
-    await cloud?.close();
     rmSync(dir, { recursive: true, force: true });
   }
 });

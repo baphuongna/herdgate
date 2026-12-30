@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { writeReport } from "./report.mjs";
@@ -17,6 +17,28 @@ function alive(pid) {
 // SQLite transactions are short and never cover a Herdr call. On a crash the
 // next observation clears a dead lease without redoing any possibly-sent input.
 export class Store {
+  // The App reads one consistent revision without taking leases or running
+  // migrations. Close SQLite before waiting on Herdr or reading transcripts.
+  static snapshot(file) {
+    const rows = new Map();
+    if (statSync(file, { throwIfNoEntry: false })) {
+      const db = new DatabaseSync(file, { readOnly: true });
+      try {
+        db.exec("PRAGMA busy_timeout=2500");
+        if (db.prepare("PRAGMA user_version").get().user_version !== 1) throw new Error("Unsupported Herdgate Agents database version");
+        for (const row of db.prepare("SELECT * FROM workers").all()) rows.set(row.id, decode(row));
+      } finally { db.close(); }
+    }
+    return {
+      readOnly: true,
+      rows: () => [...rows.values()],
+      get(id) {
+        if (!rows.has(id)) throw new Error("Unknown worker");
+        return rows.get(id);
+      },
+    };
+  }
+
   constructor(file, { busyTimeout = 2500 } = {}) {
     this.state = dirname(file);
     mkdirSync(this.state, { recursive: true, mode: 0o700 });

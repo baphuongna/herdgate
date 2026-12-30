@@ -8,7 +8,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { herdrCli, ID } from "./herdr.mjs";
 
 const assets = [
-  "README.md", "herdr-plugin.toml", "server/control.mjs", "server/herdr.mjs", "server/index.mjs",
+  "README.md", "herdr-plugin.toml", "server/control.mjs", "server/herdr.mjs", "server/index.mjs", "server/guide.mjs",
   "server/delegate.mjs", "server/render.mjs", "server/install.mjs", "server/layout.mjs", "server/panel.mjs", "server/pi-inbox.mjs", "server/recall.mjs", "server/report.mjs", "server/return.mjs", "server/state.mjs", "server/transcript.mjs",
   "server/config.mjs", "server/lifecycle.mjs", "server/policy.mjs", "server/worktree.mjs", "server/snapshot.mjs", "server/verify-proof.mjs", "server/run-trace.mjs", "server/handoffs.mjs", "server/review-index.mjs", "server/milestone-index.mjs",
   "server/tables.mjs", "server/driver.mjs", "server/identity.mjs", "server/runner.mjs", "server/teams-config.mjs", "server/team.mjs", "server/bus.mjs", "server/team-cli.mjs",

@@ -45,6 +45,13 @@ export function openOnly(value) {
 }
 
 // The line the panel shows when the program could not be started: short, and it says what to do.
+// Narrow an answer for a caller that asked for open workers only. The answer keeps its `all`
+// flag so other copies know it still carries the full history. Failures pass through unchanged.
+export function scope(answer, all) {
+  if (answer?.ok !== true) return answer;
+  return { ...answer, value: all ? answer.value : openOnly(answer.value) };
+}
+
 export function explain(error) {
   const message = error instanceof Error ? error.message : String(error);
   if (/not found|ENOENT|no such file/i.test(message)) return "herdgate is not installed on this machine";

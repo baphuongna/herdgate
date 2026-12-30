@@ -95,12 +95,17 @@ export default class Panel {
     if (Date.now() - (this.readAt ?? 0) >= (this.why ? RETRY : READ_EVERY)) this.read(cx);
   }
 
-  // The last good answer of every record, if a read — this panel's or another copy's — brought a
+  // The latest observation of every record, if a read — this panel's or another copy's — brought a
   // newer one than it has drawn. No CLI runs: the answer is already in the shared fleet.
   take(cx) {
     const answer = latest({ all: true });
     if (!answer || answer.seq === this.seenSeq) return false;
-    this.draw(answer);
+    if (answer.ok) this.draw(answer);
+    else {
+      this.why = answer.why;
+      this.readAt = answer.at;
+      this.seenSeq = answer.seq;
+    }
     cx.notify();
     return true;
   }
@@ -267,7 +272,7 @@ export default class Panel {
         .child(svg(ICON("herdgate")).size(15).flex_none().text_color(t.muted))
         .child(div().flex_none().font_medium().child("Workers"))
         .child(div().flex_shrink(1).min_w(0).truncate().text_size(11.5).text_color(this.why ? t.blocked : t.dim)
-          .child(this.why ?? count))
+          .child(this.why ? (this.workers?.length ? "last known" : "unavailable") : count))
         .child(div().flex_none().font_family(mono()).text_size(11).text_color(t.dim).child(this.why ? "" : when))
         .child(icon("hg-refresh", ICON("refresh"), "Read herdgate again", (cx) => this.read(cx, true), { glyph: 13 })))
       .child(h_flex().h(32).px(PAD).pb(6).gap(8).items_center()
@@ -323,11 +328,11 @@ export default class Panel {
     if (!items.length) {
       const all = (this.workers ?? []).length;
       return v_flex().id("hg-list").flex_1().min_h(0).px(6).py(6).child(empty(
-        all ? "Nothing matches" : "No workers yet",
-        all
-          ? ["No worker is in this view, or the filter leaves none.", "Clear the filter or choose All."]
-          : ["herdgate agents on this machine has started no worker.",
-             "Start one from a parent pane: herdgate agents advisor, committee or handoff."],
+        all ? "Nothing matches" : this.why ? "Workers unavailable" : this.workers === null ? "Reading workers…" : "No workers yet",
+        all ? ["No worker is in this view, or the filter leaves none.", "Clear the filter or choose All."]
+          : this.why ? ["Check herdgate doctor --tui, then refresh."]
+          : this.workers === null ? ["Checking the local Herdr TUI session."]
+          : ["Start a worker from a parent agent in Herdr TUI.", "See herdgate agents help basic."],
         { start: true },
       ));
     }
@@ -354,7 +359,7 @@ export default class Panel {
     return h_flex().id("hg-foot").flex_none().h(28).px(PAD).gap(12).items_center()
       .border_t(1).border_color(t.border).text_size(11).text_color(t.dim)
       .child(div().flex_1().min_w(0).truncate().text_color(this.why || this.note ? t.blocked : t.muted)
-        .child(this.why ?? (this.note ? `${this.note.id.slice(0, 8)}: ${this.note.why}` : "Right-click a row for its report, trace and id")))
+        .child(this.why ? "Refresh to retry" : (this.note ? `${this.note.id.slice(0, 8)}: ${this.note.why}` : "Right-click a row for its report, trace and id")))
       .child(div().flex_none().child("↑↓  Move"))
       .child(div().flex_none().child("↵  Report"));
   }
@@ -397,7 +402,7 @@ export default class Panel {
       .when(Boolean(this.why), (e) => e.child(h_flex().px(PAD).py(5).gap(8).items_center()
         .bg(tint(t.blocked, "22"))
         .child(div().flex_1().min_w(0).text_size(11.5).text_color(t.foreground)
-          .child("herdgate could not be read here: " + (this.why ?? "")))))
+          .child((this.workers?.length ? "Showing last known workers: " : "") + (this.why ?? "")))))
       .child(this.list(t, cx))
       .child(this.foot(t));
   }

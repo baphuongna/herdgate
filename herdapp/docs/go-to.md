@@ -16,6 +16,16 @@ Use ↑ and ↓ to move, Enter or a click to open, and Esc to dismiss. A helper 
 
 Type words in any order to search across spaces, machines, named tabs, pane names, agent titles and programs. For example, `atlas codex` finds Codex in Atlas. Matches include idle agents even when Idle is closed. A name you gave a pane comes first, then the agent's title, then a named tab. If none helps, the project takes the lead. Tab and pane numbers distinguish otherwise identical rows. You can search those labels too, such as `Pane 2`.
 
+## Filter agents
+
+Type `is:` to see the available filters. Combine them with search words in any order. For example, `atlas is:waiting` shows agents needing attention that match Atlas, in the same order as the jump shortcut. `is:blocked approval` finds agents with an Approval tag or “approval” in their name or details.
+
+- `is:waiting` includes **Needs you** and **Finished & unread**. Narrow it to `is:blocked` for requests, `is:done` for unseen replies or `is:unread` for manual unread marks.
+- `is:working` and `is:idle` match their sections. A marked idle agent counts as unread instead of idle.
+- `is:pinned` shows agents pinned in Herdr. `is:helper` shows helpers without their own pane. Combine filters to require both conditions, for example `is:pinned is:working`.
+
+Results update as statuses change. Search includes the visible tags but not preview messages.
+
 ## Preview
 
 The selected agent's preview shows its reported message when available. Otherwise Go To looks for a recent reply or approval prompt on that agent's current terminal screen. This works best with Claude Code and Codex. It can miss a message that scrolled away or mistake other output for a reply. The preview is a short excerpt. Opening the pane shows the full context.

@@ -100,7 +100,7 @@ export async function teamCommand(command, positionals, options, ctx) {
   const { db, state, actor } = ctx;
   const loaded = loadTeams(db, state);
   const config = loaded.config;
-  if (!ALWAYS.has(command) && !config.enabled) return fail("Teams are off: config set enabled true, then approve it from your own shell");
+  if (!ALWAYS.has(command) && !config.enabled) return fail("Teams are off. Owner: request `herdgate agents config set enabled true` inside Herdr TUI, then review `herdgate agents approvals` in your own shell. See `herdgate agents help expert`.");
   const sub = command === "config" ? `config_${positionals[0]}` : command === "lessons" ? `lessons_${positionals[0] ?? "list"}`
     : command === "approvals" && positionals[0] === "code" ? "approvals_code"
     : command === "supervisor" && ["ledger", "digest"].includes(positionals[0]) ? `supervisor_${positionals[0]}` : command.replace("-", "_");

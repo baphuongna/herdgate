@@ -1,5 +1,5 @@
 // Release evidence, kept on the host that published: one file per release, a bounded record of what each step
-// compared and concluded. Nothing here publishes, deploys, restarts or changes a pin — steps only read.
+// compared and concluded. Nothing here publishes. Registry evidence reads npm metadata.
 import type { SpawnSyncReturns } from "node:child_process";
 
 export type Env = Record<string, string | undefined>;
@@ -7,10 +7,11 @@ export declare const SCHEMA: "herdgate.release-proof.v1";
 export declare const MAX_RECORD_BYTES: 262144;
 export declare const MAX_FACTS: 40;
 export declare const MAX_FACT_VALUE: 240;
-export type Step = "bump" | "tag" | "package" | "registry" | "deploy" | "probe";
+export type ActiveStep = "bump" | "tag" | "package" | "registry";
+export type Step = ActiveStep | "deploy" | "probe";
 export type Status = "pass" | "fail" | "pending" | "skipped";
 export type SourceKind = "git" | "npm" | "tarball" | "file" | "systemd" | "http" | "owner" | "suite";
-export declare const STEPS: readonly Step[];
+export declare const STEPS: readonly ActiveStep[];
 export declare const STATUSES: readonly Status[];
 export declare const SOURCE_KINDS: readonly SourceKind[];
 /** A value the store refuses; the message names the field and the rule. */
@@ -20,7 +21,6 @@ export declare const isVersion: (v: unknown) => boolean;
 export declare const isReleaseId: (v: unknown) => boolean;
 export declare const isEnvironment: (v: unknown) => boolean;
 export declare const isUnit: (v: unknown) => boolean;
-export declare const isHost: (v: unknown) => boolean;
 export declare const isTag: (v: unknown) => boolean;
 export declare const isPackage: (v: unknown) => boolean;
 /** `rel_<commit 7>_<version>`; refuses a commit or version of another shape. */
@@ -47,7 +47,7 @@ export interface StepProof {
   note: string | null;
   facts: Facts;
 }
-/** One restart of one unit, with the approval that allowed it and its probe. */
+/** Historical evidence of one restart of one unit, with the approval that allowed it and its probe. */
 export interface DeployRecord {
   deployId: string;
   environment: string;
@@ -82,12 +82,12 @@ export interface StoreOptions { env?: Env; platform?: string; home?: string }
 export declare function read(id: string, options?: StoreOptions): ReleaseRecord;
 /** Validates the record, writes it whole (a temporary file, then a rename) and answers its path. */
 export declare function write(record: Record<string, any>, options?: StoreOptions): string;
-export declare function append(id: string, evidence: { steps?: Record<string, any>[]; deploys?: Record<string, any>[]; at: string }, options?: StoreOptions): { record: ReleaseRecord; file: string };
+export declare function append(id: string, evidence: { steps?: Record<string, any>[]; at: string }, options?: StoreOptions): { record: ReleaseRecord; file: string };
 /** A page of records, newest first; `nextCursor` is null at the end. */
 export declare function list(page?: { cursor?: string | null; limit?: number }, options?: StoreOptions): { records: ReleaseRecord[]; nextCursor: string | null };
 export declare const show: typeof read;
 export type Serving = { serving: true; deploy: DeployRecord; probe: StepProof } | { serving: false; why: string };
-/** What the record says is live: the deploy the owner approved whose later probe passed, when every required step did. */
+/** Historical evidence only: the deploy the owner approved whose later probe passed, when every required step did. */
 export declare function serving(record: ReleaseRecord | null | undefined): Serving;
 /** One proof as the store keeps it: `pass` when expected matched observed, unless the caller says otherwise. */
 export declare function evaluateStep(step: string, evidence: { at: string; durationMs?: number; source: { kind: string; ref: string }; expected?: string | null; observed?: string | null; matches?: boolean; status?: string; note?: string | null; facts?: Facts }): StepProof;
@@ -101,8 +101,6 @@ export type Runner = (cmd: string, args: string[], options: RunnerOptions) => Ru
 export type SpawnRunner = (cmd: string, args: string[], options: RunnerOptions) => SpawnSyncReturns<string>;
 /** A child-process runner with the user's environment, minus what would make a step's read depend on the host. */
 export declare function makeRunner(env?: Env): SpawnRunner;
-/** Why a deploy may not be approved yet: each required step or suite that is missing or has not passed; empty when none. */
-export declare function approveBlockers(record: ReleaseRecord): string[];
 /** The bytes of a regular file at most `max` long; never follows a symlink. */
 export declare function boundedFile(path: string, max: number): Buffer;
 export interface ProveOptions {
@@ -117,7 +115,6 @@ export interface ProveOptions {
   env?: Env;
   home?: string;
   now?: () => number;
-  history?: ReleaseRecord[];
 }
 /** Runs the step's readers and answers the record with the proofs appended. */
 export declare function prove(options: ProveOptions): Promise<{ record: ReleaseRecord; proofs: StepProof[] }>;

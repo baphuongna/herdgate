@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The three plugin manifests carry the package's version: they ship inside the package, and Herdr shows
+// The local plugin manifests carry the package's version: they ship inside the package, and Herdr shows
 // that version in its plugin list. npm's `version` script runs this and stages the manifests, so
 // `npm version` cannot leave them behind (they said 0.13.3 while the package was 0.21.0).
 // `--check` changes nothing and exits 1 when a manifest is behind — the test and the release run it.
@@ -7,7 +7,7 @@ import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 
 // Paths as URLs, not as text: a checkout under a user name with a space or an accent must work too.
 const ROOT = new URL("..", import.meta.url);
-const MANIFESTS = ["plugin/herdr-plugin.toml", "plugin/mirror/herdr-plugin.toml", "plugin/agents/herdr-plugin.toml"];
+const MANIFESTS = ["plugin/herdr-plugin.toml", "plugin/agents/herdr-plugin.toml"];
 const { version } = JSON.parse(readFileSync(new URL("package.json", ROOT), "utf8"));
 
 const check = process.argv.includes("--check");

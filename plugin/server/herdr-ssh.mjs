@@ -1,9 +1,7 @@
 // Herdr v0.9.5 remote host protocol. Compare generated command templates; none
 // of the received shell text is executed. Only the publisher's chosen binary
 // and session can be used. See upstream src/remote/attach.rs.
-import { accessSync, constants, statSync } from "node:fs";
-import { homedir } from "node:os";
-import { isAbsolute, join } from "node:path";
+export { resolveHerdr } from "./local.mjs";
 import { translateWindowsHerdr } from "./herdr-ssh-win.mjs";
 
 export const MARKER = "\nherdr-remote-output-ready:1\n";
@@ -11,26 +9,6 @@ const HEAD = "printf '\n%s\n' 'herdr-remote-output-ready:1'\n";
 const q = (s) => /^[a-zA-Z0-9@%_+=:,./-]+$/.test(s) ? s : `'${s.replaceAll("'", "'\\''")}'`;
 const sh = (script) => `/bin/sh -c ${q(script)}`;
 const framedApi = (script) => `/bin/sh -c 'exec 3<&0; echo ${Buffer.from(script).toString("base64")} | (base64 --decode 2>/dev/null || base64 -d 2>/dev/null || base64 -D 2>/dev/null) | /bin/sh -s'`;
-
-function executable(bin) {
-  try {
-    if (!isAbsolute(bin) || /[\r\n\0]/.test(bin) || !statSync(bin).isFile()) return false;
-    accessSync(bin, constants.X_OK);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-export function resolveHerdr(env = process.env) {
-  const explicit = env.HERDGATE_HERDR_BIN?.trim();
-  if (explicit) return executable(explicit) ? explicit : null;
-  if (process.platform === "win32") {
-    const bin = env.HERDR_BIN_PATH?.trim();
-    return bin && executable(bin) ? bin : null;
-  }
-  return [env.HERDR_BIN_PATH ?? "", join(homedir(), ".local/bin/herdr"), "/usr/local/bin/herdr", "/usr/bin/herdr"].find(executable) ?? null;
-}
 
 function candidates(os) {
   return `home=\${HOME:-}

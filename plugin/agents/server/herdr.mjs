@@ -82,7 +82,7 @@ export function context(env, source) {
 export async function installedAgents(herdr) {
   const { plugins } = await herdr.json(["plugin", "list", "--plugin", ID, "--json"]);
   const plugin = plugins?.find(plugin => plugin.plugin_id === ID && plugin.enabled === true);
-  if (!plugin) throw new Error("Herdgate Agents is not linked and enabled in Herdr");
+  if (!plugin) throw new Error("Herdgate Agents is not linked and enabled in Herdr. Enable the plugin or run herdgate agents install (add --with-pi for Pi inbox delivery)");
   if (!isAbsolute(plugin.plugin_root ?? "") || !plugin.actions?.some(action => action.id === "inbox-scan")) {
     throw new Error("Update the installed Herdgate Agents plugin for draft-safe Pi result delivery");
   }

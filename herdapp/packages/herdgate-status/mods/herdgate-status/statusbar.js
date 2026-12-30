@@ -64,12 +64,17 @@ export default class StatusBar {
     if (Date.now() - this.readAt >= (this.why ? RETRY : EVERY)) this.read(cx);
   }
 
-  // The last good answer, if a read — this copy's or another one's — brought a newer one than
+  // The latest observation, if a read — this copy's or another one's — brought a newer one than
   // this block has drawn. No CLI runs: the answer is already in the shared fleet.
   take(cx) {
     const answer = latest({ all: false });
     if (!answer || answer.seq === this.seenSeq) return false;
-    this.draw(answer);
+    if (answer.ok) this.draw(answer);
+    else {
+      this.why = answer.why;
+      this.readAt = answer.at;
+      this.seenSeq = answer.seq;
+    }
     cx.notify();
     return true;
   }

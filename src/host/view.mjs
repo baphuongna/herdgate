@@ -1,3 +1,4 @@
+// FROZEN after 0.24.17: reference only, excluded from local releases. See docs/frozen/STATUS.md.
 // `herdgate view` — Herdview v2 on this machine. The command v1 had (one instance per state directory,
 // foreground or background, `status | stop | log`), now around herdview_v2's own server
 // (herdview_v2/server/main.ts: the adapter core behind a WebSocket at /ws, and Next beside it). Nothing of

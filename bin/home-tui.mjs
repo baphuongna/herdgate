@@ -8,9 +8,9 @@ import { dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { readConfig } from '../plugin/server/common.mjs';
-import { formatIdentityCard, readIdentityCard } from '../src/host/identity-card.mjs';
-import { trySyncPiSkills } from '../src/host/pi-skills.mjs';
-import { trySyncAgentSkills } from '../src/host/skills.mjs';
+import { formatIdentityCard, readIdentityCard } from '../src/skills/identity-card.mjs';
+import { trySyncPiSkills } from '../src/skills/pi-skills.mjs';
+import { trySyncAgentSkills } from '../src/skills/skills.mjs';
 
 const unit = 'herdgate-home-tui.service';
 const marker = '# Managed by Herdgate CLI\n';

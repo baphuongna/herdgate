@@ -37,6 +37,8 @@ export interface HostQuota {
   readonly secrets?: string[];
 }
 export interface ReadHostQuotaOptions {
+  /** Restrict provider requests, backoff and output to this exact source. */
+  onlySource?: string;
   home?: string;
   now?: number;
   fetch?: typeof fetch;

@@ -26,7 +26,7 @@ import { TOOLS as TEAM_TOOLS } from "./herdgate-mcp.mjs";
 const TEAM_TOOL_NAMES = Object.keys(TEAM_TOOLS);
 import { recordLaunchProcess } from "./identity.mjs";
 import { beginHandoff, blockingAsk, buildPackage, contextRatio, getHandoff, HANDOFF, handoffDecision, handsOff, migrateHandoff, openHandoff, proofPrompt, proofTimedOut, recordGeneration, generationRow, renewHandoffLock, savePackage, setHandoff } from "./session-handoff.mjs";
-import { charterOfTeam, closeCharterIfAbandoned, getMember, getTask, getTurn, taskOfMember, memberByName, membersOf, putMember, putTask, raiseEvent, recordArtifact, retireMember, setMemberGit, setPaused, tasksOf, turnsOf, updateTask } from "./tables.mjs";
+import { charterOfTeam, closeCharterIfAbandoned, getMember, getTask, getTurn, taskOfMember, memberByName, membersOf, putMember, putTask, raiseEvent, recordArtifact, releaseLock, retireMember, setMemberGit, setPaused, takeLock, tasksOf, turnsOf, updateTask } from "./tables.mjs";
 import { loadTeams, OWNER, pickModel } from "./teams-config.mjs";
 import { alert, claim, deliveryText, nextDelivery, prove, routeTurn, sweepTimers, unproveAfterInterrupt } from "./bus.mjs";
 import { briefFor, charterText, scopeWithin } from "./charter.mjs";
@@ -525,7 +525,7 @@ function noted(worker, entry) {
 // before a dirty one goes, or is left for the parent to look at, its
 // uncommitted work is saved as a patch beside the reports. `force` is the
 // parent's explicit decision, never the default.
-async function removeWorktree(worktree, { force = false, state, workerId } = {}) {
+async function removeLockedWorktree(worktree, { force = false, state, workerId } = {}) {
   const { state: _state, reason: _reason, ignored: _ignored, cached: _cached, cache: _cache, snapshot: _snapshot, ...base } = worktree;
   if (!existsSync(worktree.path)) return { ...base, state: "removed" };
   // A checkout goes only once a snapshot holds its current state (herdgate-teams 02 §7.2): its files then
@@ -597,7 +597,7 @@ function locatePane(worker, snapshot, state) {
   return driverOf(worker).identifies(occupant, worker, state) ? candidate : undefined;
 }
 
-function observe(worker, snapshot, state, hooks) {
+function observe(worker, snapshot, state, hooks, readOnly = false) {
   const pane = locatePane(worker, snapshot, state) || null;
   const occupant = pane && snapshot.agents.find(a => a.terminal_id === pane.terminal_id && a.pane_id === pane.pane_id);
   const agent = driverOf(worker).identifies(occupant, worker, state) ? occupant : null;
@@ -615,7 +615,7 @@ function observe(worker, snapshot, state, hooks) {
   const base = turn?.request
     ? { ...unmarked, request: turn.request, log: noted(worker, { at: turn.request.at, kind: "adopt", requestId: turn.request.id }) }
     : turn?.deferred ? { ...worker, paneTurnSeen: true } : hooks ? unmarked : worker;
-  const request = observeRequest(base, status, agent, state);
+  const request = readOnly ? base.request : observeRequest(base, status, agent, state);
   // `hold … next-result` ends with the result it waited for; the quiet period then counts from it.
   const released = worker.hold?.mode === "next-result" && Boolean(request?.result) && !worker.request?.result;
   const next = {
@@ -786,9 +786,12 @@ export function controller(herdr, store, dirs, selection, { scope, runner, sleep
     const observed = [];
     let turn = performance.now();
     for (const [at, row] of rows.entries()) {
-      const { worker, parentSession, untracked } = observe(row.worker, snapshot, dirs.state, { checkpoint });
-      store.observe(row, worker);
-      observed.push({ worker: await withTreeEnd(row, worker), parentSession, untracked });
+      // Owner reads project live pane status onto the saved request. Only a
+      // controller may adopt turns, settle requests or checkpoint the tree.
+      const { worker, parentSession, untracked } = observe(row.worker, snapshot, dirs.state,
+        store.readOnly ? null : { checkpoint }, store.readOnly);
+      if (!store.readOnly) store.observe(row, worker);
+      observed.push({ worker: store.readOnly ? worker : await withTreeEnd(row, worker), parentSession, untracked });
       turn = await sliced(at, turn);
     }
     const siblings = dbRows().map(entry => entry.worker);
@@ -833,7 +836,7 @@ export function controller(herdr, store, dirs, selection, { scope, runner, sleep
     let row = resolve(ref);
     const id = requestId ?? row.worker.request?.id ?? row.worker.lastRequestId;
     const reportPath = reportFile(dirs.state, row.id, id);
-    if (row.worker.request?.id === id) {
+    if (!store.readOnly && row.worker.request?.id === id) {
       await refresh([row]);
       row = store.get(row.id);
     }
@@ -2760,6 +2763,22 @@ export function controller(herdr, store, dirs, selection, { scope, runner, sleep
     });
   }
 
+  // Pane hooks run in separate processes. A Committee has two worker leases but one
+  // checkout: serialize snapshot through removal by path, including close and gc.
+  // The next caller checks existence under the lock and still saves its own patch
+  // if the first caller left a dirty checkout behind.
+  async function removeWorktree(worktree, options) {
+    const lock = `worktree:${worktree.path}`;
+    const holder = `cleanup:${process.pid}:${randomUUID()}`;
+    const deadline = Date.now() + 30_000;
+    while (!takeLock(store.db, lock, holder, { ttlMs: 15 * 60_000 })) {
+      if (Date.now() >= deadline) throw new Error("Another operation is cleaning up this checkout; try again");
+      await delay(50);
+    }
+    try { return await removeLockedWorktree(worktree, options); }
+    finally { releaseLock(store.db, lock, holder); }
+  }
+
   // Checkouts of workers whose pane is long gone (closed before this cleanup
   // existed, or lost with their Space) are removed when clean. A Space that
   // still exists may be in use by a person and is left alone.
@@ -2769,11 +2788,11 @@ export function controller(herdr, store, dirs, selection, { scope, runner, sleep
     let snapshot;
     try { snapshot = await herdr.snapshot(); } catch { return; }
     for (const row of rows) {
-      const { worktree, status, workspaceId } = row.worker;
+      const { worktree, workspaceId } = row.worker;
       if (snapshot.panes.some(p => p.workspace_id === workspaceId)) continue;
       try {
         await store.control(row.id, async (worker, save) => {
-          if (worker.worktree?.state) return;
+          if (worker.worktree?.path !== worktree.path || worker.worktree.state || worker.workspaceId !== workspaceId || !["closed", "gone"].includes(worker.status)) return;
           const removed = await removeWorktree(worker.worktree, { state: dirs.state, workerId: worker.id });
           save({ ...worker, worktree: removed });
         });

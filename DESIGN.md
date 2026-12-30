@@ -1,3 +1,5 @@
+> **FROZEN after 0.24.17.** Historical remote distribution only. See the root README for current packages.
+
 # herdgate — design
 
 Architecture and trust boundaries. For installation and upgrade commands, see [README.md](README.md) and

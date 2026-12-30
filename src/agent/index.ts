@@ -1,3 +1,4 @@
+// FROZEN after 0.24.17: reference only, excluded from local releases. See docs/frozen/STATUS.md.
 /**
  * HerdGateAgent: one outbound WebSocket from the host to the cloud, with
  * hello-first auth, exponential backoff + jitter on reconnect, and app-level

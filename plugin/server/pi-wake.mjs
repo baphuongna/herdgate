@@ -11,7 +11,7 @@ import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, wri
 import { dirname, join } from 'node:path';
 import { readSpawns } from './spawn-registry.mjs';
 import { findReceipt } from './pi-receipts.mjs';
-import { herdrChildEnv } from './common.mjs';
+import { herdrChildEnv } from './local.mjs';
 
 const note = (line) => console.error(`herdgate pi-wake: ${line}`);
 

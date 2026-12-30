@@ -215,10 +215,35 @@ test("a Pi pane's last provider is marked serving and reads first among the Pi a
   assert.ok(pi.every(account => account.live === true));
 });
 
+function cliEnv(dir: string, p: { env: Record<string, string> }) {
+  return { ...process.env, ...p.env, HOME: dir, USERPROFILE: dir, CODEX_HOME: path.join(dir, ".codex"), HERDGATE_HERDR_BIN: path.join(dir, "missing-herdr") };
+}
+
+test("--account limits provider calls and 429 backoff to one credential even on a shared endpoint", async t => {
+  const dir = home(t, { viaPi: true });
+  const p = await urls(t, { "/claude": json(429, {}), "/codex": json(429, {}), "/zai": json(429, {}) });
+  const env = cliEnv(dir, p);
+  const read = async (source: string) => {
+    const { stdout } = await run(process.execPath, [BIN, "usage", "--account", source], { env });
+    return JSON.parse(stdout).accounts;
+  };
+  assert.deepEqual(await read("missing"), []);
+  assert.equal((await read("pi:chiase"))[0].why, "no-quota-api");
+  assert.equal(p.seen.length, 0);
+  const selected = await read("pi:openai-codex");
+  assert.equal(selected.length, 1);
+  assert.equal(selected[0].source, "pi:openai-codex");
+  assert.equal(selected[0].why, "http-429");
+  assert.equal((await read("pi:openai-codex"))[0].why, "backoff");
+  assert.deepEqual(p.seen.map(s => [s.path, s.headers["chatgpt-account-id"]]), [["/codex", "fake-pi-account-0002"]]);
+  const book = JSON.parse(fs.readFileSync(path.join(p.env.HERDGATE_STATE_DIR, "quota", "backoff.json"), "utf8"));
+  assert.deepEqual(Object.keys(book.accounts), ["pi:openai-codex"]);
+});
+
 test("the CLI prints the document, narrows by --account, helps, and refuses a bad flag", async t => {
   const dir = home(t);
   const p = await urls(t, { "/claude": json(200, CLAUDE_BODY), "/codex": json(200, CODEX_BODY), "/zai": json(200, ZAI_BODY) });
-  const env = { ...process.env, ...p.env, HOME: dir };
+  const env = cliEnv(dir, p);
   const all = await run(process.execPath, [BIN, "usage", "--pretty"], { env });
   const document = JSON.parse(all.stdout);
   assert.equal(document.accounts.length, 7);
@@ -229,10 +254,16 @@ test("the CLI prints the document, narrows by --account, helps, and refuses a ba
   const asJson = await run(process.execPath, [BIN, "usage", "--json"], { env });
   // promisified execFile rejects on a non-zero exit: reaching here is exit 0 (--json accepted).
   assert.deepEqual(JSON.parse(asJson.stdout).accounts.map((account: { source: string }) => account.source), document.accounts.map((account: { source: string }) => account.source));
+  p.seen.length = 0;
   const one = await run(process.execPath, [BIN, "usage", "--account", "codex"], { env });
   assert.deepEqual(JSON.parse(one.stdout).accounts.map((account: { source: string }) => account.source), ["codex"]);
+  assert.deepEqual(p.seen.map(s => s.path), ["/codex"]);
   const help = await run(process.execPath, [BIN, "usage", "--help"], { env });
   assert.match(help.stdout, /--account <source>/);
-  await assert.rejects(run(process.execPath, [BIN, "usage", "--bogus"], { env }), (error: { code: number }) => error.code !== 0);
+  assert.match(help.stdout, /credentials\s+to the configured quota endpoints/);
+  for (const args of [["--bogus"], ["--account"], ["--account", "--pretty"], ["--account", "codex", "--account", "claude"], ["codex"]]) {
+    await assert.rejects(run(process.execPath, [BIN, "usage", ...args], { env }), (error: { code: number }) => error.code !== 0);
+  }
+  assert.equal(p.seen.length, 1, "help and bad arguments do not contact providers");
 });
 

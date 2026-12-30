@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// FROZEN after 0.24.17: reference only, excluded from local releases. See docs/frozen/STATUS.md.
 // The standalone host as plain JS: `npm run build:host` → dist/host-runtime/, laid out like the checkout
 // (src/host/main.ts → dist/host-runtime/src/host/main.js), the way build:view lays out Herdview v2's server.
 // An install then runs no TypeScript for the host, as it runs none for the cloud (C34).

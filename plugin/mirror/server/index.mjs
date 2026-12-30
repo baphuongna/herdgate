@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// FROZEN after 0.24.17: reference only, excluded from local releases. See docs/frozen/STATUS.md.
 // herdgate-mirror — the other half of the relay: run on ANY machine's Herdr,
 // pair into a room as a device, and mirror the fleet. The pane command is the
 // sidebar (agents, statuses, panes); `stream` mirrors one remote pane locally

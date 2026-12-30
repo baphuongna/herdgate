@@ -1,3 +1,4 @@
+// FROZEN after 0.24.17: reference only, excluded from local releases. See docs/frozen/STATUS.md.
 /** The host CLI: run this on the machine where Herdr runs.
  *
  *   HERDGATE_URL         https://your-cloud        (required)

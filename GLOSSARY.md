@@ -4,6 +4,8 @@ The words herdgate uses for what it is: the **Gate**, the host side, **Herdview 
 feature and Herdr's mods — each with the words to avoid. A definition says what a thing *is*; how it is
 built lives in the code and the specs.
 
+> Gate, Host, and Herdview terms describe the frozen stack. The current distribution targets Herdr TUI and Herdr App.
+
 ## The Gate and its legs
 
 **Gate**:
@@ -167,19 +169,18 @@ _Avoid_: public link, share link, guest access
 ## Releases
 
 **Release set**:
-The artifacts of one version, built together: the Cloud archive, the host ZIP, the npm package and
-their checksums.
+The artifacts of one version, built together: the npm tarball and its SHA256SUMS file.
 _Avoid_: the build, dist, artifacts
 
-**Pinned release**:
+**Pinned release** (historical):
 The extracted release of one version that a machine's services run from by path, so that installing
 another version does not move them.
 _Avoid_: installed version, current release
 
 **Record**:
-What `herdgate release` writes on one host for one version: each step from bump to probe with the
-value it expected and the value it observed. Writing it changes nothing — it never publishes, deploys
-or moves a pin.
+What `herdgate release` writes on one host for one version: the expected and observed values for bump, tag,
+package and registry. The package suite includes Agents, Teams and Desktop Mods. Older records may
+also contain deploy and probe evidence. Recording does not publish or deploy.
 _Avoid_: report, proof (a proof is one suite's run, attached to a record)
 
 ## The teams feature

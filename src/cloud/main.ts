@@ -1,3 +1,4 @@
+// FROZEN after 0.24.17: reference only, excluded from local releases. See docs/frozen/STATUS.md.
 /** Cloud CLI entry. Configure by environment (DEPLOY.md has the full story):
  *
  *   HERDGATE_PORT          listen port            (default 8787)

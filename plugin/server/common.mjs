@@ -7,12 +7,8 @@ import { promisify } from "node:util";
 
 const execFileAsync = promisify(execFile);
 
-/** A bridge can start the server: its panes need the user's environment, not the publisher's context. */
-export function herdrChildEnv(env = process.env, extra = {}) {
-  const publisherEnv = /^(?:HERDGATE_|HERDR_PLUGIN_|HERDR_(?:ENV|PANE_ID|TAB_ID|WORKSPACE_ID|BIN_PATH)$)/i;
-  const inherited = Object.entries(env).filter(([name]) => !publisherEnv.test(name));
-  return { ...Object.fromEntries(inherited), ...extra };
-}
+import { herdrChildEnv } from "./local.mjs";
+export { herdrChildEnv, pkgVersion } from "./local.mjs";
 
 // The Windows publisher has no console; a background Herdr CLI child must not
 // allocate a visible one on each snapshot tick. Any Herdr CLI call may start the server when none runs, and the
@@ -39,18 +35,6 @@ export function withTimeout(promise, ms, label = "operation") {
       setTimeout(() => reject(Object.assign(new Error(`${label} timed out after ${ms}ms — abandoning this attempt`), { kind: "timeout_guard" })), ms);
     }),
   ]);
-}
-
-/** The version the hello advertises: the shipped package's own version, read
- *  from the package.json two levels up (same path in the repo and in the npm
- *  tarball). Never a hard-coded literal — stale ads are worse than none. */
-export function pkgVersion() {
-  try {
-    const pkg = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8"));
-    return typeof pkg.version === "string" && pkg.version.length <= 32 ? pkg.version : "unknown";
-  } catch {
-    return "unknown";
-  }
 }
 
 export function dirs(env = process.env) {

@@ -168,7 +168,7 @@ defaults and the status row's handling of missing packages.
   (a block whose package is missing shows Herdr's own panel again, or goes hidden), so one package
   can be installed or removed on its own. `herdgate mods update` replaces every installed package
   whose copy or version differs from the bundle; `remove` removes them. Installing and updating
-  also tidy the old names in `LEGACY_*` in `bin/mods.mjs`. The copies are real files, never
+  also tidy the old names in `LEGACY_*` in `src/mods/index.mjs`. The copies are real files, never
   symlinks: Herdr does not reload a mod it reaches through a link.
 - Every mod's `mod.json` carries `version`, synced from `package.json` by
   `node scripts/sync-plugin-versions.mjs` (`npm version`, `prepack` and the package-shape test run

@@ -1,3 +1,4 @@
+// FROZEN after 0.24.17: reference only, excluded from local releases. See docs/frozen/STATUS.md.
 // herdgate PWA — the device side of the gate.
 //
 // What it does: signs in with an account token, lists the machines (rooms) that account

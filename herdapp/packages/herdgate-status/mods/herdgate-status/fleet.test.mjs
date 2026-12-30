@@ -108,25 +108,59 @@ test("a failed read is not kept, and the next ask tries again", async () => {
   assert.equal(f.latest().seq, ok.seq);
 });
 
-test("force reads again even when an answer is fresh, and still joins a read on its way", async () => {
+test("force waits for a read on its way and reads again; simultaneous forces share one process", async () => {
   let calls = 0;
-  let clock = 0;
-  const f = fleet(async () => { calls++; return good(workers([`w${calls}`])); }, { now: () => ++clock });
-  const first = await f.read();
-  const forced = await f.read({ force: true });
-  assert.equal(calls, 2);
-  assert.notEqual(forced.seq, first.seq);
-  // A read on its way is joined: a forced ask does not start a second process.
   const stay = held(workers(["x"]));
-  const calls2 = [];
-  const g = fleet(async (all) => { calls2.push(all); return stay.promise; }, { now: () => 1_000 });
-  const a = g.read();
-  const b = g.read({ force: true });
-  assert.deepEqual(calls2, [false]);
+  const g = fleet(async () => { calls++; return calls === 1 ? stay.promise : good(workers(["new"])); }, { now: () => 1_000 });
+  const old = g.read();
+  const forced = g.read({ force: true });
+  assert.equal(calls, 1, "the old process is not duplicated");
   stay.release();
-  const [x, y] = await Promise.all([a, b]);
-  assert.equal(calls2.length, 1);
-  assert.equal(x.seq, y.seq);
+  const [before, after] = await Promise.all([old, forced]);
+  assert.equal(calls, 2);
+  assert.deepEqual(before.value, workers(["x"]));
+  assert.deepEqual(after.value, workers(["new"]));
+  assert.ok(after.seq > before.seq);
+  // Both refresh buttons clicked during one read wait for the same fresh result.
+  const first = held(workers(["again"]));
+  const h = fleet(async () => { calls++; return calls === 4 ? first.promise : good(workers(["next"])); }, { now: () => 2_000 });
+  calls = 3;
+  const aP = h.read({ force: true });
+  const bP = h.read({ force: true });
+  await new Promise(resolve => setImmediate(resolve));
+  first.release();
+  const [a, b] = await Promise.all([aP, bP]);
+  assert.equal(calls, 4);
+  assert.equal(a.seq, b.seq);
+});
+
+test("a complete fleet stays separate from a failed read and from a smaller scope", async () => {
+  const answers = [
+    workers(['open-old', 'closed-old']),
+    { online: false, workers: [] },
+    workers(['open-new']),
+    workers(['open-old', 'closed-new']),
+  ];
+  const f = fleet(async () => good(answers.shift()), { now: () => 1_234 });
+  const old = await f.read({ all: true });
+  await f.read({ all: true, force: true });
+  const succeeded = await f.read({ all: false, force: true });
+  assert.equal(succeeded.ok, true);
+  assert.equal(f.latest({ all: false, includeFailure: true }).ok, true);
+  assert.equal(f.latest({ all: true, includeFailure: true }).ok, false, "an open-only success cannot clear a full read that failed");
+  const restored = await f.read({ all: true, force: true });
+  assert.equal(restored.seq, old.seq + 3);
+  assert.deepEqual(f.latest({ all: true, includeFailure: true }).value, answers.length === 0 ? workers(['open-old', 'closed-new']) : null);
+});
+
+test("a smaller read after a full one keeps the full history available", async () => {
+  const f = fleet(async (all) => good(all ? workers(['open', 'closed']) : workers(['open'])), { now: () => 50 });
+  const complete = await f.read({ all: true });
+  const small = await f.read({ all: false, force: true });
+  assert.deepEqual(small.value, workers(['open']));
+  assert.equal(f.latest({ all: true }).seq, complete.seq);
+  const newer = await f.read({ all: true, force: true });
+  assert.ok(newer.seq > small.seq);
 });
 
 test("latest is the last good answer for a caller asking for no more records, and null before a read", async () => {
@@ -145,4 +179,44 @@ test("latest is the last good answer for a caller asking for no more records, an
   assert.equal(f.latest().seq, all.seq);
   const again = await f.read();
   assert.equal(again.seq, all.seq + 1);
+});
+
+test('offline snapshots and malformed replies never replace a good fleet or mask recovery', async () => {
+  for (const invalid of [{ online: false, workers: [] }, {}, null, { workers: [null] }]) {
+    const replies = [workers(['old']), invalid, workers(['new'])];
+    const f = fleet(async () => good(replies.shift()), { now: () => 100 });
+    await f.read();
+    const offline = await f.read({ force: true });
+    assert.equal(offline.ok, false);
+    assert.match(offline.why, /offline|invalid/i);
+    assert.deepEqual(f.latest().value, workers(['old']));
+    assert.deepEqual((await f.read()).value, workers(['new']));
+  }
+});
+
+test('a refresh from the status bar also tells the open panel about failure and recovery', async () => {
+  const replies = [workers(['old']), { online: false, workers: [] }, workers(['new'])];
+  const f = fleet(async () => good(replies.shift()), { now: () => 123 });
+  const old = await f.read({ all: true });
+  await f.read({ all: true, force: true });
+  const problem = f.latest({ all: true, includeFailure: true });
+  assert.equal(problem.ok, false);
+  assert.match(problem.why, /offline/);
+  assert.ok(problem.seq > old.seq);
+  assert.equal(f.latest({ all: true }).seq, old.seq);
+  const restored = await f.read({ all: true });
+  assert.ok(restored.seq > problem.seq);
+  assert.deepEqual(f.latest({ all: true, includeFailure: true }), restored);
+});
+
+test('a timer joining a manual refresh never replays the previous fresh answer', async () => {
+  const next = held(workers(['new']));
+  let calls = 0;
+  const f = fleet(async () => ++calls === 1 ? good(workers(['old'])) : next.promise);
+  await f.read({ all: true });
+  const manual = f.read({ all: true, force: true });
+  const timer = f.read();
+  next.release();
+  assert.deepEqual(await timer, await manual);
+  assert.equal(calls, 2);
 });

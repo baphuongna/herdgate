@@ -1,3 +1,4 @@
+// FROZEN after 0.24.17: reference only, excluded from local releases. See docs/frozen/STATUS.md.
 /*
  * herdview_v2's local bridge: the adapter core behind a WebSocket at /ws, and Next (D9) beside it.
  *

@@ -134,3 +134,46 @@ test("the shortcut ignores a previous position from another pane and skips clear
   assert.equal(nextAttention(initial, "a", cycle).address, "b");
   assert.equal(nextAttention(after, "other", cycle).address, "a");
 });
+
+test("agent filters distinguish unread marks from unseen replies and follow live changes", () => {
+  const agents = [agent("a", "blocked", 8), agent("b", "idle", 5), agent("c", "done", 2),
+    agent("d", "working", 1, "Unread"), agent("e", "idle", 4), agent("f", "blocked", 1)];
+  const marks = { b: {}, d: {} };
+  const data = model(agents, { marks });
+  data.panes.push({ tab: tab.id, pane: "shell", name: "is:waiting" });
+  const find = query => items(rows({ ...data, query })).map(r => r.agent.address);
+  assert.deepEqual(find("is:waiting"), ["f", "a", "b", "c"]);
+  assert.deepEqual(find("is:blocked"), ["f", "a"]);
+  assert.deepEqual(find("ATLAS is:UNREAD codex"), ["b"]);
+  assert.deepEqual(find("is:done"), ["c"]);
+  assert.deepEqual(find("is:working"), ["d"]);
+  assert.deepEqual(find("is:idle"), ["e"]);
+  assert.deepEqual(marks, { b: {}, d: {} });
+  assert.equal(agents[1].status, "idle");
+  assert.deepEqual(find("is:idle is:waiting"), []);
+  assert.deepEqual(rows({ ...data, query: "is:waiting" }).filter(r => r.header).map(r => r.count), [2, 2]);
+  delete marks.b;
+  agents[2].status = "idle";
+  assert.deepEqual(find("is:waiting"), ["f", "a"]);
+  assert.deepEqual(find("is:idle"), ["b", "e", "c"]);
+});
+
+test("filtering a helper by visible approval tag keeps the peek action and excludes report text", () => {
+  const data = model([agent("a", "blocked", 1)], { hidden: true, terminals: [
+    { address: "h", parent: "a", status: "blocked", state: "live", report: { kind: "permission", msg: "private" } },
+  ] });
+  const find = query => items(rows({ ...data, query }));
+  assert.deepEqual(find("approval is:helper is:waiting").map(r => r.action), [["terminal.peek", { terminal: "h" }]]);
+  assert.deepEqual(find("is:helper private"), []);
+});
+
+test("pin filters reveal idle agents without renumbering panes; unknown is: words stay literal", () => {
+  const data = model([agent("a", "working", 1), { ...agent("b", "idle", 1), pinned: true }]);
+  data.panes.push({ tab: tab.id, pane: "shell", name: "is:testing" });
+  const find = query => items(rows({ ...data, query }));
+  const [match] = find("is:pinned pane 2");
+  assert.equal(match.id, "agent-b");
+  assert.match(match.detail, /Pane 2/);
+  assert.deepEqual(find("is:testing").map(r => r.id), ["pane-shell"]);
+  assert.equal(rows(data).at(-1).fold, true);
+});

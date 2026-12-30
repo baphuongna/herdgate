@@ -11,6 +11,7 @@ export declare function databasePath(state: string): string;
 
 export declare class Store {
   db: import("node:sqlite").DatabaseSync;
+  static snapshot(file: string): { readOnly: true; rows(): WorkerRow[]; get(id: string): WorkerRow };
   constructor(file: string, options?: { busyTimeout?: number });
   close(): void;
   syncTurn(id: string): void;

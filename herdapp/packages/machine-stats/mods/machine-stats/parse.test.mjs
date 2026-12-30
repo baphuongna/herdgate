@@ -77,13 +77,28 @@ test("the sh script never uses shell arithmetic (it ends the script on an empty 
   assert.ok(!SH.includes("$(("), "use awk for numbers read from files");
 });
 
+// Keep the collector's environment and helpers when exercising isolated samples.
+const preamble = SH.slice(0, SH.indexOf('case "$(uname'));
+
+test("collector children use dot decimals even when LC_ALL overrides LC_NUMERIC", { skip: process.platform === "win32" }, () => {
+  const locales = spawnSync("locale", ["-a"], { encoding: "utf8" }).stdout ?? "";
+  const locale = locales.split(/\s+/).find(name => /^(vi_VN|de_DE|fr_FR)(\.utf-?8)?$/i.test(name)) ?? "POSIX";
+  const out = execFileSync("sh", ["-c", `${preamble}
+    echo os=linux
+    printf '47600\\n' | milli cpu_temp /dev/stdin
+    sh -c 'echo locale=$LC_ALL'`], {
+    encoding: "utf8", env: { ...process.env, LC_ALL: locale, LC_NUMERIC: "C" },
+  });
+  assert.equal(parseSh(out).temp, 47.6);
+  assert.match(out, /^locale=C$/m); // Also checks export on hosts without a comma locale.
+});
+
 test("an empty or missing sensor file prints nothing and the script goes on", { skip: process.platform === "win32" }, () => {
   const dir = mkdtempSync(join(tmpdir(), "ms-"));
   try {
     writeFileSync(join(dir, "empty"), "");
     writeFileSync(join(dir, "temp"), "47000\n");
-    const milli = SH.match(/^milli\(\) \{.*\}$/m)[0];
-    const out = execFileSync("sh", ["-c", `${milli}\nmilli a "$1"; milli b "$2"; milli c "$3"; echo done=1`, "sh",
+    const out = execFileSync("sh", ["-c", `${preamble}\nmilli a "$1"; milli b "$2"; milli c "$3"; echo done=1`, "sh",
       join(dir, "empty"), join(dir, "missing"), join(dir, "temp")]).toString();
     assert.equal(out, "c=47.0\ndone=1\n");
   } finally {
@@ -285,7 +300,7 @@ test("the Linux script gives each core's load from two samples", { skip: process
   const awk = SH.match(/printf '%s\\n%s\\n' "\$s1" "\$s2" \| awk '[\s\S]*?\}'\n/)[0];
   const s1 = "cpu 1000 800\ncpu0 500 400\ncpu1 500 400";
   const s2 = "cpu 1200 900\ncpu0 600 410\ncpu1 600 490";
-  const out = execFileSync("sh", ["-c", `s1='${s1}'; s2='${s2}'\n${awk}`]).toString();
+  const out = execFileSync("sh", ["-c", `${preamble}\ns1='${s1}'; s2='${s2}'\n${awk}`]).toString();
   assert.equal(out, "cpu=50.0\ncores=90,10\n");
 });
 

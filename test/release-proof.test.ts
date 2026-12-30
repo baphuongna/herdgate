@@ -5,9 +5,8 @@ import { createHash } from "node:crypto";
 import { chmodSync, closeSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { tmpdir, homedir } from "node:os";
-import { createServer } from "node:http";
-import { append, assertFacts, assertRecord, boundedFile, evaluateStep, exitCode, makeRunner, newRecord, normalizeOrigin, prove, read, recordFile, recordsDir, run, save, serving, write } from "../bin/release-proof.mjs";
-import type { DeployRecord } from "../bin/release-proof.mjs";
+import { append, assertFacts, assertRecord, boundedFile, evaluateStep, exitCode, makeRunner, newRecord, normalizeOrigin, prove, read, recordFile, recordsDir, run, save, serving, write } from "../src/release/proof.mjs";
+import type { DeployRecord } from "../src/release/proof.mjs";
 
 const pkg = "@bom0792/herdgate", version = "1.2.3", tag = "v1.2.3";
 const at = "2026-12-07T01:00:00.000Z", before = "2026-12-07T00:00:00.000Z";
@@ -25,7 +24,7 @@ function fixture(t: TestContext, variant: { lockVersion?: string } = {}) {
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const env = { PATH: process.env.PATH, HOME: root, XDG_STATE_HOME: join(root, "state"), LANG: "C.UTF-8" };
   const git = makeRunner(env);
-  const repo = join(root, "checkout"), pinned = join(root, "pin"), tgz = join(root, "artifact.tgz");
+  const repo = join(root, "checkout"), tgz = join(root, "artifact.tgz");
   const put = (p: string, data: string) => { mkdirSync(dirname(p), { recursive: true }); writeFileSync(p, data); };
   mkdirSync(repo);
   const g = (...args: string[]) => {
@@ -47,28 +46,23 @@ function fixture(t: TestContext, variant: { lockVersion?: string } = {}) {
   g("add", "marker.txt");
   g("-c", "user.name=Fixture", "-c", "user.email=fixture@example.net", "commit", "-qm", "second");
   g("tag", "moved");
-  g("reset", "-q", "--hard", commit);
+  g("checkout", "-q", "--detach", commit);
   put(join(repo, "package.json"), JSON.stringify({ name: pkg, version: "9.9.9" }));
-  put(join(pinned, "package.json"), JSON.stringify({ version }));
-  put(join(pinned, "runtime", "cloud", "main.js"), "fixture main");
-  put(join(pinned, "runtime", "web", "index.html"), "fixture index");
-  put(join(root, ".config", "systemd", "user", "herdgate.service.d", "pin.conf"), "Environment=SECRET=not-for-record");
   put(tgz, bytes);
   const record = newRecord({ commit, tag, version, package: pkg, at });
-  const inputs = { repo, tgz, pinned, unit: "herdgate.service", host: "gate.example.net", procRoot: join(root, "proc") };
-  let cwd = pinned, installed = version, smokeExit = 0, suiteFails = 0, registry = "match";
+  const inputs = { repo, tgz };
+  let installed = version, smokeExit = 0, suiteFails = 0, registry = "match";
   const calls: string[][] = [];
   let tapText = "";
-  let verifyReport: unknown = null;
   const runner = (cmd: string, args: string[], options: { cwd: string; timeout: number; scratch?: string }) => {
     assert.ok(options.timeout > 0); calls.push([cmd, ...args]); onCall?.(cmd, args, options);
     if (cmd === "git" && args[0] !== "archive") return git(cmd, args, options); // includes clone: the prep step is real
     if (cmd === "git") return done();
     if (cmd === "tar") return args[0] === "-tzf" ? done("package/package.json\npackage/bin/herdgate.mjs") : args[0] === "-xzOf" ? done({ name: pkg, version }) : done();
     if (cmd === "node" && args.includes("--version")) return { status: smokeExit, stdout: installed };
-    if (cmd === "node" && args.includes("--test")) return done(tapText || `# tests 2\n# pass ${2 - suiteFails}\n# fail ${suiteFails}\n# skipped 0`);
-    if (cmd === "node" && args[0] === "scripts/verify.mjs") {
-      put(join(args[2], "report.json"), JSON.stringify(verifyReport ?? { exit: 0, jobs: [{ status: "pass" }], summary: { pass: 1, fail: 0, refused: 0, timeout: 0, skipped: 0 } }));
+    if (cmd === "node" && args[0] === "scripts/test-local.mjs") return done(tapText || `# tests 2\n# pass ${2 - suiteFails}\n# fail ${suiteFails}\n# skipped 0`);
+    if (cmd === "npm" && args[0] === "ci") {
+      assert.deepEqual(args, ["ci", "--ignore-scripts", "--no-audit", "--no-fund"]);
       return done();
     }
     if (cmd === "npm" && args[0] === "install") {
@@ -76,24 +70,17 @@ function fixture(t: TestContext, variant: { lockVersion?: string } = {}) {
       assert.equal(readFileSync(args.at(-1)!, "utf8"), bytes);
       return done();
     }
-    if (cmd === "npm" && args[0] === "ci") return done();
-    if (cmd === "node" && args[0] === "scripts/codegen-tavrix.mjs") return done();
     if (cmd === "npm" && args.includes("dist.shasum")) return registry.startsWith("E") ? error(`npm error code ${registry}\nBearer must-not-be-saved`) : done({
       "dist.shasum": registry === "bad-sha1" ? "0".repeat(40) : sha1,
       "dist.integrity": `sha512-${registry === "bad-integrity" ? "A".repeat(86) + "==" : sha512}`,
       "dist.tarball": "https://registry.npmjs.org/@bom0792/herdgate/-/herdgate-1.2.3.tgz",
     });
     if (cmd === "npm" && args.includes("time")) return done({ "dist-tags.latest": version, time: { [version]: at } });
-    if (cmd === "systemctl") {
-      assert.deepEqual(args, ["--user", "show", inputs.unit, "-p", "MainPID", "-p", "WorkingDirectory", "-p", "ActiveEnterTimestamp", "-p", "NRestarts", "-p", "ControlGroup"]);
-      return done(`MainPID=42\nWorkingDirectory=${pinned}\nActiveEnterTimestamp=Mon 2026-12-07 07:00:00 +07\nNRestarts=0\nControlGroup=/user.slice/unit`);
-    }
-    if (cmd === "readlink") { assert.equal(args[0], join(inputs.procRoot, "42", "cwd")); return done(cwd); }
     assert.fail(`unexpected ${cmd}`);
   };
   const p = (step: string, r = record, extra = {}) => prove({ record: r, step, runner, env, at, inputs: { ...inputs, ...extra } });
-  return { root, env, record, inputs, runner, calls, p, g, cwd: (s: string) => cwd = s,
-    installed: (s: string, code = 0) => { installed = s; smokeExit = code; }, tap: (s: string) => tapText = s, verifyReport: (r: unknown) => verifyReport = r,
+  return { root, env, record, inputs, runner, calls, p, g,
+    installed: (s: string, code = 0) => { installed = s; smokeExit = code; }, tap: (s: string) => tapText = s,
     registry: (s: string) => registry = s, suiteFails: (n: number) => suiteFails = n };
 }
 
@@ -125,8 +112,7 @@ test("a record file under another id, and a record whose steps leave one pending
     evaluateStep("registry", { at, source: { kind: "npm", ref: `${pkg}@${version}` }, expected: "-1", observed: "-1" }),
     evaluateStep("deploy", { at, source: { kind: "systemd", ref: "herdgate.service" }, status: "pending", note: "chưa có ownerApproval" }),
     evaluateStep("probe", { at, source: { kind: "http", ref: "a.example.net" }, expected: "1", observed: "1" }),
-    ...["root-unit", "herdview-unit", "verify-full"].map(name =>
-      evaluateStep("package", { at, source: { kind: "suite", ref: name }, expected: "exit 0", observed: "exit 0" }))] };
+    evaluateStep("package", { at, source: { kind: "suite", ref: "root-unit" }, expected: "exit 0", observed: "exit 0" })] };
   assert.equal(exitCode(proven), 3);
   assert.equal(exitCode({ ...proven, steps: proven.steps.map(s => s.status === "pending" ? { ...s, status: "pass", note: null } : s) }), 0);
 });
@@ -222,15 +208,20 @@ test("registry: propagation, permission, both digests, timestamp, missing tarbal
   assert.equal((await f.p("registry")).proofs[0].status, "pending");
 });
 
-test("suite proof cannot accept TAP with a failure even at exit zero; rerun appends just one", async t => {
+test("suite proof cannot accept TAP with a failure even at exit zero; only root-unit runs; rerun appends just one", async t => {
   const f = fixture(t);
   f.tap("# tests 2\n# pass 1\n# fail 1\n# skipped 0");
   const counted = await f.p("package", f.record, { suites: true });
-  assert.deepEqual(counted.proofs.map(p => p.status), ["pass", "fail", "fail", "pass"]);
+  assert.deepEqual(counted.proofs.map(p => [p.source.kind === "suite" ? p.source.ref : p.source.kind, p.status]),
+    [["tarball", "pass"], ["root-unit", "fail"]]);
   // A passing suite says where it ran: the proof names its checkout, so a record can never be read
   // as "ran in the working copy" by omission (the fail path names it too).
   assert.equal(counted.proofs[1]!.facts.checkout, "shared-clone");
-  assert.equal(counted.proofs[3]!.facts.checkout, "shared-clone");
+  assert.ok(f.calls.some(c => c[0] === "node" && c[1] === "scripts/test-local.mjs"));
+  const installs = f.calls.filter(c => c[0] === "npm" && c[1] === "ci");
+  assert.equal(installs.length, 1, "the root installs dependencies once, offline in this fixture");
+  assert.deepEqual(installs[0]!.slice(1), ["ci", "--ignore-scripts", "--no-audit", "--no-fund"]);
+  assert.ok(!f.calls.some(c => c[0] === "node" && (c[1] === "scripts/codegen-tavrix.mjs" || c[1] === "scripts/verify.mjs")), "no codegen or view gate");
   // Totals that add up and say zero failures, with a failing test named below them: the name wins.
   f.tap("# tests 1\n# pass 1\n# fail 0\n# skipped 0\nnot ok 1 - a test that failed");
   const named = await f.p("package", f.record, { suites: true });
@@ -240,29 +231,20 @@ test("suite proof cannot accept TAP with a failure even at exit zero; rerun appe
   f.tap("# tests 5\n# pass 1\n# fail 0\n# skipped 0");
   assert.equal((await f.p("package", f.record, { suites: true })).proofs[1].status, "fail");
   f.tap("# tests 2\n# pass 2\n# fail 0\n# skipped 0");
-  // A verify report that contradicts itself — every job passed, the summary says one failed — is not
-  // a pass: the failure count is read, not inferred from the job list.
-  f.verifyReport({ exit: 0, jobs: [{ status: "pass" }, { status: "pass" }], summary: { pass: 2, fail: 1, refused: 0, timeout: 0, skipped: 0 } });
-  assert.equal((await f.p("package", f.record, { suites: true })).proofs[3].status, "fail");
-  f.verifyReport({ exit: 0, jobs: [{ status: "pass", rerun: true }], summary: { pass: 1, fail: 0, refused: 0, timeout: 0, skipped: 0 } });
-  assert.equal((await f.p("package", f.record, { suites: true })).proofs[3].status, "fail");
-  // A failing verify job is named by its `suite`: reading another key recorded "(name omitted)" and
-  // the report said a suite failed without saying which.
-  f.verifyReport({ exit: 1, jobs: [{ suite: "catalog", status: "fail", reason: "exit 1" }], summary: { pass: 0, fail: 1, refused: 0, timeout: 1, skipped: 0 } });
-  const namedVerify = (await f.p("package", f.record, { suites: true })).proofs[3];
-  assert.equal(namedVerify.status, "fail");
-  assert.equal(namedVerify.facts.failed1, "catalog");
   const next = await f.p("package", named.record, { tgz: undefined, rerun: "root-unit" });
   assert.equal(next.proofs.length, 1);
   assert.equal(next.proofs[0].status, "pass");
   assert.equal(next.record.steps[1].status, "fail");
+  // The frozen-out suite names are no longer runnable through --rerun.
+  await assert.rejects(f.p("package", f.record, { tgz: undefined, rerun: "verify-full" }), /rerun/);
+  await assert.rejects(f.p("package", f.record, { tgz: undefined, rerun: "herdview-unit" }), /rerun/);
 });
 
-/** The suites are repository tests: they need a git checkout, not an exported tarball. These cases
+/** The suite is the root's local tests: it needs a git checkout, not an exported tarball. These cases
  *  run the real preparation step against a real temporary repo — the checkout is observable (HEAD,
  *  porcelain, no worktree registered in the source), so a runner that answers "ok" to everything
- *  would prove nothing. Only the suite run itself is faked; the two `npm ci` calls are real and
- *  fail on this fixture, so `wrap` can inspect the tree before they do. */
+ *  would prove nothing. Only the suite run itself is faked; the root `npm ci` is faked too (offline),
+ *  and no view install, codegen or verify command is ever allowed on the local tree. */
 function repoTrees(t: TestContext, wrap: (cmd: string, args: string[], options: { cwd: string }) => void = () => {}, buildExit = 0) {
   const root = mkdtempSync(join(tmpdir(), "release-proof-clone-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -290,11 +272,14 @@ function repoTrees(t: TestContext, wrap: (cmd: string, args: string[], options: 
   const calls: string[][] = [];
   const runner = (cmd: string, args: string[], options: { cwd: string; timeout: number; scratch?: string }) => {
     assert.ok(options.timeout > 0); calls.push([cmd, ...args]); wrap(cmd, args, options);
-    // Everything the preparation step does is real — clone, checkout, rev-parse, status, npm ci, git.
-    if (cmd === "git" || cmd === "npm") return git(cmd, args, options);
+    // Everything the preparation step does is real — clone, checkout, rev-parse, status, git.
+    if (cmd === "git") return git(cmd, args, options);
+    if (cmd === "npm" && args[0] === "ci") {
+      assert.deepEqual(args, ["ci", "--ignore-scripts", "--no-audit", "--no-fund"]);
+      return { status: 0, stdout: "" };
+    }
     if (cmd === "node" && args[0] === "scripts/build-database-explorer.mjs") return { status: buildExit, stdout: "" };
-    if (cmd === "node" && args.includes("--test")) return { status: 0, stdout: "# tests 1\n# pass 1\n# fail 0\n# skipped 0" };
-    if (cmd === "node" && args[0] === "scripts/verify.mjs") return { status: 1, stderr: "verify not run" };
+    if (cmd === "node" && args[0] === "scripts/test-local.mjs") return { status: 0, stdout: "# tests 1\n# pass 1\n# fail 0\n# skipped 0" };
     assert.fail(`unexpected ${cmd}`);
   };
   const p = (step: string, r = record, extra = {}) => prove({ record: r, step, runner, env, at, inputs: { repo, ...extra } });
@@ -305,28 +290,33 @@ test("suite preparation uses a shared clone at the commit: HEAD matches, the tre
   // `prove` deletes its scratch tree when it returns, so the tree is observed in the one moment it
   // exists: the preparation's own `rev-parse HEAD`, which runs after the checkout and before the suite.
   let tree = "", head = "", porcelain = "";
-  const f = repoTrees(t, (cmd, args) => {
+  const installs: { args: string[]; cwd: string }[] = [];
+  const f = repoTrees(t, (cmd, args, options) => {
+    if (cmd === "npm" && args[0] === "ci") installs.push({ args, cwd: options.cwd });
     if (cmd !== "git" || args[0] !== "-C" || args[2] !== "rev-parse" || tree) return;
     tree = args[1];
     const look = (...a: string[]) => makeRunner(f.env)("git", ["-C", tree, ...a], { cwd: f.root, timeout: 10_000 }).stdout.trim();
     head = look("rev-parse", "HEAD"); porcelain = look("status", "--porcelain");
   });
   const proofs = (await f.p("package", f.record, { suites: true, tgz: undefined })).proofs;
-  // tgz skipped; the unit suites could not `npm ci` on a fixture with no lock — the point here is
-  // the tree they were handed, not their TAP.
-  assert.deepEqual(proofs.map(p => p.status), ["skipped", "fail", "fail", "fail"]);
+  // tgz skipped; the one suite runs the local tests after the offline root install.
+  assert.deepEqual(proofs.map(p => [p.source.kind === "suite" ? p.source.ref : p.source.kind, p.status]),
+    [["tarball", "skipped"], ["root-unit", "pass"]]);
   const clone = f.calls.find(c => c.includes("clone"))!;
   assert.deepEqual(clone.slice(0, 5), ["git", "clone", "--quiet", "--shared", "--no-checkout"]);
   assert.equal(clone.at(-1), tree, "the clone lands in the scratch tree");
   assert.ok(f.calls.some(c => c[0] === "git" && c[1] === "-C" && c[2] === tree && c.slice(3).join(" ") === `checkout --quiet --detach ${f.record.repo.commit}`), "a detached checkout of the proven commit");
   assert.ok(!f.calls.some(c => c.includes("archive") || c.includes("worktree")), "no git archive, no worktree add");
   assert.ok(!existsSync(join(f.repo, ".git", "worktrees")), "the source repo registers no worktree");
-  // The clone's own install runs no lifecycle script: a release proof never executes the tree's code.
-  // (One call, not two: the fixture has no lock, so the root `npm ci` fails and the view's never
-  // runs — the flag is what this asserts, not the count.)
-  const installs = f.calls.filter(c => c[0] === "npm" && c[1] === "ci");
-  assert.ok(installs.length >= 1);
-  assert.ok(installs.every(c => c.includes("--ignore-scripts")), "every npm ci keeps --ignore-scripts");
+  // The local tree prepares only its root dependencies: one npm ci with scripts off, no view install,
+  // no codegen, no view, no verify runner.
+  assert.equal(installs.length, 1, "the root npm ci runs once");
+  assert.equal(installs[0]!.cwd, tree, "the install runs at the clone root");
+  assert.deepEqual(installs[0]!.args, ["ci", "--ignore-scripts", "--no-audit", "--no-fund"]);
+  assert.ok(f.calls.filter(c => c[0] === "npm").every(c => c[1] === "ci"), "no other npm command in preparation");
+  assert.ok(!f.calls.some(c => c[0] === "node" && ["scripts/codegen-tavrix.mjs", "scripts/verify.mjs"].includes(c[1])), "no codegen, no verify");
+  assert.ok(f.calls.some(c => c[0] === "node" && c.slice(1).join(" ") === "scripts/test-local.mjs"), "the suite is node scripts/test-local.mjs with no args");
+  assert.ok(!f.calls.some(c => c[0] === "node" && c[1] === "scripts/test-local.mjs" && c.length > 2), "no arguments to test-local.mjs");
   // The tree is a real checkout of the proven commit, and it is clean.
   assert.equal(head, f.record.repo.commit);
   assert.equal(porcelain, "");
@@ -334,29 +324,24 @@ test("suite preparation uses a shared clone at the commit: HEAD matches, the tre
   assert.notEqual(makeRunner(f.env)("git", ["-C", f.repo, "rev-parse", "HEAD"], { cwd: f.root, timeout: 10_000 }).stdout.trim(), f.record.repo.commit);
 });
 
-test("the suites run where the tree keeps them: the root's tests at the root, the view's in herdview_v2 behind its loader, the verify runner from herdview_v2", async t => {
-  // Until 2026-12-21 they looked in `herdview/`, which left the tree the day before: `npm ci` in a directory
-  // that was gone made every suite proof `fail`, and no release could be approved.
+test("the only suite runs the local tests from the tree root after the root install: no view, codegen or verify", async t => {
   const f = fixture(t);
   const seen: { cmd: string; args: string[]; cwd: string }[] = [];
   onCall = (cmd, args, options) => { seen.push({ cmd, args, cwd: options.cwd }); };
   t.after(() => { onCall = null; });
   const { proofs } = await f.p("package", f.record, { suites: true, tgz: undefined });
   assert.deepEqual(proofs.map(p => [p.source.kind === "suite" ? p.source.ref : p.source.kind, p.status]),
-    [["tarball", "skipped"], ["root-unit", "pass"], ["herdview-unit", "pass"], ["verify-full", "pass"]]);
+    [["tarball", "skipped"], ["root-unit", "pass"]]);
   const tree = seen.find(c => c.cmd === "git" && c.args[0] === "clone")!.args.at(-1)!;
   const where = (cwd: string) => (cwd === tree ? "." : cwd.slice(tree.length + 1));
-  const scratch = dirname(tree);
-  const line = (c: { cmd: string; args: string[]; cwd: string }) => `${c.cmd} ${c.args.map(a => (a.startsWith(tree) ? `<tree>${a.slice(tree.length)}` : a.startsWith(scratch) ? `<scratch>${a.slice(scratch.length)}` : a)).join(" ")} @ ${where(c.cwd)}`;
+  const line = (c: { cmd: string; args: string[]; cwd: string }) => `${c.cmd} ${c.args.join(" ")} @ ${where(c.cwd)}`;
   assert.deepEqual(seen.filter(c => c.cmd === "npm" || (c.cmd === "node" && !c.args.includes("--version"))).map(line), [
     "npm ci --ignore-scripts --no-audit --no-fund @ .",
-    "npm ci --ignore-scripts --no-audit --no-fund @ herdview_v2",
-    "node scripts/codegen-tavrix.mjs @ herdview_v2",
-    "node --test --test-reporter=tap test/*.test.ts @ .",
-    "node --import ./test/loader/register.mjs --test --test-reporter=tap test/*.test.ts @ herdview_v2",
-    "node scripts/verify.mjs --out <scratch>/verify @ herdview_v2",
+    "node scripts/test-local.mjs @ .",
   ]);
-  assert.ok(!seen.some(c => c.cwd.split("/").includes("herdview")), "nothing runs in herdview/ any more");
+  assert.ok(!seen.some(c => c.cwd.split("/").includes("herdview")), "nothing runs in herdview_v2");
+  assert.ok(seen.filter(c => c.cmd === "npm").every(c => c.args[0] === "ci" && c.cwd === tree), "only the root npm ci runs");
+  assert.ok(!seen.some(c => c.cmd === "node" && (c.args[0] === "scripts/codegen-tavrix.mjs" || c.args[0] === "scripts/verify.mjs")), "no codegen and no verify-full");
 });
 
 test("suite preparation refuses a commit the clone cannot stand on, without running the suite", async t => {
@@ -366,7 +351,7 @@ test("suite preparation refuses a commit the clone cannot stand on, without runn
   assert.equal(proof.status, "fail");
   assert.match(proof.note ?? "", /checkout/);
   assert.equal(proof.facts.checkout, "shared-clone");
-  assert.ok(!f.calls.some(c => c.includes("--test")), "nothing ran against the wrong tree");
+  assert.ok(!f.calls.some(c => c[0] === "node" && c[1] === "scripts/test-local.mjs"), "nothing ran against the wrong tree");
 });
 
 test("a dirty clone tree is refused before the suite runs", async t => {
@@ -379,7 +364,7 @@ test("a dirty clone tree is refused before the suite runs", async t => {
   const proof = (await f.p("package", f.record, { suites: true, tgz: undefined })).proofs[1];
   assert.equal(proof.status, "fail");
   assert.match(proof.note ?? "", /sạch/);
-  assert.ok(!f.calls.some(c => c.includes("--test")), "a dirty tree never reaches the suite");
+  assert.ok(!f.calls.some(c => c[0] === "node" && c[1] === "scripts/test-local.mjs"), "a dirty tree never reaches the suite");
 });
 
 test("a tree that ships the Database Explorer engine builds it in the clone before the suites; a failed build is the proof's reason", async t => {
@@ -394,7 +379,7 @@ test("a tree that ships the Database Explorer engine builds it in the clone befo
   });
   const older = (await f.p("package", f.record, { suites: true, tgz: undefined })).proofs[1];
   assert.equal(builds.length, 0, "no build script in the tree, no build");
-  assert.equal(older.status, "fail", "the fixture's suites still fail on their own npm ci");
+  assert.equal(older.status, "pass", "the local tests run without an install");
   // The same repo, one commit later, carrying the build: a second commit so the proven commit is the one with it.
   const repo = f.repo;
   const git = makeRunner({ PATH: process.env.PATH, HOME: repo, XDG_STATE_HOME: join(repo, "state"), LANG: "C.UTF-8" });
@@ -411,60 +396,26 @@ test("a tree that ships the Database Explorer engine builds it in the clone befo
   const second = await g.p("package", built, { suites: true, tgz: undefined, repo });
   const treeOfG = g.calls.find(c => c[0] === "git" && c[1] === "clone")?.at(-1) as string;
   assert.deepEqual(builds.map(b => [b.cwd, ...b.args]), [[treeOfG, "scripts/build-database-explorer.mjs"]], "the engine is built once, in the shared clone's root, for this machine");
-  const firstInstall = second.proofs[1].facts ? g.calls.findIndex(c => c[0] === "npm" && c[1] === "ci") : -1;
   const theBuild = g.calls.findIndex(c => c[0] === "node" && c[1] === "scripts/build-database-explorer.mjs");
-  assert.ok(theBuild >= 0 && theBuild < firstInstall, "the build comes before the installs: it needs Go, not node_modules");
-  assert.equal(second.proofs[1].status, "fail", "the fixture's own gap (no lock) still stops its suites");
-  assert.doesNotMatch(second.proofs[1].note ?? "", /herdr-db/, "the build is not what stopped them");
+  const theInstall = g.calls.findIndex(c => c[0] === "npm" && c[1] === "ci");
+  const theSuite = g.calls.findIndex(c => c[0] === "node" && c[1] === "scripts/test-local.mjs");
+  assert.ok(theBuild >= 0 && theInstall > theBuild && theSuite > theInstall, "the build comes before the root install, which comes before the suite");
+  assert.equal(second.proofs[1].status, "pass");
+  assert.equal(g.calls.filter(c => c[0] === "npm" && c[1] === "ci").length, 1, "only the root is installed");
   // A build that fails is named: the release is not proven on a tree that could not build what it ships.
   const h = repoTrees(t, () => {}, 1);
   const failed = (await h.p("package", built, { suites: true, tgz: undefined, repo })).proofs[1];
   assert.equal(failed.status, "fail");
   assert.match(failed.note ?? "", /herdr-db/);
-  assert.ok(!h.calls.some(c => c[0] === "npm" && c[1] === "ci"), "a failed build stops before the installs");
+  assert.ok(!h.calls.some(c => c[0] === "npm" && c[1] === "ci"), "a failed build stops before the root install");
+  assert.ok(!h.calls.some(c => c[0] === "node" && c[1] === "scripts/test-local.mjs"), "a failed build stops before the suite");
 });
 
-test("deployment requires owner and matching realpath; store only digests or basenames", async t => {
-  const f = fixture(t);
-  const pending = await f.p("deploy");
-  assert.equal(pending.proofs[0].status, "pending");
-  assert.match(pending.proofs[0].note ?? "", /ownerApproval/);
-  assert.equal(pending.record.deploys[0].ownerApproval, null);
-  assert.equal(pending.proofs[0].facts.WorkingDirectory, "pin");
-  assert.match(String(pending.proofs[0].facts.pinSha256), /^[a-f0-9]{64}$/);
-  const approved = { ...pending.record, steps: [...pending.record.steps, receipt("deploy", "pass", "owner", "local", { by: "fixture" })] };
-  assert.equal((await f.p("deploy", approved)).proofs[0].status, "pass");
-  const other = join(f.root, "other", "pin"); mkdirSync(other, { recursive: true }); f.cwd(other);
-  assert.equal((await f.p("deploy", approved)).proofs[0].status, "fail");
-});
-
-test("loopback: Host, same-sized changed bytes, missing and exact healthz", async t => {
-  const f = fixture(t);
-  let page = "fixture index", health = "ok", status = 200;
-  const server = createServer((req, res) => {
-    if (req.headers.host !== f.inputs.host) { res.writeHead(400).end(); return; }
-    if (req.url === "/healthz") res.end(health);
-    else if (req.url === "/index.html") res.writeHead(status).end(page);
-    else res.writeHead(404).end();
-  });
-  await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
-  t.after(() => new Promise<void>(resolve => server.close(() => resolve())));
-  const port = (server.address() as { port: number }).port;
-  const probe = async () => (await f.p("probe", f.record, { port, unit: undefined })).proofs[0];
-  assert.equal((await probe()).status, "pass");
-  page = "mixture index";
-  const bad = await probe(); assert.equal(bad.status, "fail"); assert.equal(bad.facts.mismatched, 1);
-  status = 404; assert.equal((await probe()).facts.missing, 1);
-  status = 200; page = "fixture index"; health = "ok\n";
-  assert.equal((await probe()).status, "fail");
-  assert.equal(f.calls.length, 0);
-});
-
-test("serving requires owner, suites and a bound passing probe after deployment", t => {
+test("serving requires owner, the root suite and a bound passing probe after deployment", t => {
   const { record } = fixture(t), deployId = "local@42";
   const deploy: DeployRecord = { deployId, environment: "local", unit: "herdgate.service", at: before, probe: "pass", facts: {}, rollbackOf: null, ownerApproval: { at: before, by: "owner", note: "approved" } };
   const steps = [receipt("bump"), receipt("tag"), receipt("package", "pass", "tarball"), receipt("registry"),
-    ...["root-unit", "herdview-unit", "verify-full"].map(s => receipt("package", "pass", "suite", s))];
+    receipt("package", "pass", "suite", "root-unit")];
   const view = (probe: ReturnType<typeof receipt>, d: DeployRecord = deploy, prefix = steps) => serving({ ...record, steps: [...prefix, probe], deploys: [d] }).serving;
   assert.equal(view(receipt("probe", "pass", "http", "gate.example.net", { deployId })), true);
   assert.equal(view(receipt("probe", "pass", "http", "gate.example.net", { deployId }, before)), false);
@@ -473,7 +424,33 @@ test("serving requires owner, suites and a bound passing probe after deployment"
   assert.equal(view(receipt("probe", "pass", "http", "gate.example.net", { deployId }), deploy, steps.slice(0, -1)), false);
 });
 
-test("CLI record, prove, approve, show and list; all four exit codes", async t => {
+test("old records with herdview-unit/verify-full suites stay readable and keep their evidence weight", async t => {
+  const f = fixture(t), deployId = "local@42";
+  const deploy: DeployRecord = { deployId, environment: "local", unit: "herdgate.service", at: before, probe: "pass", facts: {}, rollbackOf: null, ownerApproval: { at: before, by: "owner", note: "approved" } };
+  const steps = [receipt("bump"), receipt("tag"), receipt("package", "pass", "tarball"), receipt("registry"),
+    ...["root-unit", "herdview-unit", "verify-full"].map(s => receipt("package", "pass", "suite", s)),
+    receipt("deploy"), receipt("probe", "pass", "http", "gate.example.net", { deployId })];
+  const legacy = { ...f.record, steps, deploys: [deploy] };
+  write(legacy, { env: f.env });
+  assert.deepEqual(read(f.record.releaseId, { env: f.env }).steps.filter(s => s.source.kind === "suite").map(s => s.source.ref),
+    ["root-unit", "herdview-unit", "verify-full"]);
+  assert.equal(exitCode(legacy), 0);
+  assert.equal(serving(legacy).serving, true);
+  const out: string[] = [], err: string[] = [];
+  assert.equal(await run(["show", f.record.releaseId], f.env, { log: (s: string) => out.push(s), error: (s: string) => err.push(s) }, f.runner), 0);
+  assert.match(out.at(-1)!, /suites: root-unit=pass herdview-unit=pass verify-full=pass/);
+  assert.match(out.join("\n"), /historical serving: checked/);
+  assert.deepEqual(f.calls, [], "show reads historical evidence without any collector");
+  const updated = await f.p("tag", legacy);
+  assert.deepEqual(updated.record.deploys, legacy.deploys);
+  assert.deepEqual(updated.record.steps.slice(0, -1), legacy.steps);
+  // A legacy failure is still evidence: it cannot silently become a green record.
+  const failed: typeof legacy = { ...legacy, steps: legacy.steps.map(s => s.source.kind === "suite" && s.source.ref === "verify-full" ? { ...s, status: "fail", note: "fixture fail" } : s) };
+  assert.equal(exitCode(failed), 1);
+  assert.equal(serving(failed).serving, false);
+});
+
+test("CLI record, prove, show and list; all four exit codes", async t => {
   const f = fixture(t), out: string[] = [], err: string[] = [];
   const io = { log: (s: string) => out.push(s), error: (s: string) => err.push(s) };
   const cli = (...args: string[]) => run(args, f.env, io, f.runner);
@@ -482,16 +459,11 @@ test("CLI record, prove, approve, show and list; all four exit codes", async t =
   assert.equal(await cli(...args), 3);
   assert.equal(JSON.parse(out.at(-1)!).steps.find((p: { source: { kind: string }; status: string }) => p.source.kind === "tarball").status, "skipped");
   assert.equal(await cli(...args), 3);
-  assert.equal(read(id, { env: f.env }).steps.length, 18);
+  assert.equal(read(id, { env: f.env }).steps.length, 10);
   assert.equal(await cli("prove", "tag", id, "--repo", f.inputs.repo), 0);
   f.registry("E403"); assert.equal(await cli("prove", "registry", id), 1);
   assert.equal(await cli("prove", "probe", id, "--host", "invalid/host"), 2);
   assert.equal(await cli("list", "--unknown", "x"), 2);
-  // The record is red here (registry E403, package skipped): `approve` refuses and leaves it alone.
-  const beforeApprove = readFileSync(recordFile(id, f.env), "utf8");
-  assert.equal(await cli("approve", id, "--environment", "local", "--note", "approved"), 2);
-  assert.match(err.at(-1)!, /registry: fail/);
-  assert.equal(readFileSync(recordFile(id, f.env), "utf8"), beforeApprove);
   assert.equal(await cli("show", id, "--json"), 1);
   assert.equal(JSON.parse(out.at(-1)!).releaseId, id);
   assert.equal(await cli("list", "--json"), 0);
@@ -532,7 +504,7 @@ test("the runner hands a collector a clean environment: the publisher's variable
   // PATH/HOME/LANG plus the scratch's own npm cache/config and TMPDIR — nothing of the pane or publisher.
   assert.deepEqual(JSON.parse(listed.stdout.trim()).filter((k: string) => !k.startsWith("npm_config_") && k !== "TMPDIR"), ["HOME", "LANG", "PATH"]);
   const other = runner("sh", ["-c", 'echo "${XDG_RUNTIME_DIR:-none}"'], { cwd: scratch, timeout: 10_000 });
-  assert.equal(other.stdout.trim(), "none", "only systemctl is told where the user manager listens");
+  assert.equal(other.stdout.trim(), "none", "the runner never sets a user manager socket");
 });
 
 test("a command that hangs dies at its deadline; one that floods is cut at the buffer cap", () => {
@@ -546,89 +518,44 @@ test("a command that hangs dies at its deadline; one that floods is cut at the b
   assert.ok(flood.error || flood.status !== 0, "past the 8 MiB cap the runner stops and reports");
 });
 
-/** `approve` is the owner's own act, so it may only be recorded on a record that is already green on
- *  the four steps that happen before it, and on suites that all passed. Each case below builds the
- *  record by hand (no CLI, no real state dir) and drives `approve` through `run` with a fixture env. */
-function approvable(t: TestContext, steps: ReturnType<typeof receipt>[]) {
-  const { env, record, runner } = fixture(t);
-  const seeded = { ...record, steps };
-  const path = write(seeded, { env });
-  const out: string[] = [], err: string[] = [];
-  const io = { log: (s: string) => out.push(s), error: (s: string) => err.push(s) };
-  const approve = () => run(["approve", record.releaseId, "--environment", "local", "--note", "owner duyệt"], env, io, runner);
-  return { env, record, seeded, path, out, err, approve };
-}
-
-const green = [receipt("bump"), receipt("tag"), receipt("package", "pass", "tarball"), receipt("registry")];
-
-test("approve writes when the four pre-deploy steps and both suites are green", async t => {
-  const f = approvable(t, [...green, receipt("package", "pass", "suite", "root-unit"), receipt("package", "pass", "suite", "herdview-unit")]);
-  assert.equal(await f.approve(), 0);
-  const saved = read(f.record.releaseId, { env: f.env });
-  assert.equal(saved.steps.length, f.seeded.steps.length + 1);
-  assert.equal(saved.steps.at(-1)!.source.kind, "owner");
-  assert.equal(saved.steps.at(-1)!.status, "pass");
+test("record and show complete with the local suite and four release steps", async t => {
+  const f = fixture(t), out: string[] = [];
+  const cli = (...args: string[]) => run(args, f.env, { log: s => out.push(s), error: s => assert.fail(s) }, f.runner);
+  const args = ["record", "--repo", f.inputs.repo, "--tag", tag, "--version", version, "--tgz", f.inputs.tgz];
+  const id = f.record.releaseId;
+  assert.equal(await cli(...args, "--suites"), 0);
+  const record = read(id, { env: f.env });
+  assert.deepEqual(record.steps.map(p => [p.step, p.source.kind]), [
+    ["bump", "git"], ["tag", "git"], ["package", "tarball"], ["package", "suite"], ["registry", "npm"],
+  ]);
+  assert.deepEqual(record.deploys, []);
+  assert.equal(await cli("show", id), 0);
+  assert.equal(await cli("--help"), 0);
+  assert.doesNotMatch(out.join("\n"), /deploy|probe|serving|approve|--host|--unit|--environment|--pinned/);
+  f.suiteFails(1);
+  const rerun = ["prove", "package", id, "--repo", f.inputs.repo, "--rerun", "root-unit"];
+  assert.equal(await cli(...rerun), 1);
+  assert.equal(await cli("show", id), 1);
+  f.suiteFails(0);
+  assert.equal(await cli(...rerun), 0);
+  assert.equal(await cli("show", id), 0);
 });
 
-test("approve refuses a record whose newest package proof failed, and writes nothing", async t => {
-  const f = approvable(t, [...green, receipt("package", "pass", "tarball"), receipt("package", "fail", "tarball"),
-    receipt("package", "pass", "suite", "root-unit")]);
-  const beforeBytes = readFileSync(f.path, "utf8");
-  assert.equal(await f.approve(), 2);
-  assert.match(f.err.at(-1)!, /package: fail/);
-  assert.equal(readFileSync(f.path, "utf8"), beforeBytes, "a refused approval leaves the record untouched");
-});
-
-test("approve refuses a record with no registry step and names it missing", async t => {
-  const f = approvable(t, [receipt("bump"), receipt("tag"), receipt("package", "pass", "tarball"),
-    receipt("package", "pass", "suite", "verify-full")]);
-  const beforeBytes = readFileSync(f.path, "utf8");
-  assert.equal(await f.approve(), 2);
-  assert.match(f.err.at(-1)!, /registry: missing/);
-  assert.equal(readFileSync(f.path, "utf8"), beforeBytes);
-});
-
-test("approve refuses when one of the suites failed, and names it", async t => {
-  const f = approvable(t, [...green, receipt("package", "pass", "suite", "root-unit"),
-    receipt("package", "fail", "suite", "herdview-unit")]);
-  const beforeBytes = readFileSync(f.path, "utf8");
-  assert.equal(await f.approve(), 2);
-  assert.match(f.err.at(-1)!, /suite herdview-unit: fail/);
-  assert.doesNotMatch(f.err.at(-1)!, /root-unit/);
-  assert.equal(readFileSync(f.path, "utf8"), beforeBytes);
-});
-
-test("approve refuses a record that carries no suite proof at all", async t => {
-  const f = approvable(t, green);
-  const beforeBytes = readFileSync(f.path, "utf8");
-  assert.equal(await f.approve(), 2);
-  assert.match(f.err.at(-1)!, /suite/i);
-  assert.equal(readFileSync(f.path, "utf8"), beforeBytes);
-});
-
-test("approve still writes on a record that already carries an approval", async t => {
-  const prior = receipt("deploy", "pass", "owner", "local", { by: "fixture", environment: "local" });
-  const f = approvable(t, [...green, receipt("package", "pass", "suite", "root-unit"), prior]);
-  assert.equal(await f.approve(), 0);
-  const saved = read(f.record.releaseId, { env: f.env });
-  assert.equal(saved.steps.length, f.seeded.steps.length + 1);
-  assert.equal(saved.steps.at(-1)!.source.kind, "owner");
-});
-
-test("approve writes when a skipped suite was re-proven with --suites later", async t => {
-  // `prove` without `--suites` still appends a `skipped` suite proof, and steps only append: "every
-  // suite proof passed" would lock a record out forever. The newest proof per suite name is what counts.
-  const pass = receipt("package", "pass", "suite", "root-unit", {}, "2026-12-07T02:00:00.000Z");
-  const f = approvable(t, [...green, receipt("package", "skipped", "suite", "root-unit", {}, before), pass]);
-  assert.equal(await f.approve(), 0);
-  assert.equal(read(f.record.releaseId, { env: f.env }).steps.at(-1)!.source.kind, "owner");
-});
-
-test("approve refuses when the newest proof of a suite is skipped, and names it", async t => {
-  const f = approvable(t, [...green, receipt("package", "pass", "suite", "verify-full", {}, "2026-12-07T00:00:00.000Z"),
-    receipt("package", "skipped", "suite", "verify-full", {}, "2026-12-07T02:00:00.000Z")]);
-  const beforeBytes = readFileSync(f.path, "utf8");
-  assert.equal(await f.approve(), 2);
-  assert.match(f.err.at(-1)!, /suite verify-full: skipped/);
-  assert.equal(readFileSync(f.path, "utf8"), beforeBytes);
+test("retired service actions and options cannot run or modify stored evidence", async t => {
+  const f = fixture(t), id = f.record.releaseId;
+  const path = write(f.record, { env: f.env });
+  const original = readFileSync(path, "utf8");
+  const cli = (...args: string[]) => run(args, f.env, { log: () => {}, error: () => {} }, f.runner);
+  for (const step of ["deploy", "probe"]) {
+    assert.throws(() => append(id, { at, steps: [receipt(step)] }, { env: f.env }), /historical/);
+    await assert.rejects(f.p(step), /Unknown proof step/);
+    assert.equal(await cli("prove", step, id), 2);
+  }
+  for (const flag of ["--unit", "--host", "--pinned", "--environment"]) {
+    assert.equal(await cli("record", "--tag", tag, "--version", version, flag, "example.net"), 2);
+    assert.equal(await cli("prove", "tag", id, flag, "example.net"), 2);
+  }
+  assert.equal(await cli("approve", id, "--environment", "local", "--note", "approved"), 2);
+  assert.deepEqual(f.calls, []);
+  assert.equal(readFileSync(path, "utf8"), original);
 });

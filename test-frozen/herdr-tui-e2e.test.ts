@@ -12,7 +12,7 @@ import { startCloud } from "../src/cloud/gateway.ts";
 import { State } from "../src/cloud/stores.ts";
 import { HerdGateAgent } from "../src/agent/index.ts";
 import { createSshBridge } from "../plugin/server/ssh.mjs";
-import { isolatedHerdrEnv, stopIsolatedHerdrServer } from "./herdr-isolated.helper.ts";
+import { isolatedHerdrEnv, stopIsolatedHerdrServer } from "../test/herdr-isolated.helper.ts";
 
 const run = promisify(execFile);
 const bin = process.env.TEST_HERDR_BIN;

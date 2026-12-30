@@ -37,6 +37,17 @@ async function until<T>(label: string, read: () => Promise<T> | T, ms = 12_000):
   throw new Error(`Timed out: ${label}`, { cause: error });
 }
 
+// Herdr can report interactive_ready before its Pi integration has supplied the
+// persisted session. Re-read the same named agent, never start another one.
+async function startParent(h: (...args: string[]) => Promise<{ stdout: string }>, name: string, pane: string) {
+  await h("agent", "start", name, "--kind", "pi", "--pane", pane, "--timeout", "30000");
+  return until("private Pi parent has a persisted conversation", async () => {
+    const agent = JSON.parse((await h("agent", "get", name)).stdout).result.agent;
+    const session = agent.agent_session;
+    return agent.pane_id === pane && session?.kind === "path" && session.value ? { path: session.value as string, seq: agent.state_change_seq as number } : null;
+  });
+}
+
 // Opt-in Linux TTY test. Real Herdr, real Pi CLI, fake offline model only;
 // Herdr's own detection (no lifecycle integration or Herdgate observer).
 test("Herdr routes results across Spaces, retires handled workers, and keeps progress when Pi dies", {
@@ -295,9 +306,7 @@ command = "dev.herdgate.agents.open"
     const cramped = await layoutOf(parentPane);
     assert.ok(rectFor(cramped, parentPane)!.width < 40, "caller is too narrow even for an Advisor split");
     const parentName = "fixture-return-parent";
-    const { agent: main } = JSON.parse((await h("agent", "start", parentName, "--kind", "pi", "--pane", parentPane, "--timeout", "30000")).stdout).result;
-    assert.equal(main.agent_session?.kind, "path", "the private Pi parent has a persisted conversation");
-    const parentSession: string = main.agent_session.value;
+    const { path: parentSession, seq: parentStart } = await startParent(h, parentName, parentPane);
     const parentAgent = async () => JSON.parse((await h("agent", "get", parentName)).stdout).result.agent;
     const callbacks = () => modelCalls().filter(row => row.event === "call" && row.newInput && row.text?.startsWith("[herdgate-agents-result]"));
     let parentCommands = 0;
@@ -333,7 +342,7 @@ command = "dev.herdgate.agents.open"
       const calls = modelCalls();
       const agent = await parentAgent();
       return overflow.every(w => calls.some(row => row.event === "call" && row.hold && row.pane === w.paneId))
-        && agent.completion_seq > main.state_change_seq && ["idle", "done"].includes(agent.agent_status);
+        && agent.completion_seq > parentStart && ["idle", "done"].includes(agent.agent_status);
     });
     assert.equal(callbacks().length, 0);
     const draft = "FIX_DRAFT_6d8c";
@@ -511,8 +520,7 @@ test("a worker that hit a provider error continues on the same Pi conversation w
     const create = JSON.parse((await h("workspace", "create", "--cwd", work, "--label", "resume-parent", "--focus")).stdout).result;
     const parentPane: string = create.root_pane.pane_id;
     const parentName = "fixture-resume-parent";
-    const { agent: main } = JSON.parse((await h("agent", "start", parentName, "--kind", "pi", "--pane", parentPane, "--timeout", "30000")).stdout).result;
-    assert.equal(main.agent_session?.kind, "path", "the parent Pi has a persisted conversation for results to return to");
+    await startParent(h, parentName, parentPane);
     const modelCalls = () => readFileSync(join(root, "events.jsonl"), "utf8").trim().split("\n").map(line => JSON.parse(line) as ModelEvent);
     const callbacks = () => modelCalls().filter(row => row.event === "call" && row.newInput && row.text?.startsWith("[herdgate-agents-result]"));
     let commands = 0;

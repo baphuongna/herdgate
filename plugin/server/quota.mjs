@@ -1,6 +1,6 @@
 /**
  * The provider quota behind each agent on this host — read once, by presence, and
- * never with a credential leaving the process.
+ * authenticated against the configured quota endpoints.
  *
  * What comes back is the host's `HostQuota` document (02-spec §2 of the usage-quota
  * spec): one account per credential found, each with its windows (5-hour, weekly,
@@ -12,7 +12,7 @@ import { existsSync, openSync, readSync, closeSync, readFileSync, statSync } fro
 import { decayRateLimit, rateLimitWait, recordRateLimit } from "./quota-backoff.mjs";
 import { join } from "node:path";
 import { hostname, homedir } from "node:os";
-import { resolveHerdr } from "./herdr-ssh.mjs";
+import { resolveHerdr } from "./local.mjs";
 import { execFile } from "node:child_process";
 
 const URLS = {
@@ -239,7 +239,7 @@ function lastProvider(path) {
  * Read the host's quota document.
  * @returns {Promise<HostQuota>} with a non-enumerable `secrets` list for the printer's redaction guard.
  */
-export async function readHostQuota({ home = homedir(), now = Date.now(), fetch: fetchImpl = globalThis.fetch, timeoutMs = 8000, env = process.env, herdgate = "", host = hostname(), snapshot } = {}) {
+export async function readHostQuota({ home = homedir(), now = Date.now(), fetch: fetchImpl = globalThis.fetch, timeoutMs = 8000, env = process.env, herdgate = "", host = hostname(), snapshot, onlySource } = {}) {
   const secrets = [];
   const backoff = { home, env };
   const found = discover(home, env, secrets, now);
@@ -255,6 +255,8 @@ export async function readHostQuota({ home = homedir(), now = Date.now(), fetch:
   found.sort(orderAccounts(live, serving));
   const accounts = [];
   for (const account of found) {
+    // Select before both the provider request and any changes to its backoff.
+    if (onlySource !== undefined && account.source !== onlySource) continue;
     const read = await readAccount(account, { now, env, fetchImpl, timeoutMs, backoff });
     accounts.push({ ...read, live: live.has(account.agent), serving: serving.has(account.source) });
   }

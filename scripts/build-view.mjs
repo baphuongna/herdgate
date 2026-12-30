@@ -1,3 +1,4 @@
+// FROZEN after 0.24.17: reference only, excluded from local releases. See docs/frozen/STATUS.md.
 // What `herdgate view` serves from an npm install (src/host/view.mjs): Herdview v2 as v1 was packaged — built here,
 // shipped by `files`, run by node with nothing but `ws`. Two outputs:
 //   herdview_v2/out-pkg/   the pages: a static build of the same sources (herdview_v2's build:package)

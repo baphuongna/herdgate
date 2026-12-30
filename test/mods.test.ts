@@ -5,7 +5,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import test, { type TestContext } from "node:test";
 import * as util from "node:util";
-import { applySession, cmpVersion, createSession, discover, layoutLabel, layoutMods, layoutNodes, mergeKeys, modReferences, pickerRows, press, renderSession, resolveNames, shipped, syncLayout } from "../bin/mods.mjs";
+import { applySession, cmpVersion, createSession, discover, layoutLabel, layoutMods, layoutNodes, mergeKeys, modReferences, pickerRows, press, renderSession, resolveNames, shipped, syncLayout } from "../src/mods/index.mjs";
 
 const run = util.promisify(launch);
 const BIN = new URL("../bin/herdgate.mjs", import.meta.url).pathname;
@@ -1165,6 +1165,9 @@ test("the live list shows the apply as progress, colours the row it is on and th
 
 test("the live list draws every package, the mods under the cursor, the notes and the keys", (t) => {
   const h = home(t);
+  const realPath = process.env.PATH;
+  process.env.PATH = h.env.PATH;
+  t.after(() => { process.env.PATH = realPath; });
   const ctx = discover();
   const s = createSession(ctx, h.dir, h.env);
   const text = renderSession(s, ctx, "0.18.0", { width: 130 });
@@ -1542,4 +1545,69 @@ test("the npm package ships the mods and the manifest", () => {
   assert.ok(files.includes("herdapp/packages/*/mods/**"));
   assert.ok(files.includes("herdapp/layouts/*.json"));
   assert.ok(files.includes("!herdapp/packages/*/mods/**/*.test.mjs"), "tests stay out of the tarball");
+});
+
+test("JSON install and update perform the same checks, with one parseable report even on failure", async (t) => {
+  const h = home(t);
+  const first = await cli(h, "install", "file-editor", "agent-usage", "--json");
+  assert.equal(first.code, 1);
+  assert.equal(first.err, "");
+  const report = json(first.out);
+  assert.equal(report.herdr, "0.1.16");
+  assert.deepEqual(report.check.map(({ id, result }: { id: string; result: string }) => [id, result]), [
+    ["agent-usage", "fail"], ["editor-links", "skip"], ["file-editor", "ok"],
+  ]);
+  assert.equal(report.check[0].herdr, "0.1.21");
+  assert.deepEqual(report.check[0].reasons, ["Could not find export 'layoutOptions' in module 'herdr'"]);
+  const dir = path.join(h.dir, "mods", "agent-usage");
+  assert.ok(existsSync(path.join(dir, "main.js")));
+  assert.ok(!existsSync(path.join(dir, "gpui-kit.d.ts")));
+  writeFileSync(path.join(dir, "main.js"), "// changed");
+  const up = await cli(h, "update", "--json");
+  assert.equal(up.code, 1);
+  assert.deepEqual(json(up.out).check, [report.check[0]]);
+  assert.deepEqual(json((await cli(h, "--json")).out), json((await cli(h, "list", "--json")).out));
+});
+
+test("dry run previews bindings; --no-check skips loading; --app-home reaches the checker", async (t) => {
+  const h = makeHome(t, `#!/bin/sh
+case "$1" in
+  --version) echo development; exit 0 ;;
+  check) echo "$HERDR_APP_HOME" >> "$HERDR_TEST_LOG"; exit 0 ;;
+  *) exit 2 ;;
+esac`);
+  const other = path.join(h.user, "another home");
+  const args = ["go-to", "--json", "--app-home", other];
+  const dry = json((await cli(h, "install", ...args, "--dry-run")).out);
+  assert.deepEqual(dry.check, []);
+  assert.ok(dry.keys.added > 0);
+  assert.ok(!existsSync(other));
+  const installed = json((await cli(h, "install", ...args, "--no-check")).out);
+  assert.deepEqual(installed.keys, dry.keys);
+  assert.deepEqual(installed.check, []);
+  assert.equal(logOf(h), "");
+  const checked = await cli(h, "update", ...args);
+  assert.equal(checked.code, 0);
+  assert.equal(json(checked.out).check[0].result, "ok");
+  assert.equal(logOf(h).trim(), other);
+});
+
+test("checker diagnostics preserve separate streams and explain silent failure or missing executable", async (t) => {
+  const h = makeHome(t, `#!/bin/sh
+case "$1" in
+  --version) echo 'herdr-app 0.1.21' >&2; exit 0 ;;
+  check) case "$2" in */go-to) printf 'one'; printf 'two' >&2 ;; esac; exit 7 ;;
+  *) exit 2 ;;
+esac`);
+  const r = await cli(h, "install", "go-to", "go-to-file", "--json");
+  assert.equal(r.code, 1);
+  const report = json(r.out);
+  assert.equal(report.herdr, "0.1.21");
+  assert.deepEqual(report.check[0].reasons, ["one", "two"]);
+  assert.deepEqual(report.check[1].reasons, ["herdr-app check exited with code 7"]);
+  h.env.PATH = h.user;
+  const missing = await cli(h, "update", "go-to", "--json");
+  assert.equal(missing.code, 1);
+  assert.equal(json(missing.out).check[0].missing, true);
+  assert.match((await cli(h, "update", "go-to")).out, /Files remain installed\. Add herdr-app to PATH/);
 });

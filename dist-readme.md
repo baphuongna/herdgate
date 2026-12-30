@@ -1,3 +1,5 @@
+> **FROZEN after 0.24.17.** Historical remote distribution only. See the root README for current packages.
+
 # herdgate host bundle — biến máy này thành một "máy trong đàn"
 
 Bộ này dùng cho máy đã cài **herdr** (app desktop hoặc TUI): cài mod + publisher,

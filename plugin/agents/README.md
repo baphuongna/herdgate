@@ -13,6 +13,31 @@ mở panel hay chọn pane hộ. Ba cách giao việc:
 Từ khi bật **Teams** (mục "Teams: Supervisor · Lead · Peer" ở dưới; tắt theo mặc định), một Lead sống lâu
 dựng được Peer, hỏi và báo trong lúc làm, nhận việc qua cổng kiểm do code chạy, dưới một Supervisor điều phối.
 
+## Chọn cách làm
+
+`herdgate agents` mở hướng dẫn ngắn, **không** mở worker. Xem theo nhu cầu:
+
+| Lệnh | Khi nào dùng |
+|---|---|
+| `herdgate agents help basic` | Giao một brief từ pane cha, theo dõi bằng `ls`, đọc `results` và `reply <id>`. |
+| `herdgate agents help advanced` | Cần checkout riêng (`handoff --worktree`), xem diff, chạy kiểm tra, ghi `verdict` và tiếp tục công việc. `results --verify` kiểm bằng chứng trả lời, không chạy test dự án. |
+| `herdgate agents help expert` | Nhiều nhiệm vụ phụ thuộc nhau: xem cách bật Teams, duyệt yêu cầu và chia việc cho Peer. `verdict` trong Teams có thể merge code. |
+| `herdgate agents help teams` hoặc `herdgate agents team --help` | Cú pháp CLI của Teams. `team` không có `--help` đọc bảng thật. |
+| `herdgate agents help all` | Toàn bộ tham chiếu lệnh Agents và Teams. |
+
+**Đang ở terminal nào?** Chạy `herdgate agents context` (hoặc thêm `--json`) tại chính nơi
+sẽ gọi lệnh. Chỉ kiểm biến môi trường, không kết nối Herdr hay đọc registry. `paneEnvironment: true`
+không chứng minh pane còn sống, plugin đã bật, Pi có inbox hay người gọi có quyền.
+
+- **Terminal của Herdr App hoặc shell thường** không tự trở thành pane Herdr TUI khi cài plugin.
+  Nếu có phiên Herdr cục bộ đang chạy và plugin đã bật, dùng `herdgate agents ls --owner` để
+  xem worker toàn máy. Chỉ `ls`, `status`, `results`, `report`, `trace` hỗ trợ kiểu đọc này.
+  Chủ dự án có kênh riêng cho `team`, `approvals`, `approve`, `reject`, `approver`; lệnh duyệt
+  có thể thực thi hành động đang chờ. `--owner` không cấp quyền hay mở worker.
+- **Muốn giao việc:** mở Herdr TUI trong repo, chạy `herdgate agents ls` từ pane cha để kiểm tra.
+  Nếu thiếu ngữ cảnh, mở lại pane thay vì tự gán ID hoặc socket. Với Pi cha, bật tích hợp Herdr Pi,
+  cài `herdgate agents install --with-pi` rồi `/reload` Pi. Chỉ chạy ví dụ giao việc khi muốn mở worker thật.
+
 Không cần Gate, plugin publisher, observer, MCP, marker hay agent tự gửi `SUMMARY`.
 Plugin không bổ sung quyền SSH/PWA. Khi điều khiển Herdr từ xa, cài plugin trên
 máy chạy **server Herdr**; dùng giao diện Herdr qua đường đã được cấp quyền điều khiển.
@@ -86,7 +111,7 @@ lỗi `--on-error` theo lớp (`rate_limit`, `usage_limit`, `context_overflow`, 
 
 ## Cài và mở
 
-Cần Herdr TUI ≥ 0.9.5, Node.js ≥ 22.13 và Pi có `--session-id` trên máy đích,
+Cần Herdr TUI ≥ 0.9.5, Node.js ≥ 22.20 cho CLI `herdgate agents` và Pi có `--session-id` trên máy đích,
 với model đã cấu hình. Luồng trả tự động cần **Pi 1.6.1**, Herdr Pi integration
 và extension inbox của Herdgate. Shell của pane Herdr mới phải chạy được `pi`.
 Bộ cài ghim đường dẫn Node đang chạy lệnh cài; cài lại plugin nếu đổi bản Node đó.

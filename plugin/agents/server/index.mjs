@@ -4,12 +4,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { client, context, herdrCli, ID, installedAgents, paths, plain } from "./herdr.mjs";
 import { controller, workflows } from "./control.mjs";
-
-const help = `Herdgate Agents — native Herdr TUI plugin
-  install [--disabled] [--with-pi]  Register the plugin; --with-pi also installs the result inbox
-  uninstall             Unregister it without deleting sessions
-The dev.herdgate.agents.open action is an optional dashboard for the human operator.
-From a parent agent inside Herdr (no popup or keybinding required):`;
+import { describeContext, guide, paneContext } from "./guide.mjs";
 
 const argv = process.argv.slice(2);
 const command = argv[0];
@@ -21,9 +16,19 @@ const agentCommands = new Set(["ls", "start", "advisor", "committee", "handoff",
   "supervisor", "team", "note", "lesson", "lessons", "contradicts", "search", "charter", "tasks", "integrate", "merge-main", "lead", "ask", "answer", "inform", "alert", "steer", "control", "decision", "resolve", "config", "approvals", "approve", "reject", "approver", "messages", "handoff-fill"]);
 
 async function main() {
-  if (!command || command === "--help" || command === "help") {
-    const { USAGE } = await import("./delegate.mjs");
-    console.log(`${help}\n${USAGE}`);
+  if (!command || ["help", "--help", "-h"].includes(command)) {
+    console.log(await guide(args.length > 1 ? null : args[0]));
+    return;
+  }
+  if (command === "context") {
+    if (args.length && (args.length !== 1 || args[0] !== "--json")) throw new Error("Use herdgate agents context [--json]");
+    const result = paneContext(env);
+    console.log(args.length ? JSON.stringify(result) : describeContext(result));
+    return;
+  }
+  if (args.length === 1 && args[0] === "--help" && agentCommands.has(command)) {
+    const { TEAM_COMMANDS } = await import("./team-cli.mjs");
+    console.log(await guide(TEAM_COMMANDS.has(command) ? "teams" : "all"));
     return;
   }
   if (command === "install" || command === "uninstall") {
@@ -35,7 +40,7 @@ async function main() {
   // Public agent commands dispatch to the enabled Herdr registration, not to
   // whichever copy of Herdgate happened to provide the command on PATH.
   // The owner's channel (herdgate-teams step 3): approvals, approve, reject, approver and the board, from outside
-  // any pane (herdview's server, or a plain shell where `herdr status --json` names the running server's socket).
+  // any pane (an App terminal or shell where `herdr status --json` names the running server's socket).
   // The identity is still the process ancestry: an agent's process is refused the decisions exactly as in its pane.
   if (["approvals", "approve", "reject", "approver", "team"].includes(command) && !plugin && !env.HERDR_PANE_ID) {
     let ownerEnv = env;
@@ -43,8 +48,9 @@ async function main() {
       try {
         const status = JSON.parse(await herdrCli(env).text(["status", "--json"]));
         if (status?.server?.running && typeof status.server.socket === "string") ownerEnv = { ...env, HERDR_SOCKET_PATH: status.server.socket };
-      } catch { /* client(ownerEnv) below says why */ }
+      } catch { /* No usable session discovered. */ }
     }
+    if (!ownerEnv.HERDR_SOCKET_PATH) throw new Error("No local Herdr socket found. Start Herdr TUI and check herdr status --json, then retry from your own shell.");
     const herdr = client(ownerEnv);
     const installed = await installedAgents(herdr);
     const { state } = await paths(herdr, ownerEnv);
@@ -66,9 +72,8 @@ async function main() {
       if (result?.ok === false || result?.online === false) process.exitCode = 1;
       return;
     }
-    if (env.HERDR_ENV !== "1" || !env.HERDR_PANE_ID || !env.HERDR_WORKSPACE_ID) {
-      throw new Error("Run this from inside the calling agent's Herdr pane");
-    }
+    const pane = paneContext(env);
+    if (!pane.paneEnvironment) throw new Error(describeContext(pane));
     const installed = await installedAgents(client(env));
     const { delegate } = await import(pathToFileURL(join(installed.plugin_root, "server", "delegate.mjs")));
     const result = await delegate(command, args, env);
@@ -92,7 +97,7 @@ async function main() {
   if ((prepare || scan) && (!plugin || env.HERDR_PLUGIN_ACTION_ID !== command || args.length)) throw nativeOnly();
   if (action && (!plugin || env.HERDR_PLUGIN_ACTION_ID !== command || args.length)) throw nativeOnly();
   if (command === "panel" && (!hostedPanel || !process.stdin.isTTY || !process.stdout.isTTY)) throw nativeOnly();
-  if (!action && !prepare && !scan && !hook && !["panel", "status", "read"].includes(command)) throw nativeOnly();
+  if (!action && !prepare && !scan && !hook && !["panel", "status", "read"].includes(command)) throw new Error("Unknown command. See herdgate agents --help");
   if (env.HERDR_ENV !== "1" || (!plugin && !env.HERDR_PANE_ID)) throw new Error("Run this from inside the intended Herdr session");
   const herdr = client(env);
   if (prepare) { await paths(herdr, env, { publish: true }); return; }
@@ -133,7 +138,7 @@ async function main() {
     }
     if (command === "status" && args.length < 2) console.log(JSON.stringify(await control.status(args[0])));
     else if (command === "read" && args.length === 1) console.log(JSON.stringify(await control.run(command, args[0])));
-    else throw new Error(help);
+    else throw new Error("See herdgate agents help all");
   } finally { store.close(); }
 }
 

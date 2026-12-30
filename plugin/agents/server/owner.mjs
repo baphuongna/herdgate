@@ -81,21 +81,19 @@ export async function ownerRead(command, argv, env = process.env) {
   const plan = read(command, values, target);
   const herdr = client(await session(env));
   const dirs = await paths(herdr, env);
-  const store = new Store(databasePath(dirs.state));
-  try {
-    // The controller the panes use, placed nowhere and scoped to nothing: `ownedBy` answers true
-    // for every record when there is no scope, which is exactly the machine-wide read.
-    const control = controller(herdr, store, dirs, {}, {});
-    const all = values.all === true || values.a === true;
-    let result = await control[plan.at](...plan.args);
-    if (plan.at === "status" && plan.args[0] === undefined && !all) {
-      // `ls` without `-a` is the open workers, whether it is printed or read as JSON: the same rule
-      // the text renderer uses (render.mjs), applied here so a reader gets what the command says it
-      // lists and not the whole 300-row history of the machine.
-      result = { ...result, workers: (result.workers ?? []).filter((w) => open(w)) };
-    }
-    if (values.json) return result;
-    const refused = result.ok === false || result.online === false;
-    return { ok: !refused, output: text(command, result, plan.render) };
-  } finally { store.close(); }
+  const store = Store.snapshot(databasePath(dirs.state));
+  // The controller the panes use, placed nowhere and scoped to nothing: `ownedBy` answers true
+  // for every record when there is no scope, which is exactly the machine-wide read.
+  const control = controller(herdr, store, dirs, {}, {});
+  const all = values.all === true || values.a === true;
+  let result = await control[plan.at](...plan.args);
+  if (plan.at === "status" && plan.args[0] === undefined && !all) {
+    // `ls` without `-a` is the open workers, whether it is printed or read as JSON: the same rule
+    // the text renderer uses (render.mjs), applied here so a reader gets what the command says it
+    // lists and not the whole 300-row history of the machine.
+    result = { ...result, workers: (result.workers ?? []).filter((w) => open(w)) };
+  }
+  if (values.json) return result;
+  const refused = result.ok === false || result.online === false;
+  return { ok: !refused, output: text(command, result, plan.render) };
 }

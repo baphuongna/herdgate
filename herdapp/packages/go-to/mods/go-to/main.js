@@ -2,7 +2,7 @@ import { View, div, svg, image } from "gpui-kit";
 import { Input, InputState, ScrollHandle, h_flex, v_flex } from "gpui-base";
 import { agents, checking, closeOverlay, hc, nextCommand, panes, props, run, shared, spaces, terminals, theme, window } from "herdr";
 import * as fieldKeys from "./fieldkeys.js";
-import { age, rows, selectedIndex } from "./rows.js";
+import { age, filterHint, rows, selectedIndex } from "./rows.js";
 import { Preview } from "./preview.js";
 
 const MOD = "go-to";
@@ -27,7 +27,7 @@ export default class GoTo extends View {
     this.preview = new Preview();
     this.scroll = ScrollHandle.new();
     this.handle = cx.focus_handle();
-    this.input = InputState.new({ placeholder: "Go to an agent, space, tab or terminal…" });
+    this.input = InputState.new({ placeholder: "Go to an agent, space, tab or terminal… Try is:waiting or is:pinned" });
     this.input.on("change", (_e, cx) => {
       this.selected = null;
       this.scroll.scroll_to_item(0);
@@ -100,9 +100,10 @@ export default class GoTo extends View {
   render(cx) {
     fieldKeys.watch(MOD, cx);
     const t = theme(), now = Date.now(), hidden = Boolean(shared("names.hidden"));
+    const query = this.input.value();
     const list = this.list = rows({
       spaces: spaces(), panes: panes(), agents: agents(), terminals: terminals(),
-      marks: shared("agents.unread"), hidden, query: this.input.value(), expanded: this.expanded,
+      marks: shared("agents.unread"), hidden, query, expanded: this.expanded,
     });
     const index = selectedIndex(list, this.selected);
     const current = this.current = list[index];
@@ -128,7 +129,9 @@ export default class GoTo extends View {
         .child(div().id("exit").cursor_pointer().text_color(t.muted).text_size(11)
           .hover(s => s.text_color(t.foreground)).on_click(() => closeOverlay(this.overlay)).child("Esc")))
       .when(!list.length, el => el.child(div().p(16).text_size(13).text_color(t.muted)
-        .child(this.input.value().trim() ? "No matches" : "No open tabs")))
+        .child(query.trim() ? "No matches" : "No open tabs")))
+      .when(/(?:^|\s)is:/i.test(query), el => el.child(div().flex_none().px(5).text_size(11).text_color(t.muted)
+        .child(filterHint)))
       .when(list.length > 0, el => el.child(v_flex().id("destinations").min_h(0).h(Math.min(total, 450))
         .overflow_y_scrollbar().track_scroll(this.scroll)
         .children(list.map((r, i) => this.row(t, r, i === index, now)))))

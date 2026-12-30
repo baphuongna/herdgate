@@ -2,7 +2,7 @@
 // paired, and the ways a command runs another file or an installed release. Every command module
 // exports `run(args, env, console, { version, entry, command })` and takes from this what it needs.
 import { existsSync, realpathSync } from "node:fs";
-import { spawn, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { join, dirname, basename } from "node:path";
 import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
@@ -33,24 +33,7 @@ export function runNode(file, args, env = process.env) {
 }
 
 
-/** A long-running node child that must die with this process. `runNode` blocks in spawnSync,
- *  which cannot forward a signal: a SIGTERM to `cloud serve` killed only this wrapper and left
- *  the gate running with no parent (found by test/npm-pack-boot.test.ts, 2026-11-25). */
-export async function runNodeAttached(file, args, env = process.env, nodeArgs = []) {
-  const child = spawn(process.execPath, [...nodeArgs, file, ...args], { env, stdio: "inherit", shell: false, windowsHide: true });
-  const forward = (signal) => () => {
-    if (child.exitCode === null && child.signalCode === null) child.kill(signal);
-  };
-  process.once("SIGINT", forward("SIGINT"));
-  process.once("SIGTERM", forward("SIGTERM"));
-  process.once("SIGHUP", forward("SIGHUP"));
-  await new Promise((resolve, reject) => {
-    child.once("error", reject);
-    child.once("exit", () => resolve());
-  });
-  process.exitCode = child.exitCode ?? 1;
-}
-
+export { runNodeAttached } from "../cli/process.mjs";
 
 export function runInstalledTui(args, useSavedProfile = false) {
   if (!process.env.LOCALAPPDATA) throw new Error("the TUI publisher CLI is for Windows (%LOCALAPPDATA% is unset)");

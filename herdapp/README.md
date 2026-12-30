@@ -12,12 +12,28 @@ From the herdgate CLI — three actions, `install`, `update` and `remove`:
 herdgate mods                     # live list: ↑ ↓ move, space marks install/update/remove, ↵ applies, q quits
 herdgate mods list                # status table: installed or not, new version, version of every mod (--json too)
 herdgate mods install git-panel   # that package only; every package and the herdgate-mods layout with no name
-herdgate mods update git-panel    # that package; every installed package behind the bundle with no name
+herdgate mods update --dry-run    # preview changed packages, bindings and layout without writing
+herdgate mods update git-panel    # refresh and recheck this package, even if already current
 herdgate mods remove git-panel    # that package, every other panel stays; every package and the layout with no name
 ```
 
 A named command touches that package and nothing else: one package can be installed on its own
 into a home that has none, and one can be removed while every other panel stays where it is.
+
+`install` and `update` replace the selected mod folders, including local edits. Back up edits
+first. A plain `update` only copies packages that need refreshing; name a package to retry a
+failed check. Use `--app-home <dir>` to choose a different Herdr App home.
+
+**Checking the result.** `--json` changes the output, not the checks. For example,
+`herdgate mods install file-editor --json` writes one report. Its `check` array lists each mod's
+`id`, `result` (`ok`, `fail`, or `skip` for helpers loaded by the layout) and `reasons`.
+`herdr` is the detected app version; each checked mod's `herdr` is its minimum version.
+`--dry-run` and `--no-check` leave `check` empty; only `--dry-run` avoids writing files.
+
+A failed load exits **1** and leaves the copied files installed. If `herdr-app` is missing,
+put it on `PATH`; if the mod needs a newer API, update Herdr App. Then run
+`herdgate mods update <package>` with the same home to check again. If Herdr rejects the
+layout, Herdgate restores its previous file and reports the error in `layout.rejected`.
 
 While an apply runs the live list shows its progress — a bar of the whole work, the step it is on
 and what is still to come — highlights the row being worked on in cyan, turns rows that finished

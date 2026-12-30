@@ -1,3 +1,4 @@
+// FROZEN after 0.24.17: reference only, excluded from local releases. See docs/frozen/STATUS.md.
 /**
  * The SSH leg: phones reach the host's herdr-core through herdgate.
  *

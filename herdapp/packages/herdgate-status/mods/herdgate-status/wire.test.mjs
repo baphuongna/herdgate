@@ -6,7 +6,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { read, explain, stay, isOpen, openOnly } from "./wire.js";
+import { read, explain, stay, isOpen, openOnly, scope } from "./wire.js";
 
 test("the JSON the CLI printed is the answer", () => {
   const r = read({ stdout: '{"online":true,"workers":[]}\n', stderr: "", code: 0 });
@@ -69,6 +69,15 @@ test("a `ls -a` answer narrowed to `ls` keeps the open workers by the CLI's own 
   // Anything that is not a `{ workers }` answer is handed back as it came.
   assert.deepEqual(openOnly({ online: false }), { online: false });
   assert.equal(openOnly(null), null);
+});
+
+test("a shared answer is narrowed for the status bar even when it came from a full read", () => {
+  const full = { ok: true, all: true, value: { online: true, workers: [{ id: "a", status: "working" }, { id: "b", status: "closed" }] } };
+  assert.deepEqual(scope(full, false).value.workers.map(w => w.id), ["a"]);
+  assert.deepEqual(scope(full, true).value.workers.map(w => w.id), ["a", "b"]);
+  assert.equal(scope(full, false).all, true, "the shared answer still says it carries every record");
+  const failed = { ok: false, why: "offline" };
+  assert.equal(scope(failed, false), failed);
 });
 
 test("a report runs through a shell that stays open until Enter", { skip: process.platform === "win32" }, () => {

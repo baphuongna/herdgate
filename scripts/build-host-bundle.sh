@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# FROZEN: do not create a partial publisher ZIP from the local-only plugin.
+echo "Host bundles were retired after 0.24.17. Use npm run build:release for the local package." >&2
+exit 1
 # The default still puts the bundle in the PWA's web root. For staging, pass a ZIP path.
 set -euo pipefail
 DIR=$(cd "$(dirname "$0")/.." && pwd)

@@ -21,6 +21,8 @@ export const UNAME = "uname -s";
 // Run with "full" as $1 (the collector's first read of a machine), it also prints what doesn't
 // change: the CPU's name and whether the disk is an SSD or an HDD (diskutil costs ~0.06 s of CPU).
 export const SH = String.raw`
+# Keep machine-readable numbers independent of the login locale (including LC_ALL).
+export LC_ALL=C
 export PATH="$PATH:/opt/homebrew/bin:/usr/local/bin:/usr/sbin:/sbin"
 full=$1
 disk() { df -kP "$1" 2>/dev/null | awk 'NR==2{gsub("%","",$5); if ($5 != "") print "disk="$5; printf "disk_total_kb=%.0f\ndisk_free_kb=%.0f\n", $2, $4}'; }
