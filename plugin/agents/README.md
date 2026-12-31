@@ -1378,13 +1378,16 @@ tin.
     nào chạy, Herdr không báo lỗi (trạng thái do screen detection), và hook Stop **không** ghi record cho
     lượt `/herd` (payload Stop có `lastUserInput`); record Stop mang hash prompt của lượt để outcome
     không nhầm record của một lượt gõ tay sau nó. Gõ `/compact` tay giữa hai lượt (agy, Codex) không làm
-    hỏng lượt kế (đã kiểm).
+    hỏng lượt kế (đã kiểm). Đã kiểm cả sau khi chủ bấm Cycle mode trong pane (thanh đáy không còn
+    `plan`): `/herd` vẫn hiện. Lưu ý agy tự gọi một model phụ (`gemini-3.1-flash-lite`) để đặt tên
+    hội thoại ở lượt đầu, kể cả khi lượt đó là `/herd` — một request nhỏ của agy, driver không can
+    thiệp được.
   - **Core lấy env từ server Core**: terminal Do herdgate mở nhận môi trường của `hc server start`. Với
     agy dùng API key, `GEMINI_API_KEY` phải có ở server đó; nếu chỉ có ở nơi sinh args thì agy từ chối
     khởi động với thông báo rõ (không âm thầm). Driver **không** cài hook Codex (chỉ đọc rollout), nên
     `trusted_hash` của Codex không liên quan.
   - **Chưa kiểm**: `call_mcp_tool` tới herdgate qua agy/Codex với **model thật** (đã kiểm với mock trả
-    `functionCall`); hiển thị `/herd` trong agy thật ở các mode khác `plan`.
+    `functionCall`).
   - Pane Codex/agy **không có inbox**: gọi `herdgate agents …` từ đó giống như từ shell thường —
     khởi chạy được, người xem kết quả; lệnh team (`/herd`, MCP) vẫn chạy qua Bus/registry.
   - **agy worker dùng tài khoản của chủ dự án** (như Codex dùng `CODEX_HOME` của chủ): mỗi worker
