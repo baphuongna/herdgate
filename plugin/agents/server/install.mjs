@@ -6,6 +6,7 @@ import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, normalize, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { herdrCli, ID } from "./herdr.mjs";
+import { corePaths } from "./core.mjs";
 
 const assets = [
   "README.md", "herdr-plugin.toml", "server/control.mjs", "server/herdr.mjs", "server/index.mjs", "server/guide.mjs",
@@ -17,6 +18,10 @@ const assets = [
   "server/claude-transcript.mjs", "server/claude-member.mjs", "server/claude-hook.mjs", "server/herd.mjs", "server/herdgate-mcp.mjs", "server/team-context.mjs",
   // herdgate-teams step 5: the Supervisor, token budgets and the watcher.
   "server/supervisor.mjs", "server/budget.mjs", "server/watcher.mjs",
+  // Codex and agy drivers, transcripts and agy hooks.
+  "server/member-files.mjs", "server/codex-member.mjs", "server/codex-transcript.mjs", "server/agy-member.mjs", "server/agy-transcript.mjs", "server/agy-hook.mjs",
+  // Herdr App / herdr-core (hc) backend.
+  "server/core.mjs", "server/core-scan.mjs",
 ];
 const bundle = fileURLToPath(new URL("../", import.meta.url));
 const releaseName = /^bundle-[0-9a-f]{32}$/;
@@ -86,9 +91,9 @@ async function registration(herdr) {
   return plugins.find(plugin => plugin.plugin_id === ID);
 }
 
-function piLoader(env) {
+export function piLoader(env = process.env) {
   const override = env.PI_CODING_AGENT_DIR;
-  const home = homedir();
+  const home = env.HOME || homedir();
   const dir = override ? resolve(override === "~" ? home : /^~[\\/]/.test(override) ? join(home, override.slice(2)) : override)
     : join(home, ".pi", "agent");
   return join(dir, "extensions", "herdgate-agents-inbox.js");
@@ -99,15 +104,35 @@ function loaderSource(bundlePath) {
   return `// Herdgate Agents managed Pi inbox v1\nexport { default } from ${specifier};\n`;
 }
 
-function ownedLoader(file, root) {
+/** The managed bundle a Pi loader points at, or null: only a stamped release bundle with an exact generated loader. */
+function loaderBundle(file) {
   if (!stat(file)?.isFile()) return null;
   const source = readFileSync(file, "utf8");
   try {
     const specifier = /^export \{ default \} from (".+");$/m.exec(source)?.[1];
     const target = fileURLToPath(JSON.parse(specifier));
     const path = dirname(dirname(target));
-    return pathKey(dirname(path)) === pathKey(root) && releaseName.test(basename(path)) && source === loaderSource(path) ? source : null;
+    if (!releaseName.test(basename(path)) || !stat(join(path, stamp))?.isFile() || source !== loaderSource(path)) return null;
+    return { source, bundle: path };
   } catch { return null; }
+}
+
+function ownedLoader(file, root) {
+  const info = loaderBundle(file);
+  return info && pathKey(dirname(info.bundle)) === pathKey(root) ? info.source : null;
+}
+
+/** Whether this environment's Pi installation has Herdgate's managed inbox (TUI or App). */
+export function hasManagedPiInbox(env = process.env) {
+  const info = loaderBundle(piLoader(env));
+  return Boolean(info && stat(join(info.bundle, "server", "pi-inbox.mjs"))?.isFile() && stat(join(info.bundle, "server", "core.mjs"))?.isFile());
+}
+
+/** Whether the Pi inbox this environment loads belongs to the managed Herdr App (Core) bundle. */
+export function appInboxInstalled(env = process.env) {
+  const info = loaderBundle(piLoader(env));
+  return Boolean(info && pathKey(dirname(info.bundle)) === pathKey(coreRoot(env))
+    && stat(join(info.bundle, "server", "core.mjs"))?.isFile());
 }
 
 function writeLoader(file, source) {
@@ -154,18 +179,78 @@ export function removeShim(dir = DEFAULT_SHIM_DIR) {
   return { file, removed: true };
 }
 
+function versionOf(bundlePath) {
+  try { return /^version\s*=\s*"([^"]+)"/m.exec(readFileSync(join(bundlePath, "herdr-plugin.toml"), "utf8"))?.[1] ?? null; }
+  catch { return null; }
+}
+
+function coreRoot(env) {
+  return join(corePaths(env).config, "herdgate-bundled");
+}
+
+async function coreInstall(args, env, shimDir) {
+  if (args.includes("--disabled")) throw new Error("--disabled is for the Herdr TUI plugin; agents install --app installs the Herdr App Pi inbox");
+  const [major, minor] = process.versions.node.split(".").map(Number);
+  if (major < 22 || (major === 22 && minor < 13)) throw new Error("Herdgate Agents requires Node.js 22.13 or newer");
+  const root = coreRoot(env);
+  try { mkdirSync(root, { recursive: true, mode: 0o700 }); }
+  catch (error) { if (error.code !== "EEXIST") throw error; }
+  if (!stat(root)?.isDirectory()) throw new Error(`Expected a real Agents bundle directory: ${root}`);
+  const lock = join(root, ".installing");
+  try { mkdirSync(lock, { mode: 0o700 }); }
+  catch (error) {
+    if (error.code !== "EEXIST") throw error;
+    throw new Error(`Another Agents install/uninstall is running, or left a stale lock: ${lock}`);
+  }
+  try {
+    const path = stage(root);
+    const loader = piLoader(env);
+    const previous = loaderBundle(loader);
+    if (stat(loader) && !previous) throw new Error(`Pi inbox extension was installed separately or changed; left untouched: ${loader}`);
+    const source = loaderSource(path);
+    const changedPi = source !== previous?.source;
+    if (changedPi) writeLoader(loader, source);
+    const shim = args.includes("--shim") ? writeShim(shimDir, env.HERDGATE_ENTRY ?? resolve(process.argv[1] ?? "")) : null;
+    const pruned = pruneBundles(root, [path, previous?.bundle]);
+    return {
+      environment: "core", pluginId: ID, installed: true, enabled: true, version: versionOf(path), path,
+      changed: changedPi || Boolean(shim?.changed),
+      ...(shim ? { shim: shim.file, shimChanged: shim.changed } : {}),
+      piInbox: loader, ...(changedPi ? { piReloadRequired: true } : {}),
+      ...(pruned?.length ? { pruned } : {}),
+    };
+  } finally { rmSync(lock, { recursive: true, force: true }); }
+}
+
+function coreUninstall(args, env, shimDir) {
+  const root = coreRoot(env);
+  const loader = piLoader(env);
+  const previous = loaderBundle(loader);
+  const owned = Boolean(previous && pathKey(dirname(previous.bundle)) === pathKey(root));
+  if (owned) rmSync(loader);
+  const shim = args.includes("--shim") ? removeShim(shimDir) : null;
+  return {
+    environment: "core", pluginId: ID, installed: false,
+    changed: Boolean(owned || shim?.removed),
+    ...(shim ? { shim: shim.file, shimRemoved: shim.removed } : {}),
+  };
+}
+
 export async function installCommand(command, args, env) {
-  const flags = ["--disabled", "--with-pi", "--shim", "--shim-dir"];
+  const flags = ["--disabled", "--with-pi", "--shim", "--shim-dir", "--app"];
   const shimAt = args.indexOf("--shim-dir");
   const shimValue = shimAt === -1 ? null : args[shimAt + 1];
   const rest = shimAt === -1 ? args : args.filter((_, index) => index !== shimAt + 1);
-  if (rest.length && (command === "uninstall" ? rest.some(arg => !["--shim", "--shim-dir"].includes(arg)) : command !== "install" || new Set(rest).size !== rest.length || rest.some(arg => !flags.includes(arg)))) {
-    throw new Error(command === "uninstall" ? "Use agents uninstall [--shim [--shim-dir <dir>]]" : "Use agents install [--disabled] [--with-pi] [--shim [--shim-dir <dir>]] or agents uninstall [--shim [--shim-dir <dir>]]");
+  const allowedUninstall = ["--shim", "--shim-dir", "--app"];
+  if (rest.length && (command === "uninstall" ? rest.some(arg => !allowedUninstall.includes(arg)) || new Set(rest).size !== rest.length : command !== "install" || new Set(rest).size !== rest.length || rest.some(arg => !flags.includes(arg)))) {
+    throw new Error(command === "uninstall" ? "Use agents uninstall [--shim [--shim-dir <dir>]] [--app]" : "Use agents install [--disabled] [--with-pi] [--shim [--shim-dir <dir>]] [--app] or agents uninstall [--shim [--shim-dir <dir>]] [--app]");
   }
   if (shimAt !== -1 && (shimValue === undefined || shimValue.startsWith("--") || !args.includes("--shim") || !isAbsolute(shimValue))) {
     throw new Error("Give --shim-dir as an absolute directory, together with --shim");
   }
+  if (args.includes("--app") && args.includes("--disabled")) throw new Error("--disabled is for the Herdr TUI plugin; agents install --app installs the Herdr App Pi inbox");
   const shimDir = shimAt === -1 ? DEFAULT_SHIM_DIR : shimValue;
+  if (args.includes("--app")) return command === "install" ? coreInstall(args, env, shimDir) : coreUninstall(args, env, shimDir);
   if (command === "install") {
     const [major, minor] = process.versions.node.split(".").map(Number);
     if (major < 22 || (major === 22 && minor < 13)) throw new Error("Herdgate Agents requires Node.js 22.13 or newer");
@@ -187,9 +272,11 @@ export async function installCommand(command, args, env) {
     const current = await registration(herdr);
     protect(root, current);
     const loader = piLoader(env);
-    const previousLoader = ownedLoader(loader, root);
+    const previousOwned = ownedLoader(loader, root);
+    const previousManaged = loaderBundle(loader);
+    const previousLoader = previousManaged?.source ?? null;
     const withPi = args.includes("--with-pi");
-    if (withPi && stat(loader) && !previousLoader) throw new Error(`Pi inbox extension was installed separately or changed; left untouched: ${loader}`);
+    if (withPi && stat(loader) && !previousManaged) throw new Error(`Pi inbox extension was installed separately or changed; left untouched: ${loader}`);
     if (command === "uninstall") {
       if (current) {
         // `plugin uninstall` can also unregister a local plugin with no
@@ -197,9 +284,9 @@ export async function installCommand(command, args, env) {
         await herdr.text(["plugin", "uninstall", ID]);
         if (await registration(herdr)) throw new Error("Herdgate Agents is still registered in Herdr");
       }
-      if (previousLoader) rmSync(loader);
+      if (previousOwned) rmSync(loader);
       const shim = args.includes("--shim") ? removeShim(shimDir) : null;
-      return { pluginId: ID, installed: false, changed: Boolean(current || previousLoader || shim?.removed), ...(shim ? { shim: shim.file, shimRemoved: shim.removed } : {}) };
+      return { pluginId: ID, installed: false, changed: Boolean(current || previousOwned || shim?.removed), ...(shim ? { shim: shim.file, shimRemoved: shim.removed } : {}) };
     }
     const path = stage(root);
     const enabled = !args.includes("--disabled");

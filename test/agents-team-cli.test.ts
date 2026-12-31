@@ -120,11 +120,14 @@ function fakeHerdr(cwd: string) {
       }
       if (group === "agent" && op === "start") {
         const pane = s.panes.find((p: Json) => p.pane_id === option("--pane"));
-        // A Claude member has no --session-dir; Herdr's session report for it is not known yet ([CHƯA KIỂM], 05 §5 S1).
-        const claude = option("--kind") === "claude";
-        const session = claude ? null : join(option("--session-dir"), `fixture_${option("--session-id")}.jsonl`);
-        const agent = { ...pane, name: target, agent: claude ? "claude" : "pi", agent_status: "idle", interactive_ready: true, state_change_seq: 1,
-          ...(claude ? {} : { agent_session: { source: "herdr:pi", agent: "pi", kind: "path", value: session } }) };
+        // As Herdr 0.9.5 reports them: a Pi member has --session-dir/--session-id and a session report; Claude
+        // ([CHƯA KIỂM], 05 §5 S1) and Codex (observed) have none; agy's SessionStart hook reports its conversation.
+        const kind = option("--kind");
+        const pi = !kind || kind === "pi";
+        const session = pi ? join(option("--session-dir"), `fixture_${option("--session-id")}.jsonl`) : null;
+        const agent = { ...pane, name: target, agent: kind ?? "pi", agent_status: "idle", interactive_ready: true, state_change_seq: 1,
+          ...(pi ? { agent_session: { source: "herdr:pi", agent: "pi", kind: "path", value: session } } : {}),
+          ...(kind === "agy" ? { agent_session: { source: "herdr:antigravity_cli", agent: "agy", kind: "id", value: `conv-${target}` } } : {}) };
         s.agents.push(agent);
         return { agent };
       }
@@ -278,6 +281,10 @@ test("a start whose --model or --thinking is malformed is refused before the own
   const boss = await w.run(unknown, "supervisor", ["keep the leads honest"], { name: "s", model: "haiku" });
   assert.equal(boss.ok, false);
   assert.match(boss.output, /provider\/model-id/);
+  // Codex and agy take a bare name, or their own provider's prefix; never another provider's.
+  const foreign = await w.run(unknown, "lead", ["do the thing"], { name: "t", kind: "codex", model: "anthropic/haiku" });
+  assert.equal(foreign.ok, false);
+  assert.match(foreign.output, /provider\/model-id/);
   assert.equal(w.db.prepare(queued).get()!.n, 0, "the owner was asked about none of them");
   // A well-formed start still waits for the owner.
   const fine = await w.run(unknown, "lead", ["do the thing"], { name: "t", kind: "claude", model: "anthropic/haiku", thinking: "low" });
@@ -1109,8 +1116,39 @@ test("a Claude Lead and its Claude Peer launch with their own settings, MCP conf
   const typed = await w.controlIn(leadId).start("handoff", "typed part", { kind: "claude", model: "anthropic/claude-sonnet-5-5", team: teamStart(w.actor(leadId), config, { scope: ["src/r/**"] }) });
   const typedStart = w.herdr.calls.find(c => c[0] === "agent" && c[1] === "start" && c[2] === w.store.get(typed.workers[0].id).worker.name)!;
   assert.equal(typedStart[typedStart.indexOf("--model") + 1], "claude-sonnet-5-5", "a typed --model still reaches Claude");
-  await assert.rejects(() => w.ownerControl.start("advisor", "x", { kind: "claude" }), /other workers run Pi/);
+  // A Codex Peer and an agy Peer launch on their own drivers: pre-trusted checkout / private gemini dir, their typed model.
+  const codex = await w.controlIn(leadId).start("handoff", "codex part", { kind: "codex", model: "openai/gpt-5.1-codex", thinking: "high", team: teamStart(w.actor(leadId), config, { scope: ["src/c/**"] }) });
+  const codexWorker = w.store.get(codex.workers[0].id).worker;
+  assert.equal(codexWorker.kind, "codex");
+  const codexStart = w.herdr.calls.find(c => c[0] === "agent" && c[1] === "start" && c[2] === codexWorker.name)!;
+  assert.equal(codexStart[codexStart.indexOf("--kind") + 1], "codex", "Herdr starts it as a codex agent");
+  const codexArgs = codexStart.slice(codexStart.indexOf("--") + 1);
+  assert.equal(codexArgs[codexArgs.indexOf("-m") + 1], "gpt-5.1-codex", "the openai/ prefix is stripped for Codex");
+  assert.equal(codexArgs[codexArgs.indexOf("-s") + 1], "workspace-write", "a handoff is writable");
+  assert.ok(codexArgs.some(a => a.startsWith("mcp_servers.herdgate.args=")), "a team member gets herdgate's MCP server");
+  assert.equal(existsSync(join(state0(w), "codex", codexWorker.id, "launch.json")), true, "the launch is stamped for rollout discovery");
+  const agy = await w.controlIn(leadId).start("handoff", "agy part", { kind: "agy", model: "google/gemini-4-carbon-medium", team: teamStart(w.actor(leadId), config, { scope: ["src/g/**"] }) });
+  const agyWorker = w.store.get(agy.workers[0].id).worker;
+  assert.equal(agyWorker.kind, "agy");
+  const agyStart = w.herdr.calls.find(c => c[0] === "agent" && c[1] === "start" && c[2] === agyWorker.name)!;
+  assert.equal(agyStart[agyStart.indexOf("--kind") + 1], "agy");
+  const agyArgs = agyStart.slice(agyStart.indexOf("--") + 1);
+  assert.equal(agyArgs[agyArgs.indexOf("--mode") + 1], "accept-edits");
+  assert.equal(agyArgs[agyArgs.indexOf("--model") + 1], "gemini-4-carbon-medium");
+  const gemini = agyArgs[agyArgs.indexOf("--gemini_dir") + 1];
+  assert.equal(existsSync(join(gemini, "config", "hooks.json")), true, "the private gemini dir carries herdgate's hooks");
+  assert.equal(existsSync(join(gemini, "config", "AGENTS.md")), true, "and the memory pack");
+  assert.equal(agyWorker.profile.model, "google/gemini-4-carbon-medium", "the record keeps the owner's namespaced model");
+  // The invariant every kind shares (control.mjs validModelFor): always provider/model-id, and the provider must run on the kind.
+  await assert.rejects(() => w.controlIn(leadId).start("handoff", "bare", { kind: "codex", model: "gpt-5.1-codex", team: teamStart(w.actor(leadId), config, { scope: ["src/b/**"] }) }), /provider\/model-id/);
+  await assert.rejects(() => w.controlIn(leadId).start("handoff", "foreign", { kind: "agy", model: "openai/gpt-5.1-codex", team: teamStart(w.actor(leadId), config, { scope: ["src/f/**"] }) }), /provider\/model-id/);
+  // The read-only advisor is not a team role: a non-Pi kind is still refused there as before.
+  await assert.rejects(() => w.ownerControl.start("advisor", "x", { kind: "gemini" }), /--kind gemini: choose pi, claude, codex, agy/);
 });
+/** The registry's state directory of a `world` (its owner control's dirs). */
+function state0(w: ReturnType<typeof world>): string {
+  return join(w.herdr.s.worktrees as string, "state");
+}
 
 // ---------------- step 4: session handoff (04 §5) through the controller and the fake Herdr ----------------
 
@@ -1379,13 +1417,25 @@ test("Herdr's stopped signal for Claude: its pane empty (the agent left Herdr's 
   assert.equal(getMember(w.db, leadId)!.state, "active");
 });
 
-test("lead --kind: pi by default, claude on request, anything else refused before a pane opens", async t => {
+test("lead --kind: pi by default, claude, codex and agy on request, anything else refused before a pane opens", async t => {
   const w = world(t);
-  await assert.rejects(() => w.run(w.owner, "lead", [], { name: "auth", kind: "codex" }), /A Lead runs pi or claude/);
+  await assert.rejects(() => w.run(w.owner, "lead", [], { name: "auth", kind: "gemini" }), /A Lead runs pi or claude or codex or agy/);
   assert.equal(w.herdr.calls.filter(c => c[0] === "agent" && c[1] === "start").length, 0);
   const pi = await w.run(w.owner, "lead", [], { name: "auth" });
   assert.equal(pi.ok, true, pi.output);
   assert.equal(w.store.get(pi.workers[0].id).worker.kind, undefined, "a Pi Lead");
+  // A Codex Lead launches on its own driver, read-write on its work branch, with herdgate's tools.
+  const cx = await w.run(w.owner, "lead", ["do the thing"], { name: "a", kind: "codex", model: "openai-codex/gpt-5.1-codex", thinking: "medium" });
+  assert.equal(cx.ok, true, cx.output);
+  const lead = w.store.get(cx.workers[0].id).worker;
+  assert.equal(lead.kind, "codex");
+  const start = w.herdr.calls.find(c => c[0] === "agent" && c[1] === "start" && c[2] === lead.name)!;
+  const args = start.slice(start.indexOf("--") + 1);
+  assert.equal(start[start.indexOf("--kind") + 1], "codex");
+  assert.equal(args[args.indexOf("-s") + 1], "workspace-write", "a Lead works in its checkout");
+  assert.ok(args.some(a => a === 'model_reasoning_effort="medium"'));
+  assert.equal(args[args.indexOf("-m") + 1], "gpt-5.1-codex", "the driver cuts the openai-codex/ prefix");
+  assert.ok(args.some(a => a.startsWith("developer_instructions=") && a.includes("herdgate memory pack")), "a Lead carries its pack");
 });
 
 test("a Lead re-picks a stopped Peer's model within the owner's models rules; an open Peer is never changed behind its composer", async t => {

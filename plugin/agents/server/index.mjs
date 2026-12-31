@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { client, context, herdrCli, ID, installedAgents, paths, plain } from "./herdr.mjs";
+import { coreHerdr, corePaths, isCoreEnv } from "./core.mjs";
 import { controller, workflows } from "./control.mjs";
 import { describeContext, guide, paneContext } from "./guide.mjs";
 
@@ -42,6 +43,14 @@ async function main() {
   // The owner's channel (herdgate-teams step 3): approvals, approve, reject, approver and the board, from outside
   // any pane (an App terminal or shell where `herdr status --json` names the running server's socket).
   // The identity is still the process ancestry: an agent's process is refused the decisions exactly as in its pane.
+  if (["approvals", "approve", "reject", "approver", "team"].includes(command) && !plugin && !env.HERDR_PANE_ID && isCoreEnv(env) && !(env.HERDR_ENV === "1" && env.HERDR_SOCKET_PATH)) {
+    const { ownerCommand } = await import("./team-context.mjs");
+    const { state } = corePaths(env);
+    const result = await ownerCommand(command, args, { state, env, via: "cli" });
+    console.log(typeof result?.output === "string" && !args.includes("--json") ? result.output : JSON.stringify(result));
+    if (result?.ok === false) process.exitCode = 1;
+    return;
+  }
   if (["approvals", "approve", "reject", "approver", "team"].includes(command) && !plugin && !env.HERDR_PANE_ID) {
     let ownerEnv = env;
     if (!ownerEnv.HERDR_SOCKET_PATH) {
@@ -73,9 +82,16 @@ async function main() {
       return;
     }
     const pane = paneContext(env);
-    if (!pane.paneEnvironment) throw new Error(describeContext(pane));
-    const installed = await installedAgents(client(env));
-    const { delegate } = await import(pathToFileURL(join(installed.plugin_root, "server", "delegate.mjs")));
+    let delegate;
+    if (pane.environment === "core-terminal" && env.HERDR_ENV !== "1" && !env.HERDR_PANE_ID) {
+      // Herdr App has no plugin registry to dispatch to: this CLI's own
+      // bundle talks to herdr-core with the App terminal environment.
+      ({ delegate } = await import("./delegate.mjs"));
+    } else {
+      if (!pane.paneEnvironment) throw new Error(describeContext(pane));
+      const installed = await installedAgents(client(env));
+      ({ delegate } = await import(pathToFileURL(join(installed.plugin_root, "server", "delegate.mjs"))));
+    }
     const result = await delegate(command, args, env);
     // One line per worker by default; --json keeps the full record; --jq prints the one field it picked. A team
     // command's record carries its own text as `output` (before, that text was printed for `--json` too: a

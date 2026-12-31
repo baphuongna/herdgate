@@ -18,7 +18,7 @@ import { sealStore } from "./memory.mjs";
 import { fillNextSteps } from "./session-handoff.mjs";
 import { workstreamGate } from "./team-flow.mjs";
 import { branchesOf, commitOf } from "./team-git.mjs";
-import { getKey, loadTeams, OWNER, saveTeams, setKey, THINKING } from "./teams-config.mjs";
+import { getKey, loadTeams, modelFitsKind, OWNER, saveTeams, setKey, THINKING } from "./teams-config.mjs";
 import { MODEL } from "./config.mjs";
 import { approvalsDecided, criticalText, digest as supervisorDigest, leadGate, ledger as supervisorLedger, mergeLessons, reportLead } from "./supervisor.mjs";
 
@@ -30,7 +30,7 @@ const MSG_ID = /^[0-9a-f]{12}$/;
 
 export const TEAM_USAGE = `Teams (herdgate-teams; off unless teams.json enabled is true):
   charter --name <team> <text | @file | ->   Store a workstream's charter (owner only): frontmatter goal, scope, out_of_scope, done_when, test [, shared, after, critical, budget, base]
-  lead --name <n> [--charter <id>] [--kind pi|claude] [brief | @file | -]   Start the team's Lead from its charter (owner only): a long-lived agent on team/<n>/work; without a brief it opens and waits for its first prompt
+  lead --name <n> [--charter <id>] [--kind pi|claude|codex|agy] [brief | @file | -]   Start the team's Lead from its charter (owner only): a long-lived agent on team/<n>/work; without a brief it opens and waits for its first prompt
   handoff --task <t> --scope <glob> [--contracts <path>] [--inputs <path>] [--after <t>] [--test <name>] "<brief>"   (a Lead) a Peer's task, its branch from team/<lead>/int; --inputs: files on int its Peer reads first
   verdict <member> accept|reject [--reason "<why>"] [--override "<why>"]   (its owner) accept merges a Peer's task into int and retires it; a Lead's runs the workstream gate
   tasks [<lead>] [--usage]            A Lead's tasks: state, branch, gate; --usage adds each task's inputs and its Peer's turns and tokens (the owner's measurement)
@@ -55,7 +55,7 @@ export const TEAM_USAGE = `Teams (herdgate-teams; off unless teams.json enabled 
   contradicts <lesson> --evidence <file:line|commit>   The repository disagrees with a lesson (3 a day): it is demoted
   search <words>                      Decisions, lessons, notes and messages you may read
   handoff-fill "<next steps>"         (a member being handed off to a new session) the one field you write: what your next session does first, at most 600 characters
-  supervisor --name <n> [--kind pi|claude] [--quota N] ["<goal>" | @file]   (owner only, approved first) a read-only Supervisor above the Leads it creates
+  supervisor --name <n> [--kind pi|claude|codex|agy] [--quota N] ["<goal>" | @file]   (owner only, approved first) a read-only Supervisor above the Leads it creates
   supervisor ledger|digest [<name>]   The Supervisor's S ledger (itself, or the owner), or the owner's digest made from it
   lessons merge [<keep> <drop> …]     (the Supervisor, or the owner) merge proposed lessons into one; without ids, drop exact duplicates`;
 
@@ -161,7 +161,12 @@ const TAKES_MODEL = new Set(["lead", "supervisor"]);
 function beforePend(sub, positionals, options, config) {
   if (sub === "config_set") validateSet(config, positionals);
   if (TAKES_MODEL.has(sub)) {
-    if (options.model !== undefined && (typeof options.model !== "string" || !MODEL.test(options.model))) throw new Error("Specify a model as provider/model-id");
+    if (options.model !== undefined) {
+      const kind = options.kind ?? "pi";
+      // Always provider/model-id, and for a non-Pi kind a provider that kind runs (the same rule as control.mjs validModelFor).
+      const ok = typeof options.model === "string" && options.model.length <= 200 && !/\s/.test(options.model) && MODEL.test(options.model) && (kind === "pi" || modelFitsKind(options.model, kind));
+      if (!ok) throw new Error("Specify a model as provider/model-id");
+    }
     if (options.thinking !== undefined && !THINKING.includes(options.thinking)) throw new Error("Specify a thinking level: off, minimal, low, medium, high, xhigh or max");
   }
 }

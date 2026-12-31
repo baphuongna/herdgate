@@ -6,6 +6,7 @@
 // Nothing here opens a worker, sends it anything or changes its record: OWNER_READS is the whole
 // set of commands that arrive here, and `delegate.mjs` keeps the rest, which need a pane.
 import { client, herdrCli, paths } from "./herdr.mjs";
+import { coreHerdr, corePaths, coreStateExists, isCoreEnv } from "./core.mjs";
 import { controller } from "./control.mjs";
 import { Store, databasePath } from "./state.mjs";
 import { text } from "./render.mjs";
@@ -79,21 +80,93 @@ export async function ownerRead(command, argv, env = process.env) {
     throw new Error(`Too many arguments for ${command}; see \`herdgate agents --help\``);
   }
   const plan = read(command, values, target);
+  const sources = await ownerSources(env);
+  const all = values.all === true || values.a === true;
+  const result = await readSources(command, plan, target, values, sources);
+  const shaped = plan.at === "status" && plan.args[0] === undefined && !all
+    ? { ...result, workers: (result.workers ?? []).filter((w) => open(w)) }
+    : result;
+  if (values.json) return shaped;
+  const refused = shaped.ok === false || shaped.online === false;
+  return { ok: !refused, output: text(command, shaped, plan.render) };
+}
+
+// A TUI session (socket + plugin registration, as before) and a Herdr Core
+// session (its state under XDG and its local hc terminals) can both exist on
+// one machine. The owner's read merges whichever are reachable; an App-only
+// machine works with Core alone, and a TUI-only machine keeps its old answer.
+async function tuiSource(env) {
   const herdr = client(await session(env));
   const dirs = await paths(herdr, env);
   const store = Store.snapshot(databasePath(dirs.state));
-  // The controller the panes use, placed nowhere and scoped to nothing: `ownedBy` answers true
-  // for every record when there is no scope, which is exactly the machine-wide read.
-  const control = controller(herdr, store, dirs, {}, {});
-  const all = values.all === true || values.a === true;
-  let result = await control[plan.at](...plan.args);
-  if (plan.at === "status" && plan.args[0] === undefined && !all) {
-    // `ls` without `-a` is the open workers, whether it is printed or read as JSON: the same rule
-    // the text renderer uses (render.mjs), applied here so a reader gets what the command says it
-    // lists and not the whole 300-row history of the machine.
-    result = { ...result, workers: (result.workers ?? []).filter((w) => open(w)) };
+  return { kind: "tui", herdr, dirs, dirsState: dirs.state, store, control: controller(herdr, store, dirs, {}, {}) };
+}
+
+function coreSource(env) {
+  const dirs = corePaths(env);
+  const herdr = coreHerdr(env, { dirs });
+  const store = Store.snapshot(databasePath(dirs.state));
+  return { kind: "core", herdr, dirs, dirsState: dirs.state, store, control: controller(herdr, store, dirs, {}, {}) };
+}
+
+function coreCandidate(env) {
+  // The App Mod may not live inside a terminal, but it carries HERDR_APP_HOME;
+  // a terminal carries HC_TERMINAL_ID; and the registry itself is plain state.
+  return coreStateExists(env) || isCoreEnv(env) || Boolean(env.HERDR_APP_HOME) || env.HERDGATE_AGENTS_CORE === "1";
+}
+
+async function ownerSources(env) {
+  const out = [];
+  let tuiError = null;
+  try { out.push(await tuiSource(env)); } catch (error) { tuiError = error; }
+  if (coreCandidate(env)) {
+    try { out.push(coreSource(env)); } catch { /* no readable Core state; TUI may still answer */ }
   }
-  if (values.json) return result;
-  const refused = result.ok === false || result.online === false;
-  return { ok: !refused, output: text(command, result, plan.render) };
+  if (!out.length) throw tuiError ?? new Error("No Herdr session is running on this machine; start Herdr or Herdr App and read again");
+  return out;
+}
+
+const hasWorker = (source, ref) => {
+  if (typeof ref !== "string" || !/^[0-9a-f]{4}[0-9a-f-]{0,32}$/.test(ref)) return false;
+  try { return source.store.rows().some(({ id }) => id.startsWith(ref)); } catch { return false; }
+};
+
+const combineStatus = list => {
+  const online = list.filter(r => r.online !== false);
+  if (!online.length) return list[0];
+  return { ...online[0], online: true, workers: online.flatMap(r => r.workers ?? []) };
+};
+
+const combineResults = list => {
+  const online = list.filter(r => r.online !== false);
+  if (!online.length) return list[0];
+  const workers = online.flatMap(r => r.workers ?? []);
+  return { ...online[0], online: true, waiting: workers.length, workers,
+    ...(list.some(r => r.match === false) ? { match: false } : {}) };
+};
+
+async function readSources(command, plan, target, values, sources) {
+  // A worker ID belongs to exactly one registry (TUI or Core). For a targeted read, pick the source
+  // that has that row before asking; for the fleet, ask every source and combine the online ones.
+  const refs = [target, plan.at === "results" ? values.worker : undefined].filter(Boolean);
+  const targeted = refs.length > 0;
+  const chosen = targeted
+    ? (sources.find(s => refs.some(ref => hasWorker(s, ref))) ?? null)
+    : null;
+  const pick = chosen ? [chosen] : (targeted ? [sources.find(s => s.kind === "tui") ?? sources[0]] : sources);
+  const results = [];
+  for (const source of pick) {
+    try {
+      // A fleet read on an offline source is not an error to throw; keep its {online:false} answer
+      // so the combined read can still use another online source or explain why none answered.
+      results.push(await source.control[plan.at](...plan.args));
+    } catch (error) {
+      if (pick.length === 1) throw error;
+      results.push({ online: false, workers: [], reason: "source_failed", errorDetail: String(error?.message ?? error).slice(0, 200) });
+    }
+  }
+  if (plan.at === "status") return combineStatus(results);
+  if (plan.at === "results") return combineResults(results);
+  // report and trace address one worker/request: the first answer is the one.
+  return results[0];
 }

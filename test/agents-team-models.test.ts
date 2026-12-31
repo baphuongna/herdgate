@@ -58,11 +58,13 @@ test("memberProfile: a team member's profile comes from pickModel; a Claude memb
 });
 
 test("kinds: the owner's switch is checked by code before any pane; a kind without a driver cannot be switched on", () => {
-  assert.deepEqual(validate({}).kinds, ["pi", "claude"]);
+  assert.deepEqual(validate({}).kinds, ["pi", "claude", "codex", "agy"]);
   const piOnly = validate({ enabled: true, kinds: ["pi"] });
   assert.throws(() => memberProfile({}, { lead: { id: "l" }, config: piOnly }, { kind: "claude" }), /switched claude off.*no pane was opened/);
+  assert.throws(() => memberProfile({}, { lead: { id: "l" }, config: piOnly }, { kind: "agy" }), /switched agy off.*no pane was opened/);
   assert.doesNotThrow(() => memberProfile({}, { lead: { id: "l" }, config: piOnly }, {}));
-  assert.throws(() => validate({ kinds: ["pi", "agy"] }), /agy has no herdgate driver yet/);
+  assert.deepEqual(validate({ enabled: true, kinds: ["pi", "codex", "agy"] }).kinds, ["pi", "codex", "agy"], "Codex and agy are driven");
+  assert.throws(() => validate({ kinds: ["pi", "opencode"] }), /opencode has no herdgate driver yet/);
   assert.throws(() => validate({ kinds: ["gemini"] }), /kinds is a list of/);
   assert.deepEqual(setKey(validate({}), "kinds", '["claude"]').kinds, ["claude"]);
 });
@@ -70,7 +72,7 @@ test("kinds: the owner's switch is checked by code before any pane; a kind witho
 test("the Lead's and the Supervisor's cards say what they may pick, from teams.json", async () => {
   const { modelsCard } = await import("../plugin/agents/server/control.mjs");
   const lead = modelsCard(config, "lead");
-  assert.match(lead, /kinds you may start: pi, claude/);
+  assert.match(lead, /kinds you may start: pi, claude, codex, agy/);
   assert.match(lead, /Models you may name: zai\/glm-5.4, chiase\/deepseek-4.1-flash/);
   assert.match(lead, /Thinking at most high/);
   assert.match(lead, /Default for a Peer when you name none — pi: chiase\/deepseek-4.1-flash · high; claude: anthropic\/claude-haiku-5-5 · low/);

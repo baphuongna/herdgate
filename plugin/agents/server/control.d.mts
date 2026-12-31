@@ -34,6 +34,8 @@ export declare function parseForgetNote(text: unknown): string | undefined;
 export declare function parseTime(text: unknown): number;
 /** An error's message, one line, secrets redacted, bounded; null when there is none. */
 export declare function errorDetailOf(error: { message?: unknown } | null | undefined): string | null;
+/** Whether `model` may run on `kind`: always `provider/model-id`, and for a non-Pi kind a provider that kind runs. */
+export declare function validModelFor(kind: string | undefined, model: unknown): boolean;
 /** A role profile for a member of `kind`: a non-Pi member takes the thinking level but never the Pi model. */
 export declare function profileFor(profile?: Record<string, any>, kind?: string): Record<string, any>;
 /** A worker's profile: agents.json's role profile and what was typed, or for a team member what `pickModel` decides. */

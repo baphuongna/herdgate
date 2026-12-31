@@ -61,7 +61,7 @@ export interface BoardMember {
   member: string;
   name: string;
   role: "lead" | "peer" | "supervisor";
-  kind: "pi" | "claude" | "codex";
+  kind: "pi" | "claude" | "codex" | "agy";
   /** The team state: active, gone (pane closed), orphaned (Lead gone), retired. */
   state: "active" | "gone" | "orphaned" | "retired";
   /** The worker status Herdr last showed (idle, working, blocked, gone…), or null when unknown. */

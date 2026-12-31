@@ -1,5 +1,9 @@
+import { spawn } from "node:child_process";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { client, ID, paths, plain } from "./herdr.mjs";
+import { coreHerdr, corePaths, isCoreEnv } from "./core.mjs";
 import { briefText, controller, parseForgetNote, readBrief, requestRef, workflows } from "./control.mjs";
 import { describeRetry } from "./policy.mjs";
 import { Store, databasePath } from "./state.mjs";
@@ -12,7 +16,10 @@ import { loadTeams } from "./teams-config.mjs";
 import { isTeamVerdict, recallRefusal, TEAM_COMMANDS, TEAM_USAGE, teamCommand, teamStart } from "./team-cli.mjs";
 import { text } from "./render.mjs";
 
-export const USAGE = `herdgate agents — control your own subagents from their parent pane
+const CORE_SCAN = join(dirname(fileURLToPath(import.meta.url)), "core-scan.mjs");
+const coreMode = env => !(env.HERDR_ENV === "1" && env.HERDR_PANE_ID && env.HERDR_SOCKET_PATH) && isCoreEnv(env);
+
+export const USAGE = `herdgate agents — control your own subagents from their parent terminal
   advisor|committee|handoff <brief | @file | -> [--model provider/model-id] [--thinking <level>] [--space]
       [--worktree <branch> [--base <ref>] [--setup "<cmd>"]] [--keep] [--on-error "<policy>"]
       [--from <worker-id>]     handoff --from: a fresh worker takes over a CLOSED worker's work
@@ -169,6 +176,26 @@ async function caller(herdr, env) {
   throw new Error("Calling Herdr pane moved or closed; run this again from the agent's own pane");
 }
 
+// The calling terminal in Herdr App / herdr-core. Its address comes from the
+// Core environment of the process; the terminal record must still be live and
+// its workspace is the one Core reports on the terminal's labels.
+async function coreCaller(herdr, env) {
+  let term;
+  try {
+    term = await herdr.getTerminal(env.HC_TERMINAL_ID);
+  } catch (error) {
+    if (["core_unavailable", "unavailable"].includes(error?.apiCode) || ["unavailable"].includes(error?.kind)) {
+      throw new Error("No live local herdr-core session is reachable for this Herdr App terminal. Start workers inside the calling agent's Herdr TUI pane or a live Herdr App terminal. With a running local Herdr TUI or Herdr App session, try herdgate agents ls --owner (machine-wide read).");
+    }
+    throw error;
+  }
+  if (!term || term.state !== "live") throw new Error("Calling Herdr App terminal moved or closed; run this again from the agent's own terminal");
+  const workspace = term.labels?.["herdr.space"] ?? term.labels?.["hg.workspace"] ?? "core";
+  const pane = { pane_id: term.address, terminal_id: term.address, workspace_id: workspace, tab_id: "core",
+    cwd: term.cwd, foreground_cwd: term.foreground?.cwd ?? term.cwd };
+  return { pane, agent: await herdr.agentFromTerminal(term) };
+}
+
 async function briefFrom(value) {
   if (value === undefined || value === "-") {
     const chunks = [];
@@ -223,8 +250,9 @@ function pick(value, path) {
 /** Called by the CLI dispatcher from the enabled bundle registered with this
  *  Herdr server. Use the caller's pane, not the TUI's current focus. */
 export async function delegate(command, args, env) {
-  const herdr = client(env);
-  const { pane: parent, agent, marker: reissued } = await caller(herdr, env);
+  const core = coreMode(env);
+  const herdr = core ? coreHerdr(env, { dirs: corePaths(env) }) : client(env);
+  const { pane: parent, agent, marker: reissued } = core ? await coreCaller(herdr, env) : await caller(herdr, env);
   let session;
   // Every workflow form (start, advisor, committee, handoff) and send routes
   // its results back to this Pi conversation. A Pi parent without a verified
@@ -233,8 +261,9 @@ export async function delegate(command, args, env) {
   const workflow = Object.hasOwn(workflows, command) || command === "start";
   let marker;
   try { marker = JSON.parse(env[INBOX_ENV] || "null"); } catch { /* no inbox */ }
-  // Only a Pi has an inbox: a Claude or Codex pane is a caller like a plain shell, whose workers the human watches
-  // (before, any agent counted, and `resume` from a Claude parent was refused with "enable the Herdr Pi integration").
+  // Only a Pi has an inbox: a Claude, Codex or agy pane is a caller like a plain shell, whose workers the human
+  // watches (before, any agent counted, and `resume` from a Claude parent was refused with "enable the Herdr Pi
+  // integration"). Their team commands still work: those go over the Bus and the registry, not to an inbox.
   const piCaller = (Boolean(agent) && (agent.agent ?? "pi") === "pi") || marker?.v === 1 || env.PI_SESSION_FILE || env.PI_SESSION_ID || env.PI_CODING_AGENT === "true";
   // The conversation also owns the workers it started, so listing and closing
   // adopt them even from a resumed terminal; only sending needs it strictly.
@@ -250,7 +279,7 @@ export async function delegate(command, args, env) {
     else if (strict && !session) refusal = new Error("No Herdgate Agents inbox in this Pi conversation; run herdgate agents install --with-pi and /reload Pi. No prompt was sent");
     if (refusal && !workflow) throw refusal;
   }
-  const dirs = await paths(herdr, env);
+  const dirs = core ? corePaths(env) : await paths(herdr, env);
   const store = new Store(databasePath(dirs.state));
   // herdgate-teams: the caller's identity (process ancestry, 02 §3) for team commands, and for a
   // workflow while teams are on. With teams off and no team command nothing here changes.
@@ -284,8 +313,15 @@ export async function delegate(command, args, env) {
     // event can arrive while the dispatching process still owns that lease.
     async function rescan(result) {
       if (session) {
-        try { await herdr.json(["plugin", "action", "invoke", `${ID}.inbox-scan`]); }
-        catch { console.error("herdgate agents: could not enqueue the inbox scan; lifecycle hooks still observe this worker"); }
+        if (core) {
+          try {
+            const child = spawn(process.execPath, [CORE_SCAN], { detached: true, stdio: "ignore", env, windowsHide: true });
+            child.unref();
+          } catch { console.error("herdgate agents: could not start the inbox scan; worker events still observe this worker"); }
+        } else {
+          try { await herdr.json(["plugin", "action", "invoke", `${ID}.inbox-scan`]); }
+          catch { console.error("herdgate agents: could not enqueue the inbox scan; lifecycle hooks still observe this worker"); }
+        }
       }
       return result;
     }

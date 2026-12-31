@@ -7,7 +7,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
-import { driverOf, piDriver } from "../plugin/agents/server/driver.mjs";
+import { DRIVER_KINDS, driverOf, piDriver } from "../plugin/agents/server/driver.mjs";
 import { sessionDir } from "../plugin/agents/server/transcript.mjs";
 
 function state(t: TestContext) {
@@ -16,11 +16,14 @@ function state(t: TestContext) {
   return dir;
 }
 
-test("a record without a kind is a Pi; an unknown kind has no driver", () => {
+test("a record without a kind is a Pi; Codex and agy have drivers; an unknown kind has none", () => {
   assert.equal(driverOf({}), piDriver);
   assert.equal(driverOf({ kind: "pi" }), piDriver);
   assert.equal(driverOf(undefined), piDriver);
-  assert.throws(() => driverOf({ kind: "codex" }), /No agent driver for codex/);
+  assert.equal(driverOf({ kind: "codex" }).kind, "codex");
+  assert.equal(driverOf({ kind: "agy" }).kind, "agy");
+  assert.deepEqual(DRIVER_KINDS, ["pi", "claude", "codex", "agy"]);
+  assert.throws(() => driverOf({ kind: "opencode" }), /No agent driver for opencode/);
 });
 
 test("Pi's launch arguments are the controller's former ones: a handoff as always, a read-only role without MCP", () => {

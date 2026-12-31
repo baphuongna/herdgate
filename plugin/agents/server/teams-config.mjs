@@ -38,11 +38,11 @@ export const DEFAULTS = Object.freeze({
   models: { allowed: [], max_thinking: "max", supervisor: {}, lead: {}, peer: {} },
   // The agent kinds herdgate agents may launch as team members (ticket 08 C), switched from herdview's Settings.
   // A kind without a driver is listed in AGENT_KINDS but cannot be switched on.
-  kinds: ["pi", "claude"],
+  kinds: ["pi", "claude", "codex", "agy"],
 });
 /** Every kind the owner may name; DRIVEN are those herdgate can launch today (driver.mjs). */
 export const AGENT_KINDS = ["pi", "claude", "codex", "opencode", "agy"];
-export const DRIVEN = ["pi", "claude"];
+export const DRIVEN = ["pi", "claude", "codex", "agy"];
 
 const object = x => x && typeof x === "object" && !Array.isArray(x);
 const sha256 = text => createHash("sha256").update(text).digest("hex");
@@ -118,18 +118,19 @@ export function validate(value) {
 
 export const THINKING = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
 export const MODEL_ROLES = ["supervisor", "lead", "peer"];
-export const MODEL_KINDS = ["pi", "claude", "codex"];
+export const MODEL_KINDS = ["pi", "claude", "codex", "agy"];
 const PROVIDER_MODEL = /^[\w.-]+\/[\w./:-]{1,160}$/;
 /** Whether `model` can run on `kind`: Claude takes a Claude model only (bare, or anthropic/<name>); Pi takes provider/model. */
 export function modelFitsKind(model, kind) {
   if (!model) return true;
   if (kind === "claude") return !model.includes("/") || model.startsWith("anthropic/");
   if (kind === "codex") return !model.includes("/") || /^(openai|openai-codex)\//.test(model);
+  if (kind === "agy") return !model.includes("/") || /^(google|gemini|google-gemini|antigravity|anthropic|claude)\//.test(model);
   return PROVIDER_MODEL.test(model);
 }
 
 function validModels(value) {
-  const shape = 'teams.json: models is { "allowed": ["<provider/model-id>", …], "max_thinking": "<level>", "supervisor"|"lead"|"peer": { "pi"|"claude"|"codex": { "model": "<id>", "thinking": "<level>" } } }';
+  const shape = 'teams.json: models is { "allowed": ["<provider/model-id>", …], "max_thinking": "<level>", "supervisor"|"lead"|"peer": { "pi"|"claude"|"codex"|"agy": { "model": "<id>", "thinking": "<level>" } } }';
   if (!object(value) || Object.keys(value).some(k => !["allowed", "max_thinking", ...MODEL_ROLES].includes(k))) throw new Error(shape);
   const out = clone(DEFAULTS.models);
   if (value.allowed !== undefined) {
@@ -162,7 +163,7 @@ function validModels(value) {
 export function pickModel(config, { role, kind = "pi", model, thinking, chooser = OWNER }) {
   const models = config?.models ?? DEFAULTS.models;
   const fallback = models[role]?.[kind] ?? {};
-  if (model !== undefined && model !== null && !modelFitsKind(model, kind)) throw new Error(`${model} does not run on ${kind}: ${kind === "claude" ? "give a Claude model (anthropic/<name>)" : kind === "pi" ? "give provider/model-id" : "give an OpenAI model"}`);
+  if (model !== undefined && model !== null && !modelFitsKind(model, kind)) throw new Error(`${model} does not run on ${kind}: ${kind === "claude" ? "give a Claude model (anthropic/<name>)" : kind === "pi" ? "give provider/model-id" : kind === "codex" ? "give an OpenAI model (openai/<name>)" : "give an agy model (gemini-… or claude-…)"}`);
   if (chooser !== OWNER) {
     if (model && models.allowed.length && !models.allowed.includes(model)) throw new Error(`${model} is not in the owner's models.allowed: ${models.allowed.join(", ")}`);
     if (thinking && THINKING.indexOf(thinking) > THINKING.indexOf(models.max_thinking)) throw new Error(`thinking ${thinking} is above the owner's models.max_thinking (${models.max_thinking})`);

@@ -1,12 +1,14 @@
-// Discovery is local: no Herdr CLI, registry, config or identity lookup. In particular,
-// an App terminal and any other shell without pane metadata have the same capabilities.
+// Discovery is local: no Herdr CLI, registry, config or identity lookup. A plain shell
+// without pane or Herdr Core metadata keeps the same capabilities as before.
 import { isAbsolute } from "node:path";
+import { isCoreEnv } from "./core.mjs";
 
-const setup = `  install [--disabled] [--with-pi]  Link the TUI plugin; --with-pi adds the Pi inbox
-  uninstall                         Unlink it without deleting sessions`;
+const setup = `  install [--disabled] [--with-pi]  Link the Herdr TUI plugin; --with-pi adds the Pi inbox
+  install --app [--with-pi]         Install the Herdr App / herdr-core bundle and Pi inbox
+  uninstall [--app]                 Unlink without deleting sessions or bundles`;
 const topics = "herdgate agents help [basic|advanced|expert|teams|all]";
-const where = "Start workers inside the calling agent's Herdr TUI pane, not a standalone App terminal.";
-const outside = "With a running local Herdr session and enabled plugin, try herdgate agents ls --owner (machine-wide read).";
+const where = "Start workers inside the calling agent's Herdr TUI pane or a live Herdr App terminal.";
+const outside = "With a running local Herdr TUI or Herdr App session, try herdgate agents ls --owner (machine-wide read).";
 
 const overview = `Herdgate Agents — herdgate agents <command>
 ${where}
@@ -25,7 +27,8 @@ ${topics}   (all = full command reference)`;
 const basic = `Basic — one brief, then read the answer
 ${where}
 ${setup}
-For automatic delivery to Pi, enable Herdr's Pi integration, install with --with-pi and /reload Pi.
+For automatic delivery to Pi: TUI — enable Herdr's Pi integration, install with --with-pi and /reload Pi;
+Herdr App — run herdgate agents install --app from any terminal, then /reload Pi (or restart Pi).
 
 Choose ONE (each starts real workers):
   herdgate agents advisor "Explain the failure; do not edit files"
@@ -58,7 +61,7 @@ const expert = `Expert — Teams (off by default)
 Use a Lead to divide a workstream into Peer tasks. A Supervisor can coordinate several Leads.
 For a single brief, use herdgate agents help basic instead.
 
-Owner in a Herdr TUI pane:
+Owner in a Herdr TUI pane or Herdr App terminal:
   herdgate agents config get enabled
   herdgate agents config set enabled true   # request a change only if you want Teams
 Owner's own shell: review the exact request before deciding:
@@ -91,15 +94,18 @@ export function paneContext(env) {
   if (!env.HERDR_WORKSPACE_ID) missing.push("HERDR_WORKSPACE_ID");
   if (!isAbsolute(env.HERDR_SOCKET_PATH ?? "")) missing.push("absolute HERDR_SOCKET_PATH");
   const paneEnvironment = missing.length === 0;
+  const core = !paneEnvironment && isCoreEnv(env);
   const next = paneEnvironment ? "Run herdgate agents ls to check the live pane and plugin."
-    : `${where} Open Herdr TUI in your project and retry there. ${outside}`;
+    : core ? "Run herdgate agents commands from this Herdr App terminal; its live herdr-core terminal is checked when the command runs."
+    : `${where} ${outside}`;
   // A TUI nested inside the App inherits HC_TERMINAL_ID. It is still a TUI
-  // pane, and a Core terminal ID by itself never authorizes pane commands.
-  const environment = paneEnvironment ? "tui-pane" : env.HC_TERMINAL_ID ? "core-terminal" : "shell";
+  // pane and keeps the TUI dispatch; a Core terminal ID without TUI pane
+  // metadata is an App terminal.
+  const environment = paneEnvironment ? "tui-pane" : core ? "core-terminal" : "shell";
   return { environment, paneEnvironment, missing, next };
 }
 
 export function describeContext({ environment, paneEnvironment, missing, next }) {
-  if (environment === "core-terminal") return `Herdr Core terminal (not a TUI pane). Missing or invalid: ${missing.join(", ")}. ${next}`;
+  if (environment === "core-terminal") return `Herdr App terminal environment present (live herdr-core terminal and Pi inbox are not checked).${missing.length ? ` Missing or invalid TUI pane fields: ${missing.join(", ")}.` : ""} ${next}`;
   return `${paneEnvironment ? "Herdr TUI pane environment present (live session and plugin not checked)" : `Missing or invalid: ${missing.join(", ")}`}. ${next}`;
 }

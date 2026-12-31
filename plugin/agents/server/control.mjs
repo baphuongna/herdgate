@@ -1,9 +1,9 @@
 import { execFile } from "node:child_process";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { closeSync, constants, existsSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, renameSync, statSync, writeFileSync } from "node:fs";
-import { basename, dirname, isAbsolute, join, resolve as resolvePath } from "node:path";
+import { basename, delimiter, dirname, isAbsolute, join, resolve as resolvePath } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { freemem } from "node:os";
+import { freemem, homedir } from "node:os";
 import { promisify } from "node:util";
 import { HerdrError, plain } from "./herdr.mjs";
 import { fits, MIN_HEIGHT, MIN_WIDTH, planFreshTab, planWorkerLayout, usable } from "./layout.mjs";
@@ -25,9 +25,10 @@ import { claudeRole, ensureTrusted, prepareClaudeMember, SERVER_DIR } from "./cl
 import { TOOLS as TEAM_TOOLS } from "./herdgate-mcp.mjs";
 const TEAM_TOOL_NAMES = Object.keys(TEAM_TOOLS);
 import { recordLaunchProcess } from "./identity.mjs";
+import { hasManagedPiInbox } from "./install.mjs";
 import { beginHandoff, blockingAsk, buildPackage, contextRatio, getHandoff, HANDOFF, handoffDecision, handsOff, migrateHandoff, openHandoff, proofPrompt, proofTimedOut, recordGeneration, generationRow, renewHandoffLock, savePackage, setHandoff } from "./session-handoff.mjs";
 import { charterOfTeam, closeCharterIfAbandoned, getMember, getTask, getTurn, taskOfMember, memberByName, membersOf, putMember, putTask, raiseEvent, recordArtifact, releaseLock, retireMember, setMemberGit, setPaused, takeLock, tasksOf, turnsOf, updateTask } from "./tables.mjs";
-import { loadTeams, OWNER, pickModel } from "./teams-config.mjs";
+import { DEFAULTS, loadTeams, modelFitsKind, OWNER, pickModel } from "./teams-config.mjs";
 import { alert, claim, deliveryText, nextDelivery, prove, routeTurn, sweepTimers, unproveAfterInterrupt } from "./bus.mjs";
 import { briefFor, charterText, scopeWithin } from "./charter.mjs";
 import { branchesOf, fileIn, filesBetween, installLeadHooks, installPeerHooks, prepareTeamRepo, TASK_NAME } from "./team-git.mjs";
@@ -110,8 +111,8 @@ const instructions = {
 /** A Supervisor's Pi loads herdgate's own extension only, by path (step 5, 02 §4.1); a Claude one gets the read-only allowlist. */
 export const supervisorLaunch = worker => worker.role === "supervisor" ? { extension: join(SERVER_DIR, "pi-inbox.mjs") } : {};
 const PACK_CARDS = {
-  supervisor: "Role: herdgate Supervisor, read-only, above the Leads you create (charter, then lead). Choose each Lead's kind, model and thinking for its workstream (lead --name <n> --kind pi|claude --model <id> --thinking <level>): a larger model for workstreams that design or debug, a smaller one for routine work; the owner's limits are in the models section below, and code refuses anything outside them. Your wakes are batched (at most one every few minutes) except for alerts, the owner's word and a Lead's BLOCKED, DEPENDENCY_REQUEST or REOPEN_REQUEST. Your S ledger (below, and again at each wake) is the registry's state of your Leads; trust it over your memory. You cannot approve anything: approvals are the owner's.",
-  lead: "Role: herdgate team Lead of one workstream (its charter is in the team knowledge below). Work through Peers, in parallel: split the charter into tasks whose scopes do not overlap, and start one Peer per task with herdgate agents handoff --task <t> --scope <glob> [--after <t>] [--inputs <path>] [--test <name>] [--kind pi|claude] [--model <id>] [--thinking <level>] \"<brief: goal, done when; name what to read first with --inputs, and a test by name with --test when the charter's does not fit>\" — they run at once, up to your Peer quota; --after only when one task needs another merged first. Keep for yourself only what is too small to split or needs the whole picture. Pick each Peer's model by its task: a small, fast model and low thinking for mechanical edits, a larger one and more thinking for design, debugging or anything subtle; without --model the owner's default for Peers applies (the models section below). Follow them with herdgate agents tasks and team; answer their QUESTIONs; when a Peer ends with CANDIDATE, read its diff, then herdgate agents verdict <peer> accept (its task merges into your int) or reject --reason \"…\". When every task is in, herdgate agents integrate, then reply CANDIDATE naming the evidence (files or commits in int): the workstream gate (the charter's test on int merged with main) runs when the owner accepts, and only then merge-main. Remember with herdgate agents note \"<text>\" (your own notes, at most 3k characters; they come back in your next session). Your Peers' results arrive with the lessons they propose: triage each with herdgate agents lessons keep|propose|drop <id>. The board: herdgate agents team. When the repository disagrees with a lesson: herdgate agents contradicts <id> --evidence <file:line|commit>.",
+  supervisor: "Role: herdgate Supervisor, read-only, above the Leads you create (charter, then lead). Choose each Lead's kind, model and thinking for its workstream (lead --name <n> --kind pi|claude|codex|agy --model <id> --thinking <level>): a larger model for workstreams that design or debug, a smaller one for routine work; the owner's limits are in the models section below, and code refuses anything outside them. Your wakes are batched (at most one every few minutes) except for alerts, the owner's word and a Lead's BLOCKED, DEPENDENCY_REQUEST or REOPEN_REQUEST. Your S ledger (below, and again at each wake) is the registry's state of your Leads; trust it over your memory. You cannot approve anything: approvals are the owner's.",
+  lead: "Role: herdgate team Lead of one workstream (its charter is in the team knowledge below). Work through Peers, in parallel: split the charter into tasks whose scopes do not overlap, and start one Peer per task with herdgate agents handoff --task <t> --scope <glob> [--after <t>] [--inputs <path>] [--test <name>] [--kind pi|claude|codex|agy] [--model <id>] [--thinking <level>] \"<brief: goal, done when; name what to read first with --inputs, and a test by name with --test when the charter's does not fit>\" — they run at once, up to your Peer quota; --after only when one task needs another merged first. Keep for yourself only what is too small to split or needs the whole picture. Pick each Peer's model by its task: a small, fast model and low thinking for mechanical edits, a larger one and more thinking for design, debugging or anything subtle; without --model the owner's default for Peers applies (the models section below). Follow them with herdgate agents tasks and team; answer their QUESTIONs; when a Peer ends with CANDIDATE, read its diff, then herdgate agents verdict <peer> accept (its task merges into your int) or reject --reason \"…\". When every task is in, herdgate agents integrate, then reply CANDIDATE naming the evidence (files or commits in int): the workstream gate (the charter's test on int merged with main) runs when the owner accepts, and only then merge-main. Remember with herdgate agents note \"<text>\" (your own notes, at most 3k characters; they come back in your next session). Your Peers' results arrive with the lessons they propose: triage each with herdgate agents lessons keep|propose|drop <id>. The board: herdgate agents team. When the repository disagrees with a lesson: herdgate agents contradicts <id> --evidence <file:line|commit>.",
   peer: "Role: herdgate team Peer: one task, inside its scope, on your own branch; end with CANDIDATE when the gate can check it. Ask your Lead with herdgate agents ask lead \"…\". To leave a lesson with this turn's result: herdgate agents lesson W|B|O \"<at most 400 characters>\" --evidence <file:line|commit|turn:id> (at most 3 a turn; your Lead triages them). When the repository disagrees with a lesson: herdgate agents contradicts <id> --evidence <file:line|commit>.",
 };
 // A team member's commands are also tools (herdgate's MCP server for Claude, registered tools for Pi):
@@ -124,7 +125,7 @@ export function modelsCard(config, role) {
   const m = config?.models;
   if (!m) return "";
   const target = role === "lead" ? "peer" : "lead";
-  const kinds = config.kinds ?? ["pi", "claude"];
+  const kinds = config.kinds ?? DEFAULTS.kinds;
   const defaults = kinds.map(kind => m[target]?.[kind] ? `${kind}: ${m[target][kind].model ?? "(its own default)"}${m[target][kind].thinking ? ` · ${m[target][kind].thinking}` : ""}` : null).filter(Boolean);
   return [`Models (the owner's teams.json; enforced by code): kinds you may start: ${kinds.join(", ")}.`,
     m.allowed.length ? `Models you may name: ${m.allowed.join(", ")}.` : "Any model id the kind runs.",
@@ -678,6 +679,16 @@ export function errorDetailOf(error) {
   return SECRET.test(line) ? "(redacted)" : line.slice(0, DETAIL_MAX);
 }
 
+// Record a failed launch or prompt preparation on the worker: the stage, the
+// stable code and its bounded detail always move together. `launch` and
+// `launchCore` share this one site; `dispatch` records its own prompt failure.
+function recordLaunchError(worker, error, stage) {
+  worker.errorStage = stage;
+  worker.error = diagnostic(error);
+  worker.errorDetail = errorDetailOf(error);
+  if (stage === "prompt" && worker.request?.phase === "unverified") worker.error = worker.request.reason;
+}
+
 async function gitCommit(cwd, ref) {
   // Read-only resolution in the recorded directory, not a repo redirected by
   // inherited Git environment. Never fetch a missing object for a delegation.
@@ -701,6 +712,29 @@ function realDir(path) {
   catch { return null; }
 }
 
+/** A Herdr Core terminal name: stable, safe, <= 32 chars, unique by worker id when truncated. */
+function coreTerminalName(worker) {
+  if (/^[a-z0-9_-]{1,32}$/.test(worker.name)) return worker.name;
+  const safe = String(worker.name).toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "");
+  if (safe && safe.length <= 32) return safe;
+  const prefix = (safe || "hg").slice(0, 23).replace(/-+$/g, "") || "hg";
+  return `${prefix}-${worker.id.slice(0, 8)}`;
+}
+
+/** Executable for a Core terminal, preferring an explicit test/runtime override then PATH and ~/.local/bin. */
+function coreBin(name, env = process.env) {
+  const override = { pi: env.HERDGATE_PI_BIN, claude: env.HERDGATE_CLAUDE_BIN, codex: env.HERDGATE_CODEX_BIN, agy: env.HERDGATE_AGY_BIN }[name] ?? null;
+  if (override) return override;
+  const exe = process.platform === "win32" ? `${name}.cmd` : name;
+  const dirs = String(env.PATH ?? "").split(delimiter).filter(Boolean);
+  const home = env.HOME || homedir();
+  for (const dir of [...dirs, join(home, ".local", "bin")]) {
+    const candidate = join(dir, exe);
+    if (existsSync(candidate)) return candidate;
+  }
+  return name;
+}
+
 function freshRoot(snapshot, id, tab, root) {
   return id && tab?.tab_id && tab.workspace_id === id && root?.pane_id && root.terminal_id
     && root.workspace_id === id && root.tab_id === tab.tab_id
@@ -713,6 +747,16 @@ function freshRoot(snapshot, id, tab, root) {
  * this, a Claude Lead got the handoff profile's `openai-codex/gpt-6.1-terra` cut to `--model gpt-6.1-terra` and its
  * Claude stopped at "There's an issue with the selected model" (2026-12-16, on a real pane).
  */
+/**
+ * A model a worker may be given: always `provider/model-id`, the owner's namespace (agents.json, teams.json
+ * models.allowed) — never a bare id, whatever the kind. The driver of each kind cuts the prefix it knows
+ * (driver.mjs: Claude `anthropic/`, Codex `openai/`, agy `google/`…); and the provider must be one the kind runs,
+ * so `--kind codex --model anthropic/haiku` is refused here too, not at the pane.
+ */
+export function validModelFor(kind, model) {
+  return typeof model === "string" && model.length <= 200 && !/\s/.test(model) && MODEL.test(model) && (kind === "pi" || modelFitsKind(model, kind));
+}
+
 export function profileFor(profile = {}, kind = "pi") {
   if (kind === "pi") return { ...profile };
   const { model: _piModel, ...rest } = profile;
@@ -726,10 +770,10 @@ export function profileFor(profile = {}, kind = "pi") {
  * (a Pi only) the agents.json profile. `source` records who chose, for the board and the history.
  */
 export function memberProfile(base, team, options = {}) {
-  const kind = team && options.kind && options.kind !== "pi" ? options.kind : "pi";
+  const kind = options.kind && options.kind !== "pi" ? options.kind : "pi";
   if (!team) return { ...profileFor(base, kind), ...(options.model ? { model: options.model } : {}), ...(options.thinking ? { thinking: options.thinking } : {}) };
   const role = team.create ? "lead" : team.supervisor ? "supervisor" : "peer";
-  const kinds = team.config?.kinds ?? ["pi", "claude"];
+  const kinds = team.config?.kinds ?? DEFAULTS.kinds;
   if (!kinds.includes(kind)) throw new Error(`The owner has switched ${kind} off for herdgate agents (teams.json kinds: ${kinds.join(", ") || "none"}); no pane was opened`);
   const chooser = role === "peer" ? "lead" : options.chooser ?? OWNER;
   const picked = pickModel(team.config, { role, kind, model: options.model, thinking: options.thinking, chooser });
@@ -1128,6 +1172,12 @@ export function controller(herdr, store, dirs, selection, { scope, runner, sleep
   }
 
   async function placeWorkflow(snapshot, origin, count, labelId, run, { space = false, allowReuse = true } = {}) {
+    // Herdr Core has no panes to split: each worker is a subagent terminal of
+    // this caller, recorded with its own hc terminal address and worktree.
+    if (herdr.core) {
+      const view = { ...origin, tab: "core", pane: origin.pane, id: origin.id, fresh: "core", label: `Agents ${labelId.slice(0, 6)}`, ...(space ? { space: true } : {}) };
+      return run(view, Array.from({ length: count }, () => ({ target: { root: true } })));
+    }
     // Workers never share the caller's tab: reuse an owned Agents tab or open
     // a fresh one in the same workspace (unless a separate Space was requested).
     const local = await layoutFor(origin, { allowZoom: true });
@@ -1200,7 +1250,213 @@ export function controller(herdr, store, dirs, selection, { scope, runner, sleep
     } catch { return false; }
   }
 
-  async function launch(worker, save, origin, { brief, branch, base, restoreWorktree, session, view, placement, peer, replace = true, policy = null, retry = null, resultSession, setup, attachments = [], team = false }) {
+  function coreWorktreeWorkspace(path) {
+    return `hg-wt-${createHash("sha256").update(String(path)).digest("hex").slice(0, 16)}`;
+  }
+
+  async function coreRepoKey(source) {
+    const result = await gitIn(source, ["rev-parse", "--path-format=absolute", "--git-common-dir"], { timeout: 4_000 });
+    const common = result.code === 0 ? result.stdout.trim() : join(source, ".git");
+    return createHash("sha256").update(realDir(common) ?? resolvePath(common)).digest("hex").slice(0, 32);
+  }
+
+  function coreWorktreePath(origin, branchName, repoKey) {
+    const safe = String(branchName).replace(/[^a-zA-Z0-9._-]+/g, "_").slice(0, 60) || "branch";
+    const tag = createHash("sha256").update(String(branchName)).digest("hex").slice(0, 8);
+    return join(dirs.state, "worktrees", repoKey.slice(0, 12), `${safe}-${tag}`);
+  }
+
+  /**
+   * Herdr Core has no Herdr worktree API: create/re-add a linked checkout with
+   * Git directly under the Agents state directory, and keep the same record
+   * (repoKey, branch, commit, cache, setup, patch/untracked) the TUI path uses.
+   * A second worker of the same workflow shares its first worker's checkout.
+   */
+  async function coreOpenWorktree(worker, origin, { branch, base, restoreWorktree, setup }) {
+    const commit = restoreWorktree ? restoreWorktree.commit : await gitCommit(origin.cwd, base);
+    const source = await mainCheckout(origin.cwd);
+    const branchName = restoreWorktree?.branch ?? branch;
+    const repoKey = await coreRepoKey(source);
+    if (restoreWorktree?.repoKey && restoreWorktree.repoKey !== repoKey) {
+      throw new PlacementError("worktree_identity_changed", "The checkout belongs to a different repository; no prompt sent");
+    }
+    const shared = !restoreWorktree
+      ? dbRows().find(({ worker: row }) => row.id !== worker.id && row.workflowId === worker.workflowId && row.worktree?.branch === branchName && row.worktree?.path)?.worker.worktree
+      : null;
+    if (shared && shared.repoKey === repoKey) {
+      const path = realDir(shared.path);
+      if (!path) throw new PlacementError("worktree_identity_changed", "The shared worktree checkout is no longer present; no prompt sent");
+      const head = await gitIn(path, ["rev-parse", "HEAD"], { timeout: 4_000 });
+      if (head.code !== 0 || head.stdout.trim() !== shared.commit) {
+        throw new PlacementError("worktree_base_mismatch", "The checkout HEAD differs from the requested base; no prompt sent");
+      }
+      return { cwd: path, workspaceId: coreWorktreeWorkspace(path), worktree: { ...shared, path } };
+    }
+    if (!restoreWorktree) {
+      const existingRef = await gitIn(source, ["show-ref", "--verify", "--quiet", `refs/heads/${branchName}`], { timeout: 4_000 });
+      if (existingRef.code === 0) {
+        throw new PlacementError("worktree_branch_exists", `Branch ${branchName} already exists; choose another branch or resume its worker`);
+      }
+    }
+    const path = resolvePath(restoreWorktree?.path ?? coreWorktreePath(origin, branchName, repoKey));
+    const existed = existsSync(path);
+    let reAdded = false;
+    if (existed) {
+      const real = realDir(path);
+      const top = await gitIn(path, ["rev-parse", "--show-toplevel"], { timeout: 4_000 });
+      const headBranch = await gitIn(path, ["rev-parse", "--abbrev-ref", "HEAD"], { timeout: 4_000 });
+      if (!real || top.code !== 0 || realDir(top.stdout.trim()) !== real || headBranch.code !== 0 || headBranch.stdout.trim() !== branchName) {
+        throw new PlacementError("worktree_identity_changed", `The checkout at ${path} is not branch ${branchName}; no prompt sent`);
+      }
+      if (!restoreWorktree) {
+        throw new PlacementError("worktree_branch_exists", `A checkout already exists at ${path} for branch ${branchName}; choose another branch or resume its worker`);
+      }
+    } else {
+      mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+      const added = restoreWorktree
+        ? await gitIn(source, ["worktree", "add", "--", path, branchName], { timeout: 30_000 })
+        : await gitIn(source, ["worktree", "add", "-b", branchName, path, commit], { timeout: 30_000 });
+      if (added.code !== 0) {
+        const detail = diagnostic(added.stderr || added.stdout);
+        throw new PlacementError(restoreWorktree ? "worktree_restore_failed" : "worktree_create_failed",
+          restoreWorktree ? `Could not re-add the worktree from branch ${branchName}: ${detail}` : `Could not create the worktree for branch ${branchName}: ${detail}`);
+      }
+      reAdded = Boolean(restoreWorktree);
+    }
+    const real = realDir(path) ?? path;
+    if (!restoreWorktree) {
+      const head = await gitIn(real, ["rev-parse", "HEAD"], { timeout: 4_000 });
+      if (head.code !== 0 || head.stdout.trim() !== commit) {
+        throw new PlacementError("worktree_base_mismatch", "The checkout HEAD differs from the requested base; no prompt sent");
+      }
+    }
+    const record = restoreWorktree
+      ? { ...restoreWorktree, path: real, branch: branchName, base: restoreWorktree.base ?? base, commit: restoreWorktree.commit ?? commit, repoKey: restoreWorktree.repoKey ?? repoKey, repoCwd: restoreWorktree.repoCwd ?? origin.cwd }
+      : { path: real, branch: branchName, base, commit, repoKey, repoCwd: origin.cwd };
+    const cache = cacheDir(dirs.state, repoKey, branchName);
+    const linked = linkCached(real, cache);
+    if (linked.length) record.linked = linked;
+    if (restoreWorktree?.cache) record.cache = restoreWorktree.cache;
+    if (reAdded && (restoreWorktree?.patch || restoreWorktree?.untracked)) {
+      const restored = await applyPatch(real, restoreWorktree);
+      record.restored = restored;
+      record.patch = restoreWorktree.patch ?? null;
+      record.untracked = restoreWorktree.untracked ?? null;
+    }
+    const setupCommand = restoreWorktree?.setupCommand ?? setup;
+    if (setupCommand) record.setupCommand = setupCommand;
+    if (restoreWorktree?.setup) record.setup = restoreWorktree.setup;
+    if (setupCommand && !linked.length && (reAdded || !restoreWorktree)) {
+      const result = await runSetup(real, setupCommand);
+      record.setup = result;
+      if (result.exitCode !== 0) {
+        throw new PlacementError("worktree_setup_failed", `The setup command ${result.timedOut ? "timed out" : `exited with ${result.exitCode}`} in the new checkout; no prompt sent`,
+          { setup: { command: setupCommand, ...result } });
+      }
+    }
+    return { cwd: real, workspaceId: coreWorktreeWorkspace(real), worktree: record };
+  }
+
+  function coreAgentArgs(worker, { dir, session, team, appendSystemPrompt }) {
+    const driver = driverOf(worker);
+    const { model, thinking } = worker.profile;
+    const claude = driver.kind === "claude" ? { ...prepareClaudeMember({ state: dirs.state, member: worker.id, role: claudeRole(worker), testCommands: teams().test_commands }), role: claudeRole(worker), testCommands: teams().test_commands } : {};
+    if (driver.kind === "claude") worker.trust = ensureTrusted(worker.cwd);
+    const { args: rawArgs, sessionId } = driver.launch({ id: worker.id, sessionDir: dir, session, model, thinking,
+      readOnly: worker.role !== "handoff" && worker.role !== "lead", appendSystemPrompt, state: dirs.state, cwd: worker.cwd,
+      teamTools: team ? TEAM_TOOL_NAMES : [], ...supervisorLaunch(worker), ...claude });
+    const args = [...rawArgs];
+    // A worker without the managed Pi loader gets the extension explicitly, so
+    // its own events can reconcile the turn even when the parent runs headless.
+    if (driver.kind === "pi" && !rawArgs.includes("-e") && !hasManagedPiInbox(herdr.env ?? process.env)) {
+      args.push("-e", join(SERVER_DIR, "pi-inbox.mjs"));
+    }
+    return { driver, args, sessionId };
+  }
+
+  async function startCoreTerminal(worker, { cwd, parent, workspaceId, command, args, timeout = 15_000 }) {
+    const workspace = workspaceId ?? worker.workspaceId ?? "core";
+    const labels = { "hg.worker": worker.id, "hg.kind": worker.kind ?? "pi", "hg.name": worker.name, "hg.workspace": workspace };
+    const started = await herdr.startWorker({ name: coreTerminalName(worker), cwd, parent: parent ?? undefined, labels, command, args, timeout });
+    return started;
+  }
+
+  async function launchCore(worker, save, origin, { brief, branch, base, restoreWorktree, session, replace = true, policy = null, retry = null, resultSession, setup, attachments = [], team = false }) {
+    worker.status = "starting";
+    for (const field of ["error", "errorDetail", "errorStage", "cleanup"]) delete worker[field];
+    save(worker);
+    let ownTerminal;
+    let stage = "placement";
+    const worktreeView = Boolean(branch || restoreWorktree);
+    let workspaceId = origin.id;
+    let cwd = origin.cwd;
+    let worktreeRecord = restoreWorktree ?? null;
+    try {
+      let snapshot = await herdr.snapshot();
+      parentPane(snapshot, placing());
+      if (branch || restoreWorktree) {
+        stage = restoreWorktree ? "worktree_open" : "worktree_create";
+        const opened = await coreOpenWorktree(worker, origin, { branch, base, restoreWorktree, setup });
+        cwd = opened.cwd;
+        workspaceId = opened.workspaceId;
+        worktreeRecord = opened.worktree;
+      }
+      stage = "layout_validate";
+      Object.assign(worker, { cwd, workspaceId, tabId: "core" });
+      if (worktreeRecord) worker.worktree = worktreeRecord;
+      else delete worker.worktree;
+      delete worker.overflowTabId;
+      delete worker.spaceId;
+      save(worker);
+      stage = "session_prepare";
+      const dir = sessionDir(dirs.state, worker.id);
+      mkdirSync(dir, { recursive: true, mode: 0o700 });
+      stage = "agent_start";
+      const driver = driverOf(worker);
+      const appendSystemPrompt = team ? await packFor(worker, brief) : null;
+      const { args: agentArgs, sessionId: agentSession } = coreAgentArgs(worker, { dir, session, team, appendSystemPrompt });
+      if (driver.kind === "claude") { worker.agentSession = agentSession; save(worker); }
+      const parent = snapshot.panes.some(p => p.terminal_id === origin.terminal) ? origin.terminal : null;
+      const command = coreBin(driver.kind, herdr.env ?? process.env);
+      const started = await startCoreTerminal(worker, { cwd, parent, workspaceId, command, args: agentArgs, timeout: 15_000 });
+      ownTerminal = started.address;
+      Object.assign(worker, { paneId: ownTerminal, terminalId: ownTerminal, tabId: "core", workspaceId, cwd });
+      if (worktreeRecord) worker.worktree = worktreeRecord;
+      save(worker);
+      const agentTerm = await herdr.waitReady(ownTerminal, driver.kind, START_MS, Date.now());
+      const agent = await herdr.agentFromTerminal(agentTerm);
+      if (!agent || agent.terminal_id !== worker.terminalId || !driver.identifies(agent, worker, dirs.state)) {
+        throw new Error("Herdr Core did not confirm the agent owns its new terminal");
+      }
+      await recordLaunchProcess(herdr, store.db, worker, ownTerminal, driver.kind);
+      worker.status = STATES.has(agent.agent_status) ? agent.agent_status : "unknown";
+      save(worker);
+      stage = "prompt";
+      if (brief) {
+        snapshot = await herdr.snapshot();
+        return await dispatch(worker, save, agent, await promptFor(worker.role, brief, worker.worktree, worker.cwd, { team, charter: team ? charterFor(worker) : null }),
+          { replace, parentSession: parentSessionOf(snapshot, worker.parent), session: resultSession, policy, retry, brief, attachments });
+      }
+      return true;
+    } catch (error) {
+      const code = error instanceof HerdrError ? error.apiCode : null;
+      const uncertain = ["worktree_create", "worktree_open", "agent_start"].includes(stage)
+        && ((!code && !(error instanceof PlacementError)) || code?.endsWith("_transport_failed"));
+      if (worker.status === "starting") worker.status = uncertain ? "launch_uncertain" : "launch_failed";
+      recordLaunchError(worker, error, stage);
+      if (ownTerminal && stage !== "prompt") {
+        const canClose = !worktreeView && !uncertain && (stage !== "agent_start" || START_FAILURES.has(code) || code === "agent_not_ready");
+        worker.cleanup = (canClose && await herdr.closeTerminal(ownTerminal).then(() => "closed_empty_pane", () => false)) || "pane_retained";
+      }
+      if (error.setup) worker.setupFailure = error.setup;
+      save(worker);
+      return false;
+    }
+  }
+
+  async function launch(worker, save, origin, options) {
+    if (herdr.core) return launchCore(worker, save, origin, options);
+    const { brief, branch, base, restoreWorktree, session, view, placement, peer, replace = true, policy = null, retry = null, resultSession, setup, attachments = [], team = false } = options;
     worker.status = "starting";
     for (const field of ["error", "errorDetail", "errorStage", "cleanup"]) delete worker[field];
     save(worker);
@@ -1300,7 +1556,7 @@ export function controller(herdr, store, dirs, selection, { scope, runner, sleep
       // first, its checkout pre-trusted, and a new session id every launch (04 §4: never resumed).
       const claude = driver.kind === "claude" ? { ...prepareClaudeMember({ state: dirs.state, member: worker.id, role: claudeRole(worker), testCommands: teams().test_commands }), role: claudeRole(worker), testCommands: teams().test_commands } : {};
       if (driver.kind === "claude") worker.trust = ensureTrusted(cwd);
-      const { args: agentArgs, sessionId: agentSession } = driver.launch({ id: worker.id, sessionDir: dir, session, model, thinking, readOnly: worker.role !== "handoff" && worker.role !== "lead", appendSystemPrompt, teamTools: team ? TEAM_TOOL_NAMES : [], ...supervisorLaunch(worker), ...claude });
+      const { args: agentArgs, sessionId: agentSession } = driver.launch({ id: worker.id, sessionDir: dir, session, model, thinking, readOnly: worker.role !== "handoff" && worker.role !== "lead", appendSystemPrompt, state: dirs.state, cwd, teamTools: team ? TEAM_TOOL_NAMES : [], ...supervisorLaunch(worker), ...claude });
       if (driver.kind === "claude") { worker.agentSession = agentSession; save(worker); }
       const { agent } = await herdr.json(["agent", "start", worker.name, "--kind", driver.kind, "--pane", pane.pane_id,
         "--timeout", String(START_MS), "--", ...agentArgs], START_MS + 4000);
@@ -1320,10 +1576,7 @@ export function controller(herdr, store, dirs, selection, { scope, runner, sleep
       const uncertain = ["pane_split", "worktree_create", "worktree_open", "space_create", "agent_start"].includes(stage)
         && ((!code && !(error instanceof PlacementError)) || code?.endsWith("_transport_failed"));
       if (worker.status === "starting") worker.status = uncertain ? "launch_uncertain" : "launch_failed";
-      worker.errorStage = stage;
-      worker.error = diagnostic(error);
-      worker.errorDetail = errorDetailOf(error);
-      if (stage === "prompt" && worker.request?.phase === "unverified") worker.error = worker.request.reason;
+      recordLaunchError(worker, error, stage);
       if (ownPane && stage !== "prompt") {
         const canClose = !view.worktree && !uncertain && (stage !== "agent_start" || START_FAILURES.has(code));
         const fresh = ownPane === view.root ? view.fresh : false;
@@ -1370,7 +1623,7 @@ export function controller(herdr, store, dirs, selection, { scope, runner, sleep
 
   async function start(mode, text, options = {}) {
     if (!Object.hasOwn(workflows, mode)) throw new Error("Choose advisor, committee or handoff");
-    if (options.kind !== undefined && (!DRIVER_KINDS.includes(options.kind) || (options.kind !== "pi" && !options.team))) throw new Error(`--kind ${options.kind}: a team member runs ${DRIVER_KINDS.join(" or ")}; other workers run Pi`);
+    if (options.kind !== undefined && !DRIVER_KINDS.includes(options.kind)) throw new Error(`--kind ${options.kind}: choose ${DRIVER_KINDS.join(", ")}`);
     if ((options.branch && !BRANCH.test(options.branch)) || (options.base && (!options.branch || !BRANCH.test(options.base)))) {
       throw new Error("Use --worktree <branch> [--base <ref>] with safe Git names (default base HEAD)");
     }
@@ -1382,7 +1635,7 @@ export function controller(herdr, store, dirs, selection, { scope, runner, sleep
       throw new Error("Use handoff --from <worker-id> to start a fresh worker on a closed worker's work");
     }
     const brief = briefText(text);
-    if (options.model !== undefined && (typeof options.model !== "string" || !MODEL.test(options.model))) throw new Error("Specify a model as provider/model-id");
+    if (options.model !== undefined && !validModelFor(options.kind ?? "pi", options.model)) throw new Error("Specify a model as provider/model-id");
     if (options.thinking !== undefined && !THINKING_LEVELS.has(options.thinking)) throw new Error("Specify a thinking level: off, minimal, low, medium, high, xhigh or max");
     const cfg = config();
     const policy = policyOf(options);
@@ -1423,8 +1676,8 @@ export function controller(herdr, store, dirs, selection, { scope, runner, sleep
     const workers = roles.map(role => {
       const id = randomUUID();
       return { id, workflowId, mode, role, name: team?.create ? `hg-lead-${team.create.name}` : team?.supervisor ? `hg-supervisor-${team.supervisor.name}` : `hg-${role}-${id.slice(0, 8)}`, cwd: target.cwd, createdAt: Date.now(),
-        // A team member may run Claude (herdgate-teams step 3); every other worker is a Pi, as before.
-        ...(team && options.kind && options.kind !== "pi" ? { kind: options.kind } : {}),
+        // Any role may run a driven kind (Pi, Claude, Codex, agy); a record without `kind` is a Pi.
+        ...(options.kind && options.kind !== "pi" ? { kind: options.kind } : {}),
         ...(teamGit?.task ? { teamTask: { lead: team.lead.id, task: teamGit.task } } : {}),
         parent: { paneId: target.pane, terminalId: target.terminal, workspaceId: target.id, tabId: target.tab },
         ...(branch ? { branch } : {}), ...(from ? { takesOver: { id: from.id, name: from.name, at: Date.now() } } : {}), ...(options.keep || team ? { keep: true } : {}), ...(team?.lead && options.keep ? { keepRequested: true } : {}), profile: memberProfile(cfg.profiles[role] ?? cfg.profiles.handoff, team, options), status: "planned", request: null, log: [] };
@@ -2114,7 +2367,7 @@ export function controller(herdr, store, dirs, selection, { scope, runner, sleep
     if (!charter || charter.state === "merged") throw new Error(`No charter for ${name}: store one with charter --name ${name} @charter.md (goal, scope, out_of_scope, done_when, test), then start its Lead`);
     if (options.charter && options.charter !== charter.id) throw new Error(`The charter of ${name} is ${charter.id}, not ${options.charter}`);
     const brief = text === undefined || text === null || text === "" ? null : briefText(text);
-    if (options.model !== undefined && (typeof options.model !== "string" || !MODEL.test(options.model))) throw new Error("Specify a model as provider/model-id");
+    if (options.model !== undefined && !validModelFor(options.kind ?? "pi", options.model)) throw new Error("Specify a model as provider/model-id");
     if (options.thinking !== undefined && !THINKING_LEVELS.has(options.thinking)) throw new Error("Specify a thinking level: off, minimal, low, medium, high, xhigh or max");
     const cfg = config_();
     // Its owner: the Supervisor that creates it (step 5), else its predecessor's, else none (the owner).
@@ -2133,7 +2386,7 @@ export function controller(herdr, store, dirs, selection, { scope, runner, sleep
     if (!SUPERVISOR_NAME.test(name ?? "")) throw new Error("Name the Supervisor with --name <n>: lowercase letters, digits and dashes, at most 31");
     if (!DRIVER_KINDS.includes(options.kind ?? "pi")) throw new Error(`A Supervisor runs ${DRIVER_KINDS.join(" or ")} (--kind)`);
     if (options.quota !== undefined && options.quota !== null && !(Number.isInteger(options.quota) && options.quota >= 1 && options.quota <= 64)) throw new Error("--quota is a whole number of Leads from 1 to 64");
-    if (options.model !== undefined && (typeof options.model !== "string" || !MODEL.test(options.model))) throw new Error("Specify a model as provider/model-id");
+    if (options.model !== undefined && !validModelFor(options.kind ?? "pi", options.model)) throw new Error("Specify a model as provider/model-id");
     if (options.thinking !== undefined && !THINKING_LEVELS.has(options.thinking)) throw new Error("Specify a thinking level: off, minimal, low, medium, high, xhigh or max");
     const db = store.db;
     const running = membersOf(db, { role: "supervisor" }).filter(m => m.state === "active" && dbRows().some(row => row.id === m.member && !STOPPED.has(row.worker.status)));
@@ -2587,7 +2840,18 @@ export function controller(herdr, store, dirs, selection, { scope, runner, sleep
       const checkout = memberCheckout(current);
       const taken = checkout ? await snapshotAt(checkout, current.id, `before session handoff to generation ${handoff.generation}`) : null;
       if (seen.agent) {
-        await herdr.json(["agent", "prompt", current.name, driver.quitCommand], 9_000);
+        if (herdr.core) {
+          try { await herdr.json(["agent", "prompt", current.name, driver.quitCommand], 9_000); }
+          catch (error) {
+            // A quit can end the Core terminal before the adapter reads it back;
+            // that is the outcome this step wants. Any live agent or other
+            // failure still stops the handoff.
+            const still = await herdr.snapshot().catch(() => null);
+            if (error?.apiCode !== "agent_not_ready" || still?.agents.some(a => a.terminal_id === current.terminalId)) throw error;
+          }
+        } else {
+          await herdr.json(["agent", "prompt", current.name, driver.quitCommand], 9_000);
+        }
         if (!await agentLeft(current, pane.pane_id)) throw new Error(`The old session did not end after ${driver.quitCommand}`);
       }
       // The old conversation, kept for recall: a Pi's file leaves the session directory (the new Pi keeps the id).
@@ -2610,17 +2874,41 @@ export function controller(herdr, store, dirs, selection, { scope, runner, sleep
       // The new session: same pane, same name, a new session id; the pack carries the package.
       const pointer = { label: ["handoff package", `generation ${handoff.generation}`, `hash ${pack.hash.slice(0, 16)}`], text: `The full package is ${packagePath}; read it if an item below was cut.` };
       const appendSystemPrompt = await packFor(current, null, { handoff: [pointer, ...pack.items] });
-      const claude = driver.kind === "claude" ? { ...prepareClaudeMember({ state: dirs.state, member: current.id, role: claudeRole(current), testCommands: teams().test_commands }), role: claudeRole(current), testCommands: teams().test_commands } : {};
-      const { model, thinking } = current.profile;
       const dir = sessionDir(dirs.state, current.id);
       mkdirSync(dir, { recursive: true, mode: 0o700 });
-      const { args, sessionId } = driver.launch({ id: current.id, sessionDir: dir, session: null, model, thinking, readOnly: current.role !== "handoff" && current.role !== "lead", appendSystemPrompt, teamTools: TEAM_TOOL_NAMES, ...supervisorLaunch(current), ...claude });
-      if (driver.kind === "claude") current.agentSession = sessionId;
-      current.status = "starting";
-      save(current);
-      const { agent } = await herdr.json(["agent", "start", current.name, "--kind", driver.kind, "--pane", pane.pane_id, "--timeout", String(START_MS), "--", ...args], START_MS + 4000);
-      if (agent?.terminal_id !== current.terminalId || !driver.identifies(agent, current, dirs.state)) throw new Error("Herdr did not confirm the new session owns the member's pane");
-      await recordLaunchProcess(herdr, db, current, pane.pane_id, driver.kind);
+      let agent, launchTerminal = pane.pane_id;
+      if (herdr.core) {
+        // Core runs a program per terminal: quit ends the old terminal, and the
+        // next generation starts in a fresh one with the same worker record.
+        await herdr.closeTerminal(pane.pane_id).catch(() => {});
+        const built = coreAgentArgs(current, { dir, session: null, team: true, appendSystemPrompt });
+        if (built.driver.kind === "claude") current.agentSession = built.sessionId;
+        current.status = "starting";
+        save(current);
+        const parentSnapshot = await herdr.snapshot();
+        const parent = current.parent && parentSnapshot.panes.some(p => p.terminal_id === current.parent.terminalId) ? current.parent.terminalId : null;
+        const started = await startCoreTerminal(current, {
+          cwd: checkout ?? current.cwd, parent, workspaceId: current.workspaceId ?? current.parent?.workspaceId ?? "core",
+          command: coreBin(built.driver.kind, herdr.env ?? process.env), args: built.args, timeout: 15_000,
+        });
+        launchTerminal = started.address;
+        Object.assign(current, { paneId: started.address, terminalId: started.address, tabId: "core" });
+        save(current);
+        const readyTerm = await herdr.waitReady(started.address, built.driver.kind, START_MS, Date.now());
+        agent = await herdr.agentFromTerminal(readyTerm);
+        if (!agent || agent.terminal_id !== current.terminalId || !built.driver.identifies(agent, current, dirs.state)) throw new Error("Herdr Core did not confirm the new session owns the member's terminal");
+      } else {
+        const claude = driver.kind === "claude" ? { ...prepareClaudeMember({ state: dirs.state, member: current.id, role: claudeRole(current), testCommands: teams().test_commands }), role: claudeRole(current), testCommands: teams().test_commands } : {};
+        const { model, thinking } = current.profile;
+        const { args, sessionId } = driver.launch({ id: current.id, sessionDir: dir, session: null, model, thinking, readOnly: current.role !== "handoff" && current.role !== "lead", appendSystemPrompt, state: dirs.state, cwd: checkout ?? current.cwd, teamTools: TEAM_TOOL_NAMES, ...supervisorLaunch(current), ...claude });
+        if (driver.kind === "claude") current.agentSession = sessionId;
+        current.status = "starting";
+        save(current);
+        const live = await herdr.json(["agent", "start", current.name, "--kind", driver.kind, "--pane", pane.pane_id, "--timeout", String(START_MS), "--", ...args], START_MS + 4000);
+        agent = live.agent;
+        if (agent?.terminal_id !== current.terminalId || !driver.identifies(agent, current, dirs.state)) throw new Error("Herdr did not confirm the new session owns the member's pane");
+      }
+      await recordLaunchProcess(herdr, db, current, launchTerminal, driver.kind);
       current.status = STATES.has(agent.agent_status) ? agent.agent_status : "unknown";
       current.generation = handoff.generation;
       handoffLog(current, save, { phase: "launched", generation: handoff.generation, hash: pack.hash.slice(0, 16), attempt: (handoff.attempts ?? 0) + 1 });

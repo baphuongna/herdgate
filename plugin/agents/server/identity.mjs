@@ -141,7 +141,7 @@ export function recordPiSelf(db, session, terminal, { pid = process.pid, shellPi
   const worker = db.prepare("SELECT json_extract(body, '$.role') AS role FROM workers WHERE id = ?").get(session.id);
   const row = worker
     // A worker's pane is its own: its shell names it too.
-    ? { member: session.id, role: worker.role ?? "member", shellPid, shellStart: readStat(shellPid)?.start ?? null }
+    ? { member: session.id, role: worker.role ?? "member", shellPid, shellStart: shellPid ? readStat(shellPid)?.start ?? null : null }
     // The parent's shell may outlive its Pi as the owner's own shell: only the Pi process names the legacy lead.
     : { member: legacyLeadId(session.id), role: "legacy_lead" };
   recordProcess(db, { ...row, pid, startTime: readStat(pid)?.start ?? null, session: session.id, terminal });

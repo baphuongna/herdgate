@@ -3,6 +3,7 @@
 // The actor is always the calling process's ancestry (identity.mjs `callerOf`), never an argument,
 // an environment variable or anything a message says (02 §3).
 import { client, paths } from "./herdr.mjs";
+import { coreHerdr, corePaths, isCoreEnv } from "./core.mjs";
 import { callerOf } from "./identity.mjs";
 import { databasePath, Store } from "./state.mjs";
 import { actorOf } from "./team.mjs";
@@ -31,6 +32,18 @@ export async function openTeamContext({ state, env = process.env, pid = process.
         const { controller } = await import("./control.mjs");
         ctx.control = controller(herdr, store, { ...dirs, state }, selection, { scope: selection.terminal });
       } catch { /* no Herdr session here: commands that need one say so */ }
+    } else if (control && isCoreEnv(env)) {
+      try {
+        const dirs = corePaths(env);
+        const herdr = coreHerdr(env, { dirs });
+        const term = await herdr.getTerminal(env.HC_TERMINAL_ID);
+        if (term?.state === "live") {
+          const selection = { pane: term.address, terminal: term.address,
+            workspace: term.labels?.["herdr.space"] ?? term.labels?.["hg.workspace"] ?? "core", tab: "core" };
+          const { controller } = await import("./control.mjs");
+          ctx.control = controller(herdr, store, { ...dirs, state }, selection, { scope: selection.terminal });
+        }
+      } catch { /* Core not reachable: commands that need it say so */ }
     }
     return ctx;
   } catch (error) { store.close(); throw error; }

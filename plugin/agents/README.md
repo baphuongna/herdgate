@@ -1,7 +1,7 @@
 # Herdgate Agents — plugin cho Herdr
 
-**Agent cha giao việc trực tiếp từ pane Herdr của nó.** Plugin `dev.herdgate.agents`
-tạo và quản lý các pane Pi trong chính session đó, không cần người dùng bấm phím,
+**Agent cha giao việc trực tiếp từ pane Herdr của nó hoặc từ terminal Herdr App / herdr-core.** Plugin `dev.herdgate.agents`
+tạo và quản lý các pane Pi trong Herdr TUI, hoặc các terminal Pi của `herdr-core` (`hc`) trong Herdr App, không cần người dùng bấm phím,
 mở panel hay chọn pane hộ. Ba cách giao việc:
 
 | Workflow | Kết quả |
@@ -29,14 +29,19 @@ dựng được Peer, hỏi và báo trong lúc làm, nhận việc qua cổng k
 sẽ gọi lệnh. Chỉ kiểm biến môi trường, không kết nối Herdr hay đọc registry. `paneEnvironment: true`
 không chứng minh pane còn sống, plugin đã bật, Pi có inbox hay người gọi có quyền.
 
-- **Terminal của Herdr App hoặc shell thường** không tự trở thành pane Herdr TUI khi cài plugin.
-  Nếu có phiên Herdr cục bộ đang chạy và plugin đã bật, dùng `herdgate agents ls --owner` để
-  xem worker toàn máy. Chỉ `ls`, `status`, `results`, `report`, `trace` hỗ trợ kiểu đọc này.
-  Chủ dự án có kênh riêng cho `team`, `approvals`, `approve`, `reject`, `approver`; lệnh duyệt
+- **Terminal của Herdr App (có `HC_TERMINAL_ID` từ một `herdr-core` đang sống)** là terminal Core,
+  không phải pane Herdr TUI. Cùng bộ lệnh `herdgate agents` giao việc qua `hc`, dùng `--parent` để nối
+  terminal cha; kết quả tự động về Pi cha sau khi cài `herdgate agents install --app` và `/reload` Pi.
+  Herdr App không có plugin action: Pi inbox sống tự reconcile và một lượt quét headless chạy sau khi giao việc.
+  `--owner` vẫn đọc toàn máy, gộp nguồn TUI và Core; chỉ `ls`, `status`, `results`, `report`, `trace`
+  hỗ trợ kiểu đọc này. `team`, `approvals`, `approve`, `reject`, `approver` có kênh riêng; lệnh duyệt
   có thể thực thi hành động đang chờ. `--owner` không cấp quyền hay mở worker.
-- **Muốn giao việc:** mở Herdr TUI trong repo, chạy `herdgate agents ls` từ pane cha để kiểm tra.
-  Nếu thiếu ngữ cảnh, mở lại pane thay vì tự gán ID hoặc socket. Với Pi cha, bật tích hợp Herdr Pi,
-  cài `herdgate agents install --with-pi` rồi `/reload` Pi. Chỉ chạy ví dụ giao việc khi muốn mở worker thật.
+- **Shell thường (không có metadata pane TUI hay Core)** chỉ đọc được bằng `herdgate agents ls --owner`.
+- **Muốn giao việc:** mở terminal trong repo (pane Herdr TUI, hoặc terminal Herdr App đang sống), chạy
+  `herdgate agents ls` từ terminal cha để kiểm tra. Nếu thiếu ngữ cảnh, mở lại terminal thay vì tự gán ID
+  hoặc socket. Với Pi cha, TUI cần bật tích hợp Herdr Pi và `herdgate agents install --with-pi`; App cần
+  `herdgate agents install --app`; sau đó `/reload` (hoặc khởi động lại) Pi. Chỉ chạy ví dụ giao việc khi
+  muốn mở worker thật.
 
 Không cần Gate, plugin publisher, observer, MCP, marker hay agent tự gửi `SUMMARY`.
 Plugin không bổ sung quyền SSH/PWA. Khi điều khiển Herdr từ xa, cài plugin trên
@@ -111,22 +116,38 @@ lỗi `--on-error` theo lớp (`rate_limit`, `usage_limit`, `context_overflow`, 
 
 ## Cài và mở
 
-Cần Herdr TUI ≥ 0.9.5, Node.js ≥ 22.20 cho CLI `herdgate agents` và Pi có `--session-id` trên máy đích,
-với model đã cấu hình. Luồng trả tự động cần **Pi 1.6.1**, Herdr Pi integration
-và extension inbox của Herdgate. Shell của pane Herdr mới phải chạy được `pi`.
+Cần Herdr TUI ≥ 0.9.5 (hoặc Herdr App với `herdr-core` / `hc` cục bộ) và Node.js ≥ 22.20 cho CLI `herdgate agents`;
+Pi cần `--session-id` trên máy đích, với model đã cấu hình. Luồng trả tự động trong Herdr TUI cần **Pi 1.6.1**,
+Herdr Pi integration và extension inbox của Herdgate; trong Herdr App, Pi inbox do `herdgate agents install --app`
+quản lý. Shell của pane/terminal mới phải chạy được `pi`.
 Bộ cài ghim đường dẫn Node đang chạy lệnh cài; cài lại plugin nếu đổi bản Node đó.
 
 Plugin có sẵn trong Herdgate **0.16.0**, nhưng không tự đăng ký khi cài hoặc
-update Herdgate. `install` và `uninstall` không cần Herdr server đang chạy.
+update Herdgate. `herdgate update` làm mới CLI quản lý được, plugin TUI đã đăng ký
+(vẫn giữ trạng thái tắt/bật), Pi inbox Herdr App nếu đã cài (`agents install --app`)
+và Mods đã cài; nó không thêm thành phần chưa cài. `install` và `uninstall` không
+cần Herdr server hay herdr-core đang chạy.
 
 ```sh
-herdgate agents install --with-pi       # bật plugin và cài Pi inbox cho agent cha
-herdgate agents install                 # chỉ cài plugin nếu chưa opt-in inbox
-herdgate agents install --disabled      # chỉ đăng ký, chưa bật
-herdgate agents uninstall               # gỡ đăng ký và loader inbox do Herdgate quản lý
+herdgate agents install --with-pi       # Herdr TUI: bật plugin và cài Pi inbox cho agent cha
+herdgate agents install                 # chỉ cài plugin TUI nếu chưa opt-in inbox
+herdgate agents install --disabled      # chỉ đăng ký plugin TUI, chưa bật
+herdgate agents install --app           # Herdr App / herdr-core: cài bundle quản lý và Pi inbox
+herdgate agents uninstall               # gỡ đăng ký TUI và loader inbox do Herdgate quản lý
+herdgate agents uninstall --app         # gỡ loader inbox Herdr App (không xóa bundle cũ)
 herdgate agents install --with-pi --shim # thêm: ~/.local/bin/herdgate cho shell không có npm bin trong PATH
 herdgate agents uninstall --shim        # gỡ cả shim do plugin viết
 ```
+
+**`--app`:** ghi bundle có dấu kiểm vào `$XDG_CONFIG_HOME/herdgate/agents/herdgate-bundled/bundle-...`
+(và loader Pi trỏ tới bundle đó); không sửa `settings.json`, extension khác hay registry plugin TUI.
+Lệnh từ chối đè loader do người khác viết. Trong terminal Herdr App (`HC_TERMINAL_ID`), Agents gọi
+`hc` của đúng `HC_SESSION`; worker là terminal nền `--no-notify --outlive-parent`, có nhãn
+`hg.worker`/`hg.kind`/`hg.name`/`hg.workspace`; worktree là workspace `hg-wt-<sha16>` dưới state Core.
+Không có plugin action trong App: Pi inbox sống tự reconcile theo sự kiện và nhịp tim, và
+`server/core-scan.mjs` chạy một lượt headless sau khi giao việc. Claude/agent khác không báo OSC 7501
+qua Core được coi là sẵn sàng khi tiến trình foreground khớp; Pi vẫn chờ trạng thái. Đã kiểm trên Linux;
+Windows/macOS chưa kiểm.
 
 **`--shim [--shim-dir <dir>]`:** shell không tương tác (bash tool của Pi, hook,
 systemd unit) thường không có thư mục bin của npm trong `PATH`, nên phải gõ
@@ -797,7 +818,7 @@ Một việc, một chủ: mỗi workstream, task và hợp đồng chung có đ
 thành viên có `scope` = (repo, danh sách glob), được code đối chiếu ba lần: lúc giao việc, lúc
 nghiệm thu, và mỗi khi chụp snapshot. `.herdgate/**` không bao giờ nằm trong `scope` của ai.
 
-**Khởi chạy theo vai.** Loại agent: `--kind pi|claude` (Codex chưa có driver). Pi Supervisor và
+**Khởi chạy theo vai.** Loại agent: `--kind pi|claude|codex|agy`. Pi Supervisor và
 các vai chỉ đọc (`advisor`, `committee`, `verify`) chạy `--no-mcp --tools read,grep,find,ls` cộng
 các tool `herdgate_*`; Supervisor thêm `-ne -e <extension herdgate> --no-skills -np`, nên
 extension và skill của người dùng không được nạp. Pi Lead và Peer `handoff` giữ cách khởi chạy
@@ -935,8 +956,8 @@ thành một yêu cầu duyệt, do code ép.
 **Dựng Lead:**
 
 ```sh
-herdgate agents lead --name <team> [--charter <id>] [--kind pi|claude] [--model …] [--thinking …] [brief | @file | -]
-herdgate agents supervisor --name <n> [--kind pi|claude] [--quota N] ["<goal>" | @file]
+herdgate agents lead --name <team> [--charter <id>] [--kind pi|claude|codex|agy] [--model …] [--thinking …] [brief | @file | -]
+herdgate agents supervisor --name <n> [--kind pi|claude|codex|agy] [--quota N] ["<goal>" | @file]
 ```
 
 `lead` cần hiến chương của team trước (chưa có thì từ chối, không mở pane). Lead mở như một worker
@@ -953,7 +974,7 @@ sau đó (gặp trên pane thật 21/12: Lead `idle` suốt, chưa turn nào).
 **Giao một Peer** (Lead, hoặc `start`/`advisor`/`committee` cùng cờ):
 
 ```sh
-herdgate agents handoff --task <t> --scope '<glob>' [--contracts <path>]… [--after <t>]… [--test <name>] [--kind pi|claude] [--keep] "<brief>"
+herdgate agents handoff --task <t> --scope '<glob>' [--contracts <path>]… [--after <t>]… [--test <name>] [--kind pi|claude|codex|agy] [--keep] "<brief>"
 ```
 
 Code kiểm `scope` nằm trong `scope` của Lead, không chồng Peer khác đang sống, và không chứa
@@ -1041,8 +1062,8 @@ diff — không chặn, không âm thầm.
 
 ```sh
 herdgate agents charter --name <team> <text | @file | ->          # lưu hiến chương của một workstream
-herdgate agents lead --name <n> [--charter <id>] [--kind pi|claude] [brief | @file | -]
-herdgate agents supervisor --name <n> [--kind pi|claude] [--quota N] ["<goal>" | @file]
+herdgate agents lead --name <n> [--charter <id>] [--kind pi|claude|codex|agy] [brief | @file | -]
+herdgate agents supervisor --name <n> [--kind pi|claude|codex|agy] [--quota N] ["<goal>" | @file]
 herdgate agents supervisor ledger | digest [<name>]               # sổ S của chính Supervisor, hoặc bản tóm tắt của chủ dự án
 herdgate agents handoff --task <t> --scope <glob> [--contracts <path>] [--after <t>] [--test <name>] [--keep] "<brief>"
 herdgate agents tasks [<lead>] | integrate [<lead>]
@@ -1070,7 +1091,7 @@ herdgate agents approvals [--all] [--json] | approve <id> | reject <id> | approv
 `--json` giữ nguyên bản ghi của lệnh (văn bản nằm ở `output`), kể cả lệnh team trong pane — trước đó
 `lead`/`verdict`/`integrate`/`merge-main` in văn bản cả khi có `--json`; `--jq` vẫn in đúng một trường đã chọn. `lead` hoặc `supervisor` không
 khởi động được thì nói lý do: `Lead t1 did not start: hg-lead-t1 launch_failed at agent_start — <lý do>`.
-Mỗi lệnh CLI là một tool `herdgate_<lệnh>` cho thành viên Pi và Claude (cùng một bảng
+Mỗi lệnh CLI là một tool `herdgate_<lệnh>` cho thành viên Pi, Claude, Codex và agy (cùng một bảng
 `herdgate-mcp.mjs`: `herdgate_team`, `herdgate_messages`, `herdgate_tasks`, `herdgate_search`,
 `herdgate_lessons`, `herdgate_ask`, `herdgate_answer`, `herdgate_inform`, `herdgate_alert`,
 `herdgate_steer`, `herdgate_decision`, `herdgate_control`, `herdgate_resolve`, `herdgate_verdict`,
@@ -1150,7 +1171,7 @@ Supervisor, đổi `teams.json`, duyệt hoặc retire bài học dự án, xác
 
 ### Supervisor
 
-`supervisor --name <n> [--kind pi|claude] [--quota N] ["<goal>" | @file]`: chỉ chủ dự án, **luôn
+`supervisor --name <n> [--kind pi|claude|codex|agy] [--quota N] ["<goal>" | @file]`: chỉ chủ dự án, **luôn
 qua một yêu cầu duyệt** (đặc quyền), một Supervisor mỗi lúc, đọc chính, trong pane riêng; `goal`
 nếu có là prompt đầu tiên. Khởi chạy **chỉ đọc**: Pi không tool sửa, không shell, không MCP ngoài,
 không skill, chỉ extension herdgate; Claude chỉ tool đọc cộng MCP server herdgate. Vì vậy
@@ -1316,8 +1337,67 @@ tin.
 
 ### Chưa có, hoặc chưa kiểm trên Herdr thật
 
-- **Codex**: chưa có driver; `--kind` chỉ nhận `pi` hoặc `claude`. Team liên máy qua SSH, bảng việc
-  chung kiểu Peer tự nhận, broadcast tới mọi người: không làm ở bản này.
+- **Codex và agy (Antigravity CLI)** — có driver cho mọi vai (`driver.mjs`), đã kiểm khởi chạy, gửi
+  prompt, đọc kết quả/token và thoát trong **Herdr TUI cô lập** và **Herdr Core cô lập** với provider
+  mock (Codex 0.178.0, agy 1.6.6, Herdr 0.9.5, Core 0.1.23). Cách chúng khác Pi/Claude:
+  - Codex chạy trên bộ cài và credential của chủ dự án (`CODEX_HOME`, mặc định `~/.codex`), không ghi
+    config vào đó: worktree được tin trước bằng `-c projects=…`, memory pack thành
+    `-c developer_instructions=…` (kèm dòng `herdgate-worker:<id>` để tìm đúng rollout giữa nhiều
+    Codex cùng cwd), MCP herdgate qua `-c mcp_servers.herdgate.*`. `--model` vẫn luôn dạng
+    `provider/model-id` như mọi kind (`openai/gpt-5.1-codex`, `google/gemini-4-carbon-medium`); driver
+    bỏ prefix, và prefix phải là nhà cung cấp của kind đó. Vai chỉ đọc: `-s read-only -a never`,
+    sandbox **không mạng**. Vai có ghi (handoff Peer, Lead): `-s workspace-write` +
+    `-c sandbox_workspace_write.network_access=true` — như handoff của Pi vẫn luôn có mạng để cài
+    phụ thuộc; chỉ ghi trong worktree và `/tmp`. Herdr 0.9.5 không báo `agent_session` cho Codex, nên
+    rollout được tìm theo thời điểm khởi chạy + cwd + marker, rồi cache. Lệnh thoát `/quit` (gõ rồi
+    Enter) đã kiểm. Pack đi qua argv nên gói quá lớn (> ~120 KB) sẽ làm `agent start` thất bại rõ ràng.
+  - agy chạy với `--gemini_dir` riêng dưới `<state>/agy/<member>/`: copy cache onboarding, **symlink**
+    tới token OAuth của chủ (chỉ khi `HOME` được đặt tường minh — không bao giờ rơi về `homedir()`),
+    pack thành `config/AGENTS.md`;
+    hook herdgate trong `config/hooks.json`; MCP herdgate trong `config/mcp_config.json` (agy mở MCP
+    qua lười: model thấy `call_mcp_tool`/`list_resources`/`read_resource`, hook chỉ cho phép khi
+    `ServerName` = `herdgate`). Vai chỉ đọc: `--mode plan` + hook `PreToolUse` từ chối mọi tool trừ
+    đọc và herdgate (đã kiểm: `write_file` bị chặn, file không được ghi); vai ghi:
+    `--mode accept-edits --dangerously-skip-permissions`. Hook `SessionStart` của herdgate tự báo
+    `pane.report_agent_session` cho Herdr (Herdr hiện `agent_session` cho agy, đã kiểm). `/herd …`
+    được chặn ở `PreInvocation` và trả về dạng step (đã kiểm: không gọi model). Lệnh thoát `/quit` đã kiểm.
+  - **Đã kiểm với binary thật + provider mock trong Herdr cô lập** (Codex 0.178.0, agy 1.6.6, Herdr 0.9.5,
+    Core 0.1.23): MCP herdgate qua **agy thật** (`call_mcp_tool ServerName herdgate` → hook cho phép → agy
+    spawn `herdgate-mcp` là tiến trình con của agy → danh tính theo ancestry → board đúng team của caller →
+    kết quả về model) và qua **Codex thật** (Codex 0.178 exposure MCP dưới dạng namespace
+    `mcp__herdgate`, function_call mang `namespace` + `name`; server MCP chạy sẵn từ lúc khởi phiên);
+    `run_command` bị hook chặn trong vai chỉ đọc của agy (lý do đến model như kết quả tool, file không
+    được ghi); sandbox Codex: vai chỉ đọc ghi file → `Read-only file system`, vai ghi ghi được trong
+    worktree, `/status` hiện `Permissions: Read Only (never)` / `Custom (workspace with network access,
+    never)`; **Herdr Core**: `startWorker` → `waitReady` (Codex ~0.8 s, agy ~0.4 s) → prompt → `done` →
+    outcome `reply` → `/quit` cho cả hai (Core báo agy là `antigravity`, `core.mjs` dịch sang `agy`).
+  - **`/herd` trong pane agy** hiện kết quả bằng `errorMessage.userMessage` + `terminationBehavior:
+    terminate` — dạng duy nhất trong bốn dạng contract của agy mà 1.6.6 thực sự hiển thị trong pane
+    (`systemMessage` với hay không có `metadata.user_markdown` không hiện; `userMessage` hiện nhưng sẽ
+    vào ngữ cảnh model ở lượt sau). Dấu ⚠ chỉ là cách agy hiển thị loại thông báo đó; không có lượt model
+    nào chạy, Herdr không báo lỗi (trạng thái do screen detection), và hook Stop **không** ghi record cho
+    lượt `/herd` (payload Stop có `lastUserInput`); record Stop mang hash prompt của lượt để outcome
+    không nhầm record của một lượt gõ tay sau nó. Gõ `/compact` tay giữa hai lượt (agy, Codex) không làm
+    hỏng lượt kế (đã kiểm).
+  - **Core lấy env từ server Core**: terminal Do herdgate mở nhận môi trường của `hc server start`. Với
+    agy dùng API key, `GEMINI_API_KEY` phải có ở server đó; nếu chỉ có ở nơi sinh args thì agy từ chối
+    khởi động với thông báo rõ (không âm thầm). Driver **không** cài hook Codex (chỉ đọc rollout), nên
+    `trusted_hash` của Codex không liên quan.
+  - **Chưa kiểm**: `call_mcp_tool` tới herdgate qua agy/Codex với **model thật** (đã kiểm với mock trả
+    `functionCall`); hiển thị `/herd` trong agy thật ở các mode khác `plan`.
+  - Pane Codex/agy **không có inbox**: gọi `herdgate agents …` từ đó giống như từ shell thường —
+    khởi chạy được, người xem kết quả; lệnh team (`/herd`, MCP) vẫn chạy qua Bus/registry.
+  - **agy worker dùng tài khoản của chủ dự án** (như Codex dùng `CODEX_HOME` của chủ): mỗi worker
+    agy refresh access token riêng vào thư mục private của nó (quan sát được: agy thay symlink bằng
+    file riêng, file của chủ không bị ghi); refresh token của chủ vẫn hợp lệ. Mọi lượt chạy agy thật
+    đều tốn quota thật của chủ — bài kiểm tự động phải luôn có `HOME` cô lập **và** provider mock.
+    Ở vai chỉ đọc, model thật từng gọi tool bị từ chối nhiều lần trước khi dừng (mỗi lần tốn token) —
+    giờ pack của vai chỉ đọc nói rõ tool bị chặn vĩnh viễn, và lý do deny cũng nói vậy.
+  - `/herd ask` gõ trong pane agy chờ tối đa 30 s (timeout hook PreInvocation), không phải 90 s như
+    MCP tool — cùng giới hạn đã có với hook `UserPromptSubmit` của Claude. Lệnh slash gõ tay giữa hai
+    lượt của controller không tạo request; một lệnh gõ tay **trong lúc** controller đang chờ kết quả làm
+    kết quả đó thành `unverified_reply` (không bao giờ là trả lời giả).
+  - Team liên máy qua SSH, bảng việc chung kiểu Peer tự nhận, broadcast tới mọi người: không làm ở bản này.
 - **Claude trong pane Herdr thật** (spike S1, `05-risks.md` §5) còn các điểm `[CHƯA KIỂM]`: prompt
   do `herdr agent prompt` gửi hiện trong transcript thế nào; `agent_session` Herdr báo cho pane
   Claude; lý do của hook có lọt vào ngữ cảnh model ở lượt sau không; hàng ghi lại khi ngắt bằng
