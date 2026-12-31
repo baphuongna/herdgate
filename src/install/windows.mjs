@@ -103,6 +103,23 @@ function installShim(root, name, target, marker) {
   }
 }
 
+/** A different `herdgate` that a PATH lookup finds before `root/bin`, if any. */
+export function shadowedBy(root, env = process.env) {
+  const bin = join(root, "bin");
+  const names = ["herdgate.cmd", "herdgate.exe", "herdgate.bat", "herdgate.ps1", "herdgate"];
+  const path = env.PATH ?? env.Path ?? "";
+  for (const raw of String(path).split(process.platform === "win32" ? ";" : ":")) {
+    const dir = raw.trim().replace(/^"|"$/g, "");
+    if (!dir) continue;
+    if (samePath(dir, bin)) return null;
+    for (const name of names) {
+      const hit = join(dir, name);
+      if (stat(hit)?.isFile()) return hit;
+    }
+  }
+  return null;
+}
+
 function registerUserPath(root) {
   const system = process.env.SystemRoot;
   if (!isAbsolute(system ?? "")) return false;
@@ -161,6 +178,8 @@ if (process.argv[1] && samePath(realpathSync(process.argv[1]), realpathSync(file
       if (registerUserPath(root)) console.log(`Herdgate CLI: ${shim}\nOpen a new terminal for User PATH; in the current shell, use the full path above.`);
       else console.log(`Herdgate CLI: ${shim}\nCould not register User PATH; invoke the shim by full path.`);
     } else console.log(`Herdgate CLI: ${shim}`);
+    const shadow = shadowedBy(root);
+    if (shadow) console.log(`Another herdgate comes first on PATH: ${shadow}\nIt hides this install (${shim}) until it is removed or ${join(root, "bin")} is put before it.`);
     // Only the command junction changes; never start or replace a legacy publisher.
     if (stat(join(source, "src/skills", "pi-skills.mjs"))?.isFile()) {
       const { trySyncPiSkills } = await import("../skills/pi-skills.mjs");
