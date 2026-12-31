@@ -16,6 +16,7 @@ export async function main([command, ...args], entry, env = process.env, io = co
       return 0;
     case 'agents': return (await import('./agents.mjs')).run(args, env, io, options);
     case 'install': return (await import('./install.mjs')).run(args, env);
+    case 'update': return (await import('./update.mjs')).run(args, env, io);
     case 'usage': return (await import('./usage.mjs')).run(args, env, io, options);
     case 'mods': return (await import('../mods/index.mjs')).run(args, env, io, options);
     case 'release': return (await import('../release/proof.mjs')).run(args, env, io);

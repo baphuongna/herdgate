@@ -38,7 +38,7 @@ test('npm and per-user installers ship local tools only, even beside stale build
 });
 
 test('retired commands fail without loading a remote runtime', () => {
-  for (const command of ['view', 'cloud', 'pair', 'connect', 'setup-host', 'setup', 'tui', 'install-tui', 'home-tui', 'start', 'update']) {
+  for (const command of ['view', 'cloud', 'pair', 'connect', 'setup-host', 'setup', 'tui', 'install-tui', 'home-tui', 'start']) {
     const r = spawnSync(process.execPath, ['bin/herdgate.mjs', command, '--help'], { cwd: root, encoding: 'utf8' });
     assert.equal(r.status, 1, command);
     assert.match(r.stdout, /herdgate agents/);

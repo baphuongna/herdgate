@@ -3,11 +3,16 @@ export const help = `herdgate — local Herdr tools
   herdgate --version                  Print the version of this herdgate (the one first on PATH).
   herdgate doctor [--tui | --app] [--json]  Check compatibility without starting a session.
   herdgate install [--no-path]        Install the persistent Windows command.
+  herdgate update [--check] [--json] [--no-agents] [--no-mods] [--no-self]
+      Update from the latest npm release: the managed standalone CLI, the installed Herdr TUI
+      Agents plugin, the Herdr App Agents inbox when installed, and installed Herdgate Mods for
+      Herdr App. Never installs missing pieces. --check reports what would be refreshed.
   herdgate pi-skills                   Sync the bundled skills into your Pi profile.
   herdgate agents install [--disabled] [--with-pi] | uninstall
-      Add or remove the optional Herdr TUI plugin.
-  herdgate agents --help               Start and control your own subagents from the calling Herdr pane.
-  herdgate agents ls --owner          Inspect the TUI fleet from an App terminal or shell.
+      Add or remove the optional Herdr TUI plugin. Add --app to install the Herdr App /
+      herdr-core Pi inbox and managed bundle; remove it with uninstall --app.
+  herdgate agents --help               Start and control your own subagents from a Herdr TUI pane or App terminal.
+  herdgate agents ls --owner          Inspect the machine-wide fleet (TUI and App workers) without a pane.
   herdgate agents forget <id>|--dead [--reason "…"] [--dry-run]
       Drop an answer whose worker is gone from the results waiting list; no pane is closed and
       nothing of the result, verdict or report is deleted.
