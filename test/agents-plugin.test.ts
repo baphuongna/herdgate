@@ -3671,7 +3671,7 @@ test("inside a repository a handoff is still asked for git status --short — in
   assert.equal(missing.status, 1, missing.stdout + missing.stderr);
   const [unresolved] = JSON.parse(missing.stdout).workers;
   assert.equal(unresolved.error, "worktree_commit_unavailable");
-  assert.match(unresolved.errorDetail, /Could not resolve the Git commit locally; no prompt sent/);
+  assert.match(unresolved.errorDetail, /refs\/heads\/nope is not a commit in .*; pass --base as a ref of the repository the calling directory is in/);
   assert.doesNotMatch(unresolved.errorDetail, /not in a Git repository/);
   assert.equal(f.snapshotNow().panes.length, panesBefore, "nothing opened for the base that is not there");
 });

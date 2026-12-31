@@ -704,7 +704,10 @@ async function gitCommit(cwd, ref) {
   if (!(await inWorkTree(cwd))) {
     throw new PlacementError("worktree_commit_unavailable", `The calling directory is not in a Git repository, so --worktree has no commit to check out; call again without --worktree. No prompt sent`);
   }
-  throw new PlacementError("worktree_commit_unavailable", "Could not resolve the Git commit locally; no prompt sent");
+  // A repository that cannot resolve the ref: say which directory was asked, so a caller standing in
+  // the sibling checkout of another repository sees its mistake instead of a bare refusal.
+  throw new PlacementError("worktree_commit_unavailable",
+    `${ref} is not a commit in ${cwd}; pass --base as a ref of the repository the calling directory is in, or call from that repository. No prompt sent`);
 }
 
 function realDir(path) {
