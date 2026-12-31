@@ -5,7 +5,7 @@
   "description": "Local Herdr tools: Agents, Teams, desktop Mods, usage and skills.",
   "type": "module",
   "engines": {
-    "node": ">=22.20.0"
+    "node": ">=22.13.0"
   },
   "scripts": {
     "version": "node scripts/sync-plugin-versions.mjs && git add plugin/herdr-plugin.toml plugin/agents/herdr-plugin.toml herdapp/packages/*/mods/*/mod.json",

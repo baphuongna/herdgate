@@ -20,7 +20,7 @@ export async function run(args, env, io) {
   if (args.length === 1 && args[0] === '--help') { io.log(usage); return 0; }
   if (args.some(a => !['--tui', '--app', '--json'].includes(a)) ||
       (args.includes('--app') && args.includes('--tui'))) throw new Error(usage);
-  const node = { name: 'node', minimum: '22.20.0', current: process.versions.node,
+  const node = { name: 'node', minimum: '22.13.0', current: process.versions.node,
     path: process.execPath, ok: supportsNode(), hint: supportsNode() ? null : runtimeHint() };
   const targets = [];
   if (!args.includes('--app')) {

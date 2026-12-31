@@ -6,9 +6,9 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { supportsNode } from '../src/cli/runtime.mjs';
 
-test('runtime gate is numeric and includes 22.20', () => {
-  assert.deepEqual(['18.19.1','22.9.0','22.19.9','22.20.0','24.0.0'].map(supportsNode),
-    [false, false, false, true, true]);
+test('runtime gate is numeric and accepts the first Node whose node:sqlite needs no flag (22.13)', () => {
+  assert.deepEqual(['18.19.1','22.0.0','22.12.9','22.13.0','22.14.0','22.20.0','24.0.0'].map(supportsNode),
+    [false, false, false, true, true, true, true]);
 });
 
 test('doctor probes only selected clients and respects the Agents executable override', {

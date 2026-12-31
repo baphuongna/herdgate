@@ -116,7 +116,7 @@ lỗi `--on-error` theo lớp (`rate_limit`, `usage_limit`, `context_overflow`, 
 
 ## Cài và mở
 
-Cần Herdr TUI ≥ 0.9.5 (hoặc Herdr App với `herdr-core` / `hc` cục bộ) và Node.js ≥ 22.20 cho CLI `herdgate agents`;
+Cần Herdr TUI ≥ 0.9.5 (hoặc Herdr App với `herdr-core` / `hc` cục bộ) và Node.js ≥ 22.13 cho CLI `herdgate agents`;
 Pi cần `--session-id` trên máy đích, với model đã cấu hình. Luồng trả tự động trong Herdr TUI cần **Pi 1.6.1**,
 Herdr Pi integration và extension inbox của Herdgate; trong Herdr App, Pi inbox do `herdgate agents install --app`
 quản lý. Shell của pane/terminal mới phải chạy được `pi`.

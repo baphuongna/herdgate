@@ -1,6 +1,6 @@
 # Verifying local Herdr support
 
-Use Node 22.20+ and run from the repository root. Don't install a test package globally, link a development checkout into the live registry, or stop an existing server.
+Use Node 22.13+ and run from the repository root. Don't install a test package globally, link a development checkout into the live registry, or stop an existing server.
 
 | Check | What it proves |
 |---|---|
