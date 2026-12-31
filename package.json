@@ -1,6 +1,6 @@
 {
   "name": "@bom0792/herdgate",
-  "version": "0.26.1",
+  "version": "0.26.2",
   "license": "Apache-2.0",
   "description": "Local Herdr tools: Agents, Teams, desktop Mods, usage and skills.",
   "type": "module",
