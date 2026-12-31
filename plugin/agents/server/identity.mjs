@@ -14,7 +14,8 @@
 //   itself carries no pid.
 // Each pid is stored with its start time (field 22 of stat), so a reused pid matches nothing.
 import { createHash, randomBytes } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { normalizeComm, procStat } from "./proctable.mjs";
+export { procStat } from "./proctable.mjs";
 import { activeApprovers, memberProcesses, recordProcess } from "./tables.mjs";
 
 /** Executables that are agents (Herdr's canonical agent executables): an ancestor running one that no record names is never the owner. */
@@ -24,21 +25,6 @@ export const AGENT_COMMANDS = new Set([
 ]);
 const MAX_DEPTH = 64;
 
-/** `{ pid, ppid, start, comm }` from `/proc/<pid>/stat`, or `null` when it cannot be read. */
-export function procStat(pid, root = "/proc") {
-  try {
-    const text = readFileSync(`${root}/${pid}/stat`, "utf8");
-    // The command name sits in parentheses and may itself contain spaces or parentheses.
-    const open = text.indexOf("(");
-    const close = text.lastIndexOf(")");
-    if (open < 0 || close < open) return null;
-    const fields = text.slice(close + 2).trim().split(/\s+/);
-    const ppid = Number(fields[1]);
-    const start = fields[19];
-    if (!Number.isInteger(ppid) || !start) return null;
-    return { pid: Number(pid), ppid, start, comm: text.slice(open + 1, close) };
-  } catch { return null; }
-}
 
 export const tokenHash = token => createHash("sha256").update(String(token)).digest("hex");
 /** A fresh member token; only its hash is ever stored. */
@@ -86,7 +72,7 @@ export function resolveCaller({ pid, readStat = procStat, members = [], env = {}
       break;
     }
     if (!delegate) { const grant = delegates.find(g => matches(stat, g.pid, g.startTime)); if (grant) delegate = { grant: grant.id, pid: grant.pid, until: grant.until }; }
-    if (!unrecordedAgent && AGENT_COMMANDS.has(stat.comm)) unrecordedAgent = stat;
+    if (!unrecordedAgent && AGENT_COMMANDS.has(normalizeComm(stat.comm))) unrecordedAgent = stat;
     if (stat.pid === 1 || stat.ppid === 0) { complete = true; break; }
     if (stat.ppid === stat.pid) break;
     current = stat.ppid;
@@ -123,7 +109,7 @@ export async function recordLaunchProcess(herdr, db, member, paneId, kind, { rea
     const valid = pid => Number.isInteger(pid) && pid > 0;
     const shellPid = valid(info.shell_pid) ? info.shell_pid : null;
     const foreground = (Array.isArray(info.foreground_processes) ? info.foreground_processes : []).filter(p => valid(p?.pid) && p.pid !== shellPid);
-    const agent = foreground.find(p => p.name === kind) ?? (foreground.length === 1 ? foreground[0] : null);
+    const agent = foreground.find(p => normalizeComm(p.name) === normalizeComm(kind)) ?? (foreground.length === 1 ? foreground[0] : null);
     if (!agent && !shellPid) return null;
     const row = { member: member.id, role: member.role ?? "member", pid: agent?.pid ?? null, startTime: agent ? readStat(agent.pid)?.start ?? null : null,
       shellPid, shellStart: shellPid ? readStat(shellPid)?.start ?? null : null, terminal: member.terminalId ?? null };

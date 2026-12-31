@@ -22,6 +22,8 @@ const assets = [
   "server/member-files.mjs", "server/codex-member.mjs", "server/codex-transcript.mjs", "server/agy-member.mjs", "server/agy-transcript.mjs", "server/agy-hook.mjs",
   // Herdr App / herdr-core (hc) backend.
   "server/core.mjs", "server/core-scan.mjs",
+  // The process table used by identity and Core on every platform (Windows and macOS included).
+  "server/proctable.mjs",
 ];
 const bundle = fileURLToPath(new URL("../", import.meta.url));
 const releaseName = /^bundle-[0-9a-f]{32}$/;

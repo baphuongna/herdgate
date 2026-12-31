@@ -1595,8 +1595,10 @@ export function controller(herdr, store, dirs, selection, { scope, runner, sleep
     try {
       const m = /^MemAvailable:\s+(\d+) kB$/m.exec(readFileSync("/proc/meminfo", "utf8"));
       if (m) return Number(m[1]) * 1024;
-    } catch { /* no /proc: not checked */ }
-    return Infinity;
+    } catch { /* no /proc (Windows, macOS): the OS reports free memory itself */ }
+    // freemem is the memory the OS can give without swapping; the guard compares it with the same
+    // MIN_AVAILABLE_MEMORY floor, so a machine under pressure is refused here as well.
+    return Number.isFinite(freemem()) ? freemem() : Infinity;
   }
 
   // The whole Herdr pays for every worker, whoever the parent is.

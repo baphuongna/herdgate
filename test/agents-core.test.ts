@@ -386,7 +386,7 @@ test("agents install --app writes an owned Core bundle and Pi loader, and refuse
   assert.equal(first.pluginId, ID);
   assert.equal(first.installed, true);
   assert.equal(first.enabled, true);
-  assert.equal(first.version, "0.25.0");
+  assert.equal(first.version, JSON.parse(readFileSync(join(import.meta.dirname, "..", "package.json"), "utf8")).version);
   assert.match(first.path, /[\\/]config[\\/]herdgate[\\/]agents[\\/]herdgate-bundled[\\/]bundle-[0-9a-f]{32}$/);
   assert.equal(first.changed, true);
   assert.equal(first.piInbox, piLoader(env));

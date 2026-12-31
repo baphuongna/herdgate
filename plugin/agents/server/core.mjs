@@ -14,6 +14,8 @@ import { basename, isAbsolute, join } from "node:path";
 import { promisify } from "node:util";
 import { setTimeout as delay } from "node:timers/promises";
 import { HerdrError, plain } from "./herdr.mjs";
+import { descendsFrom, procStart, procStat } from "./proctable.mjs";
+export { procStart };
 
 const exec = promisify(execFile);
 
@@ -61,29 +63,6 @@ export const isCoreEnv = (env = process.env) => Boolean(env.HC_TERMINAL_ID && en
 // terminal's own process or its foreground process). A record left behind by a
 // dead or reused PID therefore never names a session in another conversation.
 const sessionFileOf = (state, terminal) => join(state, "terminal-sessions", `${safePart(terminal) || "terminal"}.json`);
-const procStat = pid => {
-  try {
-    const raw = readFileSync(`/proc/${pid}/stat`, "utf8");
-    const close = raw.lastIndexOf(")");
-    if (close < 0) return null;
-    const fields = raw.slice(close + 2).split(" ");
-    const ppid = Number(fields[1]), start = fields[19];
-    return Number.isSafeInteger(ppid) && ppid > 0 && /^\d+$/.test(start) ? { ppid, start } : null;
-  } catch { return null; }
-};
-export const procStart = pid => procStat(pid)?.start ?? null;
-const descendsFrom = (pid, root, start) => {
-  if (!Number.isSafeInteger(root) || root <= 0) return false;
-  let at = pid;
-  for (let i = 0; i < 32 && at > 1; i++) {
-    const st = procStat(at);
-    if (!st) return false;
-    if (i === 0 && start && st.start !== start) return false;
-    if (at === root) return true;
-    at = st.ppid;
-  }
-  return false;
-};
 
 export function writeTerminalSession(state, record) {
   const dir = join(state, "terminal-sessions");
