@@ -146,8 +146,14 @@ Lệnh từ chối đè loader do người khác viết. Trong terminal Herdr Ap
 `hg.worker`/`hg.kind`/`hg.name`/`hg.workspace`; worktree là workspace `hg-wt-<sha16>` dưới state Core.
 Không có plugin action trong App: Pi inbox sống tự reconcile theo sự kiện và nhịp tim, và
 `server/core-scan.mjs` chạy một lượt headless sau khi giao việc. Claude/agent khác không báo OSC 7501
-qua Core được coi là sẵn sàng khi tiến trình foreground khớp; Pi vẫn chờ trạng thái. Đã kiểm trên Linux;
-Windows/macOS chưa kiểm.
+qua Core được coi là sẵn sàng khi tiến trình foreground khớp; Pi vẫn chờ trạng thái. Đã kiểm trên Linux.
+**Bảng tiến trình:** mọi kiểm chứng danh tính (record phiên Pi của terminal, ancestry của caller,
+pid thành viên, giới hạn bộ nhớ) đọc qua `server/proctable.mjs` — `/proc` trên Linux, `ps` trên
+macOS/Unix khác, `Get-CimInstance Win32_Process` trên Windows — với cùng dạng `{pid, ppid, start,
+comm}`; `start` là token so sánh bằng chuỗi để pid tái sử dụng không bao giờ khớp. Trước 0.26.3 plugin
+chỉ đọc `/proc`, nên trên Windows/macOS mọi lệnh strict (`handoff`, `send`, `resume`, `retire`) bị
+từ chối "Automatic results need an identified Pi session" dù Pi inbox đã ghi record. Đã sửa; chưa
+kiểm trên Windows/macOS thật.
 
 **`--shim [--shim-dir <dir>]`:** shell không tương tác (bash tool của Pi, hook,
 systemd unit) thường không có thư mục bin của npm trong `PATH`, nên phải gõ
